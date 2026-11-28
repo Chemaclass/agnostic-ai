@@ -91,7 +91,7 @@
     "src/components/SpecMoveAction.tsx": "fdff381b19cef564b678188106221ca8da5216988ea874b1f292d06ed47c63ff",
     "src/components/SupportTable.tsx": "938d17185638a5c42f7c42d0d335d21ffda0bdb4775c7875a3e3eb6e44eba08c",
     "src/components/ToolbarAction.tsx": "62ef731fd6e6b63f152b1378ff52531558511b90da706536b068cbb6e54d5f9e",
-    "src/components/UserSettings.tsx": "d1daac0a767d9436c0ad9f7933a5744720b70c2579bde7455fd5d425d30d7076",
+    "src/components/UserSettings.tsx": "c1b16c35c9ccd57e8516bf003f53ab86f4987f2e0f79ef06ca4dc5bbe2cee75b",
     "src/components/app-context.tsx": "120504721b3a1c7480bec12bfb0eb0a35e3dca053babcbbb983779d037cd7de7",
     "src/components/context-report.tsx": "d18c47615975c94719aa607ade288fcaecf67fc1ffd8e1a9c4569c2f70ab2ec5",
     "src/components/pick.tsx": "22eac15dc2d0948d7e79a87e4a6893b42ff8f42ac10b331dea284e58043aeb29",
@@ -206,11 +206,11 @@
     "assets/fraunces-500-BRG80hqk.woff2": "c4b121e21d4498429d652c5596eab6ee60b4a1b7f81690b3c9735b5a35d08e9a",
     "assets/fraunces-600-E8DYUzaB.woff2": "ca2d49b857fdc9d672315404239ec6442f487f98d742ad73cb89922aa5f802b7",
     "assets/index-B-ybYrvx.css": "5cdd46a4a50874ace89727164213cbea4eb5df15982af25604a835b5fabb79ef",
-    "assets/index-B6552Fiv.js": "e78639c2d109d6cfb68cbba9a9f5ea851bef98fa10c17cbfea48524c5f618f91",
+    "assets/index-Cw5UdB7r.js": "7ef645794e41c2fb6d85c0707584f87cfaa4ced2a1004c44fd1dee719680e425",
     "assets/openhands-D4PBtzl3.svg": "bd25a937147d458634203f802bb3d92a361696b3e62d9e77dd23a3682c048b02",
     "assets/overview.mock-Blujiy6f.js": "4aa28bcedc4668c3fcb25c93fa05e6fe19663eec6e9ac07e47c29a94734e690e",
     "assets/qoder-Dbj-V8Oc.svg": "fa9e0ebf4c8ca0628e5383a85fa14fe0fc47c20af76ed11be0505be64a6191a3",
-    "index.html": "091f08617200da1c4f3fb70c71f0e7d6ecf1b0c12ffccc62dfe7392466a02cb4",
+    "index.html": "80ad96bfbc91c27bbf9fc16f69ac8c8a6a81428ac5a21bf6db50904630903847",
     "third-party-notices.txt": "53536b1c45ee962b1274daeeac604aeb3d8ee36c4152568281d52762bad2afd3"
   }
 }
