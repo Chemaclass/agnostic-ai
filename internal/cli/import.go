@@ -320,6 +320,9 @@ func importEach(root string, sources []string, cfg *config.Config) (imported boo
 	}
 	imported = len(failed) < len(sources)
 	if len(failed) > 0 {
+		if imported {
+			return imported, fmt.Errorf("%w%w", importFailedError(failed, failures), errImportKeepsOthers)
+		}
 		return imported, importFailedError(failed, failures)
 	}
 	return imported, nil
