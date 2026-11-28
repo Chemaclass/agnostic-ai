@@ -178,3 +178,6 @@ junie-custom-model-effort-labels	junie	Use `efforts` and `defaultEffort` to conf
 crush-project-mcp-channel-setting	crush	Or persistently, with `channel_enabled` on the server's `mcp` entry	yes	signal:cap-mcp-channel-message-routing
 warp-factory-worker-skill-path	warp	`workers/<worker-name>/skills/<skill-name>/SKILL.md`, for a role-specific procedure such as a security review.	yes	signal:cap-factory-repository-skill-references
 ellipsis-review-permission-shortcuts	ellipsis	Each of `github` and `ellipsis` is `all`, `read_only`, or a list of entries, and a request goes through only when an entry allows it.	yes	signal:cap-ellipsis-session-api-permissions
+claude-preskillshellcommand-hook	claude	Added a `PreSkillShellCommand` hook event that can refuse a skill or command's inline shell commands as it loads	yes	4122
+qoder-mcp-gateway-url	qoder	Complete HTTPS endpoint for a Qoder-managed MCP Gateway. When present, it is used with Streamable HTTP and takes precedence over other transport fields.	yes	signal:cap-qoder-managed-mcp-gateway
+copilot-skill-allowed-tools	copilot	In your `SKILL.md` frontmatter, you can use the `allowed-tools` field to list the tools Copilot may use without asking for confirmation each time.	yes	4125
