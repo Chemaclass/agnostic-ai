@@ -1180,74 +1180,10 @@ func codexMCPDocs(servers map[string]codexMCPEntry) map[string]any {
 		// Codex expands nothing inline, so a `${NAME}` it holds is text:
 		// escape it before forwarded variables become references.
 		env := escapedStringAnyMap(s.Env)
-		switch {
-		case s.URL != "":
-			doc["type"] = "http"
-			doc["url"] = spec.EscapeEnvRefs(s.URL)
-			headers := escapedStringAnyMap(s.HTTPHeaders)
-			if s.BearerTokenEnvVar != "" {
-				if hasHeader(headers, "Authorization") {
-					doc["bearer_token_env_var"] = s.BearerTokenEnvVar
-				} else {
-					headers["Authorization"] = "Bearer " + spec.EnvRef(s.BearerTokenEnvVar)
-				}
-			}
-			envHeaders := map[string]string{}
-			for header, variable := range s.EnvHTTPHeaders {
-				if hasHeader(headers, header) {
-					envHeaders[header] = variable
-					continue
-				}
-				headers[header] = spec.EnvRef(variable)
-			}
-			if len(headers) > 0 {
-				doc["headers"] = headers
-			}
-			if len(envHeaders) > 0 {
-				doc["env_http_headers"] = envHeaders
-			}
-			if s.Auth != "" {
-				doc["auth"] = s.Auth
-			}
-			if s.HTTPHeadersHelper != "" {
-				doc["http_headers_helper"] = s.HTTPHeadersHelper
-			}
-			if oauth := codexMCPOAuthDoc(s.OAuth); oauth != nil {
-				doc["oauth"] = oauth
-			}
-			if len(s.Scopes) > 0 {
-				doc["scopes"] = s.Scopes
-			}
-			if s.OAuthResource != "" {
-				doc["oauth_resource"] = s.OAuthResource
-			}
-		default:
-			doc["type"] = "stdio"
-			if s.Command != "" {
-				doc["command"] = s.Command
-			}
-			if len(s.Args) > 0 {
-				args := make([]string, len(s.Args))
-				for i, arg := range s.Args {
-					args[i] = spec.EscapeEnvRefs(arg)
-				}
-				doc["args"] = args
-			}
-			if s.Cwd != "" {
-				doc["cwd"] = s.Cwd
-			}
-			var envVars []any
-			for _, entry := range s.EnvVars {
-				variable, plain := entry.(string)
-				if _, set := env[variable]; !plain || set {
-					envVars = append(envVars, entry)
-					continue
-				}
-				env[variable] = spec.EnvRef(variable)
-			}
-			if len(envVars) > 0 {
-				doc["env_vars"] = envVars
-			}
+		if s.URL != "" {
+			addCodexRemoteMCPDoc(doc, s)
+		} else {
+			addCodexStdioMCPDoc(doc, s, env)
 		}
 		if len(env) > 0 {
 			doc["env"] = env
@@ -1285,6 +1221,82 @@ func codexMCPDocs(servers map[string]codexMCPEntry) map[string]any {
 		docs[name] = doc
 	}
 	return docs
+}
+
+// addCodexRemoteMCPDoc writes the url, headers and OAuth keys of an HTTP
+// server to doc. A header Codex reads from the environment becomes a
+// reference, unless a literal header of that name already exists.
+func addCodexRemoteMCPDoc(doc map[string]any, s codexMCPEntry) {
+	doc["type"] = "http"
+	doc["url"] = spec.EscapeEnvRefs(s.URL)
+	headers := escapedStringAnyMap(s.HTTPHeaders)
+	if s.BearerTokenEnvVar != "" {
+		if hasHeader(headers, "Authorization") {
+			doc["bearer_token_env_var"] = s.BearerTokenEnvVar
+		} else {
+			headers["Authorization"] = "Bearer " + spec.EnvRef(s.BearerTokenEnvVar)
+		}
+	}
+	envHeaders := map[string]string{}
+	for header, variable := range s.EnvHTTPHeaders {
+		if hasHeader(headers, header) {
+			envHeaders[header] = variable
+			continue
+		}
+		headers[header] = spec.EnvRef(variable)
+	}
+	if len(headers) > 0 {
+		doc["headers"] = headers
+	}
+	if len(envHeaders) > 0 {
+		doc["env_http_headers"] = envHeaders
+	}
+	if s.Auth != "" {
+		doc["auth"] = s.Auth
+	}
+	if s.HTTPHeadersHelper != "" {
+		doc["http_headers_helper"] = s.HTTPHeadersHelper
+	}
+	if oauth := codexMCPOAuthDoc(s.OAuth); oauth != nil {
+		doc["oauth"] = oauth
+	}
+	if len(s.Scopes) > 0 {
+		doc["scopes"] = s.Scopes
+	}
+	if s.OAuthResource != "" {
+		doc["oauth_resource"] = s.OAuthResource
+	}
+}
+
+// addCodexStdioMCPDoc writes the command keys of a stdio server to doc. A
+// plain forwarded variable becomes a reference in env, unless env sets it.
+func addCodexStdioMCPDoc(doc map[string]any, s codexMCPEntry, env map[string]any) {
+	doc["type"] = "stdio"
+	if s.Command != "" {
+		doc["command"] = s.Command
+	}
+	if len(s.Args) > 0 {
+		args := make([]string, len(s.Args))
+		for i, arg := range s.Args {
+			args[i] = spec.EscapeEnvRefs(arg)
+		}
+		doc["args"] = args
+	}
+	if s.Cwd != "" {
+		doc["cwd"] = s.Cwd
+	}
+	var envVars []any
+	for _, entry := range s.EnvVars {
+		variable, plain := entry.(string)
+		if _, set := env[variable]; !plain || set {
+			envVars = append(envVars, entry)
+			continue
+		}
+		env[variable] = spec.EnvRef(variable)
+	}
+	if len(envVars) > 0 {
+		doc["env_vars"] = envVars
+	}
 }
 
 func stringAnyMap(m map[string]string) map[string]any {

@@ -160,32 +160,8 @@ func importCodebuddyInstructions(root, main, dir string, explicit bool, src conf
 			if hidden && f.globs == "" {
 				placement = ".codebuddy/CODEBUDDY.md"
 			}
-			scope, err := spec.NormalizeScope(strings.TrimSuffix(f.globs, "/**"))
-			if err != nil {
-				return fmt.Errorf("%s: codebuddy: instruction scope: %w", f.path, err)
-			}
-			name := "codebuddy-instructions"
-			if scope != "" {
-				name = "codebuddy-" + slugify(scope) + "-instructions"
-			}
-			name = dedupSlug(used, name)
-			native := map[string]any{"instruction-file": placement}
-			for _, key := range []string{"enabled", "alwaysApply", "paths", "description"} {
-				if value, set := doc.meta[key]; set {
-					native[key] = value
-				}
-			}
-			meta := map[string]any{"name": name, "target": "codebuddy", "x-codebuddy": native}
-			if scope != "" {
-				meta["scope"] = scope
-			}
-			raw, err := writeFrontmatter(meta, doc.body)
-			if err != nil {
-				return fmt.Errorf("%s: %w", f.path, err)
-			}
-			dst := filepath.Join(importSourcePath(root, src.Rules), name+".md")
-			if err := importWriteSpecMarkdown(dst, raw, 0644, allSpecFields); err != nil {
-				return fmt.Errorf("write %s: %w", dst, err)
+			if err := importCodebuddyNativeInstruction(importSourcePath(root, src.Rules), f, doc.meta, doc.body, placement, used); err != nil {
+				return err
 			}
 			continue
 		}
@@ -217,6 +193,40 @@ func importCodebuddyInstructions(root, main, dir string, explicit bool, src conf
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// importCodebuddyNativeInstruction writes the rule for an instruction file
+// that CodeBuddy activates natively: its activation keys go under
+// x-codebuddy, with placement naming the file sync writes back.
+func importCodebuddyNativeInstruction(rulesDir string, f hierarchicalFile, source map[string]any, body, placement string, used map[string]int) error {
+	scope, err := spec.NormalizeScope(strings.TrimSuffix(f.globs, "/**"))
+	if err != nil {
+		return fmt.Errorf("%s: codebuddy: instruction scope: %w", f.path, err)
+	}
+	name := "codebuddy-instructions"
+	if scope != "" {
+		name = "codebuddy-" + slugify(scope) + "-instructions"
+	}
+	name = dedupSlug(used, name)
+	native := map[string]any{"instruction-file": placement}
+	for _, key := range []string{"enabled", "alwaysApply", "paths", "description"} {
+		if value, set := source[key]; set {
+			native[key] = value
+		}
+	}
+	meta := map[string]any{"name": name, "target": "codebuddy", "x-codebuddy": native}
+	if scope != "" {
+		meta["scope"] = scope
+	}
+	raw, err := writeFrontmatter(meta, body)
+	if err != nil {
+		return fmt.Errorf("%s: %w", f.path, err)
+	}
+	dst := filepath.Join(rulesDir, name+".md")
+	if err := importWriteSpecMarkdown(dst, raw, 0644, allSpecFields); err != nil {
+		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil
 }
