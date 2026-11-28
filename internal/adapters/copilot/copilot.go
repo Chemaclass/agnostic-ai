@@ -336,7 +336,7 @@ func renderChatmode(e spec.Entry) string {
 	var b strings.Builder
 	b.WriteString("---\n")
 	if desc != "" {
-		b.WriteString("description: " + desc + "\n")
+		b.WriteString("description: " + emit.YAMLScalar(desc) + "\n")
 	}
 	if model != "" {
 		b.WriteString("model: " + model + "\n")
