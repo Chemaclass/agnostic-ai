@@ -640,44 +640,9 @@ func CheckScopeReaders(bundles map[string]spec.Bundle, files map[string]Captured
 				if configuredScopeDocument(cfg, target) != "AGENTS.md" && target != "cursor" && target != "copilot" && target != "windsurf" {
 					continue
 				}
-				var expected []spec.Entry
-				for _, r := range bundles[target].Rules {
-					if slices.Contains(r.NativeRuleTargets(), target) {
-						continue
-					}
-					r.Meta = ResolveMeta(r.Meta, target)
-					s, err := spec.RuleScope(r)
-					if err != nil {
-						return err
-					}
-					if s == "" {
-						projection := target
-						if scopeDocument(target) != "AGENTS.md" {
-							projection = "codex"
-						}
-						if directories, _ := codexGlobDirectories(cfg, projection, r); slices.Contains(directories, scope) {
-							expected = append(expected, r)
-						}
-						continue
-					}
-					patterns, err := targetScopePatterns(r, s, target)
-					if err != nil {
-						continue
-					}
-					applies := s == scope
-					for _, pattern := range patterns {
-						applies = applies || pattern == "**" || strings.HasPrefix(pattern, scope+"/")
-					}
-					if !applies {
-						continue
-					}
-					directories, err := scopeDirectories(patterns)
-					if err != nil {
-						return fmt.Errorf("%s: shared instructions cannot preserve %s's file filters; use compatible selectors or separate worktrees", path, target)
-					}
-					if slices.Contains(directories, scope) {
-						expected = append(expected, r)
-					}
+				expected, err := expectedScopeRules(cfg, bundles[target].Rules, target, path, scope)
+				if err != nil {
+					return err
 				}
 				section := reviews[scope]
 				if len(expected) == 0 && section == "" || scopedDocument(cfg, target, path, expected, section) != file.Content {
@@ -687,6 +652,51 @@ func CheckScopeReaders(bundles map[string]spec.Bundle, files map[string]Captured
 		}
 	}
 	return nil
+}
+
+// expectedScopeRules lists the rules target expects in the shared document
+// at path, which sits in the directory scope.
+func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, scope string) ([]spec.Entry, error) {
+	var expected []spec.Entry
+	for _, r := range rules {
+		if slices.Contains(r.NativeRuleTargets(), target) {
+			continue
+		}
+		r.Meta = ResolveMeta(r.Meta, target)
+		s, err := spec.RuleScope(r)
+		if err != nil {
+			return nil, err
+		}
+		if s == "" {
+			projection := target
+			if scopeDocument(target) != "AGENTS.md" {
+				projection = "codex"
+			}
+			if directories, _ := codexGlobDirectories(cfg, projection, r); slices.Contains(directories, scope) {
+				expected = append(expected, r)
+			}
+			continue
+		}
+		patterns, err := targetScopePatterns(r, s, target)
+		if err != nil {
+			continue
+		}
+		applies := s == scope
+		for _, pattern := range patterns {
+			applies = applies || pattern == "**" || strings.HasPrefix(pattern, scope+"/")
+		}
+		if !applies {
+			continue
+		}
+		directories, err := scopeDirectories(patterns)
+		if err != nil {
+			return nil, fmt.Errorf("%s: shared instructions cannot preserve %s's file filters; use compatible selectors or separate worktrees", path, target)
+		}
+		if slices.Contains(directories, scope) {
+			expected = append(expected, r)
+		}
+	}
+	return expected, nil
 }
 
 // noteSharedDocumentRefs notes the rules whose references take the

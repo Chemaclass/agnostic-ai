@@ -375,63 +375,7 @@ func setListMember(data []byte, key, name string, enabled bool) ([]byte, error) 
 		return data, nil
 	}
 	if list.Style&yaml.FlowStyle != 0 {
-		end, err := yamlCollectionEnd(data, list)
-		if err != nil {
-			return nil, err
-		}
-		if enabled {
-			at := end - 1
-			text := name
-			if len(list.Content) > 0 {
-				_, at, err = yamlScalarSpan(data, list.Content[len(list.Content)-1])
-				text = ", " + name
-			}
-			if err != nil {
-				return nil, err
-			}
-			out := spliceEditYAML(data, at, at, text)
-			return checkListEdit(data, out, key, append(names, name))
-		}
-		start, finish, err := yamlScalarSpan(data, list.Content[index])
-		if err != nil {
-			return nil, err
-		}
-		comma := -1
-		left, right := finish, end-1
-		if index > 0 {
-			_, left, err = yamlScalarSpan(data, list.Content[index-1])
-			right = start
-		} else if len(list.Content) > 1 {
-			right, _, err = yamlScalarSpan(data, list.Content[1])
-		}
-		if err != nil {
-			return nil, err
-		}
-		if found := yamlEditComma(data[left:right]); found >= 0 {
-			comma = left + found
-		}
-		if len(list.Content) > 1 && comma < 0 {
-			return nil, fmt.Errorf("%s: missing item separator", key)
-		}
-		if comma >= 0 && !bytes.ContainsAny(data[left:right], "#\r\n") {
-			if index > 0 {
-				start = left
-			} else {
-				finish = right
-			}
-			comma = -1
-		}
-		var out []byte
-		if comma >= finish {
-			out = spliceEditYAML(data, comma, comma+1, "")
-			out = spliceEditYAML(out, start, finish, "")
-		} else {
-			out = spliceEditYAML(data, start, finish, "")
-			if comma >= 0 {
-				out = spliceEditYAML(out, comma, comma+1, "")
-			}
-		}
-		return checkListEdit(data, out, key, slices.Delete(names, index, index+1))
+		return setFlowListMember(data, list, key, name, names, index, enabled)
 	}
 	if len(list.Content) == 0 {
 		return nil, fmt.Errorf("%s: an empty block list is not editable", key)
@@ -502,6 +446,68 @@ func setListMember(data []byte, key, name string, enabled bool) ([]byte, error) 
 		}
 		at += colon + 1
 		out = spliceEditYAML(out, at, at, " []")
+	}
+	return checkListEdit(data, out, key, slices.Delete(names, index, index+1))
+}
+
+// setFlowListMember adds name to, or removes the item at index from, a
+// `[a, b]` list, along with the comma that separated it.
+func setFlowListMember(data []byte, list *yaml.Node, key, name string, names []string, index int, enabled bool) ([]byte, error) {
+	end, err := yamlCollectionEnd(data, list)
+	if err != nil {
+		return nil, err
+	}
+	if enabled {
+		at := end - 1
+		text := name
+		if len(list.Content) > 0 {
+			_, at, err = yamlScalarSpan(data, list.Content[len(list.Content)-1])
+			text = ", " + name
+		}
+		if err != nil {
+			return nil, err
+		}
+		out := spliceEditYAML(data, at, at, text)
+		return checkListEdit(data, out, key, append(names, name))
+	}
+	start, finish, err := yamlScalarSpan(data, list.Content[index])
+	if err != nil {
+		return nil, err
+	}
+	comma := -1
+	left, right := finish, end-1
+	if index > 0 {
+		_, left, err = yamlScalarSpan(data, list.Content[index-1])
+		right = start
+	} else if len(list.Content) > 1 {
+		right, _, err = yamlScalarSpan(data, list.Content[1])
+	}
+	if err != nil {
+		return nil, err
+	}
+	if found := yamlEditComma(data[left:right]); found >= 0 {
+		comma = left + found
+	}
+	if len(list.Content) > 1 && comma < 0 {
+		return nil, fmt.Errorf("%s: missing item separator", key)
+	}
+	if comma >= 0 && !bytes.ContainsAny(data[left:right], "#\r\n") {
+		if index > 0 {
+			start = left
+		} else {
+			finish = right
+		}
+		comma = -1
+	}
+	var out []byte
+	if comma >= finish {
+		out = spliceEditYAML(data, comma, comma+1, "")
+		out = spliceEditYAML(out, start, finish, "")
+	} else {
+		out = spliceEditYAML(data, start, finish, "")
+		if comma >= 0 {
+			out = spliceEditYAML(out, comma, comma+1, "")
+		}
 	}
 	return checkListEdit(data, out, key, slices.Delete(names, index, index+1))
 }
