@@ -177,7 +177,7 @@ func importOpencodeMCP(root, dstDir string) (int, error) {
 	if err != nil || native {
 		return 0, err
 	}
-	servers, err := readJSONMapAt(filepath.Join(root, opencodeMCPFile), opencodeMCPKey)
+	servers, err := readJSONCMapAt(filepath.Join(root, opencodeMCPFile), opencodeMCPKey)
 	if err != nil || len(servers) == 0 {
 		return 0, err
 	}
