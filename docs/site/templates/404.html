@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Page not found | agnostic-ai{% endblock title %}
+{% block description %}This page does not exist. Find the guide you need in the docs.{% endblock description %}
+{% block og_title %}Page not found | agnostic-ai{% endblock og_title %}
+{% block twitter_title %}Page not found | agnostic-ai{% endblock twitter_title %}
+{% block robots %}noindex{% endblock robots %}
+{% block styles %}<link rel="stylesheet" href="{{ get_url(path='assets/styles/docs.css', trailing_slash=false) }}">{% endblock styles %}
+
+{% block content %}
+<main id="content">
+  <section class="masthead">
+    <div class="wrap masthead-grid">
+      <div>
+        <h1>Page not found</h1>
+        <p class="lede">This address holds no page. It may have moved. Search the docs from the header, or start from one of these.</p>
+      </div>
+      <p class="masthead-meta"><a href="{{ get_url(path='@/docs/_index.md') }}">Browse the docs</a> · <a href="{{ get_url(path='@/docs/getting-started.md') }}">Set up your project</a> · <a href="{{ config.base_url }}">Home</a></p>
+    </div>
+  </section>
+</main>
+{% endblock content %}

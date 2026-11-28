@@ -135,7 +135,11 @@
       const selectedSet = new Set(selectedTargets);
       const query = String(state.query || "").trim().replace(/\s+/g, " ");
       const hasFilters = selectedTargets.length > 0 || query.length > 0;
-      search.value = query;
+      // Typing renders too, so only rewrite the field when the state came
+      // from elsewhere; trimming mid-word would eat the space being typed.
+      if (search.value.trim().replace(/\s+/g, " ") !== query) {
+        search.value = query;
+      }
       checkboxes.forEach(function (checkbox) {
         checkbox.checked = selectedSet.has(checkbox.value);
       });
