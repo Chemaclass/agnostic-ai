@@ -702,7 +702,12 @@
           "type": "boolean"
         },
         "collision-policy": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "prompt",
+            "prefer-spec",
+            "fail"
+          ]
         }
       },
       "additionalProperties": false,
@@ -747,13 +752,23 @@
     "SyncConfig": {
       "properties": {
         "collision-policy": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "prompt",
+            "prefer-spec",
+            "fail"
+          ]
         },
         "target-overview": {
           "type": "boolean"
         },
         "resolve-imports": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "passthrough",
+            "strip",
+            "inline"
+          ]
         },
         "dropped-summary": {
           "type": "boolean"
