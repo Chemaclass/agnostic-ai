@@ -5,7 +5,8 @@ import "gopkg.in/yaml.v3"
 // LiteralTag marks a value in a top-level map, such as an MCP `env` or
 // `headers` value, as a plain setting rather than a secret:
 // `NODE_ENV: !literal production`. It is YAML only: Meta holds the bare
-// string, so sync writes the value without it.
+// string, so sync writes the value without it. An `env` number or
+// boolean written without quotes counts as marked: it is no secret.
 const LiteralTag = "!literal"
 
 // MarkedLiteral reports whether the spec tags the value of key in the
@@ -36,7 +37,7 @@ func literalTags(n *yaml.Node) map[string]map[string]bool {
 		valueContent := mergedContent(values)
 		for j := 0; j+1 < len(valueContent); j += 2 {
 			key := valueContent[j].Value
-			if resolveAlias(valueContent[j+1]).Tag == LiteralTag {
+			if resolveAlias(valueContent[j+1]).Tag == LiteralTag || field == "env" && plainNumberOrBool(valueContent[j+1]) {
 				marked[key] = true
 			} else {
 				delete(marked, key)

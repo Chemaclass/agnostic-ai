@@ -151,9 +151,9 @@ func emptyYAMLNode(n *yaml.Node) bool {
 // unquoted numbers and booleans of an `args` list replaced by their
 // text as written. A program reads its arguments as text, so
 // `--port, 8080` means "8080" and `0755` is no 493. It looks inside
-// nested mappings, so `x-<target>.args` is read the same way. `env`
-// keeps its typed values: lint and sync tell a plain setting from a
-// literal secret by them.
+// nested mappings, so `x-<target>.args` is read the same way. An `env`
+// value is text to the program too, and literalTags marks such a value
+// as a plain setting, since a number or boolean is no secret.
 func literalArguments(key string, node *yaml.Node, v any) any {
 	if node.Kind == yaml.AliasNode && node.Alias != nil {
 		node = node.Alias
@@ -164,11 +164,7 @@ func literalArguments(key string, node *yaml.Node, v any) any {
 			return v
 		}
 		for i, item := range node.Content {
-			if item.Kind != yaml.ScalarNode {
-				continue
-			}
-			switch item.ShortTag() {
-			case "!!int", "!!float", "!!bool":
+			if plainNumberOrBool(item) {
 				value[i] = item.Value
 			}
 		}
@@ -177,13 +173,33 @@ func literalArguments(key string, node *yaml.Node, v any) any {
 			return v
 		}
 		for i := 0; i+1 < len(node.Content); i += 2 {
-			name := node.Content[i].Value
-			if decoded, ok := value[name]; ok {
-				value[name] = literalArguments(name, node.Content[i+1], decoded)
+			name, item := node.Content[i].Value, node.Content[i+1]
+			decoded, ok := value[name]
+			if !ok {
+				continue
 			}
+			if key == "env" && plainNumberOrBool(item) {
+				value[name] = resolveAlias(item).Value
+				continue
+			}
+			value[name] = literalArguments(name, item, decoded)
 		}
 	}
 	return v
+}
+
+// plainNumberOrBool reports whether n is a number or boolean written
+// without quotes or a tag of its own.
+func plainNumberOrBool(n *yaml.Node) bool {
+	n = resolveAlias(n)
+	if n.Kind != yaml.ScalarNode || n.Style != 0 {
+		return false
+	}
+	switch n.ShortTag() {
+	case "!!int", "!!float", "!!bool":
+		return true
+	}
+	return false
 }
 
 // decodedMapping is a YAML mapping read for a spec: its values, the
