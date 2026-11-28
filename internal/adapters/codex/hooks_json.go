@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -148,11 +149,13 @@ func (hookMCPToolEntry) isHookEntry() {}
 // two shapes never collide even when both fields happen to be empty
 // (both are filtered out before a key is ever created).
 func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
-	type key struct{ event, kind, identity string }
+	// handler tells a blocking command hook from an async one.
+	type key struct{ event, kind, identity, handler string }
 	type accum struct {
 		kind                   string
 		matchers               map[string]bool
 		matcherOrder           []string
+		everyTool              bool
 		timeout                int
 		statusMessage          string
 		commandWindows         string
@@ -215,14 +218,20 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		async := emit.HookBoolMeta(h.Meta, "async")
 		for _, raw := range emit.HookCommands(h.Meta["command"]) {
 			cmd := specCommand(h, raw)
-			k := key{event: event, kind: "command", identity: cmd}
+			// A blocking spec and an async one never share a handler:
+			// merged, a guard took the `async` of a logging hook and
+			// stopped blocking.
+			k := key{event: event, kind: "command", identity: cmd, handler: strconv.FormatBool(async)}
 			a, ok := byKey[k]
 			if !ok {
 				a = &accum{kind: "command", matchers: map[string]bool{}}
 				byKey[k] = a
 				keyOrder = append(keyOrder, k)
 			}
-			for _, seg := range matcherSegments(matcher) {
+			segments := matcherSegments(matcher)
+			// No matcher means every tool, which no list of tools covers.
+			a.everyTool = a.everyTool || len(segments) == 0
+			for _, seg := range segments {
 				if !a.matchers[seg] {
 					a.matchers[seg] = true
 					a.matcherOrder = append(a.matcherOrder, seg)
@@ -261,6 +270,9 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		// authored matcher round-trips byte-stable.
 		dedupeKey := matcherSetKey(a.matcherOrder)
 		display := unionMatcher(a.matcherOrder)
+		if a.everyTool {
+			dedupeKey, display = "", ""
+		}
 		gk := matcherCmdKey{event: k.event, matcher: dedupeKey}
 		g, ok := groups[gk]
 		if !ok {
