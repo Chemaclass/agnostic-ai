@@ -257,7 +257,7 @@ func lintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 		findings = append(findings, lintUserSettingsFindings(scope.bundle.Settings, scope.targets)...)
 	}
 	findings = append(findings, budget...)
-	findings = append(findings, lintGitignoreCommitTargets(scope.cfg)...)
+	findings = append(findings, lintGitignoreCommitTargets(scope.cfg, gitignoreCommitSource("."))...)
 	unmanagedPath := unmanagedSource(".")
 	if scope.userLevel {
 		unmanagedPath = userConfigPaths(scope.source)[0]
@@ -630,9 +630,13 @@ func lintMidWildcard(settings []spec.Entry) []lintFinding {
 	var out []lintFinding
 	for _, e := range settings {
 		perms, _ := e.Meta["permissions"].(map[string]any)
+		// Sync writes x-claude.permissions into the same settings file.
+		override, _ := e.Meta["x-claude"].(map[string]any)
+		native, _ := override["permissions"].(map[string]any)
 		for _, list := range []string{"allow", "deny"} {
 			rules, _ := perms[list].([]any)
-			for _, raw := range rules {
+			more, _ := native[list].([]any)
+			for _, raw := range slices.Concat(rules, more) {
 				rule, _ := raw.(string)
 				native, _ := spec.PermissionRules(list, rule)
 				if len(native) != 1 {

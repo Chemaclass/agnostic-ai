@@ -347,6 +347,11 @@ func splitFrontmatter(data []byte) (decodedMapping, string, error) {
 	// Some editors on Windows save a byte order mark, which would hide
 	// the opening delimiter and end up in the emitted text.
 	data = bytes.TrimPrefix(data, []byte("\U0000FEFF"))
+	// A blank line above the opening delimiter is easy to leave and hard
+	// to see. Read as body, the frontmatter became text every tool loads.
+	if lead := bytes.TrimLeft(data, "\r\n"); bytes.HasPrefix(lead, []byte(delim)) {
+		data = lead
+	}
 	if !bytes.HasPrefix(data, []byte(delim)) {
 		return empty, string(data), nil
 	}
