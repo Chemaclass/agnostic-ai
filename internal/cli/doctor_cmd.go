@@ -550,6 +550,12 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 			}
 			return errors.New("drift detected. run `agnostic-ai sync` to reconcile, or `agnostic-ai doctor --fix`")
 		}
+		// Not acquireLedgerLock: doctor leaves .gitignore alone.
+		lock, err := openProjectLock(".", "doctor --fix")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Close() }()
 		fixed, err := fixDrift(reports, opts.backup)
 		if err != nil {
 			return err
