@@ -17,7 +17,7 @@ func TestParsePipedSelection_Names(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := []string{"claude", "codex"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -28,7 +28,7 @@ func TestParsePipedSelection_TrimsAndDedupes(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := []string{"claude", "codex"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -40,7 +40,7 @@ func TestParsePipedSelection_PreservesCanonicalOrder(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	want := []string{"claude", "codex"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -81,7 +81,7 @@ func TestDetectExistingTargets_DirMarkers(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"claude", "codex", "gemini", "cursor"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -97,7 +97,7 @@ func TestDetectExistingTargets_CopilotFileMarker(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"copilot"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -109,7 +109,7 @@ func TestDetectExistingTargets_AgentsAgentsTriggersCodex(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"codex"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -121,7 +121,7 @@ func TestDetectExistingTargets_AgentsRulesTriggersAntigravity(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"antigravity"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -133,7 +133,7 @@ func TestDetectExistingTargets_LegacyAgentTriggersAntigravity(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"antigravity"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -149,7 +149,7 @@ func TestDetectExistingTargets_AugmentDirMarker(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"augment"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -164,21 +164,9 @@ func TestDetectExistingTargets_CanonicalOrder(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"claude", "cursor", "zed", "opencode"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
-}
-
-func equalStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // TestDetectExistingTargets_GooseWithoutHintsFile covers #906. Goose's
@@ -243,7 +231,7 @@ func TestDetectExistingTargets_RootEntryFiles(t *testing.T) {
 	}
 	got := detectExistingTargets(dir)
 	want := []string{"claude", "gemini"}
-	if !equalStrings(got, want) {
+	if !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
@@ -273,7 +261,7 @@ func TestDetectExistingTargets_RootEntryFileStaysInsideTheProject(t *testing.T) 
 	if err := os.Symlink("docs.md", filepath.Join(inside, "CLAUDE.md")); err != nil {
 		t.Fatal(err)
 	}
-	if got := detectExistingTargets(inside); !equalStrings(got, []string{"claude"}) {
+	if got := detectExistingTargets(inside); !slices.Equal(got, []string{"claude"}) {
 		t.Errorf("a CLAUDE.md linking inside the project is detected, got %v", got)
 	}
 
@@ -301,7 +289,7 @@ func TestDetectExistingTargets_AbsoluteInProjectLinkFromDotRoot(t *testing.T) {
 	if err := os.Symlink(target, "CLAUDE.md"); err != nil {
 		t.Skipf("symlinks unsupported: %v", err)
 	}
-	if got := detectExistingTargets("."); !equalStrings(got, []string{"claude"}) {
+	if got := detectExistingTargets("."); !slices.Equal(got, []string{"claude"}) {
 		t.Errorf("absolute in-project link from root \".\": got %v", got)
 	}
 }

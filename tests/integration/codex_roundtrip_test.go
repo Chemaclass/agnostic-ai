@@ -60,7 +60,7 @@ func TestCodexRoundTrip_SyncImportSyncIsByteEqual(t *testing.T) {
 
 	firstPaths := sortedKeys(first)
 	secondPaths := sortedKeys(second)
-	if !equalStringSlice(firstPaths, secondPaths) {
+	if !slices.Equal(firstPaths, secondPaths) {
 		t.Fatalf("emit path set changed across round-trip\nfirst:  %v\nsecond: %v",
 			firstPaths, secondPaths)
 	}
@@ -230,16 +230,4 @@ func sortedKeys(m map[string]string) []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-func equalStringSlice(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

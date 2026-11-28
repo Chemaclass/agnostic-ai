@@ -37,18 +37,18 @@ func TestInstallHook_PostMergeRestoresUntrackedOutputsAfterPull(t *testing.T) {
 	}
 	git := func(dir string, args ...string) string { return run(dir, "git", args...) }
 	git(source, "init", "-q")
-	mustWrite(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: false\n")
-	mustWrite(t, ".agnostic-ai/AGNOSTIC_AI.md", "# Project\n")
-	mustWrite(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\nevent: PreToolUse\ncommand: echo guard\n")
+	testutil.WriteFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: false\n")
+	testutil.WriteFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# Project\n")
+	testutil.WriteFile(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\nevent: PreToolUse\ncommand: echo guard\n")
 	paths := []string{"CLAUDE.md", ".claude/settings.json"}
 	for _, name := range []string{"one", "two", "three"} {
-		mustWrite(t, ".agnostic-ai/rules/"+name+".md", "---\nname: "+name+"\n---\nRule.\n")
+		testutil.WriteFile(t, ".agnostic-ai/rules/"+name+".md", "---\nname: "+name+"\n---\nRule.\n")
 		paths = append(paths, ".claude/rules/"+name+".md")
 	}
 	for _, name := range []string{"one", "two"} {
-		mustWrite(t, ".agnostic-ai/agents/"+name+".md", "---\nname: "+name+"\ndescription: Agent.\n---\nReview.\n")
-		mustWrite(t, ".agnostic-ai/skills/"+name+"/SKILL.md", "---\nname: "+name+"\ndescription: Skill.\n---\nRead reference.txt.\n")
-		mustWrite(t, ".agnostic-ai/skills/"+name+"/reference.txt", "Reference.\n")
+		testutil.WriteFile(t, ".agnostic-ai/agents/"+name+".md", "---\nname: "+name+"\ndescription: Agent.\n---\nReview.\n")
+		testutil.WriteFile(t, ".agnostic-ai/skills/"+name+"/SKILL.md", "---\nname: "+name+"\ndescription: Skill.\n---\nRead reference.txt.\n")
+		testutil.WriteFile(t, ".agnostic-ai/skills/"+name+"/reference.txt", "Reference.\n")
 		paths = append(paths, ".claude/agents/"+name+".md", ".claude/skills/"+name+"/SKILL.md", ".claude/skills/"+name+"/reference.txt")
 	}
 	run(source, binary, "sync", "-q")
@@ -68,7 +68,7 @@ func TestInstallHook_PostMergeRestoresUntrackedOutputsAfterPull(t *testing.T) {
 	git(source, "clone", "-q", source, hooked)
 	git(source, "clone", "-q", source, plain)
 	run(hooked, binary, "install-hook", "--post-checkout")
-	mustWrite(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: true\n")
+	testutil.WriteFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: true\n")
 	run(source, binary, "sync", "--untrack")
 	if tracked := git(source, append([]string{"ls-files", "--"}, paths...)...); strings.TrimSpace(tracked) != "" {
 		t.Fatalf("migration still tracks outputs: %s", tracked)

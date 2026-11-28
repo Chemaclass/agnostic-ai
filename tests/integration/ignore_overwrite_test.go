@@ -61,8 +61,8 @@ func TestIgnore_HandAuthoredFileSurvivesWithNoSpec(t *testing.T) {
 	testutil.Chdir(t, dir)
 
 	const handAuthored = "# hand-authored by the team\nmy-secrets/\n*.key\n"
-	mustWrite(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
-	mustWrite(t, filepath.Join(dir, ".kiroignore"), handAuthored)
+	testutil.WriteFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
+	testutil.WriteFile(t, filepath.Join(dir, ".kiroignore"), handAuthored)
 
 	runCmd(t, "sync", "-t", "kiro")
 
@@ -77,19 +77,9 @@ func TestIgnore_HandAuthoredFileSurvivesWithNoSpec(t *testing.T) {
 
 func writeIgnoreFixture(t *testing.T, dir, target, ignoreFile string) {
 	t.Helper()
-	mustWrite(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+target+"]\n")
-	mustWrite(t, filepath.Join(dir, ".agnostic-ai", "ignore", "build.md"),
+	testutil.WriteFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+target+"]\n")
+	testutil.WriteFile(t, filepath.Join(dir, ".agnostic-ai", "ignore", "build.md"),
 		"---\nname: build\n---\n\ndist/\nnode_modules/\n")
-	mustWrite(t, filepath.Join(dir, filepath.FromSlash(ignoreFile)),
+	testutil.WriteFile(t, filepath.Join(dir, filepath.FromSlash(ignoreFile)),
 		"# hand-authored by the team\nmy-secrets/\n*.key\n")
-}
-
-func mustWrite(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }

@@ -12,8 +12,8 @@ import (
 func TestWalkSourceRoot_LinkedSourceRetainsLexicalPathsAndSkipsNestedAlias(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	target, nested := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(target, "assets", "data.txt"), "Data.\n")
-	mustWrite(t, filepath.Join(nested, "outside.txt"), "Do not descend.\n")
+	testutil.WriteFile(t, filepath.Join(target, "assets", "data.txt"), "Data.\n")
+	testutil.WriteFile(t, filepath.Join(nested, "outside.txt"), "Do not descend.\n")
 	testutil.DirectoryAlias(t, nested, filepath.Join(target, "nested-alias"))
 	testutil.DirectoryAlias(t, target, "direct-alias")
 	testutil.DirectoryAlias(t, "direct-alias", "linked-root")
@@ -76,7 +76,7 @@ func TestWalkSourceRoot_LinkedSourceMissingRootPreservesCallbackError(t *testing
 
 func TestWalkSourceRoot_EmptyRootIsMissing(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	mustWrite(t, "present.txt", "Do not walk the current directory.\n")
+	testutil.WriteFile(t, "present.txt", "Do not walk the current directory.\n")
 	calls := 0
 	err := WalkSourceRoot("", func(path string, d fs.DirEntry, err error) error {
 		calls++
@@ -94,7 +94,7 @@ func TestWalkSourceRoot_EmptyRootIsMissing(t *testing.T) {
 func TestWalkSourceRoot_FileRootKeepsLexicalMetadata(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	target := t.TempDir()
-	mustWrite(t, filepath.Join(target, "instructions.md"), "Read this.\n")
+	testutil.WriteFile(t, filepath.Join(target, "instructions.md"), "Read this.\n")
 	testutil.DirectoryAlias(t, target, "linked-dir")
 	root := filepath.Join("linked-dir", "instructions.md")
 	calls := 0
@@ -133,8 +133,8 @@ func TestLoad_LinkedSourceDanglingRootIsEmptyAndCycleReportsPath(t *testing.T) {
 
 func TestWalkSourceRoot_SkipsMoveStagingFolders(t *testing.T) {
 	root := t.TempDir()
-	mustWrite(t, filepath.Join(root, "kept", "SKILL.md"), "Kept.\n")
-	mustWrite(t, filepath.Join(root, MoveStagingPrefix+"1", "old", "SKILL.md"), "Old.\n")
+	testutil.WriteFile(t, filepath.Join(root, "kept", "SKILL.md"), "Kept.\n")
+	testutil.WriteFile(t, filepath.Join(root, MoveStagingPrefix+"1", "old", "SKILL.md"), "Old.\n")
 	var seen []string
 	err := WalkSourceRoot(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

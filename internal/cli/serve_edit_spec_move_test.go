@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 type specMoveTestReply struct {
@@ -289,16 +290,6 @@ func TestSpecMove_OnePreviewCoversEachChoice(t *testing.T) {
 	}
 }
 
-func symlinkOrSkip(t *testing.T, target, link string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, link); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-}
-
 func TestSpecMove_RefusesWhenSourceAndDestinationAreTheSameFile(t *testing.T) {
 	project, _ := moveProject(t)
 	// The user setup is the project's own .agnostic-ai folder.
@@ -317,7 +308,7 @@ func TestSpecMove_RefusesWhenSourceAndDestinationAreTheSameFile(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(userLevel, "agents")); err != nil {
 		t.Fatal(err)
 	}
-	symlinkOrSkip(t, filepath.Join(project, ".agnostic-ai", "agents"), filepath.Join(userLevel, "agents"))
+	testutil.SymlinkOrSkip(t, filepath.Join(project, ".agnostic-ai", "agents"), filepath.Join(userLevel, "agents"))
 	code, reply := postSpecMove(t, projectMoveHandler(project, userLevel), moveBody("agent", "guard", "project", "global", "move"))
 	if code != http.StatusConflict || !strings.Contains(reply.Error, "same") {
 		t.Errorf("linked kind folder = %d %+v", code, reply)
@@ -343,7 +334,7 @@ func TestSpecMove_RefusesASkillAtTheSkillsFolderRoot(t *testing.T) {
 func TestSpecMove_RefusesADestinationLinkedOutsideTheSetup(t *testing.T) {
 	project, userLevel := moveProject(t)
 	outside := t.TempDir()
-	symlinkOrSkip(t, outside, filepath.Join(userLevel, "agents"))
+	testutil.SymlinkOrSkip(t, outside, filepath.Join(userLevel, "agents"))
 	code, reply := postSpecMove(t, projectMoveHandler(project, userLevel), moveBody("agent", "guard", "project", "global", "copy"))
 	if code != http.StatusUnprocessableEntity || !strings.Contains(reply.Error, "outside") {
 		t.Errorf("= %d %+v, want 422 naming outside", code, reply)

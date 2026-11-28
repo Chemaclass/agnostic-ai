@@ -19,10 +19,10 @@ func TestDoctorCheckReferences_CleanForEveryTarget(t *testing.T) {
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
-			mustWrite(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+target+"]\n")
-			mustWrite(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
-			mustWrite(t, ".agnostic-ai/rules/style.md", "---\nname: style\n---\nSee [x](missing-from-rule.md).\n")
-			mustWrite(t, ".agnostic-ai/skills/deploy/SKILL.md", "---\nname: deploy\ndescription: deploy\n---\n"+
+			testutil.WriteFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+target+"]\n")
+			testutil.WriteFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
+			testutil.WriteFile(t, ".agnostic-ai/rules/style.md", "---\nname: style\n---\nSee [x](missing-from-rule.md).\n")
+			testutil.WriteFile(t, ".agnostic-ai/skills/deploy/SKILL.md", "---\nname: deploy\ndescription: deploy\n---\n"+
 				"See [docs](https://example.com/setup.md) and `[x](inline.md)`.\n\n```\n[y](fenced.md)\n```\n")
 			runCmd(t, "sync")
 			runCmd(t, "doctor", "--check-references")
@@ -35,10 +35,10 @@ func TestDoctorCheckReferences_CleanForEveryTarget(t *testing.T) {
 // the emitted file clears it.
 func TestDoctorCheckReferences_BrokenEmittedReferenceFailsUntilRestored(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	mustWrite(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
-	mustWrite(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
-	mustWrite(t, ".agnostic-ai/skills/deploy/SKILL.md", "---\nname: deploy\ndescription: deploy\n---\nRead [setup](references/setup.md).\n")
-	mustWrite(t, ".agnostic-ai/skills/deploy/references/setup.md", "setup\n")
+	testutil.WriteFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	testutil.WriteFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
+	testutil.WriteFile(t, ".agnostic-ai/skills/deploy/SKILL.md", "---\nname: deploy\ndescription: deploy\n---\nRead [setup](references/setup.md).\n")
+	testutil.WriteFile(t, ".agnostic-ai/skills/deploy/references/setup.md", "setup\n")
 	runCmd(t, "sync")
 	runCmd(t, "doctor", "--check-references")
 
@@ -47,6 +47,6 @@ func TestDoctorCheckReferences_BrokenEmittedReferenceFailsUntilRestored(t *testi
 	must(t, os.Remove(emitted))
 	runCmdExpectErr(t, "doctor", "--check-references")
 
-	mustWrite(t, emitted, body)
+	testutil.WriteFile(t, emitted, body)
 	runCmd(t, "doctor", "--check-references")
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -256,7 +257,7 @@ func TestKiroRoundTrip_HooksSurviveSyncImportSync(t *testing.T) {
 
 	firstPaths := sortedKeys(first)
 	secondPaths := sortedKeys(second)
-	if !equalStringSlice(firstPaths, secondPaths) {
+	if !slices.Equal(firstPaths, secondPaths) {
 		t.Fatalf("emit path set changed across round-trip\nfirst:  %v\nsecond: %v",
 			firstPaths, secondPaths)
 	}

@@ -18,12 +18,12 @@ import (
 func setupSkillReferencesProject(t *testing.T, target string) {
 	t.Helper()
 	testutil.Chdir(t, t.TempDir())
-	mustWrite(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+target+"]\n")
-	mustWrite(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
-	mustWrite(t, ".agnostic-ai/skills/keep/SKILL.md", "---\nname: keep\ndescription: keep\n---\nbody\n")
-	mustWrite(t, ".agnostic-ai/skills/gone/SKILL.md", "---\nname: gone\ndescription: gone\n---\nbody\n")
+	testutil.WriteFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+target+"]\n")
+	testutil.WriteFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
+	testutil.WriteFile(t, ".agnostic-ai/skills/keep/SKILL.md", "---\nname: keep\ndescription: keep\n---\nbody\n")
+	testutil.WriteFile(t, ".agnostic-ai/skills/gone/SKILL.md", "---\nname: gone\ndescription: gone\n---\nbody\n")
 	for _, f := range []string{"a", "b", "c"} {
-		mustWrite(t, ".agnostic-ai/skills/gone/references/"+f+".md", "ref\n")
+		testutil.WriteFile(t, ".agnostic-ai/skills/gone/references/"+f+".md", "ref\n")
 	}
 }
 
@@ -98,7 +98,7 @@ func TestSync_EditedReferenceOfDeletedSkillIsKeptAndFailsCheck(t *testing.T) {
 	setupSkillReferencesProject(t, "claude")
 	runCmd(t, "sync")
 	const edited = ".claude/skills/gone/references/a.md"
-	mustWrite(t, edited, "my notes\n")
+	testutil.WriteFile(t, edited, "my notes\n")
 
 	must(t, os.RemoveAll(".agnostic-ai/skills/gone"))
 	runCmd(t, "sync")

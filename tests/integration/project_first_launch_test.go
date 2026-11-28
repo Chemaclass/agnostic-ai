@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestProjectLifecycle_FirstLaunchAfterFreshInstall(t *testing.T) {
@@ -43,10 +45,10 @@ func TestProjectLifecycle_FirstLaunchAfterFreshInstall(t *testing.T) {
 
 	for i := range 8 {
 		dir := filepath.Join(t.TempDir(), fmt.Sprintf("fresh project %d", i))
-		mustWrite(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\nrequires: '99.1.0'\ntargets: [codex]\n")
-		mustWrite(t, filepath.Join(dir, ".agnostic-ai/rules/example.md"), "---\nname: example\ndescription: Example rule.\n---\nKeep the public API stable.\n")
-		mustWrite(t, filepath.Join(dir, "package.json"), "{\"private\":true,\"packageManager\":\"pnpm@10.0.0\",\"devDependencies\":{\"agnostic-ai\":\"99.1.0\"}}\n")
-		mustWrite(t, filepath.Join(dir, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nfixtureVersion: 99.1.0\n")
+		testutil.WriteFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\nrequires: '99.1.0'\ntargets: [codex]\n")
+		testutil.WriteFile(t, filepath.Join(dir, ".agnostic-ai/rules/example.md"), "---\nname: example\ndescription: Example rule.\n---\nKeep the public API stable.\n")
+		testutil.WriteFile(t, filepath.Join(dir, "package.json"), "{\"private\":true,\"packageManager\":\"pnpm@10.0.0\",\"devDependencies\":{\"agnostic-ai\":\"99.1.0\"}}\n")
+		testutil.WriteFile(t, filepath.Join(dir, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nfixtureVersion: 99.1.0\n")
 		diagnostic := filepath.Join(t.TempDir(), "launcher.jsonl")
 		t.Setenv("AGNOSTIC_LIFECYCLE_LAUNCH_DIAGNOSTIC", diagnostic)
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)

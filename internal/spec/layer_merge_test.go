@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func loadExtending(t *testing.T, base, local string) Bundle {
@@ -26,9 +28,9 @@ func loadExtending(t *testing.T, base, local string) Bundle {
 func TestLoadLayered_LocalLayerOverridesOneFieldAndExtendsTheBody(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "skills", "custom", "SKILL.md"),
+	testutil.WriteFile(t, filepath.Join(base, "skills", "custom", "SKILL.md"),
 		"---\nname: custom\ndescription: Shared skill\nmodel:\n  claude: sonnet\n  codex: gpt\n---\nfoo for\n")
-	mustWrite(t, filepath.Join(local, "skills", "custom", "SKILL.md"),
+	testutil.WriteFile(t, filepath.Join(local, "skills", "custom", "SKILL.md"),
 		"---\nname: custom\nmodel:\n  claude: opus\n---\n::parent\nbar baz\n")
 
 	got := loadExtending(t, base, local).Skills[0]
@@ -49,8 +51,8 @@ func TestLoadLayered_LocalLayerOverridesOneFieldAndExtendsTheBody(t *testing.T) 
 func TestLoadLayered_LocalLayerKeepsTheSharedBodyWhenItsOwnIsEmpty(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\n---\nReview carefully.\n")
-	mustWrite(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: opus\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\n---\nReview carefully.\n")
+	testutil.WriteFile(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: opus\n---\n")
 
 	got := loadExtending(t, base, local).Agents[0]
 	if got.Meta["model"] != "opus" || got.Body != "Review carefully.\n" {
@@ -61,8 +63,8 @@ func TestLoadLayered_LocalLayerKeepsTheSharedBodyWhenItsOwnIsEmpty(t *testing.T)
 func TestLoadLayered_LocalLayerBodyWithoutParentReplacesTheSharedOne(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\n---\nShared.\n")
-	mustWrite(t, filepath.Join(local, "rules", "style.md"), "---\nname: style\n---\nMine.\n")
+	testutil.WriteFile(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\n---\nShared.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "style.md"), "---\nname: style\n---\nMine.\n")
 
 	if got := loadExtending(t, base, local).Rules[0].Body; got != "Mine.\n" {
 		t.Errorf("body = %q, want the local body", got)
@@ -72,8 +74,8 @@ func TestLoadLayered_LocalLayerBodyWithoutParentReplacesTheSharedOne(t *testing.
 func TestLoadLayered_LocalLayerParentCanWrapTheSharedBody(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\n---\nShared.\n")
-	mustWrite(t, filepath.Join(local, "rules", "style.md"), "---\nname: style\n---\nBefore.\n::parent\nAfter.\n")
+	testutil.WriteFile(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\n---\nShared.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "style.md"), "---\nname: style\n---\nBefore.\n::parent\nAfter.\n")
 
 	if got := loadExtending(t, base, local).Rules[0].Body; got != "Before.\nShared.\nAfter.\n" {
 		t.Errorf("body = %q", got)
@@ -83,8 +85,8 @@ func TestLoadLayered_LocalLayerParentCanWrapTheSharedBody(t *testing.T) {
 func TestLoadLayered_LocalLayerNullDeletesAField(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\ntools: [Read, Bash]\nmodel: sonnet\n---\nBody.\n")
-	mustWrite(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\ntools: null\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\ntools: [Read, Bash]\nmodel: sonnet\n---\nBody.\n")
+	testutil.WriteFile(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\ntools: null\n---\n")
 
 	got := loadExtending(t, base, local).Agents[0]
 	if _, ok := got.Meta["tools"]; ok {
@@ -103,8 +105,8 @@ func TestLoadLayered_LocalLayerNullDeletesAField(t *testing.T) {
 func TestLoadLayered_LocalLayerMergesMapsAndReplacesLists(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "mcps", "docs.yaml"), "name: docs\ncommand: npx\nargs: [a, b]\nenv:\n  A: \"1\"\n  B: \"2\"\n")
-	mustWrite(t, filepath.Join(local, "mcps", "docs.yaml"), "name: docs\nargs: [c]\nenv:\n  B: \"3\"\n  C: \"4\"\n")
+	testutil.WriteFile(t, filepath.Join(base, "mcps", "docs.yaml"), "name: docs\ncommand: npx\nargs: [a, b]\nenv:\n  A: \"1\"\n  B: \"2\"\n")
+	testutil.WriteFile(t, filepath.Join(local, "mcps", "docs.yaml"), "name: docs\nargs: [c]\nenv:\n  B: \"3\"\n  C: \"4\"\n")
 
 	got := loadExtending(t, base, local).MCPs[0]
 	if !reflect.DeepEqual(got.Meta["args"], []any{"c"}) {
@@ -124,7 +126,7 @@ func TestLoadLayered_LocalLayerMergesMapsAndReplacesLists(t *testing.T) {
 func TestLoadLayered_LocalLayerNewNameDropsAStrayParentMarker(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(local, "rules", "mine.md"), "---\nname: mine\n---\n::parent\nOnly mine.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "mine.md"), "---\nname: mine\n---\n::parent\nOnly mine.\n")
 
 	if got := loadExtending(t, base, local).Rules[0].Body; got != "Only mine.\n" {
 		t.Errorf("body = %q", got)
@@ -135,9 +137,9 @@ func TestLoadLayered_LocalSkillKeepsSharedAssetsUnlessItShipsItsOwn(t *testing.T
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
 	baseSkill := filepath.Join(base, "skills", "lint", "SKILL.md")
-	mustWrite(t, baseSkill, "---\nname: lint\n---\nLint.\n")
-	mustWrite(t, filepath.Join(base, "skills", "lint", "check.sh"), "echo shared\n")
-	mustWrite(t, filepath.Join(local, "skills", "lint", "SKILL.md"), "---\nname: lint\ndescription: Mine\n---\n")
+	testutil.WriteFile(t, baseSkill, "---\nname: lint\n---\nLint.\n")
+	testutil.WriteFile(t, filepath.Join(base, "skills", "lint", "check.sh"), "echo shared\n")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "lint", "SKILL.md"), "---\nname: lint\ndescription: Mine\n---\n")
 
 	localSkill := filepath.Join(local, "skills", "lint", "SKILL.md")
 	got := loadExtending(t, base, local).Skills[0]
@@ -148,7 +150,7 @@ func TestLoadLayered_LocalSkillKeepsSharedAssetsUnlessItShipsItsOwn(t *testing.T
 		t.Errorf("asset dir = %q, want the shared folder", got.SkillAssetDir())
 	}
 
-	mustWrite(t, filepath.Join(local, "skills", "lint", "check.sh"), "echo mine\n")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "lint", "check.sh"), "echo mine\n")
 	if got := loadExtending(t, base, local).Skills[0].SkillAssetDir(); got != filepath.Dir(localSkill) {
 		t.Errorf("asset dir = %q, want the local folder once it ships assets", got)
 	}
@@ -157,8 +159,8 @@ func TestLoadLayered_LocalSkillKeepsSharedAssetsUnlessItShipsItsOwn(t *testing.T
 func TestLoadLayered_NonExtendingLayerStillReplacesTheWholeEntry(t *testing.T) {
 	t.Parallel()
 	base, over := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\n---\nShared.\n")
-	mustWrite(t, filepath.Join(over, "agents", "reviewer.md"), "---\nname: reviewer\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\n---\nShared.\n")
+	testutil.WriteFile(t, filepath.Join(over, "agents", "reviewer.md"), "---\nname: reviewer\n---\n")
 
 	src := defaultsForTest().Sources
 	b, err := LoadLayered([]Layer{{Name: "pack:x", Root: base, Sources: src}, {Name: "project", Root: over, Sources: src}})
@@ -176,9 +178,9 @@ func TestLoadLayered_NonExtendingLayerStillReplacesTheWholeEntry(t *testing.T) {
 func TestLoadLayered_LocalDuplicateStillExtendsTheSharedSpec(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\ndescription: Shared\n---\nShared.\n")
-	mustWrite(t, filepath.Join(local, "rules", "a.md"), "---\nname: style\n---\nFirst.\n")
-	mustWrite(t, filepath.Join(local, "rules", "b.md"), "---\nname: style\n---\n::parent\nSecond.\n")
+	testutil.WriteFile(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\ndescription: Shared\n---\nShared.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "a.md"), "---\nname: style\n---\nFirst.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "b.md"), "---\nname: style\n---\n::parent\nSecond.\n")
 
 	b := loadExtending(t, base, local)
 	got := b.Rules[0]
@@ -199,8 +201,8 @@ func TestLoadLayered_LocalFileLocationDecidesTheScope(t *testing.T) {
 		{"rules/style.md", "rules/backend/style.md", "backend"},
 	} {
 		base, local := t.TempDir(), t.TempDir()
-		mustWrite(t, filepath.Join(base, tc.shared), "---\nname: style\n---\nShared.\n")
-		mustWrite(t, filepath.Join(local, tc.local), "---\nname: style\n---\n")
+		testutil.WriteFile(t, filepath.Join(base, tc.shared), "---\nname: style\n---\nShared.\n")
+		testutil.WriteFile(t, filepath.Join(local, tc.local), "---\nname: style\n---\n")
 		if got := loadExtending(t, base, local).Rules[0].Scope; got != tc.want {
 			t.Errorf("shared %s, local %s: scope = %q, want %q", tc.shared, tc.local, got, tc.want)
 		}
@@ -212,8 +214,8 @@ func TestLoadLayered_LocalFileLocationDecidesTheScope(t *testing.T) {
 func TestLoadLayered_ParentClosesAnOpenFenceBeforeLocalText(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\n---\nShared.\n::target claude\nClaude only.\n")
-	mustWrite(t, filepath.Join(local, "rules", "style.md"), "---\nname: style\n---\n::parent\nFor everyone.\n")
+	testutil.WriteFile(t, filepath.Join(base, "rules", "style.md"), "---\nname: style\n---\nShared.\n::target claude\nClaude only.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "style.md"), "---\nname: style\n---\n::parent\nFor everyone.\n")
 
 	got := loadExtending(t, base, local).Rules[0]
 	codex := got.BodyFor("codex")
@@ -230,8 +232,8 @@ func TestLoadLayered_ParentClosesAnOpenFenceBeforeLocalText(t *testing.T) {
 func TestLoadLayered_LocalKeepsATargetDeleteMarker(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\nx-codex:\n  effort: high\n---\nBody.\n")
-	mustWrite(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\nx-codex:\n  model: null\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\nx-codex:\n  effort: high\n---\nBody.\n")
+	testutil.WriteFile(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\nx-codex:\n  model: null\n---\n")
 
 	got := loadExtending(t, base, local).Agents[0]
 	x, _ := got.Meta["x-codex"].(map[string]any)
@@ -248,8 +250,8 @@ func TestLoadLayered_LocalKeepsATargetDeleteMarker(t *testing.T) {
 func TestLoadLayered_NestedNullUnderATargetMapStillDeletes(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "skills", "lint", "SKILL.md"), "---\nname: lint\nx-codex:\n  interface:\n    icon: star\n    color: blue\n---\nBody.\n")
-	mustWrite(t, filepath.Join(local, "skills", "lint", "SKILL.md"), "---\nname: lint\nx-codex:\n  interface:\n    icon: null\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "skills", "lint", "SKILL.md"), "---\nname: lint\nx-codex:\n  interface:\n    icon: star\n    color: blue\n---\nBody.\n")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "lint", "SKILL.md"), "---\nname: lint\nx-codex:\n  interface:\n    icon: null\n---\n")
 
 	x, _ := loadExtending(t, base, local).Skills[0].Meta["x-codex"].(map[string]any)
 	iface, _ := x["interface"].(map[string]any)
@@ -268,11 +270,11 @@ func TestLoadLayered_UnreadableLocalSkillFolderFails(t *testing.T) {
 		t.Skip("root reads any directory")
 	}
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "skills", "lint", "SKILL.md"), "---\nname: lint\n---\nShared.\n")
-	mustWrite(t, filepath.Join(base, "skills", "lint", "check.sh"), "echo shared\n")
-	mustWrite(t, filepath.Join(local, "skills", "lint", "SKILL.md"), "---\nname: lint\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "skills", "lint", "SKILL.md"), "---\nname: lint\n---\nShared.\n")
+	testutil.WriteFile(t, filepath.Join(base, "skills", "lint", "check.sh"), "echo shared\n")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "lint", "SKILL.md"), "---\nname: lint\n---\n")
 	locked := filepath.Join(local, "skills", "lint", "scripts")
-	mustWrite(t, filepath.Join(locked, "check.sh"), "echo mine\n")
+	testutil.WriteFile(t, filepath.Join(locked, "check.sh"), "echo mine\n")
 	if err := os.Chmod(locked, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -292,8 +294,8 @@ func TestLoadLayered_LocalLayerRecordsTheSharedSpecAndItsOwnKeys(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
 	shared := filepath.Join(base, "settings", "defaults.yaml")
-	mustWrite(t, shared, "name: defaults\ndescription: Shared\nmodel: sonnet\neffort: high\n")
-	mustWrite(t, filepath.Join(local, "settings", "defaults.yaml"), "name: defaults\nmodel: opus\n")
+	testutil.WriteFile(t, shared, "name: defaults\ndescription: Shared\nmodel: sonnet\neffort: high\n")
+	testutil.WriteFile(t, filepath.Join(local, "settings", "defaults.yaml"), "name: defaults\nmodel: opus\n")
 
 	got := loadExtending(t, base, local).Settings[0]
 	if got.Base == nil || got.Base.Path != shared || got.Base.Meta["model"] != "sonnet" {
@@ -310,8 +312,8 @@ func TestLoadLayered_LocalLayerRecordsTheSharedSpecAndItsOwnKeys(t *testing.T) {
 func TestLoadLayered_LocalPerToolMapKeepsTheSharedSettingsValueAsDefault(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "settings", "defaults.yaml"), "name: defaults\nmodel: sonnet\neffort: high\n")
-	mustWrite(t, filepath.Join(local, "settings", "defaults.yaml"), "name: defaults\nmodel:\n  codex: gpt-5.5\neffort:\n  default: low\n  codex: medium\n")
+	testutil.WriteFile(t, filepath.Join(base, "settings", "defaults.yaml"), "name: defaults\nmodel: sonnet\neffort: high\n")
+	testutil.WriteFile(t, filepath.Join(local, "settings", "defaults.yaml"), "name: defaults\nmodel:\n  codex: gpt-5.5\neffort:\n  default: low\n  codex: medium\n")
 
 	got := loadExtending(t, base, local).Settings[0]
 	if want := map[string]any{"default": "sonnet", "codex": "gpt-5.5"}; !reflect.DeepEqual(got.Meta["model"], want) {
@@ -328,8 +330,8 @@ func TestLoadLayered_LocalPerToolMapKeepsTheSharedSettingsValueAsDefault(t *test
 func TestLoadLayered_LocalMapStillReplacesASharedAgentModel(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\n---\nReview.\n")
-	mustWrite(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\nmodel:\n  codex: gpt-5.5\n---\n")
+	testutil.WriteFile(t, filepath.Join(base, "agents", "reviewer.md"), "---\nname: reviewer\nmodel: sonnet\n---\nReview.\n")
+	testutil.WriteFile(t, filepath.Join(local, "agents", "reviewer.md"), "---\nname: reviewer\nmodel:\n  codex: gpt-5.5\n---\n")
 
 	got := loadExtending(t, base, local).Agents[0]
 	if want := map[string]any{"codex": "gpt-5.5"}; !reflect.DeepEqual(got.Meta["model"], want) {

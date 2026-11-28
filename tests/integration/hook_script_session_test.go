@@ -19,17 +19,17 @@ func setupHookScriptProject(t *testing.T, unmanaged ...string) {
 	if len(unmanaged) > 0 {
 		config += "sync:\n  unmanaged:\n    - " + strings.Join(unmanaged, "\n    - ") + "\n"
 	}
-	mustWrite(t, "agnostic-ai.yaml", config)
-	mustWrite(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
-	mustWrite(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\ndescription: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: "+guardScript+"\n")
-	mustWrite(t, ".agnostic-ai/scripts/claude/guard.sh", "#!/bin/sh\necho stash\n")
+	testutil.WriteFile(t, "agnostic-ai.yaml", config)
+	testutil.WriteFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# A\n")
+	testutil.WriteFile(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\ndescription: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: "+guardScript+"\n")
+	testutil.WriteFile(t, ".agnostic-ai/scripts/claude/guard.sh", "#!/bin/sh\necho stash\n")
 }
 
 // A hand-edited hook script listed under sync.unmanaged survives sync and
 // never counts as drift (#789).
 func TestSync_UnmanagedHookScriptSurvives(t *testing.T) {
 	setupHookScriptProject(t, guardScript)
-	mustWrite(t, guardScript, "hand-owned\n")
+	testutil.WriteFile(t, guardScript, "hand-owned\n")
 
 	runCmd(t, "sync")
 
@@ -47,7 +47,7 @@ func TestSync_HookScriptIsTrackedAndSweptWithItsHook(t *testing.T) {
 	if got := readString(t, guardScript); got != "#!/bin/sh\necho stash\n" {
 		t.Fatalf("script not materialized: %q", got)
 	}
-	mustWrite(t, guardScript, "edited\n")
+	testutil.WriteFile(t, guardScript, "edited\n")
 	runCmdExpectErr(t, "sync", "--check")
 	runCmd(t, "sync")
 
@@ -61,10 +61,10 @@ func TestSync_HookScriptIsTrackedAndSweptWithItsHook(t *testing.T) {
 
 func TestSync_NeutralHookScriptIsTrackedAndSweptWithItsHook(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
-	mustWrite(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex]\n")
-	mustWrite(t, ".agnostic-ai/AGNOSTIC_AI.md", "# Project\n")
-	mustWrite(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\nevent: PreToolUse\ncommand: .agnostic-ai/scripts/guard.sh\n")
-	mustWrite(t, ".agnostic-ai/scripts/guard.sh", "#!/bin/sh\necho shared\n")
+	testutil.WriteFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex]\n")
+	testutil.WriteFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# Project\n")
+	testutil.WriteFile(t, ".agnostic-ai/hooks/guard.yaml", "name: guard\nevent: PreToolUse\ncommand: .agnostic-ai/scripts/guard.sh\n")
+	testutil.WriteFile(t, ".agnostic-ai/scripts/guard.sh", "#!/bin/sh\necho shared\n")
 	must(t, os.Chmod(".agnostic-ai/scripts/guard.sh", 0o755))
 	runCmd(t, "sync")
 	for _, script := range []string{".claude/hooks/guard.sh", ".codex/hooks/guard.sh"} {
@@ -73,7 +73,7 @@ func TestSync_NeutralHookScriptIsTrackedAndSweptWithItsHook(t *testing.T) {
 		}
 	}
 	runCmd(t, "sync", "--check")
-	mustWrite(t, ".codex/hooks/guard.sh", "edited\n")
+	testutil.WriteFile(t, ".codex/hooks/guard.sh", "edited\n")
 	runCmdExpectErr(t, "sync", "--check")
 	runCmd(t, "sync")
 	must(t, os.Remove(".agnostic-ai/hooks/guard.yaml"))

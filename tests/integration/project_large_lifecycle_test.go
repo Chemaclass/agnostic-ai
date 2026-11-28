@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *testing.T) {
@@ -29,7 +31,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 	t.Setenv("AGNOSTIC_AI_PROJECT_BOOTSTRAP", "")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	gitConfig := filepath.Join(t.TempDir(), "gitconfig")
-	mustWrite(t, gitConfig, "[user]\n name = lifecycle\n email = lifecycle@example.invalid\n[commit]\n gpgsign = false\n[core]\n autocrlf = false\n")
+	testutil.WriteFile(t, gitConfig, "[user]\n name = lifecycle\n email = lifecycle@example.invalid\n[commit]\n gpgsign = false\n[core]\n autocrlf = false\n")
 	t.Setenv("GIT_CONFIG_GLOBAL", gitConfig)
 	emptyHooks := t.TempDir()
 
@@ -67,22 +69,22 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 	}
 
 	source := setupFixture(t)
-	mustWrite(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, cursor]\ngitignore:\n  enabled: true\n  commit: [instructions, hooks]\n")
+	testutil.WriteFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex, cursor]\ngitignore:\n  enabled: true\n  commit: [instructions, hooks]\n")
 	const scopedSource = ".agnostic-ai/rules/api.md"
 	const scopedBody = "Version every route.\n"
 	const scopedPrefix = "---\nname: api\ndescription: API conventions.\nscope: services/api\n---\n"
-	mustWrite(t, filepath.Join(source, scopedSource), scopedPrefix+scopedBody)
-	mustWrite(t, filepath.Join(source, "services/api/main.go"), "package api\n")
+	testutil.WriteFile(t, filepath.Join(source, scopedSource), scopedPrefix+scopedBody)
+	testutil.WriteFile(t, filepath.Join(source, "services/api/main.go"), "package api\n")
 	for i := range 495 {
 		skill := fmt.Sprintf("catalog-%04d", i)
-		mustWrite(t, filepath.Join(source, ".agnostic-ai/skills", skill, "SKILL.md"),
+		testutil.WriteFile(t, filepath.Join(source, ".agnostic-ai/skills", skill, "SKILL.md"),
 			fmt.Sprintf("---\nname: %s\ndescription: Read catalog guidance %d.\n---\nRead the catalog guidance.\n", skill, i))
 	}
 	const assetSource = ".agnostic-ai/skills/catalog-0000/references/guide.md"
 	const asset = "Catalog reference for the initial branch.\n"
-	mustWrite(t, filepath.Join(source, assetSource), asset)
-	mustWrite(t, filepath.Join(source, "CLAUDE.md"), "# Existing project\n\nKeep the public API stable.\n")
-	mustWrite(t, filepath.Join(source, ".claude/rules/adopted.md"), "---\nname: adopted\ndescription: Adopted native rule.\n---\nRetain the existing convention.\n")
+	testutil.WriteFile(t, filepath.Join(source, assetSource), asset)
+	testutil.WriteFile(t, filepath.Join(source, "CLAUDE.md"), "# Existing project\n\nKeep the public API stable.\n")
+	testutil.WriteFile(t, filepath.Join(source, ".claude/rules/adopted.md"), "---\nname: adopted\ndescription: Adopted native rule.\n---\nRetain the existing convention.\n")
 	git(source, "init", "-q", "-b", "main")
 	git(source, "add", "-A")
 	git(source, "commit", "-qm", "native project and portable catalog")
@@ -171,7 +173,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 		for _, dir := range []string{clone, linked} {
 			for _, drift := range []bool{false, true} {
 				if drift {
-					mustWrite(t, filepath.Join(dir, driftPath), "{\"edited\":true}\n")
+					testutil.WriteFile(t, filepath.Join(dir, driftPath), "{\"edited\":true}\n")
 				}
 				beforeFiles := lifecycleFiles(t, dir)
 				beforeOutputs := lifecycleOutputs(t, dir)
@@ -239,7 +241,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 					}
 				}
 			}
-			mustWrite(t, filepath.Join(dir, driftPath), string(initial[driftPath]))
+			testutil.WriteFile(t, filepath.Join(dir, driftPath), string(initial[driftPath]))
 			assertLifecycleOutputs(t, dir, initial)
 			status(dir, "")
 		}
@@ -351,18 +353,18 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustWrite(t, configPath, "requires: '>=99.1.0 <100.0.0'\n"+string(config))
+		testutil.WriteFile(t, configPath, "requires: '>=99.1.0 <100.0.0'\n"+string(config))
 		ignorePath := filepath.Join(clone, ".gitignore")
 		ignore, err := os.ReadFile(ignorePath)
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustWrite(t, ignorePath, string(ignore)+"node_modules/\n")
+		testutil.WriteFile(t, ignorePath, string(ignore)+"node_modules/\n")
 		contractOutputs := cloneLifecycleOutputs(initial)
 		contractOutputs[".gitignore"] = []byte(string(ignore) + "node_modules/\n")
 		packagePath := filepath.Join(clone, "package.json")
-		mustWrite(t, packagePath, `{ "private": true, "packageManager": "pnpm@10.0.0", "devDependencies": { "agnostic-ai": "99.1.0" } }`+"\n")
-		mustWrite(t, filepath.Join(clone, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nfixtureVersion: 99.1.0\n")
+		testutil.WriteFile(t, packagePath, `{ "private": true, "packageManager": "pnpm@10.0.0", "devDependencies": { "agnostic-ai": "99.1.0" } }`+"\n")
+		testutil.WriteFile(t, filepath.Join(clone, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nfixtureVersion: 99.1.0\n")
 		git(clone, "add", "agnostic-ai.yaml", ".gitignore", "package.json", "pnpm-lock.yaml")
 		git(clone, "commit", "-qm", "fixture candidate package contract")
 		oldCommit := strings.TrimSpace(git(clone, "rev-parse", "HEAD"))
@@ -384,8 +386,8 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 			unchanged(dir, func() { cli(dir, "project", "--check") })
 		}
 		git(clone, "checkout", "-qb", "dependency-new")
-		mustWrite(t, packagePath, `{ "private": true, "packageManager": "pnpm@10.0.0", "devDependencies": { "agnostic-ai": "99.2.0" } }`+"\n")
-		mustWrite(t, filepath.Join(clone, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nfixtureVersion: 99.2.0\n")
+		testutil.WriteFile(t, packagePath, `{ "private": true, "packageManager": "pnpm@10.0.0", "devDependencies": { "agnostic-ai": "99.2.0" } }`+"\n")
+		testutil.WriteFile(t, filepath.Join(clone, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\nfixtureVersion: 99.2.0\n")
 		git(clone, "add", "package.json", "pnpm-lock.yaml")
 		git(clone, "commit", "-qm", "change fixture candidate package pin")
 		newCommit := strings.TrimSpace(git(clone, "rev-parse", "HEAD"))
@@ -420,7 +422,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 			if err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
-			mustWrite(t, exclude, string(existing)+"\nnode_modules/\n")
+			testutil.WriteFile(t, exclude, string(existing)+"\nnode_modules/\n")
 		}
 		for _, dir := range []string{clone, linked} {
 			metadataPath := filepath.Join(dir, "node_modules", "agnostic-ai", "package.json")
@@ -523,7 +525,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 		assertLifecycleOutputs(t, migration, initial)
 		status(migration, "")
 		for _, skill := range []string{"migration-edit", "migration-delete", "migration-conflict"} {
-			mustWrite(t, filepath.Join(migration, "native", skill, "SKILL.md"),
+			testutil.WriteFile(t, filepath.Join(migration, "native", skill, "SKILL.md"),
 				fmt.Sprintf("---\nname: %s\ndescription: Migration fixture.\n---\nOriginal guidance.\n", skill))
 		}
 		git(migration, "add", "native")
@@ -534,7 +536,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 			if err != nil {
 				t.Fatal(err)
 			}
-			mustWrite(t, filepath.Join(migration, ".agnostic-ai/skills", skill, "SKILL.md"), string(data))
+			testutil.WriteFile(t, filepath.Join(migration, ".agnostic-ai/skills", skill, "SKILL.md"), string(data))
 		}
 		git(migration, "rm", "-qr", "native")
 		cli(migration, "sync")
@@ -543,7 +545,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 		migrated := strings.TrimSpace(git(migration, "rev-parse", "HEAD"))
 		git(migration, "checkout", "--detach", "-q", base)
 		for _, skill := range []string{"migration-edit", "migration-add", "migration-conflict"} {
-			mustWrite(t, filepath.Join(migration, "native", skill, "SKILL.md"),
+			testutil.WriteFile(t, filepath.Join(migration, "native", skill, "SKILL.md"),
 				fmt.Sprintf("---\nname: %s\ndescription: Migration fixture.\n---\nNative branch guidance.\n", skill))
 		}
 		git(migration, "rm", "-qr", "native/migration-delete")
@@ -551,7 +553,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 		git(migration, "commit", "-qm", "edit add and delete native skills")
 		upstream := strings.TrimSpace(git(migration, "rev-parse", "HEAD"))
 		git(migration, "checkout", "--detach", "-q", migrated)
-		mustWrite(t, filepath.Join(migration, ".agnostic-ai/skills/migration-conflict/SKILL.md"),
+		testutil.WriteFile(t, filepath.Join(migration, ".agnostic-ai/skills/migration-conflict/SKILL.md"),
 			"---\nname: migration-conflict\ndescription: Migration fixture.\n---\nCanonical branch guidance.\n")
 		cli(migration, "sync")
 		git(migration, "add", "-A")
@@ -563,7 +565,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 		assertLifecycleOutputs(t, migrationLinked, lifecycleOutputs(t, migration))
 		for _, dir := range []string{migration, migrationLinked} {
 			status(dir, "")
-			mustWrite(t, filepath.Join(dir, "staged-note.txt"), "Keep this staged note.\n")
+			testutil.WriteFile(t, filepath.Join(dir, "staged-note.txt"), "Keep this staged note.\n")
 			git(dir, "add", "staged-note.txt")
 			beforeStatus := git(dir, "status", "--porcelain=v1", "--untracked-files=all")
 			if beforeStatus != "A  staged-note.txt\n" {
@@ -629,8 +631,8 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 
 	git(clone, "checkout", "-qb", "alternate")
 	const alternateAsset = "Catalog reference for the alternate branch.\n"
-	mustWrite(t, filepath.Join(clone, assetSource), alternateAsset)
-	mustWrite(t, filepath.Join(clone, scopedSource), scopedPrefix+"Document every route.\n")
+	testutil.WriteFile(t, filepath.Join(clone, assetSource), alternateAsset)
+	testutil.WriteFile(t, filepath.Join(clone, scopedSource), scopedPrefix+"Document every route.\n")
 	cli(clone, "sync")
 	alternate := lifecycleOutputs(t, clone)
 	if string(alternate[assetOutput]) != alternateAsset || bytes.Equal(alternate["services/api/AGENTS.md"], initial["services/api/AGENTS.md"]) {
@@ -655,9 +657,9 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 
 	const editedOutput = "services/api/AGENTS.md"
 	manual := []byte("Manual scoped instructions.\n")
-	mustWrite(t, filepath.Join(linked, editedOutput), string(manual))
+	testutil.WriteFile(t, filepath.Join(linked, editedOutput), string(manual))
 	manualSkill := append(bytes.Clone(initial[skillOutput]), []byte("Local skill note.\n")...)
-	mustWrite(t, filepath.Join(linked, skillOutput), string(manualSkill))
+	testutil.WriteFile(t, filepath.Join(linked, skillOutput), string(manualSkill))
 	beforeUnknown := lifecycleOutputs(t, linked)
 	indexPath := strings.TrimSpace(git(linked, "rev-parse", "--git-path", "index"))
 	if !filepath.IsAbs(indexPath) {
@@ -680,7 +682,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 	}
 	status(linked, " M "+editedOutput+"\n")
 	manual = append(bytes.Clone(initial[editedOutput]), manual...)
-	mustWrite(t, filepath.Join(linked, editedOutput), string(manual))
+	testutil.WriteFile(t, filepath.Join(linked, editedOutput), string(manual))
 	cli(linked, "sync", "--keep-edits")
 	kept := lifecycleOutputs(t, linked)
 	wantKept := cloneLifecycleOutputs(initial)
@@ -732,7 +734,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 	status(linked, "")
 	cli(linked, "sync", "--check")
 
-	mustWrite(t, filepath.Join(clone, scopedSource), scopedPrefix+"Check every route.\n")
+	testutil.WriteFile(t, filepath.Join(clone, scopedSource), scopedPrefix+"Check every route.\n")
 	git(clone, "add", "--", scopedSource)
 	cli(clone, "sync")
 	cli(clone, "sync", "--check")
@@ -896,7 +898,7 @@ func TestProjectLifecycleInstallerProcess(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(metadata), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, metadata, fmt.Sprintf(`{"name":"agnostic-ai","version":"%s"}`, version)+"\n")
+	testutil.WriteFile(t, metadata, fmt.Sprintf(`{"name":"agnostic-ai","version":"%s"}`, version)+"\n")
 	log, err := os.OpenFile(filepath.Join("node_modules", "lifecycle-installs.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		t.Fatal(err)

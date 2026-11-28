@@ -3,6 +3,8 @@ package spec
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestParseYAMLBytes_LiteralTagReadsAsTheBareValueAndIsRecorded(t *testing.T) {
@@ -53,8 +55,8 @@ func TestParseYAMLBytes_AliasOfATaggedValueIsMarked(t *testing.T) {
 func TestLoadLayered_LocalLayerKeepsTheMarkOfTheLayerThatSetsTheValue(t *testing.T) {
 	t.Parallel()
 	base, local := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(base, "mcps", "s.yaml"), "name: s\ncommand: x\nenv:\n  SHARED: !literal a\n  MODE: !literal b\n")
-	mustWrite(t, filepath.Join(local, "mcps", "s.yaml"), "name: s\nenv:\n  MODE: ${MODE}\n  OWN: !literal c\n")
+	testutil.WriteFile(t, filepath.Join(base, "mcps", "s.yaml"), "name: s\ncommand: x\nenv:\n  SHARED: !literal a\n  MODE: !literal b\n")
+	testutil.WriteFile(t, filepath.Join(local, "mcps", "s.yaml"), "name: s\nenv:\n  MODE: ${MODE}\n  OWN: !literal c\n")
 
 	got := loadExtending(t, base, local).MCPs[0]
 	if !got.MarkedLiteral("env", "SHARED") || got.MarkedLiteral("env", "MODE") || !got.MarkedLiteral("env", "OWN") {

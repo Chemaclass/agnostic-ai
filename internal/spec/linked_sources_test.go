@@ -22,11 +22,11 @@ func checkLinkedSourceRoots(t *testing.T, absolute bool) {
 	project := t.TempDir()
 	testutil.Chdir(t, project)
 	external := t.TempDir()
-	mustWrite(t, filepath.Join(external, "rules", "backend", "style.md"), "---\nname: style\n---\nUse plain words.\n")
-	mustWrite(t, filepath.Join(external, "agents", "backend", "reviewer.md"), "---\nname: reviewer\n---\nReview carefully.\n")
-	mustWrite(t, filepath.Join(external, "skills", "backend", "helper", "SKILL.md"), "---\nname: helper\n---\nHelp with edits.\n")
-	mustWrite(t, filepath.Join(external, "skills", "backend", "helper", "references", "guide.md"), "Bundled reference.\n")
-	mustWrite(t, filepath.Join(external, "mcps", "docs.yaml"), "name: docs\ncommand: npx\n")
+	testutil.WriteFile(t, filepath.Join(external, "rules", "backend", "style.md"), "---\nname: style\n---\nUse plain words.\n")
+	testutil.WriteFile(t, filepath.Join(external, "agents", "backend", "reviewer.md"), "---\nname: reviewer\n---\nReview carefully.\n")
+	testutil.WriteFile(t, filepath.Join(external, "skills", "backend", "helper", "SKILL.md"), "---\nname: helper\n---\nHelp with edits.\n")
+	testutil.WriteFile(t, filepath.Join(external, "skills", "backend", "helper", "references", "guide.md"), "Bundled reference.\n")
+	testutil.WriteFile(t, filepath.Join(external, "mcps", "docs.yaml"), "name: docs\ncommand: npx\n")
 	if err := os.MkdirAll(filepath.Join(project, "backend"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +81,9 @@ func checkLinkedSourceRoots(t *testing.T, absolute bool) {
 func TestLoad_LinkedSourceRootSkillKeepsAssetsOutOfSkillEntries(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	external := t.TempDir()
-	mustWrite(t, filepath.Join(external, "SKILL.md"), "---\nname: helper\n---\nHelp with edits.\n")
-	mustWrite(t, filepath.Join(external, "references", "guide.md"), "Reference, not another skill.\n")
-	mustWrite(t, filepath.Join(external, "scripts", "check.sh"), "echo check\n")
+	testutil.WriteFile(t, filepath.Join(external, "SKILL.md"), "---\nname: helper\n---\nHelp with edits.\n")
+	testutil.WriteFile(t, filepath.Join(external, "references", "guide.md"), "Reference, not another skill.\n")
+	testutil.WriteFile(t, filepath.Join(external, "scripts", "check.sh"), "echo check\n")
 	alias := "linked-skill"
 	testutil.DirectoryAlias(t, external, alias)
 	b, err := LoadBundle(".", &config.Config{Sources: config.Sources{Skills: alias}})
@@ -102,9 +102,9 @@ func TestLoad_LinkedSourceRootSkillKeepsAssetsOutOfSkillEntries(t *testing.T) {
 func TestExtendEntry_LinkedSourceSkillUsesOwnAssets(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	baseDir, localDir := t.TempDir(), t.TempDir()
-	mustWrite(t, filepath.Join(baseDir, "SKILL.md"), "Shared skill.\n")
-	mustWrite(t, filepath.Join(baseDir, "check.sh"), "echo shared\n")
-	mustWrite(t, filepath.Join(localDir, "SKILL.md"), "Local skill.\n")
+	testutil.WriteFile(t, filepath.Join(baseDir, "SKILL.md"), "Shared skill.\n")
+	testutil.WriteFile(t, filepath.Join(baseDir, "check.sh"), "echo shared\n")
+	testutil.WriteFile(t, filepath.Join(localDir, "SKILL.md"), "Local skill.\n")
 	alias := "linked-local-skill"
 	testutil.DirectoryAlias(t, localDir, alias)
 	base := Entry{Kind: KindSkill, Name: "helper", Path: filepath.Join(baseDir, "SKILL.md"), Body: "Shared skill.\n"}
@@ -116,7 +116,7 @@ func TestExtendEntry_LinkedSourceSkillUsesOwnAssets(t *testing.T) {
 	if got := extendEntry(base, over); got.SkillAssetDir() != baseDir {
 		t.Errorf("extension containing only a nested link lost shared assets: %q", got.SkillAssetDir())
 	}
-	mustWrite(t, filepath.Join(localDir, "scripts", "check.sh"), "echo local\n")
+	testutil.WriteFile(t, filepath.Join(localDir, "scripts", "check.sh"), "echo local\n")
 	got := extendEntry(base, over)
 	if got.SkillAssetDir() != alias || got.Path != over.Path || got.Body != over.Body {
 		t.Errorf("extension with assets = %#v, want local lexical asset folder %q", got, alias)

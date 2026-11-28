@@ -1,7 +1,6 @@
 package emit
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,7 +63,7 @@ func TestApplyImportMode_StripKeepsEmailLikeProse(t *testing.T) {
 
 func TestApplyImportMode_InlineEmbedsFileContent(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	mustWrite(t, filepath.Join(dir, "docs", "architecture.md"), "# Architecture\n\nLayered.\n")
+	testutil.WriteFile(t, filepath.Join(dir, "docs", "architecture.md"), "# Architecture\n\nLayered.\n")
 
 	body := "# Project\n\n@docs/architecture.md\n"
 	got, err := ApplyImportMode(body, ImportModeInline)
@@ -94,7 +93,7 @@ func TestApplyImportMode_InlineErrorsOnMissingFile(t *testing.T) {
 
 func TestRestoreImportInlines_RoundTripsInlineMode(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	mustWrite(t, filepath.Join(dir, "docs", "architecture.md"), "# Architecture\n\nLayered.\n")
+	testutil.WriteFile(t, filepath.Join(dir, "docs", "architecture.md"), "# Architecture\n\nLayered.\n")
 
 	body := "# Project\n\n@docs/architecture.md\n\nMore.\n"
 	inlined, err := ApplyImportMode(body, ImportModeInline)
@@ -103,15 +102,5 @@ func TestRestoreImportInlines_RoundTripsInlineMode(t *testing.T) {
 	}
 	if got := restoreImportInlines(inlined); got != body {
 		t.Errorf("round-trip mismatch.\nwant %q\ngot  %q", body, got)
-	}
-}
-
-func mustWrite(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }
