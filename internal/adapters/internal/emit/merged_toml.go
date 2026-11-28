@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -82,7 +83,39 @@ func parseTOMLMap(path string, data []byte) (map[string]any, error) {
 	if _, err := toml.Decode(string(data), &doc); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
+	keepTOMLWallClock(doc)
 	return doc, nil
+}
+
+// keepTOMLWallClock makes each local date, time and datetime under
+// value encode as it was written. The decoder reads one into a zone at
+// this machine's offset, and the encoder writes it from its UTC reading,
+// so away from UTC `2024-01-02` came back as `2024-01-01` and moved
+// again on every sync. Each is replaced by the instant whose UTC reading
+// is that wall clock, in the same zone, which says what kind it is.
+func keepTOMLWallClock(value any) any {
+	switch v := value.(type) {
+	case time.Time:
+		switch v.Location().String() {
+		case "date-local", "datetime-local", "time-local":
+			year, month, day := v.Date()
+			hour, minute, second := v.Clock()
+			return time.Date(year, month, day, hour, minute, second, v.Nanosecond(), time.UTC).In(v.Location())
+		}
+	case map[string]any:
+		for key, item := range v {
+			v[key] = keepTOMLWallClock(item)
+		}
+	case []map[string]any:
+		for _, item := range v {
+			keepTOMLWallClock(item)
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = keepTOMLWallClock(item)
+		}
+	}
+	return value
 }
 func renderTOMLMap(path string, doc map[string]any, provenance bool) (string, error) {
 	var out bytes.Buffer
