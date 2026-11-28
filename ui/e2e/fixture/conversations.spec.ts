@@ -285,6 +285,7 @@ test.describe('conversations', () => {
     await cursor.click()
     await expect(page.locator('li.conversation')).toHaveCount(0)
     await expect(page.getByText('No conversation matches.')).toBeVisible()
+    await expect(page.getByText("That's every conversation.")).toHaveCount(0)
   })
 
   test('leaves a tool the server did not find out of the filter', async ({ page }) => {

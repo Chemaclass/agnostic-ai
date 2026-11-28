@@ -936,6 +936,12 @@ html:has(.menu-sheet[open]) {
     white-space: nowrap;
   }
 
+  /* The top bar and the window edges cover a ring drawn outside the cell. */
+
+  .sidenav .nav-link:focus-visible {
+    outline-offset: -2px;
+  }
+
   .sidenav .nav-link:hover {
     background: none;
     color: var(--text);

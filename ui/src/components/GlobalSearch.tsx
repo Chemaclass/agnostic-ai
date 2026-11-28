@@ -94,7 +94,7 @@ export function GlobalSearch({ overview, onClose }: { overview?: OverviewView; o
               onMouseMove={() => setActive(i)}
               onClick={() => open(result)}
             >
-              <span className="search-result-title">{result.title}</span>
+              <span className="search-result-title" title={result.title}>{result.title}</span>
               <span className="search-result-context">
                 <span className="search-result-kind">{KIND_LABELS[result.kind]}</span> {result.context}
                 {result.detail && <code>{result.detail}</code>}
