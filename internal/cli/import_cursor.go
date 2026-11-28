@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -436,6 +437,31 @@ func splitMdcFrontmatter(data []byte) (map[string]any, string) {
 		meta = empty
 	}
 	return meta, string(body)
+}
+
+// repairLooseFrontmatter returns a Markdown file whose frontmatter YAML
+// refuses with the offending one-line values quoted, and any other file
+// unchanged. A tool that reads its frontmatter by its own rules accepts
+// `description: Use when: asked`; copied as written, that line made a
+// spec no later command could load.
+func repairLooseFrontmatter(data []byte) []byte {
+	const delim = "---"
+	if !bytes.HasPrefix(data, []byte(delim+"\n")) && !bytes.HasPrefix(data, []byte(delim+"\r\n")) {
+		return data
+	}
+	front, after, ok := bytes.Cut(data[len(delim):], []byte("\n"+delim))
+	if !ok {
+		return data
+	}
+	var meta map[string]any
+	if yaml.Unmarshal(front, &meta) == nil {
+		return data
+	}
+	repaired := quoteLooseScalars(front)
+	if yaml.Unmarshal(repaired, &meta) != nil {
+		return data
+	}
+	return slices.Concat([]byte(delim), repaired, []byte("\n"+delim), after)
 }
 
 // looseScalarLine matches a top-level `key: value` line.

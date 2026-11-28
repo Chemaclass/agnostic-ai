@@ -95,7 +95,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 		}
 		importReadingNative(srcPath)
 		dstPath := filepath.Join(dstDir, e.Name())
-		scoped, err := importScopedTargetKeys([]byte(header.Strip(string(data))), dstPath, "claude", scopedKeysOwned("claude", dstPath)...)
+		scoped, err := importScopedTargetKeys(repairLooseFrontmatter([]byte(header.Strip(string(data)))), dstPath, "claude", scopedKeysOwned("claude", dstPath)...)
 		if err != nil {
 			return count, err
 		}

@@ -1,3 +1,7 @@
+### General
+
+- `import claude` quotes an agent or command `description` that Claude Code accepts but YAML refuses, such as `Use when: the user asks`. It copied the line as written, and the spec then stopped `sync` and every later `import`.
+
 ### By tool
 
 #### Cursor
