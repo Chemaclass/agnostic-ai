@@ -30,7 +30,7 @@ const (
 )
 
 var (
-	ellipsisEnvironmentTopKeys = []string{"ellipsis", "repositories", "variables", "hooks", "compute", "mcp_servers"}
+	ellipsisEnvironmentTopKeys = []string{"ellipsis", "repositories", "variables", "hooks", "compute", "mcp", "mcp_servers"}
 	ellipsisServerKeys         = []string{"name", "url", "headers", "command", "args", "env"}
 	ellipsisHookNames          = []string{"build_base", "after_checkout", "before_start", "validate"}
 	ellipsisIntegrations       = []string{"slack", "linear"}
@@ -268,7 +268,15 @@ func splitEllipsisEnvironment(doc map[string]any) (*ellipsisEnvironmentImport, s
 	if problem := ellipsisHooks(doc["hooks"], repoName, imported); problem != "" {
 		return nil, problem
 	}
-	if problem := ellipsisServers(doc["mcp_servers"], imported); problem != "" {
+	// Ellipsis documents `mcp`. A file written before that, by an older
+	// sync or by hand, holds the same list under `mcp_servers`.
+	servers, held := doc["mcp"]
+	if _, legacy := doc["mcp_servers"]; legacy && held {
+		return nil, "it sets both mcp and mcp_servers"
+	} else if legacy {
+		servers = doc["mcp_servers"]
+	}
+	if problem := ellipsisServers(servers, imported); problem != "" {
 		return nil, problem
 	}
 	return imported, ""
@@ -417,7 +425,7 @@ func ellipsisServers(raw any, imported *ellipsisEnvironmentImport) string {
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return "its mcp_servers are not a list"
+		return "its mcp list is not a list"
 	}
 	var named []any
 	for _, item := range list {
@@ -440,11 +448,11 @@ func ellipsisServers(raw any, imported *ellipsisEnvironmentImport) string {
 			server["targets"] = []any{"ellipsis"}
 			imported.servers[name] = server
 		default:
-			return "an mcp_servers entry is not a name or a mapping"
+			return "an mcp entry is not a name or a mapping"
 		}
 	}
 	if len(named) > 0 {
-		imported.block["mcp_servers"] = named
+		imported.block["mcp"] = named
 	}
 	return ""
 }

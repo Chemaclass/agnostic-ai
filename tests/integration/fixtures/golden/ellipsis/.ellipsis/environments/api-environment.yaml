@@ -15,7 +15,7 @@ hooks:
 compute:
   memory: 8GB
   idle: 5m
-mcp_servers:
+mcp:
   - name: internal-tools
     url: https://tools.example.com/mcp
     headers:

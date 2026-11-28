@@ -52,7 +52,7 @@ compute:
   timeout: 30m
   idle: 5m
 
-mcp_servers:
+mcp:
   - slack
   - name: internal-tools
     url: https://tools.example.com/mcp

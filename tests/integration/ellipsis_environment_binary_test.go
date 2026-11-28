@@ -145,7 +145,7 @@ hooks:
     test -d node_modules
 compute:
   memory: 8GB
-mcp_servers:
+mcp:
   - name: internal-tools
     url: https://tools.example.com/mcp
     headers:
