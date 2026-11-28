@@ -1057,28 +1057,28 @@ func TestApplySkillOverrideReset_NamesTheLowerValueThatThenApplies(t *testing.T)
 			local:    `{"skillOverrides":{"A":"on","a":"off"}}`,
 			user:     `{"skillOverrides":{"a":"off"}}`,
 			question: "Remove the conflicting keys for 1 synced skill in .claude/settings.local.json (a)? Then a lower file applies: a: off in ~/.claude/settings.json",
-			done:     "  ✓ removed the entries for 1 synced skill(s) in .claude/settings.local.json; a lower file still sets: a: off in ~/.claude/settings.json\n",
+			done:     "  ✓ removed the entries for 1 synced skill in .claude/settings.local.json; a lower file still sets: a: off in ~/.claude/settings.json\n",
 		},
 		{
 			name:     "same value below",
 			local:    `{"skillOverrides":{"a":"off"}}`,
 			user:     `{"skillOverrides":{"a":"off"}}`,
 			question: "Remove the entries for 1 synced skill turned off in .claude/settings.local.json (a)? Then a lower file applies: a: off in ~/.claude/settings.json",
-			done:     "  ✓ removed the entries for 1 synced skill(s) in .claude/settings.local.json; a lower file still sets: a: off in ~/.claude/settings.json\n",
+			done:     "  ✓ removed the entries for 1 synced skill in .claude/settings.local.json; a lower file still sets: a: off in ~/.claude/settings.json\n",
 		},
 		{
 			name:     "lower file with a rejected value",
 			local:    `{"skillOverrides":{"a":"off"}}`,
 			user:     `{"skillOverrides":{"a":"name-only","zzz":"Off"}}`,
 			question: "Remove the entries for 1 synced skill turned off in .claude/settings.local.json (a)? Then a lower file may apply: a: name-only in ~/.claude/settings.json (Claude Code may skip that file over a rejected value)",
-			done:     "  ✓ removed the entries for 1 synced skill(s) in .claude/settings.local.json; a lower file may still set: a: name-only in ~/.claude/settings.json (Claude Code may skip that file over a rejected value)\n",
+			done:     "  ✓ removed the entries for 1 synced skill in .claude/settings.local.json; a lower file may still set: a: name-only in ~/.claude/settings.json (Claude Code may skip that file over a rejected value)\n",
 		},
 		{
 			name:     "lower file turns it on",
 			local:    `{"skillOverrides":{"a":"off"}}`,
 			user:     `{"skillOverrides":{"a":"on"}}`,
 			question: "Re-enable 1 synced skill turned off in .claude/settings.local.json (a)?",
-			done:     "  ✓ re-enabled 1 synced skill(s) in .claude/settings.local.json\n",
+			done:     "  ✓ re-enabled 1 synced skill in .claude/settings.local.json\n",
 		},
 	}
 	for _, c := range cases {

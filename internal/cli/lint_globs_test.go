@@ -57,7 +57,7 @@ func TestDoctorCheckGlobs_KeepsABraceSetWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n != 0 {
-		t.Errorf("src/**/*.{ts,tsx} matches src/app.tsx, got %d unmatched rule(s)", n)
+		t.Errorf("src/**/*.{ts,tsx} matches src/app.tsx, got %d unmatched rules", n)
 	}
 }
 

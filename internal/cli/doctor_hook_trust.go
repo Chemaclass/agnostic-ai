@@ -87,5 +87,5 @@ func codexHookTrustErr(findings []codex.HookTrustFinding) error {
 	if count == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d Codex hook trust finding(s); open /hooks in Codex to review hook status", count)
+	return fmt.Errorf("%d Codex hook trust finding%s; open /hooks in Codex to review hook status", count, plural(count))
 }

@@ -120,14 +120,14 @@ func TestImportUser_PermissionRulesAppendOnALaterImport(t *testing.T) {
 	writeFile(t, path, `{"permissions":{"allow":["Bash(ls:*)","Bash(go test:*)"],"deny":["Bash(rm:*)"]}}`)
 
 	out, _, err := runImportUserTest("claude", "--dry-run")
-	if err != nil || !strings.Contains(out, "dry-run: update "+specPath+": add 2 permission rule(s)") {
+	if err != nil || !strings.Contains(out, "dry-run: update "+specPath+": add 2 permission rules") {
 		t.Errorf("dry-run must list the update: %v\n%s", err, out)
 	}
 	out, warnings, err := runImportUserTest("claude")
 	if err != nil {
 		t.Fatalf("second import: %v\n%s", err, warnings)
 	}
-	if !strings.Contains(out, "updated "+specPath+": added 2 permission rule(s)") || strings.Contains(warnings, "skipped") {
+	if !strings.Contains(out, "updated "+specPath+": added 2 permission rules") || strings.Contains(warnings, "skipped") {
 		t.Errorf("the spec must be updated, not skipped:\n%s\n%s", out, warnings)
 	}
 	want := "# hoisted from Claude Code\npermissions:\n  allow:\n    - Bash(ls:*)\n    - shell(go test:*)\n  deny:\n    - shell(rm:*)\n"

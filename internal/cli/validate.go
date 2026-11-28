@@ -65,9 +65,9 @@ func newValidateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cmd.Printf("fixed %d issue(s).\n", fixed)
+			cmd.Printf("fixed %d issue%s.\n", fixed, plural(fixed))
 			if len(remaining) > 0 {
-				cmd.Printf("%d issue(s) remain (not autofixable):\n", len(remaining))
+				cmd.Printf("%d issue%s left (not autofixable):\n", len(remaining), plural(len(remaining)))
 				for _, i := range remaining {
 					cmd.Printf("    %s: %s\n", i.Path, i.Message)
 				}
@@ -182,7 +182,7 @@ func issuesError(issues []validationIssue) error {
 	if len(issues) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d spec issue(s) found", len(issues))
+	return fmt.Errorf("%d spec issue%s found", len(issues), plural(len(issues)))
 }
 
 // reportIssues prints the issue list to the command's stdout. An empty
@@ -191,7 +191,7 @@ func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	if len(issues) == 0 {
 		return
 	}
-	cmd.Printf("%d issue(s) found:\n", len(issues))
+	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
 	for _, i := range issues {
 		marker := " "
 		if i.Autofixable() {

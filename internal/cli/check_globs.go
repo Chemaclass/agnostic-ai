@@ -35,7 +35,7 @@ func reportUnmatchedGlobs(cmd *cobra.Command, root string) (int, error) {
 		cmd.Println("  ✓ every rule's `globs:` pattern matches at least one file")
 		return 0, nil
 	}
-	cmd.Printf("  ! %d rule(s) with no matching files in repo (rule will never load):\n", len(unmatched))
+	cmd.Printf("  ! %d rule%s with no matching files in repo (rule will never load):\n", len(unmatched), plural(len(unmatched)))
 	for _, u := range unmatched {
 		if u.Invalid != "" {
 			cmd.Printf("      %s (globs: %s; %s is not a pattern this check can read)\n", u.Rule, u.Globs, u.Invalid)

@@ -340,16 +340,16 @@ func (t revertTally) report(dryRun bool) {
 		verb = "would be "
 	}
 	if t.restored > 0 {
-		summaryf("    %d file(s) %srestored from .bak\n", t.restored, verb)
+		summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
 	}
 	if t.removed > 0 {
-		summaryf("    %d file(s) %sremoved\n", t.removed, verb)
+		summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
 	}
 	if t.preserved > 0 {
-		summaryf("    %d file(s) preserved (no .bak; pass --force to delete)\n", t.preserved)
+		summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
 	}
 	if t.kept > 0 {
-		summaryf("    %d file(s) kept in the source tree\n", t.kept)
+		summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
 	}
 }
 

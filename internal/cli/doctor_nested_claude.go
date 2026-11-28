@@ -65,7 +65,7 @@ func reportNestedClaudeCopies(cmd *cobra.Command, copies []nestedClaudeCopy) {
 	if len(copies) == 0 {
 		return
 	}
-	cmd.Printf("  ✗ %d nested CLAUDE.md file(s) a rule already holds, so Claude Code loads the text twice (run `agnostic-ai doctor --fix` to remove):\n", len(copies))
+	cmd.Printf("  ✗ %d nested CLAUDE.md file%s a rule already holds, so Claude Code loads the text twice (run `agnostic-ai doctor --fix` to remove):\n", len(copies), plural(len(copies)))
 	for _, c := range copies {
 		cmd.Printf("      - %s  (rule %s)\n", filepath.ToSlash(c.path), c.rule)
 	}

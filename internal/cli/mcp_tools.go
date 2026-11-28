@@ -268,6 +268,6 @@ func printMCPTools(cmd *cobra.Command, c mcpprobe.Cache) {
 		for _, t := range r.Tools {
 			tools = append(tools, t.Name)
 		}
-		cmd.Printf("%s: %d tool(s): %s\n", name, len(r.Tools), strings.Join(tools, ", "))
+		cmd.Printf("%s: %d tool%s: %s\n", name, len(r.Tools), plural(len(r.Tools)), strings.Join(tools, ", "))
 	}
 }

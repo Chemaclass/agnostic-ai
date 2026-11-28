@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -57,7 +58,7 @@ func TestValidate_AcceptsKnownHookEvent(t *testing.T) {
 		t.Fatalf("validate: %v", err)
 	}
 	got := out.String()
-	if strings.Contains(got, "issue(s) found") {
+	if regexp.MustCompile(`issues? found`).MatchString(got) {
 		t.Errorf("expected no issues for valid hook event, got: %s", got)
 	}
 }

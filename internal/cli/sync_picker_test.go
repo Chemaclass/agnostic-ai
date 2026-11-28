@@ -116,7 +116,7 @@ func TestFirstSyncTargetSelection_PipedPersists(t *testing.T) {
 	if !strings.Contains(string(data), "targets:\n  - claude\n  - cursor\n") {
 		t.Errorf("config not persisted, got:\n%s", data)
 	}
-	if !strings.Contains(out.String(), "saved 2 target(s)") {
+	if !strings.Contains(out.String(), "saved 2 targets") {
 		t.Errorf("expected confirmation in stdout, got: %s", out.String())
 	}
 }

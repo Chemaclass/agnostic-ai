@@ -197,7 +197,7 @@ func checkBackupDestination(backupPath string) error {
 func reportRefusedOrphans(refused int, unloaded []string, renderErr error) {
 	var causes, fixes []string
 	if len(unloaded) > 0 {
-		causes = append(causes, "target(s) "+strings.Join(unloaded, ", ")+" could not be loaded")
+		causes = append(causes, "target"+plural(len(unloaded))+" "+strings.Join(unloaded, ", ")+" could not be loaded")
 		fixes = append(fixes, "install or fix them")
 	}
 	// The drift check already printed renderErr itself.
@@ -205,5 +205,5 @@ func reportRefusedOrphans(refused int, unloaded []string, renderErr error) {
 		causes = append(causes, "entry points could not be rendered")
 		fixes = append(fixes, "fix the render error")
 	}
-	keptf("  ~ kept %d orphaned file(s): %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, strings.Join(causes, " and "), strings.Join(fixes, " and "))
+	keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
 }

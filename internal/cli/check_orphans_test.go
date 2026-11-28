@@ -692,7 +692,7 @@ func TestOrphanCheck_KeepsCheckingWhenAnUnrunEntryPointFailsToRender(t *testing.
 	}{
 		{[]string{"sync", "-t", "claude", "--check"}, "drift detected"},
 		{[]string{"doctor", "-t", "claude"}, "drift detected"},
-		{[]string{"doctor", "-t", "claude", "--fix"}, "need manual removal"},
+		{[]string{"doctor", "-t", "claude", "--fix"}, "manual removal needed"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			danglingImportProject(t)
@@ -793,7 +793,7 @@ func TestDoctorFix_NamesEachReasonItKeepsOrphans(t *testing.T) {
 		t.Errorf("removed=%d exists=%v", removed, fileExists(keptReference))
 	}
 	got := logged.String()
-	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "target(s) flaky could not be loaded") || !strings.Contains(got, "entry points could not be rendered") {
+	if strings.Count(got, "\n") != 1 || !strings.Contains(got, "target flaky could not be loaded") || !strings.Contains(got, "entry points could not be rendered") {
 		t.Errorf("want one line naming both reasons, got:\n%s", got)
 	}
 }

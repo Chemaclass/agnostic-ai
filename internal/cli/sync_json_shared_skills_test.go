@@ -84,7 +84,7 @@ func TestSyncJSON_PipedTargetSelectionKeepsStdoutJSON(t *testing.T) {
 	} else if out.Command != "sync" || out.Version != "1" {
 		t.Errorf("version/command = %q/%q", out.Version, out.Command)
 	}
-	if !strings.Contains(stderr.String(), "saved 1 target(s) to agnostic-ai.yaml") {
+	if !strings.Contains(stderr.String(), "saved 1 target to agnostic-ai.yaml") {
 		t.Errorf("stderr omitted saved target summary: %s", stderr)
 	}
 	cfg, err := config.Load(dir)

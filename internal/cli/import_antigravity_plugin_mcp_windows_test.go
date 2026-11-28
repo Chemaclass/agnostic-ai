@@ -43,7 +43,7 @@ func TestImportAntigravity_PreviewMatchesWindowsShortPaths(t *testing.T) {
 						t.Errorf("flags %v: preview: %v\n%s", flags, err, out)
 					}
 				})
-				if !strings.Contains(filepath.ToSlash(output), ".agnostic-ai/mcps/docs.yaml") || !strings.Contains(output, "dry-run: 1 file(s)") {
+				if !strings.Contains(filepath.ToSlash(output), ".agnostic-ai/mcps/docs.yaml") || !strings.Contains(output, "dry-run: 1 file") {
 					t.Errorf("flags %v: preview missing server:\n%s", flags, output)
 				}
 				assertProjectUnchanged(t, before, snapshotProject(t, physical))

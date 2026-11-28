@@ -164,7 +164,7 @@ func reportCheckDrift(cmd *cobra.Command, reports []driftReport, format string, 
 		return nil
 	}
 	if n, ref := lineEndingCount(foldSharedDrift(reports)); n > 0 {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%d file(s) differ only in line endings: %s\n", n, lineEndingAdvice(ref))
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%d file%s differ only in line endings: %s\n", n, plural(n), lineEndingAdvice(ref))
 	}
 	if hint := reconcileHint(reports); hint != "" {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), hint)
@@ -383,7 +383,7 @@ func labeledDiff(haveLabel, wantLabel string, haveLines, wantLines []string, max
 	write("-", removed)
 	write("+", added)
 	if body > maxLines {
-		fmt.Fprintf(&b, "... %d more changed line(s) truncated\n", body-maxLines)
+		fmt.Fprintf(&b, "... %d more changed line%s truncated\n", body-maxLines, plural(body-maxLines))
 	}
 	return b.String()
 }

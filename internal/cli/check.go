@@ -645,7 +645,7 @@ func reportTrackedIgnored(cmd *cobra.Command, reports []driftReport) {
 	}
 	cmd.Println()
 	cmd.Println("Tracked despite ignored:")
-	cmd.Printf("  ! %d file(s) committed before they moved into the managed .gitignore block:\n", len(paths))
+	cmd.Printf("  ! %d file%s committed before they moved into the managed .gitignore block:\n", len(paths), plural(len(paths)))
 	cmd.Printf("      git rm --cached %s\n", strings.Join(paths, " "))
 	cmd.Println("    Or run: agnostic-ai sync --untrack")
 }
@@ -670,19 +670,19 @@ func printDrift(reports []driftReport) bool {
 		if r.against != "" {
 			where, step := againstPlace(r.against)
 			if n := len(r.Missing) + len(r.Stale); n > 0 {
-				summaryf("    %d file(s) %s do not match the specs there (%s):\n", n, where, step)
+				summaryf("    %d file%s %s do not match the specs there (%s):\n", n, plural(n), where, step)
 				for _, f := range append(append([]adapters.CapturedFile(nil), r.Missing...), r.Stale...) {
 					summaryf("      - %s\n", r.label(f.Path))
 				}
 			}
 		} else if len(r.Missing) > 0 {
-			summaryf("    %d file(s) missing (run `agnostic-ai sync` to create):\n", len(r.Missing))
+			summaryf("    %d file%s missing (run `agnostic-ai sync` to create):\n", len(r.Missing), plural(len(r.Missing)))
 			for _, f := range r.Missing {
 				summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(r.Stale) > 0 && r.against == "" {
-			summaryf("    %d file(s) out of date (run `agnostic-ai sync` to update):\n", len(r.Stale))
+			summaryf("    %d file%s out of date (run `agnostic-ai sync` to update):\n", len(r.Stale), plural(len(r.Stale)))
 			for _, f := range r.Stale {
 				if r.releasedMerged[f.Path] {
 					summaryf("      - %s (sync removes unchanged managed keys and keeps your keys and edits)\n", r.label(f.Path))
@@ -693,36 +693,36 @@ func printDrift(reports []driftReport) bool {
 		}
 		plain, merged := splitMerged(r.Edited)
 		if len(plain) > 0 {
-			summaryf("    %d file(s) edited locally since last sync (sync saves each as <path>.bak, then writes the spec version; move the edits into .agnostic-ai/):\n", len(plain))
+			summaryf("    %d file%s edited locally since last sync (sync saves each as <path>.bak, then writes the spec version; move the edits into .agnostic-ai/):\n", len(plain), plural(len(plain)))
 			for _, f := range plain {
 				summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(merged) > 0 {
-			summaryf("    %d merged file(s) edited since last sync (sync keeps the keys it did not write and resets the ones it writes, with no .bak; move those edits into .agnostic-ai/):\n", len(merged))
+			summaryf("    %d merged file%s edited since last sync (sync keeps the keys it did not write and resets the ones it writes, with no .bak; move those edits into .agnostic-ai/):\n", len(merged), plural(len(merged)))
 			for _, f := range merged {
 				summaryf("      - %s\n", r.label(f.Path))
 			}
 		}
 		if len(r.Orphaned) > 0 && r.Unledgered {
-			summaryf("    %d file(s) that look generated, with no ledger to prove sync wrote them (delete them by hand if stale, or list them under sync.unmanaged):\n", len(r.Orphaned))
+			summaryf("    %d file%s that may be generated, with no ledger to prove sync wrote them (delete them by hand if stale, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
 			for _, p := range r.Orphaned {
 				summaryf("      - %s\n", r.label(p))
 			}
 		} else if len(r.Orphaned) > 0 {
-			summaryf("    %d orphaned file(s) no longer generated whose ownership could not be proven (run `agnostic-ai doctor --fix` to choose removal, or list them under sync.unmanaged):\n", len(r.Orphaned))
+			summaryf("    %d orphaned file%s no longer generated whose ownership could not be proven (run `agnostic-ai doctor --fix` to choose removal, or list them under sync.unmanaged):\n", len(r.Orphaned), plural(len(r.Orphaned)))
 			for _, p := range r.Orphaned {
 				summaryf("      - %s\n", r.label(p))
 			}
 		}
 		if len(r.Leftover) > 0 {
-			summaryf("    %d file(s) no longer generated and still loaded (run `agnostic-ai %s` to remove):\n", len(r.Leftover), r.leftoverFix())
+			summaryf("    %d file%s no longer generated and still loaded (run `agnostic-ai %s` to remove):\n", len(r.Leftover), plural(len(r.Leftover)), r.leftoverFix())
 			for _, p := range r.Leftover {
 				summaryf("      - %s\n", r.label(p))
 			}
 		}
 		if len(r.Unmanaged) > 0 {
-			summaryf("    %d hand-written file(s) tracked in a generated folder, read by one tool only (adopt into .agnostic-ai/, then untrack):\n", len(r.Unmanaged))
+			summaryf("    %d hand-written file%s tracked in a generated folder, read by one tool only (adopt into .agnostic-ai/, then untrack):\n", len(r.Unmanaged), plural(len(r.Unmanaged)))
 			for _, f := range r.Unmanaged {
 				summaryf("      - %s  (agnostic-ai import %s)\n", r.label(f.Path), f.Target)
 			}

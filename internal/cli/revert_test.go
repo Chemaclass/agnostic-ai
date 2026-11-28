@@ -547,10 +547,10 @@ func TestRevertCmd_ReportsRestoredAndRemovedCounts(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--dry-run"}, "← revert claude\n    1 file(s) would be removed\n← revert entry-points\n    1 file(s) would be restored from .bak\n"},
-		{nil, "← revert claude\n    1 file(s) removed\n← revert entry-points\n    1 file(s) restored from .bak\n"},
+		{[]string{"--dry-run"}, "← revert claude\n    1 file would be removed\n← revert entry-points\n    1 file would be restored from .bak\n"},
+		{nil, "← revert claude\n    1 file removed\n← revert entry-points\n    1 file restored from .bak\n"},
 		// The restored CLAUDE.md has no .bak left, so --force removes it.
-		{nil, "← revert claude\n← revert entry-points\n    1 file(s) removed\n"},
+		{nil, "← revert claude\n← revert entry-points\n    1 file removed\n"},
 		{[]string{"--dry-run"}, "← revert claude\n← revert entry-points\n"},
 	} {
 		buf := captureLog(t)

@@ -102,7 +102,7 @@ func TestImportClaude_AfterSyncSlicesNoRulesFromTheFencedView(t *testing.T) {
 	}
 
 	if entries, _ := os.ReadDir(".agnostic-ai/rules"); len(entries) != 0 {
-		t.Errorf("import sliced the synced shared body into %d rule(s)", len(entries))
+		t.Errorf("import sliced the synced shared body into %d rules", len(entries))
 	}
 	assertSourceKept(t, source)
 }

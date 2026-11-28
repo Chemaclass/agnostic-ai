@@ -293,7 +293,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		migrationHint = pendingMigrationHint(scope.migrationScope())
 	}()
 	configPath, _, _ := config.ResolveConfigPath(".")
-	cmd.Printf("  ✓ %s valid (version %d, %d target(s))\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets))
+	cmd.Printf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
 
 	// 3. Unsupported kinds, then what `lint` reports.
 	reportUnsupportedKinds(cmd, cfg, scope.bundle)
@@ -531,10 +531,10 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 	// silently does not exist. Reported before, but exit 0 meant
 	// no CI step could gate on it (#617).
 	if f.unloadableRules > 0 {
-		return fmt.Errorf("%d rule(s) have a glob matching no files and will never load", f.unloadableRules)
+		return fmt.Errorf("%d rule%s with a glob matching no files will never load", f.unloadableRules, plural(f.unloadableRules))
 	}
 	if f.brokenRefs > 0 {
-		return fmt.Errorf("%d broken skill reference(s): a relative link points to a file missing from the emitted skill", f.brokenRefs)
+		return fmt.Errorf("%d broken skill reference%s: a relative link points to a file missing from the emitted skill", f.brokenRefs, plural(f.brokenRefs))
 	}
 	hookTrust := f.hookTrust
 	if f.drift.hasDrift {
@@ -558,11 +558,11 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 		if err != nil {
 			return err
 		}
-		summaryf("→ reconciled %d file(s)\n", fixed+f.drift.removedCopies+removedOrphans)
+		summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, plural(fixed+f.drift.removedCopies+removedOrphans))
 		hookTrust, _ = doctorTrustForScope(cfg, opts.targets, opts.checks)
 		reportCodexHookTrust(cmd, hookTrust)
 		if n := orphanedCount(reports); n > 0 {
-			return fmt.Errorf("%d orphaned file(s) need manual removal", n)
+			return fmt.Errorf("manual removal needed for %d orphaned file%s", n, plural(n))
 		}
 	}
 	if err := codexHookTrustErr(hookTrust); err != nil {
@@ -643,13 +643,13 @@ func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten erro
 		return err
 	}
 	if gate.globs != nil && len(*gate.globs) > 0 {
-		return fmt.Errorf("%d rule(s) have a glob matching no files and will never load", len(*gate.globs))
+		return fmt.Errorf("%d rule%s with a glob matching no files will never load", len(*gate.globs), plural(len(*gate.globs)))
 	}
 	if len(out.Writes) > 0 || len(out.NestedCopies) > 0 || len(out.HookScriptDrift) > 0 {
 		return errors.New("drift detected")
 	}
 	if len(refs) > 0 {
-		return fmt.Errorf("%d broken skill reference(s)", len(refs))
+		return fmt.Errorf("%d broken skill reference%s", len(refs), plural(len(refs)))
 	}
 	if err := codexHookTrustErr(hookTrust); err != nil {
 		return err

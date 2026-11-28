@@ -54,7 +54,7 @@ func TestSyncUntrack_ReportsButDoesNotRemoveWithoutTheFlag(t *testing.T) {
 	if !strings.Contains(logBuf.String(), "tracked despite being ignored") || !strings.Contains(logBuf.String(), "git rm --cached "+rule) {
 		t.Errorf("sync should report the exact untrack command, got:\n%s", logBuf.String())
 	}
-	if strings.Contains(logBuf.String(), "file(s) to commit") && strings.Contains(logBuf.String(), rule) {
+	if strings.Contains(logBuf.String(), " to commit:") && strings.Contains(logBuf.String(), rule) {
 		t.Errorf("the tracked-and-ignored file must not appear in the commit hint:\n%s", logBuf.String())
 	}
 	if tracked := git(t, dir, "ls-files", "--", rule); tracked == "" {

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -82,7 +83,7 @@ func TestValidate_MissingSourceDirIsNoteNotFailure(t *testing.T) {
 	if !strings.Contains(out, "note: .agnostic-ai/hooks: directory not found (no hooks will be emitted)") {
 		t.Errorf("expected a note naming the missing dir, got:\n%s", out)
 	}
-	if strings.Contains(out, "issue(s) found") {
+	if regexp.MustCompile(`issues? found`).MatchString(out) {
 		t.Errorf("missing source dir counted as an issue:\n%s", out)
 	}
 }

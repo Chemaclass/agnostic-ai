@@ -101,7 +101,7 @@ func TestLint_FilesReportsOnlyTheNamedSpecs(t *testing.T) {
 	writeFile(t, "README.md", "# Readme\n")
 
 	out, err := runCLI(t, "lint", "--files", filepath.Join(".agnostic-ai", "skills", "ok", "SKILL.md"))
-	if err != nil || !strings.Contains(out, "ok — 1 file(s) clean") {
+	if err != nil || !strings.Contains(out, "ok — 1 file clean") {
 		t.Errorf("a clean file must pass alone, got %v\n%s", err, out)
 	}
 

@@ -497,7 +497,7 @@ func (r userRun) apply() error {
 			return fmt.Errorf("write adoption note: %w", err)
 		}
 	}
-	if _, err := fmt.Fprintf(r.cmd.OutOrStdout(), "Synced user configuration to %d target(s).\n", r.targets); err != nil {
+	if _, err := fmt.Fprintf(r.cmd.OutOrStdout(), "Synced user configuration to %d target%s.\n", r.targets, plural(r.targets)); err != nil {
 		return fmt.Errorf("write sync summary: %w", err)
 	}
 	return nil
