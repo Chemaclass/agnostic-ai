@@ -23,7 +23,7 @@ func assertUnmanagedSkips(t *testing.T, sess *Session, want ...string) {
 func TestWriteFile_SkipsUnmanagedPath(t *testing.T) {
 	testutil.TempCwd(t)
 	const path = ".cursor/rules/legacy.mdc"
-	mustWrite(t, path, "mine\n")
+	testutil.WriteFile(t, path, "mine\n")
 	sess := NewSession()
 	sess.SetUnmanaged([]string{path})
 
@@ -111,7 +111,7 @@ func TestWriteFile_DryRunSkipsUnmanagedAndRecordsIt(t *testing.T) {
 func TestMergeJSONFile_SkipsUnmanaged(t *testing.T) {
 	testutil.TempCwd(t)
 	const path, mine = "opencode.json", "{\"mine\": true}\n"
-	mustWrite(t, path, mine)
+	testutil.WriteFile(t, path, mine)
 	sess := NewSession()
 	sess.SetUnmanaged([]string{path})
 
@@ -126,9 +126,9 @@ func TestMergeJSONFile_SkipsUnmanaged(t *testing.T) {
 
 func TestCopyTree_SkipsUnmanagedFileCopiesSiblings(t *testing.T) {
 	testutil.TempCwd(t)
-	mustWrite(t, "src/a.md", "a\n")
-	mustWrite(t, "src/b.md", "b\n")
-	mustWrite(t, "dst/b.md", "mine\n")
+	testutil.WriteFile(t, "src/a.md", "a\n")
+	testutil.WriteFile(t, "src/b.md", "b\n")
+	testutil.WriteFile(t, "dst/b.md", "mine\n")
 	sess := NewSession()
 	sess.SetUnmanaged([]string{"dst/b.md"})
 
@@ -148,7 +148,7 @@ func TestRemoveGenerated_KeepsUnmanagedGeneratedFile(t *testing.T) {
 	testutil.TempCwd(t)
 	const path = "AGENT.md"
 	body := header.Marker + "\nold\n"
-	mustWrite(t, path, body)
+	testutil.WriteFile(t, path, body)
 	sess := NewSession()
 	sess.SetUnmanaged([]string{path})
 
@@ -177,8 +177,8 @@ func TestRemoveGenerated_UnmanagedMissingFileIsNotReported(t *testing.T) {
 func TestRemoveGeneratedTree_KeepsUnmanagedFileAndItsDir(t *testing.T) {
 	testutil.TempCwd(t)
 	body := header.Marker + "\n"
-	mustWrite(t, "legacy/hand.md", body)
-	mustWrite(t, "legacy/gen.md", body)
+	testutil.WriteFile(t, "legacy/hand.md", body)
+	testutil.WriteFile(t, "legacy/gen.md", body)
 	sess := NewSession()
 	sess.SetUnmanaged([]string{"legacy/hand.md"})
 
@@ -197,7 +197,7 @@ func TestRemoveGeneratedTree_KeepsUnmanagedFileAndItsDir(t *testing.T) {
 func TestWriteIgnoreFile_SkipsUnmanagedWithoutRefusal(t *testing.T) {
 	testutil.TempCwd(t)
 	const path, mine = ".kiroignore", "# hand-authored\nmy-secrets/\n"
-	mustWrite(t, path, mine)
+	testutil.WriteFile(t, path, mine)
 	sess := NewSession()
 	sess.SetUnmanaged([]string{path})
 
@@ -214,7 +214,7 @@ func TestWriteIgnoreFile_SkipsUnmanagedWithoutRefusal(t *testing.T) {
 func TestMigrateLegacyFile_KeepsUnmanagedLegacyFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	body := header.Marker + "\nstale\n"
-	mustWrite(t, filepath.Join(dir, "LEGACY.md"), body)
+	testutil.WriteFile(t, filepath.Join(dir, "LEGACY.md"), body)
 	sess := NewSession()
 	sess.SetUnmanaged([]string{"LEGACY.md"})
 
@@ -250,7 +250,7 @@ func TestMergeJSONFile_SkipsUnreadableUnmanaged(t *testing.T) {
 	}
 	testutil.TempCwd(t)
 	const path = "opencode.json"
-	mustWrite(t, path, "{\"mine\": true}\n")
+	testutil.WriteFile(t, path, "{\"mine\": true}\n")
 	if err := os.Chmod(path, 0o200); err != nil {
 		t.Fatal(err)
 	}

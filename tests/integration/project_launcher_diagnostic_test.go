@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func writeLifecycleNodeLauncher(t *testing.T, launcher, native string) {
@@ -18,7 +20,7 @@ func writeLifecycleNodeLauncher(t *testing.T, launcher, native string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, launcher, `const fs = require('node:fs');
+	testutil.WriteFile(t, launcher, `const fs = require('node:fs');
 function record(phase, fields = {}) {
   const file = process.env.AGNOSTIC_LIFECYCLE_LAUNCH_DIAGNOSTIC;
   if (!file) return;
@@ -67,7 +69,7 @@ func TestProjectLifecycle_LaunchDiagnosticSurvivesNativeTimeout(t *testing.T) {
 	t.Setenv("AGNOSTIC_LIFECYCLE_DIAGNOSTIC_STARTED", started)
 	t.Setenv("AGNOSTIC_LIFECYCLE_DIAGNOSTIC_FINISHED", finished)
 	t.Setenv("AGNOSTIC_LIFECYCLE_DIAGNOSTIC_RELEASE", release)
-	t.Cleanup(func() { mustWrite(t, release, "release\n") })
+	t.Cleanup(func() { testutil.WriteFile(t, release, "release\n") })
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, launcher, "-test.run=^TestProjectLifecycleDiagnosticNativeProcess$")
@@ -86,7 +88,7 @@ func TestProjectLifecycle_LaunchDiagnosticSurvivesNativeTimeout(t *testing.T) {
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("delayed native process completed before launcher cancellation")
 	}
-	mustWrite(t, release, "release\n")
+	testutil.WriteFile(t, release, "release\n")
 	if runtime.GOOS != "windows" {
 		waitLifecycleDiagnosticFile(t, finished)
 	}
@@ -132,9 +134,9 @@ func TestProjectLifecycleDiagnosticNativeProcess(t *testing.T) {
 	if started == "" {
 		return
 	}
-	mustWrite(t, started, "started\n")
+	testutil.WriteFile(t, started, "started\n")
 	waitLifecycleDiagnosticFile(t, os.Getenv("AGNOSTIC_LIFECYCLE_DIAGNOSTIC_RELEASE"))
-	mustWrite(t, os.Getenv("AGNOSTIC_LIFECYCLE_DIAGNOSTIC_FINISHED"), "finished\n")
+	testutil.WriteFile(t, os.Getenv("AGNOSTIC_LIFECYCLE_DIAGNOSTIC_FINISHED"), "finished\n")
 }
 
 func waitLifecycleDiagnosticFile(t *testing.T, path string) {

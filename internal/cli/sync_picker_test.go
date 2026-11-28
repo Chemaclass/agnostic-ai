@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,7 +81,7 @@ func TestSelectTargetsForSync_PipedReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"claude", "codex"}
-	if !equalStringSlices(picked, want) {
+	if !slices.Equal(picked, want) {
 		t.Errorf("got %v, want %v", picked, want)
 	}
 }
@@ -108,7 +109,7 @@ func TestFirstSyncTargetSelection_PipedPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"claude", "cursor"}
-	if !equalStringSlices(picked, want) {
+	if !slices.Equal(picked, want) {
 		t.Errorf("got %v, want %v", picked, want)
 	}
 
@@ -177,16 +178,4 @@ func listTargets(targets []string) string {
 		sb.WriteString("\n")
 	}
 	return sb.String()
-}
-
-func equalStringSlices(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

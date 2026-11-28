@@ -4,12 +4,14 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func historyLayer(t *testing.T, name, body string, extends bool) Layer {
 	t.Helper()
 	root := t.TempDir()
-	mustWrite(t, filepath.Join(root, "rules", "shared.md"), "---\nname: shared\n---\n"+body)
+	testutil.WriteFile(t, filepath.Join(root, "rules", "shared.md"), "---\nname: shared\n---\n"+body)
 	return Layer{Name: name, Root: root, Sources: defaultsForTest().Sources, Extends: extends}
 }
 
@@ -74,7 +76,7 @@ func TestLoadLayeredWithHistory_RecordsOnlyTheSameLayerWinner(t *testing.T) {
 	t.Parallel()
 	layer := historyLayer(t, "project", "loser\n", false)
 	winner := filepath.Join(layer.Root, "rules", "z.md")
-	mustWrite(t, winner, "---\nname: shared\n---\nwinner\n")
+	testutil.WriteFile(t, winner, "---\nname: shared\n---\nwinner\n")
 	bundle, history, err := LoadLayeredWithHistory([]Layer{layer})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +92,7 @@ func TestLoadLayeredWithHistory_RecordsOnlyTheSameLayerWinner(t *testing.T) {
 func TestLoadLayeredWithHistory_ScopesNamesByKind(t *testing.T) {
 	t.Parallel()
 	base := historyLayer(t, "pack:team", "rule\n", false)
-	mustWrite(t, filepath.Join(base.Root, "agents", "shared.md"), "---\nname: shared\n---\nagent\n")
+	testutil.WriteFile(t, filepath.Join(base.Root, "agents", "shared.md"), "---\nname: shared\n---\nagent\n")
 	over := historyLayer(t, "project", "replacement\n", false)
 	_, history, err := LoadLayeredWithHistory([]Layer{base, over})
 	if err != nil {

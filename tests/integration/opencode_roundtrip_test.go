@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -49,7 +50,7 @@ func TestOpencodeRoundTrip_SyncImportSyncIsByteEqual(t *testing.T) {
 
 	firstPaths := sortedKeys(first)
 	secondPaths := sortedKeys(second)
-	if !equalStringSlice(firstPaths, secondPaths) {
+	if !slices.Equal(firstPaths, secondPaths) {
 		t.Fatalf("emit path set changed across round-trip\nfirst:  %v\nsecond: %v",
 			firstPaths, secondPaths)
 	}

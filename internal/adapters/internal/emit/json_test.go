@@ -2,6 +2,7 @@ package emit
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -53,7 +54,7 @@ func TestOrderedJSON_PreservesTopLevelKeyOrder(t *testing.T) {
 	if err := json.Unmarshal(src, doc); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if got := doc.Keys(); !equalSlice(got, []string{"hooks", "statusLine", "enabledPlugins"}) {
+	if got := doc.Keys(); !slices.Equal(got, []string{"hooks", "statusLine", "enabledPlugins"}) {
 		t.Fatalf("keys not preserved: %v", got)
 	}
 	out, err := MarshalJSONIndent(doc)
@@ -82,7 +83,7 @@ func TestOrderedJSON_SetAppendsNewKeyAtEnd(t *testing.T) {
 	if err := doc.Set("middle", "added"); err != nil {
 		t.Fatal(err)
 	}
-	if got := doc.Keys(); !equalSlice(got, []string{"alpha", "zeta", "middle"}) {
+	if got := doc.Keys(); !slices.Equal(got, []string{"alpha", "zeta", "middle"}) {
 		t.Errorf("expected new key at tail, got %v", got)
 	}
 }
@@ -97,7 +98,7 @@ func TestOrderedJSON_SetExistingKeyKeepsPosition(t *testing.T) {
 	if err := doc.Set("beta", "replaced"); err != nil {
 		t.Fatal(err)
 	}
-	if got := doc.Keys(); !equalSlice(got, []string{"alpha", "beta", "gamma"}) {
+	if got := doc.Keys(); !slices.Equal(got, []string{"alpha", "beta", "gamma"}) {
 		t.Errorf("position changed on overwrite: %v", got)
 	}
 	out, _ := MarshalJSONIndent(doc)
@@ -125,7 +126,7 @@ func TestOrderedJSON_SetAtPlacesOnlyANewKey(t *testing.T) {
 		if err := doc.SetAt(tc.at, tc.key, "set"); err != nil {
 			t.Fatal(err)
 		}
-		if got := doc.Keys(); !equalSlice(got, tc.want) {
+		if got := doc.Keys(); !slices.Equal(got, tc.want) {
 			t.Errorf("SetAt(%d, %q): keys %v, want %v", tc.at, tc.key, got, tc.want)
 		}
 		if raw, _ := doc.Get(tc.key); string(raw) != `"set"` {
@@ -144,16 +145,4 @@ func TestOrderedJSON_EmptyMarshalsAsBrackets(t *testing.T) {
 	if string(out) != "{}" {
 		t.Errorf("want %q, got %q", "{}", out)
 	}
-}
-
-func equalSlice(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

@@ -17,13 +17,13 @@ import (
 func TestSyncKeepEdits_SharedSkillFilesFollowSpecChanges(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	mustWrite(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, amp]\n")
+	testutil.WriteFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, amp]\n")
 	const rules = 60
 	writeSpecs := func(version int) {
-		mustWrite(t, filepath.Join(dir, ".agnostic-ai/skills/shared/SKILL.md"),
+		testutil.WriteFile(t, filepath.Join(dir, ".agnostic-ai/skills/shared/SKILL.md"),
 			"---\nname: shared\ndescription: Shared skill fixture.\n---\nUse the rules.\n")
 		for i := range rules {
-			mustWrite(t, filepath.Join(dir, fmt.Sprintf(".agnostic-ai/skills/shared/rules/r%02d.md", i)),
+			testutil.WriteFile(t, filepath.Join(dir, fmt.Sprintf(".agnostic-ai/skills/shared/rules/r%02d.md", i)),
 				strings.Repeat(fmt.Sprintf("Rule %d, version %d.\n", i, version), 4000))
 		}
 	}

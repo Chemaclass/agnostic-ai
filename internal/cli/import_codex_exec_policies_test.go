@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,7 @@ prefix_rule(
 
 	// First policy: composer test, allow, justification + matches.
 	p := policies[0]
-	if !equalStrings(p.Pattern, []string{"composer", "test"}) {
+	if !slices.Equal(p.Pattern, []string{"composer", "test"}) {
 		t.Errorf("policy[0] pattern = %v, want [composer test]", p.Pattern)
 	}
 	if p.Decision != "allow" {
@@ -54,13 +55,13 @@ prefix_rule(
 	if !strings.Contains(p.Justification, "Always allow build/test commands.") {
 		t.Errorf("policy[0] justification missing comment: %q", p.Justification)
 	}
-	if !equalStrings(p.Match, []string{"composer test", "composer test -- --filter Foo"}) {
+	if !slices.Equal(p.Match, []string{"composer test", "composer test -- --filter Foo"}) {
 		t.Errorf("policy[0] match = %v", p.Match)
 	}
 
 	// Second policy: rm -rf /, forbidden.
 	p = policies[1]
-	if !equalStrings(p.Pattern, []string{"rm", "-rf", "/"}) {
+	if !slices.Equal(p.Pattern, []string{"rm", "-rf", "/"}) {
 		t.Errorf("policy[1] pattern = %v", p.Pattern)
 	}
 	if p.Decision != "forbidden" {
@@ -135,7 +136,7 @@ func TestParseCodexExecPolicies_InlineKwargs(t *testing.T) {
 		t.Fatalf("expected 1, got %d", len(got))
 	}
 	p := got[0]
-	if !equalStrings(p.Pattern, []string{"rm", "-rf", "/"}) {
+	if !slices.Equal(p.Pattern, []string{"rm", "-rf", "/"}) {
 		t.Errorf("pattern = %v", p.Pattern)
 	}
 	if p.Decision != "forbidden" {
@@ -144,7 +145,7 @@ func TestParseCodexExecPolicies_InlineKwargs(t *testing.T) {
 	if p.Justification != "Never remove the filesystem root." {
 		t.Errorf("justification = %q", p.Justification)
 	}
-	if !equalStrings(p.Match, []string{"rm -rf /"}) {
+	if !slices.Equal(p.Match, []string{"rm -rf /"}) {
 		t.Errorf("match = %v", p.Match)
 	}
 }
@@ -237,7 +238,7 @@ func TestParseCodexExecPolicies_SingleLineCall(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("expected 1, got %d", len(got))
 	}
-	if !equalStrings(got[0].Pattern, []string{"sudo"}) {
+	if !slices.Equal(got[0].Pattern, []string{"sudo"}) {
 		t.Errorf("pattern = %v", got[0].Pattern)
 	}
 	if got[0].Decision != "prompt" {

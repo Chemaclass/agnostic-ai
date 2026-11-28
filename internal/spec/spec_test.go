@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestSplitFrontmatter_NoFrontmatter(t *testing.T) {
@@ -119,13 +120,13 @@ func TestLoadAll_ParsesEachKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	mustWrite(t, filepath.Join(dir, "agents", "a1.md"),
+	testutil.WriteFile(t, filepath.Join(dir, "agents", "a1.md"),
 		"---\nname: a1\n---\nagent body")
-	mustWrite(t, filepath.Join(dir, "skills", "s1", "SKILL.md"),
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "s1", "SKILL.md"),
 		"---\nname: s1\n---\nskill body")
-	mustWrite(t, filepath.Join(dir, "rules", "r1.md"),
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "r1.md"),
 		"---\nname: r1\nalwaysApply: true\n---\nrule body")
-	mustWrite(t, filepath.Join(dir, "hooks", "h1.yaml"),
+	testutil.WriteFile(t, filepath.Join(dir, "hooks", "h1.yaml"),
 		"name: h1\nevent: PostToolUse\nmatcher: \"*\"\ncommand: \"echo\"\n")
 
 	cfg := defaultsForTest()
@@ -150,7 +151,7 @@ func TestLoadAll_ParsesEachKind(t *testing.T) {
 func TestLoadAll_NameFromFilenameIfMissing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "rules", "implicit-name.md"), "body without frontmatter")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "implicit-name.md"), "body without frontmatter")
 
 	cfg := defaultsForTest()
 	entries, err := LoadAll(dir, cfg)
@@ -165,7 +166,7 @@ func TestLoadAll_NameFromFilenameIfMissing(t *testing.T) {
 func TestLoadAll_SkillNameFromParentDirWhenFrontmatterMissing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "skills", "my-skill", "SKILL.md"), "skill body without frontmatter")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "my-skill", "SKILL.md"), "skill body without frontmatter")
 
 	cfg := defaultsForTest()
 	entries, err := LoadAll(dir, cfg)
@@ -189,9 +190,9 @@ func TestLoadAll_SkillNameFromParentDirWhenFrontmatterMissing(t *testing.T) {
 func TestLoadAll_MarkdownAssetInsideSkillNotPromoted(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
-	mustWrite(t, filepath.Join(dir, "skills", "alpha", "examples.md"), "extra markdown asset")
-	mustWrite(t, filepath.Join(dir, "skills", "alpha", "docs", "notes.md"), "nested markdown asset")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "examples.md"), "extra markdown asset")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "docs", "notes.md"), "nested markdown asset")
 
 	cfg := defaultsForTest()
 	entries, err := LoadAll(dir, cfg)
@@ -217,9 +218,9 @@ func TestLoadAll_MarkdownAssetInsideSkillNotPromoted(t *testing.T) {
 func TestLoadAll_FlatFileSkillsSurviveAssetDetection(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "skills", "alpha.md"), "flat skill")
-	mustWrite(t, filepath.Join(dir, "skills", "backend", "loader.md"), "scoped flat skill")
-	mustWrite(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "folder skill")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha.md"), "flat skill")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "backend", "loader.md"), "scoped flat skill")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "folder skill")
 
 	cfg := defaultsForTest()
 	cfg.Sources.Skills = "skills"
@@ -247,7 +248,7 @@ func TestLoadAll_FlatFileSkillsSurviveAssetDetection(t *testing.T) {
 func TestLoadAll_ParsesSettingsKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "settings", "defaults.yaml"),
+	testutil.WriteFile(t, filepath.Join(dir, "settings", "defaults.yaml"),
 		"model: claude-opus-4-8\npermissions:\n  allow:\n    - Bash(go test:*)\n")
 
 	cfg := defaultsForTest()
@@ -275,7 +276,7 @@ func TestLoadAll_RejectsPathTraversalName(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{"../escape", "../../etc/passwd", "a/b", ".."} {
 		dir := t.TempDir()
-		mustWrite(t, filepath.Join(dir, "rules", "r.md"), "---\nname: "+bad+"\n---\nbody")
+		testutil.WriteFile(t, filepath.Join(dir, "rules", "r.md"), "---\nname: "+bad+"\n---\nbody")
 		cfg := defaultsForTest()
 		if _, err := LoadAll(dir, cfg); err == nil {
 			t.Errorf("name %q: expected load error, got nil", bad)
@@ -286,7 +287,7 @@ func TestLoadAll_RejectsPathTraversalName(t *testing.T) {
 func TestLoadAll_AcceptsSafeNames(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "rules", "ok.md"), "---\nname: code-style\n---\nbody")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "ok.md"), "---\nname: code-style\n---\nbody")
 	cfg := defaultsForTest()
 	entries, err := LoadAll(dir, cfg)
 	if err != nil {
@@ -301,7 +302,7 @@ func TestLoadAll_AcceptsPackageStyleMCPName(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	want := "npm:@modelcontextprotocol/server-sequential.thinking"
-	mustWrite(t, filepath.Join(dir, "mcps", "package.yaml"), "name: "+want+"\ncommand: npx\n")
+	testutil.WriteFile(t, filepath.Join(dir, "mcps", "package.yaml"), "name: "+want+"\ncommand: npx\n")
 	cfg := defaultsForTest()
 	cfg.Sources.MCPs = "mcps"
 
@@ -382,11 +383,11 @@ func TestLoadAll_DerivesScopeFromLayout(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "backend", "api"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(dir, "rules", "root.md"), "body")
-	mustWrite(t, filepath.Join(dir, "rules", "backend", "auth.md"), "body")
-	mustWrite(t, filepath.Join(dir, "rules", "backend", "api", "limits.md"), "body")
-	mustWrite(t, filepath.Join(dir, "skills", "validator", "SKILL.md"), "skill body")
-	mustWrite(t, filepath.Join(dir, "skills", "backend", "loader.md"), "body")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "root.md"), "body")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "backend", "auth.md"), "body")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "backend", "api", "limits.md"), "body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "validator", "SKILL.md"), "skill body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "backend", "loader.md"), "body")
 
 	cfg := defaultsForTest()
 	cfg.Sources.Skills = "skills"
@@ -433,7 +434,7 @@ func TestParseYAML_HookFields(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "hook.yaml")
-	mustWrite(t, path, "name: foo\nevent: PreToolUse\ncommand: \"true\"\n")
+	testutil.WriteFile(t, path, "name: foo\nevent: PreToolUse\ncommand: \"true\"\n")
 
 	e, err := parseYAML(path)
 	if err != nil {
@@ -449,13 +450,13 @@ func TestLoadLayered_HigherLayerOverridesByName(t *testing.T) {
 	base := t.TempDir()
 	over := t.TempDir()
 
-	mustWrite(t, filepath.Join(base, "rules", "shared.md"),
+	testutil.WriteFile(t, filepath.Join(base, "rules", "shared.md"),
 		"---\nname: shared\n---\nbase body")
-	mustWrite(t, filepath.Join(base, "rules", "only-base.md"),
+	testutil.WriteFile(t, filepath.Join(base, "rules", "only-base.md"),
 		"---\nname: only-base\n---\nbase only")
-	mustWrite(t, filepath.Join(over, "rules", "shared.md"),
+	testutil.WriteFile(t, filepath.Join(over, "rules", "shared.md"),
 		"---\nname: shared\n---\nover body")
-	mustWrite(t, filepath.Join(over, "rules", "only-over.md"),
+	testutil.WriteFile(t, filepath.Join(over, "rules", "only-over.md"),
 		"---\nname: only-over\n---\nover only")
 
 	src := defaultsForTest().Sources
@@ -493,9 +494,9 @@ func TestLoadLayered_RecordsSameLayerDuplicatesAsShadowed(t *testing.T) {
 	root := t.TempDir()
 	// Two files in one layer declaring the same name. One silently wins and
 	// the other's body is lost, with nothing surfacing the loss (#582).
-	mustWrite(t, filepath.Join(root, "rules", "a.md"),
+	testutil.WriteFile(t, filepath.Join(root, "rules", "a.md"),
 		"---\nname: dupe\n---\nbody one")
-	mustWrite(t, filepath.Join(root, "rules", "b.md"),
+	testutil.WriteFile(t, filepath.Join(root, "rules", "b.md"),
 		"---\nname: dupe\n---\nbody two")
 
 	bundle, err := LoadLayered([]Layer{
@@ -522,9 +523,9 @@ func TestLoadLayered_CrossLayerOverrideIsNotShadowing(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	over := t.TempDir()
-	mustWrite(t, filepath.Join(base, "rules", "shared.md"),
+	testutil.WriteFile(t, filepath.Join(base, "rules", "shared.md"),
 		"---\nname: shared\n---\nbase body")
-	mustWrite(t, filepath.Join(over, "rules", "shared.md"),
+	testutil.WriteFile(t, filepath.Join(over, "rules", "shared.md"),
 		"---\nname: shared\n---\nover body")
 
 	src := defaultsForTest().Sources
@@ -547,9 +548,9 @@ func TestLoadLayered_PreservesOrderForExistingNames(t *testing.T) {
 	base := t.TempDir()
 	over := t.TempDir()
 
-	mustWrite(t, filepath.Join(base, "rules", "a.md"), "---\nname: a\n---\nbase a")
-	mustWrite(t, filepath.Join(base, "rules", "b.md"), "---\nname: b\n---\nbase b")
-	mustWrite(t, filepath.Join(over, "rules", "a.md"), "---\nname: a\n---\nover a")
+	testutil.WriteFile(t, filepath.Join(base, "rules", "a.md"), "---\nname: a\n---\nbase a")
+	testutil.WriteFile(t, filepath.Join(base, "rules", "b.md"), "---\nname: b\n---\nbase b")
+	testutil.WriteFile(t, filepath.Join(over, "rules", "a.md"), "---\nname: a\n---\nover a")
 
 	src := defaultsForTest().Sources
 	bundle, err := LoadLayered([]Layer{
@@ -573,7 +574,7 @@ func TestLoadLayered_PreservesOrderForExistingNames(t *testing.T) {
 func TestLoadBundle_TagsLayerProject(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "rules", "x.md"), "---\nname: x\n---\nbody")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "x.md"), "---\nname: x\n---\nbody")
 	bundle, err := LoadBundle(dir, defaultsForTest())
 	if err != nil {
 		t.Fatal(err)
@@ -652,33 +653,33 @@ func TestBundle_For(t *testing.T) {
 		},
 	}
 	claude := b.For("claude")
-	if names := agentNames(claude.Agents); !equalSlices(names, []string{"a1"}) {
+	if names := agentNames(claude.Agents); !slices.Equal(names, []string{"a1"}) {
 		t.Errorf("claude agents = %v, want [a1]", names)
 	}
-	if names := agentNames(claude.Skills); !equalSlices(names, []string{"s1"}) {
+	if names := agentNames(claude.Skills); !slices.Equal(names, []string{"s1"}) {
 		t.Errorf("claude skills = %v, want [s1]", names)
 	}
-	if names := agentNames(claude.Rules); !equalSlices(names, []string{"r1"}) {
+	if names := agentNames(claude.Rules); !slices.Equal(names, []string{"r1"}) {
 		t.Errorf("claude rules = %v, want [r1] (r2 excluded)", names)
 	}
-	if names := agentNames(claude.MCPs); !equalSlices(names, []string{"m1"}) {
+	if names := agentNames(claude.MCPs); !slices.Equal(names, []string{"m1"}) {
 		t.Errorf("claude mcps = %v, want [m1]", names)
 	}
-	if names := agentNames(claude.Commands); !equalSlices(names, []string{"c1"}) {
+	if names := agentNames(claude.Commands); !slices.Equal(names, []string{"c1"}) {
 		t.Errorf("claude commands = %v, want [c1]", names)
 	}
-	if names := agentNames(claude.Hooks); !equalSlices(names, []string{"h1"}) {
+	if names := agentNames(claude.Hooks); !slices.Equal(names, []string{"h1"}) {
 		t.Errorf("claude hooks = %v, want [h1]", names)
 	}
 
 	codex := b.For("codex")
-	if names := agentNames(codex.Agents); !equalSlices(names, []string{"a1", "a2"}) {
+	if names := agentNames(codex.Agents); !slices.Equal(names, []string{"a1", "a2"}) {
 		t.Errorf("codex agents = %v, want [a1 a2]", names)
 	}
-	if names := agentNames(codex.Skills); !equalSlices(names, []string{}) {
+	if names := agentNames(codex.Skills); !slices.Equal(names, []string{}) {
 		t.Errorf("codex skills = %v, want []", names)
 	}
-	if names := agentNames(codex.MCPs); !equalSlices(names, []string{}) {
+	if names := agentNames(codex.MCPs); !slices.Equal(names, []string{}) {
 		t.Errorf("codex mcps = %v, want [] (excluded)", names)
 	}
 
@@ -693,18 +694,6 @@ func agentNames(es []Entry) []string {
 		out = append(out, e.Name)
 	}
 	return out
-}
-
-func equalSlices(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func TestBundle_HooksFor(t *testing.T) {
@@ -745,22 +734,12 @@ func defaultsForTest() *config.Config {
 	}
 }
 
-func mustWrite(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestLoadAll_ListsTheFilesOfAFolderSkill(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mustWrite(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
-	mustWrite(t, filepath.Join(dir, "skills", "alpha", "scripts", "run.sh"), "#!/bin/sh\n")
-	mustWrite(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "---\nname: beta\n---\nbeta body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "scripts", "run.sh"), "#!/bin/sh\n")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "---\nname: beta\n---\nbeta body")
 
 	entries, err := LoadAll(dir, defaultsForTest())
 	if err != nil {

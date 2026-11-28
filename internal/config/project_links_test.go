@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func linkProject(t *testing.T) (project, outside string) {
@@ -16,23 +18,13 @@ func linkProject(t *testing.T) (project, outside string) {
 	return t.TempDir(), t.TempDir()
 }
 
-func symlinkOrSkip(t *testing.T, target, link string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(target, link); err != nil {
-		t.Skipf("symlinks unavailable: %v", err)
-	}
-}
-
 func TestCheckBookkeepingPath_AllowsALinkedSpecFolderOnlyWhenItHoldsSpecs(t *testing.T) {
 	project, outside := linkProject(t)
 	shared := filepath.Join(outside, "shared-specs")
 	if err := os.MkdirAll(shared, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	symlinkOrSkip(t, shared, filepath.Join(project, ".agnostic-ai"))
+	testutil.SymlinkOrSkip(t, shared, filepath.Join(project, ".agnostic-ai"))
 	ledger := filepath.Join(project, ".agnostic-ai", ".sync-state")
 
 	if err := CheckBookkeepingPath(project, ledger); err == nil {
@@ -47,11 +39,11 @@ func TestCheckBookkeepingPath_AllowsALinkedSpecFolderOnlyWhenItHoldsSpecs(t *tes
 	if err := CheckProjectLinks(project, filepath.Join(project, ".agnostic-ai", "rules", "r1.md"), "write", false); err == nil {
 		t.Error("an output written through the linked spec folder must be refused")
 	}
-	symlinkOrSkip(t, ".agnostic-ai", filepath.Join(project, ".claude"))
+	testutil.SymlinkOrSkip(t, ".agnostic-ai", filepath.Join(project, ".claude"))
 	if err := CheckProjectLinks(project, filepath.Join(project, ".claude", "settings.json"), "write", false); err == nil {
 		t.Error("an output folder linked into the linked spec folder must be refused")
 	}
-	symlinkOrSkip(t, filepath.Join(outside, "profile"), filepath.Join(shared, ".sync-state"))
+	testutil.SymlinkOrSkip(t, filepath.Join(outside, "profile"), filepath.Join(shared, ".sync-state"))
 	err := CheckBookkeepingPath(project, ledger)
 	if err == nil || !strings.Contains(err.Error(), "is a link to "+filepath.Join(outside, "profile")) {
 		t.Errorf("a ledger linked elsewhere must be refused, got %v", err)

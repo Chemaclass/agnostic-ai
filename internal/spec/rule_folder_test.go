@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func loadProjectRules(t *testing.T, root string) map[string]Entry {
@@ -27,11 +29,11 @@ func TestLoadLayered_RuleFolderScopesOnlyWithoutFrontmatterScope(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "backend"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(root, "rules", "modules", "grouped.md"), "---\nname: grouped\nscope: src/a\n---\nA\n")
-	mustWrite(t, filepath.Join(root, "rules", "modules", "plain.md"), "---\nname: plain\n---\nP\n")
-	mustWrite(t, filepath.Join(root, "rules", "backend", "auth.md"), "---\nname: auth\n---\nB\n")
-	mustWrite(t, filepath.Join(root, "rules", "backend", "moved.md"), "---\nname: moved\nscope: src/b\n---\nM\n")
-	mustWrite(t, filepath.Join(root, "rules", "backend", "native.md"), "---\nname: native\nx-claude:\n  scope: src/c\n---\nN\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "modules", "grouped.md"), "---\nname: grouped\nscope: src/a\n---\nA\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "modules", "plain.md"), "---\nname: plain\n---\nP\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "backend", "auth.md"), "---\nname: auth\n---\nB\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "backend", "moved.md"), "---\nname: moved\nscope: src/b\n---\nM\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "backend", "native.md"), "---\nname: native\nx-claude:\n  scope: src/c\n---\nN\n")
 
 	rules := loadProjectRules(t, root)
 	for name, want := range map[string]string{
@@ -70,8 +72,8 @@ func TestLoadLayered_LocalFolderYieldsToASharedFrontmatterScope(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "backend"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(root, "rules", "style.md"), "---\nname: style\nscope: src/a\n---\nShared.\n")
-	mustWrite(t, filepath.Join(local, "rules", "backend", "style.md"), "---\nname: style\n---\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "style.md"), "---\nname: style\nscope: src/a\n---\nShared.\n")
+	testutil.WriteFile(t, filepath.Join(local, "rules", "backend", "style.md"), "---\nname: style\n---\n")
 	src := defaultsForTest().Sources
 	b, err := LoadLayered([]Layer{
 		{Name: "project", Root: root, Sources: src, IncludeRoot: root},
@@ -91,9 +93,9 @@ func TestLoadBundle_RuleFoldersUseProjectDirectories(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "backend"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(root, "rules", "modules", "grouped.md"), "---\nname: grouped\n---\nGrouped.\n")
-	mustWrite(t, filepath.Join(root, "rules", "backend", "auth.md"), "---\nname: auth\n---\nAuth.\n")
-	mustWrite(t, filepath.Join(root, "reviews", "review.md"), "---\nname: review\n---\n@missing.md\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "modules", "grouped.md"), "---\nname: grouped\n---\nGrouped.\n")
+	testutil.WriteFile(t, filepath.Join(root, "rules", "backend", "auth.md"), "---\nname: auth\n---\nAuth.\n")
+	testutil.WriteFile(t, filepath.Join(root, "reviews", "review.md"), "---\nname: review\n---\n@missing.md\n")
 	cfg := defaultsForTest()
 	cfg.Sources.Reviews = "reviews"
 	b, err := LoadBundle(root, cfg)
