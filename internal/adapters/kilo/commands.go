@@ -78,16 +78,5 @@ func commandFile(e spec.Entry) string {
 // commandFrontmatterKeys. Empty string values are dropped so an unset
 // field stays absent rather than emitting a blank key.
 func pickCommandKeys(meta map[string]any) map[string]any {
-	out := make(map[string]any, len(commandFrontmatterKeys))
-	for _, k := range commandFrontmatterKeys {
-		v, ok := meta[k]
-		if !ok {
-			continue
-		}
-		if s, isStr := v.(string); isStr && s == "" {
-			continue
-		}
-		out[k] = v
-	}
-	return out
+	return emit.PickKeys(meta, commandFrontmatterKeys)
 }

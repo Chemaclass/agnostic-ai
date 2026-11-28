@@ -422,7 +422,7 @@ func emitSkillCommands(sess *emit.Session, skills []spec.Entry, dir, skillsDir s
 
 func commandMeta(e spec.Entry) (map[string]any, []string) {
 	meta := emit.ResolveMeta(e.Meta, target)
-	front := pickKeys(meta, commandFrontmatterKeys)
+	front := emit.PickKeys(meta, commandFrontmatterKeys)
 	keys := append([]string{}, commandFrontmatterKeys...)
 	emit.MergeCustomTargetMeta(front, &keys, e.Meta, target, commandFrontmatterKeys...)
 	return front, keys
@@ -435,23 +435,6 @@ func commandFile(e spec.Entry) string {
 	sb.WriteString("\n")
 	sb.WriteString(e.Body)
 	return sb.String()
-}
-
-// pickKeys returns the subset of meta whose keys are in allowed.
-// Empty string values are dropped so absent fields stay absent.
-func pickKeys(meta map[string]any, allowed []string) map[string]any {
-	out := make(map[string]any, len(allowed))
-	for _, k := range allowed {
-		v, ok := meta[k]
-		if !ok {
-			continue
-		}
-		if s, isStr := v.(string); isStr && s == "" {
-			continue
-		}
-		out[k] = v
-	}
-	return out
 }
 
 // mcpBuiltKeys are the server keys the MCP builder writes itself, so an

@@ -62,7 +62,7 @@ func explainCapabilities(e spec.Entry, cfg *config.Config, settings ...spec.Entr
 		case spec.KindSettings:
 			permissions, _ := e.Meta["permissions"].(map[string]any)
 			for _, list := range spec.PermissionLists {
-				for _, rule := range toStringSlice(permissions[list]) {
+				for _, rule := range stringSliceFromAny(permissions[list]) {
 					result = append(result, capabilityExplanation(target, "permissions."+list, rule, adapters.TranslatePermissionCapabilityIn(target, list, rule, e, settings, cfg)))
 				}
 			}
@@ -75,7 +75,7 @@ func explainToolList(value any) []string {
 	if scalar, ok := value.(string); ok {
 		return spec.SplitToolList(scalar)
 	}
-	return toStringSlice(value)
+	return stringSliceFromAny(value)
 }
 
 func capabilityExplanation(target, field, rule string, translated adapters.CapabilityTranslation) explainCapability {

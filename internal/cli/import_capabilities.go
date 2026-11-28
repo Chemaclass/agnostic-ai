@@ -111,7 +111,7 @@ func importNativeAgentCan(value any, target string) ([]string, bool) {
 	if !ok || len(list) == 0 {
 		return nil, false
 	}
-	native := toStringSlice(value)
+	native := stringSliceFromAny(value)
 	if len(native) != len(list) {
 		return nil, false
 	}

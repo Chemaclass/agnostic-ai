@@ -101,7 +101,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 // V2-only fields select ordered native permissions instead of the legacy map.
 func agentMarkdown(e spec.Entry, project *agentProject) (body string, unmapped bool, err error) {
 	meta := emit.ResolveMeta(e.Meta, target)
-	front := pickKeys(meta, agentFrontmatterKeys)
+	front := emit.PickKeys(meta, agentFrontmatterKeys)
 	for _, key := range agentV2Keys {
 		if value, present := meta[key]; present {
 			front[key] = value

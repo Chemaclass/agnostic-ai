@@ -17,7 +17,7 @@ func lintBareCapabilities(settings []spec.Entry, targets []string) []lintFinding
 	for _, entry := range settings {
 		permissions, _ := entry.Meta["permissions"].(map[string]any)
 		for _, list := range []string{"allow", "ask"} {
-			for _, rule := range toStringSlice(permissions[list]) {
+			for _, rule := range stringSliceFromAny(permissions[list]) {
 				scope, alternative := bareCapabilityScope(rule)
 				if scope == "" {
 					continue

@@ -30,7 +30,7 @@ func comparedPermissionFields(e spec.Entry) []string {
 	permissions, _ := e.Meta["permissions"].(map[string]any)
 	var fields []string
 	for _, list := range spec.PermissionLists {
-		for index := range toStringSlice(permissions[list]) {
+		for index := range stringSliceFromAny(permissions[list]) {
 			fields = append(fields, fmt.Sprintf("permissions.%s[%d]", list, index))
 		}
 	}
@@ -44,7 +44,7 @@ func permissionFieldSource(e spec.Entry, field string) (string, string, int) {
 	list, position, _ := strings.Cut(strings.TrimPrefix(field, "permissions."), "[")
 	index, _ := strconv.Atoi(strings.TrimSuffix(position, "]"))
 	permissions, _ := e.Meta["permissions"].(map[string]any)
-	rules := toStringSlice(permissions[list])
+	rules := stringSliceFromAny(permissions[list])
 	if index >= len(rules) {
 		return list, "", index
 	}
@@ -64,7 +64,7 @@ func withoutPermission(settings []spec.Entry, entry spec.Entry, field string) []
 			delete(permissions, "default-mode")
 		} else {
 			list, _, index := permissionFieldSource(candidate, field)
-			rules := slices.Clone(toStringSlice(permissions[list]))
+			rules := slices.Clone(stringSliceFromAny(permissions[list]))
 			if index < len(rules) {
 				rules = slices.Delete(rules, index, index+1)
 			}
@@ -280,7 +280,7 @@ func permissionFileEvidence(file adapters.CapturedFile, list, rule string, trans
 		} else {
 			for _, parent := range []string{"permissions", "permission"} {
 				permissions, _ := document[parent].(map[string]any)
-				if slices.Contains(toStringSlice(permissions[list]), native) {
+				if slices.Contains(stringSliceFromAny(permissions[list]), native) {
 					found, same = true, parent == "permissions" && native == rule
 				}
 				key, raw, overridden := strings.Cut(native, ": ")

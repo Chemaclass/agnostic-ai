@@ -130,7 +130,7 @@ func specOrNative(was, native *yaml.Node, key string) *yaml.Node {
 		if reflect.DeepEqual(a, b) {
 			return was
 		}
-		if text, ok := b.(string); ok && key == "tools" && reflect.DeepEqual(toStringSlice(a), spec.SplitToolList(text)) && len(toStringSlice(a)) > 0 {
+		if text, ok := b.(string); ok && key == "tools" && reflect.DeepEqual(stringSliceFromAny(a), spec.SplitToolList(text)) && len(stringSliceFromAny(a)) > 0 {
 			return was
 		}
 	}
