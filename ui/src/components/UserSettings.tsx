@@ -47,6 +47,23 @@ function UserSettingsPage() {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | undefined>()
   const [question, setQuestion] = useState<Question | undefined>()
+  // The confirm panel takes focus when it opens. Closing it hands focus
+  // back to the control that opened it, or to Finish setup, which leaves
+  // the page while the panel shows.
+  const opener = useRef<HTMLElement | null>(null)
+  const finishSetup = useRef<HTMLButtonElement>(null)
+  const ask = (asked: Question) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : document.body
+    setQuestion(asked)
+  }
+  useEffect(() => {
+    if (question) return
+    const from = opener.current
+    opener.current = null
+    if (!from) return
+    const usable = from.isConnected && from !== document.body && !(from instanceof HTMLButtonElement && from.disabled)
+    ;(usable ? from : finishSetup.current)?.focus()
+  }, [question])
   const tag = useRef<string | undefined>(undefined)
   // A read that started before a save or a newer read finished is dropped.
   const taken = useRef(0)
@@ -115,7 +132,7 @@ function UserSettingsPage() {
       void save('approvals.mode', mode, current)
       return
     }
-    setQuestion({ ...confirm, run: () => save('approvals.mode', mode, current) })
+    ask({ ...confirm, run: () => save('approvals.mode', mode, current) })
   }
 
   const run = async (plan: SettingsSyncPlan) => {
@@ -130,7 +147,7 @@ function UserSettingsPage() {
       if (failure.plan) {
         const moved = failure.plan
         setSaid(failure.message)
-        setQuestion({ ...syncConfirm(moved), run: () => run(moved) })
+        ask({ ...syncConfirm(moved), run: () => run(moved) })
       } else {
         setSaid(syncFailure(failure.message, failure.command))
       }
@@ -146,7 +163,7 @@ function UserSettingsPage() {
     try {
       const plan = await planSync()
       setSaid(undefined)
-      setQuestion({ ...syncConfirm(plan), run: () => run(plan) })
+      ask({ ...syncConfirm(plan), run: () => run(plan) })
     } catch (err) {
       const failure = err instanceof SettingsError ? err : new SettingsError(String(err))
       setSaid(syncFailure(failure.message, failure.command))
@@ -205,7 +222,7 @@ function UserSettingsPage() {
       {doc.sync.needed && !question && (doc.canLoosen
         ? <div className="user-settings-row-label">
             <p className="muted">{APPROVALS_SETUP_HINT}</p>
-            <button type="button" className="button button-primary" disabled={busy} onClick={() => void sync()}>Finish setup…</button>
+            <button ref={finishSetup} type="button" className="button button-primary" disabled={busy} onClick={() => void sync()}>Finish setup…</button>
           </div>
         : <details>
             <summary>Finish setup in a terminal</summary>

@@ -125,6 +125,18 @@ test.describe('user settings', () => {
     expect(state.writes).toEqual([{ body: { key: 'approvals.mode', value: 'yolo', expected: 'ask' }, key: KEY }])
     await expect(page.getByText('Claude Code needs setup.')).toBeVisible()
 
+    // Cancel hands keyboard focus back instead of dropping it on the page.
+    await page.getByRole('radio', { name: /Ask me/ }).focus()
+    await page.keyboard.press('ArrowDown')
+    const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+    await expect(cancel).toBeFocused()
+    await cancel.press('Enter')
+    await expect(page.locator('input[type="radio"]:focus')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Finish setup…' }).click()
+    await expect(cancel).toBeFocused()
+    await cancel.press('Enter')
+    await expect(page.getByRole('button', { name: 'Finish setup…' })).toBeFocused()
+
     await page.getByRole('button', { name: 'Finish setup…' }).click()
     await expect(page.getByText('Review all pending changes to your tool settings, including approvals, before applying them.')).toBeVisible()
     await expect(page.getByText('update /Users/you/.claude/settings.json')).toBeVisible()
