@@ -14,7 +14,7 @@ import (
 var commandFlag = regexp.MustCompile(`--([A-Za-z][A-Za-z0-9_-]*)`)
 
 func commandSensitiveSyntax(body string) bool {
-	if strings.Contains(body, "=") {
+	if strings.Contains(body, "=") || passesPlainPassword(body) {
 		return true
 	}
 	for _, match := range commandFlag.FindAllStringSubmatch(body, -1) {
@@ -25,7 +25,18 @@ func commandSensitiveSyntax(body string) bool {
 	return strings.Contains(body, "Authorization:") || strings.Contains(body, "authorization:") || strings.Contains(body, "-H") || strings.Contains(body, "--header=") || strings.Contains(body, " --header ") || sensitiveURL(body)
 }
 
+// passesPlainPassword reports whether body passes a literal password as
+// a plain argument: glued to -p for a MySQL client, after -p for
+// sshpass, or in a curl user. It reads the text, so a wrapper such as
+// sudo or env, or a shell that runs the line, does not hide the client.
+func passesPlainPassword(body string) bool {
+	return passesPasswordInText(body) || passesCurlCredential(body)
+}
+
 func sensitiveCommand(body string) bool {
+	if passesPlainPassword(body) {
+		return true
+	}
 	if !commandSensitiveSyntax(body) {
 		return false
 	}
@@ -129,6 +140,9 @@ func powerShellHeader(text string) bool {
 }
 
 func sensitiveShell(body string) bool {
+	if passesPlainPassword(body) {
+		return true
+	}
 	file, err := syntax.NewParser().Parse(strings.NewReader(body), "")
 	if err != nil {
 		return commandSensitiveSyntax(body)

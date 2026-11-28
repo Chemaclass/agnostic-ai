@@ -261,6 +261,9 @@ func splitFrontmatter(data []byte) (decodedMapping, string, error) {
 	const delim = "---"
 	empty := decodedMapping{meta: map[string]any{}}
 
+	// Some editors on Windows save a byte order mark, which would hide
+	// the opening delimiter and end up in the emitted text.
+	data = bytes.TrimPrefix(data, []byte("\U0000FEFF"))
 	if !bytes.HasPrefix(data, []byte(delim)) {
 		return empty, string(data), nil
 	}

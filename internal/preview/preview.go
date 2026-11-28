@@ -37,6 +37,8 @@ func withheld() Result {
 }
 
 func Display(path, body string) Result {
+	// A byte order mark would hide the frontmatter opener behind it.
+	body = strings.TrimPrefix(body, "\U0000FEFF")
 	trimmed := strings.TrimSpace(body)
 	if trimmed == "" {
 		return Result{Text: body}
@@ -88,7 +90,9 @@ func structured(format, body string) Result {
 	switch format {
 	case "json":
 		data, _ := StripJSONC([]byte(body))
-		if !json.Valid(data) {
+		// encoding/json keeps the last of two equal keys, so the first
+		// would be shown unchecked.
+		if !json.Valid(data) || jsonRepeatsAKey(data) {
 			return withheld()
 		}
 		decoder := json.NewDecoder(bytes.NewReader(data))
@@ -319,5 +323,44 @@ func executionField(key string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// jsonRepeatsAKey reports whether an object in valid JSON data holds the
+// same key twice.
+func jsonRepeatsAKey(data []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	// One entry per open container: the keys seen in an object, nil for
+	// an array. key says the next string in an object is a key.
+	var open []map[string]bool
+	key := false
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		switch t := token.(type) {
+		case json.Delim:
+			switch t {
+			case '{':
+				open, key = append(open, map[string]bool{}), true
+				continue
+			case '[':
+				open, key = append(open, nil), false
+				continue
+			}
+			open = open[:len(open)-1]
+		case string:
+			if key {
+				seen := open[len(open)-1]
+				if seen[t] {
+					return true
+				}
+				seen[t], key = true, false
+				continue
+			}
+		}
+		// A value just ended; in an object the next string is a key.
+		key = len(open) > 0 && open[len(open)-1] != nil
 	}
 }
