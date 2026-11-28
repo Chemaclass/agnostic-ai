@@ -54,7 +54,11 @@
 
   Array.prototype.forEach.call(document.querySelectorAll(".docs-content pre, .article-body pre"), function (pre) {
     var code = pre.querySelector("code");
-    if (pre.closest("[data-copy-container]") || !code) {
+    if (!code) {
+      return;
+    }
+    if (pre.closest("[data-copy-container]")) {
+      enableScrollFocus(pre, "Command");
       return;
     }
     var language = pre.getAttribute("data-lang") || code.getAttribute("data-lang") ||
@@ -81,7 +85,7 @@
     enableScrollFocus(pre, label.textContent + " example");
   });
 
-  Array.prototype.forEach.call(document.querySelectorAll(".article-body table"), function (table) {
+  Array.prototype.forEach.call(document.querySelectorAll(".docs-content table, .article-body table"), function (table) {
     var headers = Array.prototype.map.call(table.querySelectorAll("thead th"), function (cell) {
       return cell.textContent;
     });

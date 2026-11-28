@@ -16,10 +16,7 @@ minify_html = false
 skip_content_templating = [
   "docs/spec-format/_index.md",
   "docs/spec-format/shared-features.md",
-  "docs/spec-format/skills.md",
-  "docs/targets/claude.md",
   "docs/targets/kiro.md",
-  "docs/targets/warp.md",
 ]
 
 [markdown]
