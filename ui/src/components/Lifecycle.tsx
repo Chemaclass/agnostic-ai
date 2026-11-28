@@ -19,7 +19,8 @@ import { useEntry } from './section-context'
 
 const isNative = (stage: Stage) => stage.id.startsWith('native:')
 
-export function Lifecycle({ stages, hooks, count, filtering, matchingHooks }: { stages: Stage[]; hooks: SectionItem[]; count: number; filtering: boolean; matchingHooks: Set<SectionItem> }) {
+/** stagesKey changes with the search and the linked entry: the stage lists start over then, so a stage the reader closed opens again for a new match, while the Add hook form keeps its draft. */
+export function Lifecycle({ stages, hooks, count, filtering, matchingHooks, stagesKey }: { stages: Stage[]; hooks: SectionItem[]; count: number; filtering: boolean; matchingHooks: Set<SectionItem>; stagesKey: string }) {
   const root = useRef<HTMLElement>(null)
   const app = useApp()
   const entry = app.state.entry
@@ -113,10 +114,10 @@ export function Lifecycle({ stages, hooks, count, filtering, matchingHooks }: { 
       </div>
       {addHook}
       {!shown.length && <p className="muted stage-empty">No matching hooks.</p>}
-      {shared.length > 0 && <ol className="stages">{shared.map(renderStage)}</ol>}
+      {shared.length > 0 && <ol key={`shared:${stagesKey}`} className="stages">{shared.map(renderStage)}</ol>}
       {native.length > 0 && <>
         <h3 id="lifecycle-native" className="stages-group">Events only one tool uses</h3>
-        <ol className="stages" aria-labelledby="lifecycle-native">{native.map(renderStage)}</ol>
+        <ol key={`native:${stagesKey}`} className="stages" aria-labelledby="lifecycle-native">{native.map(renderStage)}</ol>
       </>}
       {hidden > 0 && (
         <button type="button" className="button button-quiet stages-more" aria-expanded={allStages} onClick={() => setAllStages(!allStages)}>

@@ -129,6 +129,19 @@ test.describe('overview', () => {
     await expect(page.getByRole('tab', { name: /^Built-ins/ })).toHaveAttribute('aria-selected', 'true')
   })
 
+  test('keeps the Add hook form open while the filter changes', async ({ page }) => {
+    await page.route('**/api/views/overview', (route) => route.fulfill({ json: structuredClone(fixture) }))
+    await page.goto('/?view=lifecycle')
+    await page.locator('.section-toolbar-action').getByRole('button', { name: 'Add hook', exact: true }).click()
+    const form = page.getByRole('form', { name: 'Add a hook' })
+    const name = form.getByRole('textbox').first()
+    await name.fill('my-draft')
+    await page.getByRole('searchbox').first().fill('zz')
+    await expect(page).toHaveURL(/q=zz/)
+    await expect(form).toBeVisible()
+    await expect(name).toHaveValue('my-draft')
+  })
+
   test('puts Add hook at the end of the toolbar', async ({ page }) => {
     await page.route('**/api/views/overview', (route) => route.fulfill({ json: structuredClone(fixture) }))
     await page.goto('/?view=lifecycle')
