@@ -119,7 +119,12 @@ func sameSequenceApartFrom(before, after string, rw yamlSequenceRewrite) error {
 // keeps the delimiters and the body byte for byte.
 func rewriteFrontmatter(src string, rewrite func(string) (string, error)) (string, error) {
 	const delim = "---"
-	rest, ok := strings.CutPrefix(src, delim+"\n")
+	// The loader reads a file saved with Windows line endings too.
+	open := delim + "\n"
+	if strings.HasPrefix(src, delim+"\r\n") {
+		open = delim + "\r\n"
+	}
+	rest, ok := strings.CutPrefix(src, open)
 	if !ok {
 		return "", errors.New("no frontmatter")
 	}
@@ -131,7 +136,7 @@ func rewriteFrontmatter(src string, rewrite func(string) (string, error)) (strin
 	if err != nil {
 		return "", err
 	}
-	return delim + "\n" + front + rest[end:], nil
+	return open + front + rest[end:], nil
 }
 
 // rewriteYAMLSequenceItems replaces the items of the list at path, a
