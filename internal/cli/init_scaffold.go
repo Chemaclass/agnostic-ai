@@ -418,16 +418,27 @@ func printNextSteps(root, base string, targets []string, seeded bool) {
 	}
 	summaryf("\n")
 	summaryf("next steps:\n")
+	// Each step is a command and what it does; the notes share a column.
+	var steps [][2]string
 	if regularFileInside(root, filepath.Join(root, agnosticMainFile)) && !isUserSourceDir(filepath.Join(root, defaultBaseDir)) {
-		summaryf("  edit %s # the note every tool reads; commit it\n", agnosticMainFile)
+		steps = append(steps, [2]string{"edit " + agnosticMainFile, "the note every tool reads; commit it"})
 	}
 	if seeded {
-		summaryf("  agnostic-ai sync --plan       # preview what changes\n")
-		summaryf("  agnostic-ai sync              # emit to your configured targets\n")
+		steps = append(steps,
+			[2]string{"agnostic-ai sync --plan", "preview what changes"},
+			[2]string{"agnostic-ai sync", "emit to your configured targets"})
 	} else {
-		summaryf("  agnostic-ai new rule <name>   # write your first spec\n")
-		summaryf("  agnostic-ai import <target>   # or mirror an existing CLI's config into specs\n")
-		summaryf("  agnostic-ai sync              # emit to your configured targets\n")
+		steps = append(steps,
+			[2]string{"agnostic-ai new rule <name>", "write your first spec"},
+			[2]string{"agnostic-ai import <target>", "or mirror an existing CLI's config into specs"},
+			[2]string{"agnostic-ai sync", "emit to your configured targets"})
+	}
+	width := 0
+	for _, step := range steps {
+		width = max(width, len(step[0]))
+	}
+	for _, step := range steps {
+		summaryf("  %-*s   # %s\n", width, step[0], step[1])
 	}
 	if detected, _ := detectImportSources(root); len(detected) > 0 {
 		summaryf("\n")
