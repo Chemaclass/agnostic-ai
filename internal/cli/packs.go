@@ -128,7 +128,7 @@ func newPacksUpdateCmd() *cobra.Command {
 	var latest bool
 	cmd := &cobra.Command{
 		Use:   "update [<name>]",
-		Short: "Reinstall pack(s) at the commit recorded in the lockfile.",
+		Short: "Reinstall packs at the commit recorded in the lockfile.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestValidate_ExitsNonZeroWhenIssuesFound(t *testing.T) {
 
 	out, err := runCLI(t, "validate")
 
-	if !strings.Contains(out, "issue(s) found") {
+	if !regexp.MustCompile(`issues? found`).MatchString(out) {
 		t.Fatalf("expected the issue report, got:\n%s", out)
 	}
 	if err == nil {

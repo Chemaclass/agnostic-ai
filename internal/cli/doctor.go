@@ -92,8 +92,9 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 		}
 		cmd.Printf("  %s %s\n", mark, f)
 	}
-	cmd.Printf("  %d finding(s): %d error(s), %d warning(s)\n",
-		len(findings), countSeverity(findings, lintError), countSeverity(findings, lintWarn))
+	errorCount, warnCount := countSeverity(findings, lintError), countSeverity(findings, lintWarn)
+	cmd.Printf("  %d finding%s: %d error%s, %d warning%s\n",
+		len(findings), plural(len(findings)), errorCount, plural(errorCount), warnCount, plural(warnCount))
 	return findings, nil
 }
 
@@ -101,7 +102,7 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 // are shown but never fail it, as with `lint` without --strict.
 func lintErrorsErr(findings []lintFinding) error {
 	if n := countSeverity(findings, lintError); n > 0 {
-		return fmt.Errorf("%d lint error(s) in source specs. run `agnostic-ai lint` for details", n)
+		return fmt.Errorf("%d lint error%s in source specs. run `agnostic-ai lint` for details", n, plural(n))
 	}
 	return nil
 }
@@ -160,7 +161,7 @@ func doctorNextStep(cmd *cobra.Command, drift, manualOnly, fixOnly, handWritten 
 		cmd.Println("  Review packaging ignore coverage before publishing.")
 	}
 	if mergedHookSpecs > 0 {
-		cmd.Println("  Delete the Claude hook spec(s) listed above, run: agnostic-ai sync, then: agnostic-ai import claude")
+		cmd.Println("  Delete the Claude hook specs listed above, run: agnostic-ai sync, then: agnostic-ai import claude")
 	}
 	if cloneSetup.Stale {
 		cmd.Println("  Regenerate ignored files after each pull and branch switch: agnostic-ai install-hook --post-checkout")
@@ -205,7 +206,7 @@ func newDoctorConfigCmd() *cobra.Command {
 				cmd.PrintErrln("config: version field missing or zero")
 				return errors.New("config invalid")
 			}
-			cmd.Printf("✓ config valid (version %d, %d target(s))\n", cfg.Version, len(cfg.Targets))
+			cmd.Printf("✓ config valid (version %d, %d target%s)\n", cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
 			return nil
 		},
 	}

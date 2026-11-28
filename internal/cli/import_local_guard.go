@@ -545,8 +545,8 @@ func (g *localImportGuard) printNote() {
 		}
 		if len(local) > 0 {
 			_, _ = fmt.Fprintf(os.Stdout,
-				"  note: left %d local spec(s) out of the shared source; edit them under %s/: %s\n",
-				len(local), defaultProjectUser, strings.Join(local, ", "))
+				"  note: left %d local spec%s out of the shared source; edit them under %s/: %s\n",
+				len(local), plural(len(local)), defaultProjectUser, strings.Join(local, ", "))
 		}
 		if len(bundled) > 0 {
 			_, _ = fmt.Fprintf(os.Stdout, "  note: left built-in specs out of the shared source: %s; create a project spec with the same name to customize one\n", strings.Join(bundled, ", "))
@@ -554,7 +554,7 @@ func (g *localImportGuard) printNote() {
 	}
 	if len(g.synced) > 0 {
 		_, _ = fmt.Fprintf(os.Stdout,
-			"  note: skipped native hooks the shared hook spec(s) already sync: %s. A hand edit to those native hooks is not imported; edit the spec instead.\n",
+			"  note: skipped native hooks the shared hook specs already sync: %s. A hand edit to those native hooks is not imported; edit the spec instead.\n",
 			strings.Join(slices.Sorted(maps.Keys(g.synced)), ", "))
 	}
 	if len(g.kept) > 0 {

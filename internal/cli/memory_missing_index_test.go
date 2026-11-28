@@ -34,7 +34,7 @@ func TestMemoryIndex_CreatesTheMissingProjectIndex(t *testing.T) {
 
 	out, err := runRoot(t, "memory", "index")
 
-	if err != nil || !strings.Contains(out, "MEMORY.md: created, 0 fact(s)") {
+	if err != nil || !strings.Contains(out, "MEMORY.md: created, 0 facts") {
 		t.Fatalf("memory index must create the project index (err %v):\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "memory", "MEMORY.md")); err != nil {
@@ -54,7 +54,7 @@ func TestMemoryIndex_CreatedIndexListsExistingFacts(t *testing.T) {
 		"ci.md": memoryFact("ci", "project", "CI runs on Ubuntu"),
 	})
 
-	if out, err := runRoot(t, "memory", "index"); err != nil || !strings.Contains(out, "created, 1 fact(s)") {
+	if out, err := runRoot(t, "memory", "index"); err != nil || !strings.Contains(out, "created, 1 fact") {
 		t.Fatalf("memory index (err %v):\n%s", err, out)
 	}
 

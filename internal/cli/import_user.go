@@ -144,13 +144,13 @@ func runImportUser(cmd *cobra.Command, args []string, dryRun bool) error {
 			}
 			updated++
 			if dryRun {
-				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule(s)\n", dst, added)
+				_, err := fmt.Fprintf(out, "dry-run: update %s: add %d permission rule%s\n", dst, added, plural(added))
 				return err
 			}
 			if err := importWriteFile(dst, merged, 0o644); err != nil {
 				return fmt.Errorf("write %s: %w", dst, err)
 			}
-			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule(s)\n", dst, added)
+			_, err = fmt.Fprintf(out, "updated %s: added %d permission rule%s\n", dst, added, plural(added))
 			return err
 		case readErr == nil:
 			differ++

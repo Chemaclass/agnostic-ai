@@ -28,10 +28,10 @@ func runMemorySeeds() {
 			continue
 		}
 		if done && len(plan.copies) > 0 {
-			adapters.NoteProject(fmt.Sprintf("%s: copied %d fact(s) from %s into personal memory, which was empty; every tool reads them now, so review them with `agnostic-ai memory list`; the source is unchanged", seed.Target, len(plan.copies), from))
+			adapters.NoteProject(fmt.Sprintf("%s: copied %d fact%s from %s into personal memory, which was empty; every tool reads them now, so review them with `agnostic-ai memory list`; the source is unchanged", seed.Target, len(plan.copies), plural(len(plan.copies)), from))
 		}
 		if done && len(plan.skipped) > 0 {
-			adapters.NoteProject(fmt.Sprintf("%s: skipped %d fact(s) in %s; `agnostic-ai memory import --from %s --dry-run` says why", seed.Target, len(plan.skipped), from, seed.Target))
+			adapters.NoteProject(fmt.Sprintf("%s: skipped %d fact%s in %s; `agnostic-ai memory import --from %s --dry-run` says why", seed.Target, len(plan.skipped), plural(len(plan.skipped)), from, seed.Target))
 		}
 	}
 }

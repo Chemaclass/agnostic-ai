@@ -102,7 +102,7 @@ func TestImportAntigravity_DryRunListsAbsolutePluginMCPFile(t *testing.T) {
 	if want := "would write " + filepath.Join(".agnostic-ai", "mcps", "docs.yaml"); !strings.Contains(out, want) {
 		t.Errorf("preview missing %q:\n%s", want, out)
 	}
-	if !strings.Contains(out, "dry-run: 1 file(s) would be written") {
+	if !strings.Contains(out, "dry-run: 1 file would be written") {
 		t.Errorf("preview missing one-file summary:\n%s", out)
 	}
 	assertProjectUnchanged(t, before, snapshotProject(t, root))
@@ -122,7 +122,7 @@ func TestImportAntigravity_DryRunRejectsAbsoluteMCPFileOutsideProject(t *testing
 			t.Errorf("import error = %v, want rejection of path outside the project\n%s", err, out)
 		}
 	})
-	if strings.Contains(out, "would write ") || !strings.Contains(out, "dry-run: 0 file(s) would be written") {
+	if strings.Contains(out, "would write ") || !strings.Contains(out, "dry-run: 0 files would be written") {
 		t.Errorf("preview should list no files:\n%s", out)
 	}
 	assertProjectUnchanged(t, before, snapshotProject(t, root))
@@ -158,7 +158,7 @@ func TestImportAntigravity_PreviewMatchesImportThroughProjectAlias(t *testing.T)
 				t.Errorf("flags %v: preview: %v\n%s", flags, err, out)
 			}
 		})
-		if !strings.Contains(filepath.ToSlash(output), ".agnostic-ai/mcps/docs.yaml") || !strings.Contains(output, "dry-run: 1 file(s)") {
+		if !strings.Contains(filepath.ToSlash(output), ".agnostic-ai/mcps/docs.yaml") || !strings.Contains(output, "dry-run: 1 file") {
 			t.Errorf("flags %v: preview missing imported server:\n%s", flags, output)
 		}
 		assertProjectUnchanged(t, before, snapshotProject(t, root))
@@ -241,7 +241,7 @@ func TestImportAntigravity_PreviewKeepsMissingMCPThroughProjectAliasAbsent(t *te
 				t.Errorf("flags %v: preview: %v\n%s", flags, err, out)
 			}
 		})
-		if !strings.Contains(output, "dry-run: 0 file(s)") {
+		if !strings.Contains(output, "dry-run: 0 files") {
 			t.Errorf("flags %v: preview proposed a missing file:\n%s", flags, output)
 		}
 		assertProjectUnchanged(t, before, snapshotProject(t, root))

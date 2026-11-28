@@ -64,7 +64,7 @@ func TestSyncJSON_PreparesAndSeedsMemoryLikePlainSync(t *testing.T) {
 					messages = append(messages, n.Target+": "+n.Message)
 				}
 				joined := strings.Join(messages, "\n")
-				for _, want := range []string{".agnostic-ai/overlays/gemini.settings.json: sync does not read", "copied 1 fact(s)"} {
+				for _, want := range []string{".agnostic-ai/overlays/gemini.settings.json: sync does not read", "copied 1 fact"} {
 					if !strings.Contains(joined, want) {
 						t.Errorf("JSON notes lack %q:\n%s", want, joined)
 					}

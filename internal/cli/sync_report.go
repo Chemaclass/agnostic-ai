@@ -514,7 +514,7 @@ func gitRmCached(root string, paths []string) (removed []string, err error) {
 		}
 	}
 	if len(failed) > 0 {
-		return removed, fmt.Errorf("git rm --cached in %s: %d of %d path(s) could not be untracked: %s", root, len(failed), len(paths), strings.Join(failed, " "))
+		return removed, fmt.Errorf("git rm --cached in %s: %d of %d path%s could not be untracked: %s", root, len(failed), len(paths), plural(len(paths)), strings.Join(failed, " "))
 	}
 	return removed, nil
 }

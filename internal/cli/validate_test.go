@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestValidate_AllowsMissingNameForMarkdownSpecs(t *testing.T) {
 	}
 
 	got := out.String()
-	if strings.Contains(got, "issue(s) found") {
+	if regexp.MustCompile(`issues? found`).MatchString(got) {
 		t.Errorf("expected no issues, got %q", got)
 	}
 }
@@ -106,7 +107,7 @@ func TestValidate_NoIssuesWhenNamePresent(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "issue(s) found") {
+	if regexp.MustCompile(`issues? found`).MatchString(out.String()) {
 		t.Errorf("expected no issues, got %q", out.String())
 	}
 }

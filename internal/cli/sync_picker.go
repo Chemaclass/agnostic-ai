@@ -67,7 +67,7 @@ func firstSyncTargetSelection(root string, in io.Reader, out io.Writer) ([]strin
 	if err := config.PersistTargets(root, picked); err != nil {
 		return nil, fmt.Errorf("persist targets: %w", err)
 	}
-	_, _ = fmt.Fprintf(out, "→ saved %d target(s) to %s\n", len(picked), config.ConfigFileName)
+	_, _ = fmt.Fprintf(out, "→ saved %d target%s to %s\n", len(picked), plural(len(picked)), config.ConfigFileName)
 	return picked, nil
 }
 

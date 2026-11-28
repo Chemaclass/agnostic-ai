@@ -57,7 +57,7 @@ func TestMCPTools_ListsAndCachesToolsTheOverviewThenReadsOffline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mcp tools: %v\n%s", err, out)
 	}
-	for _, want := range []string{"mail: 1 tool(s): send_email", "unset: not listed: NOT_SET_ANYWHERE_TOKEN is not set"} {
+	for _, want := range []string{"mail: 1 tool: send_email", "unset: not listed: NOT_SET_ANYWHERE_TOKEN is not set"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

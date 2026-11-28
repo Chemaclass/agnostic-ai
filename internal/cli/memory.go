@@ -713,7 +713,7 @@ func newMemoryIndexCmd() *cobra.Command {
 				if created, err := createProjectIndex(s, c, ok, readers); err != nil {
 					return err
 				} else if created {
-					cmd.Printf("%s: created, %d fact(s)\n", filepath.ToSlash(s.indexPath()), len(c.topics))
+					cmd.Printf("%s: created, %d fact%s\n", filepath.ToSlash(s.indexPath()), len(c.topics), plural(len(c.topics)))
 					continue
 				}
 				if !ok {
@@ -731,7 +731,7 @@ func newMemoryIndexCmd() *cobra.Command {
 				if err := os.WriteFile(c.indexPath(), []byte(index), 0o644); err != nil {
 					return fmt.Errorf("%s: %w", c.indexPath(), err)
 				}
-				cmd.Printf("%s: rebuilt, %d fact(s)\n", filepath.ToSlash(c.indexPath()), len(c.topics))
+				cmd.Printf("%s: rebuilt, %d fact%s\n", filepath.ToSlash(c.indexPath()), len(c.topics), plural(len(c.topics)))
 			}
 			return nil
 		},

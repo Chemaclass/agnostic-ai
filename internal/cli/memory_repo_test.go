@@ -985,7 +985,7 @@ func TestSync_MemoryModeSwitchSeedsEmptyStoreBothWays(t *testing.T) {
 			if err != nil || string(data) != tabsFact {
 				t.Errorf("destination fact = %s, %v", data, err)
 			}
-			if !strings.Contains(out, "copied 1 fact(s)") {
+			if !strings.Contains(out, "copied 1 fact") {
 				t.Errorf("copy count missing: %s", out)
 			}
 			if readFile(t, filepath.Join(source, "tabs.md")) != tabsFact {

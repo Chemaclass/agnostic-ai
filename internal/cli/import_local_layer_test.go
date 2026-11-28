@@ -186,7 +186,7 @@ func TestImport_LeavesLocalHooksOutOfTheSharedSource(t *testing.T) {
 				}
 			}
 			if sharedCopies != 1 {
-				t.Errorf("want the shared handler only in start.yaml, found it in %d file(s)", sharedCopies)
+				t.Errorf("want the shared handler only in start.yaml, found it in %d files", sharedCopies)
 			}
 			for _, name := range []string{"hook boot", "hook guard", "already sync: start"} {
 				if !strings.Contains(out, name) {

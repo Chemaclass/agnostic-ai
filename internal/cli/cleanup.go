@@ -98,9 +98,9 @@ func runCleanupBackups(root string, dryRun bool) error {
 		removed++
 	}
 	if dryRun {
-		summaryf("cleanup: %d .bak file(s) would be removed (dry-run)\n", listed)
+		summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, plural(listed))
 	} else {
-		summaryf("cleanup: removed %d .bak file(s)\n", removed)
+		summaryf("cleanup: removed %d .bak file%s\n", removed, plural(removed))
 	}
 	return nil
 }

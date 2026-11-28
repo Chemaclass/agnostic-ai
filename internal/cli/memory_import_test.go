@@ -98,7 +98,7 @@ func TestMemoryImport_CopiesClaudesFactsIntoPersonalMemory(t *testing.T) {
 	if !strings.Contains(index, "- [ci-ubuntu](ci-ubuntu.md): CI runs on Ubuntu\n") {
 		t.Errorf("unlinked fact got no line from its frontmatter:\n%s", index)
 	}
-	if !strings.Contains(out, "Copied 2 fact(s)") {
+	if !strings.Contains(out, "Copied 2 facts") {
 		t.Errorf("output:\n%s", out)
 	}
 	if after := listing(t, native); after != before {
@@ -123,7 +123,7 @@ func TestMemoryImport_KeepsAFactPersonalMemoryAlreadyHas(t *testing.T) {
 	if got := readFile(t, filepath.Join(personalStore, "tabs.md")); got != "my own tabs fact\n" {
 		t.Errorf("personal fact replaced: %q", got)
 	}
-	if !strings.Contains(out, "Kept 1 fact(s)") || !strings.Contains(out, "  tabs.md") || strings.Contains(out, "ci-ubuntu.md") {
+	if !strings.Contains(out, "Kept 1 fact") || !strings.Contains(out, "  tabs.md") || strings.Contains(out, "ci-ubuntu.md") {
 		t.Errorf("output:\n%s", out)
 	}
 	want := "- [Tabs](tabs.md): mine\n- [ci-ubuntu](ci-ubuntu.md): CI runs on Ubuntu\n"
@@ -168,7 +168,7 @@ func TestMemoryImport_DryRunWritesNothing(t *testing.T) {
 		t.Fatalf("memory import: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(out, "Would copy 1 fact(s)") {
+	if !strings.Contains(out, "Would copy 1 fact") {
 		t.Errorf("output:\n%s", out)
 	}
 	if _, err := os.Stat(personalStore); err == nil {
@@ -292,7 +292,7 @@ func TestLintMemory_ReportsClaudesFactsThatNoLongerLoad(t *testing.T) {
 		t.Fatalf("memory lint: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact(s) here no longer load") || !strings.Contains(out, "memory import --from claude") {
+	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact here stopped loading") || !strings.Contains(out, "memory import --from claude") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -330,7 +330,7 @@ func TestLintMemory_ClaudeFactsInEitherCheckoutArePresent(t *testing.T) {
 	writeStore(t, personalStore, map[string]string{"MEMORY.md": "- [CI](ci-ubuntu.md): CI\n", "ci-ubuntu.md": ciFact})
 	writeStore(t, native, map[string]string{"ci-ubuntu.md": ciFact, "another-fact.md": tabsFact})
 	out, _ := runRoot(t, "lint")
-	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact(s) here no longer load") || !strings.Contains(out, "memory import --from claude") {
+	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact here stopped loading") || !strings.Contains(out, "memory import --from claude") {
 		t.Errorf("lint with a fact missing from both checkouts:\n%s", out)
 	}
 
@@ -344,7 +344,7 @@ func TestLintMemory_ClaudeFactsInEitherCheckoutArePresent(t *testing.T) {
 	})
 	writeStore(t, native, map[string]string{"tabs.md": tabsFact})
 	out, err = runRoot(t, "lint")
-	if err != nil || !strings.Contains(out, "LINT043") || !strings.Contains(out, "2 fact(s) here no longer load") {
+	if err != nil || !strings.Contains(out, "LINT043") || !strings.Contains(out, "2 facts here stopped loading") {
 		t.Errorf("lint with a stale fact in the main checkout store: %v\n%s", err, out)
 	}
 }
@@ -378,7 +378,7 @@ func TestLintMemory_ClaudeFactsUseTheSameProjectInTheMainCheckout(t *testing.T) 
 	}
 	writeStore(t, native, map[string]string{"ci-ubuntu.md": ciFact})
 	out, err := runRoot(t, "lint")
-	if err != nil || !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact(s) here no longer load") {
+	if err != nil || !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact here stopped loading") {
 		t.Errorf("lint with a fact only at the main repository root: %v\n%s", err, out)
 	}
 }
@@ -503,7 +503,7 @@ func TestLintMemory_CountsNotesInClaudesIndex(t *testing.T) {
 
 	out, _ := runRoot(t, "memory", "lint")
 
-	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact(s) here no longer load") {
+	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact here stopped loading") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -567,7 +567,7 @@ func TestMemoryImport_BuildsAnIndexLineWhenTheSourceLineLooksLikeASecret(t *test
 	if strings.Contains(index, "ghp_") || !strings.Contains(index, "- [tabs](tabs.md): user prefers tabs\n") {
 		t.Errorf("index:\n%s", index)
 	}
-	if !strings.Contains(out, "Built a new index line for 1 fact(s)") {
+	if !strings.Contains(out, "Built a new index line for 1 fact") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -615,7 +615,7 @@ func TestSync_NamesTheSeedCountAndSource(t *testing.T) {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(notes.String(), "claude: copied 2 fact(s) from "+filepath.ToSlash(native)) {
+	if !strings.Contains(notes.String(), "claude: copied 2 facts from "+filepath.ToSlash(native)) {
 		t.Errorf("notes:\n%s", notes.String())
 	}
 }
@@ -706,7 +706,7 @@ func TestLintMemory_StillCountsAFactImportCouldNotRead(t *testing.T) {
 
 	out, _ := runRoot(t, "memory", "lint")
 
-	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact(s) here no longer load") {
+	if !strings.Contains(out, "LINT043") || !strings.Contains(out, "1 fact here stopped loading") {
 		t.Errorf("the skipped fact should still count:\n%s", out)
 	}
 }
@@ -924,7 +924,7 @@ func TestMemoryImport_SkipRecordsADeclineAndCopiesNothing(t *testing.T) {
 	} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Errorf(".declined mode: %v", info.Mode().Perm())
 	}
-	if !strings.Contains(out, "Declined 1 fact(s)") || !strings.Contains(out, "  old.md") {
+	if !strings.Contains(out, "Declined 1 fact") || !strings.Contains(out, "  old.md") {
 		t.Errorf("output:\n%s", out)
 	}
 	if after := listing(t, native); after != before {
@@ -951,7 +951,7 @@ func TestMemoryImport_SkipRestDeclinesEveryFactNotImported(t *testing.T) {
 	if strings.Contains(record, "tabs.md") {
 		t.Errorf("an imported fact was declined:\n%s", record)
 	}
-	if !strings.Contains(out, "Declined 4 fact(s)") {
+	if !strings.Contains(out, "Declined 4 facts") {
 		t.Errorf("output:\n%s", out)
 	}
 	if lint := lintOutput(t); strings.Contains(lint, "LINT043") {
@@ -974,7 +974,7 @@ func TestMemoryImport_OnlyWithSkipRestCopiesThePickAndDeclinesTheOthers(t *testi
 	if strings.Contains(record, "tabs.md") || strings.Count(record, "\n") != 3 {
 		t.Errorf(".declined:\n%s", record)
 	}
-	if !strings.Contains(out, "Copied 1 fact(s)") || !strings.Contains(out, "Declined 3 fact(s)") {
+	if !strings.Contains(out, "Copied 1 fact") || !strings.Contains(out, "Declined 3 facts") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -995,7 +995,7 @@ func TestMemoryImport_SkipRestAloneCopiesNothing(t *testing.T) {
 			t.Errorf("%s copied", name)
 		}
 	}
-	if !strings.Contains(out, "Declined 3 fact(s)") {
+	if !strings.Contains(out, "Declined 3 facts") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -1025,7 +1025,7 @@ func TestMemoryImport_DryRunShowsImportedDeclinedAndPending(t *testing.T) {
 	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--only", "tabs.md", "--skip", "old.md"); err != nil {
 		t.Fatalf("memory import: %v\n%s", err, out)
 	}
-	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--skip-rest", "--dry-run"); err != nil || !strings.Contains(out, "Would decline 2 fact(s)") {
+	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--skip-rest", "--dry-run"); err != nil || !strings.Contains(out, "Would decline 2 facts") {
 		t.Fatalf("dry run with --skip-rest: %v\n%s", err, out)
 	}
 	recorded := readFile(t, filepath.Join(personalStore, ".declined"))
@@ -1036,9 +1036,9 @@ func TestMemoryImport_DryRunShowsImportedDeclinedAndPending(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"Would copy 2 fact(s)", "  ci-ubuntu.md", "  claude-index-notes.md",
-		"Already imported 1 fact(s):\n  tabs.md\n",
-		"declined fact(s)", "  old.md\n",
+		"Would copy 2 facts", "  ci-ubuntu.md", "  claude-index-notes.md",
+		"Already imported 1 fact:\n  tabs.md\n",
+		"Left out 1 declined fact;", "  old.md\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("dry run lacks %q:\n%s", want, out)
@@ -1063,7 +1063,7 @@ func TestMemoryImport_LeavesDeclinedFactsOutOfAPlainImport(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(personalStore, "old.md")); err == nil {
 		t.Error("a declined fact was copied")
 	}
-	if !strings.Contains(out, "Copied 3 fact(s)") {
+	if !strings.Contains(out, "Copied 3 facts") {
 		t.Errorf("output:\n%s", out)
 	}
 }
@@ -1106,14 +1106,14 @@ func TestMemoryImport_SkipOnAnImportedFactRecordsNothing(t *testing.T) {
 func TestLintMemory_StaysQuietAfterImportingSomeAndDecliningTheOthers(t *testing.T) {
 	native := claudeStoreToDecline(t)
 	before := listing(t, native)
-	if lint := lintOutput(t); !strings.Contains(lint, "4 fact(s) here no longer load") {
+	if lint := lintOutput(t); !strings.Contains(lint, "4 facts here stopped loading") {
 		t.Fatalf("lint before:\n%s", lint)
 	}
 
 	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--only", "tabs.md", "--skip", "old.md"); err != nil {
 		t.Fatalf("memory import: %v\n%s", err, out)
 	}
-	if lint := lintOutput(t); !strings.Contains(lint, "2 fact(s) here no longer load") {
+	if lint := lintOutput(t); !strings.Contains(lint, "2 facts here stopped loading") {
 		t.Errorf("lint after one decline:\n%s", lint)
 	}
 	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--skip-rest"); err != nil {
@@ -1136,7 +1136,7 @@ func TestLintMemory_SaysHowManyFactsWereDeclined(t *testing.T) {
 
 	lint := lintOutput(t)
 
-	if !strings.Contains(lint, "3 fact(s) here no longer load") || !strings.Contains(lint, "1 declined") {
+	if !strings.Contains(lint, "3 facts here stopped loading") || !strings.Contains(lint, "1 declined") {
 		t.Errorf("lint:\n%s", lint)
 	}
 }
@@ -1154,10 +1154,10 @@ func TestLintMemory_CountsADeclinedFactThatChanged(t *testing.T) {
 		t.Fatalf("dry run: %v\n%s", err, dry)
 	}
 
-	if !strings.Contains(lint, "1 fact(s) here no longer load") {
+	if !strings.Contains(lint, "1 fact here stopped loading") {
 		t.Errorf("lint:\n%s", lint)
 	}
-	if !strings.Contains(dry, "Would copy 1 fact(s)") || !strings.Contains(dry, "old.md") || !strings.Contains(dry, "changed since declined") {
+	if !strings.Contains(dry, "Would copy 1 fact") || !strings.Contains(dry, "old.md") || !strings.Contains(dry, "changed since declined") {
 		t.Errorf("dry run:\n%s", dry)
 	}
 }
@@ -1203,7 +1203,7 @@ func TestMemoryImport_DeclinesFromCheckoutRepoAndPath(t *testing.T) {
 				t.Fatalf("memory import: %v\n%s", err, out)
 			}
 
-			if !strings.Contains(out, "Copied 1 fact(s)") || !strings.Contains(out, "  old.md") {
+			if !strings.Contains(out, "Copied 1 fact") || !strings.Contains(out, "  old.md") {
 				t.Errorf("output:\n%s", out)
 			}
 			if tc.lints {
@@ -1259,7 +1259,7 @@ func TestMemoryImport_DryRunWithOnlyListsThePendingFacts(t *testing.T) {
 		t.Fatalf("dry run: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(out, "Pending 3 fact(s)") || !strings.Contains(out, "  old.md\n") {
+	if !strings.Contains(out, "Pending 3 facts") || !strings.Contains(out, "  old.md\n") {
 		t.Errorf("dry run:\n%s", out)
 	}
 }

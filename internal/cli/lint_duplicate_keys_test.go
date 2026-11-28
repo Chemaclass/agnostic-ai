@@ -28,7 +28,7 @@ func TestLintDuplicateKeys_ReportsEachRepeatedKeyOnce(t *testing.T) {
 }
 
 // The repeat an `import cursor` of 0.83.0 left in a skill is a lint
-// warning, where it used to read "ok, 1 spec(s) clean". It fails only
+// warning, where it used to read "ok, 1 spec clean". It fails only
 // under --strict, so a project that carries one still passes CI (#2202).
 func TestLint_FlagsARepeatedFrontmatterKey(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())

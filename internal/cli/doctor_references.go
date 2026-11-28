@@ -198,7 +198,7 @@ func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
 		return 0, err
 	}
 	if len(findings) == 0 {
-		cmd.Printf("  ✓ every local link in %d emitted skill document(s) resolves\n", docs)
+		cmd.Printf("  ✓ every local link in %d emitted skill document%s resolves\n", docs, plural(docs))
 		return 0, nil
 	}
 	for _, g := range groupReferenceFindings(findings) {

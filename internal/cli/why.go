@@ -47,9 +47,9 @@ func newWhyCmd() *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "why <file>",
-		Short: "Trace an emitted file back to the source spec(s) and adapter that produced it.",
+		Short: "Trace an emitted file back to the source specs and adapter that produced it.",
 		Long: "Reverse provenance for an emitted file. Reports the adapter that " +
-			"wrote it, the source spec(s) it came from, the `outputs.<target>.*` " +
+			"wrote it, the source specs it came from, the `outputs.<target>.*` " +
 			"config keys used to resolve the path, and the last sync timestamp.",
 		Example: `  # Human-readable
   agnostic-ai why .claude/rules/no-console-log.md

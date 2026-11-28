@@ -101,7 +101,7 @@ func lintMemoryDarkStores(readers memoryReaders, root string) ([]lintFinding, er
 		if missing == 0 {
 			continue
 		}
-		message := fmt.Sprintf("%d fact(s) here no longer load: %s; copy them into personal memory with `agnostic-ai memory import --from %s`, or decline them with --skip <file> or --skip-rest", missing, c.why, c.from)
+		message := fmt.Sprintf("%d fact%s here stopped loading: %s; copy them into personal memory with `agnostic-ai memory import --from %s`, or decline them with --skip <file> or --skip-rest", missing, plural(missing), c.why, c.from)
 		if declinedHere > 0 {
 			message += fmt.Sprintf("; %d declined", declinedHere)
 		}

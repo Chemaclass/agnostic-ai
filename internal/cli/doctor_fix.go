@@ -141,7 +141,7 @@ func fixDrift(reports []driftReport, backup bool) (int, error) {
 		for _, p := range blocked {
 			fmt.Fprintf(os.Stderr, "%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", bang(), p, p)
 		}
-		return written, fmt.Errorf("kept %d hand-edited file(s) whose .bak already exists", len(blocked))
+		return written, fmt.Errorf("kept %d hand-edited file%s whose .bak already exists", len(blocked), plural(len(blocked)))
 	}
 	return written, nil
 }

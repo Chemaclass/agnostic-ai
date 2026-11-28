@@ -26,7 +26,7 @@ func TestLintUser_CleanHomeExitsZeroOutsideProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lint --scope user on a clean home: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "2 spec(s) clean") {
+	if !strings.Contains(out, "2 specs clean") {
 		t.Errorf("expected both layers counted as clean, got:\n%s", out)
 	}
 }

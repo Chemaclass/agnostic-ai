@@ -383,7 +383,7 @@ func (t *importTransaction) rollbackOnSignal() (stop func()) {
 			if releaseHeldOutput != nil {
 				releaseHeldOutput()
 			}
-			_, _ = fmt.Fprintf(os.Stderr, "! import interrupted; undid %d write(s)\n", len(t.files))
+			_, _ = fmt.Fprintf(os.Stderr, "! import interrupted; undid %d write%s\n", len(t.files), plural(len(t.files)))
 			if err != nil {
 				_, _ = fmt.Fprintf(os.Stderr, "! %v\n", err)
 			}

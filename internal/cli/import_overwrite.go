@@ -381,7 +381,7 @@ func importOverwriteError(entries []importPreviewEntry, remedy func(sources []st
 	var b strings.Builder
 	var sources []string
 	drops := false
-	fmt.Fprintf(&b, "import would replace %d existing spec(s) with different content, so no spec was written:\n", len(entries))
+	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, so no spec was written:\n", len(entries), plural(len(entries)))
 	for _, e := range entries {
 		fmt.Fprintf(&b, "  %s (from %s%s%s)\n", e.path, strings.Join(e.sources, ", "), heldByNote(e.heldBy), dropsNote(e))
 		drops = drops || len(e.drops) > 0

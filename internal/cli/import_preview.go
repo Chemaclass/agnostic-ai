@@ -92,7 +92,7 @@ func dryRunImport(args []string, prepare func() error, overwrite bool) error {
 		return errors.Join(err, importOverwriteError(overwrites, func([]string) string { return importOverwriteRemedy(args) }))
 	}
 	printImportOverwrites(os.Stdout, overwrites)
-	fmt.Printf("dry-run: %d file(s) would be written\n", len(paths))
+	fmt.Printf("dry-run: %d file%s would be written\n", len(paths), plural(len(paths)))
 	return err
 }
 
@@ -318,8 +318,8 @@ func printImportPreview(w io.Writer, p importPreview) {
 			_, _ = fmt.Fprint(w, importPreviewDiff(e))
 		}
 	}
-	_, _ = fmt.Fprintf(w, "dry-run: %d file(s) would be written (%d created, %d changed, %d unchanged), %d conflict(s); nothing was written\n",
-		len(p.entries), counts["create"], counts["change"], counts["unchanged"], conflicts)
+	_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written (%d created, %d changed, %d unchanged), %d conflict%s; nothing was written\n",
+		len(p.entries), plural(len(p.entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, plural(conflicts))
 }
 
 // importPreviewDiff renders one destination's change. Binary content

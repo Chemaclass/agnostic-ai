@@ -849,7 +849,7 @@ func (p memoryImportPlan) print(w io.Writer, dryRun bool) {
 	}
 	switch {
 	case len(p.copies) > 0:
-		_, _ = fmt.Fprintf(w, "%s %d fact(s) from %s to %s:\n", verb, len(p.copies), from, to)
+		_, _ = fmt.Fprintf(w, "%s %d fact%s from %s to %s:\n", verb, len(p.copies), plural(len(p.copies)), from, to)
 		for _, c := range p.copies {
 			if d := strings.TrimSpace(parseMemoryTopic(c.file, string(c.body)).description); d != "" {
 				_, _ = fmt.Fprintf(w, "  %s: %s%s\n", c.file, d, p.changedNote(c.file))
@@ -870,7 +870,7 @@ func (p memoryImportPlan) print(w io.Writer, dryRun bool) {
 		_, _ = fmt.Fprintf(w, "Nothing copied from %s.\n", from)
 	}
 	if len(p.kept) > 0 {
-		_, _ = fmt.Fprintf(w, "Kept %d fact(s) personal memory has with other content; merge them by hand:\n", len(p.kept))
+		_, _ = fmt.Fprintf(w, "Kept %d fact%s personal memory has with other content; merge them by hand:\n", len(p.kept), plural(len(p.kept)))
 		for _, name := range p.kept {
 			_, _ = fmt.Fprintf(w, "  %s\n", name)
 		}
@@ -880,14 +880,14 @@ func (p memoryImportPlan) print(w io.Writer, dryRun bool) {
 		for _, c := range p.present {
 			imported = append(imported, c.file)
 		}
-		printMemoryFacts(w, append(imported, p.imported...), "Already imported %d fact(s):")
+		printMemoryFacts(w, append(imported, p.imported...), "Already imported %d fact%s:")
 		var pending []string
 		for _, name := range p.pending {
 			pending = append(pending, name+p.changedNote(name))
 		}
-		printMemoryFacts(w, pending, "Pending %d fact(s); pass --only <file> to copy one or --skip <file> to decline it:")
+		printMemoryFacts(w, pending, "Pending %d fact%s; pass --only <file> to copy one or --skip <file> to decline it:")
 	}
-	printMemoryFacts(w, p.declined, "Left out %d declined fact(s); pass --only <file> to import one anyway:")
+	printMemoryFacts(w, p.declined, "Left out %d declined fact%s; pass --only <file> to import one anyway:")
 	var declining []string
 	for _, d := range p.toDecline {
 		declining = append(declining, d.file)
@@ -896,16 +896,16 @@ func (p memoryImportPlan) print(w io.Writer, dryRun bool) {
 	if dryRun {
 		verb = "Would decline"
 	}
-	printMemoryFacts(w, declining, verb+" %d fact(s); lint stops counting them, and the source keeps them:")
-	printMemoryFacts(w, p.skipImported, "Did not decline %d fact(s) already imported:")
+	printMemoryFacts(w, declining, verb+" %d fact%s; lint stops counting them, and the source keeps them:")
+	printMemoryFacts(w, p.skipImported, "Did not decline %d fact%s already imported:")
 	if len(p.relined) > 0 {
-		_, _ = fmt.Fprintf(w, "Built a new index line for %d fact(s), since the source line looks like a secret:\n", len(p.relined))
+		_, _ = fmt.Fprintf(w, "Built a new index line for %d fact%s, since the source line looks like a secret:\n", len(p.relined), plural(len(p.relined)))
 		for _, name := range p.relined {
 			_, _ = fmt.Fprintf(w, "  %s\n", name)
 		}
 	}
 	if len(p.skipped) > 0 {
-		_, _ = fmt.Fprintf(w, "Skipped %d file(s):\n", len(p.skipped))
+		_, _ = fmt.Fprintf(w, "Skipped %d file%s:\n", len(p.skipped), plural(len(p.skipped)))
 		for _, s := range p.skipped {
 			_, _ = fmt.Fprintf(w, "  %s\n", s)
 		}
@@ -924,7 +924,7 @@ func printMemoryFacts(w io.Writer, names []string, header string) {
 	if len(names) == 0 {
 		return
 	}
-	_, _ = fmt.Fprintf(w, header+"\n", len(names))
+	_, _ = fmt.Fprintf(w, header+"\n", len(names), plural(len(names)))
 	for _, name := range names {
 		_, _ = fmt.Fprintf(w, "  %s\n", name)
 	}

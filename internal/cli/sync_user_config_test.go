@@ -40,7 +40,7 @@ func TestSyncUser_HomeConfigLimitsSyncAndCheckToItsTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync --scope user: %v", err)
 	}
-	if !strings.Contains(out, "Synced user configuration to 3 target(s).") {
+	if !strings.Contains(out, "Synced user configuration to 3 targets.") {
 		t.Errorf("expected three targets synced, got:\n%s", out)
 	}
 	assertUserInstructions(t, home, map[string]bool{
@@ -131,7 +131,7 @@ func TestSyncUser_WithoutHomeConfigSyncsEveryTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync --scope user: %v", err)
 	}
-	want := fmt.Sprintf("Synced user configuration to %d target(s).", len(userTargetNames()))
+	want := fmt.Sprintf("Synced user configuration to %d targets.", len(userTargetNames()))
 	if !strings.Contains(out, want) {
 		t.Errorf("expected %q, got:\n%s", want, out)
 	}
@@ -273,7 +273,7 @@ func TestSyncUser_HomeConfigSkipsTargetsWithoutAUserSurface(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a project-shaped home config must keep sync --scope user working: %v", err)
 	}
-	if !strings.Contains(out, "Synced user configuration to 1 target(s).") {
+	if !strings.Contains(out, "Synced user configuration to 1 target.") {
 		t.Errorf("expected only claude synced, got:\n%s", out)
 	}
 	want := "warning: " + config + ": sync --scope user cannot write aider, continue; skipping them"
@@ -296,7 +296,7 @@ func TestSyncUser_DuplicateHomeConfigTargetSyncsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync --scope user: %v", err)
 	}
-	if !strings.Contains(out, "Synced user configuration to 2 target(s).") {
+	if !strings.Contains(out, "Synced user configuration to 2 targets.") {
 		t.Errorf("expected the duplicate dropped, got:\n%s", out)
 	}
 }
