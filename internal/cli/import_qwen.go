@@ -244,6 +244,20 @@ func importQwenSettings(root string, src config.Sources) (int, int, int, error) 
 		}
 	}
 	delete(native, "mcpServers")
+	hooks, err := importQwenHooks(root, src, native)
+	if err != nil {
+		return mcps, hooks, 0, err
+	}
+	settings, err := writeQwenSettings(root, src, path, native)
+	if err != nil {
+		return mcps, hooks, 0, err
+	}
+	return mcps, hooks, settings, nil
+}
+
+// importQwenHooks writes one hook spec per native hook group and drops
+// those groups from native, so the settings spec keeps the rest.
+func importQwenHooks(root string, src config.Sources, native map[string]any) (int, error) {
 	hooks := 0
 	if byEvent, ok := native["hooks"].(map[string]any); ok {
 		used := map[string]bool{}
@@ -281,7 +295,7 @@ func importQwenSettings(root string, src config.Sources) (int, int, int, error) 
 					doc["matcher"] = matcher
 				}
 				if err := writeHookSpecFile(importSourcePath(root, src.Hooks), name, doc); err != nil {
-					return mcps, hooks, 0, err
+					return hooks, err
 				}
 				hooks++
 			}
@@ -297,13 +311,20 @@ func importQwenSettings(root string, src config.Sources) (int, int, int, error) 
 			delete(native, "hooks")
 		}
 	}
+	return hooks, nil
+}
+
+// writeQwenSettings writes what is left of the native settings as the
+// qwen settings spec, promoting the model and its effort to shared
+// fields. path names the native file in errors.
+func writeQwenSettings(root string, src config.Sources, path string, native map[string]any) (int, error) {
 	settings := 0
 	if len(native) > 0 {
 		doc := map[string]any{"x-qwen": native}
 		if model, ok := native["model"].(map[string]any); ok {
 			plan, level, err := planSettingsEffort("qwen", model["reasoningEffort"], importSourcePath(root, src.Settings), "qwen.yaml")
 			if err != nil {
-				return mcps, hooks, 0, err
+				return 0, err
 			}
 			if plan == effortPromote {
 				doc["effort"] = level
@@ -319,15 +340,15 @@ func importQwenSettings(root string, src config.Sources) (int, int, int, error) 
 		}
 		data, err := yaml.Marshal(doc)
 		if err != nil {
-			return mcps, hooks, 0, fmt.Errorf("marshal settings from %s: %w", path, err)
+			return 0, fmt.Errorf("marshal settings from %s: %w", path, err)
 		}
 		out := filepath.Join(importSourcePath(root, src.Settings), "qwen.yaml")
 		if err := importWriteFile(out, data, 0644); err != nil {
-			return mcps, hooks, 0, fmt.Errorf("write %s: %w", out, err)
+			return 0, fmt.Errorf("write %s: %w", out, err)
 		}
 		settings = 1
 	}
-	return mcps, hooks, settings, nil
+	return settings, nil
 }
 
 func sortedHookEventsMap(events map[string]any) []string {
