@@ -724,7 +724,7 @@ func keyTypo(kind spec.Kind, key string, targets []string) (nearMiss, bool) {
 	if targetOnly && slices.ContainsFunc(readers, func(t string) bool { return slices.Contains(targets, t) }) {
 		return nearMiss{}, false
 	}
-	s := suggest.Name(key, kindKeys(kind))
+	s := suggest.Name(key, suggestKeys(kind))
 	switch {
 	case s == "":
 		return nearMiss{}, false

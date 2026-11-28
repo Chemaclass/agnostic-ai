@@ -106,17 +106,45 @@ func TestCollectLintFindings_IncludesNearMissKeys(t *testing.T) {
 // A key one edit from a documented key is a typo, not an extension:
 // `glob:` leaves a rule meant for Go files applying everywhere.
 func TestLintNearMissKeys_FlagsTyposOfDocumentedKeys(t *testing.T) {
-	cases := map[string]string{"glob": "globs", "descriptin": "description", "alwaysapply": "alwaysApply", "macher": "matcher", "mode": "model"}
-	for key, want := range cases {
+	cases := []struct {
+		kind      spec.Kind
+		key, want string
+	}{
+		{spec.KindRule, "glob", "globs"},
+		{spec.KindRule, "descriptin", "description"},
+		{spec.KindRule, "alwaysapply", "alwaysApply"},
+		{spec.KindHook, "macher", "matcher"},
+		{spec.KindAgent, "mode", "model"},
+	}
+	for _, tc := range cases {
 		entries := []spec.Entry{{
-			Kind: spec.KindRule, Name: "r", Path: "rules/r.md",
-			Meta: map[string]any{key: "x"}, Body: "b",
+			Kind: tc.kind, Name: "r", Path: "specs/r.md",
+			Meta: map[string]any{tc.key: "x"}, Body: "b",
 		}}
 
 		got := lintNearMissKeys(entries, nil)
 
-		if len(got) != 1 || !strings.Contains(got[0].Message, "`"+want+":`") {
-			t.Errorf("%s: want a finding naming %s, got %v", key, want, got)
+		if len(got) != 1 || !strings.Contains(got[0].Message, "`"+tc.want+":`") {
+			t.Errorf("%s: want a finding naming %s, got %v", tc.key, tc.want, got)
+		}
+	}
+}
+
+// A suggestion comes from the keys the spec's own kind reads. A rule's
+// `id:` was taken for the hook key `if:`, and following the advice
+// cleared the finding while changing nothing a tool reads.
+func TestLintNearMissKeys_SuggestsOnlyKeysTheKindReads(t *testing.T) {
+	for _, tc := range []struct {
+		kind spec.Kind
+		key  string
+	}{
+		{spec.KindRule, "id"},
+		{spec.KindSkill, "author"},
+		{spec.KindRule, "macher"},
+	} {
+		entries := []spec.Entry{{Kind: tc.kind, Name: "r", Path: "specs/r.md", Meta: map[string]any{tc.key: "x"}, Body: "b"}}
+		if got := lintNearMissKeys(entries, nil); len(got) != 0 {
+			t.Errorf("%s on a %s: got %v, want no suggestion from another kind", tc.key, tc.kind, got)
 		}
 	}
 }
