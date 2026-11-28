@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -92,26 +91,7 @@ type hooksDoc struct {
 // MarshalJSON renders `{<Event>: [...], ...}` in `order`, with no
 // surrounding `"hooks"` key.
 func (d *hooksDoc) MarshalJSON() ([]byte, error) {
-	var buf strings.Builder
-	buf.WriteByte('{')
-	for i, event := range d.order {
-		if i > 0 {
-			buf.WriteByte(',')
-		}
-		key, err := json.Marshal(event)
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(key)
-		buf.WriteByte(':')
-		val, err := emit.MarshalJSONCompact(d.events[event])
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(val)
-	}
-	buf.WriteByte('}')
-	return []byte(buf.String()), nil
+	return emit.MarshalOrderedObject(d.order, d.events, emit.MarshalJSONCompact)
 }
 
 // emitHooks merges sync's hooks into `.factory/hooks.json` (override via

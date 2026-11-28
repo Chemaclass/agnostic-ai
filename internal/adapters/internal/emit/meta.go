@@ -328,3 +328,20 @@ func RuleAlwaysApplies(m map[string]any) bool {
 	}
 	return spec.IsCatchAllGlobs(spec.JoinGlobs(m["globs"]))
 }
+
+// PickKeys returns the entries of meta whose keys are in allowed. An empty
+// string value is left out, so an unset field stays absent.
+func PickKeys(meta map[string]any, allowed []string) map[string]any {
+	out := make(map[string]any, len(allowed))
+	for _, k := range allowed {
+		v, ok := meta[k]
+		if !ok {
+			continue
+		}
+		if s, isStr := v.(string); isStr && s == "" {
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}

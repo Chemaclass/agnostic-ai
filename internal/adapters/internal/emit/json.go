@@ -278,3 +278,28 @@ func MarshalJSONCompact(v any) ([]byte, error) {
 	}
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
+
+// MarshalOrderedObject renders values as a JSON object whose keys follow
+// order, since Go alphabetizes map keys. marshal renders each value.
+func MarshalOrderedObject[V any](order []string, values map[string]V, marshal func(any) ([]byte, error)) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	for i, name := range order {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		key, err := json.Marshal(name)
+		if err != nil {
+			return nil, err
+		}
+		val, err := marshal(values[name])
+		if err != nil {
+			return nil, err
+		}
+		buf.Write(key)
+		buf.WriteByte(':')
+		buf.Write(val)
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
+}

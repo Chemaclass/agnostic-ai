@@ -114,26 +114,7 @@ type hooksDoc struct {
 
 // MarshalJSON renders `{<name>: {...}, ...}` in `order`.
 func (d *hooksDoc) MarshalJSON() ([]byte, error) {
-	var buf strings.Builder
-	buf.WriteByte('{')
-	for i, name := range d.order {
-		if i > 0 {
-			buf.WriteByte(',')
-		}
-		key, err := json.Marshal(name)
-		if err != nil {
-			return nil, err
-		}
-		val, err := json.Marshal(d.defs[name])
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(key)
-		buf.WriteByte(':')
-		buf.Write(val)
-	}
-	buf.WriteByte('}')
-	return []byte(buf.String()), nil
+	return emit.MarshalOrderedObject(d.order, d.defs, json.Marshal)
 }
 
 // emitHooks writes `.agents/hooks.json` (override via

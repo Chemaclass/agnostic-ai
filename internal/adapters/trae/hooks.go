@@ -85,26 +85,11 @@ type hooksDoc struct {
 // MarshalJSON renders `{"version":1,"hooks":{<event>: [...], ...}}` in
 // order.
 func (d *hooksDoc) MarshalJSON() ([]byte, error) {
-	var buf strings.Builder
-	buf.WriteString(`{"version":1,"hooks":{`)
-	for i, event := range d.order {
-		if i > 0 {
-			buf.WriteByte(',')
-		}
-		key, err := json.Marshal(event)
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(key)
-		buf.WriteByte(':')
-		val, err := json.Marshal(d.events[event])
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(val)
+	hooks, err := emit.MarshalOrderedObject(d.order, d.events, json.Marshal)
+	if err != nil {
+		return nil, err
 	}
-	buf.WriteString("}}")
-	return []byte(buf.String()), nil
+	return slices.Concat([]byte(`{"version":1,"hooks":`), hooks, []byte("}")), nil
 }
 
 // emitHooks writes `.trae/hooks.json` (override via

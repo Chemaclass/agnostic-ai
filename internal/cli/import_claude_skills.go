@@ -193,7 +193,7 @@ func claudeToolNames(raw any) []string {
 	if s, ok := raw.(string); ok {
 		return spec.SplitToolList(s)
 	}
-	return toStringSlice(raw)
+	return stringSliceFromAny(raw)
 }
 
 // dropClaudeIdentityFallback removes from an imported agent the

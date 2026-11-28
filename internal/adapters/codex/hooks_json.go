@@ -81,26 +81,11 @@ type hooksDoc struct {
 // MarshalJSON renders the doc as `{"hooks": {<Event>: [...], ...}}`
 // with events serialized in `Order`. Bypasses Go's map-key alphabetizer.
 func (d *hooksDoc) MarshalJSON() ([]byte, error) {
-	var buf strings.Builder
-	buf.WriteString(`{"hooks":{`)
-	for i, event := range d.Order {
-		if i > 0 {
-			buf.WriteByte(',')
-		}
-		key, err := json.Marshal(event)
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(key)
-		buf.WriteByte(':')
-		val, err := emit.MarshalJSONCompact(d.Events[event])
-		if err != nil {
-			return nil, err
-		}
-		buf.Write(val)
+	hooks, err := emit.MarshalOrderedObject(d.Order, d.Events, emit.MarshalJSONCompact)
+	if err != nil {
+		return nil, err
 	}
-	buf.WriteString("}}")
-	return []byte(buf.String()), nil
+	return slices.Concat([]byte(`{"hooks":`), hooks, []byte("}")), nil
 }
 
 type matcherGroup struct {

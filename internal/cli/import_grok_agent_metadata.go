@@ -103,7 +103,7 @@ func validateRetainedCredentials(entries map[string]any) error {
 	})
 	for _, raw := range entries {
 		entry, _ := raw.(map[string]any)
-		args := toStringSlice(entry["args"])
+		args := stringSliceFromAny(entry["args"])
 		for i, arg := range args {
 			flag, value, hasValue := preview.CredentialFlag(arg)
 			if flag == "" {

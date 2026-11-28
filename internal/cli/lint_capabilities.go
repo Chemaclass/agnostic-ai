@@ -21,7 +21,7 @@ func lintNeutralCapabilities(b spec.Bundle) []lintFinding {
 			field = "allowed-tools"
 		}
 		if field != "" {
-			names := toStringSlice(e.Meta[field])
+			names := stringSliceFromAny(e.Meta[field])
 			if text, ok := e.Meta[field].(string); ok {
 				names = append(names, spec.SplitToolList(text)...)
 			}
@@ -34,7 +34,7 @@ func lintNeutralCapabilities(b spec.Bundle) []lintFinding {
 		if e.Kind == spec.KindSettings {
 			perms, _ := e.Meta["permissions"].(map[string]any)
 			for _, list := range spec.PermissionLists {
-				for _, rule := range toStringSlice(perms[list]) {
+				for _, rule := range stringSliceFromAny(perms[list]) {
 					if neutral, ok := spec.NeutralPermission(rule); ok && neutral != rule {
 						out = append(out, lintFinding{Code: "LINT037", Severity: lintWarn, Path: e.Path, Message: fmt.Sprintf("permissions.%s: use %s instead of %s", list, neutral, rule)})
 					}

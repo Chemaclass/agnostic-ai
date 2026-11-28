@@ -308,7 +308,7 @@ func agentSkills(v any) []string {
 		}
 		return out
 	case []any:
-		return toStringSlice(v)
+		return stringSliceFromAny(v)
 	}
 	return nil
 }

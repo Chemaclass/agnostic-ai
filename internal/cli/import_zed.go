@@ -81,7 +81,7 @@ func importZedTasks(root, dstDir string) (int, error) {
 		if cmd == "" {
 			continue
 		}
-		args := toStringSlice(t["args"])
+		args := stringSliceFromAny(t["args"])
 		// Reverse the `sh -c "<command>"` shape the emitter writes by
 		// extracting the inner command when present.
 		fullCmd := cmd
@@ -94,7 +94,7 @@ func importZedTasks(root, dstDir string) (int, error) {
 		event := "OnDemand"
 		worktreeHook := false
 		var otherHooks []string
-		for _, hook := range toStringSlice(t["hooks"]) {
+		for _, hook := range stringSliceFromAny(t["hooks"]) {
 			if hook == "create_worktree" {
 				event = "WorktreeCreate"
 				worktreeHook = true
@@ -145,20 +145,6 @@ func splitZedTaskLabel(label string, index int) (name, description string) {
 		return slugify(before), strings.TrimSpace(after)
 	}
 	return slugify(label), ""
-}
-
-func toStringSlice(v any) []string {
-	arr, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]string, 0, len(arr))
-	for _, x := range arr {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 // importZedContextServers reads `.zed/settings.json` and writes one
@@ -214,7 +200,7 @@ func zedMCPDocs(servers map[string]any) map[string]any {
 			if cmd != "" {
 				out["command"] = cmd
 			}
-			if args := toStringSlice(entry["args"]); len(args) > 0 {
+			if args := stringSliceFromAny(entry["args"]); len(args) > 0 {
 				out["args"] = args
 			}
 			if env, ok := entry["env"].(map[string]any); ok && len(env) > 0 {
@@ -225,7 +211,7 @@ func zedMCPDocs(servers map[string]any) map[string]any {
 			if p, ok := cmd["path"].(string); ok && p != "" {
 				out["command"] = p
 			}
-			if args := toStringSlice(cmd["args"]); len(args) > 0 {
+			if args := stringSliceFromAny(cmd["args"]); len(args) > 0 {
 				out["args"] = args
 			}
 			if env, ok := cmd["env"].(map[string]any); ok && len(env) > 0 {
