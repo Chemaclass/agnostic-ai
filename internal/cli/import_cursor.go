@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -493,11 +492,11 @@ func quoteLooseScalars(front []byte) []byte {
 		if !loose {
 			continue
 		}
-		quoted, err := json.Marshal(m[2])
-		if err != nil {
+		quoted := encodeYAMLScalar(m[2])
+		if strings.Contains(quoted, "\n") {
 			continue
 		}
-		lines[i] = m[1] + ": " + string(quoted)
+		lines[i] = m[1] + ": " + quoted
 		changed = true
 	}
 	if !changed {
