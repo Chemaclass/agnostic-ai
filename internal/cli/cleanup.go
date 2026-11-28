@@ -52,8 +52,16 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 			}
 			if dryRun {
 				readLedger(".").warnNewer()
-			} else if err := readLedger(".").refuseNewer(); err != nil {
-				return err
+			} else {
+				// Not acquireLedgerLock: cleanup leaves .gitignore alone.
+				lock, err := openProjectLock(".", "cleanup")
+				if err != nil {
+					return err
+				}
+				defer func() { _ = lock.Close() }()
+				if err := readLedger(".").refuseNewer(); err != nil {
+					return err
+				}
 			}
 			return runCleanupBackups(".", dryRun)
 		},
@@ -111,10 +119,13 @@ func runCleanupBackups(root string, dryRun bool) error {
 // cleanup only ever targets sync-written backups, never unrelated *.bak.
 func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	seen := map[string]bool{}
+	// A file under the source folders is the user's: sync writes no
+	// backup there, so a .bak beside one is theirs too.
+	inSource := sourceTree(cfg)
 	var out []string
 	add := func(path string) {
 		bak := path + ".bak"
-		if seen[bak] {
+		if seen[bak] || inSource(path) {
 			return
 		}
 		seen[bak] = true
@@ -136,7 +147,7 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 			add(f.Path)
 		}
 	}
-	for _, p := range entryPointPaths(cfg, cfg.Targets) {
+	for _, p := range generatedEntryPoints(cfg, cfg.Targets) {
 		add(p)
 	}
 	return out, nil

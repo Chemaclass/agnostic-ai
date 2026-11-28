@@ -546,8 +546,14 @@ func runRevertJSON(cmd *cobra.Command, targets []string, dryRun, force, all bool
 // alreadyHandled reports whether revert already handled path, and marks it
 // handled. A second pass over a restored file finds no backup, so with
 // --force it would delete the bytes the first pass put back.
+//
+// Two paths can name one file through a linked folder, as a shared
+// skill does, so the file is known by where its folder really is.
 func alreadyHandled(seen map[string]bool, path string) bool {
 	key := filepath.Clean(path)
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(key)); err == nil {
+		key = filepath.Join(dir, filepath.Base(key))
+	}
 	if seen[key] {
 		return true
 	}
