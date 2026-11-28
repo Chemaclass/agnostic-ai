@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 // marksLockWait is how long a change to the marks waits for another
@@ -32,11 +34,11 @@ func lockMarks(path string) (release func(), err error) {
 	}
 	deadline := time.Now().Add(marksLockWait)
 	for {
-		release, err := tryLockFile(lock)
+		release, err := filelock.TryLock(lock)
 		if err == nil {
 			return release, nil
 		}
-		if !lockHeldElsewhere(err) || time.Now().After(deadline) {
+		if !filelock.HeldElsewhere(err) || time.Now().After(deadline) {
 			_ = lock.Close()
 			return nil, fmt.Errorf("lock conversation marks: %w", err)
 		}
@@ -69,10 +71,10 @@ func (s *Scanner) LockRename(tool Tool, id string) (release func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock the rename: %w", err)
 	}
-	release, err = tryLockFile(lock)
+	release, err = filelock.TryLock(lock)
 	if err != nil {
 		_ = lock.Close()
-		if lockHeldElsewhere(err) {
+		if filelock.HeldElsewhere(err) {
 			return nil, ErrRenameInProgress
 		}
 		return nil, fmt.Errorf("lock the rename: %w", err)

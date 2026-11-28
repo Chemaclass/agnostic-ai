@@ -1,6 +1,6 @@
 //go:build !darwin && !linux && !windows
 
-package conversations
+package filelock
 
 import (
 	"errors"
@@ -18,7 +18,10 @@ var heldLocks = struct {
 
 var errLockHeld = errors.New("another request of this process holds the lock")
 
-func tryLockFile(file *os.File) (release func(), err error) {
+// TryLock takes the file's lock, or fails at once when another request
+// of this process holds it. The release function gives it up and closes
+// the file.
+func TryLock(file *os.File) (release func(), err error) {
 	heldLocks.Lock()
 	defer heldLocks.Unlock()
 	name := file.Name()
@@ -34,4 +37,5 @@ func tryLockFile(file *os.File) (release func(), err error) {
 	}, nil
 }
 
-func lockHeldElsewhere(err error) bool { return errors.Is(err, errLockHeld) }
+// HeldElsewhere reports whether err is TryLock finding the lock taken.
+func HeldElsewhere(err error) bool { return errors.Is(err, errLockHeld) }
