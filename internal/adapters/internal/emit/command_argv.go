@@ -84,8 +84,12 @@ func stringArgv(command string) []string {
 				word.WriteRune(r)
 			}
 		case quote == '"' && pendingBackslash:
-			// Inside double quotes a backslash escapes only `"` and `\`
-			// here; `$`, a backtick, and a newline already need a shell.
+			// Inside double quotes a backslash escapes `"` and `\` here.
+			// Before `$`, a backtick, or a newline the shell removes it,
+			// so the command is left to a shell.
+			if r == '$' || r == '`' || r == '\n' {
+				return shell
+			}
 			if r != '"' && r != '\\' {
 				word.WriteRune('\\')
 			}

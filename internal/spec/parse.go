@@ -147,6 +147,45 @@ func emptyYAMLNode(n *yaml.Node) bool {
 	return n.Kind == yaml.ScalarNode && n.Tag == "!!null"
 }
 
+// literalArguments returns v, the decoded value of key, with the
+// unquoted numbers and booleans of an `args` list replaced by their
+// text as written. A program reads its arguments as text, so
+// `--port, 8080` means "8080" and `0755` is no 493. It looks inside
+// nested mappings, so `x-<target>.args` is read the same way. `env`
+// keeps its typed values: lint and sync tell a plain setting from a
+// literal secret by them.
+func literalArguments(key string, node *yaml.Node, v any) any {
+	if node.Kind == yaml.AliasNode && node.Alias != nil {
+		node = node.Alias
+	}
+	switch value := v.(type) {
+	case []any:
+		if key != "args" || node.Kind != yaml.SequenceNode || len(node.Content) != len(value) {
+			return v
+		}
+		for i, item := range node.Content {
+			if item.Kind != yaml.ScalarNode {
+				continue
+			}
+			switch item.ShortTag() {
+			case "!!int", "!!float", "!!bool":
+				value[i] = item.Value
+			}
+		}
+	case map[string]any:
+		if node.Kind != yaml.MappingNode {
+			return v
+		}
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			name := node.Content[i].Value
+			if decoded, ok := value[name]; ok {
+				value[name] = literalArguments(name, node.Content[i+1], decoded)
+			}
+		}
+	}
+	return v
+}
+
 // decodedMapping is a YAML mapping read for a spec: its values, the
 // order of its keys, how the author quoted scalar values, and the keys
 // written more than once.
@@ -236,7 +275,7 @@ func nodeToOrderedMap(n *yaml.Node) (decodedMapping, error) {
 		if _, dup := out.meta[keyNode.Value]; !dup {
 			out.keys = append(out.keys, keyNode.Value)
 		}
-		out.meta[keyNode.Value] = v
+		out.meta[keyNode.Value] = literalArguments(keyNode.Value, valNode, v)
 		if valNode.Kind == yaml.ScalarNode && valNode.Style != 0 {
 			if out.styles == nil {
 				out.styles = make(map[string]yaml.Style)

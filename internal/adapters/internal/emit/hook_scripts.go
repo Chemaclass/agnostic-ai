@@ -371,8 +371,9 @@ func SourceToolFromHookCommand(cmd string) (string, bool) {
 // hookBasename returns the script filename trailing a `.<target>/hooks/`
 // segment in cmd. Scans the whole command so a shell-expansion wrapped
 // path (the form codex hooks.json uses) still yields a basename. The
-// basename ends at the first `/`, `"`, whitespace, or end of string so
-// a trailing argument list does not bleed into the filename.
+// basename ends at the first `/`, quote, whitespace, shell operator, or
+// end of string so what follows the path does not bleed into the
+// filename.
 func hookBasename(cmd, target string) (string, bool) {
 	segment := "." + target + "/hooks/"
 	idx := indexHookSegment(cmd, segment)
@@ -382,7 +383,7 @@ func hookBasename(cmd, target string) (string, bool) {
 	rest := cmd[idx+len(segment):]
 	end := len(rest)
 	for i, r := range rest {
-		if r == '/' || r == '"' || r == ' ' || r == '\t' || r == '\n' {
+		if strings.ContainsRune("/\"' \t\n;|&()<>", r) {
 			end = i
 			break
 		}
