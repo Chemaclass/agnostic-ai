@@ -701,3 +701,67 @@ func TestEmit_HooksJSON_SingleSpecMatcherUnchanged(t *testing.T) {
 		}
 	}
 }
+
+func emitCodexHooks(t *testing.T, entries []spec.Entry) map[string][]map[string]any {
+	t.Helper()
+	dir := testutil.TempCwd(t)
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ".codex", "hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Hooks map[string][]map[string]any `json:"hooks"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("parse hooks.json: %v\n%s", err, data)
+	}
+	return doc.Hooks
+}
+
+// A spec with no matcher runs on every tool. Sharing its command with a
+// spec that names one tool must not narrow it to that tool.
+func TestEmit_HooksJSON_AnEveryToolHookStaysUnrestricted(t *testing.T) {
+	for _, order := range [][]string{{"", "Bash"}, {"Bash", ""}} {
+		entries := []spec.Entry{}
+		for i, matcher := range order {
+			meta := map[string]any{"event": "PreToolUse", "command": "./audit.sh"}
+			if matcher != "" {
+				meta["matcher"] = matcher
+			}
+			entries = append(entries, spec.Entry{Kind: spec.KindHook, Name: string(rune('a' + i)), Meta: meta})
+		}
+		groups := emitCodexHooks(t, entries)["PreToolUse"]
+		if len(groups) != 1 {
+			t.Fatalf("order %q: want one group, got %v", order, groups)
+		}
+		if matcher, ok := groups[0]["matcher"]; ok {
+			t.Errorf("order %q: the hook must keep running on every tool, got matcher %v", order, matcher)
+		}
+	}
+}
+
+// A blocking guard that shares its command with an async logging hook
+// must stay blocking.
+func TestEmit_HooksJSON_AnAsyncSpecLeavesABlockingOneBlocking(t *testing.T) {
+	groups := emitCodexHooks(t, []spec.Entry{
+		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+			"event": "PreToolUse", "matcher": "Bash", "command": "./check.sh",
+		}},
+		{Kind: spec.KindHook, Name: "log", Meta: map[string]any{
+			"event": "PreToolUse", "matcher": "Edit|Write", "command": "./check.sh", "async": true,
+		}},
+	})["PreToolUse"]
+	async := map[string]bool{}
+	for _, group := range groups {
+		matcher, _ := group["matcher"].(string)
+		for _, hook := range group["hooks"].([]any) {
+			async[matcher], _ = hook.(map[string]any)["async"].(bool)
+		}
+	}
+	if len(async) != 2 || async["Bash"] || !async["Edit|Write"] {
+		t.Errorf("want a blocking Bash handler and an async Edit|Write one, got %v", groups)
+	}
+}
