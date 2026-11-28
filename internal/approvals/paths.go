@@ -439,7 +439,13 @@ func resolveLinks(p string, hops int) string {
 				return string(filepath.Separator)
 			}
 			if !filepath.IsAbs(target) {
-				target = filepath.Join(filepath.Dir(dir), target)
+				// The target is relative to where the link really is,
+				// which a linked folder above it can move.
+				parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
+				if err != nil {
+					return string(filepath.Separator)
+				}
+				target = filepath.Join(parent, target)
 			}
 			return resolveLinks(filepath.Join(append([]string{target}, rest...)...), hops+1)
 		}
