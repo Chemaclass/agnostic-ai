@@ -445,6 +445,10 @@ func bufferAPIBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") && r.Body != nil && r.Body != http.NoBody {
 			data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+			if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
+				writeEditJSON(w, http.StatusRequestEntityTooLarge, editError{Error: "The request is over the 1 MB limit."})
+				return
+			}
 			if err != nil {
 				http.Error(w, "request body is invalid or exceeds the limit", http.StatusBadRequest)
 				return
