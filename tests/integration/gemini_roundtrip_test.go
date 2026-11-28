@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -224,6 +224,6 @@ func geminiHookDefinitions(t *testing.T, raw []byte) []string {
 	}
 	// Source filenames sort independently of the vendor's definition order.
 	// Preserve every definition, including ones with identical matchers.
-	sort.Strings(definitions)
+	slices.Sort(definitions)
 	return definitions
 }

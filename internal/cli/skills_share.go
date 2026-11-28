@@ -206,7 +206,7 @@ func skillFolderRoots(files []adapters.CapturedFile) []string {
 			roots = append(roots, r)
 		}
 	}
-	sort.Strings(roots)
+	slices.Sort(roots)
 	return roots
 }
 

@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,7 +36,7 @@ func writeParallelFixture(t *testing.T, dir, extraConfig string) {
 	}
 
 	names := adapters.Names()
-	sort.Strings(names)
+	slices.Sort(names)
 	var cfg strings.Builder
 	cfg.WriteString("version: 1\n")
 	cfg.WriteString("sync:\n  dropped-summary: true\n  collision-policy: prefer-spec\n")
@@ -172,7 +172,7 @@ func TestSync_ParallelEmission_DeterministicTreeAndSummary(t *testing.T) {
 // bleeds into another's files. The parallel tree must still match serial.
 func TestSync_ParallelEmission_MixedProvenance(t *testing.T) {
 	names := adapters.Names()
-	sort.Strings(names)
+	slices.Sort(names)
 	var extra strings.Builder
 	extra.WriteString("outputs:\n")
 	for i, n := range names {

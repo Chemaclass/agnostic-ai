@@ -2,7 +2,7 @@ package cli
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -77,6 +77,6 @@ func sortedSpecNames(entries []spec.Entry) []string {
 	for _, e := range entries {
 		names = append(names, e.Name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }

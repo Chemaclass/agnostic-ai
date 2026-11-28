@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 
@@ -228,7 +227,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		return found, nil
 	}
 	found.winners = nil
-	sort.Strings(lines)
+	slices.Sort(lines)
 
 	if policy == "fail" {
 		return found, errs.Coded(errs.CodeOutputCollision,
@@ -396,7 +395,7 @@ func noteCollisionWinners(order []string, contents map[string]map[string]bool, l
 			continue
 		}
 		delete(byWinner, winner)
-		sort.Strings(w.paths)
+		slices.Sort(w.paths)
 		examples := w.paths[:min(len(w.paths), maxCollisionExamples)]
 		list := strings.Join(examples, ", ")
 		if len(w.paths) > len(examples) {
@@ -474,13 +473,13 @@ func entryPointOverwrites(cfg *config.Config, files []entryPointFile, owners map
 			continue
 		}
 		ts = slices.Clone(ts)
-		sort.Strings(ts)
+		slices.Sort(ts)
 		lines = append(lines, fmt.Sprintf("  %s ← %s, and the instructions file of %s", f.Path, strings.Join(ts, ", "), strings.Join(f.Readers, ", ")))
 	}
 	if len(lines) == 0 {
 		return nil
 	}
-	sort.Strings(lines)
+	slices.Sort(lines)
 	return errs.Coded(errs.CodeOutputCollision,
 		"output collision: an adapter writes a file sync also writes as an instructions file\n%s\n"+
 			"point that output elsewhere, or set outputs.<target>.file for the readers", strings.Join(lines, "\n"))
@@ -537,7 +536,7 @@ func outputPathCollisions(root string, cfg *config.Config, owners map[string][]s
 		}
 	}
 	if len(lines) > 0 {
-		sort.Strings(lines)
+		slices.Sort(lines)
 		return errs.Coded(errs.CodeOutputCollision,
 			"output collision: an output sits where sync saves another output's hand edit\n%s\n"+
 				"point one of them elsewhere", strings.Join(lines, "\n"))
@@ -556,7 +555,7 @@ func outputPathCollisions(root string, cfg *config.Config, owners map[string][]s
 	if len(lines) == 0 {
 		return nil
 	}
-	sort.Strings(lines)
+	slices.Sort(lines)
 	return errs.Coded(errs.CodeOutputCollision,
 		"output collision: an output sits on a backup that holds a saved hand edit\n%s\n"+
 			"move or delete that backup once you have kept what you need from it, or point the output elsewhere", strings.Join(lines, "\n"))
@@ -580,7 +579,7 @@ func caseAliasLines(root string, spellings map[string][]string, label func(strin
 		}
 		lines = append(lines, "  "+strings.Join(labels, " and "))
 	}
-	sort.Strings(lines)
+	slices.Sort(lines)
 	return lines
 }
 

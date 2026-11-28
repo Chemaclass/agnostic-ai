@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -422,7 +423,7 @@ func marshalAgentFrontmatter(fm map[string]any) ([]byte, error) {
 		}
 		rest = append(rest, k)
 	}
-	sort.Strings(rest)
+	slices.Sort(rest)
 	for _, k := range rest {
 		if err := add(k); err != nil {
 			return nil, err
@@ -1105,7 +1106,7 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	for k := range m {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

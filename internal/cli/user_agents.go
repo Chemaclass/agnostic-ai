@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"sort"
 )
 
 // A partial sync must not change a shared agent still owned by another target.
@@ -17,7 +16,7 @@ func checkUnselectedUserAgents(writes []userWrite, old userState, targets []stri
 			unselected = append(unselected, target)
 		}
 	}
-	sort.Strings(unselected)
+	slices.Sort(unselected)
 	for _, w := range writes {
 		for _, target := range unselected {
 			if !slices.Contains(old.Agents[target], w.path) {

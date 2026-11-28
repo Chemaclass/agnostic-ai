@@ -8,7 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -376,7 +376,7 @@ func mapKeys(set map[string]struct{}) []string {
 	for k := range set {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -437,7 +437,7 @@ func dropStaleWatches(w *fsnotify.Watcher) []string {
 		watchedDirs.Delete(key)
 		stale = append(stale, key.path)
 	}
-	sort.Strings(stale)
+	slices.Sort(stale)
 	return stale
 }
 
@@ -622,7 +622,7 @@ func sortedPaths(mtimes map[string]time.Time) []string {
 	for p := range mtimes {
 		out = append(out, filepath.Clean(p))
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -957,7 +957,7 @@ func kindList(kinds map[spec.Kind]struct{}) string {
 	for k := range kinds {
 		names = append(names, string(k))
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return strings.Join(names, ", ")
 }
 

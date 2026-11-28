@@ -3,7 +3,6 @@ package cli
 import (
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -29,7 +28,7 @@ func malformedGlobs(r spec.Entry) []string {
 			keys = append(keys, k+".globs")
 		}
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }
 

@@ -123,7 +123,7 @@ func syncedSpecFileSumsFrom(root string, prev map[string]specFileSum, b spec.Bun
 		}
 	}
 	for path, rec := range next {
-		sort.Strings(rec.Targets)
+		slices.Sort(rec.Targets)
 		next[path] = rec
 	}
 	return next
@@ -563,7 +563,7 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 		if len(holders) == len(rec.holders()) {
 			continue
 		}
-		sort.Strings(holders)
+		slices.Sort(holders)
 		if rec.By == specSumByImport {
 			rec.Sources = holders
 		} else {

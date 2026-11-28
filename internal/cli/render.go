@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -155,7 +155,7 @@ func findSpecEntry(input string, b spec.Bundle) (spec.Entry, error) {
 			}
 		}
 	}
-	sort.Strings(hints)
+	slices.Sort(hints)
 	if len(hints) > 0 {
 		return spec.Entry{}, fmt.Errorf("spec %q not found. Did you mean: %s", input, strings.Join(hints, ", "))
 	}

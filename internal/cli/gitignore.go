@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -162,8 +161,8 @@ func configuredOutputDirs(cfg *config.Config) outputDirs {
 			o.MCPDir, o.HooksDir,
 		)
 	}
-	sort.Strings(d.roots)
-	sort.Strings(d.leaves)
+	slices.Sort(d.roots)
+	slices.Sort(d.leaves)
 	return d
 }
 
@@ -240,7 +239,7 @@ func collapseManagedEntries(entries []string, dirs outputDirs, protectedTopDirs,
 		}
 		add("/" + dir + "/")
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -311,7 +310,7 @@ func protectedSourceTopDirs(cfg *config.Config) []string {
 	for d := range set {
 		out = append(out, d)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -898,7 +897,7 @@ func widenIgnores(files []priorFile, path string, block []string) []priorFile {
 				ignores = append(ignores, e)
 			}
 		}
-		sort.Strings(ignores)
+		slices.Sort(ignores)
 		content := replaceManagedBlock(stripLooseFixedDuplicates(string(f.content)), append(ignores, allows...))
 		out[i] = priorFile{path: path, content: []byte(content)}
 	}

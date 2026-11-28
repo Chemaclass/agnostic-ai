@@ -83,7 +83,7 @@ func dryRunImport(args []string, prepare func() error, overwrite bool) error {
 	for _, w := range rec.writes {
 		paths = append(paths, filepath.FromSlash(w.path))
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	paths = slices.Compact(paths)
 	for _, p := range paths {
 		fmt.Printf("  would write %s\n", p)

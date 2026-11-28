@@ -66,7 +66,7 @@ func (a app) commentReviews(m *manifest, capture bool) ([]commentReview, error) 
 	}
 	var result []commentReview
 	for _, check := range byID {
-		sort.Strings(check.Targets)
+		slices.Sort(check.Targets)
 		result = append(result, *check)
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })

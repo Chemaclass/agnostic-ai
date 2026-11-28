@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -1032,14 +1031,14 @@ func (p *userPlan) finalize() {
 	for _, paths := range next.Skills {
 		next.Files = append(next.Files, paths...)
 	}
-	sort.Strings(next.Files)
+	slices.Sort(next.Files)
 	next.Files = slices.Compact(next.Files)
 	// Always a list, so the state file keeps one spelling for no files.
 	if next.Files == nil {
 		next.Files = []string{}
 	}
 	next.Created = slices.DeleteFunc(next.Created, func(path string) bool { return !slices.Contains(next.Files, path) })
-	sort.Strings(next.Created)
+	slices.Sort(next.Created)
 	next.Created = slices.Compact(next.Created)
 	if len(next.Created) == 0 {
 		next.Created = nil

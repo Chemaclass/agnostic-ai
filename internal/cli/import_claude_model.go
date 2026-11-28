@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -118,7 +118,7 @@ func noteRepeatedClaudeModels(dir string) {
 			models = append(models, model)
 		}
 	}
-	sort.Strings(models)
+	slices.Sort(models)
 	for _, model := range models {
 		summaryf("  → %d agents set model %s; to name it once, add models: {<tier>: {claude: %s}} to %s and write model: <tier> in each\n",
 			counts[model], model, adapters.FlowScalar(model), config.ConfigFileName)

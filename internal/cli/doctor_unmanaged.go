@@ -337,7 +337,7 @@ func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanage
 		}
 		byTarget[f.Target] = append(byTarget[f.Target], f.Path)
 	}
-	sort.Strings(targetOrder)
+	slices.Sort(targetOrder)
 	for _, target := range targetOrder {
 		for _, p := range byTarget[target] {
 			cmd.Printf("  ✗ %s\n", p)

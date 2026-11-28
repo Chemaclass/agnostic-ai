@@ -2,7 +2,7 @@ package emit
 
 import (
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -77,7 +77,7 @@ func ConventionalEntryPointPaths() []string {
 		seen[p] = struct{}{}
 		out = append(out, p)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -169,7 +169,7 @@ func RulesFileWriters() []string {
 			out = append(out, t)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -181,7 +181,7 @@ func RulesFileTargets() []string {
 	for t := range rulesFileWriters {
 		out = append(out, t)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

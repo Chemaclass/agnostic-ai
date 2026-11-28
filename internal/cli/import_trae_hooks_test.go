@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,7 +132,7 @@ func readHookSpecs(t *testing.T, dir string) map[string]string {
 // the same on every run.
 func sortedValues(m map[string]string) []string {
 	names := keys(m)
-	sort.Strings(names)
+	slices.Sort(names)
 	out := make([]string, 0, len(names))
 	for _, n := range names {
 		out = append(out, m[n])

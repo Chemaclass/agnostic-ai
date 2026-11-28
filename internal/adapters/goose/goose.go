@@ -63,7 +63,7 @@ package goose
 
 import (
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -204,7 +204,7 @@ func sortedScopeKeys(byScope map[string][]spec.Entry) []string {
 	for k := range byScope {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

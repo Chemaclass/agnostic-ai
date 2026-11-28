@@ -6,7 +6,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -92,7 +91,7 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 	for t := range set {
 		targets = append(targets, t)
 	}
-	sort.Strings(targets)
+	slices.Sort(targets)
 	cfg = cfg.WithAdditionalTargets(targets...)
 	reviews := ReviewSections(b, cfg, requested...)
 	shared := map[string]emit.CapturedFile{}

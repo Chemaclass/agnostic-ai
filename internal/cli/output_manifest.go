@@ -3,7 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -31,7 +31,7 @@ func renderOutputManifest(sums map[string]string) string {
 		}
 		bySlash[p] = sum
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	var sb strings.Builder
 	for _, p := range paths {
 		sb.WriteString(bySlash[p] + "  " + p + "\n")

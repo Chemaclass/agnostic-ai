@@ -3,7 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,7 +90,7 @@ func emittedFrontmatterKeys(t *testing.T, data []byte) []string {
 			keys = append(keys, strings.TrimSpace(key))
 		}
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }
 

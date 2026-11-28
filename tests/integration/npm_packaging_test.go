@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 )
@@ -127,8 +126,8 @@ func TestNpmParent_PinsEveryPlatformPackageExactly(t *testing.T) {
 			t.Errorf("%s is pinned at %q but the parent is %q", name, version, parent.Version)
 		}
 	}
-	sort.Strings(want)
-	sort.Strings(got)
+	slices.Sort(want)
+	slices.Sort(got)
 	if !slices.Equal(want, got) {
 		t.Errorf("optionalDependencies %v does not match the platform table %v", got, want)
 	}

@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -169,7 +169,7 @@ func orderedMetaKeys(meta map[string]any, hint []string) []string {
 			rest = append(rest, k)
 		}
 	}
-	sort.Strings(rest)
+	slices.Sort(rest)
 	return append(out, rest...)
 }
 

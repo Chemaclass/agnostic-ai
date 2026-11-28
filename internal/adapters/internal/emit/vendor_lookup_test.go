@@ -2,7 +2,6 @@ package emit
 
 import (
 	"slices"
-	"sort"
 	"testing"
 )
 
@@ -110,7 +109,7 @@ func sortedVendors() []string {
 	for v := range vendorLookupOrders {
 		out = append(out, v)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -119,7 +118,7 @@ func sortedTargets() []string {
 	for t := range entryPointPaths {
 		out = append(out, t)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

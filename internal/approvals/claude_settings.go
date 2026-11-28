@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -179,7 +178,7 @@ func jsonFiles(dir string) ([]string, error) {
 			files = append(files, filepath.Join(dir, entry.Name()))
 		}
 	}
-	sort.Strings(files)
+	slices.Sort(files)
 	return files, nil
 }
 

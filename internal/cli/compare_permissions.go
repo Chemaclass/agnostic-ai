@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -237,8 +236,8 @@ func permissionNativePaths(files []adapters.CapturedFile, list, rule string, tra
 			meanings = append(meanings, meaning...)
 		}
 	}
-	sort.Strings(paths)
-	sort.Strings(meanings)
+	slices.Sort(paths)
+	slices.Sort(meanings)
 	return slices.Compact(paths), preserved, strings.Join(slices.Compact(meanings), ",")
 }
 

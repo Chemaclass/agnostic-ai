@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -296,7 +295,7 @@ func compareVerifyRuns(before, after verifyRun) verifyComparison {
 			names = append(names, target.Target)
 		}
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		row := verifyTargetComparison{Target: name, Before: old[name], After: next[name]}
 		switch {

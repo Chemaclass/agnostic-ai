@@ -3,7 +3,6 @@ package emit
 import (
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -160,7 +159,7 @@ func CustomTargetMeta(meta map[string]any, target string, exclude ...string) (ma
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return out, keys
 }
 
@@ -230,7 +229,7 @@ func ResolveMetaOrdered(meta map[string]any, keys []string, target string) (map[
 		}
 		unhinted = append(unhinted, k)
 	}
-	sort.Strings(unhinted)
+	slices.Sort(unhinted)
 	for _, k := range unhinted {
 		appendKV(k, meta[k])
 	}

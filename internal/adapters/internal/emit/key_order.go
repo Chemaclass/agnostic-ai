@@ -1,6 +1,6 @@
 package emit
 
-import "sort"
+import "slices"
 
 // ExistingObjectAt returns the object at keyPath in the JSON or JSONC
 // file at path in file order, or nil when the file or a key on the way
@@ -28,7 +28,7 @@ func OrderedObject(object map[string]any, order []string) (*OrderedJSON, error) 
 			rest = append(rest, key)
 		}
 	}
-	sort.Strings(rest)
+	slices.Sort(rest)
 	for _, key := range rest {
 		if err := out.Set(key, object[key]); err != nil {
 			return nil, err

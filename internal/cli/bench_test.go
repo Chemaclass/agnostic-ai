@@ -44,7 +44,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -645,7 +645,7 @@ func naiveFolderFingerprint(files map[string]string) string {
 	for rel := range files {
 		rels = append(rels, rel)
 	}
-	sort.Strings(rels)
+	slices.Sort(rels)
 	var sb strings.Builder
 	for _, rel := range rels {
 		sb.WriteString(rel)
@@ -715,7 +715,7 @@ func benchLoad(b *testing.B, root string) (*config.Config, spec.Bundle) {
 // would.
 func benchConfigYAML() string {
 	names := adapters.Names()
-	sort.Strings(names)
+	slices.Sort(names)
 	var sb strings.Builder
 	sb.WriteString("version: 1\n")
 	sb.WriteString("sync:\n  collision-policy: prefer-spec\n")

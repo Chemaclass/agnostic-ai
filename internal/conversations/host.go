@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -694,7 +695,7 @@ func codexClientTTYs(clients []ProcessInfo) []string {
 	for _, client := range clients {
 		ttys = append(ttys, client.TTY)
 	}
-	sort.Strings(ttys)
+	slices.Sort(ttys)
 	return ttys
 }
 

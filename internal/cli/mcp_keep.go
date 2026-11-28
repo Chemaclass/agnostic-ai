@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -171,7 +170,7 @@ func handWrittenMCPEntries(path, key string, written map[string]bool) ([]string,
 			}
 		}
 	}
-	sort.Strings(lost)
+	slices.Sort(lost)
 	return lost, nil
 }
 

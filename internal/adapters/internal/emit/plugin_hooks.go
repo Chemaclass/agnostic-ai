@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -47,7 +47,7 @@ func (h PluginHookHost) Events() []string {
 	for e := range PluginToolHookKeys {
 		out = append(out, e)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

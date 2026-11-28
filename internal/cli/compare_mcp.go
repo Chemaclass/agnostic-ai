@@ -5,7 +5,6 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -245,7 +244,7 @@ func mcpChangedKeyPaths(base, variant []adapters.CapturedFile, field string, val
 			}
 		}
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	return paths, verbatim
 }
 

@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 
@@ -69,7 +68,7 @@ func TestRenderDirs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := renderDirs(tc.prefix, tc.files, tc.specs, tc.linkedSpec)
-			sort.Strings(got)
+			slices.Sort(got)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("renderDirs:\n got %v\nwant %v", got, tc.want)
 			}

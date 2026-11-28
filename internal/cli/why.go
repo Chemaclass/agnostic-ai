@@ -448,7 +448,7 @@ func outputKeysUsed(cfg *config.Config, target string, hit adapters.CapturedFile
 		}
 		keys = append(keys, fmt.Sprintf("outputs.%s.%s", target, key))
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }
 

@@ -32,59 +32,7 @@ func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
 	}
 	meta := emit.ResolveMeta(e.Meta, target)
 	if native, ok := meta["hooks"].(map[string]any); ok {
-		encoded, err := json.Marshal(native)
-		if err != nil {
-			return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
-		}
-		var cloned map[string]any
-		if err := json.Unmarshal(encoded, &cloned); err != nil {
-			return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
-		}
-		native = cloned
-		for event, raw := range native {
-			if !slices.Contains(HookEvents(), event) {
-				return nil, fmt.Errorf("grok hook %s: unsupported event %q", e.Name, event)
-			}
-			groups, ok := raw.([]any)
-			if !ok {
-				return nil, fmt.Errorf("grok hook %s: invalid groups for %s", e.Name, event)
-			}
-			for _, rawGroup := range groups {
-				group, ok := rawGroup.(map[string]any)
-				if !ok {
-					return nil, fmt.Errorf("grok hook %s: invalid group", e.Name)
-				}
-				handlers, ok := group["hooks"].([]any)
-				if !ok {
-					return nil, fmt.Errorf("grok hook %s: invalid handlers", e.Name)
-				}
-				for _, rawHandler := range handlers {
-					handler, ok := rawHandler.(map[string]any)
-					if !ok || handler["type"] != "command" {
-						return nil, fmt.Errorf("grok hook %s: only command handlers can be imported", e.Name)
-					}
-					if command, ok := handler["command"].(string); ok {
-						var rewritten string
-						if filepath.IsAbs(scriptDir) {
-							rewritten = emit.RewriteUserHookPath(command, target, scriptDir)
-						} else {
-							rewritten = emit.RewriteGrokHookPath(command, scriptDir)
-						}
-						if runtime.GOOS == "windows" {
-							if err := ValidateWindowsScriptRewrite(command, rewritten, scriptDir); err != nil {
-								return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
-							}
-						}
-						handler["command"] = rewritten
-					}
-				}
-			}
-		}
-		data, err := json.MarshalIndent(map[string]any{"hooks": native}, "", "  ")
-		if err != nil {
-			return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
-		}
-		return append(data, '\n'), nil
+		return nativeHookFile(e, native, scriptDir)
 	}
 
 	event, _ := meta["event"].(string)
@@ -136,6 +84,64 @@ func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
 		}
 	}
 	data, err := json.MarshalIndent(map[string]any{"hooks": map[string]any{event: []any{group}}}, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
+	}
+	return append(data, '\n'), nil
+}
+
+// nativeHookFile renders a hook whose x-grok block carries Grok's own hooks
+// object: a copy of it with each command pointed at scriptDir.
+func nativeHookFile(e spec.Entry, native map[string]any, scriptDir string) ([]byte, error) {
+	encoded, err := json.Marshal(native)
+	if err != nil {
+		return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
+	}
+	var cloned map[string]any
+	if err := json.Unmarshal(encoded, &cloned); err != nil {
+		return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
+	}
+	native = cloned
+	for event, raw := range native {
+		if !slices.Contains(HookEvents(), event) {
+			return nil, fmt.Errorf("grok hook %s: unsupported event %q", e.Name, event)
+		}
+		groups, ok := raw.([]any)
+		if !ok {
+			return nil, fmt.Errorf("grok hook %s: invalid groups for %s", e.Name, event)
+		}
+		for _, rawGroup := range groups {
+			group, ok := rawGroup.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("grok hook %s: invalid group", e.Name)
+			}
+			handlers, ok := group["hooks"].([]any)
+			if !ok {
+				return nil, fmt.Errorf("grok hook %s: invalid handlers", e.Name)
+			}
+			for _, rawHandler := range handlers {
+				handler, ok := rawHandler.(map[string]any)
+				if !ok || handler["type"] != "command" {
+					return nil, fmt.Errorf("grok hook %s: only command handlers can be imported", e.Name)
+				}
+				if command, ok := handler["command"].(string); ok {
+					var rewritten string
+					if filepath.IsAbs(scriptDir) {
+						rewritten = emit.RewriteUserHookPath(command, target, scriptDir)
+					} else {
+						rewritten = emit.RewriteGrokHookPath(command, scriptDir)
+					}
+					if runtime.GOOS == "windows" {
+						if err := ValidateWindowsScriptRewrite(command, rewritten, scriptDir); err != nil {
+							return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
+						}
+					}
+					handler["command"] = rewritten
+				}
+			}
+		}
+	}
+	data, err := json.MarshalIndent(map[string]any{"hooks": native}, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("grok hook %s: %w", e.Name, err)
 	}

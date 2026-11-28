@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,7 +47,7 @@ func goneOutputs(t *testing.T) []string {
 	if err != nil {
 		t.Fatalf("walk: %v", err)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -70,7 +70,7 @@ func readSyncState(t *testing.T) syncStateForTest {
 // disk (#785).
 func TestSync_DeletedSkillRemovesBundledReferencesInEveryTarget(t *testing.T) {
 	targets := adapters.Names()
-	sort.Strings(targets)
+	slices.Sort(targets)
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			setupSkillReferencesProject(t, target)

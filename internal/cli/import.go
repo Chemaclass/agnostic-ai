@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -28,7 +27,7 @@ var importSourceNames = []string{
 // help text and error messages.
 func importSources() string {
 	names := append([]string(nil), importSourceNames...)
-	sort.Strings(names)
+	slices.Sort(names)
 	return strings.Join(names, ", ")
 }
 

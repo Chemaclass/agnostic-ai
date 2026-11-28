@@ -4,7 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -20,7 +20,7 @@ func plainFileLinkFailures(dir string, links, read []string, skip []againstSkill
 	for _, f := range skip {
 		named[f.path] = true
 	}
-	sort.Strings(links)
+	slices.Sort(links)
 	var out []againstSkillLinkFailure
 	for _, link := range links {
 		if named[link] || !readsLink(link, read) {

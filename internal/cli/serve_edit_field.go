@@ -65,45 +65,9 @@ func (h *editHandler) fieldEdit(where editAudience, shown string, addr fieldAddr
 	if addr.target != "" && !slices.Contains(scope.targets, addr.target) {
 		return "", nil, fmt.Errorf("target must be all or a configured tool: %s", strings.Join(scope.targets, ", "))
 	}
-	var value any
-	if !bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		switch key {
-		case "voice.enabled", "voice.mode", "voice.language":
-			value, err = decodeVoiceEdit(key, raw)
-			if err != nil {
-				return "", nil, err
-			}
-		case "session-retention-days":
-			var n json.Number
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.UseNumber()
-			if dec.Decode(&n) != nil {
-				return "", nil, errors.New("session-retention-days must be an integer of at least 1")
-			}
-			i, e := strconv.Atoi(string(n))
-			if e != nil || i < 1 {
-				return "", nil, errors.New("session-retention-days must be an integer of at least 1")
-			}
-			value = i
-		default:
-			var v string
-			if json.Unmarshal(raw, &v) != nil || strings.TrimSpace(v) == "" || strings.ContainsAny(v, "\r\n") {
-				return "", nil, fmt.Errorf("%s must be a non-empty name", key)
-			}
-			if key == "effort" && addr.target != "" && !hasEffortSetting(addr.target) {
-				return "", nil, fmt.Errorf("%s has no effort setting", addr.target)
-			}
-			if key == "effort" && addr.target != "" && !adapters.AcceptsSettingsEffort(addr.target, v) {
-				return "", nil, fmt.Errorf("effort for %s must be one of: %s", addr.target, strings.Join(editableEffortLevels([]string{addr.target}), ", "))
-			}
-			if key == "effort" && addr.target == "" {
-				allowed := editableEffortLevels(scope.targets)
-				if !slices.ContainsFunc(scope.targets, func(target string) bool { return adapters.AcceptsSettingsEffort(target, v) }) {
-					return "", nil, fmt.Errorf("effort must be a level a configured target accepts: %s", strings.Join(allowed, ", "))
-				}
-			}
-			value = v
-		}
+	value, err := decodeFieldEditValue(addr, raw, scope.targets)
+	if err != nil {
+		return "", nil, err
 	}
 	settings := scope.bundle.Settings
 	var candidates []spec.Entry
@@ -210,6 +174,50 @@ func (h *editHandler) fieldEdit(where editAudience, shown string, addr fieldAddr
 		}
 	}
 	return file, scalarFieldEdit(chosen, addr, value, nil, scaffold), nil
+}
+
+// decodeFieldEditValue reads the value a field edit sends: nil for null,
+// which clears the field, else the value checked against what the field and
+// the configured targets accept.
+func decodeFieldEditValue(addr fieldAddress, raw json.RawMessage, targets []string) (any, error) {
+	key := addr.key
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil, nil
+	}
+	switch key {
+	case "voice.enabled", "voice.mode", "voice.language":
+		return decodeVoiceEdit(key, raw)
+	case "session-retention-days":
+		var n json.Number
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if dec.Decode(&n) != nil {
+			return nil, errors.New("session-retention-days must be an integer of at least 1")
+		}
+		i, e := strconv.Atoi(string(n))
+		if e != nil || i < 1 {
+			return nil, errors.New("session-retention-days must be an integer of at least 1")
+		}
+		return i, nil
+	default:
+		var v string
+		if json.Unmarshal(raw, &v) != nil || strings.TrimSpace(v) == "" || strings.ContainsAny(v, "\r\n") {
+			return nil, fmt.Errorf("%s must be a non-empty name", key)
+		}
+		if key == "effort" && addr.target != "" && !hasEffortSetting(addr.target) {
+			return nil, fmt.Errorf("%s has no effort setting", addr.target)
+		}
+		if key == "effort" && addr.target != "" && !adapters.AcceptsSettingsEffort(addr.target, v) {
+			return nil, fmt.Errorf("effort for %s must be one of: %s", addr.target, strings.Join(editableEffortLevels([]string{addr.target}), ", "))
+		}
+		if key == "effort" && addr.target == "" {
+			allowed := editableEffortLevels(targets)
+			if !slices.ContainsFunc(targets, func(target string) bool { return adapters.AcceptsSettingsEffort(target, v) }) {
+				return nil, fmt.Errorf("effort must be a level a configured target accepts: %s", strings.Join(allowed, ", "))
+			}
+		}
+		return v, nil
+	}
 }
 
 // localFieldEdit writes key to the personal file over chosen, or to a new

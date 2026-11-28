@@ -1,7 +1,7 @@
 package copilot
 
 import (
-	"sort"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -101,6 +101,6 @@ func disabledMCPNames(mcps []spec.Entry) []string {
 			out = append(out, entry.Name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

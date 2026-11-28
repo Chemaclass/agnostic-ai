@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -138,7 +137,7 @@ func skillOwnedDocs(sess *adapters.Session, adapter adapters.Adapter, b spec.Bun
 		seen[f.Path] = true
 		out = append(out, f.Path)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

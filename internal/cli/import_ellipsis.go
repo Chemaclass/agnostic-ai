@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -121,7 +121,7 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 		}
 	}
 	if len(unknown) > 0 {
-		sort.Strings(unknown)
+		slices.Sort(unknown)
 		return "", nil, fmt.Errorf("%s has the field %s, which a code review file does not take; Ellipsis rejects unknown fields, so remove it and import again", rel, strings.Join(unknown, ", "))
 	}
 	block := map[string]any{}
