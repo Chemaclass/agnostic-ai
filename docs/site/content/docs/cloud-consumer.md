@@ -7,6 +7,8 @@ weight = 81
 group = "Workflows"
 +++
 
+# Test a cloud setup from a fresh clone
+
 Use a disposable Python project to check what Claude Code or Codex Cloud receives before assigning work. You need Git, Python 3 and Go 1.27.4. The first install needs access to the public Go module proxy and checksum service.
 
 The [example project](https://github.com/Chemaclass/agnostic-ai/tree/main/docs/examples/cloud-consumer) pins a preview of agnostic-ai by commit. Release v0.99.0 predates both the Claude cloud install hook and `doctor environment`. The preview prints the same version number as that release. Use the Go module revision to identify it.

@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ config.title }}{% endblock title %}</title>
   <meta name="description" content="{% block description %}{{ config.description }}{% endblock description %}">
-  <link rel="canonical" href="{{ current_url }}">
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+  <link rel="canonical" href="{{ current_url | default(value=config.base_url) }}">
+  <meta name="robots" content="{% block robots %}index, follow, max-image-preview:large, max-snippet:-1{% endblock robots %}">
   <meta name="author" content="{{ config.author }}">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f7f6" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#14120f" media="(prefers-color-scheme: dark)">
   <meta property="og:type" content="{% block og_type %}website{% endblock og_type %}">
   <meta property="og:site_name" content="agnostic-ai.org">
-  <meta property="og:url" content="{{ current_url }}">
+  <meta property="og:url" content="{{ current_url | default(value=config.base_url) }}">
   <meta property="og:title" content="{% block og_title %}{{ config.title }}{% endblock og_title %}">
   <meta property="og:description" content="{% block og_description %}{{ config.description }}{% endblock og_description %}">
   <meta property="og:image" content="{{ config.extra.image_url }}">
@@ -24,7 +24,7 @@
   <meta property="og:image:alt" content="agnostic-ai: one setup, every AI CLI">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:domain" content="agnostic-ai.org">
-  <meta name="twitter:url" content="{{ current_url }}">
+  <meta name="twitter:url" content="{{ current_url | default(value=config.base_url) }}">
   <meta name="twitter:title" content="{% block twitter_title %}{{ config.title }}{% endblock twitter_title %}">
   <meta name="twitter:description" content="{% block twitter_description %}{{ config.description }}{% endblock twitter_description %}">
   <meta name="twitter:image" content="{{ config.extra.image_url }}">
@@ -53,9 +53,9 @@
       <a class="brand" href="{{ get_url(path='@/_index.md') }}" aria-label="agnostic-ai home"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g class="brand-dots"><circle cx="14" cy="14" r="4.5"/><circle cx="32" cy="14" r="4.5"/><circle cx="50" cy="14" r="4.5"/><circle cx="14" cy="32" r="4.5"/><circle cx="50" cy="32" r="4.5"/><circle cx="14" cy="50" r="4.5"/><circle cx="32" cy="50" r="4.5"/><circle cx="50" cy="50" r="4.5"/></g><circle class="brand-focus" cx="32" cy="32" r="4.5"/><circle class="brand-focus-ring" cx="32" cy="32" r="10"/></svg><span>agnostic-ai</span></a>
       <nav class="site-nav" aria-label="Primary">
         <a href="{{ get_url(path='@/_index.md') }}"{% if current_path == '/' %} aria-current="page"{% endif %}>Home</a>
-        <a href="{{ get_url(path='@/docs/_index.md') }}"{% if current_path is starting_with(pat='/docs') and not current_path is starting_with(pat='/docs/targets') %} aria-current="page"{% endif %}>Docs</a>
-        <a href="{{ get_url(path='@/docs/targets/_index.md') }}"{% if current_path is starting_with(pat='/docs/targets') %} aria-current="page"{% endif %}>Targets</a>
-        <a href="{{ get_url(path='@/updates/_index.md') }}"{% if current_path is starting_with(pat='/updates') %} aria-current="page"{% endif %}>Updates</a>
+        <a href="{{ get_url(path='@/docs/_index.md') }}"{% if current_path | default(value="") is starting_with(pat='/docs') and not current_path | default(value="") is starting_with(pat='/docs/targets') %} aria-current="page"{% endif %}>Docs</a>
+        <a href="{{ get_url(path='@/docs/targets/_index.md') }}"{% if current_path | default(value="") is starting_with(pat='/docs/targets') %} aria-current="page"{% endif %}>Targets</a>
+        <a href="{{ get_url(path='@/updates/_index.md') }}"{% if current_path | default(value="") is starting_with(pat='/updates') %} aria-current="page"{% endif %}>Updates</a>
         <a href="{{ get_url(path='playground/', trailing_slash=true) }}">Playground</a>
       </nav>
       <div class="site-actions">

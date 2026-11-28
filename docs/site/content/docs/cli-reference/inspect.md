@@ -359,7 +359,7 @@ Formats: `--format text|mermaid|dot|json`. Narrow with `--target`, `--spec`, or 
 
 Find the source to edit for a generated file. Use a project-relative path, even for a file not synced yet. In VS Code, `agnostic-ai: Open canonical source` does the same for the current file.
 
-```sh
+```console
 $ agnostic-ai why .cursor/rules/no-console-log.mdc
 .cursor/rules/no-console-log.mdc
   adapter: cursor

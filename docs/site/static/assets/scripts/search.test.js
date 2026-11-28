@@ -506,3 +506,19 @@ test("a query term counts once however often it is typed", function () {
   });
   assert.equal(scoreEntry(entry, tokenize("hooks hooks")), scoreEntry(entry, tokenize("hooks")));
 });
+
+test("a word inside a flag, a dotted name or a path is found", function () {
+  const index = prepare([
+    { url: "https://agnostic-ai.org/docs/cli/", title: "CLI", body: "Pass --dry-run to preview." },
+    { url: "https://agnostic-ai.org/docs/sync-settings/#syncshared-skills", title: "Sync settings", heading: "sync.shared-skills", body: "Link skills." },
+    { url: "https://agnostic-ai.org/docs/installation/", title: "Installation", body: "Run the install script." }
+  ]);
+  const urls = function (query) {
+    return search(index, query, 10).map(function (hit) { return hit.url; });
+  };
+  assert.deepEqual(urls("dry-run"), ["https://agnostic-ai.org/docs/cli/"]);
+  assert.deepEqual(urls("--dry-run"), ["https://agnostic-ai.org/docs/cli/"]);
+  assert.deepEqual(urls("shared-skills"), ["https://agnostic-ai.org/docs/sync-settings/#syncshared-skills"]);
+  assert.deepEqual(urls("shared skills"), ["https://agnostic-ai.org/docs/sync-settings/#syncshared-skills"]);
+  assert.deepEqual(urls("install."), ["https://agnostic-ai.org/docs/installation/"]);
+});

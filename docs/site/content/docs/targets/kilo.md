@@ -71,7 +71,7 @@ Overrides, field mappings, and import are in the [native reference](@/docs/targe
 - This adapter never writes `.kilo/kilo.jsonc`. A hand-written one merges over the root `kilo.jsonc` and replaces its `mcp` or `instructions`.
 
 {% <details summary="More limits"> %}
-- `color` is not checked. Kilo takes hex or a theme token, so `color: blue` may not show as expected ([`color` support](@/docs/spec-format/agents.md#color-support-by-target)).
+- `color` is not checked. Kilo takes hex or a theme token, so `color: blue` may not show as expected ([`color` support](@/docs/spec-format/agents-reference.md#color-support-by-target)).
 - Kilo reserves the command name `goal`. It ignores a file by that name, warns, and offers it as `/goal:command`.
 - `WebFetch(domain:...)` rules drop with a sync note. Kilo matches URLs.
 - With `memory.personal: repo`, the personal store is outside the project root and Kilo ignores project-declared files there. Sync writes only the shared index and prints a note ([config keys](@/docs/targets/kilo-reference.md#config-keys), [repo mode](@/docs/memory.md#one-store-per-repository)).

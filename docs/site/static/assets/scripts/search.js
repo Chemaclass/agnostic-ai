@@ -43,10 +43,42 @@
     return decodeEntities(text).toLowerCase().replace(/[^\p{L}\p{N}._/-]+/gu, " ").trim();
   }
 
+  // Adds, after text, the words its flags, paths and dotted names hold:
+  // `--dry-run` also reads as `dry-run`, `dry` and `run`, and `a.b-c` as `b-c` too. Without them a
+  // word inside such a token starts no word, so it matched nothing.
+  function withInnerWords(text) {
+    const extras = [];
+    text.split(" ").forEach(function (token) {
+      const bare = token.replace(/^[._/-]+|[._/-]+$/g, "");
+      if (bare === "" || !/[._/-]/.test(token)) {
+        return;
+      }
+      if (bare !== token) {
+        extras.push(bare);
+      }
+      const parts = bare.split(/[._/-]+/);
+      if (parts.length > 1) {
+        extras.push.apply(extras, parts);
+      }
+      // The tail after each separator: `shared-skills` in `sync.shared-skills`.
+      const tail = /[._/-]+/g;
+      for (let cut = tail.exec(bare); cut !== null; cut = tail.exec(bare)) {
+        const rest = bare.slice(tail.lastIndex);
+        if (/[._/-]/.test(rest)) {
+          extras.push(rest);
+        }
+      }
+    });
+    return extras.length ? text + " " + extras.join(" ") : text;
+  }
+
   // A one-character token prefix-matches most of the corpus, and a
   // repeated term would count twice toward the score and the coverage.
   function tokenize(query) {
-    const terms = normalize(query).split(" ").filter(function (term) {
+    // A sentence ends its last word with a period: `install.`.
+    const terms = normalize(query).split(" ").map(function (term) {
+      return term.replace(/[._/-]+$/, "");
+    }).filter(function (term) {
       return term.length > 1;
     });
     return terms.filter(function (term, index) {
@@ -101,11 +133,11 @@
         isPage: isPage,
         page: pageUrl(entry.url),
         slug: slug,
-        head: " " + stemPhrase(head) + " ",
+        head: " " + stemPhrase(withInnerWords(head)) + " ",
         phrase: " " + stemPhrase(normalize(isPage ? entry.title : entry.heading)) + " ",
         headWords: wordCount(isPage ? entry.title : entry.heading),
         title: isPage ? " " : " " + stemPhrase(normalize(entry.title)) + " ",
-        body: " " + stemPhrase(normalize(entry.body)) + " "
+        body: " " + stemPhrase(withInnerWords(normalize(entry.body))) + " "
       };
     });
   }
