@@ -359,7 +359,7 @@ func command(e spec.Entry) string {
 	var b strings.Builder
 	b.WriteString("---\n")
 	if desc != "" {
-		b.WriteString("description: " + desc + "\n")
+		b.WriteString("description: " + emit.YAMLScalar(desc) + "\n")
 	}
 	if model != "" {
 		b.WriteString("model: " + model + "\n")
@@ -539,7 +539,7 @@ func mdc(e spec.Entry) string {
 	// Emit an empty description as a bare `description:` key (no trailing
 	// space) so it byte-matches a hand-authored rule on round-trip (#443).
 	if desc != "" {
-		b.WriteString("description: " + desc + "\n")
+		b.WriteString("description: " + emit.YAMLScalar(desc) + "\n")
 	} else {
 		b.WriteString("description:\n")
 	}
