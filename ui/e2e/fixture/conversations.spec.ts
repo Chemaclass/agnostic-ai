@@ -1302,3 +1302,19 @@ test('an authoritative older page clears a selected tool whose source disappears
   await expect(chip(page, 'Claude Code')).toHaveAttribute('aria-pressed', 'false')
   await expect(page).toHaveURL(/place=local/)
 })
+
+test('a failed first load names the list and Retry loads it', async ({ page }) => {
+  await page.clock.install({ time: NOW })
+  let attempts = 0
+  await mockServer(page, opened, () => {
+    attempts += 1
+    return attempts === 1 ? { status: 500, json: { error: 'scan failed' } } : { json: conversations }
+  })
+  await page.goto('/')
+  const failure = page.getByRole('alert').filter({ hasText: 'Could not load conversations' })
+  await expect(failure).toBeVisible()
+  await failure.getByRole('button', { name: 'Retry' }).click()
+  await expect(page.getByRole('searchbox', { name: 'Search conversations' })).toBeVisible()
+  await expect(failure).toHaveCount(0)
+  expect(attempts).toBe(2)
+})

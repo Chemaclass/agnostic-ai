@@ -95,6 +95,7 @@ describe('conversation actions', () => {
     expect(deleteConfirmOf(row({ title: 'Parser' })).title).toBe('Delete "Parser" permanently?')
     expect(deleteConfirmOf(row({ tool: 'codex' })).body).toBe('This removes the conversation from this computer. It cannot be undone.')
     expect([undefined, 0, 512, 12_345_678].map(freedOf)).toEqual(['', '', 'Freed 512 bytes', 'Freed 12 MB'])
+    expect([999_600, 999_950_000, 9_960].map(freedOf)).toEqual(['Freed 1 MB', 'Freed 1 GB', 'Freed 10 KB'])
     expect(deletedOf({ deleted: true })).toBe('Deleted.')
     expect(deletedOf({ deleted: true, freedBytes: 4200, note: 'A backup stayed.' })).toBe('Deleted. Freed 4.2 KB. A backup stayed.')
   })

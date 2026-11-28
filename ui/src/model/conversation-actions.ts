@@ -102,7 +102,12 @@ export function freedOf(bytes: number | undefined): string {
     size /= 1000
     unit += 1
   }
-  const shown = size < 10 ? Math.round(size * 10) / 10 : Math.round(size)
+  let shown = size < 10 ? Math.round(size * 10) / 10 : Math.round(size)
+  // 999.6 KB rounds to 1000 KB, which reads as 1 MB.
+  if (shown >= 1000 && unit < SIZE_UNITS.length - 1) {
+    shown = 1
+    unit += 1
+  }
   return `Freed ${shown} ${SIZE_UNITS[unit]}`
 }
 
