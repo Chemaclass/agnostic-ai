@@ -63,6 +63,19 @@ x-claude:
 	}
 }
 
+// A number or boolean written without quotes is no secret, and it still
+// reaches the tool as the text the author wrote.
+func TestLintMCPLiterals_UnquotedNumbersReachTheToolAsText(t *testing.T) {
+	e := mcpEntry(t, "name: ok\ncommand: srv\nenv:\n  PORT: 8080\n  VERBOSE: true\n")
+	if findings := lintMCPLiterals([]spec.Entry{e}); len(findings) != 0 {
+		t.Errorf("findings = %+v, want none", findings)
+	}
+	env, _ := e.Meta["env"].(map[string]any)
+	if env["PORT"] != "8080" || env["VERBOSE"] != "true" {
+		t.Errorf("env = %#v, want the text as written", env)
+	}
+}
+
 func TestLintMCPLiterals_TextAroundAReferenceIsALiteral(t *testing.T) {
 	e := mcpEntry(t, "name: db\ncommand: srv\nenv:\n  DATABASE_URL: postgres://u:pw@${HOST}/db\n  SCHEME: Basic ${CREDS}\n")
 	findings := lintMCPLiterals([]spec.Entry{e})
