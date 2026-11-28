@@ -261,9 +261,22 @@ func TestSync_GitignoreCommitScopesAKindToOneTarget(t *testing.T) {
 
 func TestLint_WarnsOnGitignoreCommitForAnUnconfiguredTarget(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"claude", "cursor"}, Gitignore: config.Gitignore{Commit: []string{"cursor:reviews", "cursr:environments", "hooks"}}}
-	got := lintGitignoreCommitTargets(cfg)
-	if len(got) != 1 || got[0].Code != "LINT017" || !strings.Contains(got[0].Message, "cursr") {
+	got := lintGitignoreCommitTargets(cfg, gitignoreCommitSource(t.TempDir()))
+	if len(got) != 1 || got[0].Code != "LINT017" || !strings.Contains(got[0].Message, "cursr") || got[0].Path != config.ConfigFileName {
 		t.Errorf("findings = %v, want one LINT017 for cursr", got)
+	}
+}
+
+// The finding names the file that holds the entry, which is the file
+// `lint --files` filters by and the one to edit.
+func TestLint_GitignoreCommitFindingNamesThePersonalOverride(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude]\ngitignore:\n  commit: [\"cursr:rules\"]\n")
+	writeFile(t, filepath.Join(dir, config.LocalOverrideFileName), "gitignore:\n  commit: [\"gemni:instructions\"]\n")
+	cfg := &config.Config{Targets: []string{"claude"}, Gitignore: config.Gitignore{Commit: []string{"cursr:rules", "gemni:instructions"}}}
+	got := lintGitignoreCommitTargets(cfg, gitignoreCommitSource(dir))
+	if len(got) != 2 || got[0].Path != config.ConfigFileName || got[1].Path != config.LocalOverrideFileName {
+		t.Errorf("findings = %+v, want the project config then the personal override", got)
 	}
 }
 

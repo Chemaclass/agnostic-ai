@@ -77,7 +77,13 @@ func (e Entry) PathsConflictGlobs() bool {
 	paths, hasPaths := e.Meta["paths"]
 	globs, hasGlobs := e.Meta["globs"]
 	return e.Kind == KindRule && hasPaths && hasGlobs && ValidGlobs(paths) &&
-		!slices.Equal(GlobList(globs), GlobList(paths))
+		!slices.Equal(patternSet(globs), patternSet(paths))
+}
+
+// patternSet is the patterns a selector names, sorted and without
+// repeats: their order changes nothing about what the rule matches.
+func patternSet(v any) []string {
+	return slices.Compact(slices.Sorted(slices.Values(GlobList(v))))
 }
 
 // LoadedKeys names the keys that hold a source frontmatter key after

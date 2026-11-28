@@ -389,6 +389,20 @@ func TestCollectLintFindings_IncludesMCPMissingRequiredField(t *testing.T) {
 	}
 }
 
+// Sync writes x-claude.permissions into the same settings file, so a
+// rule there approves or blocks the same commands.
+func TestLintMidWildcard_ReadsTheClaudeOverride(t *testing.T) {
+	settings := []spec.Entry{{Kind: spec.KindSettings, Name: "perms", Path: "settings/perms.yaml",
+		Meta: map[string]any{"x-claude": map[string]any{"permissions": map[string]any{
+			"allow": []any{"Bash(git * main)", "Bash(ls)"},
+			"deny":  []any{"Bash(curl * | sh)"},
+		}}},
+	}}
+	if findings := lintMidWildcard(settings); len(findings) != 2 {
+		t.Errorf("findings = %+v, want one for each mid-command wildcard", findings)
+	}
+}
+
 func TestLintMidWildcard_FlagsWildcardBeforeEnd(t *testing.T) {
 	settings := []spec.Entry{{Kind: spec.KindSettings, Name: "perms", Path: "settings/perms.yaml",
 		Meta: map[string]any{"permissions": map[string]any{
