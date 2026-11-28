@@ -47,6 +47,11 @@ func globsIssues(r spec.Entry) map[string]string {
 	if r.PathsConflictGlobs() {
 		issues["paths"] = pathsConflictGlobsMessage
 	}
+	if _, set := r.Meta["scope"]; set {
+		if _, err := spec.RuleScope(r); err != nil {
+			issues["scope"] = strings.TrimPrefix(err.Error(), r.Path+": ") + "; write one folder inside the project, such as `scope: backend`. Sync stops on this rule"
+		}
+	}
 	return issues
 }
 
