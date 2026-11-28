@@ -234,12 +234,18 @@ func (bd *builder) view() *View {
 		byID[providers[i].ID] = &providers[i]
 		domains[providers[i].ID] = providers[i].DomainIDs
 	}
+	infos := bd.enumerateResources(s, domains)
 	var files []string
 	truncated := false
 	if bd.opts.FileMatches && !bd.opts.UserLevel {
-		files, truncated = projectFiles(bd.paths.root)
+		var patterns []string
+		for _, r := range infos {
+			if r.kind == kindFiles {
+				patterns = append(patterns, r.pattern)
+			}
+		}
+		files, truncated = projectFiles(bd.paths.root, namedTopDirs(patterns))
 	}
-	infos := bd.enumerateResources(s, domains)
 	built := make([]*builtResource, 0, len(infos))
 	for _, r := range infos {
 		br := &builtResource{info: r, res: r.res}

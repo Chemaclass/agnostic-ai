@@ -199,15 +199,17 @@ func shellCovers(rule shellPattern, res *shellPattern) bool {
 }
 
 // fileCovers approximates whether rule covers every file pattern names:
-// the same pattern, a rule ending in `**` whose literal prefix starts the
-// pattern, or a literal path the rule matches directly or through a
-// parent directory. Patterns are compared as text, so the view records
-// the containment as approximate.
+// the same pattern, a rule that is a literal prefix and then `**` where
+// the prefix starts the pattern, or a literal path the rule matches
+// directly or through a parent directory. Patterns are compared as
+// text, so the view records the containment as approximate.
 func fileCovers(rule, pattern string) bool {
 	if rule == pattern {
 		return true
 	}
-	if strings.HasSuffix(rule, "**") && strings.HasPrefix(pattern, literalPrefix(rule)) {
+	// A wildcard before the closing `**`, as in `**/secrets/**`, narrows
+	// the rule, so its literal prefix says nothing about what it covers.
+	if prefix, ok := strings.CutSuffix(rule, "**"); ok && !hasWildcard(prefix) && strings.HasPrefix(pattern, prefix) {
 		return true
 	}
 	if !hasWildcard(pattern) {
@@ -216,14 +218,6 @@ func fileCovers(rule, pattern string) bool {
 		}
 	}
 	return false
-}
-
-// literalPrefix is the part of a pattern before its first wildcard.
-func literalPrefix(p string) string {
-	if i := strings.IndexAny(p, "*?"); i >= 0 {
-		return p[:i]
-	}
-	return p
 }
 
 func hasWildcard(p string) bool {
