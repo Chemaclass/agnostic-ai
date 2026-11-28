@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 const lockWait = time.Second
@@ -49,7 +51,7 @@ func (s Store) lockWithin(ctx context.Context, wait time.Duration) (func(), erro
 	retry := time.NewTicker(10 * time.Millisecond)
 	defer retry.Stop()
 	for waiting.Err() == nil {
-		release, err := tryLock(file)
+		release, err := filelock.TryLock(file)
 		if err == nil {
 			if err := s.recoverTransfer(); err != nil {
 				release()
@@ -57,7 +59,7 @@ func (s Store) lockWithin(ctx context.Context, wait time.Duration) (func(), erro
 			}
 			return release, nil
 		}
-		if !lockHeldElsewhere(err) {
+		if !filelock.HeldElsewhere(err) {
 			_ = file.Close()
 			return nil, fmt.Errorf("lock %s: %w", path, err)
 		}
