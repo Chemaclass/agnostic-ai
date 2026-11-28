@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -49,7 +50,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".rules"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".rules"))
 	for _, want := range []string{"rule body", "agent body"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -74,7 +75,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
 	for _, want := range []string{"name: deploy", "description: Run deployments.", "Deploy to production."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -110,7 +111,7 @@ func TestEmit_TaskMapsWorktreeCreateHook(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/tasks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/tasks.json"))
 	if !strings.Contains(got, `"hooks": [`) || !strings.Contains(got, `"create_worktree"`) || !strings.Contains(got, `"future_hook"`) {
 		t.Errorf("expected native create_worktree task hook, got:\n%s", got)
 	}
@@ -135,7 +136,7 @@ func TestEmit_MCP_StdioWritesContextServers(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/settings.json"))
 	for _, want := range []string{
 		`"context_servers"`,
 		`"fs"`,
@@ -174,7 +175,7 @@ func TestEmit_MCP_HTTPWritesNativeURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/settings.json"))
 	for _, want := range []string{
 		`"linear"`,
 		`"url": "https://mcp.linear.app"`,
@@ -209,7 +210,7 @@ func TestEmit_MCP_DisabledWritesEnabledFalse(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	raw := readFile(t, filepath.Join(dir, ".zed/settings.json"))
+	raw := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/settings.json"))
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
 		t.Fatal(err)
@@ -257,7 +258,7 @@ func TestEmit_MCP_XZedPassthroughReachesUndocumentedFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/settings.json"))
 	for _, want := range []string{`"timeout": 90`, `"oauth"`, `"client_id": "abc"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -282,7 +283,7 @@ func TestEmit_MCP_PreservesExistingUserKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/settings.json"))
 	for _, want := range []string{
 		`"theme": "Solarized Dark"`,
 		`"buffer_font_size": 14`,
@@ -370,7 +371,7 @@ func TestEmit_TasksFileEmitsHooksAsTasks(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/tasks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/tasks.json"))
 	for _, want := range []string{
 		`"label": "fmt — format Go on save"`,
 		`"label": "lint"`,
@@ -450,7 +451,7 @@ func TestEmit_TasksEmitsXZedFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/tasks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/tasks.json"))
 	for _, want := range []string{
 		`"cwd": "$ZED_WORKTREE_ROOT"`,
 		`"shell": "bash"`,
@@ -479,19 +480,10 @@ func TestEmit_TasksNoXZedFieldsWhenUnset(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".zed/tasks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".zed/tasks.json"))
 	for _, unwanted := range []string{"cwd", "shell", "reveal"} {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("unexpected %q with no x-zed block set:\n%s", unwanted, got)
 		}
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

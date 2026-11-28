@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -101,7 +102,7 @@ func TestEmit_NamespacedAgentCommandSharesTheCommandPath(t *testing.T) {
 	if err := emitCommands(sess, commands, commandsDir, false); err != nil {
 		t.Fatalf("emit commands: %v", err)
 	}
-	if got := readFile(t, filepath.Join(dir, ".gemini", "commands", "vc", "save.toml")); !strings.Contains(got, "command body") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini", "commands", "vc", "save.toml")); !strings.Contains(got, "command body") {
 		t.Errorf("expected the command to own vc/save.toml, got %s", got)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".gemini", "commands", "vc:save.toml")); err == nil {
@@ -124,7 +125,7 @@ func TestEmit_NamespacedCommandReplacesTheEmptyHostAnOlderSyncLeft(t *testing.T)
 	if err := New().Emit(sess, b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if got := readFile(t, filepath.Join(host, "save.toml")); !strings.Contains(got, "Save.") {
+	if got := adaptertest.ReadFile(t, filepath.Join(host, "save.toml")); !strings.Contains(got, "Save.") {
 		t.Errorf("nested command missing its prompt: %s", got)
 	}
 }
@@ -143,7 +144,7 @@ func TestEmit_NamespacedCommandNamesAFileInTheFolderPath(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), host) || !strings.Contains(err.Error(), "delete it") {
 		t.Errorf("emit = %v, want an error naming %s", err, host)
 	}
-	if got := readFile(t, filepath.Join(dir, host)); got != "mine\n" {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, host)); got != "mine\n" {
 		t.Errorf("the file changed: %q", got)
 	}
 }
@@ -174,7 +175,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "GEMINI.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "GEMINI.md"))
 	if !strings.Contains(got, "Be terse.") {
 		t.Errorf("legacy rules-file should contain concatenated rule body:\n%s", got)
 	}
@@ -197,7 +198,7 @@ func TestEmit_Agent_WritesNativeSubagent(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/agents/pr-reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/pr-reviewer.md"))
 	for _, want := range []string{
 		"name: pr-reviewer",
 		"description: Review PRs like an owner.",
@@ -231,7 +232,7 @@ func TestEmit_Agent_CommandTOMLOptIn(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	toml := readFile(t, filepath.Join(dir, ".gemini/commands/pr-reviewer.toml"))
+	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/pr-reviewer.toml"))
 	for _, want := range []string{
 		`description = "Review PRs like an owner."`,
 		`prompt = """`,
@@ -290,10 +291,10 @@ func TestEmit_Agent_AndCommand_SameNameNoLongerCollide(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, filepath.Join(dir, ".gemini/agents/deploy.md")); !strings.Contains(got, "agent body") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/deploy.md")); !strings.Contains(got, "agent body") {
 		t.Errorf("expected the agent body in the subagent file, got %s", got)
 	}
-	if got := readFile(t, filepath.Join(dir, ".gemini/commands/deploy.toml")); !strings.Contains(got, "command body") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/deploy.toml")); !strings.Contains(got, "command body") {
 		t.Errorf("expected the command body in the command TOML, got %s", got)
 	}
 }
@@ -304,7 +305,7 @@ func TestEmit_Agent_AndCommand_SameNameNoLongerCollide(t *testing.T) {
 // restricting the subagent to a tool that does not exist.
 func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -317,7 +318,7 @@ func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
 	for _, want := range []string{"read_file", "grep_search", "run_shell_command"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing translated tool %q in %s", want, got)
@@ -336,7 +337,7 @@ func TestEmit_Agent_TranslatesToolsOntoGeminiNames(t *testing.T) {
 // so it wins outright instead of being run through the table.
 func TestEmit_Agent_XGeminiToolsWinsOutright(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -352,7 +353,7 @@ func TestEmit_Agent_XGeminiToolsWinsOutright(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
 	if !strings.Contains(got, "mcp_*") {
 		t.Errorf("expected the x-gemini override in %s", got)
 	}
@@ -384,7 +385,7 @@ func TestEmit_Agent_PassesThroughDocumentedFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
 	for _, want := range []string{
 		"kind: local", "model: gemini-3-flash-preview",
 		"temperature: 0.2", "max_turns: 10", "timeout_mins: 5",
@@ -401,7 +402,7 @@ func TestEmit_Agent_PassesThroughDocumentedFields(t *testing.T) {
 // accepted key, with a note to rename it at the source.
 func TestEmit_Agent_RenamesXGeminiMcpServers(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -416,7 +417,7 @@ func TestEmit_Agent_RenamesXGeminiMcpServers(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents/auditor.md"))
 	if !strings.Contains(got, "mcp_servers:") || strings.Contains(got, "mcpServers") {
 		t.Errorf("expected mcp_servers and no mcpServers in %s", got)
 	}
@@ -430,7 +431,7 @@ func TestEmit_Agent_RenamesXGeminiMcpServers(t *testing.T) {
 // top-level (as `import gemini` leaves it) or under x-gemini.
 func TestEmit_Agent_PassesThroughMcpServers(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	servers := map[string]any{"docs": map[string]any{"command": "node"}}
 	entries := []spec.Entry{
@@ -441,7 +442,7 @@ func TestEmit_Agent_PassesThroughMcpServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"top", "scoped"} {
-		got := readFile(t, filepath.Join(dir, ".gemini/agents", name+".md"))
+		got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/agents", name+".md"))
 		if strings.Count(got, "mcp_servers:") != 1 || !strings.Contains(got, "command: node") {
 			t.Errorf("%s: expected one mcp_servers block in %s", name, got)
 		}
@@ -511,7 +512,7 @@ func TestEmit_Skill_EmitsAsCommand_WhenOptIn(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	toml := readFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
+	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
 	for _, want := range []string{
 		`description = "Validate YAML."`,
 		"Validate against schema.",
@@ -552,7 +553,7 @@ func TestEmit_Skill_CustomXGeminiKeysReachTOML(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	toml := readFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
+	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
 	for _, want := range []string{
 		`some-key = "manual"`,
 		"hidden = true",
@@ -593,7 +594,7 @@ func TestEmit_Skill_DropsForeignCustomKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	toml := readFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
+	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/skill-yaml-validator.toml"))
 	if strings.Contains(toml, "some-codex-key") || strings.Contains(toml, "x-codex") {
 		t.Errorf("gemini output leaked foreign custom key:\n%s", toml)
 	}
@@ -636,7 +637,7 @@ func TestEmit_MCP_StdioWritesMcpServersKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	for _, want := range []string{
 		`"mcpServers"`,
 		`"fs"`,
@@ -667,7 +668,7 @@ func TestEmit_MCP_StdioWritesCwd(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	if !strings.Contains(got, `"cwd": "/workspace/project"`) {
 		t.Errorf("missing cwd in %s", got)
 	}
@@ -691,7 +692,7 @@ func TestEmit_MCP_HTTPUsesHttpUrlKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	if !strings.Contains(got, `"httpUrl"`) {
 		t.Errorf("expected httpUrl key (not url): %s", got)
 	}
@@ -717,7 +718,7 @@ func TestEmit_MCP_SSEUsesUrlKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	if strings.Contains(got, `"httpUrl"`) {
 		t.Errorf("SSE server must use url, not httpUrl: %s", got)
 	}
@@ -758,7 +759,7 @@ func TestEmit_MCP_PassesThroughTimeoutTrustDescriptionIncludeExcludeTools(t *tes
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	for _, want := range []string{
 		`"timeout": 5000`,
 		`"trust": true`,
@@ -800,7 +801,7 @@ func TestEmit_Hook_GroupsByEvent(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	for _, want := range []string{
 		`"hooks"`,
 		`"BeforeTool"`,
@@ -834,7 +835,7 @@ func TestEmit_Hook_CommandAsList(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	for _, want := range []string{
 		`"command": "cmd1"`,
 		`"command": "cmd2"`,
@@ -882,7 +883,7 @@ func TestEmit_Settings_PreservesExistingUserKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".gemini/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))
 	for _, want := range []string{
 		`"theme": "dark"`,
 		`"selectedAuthType": "oauth-personal"`,
@@ -953,19 +954,10 @@ func TestEmit_Command_TOMLEscapesQuotesAndBackslashes(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	toml := readFile(t, filepath.Join(dir, ".gemini/commands/tricky.toml"))
+	toml := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/commands/tricky.toml"))
 	if !strings.Contains(toml, `Body with \"quotes\" and a \\ backslash.`) {
 		t.Errorf("expected escaped basic-string chars: %s", toml)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }
 
 // Skills emit natively as one folder per skill under .gemini/skills/,
@@ -1160,9 +1152,9 @@ func TestEmit_SkillCustomFieldsReachOptedInCommandsWithoutDropNotes(t *testing.T
 			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			readFile(t, ".gemini/skills/review/SKILL.md")
+			adaptertest.ReadFile(t, ".gemini/skills/review/SKILL.md")
 			if mirror {
-				command := readFile(t, ".gemini/commands/skill-review.toml")
+				command := adaptertest.ReadFile(t, ".gemini/commands/skill-review.toml")
 				for _, value := range []string{`model = "review-model"`, `effort = "high"`} {
 					if !strings.Contains(command, value) {
 						t.Errorf("command missing %s:\n%s", value, command)
@@ -1207,7 +1199,7 @@ func TestEmit_SkillCommandMirrorOnlyPreservesSerializedFields(t *testing.T) {
 			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			command := readFile(t, ".gemini/commands/skill-review.toml")
+			command := adaptertest.ReadFile(t, ".gemini/commands/skill-review.toml")
 			if got := strings.Contains(command, test.field+" = "); got != test.preserved {
 				t.Errorf("field serialized=%v, want %v: %s", got, test.preserved, command)
 			}

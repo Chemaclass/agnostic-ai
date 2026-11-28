@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -25,8 +26,8 @@ func TestEmit_PortableBeforeToolHookRunsThroughTheWrapper(t *testing.T) {
 		}},
 		spec.Entry{Kind: spec.KindHook, Name: "status", Meta: map[string]any{"on": "session-start", "command": "./status.sh"}},
 	)
-	got := readTargetFile(t, ".github/hooks/agnostic-ai.json")
-	assertContainsAll(t, got,
+	got := adaptertest.ReadFile(t, ".github/hooks/agnostic-ai.json")
+	adaptertest.AssertContainsAll(t, got,
 		`"PreToolUse": [`,
 		`"matcher": "Bash"`,
 		`"command": "../.github/hooks/scripts/agnostic-ai-portable-hook.sh '../.github/hooks/scripts/guard.sh '\\''--strict'\\'''"`,
@@ -39,7 +40,7 @@ func TestEmit_PortableBeforeToolHookRunsThroughTheWrapper(t *testing.T) {
 	emitTargetHooks(t, &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"on": "before-tool", "command": "bash", "args": []any{".github/hooks/scripts/guard.sh"}, "cwd": "app",
 	}})
-	assertContainsAll(t, readTargetFile(t, ".github/hooks/agnostic-ai.json"),
+	adaptertest.AssertContainsAll(t, adaptertest.ReadFile(t, ".github/hooks/agnostic-ai.json"),
 		`"command": "../.github/hooks/scripts/agnostic-ai-portable-hook.sh 'bash '\\''../.github/hooks/scripts/guard.sh'\\'''"`)
 	info, err := os.Stat(repoWrapperPath)
 	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
@@ -51,7 +52,7 @@ func TestEmit_NativeHookSyncsAsWrittenWithNoWrapper(t *testing.T) {
 	emitTargetHooks(t, &config.Config{}, spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 		"event": "PreToolUse", "matcher": "Bash", "command": "./guard.sh",
 	}})
-	if got := readTargetFile(t, ".github/hooks/agnostic-ai.json"); !strings.Contains(got, `"command": "./guard.sh"`) || strings.Contains(got, emit.DecisionWrapperName) {
+	if got := adaptertest.ReadFile(t, ".github/hooks/agnostic-ai.json"); !strings.Contains(got, `"command": "./guard.sh"`) || strings.Contains(got, emit.DecisionWrapperName) {
 		t.Errorf("native hook must keep its command:\n%s", got)
 	}
 	if _, err := os.Stat(repoWrapperPath); !os.IsNotExist(err) {

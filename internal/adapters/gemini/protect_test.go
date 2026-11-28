@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/protecthook"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/protecthook/hooktest"
@@ -52,7 +53,7 @@ func beforeToolHooks(t *testing.T, root string) []protectHookDefinition {
 	var doc struct {
 		Hooks map[string][]protectHookDefinition `json:"hooks"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(root, ".gemini", "settings.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(root, ".gemini", "settings.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	return doc.Hooks["BeforeTool"]
@@ -373,7 +374,7 @@ func TestEmit_RemovedProtectedPathsDropTheStaleHook(t *testing.T) {
 			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{model}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			body := readFile(t, settings)
+			body := adaptertest.ReadFile(t, settings)
 			for _, want := range c.want {
 				if !strings.Contains(body, want) {
 					t.Errorf("settings miss %q:\n%s", want, body)

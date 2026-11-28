@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -132,7 +133,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/no-desc.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/no-desc.md"))
 	if !strings.Contains(got, "description: no-desc") {
 		t.Errorf("expected description fallback to agent name, got:\n%s", got)
 	}
@@ -200,7 +201,7 @@ func TestEmit_Agent_ToolsTranslateToKiroCategories(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/reviewer.md"))
 	for _, want := range []string{"tools:", "- read", "- write", "- shell", "- web"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -235,7 +236,7 @@ func TestEmit_Agent_UnmappedToolsSurfaceCoverageNote(t *testing.T) {
 	if n := emit.PendingCoverageNotesCount(); n != 1 {
 		t.Errorf("expected one coverage note (only a1 declares an unmapped tool), got %d", n)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/a1.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("expected no tools key when every declared name is unmapped, got:\n%s", got)
 	}
@@ -258,7 +259,7 @@ func TestEmit_Agent_PartiallyUnmappedToolsStillEmitsMappedSubset(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/a1.md"))
 	if !strings.Contains(got, "- read") {
 		t.Errorf("expected the mappable name to still emit, got:\n%s", got)
 	}
@@ -310,7 +311,7 @@ func TestEmit_Agent_XKiroToolsOverridePassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
 	if !strings.Contains(got, "fsRead") {
 		t.Errorf("expected x-kiro.tools to pass through, got:\n%s", got)
 	}
@@ -343,7 +344,7 @@ func TestEmit_Agent_XKiroPreservesDisplayName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
 	if !strings.Contains(got, "name: override") {
 		t.Errorf("expected x-kiro display name to pass through, got:\n%s", got)
 	}
@@ -369,7 +370,7 @@ func TestEmit_Agent_XKiroPassthrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/agents/alpha.md"))
 	if !strings.Contains(got, "keyboardShortcut: cmd+shift+a") {
 		t.Errorf("expected x-kiro key to pass through, got:\n%s", got)
 	}
@@ -796,15 +797,6 @@ func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
 		t.Errorf("kiro adapter must not write AGENTS.md; sync owns the entry-point, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }
 
 // .kiroignore is Kiro's project ignore file, plain gitignore syntax

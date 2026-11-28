@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -53,7 +54,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 				continue
 			}
 			for _, m := range c.matchers {
-				if pathSetContains(paths, m) {
+				if adaptertest.PathSetContains(paths, m) {
 					found = true
 					break
 				}
@@ -161,16 +162,6 @@ func TestEmit_SettingsHonorsConfFileOverride(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "custom", "droid.json")); err != nil {
 		t.Errorf("conf-file override not honored: %v", err)
 	}
-}
-
-func pathSetContains(paths []string, needle string) bool {
-	needle = filepath.ToSlash(needle)
-	for _, p := range paths {
-		if strings.Contains(p, needle) {
-			return true
-		}
-	}
-	return false
 }
 
 // An `x-factory` key on a settings spec reaches `.factory/settings.json`

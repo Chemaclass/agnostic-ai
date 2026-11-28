@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +36,7 @@ func TestEmit_MCPUsesOnlyPositiveWholeTimeouts(t *testing.T) {
 	var got struct {
 		Servers map[string]map[string]any `json:"mcp"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, "kilo.jsonc")), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, "kilo.jsonc")), &got); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"local", "custom", "negative", "fractional", "too-large", "default"} {

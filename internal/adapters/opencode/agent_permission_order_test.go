@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -77,7 +78,7 @@ func TestEmit_AgentPreservesNativePermissionOrder(t *testing.T) {
 			if tc.tools && simEvaluate(rules, "edit", "source.go", false) != "deny" {
 				t.Error("portable tools must still deny unlisted edit")
 			}
-			if tc.override && !strings.Contains(readFile(t, output), "custom: keep\n") {
+			if tc.override && !strings.Contains(adaptertest.ReadFile(t, output), "custom: keep\n") {
 				t.Error("unrelated native metadata was lost")
 			}
 		})

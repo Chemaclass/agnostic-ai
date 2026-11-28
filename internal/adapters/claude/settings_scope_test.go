@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -15,7 +16,7 @@ import (
 func TestEmit_NotesSettingsKeysProjectScopeIgnores(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": map[string]any{
 		"autoMode":              map[string]any{"soft_deny": []any{"x"}},
@@ -62,7 +63,7 @@ func TestEmit_NotesSettingsKeysProjectScopeIgnores(t *testing.T) {
 func TestEmit_NoNoteForValuesProjectScopeHonors(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": map[string]any{
 		"useAutoModeDuringPlan": true,
@@ -129,7 +130,7 @@ func TestEmit_AutoContinueProjectSettingExplainsFallback(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			testutil.Chdir(t, dir)
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": tc.custom})}
 			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)

@@ -6,22 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
 
 // A rule with no activation fields writes `trigger: always_on` as the
 // file's first bytes. antigravity.google/docs/rules: "Every .md file
@@ -31,7 +21,7 @@ func swapNoteWarner(t *testing.T) *strings.Builder {
 // silently discarded, frontmatter and all (#1113).
 func TestEmit_Rule_Bare_TriggersAlwaysOn(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{{Kind: spec.KindRule, Name: "house", Body: "body"}}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
@@ -61,7 +51,7 @@ func TestEmit_Rule_Bare_TriggersAlwaysOn(t *testing.T) {
 // matching file, not on every turn (#1113).
 func TestEmit_Rule_GlobsWithAlwaysApplyTrue_StaysAlwaysOn(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "seeded", Body: "body", Meta: map[string]any{
@@ -93,7 +83,7 @@ func TestEmit_Rule_GlobsWithAlwaysApplyTrue_StaysAlwaysOn(t *testing.T) {
 // it, so `globs` alone is a glob trigger (#1597).
 func TestEmit_Rule_GlobsAlone_IsAGlobTrigger(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "py-style", Body: "body", Meta: map[string]any{
@@ -120,7 +110,7 @@ func TestEmit_Rule_GlobsAlone_IsAGlobTrigger(t *testing.T) {
 // `*` as an alias anchor"). No coverage note fires (#1113).
 func TestEmit_Rule_AlwaysApplyFalseWithGlobs_TriggersGlob(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "py-style", Body: "body", Meta: map[string]any{
@@ -153,7 +143,7 @@ func TestEmit_Rule_AlwaysApplyFalseWithGlobs_TriggersGlob(t *testing.T) {
 // `"*.py, *_test.py"`)".
 func TestEmit_Rule_GlobsList_CommaJoins(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "ts-style", Body: "body", Meta: map[string]any{
@@ -180,7 +170,7 @@ func TestEmit_Rule_GlobsList_CommaJoins(t *testing.T) {
 // says injects "only the rule's path and description upfront".
 func TestEmit_Rule_AlwaysApplyFalseWithDescription_TriggersModelDecision(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "migrations", Body: "body", Meta: map[string]any{
@@ -216,7 +206,7 @@ func TestEmit_Rule_AlwaysApplyFalseWithDescription_TriggersModelDecision(t *test
 // coverage note (#1113).
 func TestEmit_Rule_AlwaysApplyFalseNoDescriptionNoGlobs_TriggersManual(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "no-desc", Body: "body", Meta: map[string]any{
@@ -250,7 +240,7 @@ func TestEmit_Rule_AlwaysApplyFalseNoDescriptionNoGlobs_TriggersManual(t *testin
 // into an automatically-loaded one.
 func TestEmit_Rule_XAntigravityTriggerManual_OverridesModelDecisionDerivation(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "checklist", Body: "body", Meta: map[string]any{
@@ -289,7 +279,7 @@ func TestEmit_Rule_XAntigravityTriggerManual_OverridesModelDecisionDerivation(t 
 // else in this adapter family.
 func TestEmit_Rule_XAntigravityTrigger_OverridesGenericAlwaysApply(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "scoped", Body: "body", Meta: map[string]any{
@@ -322,7 +312,7 @@ func TestEmit_Rule_XAntigravityTrigger_OverridesGenericAlwaysApply(t *testing.T)
 // alone would produce (#1117 review).
 func TestEmit_Rule_XAntigravityTriggerUnknown_FallsToManualWithNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "typo", Body: "body", Meta: map[string]any{
@@ -357,7 +347,7 @@ func TestEmit_Rule_XAntigravityTriggerUnknown_FallsToManualWithNote(t *testing.T
 // unrecognized value gets.
 func TestEmit_Rule_XAntigravityTriggerGlob_WithoutGlobs_FallsToManualWithNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "no-globs", Body: "body", Meta: map[string]any{
@@ -385,7 +375,7 @@ func TestEmit_Rule_XAntigravityTriggerGlob_WithoutGlobs_FallsToManualWithNote(t 
 // nothing and buffers no note.
 func TestEmit_Rule_AlwaysOnNotesNothing(t *testing.T) {
 	testutil.TempCwd(t)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "house", Body: "body"},
@@ -404,7 +394,7 @@ func TestEmit_Rule_AlwaysOnNotesNothing(t *testing.T) {
 // `glob`, proving the override actually lands before ruleTrigger runs.
 func TestEmit_Rule_TargetOverrideClearsGlobs(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "py-style", Body: "body", Meta: map[string]any{
@@ -436,7 +426,7 @@ func TestEmit_Rule_TargetOverrideClearsGlobs(t *testing.T) {
 // to bytes, #1114).
 func TestEmit_Rule_OverByteCapNotesSurfaceGap(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "huge", Body: strings.Repeat("x", 24001)},
@@ -463,7 +453,7 @@ func TestEmit_Rule_OverByteCapNotesSurfaceGap(t *testing.T) {
 // pushes over the line still reports.
 func TestEmit_Rule_CapCountsTheProvenanceHeader(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	body := strings.Repeat("x", 23980)
 	entry := spec.Entry{Kind: spec.KindRule, Name: "edge", Body: body}
@@ -483,7 +473,7 @@ func TestEmit_Rule_CapCountsTheProvenanceHeader(t *testing.T) {
 // A rule comfortably under the cap stays quiet.
 func TestEmit_Rule_UnderByteCapIsSilent(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "small", Body: strings.Repeat("x", 100)},

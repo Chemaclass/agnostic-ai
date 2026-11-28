@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -31,7 +32,7 @@ func TestEmit_RuleActivationFrontmatter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".continue/rules/typescript.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/rules/typescript.md"))
 	for _, want := range []string{
 		"name: typescript\n",
 		"description: TypeScript conventions\n",
@@ -59,7 +60,7 @@ func TestEmit_ScopedRuleGetsGlobs(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".continue/rules/backend/auth.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/rules/backend/auth.md"))
 	if !strings.Contains(got, "globs: backend/**\n") {
 		t.Errorf("expected globs derived from the scope:\n%s", got)
 	}
@@ -76,7 +77,7 @@ func TestEmit_NativeGlobsStringStaysAsWritten(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".continue/rules/native.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/rules/native.md"))
 	if !strings.Contains(got, "globs: a/**,b/**\n") {
 		t.Errorf("native globs must stay one string:\n%s", got)
 	}

@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -47,7 +48,7 @@ func httpServer(name string) spec.Entry {
 
 func readEnvFile(t *testing.T) string {
 	t.Helper()
-	return readReview(t, environmentFile)
+	return adaptertest.ReadFile(t, environmentFile)
 }
 
 func TestEnvironment_AcceptanceScenarioWritesSetupAndMCP(t *testing.T) {
@@ -103,7 +104,7 @@ func TestEnvironment_ReviewReferencesTheSelectedEnvironment(t *testing.T) {
 	var doc struct {
 		Reviewers []map[string]any `yaml:"reviewers"`
 	}
-	if err := yaml.Unmarshal([]byte(readReview(t, reviewFile)), &doc); err != nil || len(doc.Reviewers) != 1 {
+	if err := yaml.Unmarshal([]byte(adaptertest.ReadFile(t, reviewFile)), &doc); err != nil || len(doc.Reviewers) != 1 {
 		t.Fatalf("parse review: %v", err)
 	}
 	if got := doc.Reviewers[0]["environment"]; got != "api-environment" {
@@ -118,7 +119,7 @@ func TestEnvironment_ReviewerNamingTheSameEnvironmentIsFine(t *testing.T) {
 		settings(map[string]any{"environment": selected(nil), "reviewer": r})); err != nil {
 		t.Fatal(err)
 	}
-	if got := readReview(t, reviewFile); strings.Count(got, "environment: api-environment") != 1 {
+	if got := adaptertest.ReadFile(t, reviewFile); strings.Count(got, "environment: api-environment") != 1 {
 		t.Errorf("want one environment reference:\n%s", got)
 	}
 }
@@ -153,7 +154,7 @@ func TestEnvironment_ReviewerWithANullEnvironmentStaysInTheBasicSandbox(t *testi
 			if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(set)); err != nil {
 				t.Fatal(err)
 			}
-			if got := readReview(t, reviewFile); strings.Contains(got, "environment") {
+			if got := adaptertest.ReadFile(t, reviewFile); strings.Contains(got, "environment") {
 				t.Errorf("a null reviewer environment must leave the key out:\n%s", got)
 			}
 		})
@@ -166,7 +167,7 @@ func TestEnvironment_ReviewerKeepsAHandManagedEnvironmentWithoutSelection(t *tes
 	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": r})); err != nil {
 		t.Fatal(err)
 	}
-	if got := readReview(t, reviewFile); !strings.Contains(got, "environment: managed-by-hand") {
+	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "environment: managed-by-hand") {
 		t.Errorf("the hand-managed environment must pass through:\n%s", got)
 	}
 	if _, err := os.Stat(".ellipsis/environments"); !os.IsNotExist(err) {
@@ -483,7 +484,7 @@ func TestEnvironment_BrokenSelectionLeavesTheReviewUnlinked(t *testing.T) {
 		settings(map[string]any{"environment": bad, "reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	if got := readReview(t, reviewFile); strings.Contains(got, "environment:") {
+	if got := adaptertest.ReadFile(t, reviewFile); strings.Contains(got, "environment:") {
 		t.Errorf("a review must not point at an environment that was not written:\n%s", got)
 	}
 }
@@ -575,7 +576,7 @@ func TestEnvironment_OutputOverrideMovesTheFile(t *testing.T) {
 	if err := emitBundle(t, cfg, environmentSettings(nil), environmentSpec(map[string]any{"install": "npm ci"})); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(readReview(t, ".ellipsis/environments/alt.yaml"), "npm ci") {
+	if !strings.Contains(adaptertest.ReadFile(t, ".ellipsis/environments/alt.yaml"), "npm ci") {
 		t.Error("override file lacks the install")
 	}
 	if _, err := os.Stat(filepath.Join(dir, environmentFile)); !os.IsNotExist(err) {
@@ -868,7 +869,7 @@ func TestEnvironment_BrokenSelectionKeepsTheDeployedFileAndTheReviewLink(t *test
 	if got := readEnvFile(t); got != deployed {
 		t.Errorf("a broken selection must keep the deployed environment file:\n%s", got)
 	}
-	if got := readReview(t, reviewFile); !strings.Contains(got, "environment: api-environment") {
+	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "environment: api-environment") {
 		t.Errorf("the review must stay linked to the environment that is still deployed:\n%s", got)
 	}
 }
@@ -940,7 +941,7 @@ func TestEnvironment_BrokenRenameKeepsTheDeployedName(t *testing.T) {
 	if err := emitBundle(t, cfg, review("r", "", "Check."), bad); err != nil {
 		t.Fatal(err)
 	}
-	if got := readReview(t, reviewFile); !strings.Contains(got, "environment: api-environment") {
+	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, "environment: api-environment") {
 		t.Errorf("review must name deployed environment:\n%s", got)
 	}
 }
@@ -958,7 +959,7 @@ func TestEnvironment_BrokenSelectionWithSeveralDeployedFilesStopsSync(t *testing
 		t.Errorf("ambiguous deployment must stop sync, got %v", err)
 	}
 	for _, name := range []string{"first", "second"} {
-		if got := readReview(t, ".ellipsis/environments/"+name+".yaml"); !strings.Contains(got, "name: "+name) {
+		if got := adaptertest.ReadFile(t, ".ellipsis/environments/"+name+".yaml"); !strings.Contains(got, "name: "+name) {
 			t.Errorf("deployed environment changed:\n%s", got)
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -33,7 +34,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 	}
 
 	paths := testutil.WalkRel(t, dir)
-	if !pathSetContains(paths, "CONVENTIONS.md") {
+	if !adaptertest.PathSetContains(paths, "CONVENTIONS.md") {
 		t.Fatalf("CONVENTIONS.md not emitted (paths: %v)", paths)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "CONVENTIONS.md"))
@@ -55,7 +56,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 		// Ignore patterns land in their own .aiderignore file, not inside
 		// CONVENTIONS.md, so check the path set for that kind.
 		if k == spec.KindIgnore {
-			if !pathSetContains(paths, ".aiderignore") {
+			if !adaptertest.PathSetContains(paths, ".aiderignore") {
 				t.Errorf("declared kind ignore has no .aiderignore output (paths: %v)", paths)
 			}
 			continue
@@ -122,14 +123,4 @@ func TestEmit_UnsupportedKindsWarn(t *testing.T) {
 	if got := emit.PendingCapabilityWarningsCount(); got != 3 {
 		t.Errorf("expected 3 capability warnings (hook/command/mcp), got %d", got)
 	}
-}
-
-func pathSetContains(paths []string, needle string) bool {
-	needle = filepath.ToSlash(needle)
-	for _, p := range paths {
-		if strings.Contains(p, needle) {
-			return true
-		}
-	}
-	return false
 }

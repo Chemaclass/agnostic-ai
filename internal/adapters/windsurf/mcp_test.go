@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -99,7 +100,7 @@ func TestEmit_MCP_SSETransportPassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
 	if !strings.Contains(got, `"transport": "sse"`) {
 		t.Errorf("expected transport: sse to pass through, got:\n%s", got)
 	}
@@ -149,7 +150,7 @@ func TestEmit_MCP_OAuthFieldsPassThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
 	for _, want := range []string{`"oauthClientId": "Iv1.abc123"`, `"oauthClientSecret": "${env:MY_MCP_CLIENT_SECRET}"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -192,7 +193,7 @@ func TestEmit_MCP_DisabledToolsAndOAuthScopesPassThrough(t *testing.T) {
 	var doc struct {
 		MCPServers map[string]map[string]any `json:"mcpServers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".devin/mcp_config.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".devin/mcp_config.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	gh, fs := doc.MCPServers["gh"], doc.MCPServers["fs"]
@@ -233,7 +234,7 @@ func TestEmit_MCP_OAuthResourceEmptyStringPassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
 	if !strings.Contains(got, `"oauthResource": ""`) {
 		t.Errorf("expected an explicit empty oauthResource to reach the file, got:\n%s", got)
 	}
@@ -255,7 +256,7 @@ func TestEmit_MCP_DisabledIsARealKeyUnlikeTraeAndAntigravity(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
 	if !strings.Contains(got, `"disabled": true`) {
 		t.Errorf("expected disabled: true to reach the file, got:\n%s", got)
 	}
@@ -311,20 +312,11 @@ func TestEmit_MCP_EntryMissingRequiredFieldSkipped(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/mcp_config.json"))
 	if strings.Contains(got, "empty-stdio") {
 		t.Errorf("expected the fieldless entry to be dropped:\n%s", got)
 	}
 	if !strings.Contains(got, `"fs"`) {
 		t.Errorf("expected the valid entry to still be written:\n%s", got)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

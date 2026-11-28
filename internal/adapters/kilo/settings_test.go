@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -26,7 +27,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["model"] != "openai/example" || got["shared_agent_board"] != false || got["provider"] == nil {
@@ -52,7 +53,7 @@ func TestEmit_SettingsWritesPermissionMap(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	permission, _ := got["permission"].(map[string]any)
@@ -85,7 +86,7 @@ func TestEmit_SettingsPermissionPutsStricterActionsLast(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	raw := readFile(t, filepath.Join(dir, "kilo.jsonc"))
+	raw := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
 	catchAll := strings.Index(raw, `"*": "ask"`)
 	git := strings.Index(raw, `"git *": "allow"`)
 	rm := strings.Index(raw, `"rm -rf *": "deny"`)
@@ -126,7 +127,7 @@ func TestEmit_SettingsUntranslatableRuleSurfacesCoverageNote(t *testing.T) {
 		}
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	permission, _ := got["permission"].(map[string]any)
@@ -149,7 +150,7 @@ func TestEmit_SettingsPermissionTranslatesMCPRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	permission, _ := got["permission"].(map[string]any)
@@ -172,7 +173,7 @@ func TestEmit_SettingsPermissionPrefersTheStricterAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	permission, _ := got["permission"].(map[string]any)
@@ -198,7 +199,7 @@ func TestEmit_SettingsNativePermissionWins(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	permission, _ := got["permission"].(map[string]any)
@@ -227,7 +228,7 @@ func TestEmit_SettingsPermissionPreservesForeignTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &got); err != nil {
 		t.Fatal(err)
 	}
 	permission, _ := got["permission"].(map[string]any)
@@ -254,7 +255,7 @@ func TestEmit_AgentToolsBecomePermissionFrontmatter(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kilo/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/agents/reviewer.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("tools has no Kilo Code key and must not be written, got:\n%s", got)
 	}
@@ -286,7 +287,7 @@ func TestEmit_AgentAllToolsUnmappedWritesNoPermission(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, filepath.Join(dir, ".kilo/agents/odd.md")); strings.Contains(got, "permission:") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/agents/odd.md")); strings.Contains(got, "permission:") {
 		t.Errorf("an all-unmapped tools list must write no permission map, got:\n%s", got)
 	}
 }

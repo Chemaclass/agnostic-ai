@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -59,7 +60,7 @@ func TestEmit_HookHTTPAndPromptUseDocumentedFields(t *testing.T) {
 
 func TestEmit_HookUnsupportedTypeReportsCoverage(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "agent", Meta: map[string]any{"event": "Stop", "type": "agent", "prompt": "Review", "command": "must-not-run"}}})
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -59,7 +60,7 @@ func TestEmit_ReviewsPreserveUserFilesAndAcceptedOverride(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{".agents/REVIEW.md", "api/.agents/REVIEW.md", "custom/REVIEW.md", "api/custom/REVIEW.md"} {
-		if got := readFile(t, path); got != body {
+		if got := adaptertest.ReadFile(t, path); got != body {
 			t.Errorf("%s changed to %q", path, got)
 		}
 	}

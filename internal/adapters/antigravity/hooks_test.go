@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -225,7 +226,7 @@ func TestEmitHooks_HooksFileOverrideIsHonored(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	if !pathSetContains(testutil.WalkRel(t, dir), ".agents/custom-hooks.json") {
+	if !adaptertest.PathSetContains(testutil.WalkRel(t, dir), ".agents/custom-hooks.json") {
 		t.Errorf("override path not written (paths: %v)", testutil.WalkRel(t, dir))
 	}
 	if _, err := os.Stat(defaultHooksFile); !os.IsNotExist(err) {

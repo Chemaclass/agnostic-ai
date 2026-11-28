@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -56,7 +57,7 @@ func TestEmit_XKiloListsMergeWithKeptAndGeneratedEntries(t *testing.T) {
 			if err := New().Emit(sess, spec.NewBundle(entries), tc.cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			got := readFile(t, filepath.Join(dir, "kilo.jsonc"))
+			got := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
 			for _, want := range tc.want {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %s:\n%s", want, got)

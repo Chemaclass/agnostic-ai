@@ -1,10 +1,9 @@
 package cursor
 
 import (
-	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -46,7 +45,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 				continue
 			}
 			for _, m := range c.matchers {
-				if pathSetContains(paths, m) {
+				if adaptertest.PathSetContains(paths, m) {
 					found = true
 					break
 				}
@@ -69,14 +68,4 @@ func TestEmit_NoCapabilityWarningsForKitSinkBundle(t *testing.T) {
 	if got := emit.PendingCapabilityWarningsCount(); got != 0 {
 		t.Errorf("expected no capability warnings, got %d", got)
 	}
-}
-
-func pathSetContains(paths []string, needle string) bool {
-	needle = filepath.ToSlash(needle)
-	for _, p := range paths {
-		if strings.Contains(p, needle) {
-			return true
-		}
-	}
-	return false
 }

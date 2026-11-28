@@ -6,22 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
 
 func TestEmit_Hook_PreToolUseWritesCrushJSON(t *testing.T) {
 	dir := testutil.TempCwd(t)
@@ -38,7 +28,7 @@ func TestEmit_Hook_PreToolUseWritesCrushJSON(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"hooks"`, `"PreToolUse"`,
 		`"name": "no-rm-rf"`,
@@ -67,7 +57,7 @@ func TestEmit_Hook_OmitsTimeoutWhenUnset(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	if strings.Contains(got, `"timeout"`) {
 		t.Errorf("expected no timeout key when unset: %s", got)
 	}
@@ -90,7 +80,7 @@ func TestEmit_Hook_CommandListFansOutToMultipleEntries(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{`"export AGNOSTIC_AI_TARGET=crush; echo one"`, `"export AGNOSTIC_AI_TARGET=crush; echo two"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -100,7 +90,7 @@ func TestEmit_Hook_CommandListFansOutToMultipleEntries(t *testing.T) {
 
 func TestEmit_Hook_UnknownEventDropsWithCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -127,7 +117,7 @@ func TestEmit_Hook_UnknownEventDropsWithCoverageNote(t *testing.T) {
 // question, so this is a field no-op note, not a coverage gap.
 func TestEmit_Hook_ClaudeStyleMatcherNoOpNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -148,7 +138,7 @@ func TestEmit_Hook_ClaudeStyleMatcherNoOpNote(t *testing.T) {
 // must not trip the Claude-style no-op note.
 func TestEmit_Hook_LowercaseMatcherNoNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -174,7 +164,7 @@ func TestEmit_Hook_AcceptsEveryDocumentedEventSpelling(t *testing.T) {
 	for _, event := range []string{"PreToolUse", "pretooluse", "PRETOOLUSE", "pre_tool_use", "PRE_TOOL_USE"} {
 		t.Run(event, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 
 			entries := []spec.Entry{
 				{
@@ -185,7 +175,7 @@ func TestEmit_Hook_AcceptsEveryDocumentedEventSpelling(t *testing.T) {
 			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			got := readFile(t, filepath.Join(dir, "crush.json"))
+			got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 			for _, want := range []string{`"PreToolUse"`, `"export AGNOSTIC_AI_TARGET=crush; ./hooks/no-rm-rf.sh"`} {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %q in %s", want, got)
@@ -216,7 +206,7 @@ func TestEmit_MCPAndHookMergeInOneWrite(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{`"mcp"`, `"fs"`, `"hooks"`, `"PreToolUse"`, `no-rm-rf.sh`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -244,7 +234,7 @@ func TestEmit_Hook_PreservesExistingUserKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{`"large": "x"`, `"debug": true`, `"hooks"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -254,7 +244,7 @@ func TestEmit_Hook_PreservesExistingUserKeys(t *testing.T) {
 
 func TestEmit_NoHookNoteWhenNoHooks(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	entries := []spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"},
 	}

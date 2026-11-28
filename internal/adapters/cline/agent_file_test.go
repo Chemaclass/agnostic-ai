@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -34,7 +35,7 @@ func TestEmit_AgentFileIsYAMLWithFrontmatter(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".cline/agents/reviewer.md")); !os.IsNotExist(err) {
 		t.Errorf("no Cline surface reads .md in the agents dir, err=%v", err)
 	}
-	got := readFileString(t, filepath.Join(dir, ".cline/agents/reviewer.yml"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".cline/agents/reviewer.yml"))
 	if !strings.HasPrefix(got, "---\n") {
 		t.Fatalf("file must open with the frontmatter delimiter, got:\n%s", got)
 	}
@@ -58,7 +59,7 @@ func TestEmit_AgentFileFallsBackToNameForDescription(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFileString(t, filepath.Join(dir, ".cline/agents/alpha.yml"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".cline/agents/alpha.yml"))
 	if !strings.Contains(got, "description: alpha\n") {
 		t.Errorf("expected the name as the description fallback:\n%s", got)
 	}
@@ -86,7 +87,7 @@ func TestEmit_AgentFileCarriesXClineKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFileString(t, filepath.Join(dir, ".cline/agents/alpha.yml"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".cline/agents/alpha.yml"))
 	for _, want := range []string{
 		"maxIterations: 12", "modelId: claude-opus-4", "providerId: anthropic",
 		"skills: review", "tools:", "- read", "- edit",
@@ -130,13 +131,4 @@ func TestEmit_SweepsStaleMarkdownAgentFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(agents, "alpha.yml")); err != nil {
 		t.Errorf("new agent file missing: %v", err)
 	}
-}
-
-func readFileString(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

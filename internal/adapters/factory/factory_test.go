@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -42,7 +43,7 @@ func TestEmit_Agent_WritesDroidFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/release-manager.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/release-manager.md"))
 	if !strings.HasPrefix(got, "---\n") {
 		t.Fatalf("frontmatter must be first, got:\n%s", got)
 	}
@@ -71,7 +72,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/no-desc.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/no-desc.md"))
 	if !strings.Contains(got, "description: no-desc") {
 		t.Errorf("expected description fallback to agent name, got:\n%s", got)
 	}
@@ -95,7 +96,7 @@ func TestEmit_Agent_XFactoryPassthrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
 	if !strings.Contains(got, "reasoning_effort: high") {
 		t.Errorf("expected x-factory key to pass through, got:\n%s", got)
 	}
@@ -190,7 +191,7 @@ func TestEmit_Skill_WritesSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/release-checklist/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/release-checklist/SKILL.md"))
 	for _, want := range []string{"name: release-checklist", "description: Prepare a release.", "Check the changelog."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -224,7 +225,7 @@ func TestEmit_CommandWritesSupportedMarkdown(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/commands/review.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/commands/review.md"))
 	for _, want := range []string{"description: Review changes", `argument-hint: "[base]"`, "Review $ARGUMENTS."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -251,7 +252,7 @@ func TestEmit_MCP_StdioWritesFactoryMCPJSON(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/mcp.json"))
 	for _, want := range []string{`"mcpServers"`, `"fs"`, `"command": "npx"`, `"ALLOWED_PATHS"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -278,7 +279,7 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/mcp.json"))
 	for _, want := range []string{`"type": "http"`, `"url": "https://api.githubcopilot.com/mcp/"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -298,7 +299,7 @@ func TestEmit_MCP_DisabledPassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/mcp.json"))
 	if !strings.Contains(got, `"disabled": true`) {
 		t.Errorf("Factory documents a real disabled key; must pass it through, got:\n%s", got)
 	}
@@ -343,13 +344,4 @@ func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".factory")); !os.IsNotExist(err) {
 		t.Errorf("expected no .factory/ for an empty bundle, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

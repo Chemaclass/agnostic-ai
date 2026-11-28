@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -120,7 +121,7 @@ func TestEmit_Agent_NativeV2PlannedRulesAgreeAcrossModes(t *testing.T) {
 			var got string
 			switch mode {
 			case "write":
-				got = readFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
+				got = adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 			case "check":
 				for _, f := range sess.StopCapture() {
 					if filepath.Base(f.Path) == "reviewer.md" {
@@ -143,7 +144,7 @@ func TestEmit_Agent_NativeV2PlannedRulesAgreeAcrossModes(t *testing.T) {
 			if strings.Contains(got, "old/*") {
 				t.Errorf("planned native array must replace the disk array: %s", got)
 			}
-			if mode != "write" && readFile(t, "opencode.json") != original {
+			if mode != "write" && adaptertest.ReadFile(t, "opencode.json") != original {
 				t.Error("preview changed the project file")
 			}
 		})

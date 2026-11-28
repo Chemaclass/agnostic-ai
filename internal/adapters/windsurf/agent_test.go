@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -33,7 +34,7 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readAgentFile(t, filepath.Join(dir, ".devin/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/agents/reviewer.md"))
 	for _, want := range []string{
 		"name: reviewer\n",
 		"description: Reviews code changes\n",
@@ -67,7 +68,7 @@ func TestEmit_AgentToolsOutsideDevinVocabularyDrop(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readAgentFile(t, filepath.Join(dir, ".devin/agents/researcher.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/agents/researcher.md"))
 	if !strings.Contains(got, "  - read\n") {
 		t.Errorf("expected translated read tool:\n%s", got)
 	}
@@ -96,7 +97,7 @@ func TestEmit_AgentToolsMapWriteAndEditDistinctly(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readAgentFile(t, filepath.Join(dir, ".devin/agents/editor.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/agents/editor.md"))
 	if !strings.Contains(got, "allowed-tools:\n  - write\n  - edit\n") {
 		t.Errorf("expected Write and Edit to map onto distinct tools:\n%s", got)
 	}
@@ -121,13 +122,4 @@ func TestEmit_ScopedAgentStaysFlat(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "backend/.devin/rules/agent-delta.md")); !os.IsNotExist(err) {
 		t.Errorf("expected no scoped rule-form agent file, err=%v", err)
 	}
-}
-
-func readAgentFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

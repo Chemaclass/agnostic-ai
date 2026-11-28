@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -29,7 +30,7 @@ func TestEmit_RuleWithGlobs_WritesScopedInstruction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".github/instructions/ts-style.instructions.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/instructions/ts-style.instructions.md"))
 	for _, want := range []string{
 		"applyTo: \"src/**/*.ts,**/*.tsx\"",
 		"Prefer named exports.",
@@ -68,7 +69,7 @@ func TestEmit_RuleAlwaysOn_WritesCatchAllInstruction(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".github/copilot-instructions.md")); !os.IsNotExist(err) {
 		t.Errorf("adapter should not write .github/copilot-instructions.md by default; sync owns the entry-point, err=%v", err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/instructions/conventional-commits.instructions.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/instructions/conventional-commits.instructions.md"))
 	for _, want := range []string{"applyTo: \"**\"", "Use Conventional Commits."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in always-on rule instruction:\n%s", want, got)
@@ -93,7 +94,7 @@ func TestEmit_LegacyRulesFile_WritesAlwaysOnRules(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/copilot-instructions.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/copilot-instructions.md"))
 	if !strings.Contains(got, "Use Conventional Commits.") {
 		t.Errorf("legacy rules-file should contain always-on rule body:\n%s", got)
 	}
@@ -116,7 +117,7 @@ func TestEmit_Agent_WritesNativeAgentProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".github/agents/pr-reviewer.agent.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/agents/pr-reviewer.agent.md"))
 	for _, want := range []string{
 		"name: pr-reviewer",
 		"description: Review PRs like an owner.",
@@ -152,7 +153,7 @@ func TestEmit_Agent_ToolsAndModelPassThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/agents/researcher.agent.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/agents/researcher.agent.md"))
 	for _, want := range []string{"tools:", "- read", "- search", "model: gpt-5"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -178,7 +179,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".github/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/skills/yaml-validator/SKILL.md"))
 	for _, want := range []string{"name: yaml-validator", "description: Validate YAML.", "Validate YAML with the schema."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -209,7 +210,7 @@ func TestEmit_Skill_CustomXCopilotKeyReachesFrontmatter(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/skills/yaml-validator/SKILL.md"))
 	if !strings.Contains(got, "some-copilot-key: manual") {
 		t.Errorf("missing custom x-copilot key in %s", got)
 	}
@@ -235,7 +236,7 @@ func TestEmit_RuleWithScope_DerivesApplyToFromScope(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".github/instructions/auth-style.instructions.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/instructions/auth-style.instructions.md"))
 	if !strings.Contains(got, "applyTo: \"backend/**\"") {
 		t.Errorf("expected scope-derived applyTo, got: %s", got)
 	}
@@ -284,7 +285,7 @@ func TestEmit_MCPFile_Unchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".vscode/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json"))
 	for _, want := range []string{`"servers"`, `"type": "stdio"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -321,7 +322,7 @@ func TestEmit_MCPFile_VSCodeExtras(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	vscode := readFile(t, filepath.Join(dir, ".vscode/mcp.json"))
+	vscode := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json"))
 	for _, want := range []string{
 		`"cwd": "${workspaceFolder}"`,
 		`"envFile": "${workspaceFolder}/.env"`,
@@ -334,7 +335,7 @@ func TestEmit_MCPFile_VSCodeExtras(t *testing.T) {
 		}
 	}
 
-	cli := readFile(t, filepath.Join(dir, ".github/mcp.json"))
+	cli := adaptertest.ReadFile(t, filepath.Join(dir, ".github/mcp.json"))
 	if !strings.Contains(cli, `"cwd": "${workspaceFolder}"`) {
 		t.Errorf("missing cwd in %s", cli)
 	}
@@ -367,14 +368,14 @@ func TestEmit_MCPFile_VSCodeExtrasFromXCopilot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	vscode := readFile(t, filepath.Join(dir, ".vscode/mcp.json"))
+	vscode := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json"))
 	for _, want := range []string{`"cwd": "${workspaceFolder}/app"`, `"sandboxEnabled": true`, `"allowWrite"`} {
 		if !strings.Contains(vscode, want) {
 			t.Errorf("missing %q in %s", want, vscode)
 		}
 	}
 	for _, path := range []string{".github/mcp.json", ".mcp.json"} {
-		cli := readFile(t, filepath.Join(dir, path))
+		cli := adaptertest.ReadFile(t, filepath.Join(dir, path))
 		if !strings.Contains(cli, `"cwd": "${workspaceFolder}/app"`) {
 			t.Errorf("missing cwd in %s: %s", path, cli)
 		}
@@ -409,7 +410,7 @@ func TestEmit_MCP_WritesGitHubCLIFileWithMcpServersWrapper(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cli := readFile(t, filepath.Join(dir, ".github/mcp.json"))
+	cli := adaptertest.ReadFile(t, filepath.Join(dir, ".github/mcp.json"))
 	if !strings.Contains(cli, `"mcpServers"`) {
 		t.Errorf("expected the mcpServers wrapper Copilot CLI accepts: %s", cli)
 	}
@@ -421,7 +422,7 @@ func TestEmit_MCP_WritesGitHubCLIFileWithMcpServersWrapper(t *testing.T) {
 	}
 
 	// The VS Code file keeps its own wrapper; both readers stay served.
-	vscode := readFile(t, filepath.Join(dir, ".vscode/mcp.json"))
+	vscode := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json"))
 	if !strings.Contains(vscode, `"servers"`) {
 		t.Errorf("VS Code file must keep the servers wrapper: %s", vscode)
 	}
@@ -464,15 +465,6 @@ func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
 			t.Errorf("expected no %s for empty bundle, err=%v", mcpFile, err)
 		}
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }
 
 func TestEmit_ChatmodesDirEmitsAgentAsChatmode(t *testing.T) {
@@ -557,7 +549,7 @@ func TestEmit_RootMCPFile_UsesMCPServersWrapper(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	root := readFile(t, filepath.Join(dir, ".mcp.json"))
+	root := adaptertest.ReadFile(t, filepath.Join(dir, ".mcp.json"))
 	// The reader of the root file calls `servers` unsupported, so the two
 	// files cannot share one wrapper. See the emitMCP doc comment.
 	if !strings.Contains(root, `"mcpServers"`) {
@@ -569,7 +561,7 @@ func TestEmit_RootMCPFile_UsesMCPServersWrapper(t *testing.T) {
 	if !strings.Contains(root, `"fs"`) {
 		t.Errorf("root .mcp.json missing the server entry:\n%s", root)
 	}
-	vscode := readFile(t, filepath.Join(dir, ".vscode/mcp.json"))
+	vscode := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json"))
 	if !strings.Contains(vscode, `"servers"`) {
 		t.Errorf(".vscode/mcp.json must keep the VS Code servers wrapper:\n%s", vscode)
 	}
@@ -610,7 +602,7 @@ func TestEmit_EmptyToolsListDisablesTools(t *testing.T) {
 			if name == "chatmode" {
 				path = ".github/chatmodes/quiet.chatmode.md"
 			}
-			if got := readFile(t, filepath.Join(dir, path)); !strings.Contains(got, "tools: []") {
+			if got := adaptertest.ReadFile(t, filepath.Join(dir, path)); !strings.Contains(got, "tools: []") {
 				t.Errorf("missing empty tools list in %s", got)
 			}
 		})
@@ -628,7 +620,7 @@ func TestEmit_NativeMCPClientSettingsKeepEditorShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{".github/mcp.json", ".mcp.json"} {
-		got := readFile(t, filepath.Join(dir, path))
+		got := adaptertest.ReadFile(t, filepath.Join(dir, path))
 		for _, want := range []string{`"oauthClientId": "native-client"`, `"cwd": "/tmp"`, `"timeout": 45000`} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s missing %s: %s", path, want, got)
@@ -638,7 +630,7 @@ func TestEmit_NativeMCPClientSettingsKeepEditorShape(t *testing.T) {
 			t.Errorf("wrong native shape: %s", got)
 		}
 	}
-	editor := readFile(t, filepath.Join(dir, ".vscode/mcp.json"))
+	editor := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json"))
 	if !strings.Contains(editor, `"clientId": "editor-client"`) || strings.Contains(editor, "oauthClientId") || strings.Contains(editor, `"timeout":`) {
 		t.Errorf("legacy editor shape changed: %s", editor)
 	}

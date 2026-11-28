@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -68,7 +69,7 @@ func TestCLIPermissionRule_TranslatesOnlyFaithfulSpellings(t *testing.T) {
 // Dropping a deny rule loosens the policy, so each one is named.
 func TestEmit_UntranslatedDenyRulesAreNamedInTheirOwnNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	emitSettings(t, settingsSpec(map[string]any{
 		"permissions": map[string]any{
@@ -92,7 +93,7 @@ func TestEmit_UntranslatedDenyRulesAreNamedInTheirOwnNote(t *testing.T) {
 
 func TestEmit_PortablePermissionsReachCLIConfig(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	emitSettings(t, settingsSpec(map[string]any{
 		"permissions": map[string]any{
@@ -117,7 +118,7 @@ func TestEmit_PortablePermissionsReachCLIConfig(t *testing.T) {
 
 func TestEmit_UntranslatedAndAskPermissionsRaiseNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	emitSettings(t, settingsSpec(map[string]any{
 		"permissions": map[string]any{

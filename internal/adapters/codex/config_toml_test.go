@@ -9,6 +9,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -897,7 +898,7 @@ func TestEmit_SweepSkippedWhenUserOptsIntoLegacyDir(t *testing.T) {
 // key is not one Codex parses, so it silently fails to stop the server.
 func TestEmit_MCP_DescriptionAndDisabled(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := captureNotes(t)
+	notes := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -933,7 +934,7 @@ func TestEmit_MCP_DescriptionAndDisabled(t *testing.T) {
 // RawMcpServerConfig has no roots field either (#2999).
 func TestEmit_MCP_Roots(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := captureNotes(t)
+	notes := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{

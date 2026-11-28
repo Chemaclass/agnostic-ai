@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -30,7 +31,7 @@ func TestEmit_SettingsWritesModelPermissionsAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &got); err != nil {
 		t.Fatal(err)
 	}
 	model := got["model"].(map[string]any)
@@ -140,7 +141,7 @@ func TestEmit_SettingsCustomMCPServerReplacesTheWholeRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".qoder/settings.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/settings.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	servers, ok := got["mcpServers"].(map[string]any)

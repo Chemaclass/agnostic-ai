@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -31,7 +32,7 @@ func TestEmit_Hook_WritesOneFilePerHook(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".kiro/hooks/fmt-go.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/fmt-go.json"))
 	var doc hooksFile
 	if err := json.Unmarshal([]byte(got), &doc); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, got)
@@ -70,7 +71,7 @@ func TestEmit_Hook_DisabledWritesEnabledFalse(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/hooks/off.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/off.json"))
 	if !strings.Contains(got, `"enabled": false`) {
 		t.Errorf("expected \"enabled\": false, got:\n%s", got)
 	}
@@ -91,7 +92,7 @@ func TestEmit_Hook_MultipleCommandsShareOneFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/hooks/multi.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/multi.json"))
 	var doc hooksFile
 	if err := json.Unmarshal([]byte(got), &doc); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, got)
@@ -177,7 +178,7 @@ func TestEmit_Hook_DescriptionReachesFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/hooks/fmt-go.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/fmt-go.json"))
 	if !strings.Contains(got, `"description": "Format Go files after an edit."`) {
 		t.Errorf("expected description to reach the file, got:\n%s", got)
 	}
@@ -211,7 +212,7 @@ func TestEmit_Hook_XKiroConfirmPassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".kiro/hooks/release.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kiro/hooks/release.json"))
 	for _, want := range []string{`"confirm"`, `"question": "Ship the release?"`, `"id": "yes"`, `"label": "Ship it"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -403,7 +404,7 @@ func TestEmit_Hook_RejectsInvalidNativeAction(t *testing.T) {
 func readKiroHookEntries(t *testing.T, path string) []map[string]any {
 	t.Helper()
 	var doc hooksFile
-	if err := json.Unmarshal([]byte(readFile(t, path)), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &doc); err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}
 	if len(doc.Hooks) == 0 {

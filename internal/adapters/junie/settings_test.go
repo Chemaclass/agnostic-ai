@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -27,7 +28,7 @@ func TestEmit_SettingsWritesProjectModelAndPreservesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["model"] != "sonnet" || got["effort"] != "high" || got["brave"] != false {
@@ -87,7 +88,7 @@ func TestEmit_SettingsCustomTargetKeysReachTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["brave"] != true {
@@ -115,7 +116,7 @@ func TestEmit_SettingsCustomModelReplacesThePortableOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["model"] != "junie-native" {
@@ -133,7 +134,7 @@ func TestEmit_SettingsWritesPortableEffortBesideModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["model"] != "opus" || got["effort"] != "high" {
@@ -158,7 +159,7 @@ func TestEmit_SettingsCustomEffortReplacesThePortableOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".junie/config.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["effort"] != "low" {

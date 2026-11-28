@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -63,7 +64,7 @@ func TestEmit_Hooks_MatcherGroupShape(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/hooks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 	for _, want := range []string{
 		`"matcher": "Execute"`, `"type": "command"`,
 		`"command": "./scripts/audit-git-command.sh"`, `"timeout": 30`,
@@ -86,7 +87,7 @@ func TestEmit_Hooks_OmitsTimeoutWhenAbsent(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/hooks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 	if strings.Contains(got, "timeout") {
 		t.Errorf("expected no timeout key when absent from the spec:\n%s", got)
 	}
@@ -96,14 +97,14 @@ func TestEmit_Hooks_ExactAliasesKeepTheirMatcherWithoutCoverageNotes(t *testing.
 	for _, matcher := range []string{"Bash", "Write", "WebFetch"} {
 		t.Run(matcher, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			notes := swapFactoryNoteWarner(t)
+			notes := adaptertest.SwapNoteWarner(t)
 			entries := []spec.Entry{
 				{Kind: spec.KindHook, Name: "check", Meta: map[string]any{"event": "PreToolUse", "matcher": matcher, "command": "echo ran"}},
 			}
 			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			got := readFile(t, filepath.Join(dir, ".factory/hooks.json"))
+			got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 			if !strings.Contains(got, `"matcher": "`+matcher+`"`) {
 				t.Errorf("matcher %q was changed: %s", matcher, got)
 			}
@@ -183,7 +184,7 @@ func TestEmit_Hooks_KeepsHandWrittenEntries(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, path)
+	got := adaptertest.ReadFile(t, path)
 	if !strings.Contains(got, "hand-written") || !strings.Contains(got, "PreToolUse") {
 		t.Errorf("hooks.json should keep the hand-written hook beside the emitted one (#1858):\n%s", got)
 	}
@@ -203,7 +204,7 @@ func TestEmit_Hooks_MultipleEventsPreserveVendorOrder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/hooks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 	preIdx := strings.Index(got, "PreToolUse")
 	stopIdx := strings.Index(got, "Stop")
 	startIdx := strings.Index(got, "SessionStart")
@@ -246,21 +247,10 @@ func TestEmit_Hooks_CommandRegexSplitsGroups(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/hooks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 	if strings.Count(got, `"matcher"`) != 2 || strings.Count(got, `"commandRegex"`) != 1 || !strings.Contains(got, `"^git "`) {
 		t.Errorf("want one plain group and one group with commandRegex:\n%s", got)
 	}
-}
-
-func swapFactoryNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
 }
 
 func TestEmit_Hooks_WritesOnFailureAndPreserveRiskLevel(t *testing.T) {
@@ -281,7 +271,7 @@ func TestEmit_Hooks_WritesOnFailureAndPreserveRiskLevel(t *testing.T) {
 	var doc map[string][]struct {
 		Hooks []map[string]any `json:"hooks"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".factory/hooks.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	guard := doc["PreToolUse"][0].Hooks[0]
@@ -306,7 +296,7 @@ func TestEmit_Hooks_NotesWhereFactoryIgnoresTheFailureSettings(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := swapFactoryNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			meta := map[string]any{"command": "./guard.sh"}
 			maps.Copy(meta, tc.meta)
 			entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}

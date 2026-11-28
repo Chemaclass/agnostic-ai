@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -18,7 +19,7 @@ import (
 // every translated hook without merging (#976).
 func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "launch-process", "command": "hooks/guard.sh",
@@ -35,7 +36,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".augment/settings.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	hooks, ok := got["hooks"].(map[string]any)
@@ -59,7 +60,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 // fired, and the translated rules shipped in its place (#976).
 func TestEmit_SettingsCustomToolPermissionsWrongShapeNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
 		"permissions": map[string]any{"deny": []any{"Bash(rm:*)"}},
 		// Augment's own key takes an array of rule objects.
@@ -76,7 +77,7 @@ func TestEmit_SettingsCustomToolPermissionsWrongShapeNotes(t *testing.T) {
 		}
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".augment/settings.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := got["toolPermissions"].([]any)

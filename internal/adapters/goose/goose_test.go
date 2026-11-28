@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -44,7 +45,7 @@ func TestEmit_Skill_WritesSkillFolderWithoutRulesFileOptIn(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/release-checklist/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/release-checklist/SKILL.md"))
 	for _, want := range []string{"name: release-checklist", "description: Prepare a release.", "Check the changelog."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -84,7 +85,7 @@ func TestEmit_Agent_WritesSharedFlatProfile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/reviewer.md"))
 	for _, want := range []string{"name: reviewer", "description: Reviews code changes.", "model: anthropic/claude-sonnet-4", "Review the diff."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in agent profile:\n%s", want, got)
@@ -137,7 +138,7 @@ func TestEmit_RulesFile_WritesConcatenatedRules(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".goosehints"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints"))
 	for _, want := range []string{"Never expose secrets.", "Use conventional commits."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -161,7 +162,7 @@ func TestEmit_RulesFile_ExcludesAgentsAndSkills(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".goosehints"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints"))
 	if !strings.Contains(got, "rule body") {
 		t.Errorf("missing rule body in %s", got)
 	}
@@ -222,7 +223,7 @@ func TestEmit_RulesFile_ScopedRuleWritesNestedGoosehints(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root := readFile(t, filepath.Join(dir, ".goosehints"))
+	root := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints"))
 	if !strings.Contains(root, "root body") {
 		t.Errorf("missing root body in root .goosehints:\n%s", root)
 	}
@@ -230,7 +231,7 @@ func TestEmit_RulesFile_ScopedRuleWritesNestedGoosehints(t *testing.T) {
 		t.Errorf("scoped rule leaked into root .goosehints:\n%s", root)
 	}
 
-	scoped := readFile(t, filepath.Join(dir, "backend/api/.goosehints"))
+	scoped := adaptertest.ReadFile(t, filepath.Join(dir, "backend/api/.goosehints"))
 	if !strings.Contains(scoped, "scoped body") {
 		t.Errorf("missing scoped body in backend/api/.goosehints:\n%s", scoped)
 	}
@@ -255,7 +256,7 @@ func TestEmit_RulesFile_SameScopeRulesConcatenateIntoOneFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "backend/.goosehints"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "backend/.goosehints"))
 	for _, want := range []string{"auth rule", "db rule"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in backend/.goosehints:\n%s", want, got)
@@ -287,15 +288,6 @@ func TestEmit_ScopedRuleWithoutRulesFileOptInWritesNothing(t *testing.T) {
 	}
 }
 
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
-}
-
 // A nested file sits in its own scope directory, so it states no scope
 // line, even for a rule that also names globs. The root file does.
 func TestEmit_RulesFile_NestedGoosehintsStatesNoScopeLine(t *testing.T) {
@@ -310,10 +302,10 @@ func TestEmit_RulesFile_NestedGoosehintsStatesNoScopeLine(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	if root := readFile(t, filepath.Join(dir, ".goosehints")); !strings.Contains(root, "Applies to: `resources/js/**`") {
+	if root := adaptertest.ReadFile(t, filepath.Join(dir, ".goosehints")); !strings.Contains(root, "Applies to: `resources/js/**`") {
 		t.Errorf("root .goosehints lacks the scope line:\n%s", root)
 	}
-	if scoped := readFile(t, filepath.Join(dir, "backend/api/.goosehints")); strings.Contains(scoped, "Applies to:") {
+	if scoped := adaptertest.ReadFile(t, filepath.Join(dir, "backend/api/.goosehints")); strings.Contains(scoped, "Applies to:") {
 		t.Errorf("nested .goosehints states a scope line:\n%s", scoped)
 	}
 }

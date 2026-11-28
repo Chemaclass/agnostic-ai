@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -60,10 +61,10 @@ func TestEmit_ScopedSkillOverrideKeepsAssetsAndUnmanagedFiles(t *testing.T) {
 	if err := New().Emit(sess, spec.NewBundle([]spec.Entry{entry}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, path); got != "manual" {
+	if got := adaptertest.ReadFile(t, path); got != "manual" {
 		t.Errorf("manual file changed: %s", got)
 	}
-	if got := readFile(t, filepath.Join(dest, "guide.md")); got != "asset" {
+	if got := adaptertest.ReadFile(t, filepath.Join(dest, "guide.md")); got != "asset" {
 		t.Errorf("asset changed: %s", got)
 	}
 }

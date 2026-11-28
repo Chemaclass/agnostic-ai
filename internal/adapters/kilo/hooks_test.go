@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -21,17 +22,6 @@ func emitHookSpec(t *testing.T, e spec.Entry) (dir string) {
 	return dir
 }
 
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
-
 // A hook spec synced to kilo must write `.kilo/plugin/<name>.ts` in the
 // vendor's documented local-file module shape: a default export
 // carrying `id` and `server`, not a bare exported function (#1105).
@@ -41,7 +31,7 @@ func TestEmit_Hook_WritesKiloPluginModule(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "matcher": "edit|write", "command": "gofmt -w ."},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/fmt.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/fmt.ts"))
 	for _, want := range []string{
 		`import type { Plugin } from "@kilocode/plugin"`,
 		`const FmtPlugin: Plugin = async ({ $ }) => {`,
@@ -66,7 +56,7 @@ func TestEmit_Hook_PreToolUseWritesToolExecuteBefore(t *testing.T) {
 		Meta: map[string]any{"event": "PreToolUse", "matcher": "bash", "command": "./scripts/guard.sh"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/guard-bash.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/guard-bash.ts"))
 	for _, want := range []string{
 		`"tool.execute.before": async (input) => {`,
 		`const MATCHER = new RegExp("^(?:bash)$")`,
@@ -88,7 +78,7 @@ func TestEmit_Hook_NoMatcherDeclaresNoHandlerParams(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "command": "gofmt -w ."},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/fmt-go.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/fmt-go.ts"))
 	if !strings.Contains(got, `"tool.execute.after": async () => {`) {
 		t.Errorf("missing matcher-less handler:\n%s", got)
 	}
@@ -106,7 +96,7 @@ func TestEmit_Hook_BusEventWritesEventHandler(t *testing.T) {
 		Meta: map[string]any{"event": "session.idle", "command": "echo done"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/notify-idle.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/notify-idle.ts"))
 	for _, want := range []string{
 		`event: async ({ event }) => {`,
 		`if (event.type !== "session.idle") return`,
@@ -130,7 +120,7 @@ func TestEmit_Hook_NativeEventNamePassesThrough(t *testing.T) {
 		Meta: map[string]any{"event": "tool.execute.before", "command": "echo hi"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/native.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/native.ts"))
 	if !strings.Contains(got, `"tool.execute.before": async () => {`) {
 		t.Errorf("native event name must map to itself:\n%s", got)
 	}
@@ -143,7 +133,7 @@ func TestEmit_Hook_CommandListAwaitsEachInOrder(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "command": []any{"first", "second"}},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/chain.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/chain.ts"))
 	first := strings.Index(got, "await run(\"first\")")
 	second := strings.Index(got, "await run(\"second\")")
 	if first < 0 || second < 0 {
@@ -163,7 +153,7 @@ func TestEmit_Hook_EscapesTemplateLiteralSyntax(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "command": "echo `id` ${HOME} \\d"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/tricky.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/tricky.ts"))
 	if !strings.Contains(got, "await run(\"echo `id` ${HOME} \\\\d\")") {
 		t.Errorf("command not passed through verbatim:\n%s", got)
 	}
@@ -177,7 +167,7 @@ func TestEmit_Hook_WildcardMatcherEmitsNoGuard(t *testing.T) {
 		Meta: map[string]any{"event": "PreToolUse", "matcher": "*", "command": "echo hi"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".kilo/plugin/all-tools.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".kilo/plugin/all-tools.ts"))
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("wildcard matcher must not compile into a regex guard:\n%s", got)
 	}
@@ -187,7 +177,7 @@ func TestEmit_Hook_WildcardMatcherEmitsNoGuard(t *testing.T) {
 // to, so it writes nothing and says so.
 func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "on-start", Meta: map[string]any{"event": "SessionStart", "command": "echo hi"}},
@@ -208,7 +198,7 @@ func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 // generic shape.
 func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "inject", Meta: map[string]any{"event": "shell.env", "command": "echo hi"}},
@@ -229,14 +219,14 @@ func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 // for, and name the trap.
 func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{"event": "PostToolUse", "matcher": "Edit", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	got := readFile(t, ".kilo/plugin/fmt.ts")
+	got := adaptertest.ReadFile(t, ".kilo/plugin/fmt.ts")
 	if !strings.Contains(got, `new RegExp("^(?:Edit)$")`) {
 		t.Errorf("the authored matcher must still emit:\n%s", got)
 	}
@@ -250,14 +240,14 @@ func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 // there has nowhere to go.
 func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "idle", Meta: map[string]any{"event": "session.idle", "matcher": "bash", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	got := readFile(t, ".kilo/plugin/idle.ts")
+	got := adaptertest.ReadFile(t, ".kilo/plugin/idle.ts")
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("a bus event must carry no tool guard:\n%s", got)
 	}
@@ -271,14 +261,14 @@ func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 // Kilo loading the plugin at all, so the guard is dropped instead.
 func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "broken", Meta: map[string]any{"event": "PreToolUse", "matcher": "bash(", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	got := readFile(t, ".kilo/plugin/broken.ts")
+	got := adaptertest.ReadFile(t, ".kilo/plugin/broken.ts")
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("an uncompilable matcher must not reach the module:\n%s", got)
 	}
@@ -292,7 +282,7 @@ func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 // deadline.
 func TestEmit_Hook_TimeoutNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "slow", Meta: map[string]any{"event": "PreToolUse", "command": "echo hi", "timeout": 30}},

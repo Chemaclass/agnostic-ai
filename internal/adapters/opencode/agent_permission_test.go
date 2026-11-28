@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -29,7 +30,7 @@ func emitAgent(t *testing.T, meta map[string]any) string {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	return readFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
+	return adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 }
 
 func TestEmit_Agent_CanReadBecomesReadOnlyPermission(t *testing.T) {
@@ -76,7 +77,7 @@ func TestEmit_Agent_XOpencodeScalarPermissionWinsOutright(t *testing.T) {
 }
 
 func TestEmit_Agent_UnknownToolPrintsCoverageNote(t *testing.T) {
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	got := emitAgent(t, map[string]any{"description": "d", "tools": []any{"Read", "NotebookEdit"}})
 	if !strings.Contains(got, readAllowed) {
 		t.Errorf("known tool must still translate:\n%s", got)
@@ -117,8 +118,8 @@ func TestEmit_Agent_RestrictedAgentKeepsMemoryStoreGrant(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{agent}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	project := readFile(t, filepath.Join(dir, "opencode.json"))
-	got := readFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
+	project := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 	if !strings.Contains(project, "external_directory") {
 		t.Fatalf("setup: opencode.json grants no store:\n%s", project)
 	}
@@ -146,7 +147,7 @@ func TestEmit_Agent_RestrictedAgentKeepsSettingsOutsideDeny(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 	want := "  external_directory:\n    \"*\": ask\n    /secrets/**: deny\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("want %q (settings deny after the agent's ask) in:\n%s", want, got)
@@ -162,7 +163,7 @@ func TestEmit_Agent_BareSettingsOutsideDenyStaysDeny(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 	if !strings.Contains(got, "  external_directory: deny\n") {
 		t.Errorf("want external_directory: deny in:\n%s", got)
 	}
@@ -176,7 +177,7 @@ func emitAgentWithSettings(t *testing.T, settingsMeta, agentMeta map[string]any)
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{settings, agent}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	return readFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
+	return adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/reviewer.md"))
 }
 
 func TestEmit_Agent_ProjectAskStaysOnListedTool(t *testing.T) {

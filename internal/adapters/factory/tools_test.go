@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -34,7 +35,7 @@ func TestEmit_Agent_ToolsTranslateToFactoryIDs(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/reviewer.md"))
 	for _, want := range []string{
 		"- Read", "- LS", "- Grep", "- Glob", "- Create", "- Edit",
 		"- ApplyPatch", "- Execute", "- WebSearch", "- FetchUrl",
@@ -65,7 +66,7 @@ func TestEmit_Agent_ToolsDedupeAfterTranslation(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if n := strings.Count(got, "- Execute"); n != 1 {
 		t.Errorf("expected Execute listed once, got %d in:\n%s", n, got)
 	}
@@ -86,7 +87,7 @@ func TestEmit_Agent_AlwaysOnToolsDropWithoutNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if !strings.Contains(got, "- Read") {
 		t.Errorf("expected Read to survive, got:\n%s", got)
 	}
@@ -114,7 +115,7 @@ func TestEmit_Agent_ForbiddenToolsDropAndNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if !strings.Contains(got, "- Read") {
 		t.Errorf("expected Read to still emit alongside the forbidden names, got:\n%s", got)
 	}
@@ -146,7 +147,7 @@ func TestEmit_Agent_UnknownToolDropsAndNotes(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if strings.Contains(got, "NotebookEdit") {
 		t.Errorf("expected the unknown name to never be written verbatim, got:\n%s", got)
 	}
@@ -177,7 +178,7 @@ func TestEmit_Agent_AllNamesDroppedOmitsKeyAndNotes(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("expected no tools key when no name survives translation, got:\n%s", got)
 	}
@@ -201,7 +202,7 @@ func TestEmit_Agent_ToolsAllScalarNeverEmitted(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/a1.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("Droid CLI rejects the literal `tools: all`; expected the key omitted, got:\n%s", got)
 	}
@@ -232,7 +233,7 @@ func TestEmit_Agent_XFactoryToolsOverrideWinsOutright(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
 	for _, want := range []string{"- LS", "- playwright__browser_click"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("expected x-factory.tools to pass through, missing %q in:\n%s", want, got)
@@ -265,7 +266,7 @@ func TestEmit_Agent_XFactoryToolsCategoryStringPassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/alpha.md"))
 	if !strings.Contains(got, "tools: read-only") {
 		t.Errorf("expected the category name to pass through, got:\n%s", got)
 	}
@@ -288,7 +289,7 @@ func TestEmit_Agent_ReadonlyEmitsToolsReadOnlyCategory(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 	if !strings.Contains(got, "tools: read-only") {
 		t.Errorf("expected readonly: true to emit tools: read-only, got:\n%s", got)
 	}
@@ -317,7 +318,7 @@ func TestEmit_Agent_ReadonlyExcludesInheritedMCPServers(t *testing.T) {
 			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			got := readFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
+			got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 			if !strings.Contains(got, tc.want) {
 				t.Errorf("want %q in:\n%s", tc.want, got)
 			}
@@ -337,7 +338,7 @@ func TestEmit_Agent_ReadonlyFalseEmitsNoTools(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 	if strings.Contains(got, "tools:") {
 		t.Errorf("expected readonly: false to emit no tools key, got:\n%s", got)
 	}
@@ -371,7 +372,7 @@ func TestEmit_Agent_ReadonlyOverridesPortableToolsListWithNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 	if !strings.Contains(got, "tools: read-only") {
 		t.Errorf("expected readonly: true to win over the portable list, got:\n%s", got)
 	}
@@ -409,7 +410,7 @@ func TestEmit_Agent_ReadonlyXFactoryToolsOverrideWinsOutright(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/droids/scout.md"))
 	if !strings.Contains(got, "- Execute") {
 		t.Errorf("expected x-factory.tools to win over readonly, got:\n%s", got)
 	}

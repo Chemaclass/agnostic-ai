@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -24,7 +25,7 @@ func TestEmit_DenyAndAskComeAfterOverlappingAllows(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	raw := readFile(t, filepath.Join(dir, "opencode.json"))
+	raw := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	for tool, order := range map[string][]string{
 		"edit": {`"secrets/token.txt": "allow"`, `"secrets/**": "deny"`},
 		"bash": {`"*": "allow"`, `"git push origin *": "allow"`, `"npm run *": "allow"`, `"git *": "ask"`, `"git push *": "deny"`, `"npm *": "deny"`},

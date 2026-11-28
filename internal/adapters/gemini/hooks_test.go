@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +36,7 @@ func TestEmit_HooksReachNativeLoader(t *testing.T) {
 			}
 		}
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".gemini/settings.json"))), &settings); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))), &settings); err != nil {
 		t.Fatal(err)
 	}
 	groups := settings.Hooks["BeforeTool"]
@@ -68,7 +69,7 @@ func TestEmit_HookCopiesScriptStashedUnderSourceTool(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, filepath.Join(dir, ".gemini", "hooks", "fmt.sh")); got != "#!/bin/sh\necho hi\n" {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".gemini", "hooks", "fmt.sh")); got != "#!/bin/sh\necho hi\n" {
 		t.Errorf("script body = %q", got)
 	}
 }
@@ -94,7 +95,7 @@ func TestEmit_StdoutDecisionWrapsNativeHandlers(t *testing.T) {
 	var settings struct {
 		Hooks map[string][]struct{ Hooks []struct{ Command string } }
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".gemini/settings.json"))), &settings); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".gemini/settings.json"))), &settings); err != nil {
 		t.Fatal(err)
 	}
 	groups := settings.Hooks["BeforeTool"]

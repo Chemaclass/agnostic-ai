@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -18,7 +19,7 @@ import (
 // objects a shape conflict (#976).
 func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
 			"event": "PreToolUse", "matcher": "Bash", "command": "hooks/guard.sh",
@@ -35,7 +36,7 @@ func TestEmit_SettingsCustomHooksJoinTheGeneratedBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".qoder/settings.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/settings.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	hooks, ok := got["hooks"].(map[string]any)
@@ -75,7 +76,7 @@ func TestEmit_SettingsCustomHooksMergeTheSameEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".qoder/settings.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/settings.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	hooks, _ := got["hooks"].(map[string]any)

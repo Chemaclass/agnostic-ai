@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -45,7 +46,7 @@ func TestEmit_AgentColorSurfacesCoverageNote(t *testing.T) {
 		}
 	}
 
-	got := readFile(t, filepath.Join(dir, ".agents/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/alpha.md"))
 	if strings.Contains(got, "color:") {
 		t.Errorf("color must not reach the shared agents tree, got: %s", got)
 	}
@@ -75,7 +76,7 @@ func TestEmit_AgentColorUnderXOpenhandsEmitsAndStaysQuiet(t *testing.T) {
 	if note := buf.String(); strings.Contains(note, "`color`") {
 		t.Errorf("explicit x-openhands.color should raise no note, got: %s", note)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/alpha.md"))
 	if !strings.Contains(got, "color: green") {
 		t.Errorf("expected x-openhands.color in the file, got: %s", got)
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -45,7 +46,7 @@ func TestEmitNativeMCP_KeepsUserServersAndDefaults(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.Bundle{Settings: []spec.Entry{native}}, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, "opencode.json")
+	got := adaptertest.ReadFile(t, "opencode.json")
 	for _, want := range []string{"user-srv", "srv", `"catalog": 17`, `"user_option": false`, `"permissions"`, `"action": "shell"`, `"resource": "*"`, `"effect": "deny"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("native merge loses %q: %s", want, got)
@@ -66,7 +67,7 @@ func TestEmitNativeMCP_NoAgentsDoesNotInterpretProjectPermissions(t *testing.T) 
 	if err := New().Emit(emit.NewSession(), spec.Bundle{Settings: []spec.Entry{native}}, &config.Config{}, false); err != nil {
 		t.Fatalf("MCP-only sync must leave unrelated permission values to OpenCode: %v", err)
 	}
-	got := readFile(t, "opencode.json")
+	got := adaptertest.ReadFile(t, "opencode.json")
 	for _, want := range []string{`"servers"`, `"srv"`, `"permissions"`, `"action": "shell"`, `"effect": "deny"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("native MCP sync loses %q: %s", want, got)

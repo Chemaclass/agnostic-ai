@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -68,7 +69,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "AGENTS.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "AGENTS.md"))
 	if !strings.Contains(got, "rule body") {
 		t.Errorf("legacy rules-file should contain concatenated rule body:\n%s", got)
 	}
@@ -117,7 +118,7 @@ func TestEmit_Agent_ReachesLegacyRulesFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "AGENTS.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "AGENTS.md"))
 	for _, want := range []string{"## Agents", "### pr-reviewer", "Open the PR. Read it. Comment."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in merged rules file:\n%s", want, got)
@@ -168,7 +169,7 @@ func TestEmit_SweepsRetiredCommandsDir(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(commands, "pr-reviewer.md")); !os.IsNotExist(err) {
 		t.Errorf("generated command file should be swept, err=%v", err)
 	}
-	if got := readFile(t, filepath.Join(commands, "mine.md")); got != "my own notes\n" {
+	if got := adaptertest.ReadFile(t, filepath.Join(commands, "mine.md")); got != "my own notes\n" {
 		t.Errorf("user-authored file should survive the sweep, got %q", got)
 	}
 }
@@ -189,7 +190,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
 	for _, want := range []string{"name: yaml-validator", "description: Validate YAML.", "Validate against schema."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -240,7 +241,7 @@ func TestEmit_Skill_CustomXAmpKeyReachesFrontmatter(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
 	if !strings.Contains(got, "some-amp-key: manual") {
 		t.Errorf("missing custom x-amp key in %s", got)
 	}
@@ -283,7 +284,7 @@ func TestEmit_Skill_XAmpMCPServersReachesFrontmatter(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
 	for _, want := range []string{"mcpServers:", "deployer:", "command: npx", "@acme/deploy-mcp"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in skill frontmatter:\n%s", want, got)
@@ -310,7 +311,7 @@ func TestEmit_MigratesLegacyAGENTMd_WhenAgnosticGenerated(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "AGENT.md")); !os.IsNotExist(err) {
 		t.Errorf("legacy AGENT.md should be removed, err=%v", err)
 	}
-	bak := readFile(t, filepath.Join(dir, "AGENT.md.bak"))
+	bak := adaptertest.ReadFile(t, filepath.Join(dir, "AGENT.md.bak"))
 	if !strings.Contains(bak, "stale.") {
 		t.Errorf("backup should preserve old content: %s", bak)
 	}
@@ -331,7 +332,7 @@ func TestEmit_KeepsLegacyAGENTMd_WhenUserAuthored(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "AGENT.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "AGENT.md"))
 	if got != userContent {
 		t.Errorf("user-authored AGENT.md should be preserved verbatim: %q", got)
 	}
@@ -409,7 +410,7 @@ func TestEmit_MCP_StdioWritesAmpMcpServersKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".amp/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
 	for _, want := range []string{
 		`"amp.mcpServers"`,
 		`"fs"`,
@@ -439,7 +440,7 @@ func TestEmit_MCP_HTTPWritesURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".amp/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
 	for _, want := range []string{
 		`"linear"`,
 		`"url": "https://mcp.linear.app"`,
@@ -474,7 +475,7 @@ func TestEmit_MCP_XAmpPassthroughReachesIncludeTools(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".amp/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
 	for _, want := range []string{`"includeTools"`, `"list_issues"`, `"create_issue"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -499,7 +500,7 @@ func TestEmit_MCP_PreservesExistingUserKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".amp/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".amp/settings.json"))
 	for _, want := range []string{
 		`"amp.theme": "dark"`,
 		`"amp.editor.tabSize": 4`,
@@ -553,13 +554,4 @@ func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); !os.IsNotExist(err) {
 		t.Errorf("expected no AGENTS.md for empty bundle, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

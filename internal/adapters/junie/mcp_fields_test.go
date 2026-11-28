@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,7 +21,7 @@ import (
 func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -36,7 +37,7 @@ func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".junie/mcp/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".junie/mcp/mcp.json"))
 	for _, unwanted := range []string{`"disabled"`, `"description"`, "local filesystem"} {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("%s must not reach .junie/mcp/mcp.json:\n%s", unwanted, got)
@@ -62,7 +63,7 @@ func TestEmit_MCP_StripsDisabledAndDescription(t *testing.T) {
 func TestEmit_MCP_NoNotesWhenNeitherKeySet(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx"}},
@@ -74,15 +75,4 @@ func TestEmit_MCP_NoNotesWhenNeitherKeySet(t *testing.T) {
 	if strings.Contains(buf.String(), "mcp") {
 		t.Errorf("expected no MCP coverage note, got: %s", buf.String())
 	}
-}
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
 }

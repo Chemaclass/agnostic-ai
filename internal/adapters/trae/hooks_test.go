@@ -6,20 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func readHooks(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
-}
 
 // TestEmit_Hook_WritesProjectHooksFile pins the documented shape of
 // `.trae/hooks.json`: an integer `version` wrapper around a `hooks` map
@@ -38,7 +30,7 @@ func TestEmit_Hook_WritesProjectHooksFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooks(t, filepath.Join(dir, ".trae/hooks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json"))
 	for _, want := range []string{
 		`"version": 1`, `"PreToolUse"`, `"matcher": "RunCommand"`,
 		`"type": "command"`, `"command": "python3 ./validate_command.py"`, `"timeout": 10`,
@@ -66,7 +58,7 @@ func TestEmit_Hook_EventsFollowVendorLifecycleOrder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooks(t, filepath.Join(dir, ".trae/hooks.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json"))
 	var order []int
 	for _, event := range []string{"SessionStart", "PreToolUse", "Notification", "SomethingNew"} {
 		i := strings.Index(got, `"`+event+`"`)
@@ -97,7 +89,7 @@ func TestEmit_Hook_LoopLimitEmitsOnlyWhenSet(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readHooks(t, filepath.Join(dir, ".trae/hooks.json")); !strings.Contains(got, `"loop_limit": 3`) {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json")); !strings.Contains(got, `"loop_limit": 3`) {
 		t.Errorf("expected loop_limit to emit, got %s", got)
 	}
 
@@ -109,7 +101,7 @@ func TestEmit_Hook_LoopLimitEmitsOnlyWhenSet(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(bare), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readHooks(t, filepath.Join(other, ".trae/hooks.json")); strings.Contains(got, "loop_limit") {
+	if got := adaptertest.ReadFile(t, filepath.Join(other, ".trae/hooks.json")); strings.Contains(got, "loop_limit") {
 		t.Errorf("expected no loop_limit key when the spec sets none, got %s", got)
 	}
 }
@@ -122,7 +114,7 @@ func TestEmit_Hook_LoopLimitEmitsOnlyWhenSet(t *testing.T) {
 func TestEmit_Hook_ClaudeStyleMatcherNotesCoverage(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
@@ -132,7 +124,7 @@ func TestEmit_Hook_ClaudeStyleMatcherNotesCoverage(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readHooks(t, filepath.Join(dir, ".trae/hooks.json")); !strings.Contains(got, `"matcher": "Bash"`) {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json")); !strings.Contains(got, `"matcher": "Bash"`) {
 		t.Errorf("expected the matcher to emit verbatim, got %s", got)
 	}
 	emit.FlushCoverageNotes()
@@ -149,7 +141,7 @@ func TestEmit_Hook_ClaudeStyleMatcherNotesCoverage(t *testing.T) {
 func TestEmit_Hook_NativeMatchersRaiseNoNote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "PreToolUse", "matcher": "RunCommand", "command": "echo a"}},

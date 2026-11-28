@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -22,7 +23,7 @@ func TestEmit_WritesRulesDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".agents/rules/commits.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/rules/commits.md"))
 	if !strings.Contains(got, "Use conventional commits.") {
 		t.Errorf("missing rule body in %s", got)
 	}
@@ -64,7 +65,7 @@ func TestEmit_MigratesLegacyEntryPoint_WhenAgnosticGenerated(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".agent", "AGENTS.md")); !os.IsNotExist(err) {
 		t.Errorf("legacy .agent/AGENTS.md should be removed, err=%v", err)
 	}
-	bak := readFile(t, filepath.Join(dir, ".agent", "AGENTS.md.bak"))
+	bak := adaptertest.ReadFile(t, filepath.Join(dir, ".agent", "AGENTS.md.bak"))
 	if !strings.Contains(bak, "stale.") {
 		t.Errorf("backup should preserve old content: %s", bak)
 	}
@@ -86,7 +87,7 @@ func TestEmit_KeepsLegacyEntryPoint_WhenUserAuthored(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agent", "AGENTS.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agent", "AGENTS.md"))
 	if got != userContent {
 		t.Errorf("user-authored .agent/AGENTS.md should be preserved verbatim: %q", got)
 	}
@@ -107,7 +108,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agent/AGENTS.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agent/AGENTS.md"))
 	if !strings.Contains(got, "Never expose secrets.") {
 		t.Errorf("legacy rules-file should contain concatenated rule body:\n%s", got)
 	}
@@ -195,7 +196,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/deploy/SKILL.md"))
 	for _, want := range []string{"name: deploy", "description: Run deployments.", "Deploy to production."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -244,7 +245,7 @@ func TestEmit_MCP_StdioWritesCwd(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
 	if !strings.Contains(got, `"cwd": "/workspace/project"`) {
 		t.Errorf("missing cwd in %s", got)
 	}
@@ -268,7 +269,7 @@ func TestEmit_MCP_RemoteWritesHeadersAndKeepsServerURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
 	for _, want := range []string{
 		`"serverUrl": "https://api.githubcopilot.com/mcp/"`,
 		`"Authorization": "Bearer x"`,
@@ -294,7 +295,7 @@ func TestEmit_MCP_StdioDisabledWritesNativeKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
 	if !strings.Contains(got, `"disabled": true`) {
 		t.Errorf("Antigravity documents its own disabled key; must pass it through, got:\n%s", got)
 	}
@@ -313,7 +314,7 @@ func TestEmit_MCP_RemoteDisabledWritesNativeKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
 	if !strings.Contains(got, `"disabled": true`) {
 		t.Errorf("expected disabled: true on a disabled remote server, got:\n%s", got)
 	}
@@ -329,7 +330,7 @@ func TestEmit_MCP_NotDisabledNoDisabledKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
 	if strings.Contains(got, `"disabled"`) {
 		t.Errorf("expected no disabled key when disabled is unset, got:\n%s", got)
 	}
@@ -366,7 +367,7 @@ func TestEmit_MCP_XAntigravityPassthroughReachesJSON(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/mcp_config.json"))
 	for _, want := range []string{
 		`"authProviderType": "google_credentials"`,
 		`"clientId": "abc"`,
@@ -378,13 +379,4 @@ func TestEmit_MCP_XAntigravityPassthroughReachesJSON(t *testing.T) {
 			t.Errorf("missing %q in %s", want, got)
 		}
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

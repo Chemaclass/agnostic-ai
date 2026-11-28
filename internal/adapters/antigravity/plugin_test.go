@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -71,7 +72,7 @@ func TestPluginRoots_OnlyExactSupportedComponents(t *testing.T) {
 
 func TestEmit_PluginMCPFilenameNotesDocumentedPath(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{target: {
 		MCPFile: ".agents/plugins/team/mcp.json",
 	}}}
@@ -95,7 +96,7 @@ func TestEmit_PluginMCPFilenameNotesDocumentedPath(t *testing.T) {
 
 func TestEmit_PluginMCPKeepsUnownedManifest(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	path := filepath.Join(dir, ".agents/plugins/team/plugin.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
