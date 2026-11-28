@@ -342,62 +342,8 @@ func importCodebuddySettings(root, path string, src config.Sources) error {
 		}
 	}
 	// Native permission patterns stay scoped to CodeBuddy.
-	if hooks, ok := native["hooks"].(map[string]any); ok {
-		remaining := map[string]any{}
-		for _, event := range codebuddyMapKeys(hooks) {
-			groups, ok := hooks[event].([]any)
-			if !ok || !codebuddySimpleHookGroups(event, groups) {
-				remaining[event] = hooks[event]
-				continue
-			}
-			for i, raw := range groups {
-				group, _ := raw.(map[string]any)
-				handlers, _ := group["hooks"].([]any)
-				var commands []any
-				decision := false
-				for _, raw := range handlers {
-					handler, _ := raw.(map[string]any)
-					command, _ := handler["command"].(string)
-					if options, inner, ok := adapters.UnwrapPortableHook(command); ok {
-						command = inner
-						decision = decision || slices.Contains(options, "--decision")
-					}
-					commands = append(commands, command)
-				}
-				name := fmt.Sprintf("codebuddy-%s-%d", slugify(event), i+1)
-				hook := map[string]any{"name": name, "targets": []string{"codebuddy"}, "event": event, "command": commands}
-				if len(commands) == 1 {
-					hook["command"] = commands[0]
-				}
-				if first, _ := handlers[0].(map[string]any); first["type"] == "prompt" {
-					delete(hook, "command")
-					hook["type"], hook["prompt"] = "prompt", first["prompt"]
-					if first["continueOnBlock"] == true {
-						hook["continueOnBlock"] = true
-					}
-				}
-				if decision {
-					hook["decision"] = "stdout"
-				}
-				if matcher, ok := group["matcher"]; ok {
-					hook["matcher"] = matcher
-				}
-				if len(handlers) > 0 {
-					first, _ := handlers[0].(map[string]any)
-					if timeout, ok := first["timeout"]; ok {
-						hook["timeout"] = timeout
-					}
-				}
-				if err := writeHookSpecFile(importSourcePath(root, src.Hooks), name, hook); err != nil {
-					return err
-				}
-			}
-		}
-		if len(remaining) > 0 {
-			native["hooks"] = remaining
-		} else {
-			delete(native, "hooks")
-		}
+	if err := importCodebuddyHooks(root, src, native); err != nil {
+		return err
 	}
 	if len(native) > 0 {
 		doc["x-codebuddy"] = native
@@ -414,6 +360,78 @@ func importCodebuddySettings(root, path string, src config.Sources) error {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil
+}
+
+// importCodebuddyHooks writes a hook spec for each native hook group the
+// shared hook fields can express, and leaves the other events in native.
+func importCodebuddyHooks(root string, src config.Sources, native map[string]any) error {
+	hooks, ok := native["hooks"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	remaining := map[string]any{}
+	for _, event := range codebuddyMapKeys(hooks) {
+		groups, ok := hooks[event].([]any)
+		if !ok || !codebuddySimpleHookGroups(event, groups) {
+			remaining[event] = hooks[event]
+			continue
+		}
+		for i, raw := range groups {
+			name, hook := codebuddyHookSpec(event, i, raw)
+			if err := writeHookSpecFile(importSourcePath(root, src.Hooks), name, hook); err != nil {
+				return err
+			}
+		}
+	}
+	if len(remaining) > 0 {
+		native["hooks"] = remaining
+	} else {
+		delete(native, "hooks")
+	}
+	return nil
+}
+
+// codebuddyHookSpec builds the hook spec for the i-th native group of
+// event, and its name.
+func codebuddyHookSpec(event string, i int, raw any) (string, map[string]any) {
+	group, _ := raw.(map[string]any)
+	handlers, _ := group["hooks"].([]any)
+	var commands []any
+	decision := false
+	for _, raw := range handlers {
+		handler, _ := raw.(map[string]any)
+		command, _ := handler["command"].(string)
+		if options, inner, ok := adapters.UnwrapPortableHook(command); ok {
+			command = inner
+			decision = decision || slices.Contains(options, "--decision")
+		}
+		commands = append(commands, command)
+	}
+	name := fmt.Sprintf("codebuddy-%s-%d", slugify(event), i+1)
+	hook := map[string]any{"name": name, "targets": []string{"codebuddy"}, "event": event, "command": commands}
+	if len(commands) == 1 {
+		hook["command"] = commands[0]
+	}
+	if first, _ := handlers[0].(map[string]any); first["type"] == "prompt" {
+		delete(hook, "command")
+		hook["type"], hook["prompt"] = "prompt", first["prompt"]
+		if first["continueOnBlock"] == true {
+			hook["continueOnBlock"] = true
+		}
+	}
+	if decision {
+		hook["decision"] = "stdout"
+	}
+	if matcher, ok := group["matcher"]; ok {
+		hook["matcher"] = matcher
+	}
+	if len(handlers) > 0 {
+		first, _ := handlers[0].(map[string]any)
+		if timeout, ok := first["timeout"]; ok {
+			hook["timeout"] = timeout
+		}
+	}
+	return name, hook
 }
 func codebuddyMapKeys(m map[string]any) []string {
 	out := make([]string, 0, len(m))

@@ -75,20 +75,11 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if err := validateServeAddr(addr); err != nil {
 				return err
 			}
-			if switchBack != "" {
-				if err := validateServeAddr(switchBack); err != nil {
-					return fmt.Errorf("--switch-back: %w", err)
-				}
-				if _, port, _ := net.SplitHostPort(switchBack); strings.TrimLeft(port, "0") == "" {
-					return fmt.Errorf("--switch-back %s needs a port other than 0", switchBack)
-				}
+			if err := validateSwitchBack(switchBack); err != nil {
+				return err
 			}
-			for i, origin := range allowedOrigins {
-				parsed, err := authority.ParseOrigin(origin)
-				if err != nil {
-					return fmt.Errorf("--allow-origin: %w", err)
-				}
-				allowedOrigins[i] = parsed
+			if err := normalizeAllowedOrigins(allowedOrigins); err != nil {
+				return err
 			}
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
@@ -98,15 +89,9 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if cloudSessions && !userLevel {
 				return errors.New("--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
 			}
-			if uiDir != "" {
-				abs, err := filepath.Abs(uiDir)
-				if err != nil {
-					return fmt.Errorf("resolve --ui %s: %w", uiDir, err)
-				}
-				if info, err := os.Stat(abs); err != nil || !info.IsDir() {
-					return fmt.Errorf("--ui %s is not a directory", uiDir)
-				}
-				uiDir = abs
+			var err error
+			if uiDir, err = resolveServeUIDir(uiDir); err != nil {
+				return err
 			}
 			companion := takeCompanionSecret()
 			// Only a companion older than this agnostic-ai starts a server
@@ -215,6 +200,50 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 	_ = cmd.Flags().MarkHidden("require-companion-secret")
 	cmd.Flags().BoolVar(&cloudSessions, "cloud-sessions", false, "Also list Claude Code cloud sessions and Codex cloud threads: reads each tool's own sign-in on this machine and asks its cloud at most once a minute. Needs --scope user.")
 	return cmd
+}
+
+// validateSwitchBack checks the address of the server that started this
+// one. Empty means no server did.
+func validateSwitchBack(addr string) error {
+	if addr == "" {
+		return nil
+	}
+	if err := validateServeAddr(addr); err != nil {
+		return fmt.Errorf("--switch-back: %w", err)
+	}
+	if _, port, _ := net.SplitHostPort(addr); strings.TrimLeft(port, "0") == "" {
+		return fmt.Errorf("--switch-back %s needs a port other than 0", addr)
+	}
+	return nil
+}
+
+// normalizeAllowedOrigins rewrites each --allow-origin value in place to
+// the form the API compares a request's origin with.
+func normalizeAllowedOrigins(origins []string) error {
+	for i, origin := range origins {
+		parsed, err := authority.ParseOrigin(origin)
+		if err != nil {
+			return fmt.Errorf("--allow-origin: %w", err)
+		}
+		origins[i] = parsed
+	}
+	return nil
+}
+
+// resolveServeUIDir returns the absolute path of the --ui directory, or
+// "" when the flag is unset.
+func resolveServeUIDir(dir string) (string, error) {
+	if dir == "" {
+		return "", nil
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("resolve --ui %s: %w", dir, err)
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("--ui %s is not a directory", dir)
+	}
+	return abs, nil
 }
 
 // serveMuxOptions are the parts of a served configuration that only

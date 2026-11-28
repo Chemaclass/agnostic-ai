@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func newRevertCmd() *cobra.Command {
@@ -87,81 +88,12 @@ func newRevertCmd() *cobra.Command {
 				return runRevertJSON(cmd, effective, dryRun, force, len(targets) == 0 && len(only) == 0 && len(except) == 0)
 			}
 
+			unfiltered := len(targets) == 0 && len(only) == 0 && len(except) == 0
 			seen := map[string]bool{}
-			inSource := sourceTree(cfg)
-			sess := adapters.NewSession()
-			for _, t := range effective {
-				adapter, err := adapters.Resolve(t)
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "! %v\n", err)
-					continue
-				}
-				sess.StartCapture()
-				// Pass dryRun=true so any adapter that writes outside
-				// WriteFile (e.g. a future os.Mkdir for an empty
-				// output dir) does not side-effect during revert.
-				if err := emitAdapter(sess, adapter, b, cfg, true); err != nil {
-					sess.StopCapture()
-					return fmt.Errorf("%s: %w", t, err)
-				}
-				files := sess.StopCapture()
-				summaryf("← revert %s\n", t)
-				var tally revertTally
-				for _, f := range files {
-					if alreadyHandled(seen, f.Path) {
-						continue
-					}
-					action, err := revertOutput(inSource, f.Path, dryRun, force)
-					if err != nil {
-						return fmt.Errorf("%s: %w", t, err)
-					}
-					tally.add(action)
-				}
-				tally.report(dryRun)
-			}
-
-			// sync writes the entry-point files (CLAUDE.md, AGENTS.md, ...)
-			// outside adapter emission, so revert them on the same terms.
-			summaryf("← revert entry-points\n")
-			var tally revertTally
-			for _, p := range generatedEntryPoints(cfg, effective) {
-				if alreadyHandled(seen, p) {
-					continue
-				}
-				action, err := revertOutput(inSource, p, dryRun, force)
-				if err != nil {
-					return fmt.Errorf("entry-point: %w", err)
-				}
-				tally.add(action)
-			}
-			companions, err := adapters.AgentsCompanionPaths(cfg, b, effective)
-			if err != nil {
+			if err := revertTargetOutputs(cfg, b, effective, seen, dryRun, force); err != nil {
 				return err
 			}
-			for _, p := range companions {
-				if alreadyHandled(seen, p) {
-					continue
-				}
-				action, err := revertOutput(inSource, p, dryRun, false)
-				if err != nil {
-					return fmt.Errorf("claude: %w", err)
-				}
-				tally.addRestore(action)
-			}
-			if len(targets) == 0 && len(only) == 0 && len(except) == 0 {
-				for _, p := range missingRecordedBackups(cfg) {
-					if alreadyHandled(seen, p) {
-						continue
-					}
-					action, err := revertOutput(inSource, p, dryRun, false)
-					if err != nil {
-						return fmt.Errorf("recorded backup: %w", err)
-					}
-					tally.addRestore(action)
-				}
-			}
-			tally.report(dryRun)
-			return nil
+			return revertSharedOutputs(cfg, b, effective, seen, dryRun, force, unfiltered)
 		},
 	}
 	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to revert (default: all in config)")
@@ -173,6 +105,92 @@ func newRevertCmd() *cobra.Command {
 	registerTargetCompletion(cmd)
 	addProjectOnlyScopeFlag(cmd, "a user-level sync has no undo; `agnostic-ai sync --scope user --backup` keeps a .bak copy of each file it changes")
 	return cmd
+}
+
+// revertTargetOutputs reverts the files each target's adapter emits.
+// seen collects the paths handled, so a shared path is reverted once.
+func revertTargetOutputs(cfg *config.Config, b spec.Bundle, targets []string, seen map[string]bool, dryRun, force bool) error {
+	inSource := sourceTree(cfg)
+	sess := adapters.NewSession()
+	for _, t := range targets {
+		adapter, err := adapters.Resolve(t)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "! %v\n", err)
+			continue
+		}
+		sess.StartCapture()
+		// Pass dryRun=true so any adapter that writes outside
+		// WriteFile (e.g. a future os.Mkdir for an empty
+		// output dir) does not side-effect during revert.
+		if err := emitAdapter(sess, adapter, b, cfg, true); err != nil {
+			sess.StopCapture()
+			return fmt.Errorf("%s: %w", t, err)
+		}
+		files := sess.StopCapture()
+		summaryf("← revert %s\n", t)
+		var tally revertTally
+		for _, f := range files {
+			if alreadyHandled(seen, f.Path) {
+				continue
+			}
+			action, err := revertOutput(inSource, f.Path, dryRun, force)
+			if err != nil {
+				return fmt.Errorf("%s: %w", t, err)
+			}
+			tally.add(action)
+		}
+		tally.report(dryRun)
+	}
+	return nil
+}
+
+// revertSharedOutputs reverts what sync writes outside adapter emission:
+// the entry-point files, their companions and, for an unfiltered revert,
+// the recorded backups of outputs sync removed.
+func revertSharedOutputs(cfg *config.Config, b spec.Bundle, effective []string, seen map[string]bool, dryRun, force, unfiltered bool) error {
+	inSource := sourceTree(cfg)
+	// sync writes the entry-point files (CLAUDE.md, AGENTS.md, ...)
+	// outside adapter emission, so revert them on the same terms.
+	summaryf("← revert entry-points\n")
+	var tally revertTally
+	for _, p := range generatedEntryPoints(cfg, effective) {
+		if alreadyHandled(seen, p) {
+			continue
+		}
+		action, err := revertOutput(inSource, p, dryRun, force)
+		if err != nil {
+			return fmt.Errorf("entry-point: %w", err)
+		}
+		tally.add(action)
+	}
+	companions, err := adapters.AgentsCompanionPaths(cfg, b, effective)
+	if err != nil {
+		return err
+	}
+	for _, p := range companions {
+		if alreadyHandled(seen, p) {
+			continue
+		}
+		action, err := revertOutput(inSource, p, dryRun, false)
+		if err != nil {
+			return fmt.Errorf("claude: %w", err)
+		}
+		tally.addRestore(action)
+	}
+	if unfiltered {
+		for _, p := range missingRecordedBackups(cfg) {
+			if alreadyHandled(seen, p) {
+				continue
+			}
+			action, err := revertOutput(inSource, p, dryRun, false)
+			if err != nil {
+				return fmt.Errorf("recorded backup: %w", err)
+			}
+			tally.addRestore(action)
+		}
+	}
+	tally.report(dryRun)
+	return nil
 }
 
 // sourceTree reports whether path resolves into the source tree: the

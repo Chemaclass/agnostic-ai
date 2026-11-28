@@ -135,7 +135,7 @@ func newNewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path, cfg := place.path, place.cfg
+			path := place.path
 			body := newSpecTemplate(kind, name)
 			if place.scope == specScopeUser {
 				// A user-level rule applies everywhere; sync --scope user
@@ -165,29 +165,7 @@ func newNewCmd() *cobra.Command {
 				return fmt.Errorf("write %s: %w", path, err)
 			}
 			summaryf("wrote %s\n", path)
-			switch {
-			case place.scope == specScopeUser:
-				summaryf("→ edit it, then run `agnostic-ai sync --scope user --dry-run` to preview, or `agnostic-ai sync --scope user` to install it.\n")
-			case place.override:
-				summaryf("→ add the fields you want to change, then run `agnostic-ai sync`. The shared %s keeps the rest.\n", kind)
-			default:
-				summaryf("→ edit it, then run `agnostic-ai render %s --target <name>` to preview, or `agnostic-ai sync` to fan out.\n", newRenderPathArg(path))
-			}
-			if kind == string(spec.KindMCP) && !place.override {
-				summaryf("→ real servers to copy: https://agnostic-ai.org/docs/spec-format/mcp-recipes/\n")
-			}
-			if place.scope == specScopeLocal {
-				if warning := localIgnoreWarning(".", defaultProjectUser+"/"); warning != "" && verbosity >= levelDefault {
-					cmd.PrintErrf("warning: %s\n", warning)
-				}
-			}
-			if cfg == nil {
-				return nil
-			}
-			support := projectKindSupport(cfg)
-			if readers := support[spec.Kind(kind)]; len(readers) > 0 && len(cfg.Targets) > 0 && !anyTargetSupports(spec.Kind(kind), setOf(cfg.Targets...), support) {
-				summaryf("→ no enabled target reads %s specs; enable one of: %s\n", kind, commaList(sortedKeys(readers)))
-			}
+			printNewSpecHints(cmd, place, kind, path)
 			return nil
 		},
 	}
@@ -200,6 +178,35 @@ func newNewCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
 		"Print the spec that would be scaffolded (path plus rendered frontmatter and body) without writing it.")
 	return cmd
+}
+
+// printNewSpecHints says what to do with the spec new just wrote at path,
+// and warns when no enabled target reads its kind.
+func printNewSpecHints(cmd *cobra.Command, place newPlace, kind, path string) {
+	switch {
+	case place.scope == specScopeUser:
+		summaryf("→ edit it, then run `agnostic-ai sync --scope user --dry-run` to preview, or `agnostic-ai sync --scope user` to install it.\n")
+	case place.override:
+		summaryf("→ add the fields you want to change, then run `agnostic-ai sync`. The shared %s keeps the rest.\n", kind)
+	default:
+		summaryf("→ edit it, then run `agnostic-ai render %s --target <name>` to preview, or `agnostic-ai sync` to fan out.\n", newRenderPathArg(path))
+	}
+	if kind == string(spec.KindMCP) && !place.override {
+		summaryf("→ real servers to copy: https://agnostic-ai.org/docs/spec-format/mcp-recipes/\n")
+	}
+	if place.scope == specScopeLocal {
+		if warning := localIgnoreWarning(".", defaultProjectUser+"/"); warning != "" && verbosity >= levelDefault {
+			cmd.PrintErrf("warning: %s\n", warning)
+		}
+	}
+	cfg := place.cfg
+	if cfg == nil {
+		return
+	}
+	support := projectKindSupport(cfg)
+	if readers := support[spec.Kind(kind)]; len(readers) > 0 && len(cfg.Targets) > 0 && !anyTargetSupports(spec.Kind(kind), setOf(cfg.Targets...), support) {
+		summaryf("→ no enabled target reads %s specs; enable one of: %s\n", kind, commaList(sortedKeys(readers)))
+	}
 }
 
 func validKind(k string) bool {
