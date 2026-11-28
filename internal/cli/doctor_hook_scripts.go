@@ -37,7 +37,7 @@ func reportDivergentHookScripts(cmd *cobra.Command, root string) (bool, error) {
 		return false, err
 	}
 	if !captured {
-		cmd.Println("  (no per-tool hook scripts captured)")
+		cmd.Println("  ✓ no per-tool hook scripts to compare")
 		return false, nil
 	}
 	for _, d := range divergent {

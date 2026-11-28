@@ -67,7 +67,7 @@ func TestReportDivergentHookScripts_NoScriptsDir(t *testing.T) {
 		t.Error("expected drift=false when .agnostic-ai/scripts/ is absent")
 	}
 	out := cmd.OutOrStderr().(*bytes.Buffer).String()
-	if !strings.Contains(out, "(no per-tool hook scripts captured)") {
+	if !strings.Contains(out, "✓ no per-tool hook scripts to compare") {
 		t.Errorf("expected empty-stash notice, got:\n%s", out)
 	}
 }
