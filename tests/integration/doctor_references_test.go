@@ -2,7 +2,7 @@ package integration
 
 import (
 	"os"
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -15,7 +15,7 @@ import (
 // as local references.
 func TestDoctorCheckReferences_CleanForEveryTarget(t *testing.T) {
 	targets := adapters.Names()
-	sort.Strings(targets)
+	slices.Sort(targets)
 	for _, target := range targets {
 		t.Run(target, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())

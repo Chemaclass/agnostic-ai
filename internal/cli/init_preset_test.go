@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 
@@ -55,8 +54,8 @@ func assertPresetSeeds(t *testing.T, preset string) {
 		return rel == "AGNOSTIC_AI.md"
 	})
 	want := presetExpectedFiles[preset]
-	sort.Strings(got)
-	sort.Strings(want)
+	slices.Sort(got)
+	slices.Sort(want)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("preset %q file list mismatch\n want: %v\n  got: %v", preset, want, got)
 	}

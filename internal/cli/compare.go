@@ -263,7 +263,7 @@ func comparedFields(e spec.Entry, targets []string) []string {
 			extra = append(extra, k)
 		}
 	}
-	sort.Strings(extra)
+	slices.Sort(extra)
 	keys = append(keys, extra...)
 
 	if e.Kind == spec.KindMCP {
@@ -500,7 +500,7 @@ func fieldEffect(base, variant []adapters.CapturedFile) (bool, []string) {
 		}
 		delete(without, p)
 	}
-	sort.Strings(landed)
+	slices.Sort(landed)
 	return len(landed) > 0 || len(without) > 0, landed
 }
 
@@ -531,7 +531,7 @@ func pathsWithKey(files []adapters.CapturedFile, field string, value any) (keyed
 			}
 		}
 	}
-	sort.Strings(keyed)
+	slices.Sort(keyed)
 	return keyed, verbatim
 }
 

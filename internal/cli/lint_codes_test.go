@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,8 +109,8 @@ func TestLintCodes_MatchSourceAndDocs(t *testing.T) {
 				extra = append(extra, c)
 			}
 		}
-		sort.Strings(missing)
-		sort.Strings(extra)
+		slices.Sort(missing)
+		slices.Sort(extra)
 		if len(missing) > 0 || len(extra) > 0 {
 			t.Errorf("%s: missing %v, never raised %v", name, missing, extra)
 		}

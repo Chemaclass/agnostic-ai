@@ -6,7 +6,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -409,7 +408,7 @@ func matcherSetKey(segments []string) string {
 		return ""
 	}
 	cp := append([]string(nil), segments...)
-	sort.Strings(cp)
+	slices.Sort(cp)
 	key, _ := json.Marshal(cp)
 	return string(key)
 }

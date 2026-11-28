@@ -247,7 +247,7 @@ func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, re
 			paths = append(paths, p)
 		}
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	files := make([]CapturedFile, 0, len(paths))
 	for _, p := range paths {
 		noteScopedDocumentVars(cfg, target, p, grouped[p])
@@ -458,7 +458,7 @@ func scopePatterns(r spec.Entry, scope string) ([]string, error) {
 			result = append(result, p)
 		}
 	}
-	sort.Strings(result)
+	slices.Sort(result)
 	unique := make([]string, 0, len(result))
 	for _, p := range result {
 		if len(unique) > 0 && unique[len(unique)-1] == p {

@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -216,7 +215,7 @@ func (a app) context() (string, string, error) {
 			names = append(names, path)
 		}
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	index, err := a.command("git", "ls-files", "--stage", "-z")
 	if err != nil {
 		return "", "", err
@@ -926,7 +925,7 @@ func (a app) finalize(m *manifest) (string, error) {
 			rows = append(rows, line)
 		}
 	}
-	sort.Strings(rows)
+	slices.Sort(rows)
 	result := "# target-audit sources lock. Written by scripts/docfetch.sh --update. Do not hand-edit rows.\n# target\tkind\turl\thttp\tmode\tsha256\tchanged\n" + strings.Join(rows, "\n")
 	if len(rows) > 0 {
 		result += "\n"
@@ -946,7 +945,7 @@ func (a app) finalize(m *manifest) (string, error) {
 	}
 	summary := fmt.Sprintf("coverage validated: %d targets, %d sources; %d eligible URLs, %d retained URLs\n", len(m.Targets), len(m.Sources), advanced, withheld)
 	if len(unlocked) > 0 {
-		sort.Strings(unlocked)
+		slices.Sort(unlocked)
 		summary += fmt.Sprintf("%d retained URLs have no lock row: %s\n", len(unlocked), strings.Join(unlocked, " "))
 	}
 	return summary, nil

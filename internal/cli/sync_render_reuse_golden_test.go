@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,7 +160,7 @@ func projectTree(t *testing.T, root string) string {
 	if err != nil {
 		t.Fatalf("walk %s: %v", root, err)
 	}
-	sort.Strings(lines)
+	slices.Sort(lines)
 	return strings.Join(lines, "")
 }
 

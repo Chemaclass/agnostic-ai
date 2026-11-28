@@ -3,7 +3,7 @@ package emit
 import (
 	"fmt"
 	"regexp"
-	"sort"
+	"slices"
 )
 
 // Variable names expanded in spec bodies. Each maps to a path the target
@@ -50,7 +50,7 @@ func ExpandVars(body string, vals map[string]string) (string, []string) {
 	for n := range missing {
 		names = append(names, n)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return out, names
 }
 
@@ -92,7 +92,7 @@ func ExpandRefs(body string, forms map[string]string) (string, []string) {
 	for k := range missing {
 		keywords = append(keywords, k)
 	}
-	sort.Strings(keywords)
+	slices.Sort(keywords)
 	return out, keywords
 }
 

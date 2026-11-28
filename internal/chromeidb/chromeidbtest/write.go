@@ -10,7 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"testing"
 	"unicode/utf16"
 )
@@ -158,7 +158,7 @@ func v8Value(value any) ([]byte, error) {
 		for k := range v {
 			keys = append(keys, k)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		out := []byte{'o'}
 		for _, k := range keys {
 			name, _ := v8Value(k)

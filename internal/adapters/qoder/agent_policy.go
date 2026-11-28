@@ -1,7 +1,7 @@
 package qoder
 
 import (
-	"sort"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -62,6 +62,6 @@ func unknownAgentHookEvents(hooks any) []string {
 			unknown = append(unknown, event)
 		}
 	}
-	sort.Strings(unknown)
+	slices.Sort(unknown)
 	return unknown
 }

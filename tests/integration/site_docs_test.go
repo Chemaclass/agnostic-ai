@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"testing"
 
@@ -941,7 +940,7 @@ func cssAnimationRules(sheet string) ([]string, map[string]bool) {
 			prelude.WriteByte(sheet[index])
 		}
 	}
-	sort.Strings(started)
+	slices.Sort(started)
 	return started, stopped
 }
 
@@ -983,7 +982,7 @@ func landingCopyViolations(prose map[string]string) []string {
 			}
 		}
 	}
-	sort.Strings(violations)
+	slices.Sort(violations)
 	return violations
 }
 

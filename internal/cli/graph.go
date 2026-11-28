@@ -383,7 +383,7 @@ func graphAxes(edges []graphEdge, configuredTargets []string, specFilter, target
 		}
 		specs = append(specs, s)
 	}
-	sort.Strings(specs)
+	slices.Sort(specs)
 	for _, t := range configuredTargets {
 		if _, ok := targetSet[t]; !ok {
 			continue

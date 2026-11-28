@@ -290,7 +290,7 @@ var scopeSiblings = map[string]bool{"AGENTS.override.md": true, "WARP.md": true,
 // Git holds it.
 func (t *againstTree) exportLinkTargets() error {
 	tracked := append([]string(nil), t.tracked...)
-	sort.Strings(tracked)
+	slices.Sort(tracked)
 	done := map[string]bool{}
 	for {
 		var targets []string

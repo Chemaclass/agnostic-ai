@@ -3,7 +3,7 @@ package ellipsis
 import (
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -35,7 +35,7 @@ func reviewPrompt(reviews []spec.Entry) string {
 			scopes = append(scopes, scope)
 		}
 	}
-	sort.Strings(scopes)
+	slices.Sort(scopes)
 	for _, scope := range scopes {
 		parts = append(parts, scopedSection(scope, byScope[scope]))
 	}

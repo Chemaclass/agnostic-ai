@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 
 	"gopkg.in/yaml.v3"
 
@@ -40,7 +39,7 @@ func sortedHookEvents[T any](byEvent map[string][]T) []string {
 	for event := range byEvent {
 		events = append(events, event)
 	}
-	sort.Strings(events)
+	slices.Sort(events)
 	return events
 }
 

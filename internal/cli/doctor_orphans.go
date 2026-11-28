@@ -132,13 +132,8 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 			}
 
 			if backup {
-				backupPath := path + ".bak"
-				backupInfo, err := os.Lstat(backupPath)
-				if err != nil && !errors.Is(err, os.ErrNotExist) {
-					return removed, fmt.Errorf("%s: %w", backupPath, err)
-				}
-				if err == nil && backupInfo.Mode()&os.ModeSymlink != 0 {
-					return removed, fmt.Errorf("%s: refusing symlink backup destination", backupPath)
+				if err := checkBackupDestination(path + ".bak"); err != nil {
+					return removed, err
 				}
 			}
 			// A merged file also holds the user's keys: the confirmation
@@ -179,17 +174,36 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 		reports[i].Orphaned = remaining
 	}
 	if refused > 0 {
-		var causes, fixes []string
-		if len(unloaded) > 0 {
-			causes = append(causes, "target(s) "+strings.Join(unloaded, ", ")+" could not be loaded")
-			fixes = append(fixes, "install or fix them")
-		}
-		// The drift check already printed renderErr itself.
-		if renderErr != nil {
-			causes = append(causes, "entry points could not be rendered")
-			fixes = append(fixes, "fix the render error")
-		}
-		keptf("  ~ kept %d orphaned file(s): %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, strings.Join(causes, " and "), strings.Join(fixes, " and "))
+		reportRefusedOrphans(refused, unloaded, renderErr)
 	}
 	return removed, nil
+}
+
+// checkBackupDestination refuses a backup path that is a symlink, which
+// would send the saved copy somewhere else.
+func checkBackupDestination(backupPath string) error {
+	info, err := os.Lstat(backupPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s: %w", backupPath, err)
+	}
+	if err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%s: refusing symlink backup destination", backupPath)
+	}
+	return nil
+}
+
+// reportRefusedOrphans says why refused orphaned files stayed: sync could
+// not work out what the configuration generates.
+func reportRefusedOrphans(refused int, unloaded []string, renderErr error) {
+	var causes, fixes []string
+	if len(unloaded) > 0 {
+		causes = append(causes, "target(s) "+strings.Join(unloaded, ", ")+" could not be loaded")
+		fixes = append(fixes, "install or fix them")
+	}
+	// The drift check already printed renderErr itself.
+	if renderErr != nil {
+		causes = append(causes, "entry points could not be rendered")
+		fixes = append(fixes, "fix the render error")
+	}
+	keptf("  ~ kept %d orphaned file(s): %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, strings.Join(causes, " and "), strings.Join(fixes, " and "))
 }

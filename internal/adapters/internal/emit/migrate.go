@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
@@ -129,7 +128,7 @@ func orderedMergeKeys(keys map[string]any, order []string) []string {
 			rest = append(rest, k)
 		}
 	}
-	sort.Strings(rest)
+	slices.Sort(rest)
 	return append(names, rest...)
 }
 

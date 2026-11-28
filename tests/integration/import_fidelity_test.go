@@ -12,7 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -200,7 +200,7 @@ func fidelityReport(t *testing.T, dir string, original map[string]corpusFile) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	sort.Strings(lines)
+	slices.Sort(lines)
 	if len(lines) == 0 {
 		return ""
 	}

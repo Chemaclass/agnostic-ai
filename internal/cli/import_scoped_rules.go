@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -97,7 +97,7 @@ func scopedRulesDirs(root, rulesDir string, ownOutputSubtrees map[string]bool, s
 	if err != nil {
 		return nil, fmt.Errorf("scan %s for scoped rules dirs: %w", root, err)
 	}
-	sort.Strings(scopes)
+	slices.Sort(scopes)
 	return scopes, nil
 }
 

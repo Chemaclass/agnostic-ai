@@ -3,7 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -64,7 +64,7 @@ func hookMatcherSlug(matcher string) string {
 // sorted so the order in source files does not affect the hash.
 func hookContentHash(event, matcher string, commands []string) string {
 	sorted := append([]string(nil), commands...)
-	sort.Strings(sorted)
+	slices.Sort(sorted)
 	canon := event + "|" + matcher + "|" + strings.Join(sorted, "\x00")
 	sum := sha256.Sum256([]byte(canon))
 	return hex.EncodeToString(sum[:])[:8]

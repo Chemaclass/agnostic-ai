@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -102,7 +101,7 @@ func hookChangedKeyPaths(base, variant []adapters.CapturedFile, field string, va
 			values[string(raw)]--
 		}
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	return paths, verbatim
 }
 

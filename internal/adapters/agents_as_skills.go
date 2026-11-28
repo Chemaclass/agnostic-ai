@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -106,7 +105,7 @@ func agentsAsSkills(cfg *config.Config, target string) (bool, []string) {
 			conflicts = append(conflicts, t)
 		}
 	}
-	sort.Strings(conflicts)
+	slices.Sort(conflicts)
 	return len(conflicts) == 0, conflicts
 }
 

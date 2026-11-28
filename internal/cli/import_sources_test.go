@@ -3,7 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +69,7 @@ func unimportableDetectedTarget(t *testing.T) (string, []string) {
 	for name := range targetMarkers {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		if !isKnownImportSource(name) {
 			return name, targetMarkers[name]

@@ -4,7 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -374,7 +374,7 @@ func TestDeepMerge_NestedMaps(t *testing.T) {
 	for k := range a {
 		gotKeys = append(gotKeys, k)
 	}
-	sort.Strings(gotKeys)
+	slices.Sort(gotKeys)
 	wantKeys := []string{"x", "y", "z"}
 	if !reflect.DeepEqual(gotKeys, wantKeys) {
 		t.Errorf("merged map keys = %v, want %v", gotKeys, wantKeys)

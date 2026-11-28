@@ -402,7 +402,7 @@ func gitPending(root string, changed []string) []string {
 			pending = append(pending, strings.TrimPrefix(p, prefix))
 		}
 	}
-	sort.Strings(pending)
+	slices.Sort(pending)
 	return pending
 }
 
@@ -471,7 +471,7 @@ func gitTrackedAndIgnored(root string, candidates []string) []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

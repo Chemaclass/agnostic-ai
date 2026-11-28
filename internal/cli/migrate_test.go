@@ -8,7 +8,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -791,7 +791,7 @@ func TestLint_SuggestsThePortableFormExactlyWhereMigrateRewrites(t *testing.T) {
 					rewritten = append(rewritten, strings.TrimSuffix(path, ".yaml"))
 				}
 			}
-			sort.Strings(rewritten)
+			slices.Sort(rewritten)
 			suggested := lintCodeHooks(t, "LINT034")
 			if strings.Join(rewritten, ",") != strings.Join(tc.want, ",") || strings.Join(suggested, ",") != strings.Join(tc.want, ",") {
 				t.Errorf("migrate rewrites %v and lint suggests %v, want both %v", rewritten, suggested, tc.want)
@@ -844,7 +844,7 @@ func lintCodeHooks(t *testing.T, code string) []string {
 			names = append(names, strings.TrimSuffix(path.Base(f.Path), ".yaml"))
 		}
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

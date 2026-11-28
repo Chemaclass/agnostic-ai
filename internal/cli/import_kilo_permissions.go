@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -79,7 +79,7 @@ func importPermissionMap(src string, toolToPortable map[string]string, rule func
 		}
 	}
 	for list := range lists {
-		sort.Strings(lists[list])
+		slices.Sort(lists[list])
 	}
 	return writePermissionsSpec(dstDir, specName, lists)
 }
@@ -133,6 +133,6 @@ func sortedPermissionTools(m map[string]json.RawMessage) []string {
 	for k := range m {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

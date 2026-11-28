@@ -52,40 +52,8 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 	if _, err := importSkillFoldersWith(root, filepath.Join(root, skills), importSourcePath(root, src.Skills), skillFolderImportOpts{Fields: &fields, TransformSkill: transform, SkipNames: seen}); err != nil {
 		return err
 	}
-	flat, err := os.ReadDir(filepath.Join(root, skills))
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("read %s: %w", skills, err)
-	}
-	for _, f := range flat {
-		if f.IsDir() || filepath.Ext(f.Name()) != ".md" {
-			continue
-		}
-		name := strings.TrimSuffix(f.Name(), ".md")
-		if seen[name] {
-			continue
-		}
-		path := filepath.Join(root, skills, f.Name())
-		if !regularFileInside(root, path) {
-			return fmt.Errorf("%s: skill must be a regular file inside the project", path)
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		data, err = normalizeKimiMarkdown("skill", data, name)
-		if err != nil {
-			return err
-		}
-		_, _, meta := claudeFrontmatter(string(data))
-		semanticName, _ := meta["name"].(string)
-		if seen[semanticName] {
-			continue
-		}
-		seen[semanticName] = true
-		dstPath := filepath.Join(importSourcePath(root, src.Skills), name+".md")
-		if err := importWriteSpecMarkdown(dstPath, data, 0o644, fields); err != nil {
-			return fmt.Errorf("write %s: %w", dstPath, err)
-		}
+	if err := importKimiFlatSkills(root, skills, importSourcePath(root, src.Skills), fields, seen); err != nil {
+		return err
 	}
 	servers, err := readJSONMapAt(filepath.Join(root, mcp), "mcpServers")
 	if err != nil {
@@ -206,6 +174,47 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 		return fmt.Errorf("import Kimi instructions: %w", err)
 	}
 	return captureHookScripts(root, "kimi")
+}
+
+// importKimiFlatSkills imports each flat <name>.md skill in the skills
+// directory whose name is not in seen, and records the names it imports.
+func importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[string]bool) error {
+	flat, err := os.ReadDir(filepath.Join(root, skills))
+	if err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("read %s: %w", skills, err)
+	}
+	for _, f := range flat {
+		if f.IsDir() || filepath.Ext(f.Name()) != ".md" {
+			continue
+		}
+		name := strings.TrimSuffix(f.Name(), ".md")
+		if seen[name] {
+			continue
+		}
+		path := filepath.Join(root, skills, f.Name())
+		if !regularFileInside(root, path) {
+			return fmt.Errorf("%s: skill must be a regular file inside the project", path)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		data, err = normalizeKimiMarkdown("skill", data, name)
+		if err != nil {
+			return err
+		}
+		_, _, meta := claudeFrontmatter(string(data))
+		semanticName, _ := meta["name"].(string)
+		if seen[semanticName] {
+			continue
+		}
+		seen[semanticName] = true
+		dstPath := filepath.Join(dst, name+".md")
+		if err := importWriteSpecMarkdown(dstPath, data, 0o644, fields); err != nil {
+			return fmt.Errorf("write %s: %w", dstPath, err)
+		}
+	}
+	return nil
 }
 func writeKimiRule(dst, name, body, scope string) error {
 	meta := map[string]any{"name": name}

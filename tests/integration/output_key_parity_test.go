@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -181,7 +181,7 @@ func emittedPaths(t *testing.T, target string, cfg *config.Config, entries ...sp
 	for _, f := range sess.StopCapture() {
 		paths = append(paths, filepath.ToSlash(f.Path))
 	}
-	sort.Strings(paths)
+	slices.Sort(paths)
 	return paths
 }
 
@@ -216,7 +216,7 @@ func documentedOutputKeys(t *testing.T) map[string][]string {
 			seen[m[2]] = true
 			out[target] = append(out[target], m[2])
 		}
-		sort.Strings(out[target])
+		slices.Sort(out[target])
 	}
 	return out
 }

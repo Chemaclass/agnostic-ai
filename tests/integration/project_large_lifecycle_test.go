@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -814,7 +814,7 @@ func assertLifecycleOutputs(t *testing.T, root string, want map[string][]byte) {
 			different = append(different, path)
 		}
 	}
-	sort.Strings(different)
+	slices.Sort(different)
 	if len(different) > 0 {
 		t.Errorf("lifecycle outputs differ in %s: %v", root, different)
 	}

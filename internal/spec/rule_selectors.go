@@ -3,7 +3,6 @@ package spec
 import (
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -35,7 +34,7 @@ func (e Entry) NativeRuleTargets() []string {
 			}
 		}
 	}
-	sort.Strings(targets)
+	slices.Sort(targets)
 	return targets
 }
 
