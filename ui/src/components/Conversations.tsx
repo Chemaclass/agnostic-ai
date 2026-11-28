@@ -354,7 +354,7 @@ export function ConversationsPage() {
             {loading ? 'Loading the week before…' : older.state === 'failed' ? 'Try again' : 'Load the week before'}
           </button>
         )}
-        {(cloudNote || !next) && (
+        {(cloudNote || (!next && !(groups.length === 0 && query.trim() !== ''))) && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
       </div>}

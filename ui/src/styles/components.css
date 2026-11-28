@@ -1714,6 +1714,12 @@ textarea:focus {
   border-bottom: 1px solid var(--line);
 }
 
+/* The scrolling row clips a ring drawn outside the tab, so it sits inside. */
+
+.section-tabs [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Every page keeps its tabs on one line and scrolls the row; a faded edge shows more tabs that way. */
 
 .section-tabs[data-more-end] {
