@@ -1,6 +1,8 @@
 package emit
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -235,11 +237,7 @@ func ResolveMetaOrdered(meta map[string]any, keys []string, target string) (map[
 	if nested, ok := meta[XPrefix+target].(map[string]any); ok {
 		// Same reason: iterate the x-<target> keys in sorted order so the
 		// keys it introduces emit deterministically.
-		nestedKeys := make([]string, 0, len(nested))
-		for nk := range nested {
-			nestedKeys = append(nestedKeys, nk)
-		}
-		sort.Strings(nestedKeys)
+		nestedKeys := slices.Sorted(maps.Keys(nested))
 		for _, nk := range nestedKeys {
 			nv := nested[nk]
 			if nv == nil {

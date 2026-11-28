@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -738,11 +738,7 @@ func keyTypo(kind spec.Kind, key string, targets []string) (nearMiss, bool) {
 func lintNearMissKeys(entries []spec.Entry, targets []string) []lintFinding {
 	var out []lintFinding
 	for _, e := range entries {
-		keys := make([]string, 0, len(e.Meta))
-		for k := range e.Meta {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(e.Meta))
 		for _, k := range keys {
 			if e.Kind == spec.KindSkill && k == "allowed-tools" || readByATarget(e, k, targets) {
 				continue

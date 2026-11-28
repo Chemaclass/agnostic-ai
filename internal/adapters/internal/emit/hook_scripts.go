@@ -21,12 +21,14 @@
 package emit
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -513,4 +515,19 @@ func NeutralHookScriptNames(command string, literal bool) []string {
 		names = append(names, ref.name)
 	}
 	return names
+}
+
+// WriteHooksJSON writes doc, a target's rendered hooks, as indented JSON to
+// target's hooks file (outputs.<target>.hooks-file, else defaultFile), along
+// with the scripts the neutral hooks in hooks run.
+func (s *Session) WriteHooksJSON(cfg *config.Config, target, defaultFile string, hooks []spec.Entry, doc any, dryRun bool) error {
+	body, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return err
+	}
+	path := OutputHooksFile(cfg, target, defaultFile)
+	if err := s.MaterializeNeutralHookScripts(hooks, target, HookScriptsDir(target), dryRun); err != nil {
+		return err
+	}
+	return s.WriteFile(path, string(body)+"\n", dryRun)
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 
@@ -142,11 +143,7 @@ func lintCoverageAccept(m coverageMatch) []lintFinding {
 			Message:  fmt.Sprintf("coverage.accept entry %s matches no coverage note; remove it", a),
 		})
 	}
-	failed := make([]string, 0, len(m.failed))
-	for t := range m.failed {
-		failed = append(failed, t)
-	}
-	slices.Sort(failed)
+	failed := slices.Sorted(maps.Keys(m.failed))
 	for _, t := range failed {
 		findings = append(findings, lintFinding{
 			Code:     "LINT024",

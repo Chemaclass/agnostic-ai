@@ -2,7 +2,8 @@ package config
 
 import (
 	"encoding/json"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -39,11 +40,7 @@ func (t ModelTier) MarshalJSON() ([]byte, error) {
 // effort that is neither a scalar nor a map of scalars, and a
 // description that would break the rendered line, naming source.
 func ValidateModels(tiers map[string]ModelTier, source string) error {
-	names := make([]string, 0, len(tiers))
-	for name := range tiers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(tiers))
 	for _, name := range names {
 		if name == "" {
 			return errs.Coded(errs.CodeConfigDecode, "%s: models: a tier needs a name", source)

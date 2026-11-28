@@ -134,7 +134,7 @@ func importGrokSkillName(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	if name := mappingValue(mapping, "name"); name != nil {
-		setMappingNode(xTargetMapping(mapping, "x-grok"), "name", name)
+		setMappingKey(xTargetMapping(mapping, "x-grok"), "name", name)
 		removeMappingKey(mapping, "name")
 	}
 	return encodeFrontmatter(mapping, rest, "grok")

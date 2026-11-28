@@ -123,29 +123,11 @@ func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, re
 			continue
 		}
 		if target == "grok" {
-			patterns, err := scopePatterns(r, scope)
+			rules, err := grokScopedRules(cfg, r, original, scope)
 			if err != nil {
-				return out, nil, fmt.Errorf("%s: grok scope: %w", r.Path, err)
+				return out, nil, err
 			}
-			if len(patterns) == 0 {
-				out.Rules = append(out.Rules, original)
-				continue
-			}
-			directories, err := scopeDirectories(patterns)
-			if err != nil {
-				if err := unsupportedScope(cfg, target, r, err.Error()); err != nil {
-					return out, nil, err
-				}
-				continue
-			}
-			for _, directory := range directories {
-				copy := original
-				copy.Meta = maps.Clone(original.Meta)
-				delete(copy.Meta, "globs")
-				delete(copy.Meta, "paths")
-				copy.Scope = directory
-				out.Rules = append(out.Rules, copy)
-			}
+			out.Rules = append(out.Rules, rules...)
 			continue
 		}
 		if scope == "" {
@@ -239,63 +221,11 @@ func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, re
 			}
 			continue
 		}
-		// "trigger" stays out of this exclusion: unlike the file-matching
-		// keys below, it is an activation-mode override
-		// (antigravity's x-antigravity.trigger, honored first in
-		// ruleTrigger before any glob/alwaysApply check runs) rather
-		// than a competing selector, so keeping it does not reopen the
-		// portable scope contract those keys guard. Qoder's own
-		// ruleMarkdown strips a scoped entry's "trigger" independently
-		// at render time, so this is not qoder's only guard (#1114
-		// review: a scoped antigravity `manual` rule otherwise lost
-		// its override here and re-derived as `glob` from the scope's
-		// own forced globs on the very next sync).
-		custom, _ := CustomTargetMeta(original.Meta, target, "scope", "paths", "globs", "alwaysApply", "applyTo", "fileMatchPattern", "inclusion", "glob", "regex")
-		if len(custom) > 0 {
-			r.Meta["x-"+target] = custom
-		}
-		r.Meta["paths"] = patterns
-		nativeGlobs := r.Meta["globs"]
-		r.Meta["globs"] = strings.Join(patterns, ",")
-		if listScopeSelectors(target) && target != "continue" {
-			r.Meta["globs"] = patterns
-		}
-		r.Meta["alwaysApply"] = false
-		// Native activation keys must not override the portable scope contract.
-		for _, k := range []string{"applyTo", "fileMatchPattern", "inclusion", "trigger", "glob", "regex"} {
-			delete(r.Meta, k)
-		}
-		if target == "continue" {
-			delete(r.Meta, "alwaysApply")
-			switch nativeGlobs.(type) {
-			case []string, []any:
-				r.Meta["globs"] = patterns
-			default:
-				if len(patterns) > 1 {
-					r.Meta["globs"] = patterns
-				}
-			}
-		}
-		for _, k := range []string{"paths", "globs", "alwaysApply"} {
-			if _, ok := r.Meta[k]; ok && !containsKey(r.MetaKeys, k) {
-				r.MetaKeys = append(r.MetaKeys, k)
-			}
-		}
-		out.Rules = append(out.Rules, r)
+		out.Rules = append(out.Rules, withScopeSelectors(r, original, target, patterns))
 	}
 	if target == "codebuddy" {
-		for _, r := range out.Rules {
-			resolved := ResolveMeta(r.Meta, target)
-			if resolved["instruction-file"] == nil {
-				continue
-			}
-			scope, err := spec.RuleScope(r)
-			if err != nil {
-				return out, nil, err
-			}
-			if path := filepath.Join(scope, "CODEBUDDY.md"); scope != "" && len(grouped[path]) > 0 {
-				return out, nil, fmt.Errorf("%s: codebuddy: native activation conflicts with plain scoped instructions in %s; keep one instruction policy for this file", r.Path, path)
-			}
+		if err := checkCodebuddyInstructionConflicts(out.Rules, grouped); err != nil {
+			return out, nil, err
 		}
 	}
 	vals := VarsFor(cfg, target)
@@ -324,6 +254,100 @@ func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, re
 		files = append(files, CapturedFile{Path: p, Content: scopedDocument(cfg, target, p, grouped[p], sections[p])})
 	}
 	return out, files, nil
+}
+
+// grokScopedRules returns the rules Grok receives for r: the original when it
+// selects no files, otherwise one copy per directory its selectors name. A
+// selector Grok cannot place in a directory is reported as unsupported.
+func grokScopedRules(cfg *config.Config, r, original spec.Entry, scope string) ([]spec.Entry, error) {
+	patterns, err := scopePatterns(r, scope)
+	if err != nil {
+		return nil, fmt.Errorf("%s: grok scope: %w", r.Path, err)
+	}
+	if len(patterns) == 0 {
+		return []spec.Entry{original}, nil
+	}
+	directories, err := scopeDirectories(patterns)
+	if err != nil {
+		return nil, unsupportedScope(cfg, "grok", r, err.Error())
+	}
+	rules := make([]spec.Entry, 0, len(directories))
+	for _, directory := range directories {
+		copy := original
+		copy.Meta = maps.Clone(original.Meta)
+		delete(copy.Meta, "globs")
+		delete(copy.Meta, "paths")
+		copy.Scope = directory
+		rules = append(rules, copy)
+	}
+	return rules, nil
+}
+
+// withScopeSelectors rewrites r's activation metadata so target's native
+// rule file applies it to patterns alone. original supplies the target's own
+// x-<target> keys, which survive except for competing selectors.
+func withScopeSelectors(r, original spec.Entry, target string, patterns []string) spec.Entry {
+	// "trigger" stays out of this exclusion: unlike the file-matching
+	// keys below, it is an activation-mode override
+	// (antigravity's x-antigravity.trigger, honored first in
+	// ruleTrigger before any glob/alwaysApply check runs) rather
+	// than a competing selector, so keeping it does not reopen the
+	// portable scope contract those keys guard. Qoder's own
+	// ruleMarkdown strips a scoped entry's "trigger" independently
+	// at render time, so this is not qoder's only guard (#1114
+	// review: a scoped antigravity `manual` rule otherwise lost
+	// its override here and re-derived as `glob` from the scope's
+	// own forced globs on the very next sync).
+	custom, _ := CustomTargetMeta(original.Meta, target, "scope", "paths", "globs", "alwaysApply", "applyTo", "fileMatchPattern", "inclusion", "glob", "regex")
+	if len(custom) > 0 {
+		r.Meta["x-"+target] = custom
+	}
+	r.Meta["paths"] = patterns
+	nativeGlobs := r.Meta["globs"]
+	r.Meta["globs"] = strings.Join(patterns, ",")
+	if listScopeSelectors(target) && target != "continue" {
+		r.Meta["globs"] = patterns
+	}
+	r.Meta["alwaysApply"] = false
+	// Native activation keys must not override the portable scope contract.
+	for _, k := range []string{"applyTo", "fileMatchPattern", "inclusion", "trigger", "glob", "regex"} {
+		delete(r.Meta, k)
+	}
+	if target == "continue" {
+		delete(r.Meta, "alwaysApply")
+		switch nativeGlobs.(type) {
+		case []string, []any:
+			r.Meta["globs"] = patterns
+		default:
+			if len(patterns) > 1 {
+				r.Meta["globs"] = patterns
+			}
+		}
+	}
+	for _, k := range []string{"paths", "globs", "alwaysApply"} {
+		if _, ok := r.Meta[k]; ok && !slices.Contains(r.MetaKeys, k) {
+			r.MetaKeys = append(r.MetaKeys, k)
+		}
+	}
+	return r
+}
+
+// checkCodebuddyInstructionConflicts rejects a natively activated rule whose
+// scope already holds a plain scoped CODEBUDDY.md.
+func checkCodebuddyInstructionConflicts(rules []spec.Entry, grouped map[string][]spec.Entry) error {
+	for _, r := range rules {
+		if ResolveMeta(r.Meta, "codebuddy")["instruction-file"] == nil {
+			continue
+		}
+		scope, err := spec.RuleScope(r)
+		if err != nil {
+			return err
+		}
+		if path := filepath.Join(scope, "CODEBUDDY.md"); scope != "" && len(grouped[path]) > 0 {
+			return fmt.Errorf("%s: codebuddy: native activation conflicts with plain scoped instructions in %s; keep one instruction policy for this file", r.Path, path)
+		}
+	}
+	return nil
 }
 
 // scopedReviewSections keys the scoped review sections by the AGENTS.md
@@ -362,10 +386,6 @@ func emptySelectorList(value any) bool {
 	default:
 		return false
 	}
-}
-
-func containsKey(keys []string, key string) bool {
-	return slices.Contains(keys, key)
 }
 
 func unsupportedScope(cfg *config.Config, target string, r spec.Entry, reason string) error {
@@ -605,11 +625,7 @@ func CheckScopeReaders(bundles map[string]spec.Bundle, files map[string]Captured
 	if len(configs) > 0 {
 		cfg = configs[0]
 	}
-	paths := make([]string, 0, len(files))
-	for path := range files {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(files))
 	for _, path := range paths {
 		file := files[path]
 		if filepath.Base(path) == "AGENTS.md" && filepath.Base(filepath.Dir(path)) != ".kimi-code" {

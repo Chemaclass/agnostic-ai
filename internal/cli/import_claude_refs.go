@@ -2,10 +2,11 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -76,11 +77,7 @@ func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayou
 	prefixes := claudeRefPrefixes(src, layout, flatSkills)
 	entry := filepath.Clean(filepath.Join(root, agnosticMainFile))
 	rulesPrefix := filepath.ToSlash(filepath.Clean(layout.rules)) + "/"
-	paths := make([]string, 0, len(written))
-	for p := range written {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(written))
 	for _, path := range paths {
 		if !strings.HasSuffix(path, ".md") {
 			continue

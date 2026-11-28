@@ -450,7 +450,7 @@ func importKiroAgentDocument(data []byte, canonicalName string, projectServers m
 	if at >= 0 {
 		display := mapping.Content[at+1]
 		mapping.Content = append(mapping.Content[:at], mapping.Content[at+2:]...)
-		setMappingNode(xTargetMapping(mapping, "x-kiro"), "name", display)
+		setMappingKey(xTargetMapping(mapping, "x-kiro"), "name", display)
 	}
 	out, err := encodeFrontmatter(mapping, rest, "kiro")
 	if err != nil {

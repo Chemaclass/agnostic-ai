@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"slices"
 
 	"gopkg.in/yaml.v3"
@@ -19,11 +20,7 @@ import (
 // tool default. source leads the message.
 func validateTierTargets(tiers map[string]config.ModelTier, source string) error {
 	for _, name := range sortedTierNames(tiers) {
-		keys := make([]string, 0, len(tiers[name].Models))
-		for key := range tiers[name].Models {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
+		keys := slices.Sorted(maps.Keys(tiers[name].Models))
 		for _, key := range keys {
 			if key == "default" || slices.Contains(adapters.Names(), key) {
 				continue
@@ -109,6 +106,7 @@ func sameScalar(a, b any) bool {
 	return a == nil && b == nil || equalScalar(a, b)
 }
 
+// removeMappingKey removes key from mapping.
 func removeMappingKey(mapping *yaml.Node, key string) {
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		if mapping.Content[i].Value == key {

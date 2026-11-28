@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -774,11 +775,7 @@ func hookRunEnv(target, root string, ctx hookEnvContext, h hookrun.Handler) []st
 			env = append(env, "AUGMENT_TOOL_NAME="+ctx.tool)
 		}
 	}
-	keys := make([]string, 0, len(h.Env))
-	for k := range h.Env {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(h.Env))
 	for _, k := range keys {
 		env = append(env, k+"="+h.Env[k])
 	}

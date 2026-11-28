@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -375,11 +377,7 @@ func (t *againstTree) diagnoseSkillLinks(cfg *config.Config, reports []driftRepo
 	if strings.TrimSpace(policy) != "false" {
 		return nil, nil
 	}
-	paths := make([]string, 0, len(links))
-	for link := range links {
-		paths = append(paths, link)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(links))
 	failures := make([]againstSkillLinkFailure, 0, len(paths))
 	for _, link := range paths {
 		message := link + ": Git exported this shared skill link as a plain file because core.symlinks=false; where link creation is supported, run git config --local core.symlinks true and rerun the check; otherwise set sync.shared-skills: false, run agnostic-ai sync, and stage the config and real skill copies"

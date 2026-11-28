@@ -449,11 +449,7 @@ func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string) {
 	if files == 0 {
 		return
 	}
-	names := make([]string, 0, len(writers))
-	for t := range writers {
-		names = append(names, t)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(writers))
 	verb := "are"
 	if files == 1 {
 		verb = "is"

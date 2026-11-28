@@ -71,17 +71,9 @@ func importOriginalSourcePath(path string) string {
 	return path
 }
 
-func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previewCopy) ([]importSourceCopy, error) {
-	if copied.files == nil {
-		copied.files = map[previewFileKey][]previewCopiedFile{}
-	}
-	if copied.dirs == nil {
-		copied.dirs = previewDirectoryCopies{resolveImportSourceExisting(project): shadow}
-	}
-	cfg, err := config.Load(shadow)
-	if err != nil {
-		return nil, nil
-	} // The importer reports config errors.
+// absoluteImportSourceDirs lists the absolute source directories of cfg
+// once each, a parent before the directories inside it.
+func absoluteImportSourceDirs(cfg *config.Config) []string {
 	var dirs []string
 	for _, dir := range sourceDirsByKind(cfg.Sources) {
 		if filepath.IsAbs(dir) {
@@ -98,24 +90,44 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 		}
 		return strings.Compare(a, b)
 	})
-	dirs = slices.Compact(dirs)
+	return slices.Compact(dirs)
+}
+
+// coveredImportSourceTarget returns where dir already sits in an earlier
+// copy: inside the copy of a parent directory, or behind a new alias when
+// another path to the same directory was copied. It returns "" when no copy
+// covers dir.
+func coveredImportSourceTarget(copies []importSourceCopy, dir, physical, previewRoot string) (string, error) {
+	for _, copy := range copies {
+		if rel, nested := pathBelow(copy.original, dir); nested {
+			return filepath.Join(copy.shadow, rel), nil
+		}
+		if rel, alias := pathBelow(copy.physical, physical); alias {
+			return newImportSourceAlias(previewRoot, filepath.Join(copy.shadow, rel))
+		}
+	}
+	return "", nil
+}
+
+func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previewCopy) ([]importSourceCopy, error) {
+	if copied.files == nil {
+		copied.files = map[previewFileKey][]previewCopiedFile{}
+	}
+	if copied.dirs == nil {
+		copied.dirs = previewDirectoryCopies{resolveImportSourceExisting(project): shadow}
+	}
+	cfg, err := config.Load(shadow)
+	if err != nil {
+		return nil, nil
+	} // The importer reports config errors.
+	dirs := absoluteImportSourceDirs(cfg)
 	projectPhysical := resolveImportSourceExisting(project)
 	var copies []importSourceCopy
 	for _, dir := range dirs {
 		physical := resolveImportSourceExisting(dir)
-		var target string
-		for _, copy := range copies {
-			if rel, nested := pathBelow(copy.original, dir); nested {
-				target = filepath.Join(copy.shadow, rel)
-				break
-			}
-			if rel, alias := pathBelow(copy.physical, physical); alias {
-				target, err = newImportSourceAlias(previewRoot, filepath.Join(copy.shadow, rel))
-				if err != nil {
-					return nil, err
-				}
-				break
-			}
+		target, err := coveredImportSourceTarget(copies, dir, physical, previewRoot)
+		if err != nil {
+			return nil, err
 		}
 		if target == "" {
 			if reused, ok := copied.dirs.shadow(physical); ok {

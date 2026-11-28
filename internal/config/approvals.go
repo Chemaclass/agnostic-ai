@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -81,11 +81,7 @@ func (a ApprovalsConfig) Validate(source string) error {
 		name   string
 		values map[string]string
 	}{{"approvals.tools", a.Tools}, {"approvals.projects", a.Projects}} {
-		keys := make([]string, 0, len(field.values))
-		for key := range field.values {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(maps.Keys(field.values))
 		for _, key := range keys {
 			if err := validApprovalMode(source, field.name+"."+key, field.values[key]); err != nil {
 				return err

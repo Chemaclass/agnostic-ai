@@ -3,6 +3,7 @@ package overview
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -129,18 +130,10 @@ func configValues(cfg *config.Config) []Value {
 	if len(cfg.Builtins) > 0 {
 		out = append(out, Value{Key: "builtins", Type: ValueList, List: slices.Clone(cfg.Builtins)})
 	}
-	tiers := make([]string, 0, len(cfg.Models))
-	for name := range cfg.Models {
-		tiers = append(tiers, name)
-	}
-	slices.Sort(tiers)
+	tiers := slices.Sorted(maps.Keys(cfg.Models))
 	for _, name := range tiers {
 		tier := cfg.Models[name]
-		targets := make([]string, 0, len(tier.Models))
-		for target := range tier.Models {
-			targets = append(targets, target)
-		}
-		slices.Sort(targets)
+		targets := slices.Sorted(maps.Keys(tier.Models))
 		list := make([]string, 0, len(targets)+1)
 		for _, target := range targets {
 			list = append(list, target+": "+tier.Models[target])

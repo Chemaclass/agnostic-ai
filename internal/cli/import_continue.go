@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -195,11 +196,7 @@ func parseContinueJSONMCPs(src string, data []byte) ([]continueMCPFile, error) {
 		name := strings.TrimSuffix(filepath.Base(src), ".json")
 		servers[name] = doc
 	}
-	names := make([]string, 0, len(servers))
-	for name := range servers {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(servers))
 	if err := spec.ValidateMCPNames(names); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", src, err)
 	}

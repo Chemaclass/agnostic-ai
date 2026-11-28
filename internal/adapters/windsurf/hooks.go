@@ -113,15 +113,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	if doc == nil {
 		return nil
 	}
-	body, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
-	if err := sess.MaterializeNeutralHookScripts(hooks, target, emit.HookScriptsDir(target), dryRun); err != nil {
-		return err
-	}
-	return sess.WriteFile(path, string(body)+"\n", dryRun)
+	return sess.WriteHooksJSON(cfg, target, defaultHooksFile, hooks, doc, dryRun)
 }
 
 // buildHooks returns the rendered document, or nil when no spec

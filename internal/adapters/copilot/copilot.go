@@ -145,9 +145,10 @@
 package copilot
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -234,11 +235,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	byDir := skillsByDir(sess, b.Skills, skillsDir, skillsDir == defaultSkillsDir)
-	dirs := make([]string, 0, len(byDir))
-	for dir := range byDir {
-		dirs = append(dirs, dir)
-	}
-	sort.Strings(dirs)
+	dirs := slices.Sorted(maps.Keys(byDir))
 	for _, dir := range dirs {
 		if err := writeSkillFolders(sess, byDir[dir], dir, dryRun); err != nil {
 			return err

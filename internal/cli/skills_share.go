@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -216,11 +218,7 @@ func underDir(path, dir string) bool {
 // folderFingerprint hashes the rel-path -> content map so byte-identical
 // folders compare equal regardless of capture order.
 func folderFingerprint(files map[string]string) string {
-	rels := make([]string, 0, len(files))
-	for rel := range files {
-		rels = append(rels, rel)
-	}
-	sort.Strings(rels)
+	rels := slices.Sorted(maps.Keys(files))
 	h := sha256.New()
 	for _, rel := range rels {
 		h.Write([]byte(rel))

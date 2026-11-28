@@ -39,15 +39,8 @@ func (Adapter) TranslatePermission(list, rule string) ([]string, bool) {
 	return []string{tool}, true
 }
 
-func (Adapter) TranslateAgentCapability(rule string) ([]string, bool) {
-	tool, pattern, ok := permissionRule(rule)
-	if !ok {
-		return nil, false
-	}
-	if pattern != "*" {
-		tool += "(" + pattern + ")"
-	}
-	return []string{tool}, true
+func (a Adapter) TranslateAgentCapability(rule string) ([]string, bool) {
+	return a.TranslatePermission("", rule)
 }
 
 func (Adapter) TranslatePermissionContext(list, rule string, entry spec.Entry, settings []spec.Entry, _ *config.Config) emit.CapabilityTranslation {

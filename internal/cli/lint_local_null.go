@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 
@@ -72,11 +73,7 @@ func lintLocalNulls() ([]lintFinding, error) {
 		}
 	}
 	walk(values, shared, "")
-	keys := make([]string, 0, len(messages))
-	for key := range messages {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(messages))
 	var findings []lintFinding
 	for _, key := range keys {
 		findings = append(findings, lintFinding{Code: "LINT055", Severity: lintWarn, Path: path, Message: messages[key]})

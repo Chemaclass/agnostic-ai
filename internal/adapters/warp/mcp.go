@@ -54,18 +54,7 @@ func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
 }
 
 func buildMCPServers(mcps []spec.Entry) map[string]any {
-	servers := map[string]any{}
-	for _, e := range mcps {
-		if e.Name == "" {
-			continue
-		}
-		entry := buildMCPServer(e)
-		if len(entry) == 0 {
-			continue
-		}
-		servers[e.Name] = entry
-	}
-	return servers
+	return emit.MCPServersBy(mcps, buildMCPServer)
 }
 
 // buildMCPServer renders one `mcpServers` entry. This adapter held the

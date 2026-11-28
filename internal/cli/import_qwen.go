@@ -201,7 +201,7 @@ func scopeQwenFields(data []byte, keep ...string) ([]byte, error) {
 		if value == nil {
 			continue
 		}
-		setMappingNode(xTargetMapping(mapping, "x-qwen"), key, value)
+		setMappingKey(xTargetMapping(mapping, "x-qwen"), key, value)
 		for i := 0; i+1 < len(mapping.Content); i += 2 {
 			if mapping.Content[i].Value == key {
 				mapping.Content = append(mapping.Content[:i], mapping.Content[i+2:]...)

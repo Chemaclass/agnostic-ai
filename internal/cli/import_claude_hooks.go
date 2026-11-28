@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -41,11 +40,7 @@ func importClaudeHooks(root, dstDir string) (int, error) {
 	if len(s.Hooks) == 0 {
 		return 0, nil
 	}
-	events := make([]string, 0, len(s.Hooks))
-	for e := range s.Hooks {
-		events = append(events, e)
-	}
-	sort.Strings(events)
+	events := slices.Sorted(maps.Keys(s.Hooks))
 
 	pin := newClaudeHookPin(root)
 	namer := newClaudeHookNamer(dstDir)

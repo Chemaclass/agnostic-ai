@@ -121,7 +121,7 @@ func importScopedAgentValue(data []byte, target, native, portable, key string, h
 		}
 		custom.Content = append(custom.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: k}, &node)
 	}
-	setMappingNode(custom, key, value)
+	setMappingKey(custom, key, value)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -146,14 +146,4 @@ func xTargetMapping(mapping *yaml.Node, key string) *yaml.Node {
 	block := &yaml.Node{Kind: yaml.MappingNode}
 	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, block)
 	return block
-}
-
-func setMappingNode(mapping *yaml.Node, key string, value *yaml.Node) {
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			mapping.Content[i+1] = value
-			return
-		}
-	}
-	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, value)
 }

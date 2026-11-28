@@ -10,18 +10,7 @@ import (
 // settings.go, which merges this map and the settings hatch into that
 // one file in a single pass.
 func buildMCPMap(mcps []spec.Entry) map[string]any {
-	out := map[string]any{}
-	for _, e := range mcps {
-		if e.Name == "" {
-			continue
-		}
-		entry := buildMCPEntry(e)
-		if len(entry) == 0 {
-			continue
-		}
-		out[e.Name] = entry
-	}
-	return out
+	return emit.MCPServersBy(mcps, buildMCPEntry)
 }
 
 // buildMCPEntry renders a single MCP server in Amp's settings shape.

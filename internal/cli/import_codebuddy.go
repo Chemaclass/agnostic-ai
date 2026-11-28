@@ -512,7 +512,7 @@ func preserveCodebuddySharedFields(existing, imported *yaml.Node) {
 		}
 		custom := xTargetMapping(imported, "x-codebuddy")
 		if mappingValue(custom, key) == nil {
-			setMappingNode(custom, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"})
+			setMappingKey(custom, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null", Value: "null"})
 		}
 	}
 }
