@@ -82,7 +82,7 @@ Unlike an agent's tool list, `allowed-tools` keeps paths and patterns, so `shell
 
 Only `SKILL.md` and flat `skills/*.md` files are read as skills. Every other file in a nested skill directory is a bundled file (scripts, templates, fixtures, extra `*.md`). It is copied unchanged, with its executable bit, to the same relative path under each tool's skills directory.
 
-A body can point at another skill with [`{{$SKILLS_DIR}}`](@/docs/spec-format/shared-features.md#path-variables-name), which becomes each tool's own skills directory.
+A body can point at another skill with [`{% raw %}{{$SKILLS_DIR}}{% endraw %}`](@/docs/spec-format/shared-features.md#path-variables-name), which becomes each tool's own skills directory.
 
 | Tool | Gets |
 |------|------|

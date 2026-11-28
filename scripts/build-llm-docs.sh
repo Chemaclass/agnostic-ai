@@ -49,6 +49,7 @@ render_doc() {
     !in_frontmatter && $0 ~ /^## .* \{#[a-z0-9-]+ \.legacy-anchor\}$/ { next }
     !in_frontmatter { print }
   ' "$1" | sed -E \
+    -e 's/\{% (end)?raw %\}//g' \
     -e 's|\]\(@/docs/([^)#]+)/_index\.md(#[^)]+)?\)|](https://agnostic-ai.org/docs/\1/\2)|g' \
     -e 's|\]\(@/docs/([^)#]+)\.md(#[^)]+)?\)|](https://agnostic-ai.org/docs/\1/\2)|g'
 }

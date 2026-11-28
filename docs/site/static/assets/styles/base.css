@@ -557,6 +557,11 @@ html.search-open {
   outline: none;
 }
 
+.site-search-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .site-search-close {
   min-height: 2rem;
   display: inline-flex;

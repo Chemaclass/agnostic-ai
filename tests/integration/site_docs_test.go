@@ -1053,6 +1053,11 @@ func TestSiteDocs_BuildsPlainTextAgentEntryPoints(t *testing.T) {
 	if !strings.Contains(fullDocs, "# Set up agnostic-ai with a coding agent") {
 		t.Error("llms-full.txt does not include the agent setup guide")
 	}
+	for _, tag := range []string{"{% raw %}", "{% endraw %}", "{% <details", "{% </details"} {
+		if strings.Contains(fullDocs, tag) {
+			t.Errorf("llms-full.txt carries the site template tag %q", tag)
+		}
+	}
 	_, setup, ok := strings.Cut(fullDocs, "# Set up your project {#getting-started}")
 	if !ok {
 		t.Fatal("llms-full.txt is missing the setup walkthrough")
