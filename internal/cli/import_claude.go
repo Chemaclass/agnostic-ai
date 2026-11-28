@@ -606,7 +606,7 @@ func copyMarkdownFileNamed(src, dst, name string) error {
 		return fmt.Errorf("read %s: %w", src, err)
 	}
 	importReadingNative(src)
-	out := []byte(header.Strip(string(data)))
+	out := repairLooseFrontmatter([]byte(header.Strip(string(data))))
 	if name != "" {
 		out = withSpecName(out, name)
 	}

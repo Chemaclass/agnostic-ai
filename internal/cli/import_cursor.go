@@ -7,6 +7,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -427,11 +429,78 @@ func splitMdcFrontmatter(data []byte) (map[string]any, string) {
 	body := bytes.TrimLeft(after, "\n")
 
 	var meta map[string]any
-	if err := yaml.Unmarshal(yamlPart, &meta); err != nil {
+	if err := yaml.Unmarshal(quoteLooseScalars(yamlPart), &meta); err != nil {
 		return empty, string(data)
 	}
 	if meta == nil {
 		meta = empty
 	}
 	return meta, string(body)
+}
+
+// repairLooseFrontmatter returns a Markdown file whose frontmatter YAML
+// refuses with the offending one-line values quoted, and any other file
+// unchanged. A tool that reads its frontmatter by its own rules accepts
+// `description: Use when: asked`; copied as written, that line made a
+// spec no later command could load.
+func repairLooseFrontmatter(data []byte) []byte {
+	const delim = "---"
+	if !bytes.HasPrefix(data, []byte(delim+"\n")) && !bytes.HasPrefix(data, []byte(delim+"\r\n")) {
+		return data
+	}
+	front, after, ok := bytes.Cut(data[len(delim):], []byte("\n"+delim))
+	if !ok {
+		return data
+	}
+	var meta map[string]any
+	if yaml.Unmarshal(front, &meta) == nil {
+		return data
+	}
+	repaired := quoteLooseScalars(front)
+	if yaml.Unmarshal(repaired, &meta) != nil {
+		return data
+	}
+	return slices.Concat([]byte(delim), repaired, []byte("\n"+delim), after)
+}
+
+// looseScalarLine matches a top-level `key: value` line.
+var looseScalarLine = regexp.MustCompile(`^([A-Za-z_][\w-]*):[ \t]+(\S.*)$`)
+
+// quoteLooseScalars quotes the one-line values of frontmatter that YAML
+// refuses or reads as something else, and returns the rest unchanged.
+// Tools write these by rules of their own: Cursor saves
+// `globs: *.ts, *.tsx`, and a description may hold `: ` or start with
+// `@`. Without it one such line cost the rule all of its frontmatter.
+func quoteLooseScalars(front []byte) []byte {
+	lines := strings.Split(string(front), "\n")
+	changed := false
+	for i, line := range lines {
+		text := strings.TrimRight(line, " \t\r")
+		m := looseScalarLine.FindStringSubmatch(text)
+		if m == nil || strings.ContainsAny(m[2][:1], `"'|>`) {
+			continue
+		}
+		if i+1 < len(lines) && strings.TrimLeft(lines[i+1], " \t") != lines[i+1] && strings.TrimSpace(lines[i+1]) != "" {
+			continue // the value runs on to the next line
+		}
+		var one map[string]any
+		err := yaml.Unmarshal([]byte(text), &one)
+		value, read := one[m[1]]
+		_, isText := value.(string)
+		_, isList := value.([]any)
+		loose := err != nil || !read || m[1] == "globs" && (!isText && !isList || strings.HasPrefix(m[2], "!"))
+		if !loose {
+			continue
+		}
+		quoted := encodeYAMLScalar(m[2])
+		if strings.Contains(quoted, "\n") {
+			continue
+		}
+		lines[i] = m[1] + ": " + quoted
+		changed = true
+	}
+	if !changed {
+		return front
+	}
+	return []byte(strings.Join(lines, "\n"))
 }
