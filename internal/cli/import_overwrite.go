@@ -431,8 +431,10 @@ func importOverwriteRemedy(args []string) string {
 // there before the run count, so a later source in the same run still
 // replaces what an earlier one wrote. The run's output is held back and
 // dropped on a stop, which would otherwise report imports it undid. A run
-// that refuses a file name with a colon puts back everything it wrote. A
-// finished run records the sums of the spec files it wrote.
+// that fails puts back everything it wrote, so half an import never
+// passes for a whole one; a run of several sources keeps what the ones
+// that worked wrote. A finished run records the sums of the spec
+// files it wrote.
 func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func() error) error {
 	rec := &importRecorder{}
 	txn := &importTransaction{files: map[string]*savedImportFile{}}
@@ -460,7 +462,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
-		if errors.Is(runErr, errImportDataStream) {
+		if runErr != nil && (!errors.Is(runErr, errImportKeepsOthers) || errors.Is(runErr, errImportDataStream)) {
 			rollbackErr := txn.rollback()
 			txn.finished = true
 			return false, errors.Join(runErr, rollbackErr)

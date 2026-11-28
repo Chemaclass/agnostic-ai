@@ -100,6 +100,11 @@ func withImportMerge(fn func() error) error {
 
 var errImportDataStream = errors.New("refusing a file name with a colon, which Windows stores as a hidden stream of the file before it")
 
+// errImportKeepsOthers marks a run of several sources where one failed
+// and another imported: the run keeps what it wrote. It adds nothing to
+// the message.
+var errImportKeepsOthers = errors.New("")
+
 // namesDataStream is config.NamesDataStream, which tests replace to run
 // the Windows refusal on any system.
 var namesDataStream = config.NamesDataStream
