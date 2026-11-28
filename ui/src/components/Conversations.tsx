@@ -265,7 +265,7 @@ export function ConversationsPage() {
     return (
       <>
         <PageHeader title={TITLE} subtitle={INTRO} />
-        <ErrorPanel error={error} />
+        <ErrorPanel error={error} title="Could not load conversations" onRetry={() => setRefresh((count) => count + 1)} />
       </>
     )
   }
@@ -299,7 +299,7 @@ export function ConversationsPage() {
           ? <p className="page-facts"><span className="page-fact">{plural(rows.length, 'conversation')} loaded{next ? ' so far' : ''}</span><span className="page-fact">{INTRO}</span></p>
           : <p className="page-facts" aria-hidden="true">{skeletonBar('conversations-skeleton-facts')}</p>}
       </PageHeader>
-      {error && <ErrorPanel error={error} />}
+      {error && <ErrorPanel error={error} title="Could not load conversations" onRetry={() => setRefresh((count) => count + 1)} />}
       <Search
         query={query}
         onQuery={setQuery}
