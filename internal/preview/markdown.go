@@ -39,27 +39,44 @@ func markdown(body string) Result {
 	lines := strings.SplitAfter(body, "\n")
 	hidden := false
 	for i := 0; i < len(lines); i++ {
-		line := strings.TrimSpace(lines[i])
+		line := unquotedLine(lines[i])
 		if !strings.HasPrefix(line, "```") && !strings.HasPrefix(line, "~~~") {
 			continue
 		}
 		count := len(line) - len(strings.TrimLeft(line, line[:1]))
 		marker := line[:count]
-		format := strings.TrimSpace(line[count:])
+		// The tag is the first word, in any case: `JSON`, `json title=x`.
+		format, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(line[count:])), " ")
 		switch format {
+		case "json5":
+			format = "jsonc"
 		case "json", "jsonc", "yaml", "yml", "toml", "sh", "bash":
 		default:
 			continue
 		}
 		end := i + 1
 		for end < len(lines) {
-			closing := strings.TrimSpace(lines[end])
+			closing := unquotedLine(lines[end])
 			if strings.HasPrefix(closing, marker) && strings.Trim(closing, marker[:1]) == "" {
 				break
 			}
 			end++
 		}
-		safe := Display("preview."+format, strings.Join(lines[i+1:end], ""))
+		block := strings.Join(lines[i+1:end], "")
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), ">") {
+			// A quoted block cannot be redacted in place, so it is
+			// shown only when it holds nothing to redact.
+			var plain strings.Builder
+			for _, quoted := range lines[i+1 : end] {
+				plain.WriteString(unquotedLine(quoted) + "\n")
+			}
+			if Display("preview."+format, plain.String()).Hidden {
+				return withheld()
+			}
+			i = end
+			continue
+		}
+		safe := Display("preview."+format, block)
 		if safe.Withheld {
 			return safe
 		}
@@ -73,4 +90,14 @@ func markdown(body string) Result {
 		i = end
 	}
 	return Result{Text: strings.Join(lines, ""), Hidden: hidden}
+}
+
+// unquotedLine is a line without the space around it or the `>` marks
+// of a blockquote it sits in.
+func unquotedLine(line string) string {
+	line = strings.TrimSpace(line)
+	for strings.HasPrefix(line, ">") {
+		line = strings.TrimSpace(line[1:])
+	}
+	return line
 }
