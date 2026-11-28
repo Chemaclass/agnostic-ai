@@ -2,7 +2,9 @@ package spec
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"slices"
@@ -97,8 +99,29 @@ func parseYAMLData(path string, data []byte) (Entry, error) {
 // Path.
 func decodeYAMLEntry(data []byte) (Entry, error) {
 	var node yaml.Node
-	if err := yaml.Unmarshal(data, &node); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	if err := decoder.Decode(&node); err != nil && !errors.Is(err, io.EOF) {
 		return Entry{}, err
+	}
+	if len(node.Content) > 0 {
+		if root := node.Content[0]; root.Kind != yaml.MappingNode && !emptyYAMLNode(root) {
+			return Entry{}, errors.New("a spec file holds a mapping of fields (key: value) at the top level")
+		}
+	}
+	// yaml.Unmarshal reads the first document only, so a spec after a
+	// `---` line would be dropped without a word.
+	for {
+		var next yaml.Node
+		err := decoder.Decode(&next)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return Entry{}, err
+		}
+		if len(next.Content) > 0 && !emptyYAMLNode(next.Content[0]) {
+			return Entry{}, errors.New("a spec file holds one spec, and this one holds more than one YAML document; move each spec after a `---` line to its own file")
+		}
 	}
 	front, err := nodeToOrderedMap(&node)
 	if err != nil {
@@ -117,6 +140,11 @@ func decodeYAMLEntry(data []byte) (Entry, error) {
 		DuplicateKeys: front.duplicates,
 		Literals:      literalTags(&node),
 	}, nil
+}
+
+// emptyYAMLNode reports a document that holds nothing: null or a bare `~`.
+func emptyYAMLNode(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Tag == "!!null"
 }
 
 // decodedMapping is a YAML mapping read for a spec: its values, the
