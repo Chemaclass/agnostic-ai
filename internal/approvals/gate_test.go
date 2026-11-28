@@ -1048,6 +1048,44 @@ func TestResolveLinks_LoopEndsOutsideEveryProject(t *testing.T) {
 	}
 }
 
+// A relative target of a dangling link is read from where the link
+// really is, not from the path that led to it.
+func TestResolveLinks_DanglingLinkBehindALinkedFolder(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, elsewhere := filepath.Join(dir, "project"), filepath.Join(dir, "elsewhere")
+	if err := os.MkdirAll(filepath.Join(elsewhere, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustSymlink(t, filepath.Join(elsewhere, "sub"), filepath.Join(project, "link"))
+	mustSymlink(t, filepath.Join("..", "x"), filepath.Join(elsewhere, "sub", "dangling"))
+	if got, want := ResolveLinks(filepath.Join(project, "link", "dangling")), filepath.Join(elsewhere, "x"); got != want {
+		t.Fatalf("ResolveLinks = %q, want %q", got, want)
+	}
+}
+
+// BSD sed keeps a delimiter inside a bracket expression as part of the
+// pattern, so a script holding one is not read the way sed reads it.
+func TestSedScriptReadable_RefusesABracketExpression(t *testing.T) {
+	t.Parallel()
+	for _, script := range []string{"s/[/]/g;/w ../x", "/[/]/p", "s,[,],x,"} {
+		if sedScriptReadable(script) {
+			t.Errorf("sedScriptReadable(%q) = true, want false", script)
+		}
+	}
+	for _, script := range []string{"1,20p", "s/a/b/g", `s/\[x/y/`, "/foo/,/bar/p"} {
+		if !sedScriptReadable(script) {
+			t.Errorf("sedScriptReadable(%q) = false, want true", script)
+		}
+	}
+}
+
 func TestParseShell_Words(t *testing.T) {
 	t.Parallel()
 	commands, err := parseShell(`FOO='a b' go test "./..." -run 'Test X' 2>&1 | tee out\ log.txt`)

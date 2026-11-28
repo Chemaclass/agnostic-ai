@@ -13,7 +13,40 @@ func sedScriptReadable(script string) bool {
 			i++
 		}
 	}
-	section := func(delim rune) bool {
+	// bracket reads a bracket expression from its "[". sed keeps a
+	// delimiter inside one as part of the pattern, and seds differ on a
+	// backslash there, so an expression holding either is refused.
+	bracket := func(delim rune) bool {
+		i++
+		if i < len(runes) && runes[i] == '^' {
+			i++
+		}
+		if i < len(runes) && runes[i] == ']' {
+			i++
+		}
+		for ; i < len(runes); i++ {
+			switch c := runes[i]; {
+			case c == ']':
+				return true
+			case c == delim || c == '\\' || c == '\n':
+				return false
+			case c == '[' && i+1 < len(runes) && strings.ContainsRune(":.=", runes[i+1]):
+				// A class such as [:alpha:] ends at its own ":]".
+				kind := runes[i+1]
+				for i += 2; i+1 < len(runes) && (runes[i] != kind || runes[i+1] != ']'); i++ {
+					if runes[i] == delim || runes[i] == '\n' {
+						return false
+					}
+				}
+				if i+1 >= len(runes) {
+					return false
+				}
+				i++
+			}
+		}
+		return false
+	}
+	section := func(delim rune, regex bool) bool {
 		for ; i < len(runes); i++ {
 			if runes[i] == '\\' {
 				i++
@@ -21,6 +54,12 @@ func sedScriptReadable(script string) bool {
 			}
 			if runes[i] == '\n' {
 				return false
+			}
+			if regex && runes[i] == '[' && delim != '[' {
+				if !bracket(delim) {
+					return false
+				}
+				continue
 			}
 			if runes[i] == delim {
 				i++
@@ -41,7 +80,7 @@ func sedScriptReadable(script string) bool {
 				i++
 			case i < len(runes) && runes[i] == '/':
 				i++
-				if !section('/') {
+				if !section('/', true) {
 					return false
 				}
 				for i < len(runes) && (runes[i] == 'I' || runes[i] == 'M') {
@@ -86,8 +125,8 @@ func sedScriptReadable(script string) bool {
 			}
 			i++
 			// s and y take two sections: the pattern and its replacement.
-			for range 2 {
-				if !section(delim) {
+			for part := range 2 {
+				if !section(delim, part == 0 && cmd == 's') {
 					return false
 				}
 			}

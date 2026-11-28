@@ -1165,6 +1165,8 @@ func pathRuleMatches(pattern, file, root string) bool {
 }
 
 func gitignoreRegexp(pattern string) *regexp.Regexp {
+	// A trailing slash names a folder, which the suffix below covers.
+	pattern = strings.TrimSuffix(pattern, "/")
 	var b strings.Builder
 	b.WriteString("^")
 	for i := 0; i < len(pattern); i++ {
