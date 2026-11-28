@@ -34,6 +34,9 @@ var hookEventsByTarget = map[string]map[string]struct{}{
 		"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch",
 		"PermissionRequest", "PermissionDenied",
 		"UserPromptSubmit", "UserPromptExpansion", "InstructionsLoaded",
+		// Claude Code 2.1.332: "Runs before an injected command, a shell
+		// command that runs while a skill or a command ... loads".
+		"PreSkillShellCommand",
 		"Elicitation", "ElicitationResult", "MessageDisplay",
 		"SessionStart", "SessionEnd", "Stop", "StopFailure",
 		"SubagentStart", "SubagentStop",
@@ -85,6 +88,9 @@ var hookEventsByTarget = map[string]map[string]struct{}{
 		"PreToolUse", "PostToolUse",
 		"PreTaskExec", "PostTaskExec",
 		"UserPromptSubmit", "PermissionRequest",
+		// Kiro CLI 3.6.0, V3 sessions: "`SubagentStop` runs when a
+		// subagent dispatched with `invoke_sub_agent` finishes a turn".
+		"SubagentStop",
 		"PostFileCreate", "PostFileSave", "PostFileDelete",
 		"Manual",
 	),
@@ -125,7 +131,7 @@ var hookEventsByTarget = map[string]map[string]struct{}{
 	// Code's own vocabulary above (#629). The grouped Event Reference
 	// table on the older `/cli/hooks` page still shows only the first
 	// 23, which is why the last four read as unknown until #744; count
-	// rows on the reference page.
+	// rows on the reference page, 29 as of 2026-11.
 	"qoder": setOf(
 		"SessionStart", "SessionEnd",
 		"UserPromptSubmit",
@@ -140,6 +146,9 @@ var hookEventsByTarget = map[string]map[string]struct{}{
 		"WorktreeCreate", "WorktreeRemove",
 		"Elicitation", "ElicitationResult",
 		"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup",
+		// Rows 28 and 29 of the reference table: "Before an explicit
+		// session model change" and after it.
+		"PreModelSwitch", "PostModelSwitch",
 	),
 	// The seven events docs.augmentcode.com/cli/hooks lists for Auggie
 	// 1.x: the five 0.x documents plus PromptSubmit and Notification

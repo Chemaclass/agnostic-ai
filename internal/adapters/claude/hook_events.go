@@ -21,7 +21,7 @@ var hookEventHandlerTypes = func() map[string][]string {
 		{[]string{"command", "http", "mcp_tool"}, []string{
 			"ConfigChange", "CwdChanged", "DirectoryAdded", "Elicitation", "ElicitationResult", "FileChanged",
 			"InstructionsLoaded", "MessageDisplay", "Notification", "PostCompact", "PostModelSwitch", "PreCompact",
-			"PreModelSwitch", "SessionEnd", "StopFailure", "SubagentStart", "WorktreeCreate", "WorktreeRemove",
+			"PreModelSwitch", "PreSkillShellCommand", "SessionEnd", "StopFailure", "SubagentStart", "WorktreeCreate", "WorktreeRemove",
 		}},
 		{[]string{"command", "mcp_tool"}, []string{"SessionStart"}},
 		{[]string{"command"}, []string{"Setup"}},
@@ -39,6 +39,7 @@ var hookEventHandlerTypes = func() map[string][]string {
 // on any other event a hook that sets it never runs.
 var hookIfEvents = map[string]bool{
 	"PreToolUse": true, "PostToolUse": true, "PostToolUseFailure": true, "PermissionRequest": true, "PermissionDenied": true,
+	"PreSkillShellCommand": true,
 }
 
 // NoteHookEventNoOps reports hooks on a known event that cannot run

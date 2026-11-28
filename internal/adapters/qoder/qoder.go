@@ -101,7 +101,7 @@
 //
 // Hooks merge into that same `.qoder/settings.json` file under a
 // `hooks` key. docs.qoder.com/cli/hooks-reference is the authoritative
-// event list and documents 27, PascalCase (SessionStart, SessionEnd,
+// event list and documents 29, PascalCase (SessionStart, SessionEnd,
 // UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure,
 // PermissionRequest, PermissionDenied, Stop,
 // StopFailure, SubagentStart, SubagentStop, PreCompact, PostCompact,
