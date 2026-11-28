@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -379,7 +380,7 @@ func TestEmit_SettingsCustomMCPServerReplacesTheWholeRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".augment/settings.json"))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))), &got); err != nil {
 		t.Fatal(err)
 	}
 	servers, ok := got["mcpServers"].(map[string]any)

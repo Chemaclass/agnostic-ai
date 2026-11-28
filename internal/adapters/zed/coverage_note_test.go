@@ -4,26 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
-
 func TestEmit_NotesHookGapWhenTasksFileUnset(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
@@ -35,7 +25,7 @@ func TestEmit_NotesHookGapWhenTasksFileUnset(t *testing.T) {
 
 func TestEmit_NoHookNoteWhenTasksFileSet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"zed": {TasksFile: ".zed/tasks.json"},
 	}}
@@ -52,7 +42,7 @@ func TestEmit_NoHookNoteWhenTasksFileSet(t *testing.T) {
 // is noted by default and suppressed once outputs.zed.rules-file is set.
 func TestEmit_NotesAgentGapWhenRulesFileUnset(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
@@ -64,7 +54,7 @@ func TestEmit_NotesAgentGapWhenRulesFileUnset(t *testing.T) {
 
 func TestEmit_NoAgentNoteWhenRulesFileSet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"zed": {RulesFile: ".rules"},
 	}}
@@ -79,7 +69,7 @@ func TestEmit_NoAgentNoteWhenRulesFileSet(t *testing.T) {
 
 func TestEmit_NoHookNoteWhenNoHooks(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"},
 	})

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -30,7 +31,7 @@ func TestEmit_Hook_PreToolUseWritesToolExecuteBefore(t *testing.T) {
 		Meta: map[string]any{"event": "PreToolUse", "matcher": "bash", "command": "./scripts/guard.sh"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/guard-bash.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/guard-bash.ts"))
 	for _, want := range []string{
 		`import type { Plugin } from "@opencode-ai/plugin"`,
 		`export const GuardBashPlugin: Plugin = async ({ $ }) => {`,
@@ -53,7 +54,7 @@ func TestEmit_Hook_PostToolUseWritesToolExecuteAfter(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "command": "gofmt -w ."},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/fmt-go.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/fmt-go.ts"))
 	for _, want := range []string{
 		`"tool.execute.after": async () => {`,
 		"await run(\"gofmt -w .\")",
@@ -76,7 +77,7 @@ func TestEmit_Hook_BusEventWritesEventHandler(t *testing.T) {
 		Meta: map[string]any{"event": "session.idle", "command": "echo done"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/notify-idle.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/notify-idle.ts"))
 	for _, want := range []string{
 		`event: async ({ event }) => {`,
 		`if (event.type !== "session.idle") return`,
@@ -99,7 +100,7 @@ func TestEmit_Hook_NativeEventNamePassesThrough(t *testing.T) {
 		Meta: map[string]any{"event": "tool.execute.before", "command": "echo hi"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/native.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/native.ts"))
 	if !strings.Contains(got, `"tool.execute.before": async () => {`) {
 		t.Errorf("native event name must map to itself:\n%s", got)
 	}
@@ -112,7 +113,7 @@ func TestEmit_Hook_CommandListAwaitsEachInOrder(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "command": []any{"first", "second"}},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/chain.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/chain.ts"))
 	first := strings.Index(got, "await run(\"first\")")
 	second := strings.Index(got, "await run(\"second\")")
 	if first < 0 || second < 0 {
@@ -132,7 +133,7 @@ func TestEmit_Hook_EscapesTemplateLiteralSyntax(t *testing.T) {
 		Meta: map[string]any{"event": "PostToolUse", "command": "echo `id` ${HOME} \\d"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/tricky.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/tricky.ts"))
 	if !strings.Contains(got, "await run(\"echo `id` ${HOME} \\\\d\")") {
 		t.Errorf("command not passed through verbatim:\n%s", got)
 	}
@@ -146,7 +147,7 @@ func TestEmit_Hook_WildcardMatcherEmitsNoGuard(t *testing.T) {
 		Meta: map[string]any{"event": "PreToolUse", "matcher": "*", "command": "echo hi"},
 	})
 
-	got := readFile(t, filepath.Join(dir, ".opencode/plugins/all-tools.ts"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/plugins/all-tools.ts"))
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("wildcard matcher must not compile into a regex guard:\n%s", got)
 	}
@@ -156,7 +157,7 @@ func TestEmit_Hook_WildcardMatcherEmitsNoGuard(t *testing.T) {
 // attach to, so it writes nothing and says so.
 func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "on-start", Meta: map[string]any{"event": "SessionStart", "command": "echo hi"}},
@@ -177,7 +178,7 @@ func TestEmit_Hook_UnmappableEventNotesTheGap(t *testing.T) {
 // generic shape.
 func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "inject", Meta: map[string]any{"event": "shell.env", "command": "echo hi"}},
@@ -198,14 +199,14 @@ func TestEmit_Hook_MutationOnlyEventNotesTheGap(t *testing.T) {
 // asked for, and name the trap.
 func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{"event": "PostToolUse", "matcher": "Edit", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	got := readFile(t, ".opencode/plugins/fmt.ts")
+	got := adaptertest.ReadFile(t, ".opencode/plugins/fmt.ts")
 	if !strings.Contains(got, `new RegExp("^(?:Edit)$")`) {
 		t.Errorf("the authored matcher must still emit:\n%s", got)
 	}
@@ -219,14 +220,14 @@ func TestEmit_Hook_ClaudeCasedMatcherNotesTheNoOp(t *testing.T) {
 // there has nowhere to go.
 func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "idle", Meta: map[string]any{"event": "session.idle", "matcher": "bash", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	got := readFile(t, ".opencode/plugins/idle.ts")
+	got := adaptertest.ReadFile(t, ".opencode/plugins/idle.ts")
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("a bus event must carry no tool guard:\n%s", got)
 	}
@@ -240,14 +241,14 @@ func TestEmit_Hook_MatcherOnBusEventNotesTheNoOp(t *testing.T) {
 // OpenCode loading the plugin at all, so the guard is dropped instead.
 func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "broken", Meta: map[string]any{"event": "PreToolUse", "matcher": "bash(", "command": "echo hi"}},
 	}), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
-	got := readFile(t, ".opencode/plugins/broken.ts")
+	got := adaptertest.ReadFile(t, ".opencode/plugins/broken.ts")
 	if strings.Contains(got, "new RegExp") {
 		t.Errorf("an uncompilable matcher must not reach the module:\n%s", got)
 	}
@@ -261,7 +262,7 @@ func TestEmit_Hook_InvalidMatcherDropsGuardAndNotes(t *testing.T) {
 // no deadline.
 func TestEmit_Hook_TimeoutNotesTheNoOp(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindHook, Name: "slow", Meta: map[string]any{"event": "PreToolUse", "command": "echo hi", "timeout": 30}},

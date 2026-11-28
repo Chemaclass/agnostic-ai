@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,7 +21,7 @@ func emitOneAgent(t *testing.T, meta map[string]any) string {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	return readFile(t, filepath.Join(dir, ".augment/agents/rev.md"))
+	return adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/rev.md"))
 }
 
 func TestEmit_Agent_EffortBecomesThinking(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -60,7 +61,7 @@ func TestEmit_MCPPreservesFactoryControls(t *testing.T) {
 	var got struct {
 		Servers map[string]map[string]any `json:"mcpServers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, ".factory/mcp.json")), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, ".factory/mcp.json")), &got); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"local", "remote", "custom"} {
@@ -101,7 +102,7 @@ func TestEmit_MCPPreservesEnabledTools(t *testing.T) {
 	var got struct {
 		Servers map[string]map[string]any `json:"mcpServers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, ".factory/mcp.json")), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, ".factory/mcp.json")), &got); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"local", "remote", "empty"} {

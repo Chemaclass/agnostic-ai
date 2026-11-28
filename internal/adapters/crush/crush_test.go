@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -44,7 +45,7 @@ func TestEmit_Skill_WritesSharedSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
 	for _, want := range []string{"name: yaml-validator", "description: Validate YAML.", "Validate against schema."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -73,7 +74,7 @@ func TestEmit_Skill_UserInvocablePassesThroughUnderXCrush(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
 	if !strings.Contains(got, "user-invocable: true") {
 		t.Errorf("SKILL.md missing user-invocable: true:\n%s", got)
 	}
@@ -112,7 +113,7 @@ func TestEmit_MCP_StdioWritesCrushJSON(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"mcp"`,
 		`"fs"`,
@@ -143,7 +144,7 @@ func TestEmit_MCP_HTTPWritesURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"linear"`,
 		`"type": "http"`,
@@ -178,7 +179,7 @@ func TestEmit_MCP_SSEWritesTypeSSE(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"events"`,
 		`"type": "sse"`,
@@ -212,7 +213,7 @@ func TestEmit_MCP_RemoteDefaultsToHTTPType(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	if !strings.Contains(got, `"type": "http"`) {
 		t.Errorf("remote entry should default to type http: %s", got)
 	}
@@ -241,7 +242,7 @@ func TestEmit_MCP_HTTPWritesOAuthFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"oauth": true`,
 		`"oauth_client_id": "abc123"`,
@@ -272,7 +273,7 @@ func TestEmit_MCP_StdioIgnoresOAuthFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	if strings.Contains(got, "oauth") {
 		t.Errorf("stdio entry should not emit oauth fields: %s", got)
 	}
@@ -296,7 +297,7 @@ func TestEmit_MCP_DisabledEmits(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	if !strings.Contains(got, `"disabled": true`) {
 		t.Errorf("expected disabled to reach crush.json: %s", got)
 	}
@@ -333,7 +334,7 @@ func TestEmit_MCP_PassesThroughSessionlessAndToolLists(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"sessionless": true`,
 		`"enabled_tools"`, `"list_issues"`,
@@ -359,7 +360,7 @@ func TestEmit_MCP_PreservesExistingUserKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "crush.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))
 	for _, want := range []string{
 		`"large": "x"`,
 		`"anthropic"`,
@@ -430,13 +431,4 @@ func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "crush.json")); !os.IsNotExist(err) {
 		t.Errorf("expected no crush.json for empty bundle, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

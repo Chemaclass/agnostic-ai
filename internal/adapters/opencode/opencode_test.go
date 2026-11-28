@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -80,7 +81,7 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/AGENTS.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/AGENTS.md"))
 	if !strings.Contains(got, "rule body") {
 		t.Errorf("legacy rules-file should contain concatenated rule body:\n%s", got)
 	}
@@ -104,7 +105,7 @@ func TestEmit_Agent_WritesNativeAgentFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/agents/pr-reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/pr-reviewer.md"))
 	for _, want := range []string{
 		"---",
 		"description: Review PRs like an owner.",
@@ -142,7 +143,7 @@ func TestEmit_Agent_XOpencodePassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/agents/ag1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/ag1.md"))
 	for _, want := range []string{
 		"description: Do thing.",
 		"mode: subagent",
@@ -177,7 +178,7 @@ func TestEmit_Agent_OnlyAllowedFrontmatterKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/agents/ag.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/agents/ag.md"))
 	for _, leaked := range []string{"globs:", "tools:", "name:", "x-opencode:"} {
 		if strings.Contains(got, leaked) {
 			t.Errorf("unexpected leaked frontmatter %q in %s", leaked, got)
@@ -229,7 +230,7 @@ func TestEmit_Skill_EmitsCommand_WhenOptIn(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	cmd := readFile(t, filepath.Join(dir, ".opencode/commands/skill-yaml-validator.md"))
+	cmd := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/commands/skill-yaml-validator.md"))
 	for _, want := range []string{
 		"description: Validate YAML.",
 		"Validate against schema.",
@@ -264,7 +265,7 @@ func TestEmit_Skill_CommandLinksResolveToNativeSkillFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := readFile(t, filepath.Join(dir, ".opencode/commands/skill-deploy.md"))
+	cmd := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/commands/skill-deploy.md"))
 	for _, want := range []string{
 		"[setup](../skills/deploy/references/setup.md#install)",
 		"[gone](references/gone.md)",
@@ -274,7 +275,7 @@ func TestEmit_Skill_CommandLinksResolveToNativeSkillFolder(t *testing.T) {
 			t.Errorf("command missing %q:\n%s", want, cmd)
 		}
 	}
-	if native := readFile(t, filepath.Join(dir, ".opencode/skills/deploy/SKILL.md")); !strings.Contains(native, "[setup](references/setup.md#install)") {
+	if native := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/skills/deploy/SKILL.md")); !strings.Contains(native, "[setup](references/setup.md#install)") {
 		t.Errorf("native SKILL.md must keep the link as authored:\n%s", native)
 	}
 }
@@ -304,7 +305,7 @@ func TestEmit_Skill_CustomXOpencodeKeyReachesFrontmatter(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	cmd := readFile(t, filepath.Join(dir, ".opencode/commands/skill-yaml-validator.md"))
+	cmd := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/commands/skill-yaml-validator.md"))
 	if !strings.Contains(cmd, "some-opencode-key: manual") {
 		t.Errorf("missing custom x-opencode key in %s", cmd)
 	}
@@ -350,7 +351,7 @@ func TestEmit_MCP_StdioWritesLocalCommand(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	for _, want := range []string{
 		`"$schema": "https://opencode.ai/config.json"`,
 		`"mcp"`,
@@ -384,7 +385,7 @@ func TestEmit_MCP_HTTPWritesRemoteURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	for _, want := range []string{
 		`"type": "remote"`,
 		`"url": "https://mcp.linear.app"`,
@@ -425,7 +426,7 @@ func TestEmit_MCP_XOpencodePassthroughReachesOAuth(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	for _, want := range []string{
 		`"oauth"`,
 		`"clientId": "{env:MY_MCP_CLIENT_ID}"`,
@@ -459,7 +460,7 @@ func TestEmit_MCP_PassesThroughCwdAndTimeout(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	for _, want := range []string{`"cwd": "/srv/project"`, `"timeout": 4500`, `"timeout": 7000`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -486,7 +487,7 @@ func TestEmit_MCP_DisabledWritesEnabledFalse(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	if !strings.Contains(got, `"enabled": false`) {
 		t.Errorf(`expected "enabled": false in %s`, got)
 	}
@@ -504,7 +505,7 @@ func TestEmit_MCP_EnabledOmitsKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	if strings.Contains(got, `"enabled"`) {
 		t.Errorf("expected no enabled key for an enabled server, got %s", got)
 	}
@@ -525,7 +526,7 @@ func TestEmit_MCP_PreservesExistingUserKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "opencode.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "opencode.json"))
 	for _, want := range []string{
 		`"theme": "dark"`,
 		`"model": "claude-opus-4-7"`,
@@ -582,15 +583,6 @@ func TestEmit_EmptyBundle_WritesNothing(t *testing.T) {
 	}
 }
 
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
-}
-
 // Skills emit natively as one folder per skill under .opencode/skills/,
 // without any opt-in; the command form stays opt-in on top.
 func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
@@ -607,7 +599,7 @@ func TestEmit_Skill_WritesNativeSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".opencode/skills/deploy/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".opencode/skills/deploy/SKILL.md"))
 	for _, want := range []string{"name: deploy", "description: Run deployments.", "Deploy to production."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -690,9 +682,9 @@ func TestEmit_SkillFieldsReachOptedInCommandsWithoutDropNotes(t *testing.T) {
 			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{skill}), cfg, false); err != nil {
 				t.Fatal(err)
 			}
-			readFile(t, ".opencode/skills/review/SKILL.md")
+			adaptertest.ReadFile(t, ".opencode/skills/review/SKILL.md")
 			if mirror {
-				command := readFile(t, ".opencode/commands/skill-review.md")
+				command := adaptertest.ReadFile(t, ".opencode/commands/skill-review.md")
 				for _, value := range []string{"model: provider/review-model", "agent: reviewer", "subtask: true"} {
 					if !strings.Contains(command, value) {
 						t.Errorf("command missing %s:\n%s", value, command)

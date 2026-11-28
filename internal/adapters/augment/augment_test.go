@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -50,7 +51,7 @@ func TestEmit_Rule_WritesNativeRulesDirByDefault(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
 	if !strings.Contains(got, "rule body") {
 		t.Errorf("missing rule body in %s", got)
 	}
@@ -72,7 +73,7 @@ func TestEmit_CommandPreservesNamespaceAndFrontmatter(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/commands/git/review.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/commands/git/review.md"))
 	for _, want := range []string{"description: Review changes", `argument-hint: "[base]"`, "model: example", "color: blue", "Review $ARGUMENTS."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -86,7 +87,7 @@ func TestEmit_IgnoreWritesAugmentIgnore(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augmentignore"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augmentignore"))
 	for _, want := range []string{"private/", "*.env"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -106,7 +107,7 @@ func TestEmit_Rule_AlwaysApplyKeepsOptionalDescription(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
 	if !strings.Contains(got, "description: Always-on rule.") {
 		t.Errorf("expected description to pass through, got:\n%s", got)
 	}
@@ -129,7 +130,7 @@ func TestEmit_Rule_AgentRequestedRequiresDescription(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
 	for _, want := range []string{"type: agent_requested", "description: r1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -152,7 +153,7 @@ func TestEmit_Rule_AgentRequestedUsesExplicitDescription(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
 	for _, want := range []string{"type: agent_requested", "description: Only when relevant."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -181,7 +182,7 @@ func TestEmit_Rule_XAugmentCannotReintroduceNameOrCursorFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
 	for _, unwanted := range []string{"name:", "globs:", "alwaysApply:"} {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("Augment rules must never emit %q, got:\n%s", unwanted, got)
@@ -205,7 +206,7 @@ func TestEmit_Rule_XAugmentTypeOverridesComputedValue(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/rules/r1.md"))
 	if !strings.Contains(got, "type: manual") {
 		t.Errorf("expected x-augment.type to override the computed default, got:\n%s", got)
 	}
@@ -263,7 +264,7 @@ func TestEmit_Agent_WritesAgentFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
 	if !strings.HasPrefix(got, "---\n") {
 		t.Fatalf("frontmatter must be first, got:\n%s", got)
 	}
@@ -287,7 +288,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/no-desc.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/no-desc.md"))
 	if !strings.Contains(got, "description: no-desc") {
 		t.Errorf("expected description fallback to agent name, got:\n%s", got)
 	}
@@ -311,7 +312,7 @@ func TestEmit_Agent_GenericToolsNeverEmitted(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
 	for _, unwanted := range []string{"tools:", "Read", "Grep"} {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("generic Claude-style tools must never reach Augment frontmatter, got:\n%s", unwanted+" in "+got)
@@ -379,7 +380,7 @@ func TestEmit_Agent_XAugmentToolsPassesThroughAndSuppressesCoverageNote(t *testi
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
 	if !strings.Contains(got, "tools: view, codebase-retrieval") {
 		t.Errorf("expected x-augment.tools to pass through verbatim, got:\n%s", got)
 	}
@@ -404,7 +405,7 @@ func TestEmit_Agent_XAugmentDisabledToolsPassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
 	for _, want := range []string{"disabled_tools:", "remove-files", "launch-process"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("expected x-augment.disabled_tools to pass through, missing %q in:\n%s", want, got)
@@ -427,7 +428,7 @@ func TestEmit_Agent_XAugmentCannotReintroduceName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
 	if strings.Contains(got, "name: override") {
 		t.Errorf("x-augment must not override the agent's frontmatter name, got:\n%s", got)
 	}
@@ -451,7 +452,7 @@ func TestEmit_Agent_XAugmentPassthrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/agents/reviewer.md"))
 	if !strings.Contains(got, "auto_mode: true") {
 		t.Errorf("expected x-augment key to pass through, got:\n%s", got)
 	}
@@ -485,7 +486,7 @@ func TestEmit_Skill_WritesSharedSkillsTree(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
 	for _, want := range []string{"name: yaml-validator", "description: Validate YAML.", "Steps."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -593,7 +594,7 @@ func TestEmit_RulesFile_WritesConcatenatedRules(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment-guidelines"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment-guidelines"))
 	for _, want := range []string{"Never expose secrets.", "Use conventional commits."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -618,7 +619,7 @@ func TestEmit_RulesFile_ExcludesAgentsAndSkills(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment-guidelines"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment-guidelines"))
 	if !strings.Contains(got, "rule body") {
 		t.Errorf("missing rule body in %s", got)
 	}
@@ -649,7 +650,7 @@ func TestEmit_MCP_StdioWritesAugmentSettingsJSON(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{`"mcpServers"`, `"fs"`, `"command": "npx"`, `"ALLOWED_PATHS"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -677,7 +678,7 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{`"type": "http"`, `"url": "https://mcp.context7.com/mcp"`, `"CONTEXT7_API_KEY"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -705,7 +706,7 @@ func TestEmit_MCP_PreservesExistingSettingsKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{
 		`"shell": "zsh"`,
 		`"theme": "ansi"`,
@@ -747,7 +748,7 @@ func TestEmit_MCP_PreservesExistingSettingsKeysInJSONC(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{
 		`"shell": "/bin/zsh"`,
 		`"startupScript": "~/.augmentrc"`,
@@ -776,7 +777,7 @@ func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if strings.Contains(got, "disabled") {
 		t.Errorf("disabled must not reach the shared settings.json: %s", got)
 	}
@@ -848,13 +849,4 @@ func TestEmit_RulesFile_NoRulesWritesNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".augment-guidelines")); !os.IsNotExist(err) {
 		t.Errorf("expected no .augment-guidelines for a bundle with no rules, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

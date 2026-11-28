@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +36,7 @@ func TestEmit_HooksWriteReleasedLifecycleEvents(t *testing.T) {
 	var doc struct {
 		Hooks map[string][]map[string]any `json:"hooks"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "crush.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	if len(doc.Hooks) != len(events) {
@@ -69,7 +70,7 @@ func TestEmit_HooksRejectMatchersOnEventsWithoutTools(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "hooks/notify.yaml") || !strings.Contains(err.Error(), event) || !strings.Contains(err.Error(), "matcher") {
 				t.Errorf("expected a source-specific matcher error for %s, got %v", event, err)
 			}
-			if got := readFile(t, path); got != original {
+			if got := adaptertest.ReadFile(t, path); got != original {
 				t.Errorf("invalid hook changed existing config: %s", got)
 			}
 		})
@@ -86,7 +87,7 @@ func TestEmit_HooksKeepMatchersOnToolEvents(t *testing.T) {
 			if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 				t.Fatal(err)
 			}
-			if got := readFile(t, filepath.Join(dir, "crush.json")); !strings.Contains(got, `"matcher": "^bash$"`) {
+			if got := adaptertest.ReadFile(t, filepath.Join(dir, "crush.json")); !strings.Contains(got, `"matcher": "^bash$"`) {
 				t.Errorf("%s lost its matcher: %s", event, got)
 			}
 		})

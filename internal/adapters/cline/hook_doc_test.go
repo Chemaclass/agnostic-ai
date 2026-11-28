@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -21,7 +22,7 @@ func TestHookScript_IsTheEventScriptSyncWritesForOneSpec(t *testing.T) {
 	if want := "set -e\nexport AGNOSTIC_AI_TARGET=cline\n" + clineBlockPrelude + "\nset +e\n(\nset -e\n./a.sh\n)" + clineBlockOnExit2 + "\nset +e\n(\nset -e\n./b.sh\n)" + clineBlockOnExit2; got != want {
 		t.Errorf("HookScript = %q", got)
 	}
-	if synced := readTargetFile(t, ".clinerules/hooks/PreToolUse"); !strings.HasSuffix(synced, got) {
+	if synced := adaptertest.ReadFile(t, ".clinerules/hooks/PreToolUse"); !strings.HasSuffix(synced, got) {
 		t.Errorf("the synced script ends with a different body:\n%s", synced)
 	}
 	if HookScript(spec.Entry{Meta: map[string]any{"event": "PreToolUse"}}) != "" {

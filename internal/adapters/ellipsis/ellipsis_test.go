@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -43,15 +44,6 @@ func review(name, scope, body string) spec.Entry {
 func emitBundle(t *testing.T, cfg *config.Config, entries ...spec.Entry) error {
 	t.Helper()
 	return New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false)
-}
-
-func readReview(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }
 
 // promptOf returns the reviewer prompt of a generated file.
@@ -118,7 +110,7 @@ reviewers:
 budget:
   session: 3
 `
-	if got := readReview(t, reviewFile); got != want {
+	if got := adaptertest.ReadFile(t, reviewFile); got != want {
 		t.Errorf("code-review.yaml mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)
 	}
 }
@@ -133,7 +125,7 @@ func TestEmit_ScopedChecksStayConditional(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := promptOf(t, readReview(t, reviewFile))
+	got := promptOf(t, adaptertest.ReadFile(t, reviewFile))
 	for _, scope := range []string{"services/api/", "services/api/v2/", "services/web/"} {
 		section := "## Checks for changes under " + scope + "\n\nApply the checks in this section only when the pull request changes a file under `" + scope + "`. Skip them otherwise."
 		if !strings.Contains(got, section) {
@@ -143,7 +135,7 @@ func TestEmit_ScopedChecksStayConditional(t *testing.T) {
 	if strings.Index(got, "API check.") > strings.Index(got, "V2 check.") || strings.Index(got, "V2 check.") > strings.Index(got, "Web check.") {
 		t.Errorf("scoped sections are not in sorted scope order:\n%s", got)
 	}
-	if file := readReview(t, reviewFile); strings.Count(file, "reviewers:") != 1 || strings.Count(file, "  - name:") != 1 {
+	if file := adaptertest.ReadFile(t, reviewFile); strings.Count(file, "reviewers:") != 1 || strings.Count(file, "  - name:") != 1 {
 		t.Errorf("scoped guidance must stay inside one reviewer:\n%s", file)
 	}
 }
@@ -155,7 +147,7 @@ func TestEmit_ScopedOnlyGuidanceHasNoUnconditionalText(t *testing.T) {
 		settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	got := readReview(t, reviewFile)
+	got := adaptertest.ReadFile(t, reviewFile)
 	if !strings.Contains(got, "      prompt: |-\n        ## Checks for changes under services/api/\n") {
 		t.Errorf("prompt should open with the conditional section:\n%s", got)
 	}
@@ -169,7 +161,7 @@ func TestEmit_EscapingScopeIsSkipped(t *testing.T) {
 		settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	if got := readReview(t, reviewFile); strings.Contains(got, "Outside check.") {
+	if got := adaptertest.ReadFile(t, reviewFile); strings.Contains(got, "Outside check.") {
 		t.Errorf("a scope outside the project must not reach the file:\n%s", got)
 	}
 }
@@ -180,7 +172,7 @@ func TestEmit_OutputOverrideMovesTheFile(t *testing.T) {
 	if err := emitBundle(t, cfg, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(readReview(t, "ci/ellipsis.yaml"), "Check.") {
+	if !strings.Contains(adaptertest.ReadFile(t, "ci/ellipsis.yaml"), "Check.") {
 		t.Error("override file lacks the review")
 	}
 	if _, err := os.Stat(filepath.Join(dir, reviewFile)); !os.IsNotExist(err) {
@@ -197,7 +189,7 @@ func TestEmit_TargetFilterKeepsAReviewOutOfTheFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readReview(t, reviewFile)
+	got := adaptertest.ReadFile(t, reviewFile)
 	if strings.Contains(got, "Cursor only.") || !strings.Contains(got, "Shared check.") {
 		t.Errorf("target filter not honored:\n%s", got)
 	}
@@ -235,7 +227,7 @@ func TestEmit_WritesNoOutputBlockUnlessConfigured(t *testing.T) {
 	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
 		t.Fatal(err)
 	}
-	got := readReview(t, reviewFile)
+	got := adaptertest.ReadFile(t, reviewFile)
 	for _, absent := range []string{"output:", "approve", "pull_requests:", "budget:"} {
 		if strings.Contains(got, absent) {
 			t.Errorf("%q must come only from explicit x-ellipsis settings:\n%s", absent, got)
@@ -253,7 +245,7 @@ func TestEmit_AutomaticApprovalNeedsExplicitOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "output:\n  on_fail: request_changes\n  on_pass: approve\n  summary: true\n"
-	if got := readReview(t, reviewFile); !strings.Contains(got, want) {
+	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, want) {
 		t.Errorf("output block not copied as written:\n%s", got)
 	}
 }
@@ -294,7 +286,7 @@ reviewers:
     comments:
       max: 5
 `
-	if got := readReview(t, reviewFile); got != want {
+	if got := adaptertest.ReadFile(t, reviewFile); got != want {
 		t.Errorf("mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)
 	}
 }
@@ -307,7 +299,7 @@ func TestEmit_LaterSettingsSpecReplacesEachTopLevelBlock(t *testing.T) {
 	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), first, second); err != nil {
 		t.Fatal(err)
 	}
-	got := readReview(t, reviewFile)
+	got := adaptertest.ReadFile(t, reviewFile)
 	if !strings.Contains(got, "budget:\n  session: 9\n") || !strings.Contains(got, "project-review") {
 		t.Errorf("later spec must win per key and keep the others:\n%s", got)
 	}
@@ -355,7 +347,7 @@ func TestEmit_PassesThroughEveryEllipsisBlockKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "ellipsis:\n  kind: code_review\n  name: api-review\n  description: Review the API\n  enabled: false\n  metadata:\n    team: api\nreviewers:\n"
-	if got := readReview(t, reviewFile); !strings.Contains(got, want) {
+	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, want) {
 		t.Errorf("ellipsis block not written as set:\n%s", got)
 	}
 }
@@ -378,7 +370,7 @@ reviewers:
       prompt: Check.
       model: gemini-4-argon
 `
-	if got := readReview(t, reviewFile); got != want {
+	if got := adaptertest.ReadFile(t, reviewFile); got != want {
 		t.Errorf("mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)
 	}
 }

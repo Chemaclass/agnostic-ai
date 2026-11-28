@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -58,7 +59,7 @@ func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
 			return err
 		}
 		if !header.Has(string(data)) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, headFor(t, data))
+			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
 			return nil
 		}
 		checked++
@@ -90,17 +91,4 @@ func kitSinkBundle() spec.Bundle {
 		{Kind: spec.KindIgnore, Name: "secrets", Path: "ignore/secrets.md", Body: "*.env\nsecrets/"},
 	}
 	return spec.NewBundle(entries)
-}
-
-// headFor returns the first line (or up to 120 bytes) of data for
-// human-readable failure output.
-func headFor(t *testing.T, data []byte) string {
-	t.Helper()
-	if i := strings.IndexByte(string(data), '\n'); i >= 0 && i < 120 {
-		return string(data[:i])
-	}
-	if len(data) > 120 {
-		return string(data[:120]) + "..."
-	}
-	return string(data)
 }

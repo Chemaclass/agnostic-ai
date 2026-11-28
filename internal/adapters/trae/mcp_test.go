@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -88,7 +89,7 @@ func TestEmit_MCP_HTTPWritesURLAndHeadersWithNoType(t *testing.T) {
 func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
@@ -132,7 +133,7 @@ func TestEmit_MCP_AutoApproveNeverEmitted(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".trae/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/mcp.json"))
 	if strings.Contains(got, "autoApprove") {
 		t.Errorf("autoApprove is not documented for trae and must not be emitted:\n%s", got)
 	}
@@ -185,25 +186,11 @@ func TestEmit_MCP_EntryMissingRequiredFieldSkipped(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".trae/mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/mcp.json"))
 	if strings.Contains(got, "empty-stdio") {
 		t.Errorf("expected the fieldless entry to be dropped:\n%s", got)
 	}
 	if !strings.Contains(got, `"fs"`) {
 		t.Errorf("expected the valid entry to still be written:\n%s", got)
 	}
-}
-
-// swapNoteWarner redirects emit's coverage-note output to a buffer for
-// the duration of the test and resets both the warner and the note
-// buffer afterward.
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
 }

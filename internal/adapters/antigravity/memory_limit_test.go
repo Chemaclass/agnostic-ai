@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +36,7 @@ func TestEmit_MemoryIncludeCountsIndexBytes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			for path, body := range map[string]string{emit.ProjectMemoryIndexPath: tc.project, emit.PersonalMemoryIndexPath: tc.personal} {
 				if body == "" {
 					continue

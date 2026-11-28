@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -42,7 +43,7 @@ func emitMCPTimeoutMeta(t *testing.T, extra map[string]any) (server map[string]a
 	var doc struct {
 		MCP map[string]map[string]any `json:"mcp"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, "crush.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, "crush.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	return doc.MCP["slow"], buf.String()

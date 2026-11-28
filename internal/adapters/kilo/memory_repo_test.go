@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,7 +21,7 @@ func TestEmit_RepoMemoryIndexOutsideRootIsNotWritten(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
 	}
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{
 		Builtins:  []string{emit.MemoryBuiltin},
 		Memory:    config.MemoryConfig{Personal: config.PersonalMemoryRepo},
@@ -32,7 +33,7 @@ func TestEmit_RepoMemoryIndexOutsideRootIsNotWritten(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, "kilo.jsonc")
+	got := adaptertest.ReadFile(t, "kilo.jsonc")
 	if strings.Contains(got, home) || strings.Contains(got, filepath.ToSlash(home)) {
 		t.Errorf("absolute store index written to kilo.jsonc: %s", got)
 	}
@@ -47,12 +48,12 @@ func TestEmit_RepoMemoryIndexOutsideRootIsNotWritten(t *testing.T) {
 
 func TestEmit_CheckoutMemoryIndexStaysInKiloJSONC(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Builtins: []string{emit.MemoryBuiltin}}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(nil), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, "kilo.jsonc"); !strings.Contains(got, emit.PersonalMemoryIndexPath) {
+	if got := adaptertest.ReadFile(t, "kilo.jsonc"); !strings.Contains(got, emit.PersonalMemoryIndexPath) {
 		t.Errorf("checkout personal index missing: %s", got)
 	}
 	emit.FlushCoverageNotes()

@@ -7,20 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func readHooksFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
 
 // TestEmit_Hook_WritesGithubHooksFile confirms a hook spec writes
 // `.github/hooks/agnostic-ai.json` under the vendor's documented
@@ -39,7 +31,7 @@ func TestEmit_Hook_WritesGithubHooksFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{
 		`"version": 1`, `"hooks"`, `"PreToolUse"`, `"matcher": "Bash"`,
 		`"type": "command"`, `"command": "hooks/guard.sh"`, `"timeoutSec": 30`,
@@ -62,7 +54,7 @@ func TestEmit_Hook_HTTPHandlerPreservesNativeFields(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, defaultHooksFile))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, defaultHooksFile))
 	for _, want := range []string{`"type": "http"`, `"url": "https://example.test/check"`, `"Authorization"`, `"allowedEnvVars"`, `"TOKEN"`, `"timeoutSec": 20`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -78,7 +70,7 @@ func TestEmit_Hook_PromptHandlerOnSessionStart(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, defaultHooksFile))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, defaultHooksFile))
 	if !strings.Contains(got, `"type": "prompt"`) || !strings.Contains(got, `"prompt": "Read the project notes."`) {
 		t.Errorf("prompt handler missing: %s", got)
 	}
@@ -99,7 +91,7 @@ func TestEmit_Hook_VersionIsIntegerOne(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if !strings.Contains(got, `"version": 1,`) {
 		t.Errorf("expected bare integer version 1, got %s", got)
 	}
@@ -126,7 +118,7 @@ func TestEmit_Hook_EventPassesThroughVerbatim(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{`"SessionStart"`, `"sessionEnd"`, `"echo pascal"`, `"echo camel"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -143,7 +135,7 @@ func TestEmit_Hook_EventPassesThroughVerbatim(t *testing.T) {
 func TestEmit_Hook_PascalCaseClaudeMatcherPassesThroughNoCoverageNote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
@@ -153,7 +145,7 @@ func TestEmit_Hook_PascalCaseClaudeMatcherPassesThroughNoCoverageNote(t *testing
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if !strings.Contains(got, `"matcher": "Bash"`) {
 		t.Errorf("expected matcher to pass through, got %s", got)
 	}
@@ -173,7 +165,7 @@ func TestEmit_Hook_PascalCaseClaudeMatcherPassesThroughNoCoverageNote(t *testing
 func TestEmit_Hook_CamelCaseClaudeMatcherNotesNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
@@ -183,7 +175,7 @@ func TestEmit_Hook_CamelCaseClaudeMatcherNotesNoOp(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if !strings.Contains(got, `"matcher": "Bash"`) {
 		t.Errorf("expected matcher to still emit (entry itself is not downgraded), got %s", got)
 	}
@@ -209,7 +201,7 @@ func TestEmit_Hook_CommandListProducesMultipleEntries(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{`"command": "echo one"`, `"command": "echo two"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -241,7 +233,7 @@ func TestEmit_Hook_ArgsEmitExecFormWithoutCommand(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{
 		`"exec": "/usr/local/bin/my formatter"`, `"args"`, `"--fix"`, `"$CLAUDE_FILE_PATHS"`,
 	} {
@@ -264,7 +256,7 @@ func TestEmit_Hook_ArgsEmitExecFormWithoutCommand(t *testing.T) {
 func TestEmit_Hook_ExecFormNotesCloudAgentSurfaceGap(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "fmt", Meta: map[string]any{
@@ -290,7 +282,7 @@ func TestEmit_Hook_ExecFormNotesCloudAgentSurfaceGap(t *testing.T) {
 func TestEmit_Hook_NoArgsKeepsCommandFormAndRaisesNoNote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
@@ -300,7 +292,7 @@ func TestEmit_Hook_NoArgsKeepsCommandFormAndRaisesNoNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if !strings.Contains(got, `"command": "hooks/guard.sh"`) {
 		t.Errorf("expected command form, got %s", got)
 	}
@@ -335,7 +327,7 @@ func hookNotes(t *testing.T, pairs ...[2]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	var entries []spec.Entry
 	for i, p := range pairs {
 		entries = append(entries, spec.Entry{Kind: spec.KindHook, Name: fmt.Sprintf("h%d", i), Meta: map[string]any{
@@ -423,7 +415,7 @@ func TestEmit_Hook_WindowsCommandSplitsTheShells(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{`"bash": "sh -c 'echo hi'"`, `"powershell": "Write-Output hi"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -442,7 +434,7 @@ func TestEmit_Hook_WindowsCommandFollowsCwd(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if !strings.Contains(got, `"powershell": "../.agnostic-ai/hooks/start.ps1"`) {
 		t.Errorf("powershell path not relative to cwd: %s", got)
 	}
@@ -458,7 +450,7 @@ func TestEmit_Hook_PortableHookKeepsOneWrappedCommand(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if strings.Contains(got, `"powershell"`) || strings.Contains(got, "check.ps1") {
 		t.Errorf("portable hook got a raw Windows command: %s", got)
 	}
@@ -472,7 +464,7 @@ func TestEmit_Hook_CommandListKeepsOneCommandEach(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readHooksFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json")); strings.Contains(got, "both.ps1") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json")); strings.Contains(got, "both.ps1") {
 		t.Errorf("Windows command copied into each list entry: %s", got)
 	}
 }

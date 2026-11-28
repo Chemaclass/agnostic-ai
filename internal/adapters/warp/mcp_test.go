@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -36,7 +37,7 @@ func TestEmit_MCP_StdioWritesWorkingDirectory(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if !strings.Contains(got, `"working_directory": "./backend"`) {
 		t.Errorf("missing working_directory in %s", got)
 	}
@@ -55,7 +56,7 @@ func TestEmit_MCP_NoWorkingDirectoryWhenCwdUnset(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if strings.Contains(got, "working_directory") {
 		t.Errorf("unexpected working_directory with no cwd set:\n%s", got)
 	}
@@ -77,7 +78,7 @@ func TestEmit_MCP_RemoteServerIgnoresCwd(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if strings.Contains(got, "working_directory") || strings.Contains(got, `"cwd"`) {
 		t.Errorf("remote entry must not emit a working directory:\n%s", got)
 	}
@@ -91,7 +92,7 @@ func TestEmit_MCP_RemoteServerIgnoresCwd(t *testing.T) {
 // #641 stopped emitting them.
 func TestEmit_MCP_DescriptionDisabledAndRootsNoLongerEmit(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{
@@ -110,7 +111,7 @@ func TestEmit_MCP_DescriptionDisabledAndRootsNoLongerEmit(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	for _, unwanted := range []string{`"description"`, `"disabled"`, `"roots"`, `"uri"`} {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("unexpected %q in %s", unwanted, got)
@@ -146,7 +147,7 @@ func TestEmit_MCP_UndocumentedFieldsReachableViaXWarp(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if !strings.Contains(got, `"description": "Filesystem access"`) {
 		t.Errorf("missing x-warp passthrough in %s", got)
 	}
@@ -170,7 +171,7 @@ func TestEmit_MCP_StdioWithoutCommandIsSkipped(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if strings.Contains(got, "broken-stdio") || strings.Contains(got, "--flag") {
 		t.Errorf("entry with no command must be skipped, got:\n%s", got)
 	}
@@ -194,7 +195,7 @@ func TestEmit_MCP_StdioWithoutArgsEmitsEmptyArray(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if !strings.Contains(got, `"args": []`) {
 		t.Errorf("stdio entry must carry both required keys, got:\n%s", got)
 	}
@@ -211,7 +212,7 @@ func TestEmit_MCP_RemoteNeverCarriesArgs(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if strings.Contains(got, `"args"`) {
 		t.Errorf("args is a CLI Server key only, got:\n%s", got)
 	}
@@ -233,7 +234,7 @@ func TestEmit_MCP_RemoteWithoutURLIsSkipped(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".warp/.mcp.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".warp/.mcp.json"))
 	if strings.Contains(got, "broken-remote") || strings.Contains(got, "Authorization") {
 		t.Errorf("entry with no url must be skipped, got:\n%s", got)
 	}

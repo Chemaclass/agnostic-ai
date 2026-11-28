@@ -4,26 +4,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
-
 func TestEmit_NotesAgentGapWhenWorkflowsDirUnset(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	if err := New().Emit(emit.NewSession(), kitSinkBundle(), &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}
@@ -41,7 +31,7 @@ func TestEmit_NotesAgentGapWhenWorkflowsDirUnset(t *testing.T) {
 
 func TestEmit_NoAgentNoteWhenWorkflowsDirSet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{
 		"warp": {WorkflowsDir: ".warp/workflows"},
 	}}
@@ -60,7 +50,7 @@ func TestEmit_NoAgentNoteWhenWorkflowsDirSet(t *testing.T) {
 
 func TestEmit_NoNotesWhenNoAgentsOrSkills(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindRule, Name: "r1", Path: "rules/r1.md", Body: "x"},
 	})

@@ -8,27 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-// swapNoteWarner redirects emit.Warner to a buffer for the duration of
-// the test and clears any buffered coverage notes before and after.
-// Mirrors the identical helper in the claude package; adapter test
-// packages cannot share helpers across a no-cross-adapter-imports
-// boundary.
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
 
 func TestEmit_WritesRules(t *testing.T) {
 	dir := t.TempDir()
@@ -122,7 +107,7 @@ func TestEmit_Skill_WritesSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/skills/reviewer-kit/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/skills/reviewer-kit/SKILL.md"))
 	for _, want := range []string{"name: reviewer-kit", "description: Review helpers.", "Use these helpers."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -176,7 +161,7 @@ func TestEmit_Agent_WritesAgentFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/reviewer.md"))
 	if !strings.HasPrefix(got, "---\n") {
 		t.Fatalf("frontmatter must be first, got:\n%s", got)
 	}
@@ -203,7 +188,7 @@ func TestEmit_Agent_DescriptionFallsBackToName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/no-desc.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/no-desc.md"))
 	if !strings.Contains(got, "description: no-desc") {
 		t.Errorf("expected description fallback to agent name, got:\n%s", got)
 	}
@@ -228,7 +213,7 @@ func TestEmit_Agent_ToolsAlreadyStringPassesThroughUnchanged(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if !strings.Contains(got, "tools: Read, Grep, Glob, Bash") {
 		t.Errorf("expected the pre-joined string to pass through unchanged, got:\n%s", got)
 	}
@@ -254,7 +239,7 @@ func TestEmit_Agent_SkillsAndMCPServersPassThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	for _, want := range []string{"skills:", "yaml-validator", "mcpServers:", "filesystem"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -283,7 +268,7 @@ func TestEmit_Agent_MemoryScopePassesThrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if !strings.Contains(got, "memory: project") {
 		t.Errorf("missing %q in:\n%s", "memory: project", got)
 	}
@@ -308,7 +293,7 @@ func TestEmit_Agent_XQoderMemoryOverridesGenericMemory(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if !strings.Contains(got, "memory: local") {
 		t.Errorf("missing %q in:\n%s", "memory: local", got)
 	}
@@ -334,7 +319,7 @@ func TestEmit_Agent_ColorField(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/reviewer.md"))
 	if !strings.Contains(got, "color: cyan") {
 		t.Errorf("missing color: cyan in:\n%s", got)
 	}
@@ -362,7 +347,7 @@ func TestEmit_Agent_XQoderColorOverridesGenericColor(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if !strings.Contains(got, "color: purple") {
 		t.Errorf("expected x-qoder.color to win, got:\n%s", got)
 	}
@@ -390,7 +375,7 @@ func TestEmit_Agent_XQoderCannotReintroduceName(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if strings.Contains(got, "override") {
 		t.Errorf("x-qoder must not override the spec-derived name, got:\n%s", got)
 	}
@@ -419,7 +404,7 @@ func TestEmit_Agent_XQoderToolsOverridesGenericList(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if !strings.Contains(got, "tools: Bash, WebFetch") {
 		t.Errorf("expected x-qoder.tools to win, got:\n%s", got)
 	}
@@ -443,7 +428,7 @@ func TestEmit_Agent_XQoderPassthrough(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/agents/alpha.md"))
 	if !strings.Contains(got, "temperature:") {
 		t.Errorf("expected x-qoder key to pass through, got:\n%s", got)
 	}
@@ -463,15 +448,6 @@ func TestEmit_AgentsDirOverride(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".qoder/agents/a1.md")); !os.IsNotExist(err) {
 		t.Errorf("expected no output at the default agents dir, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }
 
 func TestEmit_NoRootAGENTSMd_ByDefault(t *testing.T) {
@@ -575,7 +551,7 @@ func TestEmit_MCP_HTTPWritesTypeAndURL(t *testing.T) {
 func TestEmit_MCP_DisabledEmitsOnQoderSettings(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -70,7 +71,7 @@ func TestEmit_SettingsWritesDisabledMcpServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, defaultSettingsFile))), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, defaultSettingsFile))), &got); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got[disabledMcpServersKey], []any{"alpha", "zeta"}) {
@@ -97,7 +98,7 @@ func TestEmit_SettingsMergesModelAndDisabledTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if got["model"] != "gpt-5.4" || got["respectGitignore"] != true || got[disabledMcpServersKey] == nil {
@@ -131,7 +132,7 @@ func TestEmit_MCPFilesStillCarryNoDisabledKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{".vscode/mcp.json", ".github/mcp.json"} {
-		if got := readFile(t, filepath.Join(dir, rel)); strings.Contains(got, "disabled") {
+		if got := adaptertest.ReadFile(t, filepath.Join(dir, rel)); strings.Contains(got, "disabled") {
 			t.Errorf("%s must carry no disabled key, got:\n%s", rel, got)
 		}
 	}
@@ -158,14 +159,14 @@ func TestEmit_MCPToolsAllowlistOnCopilotCLIFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{".github/mcp.json", ".mcp.json"} {
-		got := readFile(t, filepath.Join(dir, rel))
+		got := adaptertest.ReadFile(t, filepath.Join(dir, rel))
 		if !strings.Contains(got, "list_issues") || !strings.Contains(got, "create_issue") {
 			t.Errorf("%s lost the tools allowlist:\n%s", rel, got)
 		}
 	}
 	// VS Code's own MCP reference documents no per-server `tools` key,
 	// and `.vscode/mcp.json` is its file.
-	if got := readFile(t, filepath.Join(dir, ".vscode/mcp.json")); strings.Contains(got, "list_issues") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".vscode/mcp.json")); strings.Contains(got, "list_issues") {
 		t.Errorf("tools must not reach the VS Code file:\n%s", got)
 	}
 }
@@ -189,7 +190,7 @@ func TestEmit_HookCarriesCwdAndEnv(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{`"cwd": "packages/web"`, `"NODE_ENV": "test"`, `"CI": "1"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -215,7 +216,7 @@ func TestEmit_HookCwdAndEnvFromXCopilot(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	for _, want := range []string{`"cwd": "packages/api"`, `"TOKEN": "x"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -235,7 +236,7 @@ func TestEmit_HookWithoutCwdOrEnvWritesOnlyTheTargetEnv(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))
 	if strings.Contains(got, `"cwd"`) || strings.Count(got, `": "`) != 3 || !strings.Contains(got, `"AGNOSTIC_AI_TARGET": "copilot"`) {
 		t.Errorf("unset fields must stay out of the file:\n%s", got)
 	}
@@ -422,7 +423,7 @@ func emitCwdHook(t *testing.T, meta map[string]any) map[string]any {
 	var doc struct {
 		Hooks map[string][]map[string]any `json:"hooks"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".github/hooks/agnostic-ai.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	return doc.Hooks["PreToolUse"][0]

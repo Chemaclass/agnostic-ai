@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,7 +21,7 @@ import (
 // cannot connect (#855).
 func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
@@ -29,7 +30,7 @@ func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if strings.Contains(got, "socket") || strings.Contains(got, "wss://") {
 		t.Errorf("ws entry must not reach .augment/settings.json:\n%s", got)
 	}
@@ -47,7 +48,7 @@ func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 // holding an empty `mcpServers` map.
 func TestEmit_MCP_WebSocketOnlyWritesNoSettingsFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
@@ -58,15 +59,4 @@ func TestEmit_MCP_WebSocketOnlyWritesNoSettingsFile(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".augment/settings.json")); !os.IsNotExist(err) {
 		t.Errorf("expected no settings file for a ws-only bundle, err=%v", err)
 	}
-}
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
 }

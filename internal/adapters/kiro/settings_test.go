@@ -7,22 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
 
 func settingsBundle(meta map[string]any) spec.Bundle {
 	return spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Path: "settings/defaults.yaml", Meta: meta}})
@@ -93,7 +83,7 @@ func TestEmit_SettingsModelPerTargetWins(t *testing.T) {
 func TestEmit_SettingsDropsClaudeAlias(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := settingsBundle(map[string]any{"model": "sonnet"})
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -113,7 +103,7 @@ func TestEmit_SettingsDropsClaudeAlias(t *testing.T) {
 func TestEmit_SettingsPermissionsRaiseANote(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := settingsBundle(map[string]any{"permissions": map[string]any{"allow": []any{"Bash(go test *)"}}})
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)
@@ -130,7 +120,7 @@ func TestEmit_SettingsPermissionsRaiseANote(t *testing.T) {
 func TestEmit_SettingsXKiroRaisesANote(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := settingsBundle(map[string]any{
 		"model":  "claude-sonnet-4.6",
 		"x-kiro": map[string]any{"chat.defaultAgent": "mine"},
@@ -150,7 +140,7 @@ func TestEmit_SettingsXKiroRaisesANote(t *testing.T) {
 func TestEmit_SettingsWithoutXKiroRaisesNoXKiroNote(t *testing.T) {
 	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := settingsBundle(map[string]any{"model": "claude-sonnet-4.6"})
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatalf("emit: %v", err)

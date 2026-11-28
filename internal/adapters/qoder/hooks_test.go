@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -47,7 +48,7 @@ func TestEmit_Hook_WritesQoderSettings(t *testing.T) {
 func TestEmit_Hook_ClaudeStyleMatcherPassesThroughNoCoverageNote(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
@@ -190,7 +191,7 @@ func TestEmit_Hook_NoArgsKeyWhenUnset(t *testing.T) {
 func TestEmit_Hook_ShellWithArgsNotesFieldNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "check", Meta: map[string]any{
@@ -220,7 +221,7 @@ func TestEmit_Hook_ShellWithArgsNotesFieldNoOp(t *testing.T) {
 func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "boot", Meta: map[string]any{

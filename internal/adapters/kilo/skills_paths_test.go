@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -27,7 +28,7 @@ func TestEmit_SkillsDirOutsideScannedTrees_ListsSkillsPaths(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "docs/team-skills/demo/SKILL.md")); err != nil {
 		t.Fatalf("expected docs/team-skills/demo/SKILL.md: %v", err)
 	}
-	got := readFile(t, filepath.Join(dir, "kilo.jsonc"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
 	for _, want := range []string{`"skills"`, `"paths"`, `"docs/team-skills"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -79,7 +80,7 @@ func TestEmit_SkillsPaths_PreservesUserEntries(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, "kilo.jsonc"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
 	for _, want := range []string{`"vendor/skills"`, `"docs/team-skills"`, "https://example.com/.well-known/skills/"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -98,7 +99,7 @@ func TestEmit_SkillsPaths_IdempotentAcrossSyncs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := readFile(t, filepath.Join(dir, "kilo.jsonc"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc"))
 	if n := strings.Count(got, `"docs/team-skills"`); n != 1 {
 		t.Errorf("managed path listed %d times, want 1:\n%s", n, got)
 	}
@@ -114,7 +115,7 @@ func TestEmit_SkillsDirOverrideWithoutSkills_NoSkillsKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(readFile(t, filepath.Join(dir, "kilo.jsonc")), `"skills"`) {
+	if strings.Contains(adaptertest.ReadFile(t, filepath.Join(dir, "kilo.jsonc")), `"skills"`) {
 		t.Error("skills key written without any skill spec")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -130,7 +131,7 @@ func TestEmit_AHandWrittenCLIRuleThatMatchesAProtectedPathSurvivesRemoval(t *tes
 
 func TestEmit_AskProtectedPathsWriteNoCLIConfigAndRaiseANote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	emitSettings(t, protectSpec("ask", "composer.lock"))
 	emit.FlushCoverageNotes()
@@ -145,7 +146,7 @@ func TestEmit_AskProtectedPathsWriteNoCLIConfigAndRaiseANote(t *testing.T) {
 
 func TestEmit_SettingsFieldsCursorDoesNotWriteRaiseNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	emitSettings(t, settingsSpec(map[string]any{
 		"model":    "claude-opus-5",

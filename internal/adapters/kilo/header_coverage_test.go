@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -73,14 +74,14 @@ func TestEmit_ProvenanceHeaderOnEveryEmittedFile(t *testing.T) {
 		}
 		content := string(data)
 		if !header.Has(content) {
-			t.Errorf("missing provenance header in %s:\n%s", rel, headFor(t, data))
+			t.Errorf("missing provenance header in %s:\n%s", rel, adaptertest.HeadFor(t, data))
 		}
 		if rel == defaultIgnoreFile {
 			if !strings.HasPrefix(content, "# "+header.Marker) {
-				t.Errorf("%s must start with a comment header, got:\n%s", rel, headFor(t, data))
+				t.Errorf("%s must start with a comment header, got:\n%s", rel, adaptertest.HeadFor(t, data))
 			}
 		} else if !frontmatterExempt(rel) && !strings.HasPrefix(content, "---\n") {
-			t.Errorf("%s must start with frontmatter, got:\n%s", rel, headFor(t, data))
+			t.Errorf("%s must start with frontmatter, got:\n%s", rel, adaptertest.HeadFor(t, data))
 		}
 		checked++
 		return nil
@@ -143,17 +144,4 @@ func kitSinkBundle() spec.Bundle {
 		},
 	}
 	return spec.NewBundle(entries)
-}
-
-// headFor returns the first line (or up to 120 bytes) of data for
-// human-readable failure output.
-func headFor(t *testing.T, data []byte) string {
-	t.Helper()
-	if i := strings.IndexByte(string(data), '\n'); i >= 0 && i < 120 {
-		return string(data[:i])
-	}
-	if len(data) > 120 {
-		return string(data[:120]) + "..."
-	}
-	return string(data)
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -35,7 +36,7 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".agents/agents/auditor/agent.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/auditor/agent.md"))
 	for _, want := range []string{
 		"name: auditor\n",
 		"description: Audits code for security issues\n",
@@ -88,7 +89,7 @@ func TestEmit_AgentModelOutsideTierEnumIsDropped(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, filepath.Join(dir, ".agents/agents/auditor/agent.md")); strings.Contains(got, "model:") {
+	if got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/auditor/agent.md")); strings.Contains(got, "model:") {
 		t.Errorf("expected no model key for an out-of-enum value:\n%s", got)
 	}
 }
@@ -104,7 +105,7 @@ func TestEmit_FlashLitePluginAgentTier(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		got := readFile(t, filepath.Join(dir, ".agents/plugins/probe/agents", entry.Name, "agent.md"))
+		got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/plugins/probe/agents", entry.Name, "agent.md"))
 		if !strings.Contains(got, "model: flash_lite\n") {
 			t.Errorf("%s tier missing: %s", entry.Name, got)
 		}

@@ -7,22 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
 
 // Regression for the target-audit finding: VS Code's own docs
 // (code.visualstudio.com/docs/agent-customization/mcp-servers) state
@@ -34,7 +24,7 @@ func swapNoteWarner(t *testing.T) *strings.Builder {
 // drop must be loud rather than silent.
 func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
@@ -65,7 +55,7 @@ func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 // profile field. Project sync must report the unmapped value.
 func TestEmitAgents_EffortDropRaisesCoverageNote(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	agents := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "rev", Meta: map[string]any{"description": "Review", "effort": "high", "model": "gpt-6-sol"}, Body: "Review."},
@@ -94,7 +84,7 @@ func TestEmitAgents_EffortDropRaisesCoverageNote(t *testing.T) {
 // is not a drop either.
 func TestEmitAgents_EffortNoteSkipsPassthroughAndOtherTargets(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	agents := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "explicit", Meta: map[string]any{"description": "Explicit", "x-copilot": map[string]any{"effort": "high"}}, Body: "Explicit."},
@@ -134,7 +124,7 @@ func TestAgentEffortLevels_KeepsOnlyDroppedSupportedLevels(t *testing.T) {
 // x-copilot.hooks instead of saying the agent file has no hook key (#3137).
 func TestEmit_AgentHooksNoteNamesTheCopilotKey(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	hooks := map[string]any{"PostToolUse": []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "echo hi"}}}}}
 	entries := []spec.Entry{
@@ -153,7 +143,7 @@ func TestEmit_AgentHooksNoteNamesTheCopilotKey(t *testing.T) {
 
 func TestEmitAgents_PassesThroughCLIReasoningEffort(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	agents := []spec.Entry{{Kind: spec.KindAgent, Name: "review", Meta: map[string]any{"description": "Review", "x-copilot": map[string]any{"reasoningEffort": "high"}}, Body: "Review."}}
 	if err := New().EmitAgents(emit.NewSession(), agents, filepath.Join(dir, ".github/agents"), false); err != nil {
 		t.Fatal(err)

@@ -8,22 +8,12 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
-
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
 
 // Cline discovers a hook by file name: `toHookConfigFileName` strips
 // the extension, lowercases the stem and looks it up in
@@ -176,7 +166,7 @@ func TestEmit_Hook_HooksDirOverride(t *testing.T) {
 // a silent drop.
 func TestEmit_Hook_UnknownEventNotesInsteadOfWriting(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "SessionStart", "command": "echo hi"}},
@@ -199,7 +189,7 @@ func TestEmit_Hook_UnknownEventNotesInsteadOfWriting(t *testing.T) {
 // never silent.
 func TestEmit_Hook_MatcherAndTimeoutNoteAsInert(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{
@@ -224,7 +214,7 @@ func TestEmit_Hook_MatcherAndTimeoutNoteAsInert(t *testing.T) {
 // the script at the vendor's own name and report the gap.
 func TestEmit_Hook_PreCompactWritesAndNotesTheInertEvent(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "PreCompact", "command": "echo hi"}},
@@ -252,7 +242,7 @@ func TestEmit_Hook_CLIOnlyEventsNoteTheVSCodeGap(t *testing.T) {
 	for _, event := range []string{"TaskResume", "TaskError", "SessionShutdown"} {
 		t.Run(event, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			entries := []spec.Entry{
 				{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": event, "command": "echo hi"}},
 			}
@@ -271,7 +261,7 @@ func TestEmit_Hook_CLIOnlyEventsNoteTheVSCodeGap(t *testing.T) {
 	for _, event := range []string{"TaskStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "TaskComplete", "TaskCancel"} {
 		t.Run(event, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			entries := []spec.Entry{
 				{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": event, "command": "echo hi"}},
 			}
@@ -290,7 +280,7 @@ func TestEmit_Hook_CLIOnlyEventsNoteTheVSCodeGap(t *testing.T) {
 // written there has no VS Code gap to note.
 func TestEmit_Hook_CLIOnlyFolderSkipsTheVSCodeNote(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"cline": {HooksDir: ".cline/hooks"}}}
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "TaskResume", "command": "echo hi"}},
@@ -322,7 +312,7 @@ func TestEmit_Hook_NoHooksNoDirectory(t *testing.T) {
 // (`.clinerules/workflows`) alone. Emit there on request, and say so.
 func TestEmit_Workflows_CLIOnlyPathNotesTheSurfaceGap(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"cline": {WorkflowsDir: ".cline/workflows"}},
@@ -341,7 +331,7 @@ func TestEmit_Workflows_CLIOnlyPathNotesTheSurfaceGap(t *testing.T) {
 // The recommended path reaches both hosts, so it must stay quiet.
 func TestEmit_Workflows_RecommendedPathIsQuiet(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	cfg := &config.Config{
 		Outputs: map[string]config.Output{"cline": {WorkflowsDir: recommendedWorkflowsDir}},

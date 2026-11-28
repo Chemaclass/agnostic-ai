@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func TestAgentMCPServers_WritesKiroTimeouts(t *testing.T) {
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 
@@ -33,7 +34,7 @@ func TestAgentMCPServers_WritesKiroTimeouts(t *testing.T) {
 }
 
 func TestAgentMCPServers_NotesPortableTimeout(t *testing.T) {
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 
@@ -53,7 +54,7 @@ func TestAgentMCPServers_NotesPortableTimeout(t *testing.T) {
 }
 
 func TestAgentMCPServers_SkipsInvalidKiroTimeout(t *testing.T) {
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 

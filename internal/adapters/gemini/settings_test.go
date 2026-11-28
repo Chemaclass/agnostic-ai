@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -46,7 +47,7 @@ func TestEmit_SettingsPreservesNativeModelSiblings(t *testing.T) {
 
 func TestEmit_SettingsModelAndPermissionsCoverage(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "gemini-2.5-pro", "permissions": map[string]any{"deny": []any{"Bash(rm *)"}}}}})
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)

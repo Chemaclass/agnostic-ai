@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -67,7 +68,7 @@ func TestEmit_CapabilityMatrixCoversEveryDeclaredKind(t *testing.T) {
 		spec.KindEnvironment: "cd /sandbox/api-repo\n      npm ci",
 		spec.KindMCP:         "Bearer ${TOOLS_TOKEN}",
 	}
-	files := readReview(t, reviewFile) + readReview(t, environmentFile)
+	files := adaptertest.ReadFile(t, reviewFile) + adaptertest.ReadFile(t, environmentFile)
 	for _, k := range caps.Supports {
 		want, ok := observed[k]
 		if !ok {

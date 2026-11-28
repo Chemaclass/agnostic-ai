@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,7 +21,7 @@ import (
 func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},
@@ -29,7 +30,7 @@ func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".qoder/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".qoder/settings.json"))
 	if strings.Contains(got, "socket") || strings.Contains(got, "wss://") {
 		t.Errorf("ws entry must not reach .qoder/settings.json:\n%s", got)
 	}
@@ -48,7 +49,7 @@ func TestEmit_MCP_DropsWebSocketTransport(t *testing.T) {
 func TestEmit_MCP_WebSocketOnlyWritesNoSettingsFile(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	swapNoteWarner(t)
+	adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "socket", Meta: map[string]any{"type": "ws", "url": "wss://example.test/mcp"}},

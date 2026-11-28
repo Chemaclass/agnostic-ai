@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -21,7 +22,7 @@ func TestEmit_Rule_WithGlobsWritesFlatPathTriggeredRule(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/api-validation.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/api-validation.md"))
 	if _, err := os.Stat(filepath.Join(dir, ".agents/skills/api-validation/SKILL.md")); !os.IsNotExist(err) {
 		t.Errorf("expected the rule to have no skill folder, got %v", err)
 	}
@@ -50,7 +51,7 @@ func TestEmit_Rule_AvoidsReservedFlatNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, filename := range want {
-		got := readFile(t, filepath.Join(dir, ".agents/skills", filename+".md"))
+		got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills", filename+".md"))
 		if !strings.Contains(got, "name: path-rule/"+name+"\n") || !strings.Contains(got, "docs/**") {
 			t.Errorf("rule %s lost name or paths:\n%s", name, got)
 		}
@@ -71,7 +72,7 @@ func TestEmit_Rule_WithPathsFieldWinsOverGlobs(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/auth.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/auth.md"))
 	for _, want := range []string{"src/auth/**", "**/*.session.ts"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -94,7 +95,7 @@ func TestEmit_Rule_WithSourceLayoutScopeWritesFlatPathTriggeredRule(t *testing.T
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/auth.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/auth.md"))
 	for _, want := range []string{"backend/api/**", "scoped body"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)

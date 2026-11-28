@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -151,7 +152,7 @@ func TestEmit_PortableSettingsFieldsAreNotedAsIgnored(t *testing.T) {
 			t.Errorf("a portable %s must be noted as having no effect:\n%s", want, buf)
 		}
 	}
-	if got := readReview(t, reviewFile); strings.Contains(got, "read(src") {
+	if got := adaptertest.ReadFile(t, reviewFile); strings.Contains(got, "read(src") {
 		t.Errorf("portable permissions leaked into the review file:\n%s", got)
 	}
 }
@@ -163,7 +164,7 @@ func TestEmit_ProblemsRewriteTheGeneratedFileUnchanged(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(good), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	before := readReview(t, reviewFile)
+	before := adaptertest.ReadFile(t, reviewFile)
 	bad := []spec.Entry{review("r", "", "Changed."), settings(map[string]any{"reviewer": map[string]any{"name": "project-review", "claude_code": map[string]any{}}})}
 	sess := emit.NewSession()
 	sess.StartCapture()

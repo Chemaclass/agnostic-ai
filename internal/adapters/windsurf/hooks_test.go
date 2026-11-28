@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -62,7 +63,7 @@ func TestEmit_Hooks_CommandEntryShape(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
 	for _, want := range []string{`"matcher": "exec"`, `"type": "command"`, `"command": "./scripts/validate.sh"`, `"timeout": 10`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -87,7 +88,7 @@ func TestEmit_Hooks_PromptTypeCarriesPromptField(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
 	if !strings.Contains(got, `"type": "prompt"`) {
 		t.Errorf("expected type: prompt:\n%s", got)
 	}
@@ -114,7 +115,7 @@ func TestEmit_Hooks_ClaudeStyleMatcherSurfacesCoverageNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
 	if !strings.Contains(got, `"matcher": "Edit"`) {
 		t.Errorf("expected the matcher to still emit verbatim:\n%s", got)
 	}
@@ -165,7 +166,7 @@ func TestEmit_Hooks_MultipleEventsPreserveVendorOrder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
 	preIdx := strings.Index(got, "PreToolUse")
 	stopIdx := strings.Index(got, "Stop")
 	startIdx := strings.Index(got, "SessionStart")
@@ -193,7 +194,7 @@ func TestEmit_Hooks_CompactionEventsKeepTheirMatchersInOrder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
 	var doc map[string][]struct {
 		Matcher string `json:"matcher"`
 	}

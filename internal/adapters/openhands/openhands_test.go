@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -44,7 +45,7 @@ func TestEmit_Skill_WritesSharedSkillFolder(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/yaml-validator/SKILL.md"))
 	for _, want := range []string{"name: yaml-validator", "description: Validate YAML.", "Validate against schema."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
@@ -83,7 +84,7 @@ func TestEmit_Agent_WritesSharedFlatProfile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".agents/agents/reviewer.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/agents/reviewer.md"))
 	for _, want := range []string{"name: reviewer", "description: Reviews code changes.", "model: anthropic/claude-sonnet-4", "Review the diff."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in agent profile:\n%s", want, got)
@@ -144,7 +145,7 @@ func TestEmit_Environment_WritesSetupScript(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".openhands/setup.sh"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".openhands/setup.sh"))
 	if !strings.HasPrefix(got, "#!/bin/bash\n") {
 		t.Errorf("setup.sh must start with a shebang, got:\n%s", got)
 	}
@@ -170,7 +171,7 @@ func TestEmit_Environment_MergeLastWins(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".openhands/setup.sh"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".openhands/setup.sh"))
 	if strings.Contains(got, "first") || !strings.Contains(got, "second") {
 		t.Errorf("last-wins violated, got:\n%s", got)
 	}
@@ -241,17 +242,8 @@ func TestEmit_Environment_TerminalsSurfacesCoverageNote(t *testing.T) {
 		}
 	}
 
-	got := readFile(t, filepath.Join(dir, ".openhands/setup.sh"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".openhands/setup.sh"))
 	if !strings.Contains(got, "go mod download") {
 		t.Errorf("install should still reach openhands in full, got: %s", got)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }

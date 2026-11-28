@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -20,7 +21,7 @@ func TestEmit_HookV2RegistersNativeGuard(t *testing.T) {
 			"x-opencode": map[string]any{"plugin-api": "v2"},
 		},
 	})
-	got := readFile(t, ".opencode/plugins/guard-shell.ts")
+	got := adaptertest.ReadFile(t, ".opencode/plugins/guard-shell.ts")
 	for _, want := range []string{
 		`import type { Plugin } from "@opencode/plugin"`,
 		`id: "agnostic-ai.guard-shell"`,
@@ -140,7 +141,7 @@ func TestEmit_HookV1SelectionKeepsDefaultBytes(t *testing.T) {
 	if err := emitHooks(emit.NewSession(), []spec.Entry{hook}, "explicit"); err != nil {
 		t.Fatal(err)
 	}
-	if want, got := readFile(t, "default/guard.ts"), readFile(t, "explicit/guard.ts"); want != got {
+	if want, got := adaptertest.ReadFile(t, "default/guard.ts"), adaptertest.ReadFile(t, "explicit/guard.ts"); want != got {
 		t.Errorf("explicit V1 changed default bytes:\n%s", got)
 	}
 }
@@ -162,10 +163,10 @@ func TestEmit_HookV2MaterializesExecScriptAtOverriddenPluginPath(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, ".opencode/hooks/guard with spaces.sh"); got != body {
+	if got := adaptertest.ReadFile(t, ".opencode/hooks/guard with spaces.sh"); got != body {
 		t.Errorf("materialized script = %q, want %q", got, body)
 	}
-	module := readFile(t, "custom/plugins/guard.ts")
+	module := adaptertest.ReadFile(t, "custom/plugins/guard.ts")
 	if !strings.Contains(module, `"command":".opencode/hooks/guard with spaces.sh","args":["two words",""]`) {
 		t.Errorf("exec command or argument boundaries changed:\n%s", module)
 	}
@@ -351,10 +352,10 @@ func TestEmit_HookV2MaterializesLiteralExecScriptWithEmptyArgs(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{hook}), &config.Config{}, false); err != nil {
 		t.Fatalf("literal exec script must be materialized: %v", err)
 	}
-	if got := readFile(t, ".opencode/hooks/guard with spaces.sh"); got != body {
+	if got := adaptertest.ReadFile(t, ".opencode/hooks/guard with spaces.sh"); got != body {
 		t.Errorf("materialized script = %q, want %q", got, body)
 	}
-	module := readFile(t, ".opencode/plugins/literal-empty-args.ts")
+	module := adaptertest.ReadFile(t, ".opencode/plugins/literal-empty-args.ts")
 	if !strings.Contains(module, `"command":".opencode/hooks/guard with spaces.sh","args":[]`) {
 		t.Errorf("empty args lost literal exec command:\n%s", module)
 	}

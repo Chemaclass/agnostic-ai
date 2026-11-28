@@ -8,28 +8,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
-
 // Project rejections belong in settings, not in each .mcp.json server.
 func TestEmit_MCP_DisabledUsesProjectRejection(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
@@ -70,7 +60,7 @@ func TestEmit_MCP_DisabledUsesProjectRejection(t *testing.T) {
 func TestEmit_Hook_OnceNotesFieldNoOp(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindHook, Name: "boot", Meta: map[string]any{
@@ -116,7 +106,7 @@ func TestEmit_Hook_FailClosedNotesIgnoredFailuresAndPreservesNativeKey(t *testin
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			testutil.TempCwd(t)
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			meta := map[string]any{"event": c.event, "command": "guard.sh", "failClosed": true}
 			maps.Copy(meta, c.meta)
 			entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: meta}
@@ -144,7 +134,7 @@ func TestEmit_Hook_FailClosedNotesIgnoredFailuresAndPreservesNativeKey(t *testin
 
 func TestEmit_Hook_FailClosedFalseDoesNotNoteIgnoredFailures(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	entry := spec.Entry{Kind: spec.KindHook, Name: "stop", Meta: map[string]any{
 		"event": "Stop", "command": "guard.sh", "failClosed": false,
 	}}
@@ -182,7 +172,7 @@ func TestEmit_Hook_NotesHandlersTheirEventCannotRun(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
-			buf := swapNoteWarner(t)
+			buf := adaptertest.SwapNoteWarner(t)
 			entries := []spec.Entry{{Kind: spec.KindHook, Name: "h", Meta: tc.meta}}
 			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 				t.Fatal(err)
@@ -213,7 +203,7 @@ func TestEmit_Hook_NoNoteForHandlersTheirEventRuns(t *testing.T) {
 		{"event": "FutureEvent", "type": "prompt", "prompt": "Check.", "if": "Bash(git *)"},
 	}
 	testutil.Chdir(t, t.TempDir())
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	var entries []spec.Entry
 	for i, meta := range metas {
 		entries = append(entries, spec.Entry{Kind: spec.KindHook, Name: string(rune('a' + i)), Meta: meta})

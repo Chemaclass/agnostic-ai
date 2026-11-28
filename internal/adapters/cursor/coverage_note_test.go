@@ -7,29 +7,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-func swapNoteWarner(t *testing.T) *strings.Builder {
-	t.Helper()
-	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
-	emit.ResetCoverageNotes()
-	t.Cleanup(emit.ResetCoverageNotes)
-	return buf
-}
-
 // Cursor discovers native skill folders, so a skill's bundled payload
 // propagates byte-for-byte instead of being dropped with a coverage
 // note (the pre-native behavior from #430).
 func TestEmit_SkillBundledAssetsPropagate(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	skillDir := filepath.Join(dir, "skills", "alpha")
 	if err := os.MkdirAll(filepath.Join(skillDir, "scripts"), 0o755); err != nil {
@@ -75,7 +65,7 @@ func TestEmit_SkillBundledAssetsPropagate(t *testing.T) {
 // must be loud rather than silent.
 func TestEmit_MCP_DisabledHasNoFileBasedEffect(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "disabled": true}},
@@ -152,7 +142,7 @@ func TestEmit_Agent_NoToolsNoNote(t *testing.T) {
 func TestEmit_Review_OverCharCapNotesSurfaceGap(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindReview, Name: "a", Path: "reviews/a.md", Body: strings.Repeat("a", 20000)},
@@ -181,7 +171,7 @@ func TestEmit_Review_OverCharCapNotesSurfaceGap(t *testing.T) {
 // A single small review comes nowhere near the cap and stays quiet.
 func TestEmit_Review_UnderCharCapIsSilent(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	entries := []spec.Entry{
 		{Kind: spec.KindReview, Name: "a", Path: "reviews/a.md", Body: "small review body"},
@@ -202,7 +192,7 @@ func TestEmit_Review_UnderCharCapIsSilent(t *testing.T) {
 // budget together for a change in the deepest scope.
 func TestEmit_Review_NestedChainOverBudgetNotes(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	body := strings.Repeat("x", 26000)
 	entries := []spec.Entry{
@@ -228,7 +218,7 @@ func TestEmit_Review_NestedChainOverBudgetNotes(t *testing.T) {
 // Sibling scopes never share a review chain, so their sizes do not add.
 func TestEmit_Review_SiblingScopesStayUnderBudget(t *testing.T) {
 	testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 
 	body := strings.Repeat("x", 26000)
 	entries := []spec.Entry{

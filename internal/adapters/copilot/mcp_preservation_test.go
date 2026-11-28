@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -40,7 +41,7 @@ func TestEmit_VSCodeMCPPreservesSiblingSettings(t *testing.T) {
 		Sandbox map[string]any   `json:"sandbox"`
 		Servers map[string]any   `json:"servers"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, path)), &got); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Inputs) != 1 || got.Inputs[0]["id"] != "api-key" || got.Sandbox["filesystem"] == nil {
@@ -64,14 +65,14 @@ func TestEmit_VSCodeMCPRefusesInvalidJSON(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), b, cfg, false); err == nil || !strings.Contains(err.Error(), path) {
 		t.Errorf("malformed file needs path error: %v", err)
 	}
-	if got := readFile(t, path); got != existing {
+	if got := adaptertest.ReadFile(t, path); got != existing {
 		t.Errorf("malformed file changed: %q", got)
 	}
 }
 
 func TestEmit_RemoteMCPPreservesWatchAndReportsUnsupportedDebug(t *testing.T) {
 	testutil.TempCwd(t)
-	notes := swapNoteWarner(t)
+	notes := adaptertest.SwapNoteWarner(t)
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{
 		"type": "http", "url": "https://example.test/mcp",
 		"dev": map[string]any{"watch": "src/**/*.ts", "debug": map[string]any{"type": "node"}},
@@ -79,7 +80,7 @@ func TestEmit_RemoteMCPPreservesWatchAndReportsUnsupportedDebug(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, ".vscode/mcp.json")
+	got := adaptertest.ReadFile(t, ".vscode/mcp.json")
 	if !strings.Contains(got, `"watch": "src/**/*.ts"`) || strings.Contains(got, `"debug"`) {
 		t.Errorf("remote dev settings = %s", got)
 	}
@@ -87,7 +88,7 @@ func TestEmit_RemoteMCPPreservesWatchAndReportsUnsupportedDebug(t *testing.T) {
 	if !strings.Contains(notes.String(), "`dev.debug` on 1 mcp has no effect on copilot") {
 		t.Errorf("missing debug coverage note: %s", notes.String())
 	}
-	if got := readFile(t, ".github/mcp.json"); strings.Contains(got, `"dev"`) {
+	if got := adaptertest.ReadFile(t, ".github/mcp.json"); strings.Contains(got, `"dev"`) {
 		t.Errorf("VS Code settings leaked to CLI: %s", got)
 	}
 }

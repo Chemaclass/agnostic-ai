@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -16,7 +17,7 @@ import (
 // the translated rules shipped in its place (#976).
 func TestEmit_SettingsCustomPermissionWrongShapeNotes(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	buf := swapNoteWarner(t)
+	buf := adaptertest.SwapNoteWarner(t)
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{
 		"permissions": map[string]any{"deny": []any{"Bash(rm:*)"}},
 		// OpenCode's own key takes a map of tool name to rule.

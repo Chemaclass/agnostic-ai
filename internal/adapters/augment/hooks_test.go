@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -30,7 +31,7 @@ func TestEmit_Hook_WritesAugmentSettings(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{
 		`"hooks"`, `"PreToolUse"`, `"matcher": "launch-process"`,
 		`"type": "command"`, `"command": "hooks/guard.sh"`, `"timeout": 30000`,
@@ -56,7 +57,7 @@ func TestEmit_Hook_NoTimeoutOmitsKeyRatherThanZero(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if strings.Contains(got, `"timeout"`) {
 		t.Errorf("expected no timeout key when the spec never sets one, got %s", got)
 	}
@@ -77,7 +78,7 @@ func TestEmit_Hook_SessionEventsOmitMatcherKey(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if strings.Contains(got, `"matcher"`) {
 		t.Errorf("expected no matcher key on a session event, got %s", got)
 	}
@@ -119,7 +120,7 @@ func TestEmit_Hook_InlineCommandRaisesNoNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if !strings.Contains(got, `"command": "gofmt -w"`) {
 		t.Errorf("expected the command to still emit verbatim, got %s", got)
 	}
@@ -151,7 +152,7 @@ func TestEmit_Hook_ArgsReachTheHandler(t *testing.T) {
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
-	if err := json.Unmarshal([]byte(readFile(t, filepath.Join(dir, ".augment/settings.json"))), &doc); err != nil {
+	if err := json.Unmarshal([]byte(adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))), &doc); err != nil {
 		t.Fatal(err)
 	}
 	groups := doc.Hooks["PreToolUse"]
@@ -182,7 +183,7 @@ func TestEmit_Hook_ClaudeStyleMatcherSurfacesCoverageNote(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	if !strings.Contains(got, `"matcher": "Bash"`) {
 		t.Errorf("expected matcher to still emit verbatim, got %s", got)
 	}
@@ -205,7 +206,7 @@ func TestEmit_Hook_CommandListProducesMultipleEntries(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{`"command": "hooks/one.sh"`, `"command": "hooks/two.sh"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -230,7 +231,7 @@ func TestEmit_HookAndMCP_MergeIntoOneSettingsFile(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{`"mcpServers"`, `"fs"`, `"hooks"`, `"PreToolUse"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -258,7 +259,7 @@ func TestEmit_Hook_PreservesExistingSettingsKeys(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".augment/settings.json"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".augment/settings.json"))
 	for _, want := range []string{`"shell": "zsh"`, `"theme": "ansi"`, `"hooks"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)

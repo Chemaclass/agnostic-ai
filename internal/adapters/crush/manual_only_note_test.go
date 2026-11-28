@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -32,7 +33,7 @@ func emitManualOnlySkill(t *testing.T, sess *emit.Session, extra map[string]any)
 		t.Fatal(err)
 	}
 	emit.FlushCoverageNotes()
-	return readFile(t, filepath.Join(dir, ".agents/skills/release/SKILL.md")), buf.String()
+	return adaptertest.ReadFile(t, filepath.Join(dir, ".agents/skills/release/SKILL.md")), buf.String()
 }
 
 // Crush lists a skill for the user only with both fields set.

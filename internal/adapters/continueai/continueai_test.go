@@ -8,6 +8,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -54,13 +55,13 @@ func TestEmit_Skill_WritesNativeFolderWithBundledAssets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := readFile(t, filepath.Join(dir, ".continue/skills/deploy/SKILL.md"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/skills/deploy/SKILL.md"))
 	for _, want := range []string{"name: deploy", "description: Run deployments.", "Follow [setup](references/setup.md)."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("SKILL.md missing %q:\n%s", want, got)
 		}
 	}
-	if asset := readFile(t, filepath.Join(dir, ".continue/skills/deploy/references/setup.md")); asset != "setup\n" {
+	if asset := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/skills/deploy/references/setup.md")); asset != "setup\n" {
 		t.Errorf("bundled asset = %q, want it copied byte-for-byte", asset)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".continue/rules/skill-deploy.md")); !os.IsNotExist(err) {
@@ -98,7 +99,7 @@ func TestEmit_MCP_StdioWritesPerServerYAML(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".continue/mcpServers/fs.yaml"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/mcpServers/fs.yaml"))
 	for _, want := range []string{
 		"name: fs",
 		"version:",
@@ -127,7 +128,7 @@ func TestEmit_MCP_PackageNameUsesSafeFilename(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, ".continue/mcpServers/npm%3A%40modelcontextprotocol%2Fserver-sequential.thinking.yaml")
-	got := readFile(t, path)
+	got := adaptertest.ReadFile(t, path)
 	if !strings.Contains(got, "name: "+want) {
 		t.Errorf("MCP name changed in native document:\n%s", got)
 	}
@@ -172,7 +173,7 @@ func TestEmit_MCP_HTTPWritesStreamableHTTPAndNestedHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, ".continue/mcpServers/linear.yaml")
-	got := readFile(t, path)
+	got := adaptertest.ReadFile(t, path)
 	for _, want := range []string{"name: linear", "schema: v1", "mcpServers:", "https://mcp.linear.app"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in %s", want, got)
@@ -364,7 +365,7 @@ func continueServer(t *testing.T, path string) map[string]any {
 	var doc struct {
 		MCPServers []map[string]any `yaml:"mcpServers"`
 	}
-	if err := yaml.Unmarshal([]byte(readFile(t, path)), &doc); err != nil {
+	if err := yaml.Unmarshal([]byte(adaptertest.ReadFile(t, path)), &doc); err != nil {
 		t.Fatalf("unmarshal %s: %v", path, err)
 	}
 	if len(doc.MCPServers) != 1 {
@@ -411,7 +412,7 @@ func TestEmit_AssistantsDirEmitsAgentsAsAssistants(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), cfg, false); err != nil {
 		t.Fatal(err)
 	}
-	got := readFile(t, filepath.Join(dir, ".continue/assistants/ship-it.yaml"))
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".continue/assistants/ship-it.yaml"))
 	for _, want := range []string{
 		"name: ship-it",
 		"version: 0.0.1",
@@ -482,13 +483,4 @@ func TestEmit_MCP_NoFilesWhenNoEntries(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".continue/mcpServers")); !os.IsNotExist(err) {
 		t.Errorf("expected no mcpServers dir when no MCP entries, err=%v", err)
 	}
-}
-
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return string(data)
 }
