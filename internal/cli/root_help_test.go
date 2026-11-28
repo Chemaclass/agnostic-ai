@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -143,4 +145,18 @@ func TestRoot_TaskGroupsKeepHelpAliasAndCompletion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRoot_EveryCommandDescriptionEndsWithAPeriod(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		for _, sub := range cmd.Commands() {
+			if sub.Short != "" && !strings.HasSuffix(sub.Short, ".") {
+				t.Errorf("%s: description %q does not end with a period", sub.CommandPath(), sub.Short)
+			}
+			walk(sub)
+		}
+	}
+	walk(NewRootCmd("test"))
 }

@@ -338,35 +338,22 @@ func printStatusJSON(cmd *cobra.Command, r *statusResult) error {
 
 func formatSpecCounts(s specCounts) string {
 	var parts []string
-	if s.Rules > 0 {
-		parts = append(parts, fmt.Sprintf("%d rules", s.Rules))
-	}
-	if s.Agents > 0 {
-		parts = append(parts, fmt.Sprintf("%d agents", s.Agents))
-	}
-	if s.Skills > 0 {
-		parts = append(parts, fmt.Sprintf("%d skills", s.Skills))
-	}
-	if s.Hooks > 0 {
-		parts = append(parts, fmt.Sprintf("%d hooks", s.Hooks))
-	}
-	if s.MCPs > 0 {
-		parts = append(parts, fmt.Sprintf("%d mcps", s.MCPs))
-	}
-	if s.Commands > 0 {
-		parts = append(parts, fmt.Sprintf("%d commands", s.Commands))
-	}
-	if s.Settings > 0 {
-		parts = append(parts, fmt.Sprintf("%d settings", s.Settings))
-	}
-	if s.Reviews > 0 {
-		parts = append(parts, fmt.Sprintf("%d reviews", s.Reviews))
-	}
-	if s.Environments > 0 {
-		parts = append(parts, fmt.Sprintf("%d environments", s.Environments))
-	}
-	if s.Ignores > 0 {
-		parts = append(parts, fmt.Sprintf("%d ignores", s.Ignores))
+	for _, kind := range []struct {
+		count    int
+		singular string
+	}{
+		{s.Rules, "rule"}, {s.Agents, "agent"}, {s.Skills, "skill"}, {s.Hooks, "hook"}, {s.MCPs, "mcp"},
+		{s.Commands, "command"}, {s.Settings, "settings"}, {s.Reviews, "review"},
+		{s.Environments, "environment"}, {s.Ignores, "ignore"},
+	} {
+		if kind.count == 0 {
+			continue
+		}
+		name := kind.singular
+		if kind.count != 1 && name != "settings" {
+			name += "s"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s", kind.count, name))
 	}
 	if len(parts) == 0 {
 		return "none (add one with `agnostic-ai new rule <name>`)"

@@ -191,7 +191,7 @@ type verifyTargetComparison struct {
 
 func newVerifyCompareCmd() *cobra.Command {
 	var jsonOut bool
-	cmd := &cobra.Command{Use: "compare <baseline.json> <candidate.json>", Short: "Compare two explicitly recorded verification runs", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "compare <baseline.json> <candidate.json>", Short: "Compare two explicitly recorded verification runs.", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		baseline, err := readVerifyRun(args[0])
 		if err != nil {
 			return err

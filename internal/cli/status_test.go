@@ -224,3 +224,14 @@ func TestBuildLayerInfos_ShowsASourceUnderADotDotFolderRelative(t *testing.T) {
 	}
 	t.Fatalf("no project layer in %v", infos)
 }
+
+func TestFormatSpecCounts_UsesTheSingularForOne(t *testing.T) {
+	got := formatSpecCounts(specCounts{Rules: 1, Agents: 2, Skills: 1, Hooks: 1, MCPs: 1, Commands: 1, Settings: 1, Reviews: 1, Environments: 1, Ignores: 1})
+	want := "1 rule, 2 agents, 1 skill, 1 hook, 1 mcp, 1 command, 1 settings, 1 review, 1 environment, 1 ignore"
+	if got != want {
+		t.Errorf("formatSpecCounts = %q, want %q", got, want)
+	}
+	if got := formatSpecCounts(specCounts{MCPs: 3, Settings: 2}); got != "3 mcps, 2 settings" {
+		t.Errorf("formatSpecCounts = %q", got)
+	}
+}

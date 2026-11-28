@@ -34,7 +34,7 @@ func newMemoryImportCmd() *cobra.Command {
 	var dryRun bool
 	cmd := &cobra.Command{
 		Use:   "import",
-		Short: "Copy facts from another memory store into personal memory",
+		Short: "Copy facts from another memory store into personal memory.",
 		Long: "Copies each fact file from another memory store into this project's personal memory and adds its index line. " +
 			"--from claude reads Claude Code's own auto memory store, where Claude saved before sync pointed it at personal memory. " +
 			"--from checkout and --from repo read the other personal store after a memory.personal switch. " +

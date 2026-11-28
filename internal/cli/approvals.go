@@ -63,7 +63,7 @@ type approvalsToolStatus struct {
 func newApprovalsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "approvals",
-		Short: "Show or stop automatic answers to permission prompts",
+		Short: "Show or stop automatic answers to permission prompts.",
 		Long: "Reads the approvals setting: ask (default) shows each tool's prompt, review lets the tool's own reviewer " +
 			"decide, and yolo approves one call at a time unless an always-ask rule matches. review and yolo are read " +
 			"only from the home config ($AGNOSTIC_AI_HOME/agnostic-ai.yaml and its local/ file).",
@@ -78,7 +78,7 @@ func newApprovalsStatusCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Print the approvals mode and route per tool for the working directory",
+		Short: "Print the approvals mode and route per tool for the working directory.",
 		Long: "Prints, for each tool sync --scope user writes, the approvals mode for the working directory, the setting " +
 			"that chose it, and how the tool carries it out. A tool with no route for the mode falls back to ask.",
 		Example: `  agnostic-ai approvals status
@@ -103,7 +103,7 @@ func newApprovalsStatusCmd() *cobra.Command {
 func newApprovalsAskCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "ask",
-		Short: "Show every permission prompt again, from the next request on",
+		Short: "Show every permission prompt again, from the next request on.",
 		Long: "Writes approvals.mode: ask to $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml. That block replaces the shared " +
 			"one, so no tool or project keeps review or yolo; its always-ask patterns stay. It needs no sync.",
 		Args: cobra.NoArgs,

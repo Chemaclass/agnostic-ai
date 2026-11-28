@@ -28,7 +28,7 @@ func newHookWorktreeRefreshCmd() *cobra.Command {
 	var repo, worktree string
 	cmd := &cobra.Command{
 		Use:   "worktree-refresh",
-		Short: "Rerun synced Claude setup in one registered linked worktree",
+		Short: "Rerun synced Claude setup in one registered linked worktree.",
 		Long: "Checks repository ownership and the current generated Claude setup script before resetting " +
 			"only this worktree's completion marker and rerunning setup. Refuses the main checkout and " +
 			"unregistered paths. Run sync in the worktree first when setup changes. Setup runs with a " +

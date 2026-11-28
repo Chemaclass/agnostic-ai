@@ -632,7 +632,7 @@ func (t memoryTopic) indexLine() string {
 func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
-		Short: "Check, list, rebuild, and import the shared memory",
+		Short: "Check, list, rebuild, and import the shared memory.",
 		Long: "Works on the shared memory stores in the working directory: project memory in " +
 			filepath.ToSlash(defaultMemoryStores[0].dir) + "/ and personal memory in " + filepath.ToSlash(defaultMemoryStores[1].dir) +
 			"/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped.",
@@ -645,7 +645,7 @@ func newMemoryLintCmd() *cobra.Command {
 	var strict, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "lint",
-		Short: "Run only the memory lint checks",
+		Short: "Run only the memory lint checks.",
 		Long: "Reports an index over 100 lines, or indexes over 6,000 bytes together, naming the facts the session-start hook drops (LINT039), an index line whose file is missing (LINT040), " +
 			"a fact no index line links (LINT041), a line that looks like a secret (LINT042), a store whose facts no longer load (LINT043), a line with hidden characters (LINT044), and, with the memory built-in on, a missing project index (LINT067). " +
 			"`lint` and `doctor` report the same findings. Exit code 1 on error findings, or on " +
@@ -690,7 +690,7 @@ func newMemoryLintCmd() *cobra.Command {
 func newMemoryIndexCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "index",
-		Short: "Rebuild each MEMORY.md from its fact files",
+		Short: "Rebuild each MEMORY.md from its fact files.",
 		Long: "Rewrites each store's MEMORY.md without merge conflict markers, links to missing " +
 			"files, or repeated links. Every other line keeps its text and order. A fact without " +
 			"a line gets `- [name](file.md): description` from its frontmatter. With the memory " +
@@ -763,7 +763,7 @@ func createProjectIndex(s memoryStore, c memoryContents, loaded bool, readers me
 func newMemoryListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
-		Short: "List each fact's scope, type, and title",
+		Short: "List each fact's scope, type, and title.",
 		Long: "Prints one line per fact file, project memory first, in index order. The title is " +
 			"the index line's link text, or the fact's name when no line links it.",
 		Args: cobra.NoArgs,
@@ -823,7 +823,7 @@ func (c memoryContents) facts() []memoryTopic {
 func newMemoryPathCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "path",
-		Short: "Print each memory folder's absolute path",
+		Short: "Print each memory folder's absolute path.",
 		Long: "Prints one line per store, project memory first: its scope, then its absolute folder. " +
 			"It finds the project from the working directory or any folder below it, and prints a folder " +
 			"that does not exist yet. With memory.personal: repo, every worktree of the repository gets " +

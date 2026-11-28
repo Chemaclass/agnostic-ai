@@ -21,7 +21,7 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 	var repo, allowedRoot string
 	cmd := &cobra.Command{
 		Use:   "worktree-remove",
-		Short: "Remove a clean registered worktree inside an allowed root",
+		Short: "Remove a clean registered worktree inside an allowed root.",
 		Long: "Reads a Claude Code WorktreeRemove payload on stdin. --repo anchors repository ownership; " +
 			"--allowed-root explicitly permits cleanup of its descendants. Refuses the main checkout, " +
 			"dirty or locked worktrees, unregistered directories, traversal, and symlink paths. " +

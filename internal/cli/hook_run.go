@@ -37,7 +37,7 @@ func newHookRunCmd() *cobra.Command {
 	var includeAssumed, jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "run <hook>",
-		Short: "Run a hook spec with each target's payload and report what each target decides",
+		Short: "Run a hook spec with each target's payload and report what each target decides.",
 		Long: "Runs the hook spec named <hook> once for every target it reaches, with the payload, " +
 			"environment, shell, and timeout that target gives it, from the project root. " +
 			"Builds payloads for " + strings.Join(hookrun.Targets(), " and ") + "; other targets are listed as not run. " +

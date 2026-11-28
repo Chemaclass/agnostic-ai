@@ -40,7 +40,7 @@ func newHookMailboxCmd() *cobra.Command {
 	var target string
 	cmd := &cobra.Command{
 		Use:   "mailbox",
-		Short: "Print waiting mailbox messages from inside a prompt or session-start hook",
+		Short: "Print waiting mailbox messages from inside a prompt or session-start hook.",
 		Long: "Reads the hook payload on stdin and prints the messages waiting for that session in the " +
 			"reply format the target adds to the model's context, then marks them delivered. " +
 			"Runs for claude and codex on UserPromptSubmit, and on SessionStart for startup and resume. " +
