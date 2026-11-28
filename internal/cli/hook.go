@@ -17,7 +17,7 @@ import (
 func newHookCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hook",
-		Short: "Helpers for commands that run inside a tool's hook",
+		Short: "Helpers for commands that run inside a tool's hook.",
 	}
 	cmd.AddCommand(newHookPathsCmd(), newHookRunCmd(), newHookGuardCmd(), newHookMemoryCmd(), newHookAutosyncCmd(), newHookMailboxCmd(), newHookApproveCmd(), newHookWorktreeRemoveCmd(), newHookWorktreeRefreshCmd())
 	return cmd
@@ -28,7 +28,7 @@ func newHookPathsCmd() *cobra.Command {
 	var withAction, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "paths",
-		Short: "Print the files an edit hook's payload touched, one per line",
+		Short: "Print the files an edit hook's payload touched, one per line.",
 		Long: "Reads a hook payload on stdin and prints the files the edit leaves on disk, " +
 			"one per line, relative to the current directory. The target comes from --target " +
 			"or AGNOSTIC_AI_TARGET; with neither, a Claude Code file tool payload reads as claude. " +

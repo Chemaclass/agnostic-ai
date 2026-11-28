@@ -46,7 +46,7 @@ var (
 )
 
 func newConversationsCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "conversations", Short: "Start a conversation linked to the one this runs in"}
+	cmd := &cobra.Command{Use: "conversations", Short: "Start a conversation linked to the one this runs in."}
 	cmd.AddCommand(newConversationsStartCmd(), newConversationsRunCmd())
 	return cmd
 }
@@ -55,7 +55,7 @@ func newConversationsStartCmd() *cobra.Command {
 	var tool, briefFile string
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "Start a new conversation in a new terminal tab, linked to this one",
+		Short: "Start a new conversation in a new terminal tab, linked to this one.",
 		Long: `Start a new conversation in a new terminal tab, in this folder, with the brief as its first prompt.
 
 Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) session. The new conversation's first line names that session, so the Conversations page can show where it came from. Pass the brief on standard input or with --brief-file.`,
@@ -115,7 +115,7 @@ func readBrief(in io.Reader, path string) (string, error) {
 func newConversationsRunCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "run <brief-id>",
-		Short:  "Run a one-time brief in the tab that start opened",
+		Short:  "Run a one-time brief in the tab that start opened.",
 		Hidden: true,
 		Args:   cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {

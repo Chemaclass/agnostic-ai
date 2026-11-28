@@ -42,7 +42,7 @@ func newHookAutosyncCmd() *cobra.Command {
 	var target string
 	cmd := &cobra.Command{
 		Use:   "autosync",
-		Short: "Sync the project from inside a session-start hook, keeping hand edits",
+		Short: "Sync the project from inside a session-start hook, keeping hand edits.",
 		Long: "Runs `sync --keep-edits --quiet` in the project the session opens, so a fresh clone, " +
 			"branch switch, pull or new worktree starts with current tool files. It never fails the session: " +
 			"it exits 0 outside a project, when another sync holds the project lock, and when the sync fails, " +

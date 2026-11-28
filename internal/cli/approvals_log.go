@@ -16,7 +16,7 @@ func newApprovalsLogCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "log",
-		Short: "Print the decisions the approvals hook made",
+		Short: "Print the decisions the approvals hook made.",
 		Long: "Prints each request the approvals hook saw, oldest first: when, the tool, the call, a detail with " +
 			"anything that may hold a credential left out, and whether it approved, asked or denied, with the rule that asked. " +
 			"A request held for the companion reads \"by companion\", or \"asked (companion)\" when no click came. " +

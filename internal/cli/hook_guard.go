@@ -27,7 +27,7 @@ func newHookGuardCmd() *cobra.Command {
 	var target string
 	cmd := &cobra.Command{
 		Use:   "guard <after-edit|stop>",
-		Short: "Check specs from inside an after-edit or stop hook",
+		Short: "Check specs from inside an after-edit or stop hook.",
 		Long: "after-edit reads the hook payload on stdin and lints the specs the edit touched. " +
 			"stop checks whether generated files match the specs. Each exits 2 with a short report " +
 			"for the agent on a problem, and 0 with no output otherwise, including when it cannot " +

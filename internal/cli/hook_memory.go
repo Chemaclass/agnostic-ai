@@ -27,7 +27,7 @@ func newHookMemoryCmd() *cobra.Command {
 	var target string
 	cmd := &cobra.Command{
 		Use:   "memory",
-		Short: "Print the shared memory index from inside a session-start hook",
+		Short: "Print the shared memory index from inside a session-start hook.",
 		Long: "Prints the project's shared memory index (.agnostic-ai/memory/MEMORY.md) in the reply " +
 			"format the target adds to the model's context. Names the personal repo store even before " +
 			"its first index exists. Prints nothing when checkout memory has no index. " +

@@ -35,7 +35,7 @@ type mailboxAgentPayload struct {
 func newMailboxSendCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "send",
-		Short: "Send a mailbox message from this session",
+		Short: "Send a mailbox message from this session.",
 		Long: `Send one message from the session this runs in. Pass one JSON object on standard input with "to" (tool:id) or "thread", and "type": question, finding, review_request, handoff or done. Add "body", "refs" (from mailbox refs), "gives" and "model" as the type needs. The mailbox sets everything else.
 
 For a handoff, a receiver is enough. The mailbox resolves the sender's Git worktree, branch, commit and handoff note. Add "gives" only when offering claimed paths.
@@ -71,7 +71,7 @@ func newMailboxDoneCmd() *cobra.Command {
 	var thread string
 	cmd := &cobra.Command{
 		Use:     "done",
-		Short:   "Close a mailbox thread this session is in",
+		Short:   "Close a mailbox thread this session is in.",
 		Long:    "Send a done message that closes the thread once its accepted messages are delivered. The sender is the session this command detects.",
 		Example: "  agnostic-ai mailbox done --thread th_20261121_7f3a9c10",
 		Args:    cobra.NoArgs,

@@ -30,9 +30,9 @@ type listedHandoff struct {
 }
 
 func newHandoffCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "handoff", Short: "Inspect task handoffs shared across worktrees"}
+	cmd := &cobra.Command{Use: "handoff", Short: "Inspect task handoffs shared across worktrees."}
 	cmd.AddCommand(&cobra.Command{
-		Use: "list", Short: "List saved task handoffs and their local Git state", Args: cobra.NoArgs,
+		Use: "list", Short: "List saved task handoffs and their local Git state.", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root := memoryProjectRoot("")
 			if root == "" {

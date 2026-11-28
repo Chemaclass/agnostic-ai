@@ -134,10 +134,31 @@ func NewRootCmd(version string) *cobra.Command {
 		completion.Args = cobra.NoArgs
 		completion.RunE = func(cmd *cobra.Command, _ []string) error { return cmd.Help() }
 	}
+	root.InitDefaultHelpCmd()
+	endCobraDescriptionsWithPeriod(root)
 	signRootHelp(root)
 	profileEachRun(root, &profilePath)
 	guidedUpgradeEachRun(root)
 	return root
+}
+
+// endCobraDescriptionsWithPeriod gives the commands cobra adds, help and
+// completion, the closing period every other description has.
+func endCobraDescriptionsWithPeriod(root *cobra.Command) {
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		if cmd.Short != "" && !strings.HasSuffix(cmd.Short, ".") {
+			cmd.Short += "."
+		}
+		for _, sub := range cmd.Commands() {
+			walk(sub)
+		}
+	}
+	for _, name := range []string{"help", "completion"} {
+		if cmd, _, err := root.Find([]string{name}); err == nil && cmd != root {
+			walk(cmd)
+		}
+	}
 }
 
 // completeCommandAliases offers the aliases of visible commands, which

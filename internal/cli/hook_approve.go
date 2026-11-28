@@ -26,7 +26,7 @@ func newHookApproveCmd() *cobra.Command {
 	var target string
 	cmd := &cobra.Command{
 		Use:   "approve",
-		Short: "Answer a permission prompt from inside a PermissionRequest hook",
+		Short: "Answer a permission prompt from inside a PermissionRequest hook.",
 		Long: "Reads a PermissionRequest hook payload on stdin. When the approvals mode for the tool and the session's " +
 			"folder is yolo and no always-ask rule matches, it prints the tool's reply that allows this one call and logs " +
 			"the decision. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion " +

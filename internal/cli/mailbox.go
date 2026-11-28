@@ -108,7 +108,7 @@ func printMailboxJSON(out io.Writer, value any) error {
 func newMailboxCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mailbox",
-		Short: "Send and answer messages between local agent sessions",
+		Short: "Send and answer messages between local agent sessions.",
 		Long: `Send and answer messages between local Claude Code and Codex sessions.
 
 Each command detects the session it runs in and uses it as the sender. That detection is context, not proof of who runs the command. Messages from an agent wait for approval in the companion unless that switch is off, and the reader's next prompt delivers them.`,
@@ -132,7 +132,7 @@ func newMailboxRefsCmd() *cobra.Command {
 	var base, commit string
 	cmd := &cobra.Command{
 		Use:     "refs",
-		Short:   "Print the Git refs for a code review",
+		Short:   "Print the Git refs for a code review.",
 		Example: "  agnostic-ai mailbox refs --base origin/main",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

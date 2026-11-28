@@ -27,7 +27,7 @@ func newDoctorRTKCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "rtk",
-		Short: "Preview RTK rewrites and declared Claude approval rules",
+		Short: "Preview RTK rewrites and declared Claude approval rules.",
 		Long: "Calls the installed RTK version and rewrite processor, but does not execute the supplied command. " +
 			"Compares simple declared Bash rules in planned project settings, or native project settings when no settings file is planned, plus local and user Claude settings. " +
 			"Managed settings, plugins, session flags, and live approval outcomes remain unknown. No permissions are changed.",
