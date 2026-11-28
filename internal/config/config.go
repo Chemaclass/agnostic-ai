@@ -21,6 +21,12 @@ var OnUnsupportedModes = []string{"warn", "error", "silent"}
 // UserNameClashModes are the values sync.global-name-clash accepts.
 var UserNameClashModes = []string{"warn", "ignore"}
 
+// CollisionPolicies are the values collision-policy accepts.
+var CollisionPolicies = []string{"prompt", "prefer-spec", "fail"}
+
+// ResolveImportsModes are the values sync.resolve-imports accepts.
+var ResolveImportsModes = []string{"passthrough", "strip", "inline"}
+
 // CodexSandboxModes are the values outputs.codex.config.sandbox accepts,
 // the ones Codex's `sandbox_mode` takes.
 var CodexSandboxModes = []string{"read-only", "workspace-write", "danger-full-access"}
@@ -103,7 +109,7 @@ type SyncConfig struct {
 	//   prompt      (default) error with a resolution hint; refuses non-interactive stdin
 	//   prefer-spec skip the collision pre-flight; let the last adapter win
 	//   fail        hard error with no resolution hint
-	CollisionPolicy string `yaml:"collision-policy,omitempty" json:"collision-policy,omitempty"`
+	CollisionPolicy string `yaml:"collision-policy,omitempty" json:"collision-policy,omitempty" jsonschema:"enum=prompt,enum=prefer-spec,enum=fail"`
 	// TargetOverview appends a generated, sentinel-marked section to each
 	// target's entry-point file (CLAUDE.md, AGENTS.md, ...) listing where
 	// that tool's generated artifacts live (rules dir, MCP file, ...).
@@ -120,7 +126,7 @@ type SyncConfig struct {
 	//   inline      replace the @-line with the referenced file's content, wrapped in a
 	//               sentinel block that `import` restores to the original @-line
 	// Targets that resolve imports natively (claude) always pass through.
-	ResolveImports string `yaml:"resolve-imports,omitempty" json:"resolve-imports,omitempty"`
+	ResolveImports string `yaml:"resolve-imports,omitempty" json:"resolve-imports,omitempty" jsonschema:"enum=passthrough,enum=strip,enum=inline"`
 	// DroppedSummary prints a per-target summary after sync listing which
 	// kinds each target could not represent (unsupported) or only emits
 	// behind an opt-in key (downgraded / source-dir only), so the loss is
@@ -389,7 +395,7 @@ type Output struct {
 	HooksFile                   string            `yaml:"hooks-file,omitempty"               json:"hooks-file,omitempty"`
 	HooksDir                    string            `yaml:"hooks-dir,omitempty"                json:"hooks-dir,omitempty"`
 	ProvenanceHeader            *bool             `yaml:"provenance-header,omitempty"        json:"provenance-header,omitempty"`
-	CollisionPolicy             string            `yaml:"collision-policy,omitempty"         json:"collision-policy,omitempty"`
+	CollisionPolicy             string            `yaml:"collision-policy,omitempty"         json:"collision-policy,omitempty" jsonschema:"enum=prompt,enum=prefer-spec,enum=fail"`
 }
 
 // ClaudeSettings is the first-class representation of `.claude/settings.json`
@@ -587,6 +593,26 @@ func (c *Config) validate(root string, files []*configFile) error {
 	if mode := c.Sync.UserNameClash; mode != "" && !slices.Contains(UserNameClashModes, mode) {
 		return errs.Coded(errs.CodeConfigDecode, "%s: sync.global-name-clash: %q is not one of %s",
 			source, mode, strings.Join(UserNameClashModes, ", "))
+	}
+	// A misspelled mode read as the default, so `in-line` left dead imports.
+	if mode := c.Sync.ResolveImports; mode != "" && !slices.Contains(ResolveImportsModes, mode) {
+		return errs.Coded(errs.CodeConfigDecode, "%s: sync.resolve-imports: %q is not one of %s",
+			source, mode, strings.Join(ResolveImportsModes, ", "))
+	}
+	if policy := c.Sync.CollisionPolicy; policy != "" && !slices.Contains(CollisionPolicies, policy) {
+		return errs.Coded(errs.CodeConfigDecode, "%s: sync.collision-policy: %q is not one of %s",
+			source, policy, strings.Join(CollisionPolicies, ", "))
+	}
+	for _, target := range slices.Sorted(maps.Keys(c.Outputs)) {
+		if policy := c.Outputs[target].CollisionPolicy; policy != "" && !slices.Contains(CollisionPolicies, policy) {
+			return errs.Coded(errs.CodeConfigDecode, "%s: outputs.%s.collision-policy: %q is not one of %s",
+				source, target, policy, strings.Join(CollisionPolicies, ", "))
+		}
+	}
+	for i, target := range c.Targets {
+		if strings.TrimSpace(target) == "" {
+			return errs.Coded(errs.CodeConfigDecode, "%s: targets: entry %d is empty; name a tool or remove it", source, i+1)
+		}
 	}
 	if codex := c.Outputs["codex"].Config; codex != nil && codex.Sandbox != "" && !slices.Contains(CodexSandboxModes, codex.Sandbox) {
 		return errs.Coded(errs.CodeConfigDecode, "%s: outputs.codex.config.sandbox: %q is not one of %s",
