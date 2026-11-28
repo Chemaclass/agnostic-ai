@@ -24,7 +24,7 @@ Run `agnostic-ai explain LINT011` for one code, or [lint](@/docs/cli-reference/c
 | LINT010 | Error, `--scope user` only. A rule with scope, path, glob, or target conditions. |
 | LINT011 | Warning. Startup instructions exceed a word or byte budget. See [context budgets](#context-budgets). |
 | LINT012 | Warning. A skill or agent description (or `x-<target>.description`) is longer than [`lint.description-chars`](@/docs/configuration-reference.md#lint) (default 1024). A skill description past 1024 warns even with a higher budget. |
-| LINT013 | Error, also from `validate`. A rule's `globs`, `paths`, or `x-<target>.globs` is neither a string nor a list of strings, or `paths` and `globs` name different patterns. |
+| LINT013 | Error, also from `validate`. A rule's `globs`, `paths`, or `x-<target>.globs` is neither a string nor a list of strings, or `paths` and `globs` name different patterns, or `scope` is not one folder inside the project. |
 | LINT014 | Error, `--scope user` only. A settings `effort` or `permissions.default-mode` that a tool's user settings cannot take, such as effort `max` for Claude or Copilot. `sync --scope user` drops it with a note. |
 | LINT015 | Warning. A spec body names another spec by a target-native path such as `.claude/skills/style/SKILL.md`. The finding gives the `.agnostic-ai/` source path. |
 | LINT016 | Error. A `dev-commands` entry in an environment spec has no `name:`, has neither `command:` nor `url:`, repeats a name, is not a mapping, sets a key no tool reads, or gives `cwd`, `url`, `auto-port`, `port`, or `env` the wrong type. A `url:` entry with no `command:` is reported only for a tool that needs a command, such as Codex. |
