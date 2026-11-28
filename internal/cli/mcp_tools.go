@@ -253,11 +253,7 @@ func resolveEnvRefs(value, root string) (string, error) {
 }
 
 func printMCPTools(cmd *cobra.Command, c mcpprobe.Cache) {
-	names := make([]string, 0, len(c.Servers))
-	for name := range c.Servers {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := slices.Sorted(maps.Keys(c.Servers))
 	if len(names) == 0 {
 		cmd.Println("No MCP servers are configured.")
 		return

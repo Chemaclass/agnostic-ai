@@ -320,18 +320,7 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 // and kilo adapters' identical convention for their own `enabled`
 // fields.
 func buildMCPMap(mcps []spec.Entry) map[string]any {
-	out := map[string]any{}
-	for _, e := range mcps {
-		if e.Name == "" {
-			continue
-		}
-		entry := buildMCPEntry(e)
-		if len(entry) == 0 {
-			continue
-		}
-		out[e.Name] = entry
-	}
-	return out
+	return emit.MCPServersBy(mcps, buildMCPEntry)
 }
 
 // buildMCPEntry renders one `mcp.<name>` entry from this fixed field

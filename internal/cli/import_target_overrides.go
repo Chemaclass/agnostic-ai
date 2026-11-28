@@ -115,7 +115,7 @@ func importScopedTargetKeysKeeping(data []byte, dst, target string, keep []strin
 	if len(block.Content) == 0 {
 		block.Style = yaml.FlowStyle
 	}
-	setMappingNode(mapping, key, block)
+	setMappingKey(mapping, key, block)
 	return encodeFrontmatter(mapping, rest, target)
 }
 
@@ -402,7 +402,7 @@ func importNativeAgentFields(data []byte, target string, fields ...string) ([]by
 	changed := false
 	for _, field := range fields {
 		if value := mappingValue(mapping, field); value != nil {
-			setMappingNode(block, field, value)
+			setMappingKey(block, field, value)
 			removeOrShare(mapping, field, nil)
 			changed = true
 		}
@@ -410,7 +410,7 @@ func importNativeAgentFields(data []byte, target string, fields ...string) ([]by
 	if !changed {
 		return data, nil
 	}
-	setMappingNode(mapping, key, block)
+	setMappingKey(mapping, key, block)
 	return encodeFrontmatter(mapping, rest, target)
 }
 

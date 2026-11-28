@@ -3,8 +3,8 @@ package emit
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 )
 
 // entriesJSONValue is an object merge value merged entry by entry.
@@ -88,11 +88,7 @@ func (s *Session) mergeJSONEntries(path string, doc *OrderedJSON, key string, en
 			merged.Delete(name)
 		}
 	}
-	names := make([]string, 0, len(entries))
-	for name := range entries {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(entries))
 	claimed := make([][]string, 0, len(names))
 	for _, name := range names {
 		entryPath := []string{key, name}

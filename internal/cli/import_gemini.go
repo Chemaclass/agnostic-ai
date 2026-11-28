@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -358,11 +359,7 @@ func normalizeGeminiMCP(server map[string]any) {
 // dstDir. Filenames come from hookSpecName so the same hook lands at
 // the same path across re-imports.
 func writeGeminiHooks(hooks map[string]any, dstDir string) (int, error) {
-	events := make([]string, 0, len(hooks))
-	for e := range hooks {
-		events = append(events, e)
-	}
-	sort.Strings(events)
+	events := slices.Sorted(maps.Keys(hooks))
 	count := 0
 	usedNames := map[string]bool{}
 	for _, event := range events {

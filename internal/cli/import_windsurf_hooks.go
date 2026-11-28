@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 )
 
 // windsurfHookGroup mirrors one `{matcher, hooks}` object in a
@@ -53,11 +54,7 @@ func importWindsurfHooks(root, dstDir string) (int, error) {
 	if len(doc) == 0 {
 		return 0, nil
 	}
-	events := make([]string, 0, len(doc))
-	for e := range doc {
-		events = append(events, e)
-	}
-	sort.Strings(events)
+	events := slices.Sorted(maps.Keys(doc))
 
 	count := 0
 	for _, event := range events {

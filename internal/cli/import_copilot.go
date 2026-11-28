@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -133,11 +133,7 @@ func importCopilotHooks(root, dstDir string) (int, error) {
 		if err := json.Unmarshal(data, &native); err != nil {
 			return count, fmt.Errorf("parse %s: %w", path, err)
 		}
-		events := make([]string, 0, len(native.Hooks))
-		for event := range native.Hooks {
-			events = append(events, event)
-		}
-		sort.Strings(events)
+		events := slices.Sorted(maps.Keys(native.Hooks))
 		for _, event := range events {
 			for _, handler := range native.Hooks[event] {
 				doc := normalizeCopilotHook(event, handler)

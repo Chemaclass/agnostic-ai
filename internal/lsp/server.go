@@ -5,9 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -217,11 +218,7 @@ func (s *Server) publishDiagnostics(triggerURI string) {
 			"message": fmt.Sprintf("agnostic-ai could not analyze this workspace: %v. Fix the reported problem and save a project file to retry.", err),
 		})
 	}
-	uris := make([]string, 0, len(byURI))
-	for uri := range byURI {
-		uris = append(uris, uri)
-	}
-	sort.Strings(uris)
+	uris := slices.Sorted(maps.Keys(byURI))
 	for _, uri := range uris {
 		diagnostics := byURI[uri]
 		if diagnostics == nil {

@@ -327,31 +327,7 @@ func canonicalMCPServer(target string, v any) any {
 	}
 	out := maps.Clone(server)
 	if target == "kimi" {
-		transport, _ := out["transport"].(string)
-		if transport == "" {
-			if _, ok := out["command"]; ok {
-				transport = "stdio"
-			} else if _, ok := out["url"]; ok {
-				transport = "http"
-			}
-		}
-		out["transport"] = transport
-		if out["enabled"] == true {
-			delete(out, "enabled")
-		}
-		for _, key := range []string{"args", "env", "headers", "disabledTools"} {
-			switch v := out[key].(type) {
-			case []any:
-				if len(v) == 0 {
-					delete(out, key)
-				}
-			case map[string]any:
-				if len(v) == 0 {
-					delete(out, key)
-				}
-			}
-		}
-		return out
+		return canonicalKimiServer(out)
 	}
 	if target == "vibe" {
 		canonical, _ := adapters.CanonicalUserArrayRecord(target, "mcp_servers", out).(map[string]any)
@@ -388,15 +364,8 @@ func canonicalMCPServer(target string, v any) any {
 	}
 	// An empty list or map, such as args: [], says nothing.
 	for key, value := range out {
-		switch v := value.(type) {
-		case []any:
-			if len(v) == 0 {
-				delete(out, key)
-			}
-		case map[string]any:
-			if len(v) == 0 {
-				delete(out, key)
-			}
+		if emptyJSONContainer(value) {
+			delete(out, key)
 		}
 	}
 	if target == "openhands" {
@@ -415,27 +384,7 @@ func canonicalMCPServer(target string, v any) any {
 		return out
 	}
 	if target == "grok" {
-		delete(out, "description")
-		if enabled, ok := out["enabled"].(bool); ok && enabled {
-			delete(out, "enabled")
-		}
-		if url, ok := out["url"].(string); ok {
-			kind, _ := out["type"].(string)
-			if kind == "" {
-				kind = "http"
-				if strings.HasSuffix(url, "/sse") {
-					kind = "sse"
-				}
-			}
-			if kind == "streamable-http" {
-				kind = "http"
-			}
-			out["type"] = kind
-		}
-		if out["command"] != nil {
-			delete(out, "type")
-		}
-		return out
+		return canonicalGrokServer(out)
 	}
 	_, hasCommand := out["command"]
 	_, hasURL := out["url"]
@@ -457,6 +406,55 @@ func canonicalMCPServer(target string, v any) any {
 		if tools, ok := out["tools"].([]any); ok && len(tools) == 1 && tools[0] == "*" {
 			delete(out, "tools")
 		}
+	}
+	return out
+}
+
+// canonicalKimiServer spells a Kimi entry with its transport stated and
+// without the defaults Kimi implies. It changes out.
+func canonicalKimiServer(out map[string]any) map[string]any {
+	transport, _ := out["transport"].(string)
+	if transport == "" {
+		if _, ok := out["command"]; ok {
+			transport = "stdio"
+		} else if _, ok := out["url"]; ok {
+			transport = "http"
+		}
+	}
+	out["transport"] = transport
+	if out["enabled"] == true {
+		delete(out, "enabled")
+	}
+	for _, key := range []string{"args", "env", "headers", "disabledTools"} {
+		if emptyJSONContainer(out[key]) {
+			delete(out, key)
+		}
+	}
+	return out
+}
+
+// canonicalGrokServer spells a Grok entry with a remote server's type stated
+// and without the keys Grok implies or ignores. It changes out.
+func canonicalGrokServer(out map[string]any) map[string]any {
+	delete(out, "description")
+	if enabled, ok := out["enabled"].(bool); ok && enabled {
+		delete(out, "enabled")
+	}
+	if url, ok := out["url"].(string); ok {
+		kind, _ := out["type"].(string)
+		if kind == "" {
+			kind = "http"
+			if strings.HasSuffix(url, "/sse") {
+				kind = "sse"
+			}
+		}
+		if kind == "streamable-http" {
+			kind = "http"
+		}
+		out["type"] = kind
+	}
+	if out["command"] != nil {
+		delete(out, "type")
 	}
 	return out
 }

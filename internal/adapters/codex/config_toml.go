@@ -2,6 +2,7 @@ package codex
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -328,11 +329,7 @@ func writeMCPToolTables(sb *strings.Builder, server string, meta map[string]any)
 		if len(fields) == 0 {
 			continue
 		}
-		keys := make([]string, 0, len(fields))
-		for k := range fields {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
+		keys := slices.Sorted(maps.Keys(fields))
 		sb.WriteString("\n[mcp_servers." + emit.TOMLKey(server) + ".tools." + emit.TOMLKey(name) + "]\n")
 		for _, k := range keys {
 			emit.WriteTOMLValue(sb, k, fields[k])

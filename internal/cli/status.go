@@ -259,7 +259,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 		cmd.Printf("Last sync: unknown\n")
 	case r.FilesChanged != nil:
 		cmd.Printf("Last sync: %s (%d file%s changed)\n",
-			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, pluralS(*r.FilesChanged))
+			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, plural(*r.FilesChanged))
 	default:
 		cmd.Printf("Last sync: %s\n", r.LastSync.Local().Format("2006-01-02 15:04"))
 	}
@@ -268,7 +268,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 		cmd.Printf("Drift:   in sync\n")
 	} else {
 		cmd.Printf("Drift:   %d file%s out of date (run `agnostic-ai sync` or `agnostic-ai doctor --fix`)\n",
-			r.DriftFiles, pluralS(r.DriftFiles))
+			r.DriftFiles, plural(r.DriftFiles))
 	}
 }
 
@@ -372,11 +372,4 @@ func formatSpecCounts(s specCounts) string {
 		return "none (add one with `agnostic-ai new rule <name>`)"
 	}
 	return strings.Join(parts, ", ")
-}
-
-func pluralS(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }

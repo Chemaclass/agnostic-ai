@@ -2,8 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -78,11 +78,7 @@ func hookCommandIssues(hooks []spec.Entry) []validationIssue {
 }
 
 func hookCommandMisspelling(meta map[string]any) string {
-	keys := make([]string, 0, len(meta))
-	for key := range meta {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(meta))
 	for _, key := range keys {
 		if slices.Contains(hookCommandAliases, key) || suggest.Name(key, []string{"command"}) != "" {
 			return key

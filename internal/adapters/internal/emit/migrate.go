@@ -114,16 +114,9 @@ func (s *Session) ExistingNestedStrings(path, key, child string, dryRun bool) []
 	return StringSlice(parent[child])
 }
 
-func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[string]bool, order []string, dryRun bool) error {
-	if s.skipUnmanaged(path) {
-		return nil
-	}
-	doc, err := s.readExistingJSON(path, dryRun)
-	if err != nil {
-		return err
-	}
-	// Keys in order come first, so a new file gets them in that order;
-	// the rest follow sorted.
+// orderedMergeKeys lists the keys of keys: those in order first, so a new
+// file gets them in that order, then the rest sorted.
+func orderedMergeKeys(keys map[string]any, order []string) []string {
 	names := make([]string, 0, len(keys))
 	for _, k := range order {
 		if _, ok := keys[k]; ok && !slices.Contains(names, k) {
@@ -137,7 +130,18 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 		}
 	}
 	sort.Strings(rest)
-	names = append(names, rest...)
+	return append(names, rest...)
+}
+
+func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[string]bool, order []string, dryRun bool) error {
+	if s.skipUnmanaged(path) {
+		return nil
+	}
+	doc, err := s.readExistingJSON(path, dryRun)
+	if err != nil {
+		return err
+	}
+	names := orderedMergeKeys(keys, order)
 	var owned []MergedKey
 	var released [][]string
 	// replacedHand is set when a value a spec now sets takes the place of
@@ -405,11 +409,7 @@ func mergeJSONObject(doc *OrderedJSON, key string, value any) any {
 	if raw, found := doc.Get(key); found && json.Unmarshal(raw, existing) != nil {
 		existing = NewOrderedJSON()
 	}
-	children := make([]string, 0, len(incoming))
-	for child := range incoming {
-		children = append(children, child)
-	}
-	sort.Strings(children)
+	children := slices.Sorted(maps.Keys(incoming))
 	for _, child := range children {
 		childValue := incoming[child]
 		if _, remove := childValue.(removeJSONKey); remove {

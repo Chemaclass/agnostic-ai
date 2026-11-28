@@ -45,7 +45,7 @@ func importKiroAgentServers(mapping *yaml.Node, project map[string]any) (bool, e
 		return false, err
 	}
 	mapping.Content = append(mapping.Content[:at], mapping.Content[at+2:]...)
-	setMappingNode(xTargetMapping(mapping, "x-kiro"), "mcpServers", inline)
+	setMappingKey(xTargetMapping(mapping, "x-kiro"), "mcpServers", inline)
 	return true, nil
 }
 

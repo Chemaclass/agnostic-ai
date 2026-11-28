@@ -406,7 +406,7 @@ func antigravityNativeAgentFields(data []byte) ([]byte, error) {
 	case nil:
 		removeOrShare(block, "mcpServers", nil)
 	default:
-		setMappingNode(block, "mcpServers", clean)
+		setMappingKey(block, "mcpServers", clean)
 	}
 	return encodeFrontmatter(mapping, rest, "antigravity")
 }

@@ -1,9 +1,9 @@
 package emit
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -168,11 +168,7 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 			dropped[field]++
 		}
 	}
-	keys := make([]string, 0, len(dropped))
-	for field := range dropped {
-		keys = append(keys, field)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(dropped))
 	for _, field := range keys {
 		noteFieldNoOp(target, spec.KindSkill, field, dropped[field], "the skill file has no "+field+" field", fields.Shared)
 	}

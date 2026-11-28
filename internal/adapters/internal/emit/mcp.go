@@ -205,6 +205,21 @@ func BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) 
 	return out
 }
 
+// MCPServersBy maps each named server in mcps to what build renders for
+// it. A server that renders nothing is left out.
+func MCPServersBy(mcps []spec.Entry, build func(spec.Entry) map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, e := range mcps {
+		if e.Name == "" {
+			continue
+		}
+		if entry := build(e); len(entry) > 0 {
+			out[e.Name] = entry
+		}
+	}
+	return out
+}
+
 func buildServersMap(mcps []spec.Entry, schema MCPSchema, o mcpOptions) map[string]map[string]any {
 	servers := map[string]map[string]any{}
 	for _, e := range mcps {
@@ -218,6 +233,94 @@ func buildServersMap(mcps []spec.Entry, schema MCPSchema, o mcpOptions) map[stri
 		servers[e.Name] = entry
 	}
 	return servers
+}
+
+// addStdioMCPFields writes the fields of a stdio server to out. vscodeMeta
+// is meta with the VS Code overrides applied.
+func addStdioMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
+	if cmd := stringField(meta, "command"); cmd != "" {
+		out["command"] = cmd
+	}
+	if args := stringSlice(meta, "args"); len(args) > 0 {
+		out["args"] = args
+	}
+	// envFile is documented stdio-only by both vendors that gate it:
+	// "The envFile option is only available for STDIO servers.
+	// Remote servers (HTTP/SSE) do not support envFile."
+	// cursor.com/docs/mcp.md. VS Code's own stdio field table lists
+	// envFile with no counterpart on the http/sse table. See #692.
+	if o.cursorExtras {
+		if envFile := stringField(meta, "envFile"); envFile != "" {
+			out["envFile"] = envFile
+		}
+	}
+	// cwd, sandboxEnabled, and sandbox are VS Code's own stdio-only
+	// fields (target-audit 2026-09-08, #692, #2212); see WithVSCodeMCPExtras.
+	if o.vscodeExtras {
+		if envFile := stringField(vscodeMeta, "envFile"); envFile != "" {
+			out["envFile"] = envFile
+		}
+		if cwd := stringField(vscodeMeta, "cwd"); cwd != "" {
+			out["cwd"] = cwd
+		}
+		if sandboxEnabled, _ := vscodeMeta["sandboxEnabled"].(bool); sandboxEnabled {
+			out["sandboxEnabled"] = true
+		}
+		if sandbox := buildVSCodeMCPSandbox(vscodeMeta); len(sandbox) > 0 {
+			out["sandbox"] = sandbox
+		}
+	}
+}
+
+// addRemoteMCPFields writes the fields of an http, sse or ws server to out,
+// apart from its type. vscodeMeta is meta with the VS Code overrides applied.
+func addRemoteMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
+	if url := stringField(meta, "url"); url != "" {
+		out["url"] = url
+	}
+	if h := mapField(meta, "headers"); len(h) > 0 {
+		out["headers"] = h
+	}
+	// "Add an auth object to remote server entries that use url":
+	// CLIENT_ID / CLIENT_SECRET / scopes, explicit field mapping
+	// rather than a generic passthrough so a typo in the spec cannot
+	// leak an unrelated key into Cursor's static-OAuth block.
+	// cursor.com/docs/mcp.md.
+	if o.cursorExtras {
+		if auth := buildCursorMCPAuth(meta); len(auth) > 0 {
+			out["auth"] = auth
+		}
+	}
+	// headersHelper and the oauth object are remote-only on Claude
+	// Code: the ws section says a `ws` entry "accepts the same url,
+	// headers, headersHelper, timeout, and alwaysLoad fields as
+	// http", and the OAuth flags "only apply to HTTP and SSE
+	// transports. They have no effect on stdio servers". See #634.
+	if o.claudeExtras {
+		if helper := stringField(meta, "headersHelper"); helper != "" {
+			out["headersHelper"] = helper
+		}
+		if oauth := buildClaudeMCPOAuth(meta); len(oauth) > 0 {
+			out["oauth"] = oauth
+		}
+	}
+	// VS Code documents oauth on its http/sse table only, with no
+	// stdio counterpart. See #692.
+	if o.vscodeExtras {
+		if oauth := buildVSCodeMCPOAuth(vscodeMeta); len(oauth) > 0 {
+			out["oauth"] = oauth
+		}
+	}
+	// Kiro documents oauth and oauthScopes on its remote-server
+	// table only; the local-server table has neither. See #634.
+	if o.kiroExtras {
+		if oauth := buildKiroMCPOAuth(meta); len(oauth) > 0 {
+			out["oauth"] = oauth
+		}
+		if scopes, ok := scopeList(meta, "oauthScopes"); ok {
+			out["oauthScopes"] = scopes
+		}
+	}
 }
 
 func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
@@ -245,85 +348,9 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 
 	switch transport {
 	case "stdio":
-		if cmd := stringField(e.Meta, "command"); cmd != "" {
-			out["command"] = cmd
-		}
-		if args := stringSlice(e.Meta, "args"); len(args) > 0 {
-			out["args"] = args
-		}
-		// envFile is documented stdio-only by both vendors that gate it:
-		// "The envFile option is only available for STDIO servers.
-		// Remote servers (HTTP/SSE) do not support envFile."
-		// cursor.com/docs/mcp.md. VS Code's own stdio field table lists
-		// envFile with no counterpart on the http/sse table. See #692.
-		if o.cursorExtras {
-			if envFile := stringField(e.Meta, "envFile"); envFile != "" {
-				out["envFile"] = envFile
-			}
-		}
-		// cwd, sandboxEnabled, and sandbox are VS Code's own stdio-only
-		// fields (target-audit 2026-09-08, #692, #2212); see WithVSCodeMCPExtras.
-		if o.vscodeExtras {
-			if envFile := stringField(vscodeMeta, "envFile"); envFile != "" {
-				out["envFile"] = envFile
-			}
-			if cwd := stringField(vscodeMeta, "cwd"); cwd != "" {
-				out["cwd"] = cwd
-			}
-			if sandboxEnabled, _ := vscodeMeta["sandboxEnabled"].(bool); sandboxEnabled {
-				out["sandboxEnabled"] = true
-			}
-			if sandbox := buildVSCodeMCPSandbox(vscodeMeta); len(sandbox) > 0 {
-				out["sandbox"] = sandbox
-			}
-		}
+		addStdioMCPFields(out, e.Meta, vscodeMeta, o)
 	case "http", "sse", "ws":
-		if url := stringField(e.Meta, "url"); url != "" {
-			out["url"] = url
-		}
-		if h := mapField(e.Meta, "headers"); len(h) > 0 {
-			out["headers"] = h
-		}
-		// "Add an auth object to remote server entries that use url":
-		// CLIENT_ID / CLIENT_SECRET / scopes, explicit field mapping
-		// rather than a generic passthrough so a typo in the spec cannot
-		// leak an unrelated key into Cursor's static-OAuth block.
-		// cursor.com/docs/mcp.md.
-		if o.cursorExtras {
-			if auth := buildCursorMCPAuth(e.Meta); len(auth) > 0 {
-				out["auth"] = auth
-			}
-		}
-		// headersHelper and the oauth object are remote-only on Claude
-		// Code: the ws section says a `ws` entry "accepts the same url,
-		// headers, headersHelper, timeout, and alwaysLoad fields as
-		// http", and the OAuth flags "only apply to HTTP and SSE
-		// transports. They have no effect on stdio servers". See #634.
-		if o.claudeExtras {
-			if helper := stringField(e.Meta, "headersHelper"); helper != "" {
-				out["headersHelper"] = helper
-			}
-			if oauth := buildClaudeMCPOAuth(e.Meta); len(oauth) > 0 {
-				out["oauth"] = oauth
-			}
-		}
-		// VS Code documents oauth on its http/sse table only, with no
-		// stdio counterpart. See #692.
-		if o.vscodeExtras {
-			if oauth := buildVSCodeMCPOAuth(vscodeMeta); len(oauth) > 0 {
-				out["oauth"] = oauth
-			}
-		}
-		// Kiro documents oauth and oauthScopes on its remote-server
-		// table only; the local-server table has neither. See #634.
-		if o.kiroExtras {
-			if oauth := buildKiroMCPOAuth(e.Meta); len(oauth) > 0 {
-				out["oauth"] = oauth
-			}
-			if scopes, ok := scopeList(e.Meta, "oauthScopes"); ok {
-				out["oauthScopes"] = scopes
-			}
-		}
+		addRemoteMCPFields(out, e.Meta, vscodeMeta, o)
 		// Remote servers carry an explicit `type` in every schema. A
 		// `.mcp.json` entry with only `url` is ambiguous (http vs sse
 		// vs ws); stdio stays type-less since it is the inferred

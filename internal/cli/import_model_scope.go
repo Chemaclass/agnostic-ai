@@ -148,7 +148,7 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 		setScopedKey(importedMap, "model", target, scopedModel(existingMap, target))
 	}
 	if result == nil || result.Kind == yaml.MappingNode && len(result.Content) == 0 {
-		dropMappingKey(importedMap, "model")
+		removeMappingKey(importedMap, "model")
 	} else {
 		setMappingKey(importedMap, "model", result)
 	}
@@ -160,7 +160,7 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 	}
 	for _, target := range targets {
 		if block := mappingValue(importedMap, "x-"+target); block != nil && block.Kind == yaml.MappingNode && len(block.Content) == 0 {
-			dropMappingKey(importedMap, "x-"+target)
+			removeMappingKey(importedMap, "x-"+target)
 		}
 	}
 	return encodeFrontmatter(importedMap, rest, source)
@@ -264,16 +264,6 @@ func setMappingKey(mapping *yaml.Node, key string, value *yaml.Node) {
 		}
 	}
 	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, value)
-}
-
-// dropMappingKey removes key from mapping.
-func dropMappingKey(mapping *yaml.Node, key string) {
-	for i := 0; i+1 < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == key {
-			mapping.Content = append(mapping.Content[:i], mapping.Content[i+2:]...)
-			return
-		}
-	}
 }
 
 // scopedModel is target's `x-<target>.model` in spec, or nil.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -417,11 +418,7 @@ func hookTrustHash(identity map[string]any) (string, error) {
 func writeTrustJSON(out *bytes.Buffer, value any) error {
 	switch v := value.(type) {
 	case map[string]any:
-		keys := make([]string, 0, len(v))
-		for key := range v {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
+		keys := slices.Sorted(maps.Keys(v))
 		out.WriteByte('{')
 		for i, key := range keys {
 			if i > 0 {

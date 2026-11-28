@@ -3,6 +3,7 @@ package hookrun
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -277,11 +278,7 @@ func antigravityHooks(body []byte) (map[string][]nativeGroup, error) {
 	if err := json.Unmarshal(body, &defs); err != nil {
 		return nil, err
 	}
-	names := make([]string, 0, len(defs))
-	for name := range defs {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+	names := slices.Sorted(maps.Keys(defs))
 	events := map[string][]nativeGroup{}
 	for _, name := range names {
 		def := defs[name]

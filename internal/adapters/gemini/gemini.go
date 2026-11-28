@@ -343,18 +343,7 @@ func claimMemoryDirectories(sess *emit.Session, keys map[string]any, path string
 }
 
 func buildMCPServers(mcps []spec.Entry) map[string]any {
-	out := map[string]any{}
-	for _, e := range mcps {
-		if e.Name == "" {
-			continue
-		}
-		entry := buildMCPServer(e)
-		if len(entry) == 0 {
-			continue
-		}
-		out[e.Name] = entry
-	}
-	return out
+	return emit.MCPServersBy(mcps, buildMCPServer)
 }
 
 func buildMCPServer(e spec.Entry) map[string]any {

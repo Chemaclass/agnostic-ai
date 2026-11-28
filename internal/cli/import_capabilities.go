@@ -79,7 +79,7 @@ func importNativeAgentTools(data []byte, target, field string) ([]byte, error) {
 	} else {
 		native := mapping.Content[at+1]
 		mapping.Content = append(mapping.Content[:at], mapping.Content[at+2:]...)
-		setMappingNode(xTargetMapping(mapping, "x-"+target), field, native)
+		setMappingKey(xTargetMapping(mapping, "x-"+target), field, native)
 	}
 	return encodeFrontmatter(mapping, rest, target)
 }

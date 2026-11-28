@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -84,11 +85,7 @@ func resolveRequestedTargets(targets []string) error {
 // cannot honor: one other than skill, or a target that has subagents of
 // its own or writes no skills.
 func validateAgentsOutput(cfg *config.Config, source string) error {
-	targets := make([]string, 0, len(cfg.Outputs))
-	for t := range cfg.Outputs {
-		targets = append(targets, t)
-	}
-	slices.Sort(targets)
+	targets := slices.Sorted(maps.Keys(cfg.Outputs))
 	for _, t := range targets {
 		v := cfg.Outputs[t].Agents
 		if v == "" {

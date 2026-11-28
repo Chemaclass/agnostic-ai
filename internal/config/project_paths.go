@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -174,19 +175,11 @@ func CleanOutputPathOn(p, goos string) string {
 // split into several. Project sync writes these paths; `sync --scope user`
 // does not read these keys.
 func validateProjectPaths(cfg *Config, root, source string) error {
-	targets := make([]string, 0, len(cfg.Outputs))
-	for target := range cfg.Outputs {
-		targets = append(targets, target)
-	}
-	slices.Sort(targets)
+	targets := slices.Sorted(maps.Keys(cfg.Outputs))
 	for _, target := range targets {
 		o := cfg.Outputs[target]
 		paths := o.outputPaths()
-		keys := make([]string, 0, len(paths))
-		for key := range paths {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
+		keys := slices.Sorted(maps.Keys(paths))
 		for _, key := range keys {
 			if p := *paths[key]; p != "" && unsafeOutputPath(root, p) {
 				return errs.Coded(errs.CodeConfigDecode, "%s: outputs.%s.%s: %q is outside the project or inside .git; use a path relative to the project root", source, target, key, p)

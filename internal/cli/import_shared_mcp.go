@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -119,11 +118,7 @@ func writeMCPYAMLs(target string, servers map[string]any, dstDir string, orders 
 // branch in adapter buildMCPEntry helpers and the round-trip
 // converges.
 func writeMCPSpecs(servers map[string]any, dstDir string, orders ...mcpSpecOrderHints) (int, error) {
-	names := make([]string, 0, len(servers))
-	for k := range servers {
-		names = append(names, k)
-	}
-	sort.Strings(names)
+	names := slices.Sorted(maps.Keys(servers))
 	if err := spec.ValidateMCPNames(names); err != nil {
 		return 0, err
 	}

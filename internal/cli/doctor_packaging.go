@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -41,11 +42,7 @@ func collectPackagingIgnoreFindings(reports []driftReport) []packagingIgnoreFind
 			}
 		}
 	}
-	paths := make([]string, 0, len(generated))
-	for name := range generated {
-		paths = append(paths, name)
-	}
-	slices.Sort(paths)
+	paths := slices.Sorted(maps.Keys(generated))
 	if len(paths) == 0 {
 		return nil
 	}

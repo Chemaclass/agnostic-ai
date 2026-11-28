@@ -53,11 +53,7 @@ func WriteTOMLInlineStringTable(sb *strings.Builder, key string, m map[string]st
 		return
 	}
 	sb.WriteString(key + " = { ")
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(m))
 	for i, k := range keys {
 		if i > 0 {
 			sb.WriteString(", ")
