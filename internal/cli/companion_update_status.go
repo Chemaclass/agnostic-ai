@@ -147,21 +147,17 @@ func companionLatestAt(path, current string, now time.Time, refresh, keepImageOf
 	return latest, found, nil
 }
 
-// companionUpToDateLine is the last line of update-status for a stable
-// install with no newer release, or "" when this run cannot say so.
-func companionUpToDateLine(installed, latest string, found companionImage) string {
-	current, stable := stableReleaseVersion(installed)
+// companionKeptLine is the last line of update-status when this run could
+// not ask for the latest release: what the last successful check found. It
+// is "" after a check that answered.
+func companionKeptLine(latest string, found companionImage) string {
 	switch {
-	case !stable || newerStableRelease(latest, installed):
-		return ""
 	case !found.KeptAfterFailure:
-		return "Up to date."
-	case current != latest:
 		return ""
 	case found.CheckedAt.IsZero():
-		return "This check failed. The last successful check found no newer release."
+		return "This check failed. The last successful check found " + latest + " as the latest release."
 	}
-	return "This check failed. The last successful check, on " + found.CheckedAt.Local().Format(time.DateOnly) + ", found no newer release."
+	return "This check failed. The last successful check, on " + found.CheckedAt.Local().Format(time.DateOnly) + ", found " + latest + " as the latest release."
 }
 
 func companionUpdateStatusCommand(detect func(string, bool) (upgradeInfo, companionImage, error)) *cobra.Command {
@@ -177,7 +173,7 @@ check keeps the last one; --refresh asks GitHub now.
 
 Without --json, the last line reads "Up to date." when the installed release
 is the latest or newer, and says how to upgrade otherwise. When the check
-failed, it says what the last successful check found.`,
+failed, it names the release the last successful check found instead.`,
 		Example: `  agnostic-ai companion update-status --json`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -202,8 +198,14 @@ failed, it says what the last successful check found.`,
 			// A dev or pre-release build keeps the guidance: nothing says it is current.
 			// So does an npm install that could not be verified: that failure must show.
 			unverified := info.Method == installNPM && status.Command == ""
-			if line := companionUpToDateLine(status.Installed, status.Latest, image); line != "" && !unverified {
-				guidance = line
+			// A kept answer gives no verdict: neither an upgrade nor "Up to date.".
+			switch kept := companionKeptLine(status.Latest, image); {
+			case kept != "" && unverified:
+				guidance += "\n" + kept
+			case kept != "":
+				guidance = kept
+			case !unverified && stableRelease(status.Installed) && !newerStableRelease(status.Latest, status.Installed):
+				guidance = "Up to date."
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Installed: %s\nLatest: %s\nInstalled with: %s\n%s\n", status.Installed, status.Latest, status.Method, guidance)
 			return err

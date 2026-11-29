@@ -632,15 +632,19 @@ func TestCompanionUpdateStatus_KeepsTheUnverifiedNPMLineWhenNothingIsNewer(t *te
 func TestCompanionUpdateStatus_AFailedCheckDoesNotSayUpToDate(t *testing.T) {
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 	offline := func(string) (upgradeOffer, error) { return upgradeOffer{}, errors.New("offline") }
+	dated := "This check failed. The last successful check, on " + now.Add(-48*time.Hour).Local().Format(time.DateOnly) + ", found 0.97.0 as the latest release."
 	for _, tc := range []struct {
 		checked   time.Time
 		installed string
+		method    installMethod
 		last      string
 	}{
-		{now.Add(-48 * time.Hour), "0.97.0", "This check failed. The last successful check, on " + now.Add(-48*time.Hour).Local().Format(time.DateOnly) + ", found no newer release."},
-		{now.Add(48 * time.Hour), "0.97.0", "This check failed. The last successful check found no newer release."},
-		{now.Add(-48 * time.Hour), "0.98.0", "Upgrade with: agnostic-ai upgrade"},
-		{now.Add(-48 * time.Hour), "0.96.0", "Upgrade with: agnostic-ai upgrade"},
+		{now.Add(-48 * time.Hour), "0.97.0", installHomebrew, dated},
+		{now.Add(48 * time.Hour), "0.97.0", installHomebrew, "This check failed. The last successful check found 0.97.0 as the latest release."},
+		{now.Add(-48 * time.Hour), "0.98.0", installHomebrew, dated},
+		{now.Add(-48 * time.Hour), "0.96.0", installHomebrew, dated},
+		{now.Add(-48 * time.Hour), "dev", installHomebrew, dated},
+		{now.Add(-48 * time.Hour), "0.97.0", installNPM, npmUpgradeGuidance + "\n" + dated},
 	} {
 		path := filepath.Join(t.TempDir(), "update-check.json")
 		if err := writeUpgradeCache(path, upgradeCheckCache{CheckedAt: tc.checked, Offer: upgradeOffer{Latest: "0.97.0"}}); err != nil {
@@ -651,7 +655,7 @@ func TestCompanionUpdateStatus_AFailedCheckDoesNotSayUpToDate(t *testing.T) {
 			t.Fatalf("latest = %q, %v; want the cached release", latest, err)
 		}
 		cmd := companionUpdateStatusCommand(func(string, bool) (upgradeInfo, companionImage, error) {
-			return upgradeInfo{Method: installHomebrew, Version: tc.installed, Latest: latest}, found, nil
+			return upgradeInfo{Method: tc.method, Version: tc.installed, Latest: latest}, found, nil
 		})
 		var out bytes.Buffer
 		cmd.SetOut(&out)
@@ -659,9 +663,9 @@ func TestCompanionUpdateStatus_AFailedCheckDoesNotSayUpToDate(t *testing.T) {
 		if err := cmd.Execute(); err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: homebrew\n%s\n", tc.installed, tc.last)
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: %s\n%s\n", tc.installed, tc.method, tc.last)
 		if out.String() != want {
-			t.Errorf("installed %s, checked %s: output %q; want %q", tc.installed, tc.checked, out.String(), want)
+			t.Errorf("installed %s with %s, checked %s: output %q; want %q", tc.installed, tc.method, tc.checked, out.String(), want)
 		}
 	}
 }
