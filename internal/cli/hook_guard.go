@@ -38,15 +38,16 @@ func newHookGuardCmd() *cobra.Command {
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"after-edit", "stop"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// A wrong name is a mistake in the hook command, so it fails
-			// outside a project too.
-			if args[0] != "after-edit" && args[0] != "stop" {
-				return fmt.Errorf("unknown guard %q: want after-edit or stop", args[0])
-			}
+			unknown := fmt.Errorf("unknown guard %q: want after-edit or stop", args[0])
 			raw, _ := io.ReadAll(cmd.InOrStdin())
 			// A hook can start in a directory below the project root.
 			root := guardProjectRoot()
 			if root == "" {
+				// A user-level hook may name a guard a newer version adds,
+				// so outside a project a wrong name is said, not failed.
+				if args[0] != "after-edit" && args[0] != "stop" {
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), unknown)
+				}
 				return nil
 			}
 			wd, err := os.Getwd()
@@ -56,10 +57,13 @@ func newHookGuardCmd() *cobra.Command {
 			defer func() { _ = os.Chdir(wd) }()
 			adapters.SetWarner(io.Discard)
 			defer adapters.SetWarner(os.Stderr)
-			if args[0] == "stop" {
+			switch args[0] {
+			case "after-edit":
+				return guardAfterEdit(raw, target, wd)
+			case "stop":
 				return guardStop(raw)
 			}
-			return guardAfterEdit(raw, target, wd)
+			return unknown
 		},
 	}
 	cmd.Flags().StringVarP(&target, "target", "t", "", "Target whose payload stdin holds, for after-edit (default $"+adapters.HookTargetEnv+")")
