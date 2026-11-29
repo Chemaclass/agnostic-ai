@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -460,11 +461,28 @@ func serveListenError(addr string, err error, direct bool) error {
 	}
 	host, _, _ := net.SplitHostPort(addr)
 	holder := ""
-	if running := probeViewServer(addr, viewProbeTimeout); running != nil {
-		holder = " by an agnostic-ai server for " + running.Root
+	if root := takenAddrRoot(addr); root != "" {
+		holder = " by an agnostic-ai server for " + root
 	}
 	return &wordedError{err: err, msg: fmt.Sprintf("%s is already in use%s; pass --addr %s, or run agnostic-ai view to reuse a running server",
 		addr, holder, net.JoinHostPort(host, "<port>"))}
+}
+
+// takenAddrRoot asks the server on addr which root it serves. Whatever
+// holds the port is unknown, so the request stays on addr: a redirect is
+// not followed, and its target cannot answer for the port.
+func takenAddrRoot(addr string) string {
+	client := &http.Client{Timeout: viewProbeTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get("http://" + addr + authority.HealthPath)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var server viewServer
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4096)).Decode(&server) != nil || !server.OK {
+		return ""
+	}
+	return server.Root
 }
 
 func validateServeAddr(addr string) error {

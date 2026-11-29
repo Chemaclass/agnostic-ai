@@ -2,11 +2,15 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -83,6 +87,31 @@ func TestServe_SaysWhatToDoWhenTheAddressIsInUse(t *testing.T) {
 		if !errors.As(err, &listenErr) || listenErr.Op != "listen" {
 			t.Errorf("%s: error %v does not wrap the listen error", name, err)
 		}
+	}
+}
+
+func TestServe_DoesNotFollowARedirectFromTheTakenAddress(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	elsewhere := t.TempDir()
+	var asked atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked.Add(1)
+		_ = json.NewEncoder(w).Encode(viewServer{OK: true, Root: elsewhere, UI: true})
+	}))
+	defer target.Close()
+	holder := httptest.NewServer(http.RedirectHandler(target.URL+"/api/health", http.StatusFound))
+	defer holder.Close()
+	addr := holder.Listener.Addr().String()
+
+	_, err := runCLI(t, "serve", "--addr", addr)
+	if err == nil || !strings.Contains(err.Error(), addr+" is already in use;") || strings.Contains(err.Error(), elsewhere) {
+		t.Errorf("error = %v, want the taken address without the redirect target's root", err)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("the redirect target got %d requests, want none", n)
 	}
 }
 
