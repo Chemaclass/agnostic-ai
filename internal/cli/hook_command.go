@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -102,9 +104,46 @@ func hookCommandMisspelling(meta map[string]any) string {
 func lintHookCommands(hooks []spec.Entry) []lintFinding {
 	var out []lintFinding
 	for _, issue := range hookCommandIssues(hooks) {
-		out = append(out, lintFinding{Code: "LINT052", Severity: lintError, Path: issue.Path, Message: issue.Message})
+		// The finding is about `command:` when the spec writes it, and
+		// about the key written in its place otherwise.
+		key := "command"
+		if _, written := issue.entry.Meta[key]; !written {
+			key = hookCommandMisspelling(issue.entry.Meta)
+		}
+		out = append(out, lintFinding{Code: "LINT052", Severity: lintError, Path: issue.Path, Message: issue.Message, Line: topLevelKeyLine(issue.Path, key)})
 	}
 	return out
+}
+
+// topLevelKeyLine returns the 1-based line where the file at path
+// writes the top-level key, or 0 when it cannot tell. In a Markdown
+// spec only the frontmatter counts.
+func topLevelKeyLine(path, key string) int {
+	if key == "" {
+		return 0
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	lines := strings.Split(string(data), "\n")
+	first, markdown := 0, false
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".md", ".mdc":
+		if strings.TrimRight(lines[0], " \t\r") != "---" {
+			return 0
+		}
+		first, markdown = 1, true
+	}
+	for i := first; i < len(lines); i++ {
+		if markdown && strings.TrimRight(lines[i], " \t\r") == "---" {
+			return 0
+		}
+		if isTopLevelKeyLine(lines[i], key) {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // wrongValueKind names what a field holds when it should hold text, for

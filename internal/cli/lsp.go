@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,7 @@ import (
 )
 
 func newLSPCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "lsp",
 		Short: "Start the agnostic-ai Language Server (LSP) on stdio.",
 		Long: "Runs a Language Server Protocol server on stdin/stdout. " +
@@ -32,22 +33,48 @@ func newLSPCmd() *cobra.Command {
 
   # VS Code: install the agnostic-ai extension.
   # Set agnostic-ai.binaryPath when the CLI is not on PATH.`,
+		// Stray arguments are accepted and ignored: an editor client set
+		// up with one must keep getting diagnostics.
 		SilenceUsage: true,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			srv := lsp.New(os.Stdin, os.Stdout, lspLinter)
-			return srv.Run()
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return newLSPServer(cmd.InOrStdin(), os.Stdout, cmd.Root().Version).Run()
 		},
 	}
+	// Language clients append --stdio to pick the transport, as
+	// vscode-languageclient does. The server speaks nothing else.
+	cmd.Flags().Bool("stdio", false, "Use stdin and stdout, the only transport. Accepted for language clients that pass it.")
+	_ = cmd.Flags().MarkHidden("stdio")
+	return cmd
+}
+
+// newLSPServer returns the server the command runs. A root the client
+// names is linted as it is. When the client names none, the root is the
+// working directory, and the project is the nearest one at or above it.
+func newLSPServer(in io.Reader, out io.Writer, version string) *lsp.Server {
+	var srv *lsp.Server
+	srv = lsp.New(in, out, func(root string) (map[string][]lsp.Diagnostic, error) {
+		return lspLint(root, !srv.ClientNamedRoot())
+	})
+	srv.Version = version
+	return srv
+}
+
+// lspLinter lints the project at root.
+func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
+	return lspLint(root, false)
 }
 
 // A load failure leaves the lint results incomplete, even with source diagnostics.
-func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
+func lspLint(root string, searchAbove bool) (map[string][]lsp.Diagnostic, error) {
 	// The editor session outlives one run, so each lint reads the current Git layout.
 	gitquery.Reset()
 	var err error
 	root, err = filepath.Abs(root)
 	if err != nil {
 		return nil, fmt.Errorf("resolve diagnostics project root: %w", err)
+	}
+	if searchAbove {
+		root = lspProjectRoot(root)
 	}
 	cfg, err := config.Load(root)
 	if err != nil {
@@ -78,6 +105,22 @@ func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
 	return out, nil
 }
 
+// lspProjectRoot returns root when it holds a project config, and else
+// the project enclosingProject finds above it, so a server started in a
+// folder inside a project still lints it. That search stops at the Git
+// root and skips the user source root, so a nested checkout with no
+// config never lints the repository around it. With no project above,
+// root comes back and loading reports the missing config there.
+func lspProjectRoot(root string) string {
+	if _, _, err := config.ResolveConfigPath(root); err == nil {
+		return root
+	}
+	if dir, ok := enclosingProject(root); ok {
+		return dir
+	}
+	return root
+}
+
 func lintFindingToDiagnostic(f lintFinding) lsp.Diagnostic {
 	sev := lsp.SeverityWarning
 	if f.Severity == lintError {
@@ -87,8 +130,11 @@ func lintFindingToDiagnostic(f lintFinding) lsp.Diagnostic {
 	if !strings.Contains(msg, f.Code) {
 		msg = fmt.Sprintf("[%s] %s", f.Code, msg)
 	}
+	// The range covers one whole line, so the editor always has
+	// something to underline: the line the finding names, else the first.
+	line := max(0, f.Line-1)
 	return lsp.Diagnostic{
-		Range:    lsp.Range{Start: lsp.Position{}, End: lsp.Position{Character: 1}},
+		Range:    lsp.Range{Start: lsp.Position{Line: line}, End: lsp.Position{Line: line + 1}},
 		Severity: sev,
 		Code:     f.Code,
 		Source:   "agnostic-ai",

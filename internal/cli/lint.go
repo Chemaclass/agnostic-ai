@@ -43,6 +43,9 @@ type lintFinding struct {
 	Severity lintSeverity `json:"severity"`
 	Path     string       `json:"path"`
 	Message  string       `json:"message"`
+	// Line is the 1-based source line the finding is about, or 0 when
+	// the check does not know it. Only the language server reads it.
+	Line int `json:"-"`
 }
 
 func (f lintFinding) String() string {

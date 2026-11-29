@@ -59,7 +59,7 @@ type SaveOptions struct {
 // ServerInfo identifies the server in the initialize response.
 type ServerInfo struct {
 	Name    string `json:"name"`
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 }
 
 // Linter is the callback the server calls to produce diagnostics for a
@@ -68,10 +68,15 @@ type Linter func(root string) (map[string][]Diagnostic, error)
 
 // Server runs the LSP main loop reading from r and writing to w.
 type Server struct {
+	// Version is the version the server reports to the client in the
+	// initialize response. Empty leaves it out.
+	Version string
+
 	r          *Reader
 	w          *Writer
 	linter     Linter
 	root       string
+	clientRoot bool
 	published  map[string]bool
 	clientURIs map[string]string
 }
@@ -80,6 +85,13 @@ type Server struct {
 // diagnostics to linter.
 func New(r io.Reader, w io.Writer, linter Linter) *Server {
 	return &Server{r: NewReader(r), w: NewWriter(w), linter: linter, published: map[string]bool{}, clientURIs: map[string]string{}}
+}
+
+// ClientNamedRoot reports whether the client named a root when it
+// initialized. A root that is not a file URI counts. When it is false,
+// the linter gets "." as the root.
+func (s *Server) ClientNamedRoot() bool {
+	return s.clientRoot
 }
 
 // Run reads messages until the stream closes or exit is received.
@@ -129,11 +141,23 @@ func (s *Server) dispatch(msg *Message) {
 
 func (s *Server) handleInitialize(msg *Message) {
 	var params struct {
-		RootURI string `json:"rootUri"`
+		RootURI          string `json:"rootUri"`
+		RootPath         string `json:"rootPath"`
+		WorkspaceFolders []struct {
+			URI string `json:"uri"`
+		} `json:"workspaceFolders"`
 	}
-	if err := json.Unmarshal(msg.Params, &params); err == nil && params.RootURI != "" {
+	// A field of the wrong shape is skipped, and the others still decode.
+	_ = json.Unmarshal(msg.Params, &params)
+	switch {
+	case params.RootURI != "":
 		s.root = uriToPath(params.RootURI)
+	case len(params.WorkspaceFolders) > 0 && params.WorkspaceFolders[0].URI != "":
+		s.root = uriToPath(params.WorkspaceFolders[0].URI)
+	case params.RootPath != "":
+		s.root = params.RootPath
 	}
+	s.clientRoot = s.root != ""
 	if s.root == "" {
 		s.root = "."
 	}
@@ -143,7 +167,7 @@ func (s *Server) handleInitialize(msg *Message) {
 		},
 		"serverInfo": ServerInfo{
 			Name:    "agnostic-ai",
-			Version: "lsp",
+			Version: s.Version,
 		},
 	})
 }

@@ -348,13 +348,14 @@ Restart your shell or `source` the file. Completing `--target` reads `agnostic-a
 
 ## lsp
 
-Start the language server on stdin and stdout. The [VS Code extension](https://github.com/Chemaclass/agnostic-ai/tree/main/editors/vscode) starts it for a configured workspace, using `agnostic-ai.binaryPath`. Other editors can launch `agnostic-ai lsp` for Markdown and YAML files.
+Start the language server on stdin and stdout. The [VS Code extension](https://github.com/Chemaclass/agnostic-ai/tree/main/editors/vscode) starts it for a configured workspace, using `agnostic-ai.binaryPath`. Other editors can launch `agnostic-ai lsp` for Markdown and YAML files. A client that adds `--stdio` works too: the flag is accepted and changes nothing.
 
-It lints the project's configured sources when you open or save a file.
+It lints the project's configured sources when you open or save a file. The project is the root the editor names: `rootUri`, then the first `workspaceFolders` entry, then `rootPath`. When it names none, the project is the nearest folder with a config at or above the working directory, up to the root of the Git repository.
 
 {% <details summary="Details: what gets linted and when diagnostics clear"> %}
 - Custom and absolute source directories are linted too. Unsaved edits are not.
 - Config and spec load failures appear on the source file, with the parser location when known, or as a workspace error.
+- A lint finding underlines the line of the key it is about when the check knows it, and the first line of the file otherwise.
 - A successful check clears resolved diagnostics from every affected file, deleted sources included.
 - After a failed load, earlier diagnostics stay until you fix the problem and save a project file.
 {% </details> %}

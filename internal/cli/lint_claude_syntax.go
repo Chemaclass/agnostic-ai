@@ -18,8 +18,14 @@ func lintClaudeBodySyntax(b spec.Bundle, targets []string, support kindSupport) 
 			if len(readers) == 0 {
 				continue
 			}
+			// The source line the message prints, when the entry knows
+			// where its body starts in the file.
+			line := 0
+			if e.BodyLine > 0 {
+				line = e.BodyLine + use.Line - 1
+			}
 			out = append(out, lintFinding{
-				Code: "LINT019", Severity: lintWarn, Path: e.Path,
+				Code: "LINT019", Severity: lintWarn, Path: e.Path, Line: line,
 				Message: fmt.Sprintf("%s: %s %s %s as plain text, so %s; put the line in a ::target claude fence",
 					bodyLineLabel(e, use.Line), strings.Join(readers, ", "), readVerb(len(readers)), use.Syntax, claudeSyntaxLoss(use.Syntax)),
 			})

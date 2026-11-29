@@ -482,3 +482,97 @@ func TestServer_StreamClosedBeforeBodyEndsWithError(t *testing.T) {
 		t.Fatalf("Run error = %v, want read body error", err)
 	}
 }
+
+func initializeServerInfo(t *testing.T, configure func(*Server)) map[string]any {
+	t.Helper()
+	var in, out bytes.Buffer
+	if err := NewWriter(&in).Send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(&in, &out, nil)
+	configure(srv)
+	if err := srv.Run(); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := NewReader(&out).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		ServerInfo map[string]any `json:"serverInfo"`
+	}
+	raw, err := json.Marshal(resp.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	return result.ServerInfo
+}
+
+func TestServer_InitializeReportsItsVersion(t *testing.T) {
+	t.Parallel()
+	info := initializeServerInfo(t, func(s *Server) { s.Version = "1.2.3" })
+	if info["name"] != "agnostic-ai" || info["version"] != "1.2.3" {
+		t.Errorf("serverInfo = %v, want agnostic-ai 1.2.3", info)
+	}
+}
+
+func TestServer_InitializeOmitsAnUnknownVersion(t *testing.T) {
+	t.Parallel()
+	info := initializeServerInfo(t, func(*Server) {})
+	if _, ok := info["version"]; ok || info["name"] != "agnostic-ai" {
+		t.Errorf("serverInfo = %v, want the name and no version", info)
+	}
+}
+
+func TestServer_RootFallsBackWhenRootURIIsMissing(t *testing.T) {
+	t.Parallel()
+	folder, other := filepath.Join(t.TempDir(), "folder"), filepath.Join(t.TempDir(), "other")
+	cases := []struct {
+		name   string
+		params map[string]any
+		want   string
+		named  bool
+	}{
+		{"root uri wins", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": []any{map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder, true},
+		{"first workspace folder", map[string]any{"rootUri": nil, "workspaceFolders": []any{map[string]any{"uri": pathToURI(folder)}, map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder, true},
+		{"root path", map[string]any{"rootUri": nil, "workspaceFolders": nil, "rootPath": folder}, folder, true},
+		{"empty workspace folders", map[string]any{"workspaceFolders": []any{}, "rootPath": folder}, folder, true},
+		{"a root that is not a file", map[string]any{"rootUri": "vscode-remote://ssh-remote+host/work", "rootPath": other}, "vscode-remote://ssh-remote+host/work", true},
+		{"a workspace folder that is not a file", map[string]any{"workspaceFolders": []any{map[string]any{"uri": "vscode-remote://ssh-remote+host/work"}}}, "vscode-remote://ssh-remote+host/work", true},
+		{"nothing", map[string]any{"rootUri": nil}, ".", false},
+		{"wrong shape keeps the root uri", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": "none", "rootPath": 7}, folder, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var in, out bytes.Buffer
+			writer := NewWriter(&in)
+			for _, message := range []map[string]any{
+				{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": tc.params},
+				{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{"textDocument": map[string]any{"uri": "file:///a.md"}}},
+			} {
+				if err := writer.Send(message); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got []string
+			linter := func(root string) (map[string][]Diagnostic, error) {
+				got = append(got, root)
+				return nil, nil
+			}
+			srv := New(&in, &out, linter)
+			if err := srv.Run(); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != tc.want {
+				t.Errorf("linted roots = %q, want %q", got, tc.want)
+			}
+			if srv.ClientNamedRoot() != tc.named {
+				t.Errorf("client named a root = %v, want %v", srv.ClientNamedRoot(), tc.named)
+			}
+		})
+	}
+}
