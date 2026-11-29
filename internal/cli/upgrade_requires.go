@@ -87,7 +87,7 @@ func installedReleaseVersion() (string, error) {
 	if release, ok := stableReleaseVersion(runningVersion); ok {
 		return release, nil
 	}
-	return "", fmt.Errorf("upgrade --requires needs a stable installed release; this build is %q", runningVersion)
+	return "", fmt.Errorf("upgrade --requires needs a stable installed release; this build is %q; install a stable release (agnostic-ai upgrade), or edit requires in agnostic-ai.yaml by hand", runningVersion)
 }
 
 // runUpgradeRequiresGuided is the guided upgrade's requires step, run by

@@ -86,7 +86,7 @@ After updating through a package manager, run its installed CLI from the project
 
 A missing key is added only to the base config. When a range becomes a minimum, the command prints the value it replaced. If sync fails, the version changes stay: fix the problem and run `sync` again.
 
-`--requires` needs a stable release build. It also reads `agnostic.config.yaml` and cannot combine with `--check`, `--version`, or `--run`. Update user-level config and package-manager files with their own commands.
+`--requires` needs a stable release build. On a source build or a release candidate, install a stable release with `agnostic-ai upgrade`, or edit `requires` by hand. It also reads `agnostic.config.yaml` and cannot combine with `--check`, `--version`, or `--run`. Update user-level config and package-manager files with their own commands.
 
 The config needs one root setting per line and a single-line `requires`. Before upgrading, expand a root `{...}`, YAML `<<` merges, or a `requires` shared through `&`/`*` or split across lines.
 

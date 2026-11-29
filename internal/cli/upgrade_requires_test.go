@@ -300,6 +300,23 @@ func TestUpgradeRequires_RefusesUserHome(t *testing.T) {
 	assertAbsent(t, filepath.Join(".agnostic-ai", projectLockName))
 }
 
+func TestUpgradeRequires_UnstableBuildErrorNamesRemedy(t *testing.T) {
+	requiresProject(t, "0.76.0")
+	err := executeUpgradeRequiresForTest(t, "v0.100.1-0.20261129133643-2ac3061e0ac4")
+	if err == nil {
+		t.Fatal("upgrade --requires on a pseudo-version build must fail")
+	}
+	for _, want := range []string{
+		`this build is "v0.100.1-0.20261129133643-2ac3061e0ac4"`,
+		"install a stable release (agnostic-ai upgrade)",
+		"edit requires in agnostic-ai.yaml by hand",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q is missing %q", err, want)
+		}
+	}
+}
+
 func TestUpgradeRequires_NamesPendingMigrations(t *testing.T) {
 	requiresProject(t, "0.76.0")
 	if err := os.Rename(config.ConfigFileName, config.LegacyConfigFileName); err != nil {
