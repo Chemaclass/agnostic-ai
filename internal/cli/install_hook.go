@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -265,6 +267,9 @@ func installUserPreCommitHook(dir string, out io.Writer) error {
 		return err
 	}
 	home, err := os.Stat(source)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("no user source at %s; create it and run `git init` there first, then run install-hook --scope user in it", source)
+	}
 	if err != nil {
 		return fmt.Errorf("user source %s: %w", source, err)
 	}
