@@ -93,7 +93,7 @@ func newRevertCmd() *cobra.Command {
 			for _, t := range effective {
 				if _, err := adapters.Resolve(t); err != nil {
 					if jsonOut {
-						out := jsonOutput{Version: "1", Command: "revert", Errors: []errorRecord{{Target: t, Message: err.Error()}}}
+						out := jsonOutput{Version: "1", Command: "revert", DryRun: dryRun, Errors: []errorRecord{{Target: t, Message: err.Error()}}}
 						if jsonErr := emitJSON(cmd, out); jsonErr != nil {
 							return jsonErr
 						}
@@ -617,7 +617,7 @@ func runRevertJSON(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, opts r
 	opts.keepGoing = true
 	records, failures := collectRevert(cfg, b, opts)
 
-	out := jsonOutput{Version: "1", Command: "revert"}
+	out := jsonOutput{Version: "1", Command: "revert", DryRun: opts.dryRun}
 	for _, rec := range records {
 		file := fileRecord{Target: rec.target, Path: rec.path, Action: rec.action}
 		switch {

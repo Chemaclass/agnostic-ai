@@ -78,7 +78,7 @@ With nothing to undo, it prints `nothing to revert`. Under `--dry-run` the closi
 | `-t`, `--only`, `--except` | Select targets, as in [`sync`](@/docs/cli-reference/sync.md#sync). |
 | `--dry-run` | Show what it would do and change nothing. |
 | `--force` | Also delete generated files that have no `.bak`, including generated tool instruction files and your own files at the same paths. |
-| `--json` | Same format as `sync --json`. Actions: `"restore"`, `"remove"`, `"preserve"` (no `.bak`, no `--force`), `"keep"` (in the source tree), `"skip"` (already gone). |
+| `--json` | Same format as `sync --json`. Actions: `"restore"`, `"remove"`, `"preserve"` (no `.bak`, no `--force`), `"keep"` (in the source tree), `"skip"` (already gone). With `--dry-run` the report has `"dry_run": true`. The exit code is 1 when `errors` is not empty. |
 
 {% <details summary="Details: what revert restores and skips"> %}
 - Restored files keep their permissions, never wider than the file's.

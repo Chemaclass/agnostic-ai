@@ -191,6 +191,31 @@ func TestRevertCmd_ForceRemovesEmptiedFolders(t *testing.T) {
 	requireExists(t, ".agnostic-ai/rules/r1.md", true)
 }
 
+// A consumer tells a preview from a real revert by "dry_run" (#4205).
+func TestRevertJSON_MarksADryRun(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"revert", "-t", "claude", "--json", "--dry-run"}, true},
+		{[]string{"revert", "-t", "claude", "--json"}, false},
+	} {
+		root := NewRootCmd("test")
+		root.SetArgs(tc.args)
+		out := &bytes.Buffer{}
+		root.SetOut(out)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		got, present := assertJSONShape(t, out)["dry_run"]
+		if present != tc.want || (present && got != true) {
+			t.Errorf("%v: dry_run = %v (present %v), want present %v", tc.args, got, present, tc.want)
+		}
+	}
+}
+
 func TestRevertOne_RestoresFromBak(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
