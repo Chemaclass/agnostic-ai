@@ -38,8 +38,9 @@ type whyOutput struct {
 	File       string `json:"file"`
 	Target     string `json:"target"`
 	Configured bool   `json:"configured"`
-	// Readers lists every configured target that reads a shared entry
-	// point, in `targets` order. Absent for a file one adapter writes.
+	// Readers lists the configured targets that load a root instructions
+	// file at session start, in `targets` order. Absent for any other
+	// file and when the list cannot be trusted to be complete.
 	Readers    []string    `json:"readers,omitempty"`
 	OutputKeys []string    `json:"output_keys"`
 	Sources    []whySource `json:"sources"`
@@ -294,6 +295,11 @@ func whyReaders(rel string, cfg *config.Config, b spec.Bundle) []string {
 	// A target that writes rel as its legacy rules file still starts
 	// from it. The session loads leave such a file to the adapter, so
 	// ask them about the same project without that layout.
+	// The Cursor CLI also reads the root CLAUDE.md, which the session
+	// loads do not model, so the list would miss a reader.
+	if slices.Contains(cfg.Targets, "cursor") && samePath(rel, "CLAUDE.md") {
+		return nil
+	}
 	probe := *cfg
 	probe.Outputs = maps.Clone(cfg.Outputs)
 	entryPoint := false

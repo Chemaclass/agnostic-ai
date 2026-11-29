@@ -900,16 +900,13 @@ func TestWhy_SharedEntryPointListsEveryReader(t *testing.T) {
 		t.Errorf("want the other reader on the adapter line, got:\n%s", text)
 	}
 
-	// One reader: the adapter line stays as it was.
+	// No other reader to name: the adapter line stays as it was.
 	text, err = runWhyErr(t, "CLAUDE.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(text, "  adapter: claude\n") {
-		t.Errorf("a file with one reader names it alone, got:\n%s", text)
-	}
-	if one, _ := runWhyRawJSON(t, "CLAUDE.md")["readers"].([]any); len(one) != 1 || one[0] != "claude" {
-		t.Errorf("readers: want claude alone, got %v", one)
+		t.Errorf("a file with no other reader names its adapter alone, got:\n%s", text)
 	}
 	// A file one adapter writes has no reader list to report.
 	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["readers"] != nil {
@@ -1255,4 +1252,29 @@ func TestWhy_UnconfiguredSharedPathNamesOnePossibleWriter(t *testing.T) {
 	if strings.Contains(text, "only with") {
 		t.Errorf("one of several writers is not the required one, got:\n%s", text)
 	}
+}
+
+// The Cursor CLI also reads the root CLAUDE.md, which the session loads
+// do not model. With Cursor configured the readers of that file are left
+// out: an absent list beats one that misses a reader.
+func TestWhy_RootClaudeFileHasNoReadersWithCursor(t *testing.T) {
+	t.Run("with cursor", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [claude, cursor]\n", nil)
+		if _, present := runWhyRawJSON(t, "CLAUDE.md")["readers"]; present {
+			t.Error("readers: want the field absent")
+		}
+		text, err := runWhyErr(t, "CLAUDE.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(text, "  adapter: claude\n") {
+			t.Errorf("want the adapter line alone, got:\n%s", text)
+		}
+	})
+	t.Run("without cursor", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [claude, codex]\n", nil)
+		if got := whyReadersOf(t, "CLAUDE.md"); got != "claude" {
+			t.Errorf("readers: want claude, got %q", got)
+		}
+	})
 }

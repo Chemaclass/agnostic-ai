@@ -386,7 +386,7 @@ Edit the path under `sources`, then run `agnostic-ai sync`.
 | `configured` | JSON only. `true` when the tool is listed in `targets`. |
 | `exists` | JSON only. `true` when the file is on disk, `false` when it is not written yet, `null` when that could not be checked. |
 | `blocked_by` | JSON only. `directory` when a folder sits at the path of a file a tool in `targets` writes, so sync cannot write the file. Absent otherwise. |
-| `readers` | JSON only. For a root instruction file, every tool in `targets` that loads it when a session starts, in `targets` order. A tool's own switch counts, such as Trae's "Include AGENTS.md" or VS Code's `chat.useAgentsMdFile`. Absent for other files and when it cannot be worked out. |
+| `readers` | JSON only. For a root instruction file, every tool in `targets` that loads it when a session starts, in `targets` order. A tool's own switch counts, such as Trae's "Include AGENTS.md" or VS Code's `chat.useAgentsMdFile`. Absent for other files and when it cannot be worked out, which includes the root `CLAUDE.md` when Cursor is in `targets`. |
 | `sources` | Every spec that feeds the file: `full` when the spec owns the file, `section` when it is one of several merged into a shared file. Root instruction files list `.agnostic-ai/AGNOSTIC_AI.md` first, then `.agnostic-ai/local/AGNOSTIC_AI.md` when present, then each [inlined rule](@/docs/target-behavior.md#inlined-rules) as a `section`. |
 
 </details>
