@@ -124,7 +124,7 @@ func revertTargetOutputs(cfg *config.Config, b spec.Bundle, targets []string, se
 		// output dir) does not side-effect during revert.
 		if err := emitAdapter(sess, adapter, b, cfg, true); err != nil {
 			sess.StopCapture()
-			return fmt.Errorf("%s: %w", t, err)
+			return adapters.TargetError(t, err)
 		}
 		files := sess.StopCapture()
 		summaryf("← revert %s\n", t)
@@ -135,7 +135,7 @@ func revertTargetOutputs(cfg *config.Config, b spec.Bundle, targets []string, se
 			}
 			action, err := revertOutput(inSource, f.Path, dryRun, force)
 			if err != nil {
-				return fmt.Errorf("%s: %w", t, err)
+				return adapters.TargetError(t, err)
 			}
 			tally.add(action)
 		}

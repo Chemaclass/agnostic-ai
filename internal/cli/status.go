@@ -141,7 +141,7 @@ func captureAllAndDiff(targets []string, cfg *config.Config, b spec.Bundle) (dri
 		sess.StartCapture()
 		if emitErr := emitAdapter(sess, adapter, b, cfg, false); emitErr != nil {
 			sess.StopCapture()
-			return 0, nil, fmt.Errorf("%s: %w", t, emitErr)
+			return 0, nil, adapters.TargetError(t, emitErr)
 		}
 		files := sess.StopCapture()
 		for _, f := range files {

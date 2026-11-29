@@ -100,7 +100,7 @@ func captureRenders(cfg *config.Config, renders *targetRenders, targets []string
 		}
 		render := renders.capture(adapter, cfg)
 		if render.err != nil {
-			return nil, fmt.Errorf("%s: %w", t, render.err)
+			return nil, adapters.TargetError(t, render.err)
 		}
 		out = append(out, targetCapture{target: t, files: render.files})
 	}

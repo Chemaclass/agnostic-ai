@@ -92,7 +92,7 @@ func ReportAgentWidening(target string, agents []spec.Entry, mode string) error 
 		return nil
 	}
 	if err := reporter.ReportAgentWidening((spec.Bundle{Agents: agents}).For(target).Agents, mode); err != nil {
-		return fmt.Errorf("%s: %w", target, err)
+		return TargetError(target, err)
 	}
 	return nil
 }

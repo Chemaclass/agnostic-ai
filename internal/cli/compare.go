@@ -210,7 +210,7 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 				results, notes, err = classifyEntry(&view, e, fields, t)
 			}
 			if err != nil {
-				return compareOutput{}, fmt.Errorf("%s: %w", t, err)
+				return compareOutput{}, adapters.TargetError(t, err)
 			}
 			perTarget[i] = results
 			s.Notes = append(s.Notes, notes...)

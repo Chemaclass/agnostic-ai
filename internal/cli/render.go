@@ -60,7 +60,7 @@ func newRenderCmd() *cobra.Command {
 				}
 				captured, err := captureEmit(adapter, singleEntryBundle(flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]), cfg)
 				if err != nil {
-					return fmt.Errorf("%s: %w", t, err)
+					return adapters.TargetError(t, err)
 				}
 				if extra, ok := entryPointRuleFile(cfg, t, entry, single); ok {
 					captured = append(captured, extra)

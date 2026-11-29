@@ -248,7 +248,7 @@ func importMemory(source, target, label string, pick memoryImportPick, intoEmpty
 		return memoryImportPlan{}, false, err
 	}
 	if err := os.MkdirAll(target, 0o700); err != nil {
-		return memoryImportPlan{}, false, fmt.Errorf("%s: %w", target, err)
+		return memoryImportPlan{}, false, adapters.TargetError(target, err)
 	}
 	unlock, err := lockMemoryStore(target)
 	if err != nil {

@@ -253,7 +253,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		}
 		handlers, err := adapters.HookHandlers(cfg, target, hook)
 		if err != nil {
-			return runs, fmt.Errorf("%s: %w", target, err)
+			return runs, adapters.TargetError(target, err)
 		}
 		if len(handlers) == 0 {
 			run.Reason = "no command handler; hook run runs command hooks only"
@@ -268,7 +268,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			continue
 		}
 		if err != nil {
-			return runs, fmt.Errorf("%s: %w", target, err)
+			return runs, adapters.TargetError(target, err)
 		}
 		run.Event, run.Trigger, run.Decision = event, payload.Trigger, hookrun.Allow
 		run.Warnings = append(run.Warnings, hookFileWarnings(cfg, target, hook.Name, event, adapters.HookNativeMatcher(target, event, matcher), root, handlers)...)
@@ -294,7 +294,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 				continue
 			}
 			if err != nil {
-				return runs, fmt.Errorf("%s: %w", target, err)
+				return runs, adapters.TargetError(target, err)
 			}
 			if !matches {
 				run.Reason = fmt.Sprintf("if %q does not match this %s call", rule, payload.Trigger)

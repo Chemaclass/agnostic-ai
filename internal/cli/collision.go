@@ -126,7 +126,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 			if preferSpec && (cfg.EffectiveCollisionPolicy(t) == "prefer-spec" || !slices.Contains(targets, t)) {
 				continue
 			}
-			return found, fmt.Errorf("%s: %w", t, err)
+			return found, adapters.TargetError(t, err)
 		}
 		for _, f := range render.files {
 			owners[f.Path] = append(owners[f.Path], t)

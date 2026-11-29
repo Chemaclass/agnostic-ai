@@ -532,7 +532,7 @@ func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string) (map[
 		}
 		baseline, err := captureAdapterFiles(sess, adapter, spec.Bundle{}, cfg)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t, err)
+			return nil, adapters.TargetError(t, err)
 		}
 		unchanged := make(map[string]string, len(baseline))
 		for _, f := range baseline {
