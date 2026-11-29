@@ -297,10 +297,27 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 		out = append(out, validationIssue{
 			Path:    e.Path,
 			Field:   "event",
-			Message: "unknown hook event " + quote(event) + " for targets " + commaList(scoped) + "; supported events: " + commaList(sortedKeys(allowed)),
+			Message: "unknown hook event " + quote(event) + " for targets " + commaList(scoped) + "; supported events: " + supportedEventsHint(sortedKeys(allowed)),
 		})
 	}
 	return out
+}
+
+// hookEventsShown caps the event names an unknown-event message lists.
+// Three tools know 58 between them, which made one 900 character line.
+const hookEventsShown = 5
+
+// hookEventsDocs is where every tool's hook events are listed.
+const hookEventsDocs = "https://agnostic-ai.org/docs/spec-format/hook-reference/#events"
+
+// supportedEventsHint lists events, or the first few and where the rest
+// are when there are more than fit one readable line.
+func supportedEventsHint(events []string) string {
+	if len(events) <= hookEventsShown {
+		return commaList(events)
+	}
+	return fmt.Sprintf("%s, +%d more, see %s; or use on:",
+		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsDocs)
 }
 
 // lintOrphanKinds reports each spec kind whose specs no enabled

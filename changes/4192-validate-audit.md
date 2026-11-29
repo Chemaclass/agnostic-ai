@@ -3,3 +3,4 @@
 - `validate` no longer takes `--fix`. No check ever produced an issue it could repair, so it printed `fixed 0 issues.` on every project. A script that passes the flag now gets `unknown flag: --fix`.
 - `validate` fails on a spec whose frontmatter opens with `---` and never closes, and names the file. Before, it passed and only `lint` reported it, as LINT006.
 - `validate` prints one line on a clean run, such as `loaded 1 spec. ok.`, and nothing under `--quiet`. A failing run states the issue count once and ends with `validate failed`. Before, it printed `loaded 1 entries.` with no verdict and repeated the count on stderr.
+- `validate` names the first 5 supported events for an unknown hook event when there are more, then says how many are left and links the full list. Before, three enabled tools made one line of about 900 characters with 58 names.
