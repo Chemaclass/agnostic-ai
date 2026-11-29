@@ -740,3 +740,69 @@ func TestWhy_ConfiguredWriterWinsAcrossALink(t *testing.T) {
 		}
 	}
 }
+
+// Sync refuses to write through a link into a Git folder, so the file
+// behind one is not a generated file.
+func TestWhy_FileBehindALinkIntoGitIsNotTraced(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		".git/info/team-style.md":     "- x\n",
+	})
+	if err := os.MkdirAll(filepath.Join(".claude", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", ".git", "info", "team-style.md"), filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if out, err := runWhyErr(t, ".git/info/team-style.md", "--json"); err == nil {
+		t.Errorf("a file in a Git folder got a trace:\n%s", out)
+	}
+}
+
+// A tool outside targets whose mirror links to the root AGENTS.md does
+// not take the entry point from the configured target that writes it.
+func TestWhy_UnconfiguredMirrorLinkDoesNotOwnTheRootEntryPoint(t *testing.T) {
+	dir := setupWhyFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\nsources:\n  rules: rules\ntargets:\n  - codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	silence(t)
+	if err := os.WriteFile("AGENTS.md", []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(".junie", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "AGENTS.md"), filepath.Join(".junie", "AGENTS.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if got := runWhyJSON(t, "AGENTS.md"); got.Target != "codex" {
+		t.Errorf("root AGENTS.md belongs to codex, got %q", got.Target)
+	}
+}
+
+// On a volume that ignores letter case, another capitalization of a
+// folder names the same file, so it traces. On a volume that tells them
+// apart the path does not exist and stays untraced.
+func TestWhy_AnotherLetterCaseFollowsTheFileSystem(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		".claude/rules/style.md":      "- x\n",
+	})
+	_, statErr := os.Stat(".CLAUDE/rules/style.md")
+	ignoresCase := statErr == nil
+
+	out, err := runWhyErr(t, ".CLAUDE/rules/style.md", "--json")
+
+	if ignoresCase && (err != nil || !strings.Contains(out, `"target": "claude"`)) {
+		t.Errorf("the same file under another letter case must trace: %v\n%s", err, out)
+	}
+	if !ignoresCase && err == nil {
+		t.Errorf("a path that does not exist got a trace:\n%s", out)
+	}
+}

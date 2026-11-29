@@ -112,6 +112,14 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	if err != nil {
 		return whyOutput{}, err
 	}
+	// A tool outside `targets` that reaches the file under another
+	// spelling (its mirror links to the root AGENTS.md) does not own an
+	// entry point a configured target writes.
+	if target != "" && !slices.Contains(cfg.Targets, target) && filepath.ToSlash(filepath.Clean(hit.Path)) != filepath.ToSlash(filepath.Clean(rel)) {
+		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
+			return report, nil
+		}
+	}
 	if target == "" {
 		// Entry-point files (AGENTS.md, GEMINI.md, CONVENTIONS.md, ...) are
 		// written by sync's entry-point distribution, not by any adapter,
@@ -387,32 +395,24 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 	if cp == rp {
 		return 3
 	}
-	sameName := filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != ""
-	// abs has its symlinks followed, so follow them in the captured path
-	// too: a tool folder that links into the project (`.claude` to
-	// `tools/claude`) names the same file under either spelling. Two
-	// spellings of one file share a file name unless the file itself is
-	// a link, so only those two kinds of path pay for the lookup. A file
-	// outside the project is never a match: sync refuses to write through
-	// a link that leaves the project.
-	if filepath.IsLocal(rel) && (sameName || isSymlink(capturedPath)) {
-		if capturedAbs, err := filepath.Abs(capturedPath); err == nil {
-			if filepath.ToSlash(resolveSymlinks(capturedAbs)) == filepath.ToSlash(abs) {
-				return 2
-			}
+	if capturedAbs, err := filepath.Abs(capturedPath); err == nil {
+		if filepath.ToSlash(capturedAbs) == filepath.ToSlash(abs) {
+			return 2
 		}
 	}
+	// Two spellings can name one file on disk: through a link inside the
+	// project (`.claude` to `tools/claude`), or by letter case on a volume
+	// that ignores it. The file system decides, not the strings. A path
+	// sync refuses to write through, because a link along it leaves the
+	// project or enters a Git folder, is never a match.
+	if filepath.IsLocal(rel) && sameFileOnDisk(capturedPath, rel) && config.CheckProjectLinks(".", capturedPath, "write", false) == nil {
+		return 2
+	}
+	sameName := filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != ""
 	if sameName {
 		return 1
 	}
 	return 0
-}
-
-// isSymlink reports whether path itself, not a folder above it, is a
-// symbolic link on disk.
-func isSymlink(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
 // tracedSources determines which source specs contribute to hit by
