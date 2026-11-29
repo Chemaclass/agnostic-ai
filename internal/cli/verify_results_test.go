@@ -550,41 +550,16 @@ func TestVerify_MissingRecordFolderStopsBeforeAnyVerifierRuns(t *testing.T) {
 	}
 }
 
-func TestVerify_ResultInstallFallsBackWhenHardLinksAreUnsupported(t *testing.T) {
-	original := linkVerifyResult
-	linkVerifyResult = func(string, string) error { return errors.New("operation not supported") }
-	t.Cleanup(func() { linkVerifyResult = original })
-
+func TestVerify_RecordFolderProbeLeavesNothingBehind(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "result.json")
-	if err := writeVerifyRun(path, verifyRun{Version: 1, Evaluation: "fallback"}, false); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var result verifyRun
-	if err := json.Unmarshal(data, &result); err != nil || result.Evaluation != "fallback" {
-		t.Fatalf("fallback result = %s, error %v", data, err)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
-		t.Errorf("fallback permissions = %o", info.Mode().Perm())
-	}
-	if err := writeVerifyRun(path, verifyRun{Version: 1, Evaluation: "second"}, false); err == nil {
-		t.Fatal("fallback replaced an existing result")
-	}
-	data, err = os.ReadFile(path)
-	if err != nil || !strings.Contains(string(data), "fallback") {
-		t.Errorf("existing result changed: %s %v", data, err)
+	for _, overwrite := range []bool{false, true} {
+		if err := checkVerifyRecordFolder(dir, overwrite); err != nil {
+			t.Fatalf("overwrite %v: %v", overwrite, err)
+		}
 	}
 	files, err := os.ReadDir(dir)
-	if err != nil || len(files) != 1 {
-		t.Errorf("temporary result left behind: %v %v", files, err)
+	if err != nil || len(files) != 0 {
+		t.Errorf("probe left files behind: %v %v", files, err)
 	}
 }
 

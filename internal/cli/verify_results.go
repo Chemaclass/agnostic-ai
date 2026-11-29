@@ -58,13 +58,14 @@ func validateVerifyRecording(path, evaluation string, overwrite bool) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	return checkVerifyRecordFolder(filepath.Dir(path))
+	return checkVerifyRecordFolder(filepath.Dir(path), overwrite)
 }
 
-// checkVerifyRecordFolder proves the result folder takes a new file before
-// any verifier starts, so a long run is not lost to a bad --record path. It
-// probes with the same temporary file name writeVerifyRun uses later.
-func checkVerifyRecordFolder(dir string) error {
+// checkVerifyRecordFolder proves, before any verifier starts, that the result
+// folder takes what writeVerifyRun needs later, so a long run is not lost to a
+// bad --record path. That is a temporary file and, for a new result, a hard
+// link to it: the link is what saves a result without replacing one.
+func checkVerifyRecordFolder(dir string, overwrite bool) error {
 	info, err := os.Stat(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%s: result folder does not exist; create it before recording", dir)
@@ -81,18 +82,28 @@ func checkVerifyRecordFolder(dir string) error {
 	}
 	name := probe.Name()
 	closeErr := probe.Close()
+	var linkErr error
+	if !overwrite {
+		// The temporary name is unique, so the link name is free too.
+		link := name + ".link"
+		if linkErr = os.Link(name, link); linkErr == nil {
+			if err := os.Remove(link); err != nil {
+				_ = os.Remove(name)
+				return fmt.Errorf("%s: %w", link, err)
+			}
+		}
+	}
 	if err := os.Remove(name); err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	if closeErr != nil {
 		return fmt.Errorf("%s: %w", name, closeErr)
 	}
+	if linkErr != nil {
+		return fmt.Errorf("%s: cannot save a new result in this folder, a hard link failed there; record in another folder: %w", dir, linkErr)
+	}
 	return nil
 }
-
-// linkVerifyResult is a variable so a test can stand in for a file system
-// without hard links.
-var linkVerifyResult = os.Link
 
 func verifierIdentity(argv []string) string {
 	path, err := exec.LookPath(argv[0])
@@ -176,35 +187,14 @@ func writeVerifyRun(path string, run verifyRun, overwrite bool) error {
 	if err == nil {
 		if overwrite {
 			err = os.Rename(name, path)
-		} else if err = linkVerifyResult(name, path); err != nil && !errors.Is(err, os.ErrExist) {
-			// Some file systems have no hard links. An exclusive create
-			// keeps the promise that an existing result is never replaced.
-			err = createVerifyResultExclusively(path, data)
+		} else {
+			err = os.Link(name, path)
 		}
 	}
 	if err != nil {
 		return fmt.Errorf("%s: save result: %w", path, err)
 	}
 	return nil
-}
-
-func createVerifyResultExclusively(path string, data []byte) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(append(data, '\n'))
-	if err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		// The file is ours: the exclusive create made it.
-		_ = os.Remove(path)
-	}
-	return err
 }
 
 func redactVerifyRun(run verifyRun) verifyRun {
