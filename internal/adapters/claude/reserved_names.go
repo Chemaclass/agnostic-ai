@@ -2,6 +2,7 @@ package claude
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -40,7 +41,9 @@ func noteReservedNames(skills, commands, mcps []spec.Entry) {
 	var namespace, computerUse, servers []string
 	for _, e := range append(append([]spec.Entry(nil), skills...), commands...) {
 		names := reservedSkillNames(e)
-		label := string(e.Kind) + " " + e.Name
+		// Quoted: a spec name may hold a newline or a control character,
+		// and the note must stay on one line.
+		label := string(e.Kind) + " " + strconv.Quote(e.Name)
 		switch {
 		case slices.ContainsFunc(names, func(n string) bool {
 			return n == "anthropic-skills" || strings.HasPrefix(n, "anthropic-skills:")
@@ -52,7 +55,7 @@ func noteReservedNames(skills, commands, mcps []spec.Entry) {
 	}
 	for _, e := range mcps {
 		if slices.Contains(reservedMCPNames, e.Name) {
-			servers = append(servers, e.Name)
+			servers = append(servers, strconv.Quote(e.Name))
 		}
 	}
 	note := func(specs []string, text string) {
@@ -63,5 +66,9 @@ func noteReservedNames(skills, commands, mcps []spec.Entry) {
 	}
 	note(namespace, "Claude Code reserves the name anthropic-skills and does not load a skill or command that uses it; rename")
 	note(computerUse, "Claude Code does not load a skill or command named computer-use on a Mac with computer use on; rename it if the project is used there")
-	note(servers, "Claude Code reserves the names of its built-in servers and skips a server that uses one; rename")
+	// A field note, so it still counts toward coverage.fail-on-notes and
+	// matches a coverage.accept rule for the MCP `name` field.
+	slices.Sort(servers)
+	emit.NoteFieldNoOp(target, spec.KindMCP, "name", len(servers),
+		"Claude Code reserves the names of its built-in servers and skips a server that uses one; rename "+strings.Join(servers, ", "))
 }
