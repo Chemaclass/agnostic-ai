@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,6 +113,55 @@ func TestView_DirWithoutConfigNamesItAndTheProjectAbove(t *testing.T) {
 		text := ErrorText(err)
 		if !strings.Contains(text, "inside the agnostic-ai project at "+root+"; pass --dir "+root) || strings.Contains(text, "agnostic-ai init") {
 			t.Errorf("view %v should point at %s and not at init:\n%s", args, root, text)
+		}
+	}
+}
+
+func TestView_DirInTheUserConfigurationPointsToUserScope(t *testing.T) {
+	home := userOverviewHome(t)
+	source := filepath.Join(home, "source")
+	local := filepath.Join(source, "local")
+	writeFile(t, filepath.Join(local, "agnostic-ai.yaml"), "targets: [codex]\n")
+	writeFile(t, filepath.Join(local, "rules", "local-rule.md"), "---\nname: local-rule\n---\nLocal instructions.\n")
+	testutil.Chdir(t, t.TempDir())
+
+	for _, dir := range []string{filepath.Join(local, "rules"), filepath.Join(source, "skills")} {
+		for _, args := range [][]string{{"--json", "--dir", dir}, {"--dir", dir}} {
+			_, err := viewWithoutBrowser(t, args...)
+			if err == nil || errs.CodeOf(err) != errs.CodeConfigMissing {
+				t.Errorf("view %v: err = %v, want %s", args, err, errs.CodeConfigMissing)
+				continue
+			}
+			text := ErrorText(err)
+			if !strings.Contains(text, "agnostic-ai view --scope user") || strings.Contains(text, "pass --dir") || strings.Contains(text, "agnostic-ai init") {
+				t.Errorf("view %v should point to --scope user only:\n%s", args, text)
+			}
+		}
+	}
+}
+
+func TestView_DirInAProjectBelowTheUserLayerPointsToThatProject(t *testing.T) {
+	home := userOverviewHome(t)
+	local := filepath.Join(home, "source", "local")
+	writeFile(t, filepath.Join(local, "agnostic-ai.yaml"), "targets: [codex]\n")
+	project := filepath.Join(local, "projects", "service")
+	writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	sub := filepath.Join(project, "src")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, t.TempDir())
+	want := canonicalDir(project)
+
+	for _, args := range [][]string{{"--json", "--dir", sub}, {"--dir", sub}} {
+		_, err := viewWithoutBrowser(t, args...)
+		if err == nil || errs.CodeOf(err) != errs.CodeConfigMissing {
+			t.Errorf("view %v: err = %v, want %s", args, err, errs.CodeConfigMissing)
+			continue
+		}
+		text := ErrorText(err)
+		if !strings.Contains(text, "inside the agnostic-ai project at "+want+"; pass --dir "+want) || strings.Contains(text, "--scope user") {
+			t.Errorf("view %v should point to the project at %s:\n%s", args, want, text)
 		}
 	}
 }

@@ -318,6 +318,30 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 	if explicitDir {
 		return root, false, nil
 	}
+	project, user, err := viewSourceAbove(root)
+	switch {
+	case err != nil:
+		return "", false, err
+	case project != "":
+		return project, false, nil
+	case !wantProject:
+		return "", true, nil
+	case user != "":
+		// The folder may hold a config file, so the error says whose it
+		// is and not that none exists.
+		return "", false, &fixedError{
+			err: errs.Coded(errs.CodeConfigMissing, "read config: %s is in the user configuration at %s, not in a project", dir, user),
+			fix: "Run `agnostic-ai view --scope user` for the user configuration, or pass --dir with a project folder.",
+		}
+	}
+	return "", false, errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir})
+}
+
+// viewSourceAbove walks up from root, itself included, and returns the
+// first folder that decides what view reads: a project, or a root of
+// the user configuration, which is its source folder or the local layer
+// below it. Both are empty when the walk meets neither.
+func viewSourceAbove(root string) (project, user string, err error) {
 	root = canonicalDir(root)
 	var userRoots []os.FileInfo
 	if source, err := userSourceRoot(); err == nil {
@@ -330,50 +354,49 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 	for candidate := root; ; candidate = filepath.Dir(candidate) {
 		for _, userRoot := range userRoots {
 			if info, err := os.Stat(candidate); err == nil && os.SameFile(info, userRoot) {
-				if wantProject {
-					// The folder may hold a config file, so the error says
-					// whose it is and not that none exists.
-					return "", false, &fixedError{
-						err: errs.Coded(errs.CodeConfigMissing, "read config: %s is in the user configuration at %s, not in a project", dir, candidate),
-						fix: "Run `agnostic-ai view --scope user` for the user configuration, or pass --dir with a project folder.",
-					}
-				}
-				return "", true, nil
+				return "", candidate, nil
 			}
 		}
 		for _, name := range []string{config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName} {
 			path := filepath.Join(candidate, name)
 			if _, err := os.Lstat(path); err == nil {
-				return candidate, false, nil
+				return candidate, "", nil
 			} else if !os.IsNotExist(err) {
-				return "", false, fmt.Errorf("inspect %s: %w", path, err)
+				return "", "", fmt.Errorf("inspect %s: %w", path, err)
 			}
 		}
 		if filepath.Dir(candidate) == candidate {
-			if wantProject {
-				return "", false, errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir})
-			}
-			return "", true, nil
+			return "", "", nil
 		}
 	}
 }
 
 // missingConfigInViewDir rewrites the missing config error of the
 // project at root, read from inside it, to name dir as the user passed
-// it to --dir. When a folder above holds a project, the next step is
-// that project and not init, which would start a second one inside it.
-// Any other error is returned as is.
+// it to --dir. The next step follows what view itself would read from
+// that folder: the project above it, or the user configuration, and not
+// init, which would start a second project inside either. Any other
+// error is returned as is.
 func missingConfigInViewDir(err error, dir, root string) error {
 	var missing *config.MissingError
 	if errs.CodeOf(err) != errs.CodeConfigMissing || !errors.As(err, &missing) || filepath.Clean(missing.Root) != "." {
 		return err
 	}
 	named := errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir})
-	parent, ok := enclosingProject(root)
-	if !ok {
+	project, user, werr := viewSourceAbove(root)
+	switch {
+	case werr != nil:
+		return named
+	case user != "":
+		return &fixedError{err: named, fix: fmt.Sprintf("%s is in the user configuration at %s; run `agnostic-ai view --scope user`.", dir, user)}
+	case project == "" || project == canonicalDir(root):
 		return named
 	}
-	return &fixedError{err: named, fix: fmt.Sprintf("%s is inside the agnostic-ai project at %s; pass --dir %s.", dir, parent, parent)}
+	// A folder that holds only the local override would fail the same way.
+	if _, _, cerr := config.ResolveConfigPath(project); cerr != nil {
+		return named
+	}
+	return &fixedError{err: named, fix: fmt.Sprintf("%s is inside the agnostic-ai project at %s; pass --dir %s.", dir, project, project)}
 }
 
 func loadOverviewInputs(dir string, userLevel bool) (overview.Inputs, error) {
