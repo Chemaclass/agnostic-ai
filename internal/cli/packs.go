@@ -93,6 +93,11 @@ func newPacksAddCmd() *cobra.Command {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
+			// Without a config this folder is no project: the pack
+			// would land where no sync reads it.
+			if _, _, err := config.ResolveConfigPath("."); err != nil {
+				return err
+			}
 			return runPacksAdd(".", args[0], name, cmd.OutOrStdout())
 		},
 	}
@@ -108,6 +113,15 @@ func newPacksRemoveCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
+			}
+			// A pack an older version installed in a folder with no
+			// config can still be removed there. Any other name gets
+			// the missing config error, which names the project to
+			// run the command from.
+			if _, _, err := config.ResolveConfigPath("."); err != nil {
+				if lock, lockErr := readPacksLock("."); lockErr != nil || !lock.has(args[0]) {
+					return err
+				}
 			}
 			return runPacksRemove(".", args[0], cmd.OutOrStdout())
 		},
