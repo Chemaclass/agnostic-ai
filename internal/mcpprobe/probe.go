@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
@@ -102,6 +103,69 @@ func ListTools(ctx context.Context, s Server, client string) (tools []Tool, err 
 		return listHTTP(ctx, s, client)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrUnsupported, s.Type)
+}
+
+// cleanupWait is how long a process whose stop was refused gets to end
+// by itself, the limit the Windows job wait also uses.
+const cleanupWait = 3 * time.Second
+
+// waitBriefly runs wait and reports whether it returned within limit. A
+// wait that outlasts it is left behind: its process could not be stopped.
+func waitBriefly(wait func() error, limit time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		_ = wait()
+		close(done)
+	}()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// WithCleanupError adds a failed cleanup to err on the same line: the
+// text is shown as one row per server and stored in the cache. The two
+// stay apart inside the result, so SplitCleanup can tell them apart.
+func WithCleanupError(err, cleanup error) error {
+	switch {
+	case cleanup == nil:
+		return err
+	case err == nil:
+		return &CleanupError{Err: cleanup}
+	}
+	return &probeAndCleanup{probe: err, cleanup: &CleanupError{Err: cleanup}}
+}
+
+// CleanupError is a failure to stop a process the probe started.
+type CleanupError struct{ Err error }
+
+func (e *CleanupError) Error() string { return e.Err.Error() }
+func (e *CleanupError) Unwrap() error { return e.Err }
+
+type probeAndCleanup struct {
+	probe   error
+	cleanup *CleanupError
+}
+
+func (e *probeAndCleanup) Error() string   { return e.probe.Error() + "; " + e.cleanup.Error() }
+func (e *probeAndCleanup) Unwrap() []error { return []error{e.probe, e.cleanup} }
+
+// SplitCleanup returns the cleanup failure that err holds and the probe's
+// own failure; either may be nil. A caller that judges why the probe
+// failed must not read a cleanup step's error, which has its own limits,
+// as the probe's.
+func SplitCleanup(err error) (cleanup *CleanupError, probe error) {
+	if both, ok := errors.AsType[*probeAndCleanup](err); ok {
+		return both.cleanup, both.probe
+	}
+	if only, ok := errors.AsType[*CleanupError](err); ok {
+		return only, nil
+	}
+	return nil, err
 }
 
 type probeError struct {
@@ -232,8 +296,16 @@ func listStdio(ctx context.Context, s Server, client string) (tools []Tool, err 
 		stop()
 		_ = stdin.Close()
 		_ = stdout.Close()
-		err = errors.Join(err, cleanup())
-		_ = cmd.Wait()
+		stopErr := cleanup()
+		if stopErr == nil {
+			_ = cmd.Wait()
+			return
+		}
+		// The stop was refused, so the leader may still run: waiting
+		// for it without a limit would hold the command past its deadline.
+		if !waitBriefly(cmd.Wait, cleanupWait) || stopFailed(stopErr, cmd.Process.Pid) {
+			err = WithCleanupError(err, stopErr)
+		}
 	}()
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), 16<<20)

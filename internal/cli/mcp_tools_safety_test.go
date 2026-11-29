@@ -181,7 +181,11 @@ func TestMCPTools_HeaderHelperSharesTimeoutAndParentCancellation(t *testing.T) {
 		start := time.Now()
 		result := listMCPTools(parent, t.TempDir(), []spec.Entry{entry}, timeout, "test").Servers[entry.Name]
 		cancel()
-		if result.Error == "" || !strings.Contains(result.Error, "context") {
+		want := "timed out after 40ms; raise --timeout"
+		if parentCancel {
+			want = "context canceled"
+		}
+		if !strings.Contains(result.Error, want) {
 			t.Errorf("helper failure = %q", result.Error)
 		}
 		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
@@ -278,15 +282,14 @@ func TestMCPTools_RedactsResolvedCredentialsBeforeCachingOrDisplaying(t *testing
 	t.Setenv("AGNOSTIC_AI_HOME", root)
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "targets: [claude]\n")
 	writeFile(t, filepath.Join(root, "mcps", "private.yaml"), "type: http\nurl: "+url+"\n")
-	text, err := runCLI(t, "mcp", "tools", "--scope", "user", "--timeout", "1s")
-	if err != nil {
-		t.Fatal(err)
+	// The server drops every connection, so both runs end with the count
+	// of failed servers, which must not name a credential either.
+	text, textErr := runCLI(t, "mcp", "tools", "--scope", "user", "--timeout", "1s")
+	structured, jsonErr := runCLI(t, "mcp", "tools", "--scope", "user", "--timeout", "1s", "--json")
+	if textErr == nil || jsonErr == nil {
+		t.Fatalf("a server that cannot be listed passed: %v, %v", textErr, jsonErr)
 	}
-	structured, err := runCLI(t, "mcp", "tools", "--scope", "user", "--timeout", "1s", "--json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, output := range []string{string(disk), string(view), text, structured} {
+	for _, output := range []string{string(disk), string(view), text, structured, textErr.Error(), jsonErr.Error()} {
 		for _, secret := range []string{"synthetic-user", "synthetic-pass", "synthetic-query-secret-123"} {
 			if strings.Contains(output, secret) {
 				t.Errorf("cached or served output contains %q", secret)

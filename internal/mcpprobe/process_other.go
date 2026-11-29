@@ -16,3 +16,6 @@ func headersCommand(ctx context.Context, helper string) *exec.Cmd {
 func startProcess(context.Context, *exec.Cmd) (func() error, error) {
 	return nil, fmt.Errorf("owned MCP processes are unsupported on %s", runtime.GOOS)
 }
+
+// stopFailed reports whether a cleanup error means a process may still run.
+func stopFailed(err error, _ int) bool { return err != nil }

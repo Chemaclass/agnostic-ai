@@ -415,7 +415,9 @@ Flags: `--dir` (project to read), `--scope user` (user configuration in `$AGNOST
 {% <details summary="Flag details and how servers are probed"> %}
 
 - `--dir` defaults to the current directory. `--scope user` reads the user configuration in `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`).
-- `--timeout` is the maximum probe time per server, including its header helper. Process cleanup is bounded separately.
+- `--timeout` is the maximum probe time per server, including its header helper. It must be greater than 0. Process cleanup is bounded separately. A server that runs out of time is reported as `timed out after 20s; raise --timeout`.
+- The command exits 1 when a server it tried could not be listed, after it tried every server, saved the cache and printed the list. The error is a count such as `1 of 3 servers could not be listed`. Disabled servers and SSE or WebSocket servers do not count.
+- `--json` marks a server that was left out on purpose with `"skipped": true`. Its `error` field holds the reason.
 
 - Stdio servers start with their `command`, `args`, and `env`. A relative or omitted working directory resolves against the configuration root.
 - HTTP servers use their headers and optional `headersHelper`.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -54,25 +55,35 @@ func newMCPToolsCmd() *cobra.Command {
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
+			if timeout <= 0 {
+				return errs.Coded(errs.CodeFlagConflict, "--timeout must be greater than 0")
+			}
 			root, entries, err := mcpToolsScope(dir, userLevel)
 			if err != nil {
 				return err
 			}
 			cache := listMCPTools(cmd.Context(), root, entries, timeout, runningVersion)
-			if err := mcpprobe.SaveCache(root, cache); err != nil {
-				return fmt.Errorf("cache MCP tools: %w", err)
+			// A configuration folder that does not exist has no servers
+			// and no cache to replace, and its cache path cannot be resolved.
+			if len(entries) > 0 || !missingOnDisk(root) {
+				if err := mcpprobe.SaveCache(root, cache); err != nil {
+					return fmt.Errorf("cache MCP tools: %w", err)
+				}
 			}
 			if asJSON {
-				return writeIndentedJSON(cmd, cache)
+				if err := writeIndentedJSON(cmd, cache); err != nil {
+					return err
+				}
+			} else {
+				printMCPTools(cmd, cache)
 			}
-			printMCPTools(cmd, cache)
-			return nil
+			return mcpToolsFailure(cache)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "Project directory to read.")
 	addScopeFlag(cmd, &userLevel, "Read the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai).")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the cached result as JSON.")
-	cmd.Flags().DurationVar(&timeout, "timeout", 20*time.Second, "How long to wait for each server.")
+	cmd.Flags().DurationVar(&timeout, "timeout", 20*time.Second, "How long to wait for each server; must be greater than 0.")
 	return cmd
 }
 
@@ -103,6 +114,12 @@ func mcpToolsScope(dir string, userLevel bool) (string, []spec.Entry, error) {
 	return root, b.MCPs, nil
 }
 
+// missingOnDisk reports whether nothing exists at path.
+func missingOnDisk(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
 const mcpProbeWorkers = 4
 
 // listMCPTools limits active connections and bounds each whole probe.
@@ -123,9 +140,13 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 				if err == nil {
 					res.Tools, err = mcpprobe.ListTools(c, server, client)
 				}
+				// Read before cancel: only this server's own deadline, with
+				// the parent still live, is the limit --timeout sets.
+				timedOut := errors.Is(c.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 				cancel()
 				if err != nil {
-					res.Error = preview.RedactText(err.Error(), server.SensitiveValues...)
+					res.Error = mcpProbeFailure(err, timedOut, timeout, server.SensitiveValues)
+					res.Skipped = mcpServerSkipped(err, server)
 					res.Tools = []mcpprobe.Tool{}
 				}
 				if res.Tools == nil {
@@ -146,6 +167,56 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 	return cache
 }
 
+// mcpProbeFailure is the text shown and cached for a failed probe. Only
+// when the probe's own error is the server's deadline does it name
+// --timeout. Another deadline keeps its text, since raising the flag
+// would not move it: the HTTP transport's connection limit, or a cleanup
+// step's limit joined to a different probe failure. A failed cleanup
+// stays in the text either way.
+func mcpProbeFailure(err error, timedOut bool, timeout time.Duration, sensitive []string) string {
+	cleanup, probe := mcpprobe.SplitCleanup(err)
+	if !timedOut || probe == nil || !errors.Is(probe, context.DeadlineExceeded) {
+		return preview.RedactText(err.Error(), sensitive...)
+	}
+	text := fmt.Sprintf("timed out after %s; raise --timeout", timeout)
+	if cleanup != nil {
+		text += "; " + preview.RedactText(cleanup.Error(), sensitive...)
+	}
+	return text
+}
+
+// errMCPDisabled is the reason a server with `disabled: true` is not probed.
+var errMCPDisabled = errors.New("disabled in its spec")
+
+// mcpServerSkipped reports whether err means the server was left out on
+// purpose: disabled, or on sse or ws, which the probe does not speak. Any
+// other type the probe refuses, such as a misspelled one, is a failure.
+func mcpServerSkipped(err error, s mcpprobe.Server) bool {
+	if errors.Is(err, errMCPDisabled) {
+		return true
+	}
+	return errors.Is(err, mcpprobe.ErrUnsupported) && (s.Type == "sse" || s.Type == "ws")
+}
+
+// mcpToolsFailure is the error `mcp tools` ends with when a server it
+// tried could not be listed, counted once every server has an answer.
+func mcpToolsFailure(c mcpprobe.Cache) error {
+	tried, failed := 0, 0
+	for _, r := range c.Servers {
+		if r.Skipped {
+			continue
+		}
+		tried++
+		if r.Error != "" {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d of %d server%s could not be listed", failed, tried, plural(tried))
+}
+
 // mcpServer turns a spec into a server to probe, resolving ${NAME}
 // references from the environment and running headersHelper.
 func mcpServer(e spec.Entry, root string) (mcpprobe.Server, error) {
@@ -153,13 +224,18 @@ func mcpServer(e spec.Entry, root string) (mcpprobe.Server, error) {
 }
 
 func mcpServerContext(ctx context.Context, e spec.Entry, root string) (mcpprobe.Server, error) {
+	str := func(key string) string { s, _ := e.Meta[key].(string); return s }
+	// A server left out on purpose is named as such before the context is
+	// read: a canceled run or a tiny timeout must not turn it into a failure.
+	if disabled, _ := e.Meta["disabled"].(bool); disabled {
+		return mcpprobe.Server{}, errMCPDisabled
+	}
+	if kind := str("type"); kind == "sse" || kind == "ws" {
+		return mcpprobe.Server{Type: kind}, fmt.Errorf("%w: %s", mcpprobe.ErrUnsupported, kind)
+	}
 	if err := ctx.Err(); err != nil {
 		return mcpprobe.Server{}, err
 	}
-	if disabled, _ := e.Meta["disabled"].(bool); disabled {
-		return mcpprobe.Server{}, errors.New("disabled in its spec")
-	}
-	str := func(key string) string { s, _ := e.Meta[key].(string); return s }
 	var problems []string
 	s := mcpprobe.Server{Env: map[string]string{}, Headers: map[string]string{}}
 	resolve := func(field, key, value string) string {

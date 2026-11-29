@@ -81,7 +81,11 @@ func startProcess(ctx context.Context, cmd *exec.Cmd) (func() error, error) {
 	}
 	mu.Unlock()
 	if err != nil {
-		return nil, errors.Join(err, cleanup(), cmd.Wait())
+		stopErr := cleanup()
+		return nil, WithCleanupError(errors.Join(err, cmd.Wait()), stopErr)
 	}
 	return cleanup, nil
 }
+
+// stopFailed reports whether a cleanup error means a process may still run.
+func stopFailed(err error, _ int) bool { return err != nil }
