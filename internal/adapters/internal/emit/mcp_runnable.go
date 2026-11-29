@@ -47,15 +47,22 @@ func unusableMCP(target string, e spec.Entry) bool {
 	}
 	// A spec may exist only to switch a server off, or to be named by an
 	// agent. Adapters read those by name, so they stay.
-	if _, set := e.Meta["disabled"]; set || e.AgentOnly() {
+	if HookBoolMeta(e.Meta, "disabled") || e.AgentOnly() {
 		return false
 	}
 	if native, _ := e.Meta[XPrefix+target].(map[string]any); len(native) > 0 {
 		return false
 	}
-	// Text only: no adapter reads a command written as a list of words.
-	if command, _ := e.Meta["command"].(string); strings.TrimSpace(command) != "" {
-		return false
+	switch command := e.Meta["command"].(type) {
+	case string:
+		if strings.TrimSpace(command) != "" {
+			return false
+		}
+	case []any:
+		// Only Vibe reads a command written as a list of words.
+		if commandListTargets[target] && len(command) > 0 {
+			return false
+		}
 	}
 	for _, key := range []string{"url", "httpUrl", "serverUrl"} {
 		if url, _ := e.Meta[key].(string); strings.TrimSpace(url) != "" {
@@ -64,3 +71,7 @@ func unusableMCP(target string, e spec.Entry) bool {
 	}
 	return true
 }
+
+// commandListTargets names the targets whose adapter reads an MCP
+// command written as a list of words.
+var commandListTargets = map[string]bool{"vibe": true}
