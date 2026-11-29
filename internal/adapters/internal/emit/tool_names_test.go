@@ -14,6 +14,8 @@ func TestToolNames_ReadsAListOrCommaSeparatedText(t *testing.T) {
 		{"Read", []string{"Read"}},
 		{[]any{"Read", "Edit"}, []string{"Read", "Edit"}},
 		{"", nil},
+		{"all", nil},
+		{" * ", nil},
 		{nil, nil},
 		{7, nil},
 	} {
