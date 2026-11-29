@@ -151,7 +151,7 @@ func importOpencodeAgents(root, dir, dstDir string) (int, error) {
 		return 0, nil
 	}
 	return importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
-		data, err := importPortableAgentKey(data, dst, "opencode", "steps", "maxTurns", false)
+		data, err := importPortableAgentKey(nativeAgentMarkdown(data), dst, "opencode", "steps", "maxTurns", false)
 		if err != nil {
 			return nil, err
 		}
@@ -160,6 +160,10 @@ func importOpencodeAgents(root, dir, dstDir string) (int, error) {
 			if err != nil {
 				return nil, err
 			}
+		}
+		data, err = importOpencodeAgentMode(data, dst)
+		if err != nil {
+			return nil, err
 		}
 		return importScopedTargetKeys(data, dst, "opencode")
 	})

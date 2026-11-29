@@ -33,12 +33,16 @@ func TestRoundTrip_OpenCodeAgentPermissionOrder(t *testing.T) {
 	run("import", "opencode")
 	imported, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai/agents/reviewer.md"))
 	must(t, err)
-	if string(imported) != native {
+	want := strings.Replace(native, permission, permission+"x-opencode:\n  mode: null\n", 1)
+	if string(imported) != want {
 		t.Errorf("import changed native agent:\n%s", imported)
 	}
 	run("sync")
 	got, err := os.ReadFile(path)
 	must(t, err)
+	if strings.Contains(string(got), "mode:") {
+		t.Errorf("sync added a mode to the native agent:\n%s", got)
+	}
 	if !strings.Contains(string(got), permission) {
 		t.Errorf("sync reordered native permissions:\n%s", got)
 	}

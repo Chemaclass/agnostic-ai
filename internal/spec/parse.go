@@ -269,7 +269,7 @@ func nodeToOrderedMap(n *yaml.Node) (decodedMapping, error) {
 		keys: make([]string, 0, len(n.Content)/2),
 	}
 	seen := make(map[string]bool, len(n.Content)/2)
-	content, err := expandMergeKeys(n.Content, mergeCache{}, 0)
+	content, err := MappingPairs(n)
 	if err != nil {
 		return decodedMapping{}, err
 	}

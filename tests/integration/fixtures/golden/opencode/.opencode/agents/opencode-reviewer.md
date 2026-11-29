@@ -1,5 +1,6 @@
 ---
 description: Review files within project permission limits.
+mode: subagent
 permission:
   "*": deny
   doom_loop: ask

@@ -1,5 +1,6 @@
 ---
 description: Review files with native permission rules.
+mode: subagent
 permission:
   "*": deny
   doom_loop: ask

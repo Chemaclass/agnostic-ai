@@ -23,6 +23,8 @@ Start with the [OpenCode setup](@/docs/targets/opencode.md).
 
 ([docs](https://opencode.ai/v1/docs/agents/)): `.opencode/agents/<name>.md` (the singular directory is legacy), with `description`, `mode`, `model`, `temperature`, `permission`, and any `x-opencode` key. The portable `maxTurns` is written as `steps`, and `x-opencode.steps` wins. The body is the system prompt.
 
+Portable agents get `mode: subagent`. Set `x-opencode.mode` to choose a different role. Import records an omitted native mode as `x-opencode: {mode: null}`, so [V2](https://opencode.ai/docs/agents/) keeps its default of `primary` and V1 keeps `all`. For a profile imported with an older CLI, set that override before syncing to keep the native default.
+
 - In legacy agent files, a `can` or `tools` list becomes the agent [`permission`](https://opencode.ai/v1/docs/agents/#permissions) map: `can: [read]` writes `permission: {"*": deny, doom_loop: ask, external_directory: ask, read: {"*": allow, "*.env": ask, "*.env.*": ask, "*.env.example": allow}}`. Every tool not listed is denied. The catch-all comes first because the last matching rule wins.
 - Restricted agents keep project permission decisions for their allowed tools, including `.env` prompts, and deny other tools. Sync reads root `opencode.json`, including native V2 `permissions` in order. It does not read `opencode.jsonc`, `.opencode/opencode.json`, or user policy, so agent rules can override restrictions kept only there.
 - Files with `permissions`, `request`, `system`, or `disabled` use V2 rules, including `disabled: false`. Sync writes generated restrictions as an ordered `permissions` array and appends explicit native array rules in their source order. These explicit rules can override generated restrictions.

@@ -1,4 +1,5 @@
 ---
+mode: subagent
 permission:
   "*": deny
   doom_loop: ask

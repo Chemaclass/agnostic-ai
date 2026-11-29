@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -166,6 +167,22 @@ func importJunieAgents(root, dstDir string) (int, error) {
 			continue
 		}
 		return importFlatMarkdownFilesAt(src, dstDir, reconciledAllSpecFields, func(data []byte, dst string) ([]byte, error) {
+			data = nativeAgentMarkdown(data)
+			// Junie takes the ID from frontmatter even when the filename
+			// differs. Keep the filename for sync and the name for Junie.
+			mapping, rest, err := agentImportFrontmatter(data)
+			if err != nil {
+				return nil, err
+			}
+			name := mappingValue(mapping, "name")
+			if name != nil && name.ShortTag() == "!!str" && name.Value != strings.TrimSuffix(filepath.Base(dst), ".md") {
+				setScopedKey(mapping, "name", "junie", name)
+				removeMappingKey(mapping, "name")
+				data, err = encodeFrontmatter(mapping, rest, "junie")
+				if err != nil {
+					return nil, err
+				}
+			}
 			return importScopedTargetKeys(data, dst, "junie")
 		})
 	}

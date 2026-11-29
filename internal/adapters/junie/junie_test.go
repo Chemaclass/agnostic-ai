@@ -546,17 +546,17 @@ func TestEmit_IgnoreFile_SkippedWhenNoSpecs(t *testing.T) {
 func TestEmit_Agent_RejectsNameBreakingVendorRegex(t *testing.T) {
 	dir := testutil.TempCwd(t)
 
-	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "Deploy_Bot", Body: "body"}}
+	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "_Deploy_Bot", Body: "body"}}
 	err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false)
 	if err == nil {
 		t.Fatal("expected an error for an agent name breaking the vendor regex")
 	}
-	for _, want := range []string{"junie", "agent", "Deploy_Bot"} {
+	for _, want := range []string{"junie", "agent", "_Deploy_Bot"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error must name %q, got: %v", want, err)
 		}
 	}
-	if _, statErr := os.Stat(filepath.Join(dir, ".junie/agents/Deploy_Bot.md")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(dir, ".junie/agents/_Deploy_Bot.md")); !os.IsNotExist(statErr) {
 		t.Errorf("invalid agent file must not be written, err=%v", statErr)
 	}
 }
@@ -566,7 +566,7 @@ func TestEmit_Agent_RejectsNameBreakingVendorRegex(t *testing.T) {
 func TestEmit_Agent_AcceptsValidVendorNames(t *testing.T) {
 	testutil.TempCwd(t)
 
-	for _, name := range []string{"deploy", "deploy-bot", "deploy_bot", "d1_2-3", "7review", "0"} {
+	for _, name := range []string{"deploy", "deploy-bot", "deploy_bot", "d1_2-3", "7review", "0", "Deploy_Bot", "Deploy Bot", "Helper.agent"} {
 		entries := []spec.Entry{{Kind: spec.KindAgent, Name: name, Body: "body"}}
 		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
 			t.Errorf("valid agent name %q rejected: %v", name, err)
@@ -575,6 +575,21 @@ func TestEmit_Agent_AcceptsValidVendorNames(t *testing.T) {
 		if !strings.Contains(got, "body") {
 			t.Errorf("agent body absent for %s: %s", name, got)
 		}
+	}
+}
+
+func TestEmit_Agent_RefusesCollidingNativeNamesBeforeWriting(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	agents := []spec.Entry{
+		{Kind: spec.KindAgent, Name: "Ship It", Path: "agents/a.md"},
+		{Kind: spec.KindAgent, Name: "reviewer", Path: "agents/b.md", Meta: map[string]any{"x-junie": map[string]any{"name": "ship-it"}}},
+	}
+	err := New().Emit(emit.NewSession(), spec.NewBundle(agents), &config.Config{}, false)
+	if err == nil || !strings.Contains(err.Error(), "ship-it") || !strings.Contains(err.Error(), "agents/a.md") || !strings.Contains(err.Error(), "agents/b.md") {
+		t.Errorf("want both sources and their shared native name, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".junie")); !os.IsNotExist(err) {
+		t.Errorf("collision must stop before any output, got %v", err)
 	}
 }
 

@@ -16,6 +16,66 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+// nativeAgentMarkdown exposes frontmatter after a BOM or blank lines, as the
+// spec loader does, before an agent importer edits individual fields.
+func nativeAgentMarkdown(data []byte) []byte {
+	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	data = bytes.TrimPrefix(data, []byte("\U0000FEFF"))
+	if lead := bytes.TrimLeft(data, "\r\n"); bytes.HasPrefix(lead, []byte("---")) {
+		data = lead
+	}
+	return data
+}
+
+// agentImportFrontmatter resolves merge keys and aliased values before
+// import moves fields. Removing an anchor then leaves its other uses valid.
+func agentImportFrontmatter(data []byte) (*yaml.Node, string, error) {
+	mapping, rest, ok := frontmatterNode(nativeAgentMarkdown(data))
+	if !ok {
+		return nil, "", nil
+	}
+	// Validate the whole document before expanding any alias. The decoder
+	// can then enforce its cycle and expansion limits on the original graph.
+	var checked map[string]any
+	if err := mapping.Decode(&checked); err != nil {
+		return nil, "", err
+	}
+	resolved, err := copyAgentValue(mapping)
+	return resolved, rest, err
+}
+
+// copyAgentValue preserves mapping order, scalar styles, and sequence order.
+// Its caller first checks the value with the YAML decoder's alias limits.
+func copyAgentValue(node *yaml.Node) (*yaml.Node, error) {
+	if node.Kind == yaml.AliasNode {
+		out, err := copyAgentValue(node.Alias)
+		if err != nil {
+			return nil, err
+		}
+		out.HeadComment, out.LineComment, out.FootComment = node.HeadComment, node.LineComment, node.FootComment
+		return out, nil
+	}
+	out := *node
+	out.Anchor = ""
+	content := node.Content
+	if node.Kind == yaml.MappingNode {
+		var err error
+		content, err = spec.MappingPairs(node)
+		if err != nil {
+			return nil, err
+		}
+	}
+	out.Content = make([]*yaml.Node, 0, len(content))
+	for _, child := range content {
+		value, err := copyAgentValue(child)
+		if err != nil {
+			return nil, err
+		}
+		out.Content = append(out.Content, value)
+	}
+	return &out, nil
+}
+
 // importPortableAgentKey renames a native agent key, such as Gemini's
 // `max_turns` or Cursor's `is_background`, to the portable field when
 // its value is valid there and the file does not set that field too.

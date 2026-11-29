@@ -50,7 +50,7 @@ func importScopedTargetKeysKeeping(data []byte, dst, target string, keep []strin
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}
 	key := "x-" + target
-	have, _, ok := frontmatterNode(existing)
+	have, _, ok := frontmatterNode(nativeAgentMarkdown(existing))
 	if !ok {
 		return data, nil
 	}

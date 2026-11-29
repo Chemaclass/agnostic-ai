@@ -12,10 +12,16 @@ const maxMergeDepth = 32
 // named many times is expanded once.
 type mergeCache map[*yaml.Node][]*yaml.Node
 
+// MappingPairs returns the mapping's effective key and value nodes in source
+// order, with YAML merge keys expanded using the spec parser's precedence.
+func MappingPairs(n *yaml.Node) ([]*yaml.Node, error) {
+	return expandMergeKeys(n.Content, mergeCache{}, 0)
+}
+
 // mergedContent returns a mapping's key and value nodes with merge keys
 // spliced in, or its own content when a merge is invalid.
 func mergedContent(n *yaml.Node) []*yaml.Node {
-	content, err := expandMergeKeys(n.Content, mergeCache{}, 0)
+	content, err := MappingPairs(n)
 	if err != nil {
 		return n.Content
 	}

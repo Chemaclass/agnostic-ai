@@ -109,6 +109,7 @@ func TestEmit_Agent_WritesNativeAgentFile(t *testing.T) {
 	for _, want := range []string{
 		"---",
 		"description: Review PRs like an owner.",
+		"mode: subagent",
 		"Open the PR. Read it. Comment.",
 	} {
 		if !strings.Contains(got, want) {
