@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -33,7 +36,8 @@ func newCleanupCmd() *cobra.Command {
 
 Today only .bak cleanup is supported. It removes the ` + "`<path>.bak`" + ` backups
 that ` + "`sync --backup`" + ` writes, scoped to the paths the configured adapters
-emit plus the entry-point files (CLAUDE.md, AGENTS.md, ...). Unrelated
+emit plus the entry-point files (CLAUDE.md, AGENTS.md, ...), and the
+recorded backups of outputs sync has since removed. Unrelated
 .bak files (vim backups, manual saves, other tools) are never touched.
 
 Pair with --dry-run to preview the deletions without touching disk.`,
@@ -66,7 +70,7 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 			return runCleanupBackups(".", dryRun)
 		},
 	}
-	cmd.Flags().BoolVar(&backups, "backups", false, "Explicit form of the default cleanup mode (.bak removal). Kept for scripts; bare `cleanup` does the same thing today.")
+	cmd.Flags().BoolVar(&backups, "backups", false, "Explicit form of the default cleanup mode (.bak removal). Kept for scripts; a bare cleanup does the same thing today.")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Report intended deletions without touching disk")
 	addProjectOnlyScopeFlag(cmd, "user-level sync keeps no .bak files unless you pass --backup, and those are yours to remove")
 	return cmd
@@ -114,9 +118,10 @@ func runCleanupBackups(root string, dryRun bool) error {
 }
 
 // syncBackupPaths returns the `<path>.bak` paths `sync --backup` creates:
-// one per emitted adapter file plus per entry-point file, deduplicated. The
-// emitted set is captured the same way check and revert compute it, so
-// cleanup only ever targets sync-written backups, never unrelated *.bak.
+// one per emitted adapter file plus per entry-point file, and the recorded
+// ones of removed outputs, deduplicated. The emitted set is captured the
+// same way check and revert compute it, so cleanup only ever targets
+// sync-written backups, never unrelated *.bak.
 func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	seen := map[string]bool{}
 	// A file under the source folders is the user's: sync writes no
@@ -125,7 +130,8 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	var out []string
 	add := func(path string) {
 		bak := path + ".bak"
-		if seen[bak] || inSource(path) {
+		// A backup path the user lists under sync.unmanaged is theirs.
+		if seen[bak] || inSource(path) || cfg.IsUnmanaged(bak) {
 			return
 		}
 		seen[bak] = true
@@ -150,5 +156,33 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	for _, p := range generatedEntryPoints(cfg, cfg.Targets) {
 		add(p)
 	}
+	// An output no spec generates now is in neither list, yet its
+	// backup is still on disk. The state file records it.
+	for _, p := range recordedBackupOutputs(cfg) {
+		add(p)
+	}
 	return out, nil
+}
+
+// recordedBackupOutputs lists the outputs whose backup the state file
+// records and that is still as sync wrote it. Whether the output itself
+// is still on disk does not matter here: the backup is sync's either way.
+func recordedBackupOutputs(cfg *config.Config) []string {
+	var paths []string
+	for bak, sum := range readStateFile(".").Backups {
+		if !strings.HasSuffix(bak, ".bak") || filepath.IsAbs(bak) {
+			continue
+		}
+		p := strings.TrimSuffix(bak, ".bak")
+		clean := filepath.Clean(p)
+		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
+			continue
+		}
+		if sum == "" || fileSum(bak) != sum {
+			continue
+		}
+		paths = append(paths, p)
+	}
+	slices.Sort(paths)
+	return paths
 }

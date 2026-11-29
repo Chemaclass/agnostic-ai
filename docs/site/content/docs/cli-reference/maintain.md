@@ -82,7 +82,7 @@ Undo a `sync --backup`. For each generated file and tool instruction file (`CLAU
 
 ## cleanup
 
-Remove the `<path>.bak` backups that `sync --backup` wrote, and no other `.bak` files.
+Remove the `<path>.bak` backups that `sync --backup` wrote, and no other `.bak` files. That includes the backup of an output sync has since removed.
 
 ```bash
 agnostic-ai cleanup
