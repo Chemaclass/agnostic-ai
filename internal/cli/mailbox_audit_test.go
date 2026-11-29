@@ -59,10 +59,13 @@ func TestMailboxCommands_NameAMalformedThreadIDAndN(t *testing.T) {
 		want string
 		args []string
 	}{
-		{"th_nope is not a thread ID", []string{"mailbox", "show", "th_nope"}},
-		{"th_nope is not a thread ID", []string{"mailbox", "done", "--thread", "th_nope"}},
-		{"th_nope is not a thread ID", []string{"mailbox", "accept", "--thread", "th_nope", "--n", "1"}},
-		{`"th_\x1b[31mred" is not a thread ID`, []string{"mailbox", "show", "th_\x1b[31mred"}},
+		{"That is not a thread ID.", []string{"mailbox", "show", "th_nope"}},
+		{"That is not a thread ID.", []string{"mailbox", "done", "--thread", "th_nope"}},
+		{"That is not a thread ID.", []string{"mailbox", "accept", "--thread", "th_nope", "--n", "1"}},
+		{"That is not a thread ID.", []string{"mailbox", "show", "th_\x1b[31mred"}},
+		{"That is not a thread ID.", []string{"mailbox", "show", "ghx_16C7e42F292c6912E7710c838347Ae178B4a"}},
+		{"name different threads", []string{"mailbox", "done", id, "--thread", "ghx_16C7e42F292c6912E7710c838347Ae178B4a"}},
+		{"name different threads", []string{"mailbox", "accept", "ghx_16C7e42F292c6912E7710c838347Ae178B4a", "--thread", id, "--n", "1"}},
 		{"--n starts at 1", []string{"mailbox", "accept", "--thread", id, "--n", "0"}},
 		{"--n starts at 1", []string{"mailbox", "decline", "--thread", id, "--n", "-2"}},
 	} {
@@ -70,8 +73,11 @@ func TestMailboxCommands_NameAMalformedThreadIDAndN(t *testing.T) {
 		if err == nil || out != "" || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "supplied fields") {
 			t.Errorf("%v = %q, %v; want %q", test.args, out, err, test.want)
 		}
-		if err != nil && strings.ContainsRune(err.Error(), '\x1b') {
+		if err != nil && strings.ContainsAny(err.Error(), "\x1b") {
 			t.Errorf("%v printed a control character: %q", test.args, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "ghx_") || strings.Contains(err.Error(), "th_nope")) {
+			t.Errorf("%v printed the value it was given: %q", test.args, err)
 		}
 	}
 }

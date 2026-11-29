@@ -108,14 +108,13 @@ func (w mailboxWording) refusal(refused *mailbox.Refusal) error {
 	reason, next := refused.Reason, refused.Next
 	switch refused.Kind() {
 	case mailbox.KindMissingThread:
+		// The store found no thread only after the ID matched the thread ID shape.
 		if w.thread != "" {
-			reason = "No thread " + mailboxShown(w.thread) + "."
+			reason = "No thread " + w.thread + "."
 		}
 		next = "Run agnostic-ai mailbox list."
 	case mailbox.KindThreadID:
-		if w.thread != "" {
-			reason = mailboxShown(w.thread) + " is not a thread ID."
-		}
+		// The value is not printed: it is not a thread ID, so it may be anything.
 		next = "List yours with agnostic-ai mailbox list."
 	case mailbox.KindMissingMessage:
 		next = "See its messages with agnostic-ai mailbox show <thread>."
@@ -163,7 +162,8 @@ const mailboxNotSent = "Not sent"
 func mailboxThreadArg(cmd *cobra.Command, flag string, args []string) (string, error) {
 	switch {
 	case len(args) == 1 && flag != "" && flag != args[0]:
-		return "", fmt.Errorf("two threads named, %s and --thread %s: pass one", mailboxShown(args[0]), mailboxShown(flag))
+		// Neither value is printed: one of them may be a token passed by mistake.
+		return "", errors.New("the argument and --thread name different threads: pass one of them")
 	case len(args) == 1:
 		return args[0], nil
 	case flag != "" || cmd.Flags().Changed("thread"):
