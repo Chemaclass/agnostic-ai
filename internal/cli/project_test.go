@@ -186,6 +186,35 @@ func TestProject_ArgumentsBeforeDashAreRejected(t *testing.T) {
 	}
 }
 
+func TestProject_PassesVerbosityToChild(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"project"}, "sync --keep-edits --quiet"},
+		{[]string{"project", "-q"}, "sync --keep-edits --quiet"},
+		{[]string{"project", "-v"}, "-v sync --keep-edits"},
+		{[]string{"project", "-vv"}, "-vv sync --keep-edits"},
+		{[]string{"project", "--check"}, "sync --check"},
+		{[]string{"project", "--check", "-q"}, "-q sync --check"},
+		{[]string{"project", "-q", "--", "doctor", "--", "x"}, "-q doctor -- x"},
+		{[]string{"project", "-v", "--", "doctor"}, "-v doctor"},
+		{[]string{"project", "--", "doctor"}, "doctor"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			dir := budgetProject(t, "targets: [codex]\n")
+			log := filepath.Join(dir, "calls")
+			projectFakeBinary(t, dir, "printf '%s\\n' \"$*\" >> '"+log+"'")
+			if _, err := runCLI(t, tc.args...); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFile(t, log); got != tc.want+"\n" {
+				t.Errorf("child arguments: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestProjectCheck_IsRecognizedAsProjectGate(t *testing.T) {
 	if !hasProjectCheck(projectHook.text()) {
 		t.Error("new project gate was not recognized")

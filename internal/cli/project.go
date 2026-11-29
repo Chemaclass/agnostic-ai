@@ -152,16 +152,31 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	if resolveErr != nil {
 		return resolveErr
 	}
+	// The child gets the parent's -q or -v. The flag goes before the
+	// command, so a -- inside a forwarded command cannot turn it into an
+	// argument. The default sync is quiet unless the user asks for more.
+	verbose, _ := cmd.Flags().GetCount("verbose")
+	quiet, _ := cmd.Flags().GetBool("quiet")
+	var level []string
+	if verbose > 0 {
+		level = []string{"-" + strings.Repeat("v", verbose)}
+	} else if quiet {
+		level = []string{"-q"}
+	}
 	if len(args) == 0 {
-		args = []string{"sync", "--keep-edits", "--quiet"}
-		if check {
+		switch {
+		case check:
 			args = []string{"sync", "--check"}
 			if against != "" {
 				args = append(args, "--against", against)
 			}
+		case verbose > 0:
+			args = []string{"sync", "--keep-edits"}
+		default:
+			args, level = []string{"sync", "--keep-edits", "--quiet"}, nil
 		}
 	}
-	child := exec.CommandContext(cmd.Context(), binary.path, append(binary.prefix, args...)...)
+	child := exec.CommandContext(cmd.Context(), binary.path, slices.Concat(binary.prefix, level, args)...)
 	child.Dir, child.Stdin, child.Stdout, child.Stderr = root, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	child.Env = append(os.Environ(), envNoUpdateCheck+"=1")
 	return projectChildError(binary.path, child.Run())
