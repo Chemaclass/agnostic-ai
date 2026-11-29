@@ -73,8 +73,8 @@ func TestMailboxCommands_NameAMalformedThreadIDAndN(t *testing.T) {
 		{"That is not a thread ID.", []string{"mailbox", "show", "ghx_16C7e42F292c6912E7710c838347Ae178B4a"}},
 		{"name different threads", []string{"mailbox", "done", id, "--thread", "ghx_16C7e42F292c6912E7710c838347Ae178B4a"}},
 		{"name different threads", []string{"mailbox", "accept", "ghx_16C7e42F292c6912E7710c838347Ae178B4a", "--thread", id, "--n", "1"}},
-		{"--n starts at 1", []string{"mailbox", "accept", "--thread", id, "--n", "0"}},
-		{"--n starts at 1", []string{"mailbox", "decline", "--thread", id, "--n", "-2"}},
+		{"Not accepted (guard: format). --n starts at 1.", []string{"mailbox", "accept", "--thread", id, "--n", "0"}},
+		{"Not declined (guard: format). --n starts at 1.", []string{"mailbox", "decline", "--thread", id, "--n", "-2"}},
 	} {
 		out, err := runRoot(t, test.args...)
 		if err == nil || out != "" || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "supplied fields") {

@@ -111,7 +111,7 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 			}
 			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				if n < 1 {
-					return fmt.Errorf("--n starts at 1, not %d: it is the number of the handoff message in the thread", n)
+					return &mailbox.Refusal{Guard: "format", Reason: "--n starts at 1.", Next: "Pass the number of the handoff message that agnostic-ai mailbox show prints."}
 				}
 				if err := agent.store.AnswerHandoffFromAgent(ctx, agent.me, thread, n, action); err != nil {
 					return err
