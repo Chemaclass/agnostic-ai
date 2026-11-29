@@ -155,10 +155,19 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			if err != nil {
 				return err
 			}
+			// The project is read from inside it, so a missing config is
+			// reported "in ."; with --dir that is not the folder the user
+			// named.
+			named := func(err error) error {
+				if !cmd.Flags().Changed("dir") {
+					return err
+				}
+				return missingConfigInViewDir(err, dir, root)
+			}
 			if asJSON {
 				in, err := loadOverviewInputs(root, useUser)
 				if err != nil {
-					return err
+					return named(err)
 				}
 				return writeIndentedJSON(cmd, overview.Build(in))
 			}
@@ -169,7 +178,7 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			_, _, err = src.load()
 			src.close()
 			if err != nil {
-				return err
+				return named(err)
 			}
 			if err := validateServeAddr(addr); err != nil {
 				return err
@@ -336,6 +345,24 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 			return "", true, nil
 		}
 	}
+}
+
+// missingConfigInViewDir rewrites the missing config error of the
+// project at root, read from inside it, to name dir as the user passed
+// it to --dir. When a folder above holds a project, the next step is
+// that project and not init, which would start a second one inside it.
+// Any other error is returned as is.
+func missingConfigInViewDir(err error, dir, root string) error {
+	var missing *config.MissingError
+	if errs.CodeOf(err) != errs.CodeConfigMissing || !errors.As(err, &missing) || filepath.Clean(missing.Root) != "." {
+		return err
+	}
+	named := errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir})
+	parent, ok := enclosingProject(root)
+	if !ok {
+		return named
+	}
+	return &fixedError{err: named, fix: fmt.Sprintf("%s is inside the agnostic-ai project at %s; pass --dir %s.", dir, parent, parent)}
 }
 
 func loadOverviewInputs(dir string, userLevel bool) (overview.Inputs, error) {

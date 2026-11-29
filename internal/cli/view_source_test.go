@@ -84,6 +84,45 @@ func TestView_JSONRejectsAddr(t *testing.T) {
 	}
 }
 
+func TestView_DirWithoutConfigNamesItAndTheProjectAbove(t *testing.T) {
+	userOverviewHome(t)
+	root := projectWithSubfolder(t)
+	testutil.Chdir(t, root)
+
+	for _, args := range [][]string{{"--json", "--dir", "sub"}, {"--dir", "sub"}} {
+		_, err := viewWithoutBrowser(t, args...)
+		if err == nil || errs.CodeOf(err) != errs.CodeConfigMissing {
+			t.Errorf("view %v: err = %v, want %s", args, err, errs.CodeConfigMissing)
+			continue
+		}
+		if !strings.HasSuffix(err.Error(), " in sub") {
+			t.Errorf("view %v does not name the folder passed: %v", args, err)
+		}
+		text := ErrorText(err)
+		if !strings.Contains(text, "inside the agnostic-ai project at "+root+"; pass --dir "+root) || strings.Contains(text, "agnostic-ai init") {
+			t.Errorf("view %v should point at %s and not at init:\n%s", args, root, text)
+		}
+	}
+}
+
+func TestView_DirWithoutConfigOrProjectAboveKeepsTheInitHint(t *testing.T) {
+	userOverviewHome(t)
+	// The working directory sits in a project; the folder passed does not.
+	projectWithSubfolder(t)
+	elsewhere := t.TempDir()
+
+	_, err := viewWithoutBrowser(t, "--json", "--dir", elsewhere)
+	if err == nil || errs.CodeOf(err) != errs.CodeConfigMissing {
+		t.Fatalf("view --json --dir %s: err = %v, want %s", elsewhere, err, errs.CodeConfigMissing)
+	}
+	if !strings.HasSuffix(err.Error(), " in "+elsewhere) {
+		t.Errorf("error does not name the folder passed: %v", err)
+	}
+	if text := ErrorText(err); !strings.Contains(text, "agnostic-ai init") || strings.Contains(text, "inside the agnostic-ai project") {
+		t.Errorf("a folder outside any project got the subfolder hint:\n%s", text)
+	}
+}
+
 func TestView_ExplicitProjectScopeInASubfolderReadsTheProject(t *testing.T) {
 	userOverviewHome(t)
 	projectWithSubfolder(t)

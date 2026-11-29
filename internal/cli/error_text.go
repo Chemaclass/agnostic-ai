@@ -19,6 +19,9 @@ func ErrorText(err error) string {
 	if errs.CodeOf(err) == errs.CodeRequiresUnmet {
 		return text
 	}
+	if own, ok := errors.AsType[*fixedError](err); ok {
+		return text + "\n  fix: " + own.fix
+	}
 	if dir, ok := projectAboveMissingConfig(err); ok {
 		return text + "\n  fix: " + insideProjectHint(dir, "") + "."
 	}
@@ -27,6 +30,17 @@ func ErrorText(err error) string {
 	}
 	return text
 }
+
+// fixedError carries the next step for one failure, for a command that
+// knows more than the registry entry of the error's code. Its message
+// and code stay those of err.
+type fixedError struct {
+	err error
+	fix string
+}
+
+func (e *fixedError) Error() string { return e.err.Error() }
+func (e *fixedError) Unwrap() error { return e.err }
 
 // projectAboveMissingConfig returns the enclosing project when err says
 // the working directory has no config, so the hint points there and not
