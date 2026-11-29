@@ -32,6 +32,11 @@ type hookBlock struct {
 	// upgrades maps a check line an older version wrote to the line that
 	// replaces it, so installing again updates an existing hook.
 	upgrades map[string]string
+	// blockUpgrades is upgrades for the lines of the block only, from
+	// the sentinel to the block's last line. The whole-file upgrades are
+	// the ones released before: a hook older than the sentinel needs
+	// them. A line upgrade added since must not reach the user's lines.
+	blockUpgrades map[string]string
 	// reorders maps several lines an older version wrote, in order, to
 	// the lines that replace them. Only the lines from the sentinel on
 	// are searched.
@@ -188,28 +193,35 @@ var syncHookReorders = map[string]string{
 }
 
 // syncHookUpgrades are the lines an installed sync hook replaces on the
-// next install.
+// next install, wherever they are in the file.
 var syncHookUpgrades = map[string]string{
-	projectHookMissingV1:    projectHookMissing,
+	projectHookMissingV1: projectHookMissing,
+}
+
+// syncHookBlockUpgrades are the lines replaced inside the block only. A
+// user may keep the same guard in their own part of the hook.
+var syncHookBlockUpgrades = map[string]string{
 	projectSyncHookConfigV1: projectSyncHookConfig,
 }
 
 var postCheckoutHook = hookBlock{
-	file:         "post-checkout",
-	sentinel:     "# agnostic-ai install-hook --post-checkout",
-	checks:       `[ "$3" = "1" ] || exit 0` + "\n" + projectSyncHookChecks,
-	legacyChecks: `[ "$3" = "1" ] || exit 0` + "\n" + legacyProjectSyncHookChecks,
-	upgrades:     syncHookUpgrades,
-	reorders:     syncHookReorders,
+	file:          "post-checkout",
+	sentinel:      "# agnostic-ai install-hook --post-checkout",
+	checks:        `[ "$3" = "1" ] || exit 0` + "\n" + projectSyncHookChecks,
+	legacyChecks:  `[ "$3" = "1" ] || exit 0` + "\n" + legacyProjectSyncHookChecks,
+	upgrades:      syncHookUpgrades,
+	blockUpgrades: syncHookBlockUpgrades,
+	reorders:      syncHookReorders,
 }
 
 var postMergeHook = hookBlock{
-	file:         "post-merge",
-	sentinel:     "# agnostic-ai install-hook --post-checkout (post-merge)",
-	checks:       projectSyncHookChecks,
-	legacyChecks: legacyProjectSyncHookChecks,
-	upgrades:     syncHookUpgrades,
-	reorders:     syncHookReorders,
+	file:          "post-merge",
+	sentinel:      "# agnostic-ai install-hook --post-checkout (post-merge)",
+	checks:        projectSyncHookChecks,
+	legacyChecks:  legacyProjectSyncHookChecks,
+	upgrades:      syncHookUpgrades,
+	blockUpgrades: syncHookBlockUpgrades,
+	reorders:      syncHookReorders,
 }
 
 // postRewriteHook syncs after a rebase, pull --rebase included, which
@@ -219,7 +231,11 @@ var postRewriteHook = hookBlock{
 	file:     "post-rewrite",
 	sentinel: "# agnostic-ai install-hook --post-checkout (post-rewrite)",
 	checks:   `[ "$1" = "rebase" ] || exit 0` + "\n" + projectSyncHookChecks,
-	upgrades: syncHookUpgrades,
+	// This hook never had whole-file upgrades, so both stay in the block.
+	blockUpgrades: map[string]string{
+		projectHookMissingV1:    projectHookMissing,
+		projectSyncHookConfigV1: projectSyncHookConfig,
+	},
 	reorders: syncHookReorders,
 }
 
@@ -290,6 +306,26 @@ func (b hookBlock) otherProjectRefusal(path, existing string) error {
 		return nil
 	}
 	return fmt.Errorf("%s is installed for another project folder of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or change its line\n\n%s\n\nto\n\n%s", path, current, b.rootLine)
+}
+
+// blockSpan returns the first and last index in lines of the block b
+// owns: from its sentinel to the first later line that is the block's
+// own last line, or to the end of the file when that line is missing.
+// ok is false for a hook with no sentinel.
+func (b hookBlock) blockSpan(lines []string) (first, last int, ok bool) {
+	final := b.checks[strings.LastIndex(b.checks, "\n")+1:]
+	for i, line := range lines {
+		if strings.TrimSpace(line) != b.sentinel {
+			continue
+		}
+		for j := i + 1; j < len(lines); j++ {
+			if strings.TrimSpace(lines[j]) == final {
+				return i, j, true
+			}
+		}
+		return i, len(lines) - 1, true
+	}
+	return 0, 0, false
 }
 
 // reorder applies b.reorders to the part of content from b's sentinel
@@ -996,8 +1032,13 @@ func planHook(dir string, block hookBlock) (hookWrite, string, error) {
 		if block.rootLine != "" {
 			rootAt = block.managedRootLine(lines)
 		}
+		first, last, spanned := block.blockSpan(lines)
 		for i, line := range lines {
-			if next, ok := block.upgrades[strings.TrimSpace(line)]; ok {
+			next, ok := block.upgrades[strings.TrimSpace(line)]
+			if !ok && spanned && i > first && i <= last {
+				next, ok = block.blockUpgrades[strings.TrimSpace(line)]
+			}
+			if ok {
 				// next may be several lines: each keeps the old line's indent.
 				indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 				lines[i] = strings.Replace(line, strings.TrimSpace(line), strings.ReplaceAll(next, "\n", "\n"+indent), 1)

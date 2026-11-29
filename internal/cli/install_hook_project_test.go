@@ -404,18 +404,22 @@ func TestInstallHookPostCheckout_CheckoutOfABranchWithoutTheProjectFolderSucceed
 	}
 }
 
-// An installed sync hook tests for the config after its cd. Installing
-// again moves the test first, inside the block only.
+// An installed sync hook tests for the config after its cd, by one name.
+// Installing again moves the test first and adds the legacy name, inside
+// the block only: the same guard in the user's part survives byte for
+// byte.
 func TestInstallHookPostCheckout_MovesTheConfigTestBeforeTheCd(t *testing.T) {
 	dir := hookProjectRepo(t)
 	oldOrder := projectHookEnter + "\n" + projectSyncHookConfigV1
 	preamble := "#!/bin/sh\n" + oldOrder + "\n\n"
+	// The user's own guard after the block stays too.
+	trailer := "\n" + projectSyncHookConfigV1 + "\necho mine\n"
 	for _, block := range syncHookBlocks {
 		old := strings.Replace(block.text(), projectSyncHookConfig+"\n"+projectHookEnter, oldOrder, 1)
 		if old == block.text() {
 			t.Fatalf("fixture for %s is not the old order", block.file)
 		}
-		if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", block.file), []byte(preamble+old), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", block.file), []byte(preamble+old+trailer), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -426,11 +430,12 @@ func TestInstallHookPostCheckout_MovesTheConfigTestBeforeTheCd(t *testing.T) {
 	}
 	for _, block := range syncHookBlocks {
 		got := readHook(t, filepath.Join(dir, ".git", "hooks", block.file))
-		// The same lines before the block are the user's: only the one
-		// line upgrade main already applied to every line reaches them.
-		wantPreamble := strings.Replace(preamble, projectSyncHookConfigV1, projectSyncHookConfig, 1)
-		if got != wantPreamble+block.text() {
-			t.Errorf("%s:\n%s\nwant:\n%s", block.file, got, wantPreamble+block.text())
+		// The same guard and cd before the block are the user's.
+		if !strings.HasPrefix(got, preamble) {
+			t.Errorf("%s: the lines before the block changed:\n%s", block.file, got)
+		}
+		if got != preamble+block.text()+trailer {
+			t.Errorf("%s:\n%s\nwant:\n%s", block.file, got, preamble+block.text()+trailer)
 		}
 	}
 	if out, err := runInstallHook("--post-checkout"); err != nil || strings.Contains(out, "updated") {
