@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# doctor: --json lists the MCP and unmanaged config checks, --quiet prints findings only, and a scan or requires check that could not run is reported.
+# why: lists the tools that load an entry point, says what an untracked path is, and reports a traced file that is not on disk. Linux amd64 measures 20480 bytes.
 24576
