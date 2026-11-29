@@ -806,3 +806,44 @@ func TestWhy_AnotherLetterCaseFollowsTheFileSystem(t *testing.T) {
 		t.Errorf("a path that does not exist got a trace:\n%s", out)
 	}
 }
+
+// A tool folder can link to another folder in the project. The output
+// traces under either spelling before sync has written it, too.
+func TestWhy_UnwrittenFileUnderALinkedFolderStillTraces(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		"tools/claude/keep":           "",
+	})
+	if err := os.Symlink(filepath.Join("tools", "claude"), ".claude"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".claude/rules/style.md", "tools/claude/rules/style.md"} {
+		if out, err := runWhyErr(t, p, "--json"); err != nil || !strings.Contains(out, `"target": "claude"`) {
+			t.Errorf("why %s: %v\n%s", p, err, out)
+		}
+	}
+}
+
+// Junie's mirror of the shared instructions keeps that source when the
+// mirror is a link to another file in the project.
+func TestWhy_LinkedJunieMirrorKeepsTheSharedInstructionsSource(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [junie]\n", map[string]string{
+		".agnostic-ai/AGNOSTIC_AI.md": "Shared.\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		"docs/team.md":                "Shared.\n",
+	})
+	if err := os.MkdirAll(".junie", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "docs", "team.md"), filepath.Join(".junie", "AGENTS.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".junie/AGENTS.md", "docs/team.md"} {
+		if out, err := runWhyErr(t, p, "--json"); err != nil || !strings.Contains(out, "AGNOSTIC_AI.md") {
+			t.Errorf("why %s: want the shared instructions as a source: %v\n%s", p, err, out)
+		}
+	}
+}

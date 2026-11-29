@@ -146,7 +146,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	if err != nil {
 		return whyOutput{}, err
 	}
-	if mirror := adapters.SharedInstructionsMirror(target); mirror != "" && samePath(mirror, rel) {
+	if mirror := adapters.SharedInstructionsMirror(target); mirror != "" && samePath(mirror, hit.Path) {
 		sources = append([]whySource{instructionsSource(len(sources) > 0)}, sources...)
 	}
 
@@ -395,20 +395,27 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 	if cp == rp {
 		return 3
 	}
-	if capturedAbs, err := filepath.Abs(capturedPath); err == nil {
-		if filepath.ToSlash(capturedAbs) == filepath.ToSlash(abs) {
+	capturedAbs, err := filepath.Abs(capturedPath)
+	if err == nil && filepath.ToSlash(capturedAbs) == filepath.ToSlash(abs) {
+		return 2
+	}
+	// Two spellings can name one file: through a link inside the project
+	// (`.claude` to `tools/claude`), or by letter case on a volume that
+	// ignores it. For a file on disk the file system decides. For one
+	// that is not written yet, the links above it are followed, as they
+	// were for the input. A path sync refuses to write through, because
+	// a link along it leaves the project or enters a Git folder, is never
+	// a match.
+	sameName := filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != ""
+	if filepath.IsLocal(rel) {
+		// A link above an unwritten file keeps the file name, so only a
+		// path with the input's name pays for that lookup.
+		same := sameFileOnDisk(capturedPath, rel) ||
+			sameName && err == nil && filepath.ToSlash(resolveSymlinks(capturedAbs)) == filepath.ToSlash(abs)
+		if same && config.CheckProjectLinks(".", capturedPath, "write", false) == nil {
 			return 2
 		}
 	}
-	// Two spellings can name one file on disk: through a link inside the
-	// project (`.claude` to `tools/claude`), or by letter case on a volume
-	// that ignores it. The file system decides, not the strings. A path
-	// sync refuses to write through, because a link along it leaves the
-	// project or enters a Git folder, is never a match.
-	if filepath.IsLocal(rel) && sameFileOnDisk(capturedPath, rel) && config.CheckProjectLinks(".", capturedPath, "write", false) == nil {
-		return 2
-	}
-	sameName := filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != ""
 	if sameName {
 		return 1
 	}
