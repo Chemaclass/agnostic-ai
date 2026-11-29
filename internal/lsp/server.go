@@ -76,6 +76,7 @@ type Server struct {
 	w          *Writer
 	linter     Linter
 	root       string
+	clientRoot bool
 	published  map[string]bool
 	clientURIs map[string]string
 }
@@ -84,6 +85,13 @@ type Server struct {
 // diagnostics to linter.
 func New(r io.Reader, w io.Writer, linter Linter) *Server {
 	return &Server{r: NewReader(r), w: NewWriter(w), linter: linter, published: map[string]bool{}, clientURIs: map[string]string{}}
+}
+
+// ClientNamedRoot reports whether the client named a root when it
+// initialized. A root that is not a file URI counts. When it is false,
+// the linter gets "." as the root.
+func (s *Server) ClientNamedRoot() bool {
+	return s.clientRoot
 }
 
 // Run reads messages until the stream closes or exit is received.
@@ -149,6 +157,7 @@ func (s *Server) handleInitialize(msg *Message) {
 	case params.RootPath != "":
 		s.root = params.RootPath
 	}
+	s.clientRoot = s.root != ""
 	if s.root == "" {
 		s.root = "."
 	}

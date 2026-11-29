@@ -348,7 +348,7 @@ Restart your shell or `source` the file. Completing `--target` reads `agnostic-a
 
 Start the language server on stdin and stdout. The [VS Code extension](https://github.com/Chemaclass/agnostic-ai/tree/main/editors/vscode) starts it for a configured workspace, using `agnostic-ai.binaryPath`. Other editors can launch `agnostic-ai lsp` for Markdown and YAML files. A client that adds `--stdio` works too: the flag is accepted and changes nothing.
 
-It lints the project's configured sources when you open or save a file. The project is the nearest folder with a config at or above the root the editor names (`rootUri`, then the first `workspaceFolders` entry, then `rootPath`), or above the working directory when it names none.
+It lints the project's configured sources when you open or save a file. The project is the root the editor names: `rootUri`, then the first `workspaceFolders` entry, then `rootPath`. When it names none, the project is the nearest folder with a config at or above the working directory.
 
 {% <details summary="Details: what gets linted and when diagnostics clear"> %}
 - Custom and absolute source directories are linted too. Unsaved edits are not.

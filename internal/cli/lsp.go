@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,9 +37,7 @@ func newLSPCmd() *cobra.Command {
 		// up with one must keep getting diagnostics.
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			srv := lsp.New(cmd.InOrStdin(), os.Stdout, lspLinter)
-			srv.Version = cmd.Root().Version
-			return srv.Run()
+			return newLSPServer(cmd.InOrStdin(), os.Stdout, cmd.Root().Version).Run()
 		},
 	}
 	// Language clients append --stdio to pick the transport, as
@@ -48,8 +47,25 @@ func newLSPCmd() *cobra.Command {
 	return cmd
 }
 
-// A load failure leaves the lint results incomplete, even with source diagnostics.
+// newLSPServer returns the server the command runs. A root the client
+// names is linted as it is. When the client names none, the root is the
+// working directory, and the project is the nearest one at or above it.
+func newLSPServer(in io.Reader, out io.Writer, version string) *lsp.Server {
+	var srv *lsp.Server
+	srv = lsp.New(in, out, func(root string) (map[string][]lsp.Diagnostic, error) {
+		return lspLint(root, !srv.ClientNamedRoot())
+	})
+	srv.Version = version
+	return srv
+}
+
+// lspLinter lints the project at root.
 func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
+	return lspLint(root, false)
+}
+
+// A load failure leaves the lint results incomplete, even with source diagnostics.
+func lspLint(root string, searchAbove bool) (map[string][]lsp.Diagnostic, error) {
 	// The editor session outlives one run, so each lint reads the current Git layout.
 	gitquery.Reset()
 	var err error
@@ -57,7 +73,9 @@ func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve diagnostics project root: %w", err)
 	}
-	root = lspProjectRoot(root)
+	if searchAbove {
+		root = lspProjectRoot(root)
+	}
 	cfg, err := config.Load(root)
 	if err != nil {
 		return lspLoadFailure(root, err)
@@ -88,7 +106,7 @@ func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
 }
 
 // lspProjectRoot returns the nearest folder at or above root that holds
-// a project config, so an editor opened on a folder inside a project
+// a project config, so a server started in a folder inside a project
 // still lints it. The user source root counts only when it is root
 // itself: a folder below it is not part of that source. With no config
 // above, root comes back and loading reports the missing config there.

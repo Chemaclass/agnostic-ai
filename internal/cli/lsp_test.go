@@ -369,28 +369,35 @@ func TestLSP_ReportsTheCLIVersion(t *testing.T) {
 	}
 }
 
-func TestLSP_WithoutRootURIFindsTheProjectAboveTheWorkingDirectory(t *testing.T) {
+// lspSubfolderSession starts the command's server in the `.agnostic-ai`
+// folder of a project whose hook has a lint finding, sends initialize
+// with params and opens openURI ("" for the hook file). It reports
+// whether the hook finding was published and the workspace errors shown.
+func lspSubfolderSession(t *testing.T, params func(dir string) map[string]any, openURI string) (published bool, errorsShown []string) {
+	t.Helper()
 	dir := newProject(t)
 	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
 	hook := filepath.Join(dir, ".agnostic-ai", "hooks", "bad.yaml")
 	writeFile(t, hook, "event: PreToolUse\nrun: echo hi\n")
 	testutil.Chdir(t, filepath.Join(dir, ".agnostic-ai"))
+	if openURI == "" {
+		openURI = (&url.URL{Scheme: "file", Path: filepath.ToSlash(hook)}).String()
+	}
 
 	var in, out bytes.Buffer
 	writer := lsp.NewWriter(&in)
 	for _, message := range []map[string]any{
-		{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"rootUri": nil}},
-		{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{"textDocument": map[string]any{"uri": (&url.URL{Scheme: "file", Path: filepath.ToSlash(hook)}).String()}}},
+		{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params(dir)},
+		{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{"textDocument": map[string]any{"uri": openURI}}},
 	} {
 		if err := writer.Send(message); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := lsp.New(&in, &out, lspLinter).Run(); err != nil {
+	if err := newLSPServer(&in, &out, "test").Run(); err != nil {
 		t.Fatal(err)
 	}
 	reader := lsp.NewReader(&out)
-	found := false
 	for {
 		message, err := reader.Read()
 		if errors.Is(err, io.EOF) {
@@ -400,14 +407,50 @@ func TestLSP_WithoutRootURIFindsTheProjectAboveTheWorkingDirectory(t *testing.T)
 			t.Fatal(err)
 		}
 		if message.Method == "window/showMessage" {
-			t.Errorf("unexpected workspace error: %s", message.Params)
+			errorsShown = append(errorsShown, string(message.Params))
 		}
 		if message.Method == "textDocument/publishDiagnostics" && strings.Contains(string(message.Params), "LINT052") {
-			found = true
+			published = true
 		}
 	}
-	if !found {
+	return published, errorsShown
+}
+
+func TestLSP_WithoutRootURIFindsTheProjectAboveTheWorkingDirectory(t *testing.T) {
+	published, errorsShown := lspSubfolderSession(t, func(string) map[string]any { return map[string]any{"rootUri": nil} }, "")
+	if len(errorsShown) != 0 {
+		t.Errorf("unexpected workspace errors: %v", errorsShown)
+	}
+	if !published {
 		t.Error("the hook finding must be published from a subfolder of the project")
+	}
+}
+
+func TestLSP_RootURIWithoutConfigBelowAProjectReportsTheMissingConfig(t *testing.T) {
+	published, errorsShown := lspSubfolderSession(t, func(dir string) map[string]any {
+		return map[string]any{"rootUri": (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(dir, ".agnostic-ai"))}).String()}
+	}, "")
+	if published {
+		t.Error("a root the client names must not be replaced by the project above it")
+	}
+	if len(errorsShown) != 1 || !strings.Contains(errorsShown[0], "AAI-003") || !strings.Contains(errorsShown[0], ".agnostic-ai. Fix") {
+		t.Errorf("workspace errors = %v, want the missing config in the named root", errorsShown)
+	}
+}
+
+func TestLSP_NonFileRootURINeverLintsTheWorkingDirectoryProject(t *testing.T) {
+	const remote = "vscode-remote://ssh-remote+host/work"
+	for _, params := range []map[string]any{
+		{"rootUri": remote},
+		{"rootUri": nil, "workspaceFolders": []any{map[string]any{"uri": remote}}},
+	} {
+		published, errorsShown := lspSubfolderSession(t, func(string) map[string]any { return params }, remote+"/.agnostic-ai/hooks/bad.yaml")
+		if published {
+			t.Errorf("%v: a remote workspace must not publish the local checkout's findings", params)
+		}
+		if len(errorsShown) != 1 || !strings.Contains(errorsShown[0], "AAI-003") {
+			t.Errorf("%v: workspace errors = %v, want the missing config", params, errorsShown)
+		}
 	}
 }
 

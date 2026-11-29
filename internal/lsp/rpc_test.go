@@ -534,13 +534,16 @@ func TestServer_RootFallsBackWhenRootURIIsMissing(t *testing.T) {
 		name   string
 		params map[string]any
 		want   string
+		named  bool
 	}{
-		{"root uri wins", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": []any{map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder},
-		{"first workspace folder", map[string]any{"rootUri": nil, "workspaceFolders": []any{map[string]any{"uri": pathToURI(folder)}, map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder},
-		{"root path", map[string]any{"rootUri": nil, "workspaceFolders": nil, "rootPath": folder}, folder},
-		{"empty workspace folders", map[string]any{"workspaceFolders": []any{}, "rootPath": folder}, folder},
-		{"nothing", map[string]any{"rootUri": nil}, "."},
-		{"wrong shape keeps the root uri", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": "none", "rootPath": 7}, folder},
+		{"root uri wins", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": []any{map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder, true},
+		{"first workspace folder", map[string]any{"rootUri": nil, "workspaceFolders": []any{map[string]any{"uri": pathToURI(folder)}, map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder, true},
+		{"root path", map[string]any{"rootUri": nil, "workspaceFolders": nil, "rootPath": folder}, folder, true},
+		{"empty workspace folders", map[string]any{"workspaceFolders": []any{}, "rootPath": folder}, folder, true},
+		{"a root that is not a file", map[string]any{"rootUri": "vscode-remote://ssh-remote+host/work", "rootPath": other}, "vscode-remote://ssh-remote+host/work", true},
+		{"a workspace folder that is not a file", map[string]any{"workspaceFolders": []any{map[string]any{"uri": "vscode-remote://ssh-remote+host/work"}}}, "vscode-remote://ssh-remote+host/work", true},
+		{"nothing", map[string]any{"rootUri": nil}, ".", false},
+		{"wrong shape keeps the root uri", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": "none", "rootPath": 7}, folder, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -560,11 +563,15 @@ func TestServer_RootFallsBackWhenRootURIIsMissing(t *testing.T) {
 				got = append(got, root)
 				return nil, nil
 			}
-			if err := New(&in, &out, linter).Run(); err != nil {
+			srv := New(&in, &out, linter)
+			if err := srv.Run(); err != nil {
 				t.Fatal(err)
 			}
 			if len(got) != 1 || got[0] != tc.want {
 				t.Errorf("linted roots = %q, want %q", got, tc.want)
+			}
+			if srv.ClientNamedRoot() != tc.named {
+				t.Errorf("client named a root = %v, want %v", srv.ClientNamedRoot(), tc.named)
 			}
 		})
 	}
