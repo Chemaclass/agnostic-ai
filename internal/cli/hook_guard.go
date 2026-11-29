@@ -89,15 +89,15 @@ func guardAfterEdit(raw []byte, target, start string) error {
 		return nil
 	}
 	changes := payload.Relative(root)
-	// Augment names paths from the workspace root. For the others, a
-	// path with no file at the root may start from the hook's own
-	// directory. Each path names one file: the root one when it exists.
-	if payload.Cwd == "" && target != "augment" {
+	// Augment names paths from the workspace root. For the others, the
+	// paths of a payload with no cwd may start from the hook's own
+	// directory. One payload has one base: the root when every written
+	// path exists there, else the start folder when every one exists
+	// there, else the root.
+	if payload.Cwd == "" && target != "augment" && !writtenPathsExist(changes) {
 		payload.Cwd = start
-		for i, fromStart := range payload.Relative(root) {
-			if !fileExists(changes[i].Path) && fileExists(fromStart.Path) {
-				changes[i] = fromStart
-			}
+		if fromStart := payload.Relative(root); writtenPathsExist(fromStart) {
+			changes = fromStart
 		}
 	}
 	var edited []string
@@ -124,6 +124,17 @@ func guardAfterEdit(raw []byte, target, start string) error {
 		return nil
 	}
 	return &guardReport{"agnostic-ai lint found errors in the specs you edited:\n" + strings.Join(lines, "\n")}
+}
+
+// writtenPathsExist reports whether every path the changes leave on
+// disk is there.
+func writtenPathsExist(changes []hookpaths.Change) bool {
+	for _, c := range changes {
+		if c.Written() && !fileExists(c.Path) {
+			return false
+		}
+	}
+	return true
 }
 
 // guardStop reports drift between the specs and the files sync writes.
