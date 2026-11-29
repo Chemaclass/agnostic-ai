@@ -69,18 +69,27 @@ func TestView_ExplicitProjectScopeOutsideAProjectIsAMissingConfig(t *testing.T) 
 	}
 }
 
-func TestView_JSONRejectsAddr(t *testing.T) {
+func TestView_JSONValidatesAddrAndAcceptsAValidOne(t *testing.T) {
 	userOverviewHome(t)
 	projectWithSubfolder(t)
 
-	for _, addr := range []string{"127.0.0.1:1", "bogus"} {
-		out, err := viewWithoutBrowser(t, "--json", "--addr", addr)
-		if err == nil || errs.CodeOf(err) != errs.CodeFlagConflict {
-			t.Errorf("view --json --addr %s: err = %v, want %s", addr, err, errs.CodeFlagConflict)
+	for _, addr := range []string{"bogus", "example.com:4310", "0.0.0.0:4310"} {
+		out, jsonErr := viewWithoutBrowser(t, "--json", "--addr", addr)
+		_, serveErr := viewWithoutBrowser(t, "--addr", addr)
+		if jsonErr == nil || serveErr == nil || jsonErr.Error() != serveErr.Error() {
+			t.Errorf("view --json --addr %s: err = %v, want the error without --json: %v", addr, jsonErr, serveErr)
 		}
 		if out != "" {
 			t.Errorf("view --json --addr %s printed a document:\n%s", addr, out)
 		}
+	}
+
+	out, err := viewWithoutBrowser(t, "--json", "--addr", "127.0.0.1:1")
+	if err != nil {
+		t.Fatalf("view --json with a valid --addr: %v", err)
+	}
+	if name := viewJSONProjectName(t, out); strings.HasPrefix(name, "user (") {
+		t.Errorf("view --json with a valid --addr read %q, want the project", name)
 	}
 }
 

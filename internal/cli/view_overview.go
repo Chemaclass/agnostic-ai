@@ -143,9 +143,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 					return err
 				}
 			}
-			if asJSON && cmd.Flags().Changed("addr") {
-				return errs.Coded(errs.CodeFlagConflict, "--json starts no server; --addr does not apply")
-			}
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
@@ -169,6 +166,11 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 				in, err := loadOverviewInputs(root, useUser)
 				if err != nil {
 					return named(err)
+				}
+				// --json starts no server, but a wrong --addr fails as it
+				// does without --json, after the same source checks.
+				if err := validateServeAddr(addr); err != nil {
+					return err
 				}
 				return writeIndentedJSON(cmd, overview.Build(in))
 			}
