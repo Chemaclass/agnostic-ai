@@ -84,7 +84,7 @@ compute:
   memory: 8GB
   timeout: 30m
   idle: 5m
-mcp_servers:
+mcp:
   - name: internal-tools
     url: https://tools.example.com/mcp
     headers:
@@ -286,7 +286,7 @@ variables:
   - name: NPM_TOKEN
   - name: NODE_ENV
     value: test
-mcp_servers:
+mcp:
   - slack
   - name: internal-tools
     url: https://tools.example.com/mcp
@@ -308,7 +308,7 @@ func TestEnvironment_StdioServerRunsInTheSandboxWithSecretReferences(t *testing.
 	if err := emitBundle(t, &config.Config{}, environmentSettings(nil), server); err != nil {
 		t.Fatal(err)
 	}
-	want := `mcp_servers:
+	want := `mcp:
   - name: repo-tools
     command: node
     args:
@@ -326,7 +326,7 @@ func TestEnvironment_StdioServerRunsInTheSandboxWithSecretReferences(t *testing.
 func TestEnvironment_ServersAreSortedAndIntegrationsStayFirst(t *testing.T) {
 	testutil.TempCwd(t)
 	if err := emitBundle(t, &config.Config{},
-		environmentSettings(map[string]any{"mcp_servers": []any{"linear", "slack"}}),
+		environmentSettings(map[string]any{"mcp": []any{"linear", "slack"}}),
 		httpServer("zeta"), httpServer("alpha")); err != nil {
 		t.Fatal(err)
 	}
@@ -434,8 +434,9 @@ var brokenEnvironments = []struct {
 		[]spec.Entry{environmentSpec(map[string]any{"install": "npm ci"})}, "install", ""},
 	{"setup and native after_checkout", selected(map[string]any{"hooks": map[string]any{"after_checkout": "make"}}),
 		[]spec.Entry{environmentSpec(map[string]any{"setup": "npm run build"})}, "setup", ""},
-	{"mcp_servers names a custom server", selected(map[string]any{"mcp_servers": []any{map[string]any{"name": "x", "url": "https://x"}}}), nil, "slack or linear", ""},
-	{"mcp_servers lists another integration", selected(map[string]any{"mcp_servers": []any{"jira"}}), nil, "slack or linear", ""},
+	{"mcp names a custom server", selected(map[string]any{"mcp": []any{map[string]any{"name": "x", "url": "https://x"}}}), nil, "slack or linear", ""},
+	{"mcp lists another integration", selected(map[string]any{"mcp": []any{"jira"}}), nil, "slack or linear", ""},
+	{"mcp and the legacy key together", selected(map[string]any{"mcp": []any{"linear"}, "mcp_servers": []any{"slack"}}), nil, "both mcp and mcp_servers", ""},
 }
 
 func TestEnvironment_BrokenSelectionNotesAndWritesNoFile(t *testing.T) {
@@ -819,7 +820,7 @@ func TestEnvironment_MCPServersAreWrittenWithoutAnEnvironmentSpec(t *testing.T) 
 		t.Fatal(err)
 	}
 	got := readEnvFile(t)
-	if strings.Contains(got, "hooks:") || !strings.Contains(got, "mcp_servers:") {
+	if strings.Contains(got, "hooks:") || !strings.Contains(got, "mcp:") {
 		t.Errorf("want servers and no hooks:\n%s", got)
 	}
 }

@@ -16,13 +16,16 @@ const (
 	// sandboxRoot is where Ellipsis checks a repository out:
 	// "Each repository is checked out at `/sandbox/<name>`".
 	sandboxRoot = "/sandbox/"
+	// legacyServersKey is the name Ellipsis gave the MCP list before it
+	// documented `mcp`. Specs and files written then still read.
+	legacyServersKey = "mcp_servers"
 )
 
 var (
 	// environmentKeys are the keys of x-ellipsis.environment. The portable
 	// environment and MCP specs fill the scripts and servers; everything
 	// else Ellipsis keeps in an environment lives here.
-	environmentKeys = []string{"name", "repository", "description", "metadata", "variables", "compute", "hooks", "mcp_servers"}
+	environmentKeys = []string{"name", "repository", "description", "metadata", "variables", "compute", "hooks", "mcp", legacyServersKey}
 	hookNames       = []string{"build_base", "after_checkout", "before_start", "validate"}
 	// integrations are the connected services an environment lists by name.
 	integrations = []string{"slack", "linear"}
@@ -83,7 +86,7 @@ func readEnvironment(settings []spec.Entry) (env *environmentConfig, problems []
 		case key == "repositories":
 			problems = append(problems, "x-ellipsis.environment.repositories is not supported: this target checks out one repository, so set x-ellipsis.environment.repository")
 		default:
-			problems = append(problems, fmt.Sprintf("x-ellipsis.environment.%s is not a key of an Ellipsis environment (use %s)", key, strings.Join(environmentKeys, ", ")))
+			problems = append(problems, fmt.Sprintf("x-ellipsis.environment.%s is not a key of an Ellipsis environment (use %s)", key, strings.Join(environmentKeys[:len(environmentKeys)-1], ", ")))
 		}
 	}
 	problems = append(problems, env.readName(block)...)
@@ -354,19 +357,29 @@ func readInputs(raw any, path, repo string, problems []string) ([]string, []stri
 }
 
 func (e *environmentConfig) readIntegrations(block map[string]any) []string {
-	raw, held := block["mcp_servers"]
+	// Ellipsis named this list `mcp_servers` until late 2026, and a spec
+	// written then still reads. Both at once is refused: taking one would
+	// drop the integrations listed under the other without a word.
+	key := "mcp"
+	raw, held := block[key]
+	if _, legacy := block[legacyServersKey]; legacy && held {
+		return []string{"x-ellipsis.environment sets both mcp and mcp_servers; keep mcp and move the integrations there"}
+	} else if legacy {
+		key = legacyServersKey
+		raw, held = block[key]
+	}
 	if !held {
 		return nil
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return []string{"x-ellipsis.environment.mcp_servers must be a list of slack or linear; custom servers come from mcp specs"}
+		return []string{fmt.Sprintf("x-ellipsis.environment.%s must be a list of slack or linear; custom servers come from mcp specs", key)}
 	}
 	var problems []string
 	for i, item := range list {
 		name, _ := item.(string)
 		if !slices.Contains(integrations, name) {
-			problems = append(problems, fmt.Sprintf("x-ellipsis.environment.mcp_servers[%d] must be slack or linear, the connected integrations; custom servers come from mcp specs", i))
+			problems = append(problems, fmt.Sprintf("x-ellipsis.environment.%s[%d] must be slack or linear, the connected integrations; custom servers come from mcp specs", key, i))
 			continue
 		}
 		if !slices.Contains(e.integration, name) {

@@ -107,14 +107,14 @@ x-ellipsis:
         cd /sandbox/api-repo
         test -d node_modules
       validate: command -v jq   # fails the session if jq is missing
-    mcp_servers: [slack]    # connected integrations, listed by name
+    mcp: [slack]            # connected integrations, listed by name
 ```
 
 A variable under a credential name, such as `NPM_TOKEN`, or with a value that looks like a credential, such as `postgres://admin:pw@db/app`, may not carry a `value`: the file is committed, so the secret stays in Ellipsis. Names Ellipsis rejects (`ANTHROPIC_`, `OPENAI_`, `CODEX_`, `GEMINI_`, `GOOGLE_` and `CLAUDE_CODE_USE_` prefixes, and three exact names) stop the file.
 
 ### MCP servers
 
-Ellipsis reads MCP servers from the environment file and ignores a repository's `.mcp.json`, so sync writes the servers there and writes no `.mcp.json` for this target. Each [MCP spec](@/docs/spec-format/mcps.md) becomes an `mcp_servers` entry, sorted by name after any integrations:
+Ellipsis reads MCP servers from the environment file and ignores a repository's `.mcp.json`, so sync writes the servers there and writes no `.mcp.json` for this target. Each [MCP spec](@/docs/spec-format/mcps.md) becomes an `mcp` entry, sorted by name after any integrations:
 
 | Spec | Entry |
 |------|-------|

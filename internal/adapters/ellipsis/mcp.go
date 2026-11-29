@@ -38,7 +38,7 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 	return emit.MCPLaunchView{Resolved: true}
 }
 
-// buildServers renders the `mcp_servers` entries of the environment file,
+// buildServers renders the `mcp` entries of the environment file,
 // sorted by name. A server Ellipsis cannot run as written is returned as
 // a problem and left out, never weakened. Ellipsis reads `${NAME}` in
 // `headers` and `env` only, and sync has already rewritten each reference
@@ -109,7 +109,7 @@ func buildServer(name string, meta map[string]any, repo string) (*yaml.Node, str
 	case name == "":
 		return nil, "has no name"
 	case slices.Contains(integrations, name):
-		return nil, fmt.Sprintf("is named %s, which Ellipsis reads as the connected %s integration; rename the server, or list the integration in x-ellipsis.environment.mcp_servers", name, name)
+		return nil, fmt.Sprintf("is named %s, which Ellipsis reads as the connected %s integration; rename the server, or list the integration in x-ellipsis.environment.mcp", name, name)
 	case !serverName.MatchString(name):
 		return nil, "has a name Ellipsis tool names cannot carry; use letters, digits, - and _"
 	}
