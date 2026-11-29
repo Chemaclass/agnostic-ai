@@ -2,6 +2,7 @@ package cli
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -59,13 +60,30 @@ func findCommand(root *cobra.Command, path []string) *cobra.Command {
 
 // completeMigrationGroups offers the groups of the migration registry,
 // the list migrate --only checks its values against.
-func completeMigrationGroups(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+//
+// --only takes a comma-separated list, and a shell matches a candidate
+// against the whole word. So each candidate keeps the groups already
+// typed: at "hooks,co" it offers "hooks,config". NoSpace lets the user
+// go on with a comma.
+func completeMigrationGroups(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 	var groups []string
 	for _, m := range specMigrations {
 		groups = append(groups, m.Group)
 	}
 	slices.Sort(groups)
-	return slices.Compact(groups), cobra.ShellCompDirectiveNoFileComp
+	groups = slices.Compact(groups)
+	typed := ""
+	if i := strings.LastIndex(toComplete, ","); i >= 0 {
+		typed = toComplete[:i+1]
+	}
+	given := strings.Split(typed, ",")
+	out := make([]string, 0, len(groups))
+	for _, g := range groups {
+		if !slices.Contains(given, g) {
+			out = append(out, typed+g)
+		}
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveNoSpace
 }
 
 // completeInstalledPack offers the packs in the lockfile for the one
@@ -80,6 +98,12 @@ func completeInstalledPack(_ *cobra.Command, args []string, _ string) ([]string,
 	}
 	names := make([]string, 0, len(lock.Packs))
 	for _, p := range lock.Packs {
+		// A name that starts with a dash would be read as a flag once
+		// the shell inserts it, and `packs update --latest` with no
+		// name updates every pack.
+		if strings.HasPrefix(p.Name, "-") {
+			continue
+		}
 		names = append(names, p.Name)
 	}
 	return names, cobra.ShellCompDirectiveNoFileComp
