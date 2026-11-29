@@ -32,7 +32,7 @@ func filterTargets(configured, only, except []string) ([]string, error) {
 				return nil, notATargetError(name, configured)
 			}
 		}
-		return only, nil
+		return onceEach(only), nil
 	}
 	if len(except) > 0 {
 		for _, name := range except {
@@ -46,9 +46,24 @@ func filterTargets(configured, only, except []string) ([]string, error) {
 				result = append(result, t)
 			}
 		}
-		return result, nil
+		return onceEach(result), nil
 	}
-	return configured, nil
+	return onceEach(configured), nil
+}
+
+// onceEach keeps the first mention of each target: `-t claude,claude`
+// names one tool, not two.
+func onceEach(targets []string) []string {
+	if len(targets) < 2 {
+		return targets
+	}
+	out := make([]string, 0, len(targets))
+	for _, name := range targets {
+		if !contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // validateConfigTargets fails on a config target that is a likely typo of

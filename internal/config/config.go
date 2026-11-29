@@ -165,6 +165,23 @@ type SyncConfig struct {
 	UserNameClash string `yaml:"global-name-clash,omitempty" json:"global-name-clash,omitempty" jsonschema:"enum=warn,enum=ignore"`
 }
 
+// withoutRepeats keeps the first mention of each target. A tool listed
+// twice, in one file or across the base and local config, is still one
+// tool: sync wrote it twice and counted it twice.
+func withoutRepeats(targets []string) []string {
+	if len(targets) < 2 {
+		// Nothing to drop, and `targets: []` stays an empty list.
+		return targets
+	}
+	out := make([]string, 0, len(targets))
+	for _, target := range targets {
+		if !slices.Contains(out, target) {
+			out = append(out, target)
+		}
+	}
+	return out
+}
+
 func (c *Config) WithAdditionalTargets(targets ...string) *Config {
 	effective := *c
 	effective.Targets = slices.Clone(c.Targets)
@@ -553,6 +570,7 @@ func LoadWithSources(root string) (*Config, []string, error) {
 		return nil, nil, err
 	}
 	cfg.applyDefaults()
+	cfg.Targets = withoutRepeats(cfg.Targets)
 
 	sources := make([]string, 0, len(files)+1)
 	for _, f := range files {
