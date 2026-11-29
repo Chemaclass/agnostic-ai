@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -1146,5 +1147,65 @@ func TestWhy_DanglingLinkIsNamedAsOne(t *testing.T) {
 	}
 	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != nil {
 		t.Errorf("exists: want null, got %v", got["exists"])
+	}
+}
+
+// A generated file whose folder cannot be read is not reported as
+// written or as missing: the report says it could not check.
+func TestWhy_UnreadableFolderIsReportedAsNotChecked(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder the test cannot read")
+	}
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+		".claude/rules/style.md":      "- x\n",
+	})
+	dir := filepath.Join(".claude", "rules")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	text, err := runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: could not check the file on disk (permission denied)\n") || strings.Contains(text, "not written") {
+		t.Errorf("want a could-not-check status, got:\n%s", text)
+	}
+	got := runWhyRawJSON(t, ".claude/rules/style.md")
+	if exists, present := got["exists"]; !present || exists != nil {
+		t.Errorf("exists: want null, got %v (present %v)", exists, present)
+	}
+}
+
+// A traced path outside the project is never looked up on disk. Config
+// validation rejects such an output, so no command line reaches this.
+func TestWhyOnDisk_PathOutsideTheProjectIsNotLookedUp(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "GEMINI.md"), "x\n")
+	root := filepath.Join(dir, "project")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := whyOnDisk(whyOutput{File: "../GEMINI.md", Target: "gemini", Configured: true}, filepath.Join("..", "GEMINI.md"), root)
+
+	if got.Exists != nil || got.existsErr == nil {
+		t.Fatalf("want exists unknown with a reason, got %v and %v", got.Exists, got.existsErr)
+	}
+	var out bytes.Buffer
+	cmd := NewRootCmd("test")
+	cmd.SetOut(&out)
+	printWhyText(cmd, got)
+	if !strings.Contains(out.String(), "  status: could not check the file on disk (the path is outside the project)\n") {
+		t.Errorf("want a could-not-check status, got:\n%s", out.String())
+	}
+	out.Reset()
+	if err := emitWhyJSON(cmd, got); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"exists": null`) {
+		t.Errorf("exists: want null, got:\n%s", out.String())
 	}
 }
