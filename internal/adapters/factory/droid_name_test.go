@@ -29,7 +29,7 @@ func TestNoteInvalidDroidNames(t *testing.T) {
 
 	noteInvalidDroidNames([]spec.Entry{agent("My.Agent"), agent("ok")})
 	emit.FlushCoverageNotes()
-	if got := buf.String(); !strings.Contains(got, "`name` on 1 agent") || !strings.Contains(got, "lowercase letters") {
-		t.Errorf("want one note on the invalid name, got: %s", got)
+	if got := buf.String(); !strings.Contains(got, "rename My.Agent") || strings.Contains(got, "ok,") {
+		t.Errorf("want a note that names the invalid droid alone, got: %s", got)
 	}
 }

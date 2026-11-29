@@ -143,6 +143,7 @@ package factory
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -338,14 +339,19 @@ var droidName = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // validator rejects. The file is still written under the spec name: a
 // renamed droid would no longer match what other specs call it.
 func noteInvalidDroidNames(agents []spec.Entry) {
-	var invalid int
+	var invalid []string
 	for _, a := range agents {
 		if strings.TrimSpace(a.Body) != "" && !droidName.MatchString(a.Name) {
-			invalid++
+			invalid = append(invalid, a.Name)
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "name", invalid,
-		"Droid CLI accepts only lowercase letters, digits, - and _ in a droid name and reports any other name as invalid when it loads; rename the agent")
+	if len(invalid) == 0 {
+		return
+	}
+	// The names are part of the text, so a sync that trades one invalid
+	// droid for another prints the note again.
+	slices.Sort(invalid)
+	emit.NoteProject("factory: Droid CLI accepts only lowercase letters, digits, - and _ in a droid name and reports any other as invalid when it loads; rename " + strings.Join(invalid, ", "))
 }
 
 // droidMarkdown renders a single droid definition: `name`,
