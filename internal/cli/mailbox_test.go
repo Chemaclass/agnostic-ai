@@ -519,7 +519,7 @@ func TestMailboxAccept_MovesPathsOnlyWithoutAConflict(t *testing.T) {
 	requireMailboxRefusal(t, out, err, "ownership")
 
 	// Between the offer and the answer, a third session takes the file.
-	if out, err := runRoot(t, "mailbox", "release", "src/parser.go"); err != nil || out != "Released.\n" {
+	if out, err := runRoot(t, "mailbox", "release", "src/parser.go"); err != nil || out != "Released 1 path in "+root+".\n" {
 		t.Fatalf("release = %q, %v", out, err)
 	}
 	f.as(agentThird)

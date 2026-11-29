@@ -51,10 +51,16 @@ func newMailboxReleaseCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err := agent.store.Release(ctx, agent.me, gives); err != nil {
+				released, err := agent.store.ReleaseCounted(ctx, agent.me, gives)
+				if err != nil {
 					return err
 				}
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Released.")
+				where := mailboxShown(gives.Worktree)
+				if released == 0 {
+					_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released 0 paths: this session holds none of them in %s.\n", where)
+					return err
+				}
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released %d path%s in %s.\n", released, plural(released), where)
 				return err
 			})
 		},

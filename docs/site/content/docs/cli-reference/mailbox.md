@@ -140,6 +140,13 @@ Claim paths for this session, or release them, with the same rules as the compan
 Claimed 1 path in /Users/you/Code/app.
 ```
 
+`release` prints how many of the named paths this session held and gave up. A path it does not hold is left as it is and not counted, and the command still exits 0:
+
+```text
+Released 1 path in /Users/you/Code/app.
+Released 0 paths: this session holds none of them in /Users/you/Code/app.
+```
+
 ## mailbox accept and decline
 
 ```text

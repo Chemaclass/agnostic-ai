@@ -91,3 +91,22 @@ func TestMailboxSend_SaysWhenTheInputIsEmptyOrNotAnObject(t *testing.T) {
 		t.Errorf("an unknown key = %q", err)
 	}
 }
+
+func TestMailboxRelease_PrintsHowManyPathsItReleased(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	root := claimFixtureRepo(t, f)
+	f.as(agentClaude)
+	if _, err := runRoot(t, "mailbox", "claim", "src"); err != nil {
+		t.Fatal(err)
+	}
+	none := "Released 0 paths: this session holds none of them in " + root + ".\n"
+	if out, err := runRoot(t, "mailbox", "release", "never-claimed.txt"); err != nil || out != none {
+		t.Errorf("release of an unheld path = %q, %v", out, err)
+	}
+	if out, err := runRoot(t, "mailbox", "release", "src", "never-claimed.txt"); err != nil || out != "Released 1 path in "+root+".\n" {
+		t.Errorf("release of one held and one unheld path = %q, %v", out, err)
+	}
+	if out, err := runRoot(t, "mailbox", "release", "src"); err != nil || out != none {
+		t.Errorf("second release = %q, %v", out, err)
+	}
+}
