@@ -100,9 +100,9 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 }
 
 // explainFileScope is explainFile for the context report, which passes
-// noteDirectory: there a directory is noted like a missing file, since
+// notesOnly: there a directory or an unreadable path is noted like a missing file, since
 // its callers read an error as a rejected file and target.
-func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string, noteDirectory bool) (explainFileOutput, error) {
+func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string, notesOnly bool) (explainFileOutput, error) {
 	if !slices.Contains(fileContextTargets, target) {
 		return explainFileOutput{}, fmt.Errorf("explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
 	}
@@ -129,8 +129,12 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 		if pathErr, ok := errors.AsType[*fs.PathError](statErr); ok {
 			statErr = pathErr.Err
 		}
-		return explainFileOutput{}, fmt.Errorf("%s: %w", input, statErr)
-	case info.IsDir() && noteDirectory:
+		if !notesOnly {
+			return explainFileOutput{}, fmt.Errorf("%s: %w", input, statErr)
+		}
+		// The context view reports by path, as it did before the check.
+		fileNote = fmt.Sprintf("%s cannot be read (%v); matching is by path only", rel, statErr)
+	case info.IsDir() && notesOnly:
 		fileNote = rel + " is a directory, not a file"
 	case info.IsDir():
 		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
