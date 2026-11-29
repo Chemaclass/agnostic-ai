@@ -10,7 +10,7 @@ import (
 func TestNoteDroppedAgentFields_ReportsADenyListTheTargetCannotHold(t *testing.T) {
 	agents := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "rev", Meta: map[string]any{"disallowedTools": []any{"Bash"}}},
-		{Kind: spec.KindAgent, Name: "native", Meta: map[string]any{"disallowedTools": []any{"Bash"}, "x-gemini": map[string]any{"disallowedTools": []any{"run_shell_command"}}}},
+		{Kind: spec.KindAgent, Name: "native", Meta: map[string]any{"disallowedTools": []any{"Bash"}, "x-qwen": map[string]any{"disallowedTools": []any{"run_shell_command", "edit"}}}},
 		{Kind: spec.KindAgent, Name: "plain", Meta: map[string]any{}},
 	}
 	for _, c := range []struct {
@@ -18,15 +18,15 @@ func TestNoteDroppedAgentFields_ReportsADenyListTheTargetCannotHold(t *testing.T
 		caps Capabilities
 		want bool
 	}{
-		{"no deny list", Capabilities{Target: "gemini", Supports: []spec.Kind{spec.KindAgent}}, true},
-		{"keeps it", Capabilities{Target: "gemini", Supports: []spec.Kind{spec.KindAgent}, AgentFields: []string{"disallowedTools"}}, false},
+		{"no deny list", Capabilities{Target: "qwen", Supports: []spec.Kind{spec.KindAgent}}, true},
+		{"keeps it", Capabilities{Target: "qwen", Supports: []spec.Kind{spec.KindAgent}, AgentFields: []string{"disallowedTools"}}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			buf := swapWarnerForNotes(t)
 			noteDroppedAgentFields(c.caps, agents)
 			FlushCoverageNotes()
 			out := buf.String()
-			got := strings.Contains(out, "`disallowedTools` on 1 agent has no effect on gemini")
+			got := strings.Contains(out, "`disallowedTools` on 1 agent has no effect on qwen")
 			if got != c.want {
 				t.Errorf("note present = %v, want %v:\n%s", got, c.want, out)
 			}
