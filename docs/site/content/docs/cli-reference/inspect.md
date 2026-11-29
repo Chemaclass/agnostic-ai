@@ -205,7 +205,7 @@ agnostic-ai explain --context --target cursor --file src/main.go
 
 Entry-point layers, marked rule and review sections, inlined imports, always-on rules, each skill and agent description, and generated framing count separately, so the startup total matches lint. Sources sharing a document count once. A root `AGENTS.md` another tool writes counts for Cursor, and for Copilot when VS Code reads it.
 
-Skill and agent bodies and conditional rule bodies appear under `on-demand`, outside the startup total, with their own `on_demand` sum. With `--file` for Cursor or Claude Code, matching scoped rule bodies appear under `file-scope` with their own total; unmatched or uncertain ones stay on demand. Entries sort by group, then words and bytes (descending), then source path and category. Text and JSON agree.
+Skill and agent bodies and conditional rule bodies appear under `on-demand`, outside the startup total, with their own `on_demand` sum. With `--file` for Cursor or Claude Code, matching scoped rule bodies appear under `file-scope` with their own total; unmatched or uncertain ones stay on demand. A `--file` path that is not on disk adds the same note as `explain --file` (`file_note` in JSON). Entries sort by group, then words and bytes (descending), then source path and category. Text and JSON agree.
 
 ```json
 {"version": "1", "command": "explain", "target": "claude", "note": "...",

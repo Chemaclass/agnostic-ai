@@ -33,6 +33,7 @@ type explainContextOutput struct {
 	Command       string                `json:"command"`
 	Target        string                `json:"target"`
 	File          string                `json:"file,omitempty"`
+	FileNote      string                `json:"file_note,omitempty"`
 	Note          string                `json:"note"`
 	Startup       contextSize           `json:"startup"`
 	FileScope     contextSize           `json:"file_scope"`
@@ -187,7 +188,7 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		}
 	}
 	if file != "" {
-		report.File = scope.File
+		report.File, report.FileNote = scope.File, scope.FileNote
 		matched := map[string]bool{}
 		for _, item := range scope.Instructions {
 			if item.Status == contextMatch && slices.Contains(outputs[item.Source], filepath.ToSlash(item.Output)) {
@@ -266,6 +267,9 @@ func runExplainContext(cmd *cobra.Command, target, file string, jsonOut bool) er
 	_, _ = fmt.Fprintf(out, "%s estimated context\n%s\n\nStartup: %d words, %d bytes\nFile scope (additional): %d words, %d bytes\nOn demand: %d words, %d bytes\n", target, report.Note, report.Startup.Words, report.Startup.Bytes, report.FileScope.Words, report.FileScope.Bytes, report.OnDemand.Words, report.OnDemand.Bytes)
 	if report.File != "" {
 		_, _ = fmt.Fprintf(out, "File: %s\n", report.File)
+		if report.FileNote != "" {
+			_, _ = fmt.Fprintf(out, "note: %s\n", report.FileNote)
+		}
 	}
 	for _, c := range report.Contributions {
 		_, _ = fmt.Fprintf(out, "  [%s] %d words, %d bytes: %s (%s)\n", c.Load, c.Words, c.Bytes, c.Source, c.Category)
