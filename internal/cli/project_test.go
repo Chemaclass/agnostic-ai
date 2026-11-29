@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -210,6 +211,38 @@ func TestProject_PassesVerbosityToChild(t *testing.T) {
 			}
 			if got := readFile(t, log); got != tc.want+"\n" {
 				t.Errorf("child arguments: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestProject_AgainstWithoutConfigNamesTheRepository(t *testing.T) {
+	repo := setupGitRepo(t)
+	writeFile(t, filepath.Join(repo, "README.md"), "fixture\n")
+	git(t, repo, "add", "README.md")
+	git(t, repo, "commit", "-q", "-m", "init")
+	nested := filepath.Join(repo, "src")
+	if err := os.Mkdir(nested, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	silence(t)
+	for _, tc := range []struct{ name, dir, ref, want string }{
+		{"index", repo, againstIndex, "not staged"},
+		{"HEAD", repo, againstHEAD, "not committed"},
+		{"nested folder", nested, againstIndex, "not staged"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.Chdir(t, tc.dir)
+			_, err := runCLI(t, "project", "--check", "--against", tc.ref)
+			if err == nil {
+				t.Fatal("a repository without a config passed")
+			}
+			text := ErrorText(err)
+			if !strings.Contains(text, canonicalDir(repo)+" at "+tc.ref) || strings.Contains(text, "agnostic-ai-against-") || !strings.Contains(text, tc.want) {
+				t.Errorf("error: %s", text)
+			}
+			if errs.CodeOf(err) != errs.CodeConfigMissing {
+				t.Errorf("code: %q", errs.CodeOf(err))
 			}
 		})
 	}

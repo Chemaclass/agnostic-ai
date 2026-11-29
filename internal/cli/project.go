@@ -257,6 +257,16 @@ func readProjectContract(root, against string) (string, *config.Config, projectP
 	if configErr != nil && errs.CodeOf(configErr) != errs.CodeConfigMissing {
 		return root, cfg, projectPackage{}, configErr
 	}
+	if configErr != nil && against != "" {
+		// contractRoot is a temporary export that is gone when the command
+		// ends. The search went up to the Git root, which root now names.
+		state := "staged"
+		if against == againstHEAD {
+			state = "committed"
+		}
+		configErr = errs.Coded(errs.CodeConfigMissing, "read config: no %s or %s in %s at %s: the config is not %s there",
+			config.ConfigFileName, config.LegacyConfigFileName, root, against, state)
+	}
 	pkg, err := readProjectPackage(contractRoot)
 	if err == nil {
 		err = configErr
