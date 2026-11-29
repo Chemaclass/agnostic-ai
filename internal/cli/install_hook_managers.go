@@ -21,15 +21,15 @@ type hookManager struct {
 	preCommit, sync string
 	// preCommitIn and syncIn are the same lines for a project kept in a
 	// folder below the worktree root, where the manager starts. Each
-	// hookFolderMark stands for that folder. The check uses the manager's
-	// working-directory setting where it has one. The sync lines test for
+	// hookFolderMark stands for that folder. The sync lines test for
 	// a config in the folder first and end quietly without one, as the
 	// git hooks do: with the folder kept and its config gone, project
 	// would sync a project above it, or fail after git has switched.
 	// After the cd they compare physical paths, as the git hooks do, so a
 	// folder that a branch replaced with a link out of the worktree is
-	// not synced or checked. lefthook's check has no such test: its root
-	// setting changes folder before the command starts.
+	// not synced or checked. lefthook's check does not use its root
+	// setting for this reason: that changes folder before the command
+	// starts, so the command could not tell where it began.
 	preCommitIn, syncIn string
 	// install applies the config.
 	install string
@@ -58,8 +58,7 @@ post-rewrite:
 		preCommitIn: `pre-commit:
   commands:
     agnostic-ai-check:
-      root: <root>
-      run: agnostic-ai project --check --against index`,
+      run: 'agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 1; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project --check --against index ;; *) echo "agnostic-ai check skipped, <dir> leads outside this worktree" >&2; exit 1 ;; esac'`,
 		syncIn: `post-checkout:
   commands:
     agnostic-ai-sync:
@@ -154,9 +153,6 @@ repos:
 // hookFolderMark stands for the project folder in a manager's lines.
 const hookFolderMark = "<dir>"
 
-// hookRootMark stands for the folder as the value of a YAML key.
-const hookRootMark = "<root>"
-
 // plainHookFolder reports a folder name that reads the same in sh, in
 // YAML and in a manager's own templates without any quoting.
 func plainHookFolder(folder string) bool {
@@ -190,21 +186,7 @@ func (m hookManager) snippet(sync bool, folder string) (lines, note string) {
 	if !plainHookFolder(folder) {
 		return root, fmt.Sprintf("This project is in the folder %q, below the worktree root where these commands start: change each one to run in that folder.\n", folder)
 	}
-	in = strings.ReplaceAll(in, hookRootMark, yamlFolderValue(folder+"/"))
 	return strings.ReplaceAll(in, hookFolderMark, folder), ""
-}
-
-// yamlFolderValue writes a folder a plainHookFolder accepted as a YAML
-// value. Letters, digits and "._/-" read as a string as they are. A
-// name with "@" or "+" may not start a plain YAML value, so it is
-// quoted; none of the accepted characters needs an escape.
-func yamlFolderValue(folder string) string {
-	for _, r := range folder {
-		if strings.ContainsRune("@+", r) {
-			return `"` + folder + `"`
-		}
-	}
-	return folder
 }
 
 // detectHookManager returns the hook manager the worktree at root uses

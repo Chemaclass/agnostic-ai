@@ -464,7 +464,7 @@ func TestInstallHook_HookManagerSnippetNamesTheProjectFolder(t *testing.T) {
 	}{
 		"lefthook": {
 			file:      "lefthook.yml",
-			wantCheck: []string{"      root: packages/web/\n      run: agnostic-ai project --check --against index\n"},
+			wantCheck: []string{"    agnostic-ai-check:\n      run: '" + nestedCheckCommand + "'\n"},
 			wantIn: []string{
 				`run: '[ "{3}" = 1 ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; ` + nestedSyncCommand + `'`,
 				`run: '[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; ` + nestedSyncCommand + `'`,
@@ -882,43 +882,138 @@ func TestInstallHookPostCheckout_ConfiglessRootDoesNotReplaceAnotherProjectsHook
 	}
 }
 
-// "@" may not start a plain YAML value, so lefthook's root is quoted
-// for such a folder. The lines must load as YAML and keep the folder.
-func TestInstallHook_LefthookLinesAreValidYAMLForAScopedFolder(t *testing.T) {
-	root, _ := subfolderProject(t, "@scope/app")
-	if err := os.WriteFile(filepath.Join(root, "lefthook.yml"), nil, 0o644); err != nil {
+// The lines printed for a nested project are pasted into a YAML file.
+// They must load as YAML and keep the command whole, also for a folder
+// with "@", which may not start a plain YAML value.
+func TestInstallHook_ManagerLinesForANestedProjectAreValidYAML(t *testing.T) {
+	for _, folder := range []string{"packages/web", "@scope/app"} {
+		check := strings.ReplaceAll(nestedCheckCommand, "packages/web", folder)
+		sync := strings.ReplaceAll(nestedSyncCommand, "packages/web", folder)
+		for _, manager := range hookManagers {
+			checkLines, _ := manager.snippet(false, folder)
+			syncLines, _ := manager.snippet(true, folder)
+			switch manager.name {
+			case "lefthook":
+				var parsed map[string]struct {
+					Commands map[string]map[string]string `yaml:"commands"`
+				}
+				if err := yaml.Unmarshal([]byte(checkLines), &parsed); err != nil {
+					t.Fatalf("lefthook check lines for %s are not valid YAML: %v\n%s", folder, err, checkLines)
+				}
+				command := parsed["pre-commit"].Commands["agnostic-ai-check"]
+				if command["run"] != check {
+					t.Errorf("lefthook check run for %s = %q, want %q", folder, command["run"], check)
+				}
+				if _, ok := command["root"]; ok {
+					t.Errorf("lefthook check for %s still sets root:\n%s", folder, checkLines)
+				}
+				if err := yaml.Unmarshal([]byte(syncLines), &parsed); err != nil {
+					t.Fatalf("lefthook sync lines for %s are not valid YAML: %v\n%s", folder, err, syncLines)
+				}
+				if got := parsed["post-merge"].Commands["agnostic-ai-sync"]["run"]; !strings.HasSuffix(got, sync) {
+					t.Errorf("lefthook post-merge run for %s = %q", folder, got)
+				}
+			case "pre-commit":
+				var parsed struct {
+					Repos []struct {
+						Hooks []struct {
+							Entry string `yaml:"entry"`
+						} `yaml:"hooks"`
+					} `yaml:"repos"`
+				}
+				if err := yaml.Unmarshal([]byte(checkLines), &parsed); err != nil {
+					t.Fatalf("pre-commit check lines for %s are not valid YAML: %v\n%s", folder, err, checkLines)
+				}
+				if got := parsed.Repos[0].Hooks[0].Entry; got != "sh -c '"+check+"'" {
+					t.Errorf("pre-commit check entry for %s = %q", folder, got)
+				}
+				if err := yaml.Unmarshal([]byte(syncLines), &parsed); err != nil {
+					t.Fatalf("pre-commit sync lines for %s are not valid YAML: %v\n%s", folder, err, syncLines)
+				}
+				if got := parsed.Repos[0].Hooks[0].Entry; !strings.HasSuffix(got, sync+"'") {
+					t.Errorf("pre-commit sync entry for %s = %q", folder, got)
+				}
+			}
+		}
+	}
+}
+
+// managerCheckCommands returns the sh command each manager's check
+// lines run before a commit, for the project in folder.
+func managerCheckCommands(t *testing.T, folder string) map[string]string {
+	t.Helper()
+	commands := map[string]string{}
+	for _, manager := range hookManagers {
+		lines, _ := manager.snippet(false, folder)
+		var pattern string
+		switch manager.name {
+		case "lefthook":
+			pattern = `run: '([^\n]*)'$`
+		case "husky":
+			pattern = `# \.husky/pre-commit\n([^\n]*)$`
+		default:
+			pattern = `entry: sh -c '([^\n]*)'\n`
+		}
+		match := regexp.MustCompile(pattern).FindStringSubmatch(lines)
+		if match == nil {
+			t.Fatalf("no check command in the %s lines:\n%s", manager.name, lines)
+		}
+		commands[manager.name] = match[1]
+	}
+	return commands
+}
+
+// Every manager's check starts at the worktree root and enters the
+// folder itself, so it can tell a folder that a branch replaced with a
+// link to another checkout, and fails there with one line.
+func TestInstallHook_ManagerCheckLinesStayInsideTheWorktree(t *testing.T) {
+	bin, log := writingFakeAgnosticAI(t)
+	root, project := subfolderProject(t, "app")
+	testutil.Chdir(t, root)
+	run := func(command string) (string, error) {
+		cmd := exec.Command("sh", "-c", command)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for name, command := range managerCheckCommands(t, "app") {
+		if err := os.Remove(log); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if out, err := run(command); err != nil {
+			t.Errorf("%s check in the real folder: %v %q", name, err, out)
+		}
+		calls, _ := os.ReadFile(log)
+		if want := "project --check --against index cwd=" + canonicalPath(t, project); strings.TrimSpace(string(calls)) != want {
+			t.Errorf("%s calls = %q, want %q", name, calls, want)
+		}
+	}
+
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	manager, _, _ := detectHookManager(root)
-
-	for _, sync := range []bool{false, true} {
-		lines, note := manager.snippet(sync, "@scope/app")
-		if note != "" {
-			t.Fatalf("the folder was not named: %s", note)
+	if err := os.RemoveAll(project); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, project); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Remove(log); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for name, command := range managerCheckCommands(t, "app") {
+		out, err := run(command)
+		if err == nil || !strings.Contains(out, "leads outside this worktree") || strings.Count(strings.TrimSpace(out), "\n") != 0 {
+			t.Errorf("%s check with the link: want one line and a failure, got %v %q", name, err, out)
 		}
-		var parsed map[string]struct {
-			Commands map[string]struct {
-				Root string `yaml:"root"`
-				Run  string `yaml:"run"`
-			} `yaml:"commands"`
-		}
-		if err := yaml.Unmarshal([]byte(lines), &parsed); err != nil {
-			t.Fatalf("the lines are not valid YAML: %v\n%s", err, lines)
-		}
-		if !sync {
-			if got := parsed["pre-commit"].Commands["agnostic-ai-check"].Root; got != "@scope/app/" {
-				t.Errorf("root = %q, want @scope/app/\n%s", got, lines)
-			}
-		} else if got := parsed["post-merge"].Commands["agnostic-ai-sync"].Run; !strings.Contains(got, "cd @scope/app || exit 0") {
-			t.Errorf("post-merge run = %q", got)
+		if _, statErr := os.Stat(filepath.Join(other, "synced-by-hook")); !os.IsNotExist(statErr) {
+			t.Errorf("%s check ran in the other checkout: %v", name, statErr)
 		}
 	}
-	out, err := runInstallHook()
-	if err != nil || !strings.Contains(out, "      root: \"@scope/app/\"\n") {
-		t.Errorf("install-hook: %v\n%s", err, out)
-	}
-	if lines, _ := manager.snippet(false, "packages/web"); !strings.Contains(lines, "      root: packages/web/\n") {
-		t.Errorf("a plain folder is no longer unquoted:\n%s", lines)
+	if calls, _ := os.ReadFile(log); len(calls) != 0 {
+		t.Errorf("agnostic-ai ran with the link in place: %s", calls)
 	}
 }
 
