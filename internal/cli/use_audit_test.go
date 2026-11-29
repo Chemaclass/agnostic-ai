@@ -335,3 +335,60 @@ func TestSync_AQuietSyncStillLeavesTheListForTheNextOne(t *testing.T) {
 		t.Errorf("the sync after a quiet one must list codex:\n%s", log.String())
 	}
 }
+
+// An unknown tool with no close match lists the tools use takes. The
+// printed error holds no fix text about sync flags (#4188).
+func TestUse_AnUnknownToolListsTheToolsItTakes(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+
+	_, err := runCLI(t, "use", "bogus")
+
+	if err == nil {
+		t.Fatal("use bogus passed")
+	}
+	text := ErrorText(err)
+	for _, want := range []string{`unknown tool "bogus"`, "claude", "codex", "agnostic-ai use --help"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("error lacks %q:\n%s", want, text)
+		}
+	}
+	for _, not := range []string{"`-t`", "PATH"} {
+		if strings.Contains(text, not) {
+			t.Errorf("error holds %q, which use does not take:\n%s", not, text)
+		}
+	}
+	if _, err := os.Stat("agnostic-ai.yaml"); err == nil {
+		t.Error("use wrote a config for an unknown tool")
+	}
+}
+
+// A mistyped tool keeps its suggestion, without the sync fix text.
+func TestUse_AMistypedToolSuggestsWithoutSyncAdvice(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+
+	_, err := runCLI(t, "use", "codx")
+
+	if err == nil {
+		t.Fatal("use codx passed")
+	}
+	text := ErrorText(err)
+	if !strings.Contains(text, `unknown tool "codx" (did you mean codex?)`) {
+		t.Errorf("error lacks the suggestion:\n%s", text)
+	}
+	if strings.Contains(text, "`-t`") {
+		t.Errorf("error holds sync advice:\n%s", text)
+	}
+}
+
+// The help says what use changes, not that it launches a tool.
+func TestUse_HelpSaysWhatItWrites(t *testing.T) {
+	cmd := newUseCmd()
+	if strings.HasPrefix(cmd.Short, "Start using") {
+		t.Errorf("Short reads as if use launches the tool: %q", cmd.Short)
+	}
+	for _, want := range []string{"agnostic-ai.yaml", "replac", ".gitignore", "no flags of its own"} {
+		if !strings.Contains(cmd.Long, want) {
+			t.Errorf("Long lacks %q:\n%s", want, cmd.Long)
+		}
+	}
+}

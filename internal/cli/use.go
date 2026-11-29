@@ -28,11 +28,18 @@ import (
 func newUseCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "use <tool>...",
-		Short: "Start using an AI tool with what the project already has, in one step.",
-		Long: "Sets the project up when it has no agnostic-ai.yaml yet, importing the instructions, " +
-			"skills, agents, hooks, and MCP servers of the tools it already uses. Adds each named tool " +
-			"to targets, imports that tool's own existing config first, syncs, and shows what the " +
-			"tool now reads.",
+		Short: "Set a project up for an AI tool: add it to targets, import its config, sync.",
+		Long: "Adds each named tool to targets in agnostic-ai.yaml, imports that tool's own existing " +
+			"config into .agnostic-ai/ first, syncs, and shows what the tool now reads. It does not " +
+			"start the tool.\n\n" +
+			"When the project has no agnostic-ai.yaml yet, use creates it for the named tools and " +
+			"the tools it detects, and imports the instructions, skills, agents, hooks, and MCP " +
+			"servers they already have.\n\n" +
+			"The sync writes each target's native files from .agnostic-ai/, replacing what they " +
+			"held; files under sync.unmanaged are left alone. A new project also gets a managed " +
+			".gitignore block. Without a terminal that block ignores the generated files; set " +
+			"gitignore.enabled: false in agnostic-ai.yaml to commit them.\n\n" +
+			"use has no flags of its own. Tools: " + strings.Join(adapters.Names(), ", ") + ".",
 		Example: `  # Switching to Codex this month
   agnostic-ai use codex
 
@@ -102,15 +109,17 @@ func newUseCmd() *cobra.Command {
 }
 
 // knownTools checks each name against the built-in targets, with a
-// did-you-mean for a likely typo.
+// did-you-mean for a likely typo, or the names use takes. The error has
+// no code: the fix text of the unknown-target code is about sync flags
+// and external adapters, which use does not take.
 func knownTools(args []string) ([]string, error) {
 	var tools []string
 	for _, a := range args {
 		if !slices.Contains(adapters.Names(), a) {
 			if s := suggest.Name(a, adapters.Names()); s != "" {
-				return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q (did you mean %s?)", a, s)
+				return nil, fmt.Errorf("unknown tool %q (did you mean %s?); run agnostic-ai use --help for the tools it takes", a, s)
 			}
-			return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q; see https://agnostic-ai.org/docs/targets/", a)
+			return nil, fmt.Errorf("unknown tool %q; use takes one of: %s\nrun agnostic-ai use --help, or see https://agnostic-ai.org/docs/targets/", a, strings.Join(adapters.Names(), ", "))
 		}
 		if !slices.Contains(tools, a) {
 			tools = append(tools, a)
