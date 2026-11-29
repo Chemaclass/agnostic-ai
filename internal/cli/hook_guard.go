@@ -53,7 +53,7 @@ func newHookGuardCmd() *cobra.Command {
 			defer adapters.SetWarner(os.Stderr)
 			switch args[0] {
 			case "after-edit":
-				return guardAfterEdit(raw, target)
+				return guardAfterEdit(raw, target, wd)
 			case "stop":
 				return guardStop(raw)
 			}
@@ -65,8 +65,9 @@ func newHookGuardCmd() *cobra.Command {
 }
 
 // guardAfterEdit reports the error findings lint raises on the specs an
-// edit touched.
-func guardAfterEdit(raw []byte, target string) error {
+// edit touched. start is the directory the hook started in, which a
+// payload without a `cwd` may name its relative paths from.
+func guardAfterEdit(raw []byte, target, start string) error {
 	if target == "" {
 		target = os.Getenv(adapters.HookTargetEnv)
 	}
@@ -81,9 +82,16 @@ func guardAfterEdit(raw []byte, target string) error {
 	if err != nil {
 		return nil
 	}
+	changes := payload.Relative(root)
+	// Augment names paths from the workspace root. For the others, a
+	// relative path may also start from the hook's own directory.
+	if payload.Cwd == "" && target != "augment" {
+		payload.Cwd = start
+		changes = append(changes, payload.Relative(root)...)
+	}
 	var edited []string
-	for _, c := range payload.Relative(root) {
-		if c.Action != hookpaths.ActionDelete {
+	for _, c := range changes {
+		if c.Action != hookpaths.ActionDelete && !slices.Contains(edited, c.Path) {
 			edited = append(edited, c.Path)
 		}
 	}
