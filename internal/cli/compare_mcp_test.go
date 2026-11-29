@@ -571,3 +571,34 @@ func TestCompare_MCPUnstatedTransportIsNotADifference(t *testing.T) {
 		t.Errorf("a type the spec sets keeps counting when results differ: %+v", field)
 	}
 }
+
+// The unstated-transport exception covers two tools that both write the
+// server. A tool with no MCP support, or one a target filter skips, is
+// still a difference on every row.
+func TestCompare_MCPUnstatedTransportStillCountsALostServer(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/mcps/fs.yaml"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, aider, cursor]\n")
+	writeFile(t, path, "name: fs\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out := compareJSON(t, "claude", "aider")
+	if r := findCompareResult(t, out, path, "type", "claude"); r.Status != statusUnknown {
+		t.Fatalf("claude type: %+v, want unknown", r)
+	}
+	if r := findCompareResult(t, out, path, "type", "aider"); r.Status != statusUnsupported {
+		t.Fatalf("aider type: %+v, want unsupported", r)
+	}
+	if f := findCompareField(t, out, path, "type"); !f.Differs {
+		t.Errorf("unknown against unsupported must count: %+v", f)
+	}
+
+	writeFile(t, path, "name: fs\ntarget-exclude: cursor\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out = compareJSON(t, "claude", "cursor")
+	if r := findCompareResult(t, out, path, "type", "cursor"); r.Status != statusExcluded {
+		t.Fatalf("cursor type: %+v, want excluded", r)
+	}
+	if f := findCompareField(t, out, path, "type"); !f.Differs {
+		t.Errorf("unknown against excluded must count: %+v", f)
+	}
+}

@@ -89,7 +89,10 @@ type compareResult struct {
 	// authorOmitted marks a field the spec itself withholds from the
 	// target. It is the author's choice, so it is no difference when the
 	// other target carries the value it was given.
-	authorOmitted      bool
+	authorOmitted bool
+	// noTransportKey marks an MCP `type` result for a server the target
+	// writes without any transport key.
+	noTransportKey     bool
 	permissionMeaning  string
 	permissionComplete bool
 }
@@ -253,7 +256,8 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 			}
 			cf.Differs = cf.Results[0].Status != cf.Results[1].Status &&
 				!omittedAgainstCarried(cf.Results[0], cf.Results[1]) && !omittedAgainstCarried(cf.Results[1], cf.Results[0])
-			if e.Kind == spec.KindMCP && f == "type" && mcpTransportUnstated(e, targets) && slices.ContainsFunc(cf.Results, func(r compareResult) bool { return r.Status == statusUnknown }) {
+			if e.Kind == spec.KindMCP && f == "type" && mcpTransportUnstated(e, targets) &&
+				(implicitTransportPair(cf.Results[0], cf.Results[1]) || implicitTransportPair(cf.Results[1], cf.Results[0])) {
 				cf.Differs = false
 			}
 			if e.Kind == spec.KindSettings {

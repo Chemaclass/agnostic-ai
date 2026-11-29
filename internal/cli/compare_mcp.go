@@ -55,6 +55,14 @@ func comparedMCPFields(e spec.Entry, keys, targets []string) []string {
 	return fields
 }
 
+// implicitTransportPair reports whether both targets write the server,
+// silent with no transport key and stated with one. With a spec that
+// sets no `type`, that pair launches the same server. A target that
+// does not write the server (unsupported, excluded) never matches.
+func implicitTransportPair(silent, stated compareResult) bool {
+	return silent.noTransportKey && (stated.Status == statusPreserved || stated.Status == statusTranslated)
+}
+
 // mcpTransportUnstated reports whether the spec sets no `type` for any
 // of targets. The `type` row is then compare's own addition, and a
 // target that writes no transport key is no evidence of a difference.
@@ -110,6 +118,7 @@ func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target 
 			switch {
 			case len(paths) == 0:
 				r.Status, r.Reason = statusUnknown, "the native output does not state an explicit transport"
+				r.noTransportKey = true
 			case verbatim && !renamed:
 				r.Status, r.Paths = statusPreserved, paths
 			case renamed:

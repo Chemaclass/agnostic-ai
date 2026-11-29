@@ -289,7 +289,7 @@ MCP rules:
 
 - Results never show command, argument, URL, environment, or header values, defaults, or reference text.
 - A server whose URL or argument reference the tool cannot represent may be omitted whole.
-- No explicit transport gives `unknown`. When the spec sets no `type` either, that row does not count as a difference.
+- No explicit transport gives `unknown`. When the spec sets no `type` either and the other tool writes the server, that row does not count as a difference.
 
 Permission rules:
 
