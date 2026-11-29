@@ -180,6 +180,8 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	return whyOnDisk(out, rel, projectRoot), nil
 }
 
+var errDanglingLink = errors.New("the path is a link whose target is missing")
+
 // whyOnDisk records on the report whether the traced file rel is on
 // disk. A folder at that path is not the file and blocks it. A path that leaves the
 // project is not looked up.
@@ -188,7 +190,12 @@ func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
 		report.existsErr = errors.New("the path is outside the project")
 		return report
 	}
-	fi, err := os.Stat(filepath.Join(projectRoot, rel))
+	// rel has its links followed, so a link still at that path is one
+	// that does not resolve. Lstat keeps the check off its target.
+	fi, err := os.Lstat(filepath.Join(projectRoot, rel))
+	if err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		err = errDanglingLink
+	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		report.existsErr = whyStatCause(err)
 		return report
@@ -702,8 +709,10 @@ func whyUntrackedError(input, rel, projectRoot string, sameName ...string) error
 	if !filepath.IsLocal(rel) {
 		return fmt.Errorf(notTracked+". Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output%s", input, hint)
 	}
-	_, err := os.Lstat(filepath.Join(projectRoot, rel))
+	fi, err := os.Lstat(filepath.Join(projectRoot, rel))
 	switch {
+	case err == nil && fi.Mode()&os.ModeSymlink != 0:
+		return fmt.Errorf(notTracked+": the path is a link whose target is missing, and no adapter output matches it%s", input, hint)
 	case err == nil:
 		return fmt.Errorf(notTracked+": the file exists, but no adapter output matches this path. `why` traces generated files only%s", input, hint)
 	case errors.Is(err, os.ErrNotExist):

@@ -1110,3 +1110,41 @@ func TestWhy_FolderAtTheOutputPathIsReportedAsInTheWay(t *testing.T) {
 		t.Errorf("want exists false and blocked_by directory, got %v and %v", got["exists"], got["blocked_by"])
 	}
 }
+
+// A link whose target is missing is not a file that exists, and its
+// target is never looked up.
+func TestWhy_DanglingLinkIsNamedAsOne(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+		".agnostic-ai/.sync-state":    whySyncedState,
+	})
+	if err := os.Symlink("nowhere", "dangling"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := runWhyErr(t, "dangling")
+	if err == nil || !strings.Contains(err.Error(), "a link whose target is missing") || strings.Contains(err.Error(), "the file exists") {
+		t.Errorf("want the dangling link named, got %v", err)
+	}
+	if err != nil && !strings.Contains(err.Error(), "not synced or not tracked") {
+		t.Errorf("want the not-tracked phrase kept, got %v", err)
+	}
+
+	// The same at the path of a generated file: not a file on disk.
+	if err := os.MkdirAll(filepath.Join(".claude", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("nowhere", filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Fatal(err)
+	}
+	text, err := runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "status: could not check the file on disk (the path is a link whose target is missing)") {
+		t.Errorf("want the dangling link in the status, got:\n%s", text)
+	}
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != nil {
+		t.Errorf("exists: want null, got %v", got["exists"])
+	}
+}
