@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -143,8 +144,81 @@ func handoffCommitID(head string) bool {
 	return true
 }
 
+// handoffGitRun runs one read-only Git command in root, with stdin as its
+// input, and returns its standard output. A test replaces it to count the
+// commands.
+var handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), againstGitTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd.Dir, cmd.Env = root, isolatedGitEnv()
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return string(out), nil
+}
+
 func handoffGit(root string, args ...string) (string, error) {
-	return gitOutput(root, isolatedGitEnv(), append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	return handoffGitRun(root, "", args...)
+}
+
+// handoffChecks answers two questions for one project with two Git
+// commands, however many files there are: whether Git ignores the task
+// store, and which of files are safe to read. A safe file is a regular
+// file reached through no link that Git ignores and does not track. When
+// a batched command fails, each file is checked on its own instead.
+func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) bool) {
+	probe := filepath.Join(store, "handoff.md")
+	infos := map[string]os.FileInfo{}
+	var ask []string
+	if handoffNoSymlinks(project, store) {
+		ask = append(ask, probe)
+	}
+	for _, path := range files {
+		if !handoffNoSymlinks(project, path) {
+			continue
+		}
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			infos[path] = info
+			ask = append(ask, path)
+		}
+	}
+	if len(ask) == 0 {
+		return false, func(string) bool { return false }
+	}
+	// check-ignore exits 1 when it matched no path, which is an answer.
+	ignored, err := handoffGitRun(project, strings.Join(ask, "\x00")+"\x00", "check-ignore", "-z", "--stdin")
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
+		ignored, err = "", nil
+	}
+	var listed string
+	if err == nil {
+		listed, err = handoffGit(project, "ls-files", "-z", "--", filepath.Join(project, ".agnostic-ai", "local"))
+	}
+	if err != nil {
+		return handoffIgnoredStore(project), func(path string) bool { return handoffSafeFile(project, path) }
+	}
+	// A tracked file is matched by identity on disk: the index may spell
+	// its name in another letter case than the folder listing does.
+	var tracked []os.FileInfo
+	for name := range strings.SplitSeq(listed, "\x00") {
+		if info, err := os.Lstat(filepath.Join(project, name)); name != "" && err == nil {
+			tracked = append(tracked, info)
+		}
+	}
+	// Git echoes each ignored path as it was given, bar the separator.
+	names := map[string]bool{}
+	for name := range strings.SplitSeq(ignored, "\x00") {
+		names[filepath.ToSlash(name)] = true
+	}
+	return names[filepath.ToSlash(probe)], func(path string) bool {
+		info, ok := infos[path]
+		return ok && names[filepath.ToSlash(path)] && !slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) })
+	}
 }
 
 func handoffWorktrees(root string) []handoffWorktree {
@@ -236,44 +310,49 @@ func handoffResume(ctx context.Context, folder string) (*mailbox.Resume, *mailbo
 }
 
 func readHandoffNotes(root string, worktrees []handoffWorktree, strict bool) (map[string]listedHandoff, error) {
-	projects := []string{root}
+	// The main worktree's project is read first, and only when Git
+	// ignores its task store.
+	projects, shared := []string{canonicalDir(root)}, ""
 	if len(worktrees) > 0 && !worktrees[0].bare && !worktrees[0].prunable {
 		top, err := handoffGit(root, "rev-parse", "--show-toplevel")
 		if err == nil {
 			prefix, err := filepath.Rel(canonicalDir(strings.TrimSpace(top)), root)
 			if err == nil {
-				shared := canonicalDir(filepath.Join(worktrees[0].path, prefix))
-				relative, err := filepath.Rel(worktrees[0].path, shared)
-				if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && handoffIgnoredStore(shared) {
+				candidate := canonicalDir(filepath.Join(worktrees[0].path, prefix))
+				relative, err := filepath.Rel(worktrees[0].path, candidate)
+				if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && candidate != projects[0] {
+					shared = candidate
 					projects = append([]string{shared}, projects...)
 				}
 			}
 		}
 	}
-	seen := map[string]bool{}
 	notes := map[string]listedHandoff{}
 	for _, project := range projects {
-		project = canonicalDir(project)
-		if seen[project] {
-			continue
-		}
-		seen[project] = true
+		store := filepath.Join(project, ".agnostic-ai", "local", "handoffs")
 		var files []string
-		if handoffIgnoredStore(project) {
-			store := filepath.Join(project, ".agnostic-ai", "local", "handoffs")
-			entries, err := os.ReadDir(store)
-			if strict && err != nil && !os.IsNotExist(err) {
-				return nil, fmt.Errorf("%s: %w", store, err)
-			}
+		var storeErr error
+		if handoffNoSymlinks(project, store) {
+			var entries []os.DirEntry
+			entries, storeErr = os.ReadDir(store)
 			for _, entry := range entries {
 				if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".md") {
 					files = append(files, filepath.Join(store, entry.Name()))
 				}
 			}
 		}
-		files = append(files, filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.md"), filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.auto.md"))
-		for _, path := range files {
-			if !handoffSafeFile(project, path) {
+		legacy := []string{filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.md"), filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.auto.md")}
+		storeIgnored, safe := handoffChecks(project, store, slices.Concat(files, legacy))
+		if !storeIgnored {
+			if project == shared {
+				continue
+			}
+			files = nil
+		} else if strict && storeErr != nil && !os.IsNotExist(storeErr) {
+			return nil, fmt.Errorf("%s: %w", store, storeErr)
+		}
+		for _, path := range append(files, legacy...) {
+			if !safe(path) {
 				continue
 			}
 			note, ok, err := readHandoffHeader(path)

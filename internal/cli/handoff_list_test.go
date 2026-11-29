@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
 	"path/filepath"
 	"strings"
@@ -83,5 +85,67 @@ func TestHandoffList_HelpNamesTheNoteFilesAndColumnValues(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("help misses %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestHandoffList_GitCallsDoNotGrowWithNotes(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	store := filepath.Join(main, ".agnostic-ai", "local", "handoffs")
+	run, calls := handoffGitRun, 0
+	handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+		calls++
+		return run(root, stdin, args...)
+	}
+	t.Cleanup(func() { handoffGitRun = run })
+	count := func(notes int) int {
+		t.Helper()
+		for i := range notes {
+			name := fmt.Sprintf("gone-%02d", i)
+			writeListHandoff(t, filepath.Join(store, name+".md"), "gone/"+name, "/gone/"+name, head, "ready", "none")
+		}
+		calls = 0
+		listed, err := listHandoffFiles(canonicalDir(main), handoffWorktrees(main))
+		if err != nil || len(listed) != notes {
+			t.Fatalf("listed %d notes, want %d: %v", len(listed), notes, err)
+		}
+		return calls
+	}
+	if few, many := count(2), count(20); few != many || many > 6 {
+		t.Errorf("Git calls: %d for 2 notes, %d for 20 notes; want the same small number", few, many)
+	}
+}
+
+func TestHandoffList_BatchedChecksSkipATrackedNote(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	store := filepath.Join(main, ".agnostic-ai", "local", "handoffs")
+	writeListHandoff(t, filepath.Join(store, "kept.md"), "task/kept", main, head, "ready", "none")
+	writeListHandoff(t, filepath.Join(store, "tracked.md"), "task/tracked", main, head, "ready", "none")
+	git(t, main, "add", "-f", filepath.Join(store, "tracked.md"))
+	out, err := runRoot(t, "handoff", "list")
+	if err != nil {
+		t.Fatalf("handoff list: %v %s", err, out)
+	}
+	if !strings.Contains(out, "task/kept") || strings.Contains(out, "task/tracked") {
+		t.Errorf("want only the untracked note: %s", out)
+	}
+}
+
+func TestHandoffList_FallsBackToOneCheckPerFileWhenTheBatchFails(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	writeListHandoff(t, filepath.Join(main, ".agnostic-ai", "local", "handoffs", "kept.md"), "task/kept", main, head, "ready", "none")
+	run := handoffGitRun
+	handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+		if stdin != "" {
+			return "", errors.New("git check-ignore: batch refused")
+		}
+		return run(root, stdin, args...)
+	}
+	t.Cleanup(func() { handoffGitRun = run })
+	out, err := runRoot(t, "handoff", "list")
+	if err != nil || !strings.Contains(out, "task/kept") {
+		t.Errorf("note lost when the batched check failed: %v %s", err, out)
 	}
 }
