@@ -346,18 +346,20 @@ func renderGraphText(w io.Writer, g graphData) error {
 		}
 	}
 
+	// The last column is not padded, so no line ends with a space.
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-*s |", specWidth, specCol)
-	for i, t := range targets {
-		fmt.Fprintf(&b, " %-*s", colWidth[i], t)
-	}
-	b.WriteByte('\n')
-	for n, r := range rows {
-		fmt.Fprintf(&b, "%-*s |", specWidth, labels[n])
+	writeLine := func(label string, value func(target string) string) {
+		var line strings.Builder
+		fmt.Fprintf(&line, "%-*s |", specWidth, label)
 		for i, t := range targets {
-			fmt.Fprintf(&b, " %-*s", colWidth[i], cell(r, t))
+			fmt.Fprintf(&line, " %-*s", colWidth[i], value(t))
 		}
+		b.WriteString(strings.TrimRight(line.String(), " "))
 		b.WriteByte('\n')
+	}
+	writeLine(specCol, func(t string) string { return t })
+	for n, r := range rows {
+		writeLine(labels[n], func(t string) string { return cell(r, t) })
 	}
 	_, err := io.WriteString(w, b.String())
 	return err

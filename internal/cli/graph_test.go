@@ -375,3 +375,19 @@ func TestGraph_SpecsSharingANameGetOneRowEach(t *testing.T) {
 		t.Errorf("want a plain label for a lone row, got:\n%s", one)
 	}
 }
+
+func TestGraph_TextMatrixHasNoTrailingSpaces(t *testing.T) {
+	writeGraphProject(t, "[claude, cursor, codex]", map[string]string{
+		".agnostic-ai/mcps/fs.yaml": "name: fs\ncommand: /usr/bin/false\n",
+	})
+
+	got := runGraph(t)
+	if !strings.Contains(got, "fs ") {
+		t.Fatalf("want an fs row, got:\n%s", got)
+	}
+	for line := range strings.SplitSeq(got, "\n") {
+		if strings.HasSuffix(line, " ") {
+			t.Errorf("line ends with a space: %q", line)
+		}
+	}
+}
