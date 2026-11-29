@@ -181,6 +181,72 @@ func TestInitCmd_MemoryIsConfirmedInTheOutput(t *testing.T) {
 	})
 }
 
+// validateInitBase reads only the spelling of [dir]. A base, or a source
+// folder under it, that is a link out of the project sent the scaffold's
+// folders and its demo or preset files there.
+func TestInitCmd_RefusesAScaffoldThroughALinkOutOfTheProject(t *testing.T) {
+	cases := map[string]struct {
+		link  string // created in the project, pointing at the outside folder
+		flags []string
+	}{
+		"linked base":                    {"cfg", []string{"--all"}},
+		"linked base with demo":          {"cfg", []string{"--all", "--demo"}},
+		"linked base dry run":            {"cfg", []string{"--all", "--dry-run"}},
+		"linked source folder":           {"cfg/rules", []string{"--all", "--preset", "go"}},
+		"linked source folder with demo": {"cfg/rules", []string{"--all", "--demo"}},
+		"linked default rules folder":    {".agnostic-ai/rules", []string{"--all", "--preset", "go"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			outside := t.TempDir()
+			writeFile(t, filepath.Join(outside, "keep.md"), "mine\n")
+			dir := testutil.TempCwd(t)
+			if err := os.MkdirAll(filepath.Dir(tc.link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, tc.link); err != nil {
+				t.Skip("symlinks are not available:", err)
+			}
+			base := strings.Split(tc.link, "/")[0]
+			args := []string{"init"}
+			if base != defaultBaseDir {
+				args = append(args, base)
+			}
+			out, err := runRoot(t, append(args, tc.flags...)...)
+			if err == nil || !strings.Contains(err.Error(), "outside the project") {
+				t.Fatalf("err = %v, want a refusal that names the link out of the project:\n%s", err, out)
+			}
+			if entries, _ := os.ReadDir(outside); len(entries) != 1 || entries[0].Name() != "keep.md" {
+				t.Errorf("init wrote through the link: %v", entries)
+			}
+			if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != base {
+				t.Errorf("a refused init left files behind: %v", entries)
+			}
+			if entries, _ := os.ReadDir(filepath.Dir(tc.link)); len(entries) != 1 {
+				t.Errorf("a refused init wrote next to the link: %v", entries)
+			}
+		})
+	}
+}
+
+// A link that stays inside the project is an ordinary folder to init.
+func TestInitCmd_AcceptsALinkedDirInsideTheProject(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	captureLogOut(t)
+	if err := os.Mkdir("real", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", "cfg"); err != nil {
+		t.Skip("symlinks are not available:", err)
+	}
+	if _, err := runRoot(t, "init", "cfg", "--all"); err != nil {
+		t.Fatalf("init cfg: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "real", "rules")); err != nil {
+		t.Errorf("source folders should land in the linked folder: %v", err)
+	}
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {

@@ -120,6 +120,9 @@ func newInitCmd() *cobra.Command {
 					return err
 				}
 			}
+			if err := checkScaffoldLinks(".", base, preset, demo); err != nil {
+				return err
+			}
 			// Checked up front like the preset: the import runs after the
 			// scaffold, and a typo there left a project the corrected
 			// run then refused as already existing.

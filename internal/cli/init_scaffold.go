@@ -263,6 +263,56 @@ func declaredSourceDirs(base string) []string {
 	return scaffoldKinds
 }
 
+// checkScaffoldLinks refuses a scaffold that would write through a link
+// leading outside the project: the custom base and the source folders
+// it declares, and each demo or preset file. validateInitBase reads only
+// the spelling of [dir], and a folder that exists can be such a link.
+// It applies the guard sync applies before a write, and runs before
+// anything is created.
+func checkScaffoldLinks(root, base, preset string, demo bool) error {
+	baseDir := filepath.Join(root, base)
+	var paths []string
+	if kinds := declaredSourceDirs(base); len(kinds) > 0 {
+		paths = append(paths, baseDir)
+		for _, k := range kinds {
+			paths = append(paths, filepath.Join(baseDir, k))
+		}
+	}
+	collect := func(fsys fs.FS, dir string, dst func(embedded string) string) error {
+		return fs.WalkDir(fsys, dir, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if !d.IsDir() {
+				paths = append(paths, dst(path))
+			}
+			return nil
+		})
+	}
+	if demo {
+		if err := collect(demoFS, "initdata", func(embedded string) string {
+			p, _ := demoDestination(root, baseDir, embedded)
+			return p
+		}); err != nil {
+			return err
+		}
+	}
+	if preset != "" {
+		dir := presetRoot + "/" + preset
+		if err := collect(presetFS, dir, func(embedded string) string {
+			return filepath.Join(baseDir, filepath.FromSlash(strings.TrimPrefix(embedded, dir+"/")))
+		}); err != nil {
+			return err
+		}
+	}
+	for _, p := range paths {
+		if err := config.CheckProjectLinks(root, p, "write", false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // scaffoldSilently writes the scaffold without the guidance, for the
 // project copy `init --from --dry-run` imports into.
 func scaffoldSilently(opts scaffoldOptions) error {
