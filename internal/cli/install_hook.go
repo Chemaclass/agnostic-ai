@@ -8,11 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -515,7 +517,42 @@ func reportHook(out io.Writer, path string, written hookWrite, suffix string) {
 // writeHookAt ensures dir exists and writes block into its hook file
 // (block.file): a new sh script when there is none, nothing when the
 // hook already holds block, and otherwise block appended to the hook.
+// The hook is executable afterwards, or the error says it is not.
 func writeHookAt(dir string, block hookBlock) (hookWrite, error) {
+	written, err := writeHookContent(dir, block)
+	if err != nil {
+		return 0, err
+	}
+	return written, makeHookExecutable(dir, filepath.Join(dir, block.file))
+}
+
+// makeHookExecutable adds the execute bit to the hook at path, in the
+// hooks folder dir, for everyone who can read it. Git skips a hook that
+// is not executable, and writing to a file that exists keeps its mode.
+// A hook that is a link leading out of the folder holding dir keeps its
+// mode: the file it names is not this repository's to change.
+func makeHookExecutable(dir, path string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	mode := info.Mode().Perm()
+	if mode&0o100 != 0 {
+		return nil
+	}
+	if err := config.CheckProjectLinks(filepath.Dir(dir), path, "chmod", false); err != nil {
+		return fmt.Errorf("%s holds the lines but is not executable, so git skips it; run `chmod +x` on it yourself: %w", path, err)
+	}
+	if err := os.Chmod(path, mode|0o100|(mode&0o444)>>2); err != nil {
+		return fmt.Errorf("%s holds the lines but is not executable, so git skips it; run `chmod +x` on it: %w", path, err)
+	}
+	return nil
+}
+
+func writeHookContent(dir string, block hookBlock) (hookWrite, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dir, err)
 	}

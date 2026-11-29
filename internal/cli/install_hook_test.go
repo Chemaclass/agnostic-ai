@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -374,5 +375,104 @@ func TestInstallHook_QuietKeepsTheSharedWarning(t *testing.T) {
 	}
 	if !strings.Contains(out, "warning: git no longer runs these hooks") || strings.Contains(out, "installed") {
 		t.Errorf("want only the warning under -q, got %q", out)
+	}
+}
+
+func TestWriteHookAt_LeavesTheHookExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no execute bit on Windows")
+	}
+	for name, tc := range map[string]struct {
+		existing string
+		mode     os.FileMode
+		want     hookWrite
+		wantMode os.FileMode
+	}{
+		"appended":           {"#!/bin/sh\necho mine\n", 0o644, hookAppended, 0o755},
+		"created over empty": {"", 0o644, hookCreated, 0o755},
+		"unchanged":          {"#!/bin/sh\n" + projectHook.text(), 0o644, hookUnchanged, 0o755},
+		"updated":            {"#!/bin/sh\nagnostic-ai sync --check\n", 0o600, hookUpdated, 0o700},
+		"already executable": {"#!/bin/sh\necho mine\n", 0o700, hookAppended, 0o700},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := setupGitRepo(t)
+			hooksDir := filepath.Join(dir, ".git", "hooks")
+			path := filepath.Join(hooksDir, "pre-commit")
+			if err := os.WriteFile(path, []byte(tc.existing), tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+
+			written, err := writeHookAt(hooksDir, projectHook)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if written != tc.want {
+				t.Errorf("written = %v, want %v", written, tc.want)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Mode().Perm()&0o111 == 0 || info.Mode().Perm() != tc.wantMode {
+				t.Errorf("mode = %v, want %v", info.Mode().Perm(), tc.wantMode)
+			}
+		})
+	}
+}
+
+func TestWriteHookAt_KeepsTheModeOfAHookLinkedOutOfTheRepository(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no execute bit on Windows")
+	}
+	dir := setupGitRepo(t)
+	outside := filepath.Join(t.TempDir(), "mine.sh")
+	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hooksDir := filepath.Join(dir, ".git", "hooks")
+	path := filepath.Join(hooksDir, "pre-commit")
+	if err := os.Symlink(outside, path); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := writeHookAt(hooksDir, projectHook)
+	if err == nil || !strings.Contains(err.Error(), "not executable") || !strings.Contains(err.Error(), "chmod +x") {
+		t.Fatalf("want an error saying the hook is not executable and how to fix it, got %v", err)
+	}
+	info, statErr := os.Stat(outside)
+	if statErr != nil {
+		t.Fatal(statErr)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Errorf("changed the mode of a file outside the repository: %v", info.Mode().Perm())
+	}
+}
+
+func TestWriteHookAt_MakesAHookLinkedInsideTheHooksFolderExecutable(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no execute bit on Windows")
+	}
+	dir := setupGitRepo(t)
+	hooksDir := filepath.Join(dir, ".git", "hooks")
+	target := filepath.Join(hooksDir, "shared.sh")
+	if err := os.WriteFile(target, []byte("#!/bin/sh\necho mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("shared.sh", filepath.Join(hooksDir, "pre-commit")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if _, err := writeHookAt(hooksDir, projectHook); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o755 {
+		t.Errorf("mode = %v, want 0755", info.Mode().Perm())
 	}
 }
