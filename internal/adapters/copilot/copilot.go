@@ -177,7 +177,7 @@ var caps = emit.Capabilities{
 	// effort: agent.go notes the unmapped field and native alternatives.
 	AgentFields:    []string{"effort"},
 	SettingsFields: []string{"effort"},
-	SkillFields:    emit.SkillFieldCoverage{Markdown: skillMarkdown},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: skillMarkdown, AllowedTools: (Adapter{}).SkillAllowedTools},
 	AgentFieldReasons: map[string]string{
 		"mcpServers": "sync writes no inline agent server here; set x-copilot.mcp-servers",
 		"hooks":      "sync writes no agent hooks here; set x-copilot.hooks, which Copilot CLI reads",
@@ -220,7 +220,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 	coverage := caps
 	if sess.SkillsDirWrittenByOthers(skillsDir, target) {
-		coverage.SkillFields.Markdown = sharedSkillMarkdown
+		coverage.SkillFields = emit.SkillFieldCoverage{Markdown: sharedSkillMarkdown}
 	}
 	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
 		return err

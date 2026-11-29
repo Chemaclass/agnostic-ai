@@ -236,7 +236,7 @@ func runImportSource(root, source string, cfg *config.Config) error {
 	case "gemini":
 		return importFromGemini(root, src)
 	case "copilot":
-		return importFromCopilot(root, src)
+		return importFromCopilot(root, src, cfg)
 	case "opencode":
 		return importFromOpencode(root, src)
 	case "zed":

@@ -141,7 +141,7 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 		return data, nil
 	}
 	carried := otherScopedModels(existingMap, importedMap, targets)
-	if sameModelNode(result, mappingValue(importedMap, "model")) && len(mark)+len(unmark)+len(carried) == 0 && !hasEmptyScopedBlock(importedMap, targets) {
+	if sameYAMLValue(result, mappingValue(importedMap, "model")) && len(mark)+len(unmark)+len(carried) == 0 && !hasEmptyScopedBlock(importedMap, targets) {
 		return data, nil
 	}
 	for _, target := range carried {
@@ -296,8 +296,8 @@ func setScopedKey(mapping *yaml.Node, key, target string, value *yaml.Node) {
 	setMappingKey(scoped, key, value)
 }
 
-// sameModelNode reports whether a and b hold the same model value.
-func sameModelNode(a, b *yaml.Node) bool {
+// sameYAMLValue reports whether a and b hold the same value.
+func sameYAMLValue(a, b *yaml.Node) bool {
 	if a == nil || b == nil {
 		return a == b
 	}

@@ -270,7 +270,7 @@ func (s *Session) SetCodexSkillsDir(dir string) {
 func (s *Session) SetSkillsDirWriters(writers map[string][]string) {
 	byDir := make(map[string][]string, len(writers))
 	for dir, targets := range writers {
-		dir = filepath.Clean(dir)
+		dir = config.ProjectPathKey(".", dir)
 		byDir[dir] = append(byDir[dir], targets...)
 	}
 	s.skillsDirWriters.Store(&byDir)
@@ -284,7 +284,7 @@ func (s *Session) SkillsDirWrittenByOthers(dir, self string) bool {
 	if writers == nil {
 		return false
 	}
-	for _, t := range (*writers)[filepath.Clean(dir)] {
+	for _, t := range (*writers)[config.ProjectPathKey(".", dir)] {
 		if t != self {
 			return true
 		}

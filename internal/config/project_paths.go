@@ -40,6 +40,16 @@ func UnsafeProjectPathIn(root, p string) bool {
 	return !inside || UnsafeProjectPath(rel)
 }
 
+// ProjectPathKey compares absolute in-project paths with their relative spelling.
+func ProjectPathKey(root, path string) string {
+	if filepath.IsAbs(path) {
+		if rel, inside := relativeToRoot(root, path); inside {
+			return rel
+		}
+	}
+	return filepath.Clean(path)
+}
+
 // relativeToRoot returns absolute p relative to root, and whether it
 // lies inside root.
 func relativeToRoot(root, p string) (string, bool) {

@@ -46,7 +46,11 @@ A rule with `globs` or a folder scope (like `rules/backend/auth.md`) gets its ow
 
 [Copilot skills](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills) at `.github/skills/<name>/SKILL.md`. Copilot also reads `.claude/skills/` and `.agents/skills/`. A skill found there and not in `.github/skills/` is written in place. `outputs.copilot.skills-dir` sends every skill to one directory.
 
-`SKILL.md` keeps `argument-hint` and `disable-model-invocation`, unless another target writes the same skills folder ([agent skills](https://code.visualstudio.com/docs/copilot/customization/agent-skills)). Copilot reads `allowed-tools` there under its own tool names, such as `shell`, so the portable list is not written and sync prints a note. Set `x-copilot.allowed-tools` to write it. If another target writes the same skills folder, give Copilot its own folder first, or the two files differ and sync reports a collision ([skill frontmatter fields](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)). Copilot has no commands, so each command becomes a skill there that only the user starts from the `/` menu ([commands](@/docs/spec-format/commands.md#tools-without-commands)).
+`SKILL.md` keeps `argument-hint` and `disable-model-invocation`, unless another target writes the same skills folder ([agent skills](https://code.visualstudio.com/docs/copilot/customization/agent-skills)).
+
+In a dedicated skills folder, sync maps unscoped `Read`, `Grep`, and `Bash` to `view`, `grep`, and `bash` in `allowed-tools`. Copilot can use those tools without asking for confirmation while the skill is active. Sync names any skipped tools or scoped patterns. To supply Copilot's own pre-approvals, set `x-copilot.allowed-tools` in a dedicated folder. Use `null` to omit the field for Copilot. [Skill frontmatter](https://github.com/microsoft/vscode/blob/69e2c7b7ab4fda0f3dae85a458e549901b2fbf38/src/vs/sessions/copilot-customizations-spec.md#L117-L125) · [GitHub's pre-approval guide](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills#enabling-a-skill-to-run-a-script)
+
+Copilot has no commands, so each command becomes a skill there that only the user starts from the `/` menu ([commands](@/docs/spec-format/commands.md#tools-without-commands)).
 
 ### Old copies
 
@@ -191,12 +195,12 @@ Commit `.github/workflows/copilot-setup-steps.yml` on the default branch. Sync l
 | `.github/copilot-instructions.md` | `.agnostic-ai/AGNOSTIC_AI.md`, whole. Only a rules block that `sync` wrote also becomes `<rules>/<name>.md` specs |
 | `.github/instructions/<name>.instructions.md` | `<rules>/<name>.md`. Files with an `agent-` or `skill-` prefix become agents and skills |
 | `.github/agents/<name>.agent.md` and `.github/chatmodes/<name>.chatmode.md` | `<agents>/<name>.md`, keeping the frontmatter keys Copilot output does not use |
-| `.github/skills/<name>/`, `.agents/skills/<name>/`, `.claude/skills/<name>/` | `<skills>/<name>/` |
+| `.github/skills/<name>/`, `.agents/skills/<name>/`, `.claude/skills/<name>/` | `<skills>/<name>/`. Native pre-approvals go under `x-copilot.allowed-tools`. Other tools that write that folder keep the same native values in their own override |
 | `.github/prompts/<name>.prompt.md` | `<commands>/<name>.md`, unless that spec exists. `description`, `argument-hint` and `model` stay; other keys, such as `mode` and `tools`, move under `x-copilot`. Sync never writes prompt files, so the file stays and Copilot lists it next to the skill sync writes from it: delete it after import. Import names each such file, and `doctor` lists it while the skill exists |
 | `.github/hooks/*.json` | one target-scoped hook spec per handler |
 | `.vscode/mcp.json` | `<mcps>/<name>.yaml` |
 | `.github/copilot/settings.json` `model`, `effortLevel`, `enabledPlugins`, `extraKnownMarketplaces` | `<settings>/copilot.yaml`: `model`, `effort` as in [Settings](#settings), and the plugin keys under `x-copilot`, unless another settings spec for Copilot sets them |
 
-All three skill directories are [documented](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills). On a name clash, `.github/skills` wins, then `.agents/skills`, then `.claude/skills`, matching the [Copilot CLI skill search order](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-locations).
+If you set `outputs.copilot.skills-dir`, import checks that directory first. All three default skill directories are [documented](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills). On a name clash, `.github/skills` wins, then `.agents/skills`, then `.claude/skills`, matching the [Copilot CLI skill search order](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-locations).
 
 User-level import reads these native server fields from `mcp-config.json`. Sync adopts equal imported servers and keeps unrelated user content. Project import continues to read the editor file listed above.

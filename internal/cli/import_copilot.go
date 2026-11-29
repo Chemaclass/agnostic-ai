@@ -55,7 +55,7 @@ const (
 // `.github/chatmodes/`, `.github/prompts/`, every directory in copilotSkillsDirs,
 // `.github/copilot/settings.json`, and `.vscode/mcp.json`) under root
 // and writes specs into the configured source directories.
-func importFromCopilot(root string, src config.Sources) error {
+func importFromCopilot(root string, src config.Sources, cfg *config.Config) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
 	}
@@ -67,14 +67,9 @@ func importFromCopilot(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	skills := 0
-	seenSkills := map[string]bool{}
-	for _, skillsDir := range copilotSkillsDirs {
-		folderSkills, err := importSkillFoldersWith(root, filepath.Join(root, skillsDir), importSourcePath(root, src.Skills), skillFolderImportOpts{SkipNames: seenSkills, Fields: &copilotSkillFields})
-		if err != nil {
-			return err
-		}
-		skills += folderSkills
+	skills, err := importCopilotSkills(root, src, cfg)
+	if err != nil {
+		return err
 	}
 	chatmodes, err := importCopilotChatmodes(root, importSourcePath(root, src.Agents))
 	if err != nil {

@@ -74,4 +74,4 @@ Run `agnostic-ai sync --check` and inspect `.github/instructions/conventional-co
 
 Not enforced. Copilot takes deny and ask rules only from device settings managed by your organization, not from a repository file, so sync prints a note for [protected paths](@/docs/spec-format/settings.md#protected-paths). State the paths in a rule if the agent should know about them.
 
-Next, [add a skill](@/docs/spec-format/skills.md).
+For a skill that needs to read files without prompting, set `allowed-tools: [read]`. Sync writes `view` to its Copilot skill file. [Skill pre-approvals](@/docs/targets/copilot-reference.md#skills)

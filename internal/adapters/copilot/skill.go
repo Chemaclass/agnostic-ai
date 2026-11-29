@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -21,6 +22,33 @@ func (Adapter) SkillMarkdown(s spec.Entry) string { return skillMarkdown(s) }
 // agrees on.
 func sharedSkillMarkdown(s spec.Entry) string { return emit.SkillMarkdown(s, target) }
 
+// SkillAllowedTools translates only whole-tool pre-approvals. Removing a
+// path or command pattern would approve more than the author requested.
+func (Adapter) SkillAllowedTools(s spec.Entry) (mapped, skipped []string) {
+	custom, _ := s.Meta["x-copilot"].(map[string]any)
+	if _, set := custom["allowed-tools"]; set {
+		return nil, nil
+	}
+	for _, name := range emit.ToolNames(s.Meta["allowed-tools"]) {
+		var native string
+		switch name {
+		case "Read":
+			native = "view"
+		case "Grep":
+			native = "grep"
+		case "Bash":
+			native = "bash"
+		default:
+			skipped = append(skipped, name)
+			continue
+		}
+		if !slices.Contains(mapped, native) {
+			mapped = append(mapped, native)
+		}
+	}
+	return mapped, skipped
+}
+
 func skillMarkdown(s spec.Entry) string {
 	resolved := emit.ResolveMeta(s.Meta, target)
 	desc, _ := resolved["description"].(string)
@@ -34,6 +62,10 @@ func skillMarkdown(s spec.Entry) string {
 			meta[k] = v
 			keys = append(keys, k)
 		}
+	}
+	if tools, _ := (Adapter{}).SkillAllowedTools(s); len(tools) > 0 {
+		meta["allowed-tools"] = tools
+		keys = append(keys, "allowed-tools")
 	}
 	emit.MergeCustomTargetMeta(meta, &keys, s.Meta, target, append(append([]string(nil), keys...), "model", "effort")...)
 	front := emit.FrontmatterOrdered(meta, keys)

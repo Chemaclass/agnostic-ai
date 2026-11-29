@@ -635,3 +635,37 @@ func TestEmit_NativeMCPClientSettingsKeepEditorShape(t *testing.T) {
 		t.Errorf("legacy editor shape changed: %s", editor)
 	}
 }
+
+func TestEmit_SkillPreapprovesOnlyEquivalentTools(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	notes := adaptertest.SwapNoteWarner(t)
+	skills := []spec.Entry{
+		{Kind: spec.KindSkill, Name: "review", Meta: map[string]any{"allowed-tools": "Read, Grep, Bash(git diff *), Edit"}},
+		{Kind: spec.KindSkill, Name: "scoped", Meta: map[string]any{"allowed-tools": []any{"Read(src/**)"}}},
+		{Kind: spec.KindSkill, Name: "disabled", Meta: map[string]any{"allowed-tools": "Bash", "x-copilot": map[string]any{"allowed-tools": nil}}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(skills), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, skill := range skills {
+		body := adaptertest.ReadFile(t, filepath.Join(dir, defaultSkillsDir, skill.Name, "SKILL.md"))
+		rendered, err := spec.ParseMarkdownBytes(spec.KindSkill, []byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tools, set := rendered.Meta["allowed-tools"]
+		if skill.Name == "review" {
+			if got := strings.Join(emit.StringSlice(tools), ","); got != "view,grep" {
+				t.Errorf("pre-approved tools = %q, want view,grep", got)
+			}
+		} else if set {
+			t.Errorf("%s pre-approved %v", skill.Name, tools)
+		}
+	}
+	emit.FlushCoverageNotes()
+	for _, value := range []string{"Bash(git diff *)", "Edit", "Read(src/**)"} {
+		if !strings.Contains(notes.String(), value) {
+			t.Errorf("missing skipped tool %q in %s", value, notes)
+		}
+	}
+}

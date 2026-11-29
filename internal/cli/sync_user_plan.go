@@ -405,7 +405,7 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 		return err
 	}
 	dir := g.path(home, g.skills)
-	adapters.NoteDroppedSkillFields(target, b.Skills, sharedUserSkillsDir(home, dir))
+	adapters.NoteDroppedSkillFields(target, skills, sharedUserSkillsDir(home, dir))
 	if err := adapters.NoteManualOnlySkillDrops(target, b.Skills, sharedUserSkillsDir(home, dir)); err != nil {
 		return err
 	}
