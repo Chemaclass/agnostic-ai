@@ -477,25 +477,45 @@ func migrationLine(text string) string {
 	return strings.Join(lines, " ")
 }
 
+// printMigrationList prints one line per migration, the state first, in
+// aligned columns: state, ID, the group --only takes, release, summary.
 func printMigrationList(out io.Writer, selected []specMigration, pending []pendingMigration) {
 	applies := map[string]pendingMigration{}
 	for _, p := range pending {
 		applies[p.ID] = p
 	}
-	for _, m := range selected {
-		state := "does not apply"
+	rows := make([][5]string, len(selected))
+	var width [4]int
+	for i, m := range selected {
+		state, summary := "does not apply", m.Summary
 		if p, ok := applies[m.ID]; ok {
 			_, skips := keptInRewrites(p.changes, p.skips)
-			state = fmt.Sprintf("%d to rewrite, %d skipped", len(p.changes), len(skips))
+			state = fmt.Sprintf("%d to %s, %d skipped", len(p.changes), migrationListVerb(p.changes), len(skips))
 			if packs := skippedPacks(p.skips); len(packs) > 0 {
 				state += fmt.Sprintf("; update %s %s", migrationWord(len(packs), "pack", "packs"), strings.Join(packs, ", "))
 			}
 			if p.planErr != nil {
-				state = "cannot plan: " + planErrorText(p.planErr)
+				state, summary = "cannot plan", summary+" ("+planErrorText(p.planErr)+")"
 			}
 		}
-		_, _ = fmt.Fprintf(out, "%s (%s): %s: %s\n", m.ID, m.Release, m.Summary, state)
+		rows[i] = [5]string{state, m.ID, m.Group, m.Release, summary}
+		for col := range width {
+			width[col] = max(width[col], len(rows[i][col]))
+		}
 	}
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(out, "%-*s  %-*s  %-*s  %-*s  %s\n", width[0], r[0], width[1], r[1], width[2], r[2], width[3], r[3], r[4])
+	}
+}
+
+// migrationListVerb is rename when every change only renames its file.
+func migrationListVerb(changes []migrationChange) string {
+	if len(changes) > 0 && !slices.ContainsFunc(changes, func(c migrationChange) bool {
+		return c.Remove || c.NewPath == "" || c.Before != c.After
+	}) {
+		return "rename"
+	}
+	return "rewrite"
 }
 
 func skippedPacks(skips []migrationSkip) []string {

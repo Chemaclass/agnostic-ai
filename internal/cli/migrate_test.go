@@ -226,7 +226,7 @@ func TestMigrate_UserRewritesTheHomeAndLocalLayerAndKeepsModes(t *testing.T) {
 	}
 
 	out, err := runCLI(t, "migrate", "--scope", "user", "--list")
-	if err != nil || strings.Contains(out, "config-file-name") || !strings.Contains(out, "hooks-portable-events (0.79.0): rewrite a hook's event: and matcher: as the portable on: and match:: 2 to rewrite, 0 skipped") {
+	if err != nil || strings.Contains(out, "config-file-name") || !strings.Contains(out, "2 to rewrite, 0 skipped  hooks-portable-events ") {
 		t.Fatalf("--scope user --list must leave out project-only migrations: %v\n%s", err, out)
 	}
 	if out, err := runCLI(t, "migrate", "--scope", "user"); err != nil || !strings.Contains(out, "rewrote "+filepath.ToSlash(local)) {
@@ -430,7 +430,7 @@ func TestMigrate_ConfigFileNameSkipsWhenBothFilesExist(t *testing.T) {
 func TestMigrate_ListAndOnly(t *testing.T) {
 	newProject(t)
 	out, err := runCLI(t, "migrate", "--list")
-	if err != nil || !strings.Contains(out, "config-file-name (0.79.0): rename agnostic.config.yaml to agnostic-ai.yaml: does not apply") {
+	if err != nil || !strings.Contains(out, "does not apply  config-file-name ") {
 		t.Errorf("--list: %v\n%s", err, out)
 	}
 	if out, err := runCLI(t, "migrate"); err != nil || !strings.Contains(out, "no migrations apply") {
@@ -861,7 +861,7 @@ func TestPendingMigrationHint_CountsOnlyRewritesAndActionableSkips(t *testing.T)
 	if got := pendingMigrationHint(projectMigrationScope(".")); got != "" {
 		t.Errorf("only skips that need nothing remain, so doctor must stay quiet: %q", got)
 	}
-	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "hooks-portable-events (0.79.0): rewrite a hook's event: and matcher: as the portable on: and match:: 0 to rewrite, 2 skipped") {
+	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "0 to rewrite, 2 skipped  hooks-portable-events ") {
 		t.Errorf("--list still counts every skip:\n%s", out)
 	}
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "both.yaml"), "on: stop\nevent: Stop\ncommand: 'true'\n")
@@ -900,7 +900,7 @@ func TestMigrate_APlanThatFailsDoesNotStopTheOthers(t *testing.T) {
 	specMigrations = append([]specMigration{broken}, registry...)
 	t.Cleanup(func() { specMigrations = registry })
 
-	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "hooks-broken (0.79.0): fails to plan: cannot plan: parse hooks/x.yaml: token: <redacted>") {
+	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "0.79.0  fails to plan (parse hooks/x.yaml: token: <redacted>)") || !strings.HasPrefix(out, "cannot plan ") {
 		t.Errorf("--list must show the failed plan:\n%s", out)
 	}
 	if got := pendingMigrationHint(projectMigrationScope(".")); !strings.HasPrefix(got, "1 spec migration applies (config-file-name)") {
@@ -984,5 +984,32 @@ func TestMigrationClosingLine_CountsEachFileOnceAndTheSkipsThatNeedTheUser(t *te
 	}
 	if got := migrationClosingLine(pending[2:], false, ""); got != "" {
 		t.Errorf("a run that changes no file has no summary, got %q", got)
+	}
+}
+
+// Each --list line starts with the state and shows the group --only
+// takes, in aligned columns.
+func TestMigrate_ListPutsTheStateFirstAndShowsTheGroup(t *testing.T) {
+	migrationFixture(t, "config-file-name")
+	out, err := runCLI(t, "migrate", "--list")
+	if err != nil {
+		t.Fatalf("--list: %v\n%s", err, out)
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) != len(specMigrations) {
+		t.Fatalf("--list prints %d lines for %d migrations:\n%s", len(lines), len(specMigrations), out)
+	}
+	for i, m := range specMigrations {
+		state := "does not apply"
+		if m.ID == "config-file-name" {
+			state = "1 to rename, 0 skipped"
+		}
+		fields := strings.Fields(strings.TrimPrefix(lines[i], state))
+		if !strings.HasPrefix(lines[i], state+"  ") || len(fields) < 3 || fields[0] != m.ID || fields[1] != m.Group || fields[2] != m.Release || !strings.HasSuffix(lines[i], "  "+m.Summary) {
+			t.Errorf("line %d = %q, want state %q, then %s, %s, %s and the summary", i, lines[i], state, m.ID, m.Group, m.Release)
+		}
+		if strings.Index(lines[i], m.ID) != strings.Index(lines[0], specMigrations[0].ID) {
+			t.Errorf("line %d does not align its ID column: %q", i, lines[i])
+		}
 	}
 }

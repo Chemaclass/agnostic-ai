@@ -78,7 +78,7 @@ func TestMigrate_ListCountsOnlyFilesLeftAsWritten(t *testing.T) {
 	silence(t)
 
 	out, _ := runCLI(t, "migrate", "--list")
-	if !strings.Contains(out, "capabilities-agent-tools (0.79.0): rewrite an agent's tools: as can:, with neutral capability names: 2 to rewrite, 1 skipped") {
+	if !strings.Contains(out, "2 to rewrite, 1 skipped  capabilities-agent-tools ") {
 		t.Errorf("--list counts a rewritten file as skipped:\n%s", out)
 	}
 }
