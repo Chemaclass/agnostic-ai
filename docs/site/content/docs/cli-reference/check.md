@@ -45,6 +45,7 @@ Load all specs and report parse errors. On success it prints `loaded 12 entries.
 {% <details summary="Details: what validate checks, and user scope"> %}
 | Check | Reports |
 |-------|------------|
+| Unclosed frontmatter | A spec whose frontmatter opens with `---` and never closes. `lint` reports the same file as [LINT006](@/docs/cli-reference/lint-codes.md). |
 | Hook events | A hook with neither `on:` nor `event:`, or an event no target the hook emits to supports, after its `x-<target>` event. The report lists the supported events. |
 | Unused spec kinds | Hook, MCP, command, settings, review, or environment specs that no enabled target reads. The line names the targets that would. `new` names them too when it writes such a spec. Ignore specs no target reads print a `note:` on stderr and pass, as `lint` and `sync` do. |
 | Duplicate names | Two specs of one kind with the same `name` in one layer. Only the last one loaded reaches any tool, so validate fails and `sync` prints a warning naming both files. A project spec that overrides a pack, or a `local/` spec that extends a project spec, is not a duplicate. |

@@ -86,3 +86,21 @@ func TestValidate_NoIssuesWhenNamePresent(t *testing.T) {
 		t.Errorf("expected no issues, got %q", out.String())
 	}
 }
+
+// Lint reports an unclosed frontmatter block as LINT006. Validate says it
+// parses every spec, so the same file must fail it too.
+func TestValidate_FailsOnUnterminatedFrontmatter(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "broken.md"),
+		"---\ndescription: unterminated\nBody here\n")
+	testutil.Chdir(t, dir)
+
+	out, err := runCLI(t, "validate")
+	if err == nil {
+		t.Fatalf("validate passed a spec whose frontmatter never closes:\n%s", out)
+	}
+	if !strings.Contains(out, "broken.md") || !strings.Contains(out, "never closed") {
+		t.Errorf("validate did not name the broken spec:\n%s", out)
+	}
+}

@@ -17,7 +17,7 @@ Run `agnostic-ai explain LINT011` for one code, or [lint](@/docs/cli-reference/c
 | LINT003 | Error. Two specs of one kind share a `name`. Hooks that share an event and matcher are fine. |
 | LINT004 | Warning. No enabled target supports the spec's kind, so sync writes it nowhere. The finding lists the tools that do. |
 | LINT005 | Warning. A hook sets `matcher` on an event that reads none. Drop it or use a tool-call event such as `PreToolUse`. |
-| LINT006 | Error. Frontmatter opens with `---` and never closes. |
+| LINT006 | Error, also from `validate`. Frontmatter opens with `---` and never closes. |
 | LINT007 | Warning, also printed by `sync`. A frontmatter key one edit away from one agnostic-ai reads (`glob:` for `globs:`), so the setting is lost. Put tool-native keys under `x-<target>:`. Keys some tools read at the top level (Qoder's `glob:`, OpenCode's and Kilo's `mode:`) are flagged only when none of those tools is in `targets`. Settings and environment specs are not checked. |
 | LINT008 | Error. A stdio MCP server lacks `command:`, an `http`/`sse`/`ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, `local`, `streamable-http`, or `remote`. `x-<target>` cannot set either field. |
 | LINT009 | Warning. A permission that covers more than it says: `allow: Bash(git * main)` also matches a force push to main. Write the exact value, or keep `*` at the end (`Bash(go test:*)`). A `deny` rule of that shape blocks nothing in Claude Code, so it is flagged too. |

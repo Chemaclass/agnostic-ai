@@ -45,7 +45,7 @@ func newValidateCmd() *cobra.Command {
 			}
 			_, notes := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
 			reportNotes(cmd, notes)
-			issues := scopeValidationIssues(scope)
+			issues := append(scopeValidationIssues(scope), unparsedFrontmatterIssues(entries)...)
 			if len(entries) == 0 {
 				reportIssues(cmd, issues)
 				cmd.PrintErrln(scope.emptyHint())
@@ -102,6 +102,22 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 		issues = append(issues, agentFileCredentialIssues(agentFileMCPs(b, scope.targets))...)
 	}
 	return append(issues, scopeIssues...)
+}
+
+// unparsedFrontmatterIssues reports each spec whose frontmatter never
+// closes, which lint calls LINT006. Validate says it parses every spec,
+// so a block that did not parse fails it too. It is a check of the
+// command and not of scopeValidationIssues, whose other callers keep
+// their own reports.
+func unparsedFrontmatterIssues(entries []spec.Entry) []validationIssue {
+	var out []validationIssue
+	for _, f := range lintUnterminatedFrontmatter(entries) {
+		if f.Severity != lintError {
+			continue
+		}
+		out = append(out, validationIssue{Path: f.Path, Field: "frontmatter", Message: f.Message})
+	}
+	return out
 }
 
 // lintEntries scans loaded specs for validation problems that are specific
