@@ -598,3 +598,23 @@ func TestCompanionUpdateStatus_KeepsTheUpgradeLineWhenAnUpgradeExistsOrIsUnknown
 		}
 	}
 }
+
+func TestCompanionUpdateStatus_JSONFlagNamesEveryField(t *testing.T) {
+	raw, err := json.Marshal(companionUpdateStatus{Installed: "0.96.0", Latest: "0.97.0", Method: "npm", Command: "x upgrade", OneClick: true, ConfirmsRelease: true, Image: true, ImageError: "offline"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if len(fields) != 8 {
+		t.Fatalf("fields = %v; want all 8 set", fields)
+	}
+	usage := companionUpdateStatusCommand(nil).Flag("json").Usage
+	for field := range fields {
+		if !strings.Contains(usage, field) {
+			t.Errorf("--json usage %q does not name %s", usage, field)
+		}
+	}
+}
