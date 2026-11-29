@@ -509,3 +509,81 @@ func TestVerify_RecordingRunsDuplicateSelectionOnce(t *testing.T) {
 		t.Errorf("selected targets = %+v", run.Targets)
 	}
 }
+
+func TestVerify_RecordingRejectsUnwritableFolderBeforeTheRun(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	err := validateVerifyRecording(filepath.Join("missing-dir", "run.json"), "suite@1", false)
+	if err == nil || !strings.Contains(err.Error(), "missing-dir") || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("missing folder = %v", err)
+	}
+	writeFile(t, "plain-file", "Not a folder.\n")
+	err = validateVerifyRecording(filepath.Join("plain-file", "run.json"), "suite@1", false)
+	if err == nil || !strings.Contains(err.Error(), "plain-file") {
+		t.Fatalf("file as folder = %v", err)
+	}
+	if err := validateVerifyRecording("run.json", "suite@1", false); err != nil {
+		t.Fatalf("current folder rejected: %v", err)
+	}
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		if err := os.Mkdir("read-only", 0o500); err != nil {
+			t.Fatal(err)
+		}
+		err = validateVerifyRecording(filepath.Join("read-only", "run.json"), "suite@1", false)
+		if err == nil || !strings.Contains(err.Error(), "read-only") || !strings.Contains(err.Error(), "cannot write") {
+			t.Fatalf("read-only folder = %v", err)
+		}
+	}
+	left, err := filepath.Glob(".verify-result-*")
+	if err != nil || len(left) != 0 {
+		t.Errorf("probe left files behind: %v %v", left, err)
+	}
+}
+
+func TestVerify_MissingRecordFolderStopsBeforeAnyVerifierRuns(t *testing.T) {
+	setupRecordedVerifier(t, "wait")
+	err := executeRecordedVerify("--record", filepath.Join("missing-dir", "run.json"), "--evaluation", "v1")
+	if err == nil || !strings.Contains(err.Error(), "missing-dir") {
+		t.Fatalf("missing folder = %v", err)
+	}
+	if _, statErr := os.Stat("verifier-started"); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("verifier ran before the destination was checked: %v", statErr)
+	}
+}
+
+func TestVerify_ResultInstallFallsBackWhenHardLinksAreUnsupported(t *testing.T) {
+	original := linkVerifyResult
+	linkVerifyResult = func(string, string) error { return errors.New("operation not supported") }
+	t.Cleanup(func() { linkVerifyResult = original })
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "result.json")
+	if err := writeVerifyRun(path, verifyRun{Version: 1, Evaluation: "fallback"}, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result verifyRun
+	if err := json.Unmarshal(data, &result); err != nil || result.Evaluation != "fallback" {
+		t.Fatalf("fallback result = %s, error %v", data, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("fallback permissions = %o", info.Mode().Perm())
+	}
+	if err := writeVerifyRun(path, verifyRun{Version: 1, Evaluation: "second"}, false); err == nil {
+		t.Fatal("fallback replaced an existing result")
+	}
+	data, err = os.ReadFile(path)
+	if err != nil || !strings.Contains(string(data), "fallback") {
+		t.Errorf("existing result changed: %s %v", data, err)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Errorf("temporary result left behind: %v %v", files, err)
+	}
+}

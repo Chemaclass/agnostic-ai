@@ -118,7 +118,7 @@ agnostic-ai verify compare before.json after.json [--json]
 
 | Flag | Effect |
 |------|--------|
-| `--record <path>` | Save one run at this path. Parent directories must exist. Pick a private destination. |
+| `--record <path>` | Save one run at this path. The folder must exist and be writable: `verify` checks this before any verifier runs. Pick a private destination. |
 | `--evaluation <identifier>` | Name the task suite and dataset revision. Required with `--record`. |
 | `--overwrite` | Allow replacing an existing result file. Requires `--record`. |
 
