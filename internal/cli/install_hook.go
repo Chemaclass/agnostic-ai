@@ -207,6 +207,7 @@ func newInstallHookCmd() *cobra.Command {
 
   # Write the hooks even though the project uses lefthook
   agnostic-ai install-hook --post-checkout --force`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if userLevel {
 				// The flag groups below only see the deprecated --global.

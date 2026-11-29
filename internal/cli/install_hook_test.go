@@ -275,3 +275,30 @@ func TestInstallHook_Shared_OutsideGitWritesNothing(t *testing.T) {
 		t.Errorf("wrote .githooks outside git: %v", err)
 	}
 }
+
+// hookProjectRepo is a git repository holding a project config, entered.
+func hookProjectRepo(t *testing.T) string {
+	t.Helper()
+	dir := setupGitRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	return dir
+}
+
+func TestInstallHook_RejectsPositionalArguments(t *testing.T) {
+	dir := hookProjectRepo(t)
+
+	for _, arg := range []string{"extra", "post-checkout"} {
+		_, err := runInstallHook(arg)
+		if err == nil || !strings.Contains(err.Error(), `unknown command "`+arg+`" for "agnostic-ai install-hook"`) {
+			t.Errorf("install-hook %s: want the unknown command error, got %v", arg, err)
+		}
+	}
+	for _, file := range []string{"pre-commit", "post-checkout"} {
+		if _, err := os.Stat(filepath.Join(dir, ".git", "hooks", file)); !os.IsNotExist(err) {
+			t.Errorf("wrote %s despite the error: %v", file, err)
+		}
+	}
+}
