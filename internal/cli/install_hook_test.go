@@ -246,9 +246,12 @@ func TestInstallHook_Shared_WarnsAboutHooksThatStopRunning(t *testing.T) {
 	}
 	got := warn.String()
 	// Git reports the long path where t.TempDir may hold an 8.3 short name (Windows).
-	named := filepath.Join(filepath.Base(dir), ".git", "hooks", "commit-msg")
-	if !strings.Contains(got, "git no longer runs these hooks") || !strings.Contains(got, named) {
-		t.Errorf("want a warning naming %s, got %q", named, got)
+	from := filepath.Join(filepath.Base(dir), ".git", "hooks") + ","
+	if !strings.Contains(got, "git no longer runs these hooks") || !strings.Contains(got, from) || !strings.Contains(got, "\n  commit-msg\n") {
+		t.Errorf("want a warning naming commit-msg on its own line under %s, got %q", from, got)
+	}
+	if strings.Contains(got, "install-hook") {
+		t.Errorf("the warning names an install-hook command for a hook that is not ours: %q", got)
 	}
 	if strings.Contains(got, ".sample") {
 		t.Errorf("warning lists sample hooks: %q", got)
@@ -473,5 +476,83 @@ func TestWriteHookAt_MakesAHookLinkedInsideTheHooksFolderExecutable(t *testing.T
 	}
 	if info.Mode().Perm() != 0o755 {
 		t.Errorf("mode = %v, want 0755", info.Mode().Perm())
+	}
+}
+
+func TestInstallHook_SharedOutputUsesRelativePathsAndOneHookPerLine(t *testing.T) {
+	dir := hookProjectRepo(t)
+	if out, err := runInstallHook("--post-checkout"); err != nil {
+		t.Fatalf("install-hook --post-checkout: %v %s", err, out)
+	}
+
+	out, err := runInstallHook("--shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, filepath.Base(dir)) {
+		t.Errorf("the output holds an absolute path: %q", out)
+	}
+	for _, want := range []string{
+		"✓ installed " + filepath.Join(".githooks", "pre-commit") + " (core.hooksPath → .githooks)\n",
+		"warning: git no longer runs these hooks from " + filepath.Join(".git", "hooks") + ", since core.hooksPath is now .githooks:\n",
+		"\n  post-checkout\n",
+		"\n  post-merge\n",
+		"\n  post-rewrite\n",
+		"copy the ones you still need into .githooks\n",
+		"run agnostic-ai install-hook --post-checkout --shared\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q, got:\n%s", want, out)
+		}
+	}
+
+	out, err = runInstallHook("--post-checkout", "--shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "warning") || strings.Count(out, "✓ installed .githooks") != 3 {
+		t.Errorf("want three relative installs and no warning, got:\n%s", out)
+	}
+	out, err = runInstallHook("--post-checkout", "--shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out, "already installed (core.hooksPath") != 3 || strings.Contains(out, "runs the checks") {
+		t.Errorf("want a sync hook reported as already installed, got:\n%s", out)
+	}
+	if out, err := runInstallHook("--shared"); err != nil || !strings.Contains(out, "pre-commit already runs the checks") {
+		t.Errorf("pre-commit rerun: %v %q", err, out)
+	}
+}
+
+func TestInstallHook_SharedSyncInstallNamesTheStoppedPreCommitCheck(t *testing.T) {
+	hookProjectRepo(t)
+	if out, err := runInstallHook(); err != nil {
+		t.Fatalf("install-hook: %v %s", err, out)
+	}
+
+	out, err := runInstallHook("--post-checkout", "--shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "\n  pre-commit\n") || !strings.Contains(out, "run agnostic-ai install-hook --shared\n") || strings.Contains(out, "--post-checkout --shared") {
+		t.Errorf("want the pre-commit next step only, got:\n%s", out)
+	}
+}
+
+func TestInstallHook_SharedFromASubfolderPrintsARelativePath(t *testing.T) {
+	root := hookProjectRepo(t)
+	src := filepath.Join(root, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, src)
+
+	out, err := runInstallHook("--shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "✓ installed " + filepath.Join("..", ".githooks", "pre-commit") + " (core.hooksPath"; !strings.Contains(out, want) {
+		t.Errorf("want %q, got %q", want, out)
 	}
 }

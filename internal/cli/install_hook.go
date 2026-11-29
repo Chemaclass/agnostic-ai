@@ -44,6 +44,12 @@ func (b hookBlock) text() string {
 	return b.sentinel + "\n" + b.checks + "\n"
 }
 
+// syncs reports a hook --post-checkout writes, which runs a sync where
+// the pre-commit hooks run checks.
+func (b hookBlock) syncs() bool {
+	return b.file != "pre-commit"
+}
+
 func (b hookBlock) installedIn(content string) bool {
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
@@ -416,7 +422,7 @@ func installUserPreCommitHook(dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	reportHook(out, hookPath, written, "")
+	reportHook(out, userLevelHook, hookPath, written, "")
 	return nil
 }
 
@@ -560,11 +566,68 @@ func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
 	if err := exec.Command("git", "-C", top, "config", "core.hooksPath", sharedHooksPath).Run(); err != nil {
 		return fmt.Errorf("git config core.hooksPath: %w", err)
 	}
-	reportHook(out, filepath.Join(top, sharedHooksPath, block.file), written, " (core.hooksPath → "+sharedHooksPath+")")
+	reportHook(out, block, hookDisplayPath(dir, filepath.Join(top, sharedHooksPath, block.file)), written, " (core.hooksPath → "+sharedHooksPath+")")
 	if len(stopped) > 0 {
-		_, _ = fmt.Fprintf(warn, "warning: git no longer runs these hooks, since core.hooksPath is now %s: %s\n", sharedHooksPath, strings.Join(stopped, ", "))
+		_, _ = fmt.Fprint(warn, stoppedHooksWarning(dir, top, block, stopped))
 	}
 	return nil
+}
+
+// hookDisplayPath spells path from dir, the way a local install prints
+// the hooks under dir's own .git: relative for the working folder ".",
+// and absolute for an absolute dir.
+func hookDisplayPath(dir, path string) string {
+	from, err := filepath.Abs(dir)
+	if err != nil {
+		return path
+	}
+	// Git prints the real path, and the working folder may be a link to it.
+	if from, err = filepath.EvalSymlinks(from); err != nil {
+		return path
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return path
+	}
+	rel, err := filepath.Rel(from, filepath.Join(parent, filepath.Base(path)))
+	if err != nil {
+		return path
+	}
+	return filepath.Join(dir, rel)
+}
+
+// stoppedHooksWarning lists the hooks, one per line, that git stopped
+// running when core.hooksPath moved to the shared folder, and what to
+// do about them. It names an install-hook command only for hooks that
+// hold install-hook's own lines and that this run does not move.
+func stoppedHooksWarning(dir, top string, block hookBlock, stopped []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "warning: git no longer runs these hooks from %s, since core.hooksPath is now %s:\n", hookDisplayPath(dir, filepath.Dir(stopped[0])), sharedHooksPath)
+	var preCommit, sync bool
+	for _, path := range stopped {
+		name := filepath.Base(path)
+		fmt.Fprintf(&b, "  %s\n", name)
+		content, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if name == projectHook.file && projectHook.installedIn(string(content)) {
+			preCommit = true
+		}
+		for _, syncBlock := range syncHookBlocks {
+			if name == syncBlock.file && syncBlock.installedIn(string(content)) {
+				sync = true
+			}
+		}
+	}
+	fmt.Fprintf(&b, "copy the ones you still need into %s\n", hookDisplayPath(dir, filepath.Join(top, sharedHooksPath)))
+	if preCommit && block.syncs() {
+		b.WriteString("to move the pre-commit check there, run agnostic-ai install-hook --shared\n")
+	}
+	if sync && !block.syncs() {
+		b.WriteString("to move the sync hooks there, run agnostic-ai install-hook --post-checkout --shared\n")
+	}
+	return b.String()
 }
 
 // activeHooks lists the hooks in the repository's hooks directory that
@@ -602,7 +665,7 @@ func installLocalHook(root string, block hookBlock, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	reportHook(out, filepath.Join(hooksDir, block.file), written, "")
+	reportHook(out, block, filepath.Join(hooksDir, block.file), written, "")
 	return nil
 }
 
@@ -617,7 +680,7 @@ const (
 
 // reportHook prints what an install did to one hook. It is routine
 // status, so --quiet drops it; warnings and refusals print elsewhere.
-func reportHook(out io.Writer, path string, written hookWrite, suffix string) {
+func reportHook(out io.Writer, block hookBlock, path string, written hookWrite, suffix string) {
 	if verbosity < levelDefault {
 		return
 	}
@@ -625,6 +688,11 @@ func reportHook(out io.Writer, path string, written hookWrite, suffix string) {
 	case hookAppended:
 		_, _ = fmt.Fprintf(out, "✓ appended the checks to %s, after its existing content%s\n", path, suffix)
 	case hookUnchanged:
+		if block.syncs() {
+			// A sync hook runs no check.
+			_, _ = fmt.Fprintf(out, "✓ %s already installed%s\n", path, suffix)
+			return
+		}
 		_, _ = fmt.Fprintf(out, "✓ %s already runs the checks%s\n", path, suffix)
 	case hookUpdated:
 		_, _ = fmt.Fprintf(out, "✓ updated the checks in %s%s\n", path, suffix)
