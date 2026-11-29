@@ -378,10 +378,16 @@ func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
 // importOverwriteError lists the existing specs an import would replace
 // and ends with remedy for the sources that wrote them.
 func importOverwriteError(entries []importPreviewEntry, remedy func(sources []string) string) error {
+	return importOverwriteErrorf(entries, remedy, "so no spec was written")
+}
+
+// importOverwriteErrorf is importOverwriteError with outcome saying what
+// became of the run: a real one undid its writes, a preview made none.
+func importOverwriteErrorf(entries []importPreviewEntry, remedy func(sources []string) string, outcome string) error {
 	var b strings.Builder
 	var sources []string
 	drops := false
-	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, so no spec was written:\n", len(entries), plural(len(entries)))
+	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, %s:\n", len(entries), plural(len(entries)), outcome)
 	for _, e := range entries {
 		fmt.Fprintf(&b, "  %s (from %s%s%s)\n", e.path, strings.Join(e.sources, ", "), heldByNote(e.heldBy), dropsNote(e))
 		drops = drops || len(e.drops) > 0

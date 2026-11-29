@@ -111,7 +111,7 @@ func TestImport_DryRunDiffReportsCompetingEntryPointAndWinner(t *testing.T) {
 		"+Agents body.",
 		"! conflict .agnostic-ai/skills/review/SKILL.md: claude, codex propose different content; codex (last) is kept",
 		"+Codex review steps.",
-		"2 conflicts",
+		"2 source conflicts",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("preview missing %q:\n%s", want, stdout)

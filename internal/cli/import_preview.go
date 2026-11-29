@@ -87,31 +87,57 @@ func reportImportPlan(args []string, prepare func() error, overwrite, diff bool)
 			preview.command += " --overwrite"
 		}
 	}
-	stops := len(preview.overwrites()) > 0 && !overwrite
 	if diff {
 		printImportPreview(os.Stdout, preview)
 	} else {
-		printImportPlan(os.Stdout, preview, stops)
+		printImportPlan(os.Stdout, preview)
 	}
-	if stops {
-		return errors.Join(err, importOverwriteError(preview.overwrites(), func([]string) string { return importOverwriteRemedy(args) }))
+	if blocked := preview.blocked(); len(blocked) > 0 {
+		return errors.Join(err, importOverwriteErrorf(blocked, func([]string) string { return importOverwriteRemedy(args) }, "so the import would stop before it writes any spec"))
 	}
 	return err
+}
+
+// blocked returns the existing specs a real run of the plan would stop
+// on: the ones it replaces with different content, unless the run passes
+// --overwrite.
+func (p importPreview) blocked() []importPreviewEntry {
+	if p.overwrite {
+		return nil
+	}
+	return p.overwrites()
+}
+
+// printImportStop ends a plan a real run would not carry out. It is the
+// last line, so a reader of the total cannot take the plan for a clean
+// import.
+func printImportStop(w io.Writer, blocked int) {
+	verb := "need"
+	if blocked == 1 {
+		verb = "needs"
+	}
+	_, _ = fmt.Fprintf(w, "dry-run: the import would stop: %d existing spec%s %s --overwrite to be replaced; nothing was written\n",
+		blocked, plural(blocked), verb)
 }
 
 // printImportPlan writes the short report: the paths the import would
 // create or change and a closing count. A destination the import leaves
 // as it is counts as unchanged and is not listed, as a real re-import
-// reports no change for it. A plan that stops on a spec it would replace
-// ends without the count, since the error that follows says why nothing
-// would be written.
-func printImportPlan(w io.Writer, p importPreview, stops bool) {
+// reports no change for it. A plan a real run would stop on marks each
+// spec that stops it and ends by saying so instead of counting writes.
+func printImportPlan(w io.Writer, p importPreview) {
+	blocked := p.blocked()
 	for _, e := range p.entries {
-		if e.status() != "unchanged" {
+		switch {
+		case e.status() == "unchanged":
+		case e.overwrites && !p.overwrite:
+			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", filepath.FromSlash(e.path))
+		default:
 			_, _ = fmt.Fprintf(w, "  would write %s\n", filepath.FromSlash(e.path))
 		}
 	}
-	if stops {
+	if len(blocked) > 0 {
+		printImportStop(w, len(blocked))
 		return
 	}
 	printImportOverwrites(w, p.overwrites())
@@ -388,7 +414,10 @@ func (e importPreviewEntry) status() string {
 
 // printImportPreview writes the report: import order, one line per
 // destination with its writers, the conflicts, a diff per created or
-// changed destination, and a closing count.
+// changed destination, and a closing count. A source conflict is two
+// sources proposing different content for one destination. A spec a real
+// run would stop on shows as `replace`, and the report then ends by
+// saying the import would stop.
 func printImportPreview(w io.Writer, p importPreview) {
 	numbered := make([]string, len(p.order))
 	for i, s := range p.order {
@@ -400,7 +429,12 @@ func printImportPreview(w io.Writer, p importPreview) {
 	conflicts := 0
 	for _, e := range p.entries {
 		counts[e.status()]++
-		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", e.status(), e.path, strings.Join(e.sources, ", "))
+		status := e.status()
+		if e.overwrites && !p.overwrite {
+			// A real run stops on this one instead of changing it.
+			status = "replace"
+		}
+		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, e.path, strings.Join(e.sources, ", "))
 	}
 	for _, e := range p.entries {
 		if !e.conflict {
@@ -418,8 +452,12 @@ func printImportPreview(w io.Writer, p importPreview) {
 			_, _ = fmt.Fprint(w, importPreviewDiff(e))
 		}
 	}
-	_, _ = fmt.Fprintf(w, "dry-run: %d file%s checked (%d created, %d changed, %d unchanged), %d conflict%s; nothing was written\n",
+	_, _ = fmt.Fprintf(w, "dry-run: %d file%s checked (%d created, %d changed, %d unchanged), %d source conflict%s; nothing was written\n",
 		len(p.entries), plural(len(p.entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, plural(conflicts))
+	if blocked := p.blocked(); len(blocked) > 0 {
+		printImportStop(w, len(blocked))
+		return
+	}
 	if p.command != "" && p.writes() > 0 {
 		_, _ = fmt.Fprintf(w, "run %s to write this plan\n", p.command)
 	}
