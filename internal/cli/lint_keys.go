@@ -103,3 +103,15 @@ var targetKeys = map[string][]string{
 func readByATarget(e spec.Entry, key string, targets []string) bool {
 	return slices.ContainsFunc(targetKeys[key], func(t string) bool { return slices.Contains(targets, t) && e.EmitsTo(t) })
 }
+
+// commandAllowedToolsTargets write a command's `allowed-tools` into the
+// command file. Every other tool's command file has no such field.
+var commandAllowedToolsTargets = []string{"claude", "codebuddy", "grok", "junie"}
+
+// commandAllowedToolsWritten reports whether key is a command's
+// `allowed-tools` and a target configured here, and one the command
+// reaches, writes it. It is then no near miss of `tools`.
+func commandAllowedToolsWritten(e spec.Entry, key string, targets []string) bool {
+	return e.Kind == spec.KindCommand && key == "allowed-tools" &&
+		slices.ContainsFunc(commandAllowedToolsTargets, func(t string) bool { return slices.Contains(targets, t) && e.EmitsTo(t) })
+}

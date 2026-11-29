@@ -339,7 +339,8 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 			own = append(own, e)
 		}
 	}
-	for _, f := range lintNearMissKeys(own, cfg.Targets) {
+	// A source key may be read by a configured tool or one selected for this run.
+	for _, f := range lintNearMissKeys(own, cfg.WithAdditionalTargets(targets...).Targets) {
 		summaryf("%s %s: %s\n", bang(), filepath.ToSlash(f.Path), f.Message)
 	}
 	// Targets read a malformed globs as none, so the rule loads in every
