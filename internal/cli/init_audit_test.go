@@ -100,6 +100,31 @@ func TestInitCmd_FromPrintsNextStepsOnce(t *testing.T) {
 	}
 }
 
+// The default layout creates each source folder on first use, and the
+// --gitignore line named its default three times.
+func TestInitCmd_HelpMatchesWhatInitCreates(t *testing.T) {
+	out, err := runRoot(t, "init", "--help")
+	if err != nil {
+		t.Fatalf("init --help: %v", err)
+	}
+	if strings.Contains(out, "Creates agnostic-ai.yaml, source folders") {
+		t.Errorf("help should not claim source folders for the default layout:\n%s", out)
+	}
+	if !strings.Contains(out, "created on first use") {
+		t.Errorf("help should say the default layout creates folders on first use:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "--gitignore on|off") {
+			continue
+		}
+		if n := strings.Count(strings.ToLower(line), "default"); n != 1 {
+			t.Errorf("--gitignore line names the default %d times, want once:\n%s", n, line)
+		}
+		return
+	}
+	t.Errorf("help has no --gitignore flag line:\n%s", out)
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {

@@ -34,9 +34,10 @@ func newInitCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "init [dir]",
 		Short: "Scaffold an agnostic-ai project in the current directory.",
-		Long: "Creates agnostic-ai.yaml, source folders, and a placeholder .agnostic-ai/AGNOSTIC_AI.md when none exists. " +
-			"Default base dir is .agnostic-ai/. Pass a positional argument " +
-			"to override (use \".\" for the legacy root-level layout). " +
+		Long: "Creates agnostic-ai.yaml, the managed .gitignore block, and a placeholder .agnostic-ai/AGNOSTIC_AI.md when none exists. " +
+			"The default base dir is .agnostic-ai/, where each source folder is created on first use, by new, import, --demo or --preset. " +
+			"Pass a positional argument to use another folder inside the project: init then creates the source folders up front " +
+			"(use \".\" for the legacy root-level layout). " +
 			"When stdin is a terminal, init prompts for which targets to enable " +
 			"and whether to keep a managed .gitignore block of every emitted target path (default yes); " +
 			"pipe a comma-separated list to skip the target prompt, or pass --all / -a " +
@@ -257,7 +258,7 @@ func newInitCmd() *cobra.Command {
 	cmd.Flags().StringVar(&fromCLI, "from", "",
 		"After scaffolding, import existing config from this CLI (e.g. claude, cursor, all).")
 	cmd.Flags().Var(&gitignore, "gitignore",
-		"on or off: persist gitignore.enabled so sync keeps a managed .gitignore block of every emitted target path. On by default; pass --gitignore=off to commit generated outputs instead. When unset and stdin is a TTY, init prompts (defaulting to on).")
+		"on or off: on sets gitignore.enabled, so sync keeps a managed .gitignore block of every emitted target path; off commits generated outputs instead. Without the flag, init asks in a terminal.")
 	cmd.Flags().Lookup("gitignore").NoOptDefVal = "on"
 	_ = cmd.RegisterFlagCompletionFunc("preset", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return availablePresets(), cobra.ShellCompDirectiveNoFileComp
