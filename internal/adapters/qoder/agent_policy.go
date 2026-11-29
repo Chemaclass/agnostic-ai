@@ -18,7 +18,7 @@ var permissionModes = map[string]bool{
 }
 
 // agentHookEvents is the narrower set Qoder documents for a subagent,
-// against the 27 its project hook file accepts: "Supported events
+// against the 29 its project hook file accepts: "Supported events
 // include `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`,
 // `SubagentStart`, `SubagentStop`, and `Notification`".
 var agentHookEvents = map[string]bool{

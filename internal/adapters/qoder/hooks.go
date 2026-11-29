@@ -31,7 +31,7 @@ type hookGroup struct {
 // Events outside this list follow in first-seen order.
 //
 // docs.qoder.com/cli/hooks-reference is the authoritative event list
-// and its Event Types table carries 27 rows; the grouped `/cli/hooks`
+// and its Event Types table carries 29 rows; the grouped `/cli/hooks`
 // table this order follows covers 23 (both re-read 2026-09-12), so
 // count rows on the reference page. The four it adds close the list in
 // its own order: `TaskCreated`, `TaskCompleted`, `TeammateIdle`, and
@@ -41,7 +41,7 @@ type hookGroup struct {
 // unlisted event seen first; naming them moves them ahead of one, which
 // TestEmit_Hook_EventOrderIsLifecycleThenFirstSeen pins because it
 // changes the bytes of an already-written settings.json (#744). The
-// same 27 live in `hookEventsByTarget["qoder"]` in
+// same 29 live in `hookEventsByTarget["qoder"]` in
 // internal/cli/native_capabilities.go, where `validate` reads them.
 var hookLifecycle = []string{
 	"SessionStart", "SessionEnd",
@@ -57,6 +57,9 @@ var hookLifecycle = []string{
 	"WorktreeCreate", "WorktreeRemove",
 	"Elicitation", "ElicitationResult",
 	"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup",
+	// Last, where they already sorted as unlisted events, so a file
+	// written before they were listed keeps its order.
+	"PreModelSwitch", "PostModelSwitch",
 }
 
 // buildHooksBlock renders the `"hooks"` value merged into

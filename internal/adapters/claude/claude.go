@@ -934,6 +934,7 @@ var hookEventLifecycleOrder = []string{
 	"SessionStart",
 	"UserPromptSubmit",
 	"UserPromptExpansion",
+	"PreSkillShellCommand",
 	"InstructionsLoaded",
 	"PreToolUse",
 	"PermissionRequest",

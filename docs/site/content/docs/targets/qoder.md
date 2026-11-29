@@ -92,7 +92,7 @@ Field mappings and output overrides: [native reference](@/docs/targets/qoder-ref
 
 {% <details summary="More limits"> %}
 - The CLI loads `.qoder/rules/` and `AGENTS.md` and documents no order between them.
-- Qoder takes 27 hook events. `once` has no effect.
+- Qoder takes 29 hook events. `once` has no effect.
 - With `handoff` or `handoff-hook`, linked worktrees get shared handoff write access through `permissions.additionalDirectories` in the ignored `.qoder/settings.json`. See [shared handoff access](@/docs/handoff.md#write-from-a-linked-worktree).
 - A `type: ws` MCP server gets only a sync note ([MCP](@/docs/targets/qoder-reference.md#mcp)).
 - JSONC comments in `.qoder/settings.json` are dropped with a warning.

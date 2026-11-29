@@ -118,8 +118,9 @@ func buildQoder(event, matcher, root string, in Input) (Payload, error) {
 var qoderExit2Events = []string{"UserPromptSubmit", "PreToolUse", "Stop", "SubagentStop", "PreCompact", "ConfigChange", "Elicitation", "ElicitationResult"}
 
 // qoderIgnoredEvents are notification only: "output and exit code are
-// ignored".
-var qoderIgnoredEvents = []string{"StopFailure", "InstructionsLoaded"}
+// ignored". The model switch events report a change the hook cannot
+// stop, so a reply that asks to block decides nothing either.
+var qoderIgnoredEvents = []string{"StopFailure", "InstructionsLoaded", "PreModelSwitch", "PostModelSwitch"}
 
 type qoderReply struct {
 	Continue           *bool           `json:"continue"`
