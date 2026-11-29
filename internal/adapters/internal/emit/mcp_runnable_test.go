@@ -28,16 +28,17 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 		mcp("untyped-url", map[string]any{"url": "https://x.test/mcp"}),
 		mcp("url-list", map[string]any{"type": "http", "url": []any{"https://x.test/mcp"}}),
 		mcp("words", map[string]any{"command": []any{"npx", "x"}}),
+		mcp("off", map[string]any{"disabled": true}),
 	}
 	out := RunnableMCPs("codex", in)
 	var names []string
 	for _, e := range out {
 		names = append(names, e.Name)
 	}
-	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,words" {
-		t.Errorf("kept %s, want stdio,remote,native,untyped-url,words", got)
+	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,words,off" {
+		t.Errorf("kept %s, want stdio,remote,native,untyped-url,words,off", got)
 	}
-	if len(in) != 9 {
+	if len(in) != 10 {
 		t.Error("the input must stay as it was")
 	}
 	if !OmittedEntry("codex", spec.KindMCP, "number") || OmittedEntry("codex", spec.KindMCP, "stdio") {
