@@ -309,6 +309,43 @@ func TestApprovalsAsk_WritesTheLocalHomeConfig(t *testing.T) {
 	}
 }
 
+func TestApprovalsAsk_QuietPrintsNoConfirmation(t *testing.T) {
+	saved := verbosity
+	t.Cleanup(func() { verbosity = saved })
+	source := approvalsHome(t, "")
+
+	out, err := runCLI(t, "approvals", "ask", "-q")
+	if err != nil {
+		t.Fatalf("approvals ask -q: %v\n%s", err, out)
+	}
+	if out != "" {
+		t.Errorf("approvals ask -q printed %q", out)
+	}
+	data, err := os.ReadFile(filepath.Join(source, "local", config.ConfigFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "approvals:\n  mode: ask\n" {
+		t.Errorf("got:\n%s", data)
+	}
+}
+
+func TestApprovalsAsk_QuietKeepsTheReviewerNotes(t *testing.T) {
+	saved := verbosity
+	t.Cleanup(func() { verbosity = saved })
+	fakeApprovalRoutes(t)
+	source := approvalsHome(t, "version: 1\ntargets: [claude, codex]\napprovals:\n  mode: yolo\n  tools:\n    codex: review\n")
+	writeCodexReviewerOn(t, source)
+
+	out, err := runCLI(t, "approvals", "ask", "-q")
+	if err != nil {
+		t.Fatalf("approvals ask -q: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "Wrote ") || !strings.Contains(out, "A running session in a native reviewer mode keeps it") {
+		t.Errorf("approvals ask -q with a reviewer on printed:\n%s", out)
+	}
+}
+
 func TestApprovalsAsk_CreatesTheLocalHomeConfig(t *testing.T) {
 	source := approvalsHome(t, "")
 

@@ -99,7 +99,20 @@ func TestApprovalsStatus_QwenAutoIsItsDefault(t *testing.T) {
 	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [qwen]\napprovals:\n  mode: ask\n")
 
 	qwen := toolStatus(t, approvalsStatusJSON(t), "qwen")
+	if len(qwen.Notes) != 0 {
+		t.Errorf("qwen notes with no ~/.qwen folder: %q", qwen.Notes)
+	}
 
+	if err := os.MkdirAll(filepath.Join(home, ".qwen"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	qwen = toolStatus(t, approvalsStatusJSON(t), "qwen")
+	if len(qwen.Notes) != 1 || !strings.Contains(qwen.Notes[0], "trusted folder") {
+		t.Errorf("qwen notes with a ~/.qwen folder and no settings file: %q", qwen.Notes)
+	}
+
+	writeFile(t, filepath.Join(home, ".qwen", "settings.json"), "{}")
+	qwen = toolStatus(t, approvalsStatusJSON(t), "qwen")
 	if len(qwen.Notes) != 1 || !strings.Contains(qwen.Notes[0], "trusted folder") || !strings.Contains(qwen.Notes[0], `"default"`) {
 		t.Errorf("qwen notes: %q", qwen.Notes)
 	}

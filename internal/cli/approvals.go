@@ -119,7 +119,11 @@ func newApprovalsAskCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cmd.Printf("approvals: ask for every tool and project. Wrote %s.\n", path)
+			if verbosity >= levelDefault {
+				cmd.Printf("approvals: ask for every tool and project. Wrote %s.\n", path)
+			}
+			// The two lines below survive --quiet: each names a reviewer
+			// that still answers prompts after this command.
 			if before.reviewerWritten {
 				cmd.Println("Run sync --scope user to remove the native reviewer keys it wrote to the tools' user settings.")
 			}
