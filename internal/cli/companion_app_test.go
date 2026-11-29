@@ -551,8 +551,9 @@ func TestCompanionApp_AMissingAppIsNamedWithoutTheSystemCall(t *testing.T) {
 	if err := updateCompanionApp(context.Background(), io.Discard, missing, "1.4.0", companionTools{}, companionAppDeps{}); err == nil || err.Error() != want {
 		t.Errorf("update-app error = %v; want %q", err, want)
 	}
-	odd := filepath.Join(t.TempDir(), "a\x1b[31m\nb.app")
-	if err := installCompanionCommand(io.Discard, odd, nil, lookPath); err == nil || strings.ContainsAny(err.Error(), "\x1b\n") || strings.Contains(err.Error(), "lstat") {
+	// The odd name sits below a missing folder: Windows refuses such a name where the folder exists.
+	odd := filepath.Join(t.TempDir(), "gone", "a\x1b[31m\nb.app")
+	if err := installCompanionCommand(io.Discard, odd, nil, lookPath); err == nil || err.Error() != fmt.Sprintf("no companion app at %q", odd) {
 		t.Errorf("control characters error = %q", err)
 	}
 }
