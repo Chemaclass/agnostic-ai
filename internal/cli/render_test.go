@@ -179,6 +179,28 @@ func TestRender_DoesNotWriteToDisk(t *testing.T) {
 	}
 }
 
+func TestRender_WrongArgumentCountNamesTheSpecPath(t *testing.T) {
+	dir := setupRenderFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	for _, args := range [][]string{{"render"}, {"render", "a", "b"}} {
+		root := NewRootCmd("test")
+		root.SetArgs(args)
+		err := root.Execute()
+		if err == nil {
+			t.Fatalf("%v: expected an error", args)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "spec path") || !strings.Contains(msg, "agnostic-ai render rules/") {
+			t.Errorf("%v: error does not name the spec path with an example: %s", args, msg)
+		}
+		if strings.Contains(msg, "arg(s)") {
+			t.Errorf("%v: error is the raw cobra message: %s", args, msg)
+		}
+	}
+}
+
 func setupShadowedAgentFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

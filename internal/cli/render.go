@@ -32,7 +32,16 @@ func newRenderCmd() *cobra.Command {
 
   # Default targets come from agnostic-ai.yaml
   agnostic-ai render rules/no-console-log.md`,
-		Args: cobra.ExactArgs(1),
+		Args: func(_ *cobra.Command, args []string) error {
+			const example = "for example: agnostic-ai render rules/no-console-log.md -t claude"
+			switch len(args) {
+			case 1:
+				return nil
+			case 0:
+				return fmt.Errorf("render needs one spec path, %s", example)
+			}
+			return fmt.Errorf("render takes one spec path, got %d, %s", len(args), example)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, bundle, err := loadProject(".")
 			if err != nil {
