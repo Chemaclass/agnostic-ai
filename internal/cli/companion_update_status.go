@@ -129,7 +129,10 @@ func companionUpdateStatusCommand(detect func(string, bool) (upgradeInfo, compan
 
 The companion reads it with --json to offer an update. The answer is kept
 for up to a day in the update cache agnostic-ai upgrade shares, and a failed
-check keeps the last one; --refresh asks GitHub now.`,
+check keeps the last one; --refresh asks GitHub now.
+
+Without --json, the last line reads "Up to date." when the installed release
+is the latest or newer, and says how to upgrade otherwise.`,
 		Example: `  agnostic-ai companion update-status --json`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -150,6 +153,10 @@ check keeps the last one; --refresh asks GitHub now.`,
 				if status.Command != "" {
 					guidance = "Upgrade with: " + status.Command
 				}
+			}
+			// A dev or pre-release build keeps the guidance: nothing says it is current.
+			if stableRelease(status.Installed) && !newerStableRelease(status.Latest, status.Installed) {
+				guidance = "Up to date."
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Installed: %s\nLatest: %s\nInstalled with: %s\n%s\n", status.Installed, status.Latest, status.Method, guidance)
 			return err

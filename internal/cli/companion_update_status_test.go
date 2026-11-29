@@ -559,3 +559,42 @@ func TestUpgradeCache_ALateCheckWithANewerReleaseReplacesALaterCheckWithAnOlderO
 		})
 	}
 }
+
+func companionUpdateStatusText(t *testing.T, info upgradeInfo) string {
+	t.Helper()
+	cmd := companionUpdateStatusCommand(func(string, bool) (upgradeInfo, companionImage, error) {
+		return info, companionImage{}, nil
+	})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func TestCompanionUpdateStatus_SaysUpToDateWhenNothingIsNewer(t *testing.T) {
+	for _, info := range []upgradeInfo{
+		{Method: installHomebrew, Version: "0.97.0", Latest: "0.97.0", Command: upgradeCommandFor(installHomebrew)},
+		{Method: installHomebrew, Version: "v0.97.0", Latest: "0.97.0"},
+		{Method: installNPM, Version: "0.97.0", Latest: "v0.97.0"},
+		{Method: installBinary, Version: "0.98.0", Latest: "0.97.0"},
+	} {
+		got := companionUpdateStatusText(t, info)
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: %s\nUp to date.\n", info.Version, info.Method)
+		if got != want {
+			t.Errorf("installed %s, latest %s: output %q; want %q", info.Version, info.Latest, got, want)
+		}
+	}
+}
+
+func TestCompanionUpdateStatus_KeepsTheUpgradeLineWhenAnUpgradeExistsOrIsUnknown(t *testing.T) {
+	for _, installed := range []string{"0.96.0", "dev", "0.97.0-rc.1", "0.97.0-next"} {
+		got := companionUpdateStatusText(t, upgradeInfo{Method: installHomebrew, Version: installed, Latest: "0.97.0"})
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: homebrew\nUpgrade with: agnostic-ai upgrade\n", installed)
+		if got != want {
+			t.Errorf("installed %s: output %q; want %q", installed, got, want)
+		}
+	}
+}
