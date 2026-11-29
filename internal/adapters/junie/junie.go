@@ -62,8 +62,8 @@
 // through unchanged, since there is no separate `effort` field to
 // translate from. That same table constrains `name` to
 // `[a-z0-9][a-z0-9_-]*`, and the filename fallback ("If missing, the file
-// name (without extension) is used") carries the constraint too, so an
-// agent name breaking it fails before output is written (#857).
+// name (without extension) is used") carries the constraint too, so a
+// name that fails after normalization or collides with another stops sync.
 // Agent bodies no longer inline into `.junie/AGENTS.md`
 // now that this native destination exists: the
 // same rule Augment and Kilo Code follow once their own native agents
@@ -134,7 +134,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -179,15 +178,6 @@ var caps = emit.Capabilities{
 	// Junie documents no agent hook field.
 	AgentFieldReasons: map[string]string{"hooks": "Junie documents no agent hook field"},
 	SettingsFields:    []string{"effort"},
-}
-
-// agentNameRule is the regex the subagent frontmatter table states for
-// `name`. It is looser than the opencode and zed skill rule (underscores
-// and leading digits are allowed), so the shared
-// emit.ValidateNames takes the pattern and the prose (#857).
-var agentNameRule = emit.NameRule{
-	Pattern: regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`),
-	Rule:    "start with a lowercase letter or digit, then use only lowercase letters, digits, hyphens, or underscores",
 }
 
 // Adapter emits Junie configs.
@@ -253,7 +243,7 @@ const permissionsUserTierOnlyReason = "Junie documents its allowlist.json at ~/.
 // outputs.junie.rules-dir override) is swept.
 // RefuseSpecs rejects an agent name Junie does not load.
 func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
-	return emit.ValidateNames(b.Agents, target, "agent", agentNameRule)
+	return validateAgentNames(b.Agents)
 }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
@@ -365,7 +355,7 @@ func sweepLegacyRulesDir(sess *emit.Session, cfg *config.Config, dryRun bool) er
 // translation, since they are already spelled the way a spec author
 // writes them.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	if err := emit.ValidateNames(agents, target, "agent", agentNameRule); err != nil {
+	if err := validateAgentNames(agents); err != nil {
 		return err
 	}
 	for _, a := range agents {

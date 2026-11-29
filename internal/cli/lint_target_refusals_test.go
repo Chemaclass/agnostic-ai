@@ -41,8 +41,8 @@ func TestLint_TargetRefusalsFailLint(t *testing.T) {
 		{
 			name:   "junie agent name",
 			config: "targets: [claude, junie]\n",
-			file:   ".agnostic-ai/agents/Reviewer.md",
-			body:   "---\nname: Reviewer\ndescription: Reviews code.\n---\n\nReview the diff.\n",
+			file:   ".agnostic-ai/agents/_reviewer.md",
+			body:   "---\nname: _reviewer\ndescription: Reviews code.\n---\n\nReview the diff.\n",
 			want:   "junie",
 		},
 		{

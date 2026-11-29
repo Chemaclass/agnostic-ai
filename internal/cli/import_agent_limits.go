@@ -16,6 +16,17 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+// nativeAgentMarkdown exposes frontmatter after a BOM or blank lines, as the
+// spec loader does, before an agent importer edits individual fields.
+func nativeAgentMarkdown(data []byte) []byte {
+	data = bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+	data = bytes.TrimPrefix(data, []byte("\U0000FEFF"))
+	if lead := bytes.TrimLeft(data, "\r\n"); bytes.HasPrefix(lead, []byte("---")) {
+		data = lead
+	}
+	return data
+}
+
 // importPortableAgentKey renames a native agent key, such as Gemini's
 // `max_turns` or Cursor's `is_background`, to the portable field when
 // its value is valid there and the file does not set that field too.

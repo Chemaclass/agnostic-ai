@@ -102,6 +102,11 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 func agentMarkdown(e spec.Entry, project *agentProject) (body string, unmapped bool, err error) {
 	meta := emit.ResolveMeta(e.Meta, target)
 	front := emit.PickKeys(meta, agentFrontmatterKeys)
+	custom, _ := e.Meta["x-"+target].(map[string]any)
+	_, scopedMode := custom["mode"]
+	if _, explicit := meta["mode"]; !explicit && !scopedMode {
+		front["mode"] = "subagent"
+	}
 	for _, key := range agentV2Keys {
 		if value, present := meta[key]; present {
 			front[key] = value

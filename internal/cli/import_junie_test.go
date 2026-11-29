@@ -232,3 +232,22 @@ func TestImportJunie_KnownSourceWiredIn(t *testing.T) {
 		t.Errorf("importSources() missing %q: %s", "junie", sources)
 	}
 }
+
+func TestImportJunie_KeepsFilenameAndNormalizableNativeName(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [junie]\nbuiltins: []\n")
+	native := filepath.Join(dir, ".junie/agents/helper.md")
+	writeFile(t, native, "\U0000FEFF\n---\nname: Deploy Bot\ndescription: Review a deployment.\n---\n\nReview.\n")
+	execCLI(t, "import", "junie")
+	execCLI(t, "sync")
+	files, err := os.ReadDir(filepath.Dir(native))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Name() != "helper.md" || !strings.Contains(readFile(t, native), "name: Deploy Bot") {
+		t.Errorf("want one helper.md with the authored name, got %v", files)
+	}
+	execCLI(t, "sync", "--check")
+	execCLI(t, "lint")
+}

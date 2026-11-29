@@ -134,7 +134,7 @@ func TestImport_AgentLimitWriteBackKeepsOnlyTheScopedKey(t *testing.T) {
 		target, dir, native, spec, want string
 	}{
 		{"opencode", ".opencode/agents", "steps: 4 # tuned\n", "maxTurns: 12\nx-opencode:\n  steps: 3\n  hidden: true\n",
-			"---\nname: reviewer\ndescription: Review changes.\nmaxTurns: 12\nx-opencode:\n  steps: 4 # tuned\n---\n\nFind bugs.\n"},
+			"---\nname: reviewer\ndescription: Review changes.\nmaxTurns: 12\nx-opencode:\n  steps: 4 # tuned\n  mode: null\n---\n\nFind bugs.\n"},
 		{"gemini", ".gemini/agents", "max_turns: 4\n", "maxTurns: 12\nx-gemini:\n  max_turns: 3\n  temperature: 0.2\n",
 			"---\nname: reviewer\ndescription: Review changes.\nmaxTurns: 12\nx-gemini:\n  max_turns: 4\n---\n\nFind bugs.\n"},
 	}

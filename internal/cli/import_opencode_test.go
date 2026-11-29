@@ -384,3 +384,29 @@ func TestImportOpencode_MCPRejectsOAuthReferencesWithLiteralText(t *testing.T) {
 		})
 	}
 }
+
+func TestImportFromOpencode_PreservesAbsentAgentMode(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, opencodeAgentsDir, "reviewer.md"), "Review changes.\n")
+	if err := importFromOpencode(dir, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	got := agentFrontmatter(t, filepath.Join(dir, "agents", "reviewer.md"))
+	custom, _ := got["x-opencode"].(map[string]any)
+	if mode, ok := custom["mode"]; !ok || mode != nil {
+		t.Errorf("want a native mode deletion marker, got %#v", got)
+	}
+}
+
+func TestImportFromOpencode_RecognizesNativeFrontmatterAfterBlankLines(t *testing.T) {
+	dir := t.TempDir()
+	body := "\U0000FEFF\r\n---\r\ndescription: Reviewer\r\nmode: primary\r\n---\r\nReview.\r\n"
+	writeFile(t, filepath.Join(dir, opencodeAgentsDir, "reviewer.md"), body)
+	if err := importFromOpencode(dir, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	got := agentFrontmatter(t, filepath.Join(dir, "agents", "reviewer.md"))
+	if got["mode"] != "primary" || got["description"] != "Reviewer" {
+		t.Errorf("lost native frontmatter: %#v", got)
+	}
+}

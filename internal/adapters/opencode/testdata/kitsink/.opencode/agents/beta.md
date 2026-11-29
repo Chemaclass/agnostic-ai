@@ -1,4 +1,5 @@
 ---
+mode: subagent
 permissions:
   - action: "*"
     effect: deny
