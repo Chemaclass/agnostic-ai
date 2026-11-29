@@ -43,6 +43,10 @@ type whyOutput struct {
 	OutputKeys []string    `json:"output_keys"`
 	Sources    []whySource `json:"sources"`
 	LastSync   *string     `json:"last_sync"`
+	// Exists reports whether the file is on disk: null when that could
+	// not be checked, with the reason in existsErr.
+	Exists    *bool `json:"exists"`
+	existsErr error
 }
 
 func newWhyCmd() *cobra.Command {
@@ -120,7 +124,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	// entry point a configured target writes.
 	if target != "" && !slices.Contains(cfg.Targets, target) && filepath.ToSlash(filepath.Clean(hit.Path)) != filepath.ToSlash(filepath.Clean(rel)) {
 		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
-			return report, nil
+			return whyOnDisk(report, rel, projectRoot), nil
 		}
 	}
 	if target == "" {
@@ -131,7 +135,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		// mirror versus the root `AGENTS.md`) is a different file: it is
 		// offered as a suggestion, never traced.
 		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
-			return report, nil
+			return whyOnDisk(report, rel, projectRoot), nil
 		}
 		// Checked after the adapter lookup: a source directory can also
 		// be an output directory (sources.rules: .claude/rules).
@@ -168,7 +172,25 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
 	}
-	return out, nil
+	return whyOnDisk(out, rel, projectRoot), nil
+}
+
+// whyOnDisk records on the report whether the traced file rel is on
+// disk. A folder at that path is not the file. A path that leaves the
+// project is not looked up.
+func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
+	if !filepath.IsLocal(rel) {
+		report.existsErr = errors.New("the path is outside the project")
+		return report
+	}
+	fi, err := os.Stat(filepath.Join(projectRoot, rel))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		report.existsErr = whyStatCause(err)
+		return report
+	}
+	exists := err == nil && !fi.IsDir()
+	report.Exists = &exists
+	return report
 }
 
 // traceEntryPointFile reports where an entry-point file (CLAUDE.md,
@@ -684,6 +706,15 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 		_, _ = fmt.Fprintf(out, "  last sync: %s\n", *r.LastSync)
 	} else {
 		_, _ = fmt.Fprintln(out, "  last sync: unknown")
+	}
+	switch {
+	case r.Exists == nil:
+		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%v)\n", r.existsErr)
+	case *r.Exists:
+	case r.Configured:
+		_, _ = fmt.Fprintln(out, "  status: not written; run agnostic-ai sync")
+	default:
+		_, _ = fmt.Fprintf(out, "  status: not written; sync writes it only with %s in targets\n", r.Target)
 	}
 	if len(r.Sources) == 0 {
 		_, _ = fmt.Fprintln(out, "  sources: (adapter emits this file unconditionally)")

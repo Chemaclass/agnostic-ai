@@ -970,3 +970,50 @@ func TestWhy_UntrackedPathSaysWhatItIs(t *testing.T) {
 		t.Errorf("want the plain not-tracked error outside the project, got %v", err)
 	}
 }
+
+// A trace of a file that is not on disk says so, and says what would
+// write it.
+func TestWhy_UnwrittenFileIsReportedAsNotWritten(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+	})
+
+	text, err := runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: not written; run agnostic-ai sync\n") {
+		t.Errorf("want a not-written status, got:\n%s", text)
+	}
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != false {
+		t.Errorf("exists: want false, got %v", got["exists"])
+	}
+
+	text, err = runWhyErr(t, ".devin/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "not written") || !strings.Contains(text, "windsurf in targets") || strings.Contains(text, "run agnostic-ai sync") {
+		t.Errorf("want the status to name the target to enable, got:\n%s", text)
+	}
+
+	text, err = runWhyErr(t, "CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "status: not written") {
+		t.Errorf("want a not-written status for an entry point, got:\n%s", text)
+	}
+
+	writeFile(t, ".claude/rules/style.md", "- x\n")
+	text, err = runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "status:") {
+		t.Errorf("a file on disk gets no status line, got:\n%s", text)
+	}
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != true {
+		t.Errorf("exists: want true, got %v", got["exists"])
+	}
+}
