@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 // The companion sets this for an upgrade whose output is kept in its update log.
@@ -87,17 +88,30 @@ func refreshCompanionForUpgrade(out io.Writer, quiet bool, info upgradeInfo, ver
 	if !quiet {
 		return refreshUpgradedCompanion(out, info, version, deps)
 	}
-	var held bytes.Buffer
+	var held heldOutput
 	if err := refreshUpgradedCompanion(&held, info, version, deps); err != nil {
-		_, _ = out.Write(held.Bytes())
+		_, _ = out.Write(held.buf.Bytes())
 		return err
 	}
-	for line := range strings.Lines(held.String()) {
+	for line := range strings.Lines(held.buf.String()) {
 		if strings.HasPrefix(line, "! ") {
 			_, _ = io.WriteString(out, line)
 		}
 	}
 	return nil
+}
+
+// heldOutput is a buffer two writers can share. The updated binary's
+// stdout and stderr both end up here, and os/exec copies them at once.
+type heldOutput struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *heldOutput) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
 }
 
 func refreshUpgradedCompanion(out io.Writer, info upgradeInfo, version string, deps upgradeCompanionDeps) error {

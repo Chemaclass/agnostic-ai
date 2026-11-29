@@ -6,10 +6,42 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+// The real runner hands the child's stdout and stderr to os/exec as two
+// writers over the same out, so both streams write to it at once.
+func TestRefreshCompanionForUpgrade_QuietTakesBothStreamsAtOnce(t *testing.T) {
+	deps := upgradeCompanionDeps{
+		run: func(_, _ string, args []string, out io.Writer) (string, error) {
+			if args[0] == "--version" {
+				return "agnostic-ai version 1.0.0", nil
+			}
+			var streams sync.WaitGroup
+			for _, line := range []string{"! stdout warning\n", "! stderr warning\n"} {
+				streams.Go(func() {
+					for range 200 {
+						_, _ = io.WriteString(out, line)
+					}
+				})
+			}
+			streams.Wait()
+			return "", nil
+		},
+	}
+	var out bytes.Buffer
+	if err := refreshCompanionForUpgrade(&out, true, upgradeInfo{Path: "/tool", Version: "1.0.0"}, "1.0.0", deps); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"! stdout warning\n", "! stderr warning\n"} {
+		if got := strings.Count(out.String(), want); got != 200 {
+			t.Errorf("%q printed %d times, want 200", want, got)
+		}
+	}
+}
 
 func TestUpgradeCommand_QuietSilencesCompanionRefresh(t *testing.T) {
 	prev := verbosity
