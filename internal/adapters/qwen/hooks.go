@@ -118,6 +118,11 @@ func nativeHookHandlers(h spec.Entry, raw any) []map[string]any {
 			}
 			handler := maps.Clone(meta)
 			handler["command"] = emit.WrapPortableHook(h, target, emit.RewriteHookPath(command, target, meta))
+			if h.PortableDecision {
+				// Qwen does not wait for a background handler, so its
+				// decision would come too late to stop the tool call.
+				delete(handler, "async")
+			}
 			handlers = append(handlers, handler)
 		case "http", "prompt":
 			handlers = append(handlers, maps.Clone(meta))
