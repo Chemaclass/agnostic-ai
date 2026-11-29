@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/lsp"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestLSPLinter_ReportsConfigParseFailure(t *testing.T) {
@@ -366,5 +367,80 @@ func TestLSP_ReportsTheCLIVersion(t *testing.T) {
 	}
 	if !strings.Contains(string(out), `"serverInfo":{"name":"agnostic-ai","version":"1.2.3"}`) {
 		t.Errorf("initialize response = %s, want the CLI version", out)
+	}
+}
+
+func TestLSP_WithoutRootURIFindsTheProjectAboveTheWorkingDirectory(t *testing.T) {
+	dir := newProject(t)
+	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+	hook := filepath.Join(dir, ".agnostic-ai", "hooks", "bad.yaml")
+	writeFile(t, hook, "event: PreToolUse\nrun: echo hi\n")
+	testutil.Chdir(t, filepath.Join(dir, ".agnostic-ai"))
+
+	var in, out bytes.Buffer
+	writer := lsp.NewWriter(&in)
+	for _, message := range []map[string]any{
+		{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"rootUri": nil}},
+		{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{"textDocument": map[string]any{"uri": (&url.URL{Scheme: "file", Path: filepath.ToSlash(hook)}).String()}}},
+	} {
+		if err := writer.Send(message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := lsp.New(&in, &out, lspLinter).Run(); err != nil {
+		t.Fatal(err)
+	}
+	reader := lsp.NewReader(&out)
+	found := false
+	for {
+		message, err := reader.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if message.Method == "window/showMessage" {
+			t.Errorf("unexpected workspace error: %s", message.Params)
+		}
+		if message.Method == "textDocument/publishDiagnostics" && strings.Contains(string(message.Params), "LINT052") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the hook finding must be published from a subfolder of the project")
+	}
+}
+
+func TestLSPProjectRoot(t *testing.T) {
+	dir := newProject(t)
+	t.Setenv("HOME", filepath.Join(dir, "home"))
+	nested := filepath.Join(dir, "a", "b")
+	inner := filepath.Join(dir, "inner")
+	bare := t.TempDir()
+	for _, folder := range []string{nested, inner} {
+		if err := os.MkdirAll(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(inner, config.LegacyConfigFileName), "version: 1\n")
+	user := t.TempDir()
+	belowUser := filepath.Join(user, "notes")
+	if err := os.MkdirAll(belowUser, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(user, config.ConfigFileName), "version: 1\n")
+	t.Setenv(envUserRoot, user)
+	for _, tc := range []struct{ name, root, want string }{
+		{"the root itself", dir, dir},
+		{"a folder below the project", nested, dir},
+		{"the nearest config wins", inner, inner},
+		{"no project above", bare, bare},
+		{"the user source root itself", user, user},
+		{"a folder below the user source root", belowUser, belowUser},
+	} {
+		if got := lspProjectRoot(tc.root); got != tc.want {
+			t.Errorf("%s: project root of %s = %s, want %s", tc.name, tc.root, got, tc.want)
+		}
 	}
 }

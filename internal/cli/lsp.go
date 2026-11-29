@@ -56,6 +56,7 @@ func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve diagnostics project root: %w", err)
 	}
+	root = lspProjectRoot(root)
 	cfg, err := config.Load(root)
 	if err != nil {
 		return lspLoadFailure(root, err)
@@ -83,6 +84,23 @@ func lspLinter(root string) (map[string][]lsp.Diagnostic, error) {
 		out[abs] = append(out[abs], lintFindingToDiagnostic(f))
 	}
 	return out, nil
+}
+
+// lspProjectRoot returns the nearest folder at or above root that holds
+// a project config, so an editor opened on a folder inside a project
+// still lints it. The user source root counts only when it is root
+// itself: a folder below it is not part of that source. With no config
+// above, root comes back and loading reports the missing config there.
+func lspProjectRoot(root string) string {
+	isUser := userRootMatcher()
+	for dir := root; ; dir = filepath.Dir(dir) {
+		if _, _, err := config.ResolveConfigPath(dir); err == nil && (dir == root || !isUser(dir)) {
+			return dir
+		}
+		if filepath.Dir(dir) == dir {
+			return root
+		}
+	}
 }
 
 func lintFindingToDiagnostic(f lintFinding) lsp.Diagnostic {

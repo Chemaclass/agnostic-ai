@@ -526,3 +526,46 @@ func TestServer_InitializeOmitsAnUnknownVersion(t *testing.T) {
 		t.Errorf("serverInfo = %v, want the name and no version", info)
 	}
 }
+
+func TestServer_RootFallsBackWhenRootURIIsMissing(t *testing.T) {
+	t.Parallel()
+	folder, other := filepath.Join(t.TempDir(), "folder"), filepath.Join(t.TempDir(), "other")
+	cases := []struct {
+		name   string
+		params map[string]any
+		want   string
+	}{
+		{"root uri wins", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": []any{map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder},
+		{"first workspace folder", map[string]any{"rootUri": nil, "workspaceFolders": []any{map[string]any{"uri": pathToURI(folder)}, map[string]any{"uri": pathToURI(other)}}, "rootPath": other}, folder},
+		{"root path", map[string]any{"rootUri": nil, "workspaceFolders": nil, "rootPath": folder}, folder},
+		{"empty workspace folders", map[string]any{"workspaceFolders": []any{}, "rootPath": folder}, folder},
+		{"nothing", map[string]any{"rootUri": nil}, "."},
+		{"wrong shape keeps the root uri", map[string]any{"rootUri": pathToURI(folder), "workspaceFolders": "none", "rootPath": 7}, folder},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var in, out bytes.Buffer
+			writer := NewWriter(&in)
+			for _, message := range []map[string]any{
+				{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": tc.params},
+				{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{"textDocument": map[string]any{"uri": "file:///a.md"}}},
+			} {
+				if err := writer.Send(message); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got []string
+			linter := func(root string) (map[string][]Diagnostic, error) {
+				got = append(got, root)
+				return nil, nil
+			}
+			if err := New(&in, &out, linter).Run(); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != tc.want {
+				t.Errorf("linted roots = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

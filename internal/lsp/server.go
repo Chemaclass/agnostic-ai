@@ -133,10 +133,21 @@ func (s *Server) dispatch(msg *Message) {
 
 func (s *Server) handleInitialize(msg *Message) {
 	var params struct {
-		RootURI string `json:"rootUri"`
+		RootURI          string `json:"rootUri"`
+		RootPath         string `json:"rootPath"`
+		WorkspaceFolders []struct {
+			URI string `json:"uri"`
+		} `json:"workspaceFolders"`
 	}
-	if err := json.Unmarshal(msg.Params, &params); err == nil && params.RootURI != "" {
+	// A field of the wrong shape is skipped, and the others still decode.
+	_ = json.Unmarshal(msg.Params, &params)
+	switch {
+	case params.RootURI != "":
 		s.root = uriToPath(params.RootURI)
+	case len(params.WorkspaceFolders) > 0 && params.WorkspaceFolders[0].URI != "":
+		s.root = uriToPath(params.WorkspaceFolders[0].URI)
+	case params.RootPath != "":
+		s.root = params.RootPath
 	}
 	if s.root == "" {
 		s.root = "."
