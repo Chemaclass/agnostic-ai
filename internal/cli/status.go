@@ -113,9 +113,13 @@ func gatherStatus(projectRoot string) (*statusResult, error) {
 // the mtime fallback). It skips the checks that stop a sync, so status
 // still reports where `sync --check` fails for another reason.
 func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot) (driftFiles int, allPaths []string, err error) {
+	// With no targets kept, sync writes nothing, so nothing can drift.
+	if noTargetsKept(cfg) {
+		return 0, nil, nil
+	}
 	resetDrops()
 	defer resetDrops()
-	reports, err := collectLoadedDriftWith(ledger, cfg, b, nil, nil, "")
+	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil)
 	if err != nil {
 		return 0, nil, err
 	}

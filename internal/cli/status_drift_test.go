@@ -145,3 +145,34 @@ func TestStatus_ReadsTheStateFileOnce(t *testing.T) {
 		t.Errorf("status lost the last sync's file count:\n%s", out)
 	}
 }
+
+func TestStatus_EmptyTargetsNeverSyncedShowsNoDrift(t *testing.T) {
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\n")
+	writeFile(t, ".agnostic-ai/rules/first.md", "---\ndescription: First\n---\nFirst rule.\n")
+
+	r, err := gatherStatus(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.DriftFiles != 0 {
+		t.Errorf("DriftFiles = %d, want 0: sync writes nothing while targets is empty", r.DriftFiles)
+	}
+}
+
+func TestStatus_ReportsOnAProjectWhoseHookEventSyncRefuses(t *testing.T) {
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	writeFile(t, ".agnostic-ai/hooks/guard.yaml", "event: PreToolUze\nmatcher: Bash\ncommand: echo hi\n")
+
+	if _, err := runCLI(t, "sync", "--check"); err == nil {
+		t.Fatal("sync --check accepted the misspelled hook event; the test needs a spec sync refuses")
+	}
+	if _, err := gatherStatus("."); err != nil {
+		t.Errorf("status failed on a project sync refuses: %v", err)
+	}
+}

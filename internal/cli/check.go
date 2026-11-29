@@ -261,6 +261,20 @@ func guardRenders(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, t
 // collectGuardedDrift is collectLoadedDriftWith with a guard that sees
 // the run's renders first and can stop the preview.
 func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error) ([]driftReport, error) {
+	checked := targets
+	if len(checked) == 0 {
+		checked = loaded.Targets
+	}
+	if err := stopOnSpecTypos(b, append(slices.Clone(loaded.Targets), checked...)); err != nil {
+		return nil, err
+	}
+	return collectUncheckedDrift(ledger, loaded, b, targets, entryPointTargets, gitignoreFlag, guard)
+}
+
+// collectUncheckedDrift is collectGuardedDrift without the spec checks
+// that stop a sync, for a caller that reports on a project a sync
+// refuses, such as status.
+func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bundle, targets, entryPointTargets []string, gitignoreFlag string, guard func(*targetRenders, *config.Config) error) ([]driftReport, error) {
 	reports := make([]driftReport, 0, len(targets))
 	view := *loaded
 	cfg := &view
@@ -270,9 +284,6 @@ func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bu
 	}
 	if entryPointTargets == nil {
 		entryPointTargets = targets
-	}
-	if err := stopOnSpecTypos(b, append(slices.Clone(cfg.Targets), targets...)); err != nil {
-		return nil, err
 	}
 	state := ledger.state
 	release := holdCaptureState(state)
