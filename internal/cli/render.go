@@ -59,6 +59,9 @@ func newRenderCmd() *cobra.Command {
 			if len(targets) == 0 {
 				targets = cfg.Targets
 			}
+			if len(targets) == 0 {
+				return fmt.Errorf("the config lists no targets; add one under `targets` in %s, or pass -t <target>", config.ConfigFileName)
+			}
 			cfg = cfg.WithAdditionalTargets(targets...)
 			if err := adapters.ValidateScopedRules(cfg, bundle, targets); err != nil {
 				return err

@@ -201,6 +201,40 @@ func TestRender_WrongArgumentCountNamesTheSpecPath(t *testing.T) {
 	}
 }
 
+func TestRender_EmptyTargetsListPointsToTheTargetFlag(t *testing.T) {
+	dir := t.TempDir()
+	rules := filepath.Join(dir, ".agnostic-ai", "rules")
+	if err := os.MkdirAll(rules, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets: []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rules, "tone.md"), []byte("---\ndescription: x\n---\nBody.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"render", "rules/tone.md"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "-t <target>") || !strings.Contains(err.Error(), "no targets") {
+		t.Errorf("expected an error that points to -t, got %v", err)
+	}
+
+	var out bytes.Buffer
+	root = NewRootCmd("test")
+	root.SetOut(&out)
+	root.SetArgs([]string{"render", "rules/tone.md", "-t", "claude"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("-t must still render with an empty targets list: %v", err)
+	}
+	if !strings.Contains(out.String(), "# target: claude") {
+		t.Errorf("expected claude output, got:\n%s", out.String())
+	}
+}
+
 func setupShadowedAgentFixture(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
