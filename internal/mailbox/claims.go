@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
@@ -195,8 +196,16 @@ func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives
 	idx := indexClaimWorktree(state.Claims, owner, filepath.Clean(gives.Worktree))
 	if idx < 0 {
 		canonical, err := filepath.EvalSymlinks(gives.Worktree)
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			return 0, "", nil
+		}
+		if err != nil {
+			// A claim may still stand under the name this path resolves to. The
+			// path is left out: nothing has checked it.
+			if failed, ok := errors.AsType[*fs.PathError](err); ok {
+				err = failed.Err
+			}
+			return 0, "", fmt.Errorf("look up the worktree: %w", err)
 		}
 		idx = indexClaimWorktree(state.Claims, owner, canonical)
 		if idx < 0 {

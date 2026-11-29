@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode"
@@ -186,6 +187,38 @@ func TestMailboxRelease_PrintsTheWorktreeOfTheClaimOnOneLine(t *testing.T) {
 	}
 	if got := mailboxShown("/tmp/a\x1b[31m\nb"); strings.ContainsAny(got, "\x1b\n") {
 		t.Errorf("a worktree with control characters prints as %q", got)
+	}
+}
+
+func TestMailboxRelease_FailsWhenTheWorktreeCannotBeLookedUp(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder this user cannot read")
+	}
+	f := newMailboxAgentFixture(t)
+	claimFixtureRepo(t, f)
+	f.as(agentClaude)
+	if _, err := runRoot(t, "mailbox", "claim", "src"); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(realDir(t), "locked")
+	if err := os.Mkdir(locked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	alias := filepath.Join(locked, "alias")
+	out, err := runRoot(t, "mailbox", "release", "--worktree", alias, "src")
+	if err == nil || out != "" || !strings.Contains(err.Error(), "permission denied") || strings.Contains(err.Error(), alias) {
+		t.Errorf("release through a worktree that cannot be looked up = %q, %v", out, err)
+	}
+	if view, err := f.store.ClaimsOf(context.Background(), agentClaude); err != nil || len(view.Claims) != 1 {
+		t.Errorf("claims after a failed release = %+v, %v", view, err)
+	}
+	gone := filepath.Join(f.project, "gone")
+	if out, err := runRoot(t, "mailbox", "release", "--worktree", gone, "src"); err != nil || out != "Released 0 paths: this session holds none of them.\n" {
+		t.Errorf("release in a worktree that does not exist = %q, %v", out, err)
 	}
 }
 
