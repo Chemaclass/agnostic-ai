@@ -18,6 +18,13 @@ func TestLint_TargetRefusalsFailLint(t *testing.T) {
 			want:   "codebuddy",
 		},
 		{
+			name:   "gemini unmapped agent tools",
+			config: "targets: [gemini]\n",
+			file:   ".agnostic-ai/agents/reviewer.md",
+			body:   "---\nname: reviewer\ndescription: Reviews code.\ntools: Task, NotebookEdit\n---\n\nReview the diff.\n",
+			want:   "gemini",
+		},
+		{
 			name:   "zed skill name",
 			config: "targets: [claude, zed]\n",
 			file:   ".agnostic-ai/skills/Lint-It/SKILL.md",

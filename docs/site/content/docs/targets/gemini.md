@@ -66,7 +66,7 @@ Overrides, field mappings, and import are in the [native reference](@/docs/targe
 
 - Start Gemini CLI at the project root. It reads `.gemini/settings.json` from where you start, and runs project hooks only in a trusted folder.
 - A rule with `scope: services/payments` goes to `services/payments/GEMINI.md` ([rules](@/docs/targets/gemini-reference.md#rules)).
-- Unknown `tools` names drop with a sync note. Omit `tools` to inherit all ([agents](@/docs/targets/gemini-reference.md#agents)).
+- Sync stops if no agent `tools` names map to Gemini. Mixed lists keep the mapped tools with a note ([agents](@/docs/targets/gemini-reference.md#agents)).
 - Portable permission rules raise a sync note. Use [protected paths](#protected-paths) to block edits.
 
 {% <details summary="More limits"> %}
