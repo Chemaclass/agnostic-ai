@@ -319,10 +319,9 @@ func runLSPCommand(t *testing.T, args ...string) error {
 	return root.Execute()
 }
 
-func TestLSP_RejectsStrayArguments(t *testing.T) {
-	err := runLSPCommand(t, "bogus")
-	if err == nil || !strings.Contains(err.Error(), `unknown command "bogus" for "agnostic-ai lsp"`) {
-		t.Errorf("lsp bogus = %v, want an unknown command error", err)
+func TestLSP_StartsWithStrayArguments(t *testing.T) {
+	if err := runLSPCommand(t, "extra"); err != nil {
+		t.Errorf("lsp extra on an empty stream = %v, want nil", err)
 	}
 }
 

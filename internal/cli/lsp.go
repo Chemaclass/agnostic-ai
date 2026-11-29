@@ -32,7 +32,8 @@ func newLSPCmd() *cobra.Command {
 
   # VS Code: install the agnostic-ai extension.
   # Set agnostic-ai.binaryPath when the CLI is not on PATH.`,
-		Args:         cobra.NoArgs,
+		// Stray arguments are accepted and ignored: an editor client set
+		// up with one must keep getting diagnostics.
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			srv := lsp.New(cmd.InOrStdin(), os.Stdout, lspLinter)
