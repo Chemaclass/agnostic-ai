@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -26,6 +27,9 @@ func newApprovalsLogCmd() *cobra.Command {
   agnostic-ai approvals log --since 1h --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if since < 0 {
+				return fmt.Errorf("--since must not be negative, got %s", sinceText(since))
+			}
 			source, err := userSourceRoot()
 			if err != nil {
 				return err
@@ -34,6 +38,7 @@ func newApprovalsLogCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			logged := len(entries)
 			if since > 0 {
 				cutoff := time.Now().Add(-since)
 				kept := entries[:0]
@@ -49,6 +54,10 @@ func newApprovalsLogCmd() *cobra.Command {
 					entries = []approvals.Entry{}
 				}
 				return writeIndentedJSON(cmd, entries)
+			}
+			if len(entries) == 0 && logged > 0 {
+				cmd.Printf("No approvals decisions in the last %s (%d older).\n", sinceText(since), logged)
+				return nil
 			}
 			if len(entries) == 0 {
 				cmd.Println("No approvals decisions logged.")
@@ -68,8 +77,20 @@ func newApprovalsLogCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the decisions as a JSON array")
-	cmd.Flags().DurationVar(&since, "since", 0, "Only decisions from this long ago on, such as 1h or 30m")
+	cmd.Flags().DurationVar(&since, "since", 0, "Only decisions from this long ago on, in s, m or h, such as 30m or 48h")
 	return cmd
+}
+
+// sinceText prints d the way a user types it: 1h, not 1h0m0s.
+func sinceText(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }
 
 // approvalsLogDecision is the decision column of one log line: the

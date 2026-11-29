@@ -83,6 +83,43 @@ func TestApprovalsLog_AlignsTheCallColumn(t *testing.T) {
 	}
 }
 
+func TestApprovalsLog_SaysWhenSinceLeavesNothing(t *testing.T) {
+	source := approvalsHome(t, "")
+	empty := runApprovalsLog(t, "--since", "1h")
+	if !strings.Contains(empty, "No approvals decisions logged.") {
+		t.Errorf("empty log with --since printed %q", empty)
+	}
+	log := approvals.Log{Path: approvals.LogPath(source)}
+	for _, age := range []time.Duration{3 * time.Hour, 2 * time.Hour} {
+		if err := log.Append(approvals.Entry{Time: time.Now().Add(-age), Tool: "claude", Call: "Bash", Detail: "ls", Mode: "yolo", Decision: approvals.Approved}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out := runApprovalsLog(t, "--since", "1h")
+	if out != "No approvals decisions in the last 1h (2 older).\n" {
+		t.Errorf("--since 1h over an older log printed %q", out)
+	}
+	if out := runApprovalsLog(t, "--since", "1h", "--json"); strings.TrimSpace(out) != "[]" {
+		t.Errorf("--since 1h --json printed %q, want an empty array", out)
+	}
+}
+
+func TestApprovalsLog_RejectsANegativeSince(t *testing.T) {
+	approvalsHome(t, "")
+	out, err := runCLI(t, "approvals", "log", "--since", "-1h")
+	if err == nil || !strings.Contains(err.Error(), "--since") {
+		t.Errorf("approvals log --since -1h: err = %v, want one that names --since\n%s", err, out)
+	}
+}
+
+func TestApprovalsLog_SinceUsageNamesTheUnits(t *testing.T) {
+	usage := newApprovalsLogCmd().Flags().Lookup("since").Usage
+	if !strings.Contains(usage, "s, m or h") {
+		t.Errorf("--since usage does not name the units: %q", usage)
+	}
+}
+
 func TestApprovalsLog_RejectsABadSince(t *testing.T) {
 	approvalsHome(t, "")
 	root := NewRootCmd("test")

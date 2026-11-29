@@ -1,0 +1,5 @@
+### General
+
+- `approvals log` lines up the call and the detail on every row. Before, a decision with a rule, such as `asked (outside-project)`, pushed them to the right.
+- `approvals log --since` says `No approvals decisions in the last 1h (2 older).` when the log holds only older decisions. Before, it said that no decision was logged.
+- `approvals log --since` refuses a negative duration. Before, it printed the whole log. The help names the units: `s`, `m` or `h`.

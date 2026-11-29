@@ -44,4 +44,4 @@ agnostic-ai approvals log --since 30m       # the last 30 minutes
 agnostic-ai approvals log --since 1h --json # as a JSON array of log lines
 ```
 
-`--since` takes a duration such as `90s`, `30m` or `2h`. `--json` prints the log lines as they are stored, with the same fields.
+`--since` takes a duration in `s`, `m` or `h`, such as `90s`, `30m` or `48h` for two days. A negative duration is an error. When the log holds only older decisions, the command says how many. `--json` prints the log lines as they are stored, with the same fields.
