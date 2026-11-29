@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -53,6 +54,21 @@ func TestInitCmd_RejectedPipedTargetWritesNothing(t *testing.T) {
 	for _, p := range []string{".gitignore", ".agnostic-ai", "agnostic-ai.yaml"} {
 		if _, statErr := os.Lstat(p); !os.IsNotExist(statErr) {
 			t.Errorf("a refused init left %s behind (%v)", p, statErr)
+		}
+	}
+}
+
+// The source was first checked by the import, after the scaffold, so
+// the corrected run met a project that already existed.
+func TestInitCmd_UnknownFromSourceWritesNothing(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	for _, flags := range [][]string{nil, {"--dry-run"}} {
+		_, err := runInitCapturingStdout(t, append([]string{"--from", "bogus"}, flags...)...)
+		if err == nil || errs.CodeOf(err) != errs.CodeImportFileUnknown || !strings.Contains(err.Error(), `unknown source: "bogus"`) {
+			t.Errorf("init --from bogus %v: err = %v, want the AAI-202 unknown source error", flags, err)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+			t.Errorf("init --from bogus %v left files behind: %v", flags, entries)
 		}
 	}
 }

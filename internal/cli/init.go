@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 // defaultBaseDir is the default parent directory for scaffolded source
@@ -117,6 +118,13 @@ func newInitCmd() *cobra.Command {
 				if err := validatePresetName(preset); err != nil {
 					return err
 				}
+			}
+			// Checked up front like the preset: the import runs after the
+			// scaffold, and a typo there left a project the corrected
+			// run then refused as already existing.
+			if fromCLI != "" && fromCLI != "all" && !isKnownImportSource(fromCLI) {
+				return errs.Coded(errs.CodeImportFileUnknown,
+					"unknown source: %q (supported: %s, all)", fromCLI, importSources())
 			}
 			var piped []string
 			pipedRead := false
