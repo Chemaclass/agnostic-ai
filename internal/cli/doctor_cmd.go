@@ -474,7 +474,13 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	if err != nil {
 		return doctorDrift{}, err
 	}
-	hasDrift := printDrift(displayReports)
+	// An unsynced clone has every file missing: name the first few, so
+	// the next step stays on screen. -v and --json keep the full lists.
+	limit := doctorDriftListCap
+	if verbosity >= levelVerbose {
+		limit = 0
+	}
+	hasDrift := printDriftCapped(displayReports, limit)
 	// A target that did not resolve was warned about and skipped,
 	// so its files were never compared.
 	if !hasDrift && len(copies) == 0 && allTargetsResolve(opts.targets, cfg.Targets) {

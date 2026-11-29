@@ -670,6 +670,35 @@ func reportTrackedIgnored(cmd *cobra.Command, reports []driftReport) {
 //
 // Returns true if any drift exists.
 func printDrift(reports []driftReport) bool {
+	return printDriftCapped(reports, 0)
+}
+
+// doctorDriftListCap is how many missing or out of date paths doctor
+// names per list before it counts the rest.
+const doctorDriftListCap = 10
+
+// printDriftCapped is printDrift that names at most limit paths in each
+// list of missing or out of date files, which one sync reconciles, and
+// counts the rest. Zero means no cap. A path with a note of its own always
+// prints, and the lists that need a choice per file stay whole.
+func printDriftCapped(reports []driftReport, limit int) bool {
+	// list prints the paths of one list and counts the ones it left out.
+	list := func(r driftReport, files []adapters.CapturedFile) {
+		hidden := 0
+		for i, f := range files {
+			switch {
+			case r.against == "" && r.releasedMerged[f.Path]:
+				summaryf("      - %s (sync removes unchanged managed keys and keeps your keys and edits)\n", r.label(f.Path))
+			case limit > 0 && i >= limit:
+				hidden++
+			default:
+				summaryf("      - %s\n", r.label(f.Path))
+			}
+		}
+		if hidden > 0 {
+			summaryf("      ... and %d more (-v lists all)\n", hidden)
+		}
+	}
 	any := false
 	for _, r := range foldSharedDrift(reports) {
 		if !r.hasDrift() {
@@ -682,25 +711,15 @@ func printDrift(reports []driftReport) bool {
 			where, step := againstPlace(r.against)
 			if n := len(r.Missing) + len(r.Stale); n > 0 {
 				summaryf("    %d file%s %s do not match the specs there (%s):\n", n, plural(n), where, step)
-				for _, f := range append(append([]adapters.CapturedFile(nil), r.Missing...), r.Stale...) {
-					summaryf("      - %s\n", r.label(f.Path))
-				}
+				list(r, append(append([]adapters.CapturedFile(nil), r.Missing...), r.Stale...))
 			}
 		} else if len(r.Missing) > 0 {
 			summaryf("    %d file%s missing (run `agnostic-ai sync` to create):\n", len(r.Missing), plural(len(r.Missing)))
-			for _, f := range r.Missing {
-				summaryf("      - %s\n", r.label(f.Path))
-			}
+			list(r, r.Missing)
 		}
 		if len(r.Stale) > 0 && r.against == "" {
 			summaryf("    %d file%s out of date (run `agnostic-ai sync` to update):\n", len(r.Stale), plural(len(r.Stale)))
-			for _, f := range r.Stale {
-				if r.releasedMerged[f.Path] {
-					summaryf("      - %s (sync removes unchanged managed keys and keeps your keys and edits)\n", r.label(f.Path))
-				} else {
-					summaryf("      - %s\n", r.label(f.Path))
-				}
-			}
+			list(r, r.Stale)
 		}
 		plain, merged := splitMerged(r.Edited)
 		if len(plain) > 0 {
