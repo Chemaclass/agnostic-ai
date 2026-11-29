@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -870,5 +872,45 @@ func TestInstallHookPostCheckout_ConfiglessRootDoesNotReplaceAnotherProjectsHook
 				}
 			}
 		})
+	}
+}
+
+// "@" may not start a plain YAML value, so lefthook's root is quoted
+// for such a folder. The lines must load as YAML and keep the folder.
+func TestInstallHook_LefthookLinesAreValidYAMLForAScopedFolder(t *testing.T) {
+	root, _ := subfolderProject(t, "@scope/app")
+	if err := os.WriteFile(filepath.Join(root, "lefthook.yml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manager, _, _ := detectHookManager(root)
+
+	for _, sync := range []bool{false, true} {
+		lines, note := manager.snippet(sync, "@scope/app")
+		if note != "" {
+			t.Fatalf("the folder was not named: %s", note)
+		}
+		var parsed map[string]struct {
+			Commands map[string]struct {
+				Root string `yaml:"root"`
+				Run  string `yaml:"run"`
+			} `yaml:"commands"`
+		}
+		if err := yaml.Unmarshal([]byte(lines), &parsed); err != nil {
+			t.Fatalf("the lines are not valid YAML: %v\n%s", err, lines)
+		}
+		if !sync {
+			if got := parsed["pre-commit"].Commands["agnostic-ai-check"].Root; got != "@scope/app/" {
+				t.Errorf("root = %q, want @scope/app/\n%s", got, lines)
+			}
+		} else if got := parsed["post-merge"].Commands["agnostic-ai-sync"].Run; !strings.Contains(got, "cd @scope/app ") {
+			t.Errorf("post-merge run = %q", got)
+		}
+	}
+	out, err := runInstallHook()
+	if err != nil || !strings.Contains(out, "      root: \"@scope/app/\"\n") {
+		t.Errorf("install-hook: %v\n%s", err, out)
+	}
+	if lines, _ := manager.snippet(false, "packages/web"); !strings.Contains(lines, "      root: packages/web/\n") {
+		t.Errorf("a plain folder is no longer unquoted:\n%s", lines)
 	}
 }

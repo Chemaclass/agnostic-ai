@@ -54,7 +54,7 @@ post-rewrite:
 		preCommitIn: `pre-commit:
   commands:
     agnostic-ai-check:
-      root: <dir>/
+      root: <root>
       run: agnostic-ai project --check --against index`,
 		syncIn: `post-checkout:
   commands:
@@ -150,6 +150,9 @@ repos:
 // hookFolderMark stands for the project folder in a manager's lines.
 const hookFolderMark = "<dir>"
 
+// hookRootMark stands for the folder as the value of a YAML key.
+const hookRootMark = "<root>"
+
 // plainHookFolder reports a folder name that reads the same in sh, in
 // YAML and in a manager's own templates without any quoting.
 func plainHookFolder(folder string) bool {
@@ -183,7 +186,21 @@ func (m hookManager) snippet(sync bool, folder string) (lines, note string) {
 	if !plainHookFolder(folder) {
 		return root, fmt.Sprintf("This project is in the folder %q, below the worktree root where these commands start: change each one to run in that folder.\n", folder)
 	}
+	in = strings.ReplaceAll(in, hookRootMark, yamlFolderValue(folder+"/"))
 	return strings.ReplaceAll(in, hookFolderMark, folder), ""
+}
+
+// yamlFolderValue writes a folder a plainHookFolder accepted as a YAML
+// value. Letters, digits and "._/-" read as a string as they are. A
+// name with "@" or "+" may not start a plain YAML value, so it is
+// quoted; none of the accepted characters needs an escape.
+func yamlFolderValue(folder string) string {
+	for _, r := range folder {
+		if strings.ContainsRune("@+", r) {
+			return `"` + folder + `"`
+		}
+	}
+	return folder
 }
 
 // detectHookManager returns the hook manager the worktree at root uses
