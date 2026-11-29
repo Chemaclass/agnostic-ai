@@ -777,12 +777,12 @@ func loadInto(cfg *Config, f *configFile) error {
 // loadAndMerge parses base and local as untyped maps, deep-merges
 // local over base, and decodes the result into cfg.
 //
-// Two plain mappings merge as YAML nodes instead, so a base value keeps
-// the text it was written with. Through an untyped map an unquoted
-// `1.10` or `010` became the number 1.1 or 8 before it reached a string
-// field, and the same project loaded differently once a local file
-// existed. A file with anchors or aliases keeps the map path, which
-// resolves them.
+// Two mappings merge as YAML nodes instead, so a base value keeps the
+// text it was written with. Through an untyped map an unquoted `1.10` or
+// `010` became the number 1.1 or 8 before it reached a string field, and
+// the same project loaded differently once a local file existed. Aliases
+// and merge keys are resolved first; a file where that fails keeps the
+// map path.
 func loadAndMerge(cfg *Config, base, local *configFile) error {
 	// Each file is read as a map first, as before: that is what rejects a
 	// duplicate key, which a node merge would fold into one silently.
@@ -798,8 +798,6 @@ func loadAndMerge(cfg *Config, base, local *configFile) error {
 		return loadInto(cfg, base)
 	}
 	if b, l := mappingRoot(base), mappingRoot(local); b != nil && l != nil {
-		// A copy: later checks read each file's own document as written.
-		b = cloneNode(b)
 		replaceLocalTierNodes(b, l)
 		mergeNodes(b, l)
 		if err := b.Decode(cfg); err != nil {
@@ -827,37 +825,81 @@ func loadAndMerge(cfg *Config, base, local *configFile) error {
 	return nil
 }
 
-// mappingRoot returns the file's top-level mapping when the whole
-// document is plain: no anchor, alias or merge key anywhere in it.
+// mappingRoot returns a copy of the file's top-level mapping with every
+// alias and merge key resolved, or nil when the file has no such mapping
+// or one that cannot be resolved. A copy, so merging into it leaves the
+// file's parsed document alone.
 func mappingRoot(f *configFile) *yaml.Node {
 	doc := f.document()
-	if doc == nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || !plainNode(doc.Content[0]) {
+	if doc == nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil
 	}
-	return doc.Content[0]
+	return resolveNode(doc.Content[0], 0)
 }
 
-// cloneNode copies a plain node tree, so merging into the copy leaves
-// the file's parsed document alone.
-func cloneNode(n *yaml.Node) *yaml.Node {
+// maxAliasDepth bounds alias chains, so a document that refers to itself
+// falls back to the decoder, which reports it.
+const maxAliasDepth = 64
+
+// resolveNode copies n with each alias replaced by a copy of the node it
+// names and each `<<` merge key folded into its mapping, as the decoder
+// would: a key written in the mapping wins over a merged one, and among
+// several merged mappings the first wins. Scalars keep their text. It
+// returns nil for a merge value that is not a mapping or a list of them.
+func resolveNode(n *yaml.Node, depth int) *yaml.Node {
+	if depth > maxAliasDepth {
+		return nil
+	}
+	if n.Kind == yaml.AliasNode {
+		if n.Alias == nil {
+			return nil
+		}
+		return resolveNode(n.Alias, depth+1)
+	}
 	out := *n
-	out.Content = make([]*yaml.Node, len(n.Content))
-	for i, child := range n.Content {
-		out.Content[i] = cloneNode(child)
+	out.Anchor = ""
+	out.Content = nil
+	if n.Kind != yaml.MappingNode {
+		for _, child := range n.Content {
+			resolved := resolveNode(child, depth+1)
+			if resolved == nil {
+				return nil
+			}
+			out.Content = append(out.Content, resolved)
+		}
+		return &out
 	}
-	return &out
-}
-
-func plainNode(n *yaml.Node) bool {
-	if n.Kind == yaml.AliasNode || n.Anchor != "" || n.Tag == "!!merge" {
-		return false
-	}
-	for _, child := range n.Content {
-		if !plainNode(child) {
-			return false
+	var merged []*yaml.Node
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key, value := n.Content[i], resolveNode(n.Content[i+1], depth+1)
+		if value == nil {
+			return nil
+		}
+		if key.Tag != "!!merge" {
+			keyCopy := *key
+			keyCopy.Anchor = ""
+			out.Content = append(out.Content, &keyCopy, value)
+			continue
+		}
+		sources := []*yaml.Node{value}
+		if value.Kind == yaml.SequenceNode {
+			sources = value.Content
+		}
+		for _, source := range sources {
+			if source.Kind != yaml.MappingNode {
+				return nil
+			}
+			merged = append(merged, source)
 		}
 	}
-	return true
+	for _, source := range merged {
+		for i := 0; i+1 < len(source.Content); i += 2 {
+			if mappingValue(&out, source.Content[i].Value) < 0 {
+				out.Content = append(out.Content, source.Content[i], source.Content[i+1])
+			}
+		}
+	}
+	return &out
 }
 
 // mappingValue returns the index of key's value in the mapping m, or -1.
