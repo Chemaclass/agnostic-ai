@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -139,5 +140,44 @@ func TestMemoryIndex_RepoModeThroughALinkFromAnotherCheckout(t *testing.T) {
 	}
 	if want := filepath.ToSlash(filepath.Join(appStore, "MEMORY.md")) + ": rebuilt, 1 fact"; !strings.Contains(out, want) {
 		t.Errorf("missing %q in:\n%s", want, out)
+	}
+}
+
+func TestMemoryLint_SameSizeFindingAndStrictExitFromASubfolder(t *testing.T) {
+	memoryHookProject(t, "")
+	index, files := factIndex("team", 70, strings.Repeat("a", 90))
+	writeMemory(t, ".", ".agnostic-ai/memory", withIndex(index, files))
+	if err := os.MkdirAll(filepath.Join("pkg", "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sizeFinding := func() (string, error) {
+		t.Helper()
+		out, err := runRoot(t, "memory", "lint", "--strict", "--json")
+		var got struct {
+			Findings []struct{ Code, Message string }
+		}
+		if jsonErr := json.Unmarshal([]byte(out), &got); jsonErr != nil {
+			t.Fatalf("invalid JSON: %v\n%s", jsonErr, out)
+		}
+		for _, f := range got.Findings {
+			if f.Code == "LINT039" {
+				return f.Message, err
+			}
+		}
+		return "", err
+	}
+	atRoot, rootErr := sizeFinding()
+	testutil.Chdir(t, filepath.Join("pkg", "deep"))
+
+	below, belowErr := sizeFinding()
+
+	if atRoot == "" || rootErr == nil {
+		t.Fatalf("want LINT039 and a strict failure at the root, got %q, err=%v", atRoot, rootErr)
+	}
+	if below != atRoot {
+		t.Errorf("subfolder finding = %q, want %q", below, atRoot)
+	}
+	if belowErr == nil {
+		t.Error("memory lint --strict must fail from a subfolder as it does at the root")
 	}
 }

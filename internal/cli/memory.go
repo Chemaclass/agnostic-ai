@@ -371,7 +371,7 @@ func lintMemoryAt(readers memoryReaders, root string) ([]lintFinding, error) {
 		}
 	}
 	out = append(out, lintMissingProjectIndex(readers, stores)...)
-	size, err := lintMemorySize(readers, loaded)
+	size, err := lintMemorySize(readers, loaded, root)
 	if err != nil {
 		return nil, err
 	}
@@ -425,11 +425,12 @@ func lintMissingProjectIndex(readers memoryReaders, stores []memoryStore) []lint
 // lintMemorySize warns when the indexes pass memoryContextLimit
 // (LINT039). With a hook target it names, on each index, the facts the
 // hook cuts; otherwise every reader loads them whole, so it warns on size.
-func lintMemorySize(readers memoryReaders, loaded []memoryContents) ([]lintFinding, error) {
+// loaded holds the stores of the project at root.
+func lintMemorySize(readers memoryReaders, loaded []memoryContents, root string) ([]lintFinding, error) {
 	if len(readers.hook)+len(readers.whole) == 0 {
 		return nil, nil
 	}
-	indexes, scopes, err := memoryHookIndexes(".")
+	indexes, scopes, err := memoryHookIndexes(root)
 	if err != nil {
 		return nil, err
 	}
@@ -438,8 +439,14 @@ func lintMemorySize(readers memoryReaders, loaded []memoryContents) ([]lintFindi
 		of    []memoryContents
 	)
 	for _, index := range indexes {
+		// The hook names an index in the project from root, as the
+		// stores do once memoryStoresFrom joins them.
+		path := index.path
+		if root != "." && !filepath.IsAbs(filepath.FromSlash(path)) {
+			path = filepath.ToSlash(filepath.Join(root, filepath.FromSlash(path)))
+		}
 		for _, c := range loaded {
-			if filepath.ToSlash(c.indexPath()) == index.path {
+			if filepath.ToSlash(c.indexPath()) == path {
 				files, of = append(files, index), append(of, c)
 			}
 		}
