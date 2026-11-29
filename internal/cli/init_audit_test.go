@@ -250,6 +250,40 @@ func TestInitCmd_AcceptsALinkedDirInsideTheProject(t *testing.T) {
 	}
 }
 
+// `import all` prints no next steps when it detects no tool, and the
+// scaffold leaves its own to the import, so these runs ended with none.
+func TestInitCmd_FromAlwaysEndsWithOneNextStepsBlock(t *testing.T) {
+	cases := map[string]struct {
+		files map[string]string
+		from  string
+	}{
+		"all in an empty project":     {nil, "all"},
+		"all with only AGENTS.md":     {map[string]string{"AGENTS.md": "# Team\n"}, "all"},
+		"claude in an empty project":  {nil, "claude"},
+		"all with claude and AGENTS":  {map[string]string{"AGENTS.md": "# Team\n", ".claude/rules/x.md": "Use tabs.\n"}, "all"},
+		"claude with a detected tool": {map[string]string{".claude/rules/x.md": "Use tabs.\n", ".cursor/rules/y.mdc": "Use spaces.\n"}, "claude"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			out := captureLogOut(t)
+			for path, body := range tc.files {
+				writeFile(t, path, body)
+			}
+			if _, err := runInitCapturingStdout(t, "--from", tc.from); err != nil {
+				t.Fatalf("init --from %s: %v", tc.from, err)
+			}
+			got := out.String()
+			if n := strings.Count(got, "next steps:"); n != 1 {
+				t.Errorf("next steps printed %d times, want once:\n%s", n, got)
+			}
+			if !strings.Contains(got, "agnostic-ai sync") {
+				t.Errorf("output should name sync as the next step:\n%s", got)
+			}
+		})
+	}
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {

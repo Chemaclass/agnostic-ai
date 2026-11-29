@@ -243,9 +243,19 @@ func newInitCmd() *cobra.Command {
 					})
 				})
 			}
-			return runGuardedImport(false, func([]string) string {
+			importNextStepsPrinted = false
+			if err := runGuardedImport(false, func([]string) string {
 				return importOverwriteRemedy([]string{fromCLI})
-			}, run)
+			}, run); err != nil {
+				return err
+			}
+			// The scaffold left its next steps to the import. An import
+			// that found no tool config prints none, so print them here:
+			// a successful init always ends with one block.
+			if !importNextStepsPrinted {
+				printImportNextSteps(".")
+			}
+			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&demo, "demo", false,
