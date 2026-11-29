@@ -16,6 +16,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -37,10 +38,127 @@ var defaultMemoryStores = []memoryStore{
 	{scope: "personal", dir: filepath.Dir(filepath.FromSlash(adapters.PersonalMemoryIndexPath))},
 }
 
-// memoryStores returns the stores of the project in the working
-// directory, with the personal one where memory.personal puts it.
-func memoryStores() ([]memoryStore, error) {
-	return memoryStoresAt(".")
+// memoryCommandRoot returns the project the memory commands work on, as
+// a resolved absolute path, or "." when it is the working directory. It
+// is the nearest folder, from the working directory up, with a config or
+// a memory store. The walk never leaves the checkout: it stops at the
+// root Git reports or, when Git reports none, at the nearest folder with
+// a .git entry, since a nested checkout is not part of the project
+// around it. With nothing found the checkout root is the project, and
+// with no checkout the working directory is, as before.
+func memoryCommandRoot() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	wd = canonicalDir(wd)
+	// gitquery drops GIT_DIR and GIT_WORK_TREE, which a hook inherits and
+	// which may name another checkout.
+	top := ""
+	if out, err := gitquery.Toplevel(wd); err == nil {
+		top = canonicalDir(out)
+	}
+	isUser := userRootMatcher()
+	found := ""
+	for dir := wd; ; {
+		// The user source root is no project, but main worked in it when
+		// it was the working directory itself.
+		if dir == wd || !isUser(dir) {
+			if _, _, missing := config.ResolveConfigPath(dir); missing == nil || memoryStoreIn(dir) {
+				found = dir
+				break
+			}
+		}
+		if top == "" {
+			if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+				top = dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir || top != "" && sameFileOnDisk(dir, top) {
+			break
+		}
+		dir = parent
+	}
+	if found == "" && top != "" && !isUser(top) {
+		found = top
+	}
+	if found == "" || found == wd {
+		return "."
+	}
+	return found
+}
+
+// memoryCommandProject returns memoryCommandRoot as an absolute path,
+// for the commands that print or write absolute folders. It keeps their
+// error where the working directory is in no project and no checkout.
+func memoryCommandProject() (string, error) {
+	if memoryProjectRoot("") == "" {
+		return "", errors.New("no project found: run this inside a project with an agnostic-ai.yaml or a Git checkout")
+	}
+	root := memoryCommandRoot()
+	if root != "." {
+		return root, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("working directory: %w", err)
+	}
+	return canonicalDir(wd), nil
+}
+
+// memoryStoreIn reports whether dir holds a checkout memory folder.
+func memoryStoreIn(dir string) bool {
+	for _, s := range defaultMemoryStores {
+		if info, err := os.Stat(filepath.Join(dir, s.dir)); err == nil && info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+// memoryStoresFrom returns the stores of the project at root, each
+// folder joined to root.
+func memoryStoresFrom(root string) ([]memoryStore, error) {
+	stores, err := memoryStoresAt(root)
+	if err != nil || root == "." {
+		return stores, err
+	}
+	out := slices.Clone(stores)
+	for i := range out {
+		if !filepath.IsAbs(out[i].dir) {
+			out[i].dir = filepath.Join(root, out[i].dir)
+		}
+	}
+	return out, nil
+}
+
+// memoryShownPath returns how the memory commands print a path of the
+// project at root: from the working directory when that names the same
+// file, which a working directory reached through a link may not, and
+// in full otherwise. A path outside the project prints as it is.
+func memoryShownPath(root string) func(string) string {
+	if root == "." {
+		return func(path string) string { return path }
+	}
+	base := root
+	if wd, err := os.Getwd(); err == nil {
+		if up, err := filepath.Rel(canonicalDir(wd), root); err == nil && sameFileOnDisk(filepath.Join(wd, up), root) {
+			base = up
+		}
+	}
+	return func(path string) string {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return path
+		}
+		return filepath.Join(base, rel)
+	}
+}
+
+// memoryNoStoreNotice says that neither store folder exists.
+func memoryNoStoreNotice(stores []memoryStore, shown func(string) string) string {
+	return fmt.Sprintf("No memory store found in %s/ or %s/.", filepath.ToSlash(shown(stores[0].dir)), filepath.ToSlash(shown(stores[1].dir)))
 }
 
 // memoryStoresAt returns the stores of the project at root. A project
@@ -281,21 +399,27 @@ func projectMemoryReaders(cfg *config.Config, bundle spec.Bundle) memoryReaders 
 	return r
 }
 
-// memoryLintReaders returns the readers of the project in the working
-// directory, or none when it has no config.
-func memoryLintReaders() (memoryReaders, error) {
-	if _, _, missing := config.ResolveConfigPath("."); missing != nil {
+// memoryLintReaders returns the readers of the project at root, or none
+// when it has no config.
+func memoryLintReaders(root string) (memoryReaders, error) {
+	if _, _, missing := config.ResolveConfigPath(root); missing != nil {
 		return memoryReaders{}, nil
 	}
-	cfg, bundle, err := loadProject(".")
+	cfg, bundle, err := loadProject(root)
 	if err != nil {
 		return memoryReaders{}, err
 	}
 	return projectMemoryReaders(cfg, bundle), nil
 }
 
+// lintMemory checks the stores of the project in the working directory.
 func lintMemory(readers memoryReaders) ([]lintFinding, error) {
-	stores, err := memoryStores()
+	return lintMemoryAt(readers, ".")
+}
+
+// lintMemoryAt checks the stores of the project at root.
+func lintMemoryAt(readers memoryReaders, root string) ([]lintFinding, error) {
+	stores, err := memoryStoresFrom(root)
 	if err != nil {
 		return nil, err
 	}
@@ -314,11 +438,11 @@ func lintMemory(readers memoryReaders) ([]lintFinding, error) {
 		}
 	}
 	out = append(out, lintMissingProjectIndex(readers, stores)...)
-	size, err := lintMemorySize(readers, loaded)
+	size, err := lintMemorySize(readers, loaded, root)
 	if err != nil {
 		return nil, err
 	}
-	dark, err := lintMemoryDarkStores(readers, ".")
+	dark, err := lintMemoryDarkStores(readers, root)
 	if err != nil {
 		return nil, err
 	}
@@ -368,11 +492,12 @@ func lintMissingProjectIndex(readers memoryReaders, stores []memoryStore) []lint
 // lintMemorySize warns when the indexes pass memoryContextLimit
 // (LINT039). With a hook target it names, on each index, the facts the
 // hook cuts; otherwise every reader loads them whole, so it warns on size.
-func lintMemorySize(readers memoryReaders, loaded []memoryContents) ([]lintFinding, error) {
+// loaded holds the stores of the project at root.
+func lintMemorySize(readers memoryReaders, loaded []memoryContents, root string) ([]lintFinding, error) {
 	if len(readers.hook)+len(readers.whole) == 0 {
 		return nil, nil
 	}
-	indexes, scopes, err := memoryHookIndexes(".")
+	indexes, scopes, err := memoryHookIndexes(root)
 	if err != nil {
 		return nil, err
 	}
@@ -381,8 +506,14 @@ func lintMemorySize(readers memoryReaders, loaded []memoryContents) ([]lintFindi
 		of    []memoryContents
 	)
 	for _, index := range indexes {
+		// The hook names an index in the project from root, as the
+		// stores do once memoryStoresFrom joins them.
+		path := index.path
+		if root != "." && !filepath.IsAbs(filepath.FromSlash(path)) {
+			path = filepath.ToSlash(filepath.Join(root, filepath.FromSlash(path)))
+		}
 		for _, c := range loaded {
-			if filepath.ToSlash(c.indexPath()) == index.path {
+			if filepath.ToSlash(c.indexPath()) == path {
 				files, of = append(files, index), append(of, c)
 			}
 		}
@@ -633,9 +764,10 @@ func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
 		Short: "Check, list, rebuild, and import the shared memory.",
-		Long: "Works on the shared memory stores in the working directory: project memory in " +
+		Long: "Works on the shared memory stores of the project the working directory is in: project memory in " +
 			filepath.ToSlash(defaultMemoryStores[0].dir) + "/ and personal memory in " + filepath.ToSlash(defaultMemoryStores[1].dir) +
-			"/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped.",
+			"/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped. " +
+			"Every subcommand finds the project from any folder below its root.",
 	}
 	cmd.AddCommand(newMemoryLintCmd(), newMemoryIndexCmd(), newMemoryListCmd(), newMemoryPathCmd(), newMemoryImportCmd())
 	return rejectUnknownSubcommands(cmd)
@@ -654,23 +786,28 @@ func newMemoryLintCmd() *cobra.Command {
   agnostic-ai memory lint --json | jq -r '.findings[].code'`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			readers, err := memoryLintReaders()
+			root := memoryCommandRoot()
+			readers, err := memoryLintReaders(root)
 			if err != nil {
 				return err
 			}
-			findings, err := lintMemory(readers)
+			findings, err := lintMemoryAt(readers, root)
 			if err != nil {
 				return err
+			}
+			shown := memoryShownPath(root)
+			for i := range findings {
+				findings[i].Path = shown(findings[i].Path)
 			}
 			if asJSON {
 				return printLintJSON(cmd, "memory lint", findings, strict)
 			}
 			// No store leaves only LINT067 to report, after the notice.
-			if stores, err := memoryStores(); err != nil || !anyMemoryStore(stores) {
+			if stores, err := memoryStoresFrom(root); err != nil || !anyMemoryStore(stores) {
 				if err != nil {
 					stores = defaultMemoryStores
 				}
-				cmd.Printf("No memory store found in %s/ or %s/.\n", filepath.ToSlash(stores[0].dir), filepath.ToSlash(stores[1].dir))
+				cmd.Println(memoryNoStoreNotice(stores, shown))
 				if len(findings) == 0 {
 					return nil
 				}
@@ -697,14 +834,23 @@ func newMemoryIndexCmd() *cobra.Command {
 			"built-in on, it creates a missing project index, empty when there are no facts.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			stores, err := memoryStores()
+			root := memoryCommandRoot()
+			stores, err := memoryStoresFrom(root)
 			if err != nil {
 				return err
 			}
-			readers, err := memoryLintReaders()
+			readers, err := memoryLintReaders(root)
 			if err != nil {
 				return err
 			}
+			shown := memoryShownPath(root)
+			// status prints one routine line per index, which --quiet drops.
+			status := func(index, state string) {
+				if verbosity != levelQuiet {
+					cmd.Printf("%s: %s\n", filepath.ToSlash(shown(index)), state)
+				}
+			}
+			found := false
 			for _, s := range stores {
 				c, ok, err := loadMemoryStore(s)
 				if err != nil {
@@ -713,25 +859,30 @@ func newMemoryIndexCmd() *cobra.Command {
 				if created, err := createProjectIndex(s, c, ok, readers); err != nil {
 					return err
 				} else if created {
-					cmd.Printf("%s: created, %d fact%s\n", filepath.ToSlash(s.indexPath()), len(c.topics), plural(len(c.topics)))
+					found = true
+					status(s.indexPath(), fmt.Sprintf("created, %d fact%s", len(c.topics), plural(len(c.topics))))
 					continue
 				}
 				if !ok {
 					continue
 				}
+				found = true
 				index := c.rebuildIndex()
 				current := ""
 				if len(c.index) > 0 {
 					current = strings.Join(c.index, "\n") + "\n"
 				}
 				if index == current {
-					cmd.Printf("%s: up to date\n", filepath.ToSlash(c.indexPath()))
+					status(c.indexPath(), "up to date")
 					continue
 				}
 				if err := os.WriteFile(c.indexPath(), []byte(index), 0o644); err != nil {
 					return fmt.Errorf("%s: %w", c.indexPath(), err)
 				}
-				cmd.Printf("%s: rebuilt, %d fact%s\n", filepath.ToSlash(c.indexPath()), len(c.topics), plural(len(c.topics)))
+				status(c.indexPath(), fmt.Sprintf("rebuilt, %d fact%s", len(c.topics), plural(len(c.topics))))
+			}
+			if !found && verbosity != levelQuiet {
+				cmd.Println(memoryNoStoreNotice(stores, shown))
 			}
 			return nil
 		},
@@ -768,11 +919,13 @@ func newMemoryListCmd() *cobra.Command {
 			"the index line's link text, or the fact's name when no line links it.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			stores, err := memoryStores()
+			root := memoryCommandRoot()
+			stores, err := memoryStoresFrom(root)
 			if err != nil {
 				return err
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			found, rows := false, 0
 			for _, s := range stores {
 				c, ok, err := loadMemoryStore(s)
 				if err != nil {
@@ -781,13 +934,22 @@ func newMemoryListCmd() *cobra.Command {
 				if !ok {
 					continue
 				}
+				found = true
 				for _, f := range c.facts() {
+					rows++
 					typ := f.typ
 					if typ == "" {
 						typ = "-"
 					}
 					_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.scope, typ, f.name)
 				}
+			}
+			if rows == 0 && verbosity != levelQuiet {
+				notice := "No facts."
+				if !found {
+					notice = memoryNoStoreNotice(stores, memoryShownPath(root))
+				}
+				_, _ = fmt.Fprintln(w, notice)
 			}
 			return w.Flush()
 		},
@@ -831,9 +993,9 @@ func newMemoryPathCmd() *cobra.Command {
 		Example: "  agnostic-ai memory path",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			root := memoryProjectRoot("")
-			if root == "" {
-				return errors.New("no project found: run this inside a project with an agnostic-ai.yaml or a Git checkout")
+			root, err := memoryCommandProject()
+			if err != nil {
+				return err
 			}
 			stores, err := memoryStoresAt(root)
 			if err != nil {

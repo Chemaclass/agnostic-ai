@@ -11,7 +11,7 @@ group = "Reference"
 
 ## memory
 
-Check, list, locate, and repair [shared memory](@/docs/memory.md) from the working directory. The command checks project memory in `.agnostic-ai/memory/` before personal memory in `.agnostic-ai/local/memory/`. With `memory.personal: repo`, it uses the [shared personal folder](@/docs/memory.md#one-store-per-repository). Missing folders are skipped.
+Check, list, locate, and repair [shared memory](@/docs/memory.md) for the project the working directory is in. Every subcommand finds the project from any folder below its root: the nearest folder, from the working directory up, with a config or a memory folder. The search stops at the root of the Git checkout, which is the project when nothing is found. From a subfolder, `lint` and `index` print paths from the working directory, or in full when the working directory is reached through a link. The command checks project memory in `.agnostic-ai/memory/` before personal memory in `.agnostic-ai/local/memory/`. With `memory.personal: repo`, it uses the [shared personal folder](@/docs/memory.md#one-store-per-repository). Missing folders are skipped. When neither folder exists, `lint`, `list`, and `index` print `No memory store found` and exit 0; `--quiet` hides that line for `list` and `index`.
 
 ```bash
 agnostic-ai memory lint     # run only the memory checks
@@ -22,8 +22,8 @@ agnostic-ai memory import --from claude   # copy facts from another memory store
 ```
 
 - `memory lint` reports [LINT039 to LINT044 and LINT067](@/docs/cli-reference/check.md#lint), the memory findings `lint` and `doctor` also report. It exits 1 on an error, or on a warning with `--strict`, and exits 0 when no memory folder exists. `--json` prints the `lint --json` format with `command` set to `memory lint`.
-- `memory index` drops merge conflict markers, links to missing files, and repeated links, keeping every other line. It then adds a `- [name](file.md): description` line, from the fact's YAML fields, for each fact without one. With the `memory` built-in on, it creates a missing project index, empty when there are no facts (LINT067).
-- `memory list` prints facts in index order, titled by the index line's link text, or the fact's `name` when no line links it. The type comes from `metadata.type`, or a top-level `type` as Claude Code's auto memory writes it.
+- `memory index` drops merge conflict markers, links to missing files, and repeated links, keeping every other line. It then adds a `- [name](file.md): description` line, from the fact's YAML fields, for each fact without one. With the `memory` built-in on, it creates a missing project index, empty when there are no facts (LINT067). It prints one status line per index, which `--quiet` drops.
+- `memory list` prints facts in index order, titled by the index line's link text, or the fact's `name` when no line links it. The type comes from `metadata.type`, or a top-level `type` as Claude Code's auto memory writes it. With no fact it prints `No facts.`.
 - `memory path` prints one `scope  folder` line per memory folder, project first, as absolute paths, even for a folder not created yet. It works from any folder in the project and from a linked worktree; with `memory.personal: repo`, every worktree gets the same personal folder. Tools without a session-start hook run it, as the [`shared-memory-policy` rule](@/docs/memory.md#how-each-tool-loads-it) asks.
 - `memory import` copies fact files into personal memory, which every tool reads, and adds their index lines. `--from claude` reads Claude Code's store from before sync pointed it at personal memory; `--from checkout` and `--from repo` read the other personal folder after a `memory.personal` switch; `--path` reads any folder with a `MEMORY.md` and one file per fact.
 

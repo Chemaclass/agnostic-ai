@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
@@ -1313,5 +1314,20 @@ func TestValidateBuiltinMemory_AllowsAStoreWhoseFactsAreAllDeclined(t *testing.T
 
 	if err := validateBuiltinMemory(root, cfg, nil); err != nil {
 		t.Errorf("declined fact still needs migration: %v", err)
+	}
+}
+
+func TestMemoryImportPlan_DryRunWithNothingToCopyIsNotPastTense(t *testing.T) {
+	plan := memoryImportPlan{source: "ext", target: "personal", declined: []string{"two.md"}, imported: []string{"ext.md"}}
+	var dry, real bytes.Buffer
+
+	plan.print(&dry, true)
+	plan.print(&real, false)
+
+	if strings.Contains(dry.String(), "copied") || !strings.HasPrefix(dry.String(), "Nothing to copy from ext.\n") {
+		t.Errorf("dry run = %q", dry.String())
+	}
+	if !strings.HasPrefix(real.String(), "Nothing copied from ext.\n") {
+		t.Errorf("real run = %q", real.String())
 	}
 }

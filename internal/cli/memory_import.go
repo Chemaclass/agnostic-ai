@@ -66,9 +66,9 @@ func newMemoryImportCmd() *cobra.Command {
 					return fmt.Errorf("%s is in both --only and --skip; pick one", name)
 				}
 			}
-			root := memoryProjectRoot("")
-			if root == "" {
-				return errors.New("no project found: run this inside a project with an agnostic-ai.yaml or a Git checkout")
+			root, err := memoryCommandProject()
+			if err != nil {
+				return err
 			}
 			stores, err := memoryStoresAt(root)
 			if err != nil {
@@ -866,6 +866,8 @@ func (p memoryImportPlan) print(w io.Writer, dryRun bool) {
 		_, _ = fmt.Fprintf(w, "Nothing to copy: %s has every fact in %s.\n", to, from)
 	case len(p.present)+len(p.kept)+len(p.skipped)+len(p.imported)+len(p.declined)+len(p.pending)+len(p.toDecline) == 0:
 		_, _ = fmt.Fprintf(w, "No facts in %s.\n", from)
+	case dryRun:
+		_, _ = fmt.Fprintf(w, "Nothing to copy from %s.\n", from)
 	default:
 		_, _ = fmt.Fprintf(w, "Nothing copied from %s.\n", from)
 	}
