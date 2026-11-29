@@ -22,32 +22,43 @@ type unreadSpecFolder struct {
 // unreadSpecFolders lists the misnamed spec folders under root's source
 // directory. Only a near miss that holds a spec file is reported: other
 // folders there belong to the project.
-func unreadSpecFolders(root string, cfg *config.Config) ([]unreadSpecFolder, error) {
+func unreadSpecFolders(root string, cfg *config.Config) []unreadSpecFolder {
 	if cfg == nil {
-		return nil, nil
+		return nil
 	}
-	base := filepath.Join(root, config.SourceBaseDir)
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil
+	}
+	base := filepath.Join(absRoot, config.SourceBaseDir)
+	// This check is advice about folders sync does not read, so a base
+	// folder that cannot be listed ends it. The loader reports real errors.
 	entries, err := os.ReadDir(base)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("%s: %w", base, err)
+		return nil
 	}
 	s := cfg.Sources
-	// read holds the spec folders directly under the base directory, the
-	// names a mistyped folder is compared with. used holds every folder
-	// there that a source lives in, at any depth: sync reads those.
-	var read, used []string
-	for _, source := range []string{s.Agents, s.Skills, s.Rules, s.Hooks, s.MCPs, s.Commands, s.Settings, s.Reviews, s.Environments, s.Ignore} {
-		rel, err := filepath.Rel(config.SourceBaseDir, filepath.FromSlash(source))
+	// read maps each spec folder directly under the base directory, the
+	// names a mistyped folder is compared with, to the one file extension
+	// its loader takes. used holds every folder there that a source lives
+	// in, at any depth: sync reads those.
+	read := map[string]string{}
+	var used []string
+	for _, source := range []struct{ path, ext string }{
+		{s.Agents, ".md"}, {s.Skills, ".md"}, {s.Rules, ".md"}, {s.Hooks, ".yaml"}, {s.MCPs, ".yaml"},
+		{s.Commands, ".md"}, {s.Settings, ".yaml"}, {s.Reviews, ".md"}, {s.Environments, ".yaml"}, {s.Ignore, ".md"},
+	} {
+		if source.path == "" {
+			continue
+		}
+		rel, err := filepath.Rel(base, config.ResolveSourcePath(absRoot, filepath.FromSlash(source.path)))
 		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
 			continue
 		}
 		first, _, nested := strings.Cut(rel, string(filepath.Separator))
 		used = append(used, first)
 		if !nested {
-			read = append(read, first)
+			read[first] = source.ext
 		}
 	}
 	var out []unreadSpecFolder
@@ -60,7 +71,7 @@ func unreadSpecFolders(root string, cfg *config.Config) ([]unreadSpecFolder, err
 		if meant == "" || sameFolder(filepath.Join(base, name), filepath.Join(base, meant)) {
 			continue
 		}
-		specs := countSpecFiles(filepath.Join(base, name))
+		specs := countSpecFiles(filepath.Join(base, name), read[meant])
 		if specs == 0 {
 			continue
 		}
@@ -70,14 +81,14 @@ func unreadSpecFolders(root string, cfg *config.Config) ([]unreadSpecFolder, err
 			Message: fmt.Sprintf("sync does not read this folder, so its %d spec file(s) reach no tool; did you mean %s/?", specs, meant),
 		})
 	}
-	return out, nil
+	return out
 }
 
 // nearSpecFolder returns the one folder in read that name is a single
 // edit away from, ignoring case, or "" when none or several are.
-func nearSpecFolder(name string, read []string) string {
+func nearSpecFolder(name string, read map[string]string) string {
 	meant := ""
-	for _, folder := range read {
+	for folder := range read {
 		if !oneEditApart(strings.ToLower(name), strings.ToLower(folder)) {
 			continue
 		}
@@ -120,10 +131,11 @@ func sameFolder(a, b string) bool {
 	return err == nil && os.SameFile(left, right)
 }
 
-// countSpecFiles counts the Markdown and YAML files under dir. The
-// folder is not one sync reads, so a part of it that cannot be read is
-// skipped, never an error.
-func countSpecFiles(dir string) int {
+// countSpecFiles counts the files under dir with the extension the
+// loader of the folder it should be takes, so the rename the finding
+// offers makes each counted file load. The folder is not one sync reads,
+// so a part of it that cannot be read is skipped, never an error.
+func countSpecFiles(dir, ext string) int {
 	count := 0
 	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -132,11 +144,7 @@ func countSpecFiles(dir string) int {
 			}
 			return nil
 		}
-		if d.IsDir() {
-			return nil
-		}
-		switch strings.ToLower(filepath.Ext(d.Name())) {
-		case ".md", ".yaml", ".yml":
+		if !d.IsDir() && filepath.Ext(d.Name()) == ext {
 			count++
 		}
 		return nil
@@ -145,27 +153,18 @@ func countSpecFiles(dir string) int {
 }
 
 // noteUnreadSpecFolders prints one sync note per misnamed spec folder.
-func noteUnreadSpecFolders(root string, cfg *config.Config) error {
-	unread, err := unreadSpecFolders(root, cfg)
-	if err != nil {
-		return err
-	}
-	for _, u := range unread {
+func noteUnreadSpecFolders(root string, cfg *config.Config) {
+	for _, u := range unreadSpecFolders(root, cfg) {
 		adapters.NoteProject(u.Path + ": " + u.Message)
 	}
-	return nil
 }
 
 // lintUnreadSpecFolders reports each misnamed spec folder (LINT068,
 // warning).
-func lintUnreadSpecFolders(root string, cfg *config.Config) ([]lintFinding, error) {
-	unread, err := unreadSpecFolders(root, cfg)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]lintFinding, 0, len(unread))
-	for _, u := range unread {
+func lintUnreadSpecFolders(root string, cfg *config.Config) []lintFinding {
+	var out []lintFinding
+	for _, u := range unreadSpecFolders(root, cfg) {
 		out = append(out, lintFinding{Code: "LINT068", Severity: lintWarn, Path: u.Path, Message: u.Message})
 	}
-	return out, nil
+	return out
 }

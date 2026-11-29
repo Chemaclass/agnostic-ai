@@ -291,11 +291,7 @@ func lintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 			return nil, 0, err
 		}
 		findings = append(findings, overlays...)
-		folders, err := lintUnreadSpecFolders(".", scope.cfg)
-		if err != nil {
-			return nil, 0, err
-		}
-		findings = append(findings, folders...)
+		findings = append(findings, lintUnreadSpecFolders(".", scope.cfg)...)
 		findings = append(findings, lintProjectApprovals(".")...)
 	}
 	findings = append(findings, lintGeminiHookVariables(scope.cfg, scope.targets, scope.bundle)...)

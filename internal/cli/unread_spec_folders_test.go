@@ -44,10 +44,7 @@ func TestUnreadSpecFolders_ReportsOnlyANearMissThatHoldsSpecs(t *testing.T) {
 	writeSpecFolderFile(t, root, "hook/readme.txt")
 	writeSpecFolderFile(t, root, ".skill/x.md")
 
-	got, err := unreadSpecFolders(root, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := unreadSpecFolders(root, cfg)
 	if len(got) != 2 || got[0].Path != ".agnostic-ai/mcp/" || got[1].Path != ".agnostic-ai/rule/" {
 		t.Fatalf("want mcp/ and rule/ reported, got %+v", got)
 	}
@@ -62,10 +59,7 @@ func TestUnreadSpecFolders_AFolderSourcesNamesIsRead(t *testing.T) {
 	root := t.TempDir()
 	cfg := loadSpecFolderConfig(t, root, "sources:\n  rules: .agnostic-ai/rule\n")
 	writeSpecFolderFile(t, root, "rule/a.md")
-	got, err := unreadSpecFolders(root, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := unreadSpecFolders(root, cfg)
 	if len(got) != 0 {
 		t.Errorf("want nothing reported, got %+v", got)
 	}
@@ -75,10 +69,7 @@ func TestLintCodes_ExplainsTheMisnamedSpecFolder(t *testing.T) {
 	root := t.TempDir()
 	cfg := loadSpecFolderConfig(t, root, "")
 	writeSpecFolderFile(t, root, "skill/x/SKILL.md")
-	findings, err := lintUnreadSpecFolders(root, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	findings := lintUnreadSpecFolders(root, cfg)
 	if len(findings) != 1 || findings[0].Code != "LINT068" || findings[0].Severity != lintWarn {
 		t.Fatalf("want one LINT068 warning, got %+v", findings)
 	}
@@ -101,10 +92,7 @@ func TestUnreadSpecFolders_LeavesOutFoldersThatAreNotAMistake(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
-	got, err := unreadSpecFolders(root, cfg)
-	if err != nil {
-		t.Fatalf("a folder sync does not read must never fail the run: %v", err)
-	}
+	got := unreadSpecFolders(root, cfg)
 	for _, u := range got {
 		if u.Path != ".agnostic-ai/hook/" {
 			t.Errorf("unexpected finding %+v", u)
@@ -119,10 +107,7 @@ func TestUnreadSpecFolders_ACaseOnlyDifferenceThatSyncReadsIsNotReported(t *test
 	writeSpecFolderFile(t, root, "Rules/a.md")
 	_, err := os.Stat(filepath.Join(root, config.SourceBaseDir, "rules"))
 	ignoresCase := err == nil
-	got, err := unreadSpecFolders(root, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := unreadSpecFolders(root, cfg)
 	if ignoresCase && len(got) != 0 {
 		t.Errorf("sync reads Rules/ here, got %+v", got)
 	}
@@ -139,5 +124,28 @@ func TestOneEditApart(t *testing.T) {
 		if got := oneEditApart(c.a, c.b); got != c.want {
 			t.Errorf("oneEditApart(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
 		}
+	}
+}
+
+// Only a file the right folder's loader takes counts, so the rename the
+// finding offers always helps. A source set by absolute path is read.
+func TestUnreadSpecFolders_CountsOnlyFilesTheRenameWouldLoad(t *testing.T) {
+	root := t.TempDir()
+	cfg := loadSpecFolderConfig(t, root, "")
+	writeSpecFolderFile(t, root, "mcp/README.md")
+	writeSpecFolderFile(t, root, "mcp/server.yml")
+	if got := unreadSpecFolders(root, cfg); len(got) != 0 {
+		t.Errorf("mcps/ loads neither file, got %+v", got)
+	}
+	writeSpecFolderFile(t, root, "mcp/server.yaml")
+	if got := unreadSpecFolders(root, cfg); len(got) != 1 {
+		t.Errorf("want mcp/ reported for server.yaml, got %+v", got)
+	}
+
+	abs := t.TempDir()
+	writeSpecFolderFile(t, abs, "rule/build.md")
+	absCfg := loadSpecFolderConfig(t, abs, "sources:\n  commands: "+filepath.ToSlash(filepath.Join(abs, config.SourceBaseDir, "rule"))+"\n")
+	if got := unreadSpecFolders(abs, absCfg); len(got) != 0 {
+		t.Errorf("sync reads rule/ as commands, got %+v", got)
 	}
 }
