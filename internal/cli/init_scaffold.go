@@ -260,7 +260,23 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 		}
 	}
 	cfgBody := renderConfig(opts.Base, opts.Targets, opts.GitignoreEnabled, opts.Version, opts.MemoryEnabled)
-	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o644); err != nil {
+	// Created, never overwritten or followed: a file or link that turned
+	// up at this path since the check stops the init.
+	// Opened with O_EXCL, not through a temporary file, so the mode is
+	// 0644 under the caller's umask as it was with WriteFile.
+	f, err := os.OpenFile(cfgPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("%s already exists", config.ConfigFileName)
+	}
+	if err != nil {
+		return fmt.Errorf("write %s: %w", cfgPath, err)
+	}
+	_, err = f.WriteString(cfgBody)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(cfgPath)
 		return fmt.Errorf("write %s: %w", cfgPath, err)
 	}
 	// Seed the managed block with the fixed agnostic-ai ignores
