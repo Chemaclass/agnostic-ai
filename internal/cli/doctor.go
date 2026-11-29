@@ -135,6 +135,9 @@ type doctorNextStepInput struct {
 	// never fail doctor, but they are not "all checks passed" either.
 	mcpCommands int
 	mcpEnv      int
+	// skillOverrides counts Claude settings files that turn a synced
+	// skill off or hold a value Claude Code rejects.
+	skillOverrides int
 	// unloadableRules and brokenRefs count what the opt-in
 	// --check-globs and --check-references found.
 	unloadableRules int
@@ -148,7 +151,7 @@ type doctorNextStepInput struct {
 func (in doctorNextStepInput) clean() bool {
 	return !in.drift && in.lintFindings == 0 && in.hookFindings == 0 && in.unmanaged == 0 &&
 		in.packaging == 0 && in.mergedHookSpecs == 0 && in.mcpCommands == 0 && in.mcpEnv == 0 &&
-		in.unloadableRules == 0 && in.brokenRefs == 0 && in.cloneSetup.findings() == 0
+		in.unloadableRules == 0 && in.brokenRefs == 0 && in.skillOverrides == 0 && in.cloneSetup.findings() == 0
 }
 
 // doctorNextStep prints what to do next, one line per check that found
@@ -201,6 +204,9 @@ func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	if in.mcpEnv > 0 {
 		cmd.Println("  Export the variables the MCP servers read before starting a tool, as listed above")
 	}
+	if in.skillOverrides > 0 {
+		cmd.Println("  Review the Claude skill overrides listed above, or clear the local ones: agnostic-ai doctor --fix")
+	}
 	if in.hookFindings > 0 {
 		cmd.Println("  Review Codex hook status: open /hooks in Codex")
 	}
@@ -232,7 +238,7 @@ func newDoctorMCPCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_ = reportMCPCommandResolution(cmd, b)
+			_ = reportMCPCommandResolution(cmd, cfg, b, nil)
 			_ = reportMCPUnsetEnvRefs(cmd, cfg, b, nil)
 			return nil
 		},

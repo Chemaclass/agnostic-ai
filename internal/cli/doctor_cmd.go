@@ -240,6 +240,7 @@ type doctorTextFindings struct {
 	cloneSetup      cloneSetupReport
 	mcpCommands     int
 	mcpEnv          int
+	skillOverrides  int
 }
 
 // runDoctorText prints the numbered checks, suggests a next step, and with
@@ -322,9 +323,16 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 			return err
 		}
 	}
+	skillOverrides := 0
 	if claudeSkillOverridesSelected(cfg, targets) {
 		overrides := collectClaudeSkillOverrides(cfg, scope.bundle, opts.checks == "project")
 		reportClaudeSkillOverrides(cmd, overrides)
+		for _, report := range overrides {
+			// With --fix the local entries are cleared below.
+			if report.problem != "" || len(report.unknown) > 0 || report.actionable() && !(opts.fix && report.editable) {
+				skillOverrides++
+			}
+		}
 		if opts.fix {
 			if err := fixClaudeSkillOverrides(cmd, localSkillOverrides(overrides), opts.backup); err != nil {
 				return err
@@ -375,7 +383,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	reportCloneSetup(cmd, cloneSetup)
 
 	// 5. MCP resolution
-	mcpCommands := reportMCPCommandResolution(cmd, bundle)
+	mcpCommands := reportMCPCommandResolution(cmd, cfg, bundle, targets)
 	mcpEnv := reportMCPUnsetEnvRefs(cmd, cfg, bundle, targets)
 
 	// 5b. Hook script body divergence across per-tool stashes.
@@ -409,6 +417,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		cloneSetup:      cloneSetup,
 		mcpCommands:     mcpCommands,
 		mcpEnv:          mcpEnv,
+		skillOverrides:  skillOverrides,
 	})
 }
 
@@ -535,7 +544,7 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 		fixOnly: f.drift.copiesOnly, handWritten: f.drift.handWritten,
 		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged,
 		packaging: len(f.packaging), mergedHookSpecs: f.mergedHooks,
-		mcpCommands: f.mcpCommands, mcpEnv: f.mcpEnv,
+		mcpCommands: f.mcpCommands, mcpEnv: f.mcpEnv, skillOverrides: f.skillOverrides,
 		unloadableRules: f.unloadableRules, brokenRefs: f.brokenRefs,
 		cloneSetup: f.cloneSetup,
 	})

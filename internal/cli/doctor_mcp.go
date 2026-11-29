@@ -20,11 +20,15 @@ import (
 //
 // HTTP/SSE servers (no command, only url) are skipped. The check is
 // advisory: missing binaries do not flip doctor's exit code, since
-// they reflect environment state, not spec state. It returns how many
-// commands are missing, for the next step.
-func reportMCPCommandResolution(cmd *cobra.Command, b spec.Bundle) int {
+// they reflect environment state, not spec state. Only servers a target
+// in targets (default: the configured ones) starts are checked. It
+// returns how many commands are missing, for the next step.
+func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, targets []string) int {
 	if len(b.MCPs) == 0 {
 		return 0
+	}
+	if len(targets) == 0 {
+		targets = cfg.Targets
 	}
 	type result struct {
 		name string
@@ -37,6 +41,10 @@ func reportMCPCommandResolution(cmd *cobra.Command, b spec.Bundle) int {
 		command, _ := e.Meta["command"].(string)
 		if command == "" {
 			// HTTP/SSE server (url-only); nothing to resolve.
+			continue
+		}
+		// A server no checked target starts needs no command here.
+		if len(targets) > 0 && !slices.ContainsFunc(targets, e.EmitsTo) {
 			continue
 		}
 		resolved, err := exec.LookPath(command)
