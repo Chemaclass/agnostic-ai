@@ -231,14 +231,40 @@ func TestMCPTools_NamesTheTimeoutOfAServerThatNeverReplies(t *testing.T) {
 	}
 }
 
-// A disabled server is skipped, not failed, when the run is canceled.
-func TestMCPTools_CanceledRunStillSkipsADisabledServer(t *testing.T) {
+// A disabled server and an sse or ws server are skipped, not failed,
+// when the run is canceled or the timeout is too short to try anything.
+func TestMCPTools_CanceledRunStillSkipsServersLeftOutOnPurpose(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	entry := spec.Entry{Name: "off", Meta: map[string]any{"command": "unused", "disabled": true}}
-	result := listMCPTools(ctx, t.TempDir(), []spec.Entry{entry}, time.Second, "test").Servers["off"]
-	if !result.Skipped || result.Error != "disabled in its spec" {
-		t.Errorf("result = %+v, want the disabled server skipped", result)
+	want := map[string]string{"off": "disabled in its spec", "events": "transport not supported: sse", "socket": "transport not supported: ws"}
+	entries := []spec.Entry{
+		{Name: "off", Meta: map[string]any{"command": "unused", "disabled": true}},
+		{Name: "events", Meta: map[string]any{"type": "sse", "url": "http://127.0.0.1:1/sse"}},
+		{Name: "socket", Meta: map[string]any{"type": "ws", "url": "ws://127.0.0.1:1/ws"}},
+	}
+	cache := listMCPTools(ctx, t.TempDir(), entries, time.Second, "test")
+	for name, reason := range want {
+		if result := cache.Servers[name]; !result.Skipped || result.Error != reason {
+			t.Errorf("%s = %+v, want it skipped with %q", name, result, reason)
+		}
+	}
+	if err := mcpToolsFailure(cache); err != nil {
+		t.Errorf("a canceled run with only skipped servers failed: %v", err)
+	}
+
+	mcpToolsProject(t, map[string]string{
+		"off":    "command: unused\ndisabled: true\n",
+		"events": "type: sse\nurl: http://127.0.0.1:1/sse\n",
+		"socket": "type: ws\nurl: ws://127.0.0.1:1/ws\n",
+	})
+	out, err := runCLI(t, "mcp", "tools", "--timeout", "1ns")
+	if err != nil {
+		t.Errorf("a run with only skipped servers failed: %v\n%s", err, out)
+	}
+	for name, reason := range want {
+		if line := name + ": not listed: " + reason + "\n"; !strings.Contains(out, line) {
+			t.Errorf("output lacks %q:\n%s", line, out)
+		}
 	}
 }
 

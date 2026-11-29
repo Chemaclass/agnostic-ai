@@ -224,13 +224,18 @@ func mcpServer(e spec.Entry, root string) (mcpprobe.Server, error) {
 }
 
 func mcpServerContext(ctx context.Context, e spec.Entry, root string) (mcpprobe.Server, error) {
+	str := func(key string) string { s, _ := e.Meta[key].(string); return s }
+	// A server left out on purpose is named as such before the context is
+	// read: a canceled run or a tiny timeout must not turn it into a failure.
 	if disabled, _ := e.Meta["disabled"].(bool); disabled {
 		return mcpprobe.Server{}, errMCPDisabled
+	}
+	if kind := str("type"); kind == "sse" || kind == "ws" {
+		return mcpprobe.Server{Type: kind}, fmt.Errorf("%w: %s", mcpprobe.ErrUnsupported, kind)
 	}
 	if err := ctx.Err(); err != nil {
 		return mcpprobe.Server{}, err
 	}
-	str := func(key string) string { s, _ := e.Meta[key].(string); return s }
 	var problems []string
 	s := mcpprobe.Server{Env: map[string]string{}, Headers: map[string]string{}}
 	resolve := func(field, key, value string) string {
