@@ -218,7 +218,7 @@ func newMigrateCmd() *cobra.Command {
 				}
 				defer func() { _ = lock.Close() }()
 			}
-			if err := applyMigrations(pending); err != nil {
+			if err := applyMigrations(scope, pending); err != nil {
 				return err
 			}
 			printMigrationPlan(out, pending, false, quiet)
@@ -735,11 +735,34 @@ func envRefOnly(value string) bool { return migrationEnvRef.MatchString(value) }
 // A rename writes the new path first and removes the old one after, so an
 // interrupted run leaves both, which the loader resolves to the new one and
 // the next run finishes.
-func applyMigrations(pending []pendingMigration) error {
-	for _, p := range pending {
+//
+// Every migration is planned from the files as they were. When an earlier
+// one has already rewritten a file a later one wants, the later plan no
+// longer matches the disk, so that migration is planned again from what
+// is there now. pending is updated in place, so the report shows what was
+// written.
+func applyMigrations(s migrationScope, pending []pendingMigration) error {
+	written := map[string]bool{}
+	for i := range pending {
+		p := &pending[i]
+		if p.planErr == nil && slices.ContainsFunc(p.changes, func(c migrationChange) bool { return written[c.Path] }) {
+			replanned := planMigrations(s, []specMigration{p.specMigration})
+			if len(replanned) == 0 {
+				p.changes, p.skips = nil, nil
+				continue
+			}
+			*p = replanned[0]
+			if p.planErr != nil {
+				continue
+			}
+		}
 		for _, c := range p.changes {
 			if err := writeMigrationChange(c); err != nil {
 				return fmt.Errorf("migration %s: %w", p.ID, err)
+			}
+			written[c.Path] = true
+			if c.NewPath != "" {
+				written[c.NewPath] = true
 			}
 		}
 	}
