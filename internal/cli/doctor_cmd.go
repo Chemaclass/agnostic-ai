@@ -228,19 +228,21 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 
 // doctorTextFindings carries what the text checks found into the final gate.
 type doctorTextFindings struct {
-	drift           doctorDrift
-	scriptDrift     bool
-	lint            []lintFinding
-	hookTrust       []codex.HookTrustFinding
-	unmanaged       int
-	packaging       []packagingIgnoreFinding
-	mergedHooks     int
-	unloadableRules int
-	brokenRefs      int
-	cloneSetup      cloneSetupReport
-	mcpCommands     int
-	mcpEnv          int
-	skillOverrides  int
+	drift       doctorDrift
+	scriptDrift bool
+	lint        []lintFinding
+	hookTrust   []codex.HookTrustFinding
+	unmanaged   int
+	// unmanagedUnchecked means the unmanaged config scan could not run.
+	unmanagedUnchecked bool
+	packaging          []packagingIgnoreFinding
+	mergedHooks        int
+	unloadableRules    int
+	brokenRefs         int
+	cloneSetup         cloneSetupReport
+	mcpCommands        int
+	mcpEnv             int
+	skillOverrides     int
 }
 
 // runDoctorText prints the numbered checks, suggests a next step, and with
@@ -417,19 +419,20 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	reportMergedClaudeHookSpecs(cmd, cfg, mergedHooks)
 
 	return finishDoctorText(cmd, opts, cfg, doctorTextFindings{
-		drift:           drift,
-		scriptDrift:     scriptDrift,
-		lint:            lint,
-		hookTrust:       hookTrust,
-		unmanaged:       unmanaged,
-		packaging:       packaging,
-		mergedHooks:     len(mergedHooks),
-		unloadableRules: unloadableRules,
-		brokenRefs:      brokenRefs,
-		cloneSetup:      cloneSetup,
-		mcpCommands:     mcpCommands,
-		mcpEnv:          mcpEnv,
-		skillOverrides:  skillOverrides,
+		drift:              drift,
+		scriptDrift:        scriptDrift,
+		lint:               lint,
+		hookTrust:          hookTrust,
+		unmanaged:          unmanaged,
+		unmanagedUnchecked: unmanagedErr != nil,
+		packaging:          packaging,
+		mergedHooks:        len(mergedHooks),
+		unloadableRules:    unloadableRules,
+		brokenRefs:         brokenRefs,
+		cloneSetup:         cloneSetup,
+		mcpCommands:        mcpCommands,
+		mcpEnv:             mcpEnv,
+		skillOverrides:     skillOverrides,
 	})
 }
 
@@ -566,7 +569,7 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 	doctorNextStep(cmd, doctorNextStepInput{
 		drift: f.drift.hasDrift, manualOnly: manualOnly, manual: manualFiles,
 		fixOnly: f.drift.copiesOnly, handWritten: f.drift.handWritten,
-		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged,
+		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged, unmanagedUnchecked: f.unmanagedUnchecked,
 		packaging: len(f.packaging), mergedHookSpecs: f.mergedHooks,
 		mcpCommands: f.mcpCommands, mcpEnv: f.mcpEnv, skillOverrides: f.skillOverrides,
 		unloadableRules: f.unloadableRules, brokenRefs: f.brokenRefs,

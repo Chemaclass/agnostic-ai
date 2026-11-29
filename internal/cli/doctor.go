@@ -132,12 +132,14 @@ type doctorNextStepInput struct {
 	// so neither sync nor doctor --fix reconciles yet.
 	handWritten bool
 	// configErr is why the config failed to load, if it did.
-	configErr       error
-	lintFindings    int
-	hookFindings    int
-	unmanaged       int
-	packaging       int
-	mergedHookSpecs int
+	configErr    error
+	lintFindings int
+	hookFindings int
+	unmanaged    int
+	// unmanagedUnchecked means the unmanaged config scan could not run.
+	unmanagedUnchecked bool
+	packaging          int
+	mergedHookSpecs    int
 	// mcpCommands and mcpEnv count MCP servers whose command is not on
 	// PATH and whose `${NAME}` is unset. Both are machine state: they
 	// never fail doctor, but they are not "all checks passed" either.
@@ -157,7 +159,7 @@ type doctorNextStepInput struct {
 
 // clean reports whether no check found anything to act on.
 func (in doctorNextStepInput) clean() bool {
-	return !in.drift && in.lintFindings == 0 && in.hookFindings == 0 && in.unmanaged == 0 &&
+	return !in.drift && in.lintFindings == 0 && in.hookFindings == 0 && in.unmanaged == 0 && !in.unmanagedUnchecked &&
 		in.packaging == 0 && in.mergedHookSpecs == 0 && in.mcpCommands == 0 && in.mcpEnv == 0 &&
 		in.unloadableRules == 0 && in.brokenRefs == 0 && in.skillOverrides == 0 && in.cloneSetup.findings() == 0
 }
@@ -200,6 +202,9 @@ func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	}
 	if in.unmanaged > 0 {
 		cmd.Println("  Adopt the unmanaged config listed above with its → command, or list it under sync.unmanaged")
+	}
+	if in.unmanagedUnchecked {
+		cmd.Println("  Fix what stopped the unmanaged config check, as listed above, then run: agnostic-ai doctor")
 	}
 	if in.lintFindings > 0 {
 		cmd.Println("  Review spec findings: agnostic-ai lint")

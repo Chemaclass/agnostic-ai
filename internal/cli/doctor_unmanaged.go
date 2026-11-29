@@ -313,9 +313,13 @@ func reportUnmanagedConfig(cmd *cobra.Command, root string, cfg *config.Config) 
 	return printUnmanagedConfig(cmd, cfg, all, err)
 }
 
-// printUnmanagedConfig prints what findUnmanagedConfig found.
+// printUnmanagedConfig prints what findUnmanagedConfig found, or why
+// the scan could not run: that is no clean result.
 func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanagedFinding, err error) int {
 	if err != nil {
+		cmd.Println()
+		cmd.Println("Unmanaged config (on disk, not generated from .agnostic-ai/):")
+		cmd.Printf("  ! could not check: %v\n", err)
 		return 0
 	}
 	var findings []unmanagedFinding
