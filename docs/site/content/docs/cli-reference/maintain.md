@@ -53,7 +53,7 @@ agnostic-ai handoff list --json
 | PR | `-` when missing |
 | Handoff file | Path |
 
-Paths inside the project print relative to its root, so `.` is the project itself. Other paths under your home folder start with `~/`.
+Paths inside the project print relative to its root, so `.` is the project itself. Other paths under your home folder start with `~/`. A detached task shows as `detached-` and the first 12 characters of its commit.
 
 `--json` prints the rows as an array with the full commit and absolute paths. Each row has `branch`, `worktree`, `head`, `dirty`, `date`, `status`, `pr`, and `file`, all strings. With no handoff it prints `[]`. It leaves out the removal hints.
 

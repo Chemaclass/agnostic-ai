@@ -320,7 +320,7 @@ func TestHandoffList_JoinsLegacyDetachedSnapshotWithLiveWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, handoffHere) || !strings.Contains(out, canonicalDir(named)) || !strings.Contains(out, "detached-"+head) {
+	if !strings.Contains(out, handoffHere) || !strings.Contains(out, canonicalDir(named)) || !strings.Contains(out, "detached-"+head[:12]+" ") {
 		t.Errorf("named and detached tasks conflated: %s", out)
 	}
 }
@@ -384,7 +384,7 @@ func TestHandoffList_PreservesPipesInBranchesAndWorktreeHeaders(t *testing.T) {
 	}
 	found := false
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "detached-"+head+" ") && strings.Contains(line, handoffHere) {
+		if strings.HasPrefix(line, "detached-"+head[:12]+" ") && strings.Contains(line, handoffHere) {
 			found = true
 		}
 	}
@@ -404,7 +404,7 @@ func TestHandoffList_ExplicitDetachedMarkerSurvivesNamedBranchReuse(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "detached-"+head) || !strings.Contains(out, "removed") {
+	if !strings.Contains(out, "detached-"+head[:12]+" ") || !strings.Contains(out, "removed") {
 		t.Errorf("explicit detached snapshot joined a reused named branch: %s", out)
 	}
 }
@@ -435,7 +435,7 @@ func TestHandoffList_PreservesMetadataLabelsInsideWorktreePaths(t *testing.T) {
 	}
 	found := false
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "detached-"+head+" ") && strings.Contains(line, handoffHere) {
+		if strings.HasPrefix(line, "detached-"+head[:12]+" ") && strings.Contains(line, handoffHere) {
 			found = true
 		}
 	}
@@ -458,7 +458,7 @@ func TestHandoffList_FinalFalseMarkerPreservesLiteralDetachedPath(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, canonicalDir(linked)) || strings.Contains(out, "detached-"+head) || strings.Contains(out, "removed") || strings.Contains(out, " | detached: false") {
+	if !strings.Contains(out, canonicalDir(linked)) || strings.Contains(out, "detached-"+head[:12]) || strings.Contains(out, "removed") || strings.Contains(out, " | detached: false") {
 		t.Errorf("final false marker lost named branch or literal path: %s", out)
 	}
 	git(t, linked, "checkout", "--detach", "-q", "HEAD")
@@ -466,7 +466,7 @@ func TestHandoffList_FinalFalseMarkerPreservesLiteralDetachedPath(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "detached-"+head) || !strings.Contains(out, "removed") {
+	if strings.Contains(out, "detached-"+head[:12]) || !strings.Contains(out, "removed") {
 		t.Errorf("explicit false marker became a detached snapshot after checkout reuse: %s", out)
 	}
 }

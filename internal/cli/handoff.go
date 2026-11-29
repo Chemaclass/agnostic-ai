@@ -78,7 +78,12 @@ func newHandoffCmd() *cobra.Command {
 				if handoffCommitID(head) {
 					head = shortRevision(head)
 				}
-				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", note.branch, handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, handoffShownPath(shown, note.path)); err != nil {
+				// A detached task is named after its full commit.
+				branch := note.branch
+				if commit, ok := strings.CutPrefix(branch, "detached-"); ok && handoffCommitID(commit) {
+					branch = "detached-" + shortRevision(commit)
+				}
+				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", branch, handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, handoffShownPath(shown, note.path)); err != nil {
 					return err
 				}
 			}

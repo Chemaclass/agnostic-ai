@@ -53,6 +53,28 @@ func TestHandoffList_KeepsAHeadThatIsNotACommitID(t *testing.T) {
 	}
 }
 
+func TestHandoffList_ShortensTheCommitOfADetachedTask(t *testing.T) {
+	root, _, head := handoffSingleProject(t)
+	git(t, root, "checkout", "--detach", "-q", "HEAD")
+	writeFile(t, filepath.Join(root, ".agnostic-ai", "local", "HANDOFF.auto.md"), "# Automatic handoff\ntool: codex | date: 2026-10-13T09:00Z | branch: detached | head: "+head+"\nworktree: "+root+" | detached: true\n")
+	out, err := runRoot(t, "handoff", "list")
+	if err != nil {
+		t.Fatalf("handoff list: %v %s", err, out)
+	}
+	if !strings.Contains(out, "detached-"+head[:12]+" ") || strings.Contains(out, head) {
+		t.Errorf("want the detached task named by 12 characters of its commit: %s", out)
+	}
+	for line := range strings.SplitSeq(out, "\n") {
+		if len(line) > 120 {
+			t.Errorf("row is %d characters wide: %s", len(line), line)
+		}
+	}
+	out, err = runRoot(t, "handoff", "list", "--json")
+	if err != nil || !strings.Contains(out, `"branch": "detached-`+head+`"`) {
+		t.Errorf("JSON lost the full task name: %v %s", err, out)
+	}
+}
+
 func TestHandoffList_JSONKeepsFullValues(t *testing.T) {
 	root, branch, head := handoffSingleProject(t)
 	if out, err := runRoot(t, "handoff", "list", "--json"); err != nil || strings.TrimSpace(out) != "[]" {
