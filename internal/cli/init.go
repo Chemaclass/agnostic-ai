@@ -116,11 +116,22 @@ func newInitCmd() *cobra.Command {
 				}
 			}
 			if !dryRun {
+				// Refuse before taking the lock when no lock file exists
+				// yet: taking it would create the specs folder and its
+				// .gitignore lines, and a refused init must leave the
+				// project as it found it. With a lock file present another
+				// command may be running, and the lock names it.
+				if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
+					if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+						return err
+					}
+				}
 				lock, err := acquireProjectLock(".", "init")
 				if err != nil {
 					return err
 				}
 				defer func() { _ = lock.Close() }()
+				// Again under the lock, in case another init won the race.
 				// Stop before the target picker, which prompts or prints
 				// its choice for a project init will not write.
 				if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
