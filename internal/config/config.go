@@ -784,6 +784,19 @@ func loadInto(cfg *Config, f *configFile) error {
 // existed. A file with anchors or aliases keeps the map path, which
 // resolves them.
 func loadAndMerge(cfg *Config, base, local *configFile) error {
+	// Each file is read as a map first, as before: that is what rejects a
+	// duplicate key, which a node merge would fold into one silently.
+	if _, err := base.yamlMap(); err != nil {
+		return err
+	}
+	if _, err := local.yamlMap(); err != nil {
+		return err
+	}
+	// A local file with no document, empty or comments only, overrides
+	// nothing, so the base loads as it does without one.
+	if local.document() == nil {
+		return loadInto(cfg, base)
+	}
 	if b, l := mappingRoot(base), mappingRoot(local); b != nil && l != nil {
 		// A copy: later checks read each file's own document as written.
 		b = cloneNode(b)
