@@ -220,14 +220,16 @@ pack is copied again as it is now.`,
 // `add` after a manual edit restores a clean state.
 func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	name := nameOverride
-	// First of all, so no later error or lockfile entry can carry it.
-	if host, found := sourcePassword(source); found {
-		return fmt.Errorf("packs add: the source holds a password for host %s, and %s would record it; "+
-			"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
-	}
 	src, ref := splitAddSource(source)
+	// Before any other error or write, so none can carry a credential.
+	// src is what Git is given. The whole argument is read too when it
+	// has a path, since "TOKEN@host/org/repo" would otherwise be split
+	// at its only "@"; without a path that "@" starts the ref.
 	if host, found := sourcePassword(src); found {
-		return fmt.Errorf("packs add: the source holds a password for host %s; use a Git credential helper or an SSH source", host)
+		return sourceCredentialError(host)
+	}
+	if host, found := sourcePassword(source); found && sourceHasPath(source) {
+		return sourceCredentialError(host)
 	}
 	if name == "" {
 		name = derivePackName(src)
@@ -381,6 +383,13 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 		return fmt.Errorf("packs update: %q not installed", only)
 	}
 	return nil
+}
+
+// sourceCredentialError refuses a source that sourcePassword flags. It
+// names the host only, so the credential is not printed again.
+func sourceCredentialError(host string) error {
+	return fmt.Errorf("packs add: the source holds a user name or password for host %s, and %s would record it; "+
+		"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
 }
 
 // splitAddSource is splitSourceRef for the argument of packs add. A
@@ -897,31 +906,53 @@ func sourceUserPart(s string) (cloneURL string, start int, user, host string, ok
 }
 
 // sourcePassword reports the host of a Git source whose user part
-// carries a password, as in "https://user:secret@host/path" or
-// "user:secret@host/path". A user part with no password, as in
-// "ssh://git@host/path", is not one.
+// carries a credential. Over http and https, which a host path such as
+// "host/org/repo" is cloned with, any user part counts: a token is often
+// given as the user name alone, as in "https://TOKEN@host/path". Over
+// another scheme only a password does, so the user name of
+// "ssh://git@host/path" is not one.
 func sourcePassword(s string) (host string, found bool) {
 	if isLocalSource(s) {
 		return "", false
 	}
-	_, _, user, host, ok := sourceUserPart(s)
+	cloneURL, _, user, host, ok := sourceUserPart(s)
 	if !ok {
 		return "", false
+	}
+	if sourceOverHTTP(cloneURL) {
+		return host, user != ""
 	}
 	_, password, has := strings.Cut(user, ":")
 	return host, has && password != ""
 }
 
-// maskSourcePassword hides the password of a Git source for printing,
-// and keeps the source as it was written otherwise. A lockfile written
-// before packs add refused such a source may hold one.
+// sourceHasPath reports whether the URL Git is given for s has a path
+// after its host.
+func sourceHasPath(s string) bool {
+	_, rest, ok := strings.Cut(gitSourceURL(s), "://")
+	return ok && strings.Contains(rest, "/")
+}
+
+func sourceOverHTTP(cloneURL string) bool {
+	scheme, _, _ := strings.Cut(strings.ToLower(cloneURL), "://")
+	return scheme == "http" || scheme == "https"
+}
+
+// maskSourcePassword hides the credential of a Git source for printing,
+// and keeps the source as it was written otherwise: the whole user part
+// over http and https, the password alone over another scheme. A
+// lockfile written before packs add refused such a source may hold one.
 func maskSourcePassword(s string) string {
 	if _, found := sourcePassword(s); !found {
 		return s
 	}
 	cloneURL, start, user, _, _ := sourceUserPart(s)
-	name, _, _ := strings.Cut(user, ":")
-	masked := cloneURL[:start] + name + ":***" + cloneURL[start+len(user):]
+	shown := "***"
+	if !sourceOverHTTP(cloneURL) {
+		name, _, _ := strings.Cut(user, ":")
+		shown = name + ":***"
+	}
+	masked := cloneURL[:start] + shown + cloneURL[start+len(user):]
 	// Drop the scheme gitSourceURL added, which the user did not write.
 	return masked[len(cloneURL)-len(s):]
 }

@@ -276,7 +276,7 @@ func TestPacksAdd_RefusesASourceWithAPasswordBeforeAnyWrite(t *testing.T) {
 		}
 	}
 
-	for _, source := range []string{"git@host:org/repo", "ssh://git@host/org/repo", "https://user@host/org/repo", "https://user:@host/org/repo", "github.com/org/repo@v1"} {
+	for _, source := range []string{"git@host:org/repo", "ssh://git@host/org/repo", "github.com/org/repo@v1"} {
 		if host, found := sourcePassword(source); found {
 			t.Errorf("sourcePassword(%q) found a password for %s", source, host)
 		}
@@ -292,7 +292,7 @@ func TestPacks_ALockedSourceWithAPasswordIsMaskedAndStillUpdates(t *testing.T) {
 	if err := runPacksList(root, &out); err != nil {
 		t.Fatal(err)
 	}
-	if got := out.String(); got != "repo\thttps://bot:***@example.com/org/repo@v1\n" {
+	if got := out.String(); got != "repo\thttps://***@example.com/org/repo@v1\n" {
 		t.Errorf("list printed %q", got)
 	}
 	if err := checkLockedEntry(root, entry); err != nil {
@@ -317,14 +317,20 @@ func TestSourcePassword_EverySourceFormIsCheckedAndMasked(t *testing.T) {
 	}{
 		{"example.com/org/repo", "", false},
 		{"example.com:8443/org/repo", "", false},
-		{"bot@example.com/org/repo", "", false},
-		{"bot:s3cret@example.com/org/repo", "bot:***@example.com/org/repo", true},
-		{"bot:s3cret@example.com:8443/org/repo", "bot:***@example.com:8443/org/repo", true},
+		// Over https any user part is a credential: a token is often
+		// the user name alone.
+		{"s3cretT0KEN@example.com/org/repo", "***@example.com/org/repo", true},
+		{"bot:s3cret@example.com/org/repo", "***@example.com/org/repo", true},
+		{"bot:s3cret@example.com:8443/org/repo", "***@example.com:8443/org/repo", true},
 		{"https://example.com/org/repo", "", false},
-		{"https://bot@example.com/org/repo", "", false},
-		{"https://bot:@example.com/org/repo", "", false},
-		{"https://bot:s3cret@example.com/org/repo", "https://bot:***@example.com/org/repo", true},
-		{"https://bot:s3@cret@example.com/org/repo", "https://bot:***@example.com/org/repo", true},
+		{"https://s3cretT0KEN@example.com/org/repo", "https://***@example.com/org/repo", true},
+		{"https://user-s3cret@example.com/org/repo", "https://***@example.com/org/repo", true},
+		{"https://s3cret:@example.com/org/repo", "https://***@example.com/org/repo", true},
+		{"https://bot:s3cret@example.com/org/repo", "https://***@example.com/org/repo", true},
+		{"https://bot:s3@cret@example.com/org/repo", "https://***@example.com/org/repo", true},
+		{"HTTPS://s3cretT0KEN@example.com/org/repo", "HTTPS://***@example.com/org/repo", true},
+		{"http://s3cretT0KEN@example.com/org/repo", "http://***@example.com/org/repo", true},
+		// SSH keeps its user name, printed in full.
 		{"ssh://git@example.com/org/repo", "", false},
 		{"ssh://git@example.com:22/org/repo", "", false},
 		{"ssh://git:s3cret@example.com/org/repo", "ssh://git:***@example.com/org/repo", true},
@@ -347,9 +353,9 @@ func TestSourcePassword_EverySourceFormIsCheckedAndMasked(t *testing.T) {
 				continue
 			}
 			err := runPacksAdd(root, source, "", &bytes.Buffer{})
-			if err == nil || !strings.Contains(err.Error(), "password for host example.com") {
-				t.Errorf("add %q: err = %v, want the password refusal", source, err)
-			} else if strings.Contains(err.Error(), "cret") || strings.Contains(err.Error(), "org/repo") {
+			if err == nil || !strings.Contains(err.Error(), "user name or password for host example.com") {
+				t.Errorf("add %q: err = %v, want the credential refusal", source, err)
+			} else if strings.Contains(err.Error(), "cret") || strings.Contains(err.Error(), "bot") || strings.Contains(err.Error(), "org/repo") {
 				t.Errorf("add %q: the refusal echoes the source: %v", source, err)
 			}
 
@@ -357,6 +363,9 @@ func TestSourcePassword_EverySourceFormIsCheckedAndMasked(t *testing.T) {
 			var out bytes.Buffer
 			if err := runPacksList(root, &out); err != nil || strings.Contains(out.String(), "cret") || !strings.Contains(out.String(), c.masked) {
 				t.Errorf("list of a locked %q printed %q, err = %v", c.source, out.String(), err)
+			}
+			if entry := (packEntry{Name: "repo", Source: c.source}); checkLockedSource(root, c.source) == nil && checkLockedEntry(root, entry) != nil {
+				t.Errorf("update refuses the locked %q, which is already installed", c.source)
 			}
 			if err := os.Remove(filepath.Join(root, packsLockfile)); err != nil {
 				t.Fatal(err)
@@ -417,5 +426,20 @@ func TestPacksUpdate_ALinkOutOfALocalPackFailsAndKeepsTheInstall(t *testing.T) {
 		if len(entries) != 1 {
 			t.Errorf("the refused %s left staging folders behind: %v", name, entries)
 		}
+	}
+}
+
+func TestPacksList_PrintsAnSSHUserNameInFull(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeLock(t, root,
+		packEntry{Name: "a", Source: "git@example.com:org/repo", Ref: "v1"},
+		packEntry{Name: "b", Source: "ssh://git@example.com/org/repo"},
+	)
+	var out bytes.Buffer
+	if err := runPacksList(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "a\tgit@example.com:org/repo@v1\nb\tssh://git@example.com/org/repo@HEAD\n" {
+		t.Errorf("list printed %q", got)
 	}
 }
