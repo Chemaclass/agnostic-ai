@@ -102,6 +102,15 @@ func newImportCmd() *cobra.Command {
 			if diff && !dryRun {
 				return errs.Coded(errs.CodeFlagConflict, "--diff requires --dry-run")
 			}
+			// A name that cannot run, or a folder with no project, fails
+			// before a preview prints a plan or the lock writes
+			// .agnostic-ai/ and .gitignore.
+			if err := checkImportSources(args); err != nil {
+				return err
+			}
+			if _, _, err := config.ResolveConfigPath("."); err != nil {
+				return importConfigError(err)
+			}
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
 				cfg, err := config.Load(".")
 				if err != nil {
@@ -116,11 +125,6 @@ func newImportCmd() *cobra.Command {
 			}
 			if dryRun {
 				return dryRunImport(args, nil, overwrite)
-			}
-			// Taking the lock writes .agnostic-ai/ and .gitignore, so a folder
-			// with no project fails first.
-			if _, _, err := config.ResolveConfigPath("."); err != nil {
-				return importConfigError(err)
 			}
 			lock, err := acquireLedgerLock(".", "import")
 			if err != nil {
@@ -280,20 +284,32 @@ func runImportSource(root, source string, cfg *config.Config) error {
 		"unknown source: %q (supported: %s, all)", source, importSources())
 }
 
-// runImportMany imports from each named source in order. `.agnostic-ai/
-// AGNOSTIC_AI.md` ends up mirroring the last source's top-level
-// instructions file (last-wins). Sources are validated up-front so a
-// typo on arg N fails before any writes happen.
-func runImportMany(root string, sources []string, cfg *config.Config) error {
+// checkImportSources rejects a source name no importer answers to, and
+// `all` next to other names, before any source runs.
+func checkImportSources(sources []string) error {
 	for _, s := range sources {
 		if s == "all" {
-			return errs.Coded(errs.CodeImportFileUnknown,
-				"`all` cannot be combined with other sources")
+			if len(sources) > 1 {
+				return errs.Coded(errs.CodeImportFileUnknown,
+					"`all` cannot be combined with other sources")
+			}
+			continue
 		}
 		if !isKnownImportSource(s) {
 			return errs.Coded(errs.CodeImportFileUnknown,
 				"unknown source: %q (supported: %s, all)", s, importSources())
 		}
+	}
+	return nil
+}
+
+// runImportMany imports from each named source in order. Each adds to
+// `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level
+// instructions file it lacks. Sources are validated up-front so a typo
+// on arg N fails before any writes happen.
+func runImportMany(root string, sources []string, cfg *config.Config) error {
+	if err := checkImportSources(sources); err != nil {
+		return err
 	}
 	imported, err := importEach(root, sources, cfg)
 	if imported {
