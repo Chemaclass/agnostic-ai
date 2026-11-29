@@ -50,62 +50,147 @@ type importPreview struct {
 	order     []string
 	entries   []importPreviewEntry // sorted by path
 	overwrite bool                 // the import runs with --overwrite
+	// command is the command line that writes the plan, or "" when the
+	// preview is not of the import command.
+	command string
 }
 
-// previewImport runs the import preview for args and prints the report.
-// An importer failure still prints what the other sources planned, then
-// returns the error, as a real multi-source import does.
+// previewImport prints the plan of `import --dry-run --diff` for args.
 func previewImport(args []string, overwrite bool) error {
-	preview, err := planImportPreview(args)
+	return reportImportPlan(args, nil, overwrite, true)
+}
+
+// dryRunImport prints the plan of `import --dry-run` for args: one line
+// per path the import would write, sorted and listed once however many
+// stages write it, ending with a count. Equivalent in shape to
+// `sync --plan`. prepare, when set, runs in the copy before the import,
+// as the scaffold of `init --from` does.
+func dryRunImport(args []string, prepare func() error, overwrite bool) error {
+	return reportImportPlan(args, prepare, overwrite, false)
+}
+
+// reportImportPlan computes the plan of an import once and prints it in
+// the short form or, with diff, the long one. Both read the same
+// entries, the ones a real run checks before it keeps its writes, so the
+// two views and the real run cannot disagree. An importer failure still
+// prints what the other sources planned, then returns the error, as a
+// real multi-source import does. Existing specs the import would replace
+// fail the preview as they fail a real run without overwrite.
+func reportImportPlan(args []string, prepare func() error, overwrite, diff bool) error {
+	preview, err := planImport(args, prepare)
 	preview.overwrite = overwrite
-	printImportPreview(os.Stdout, preview)
-	if overwrites := preview.overwrites(); len(overwrites) > 0 && !overwrite {
-		return errors.Join(err, importOverwriteError(overwrites, func([]string) string { return importOverwriteRemedy(args) }))
+	if prepare == nil {
+		// The command that writes this plan. `init --from` previews through
+		// here too, and its own output names its command.
+		preview.command = "agnostic-ai import " + strings.Join(args, " ")
+		if overwrite {
+			preview.command += " --overwrite"
+		}
+	}
+	stops := len(preview.overwrites()) > 0 && !overwrite
+	if diff {
+		printImportPreview(os.Stdout, preview)
+	} else {
+		printImportPlan(os.Stdout, preview, stops)
+	}
+	if stops {
+		return errors.Join(err, importOverwriteError(preview.overwrites(), func([]string) string { return importOverwriteRemedy(args) }))
 	}
 	return err
 }
 
-// dryRunImport runs the import for args in a copy of the project and
-// prints a planning summary instead of file contents: one line per path
-// the importer would write, sorted and listed once however many stages
-// write it, ending with a count. Equivalent in shape to `sync --plan`.
-// The summary prints even when an importer fails. prepare, when set,
-// runs in the copy before the import. Existing specs the import would
-// replace fail the preview as they fail a real run without overwrite.
-func dryRunImport(args []string, prepare func() error, overwrite bool) error {
-	var overwrites []importPreviewEntry
-	rec, err := runImportInCopy(func() error { return importArgs(args) }, prepare, func(project, shadow string, rec *importRecorder) error {
-		preview, err := buildImportPreview(project, shadow, rec)
-		overwrites = preview.overwrites()
-		return err
-	})
-	paths := make([]string, 0, len(rec.writes))
-	for _, w := range rec.writes {
-		paths = append(paths, filepath.FromSlash(w.path))
+// printImportPlan writes the short report: the paths the import would
+// write and a closing count. A plan that stops on a spec it would
+// replace ends without the count, since the error that follows says why
+// nothing would be written.
+func printImportPlan(w io.Writer, p importPreview, stops bool) {
+	for _, e := range p.entries {
+		_, _ = fmt.Fprintf(w, "  would write %s\n", filepath.FromSlash(e.path))
 	}
-	slices.Sort(paths)
-	paths = slices.Compact(paths)
-	for _, p := range paths {
-		fmt.Printf("  would write %s\n", p)
+	if stops {
+		return
 	}
-	if len(overwrites) > 0 && !overwrite {
-		return errors.Join(err, importOverwriteError(overwrites, func([]string) string { return importOverwriteRemedy(args) }))
+	printImportOverwrites(w, p.overwrites())
+	_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written\n", len(p.entries), plural(len(p.entries)))
+	printImportPlanNextStep(w, p)
+}
+
+// printImportPlanNextStep ends a plan that would write something with
+// the command that writes it: the next step of a dry run is the same
+// command without --dry-run, not a sync.
+func printImportPlanNextStep(w io.Writer, p importPreview) {
+	if p.command == "" || len(p.entries) == 0 {
+		return
 	}
-	printImportOverwrites(os.Stdout, overwrites)
-	fmt.Printf("dry-run: %d file%s would be written\n", len(paths), plural(len(paths)))
-	return err
+	_, _ = fmt.Fprintf(w, "nothing was written; run %s to write this plan\n", p.command)
 }
 
 // planImportPreview runs the import in a copy of the project and
 // compares the result with the project.
 func planImportPreview(args []string) (importPreview, error) {
+	return planImport(args, nil)
+}
+
+// planImport is planImportPreview with prepare run in the copy first.
+// The importers print as they do in a real run, which reads as a
+// finished import, so their output is held and only the lines a plan
+// needs are printed (see withPlanOutput).
+func planImport(args []string, prepare func() error) (importPreview, error) {
 	var preview importPreview
-	_, err := runImportInCopy(func() error { return importArgs(args) }, nil, func(project, shadow string, rec *importRecorder) error {
+	run := func() error {
+		return withPlanOutput(func() error { return importArgs(args) })
+	}
+	rec, err := runImportInCopy(run, prepare, func(project, shadow string, rec *importRecorder) error {
 		var err error
 		preview, err = buildImportPreview(project, shadow, rec)
 		return err
 	})
+	if preview.order == nil {
+		preview.order = rec.order
+	}
 	return preview, err
+}
+
+// withPlanOutput runs fn, the importers of a preview, with standard
+// output and the summary log held back, then prints the held lines
+// except the ones that report progress, which start with an arrow, such
+// as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
+// CLAUDE.md". Those say what an import did, and a preview did nothing.
+// Warnings and notes stay. Output it cannot hold prints as it comes.
+func withPlanOutput(fn func() error) error {
+	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
+	if err != nil {
+		return fn()
+	}
+	defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
+	stdout, log := os.Stdout, logOut
+	var logBuf bytes.Buffer
+	os.Stdout = held
+	if log == io.Writer(stdout) {
+		logOut = held
+	} else {
+		logOut = &logBuf
+	}
+	runErr := func() error {
+		defer func() { os.Stdout, logOut = stdout, log }()
+		return fn()
+	}()
+	if _, err := held.Seek(0, io.SeekStart); err == nil {
+		if data, err := io.ReadAll(held); err == nil {
+			writePlanLines(stdout, data)
+		}
+	}
+	writePlanLines(log, logBuf.Bytes())
+	return runErr
+}
+
+// writePlanLines writes the lines of data a preview keeps.
+func writePlanLines(w io.Writer, data []byte) {
+	for _, line := range strings.Split(string(data), "\n") {
+		if text := strings.TrimSpace(line); text != "" && !strings.HasPrefix(text, "\U00002192") {
+			_, _ = fmt.Fprintln(w, line)
+		}
+	}
 }
 
 // runImportInCopy copies the working directory (without .git) into a

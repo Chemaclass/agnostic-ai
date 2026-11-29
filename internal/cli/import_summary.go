@@ -53,7 +53,10 @@ func importSummaryLine(counts importKindCounts, source, note string) string {
 }
 
 // printImportSummary prints importSummaryLine for the source now
-// importing.
+// importing. A preview imported nothing, so it prints no such line.
 func printImportSummary(counts importKindCounts, note string) {
+	if importSandbox != "" {
+		return
+	}
 	summaryf("%s", importSummaryLine(counts, importScopeTarget, note))
 }

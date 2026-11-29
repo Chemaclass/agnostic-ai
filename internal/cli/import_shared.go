@@ -27,7 +27,8 @@ var importReportsNoChange bool
 // the migration path without rereading the docs. Sources in
 // justImported, the ones this run imported, are never suggested.
 func printImportNextSteps(root string, justImported ...string) {
-	if importNextStepsOff {
+	// A preview wrote nothing, so neither sync nor another import is next.
+	if importNextStepsOff || importSandbox != "" {
 		return
 	}
 	if importLocal != nil {

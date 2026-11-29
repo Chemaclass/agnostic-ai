@@ -194,7 +194,7 @@ func TestImport_DryRunPlansCodexSkillWithoutWriting(t *testing.T) {
 	if !strings.Contains(stdout, want) {
 		t.Errorf("missing %q in:\n%s", want, stdout)
 	}
-	if !strings.HasSuffix(stdout, "dry-run: 1 file would be written\n") {
+	if !strings.Contains(stdout, "dry-run: 1 file would be written\n") {
 		t.Errorf("unexpected summary:\n%s", stdout)
 	}
 	assertProjectUnchanged(t, before, snapshotProject(t, dir))
