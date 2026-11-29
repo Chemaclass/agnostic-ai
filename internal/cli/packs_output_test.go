@@ -127,3 +127,15 @@ func TestPacksAdd_ABareLocalFolderAsksForDotSlash(t *testing.T) {
 		t.Errorf("a refused add left %s behind: %v", packsDir, err)
 	}
 }
+
+func TestPacksUpdate_AnUnknownNameFailsWhenNoPackIsInstalled(t *testing.T) {
+	root := testutil.TempCwd(t)
+	var out bytes.Buffer
+	err := runPacksUpdate(root, "nope", false, &out)
+	if err == nil || !strings.Contains(err.Error(), `"nope" not installed`) {
+		t.Errorf("update nope with no lockfile: err = %v, out = %q", err, out.String())
+	}
+	if err := runPacksUpdate(root, "", false, &out); err != nil {
+		t.Errorf("update with no name and no packs should pass: %v", err)
+	}
+}

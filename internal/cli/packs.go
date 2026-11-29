@@ -270,6 +270,9 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 		return err
 	}
 	if len(lock.Packs) == 0 {
+		if only != "" {
+			return fmt.Errorf("packs update: %q not installed", only)
+		}
 		reportNoPacks(root, out, "update")
 		return nil
 	}
