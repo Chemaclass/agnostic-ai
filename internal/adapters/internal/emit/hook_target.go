@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -154,11 +155,55 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 	if len(hooks) == 0 {
 		return hooks
 	}
-	out := make([]spec.Entry, len(hooks))
-	for i, h := range hooks {
-		out[i] = TargetHook(target, h)
-	}
+	out, _ := targetHooks(target, hooks)
 	return out
+}
+
+// TargetHooksForEmit is TargetHooks for the adapter about to write the
+// hooks: it also records one note when a timeout was left out.
+func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+	out, dropped := targetHooks(target, hooks)
+	NoteFieldNoOp(target, spec.KindHook, "timeout", dropped,
+		"a hook timeout is a whole number of seconds above zero, so sync leaves this one out and the tool uses its default")
+	return out
+}
+
+func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
+	if len(hooks) == 0 {
+		return hooks, 0
+	}
+	out := make([]spec.Entry, len(hooks))
+	dropped := 0
+	for i, h := range hooks {
+		h = TargetHook(target, h)
+		if unusableHookTimeout(h.Meta["timeout"]) {
+			h.Meta = maps.Clone(h.Meta)
+			delete(h.Meta, "timeout")
+			dropped++
+		}
+		out[i] = h
+	}
+	return out, dropped
+}
+
+// unusableHookTimeout reports a timeout no tool can use: a negative
+// number, or text that is not a number. Written as is, it reached each
+// tool's hooks file as -5, or was dropped without a word.
+func unusableHookTimeout(raw any) bool {
+	switch v := raw.(type) {
+	case int:
+		return v < 0
+	case int64:
+		return v < 0
+	case float64:
+		return v < 0
+	case string:
+		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return err != nil || n < 0
+	case nil:
+		return false
+	}
+	return true
 }
 
 // TargetHook is TargetHooks for one hook.
