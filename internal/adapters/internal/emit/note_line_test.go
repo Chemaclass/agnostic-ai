@@ -54,3 +54,26 @@ func TestNotes_EscapingDoesNotMergeDistinctNotes(t *testing.T) {
 		t.Errorf("want both notes printed, got %d: %q", got, buf.String())
 	}
 }
+
+// The dropped summary and the accepted-note list print the same text as
+// the notes do, so they escape it the same way.
+func TestNotes_SummaryAndAcceptedListAreEscaped(t *testing.T) {
+	buf := &strings.Builder{}
+	prev := Warner
+	Warner = buf
+	t.Cleanup(func() { Warner = prev })
+	ResetCoverageNotes()
+	t.Cleanup(ResetCoverageNotes)
+
+	NoteCoverageGap("claude", spec.KindAgent, 1, "agent x\ny has no tools")
+	var summary strings.Builder
+	RenderDroppedSummary(&summary)
+	if got := strings.TrimRight(summary.String(), "\n"); strings.Count(got, "\n") != 1 || !strings.Contains(got, `x\ny`) {
+		t.Errorf("want a header and one escaped row, got: %q", got)
+	}
+
+	PrintAcceptedNotes([]AcceptedNote{{Text: "a note", Reason: "first line\nsecond line"}})
+	if got := strings.TrimRight(buf.String(), "\n"); strings.Count(got, "\n") != 1 || !strings.Contains(got, `first line\nsecond line`) {
+		t.Errorf("want the note and its reason on two lines, got: %q", got)
+	}
+}

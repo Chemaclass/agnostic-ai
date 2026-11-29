@@ -120,6 +120,6 @@ func RenderDroppedSummary(w io.Writer) {
 			}
 			parts = append(parts, fmt.Sprintf("%d %s %s", k.Count, pluralizeKind(k.Kind, k.Count), tail))
 		}
-		_, _ = fmt.Fprintf(w, "    %s: %s\n", d.Target, strings.Join(parts, "; "))
+		_, _ = fmt.Fprintln(w, escapeNoteLine(fmt.Sprintf("    %s: %s", d.Target, strings.Join(parts, "; "))))
 	}
 }
