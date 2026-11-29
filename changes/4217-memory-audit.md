@@ -1,3 +1,4 @@
 ### General
 
 - `memory list`, `memory lint` and `memory index` find the project from any folder below its root, as `memory path` does. Before, they looked only in the working directory, so from a subfolder `list` printed nothing, `lint` passed without checking, and `index` rebuilt nothing.
+- `memory list` and `memory index` print `No memory store found in .agnostic-ai/memory/ or .agnostic-ai/local/memory/.` when neither memory folder exists, as `memory lint` does, and `memory list` prints `No facts.` when the folders hold no fact. Before, both printed nothing. `--quiet` hides these lines.

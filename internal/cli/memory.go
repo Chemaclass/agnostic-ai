@@ -757,6 +757,7 @@ func newMemoryIndexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			found := false
 			for _, s := range stores {
 				c, ok, err := loadMemoryStore(s)
 				if err != nil {
@@ -765,12 +766,14 @@ func newMemoryIndexCmd() *cobra.Command {
 				if created, err := createProjectIndex(s, c, ok, readers); err != nil {
 					return err
 				} else if created {
+					found = true
 					cmd.Printf("%s: created, %d fact%s\n", filepath.ToSlash(s.indexPath()), len(c.topics), plural(len(c.topics)))
 					continue
 				}
 				if !ok {
 					continue
 				}
+				found = true
 				index := c.rebuildIndex()
 				current := ""
 				if len(c.index) > 0 {
@@ -784,6 +787,9 @@ func newMemoryIndexCmd() *cobra.Command {
 					return fmt.Errorf("%s: %w", c.indexPath(), err)
 				}
 				cmd.Printf("%s: rebuilt, %d fact%s\n", filepath.ToSlash(c.indexPath()), len(c.topics), plural(len(c.topics)))
+			}
+			if !found && verbosity != levelQuiet {
+				cmd.Println(memoryNoStoreNotice(stores))
 			}
 			return nil
 		},
@@ -825,6 +831,7 @@ func newMemoryListCmd() *cobra.Command {
 				return err
 			}
 			w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			found, rows := false, 0
 			for _, s := range stores {
 				c, ok, err := loadMemoryStore(s)
 				if err != nil {
@@ -833,13 +840,22 @@ func newMemoryListCmd() *cobra.Command {
 				if !ok {
 					continue
 				}
+				found = true
 				for _, f := range c.facts() {
+					rows++
 					typ := f.typ
 					if typ == "" {
 						typ = "-"
 					}
 					_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.scope, typ, f.name)
 				}
+			}
+			if rows == 0 && verbosity != levelQuiet {
+				notice := "No facts."
+				if !found {
+					notice = memoryNoStoreNotice(stores)
+				}
+				_, _ = fmt.Fprintln(w, notice)
 			}
 			return w.Flush()
 		},
