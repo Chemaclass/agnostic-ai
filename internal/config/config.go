@@ -776,7 +776,24 @@ func loadInto(cfg *Config, f *configFile) error {
 
 // loadAndMerge parses base and local as untyped maps, deep-merges
 // local over base, and decodes the result into cfg.
+//
+// Two plain mappings merge as YAML nodes instead, so a base value keeps
+// the text it was written with. Through an untyped map an unquoted
+// `1.10` or `010` became the number 1.1 or 8 before it reached a string
+// field, and the same project loaded differently once a local file
+// existed. A file with anchors or aliases keeps the map path, which
+// resolves them.
 func loadAndMerge(cfg *Config, base, local *configFile) error {
+	if b, l := mappingRoot(base), mappingRoot(local); b != nil && l != nil {
+		// A copy: later checks read each file's own document as written.
+		b = cloneNode(b)
+		replaceLocalTierNodes(b, l)
+		mergeNodes(b, l)
+		if err := b.Decode(cfg); err != nil {
+			return errs.Coded(errs.CodeConfigDecode, "parse merged config: %w", err)
+		}
+		return nil
+	}
 	merged, err := base.yamlMap()
 	if err != nil {
 		return err
@@ -795,6 +812,88 @@ func loadAndMerge(cfg *Config, base, local *configFile) error {
 		return errs.Coded(errs.CodeConfigDecode, "parse merged config: %w", err)
 	}
 	return nil
+}
+
+// mappingRoot returns the file's top-level mapping when the whole
+// document is plain: no anchor, alias or merge key anywhere in it.
+func mappingRoot(f *configFile) *yaml.Node {
+	doc := f.document()
+	if doc == nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode || !plainNode(doc.Content[0]) {
+		return nil
+	}
+	return doc.Content[0]
+}
+
+// cloneNode copies a plain node tree, so merging into the copy leaves
+// the file's parsed document alone.
+func cloneNode(n *yaml.Node) *yaml.Node {
+	out := *n
+	out.Content = make([]*yaml.Node, len(n.Content))
+	for i, child := range n.Content {
+		out.Content[i] = cloneNode(child)
+	}
+	return &out
+}
+
+func plainNode(n *yaml.Node) bool {
+	if n.Kind == yaml.AliasNode || n.Anchor != "" || n.Tag == "!!merge" {
+		return false
+	}
+	for _, child := range n.Content {
+		if !plainNode(child) {
+			return false
+		}
+	}
+	return true
+}
+
+// mappingValue returns the index of key's value in the mapping m, or -1.
+func mappingValue(m *yaml.Node, key string) int {
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return i + 1
+		}
+	}
+	return -1
+}
+
+func nullNode(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Tag == "!!null" }
+
+// replaceLocalTierNodes is replaceLocalTiers for mapping nodes.
+func replaceLocalTierNodes(base, local *yaml.Node) {
+	li, bi := mappingValue(local, "models"), mappingValue(base, "models")
+	if li < 0 || bi < 0 || local.Content[li].Kind != yaml.MappingNode || base.Content[bi].Kind != yaml.MappingNode {
+		return
+	}
+	tiers, baseTiers := local.Content[li], base.Content[bi]
+	for i := 0; i+1 < len(tiers.Content); i += 2 {
+		if nullNode(tiers.Content[i+1]) {
+			continue
+		}
+		if at := mappingValue(baseTiers, tiers.Content[i].Value); at >= 0 {
+			baseTiers.Content = append(baseTiers.Content[:at-1], baseTiers.Content[at+1:]...)
+		}
+	}
+}
+
+// mergeNodes is deepMerge for mapping nodes, with the same rules.
+func mergeNodes(dst, src *yaml.Node) {
+	for i := 0; i+1 < len(src.Content); i += 2 {
+		key, value := src.Content[i], src.Content[i+1]
+		at := mappingValue(dst, key.Value)
+		if at < 0 {
+			dst.Content = append(dst.Content, key, value)
+			continue
+		}
+		current := dst.Content[at]
+		switch {
+		case current.Kind == yaml.MappingNode && nullNode(value):
+		case current.Kind == yaml.MappingNode && value.Kind == yaml.MappingNode && len(value.Content) > 0:
+			mergeNodes(current, value)
+		default:
+			dst.Content[at] = value
+		}
+	}
 }
 
 func readYAMLMap(path string) (map[string]any, error) {
