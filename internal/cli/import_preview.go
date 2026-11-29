@@ -72,9 +72,10 @@ func dryRunImport(args []string, prepare func() error, overwrite bool) error {
 // reportImportPlan computes the plan of an import once and prints it in
 // the short form or, with diff, the long one. Both read the same
 // entries, the ones a real run checks before it keeps its writes, so the
-// two views and the real run cannot disagree. An importer failure still
-// prints what the other sources planned, then returns the error, as a
-// real multi-source import does. Existing specs the import would replace
+// two views and the real run cannot disagree. A failure a real run
+// answers by undoing its writes prints an empty plan; a failed source of
+// several still prints what the others planned, then returns the error,
+// as a real multi-source import does. Existing specs the import would replace
 // fail the preview as they fail a real run without overwrite.
 func reportImportPlan(args []string, prepare func() error, overwrite, diff bool) error {
 	preview, err := planImport(args, prepare)
@@ -86,6 +87,15 @@ func reportImportPlan(args []string, prepare func() error, overwrite, diff bool)
 		if overwrite {
 			preview.command += " --overwrite"
 		}
+	}
+	if err != nil {
+		// A real run that fails this way undoes its writes, so the plan
+		// is empty; one that keeps the other sources' writes still fails,
+		// so the plan ends without the command.
+		if importUndoesWrites(err) {
+			preview.entries = nil
+		}
+		preview.command = ""
 	}
 	if diff {
 		printImportPreview(os.Stdout, preview)

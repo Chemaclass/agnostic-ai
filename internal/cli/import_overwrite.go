@@ -468,7 +468,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
-		if runErr != nil && (!errors.Is(runErr, errImportKeepsOthers) || errors.Is(runErr, errImportDataStream)) {
+		if importUndoesWrites(runErr) {
 			rollbackErr := txn.rollback()
 			txn.finished = true
 			return false, errors.Join(runErr, rollbackErr)
@@ -482,6 +482,14 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
+}
+
+// importUndoesWrites reports whether a run that ended with err puts back
+// everything it wrote. Only a run of several sources where some worked
+// keeps its writes. The preview asks the same question, so it never
+// lists a write the real run undoes.
+func importUndoesWrites(err error) bool {
+	return err != nil && (!errors.Is(err, errImportKeepsOthers) || errors.Is(err, errImportDataStream))
 }
 
 // entries folds the transaction and the recorded writes into one entry
