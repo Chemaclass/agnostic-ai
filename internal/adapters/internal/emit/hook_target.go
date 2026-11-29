@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -154,15 +156,90 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 	if len(hooks) == 0 {
 		return hooks
 	}
-	out := make([]spec.Entry, len(hooks))
-	for i, h := range hooks {
-		out[i] = TargetHook(target, h)
-	}
+	out, _ := targetHooks(target, hooks)
 	return out
+}
+
+// TargetHooksForEmit is TargetHooks for the adapter about to write the
+// hooks: it also records one note when a timeout was left out.
+func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+	out, dropped := targetHooks(target, hooks)
+	NoteFieldNoOp(target, spec.KindHook, "timeout", dropped,
+		"a hook timeout is a number of seconds, zero or more, so sync leaves this one out and the tool uses its default")
+	return out
+}
+
+func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
+	if len(hooks) == 0 {
+		return hooks, 0
+	}
+	out := make([]spec.Entry, len(hooks))
+	dropped := 0
+	for i, h := range hooks {
+		resolved, left := withoutUnusableTimeout(target, resolveTargetHook(target, h))
+		if left {
+			dropped++
+		}
+		out[i] = resolved
+	}
+	return out, dropped
+}
+
+// timeoutCheckedByAdapter names the targets that refuse a bad timeout
+// themselves, with the spec path, so it must reach them as written.
+var timeoutCheckedByAdapter = map[string]bool{"opencode": true, "kimi": true}
+
+// withoutUnusableTimeout returns h without a timeout no tool can use,
+// and whether it left one out.
+func withoutUnusableTimeout(target string, h spec.Entry) (spec.Entry, bool) {
+	if timeoutCheckedByAdapter[target] || !unusableHookTimeout(h.Meta["timeout"]) {
+		return h, false
+	}
+	h.Meta = maps.Clone(h.Meta)
+	delete(h.Meta, "timeout")
+	// Some adapters read the override block again, so the value goes
+	// from there too.
+	if native, ok := h.Meta[XPrefix+target].(map[string]any); ok {
+		if _, set := native["timeout"]; set {
+			native = maps.Clone(native)
+			delete(native, "timeout")
+			h.Meta[XPrefix+target] = native
+		}
+	}
+	return h, true
+}
+
+// unusableHookTimeout reports a timeout no tool can use: a negative
+// or non-finite number, or text that is not a whole number. Written as
+// is, -5 reached each tool's hooks file, .inf failed the JSON writer,
+// and text was dropped without a word. A fraction stays: Cursor reads
+// 0.5 as half a second.
+func unusableHookTimeout(raw any) bool {
+	switch v := raw.(type) {
+	case int:
+		return v < 0
+	case int64:
+		return v < 0
+	case float64:
+		return v < 0 || math.IsInf(v, 0) || math.IsNaN(v)
+	case string:
+		// Whole decimal digits only: adapters read a quoted number with
+		// an integer scan, which takes "1e2" as 1.
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		return err != nil || n < 0
+	case nil:
+		return false
+	}
+	return true
 }
 
 // TargetHook is TargetHooks for one hook.
 func TargetHook(target string, h spec.Entry) spec.Entry {
+	h, _ = withoutUnusableTimeout(target, resolveTargetHook(target, h))
+	return h
+}
+
+func resolveTargetHook(target string, h spec.Entry) spec.Entry {
 	override, _ := h.Meta[XPrefix+target].(map[string]any)
 	keys := targetHookKeys
 	if native := nativeHookKeys[target]; len(native) > 0 {

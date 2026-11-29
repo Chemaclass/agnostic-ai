@@ -438,7 +438,7 @@ func (p *userPlan) planHookFiles(target string, g userTarget) error {
 	if g.hooksDir == "" {
 		return nil
 	}
-	hooks := adapters.TargetHooks(target, p.bundle.HooksFor(target))
+	hooks := adapters.TargetHooksForEmit(target, p.bundle.HooksFor(target))
 	adapters.NotePortableHookGaps(target, p.bundle.Hooks)
 	dir := g.path(p.home, g.hooksDir)
 	namedJSONHooks := target == "kiro" || target == "grok"
@@ -469,7 +469,7 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	b, old, next := p.bundle, p.old, &p.next
 	next.Hooks[target] = map[string][]any{}
 	path := g.path(p.home, g.hooks)
-	hooks := adapters.TargetHooks(target, b.HooksFor(target))
+	hooks := adapters.TargetHooksForEmit(target, b.HooksFor(target))
 	if target == "codebuddy" {
 		if err := codebuddy.ValidateUserHooks(hooks); err != nil {
 			return err
