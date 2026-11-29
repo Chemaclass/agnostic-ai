@@ -402,16 +402,15 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 	// Two spellings can name one file: through a link inside the project
 	// (`.claude` to `tools/claude`), or by letter case on a volume that
 	// ignores it. For a file on disk the file system decides. For one
-	// that is not written yet, the links above it are followed, as they
-	// were for the input. A path sync refuses to write through, because
+	// that is not written yet, it decides for the nearest folders that
+	// exist. A path sync refuses to write through, because
 	// a link along it leaves the project or enters a Git folder, is never
 	// a match.
 	sameName := filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != ""
 	if filepath.IsLocal(rel) {
-		// A link above an unwritten file keeps the file name, so only a
-		// path with the input's name pays for that lookup.
-		same := sameFileOnDisk(capturedPath, rel) ||
-			sameName && err == nil && filepath.ToSlash(resolveSymlinks(capturedAbs)) == filepath.ToSlash(abs)
+		// Another spelling of an unwritten file keeps the file name, so
+		// only a path with the input's name pays for that lookup.
+		same := sameFileOnDisk(capturedPath, rel) || sameName && sameUnwrittenFile(capturedPath, rel)
 		if same && config.CheckProjectLinks(".", capturedPath, "write", false) == nil {
 			return 2
 		}
@@ -420,6 +419,26 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 		return 1
 	}
 	return 0
+}
+
+// sameUnwrittenFile reports whether a and b, which share a file name,
+// name one file that is not on disk yet: the folders both end in are
+// stripped while their names agree, until a pair exists and is one
+// folder on disk.
+func sameUnwrittenFile(a, b string) bool {
+	for filepath.Base(a) == filepath.Base(b) {
+		a, b = filepath.Dir(a), filepath.Dir(b)
+		if a == b {
+			return false
+		}
+		if sameFileOnDisk(a, b) {
+			return true
+		}
+		if a == "." || b == "." || a == string(filepath.Separator) || b == string(filepath.Separator) {
+			return false
+		}
+	}
+	return false
 }
 
 // tracedSources determines which source specs contribute to hit by

@@ -805,6 +805,17 @@ func TestWhy_AnotherLetterCaseFollowsTheFileSystem(t *testing.T) {
 	if !ignoresCase && err == nil {
 		t.Errorf("a path that does not exist got a trace:\n%s", out)
 	}
+	// The same holds before sync has written the file.
+	if err := os.Remove(".claude/rules/style.md"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runWhyErr(t, ".CLAUDE/rules/style.md", "--json")
+	if ignoresCase && (err != nil || !strings.Contains(out, `"target": "claude"`)) {
+		t.Errorf("an unwritten file under another letter case must trace: %v\n%s", err, out)
+	}
+	if !ignoresCase && err == nil {
+		t.Errorf("an unwritten path under a folder that does not exist got a trace:\n%s", out)
+	}
 }
 
 // A tool folder can link to another folder in the project. The output
