@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -108,10 +109,46 @@ func Read(target string, raw []byte) (Payload, error) {
 	}
 	p, err := decode(raw)
 	if err != nil {
-		return Payload{}, fmt.Errorf("read %s hook payload: %w", target, err)
+		return Payload{}, fmt.Errorf("read %s hook payload: %w", target, PlainJSONError(err))
 	}
 	return p, nil
 }
+
+// PlainJSONError replaces the decoder's own text for a JSON error with
+// a short message that names no Go type and quotes none of the input.
+// Any other error comes back as is. errors.As still finds the cause.
+func PlainJSONError(err error) error {
+	var plain *plainError
+	var syntax *json.SyntaxError
+	var kind *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &plain):
+	case errors.Is(err, io.EOF):
+		return &plainError{"no payload on stdin", err}
+	case errors.As(err, &syntax), errors.Is(err, io.ErrUnexpectedEOF):
+		return &plainError{"not valid JSON", err}
+	case errors.As(err, &kind) && kind.Field == "":
+		return &plainError{"not a JSON object", err}
+	case errors.As(err, &kind):
+		return &plainError{fmt.Sprintf("%s has the wrong JSON type (%s)", kind.Field, jsonKind(kind.Value)), err}
+	}
+	return err
+}
+
+// jsonKind is the first word of the decoder's description of a value,
+// such as "number" for "number 1e999", so no input is quoted.
+func jsonKind(value string) string {
+	kind, _, _ := strings.Cut(value, " ")
+	return kind
+}
+
+type plainError struct {
+	text  string
+	cause error
+}
+
+func (e *plainError) Error() string { return e.text }
+func (e *plainError) Unwrap() error { return e.cause }
 
 // Relative returns the changes with every path joined to the payload's
 // Cwd (or root when it has none) and printed relative to root. A path
@@ -192,7 +229,7 @@ func (t toolPayload) editInput() (editInput, error) {
 		return in, nil
 	}
 	if err := json.Unmarshal(t.ToolInput, &in); err != nil {
-		return in, fmt.Errorf("%s tool_input: %w", t.ToolName, err)
+		return in, fmt.Errorf("%s tool_input: %w", t.ToolName, PlainJSONError(err))
 	}
 	return in, nil
 }
