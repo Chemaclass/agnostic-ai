@@ -68,13 +68,14 @@ func validateConfigTargets(cfg *config.Config, source string) error {
 			return errs.Coded(errs.CodeSyncTargetUnknown, "%s: targets: unknown target %q (did you mean %s?)", source, t, s)
 		}
 	}
-	// An `outputs` block under a misspelled tool name would be read by
-	// no adapter, so its paths would do nothing.
+	// An `outputs` block under a misspelling of a tool configured here
+	// would be read by no adapter, so its paths would do nothing. A name
+	// near no configured tool may belong to a tool someone adds with -t.
 	for _, t := range slices.Sorted(maps.Keys(cfg.Outputs)) {
 		if slices.Contains(adapters.Names(), t) || slices.Contains(cfg.Targets, t) {
 			continue
 		}
-		s := suggest.Name(t, adapters.Names())
+		s := suggest.Name(t, cfg.Targets)
 		if s == "" {
 			continue
 		}
