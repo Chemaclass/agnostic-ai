@@ -35,3 +35,20 @@ func TestNoteDroppedCommandFields_CountsAnOverrideOnlyWhereTheToolFiltersIt(t *t
 		})
 	}
 }
+
+func TestNoteDroppedCommandFields_ReportsOnlyPopulatedFields(t *testing.T) {
+	commands := []spec.Entry{
+		{Meta: map[string]any{"allowed-tools": []any{}, "argument-hint": "  ", "model": " "}},
+		{Meta: map[string]any{"allowed-tools": " , "}},
+		{Meta: map[string]any{"allowed-tools": []any{"Read"}, "argument-hint": "<issue>", "model": "chosen"}},
+	}
+	buf := swapWarnerForNotes(t)
+	noteDroppedCommandFields("qwen", commands)
+	FlushCoverageNotes()
+	for _, field := range []string{"allowed-tools", "argument-hint", "model"} {
+		want := "`" + field + "` on 1 command has no effect on qwen (sync omits this field from the command file)"
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("missing %q in %s", want, buf)
+		}
+	}
+}

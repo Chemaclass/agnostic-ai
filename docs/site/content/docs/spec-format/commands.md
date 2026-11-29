@@ -44,7 +44,7 @@ Diff the branch against `main` and report bugs with `file:line`, most severe fir
 | `description` | no | empty | Short description shown in slash-command pickers. |
 | `argument-hint` | no | empty | Hint shown after the command in Claude Code, Augment, and Factory. |
 
-Other frontmatter is kept. Put keys for one tool under `x-<target>`, like `x-claude.allowed-tools` above.
+Sync reports when a tool's generated command omits a populated `argument-hint`, `model`, or `allowed-tools` field. Put native keys under `x-<target>`, like `x-claude.allowed-tools` above. Some tools copy those keys into the command file. Others write a fixed set of keys and report when they skip one of these three. A null override removes the field for that tool.
 
 ## Output
 
