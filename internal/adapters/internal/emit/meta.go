@@ -344,3 +344,15 @@ func PickKeys(meta map[string]any, allowed []string) map[string]any {
 	}
 	return out
 }
+
+// ToolNames reads an agent's `tools` or `disallowedTools`: a list of
+// names, or the comma-separated text Claude Code writes, such as
+// `tools: Read, Grep`. Reading that text as a list only dropped the
+// restriction for every tool that translates the names, so the agent
+// got every tool.
+func ToolNames(v any) []string {
+	if text, ok := v.(string); ok {
+		return slices.DeleteFunc(spec.SplitToolList(text), func(name string) bool { return strings.TrimSpace(name) == "" })
+	}
+	return StringSlice(v)
+}

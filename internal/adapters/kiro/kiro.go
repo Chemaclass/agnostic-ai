@@ -231,7 +231,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if xKiroSetsTools(agent.Meta) {
 			continue
 		}
-		for _, line := range widerTools(emit.StringSlice(agent.Meta["tools"])) {
+		for _, line := range widerTools(emit.ToolNames(agent.Meta["tools"])) {
 			if err := emit.ReportWidening(target, agent.Path, line, cfg.OnUnsupported); err != nil {
 				return err
 			}
@@ -455,7 +455,7 @@ func agentMarkdown(a spec.Entry) (body string, hasUnmappedTools bool) {
 		keys = append(keys, "model")
 	}
 	if !xKiroSetsTools(a.Meta) {
-		if raw := emit.StringSlice(a.Meta["tools"]); len(raw) > 0 {
+		if raw := emit.ToolNames(a.Meta["tools"]); len(raw) > 0 {
 			mapped, unmapped := translateTools(raw)
 			if len(mapped) > 0 {
 				meta["tools"] = mapped

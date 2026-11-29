@@ -402,7 +402,7 @@ func droidMarkdown(e spec.Entry) (body string, hasDroppedTools, readonlyOverrode
 			keys = append(keys, "tools")
 		}
 	} else {
-		raw := emit.StringSlice(e.Meta["tools"])
+		raw := emit.ToolNames(e.Meta["tools"])
 		readonly = resolved["readonly"] == true
 		if readonly {
 			meta["tools"] = "read-only"

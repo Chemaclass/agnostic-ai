@@ -81,7 +81,7 @@ func agentMarkdown(a spec.Entry) (string, bool) {
 	}
 	var hasUnmapped bool
 	if !xWindsurfSetsTools(a.Meta) {
-		if raw := emit.StringSlice(a.Meta["tools"]); len(raw) > 0 {
+		if raw := emit.ToolNames(a.Meta["tools"]); len(raw) > 0 {
 			mapped, unmapped := translateTools(raw)
 			if len(mapped) > 0 {
 				meta["allowed-tools"] = mapped

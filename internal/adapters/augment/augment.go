@@ -486,7 +486,7 @@ func agentMarkdown(a spec.Entry) (body string, droppedTools bool) {
 	}
 	emit.MergeCustomTargetMeta(meta, &keys, a.Meta, target, "name", "description", "color", "model")
 	front := emit.FrontmatterOrdered(meta, keys)
-	droppedTools = len(emit.StringSlice(a.Meta["tools"])) > 0 && !emit.TargetMetaSets(a.Meta, target, "tools") && !emit.TargetMetaSets(a.Meta, target, "disabled_tools")
+	droppedTools = len(emit.ToolNames(a.Meta["tools"])) > 0 && !emit.TargetMetaSets(a.Meta, target, "tools") && !emit.TargetMetaSets(a.Meta, target, "disabled_tools")
 	trimmed := strings.TrimSpace(a.Body)
 	if trimmed == "" {
 		return front + "\n", droppedTools

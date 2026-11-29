@@ -361,7 +361,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if len(skips) > 0 {
 			emit.NoteProject(fmt.Sprintf("codex agent %s: left out x-codex values TOML cannot hold (%s)", a.Name, strings.Join(skips, ", ")))
 		}
-		if len(emit.StringSlice(a.Meta["tools"])) > 0 {
+		if len(emit.ToolNames(a.Meta["tools"])) > 0 {
 			droppedAgentTools = append(droppedAgentTools, a)
 		}
 		if agentSandboxMode(a) != "" {

@@ -66,7 +66,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			}
 		}
 		if _, override := native["tools"]; !override {
-			names := emit.StringSlice(a.Meta["tools"])
+			names := emit.ToolNames(a.Meta["tools"])
 			if len(names) > 0 {
 				var tools []string
 				for _, name := range names {

@@ -113,11 +113,11 @@ func agentMarkdown(e spec.Entry, project *agentProject) (body string, unmapped b
 		}
 	}
 	var translated map[string]any
-	translated, unmapped = agentPermission(emit.StringSlice(meta["tools"]), project)
+	translated, unmapped = agentPermission(emit.ToolNames(meta["tools"]), project)
 	native := front[permissionKey]
 	if translated != nil {
 		front[permissionKey] = withNativePermission(translated, native)
-		if err := project.validateAgentPermission(front[permissionKey], emit.StringSlice(meta["tools"]), native); err != nil {
+		if err := project.validateAgentPermission(front[permissionKey], emit.ToolNames(meta["tools"]), native); err != nil {
 			return "", unmapped, err
 		}
 	}
