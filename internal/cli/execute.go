@@ -1,0 +1,69 @@
+package cli
+
+import (
+	"strings"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+// Execute runs root with args, as the binary does. It first refuses an
+// unknown subcommand of a group command: cobra answers --help before it
+// checks arguments, so `hook memori --help` printed the hook help and
+// exited 0, and a script that probes a subcommand with --help passed.
+func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
+	if cmd, err := unknownGroupSubcommand(root, args); err != nil {
+		return cmd, err
+	}
+	root.SetArgs(args)
+	return root.ExecuteC()
+}
+
+// unknownGroupSubcommand resolves args without parsing a flag, so the
+// run that follows starts from untouched flag values. Only a command
+// that rejectUnknownSubcommands marked can fail here.
+func unknownGroupSubcommand(root *cobra.Command, args []string) (*cobra.Command, error) {
+	cmd, rest, err := root.Find(args)
+	if err != nil || cmd == nil || cmd.Annotations[groupOnlyAnnotation] == "" {
+		return nil, nil
+	}
+	return cmd, unknownSubcommand(cmd, positionalArgs(cmd, rest))
+}
+
+// positionalArgs returns the words of args that are no flag and no flag
+// value, by the rules cobra uses to find a subcommand.
+func positionalArgs(cmd *cobra.Command, args []string) []string {
+	var out []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--":
+			return append(out, args[i+1:]...)
+		case len(arg) > 1 && arg[0] == '-':
+			if !strings.Contains(arg, "=") && flagTakesValue(cmd, arg) {
+				i++
+			}
+		default:
+			out = append(out, arg)
+		}
+	}
+	return out
+}
+
+// flagTakesValue reports whether arg, a flag without "=", reads the next
+// word as its value.
+func flagTakesValue(cmd *cobra.Command, arg string) bool {
+	var flag *pflag.Flag
+	if name, long := strings.CutPrefix(arg, "--"); long {
+		if flag = cmd.Flags().Lookup(name); flag == nil {
+			flag = cmd.InheritedFlags().Lookup(name)
+		}
+	} else {
+		// In a cluster such as -qv only the last letter can take a value.
+		short := arg[len(arg)-1:]
+		if flag = cmd.Flags().ShorthandLookup(short); flag == nil {
+			flag = cmd.InheritedFlags().ShorthandLookup(short)
+		}
+	}
+	return flag != nil && flag.NoOptDefVal == ""
+}
