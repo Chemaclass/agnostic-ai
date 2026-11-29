@@ -60,3 +60,40 @@ func TestTargetCompletion_DoctorAndRevert(t *testing.T) {
 		}
 	}
 }
+
+func TestValueCompletion_OffersFixedValuesNotFileNames(t *testing.T) {
+	dir := t.TempDir()
+	// A pack can be named like a flag. Offering it would turn a completed
+	// `packs update --latest` into an update of every pack.
+	lock := "version: 1\npacks:\n  - name: team-pack\n    source: ../team-pack\n  - name: --latest\n    source: ../other\n"
+	if err := os.WriteFile(filepath.Join(dir, packsLockfile), []byte(lock), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	cases := []struct {
+		name      string
+		args      []string
+		want      []string
+		directive string
+	}{
+		// :6 is no file completion and no space, so a comma can follow.
+		{"migrate --only", []string{"migrate", "--only", ""}, []string{"capabilities", "config", "hooks", "mcps", "secrets"}, ":6"},
+		{"migrate --only after a comma", []string{"migrate", "--only", "hooks,co"}, []string{"hooks,capabilities", "hooks,config", "hooks,mcps", "hooks,secrets"}, ":6"},
+		{"project --against", []string{"project", "--against", ""}, []string{"index", "HEAD"}, ":4"},
+		{"packs remove", []string{"packs", "remove", ""}, []string{"team-pack"}, ":4"},
+		{"packs update", []string{"packs", "update", ""}, []string{"team-pack"}, ":4"},
+		{"packs remove after its one name", []string{"packs", "remove", "team-pack", ""}, nil, ":4"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runCompletion(t, tc.args...)
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if directive := lines[len(lines)-1]; directive != tc.directive {
+				t.Errorf("directive = %q, want %s:\n%s", directive, tc.directive, out)
+			}
+			if got := lines[:len(lines)-1]; strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Errorf("values = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
