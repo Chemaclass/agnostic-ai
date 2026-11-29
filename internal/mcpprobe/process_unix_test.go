@@ -3,7 +3,6 @@
 package mcpprobe
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -12,27 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 )
-
-// A server that exits before it replies is one plain failure. macOS
-// refuses to signal its emptied process group, which used to add a
-// second line, "terminate MCP process group: operation not permitted".
-func TestListTools_StdioServerThatExitsEarlyReportsOneLine(t *testing.T) {
-	path, err := exec.LookPath("false")
-	if err != nil {
-		t.Skip("no false command")
-	}
-	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	_, err = ListTools(c, Server{Command: path}, "test")
-	if err == nil {
-		t.Fatal("a server that exits at once listed its tools")
-	}
-	if text := err.Error(); strings.Contains(text, "\n") || strings.Contains(text, "terminate MCP process group") || !strings.Contains(text, "before replying") {
-		t.Errorf("error = %q, want one line naming the missing reply", text)
-	}
-}
 
 // A refused group signal is dropped only when the group is gone. A
 // group that still exists, or one whose state is unknown, may hold a

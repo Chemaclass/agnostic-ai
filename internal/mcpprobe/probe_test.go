@@ -41,6 +41,11 @@ func TestMain(m *testing.M) {
 		_ = child.Wait()
 		return
 	}
+	if os.Getenv("MCPPROBE_FAKE_SERVER") == "no-reply" {
+		// Read the first request, then leave without an answer.
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		return
+	}
 	if os.Getenv("MCPPROBE_FAKE_SERVER") == "1" {
 		fakeStdioServer()
 		return
@@ -147,6 +152,25 @@ func TestListTools_StdioPagesThroughToolsAndSkipsNoise(t *testing.T) {
 	}
 	if len(tools) != 2 || tools[0].Name != "alpha" || tools[0].Description != "First hello" || tools[1].Name != "beta" {
 		t.Errorf("tools = %+v, want alpha (with the env the spec sets) then beta", tools)
+	}
+}
+
+// A server that exits before it replies is one plain failure. macOS
+// refuses to signal its emptied process group, which used to add a
+// second line, "terminate MCP process group: operation not permitted".
+// The server reads the request first, so the probe always fails on the
+// missing reply and never on the write.
+func TestListTools_StdioServerThatExitsWithoutReplyingReportsOneLine(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ListTools(ctx(t), Server{Command: exe, Env: map[string]string{"MCPPROBE_FAKE_SERVER": "no-reply"}}, "test")
+	if err == nil {
+		t.Fatal("a server that never replied listed its tools")
+	}
+	if text := err.Error(); text != "initialize: the server closed its output before replying" {
+		t.Errorf("error = %q, want one line naming the missing reply", text)
 	}
 }
 
