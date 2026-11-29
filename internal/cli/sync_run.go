@@ -145,8 +145,9 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		return err
 	}
 	prior.warn()
-	unledgered := withoutImportedMCPFiles(unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs), renders, cfg, effectiveTargets, opts.imported)
-	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgered)
+	unledgered := unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs)
+	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgered).
+		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, effectiveTargets, opts.imported))
 
 	// Each concurrent target owns its own session; sessions collects every
 	// session with a rollback log in write order, so the deferred rollback

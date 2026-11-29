@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -12,33 +13,61 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-// withoutImportedMCPFiles drops the unledgered MCP files whose importer
+// afterImportedMCPComparison, when a test sets it, runs after the file
+// at path compared equal and before the sync writes it.
+var afterImportedMCPComparison func(path string)
+
+// importedMCPBaselines returns the unledgered MCP files whose importer
 // ran in this same run, among imported, and whose JSON on disk equals the
-// JSON the sync is about to write. Such a write changes spacing and key
-// order only, so it replaces no hand edit and needs no backup. A file
-// the import read in another form, or one that holds comments, stays.
-func withoutImportedMCPFiles(files []unledgeredMCPFile, renders *targetRenders, cfg *config.Config, targets, imported []string) []unledgeredMCPFile {
+// JSON the sync is about to write, each with the sum of the bytes that
+// were compared. Writing over those bytes changes spacing and key order
+// only, so it replaces no hand edit. A file the import read in another
+// form, or one that holds comments, is not returned.
+func importedMCPBaselines(files []unledgeredMCPFile, renders *targetRenders, cfg *config.Config, targets, imported []string) map[string]string {
 	if len(imported) == 0 || len(files) == 0 {
-		return files
+		return nil
 	}
 	cfg = cfg.WithAdditionalTargets(targets...)
-	return slices.DeleteFunc(slices.Clone(files), func(f unledgeredMCPFile) bool {
+	baselines := map[string]string{}
+	for _, f := range files {
 		if !slices.Contains(imported, mcpFileImporters[filepath.ToSlash(f.path)]) {
-			return false
+			continue
 		}
 		adapter, err := adapters.Resolve(f.target)
 		if err != nil {
-			return false
+			continue
 		}
 		for _, r := range renders.capture(adapter, cfg).files {
 			if r.Path != f.path {
 				continue
 			}
 			onDisk, err := os.ReadFile(f.path)
-			return err == nil && sameJSONDocument(onDisk, []byte(r.Content))
+			if err != nil || !sameJSONDocument(onDisk, []byte(r.Content)) {
+				break
+			}
+			baselines[f.path] = adapters.ContentSum(string(onDisk))
+			if afterImportedMCPComparison != nil {
+				afterImportedMCPComparison(f.path)
+			}
+			break
 		}
-		return false
-	})
+	}
+	return baselines
+}
+
+// trustingImportedMCPFiles makes the edit guard compare each path in
+// baselines with the sum of the bytes `use` compared, in place of the
+// marker that counts any bytes as an edit. The write keeps a backup and
+// reports an edit only when the file changed after the comparison.
+func (g editGuard) trustingImportedMCPFiles(baselines map[string]string) editGuard {
+	if len(baselines) == 0 {
+		return g
+	}
+	sums := make(map[string]string, len(g.sums)+len(baselines))
+	maps.Copy(sums, g.sums)
+	maps.Copy(sums, baselines)
+	g.sums = sums
+	return g
 }
 
 // sameJSONDocument reports whether a and b hold the same JSON value. Numbers
