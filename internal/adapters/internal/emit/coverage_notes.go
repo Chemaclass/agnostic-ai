@@ -5,8 +5,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -292,7 +294,7 @@ func flushProjectNotesLocked() {
 			continue
 		}
 		seen[text] = true
-		_, _ = fmt.Fprintf(Warner, "  note: %s\n", text)
+		printNoteLine("  note: %s", text)
 	}
 	coverageNoteState.pendingText = nil
 }
@@ -326,7 +328,7 @@ func flushGapNotesLocked() {
 	}
 	for _, k := range order {
 		targets := groups[k]
-		_, _ = fmt.Fprintf(Warner, "  note: %s\n", gapNoteText(k.kind, k.count, k.via, targets))
+		printNoteLine("  note: %s", gapNoteText(k.kind, k.count, k.via, targets))
 	}
 	coverageNoteState.pending = nil
 }
@@ -368,9 +370,9 @@ func flushFieldNotesLocked() {
 	}
 	for _, k := range order {
 		targets := groups[k]
-		_, _ = fmt.Fprintf(Warner, "  note: %s (%s)\n", fieldNoteText(k.kind, k.field, k.count, targets), k.reason)
+		printNoteLine("  note: %s (%s)", fieldNoteText(k.kind, k.field, k.count, targets), k.reason)
 		if k.suggestion != "" {
-			_, _ = fmt.Fprintf(Warner, "    fix: %s\n", k.suggestion)
+			printNoteLine("    fix: %s", k.suggestion)
 		}
 	}
 	coverageNoteState.pendingField = nil
@@ -408,7 +410,7 @@ func flushSurfaceNotesLocked() {
 		groups[k] = append(groups[k], p.target)
 	}
 	for _, k := range order {
-		_, _ = fmt.Fprintf(Warner, "  note: %s (%s)\n", surfaceNoteText(k.kind, k.count, k.surface, groups[k]), k.reason)
+		printNoteLine("  note: %s (%s)", surfaceNoteText(k.kind, k.count, k.surface, groups[k]), k.reason)
 	}
 	coverageNoteState.pendingSurface = nil
 }
@@ -553,4 +555,37 @@ func targetNoteKeysLocked() map[string]bool {
 		seen["surface\x00"+p.target+"\x00"+string(p.kind)+"\x00"+p.surface+"\x00"+p.reason] = true
 	}
 	return seen
+}
+
+// printNoteLine writes one note as one line of plain text. A note often
+// carries a spec name, a field name or a path, which may hold a newline
+// or a terminal control sequence; printed raw, that could forge a second
+// line in sync output or a CI log. The line is escaped here, at the
+// output, so every kind of note is covered and notes are still grouped
+// and fingerprinted by their real text.
+func printNoteLine(format string, args ...any) {
+	_, _ = fmt.Fprintln(Warner, escapeNoteLine(fmt.Sprintf(format, args...)))
+}
+
+// lineBreaker reports a character that ends or rewrites a terminal line:
+// a control character, or one of the Unicode line and paragraph
+// separators, which unicode.IsControl leaves out.
+func lineBreaker(r rune) bool {
+	return unicode.IsControl(r) || r == '\U00002028' || r == '\U00002029'
+}
+
+func escapeNoteLine(text string) string {
+	if !strings.ContainsFunc(text, lineBreaker) {
+		return text
+	}
+	var b strings.Builder
+	for _, r := range text {
+		if lineBreaker(r) {
+			quoted := strconv.QuoteRuneToASCII(r)
+			b.WriteString(quoted[1 : len(quoted)-1])
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

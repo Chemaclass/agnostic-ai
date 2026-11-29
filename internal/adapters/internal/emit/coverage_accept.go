@@ -104,7 +104,8 @@ func AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNot
 // the project gave for it.
 func PrintAcceptedNotes(accepted []AcceptedNote) {
 	for _, a := range accepted {
-		_, _ = fmt.Fprintf(Warner, "  accepted: %s\n    reason: %s\n", a.Text, a.Reason)
+		printNoteLine("  accepted: %s", a.Text)
+		printNoteLine("    reason: %s", a.Reason)
 	}
 }
 
