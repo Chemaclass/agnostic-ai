@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -32,14 +33,27 @@ type whySource struct {
 
 // whyOutput is the JSON envelope for `why --format json`.
 type whyOutput struct {
-	Version    string      `json:"version"`
-	Command    string      `json:"command"`
-	File       string      `json:"file"`
-	Target     string      `json:"target"`
-	Configured bool        `json:"configured"`
+	Version    string `json:"version"`
+	Command    string `json:"command"`
+	File       string `json:"file"`
+	Target     string `json:"target"`
+	Configured bool   `json:"configured"`
+	// Readers lists the configured targets that load a root instructions
+	// file at session start, in `targets` order. Absent for any other
+	// file and when the list cannot be trusted to be complete.
+	Readers    []string    `json:"readers,omitempty"`
 	OutputKeys []string    `json:"output_keys"`
 	Sources    []whySource `json:"sources"`
 	LastSync   *string     `json:"last_sync"`
+	// Exists reports whether the file is on disk: null when that could
+	// not be checked, with the reason in existsErr.
+	Exists    *bool `json:"exists"`
+	existsErr error
+	// folder says a folder sits at the file's path.
+	folder bool
+	// BlockedBy is "directory" when a folder sits at the file's path,
+	// so sync cannot write the file until the folder is gone.
+	BlockedBy string `json:"blocked_by,omitempty"`
 }
 
 func newWhyCmd() *cobra.Command {
@@ -117,7 +131,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	// entry point a configured target writes.
 	if target != "" && !slices.Contains(cfg.Targets, target) && filepath.ToSlash(filepath.Clean(hit.Path)) != filepath.ToSlash(filepath.Clean(rel)) {
 		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
-			return report, nil
+			return whyOnDisk(report, rel, projectRoot), nil
 		}
 	}
 	if target == "" {
@@ -128,14 +142,19 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		// mirror versus the root `AGENTS.md`) is a different file: it is
 		// offered as a suggestion, never traced.
 		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
-			return report, nil
+			return whyOnDisk(report, rel, projectRoot), nil
 		}
 		// Checked after the adapter lookup: a source directory can also
 		// be an output directory (sources.rules: .claude/rules).
 		if isSourceFile(rel, b) {
 			return whyOutput{}, fmt.Errorf("%s is a source spec, not a generated file. Run `agnostic-ai explain %s` to see the files it writes", input, filepath.ToSlash(rel))
 		}
-		return whyOutput{}, whyNotTrackedError(input, projectRoot, sameName...)
+		if filepath.IsLocal(rel) {
+			if err := whyNotAFileError(input, rel, b, cfg); err != nil {
+				return whyOutput{}, err
+			}
+		}
+		return whyOutput{}, whyUntrackedError(input, rel, projectRoot, sameName...)
 	}
 
 	adapter, err := adapters.Resolve(target)
@@ -157,10 +176,41 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		Target:     target,
 		Configured: slices.Contains(cfg.Targets, target),
 		OutputKeys: outputKeysUsed(cfg, target, hit),
+		Readers:    whyReaders(rel, cfg, b),
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
 	}
-	return out, nil
+	return whyOnDisk(out, rel, projectRoot), nil
+}
+
+var errDanglingLink = errors.New("the path is a link whose target is missing")
+
+// whyOnDisk records on the report whether the traced file rel is on
+// disk. A folder at that path is not the file and blocks it. A path that leaves the
+// project is not looked up.
+func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
+	if !filepath.IsLocal(rel) {
+		report.existsErr = errors.New("the path is outside the project")
+		return report
+	}
+	// rel has its links followed, so a link still at that path is one
+	// that does not resolve. Lstat keeps the check off its target.
+	fi, err := os.Lstat(filepath.Join(projectRoot, rel))
+	if err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		err = errDanglingLink
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		report.existsErr = whyStatCause(err)
+		return report
+	}
+	exists := err == nil && !fi.IsDir()
+	// Only a file a configured target writes is blocked by the folder.
+	// The current sync leaves any other folder alone.
+	if report.folder = err == nil && fi.IsDir(); report.folder && report.Configured {
+		report.BlockedBy = "directory"
+	}
+	report.Exists = &exists
+	return report
 }
 
 // traceEntryPointFile reports where an entry-point file (CLAUDE.md,
@@ -173,12 +223,9 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectRoot string) (whyOutput, bool) {
 	var consumers []string
 	for _, t := range cfg.Targets {
-		p := adapters.EntryPointPath(cfg, t)
-		if p == "" || p == adapters.AgnosticEntryPointPath || cfg.IsUnmanaged(p) ||
-			adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) || !samePath(p, rel) {
-			continue
+		if p := managedEntryPoint(cfg, t); p != "" && samePath(p, rel) {
+			consumers = append(consumers, t)
 		}
-		consumers = append(consumers, t)
 	}
 	if len(consumers) == 0 {
 		return whyOutput{}, false
@@ -220,10 +267,73 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		File:       filepath.ToSlash(rel),
 		Target:     target,
 		Configured: true,
+		Readers:    whyReaders(rel, cfg, b),
 		OutputKeys: nil,
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
 	}, true
+}
+
+// managedEntryPoint returns the entry-point file sync writes for target
+// t, or "" when t has none, the project marks it unmanaged, or a legacy
+// rules file takes its place.
+func managedEntryPoint(cfg *config.Config, t string) string {
+	p := adapters.EntryPointPath(cfg, t)
+	if p == "" || p == adapters.AgnosticEntryPointPath || cfg.IsUnmanaged(p) || adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
+		return ""
+	}
+	return p
+}
+
+// whyReaders lists, in `targets` order, the configured targets that
+// load the root instructions file rel when a session starts. The answer
+// is the one lint and `explain --context` measure (projectSessionLoads),
+// so a switch of the tool counts: Trae's "Include AGENTS.md", VS Code's
+// chat.useAgentsMdFile. Nil when rel is no configured target's entry
+// point, or when the readers cannot be worked out.
+func whyReaders(rel string, cfg *config.Config, b spec.Bundle) []string {
+	// A target that writes rel as its legacy rules file still starts
+	// from it. The session loads leave such a file to the adapter, so
+	// ask them about the same project without that layout.
+	// The Cursor CLI also reads the root CLAUDE.md, which the session
+	// loads do not model, so the list would miss a reader.
+	if slices.Contains(cfg.Targets, "cursor") && samePath(rel, "CLAUDE.md") {
+		return nil
+	}
+	probe := *cfg
+	probe.Outputs = maps.Clone(cfg.Outputs)
+	entryPoint := false
+	for _, t := range cfg.Targets {
+		if !samePath(adapters.EntryPointPath(cfg, t), rel) {
+			continue
+		}
+		entryPoint = true
+		if adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
+			o := probe.Outputs[t]
+			o.RulesFile = ""
+			probe.Outputs[t] = o
+		}
+	}
+	if !entryPoint {
+		return nil
+	}
+	loads, err := projectSessionLoads(&probe, projectKindSupport(&probe), b)
+	if err != nil {
+		return nil
+	}
+	var readers []string
+	for _, l := range loads {
+		// The file a target starts from, or the root AGENTS.md it loads
+		// beside or through that file.
+		reads := l.file != "" && samePath(l.file, rel)
+		for _, part := range l.parts {
+			reads = reads || samePath(rel, "AGENTS.md") && (part.name == "AGENTS.md" || part.name == "AGENTS.md import")
+		}
+		if reads {
+			readers = append(readers, l.target)
+		}
+	}
+	return readers
 }
 
 // instructionsSource credits the shared AGNOSTIC_AI.md body: the whole
@@ -536,25 +646,98 @@ func lastSyncTimestamp(projectRoot string) *string {
 	return &formatted
 }
 
-// whyNotTrackedError builds a clear "not tracked" error. When no sync has
-// written the state file, suggest running sync first. sameName, the
-// generated files that share the input's file name, are appended as a
-// "did you mean" hint.
+// whyNotAFileError answers for a path inside the project that names no
+// file sync could write: a project config file, or a folder. A folder
+// gets the files configured targets generate inside it, so the user can
+// name one. Returns nil for anything else.
+func whyNotAFileError(input, rel string, b spec.Bundle, cfg *config.Config) error {
+	if sameFileOnDisk(rel, config.ConfigFileName) || sameFileOnDisk(rel, config.LocalOverrideFileName) {
+		return fmt.Errorf("%s is the project config, not a generated file. sync reads it to decide what to write", input)
+	}
+	if fi, err := os.Stat(rel); err != nil || !fi.IsDir() {
+		return nil
+	}
+	var inside []string
+	for _, name := range cfg.Targets {
+		paths := []string{managedEntryPoint(cfg, name)}
+		if adapter, err := adapters.Resolve(name); err == nil {
+			captured, _ := captureEmit(adapter, b, cfg)
+			for _, f := range captured {
+				paths = append(paths, f.Path)
+			}
+		}
+		for _, p := range paths {
+			for dir := filepath.Clean(filepath.FromSlash(p)); p != "" && dir != filepath.Dir(dir); {
+				dir = filepath.Dir(dir)
+				if sameFileOnDisk(dir, rel) {
+					inside = append(inside, filepath.ToSlash(filepath.Clean(filepath.FromSlash(p))))
+					break
+				}
+			}
+		}
+	}
+	if len(inside) == 0 {
+		return fmt.Errorf("%s is a directory, and no configured target writes a file inside it. Name a generated file", input)
+	}
+	slices.Sort(inside)
+	return fmt.Errorf("%s is a directory, not a generated file. Name a file in it: %s", input, whyPathList(slices.Compact(inside)))
+}
+
+// whyPathList joins paths for an error, capped at whyHintLimit.
+func whyPathList(paths []string) string {
+	if n := len(paths); n > whyHintLimit {
+		return fmt.Sprintf("%s and %d more", strings.Join(paths[:whyHintLimit], ", "), n-whyHintLimit)
+	}
+	return strings.Join(paths, ", ")
+}
+
+// whyNotTrackedError is whyUntrackedError for a path that is not looked
+// up on disk.
 func whyNotTrackedError(input, projectRoot string, sameName ...string) error {
+	return whyUntrackedError(input, "", projectRoot, sameName...)
+}
+
+// whyUntrackedError builds the "not tracked" error for rel, a path no
+// adapter writes. When no sync has written the state file, it suggests
+// running sync first. Otherwise it says what is on disk at a path inside
+// the project: nothing, or a file sync does not write. A path outside
+// the project is never looked up. sameName, the generated files that
+// share the input's file name, are appended as a "did you mean" hint.
+func whyUntrackedError(input, rel, projectRoot string, sameName ...string) error {
 	if err := unparsableLedger(projectRoot); err != nil {
 		return fmt.Errorf("%s: %w. Run `agnostic-ai sync` to rebuild it", input, err)
 	}
 	hint := ""
-	if n := len(sameName); n > whyHintLimit {
-		hint = fmt.Sprintf(" (did you mean %s and %d more?)", strings.Join(sameName[:whyHintLimit], ", "), n-whyHintLimit)
-	} else if n > 0 {
-		hint = fmt.Sprintf(" (did you mean %s?)", strings.Join(sameName, ", "))
+	if len(sameName) > 0 {
+		hint = fmt.Sprintf(" (did you mean %s?)", whyPathList(sameName))
 	}
 	if ledgerMissing(projectRoot) {
 		return fmt.Errorf("%s: no sync state found at %s. Run `agnostic-ai sync` first%s",
 			input, filepath.ToSlash(stateFilePath(projectRoot)), hint)
 	}
-	return fmt.Errorf("%s: not synced or not tracked by any adapter. Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output%s", input, hint)
+	const notTracked = "%s: not synced or not tracked by any adapter"
+	if !filepath.IsLocal(rel) {
+		return fmt.Errorf(notTracked+". Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output%s", input, hint)
+	}
+	fi, err := os.Lstat(filepath.Join(projectRoot, rel))
+	switch {
+	case err == nil && fi.Mode()&os.ModeSymlink != 0:
+		return fmt.Errorf(notTracked+": the path is a link whose target is missing, and no adapter output matches it%s", input, hint)
+	case err == nil:
+		return fmt.Errorf(notTracked+": the file exists, but no adapter output matches this path. `why` traces generated files only%s", input, hint)
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf(notTracked+": the file does not exist and no adapter output matches this path%s", input, hint)
+	}
+	return fmt.Errorf(notTracked+": could not check the file on disk (%w), and no adapter output matches this path%s", input, whyStatCause(err), hint)
+}
+
+// whyStatCause returns the reason a stat failed without the path, which
+// the caller has already printed.
+func whyStatCause(err error) error {
+	if pe, ok := errors.AsType[*os.PathError](err); ok {
+		return pe.Err
+	}
+	return err
 }
 
 func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {
@@ -572,7 +755,9 @@ func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {
 func printWhyText(cmd *cobra.Command, r whyOutput) {
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s\n", r.File)
-	if r.Configured {
+	if others := slices.DeleteFunc(slices.Clone(r.Readers), func(t string) bool { return t == r.Target }); len(others) > 0 {
+		_, _ = fmt.Fprintf(out, "  adapter: %s (also read by: %s)\n", r.Target, strings.Join(others, ", "))
+	} else if r.Configured {
 		_, _ = fmt.Fprintf(out, "  adapter: %s\n", r.Target)
 	} else {
 		_, _ = fmt.Fprintf(out, "  adapter: %s (not configured)\n", r.Target)
@@ -586,6 +771,19 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 		_, _ = fmt.Fprintf(out, "  last sync: %s\n", *r.LastSync)
 	} else {
 		_, _ = fmt.Fprintln(out, "  last sync: unknown")
+	}
+	switch {
+	case r.Exists == nil:
+		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%v)\n", r.existsErr)
+	case *r.Exists:
+	case r.BlockedBy != "":
+		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, move or remove it first")
+	case r.folder:
+		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, and the current sync leaves it alone")
+	case r.Configured:
+		_, _ = fmt.Fprintln(out, "  status: not written; run agnostic-ai sync")
+	default:
+		_, _ = fmt.Fprintf(out, "  status: not written; sync writes it once a tool that uses this path, such as %s, is in targets\n", r.Target)
 	}
 	if len(r.Sources) == 0 {
 		_, _ = fmt.Fprintln(out, "  sources: (adapter emits this file unconditionally)")

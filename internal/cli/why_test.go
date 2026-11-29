@@ -3,8 +3,10 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -857,4 +859,422 @@ func TestWhy_LinkedJunieMirrorKeepsTheSharedInstructionsSource(t *testing.T) {
 			t.Errorf("why %s: want the shared instructions as a source: %v\n%s", p, err, out)
 		}
 	}
+}
+
+// runWhyRawJSON runs `why <file> --json` and returns the decoded object,
+// so a test can assert fields by their JSON name and type.
+func runWhyRawJSON(t *testing.T, file string) map[string]any {
+	t.Helper()
+	out, err := runWhyErr(t, file, "--json")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	return got
+}
+
+// A shared entry point names every configured target that reads it, not
+// only the one its rules are credited to.
+func TestWhy_SharedEntryPointListsEveryReader(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude, cursor, codex]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+	})
+
+	got := runWhyRawJSON(t, "AGENTS.md")
+	if got["target"] != "codex" {
+		t.Errorf("target: want the string codex, got %v", got["target"])
+	}
+	readers, _ := got["readers"].([]any)
+	if !slices.Contains(readers, any("codex")) || !slices.Contains(readers, any("cursor")) || slices.Contains(readers, any("claude")) {
+		t.Errorf("readers: want codex and cursor only, got %v", got["readers"])
+	}
+
+	text, err := runWhyErr(t, "AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  adapter: codex (also read by: cursor)\n") {
+		t.Errorf("want the other reader on the adapter line, got:\n%s", text)
+	}
+
+	// No other reader to name: the adapter line stays as it was.
+	text, err = runWhyErr(t, "CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  adapter: claude\n") {
+		t.Errorf("a file with no other reader names its adapter alone, got:\n%s", text)
+	}
+	// A file one adapter writes has no reader list to report.
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["readers"] != nil {
+		t.Errorf("readers: want none for an adapter file, got %v", got["readers"])
+	}
+}
+
+// A path no adapter writes gets an answer that fits what is on disk: a
+// missing file, a file of the user, a folder, or the project config.
+func TestWhy_UntrackedPathSaysWhatItIs(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		".claude/rules/style.md":      "- x\n",
+		"src/a.js":                    "",
+	})
+
+	seen := map[string]string{}
+	for path, want := range map[string]string{
+		"nope.md":          "does not exist",
+		"src/a.js":         "the file exists, but no adapter output matches",
+		".claude/rules":    "is a directory",
+		"agnostic-ai.yaml": "is the project config",
+	} {
+		out, err := runWhyErr(t, path)
+		if err == nil {
+			t.Fatalf("%s: want an error, got:\n%s", path, out)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, want) {
+			t.Errorf("%s: want %q, got %v", path, want, err)
+		}
+		if strings.Contains(msg, "(re)emit") {
+			t.Errorf("%s: sync cannot write this path, got %v", path, err)
+		}
+		rest := strings.TrimPrefix(msg, path)
+		if other, dup := seen[rest]; dup {
+			t.Errorf("%s and %s share one message: %v", path, other, err)
+		}
+		seen[rest] = path
+	}
+
+	_, err := runWhyErr(t, ".claude/rules")
+	if err == nil || !strings.Contains(err.Error(), ".claude/rules/style.md") {
+		t.Errorf("want the generated file in the folder named, got %v", err)
+	}
+	_, err = runWhyErr(t, "src")
+	if err == nil || !strings.Contains(err.Error(), "is a directory") || strings.Contains(err.Error(), "style.md") {
+		t.Errorf("a folder with no generated file lists none, got %v", err)
+	}
+	// The editor extension matches this phrase for a file of the user.
+	for _, path := range []string{"nope.md", "src/a.js"} {
+		if _, err := runWhyErr(t, path); err == nil || !strings.Contains(err.Error(), "not synced or not tracked") {
+			t.Errorf("%s: want the not-tracked phrase kept, got %v", path, err)
+		}
+	}
+	// A path outside the project is never looked up on disk.
+	outside := filepath.Join("..", filepath.Base(t.TempDir()))
+	if _, err := runWhyErr(t, outside); err == nil || strings.Contains(err.Error(), "directory") || strings.Contains(err.Error(), "exist") {
+		t.Errorf("want the plain not-tracked error outside the project, got %v", err)
+	}
+}
+
+// A trace of a file that is not on disk says so, and says what would
+// write it.
+func TestWhy_UnwrittenFileIsReportedAsNotWritten(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+	})
+
+	text, err := runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: not written; run agnostic-ai sync\n") {
+		t.Errorf("want a not-written status, got:\n%s", text)
+	}
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != false {
+		t.Errorf("exists: want false, got %v", got["exists"])
+	}
+
+	text, err = runWhyErr(t, ".devin/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "not written") || !strings.Contains(text, "such as windsurf, is in targets") || strings.Contains(text, "run agnostic-ai sync") {
+		t.Errorf("want the status to name the target to enable, got:\n%s", text)
+	}
+
+	text, err = runWhyErr(t, "CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "status: not written") {
+		t.Errorf("want a not-written status for an entry point, got:\n%s", text)
+	}
+
+	writeFile(t, ".claude/rules/style.md", "- x\n")
+	text, err = runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "status:") {
+		t.Errorf("a file on disk gets no status line, got:\n%s", text)
+	}
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != true {
+		t.Errorf("exists: want true, got %v", got["exists"])
+	}
+}
+
+const whyStyleRule = "---\nname: style\ndescription: x\n---\n- x\n"
+
+// whyReadersOf returns the `readers` of `why <file> --json`, joined.
+func whyReadersOf(t *testing.T, file string) string {
+	t.Helper()
+	readers, _ := runWhyRawJSON(t, file)["readers"].([]any)
+	return strings.Trim(fmt.Sprint(readers), "[]")
+}
+
+// The readers of a shared entry point are the tools that load it when a
+// session starts, which a switch of the tool can turn on or off.
+func TestWhy_ReadersAreTheToolsThatLoadTheFile(t *testing.T) {
+	rule := map[string]string{".agnostic-ai/rules/style.md": whyStyleRule}
+
+	t.Run("trae switch off", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [codex, trae]\n", rule)
+		if got := whyReadersOf(t, "AGENTS.md"); got != "codex" {
+			t.Errorf("readers: want codex alone, got %q", got)
+		}
+	})
+	t.Run("trae switch on", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [trae, codex]\noutputs:\n  trae:\n    rules-mode: entry-point\n", rule)
+		if got := whyReadersOf(t, "AGENTS.md"); got != "trae codex" {
+			t.Errorf("readers: want trae and codex in targets order, got %q", got)
+		}
+	})
+	t.Run("copilot switch on", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [codex, copilot]\n", map[string]string{
+			".agnostic-ai/rules/style.md": whyStyleRule,
+			".vscode/settings.json":       "{\"chat.useAgentsMdFile\": true}\n",
+		})
+		if got := whyReadersOf(t, "AGENTS.md"); got != "codex copilot" {
+			t.Errorf("readers: want codex and copilot, got %q", got)
+		}
+	})
+	t.Run("copilot switch off", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [codex, copilot]\n", map[string]string{
+			".agnostic-ai/rules/style.md": whyStyleRule,
+			".vscode/settings.json":       "{\"chat.useAgentsMdFile\": false}\n",
+		})
+		if got := whyReadersOf(t, "AGENTS.md"); got != "codex" {
+			t.Errorf("readers: want codex alone, got %q", got)
+		}
+	})
+}
+
+// A root file Codex writes through its legacy rules file is still read
+// by Cursor, and still credits the rules Codex put in it.
+func TestWhy_LegacyRulesFileKeepsTheOtherReaders(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [codex, cursor]\noutputs:\n  codex:\n    rules-file: AGENTS.md\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+	})
+
+	if got := whyReadersOf(t, "AGENTS.md"); got != "codex cursor" {
+		t.Errorf("readers: want codex and cursor, got %q", got)
+	}
+	got := runWhyJSON(t, "AGENTS.md")
+	if got.Target != "codex" || !slices.Contains(sourceNames(got), "style") || !slices.Contains(got.OutputKeys, "outputs.codex.rules-file") {
+		t.Errorf("want the legacy writer and its rule kept, got %+v", got)
+	}
+	text, err := runWhyErr(t, "AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  adapter: codex (also read by: cursor)\n") {
+		t.Errorf("want cursor on the adapter line, got:\n%s", text)
+	}
+}
+
+// A folder at the path of a generated file blocks sync, so the report
+// names the folder and does not send the user to a plain sync.
+func TestWhy_FolderAtTheOutputPathIsReportedAsInTheWay(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [codex]\n", map[string]string{
+		"AGENTS.md/keep": "",
+	})
+
+	text, err := runWhyErr(t, "AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: not written; a folder is at this path, move or remove it first\n") {
+		t.Errorf("want the folder named as in the way, got:\n%s", text)
+	}
+	if strings.Contains(text, "run agnostic-ai sync") {
+		t.Errorf("a sync cannot write over a folder, got:\n%s", text)
+	}
+	got := runWhyRawJSON(t, "AGENTS.md")
+	if got["exists"] != false || got["blocked_by"] != "directory" {
+		t.Errorf("want exists false and blocked_by directory, got %v and %v", got["exists"], got["blocked_by"])
+	}
+}
+
+// A link whose target is missing is not a file that exists, and its
+// target is never looked up.
+func TestWhy_DanglingLinkIsNamedAsOne(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+		".agnostic-ai/.sync-state":    whySyncedState,
+	})
+	if err := os.Symlink("nowhere", "dangling"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := runWhyErr(t, "dangling")
+	if err == nil || !strings.Contains(err.Error(), "a link whose target is missing") || strings.Contains(err.Error(), "the file exists") {
+		t.Errorf("want the dangling link named, got %v", err)
+	}
+	if err != nil && !strings.Contains(err.Error(), "not synced or not tracked") {
+		t.Errorf("want the not-tracked phrase kept, got %v", err)
+	}
+
+	// The same at the path of a generated file: not a file on disk.
+	if err := os.MkdirAll(filepath.Join(".claude", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("nowhere", filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Fatal(err)
+	}
+	text, err := runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "status: could not check the file on disk (the path is a link whose target is missing)") {
+		t.Errorf("want the dangling link in the status, got:\n%s", text)
+	}
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != nil {
+		t.Errorf("exists: want null, got %v", got["exists"])
+	}
+}
+
+// A generated file whose folder cannot be read is not reported as
+// written or as missing: the report says it could not check.
+func TestWhy_UnreadableFolderIsReportedAsNotChecked(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder the test cannot read")
+	}
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+		".claude/rules/style.md":      "- x\n",
+	})
+	dir := filepath.Join(".claude", "rules")
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	text, err := runWhyErr(t, ".claude/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: could not check the file on disk (permission denied)\n") || strings.Contains(text, "not written") {
+		t.Errorf("want a could-not-check status, got:\n%s", text)
+	}
+	got := runWhyRawJSON(t, ".claude/rules/style.md")
+	if exists, present := got["exists"]; !present || exists != nil {
+		t.Errorf("exists: want null, got %v (present %v)", exists, present)
+	}
+}
+
+// A traced path outside the project is never looked up on disk. Config
+// validation rejects such an output, so no command line reaches this.
+func TestWhyOnDisk_PathOutsideTheProjectIsNotLookedUp(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "GEMINI.md"), "x\n")
+	root := filepath.Join(dir, "project")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got := whyOnDisk(whyOutput{File: "../GEMINI.md", Target: "gemini", Configured: true}, filepath.Join("..", "GEMINI.md"), root)
+
+	if got.Exists != nil || got.existsErr == nil {
+		t.Fatalf("want exists unknown with a reason, got %v and %v", got.Exists, got.existsErr)
+	}
+	var out bytes.Buffer
+	cmd := NewRootCmd("test")
+	cmd.SetOut(&out)
+	printWhyText(cmd, got)
+	if !strings.Contains(out.String(), "  status: could not check the file on disk (the path is outside the project)\n") {
+		t.Errorf("want a could-not-check status, got:\n%s", out.String())
+	}
+	out.Reset()
+	if err := emitWhyJSON(cmd, got); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"exists": null`) {
+		t.Errorf("exists: want null, got:\n%s", out.String())
+	}
+}
+
+// A folder at a path only an unconfigured tool writes is not in the way
+// of anything: the current sync leaves it alone, so the report never
+// tells the user to touch it.
+func TestWhy_FolderAtAnUnconfiguredOutputIsLeftAlone(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+		".devin/rules/style.md/notes": "mine\n",
+	})
+
+	text, err := runWhyErr(t, ".devin/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: not written; a folder is at this path, and the current sync leaves it alone\n") {
+		t.Errorf("want the folder described, got:\n%s", text)
+	}
+	// "remove" contains "move", so one check covers both words.
+	if strings.Contains(text, "move") {
+		t.Errorf("want no advice to move or remove the folder, got:\n%s", text)
+	}
+	got := runWhyRawJSON(t, ".devin/rules/style.md")
+	if _, present := got["blocked_by"]; present || got["exists"] != false {
+		t.Errorf("want exists false and no blocked_by, got %v and %v", got["exists"], got["blocked_by"])
+	}
+}
+
+// Several tools write a shared skill path. With none configured, the
+// status names the adapter as one possible writer, not the required one.
+func TestWhy_UnconfiguredSharedPathNamesOnePossibleWriter(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/skills/demo/SKILL.md": "---\nname: demo\ndescription: Use to demo\n---\nbody\n",
+	})
+
+	text, err := runWhyErr(t, ".agents/skills/demo/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := runWhyJSON(t, ".agents/skills/demo/SKILL.md").Target
+	want := "  status: not written; sync writes it once a tool that uses this path, such as " + target + ", is in targets\n"
+	if !strings.Contains(text, want) {
+		t.Errorf("want %q, got:\n%s", want, text)
+	}
+	if strings.Contains(text, "only with") {
+		t.Errorf("one of several writers is not the required one, got:\n%s", text)
+	}
+}
+
+// The Cursor CLI also reads the root CLAUDE.md, which the session loads
+// do not model. With Cursor configured the readers of that file are left
+// out: an absent list beats one that misses a reader.
+func TestWhy_RootClaudeFileHasNoReadersWithCursor(t *testing.T) {
+	t.Run("with cursor", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [claude, cursor]\n", nil)
+		if _, present := runWhyRawJSON(t, "CLAUDE.md")["readers"]; present {
+			t.Error("readers: want the field absent")
+		}
+		text, err := runWhyErr(t, "CLAUDE.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(text, "  adapter: claude\n") {
+			t.Errorf("want the adapter line alone, got:\n%s", text)
+		}
+	})
+	t.Run("without cursor", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [claude, codex]\n", nil)
+		if got := whyReadersOf(t, "CLAUDE.md"); got != "claude" {
+			t.Errorf("readers: want claude, got %q", got)
+		}
+	})
 }
