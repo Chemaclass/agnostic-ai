@@ -170,6 +170,19 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 	}
 	keys := slices.Sorted(maps.Keys(dropped))
 	for _, field := range keys {
-		noteFieldNoOp(target, spec.KindSkill, field, dropped[field], "the skill file has no "+field+" field", fields.Shared)
+		reason := "the skill file has no " + field + " field"
+		if own, ok := droppedSkillFieldReasons[target][field]; ok {
+			reason = own
+		}
+		noteFieldNoOp(target, spec.KindSkill, field, dropped[field], reason, fields.Shared)
 	}
+}
+
+// droppedSkillFieldReasons holds the reason for a portable skill field a
+// target's file does have but sync does not fill. Copilot reads
+// `allowed-tools` in SKILL.md (docs.github.com, "Skill frontmatter
+// fields") under its own tool names, such as `shell`, so a portable list
+// of Claude-style names would pre-approve nothing.
+var droppedSkillFieldReasons = map[string]map[string]string{
+	"copilot": {"allowed-tools": "Copilot reads allowed-tools under its own tool names, such as shell, so the portable list is not written; set x-copilot.allowed-tools, in a skills folder no other tool writes"},
 }
