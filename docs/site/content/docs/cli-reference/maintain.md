@@ -333,7 +333,7 @@ agnostic-ai install-hook --post-checkout --force    # writes them even when a ho
 {% <details summary="Details: existing hooks and each option"> %}
 - Run it in the folder that holds `agnostic-ai.yaml`. The hooks run in that folder, also when it sits below the root of the git repository. From a folder inside a project at the root, they run at the root.
 - With no config in the working folder or at the repository root, it stops and writes nothing, since that pre-commit hook would refuse every commit. `--post-checkout` still installs there and warns: those hooks do nothing until a config exists.
-- A hook already installed for another project folder of the same repository is left alone. The command prints the line to change.
+- A hook already installed for another folder of the same repository is left alone, since every worktree shares the hooks. The command prints the line to change, and `--force` changes it for you.
 - An existing hook keeps its content, and the checks go at its end. The hook file is executable afterwards.
 - `-q` prints nothing on success. Warnings and refusals still print.
 - A hook that would stop before them is left alone, and the command prints the lines to add by hand. That means its first line does not select `sh` or `bash`, or it has an `exec` or an unindented `exit`.

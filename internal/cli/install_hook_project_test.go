@@ -140,7 +140,8 @@ func TestInstallHook_FromAFolderInsideARootProjectChecksTheRoot(t *testing.T) {
 }
 
 // A hook an older version installed from the subfolder runs at the root.
-// Installing again points it at the project and keeps the rest.
+// Installing again with --force points it at the project and keeps the
+// rest.
 func TestInstallHook_RerunPointsAnInstalledHookAtTheSubfolderProject(t *testing.T) {
 	bin, log := fakeAgnosticAI(t)
 	root, project := subfolderProject(t, "app")
@@ -156,7 +157,20 @@ func TestInstallHook_RerunPointsAnInstalledHookAtTheSubfolderProject(t *testing.
 		}
 	}
 
+	// Another worktree may hold its project at the root, so nothing moves
+	// without --force.
 	for _, args := range [][]string{nil, {"--post-checkout"}} {
+		_, err := runInstallHook(args...)
+		if err == nil || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "another project folder") {
+			t.Fatalf("install-hook %v: want a refusal naming --force, got %v", args, err)
+		}
+	}
+	for file, content := range old {
+		if got := readHook(t, filepath.Join(hooks, file)); got != content {
+			t.Fatalf("the refused install changed %s:\n%s", file, got)
+		}
+	}
+	for _, args := range [][]string{{"--force"}, {"--post-checkout", "--force"}} {
 		out, err := runInstallHook(args...)
 		if err != nil || !strings.Contains(out, "updated the checks in") {
 			t.Fatalf("install-hook %v: %v %q", args, err, out)
@@ -227,5 +241,50 @@ func TestInstallHook_SharedFromASubfolderProject(t *testing.T) {
 	calls, _ := os.ReadFile(log)
 	if !strings.Contains(string(calls), "cwd="+canonicalPath(t, project)) {
 		t.Errorf("the shared hook did not run in the project: %q", calls)
+	}
+}
+
+// The hooks folder belongs to every worktree. A worktree that moved the
+// project into a folder must not redirect the hook the main worktree,
+// with its project at the root, still uses.
+func TestInstallHook_AWorktreeDoesNotRedirectAnotherWorktreesHook(t *testing.T) {
+	for name, shared := range map[string]bool{"local": false, "shared": true} {
+		t.Run(name, func(t *testing.T) {
+			main := hookProjectRepo(t)
+			args := []string{}
+			hook := filepath.Join(main, ".git", "hooks", "pre-commit")
+			if shared {
+				args = append(args, "--shared")
+				hook = filepath.Join(main, ".githooks", "pre-commit")
+			}
+			if out, err := runInstallHook(args...); err != nil {
+				t.Fatalf("install-hook in the main worktree: %v %s", err, out)
+			}
+			installed := readHook(t, hook)
+			git(t, main, "add", "agnostic-ai.yaml")
+			git(t, main, "commit", "-q", "--no-verify", "-m", "root project")
+
+			linked := filepath.Join(t.TempDir(), "feature")
+			git(t, main, "worktree", "add", "-q", "-b", "feature", linked)
+			if err := os.Remove(filepath.Join(linked, "agnostic-ai.yaml")); err != nil {
+				t.Fatal(err)
+			}
+			app := filepath.Join(linked, "app")
+			if err := os.MkdirAll(app, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(app, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Chdir(t, app)
+
+			_, err := runInstallHook(args...)
+			if err == nil || !strings.Contains(err.Error(), "Every worktree") {
+				t.Fatalf("want a refusal that names the other worktrees, got %v", err)
+			}
+			if got := readHook(t, hook); got != installed {
+				t.Errorf("the main worktree's hook changed:\n%s", got)
+			}
+		})
 	}
 }

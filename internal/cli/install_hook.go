@@ -35,9 +35,9 @@ type hookBlock struct {
 	// rootLine is the line that names the project folder the hook runs
 	// in, set by forProject. Empty leaves an installed hook's own line.
 	rootLine string
-	// rootStale says the worktree root holds no config, so an installed
-	// hook that runs there checks nothing and may be pointed elsewhere.
-	rootStale bool
+	// retarget lets an install point a hook installed for another folder
+	// at rootLine. Only --force sets it.
+	retarget bool
 }
 
 func (b hookBlock) text() string {
@@ -226,9 +226,9 @@ func isHookRootLine(line string) bool {
 
 // forProject returns b for the project in prefix. A git hook starts at
 // the worktree root, so a project kept below it needs its folder named.
-func (b hookBlock) forProject(prefix string, rootStale bool) hookBlock {
+func (b hookBlock) forProject(prefix string, retarget bool) hookBlock {
 	b.rootLine = hookRootLine(prefix)
-	b.rootStale = rootStale
+	b.retarget = retarget
 	b.checks = strings.Replace(b.checks, projectHookRootLine, b.rootLine, 1)
 	upgrades := make(map[string]string, len(b.upgrades))
 	for old, next := range b.upgrades {
@@ -239,9 +239,11 @@ func (b hookBlock) forProject(prefix string, rootStale bool) hookBlock {
 }
 
 // otherProjectRefusal refuses to point an installed hook at another
-// project: it would silently stop checking the one it was installed
-// for. A hook that runs at a worktree root holding no config checks
-// nothing, so that one is free to move.
+// folder: it would silently stop checking the project it was installed
+// for. The hooks folder is shared by every worktree of the repository,
+// so a root with no config in this worktree does not make the hook
+// stale: another worktree may hold its project there. Only --force
+// moves it.
 func (b hookBlock) otherProjectRefusal(path, existing string) error {
 	if b.rootLine == "" {
 		return nil
@@ -253,10 +255,10 @@ func (b hookBlock) otherProjectRefusal(path, existing string) error {
 			break
 		}
 	}
-	if current == b.rootLine || (current == projectHookRootLine && b.rootStale) {
+	if current == b.rootLine || b.retarget {
 		return nil
 	}
-	return fmt.Errorf("%s is installed for another project folder of this repository, and one hook runs in one folder; to run it in this project instead, change its line\n\n%s\n\nto\n\n%s", path, current, b.rootLine)
+	return fmt.Errorf("%s is installed for another project folder of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or change its line\n\n%s\n\nto\n\n%s", path, current, b.rootLine)
 }
 
 // hookBlocksForProject points blocks at the project the command runs
@@ -265,7 +267,7 @@ func (b hookBlock) otherProjectRefusal(path, existing string) error {
 // from a folder inside the project means. With a config in neither, a
 // pre-commit hook would stop every commit, so that is an error. The
 // sync hooks skip a root with no config, so they install with a warning.
-func hookBlocksForProject(dir string, blocks []hookBlock, sync bool, warn io.Writer) ([]hookBlock, error) {
+func hookBlocksForProject(dir string, blocks []hookBlock, sync, retarget bool, warn io.Writer) ([]hookBlock, error) {
 	top, err := gitRevParse(dir, "--show-toplevel")
 	if err != nil {
 		// The install itself reports a folder outside a git work tree.
@@ -291,7 +293,7 @@ func hookBlocksForProject(dir string, blocks []hookBlock, sync bool, warn io.Wri
 	}
 	out := make([]hookBlock, len(blocks))
 	for i, block := range blocks {
-		out[i] = block.forProject(prefix, rootErr != nil)
+		out[i] = block.forProject(prefix, retarget)
 	}
 	return out, nil
 }
@@ -325,6 +327,9 @@ never install dependencies.
 When the project uses lefthook, husky or pre-commit, it writes no hook and
 prints the lines to add to that tool's config. --force writes the hooks
 anyway.
+
+A hook already installed for another folder of the repository is left as it
+is, since every worktree shares the hooks. --force points it at this project.
 
 To undo an install, open each hook and delete the lines that start at its
 "# agnostic-ai install-hook" comment, or delete the file when it holds nothing
@@ -368,7 +373,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 			if postCheckout {
 				blocks = syncHookBlocks
 			}
-			blocks, err := hookBlocksForProject(".", blocks, postCheckout, cmd.ErrOrStderr())
+			blocks, err := hookBlocksForProject(".", blocks, postCheckout, force, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -383,7 +388,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 	cmd.Flags().BoolVar(&shared, "shared", false, "Write .githooks/<hook> and set core.hooksPath, so the team shares it.")
 	addScopeFlag(cmd, &userLevel, "Write the pre-commit hook of the user source in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai), which must be the root of a git repository.")
 	cmd.Flags().BoolVar(&postCheckout, "post-checkout", false, "Write hooks that run agnostic-ai project after a checkout, pull or rebase.")
-	cmd.Flags().BoolVar(&force, "force", false, "Write the git hooks even when lefthook, husky or pre-commit manages them.")
+	cmd.Flags().BoolVar(&force, "force", false, "Write the hooks despite a hook manager, and repoint one installed elsewhere.")
 	cmd.MarkFlagsMutuallyExclusive("shared", "global")
 	cmd.MarkFlagsMutuallyExclusive("global", "post-checkout")
 	return cmd
@@ -772,7 +777,7 @@ func writeHookContent(dir string, block hookBlock) (hookWrite, error) {
 				lines[i] = strings.Replace(line, strings.TrimSpace(line), strings.ReplaceAll(next, "\n", "\n"+indent), 1)
 				updated = true
 			} else if trimmed := strings.TrimSpace(line); block.rootLine != "" && isHookRootLine(trimmed) && trimmed != block.rootLine {
-				// otherProjectRefusal let it through: it runs at a root with no config.
+				// otherProjectRefusal let it through: --force.
 				lines[i] = strings.Replace(line, trimmed, block.rootLine, 1)
 				updated = true
 			}
