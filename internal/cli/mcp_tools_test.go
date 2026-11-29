@@ -3,9 +3,11 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -236,5 +239,28 @@ func TestMCPTools_CanceledRunStillSkipsADisabledServer(t *testing.T) {
 	result := listMCPTools(ctx, t.TempDir(), []spec.Entry{entry}, time.Second, "test").Servers["off"]
 	if !result.Skipped || result.Error != "disabled in its spec" {
 		t.Errorf("result = %+v, want the disabled server skipped", result)
+	}
+}
+
+// Only the server's own deadline names --timeout. Another deadline keeps
+// its text, and a failed cleanup is never dropped from it.
+func TestMCPProbeFailure_NamesTheFlagOnlyForTheServerDeadline(t *testing.T) {
+	dial := &url.Error{Op: "Post", URL: "http://127.0.0.1:1/mcp", Err: context.DeadlineExceeded}
+	cleanup := &mcpprobe.CleanupError{Err: errors.New("terminate MCP process group: hunter2 refused")}
+	withCleanup := fmt.Errorf("%w; %w", fmt.Errorf("initialize: %w", context.DeadlineExceeded), cleanup)
+	for name, tc := range map[string]struct {
+		err      error
+		timedOut bool
+		want     string
+	}{
+		"server deadline":              {fmt.Errorf("initialize: %w", context.DeadlineExceeded), true, "timed out after 2m0s; raise --timeout"},
+		"another deadline, live limit": {fmt.Errorf("initialize: %w", dial), false, `initialize: Post "http://127.0.0.1:1/mcp": context deadline exceeded`},
+		"server deadline, cleanup":     {withCleanup, true, "timed out after 2m0s; raise --timeout; terminate MCP process group: " + preview.Redacted + " refused"},
+		"another deadline, cleanup":    {withCleanup, false, "initialize: context deadline exceeded; terminate MCP process group: " + preview.Redacted + " refused"},
+		"limit passed, other failure":  {errors.New("HTTP 500"), true, "HTTP 500"},
+	} {
+		if got := mcpProbeFailure(tc.err, tc.timedOut, 2*time.Minute, []string{"hunter2"}); got != tc.want {
+			t.Errorf("%s: text = %q, want %q", name, got, tc.want)
+		}
 	}
 }

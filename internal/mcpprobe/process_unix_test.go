@@ -60,8 +60,9 @@ func TestStopFailed_KeepsARefusedSignalWhileTheGroupExists(t *testing.T) {
 func TestWithCleanupError_StaysOnOneLine(t *testing.T) {
 	probe, cleanup := errors.New("no reply"), errors.New("terminate MCP process group: boom")
 	joined := withCleanupError(probe, cleanup)
-	if joined.Error() != "no reply; terminate MCP process group: boom" || !errors.Is(joined, probe) || !errors.Is(joined, cleanup) {
-		t.Errorf("joined = %q", joined)
+	var found *CleanupError
+	if joined.Error() != "no reply; terminate MCP process group: boom" || !errors.Is(joined, probe) || !errors.Is(joined, cleanup) || !errors.As(joined, &found) || found.Error() != cleanup.Error() {
+		t.Errorf("joined = %q, cleanup part = %v", joined, found)
 	}
 	if withCleanupError(probe, nil).Error() != "no reply" || withCleanupError(nil, cleanup).Error() != cleanup.Error() || withCleanupError(nil, nil) != nil {
 		t.Error("a missing side changed the other")

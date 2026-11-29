@@ -140,15 +140,13 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 				if err == nil {
 					res.Tools, err = mcpprobe.ListTools(c, server, client)
 				}
+				// Read before cancel: only this server's own deadline, with
+				// the parent still live, is the limit --timeout sets.
+				timedOut := errors.Is(c.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 				cancel()
 				if err != nil {
-					res.Error = preview.RedactText(err.Error(), server.SensitiveValues...)
+					res.Error = mcpProbeFailure(err, timedOut, timeout, server.SensitiveValues)
 					res.Skipped = mcpServerSkipped(err, server)
-					// The parent is still live, so the deadline that ran
-					// out is this server's own.
-					if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-						res.Error = fmt.Sprintf("timed out after %s; raise --timeout", timeout)
-					}
 					res.Tools = []mcpprobe.Tool{}
 				}
 				if res.Tools == nil {
@@ -167,6 +165,22 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 	close(jobs)
 	wg.Wait()
 	return cache
+}
+
+// mcpProbeFailure is the text shown and cached for a failed probe. Only
+// when the server's own deadline ran out does it name --timeout: another
+// deadline, such as the HTTP transport's connection limit, keeps its own
+// text, since raising the flag would not move it. A failed cleanup stays
+// in the text either way.
+func mcpProbeFailure(err error, timedOut bool, timeout time.Duration, sensitive []string) string {
+	if !timedOut || !errors.Is(err, context.DeadlineExceeded) {
+		return preview.RedactText(err.Error(), sensitive...)
+	}
+	text := fmt.Sprintf("timed out after %s; raise --timeout", timeout)
+	if cleanup, ok := errors.AsType[*mcpprobe.CleanupError](err); ok {
+		text += "; " + preview.RedactText(cleanup.Error(), sensitive...)
+	}
+	return text
 }
 
 // errMCPDisabled is the reason a server with `disabled: true` is not probed.

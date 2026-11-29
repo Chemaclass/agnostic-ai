@@ -111,10 +111,18 @@ func withCleanupError(err, cleanup error) error {
 	case cleanup == nil:
 		return err
 	case err == nil:
-		return cleanup
+		return &CleanupError{Err: cleanup}
 	}
-	return fmt.Errorf("%w; %w", err, cleanup)
+	return fmt.Errorf("%w; %w", err, &CleanupError{Err: cleanup})
 }
+
+// CleanupError is a failure to stop a process the probe started. A
+// caller that rewords the probe error can find it with errors.As and
+// keep it.
+type CleanupError struct{ Err error }
+
+func (e *CleanupError) Error() string { return e.Err.Error() }
+func (e *CleanupError) Unwrap() error { return e.Err }
 
 type probeError struct {
 	cause error
