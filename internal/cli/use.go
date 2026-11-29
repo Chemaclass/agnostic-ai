@@ -161,7 +161,6 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		if err := config.PersistTargets(".", append(slices.Clone(cfg.Targets), added...)); err != nil {
 			return nil, nil, fmt.Errorf("add %s to targets: %w", strings.Join(added, ", "), err)
 		}
-		summaryf("→ added %s to targets in %s\n", strings.Join(added, ", "), filepath.Base(path))
 		if cfg, err = config.Load("."); err != nil {
 			return nil, nil, err
 		}
@@ -180,6 +179,13 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	failedNew := intersect(failed, importing)
 	if err != nil {
 		err = leaveOut(cfg, failedNew, err)
+	}
+	// Said only now, so a tool whose import failed and was taken out
+	// again is never reported as added. On a failure it names the
+	// added tools that stay in targets.
+	stays := slices.DeleteFunc(slices.Clone(added), func(t string) bool { return slices.Contains(failedNew, t) })
+	if len(stays) > 0 {
+		summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
 	}
 	if perr := setPendingImports(stillConfigured(failedNew)); perr != nil {
 		return nil, nil, errors.Join(err, perr)
@@ -384,7 +390,8 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 // leaveOut takes the tools whose import failed back out of targets, so a
 // retry of `use` for them imports again, while the tools that imported
 // stay and are not imported over later spec edits. With no target left,
-// it removes the config, so a retry starts the project again.
+// it removes the config, so a retry starts the project again. What it
+// undid is the last line of the error, on its own.
 func leaveOut(cfg *config.Config, failed []string, err error) error {
 	if len(failed) == 0 {
 		return err
@@ -396,13 +403,13 @@ func leaveOut(cfg *config.Config, failed []string, err error) error {
 		if rerr := os.Remove(config.ConfigFileName); rerr != nil {
 			return errors.Join(err, rerr)
 		}
-		return fmt.Errorf("%w (removed %s; fix this and run agnostic-ai use again)", err, config.ConfigFileName)
+		return fmt.Errorf("%w\nremoved %s; fix this and run agnostic-ai use again", err, config.ConfigFileName)
 	}
 	if rerr := config.PersistTargets(".", kept); rerr != nil {
 		return errors.Join(err, rerr)
 	}
 	names := strings.Join(failed, " ")
-	return fmt.Errorf("%w (left %s out of targets; fix this and run agnostic-ai use %s)", err, strings.Join(failed, ", "), names)
+	return fmt.Errorf("%w\nleft %s out of targets; fix this and run agnostic-ai use %s", err, strings.Join(failed, ", "), names)
 }
 
 func intersect(a, b []string) []string {

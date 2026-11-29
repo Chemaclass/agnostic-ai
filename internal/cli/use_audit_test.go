@@ -194,3 +194,56 @@ func TestPrintToolReads_SyncKeepsItsLayout(t *testing.T) {
 		}
 	}
 }
+
+// A refused import takes the tool out of targets again, so the run never
+// says it added the tool, and the rollback is on a line of its own
+// (#4188).
+func TestUse_ARefusedImportDoesNotSayItAddedTheTool(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, ".agnostic-ai/rules/x.md", "---\nname: x\ndescription: mine\n---\nDifferent.\n")
+	writeFile(t, ".claude/rules/x.md", "---\ndescription: theirs\n---\nRule x.\n")
+	log := captureLog(t)
+
+	out, err := runCLI(t, "use", "claude")
+
+	if err == nil {
+		t.Fatalf("use claude passed, want the import refused:\n%s%s", out, log.String())
+	}
+	if all := out + log.String(); strings.Contains(all, "added claude to targets") {
+		t.Errorf("use said it added a tool it then left out:\n%s", all)
+	}
+	lines := strings.Split(err.Error(), "\n")
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "left claude out of targets; ") || !strings.HasSuffix(last, "run agnostic-ai use claude") {
+		t.Errorf("the rollback must be the last line of its own, got %q in:\n%v", last, err)
+	}
+	if got := readFile(t, "agnostic-ai.yaml"); strings.Contains(got, "claude") {
+		t.Errorf("claude stayed in targets:\n%s", got)
+	}
+	if got := readFile(t, ".agnostic-ai/rules/x.md"); !strings.Contains(got, "Different.") {
+		t.Errorf("the refused import replaced the spec:\n%s", got)
+	}
+}
+
+// An import that passes still says which tool was added.
+func TestUse_SaysItAddedTheToolOnceTheImportPassed(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, ".claude/rules/x.md", "---\ndescription: theirs\n---\nRule x.\n")
+	log := captureLog(t)
+
+	out, err := runCLI(t, "use", "claude")
+	if err != nil {
+		t.Fatalf("use claude: %v\n%s", err, out)
+	}
+
+	all := out + log.String()
+	added := strings.Index(all, "added claude to targets in agnostic-ai.yaml")
+	if added < 0 {
+		t.Fatalf("use did not say it added claude:\n%s", all)
+	}
+	if synced := strings.Index(all, "synced"); synced >= 0 && synced < added {
+		t.Errorf("the added line must come before the sync report:\n%s", all)
+	}
+}
