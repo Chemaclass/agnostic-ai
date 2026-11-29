@@ -336,3 +336,35 @@ func TestLSP_AcceptsStdioFlag(t *testing.T) {
 		t.Errorf("lsp --stdio on an empty stream = %v, want nil", err)
 	}
 }
+
+func TestLSP_ReportsTheCLIVersion(t *testing.T) {
+	newProject(t)
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = read.Close() }()
+	var in bytes.Buffer
+	if err := lsp.NewWriter(&in).Send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{}}); err != nil {
+		t.Fatal(err)
+	}
+	// The server writes the protocol to the process stdout.
+	stdout := os.Stdout
+	os.Stdout = write
+	root := NewRootCmd("1.2.3")
+	root.SetIn(&in)
+	root.SetArgs([]string{"lsp"})
+	err = root.Execute()
+	os.Stdout = stdout
+	_ = write.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"serverInfo":{"name":"agnostic-ai","version":"1.2.3"}`) {
+		t.Errorf("initialize response = %s, want the CLI version", out)
+	}
+}

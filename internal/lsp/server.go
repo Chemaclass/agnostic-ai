@@ -59,7 +59,7 @@ type SaveOptions struct {
 // ServerInfo identifies the server in the initialize response.
 type ServerInfo struct {
 	Name    string `json:"name"`
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 }
 
 // Linter is the callback the server calls to produce diagnostics for a
@@ -68,6 +68,10 @@ type Linter func(root string) (map[string][]Diagnostic, error)
 
 // Server runs the LSP main loop reading from r and writing to w.
 type Server struct {
+	// Version is the version the server reports to the client in the
+	// initialize response. Empty leaves it out.
+	Version string
+
 	r          *Reader
 	w          *Writer
 	linter     Linter
@@ -143,7 +147,7 @@ func (s *Server) handleInitialize(msg *Message) {
 		},
 		"serverInfo": ServerInfo{
 			Name:    "agnostic-ai",
-			Version: "lsp",
+			Version: s.Version,
 		},
 	})
 }

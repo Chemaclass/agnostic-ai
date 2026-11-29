@@ -36,6 +36,7 @@ func newLSPCmd() *cobra.Command {
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			srv := lsp.New(cmd.InOrStdin(), os.Stdout, lspLinter)
+			srv.Version = cmd.Root().Version
 			return srv.Run()
 		},
 	}

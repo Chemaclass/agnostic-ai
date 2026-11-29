@@ -482,3 +482,47 @@ func TestServer_StreamClosedBeforeBodyEndsWithError(t *testing.T) {
 		t.Fatalf("Run error = %v, want read body error", err)
 	}
 }
+
+func initializeServerInfo(t *testing.T, configure func(*Server)) map[string]any {
+	t.Helper()
+	var in, out bytes.Buffer
+	if err := NewWriter(&in).Send(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{}}); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(&in, &out, nil)
+	configure(srv)
+	if err := srv.Run(); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := NewReader(&out).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		ServerInfo map[string]any `json:"serverInfo"`
+	}
+	raw, err := json.Marshal(resp.Result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		t.Fatal(err)
+	}
+	return result.ServerInfo
+}
+
+func TestServer_InitializeReportsItsVersion(t *testing.T) {
+	t.Parallel()
+	info := initializeServerInfo(t, func(s *Server) { s.Version = "1.2.3" })
+	if info["name"] != "agnostic-ai" || info["version"] != "1.2.3" {
+		t.Errorf("serverInfo = %v, want agnostic-ai 1.2.3", info)
+	}
+}
+
+func TestServer_InitializeOmitsAnUnknownVersion(t *testing.T) {
+	t.Parallel()
+	info := initializeServerInfo(t, func(*Server) {})
+	if _, ok := info["version"]; ok || info["name"] != "agnostic-ai" {
+		t.Errorf("serverInfo = %v, want the name and no version", info)
+	}
+}
