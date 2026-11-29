@@ -12,23 +12,37 @@ import (
 )
 
 // findExplainSpec resolves input as findSpecEntry does, then accepts a
-// shorter spelling when exactly one spec answers to it: the spec name,
-// its path without the extension, or a skill's folder. Several matches
-// are listed, so the user picks one by path.
+// shorter spelling when exactly one spec answers to it.
 func findExplainSpec(input string, b spec.Bundle) (spec.Entry, error) {
 	e, err := findSpecEntry(input, b)
-	if err == nil || strings.HasPrefix(input, "builtin:") {
-		return e, err
+	if err == nil {
+		return e, nil
 	}
-	// A file on disk that is no spec keeps findSpecEntry's answer. A
+	return shortSpecFallback(input, b.All(), specFileKey, err)
+}
+
+// specFileKey tells two spec files apart. specLayerKey treats the layers
+// of one spec as that spec.
+func specFileKey(e spec.Entry) string  { return string(e.Kind) + "\x00" + filepath.ToSlash(e.Path) }
+func specLayerKey(e spec.Entry) string { return string(e.Kind) + "\x00" + e.Name }
+
+// shortSpecFallback picks the one spec that input names by a shorter
+// spelling: the spec name, its path without the extension, or a skill's
+// folder. Several matches are listed, so the user picks one by path.
+// With none, it returns notFound, the exact lookup's error.
+func shortSpecFallback(input string, all []spec.Entry, key func(spec.Entry) string, notFound error) (spec.Entry, error) {
+	if strings.HasPrefix(input, "builtin:") {
+		return spec.Entry{}, notFound
+	}
+	// A file on disk that is no spec keeps the exact lookup's answer. A
 	// folder may still be a skill's.
 	if info, statErr := os.Stat(input); statErr == nil && !info.IsDir() {
-		return e, err
+		return spec.Entry{}, notFound
 	}
-	found := specsSpelledShort(input, b.All())
+	found := specsSpelledShort(input, all, key)
 	switch len(found) {
 	case 0:
-		return e, err
+		return spec.Entry{}, notFound
 	case 1:
 		return found[0], nil
 	}
@@ -42,7 +56,8 @@ func findExplainSpec(input string, b spec.Bundle) (spec.Entry, error) {
 
 // specsSpelledShort lists the specs input names without spelling out
 // their file: by name, by path without the extension, or by skill folder.
-func specsSpelledShort(input string, all []spec.Entry) []spec.Entry {
+// Entries that share a key count once.
+func specsSpelledShort(input string, all []spec.Entry, key func(spec.Entry) string) []spec.Entry {
 	rel := filepath.ToSlash(filepath.Clean(input))
 	if filepath.IsAbs(input) || rel == "." || strings.HasPrefix(rel, "../") {
 		return nil
@@ -56,9 +71,8 @@ func specsSpelledShort(input string, all []spec.Entry) []spec.Entry {
 		if !match && path.Base(p) == "SKILL.md" {
 			match = endsIn(path.Dir(p))
 		}
-		key := string(e.Kind) + "\x00" + p
-		if match && !seen[key] {
-			seen[key] = true
+		if k := key(e); match && !seen[k] {
+			seen[k] = true
 			found = append(found, e)
 		}
 	}
