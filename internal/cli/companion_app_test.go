@@ -537,3 +537,34 @@ func TestCompanionAppCommands_HelpSaysMacOSOnlyAndWhatInstallCommandChanges(t *t
 		}
 	}
 }
+
+func TestCompanionApp_AMissingAppIsNamedWithoutTheSystemCall(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "gone", "Agnostic.app")
+	want := "no companion app at " + missing
+	lookPath := func(string) (string, error) {
+		t.Error("looked for a command before the app was found")
+		return "", os.ErrNotExist
+	}
+	if err := installCompanionCommand(io.Discard, missing, []string{t.TempDir()}, lookPath); err == nil || err.Error() != want {
+		t.Errorf("install-command error = %v; want %q", err, want)
+	}
+	if err := updateCompanionApp(context.Background(), io.Discard, missing, "1.4.0", companionTools{}, companionAppDeps{}); err == nil || err.Error() != want {
+		t.Errorf("update-app error = %v; want %q", err, want)
+	}
+	odd := filepath.Join(t.TempDir(), "a\x1b[31m\nb.app")
+	if err := installCompanionCommand(io.Discard, odd, nil, lookPath); err == nil || strings.ContainsAny(err.Error(), "\x1b\n") || strings.Contains(err.Error(), "lstat") {
+		t.Errorf("control characters error = %q", err)
+	}
+}
+
+func TestCompanionUpdateApp_NamesABadVersionWhenTheAppIsMissingToo(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "Agnostic.app")
+	err := updateCompanionApp(context.Background(), io.Discard, missing, "bogus", companionTools{}, companionAppDeps{})
+	want := fmt.Sprintf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", missing, "bogus")
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v; want %q", err, want)
+	}
+	if err := updateCompanionApp(context.Background(), io.Discard, "Agnostic.app", "bogus", companionTools{}, companionAppDeps{}); err == nil || !strings.Contains(err.Error(), "expected an absolute app path") {
+		t.Errorf("relative app error = %v", err)
+	}
+}

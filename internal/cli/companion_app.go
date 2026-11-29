@@ -6,13 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 )
@@ -32,10 +35,28 @@ func resolvedCompanionApp(app string) (string, error) {
 		return "", fmt.Errorf("%s: expected an absolute app path", app)
 	}
 	resolved, err := filepath.EvalSymlinks(app)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", missingCompanionApp{path: app}
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", app, err)
 	}
 	return resolved, nil
+}
+
+// missingCompanionApp is an app path with nothing at it.
+type missingCompanionApp struct{ path string }
+
+func (m missingCompanionApp) Error() string { return "no companion app at " + m.shown() }
+
+func (missingCompanionApp) Unwrap() error { return fs.ErrNotExist }
+
+// shown is the path, quoted when it holds a control character.
+func (m missingCompanionApp) shown() string {
+	if strings.ContainsFunc(m.path, unicode.IsControl) {
+		return strconv.Quote(m.path)
+	}
+	return m.path
 }
 
 type companionAppLayout struct {
@@ -220,13 +241,23 @@ func sameCompanionSigner(ctx context.Context, installed, built string) error {
 }
 
 func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) error {
-	app, err := resolvedCompanionApp(app)
-	if err != nil {
+	resolved, err := resolvedCompanionApp(app)
+	// A missing app is reported after the version check, so a bad version is named first.
+	missing, isMissing := errors.AsType[missingCompanionApp](err)
+	if err != nil && !isMissing {
 		return err
+	}
+	if isMissing {
+		app = missing.shown()
+	} else {
+		app = resolved
 	}
 	release, ok := stableReleaseVersion(version)
 	if !ok {
 		return fmt.Errorf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", app, version)
+	}
+	if isMissing {
+		return missing
 	}
 	version = release
 	unlock, err := lockCompanionFolder(filepath.Dir(app))
