@@ -7,7 +7,9 @@ import (
 	"strings"
 )
 
-var looseCodeRe = regexp.MustCompile(`(?i)^(lint|aai)-?(\d{1,3})$`)
+// A lint code has three digits. An error code has three or more, as
+// errs.IsCode reads it, so a longer number keeps all its digits.
+var looseCodeRe = regexp.MustCompile(`(?i)^(?:(lint)-?(\d{1,3})|(aai)-?(\d+))$`)
 
 // canonicalCode returns arg as the code it loosely spells: `lint69` is
 // LINT069 and `aai301` is AAI-301. A number no code has still comes back
@@ -18,12 +20,13 @@ func canonicalCode(arg string) string {
 	if m == nil {
 		return arg
 	}
-	n, err := strconv.Atoi(m[2])
-	if err != nil {
-		return arg
-	}
-	if strings.EqualFold(m[1], "lint") {
+	if m[1] != "" {
+		n, err := strconv.Atoi(m[2])
+		if err != nil {
+			return arg
+		}
 		return fmt.Sprintf("LINT%03d", n)
 	}
-	return fmt.Sprintf("AAI-%03d", n)
+	digits := strings.TrimLeft(m[4], "0")
+	return "AAI-" + strings.Repeat("0", max(0, 3-len(digits))) + digits
 }

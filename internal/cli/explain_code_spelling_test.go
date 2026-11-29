@@ -12,6 +12,10 @@ func TestCanonicalCode(t *testing.T) {
 		"AAI-301":       "AAI-301",
 		"lint999":       "LINT999",
 		"aai999":        "AAI-999",
+		"aai9999":       "AAI-9999",
+		"AAI-9999":      "AAI-9999",
+		"aai-1":         "AAI-001",
+		"lint1234":      "lint1234",
 		"linting":       "linting",
 		"rules/lint.md": "rules/lint.md",
 	} {
