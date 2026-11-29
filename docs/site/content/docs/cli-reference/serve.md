@@ -28,7 +28,7 @@ agnostic-ai view --scope user
 | `--addr` | Loopback IP and port. Default `127.0.0.1:4310`. |
 | `--scope user` | Read the user configuration. Cannot combine with `--dir`. |
 
-Inside a project, `view` reads that project. Outside one, it reads `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`). A second run for the same project and scope opens the running server and exits.
+Inside a project, `view` reads that project. Outside one, it reads `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`). With `--scope project`, it fails outside a project. A second run for the same project and scope opens the running server and exits.
 
 {% <details summary="Details: ports, overview contents"> %}
 - With `--addr`, `view` stays on that port and fails if another configuration serves it.

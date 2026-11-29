@@ -145,7 +145,10 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
-			root, useUser, err := resolveViewSource(dir, userLevel, cmd.Flags().Changed("dir"))
+			// --scope project is also the default value, so only a typed
+			// one rules out the user-level fallback.
+			wantProject := !userLevel && cmd.Flags().Changed(scopeFlagName)
+			root, useUser, err := findViewSource(dir, userLevel, cmd.Flags().Changed("dir"), wantProject)
 			if err != nil {
 				return err
 			}
@@ -273,7 +276,16 @@ func sameProjectRoot(a, b string) bool {
 	return os.SameFile(infoA, infoB)
 }
 
+// resolveViewSource picks the project at or above dir, or the
+// user-level configuration when there is none.
 func resolveViewSource(dir string, userLevel, explicitDir bool) (string, bool, error) {
+	return findViewSource(dir, userLevel, explicitDir, false)
+}
+
+// findViewSource is resolveViewSource for a caller that may refuse the
+// user-level fallback: with wantProject, no project above dir is the
+// missing config it is.
+func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (string, bool, error) {
 	if userLevel {
 		return "", true, nil
 	}
@@ -315,6 +327,9 @@ func resolveViewSource(dir string, userLevel, explicitDir bool) (string, bool, e
 			}
 		}
 		if filepath.Dir(candidate) == candidate {
+			if wantProject {
+				return "", false, errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir})
+			}
 			return "", true, nil
 		}
 	}
