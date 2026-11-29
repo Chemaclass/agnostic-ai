@@ -31,7 +31,7 @@ func TestNoteReservedNames(t *testing.T) {
 	noteReservedNames(append(entry(spec.KindSkill, "computer-use"), override...), nil, entry(spec.KindMCP, "Claude Preview"))
 	emit.FlushCoverageNotes()
 	got := buf.String()
-	for _, want := range []string{"1 skill(s) or command(s) use the name anthropic-skills", "on a Mac with computer use on", "skips a server"} {
+	for _, want := range []string{"rename: skill review", "used there: skill computer-use", "rename: Claude Preview"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in: %s", want, got)
 		}
