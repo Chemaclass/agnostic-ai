@@ -92,6 +92,11 @@ func newHookRunCmd() *cobra.Command {
 				}
 				in.Raw = raw
 			}
+			// Some targets build their payload apart from the shared
+			// input check, so the conflict is caught here for all.
+			if in.Edit != "" && in.Bash != "" {
+				return errors.New("--edit and --bash are mutually exclusive")
+			}
 			cfg, b, err := loadProject(".")
 			if err != nil {
 				return err

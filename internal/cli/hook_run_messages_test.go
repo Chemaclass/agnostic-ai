@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,5 +81,33 @@ func TestHookRun_TargetFilterAcceptsAConfiguredExternalAdapter(t *testing.T) {
 		if !strings.Contains(out, want) || !strings.Contains(unfiltered, want) {
 			t.Errorf("a result misses %s:\n%s\n%s", want, unfiltered, out)
 		}
+	}
+}
+
+// Cursor builds its payloads apart from the shared input check, so the
+// conflict is caught before any target runs.
+func TestHookRun_EditWithBashIsRejectedBeforeACursorHookRuns(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	cursorProjectWithScript(t, "name: protect-files\nevent: beforeShellExecution\ncommand: .agnostic-ai/scripts/protect-files.sh\n",
+		"#!/bin/sh\ncat >/dev/null\ntouch ran.marker\necho '{\"permission\":\"allow\"}'\n")
+
+	for _, args := range [][]string{
+		{"protect-files", "--bash", "ls", "--edit", "x", "--target", "cursor", "--include-assumed"},
+		{"protect-files", "--bash", "ls", "--edit", "x", "--json"},
+	} {
+		out, err := runHookRun(t, args...)
+		if err == nil || err.Error() != "--edit and --bash are mutually exclusive" {
+			t.Errorf("%v: err = %v\n%s", args, err, out)
+		}
+	}
+	if _, err := os.Stat("ran.marker"); err == nil {
+		t.Error("the hook command ran")
+	}
+	// One flag still runs the hook.
+	if out, err := runHookRun(t, "protect-files", "--bash", "ls", "--target", "cursor"); err != nil || !strings.Contains(out, "cursor: allow (exit 0") {
+		t.Errorf("err = %v\n%s", err, out)
+	}
+	if _, err := os.Stat("ran.marker"); err != nil {
+		t.Errorf("the hook command must run with one flag: %v", err)
 	}
 }

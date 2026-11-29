@@ -6,3 +6,4 @@
 - `hook paths` and `hook worktree-remove` report a bad payload in plain words, such as `read claude hook payload: not a JSON object` and `parse worktree removal payload: no payload on stdin`. Before, they printed the decoder's text, with Go type names. The exit code is unchanged.
 - `hook run --help` lists the tools it builds payloads for in order, with commas. Before, it joined the 17 names with "and".
 - `hook run` errors are clearer. A hook name it cannot find lists the hooks that exist. A `--payload` file it cannot read is named once. A `--target` name that is no tool says `unknown target`. A missing `--edit` or `--bash`, and the two together, no longer carry a `claude:` prefix.
+- `hook run` rejects `--edit` with `--bash` before any hook runs, on every tool. Before, a Cursor hook ran with the `--bash` payload and ignored `--edit`.
