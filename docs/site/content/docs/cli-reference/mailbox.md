@@ -83,7 +83,7 @@ The receipt names the saved handoff note or says when there is none. The reader 
 agnostic-ai mailbox done --thread <id>
 ```
 
-Sends a `done` message. Once approved, the thread moves to closing and closes after its accepted messages are delivered. A second `done` while one waits for approval is refused with `closed`.
+Sends a `done` message. Once approved, the thread moves to closing and closes after its accepted messages are delivered. A second `done` while one waits for approval is refused with `closed` and says that one already waits. The thread stays `open` until the first is approved.
 
 ```text
 Held for approval in the companion. Thread th_20261121_033e736b, message 2. The thread closes after it is approved.
@@ -97,6 +97,8 @@ agnostic-ai mailbox show <thread>
 ```
 
 Print the threads of this session, or one of them, as JSON. Each message shows its number, type, sender, reader, state and time. Its `body`, `refs` and `gives` show only when this session sent it or it was already delivered or staged. A model a peer agent states shows only from such a message. A message that waits for approval or delivery stays unread until the hook delivers it. `show` on a thread this session is not in is refused with `not-in-thread`.
+
+`cap` is the most messages the thread takes, and `count` is how many count toward it. A `done` message and a rejected message do not count, so `count` can be lower than the number of messages listed.
 
 This `list` runs in the reader's session while the question above is held:
 

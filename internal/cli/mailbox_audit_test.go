@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
 func TestMailboxCommandsThatSendNothing_DoNotSayNotSent(t *testing.T) {
@@ -108,5 +110,26 @@ func TestMailboxRelease_PrintsHowManyPathsItReleased(t *testing.T) {
 	}
 	if out, err := runRoot(t, "mailbox", "release", "src"); err != nil || out != none {
 		t.Errorf("second release = %q, %v", out, err)
+	}
+}
+
+func TestMailboxDone_ASecondDoneSaysOneAlreadyWaits(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	f.as(agentClaude)
+	id := threadOf(t, f.mustSend(question(agentCodex)))
+	if _, err := runRoot(t, "mailbox", "done", "--thread", id); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runRoot(t, "mailbox", "done", "--thread", id)
+	requireMailboxRefusal(t, out, err, "closed")
+	if f.thread(id).Status != mailbox.Open {
+		t.Fatalf("status = %q", f.thread(id).Status)
+	}
+	if err != nil && (strings.Contains(err.Error(), "closing or closed") || !strings.Contains(err.Error(), "waits for approval")) {
+		t.Errorf("second done on an open thread = %q", err)
+	}
+	list := newMailboxListCmd().Long
+	if !strings.Contains(list, "count") || !strings.Contains(list, "cap") {
+		t.Errorf("mailbox list help does not explain count and cap: %s", list)
 	}
 }

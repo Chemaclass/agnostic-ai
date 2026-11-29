@@ -4,3 +4,5 @@
 - `mailbox show`, `done`, `accept` and `decline` say `th_nope is not a thread ID` for a thread ID with the wrong shape, and `accept` and `decline` say `--n starts at 1` for a lower number. Before, both said `The mailbox could not read the supplied fields`.
 - `mailbox send` says `No message on standard input` for empty input and `The input is not a JSON object the mailbox can read` for invalid JSON or an array. Before, both were told to `Remove the other fields`.
 - `mailbox release` prints how many paths it released and where, such as `Released 1 path in /Users/you/Code/app.`, and `Released 0 paths: this session holds none of them in /Users/you/Code/app.` when it held none. Before, it printed `Released.` in every case.
+- A second `mailbox done` while the first waits for approval says `A done message for this thread already waits for approval.` Before, it said the thread was closing or closed while `mailbox show` still printed `"status": "open"`. The guard stays `closed`.
+- `mailbox list --help` explains `cap` and `count`: a done message and a rejected message do not count toward the limit.

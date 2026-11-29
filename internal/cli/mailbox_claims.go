@@ -134,8 +134,10 @@ func newMailboxListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List the mailbox threads this session is in.",
-		Long:  "Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.",
-		Args:  cobra.NoArgs,
+		Long: `Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.
+
+Each thread shows "cap", the most messages it takes, and "count", how many count toward that limit. A done message and a rejected message do not count, so "count" can be lower than the number of messages listed.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not listed"}, func(ctx context.Context, agent mailboxAgent) error {
 				list, err := agent.store.ThreadsFor(ctx, agent.me)

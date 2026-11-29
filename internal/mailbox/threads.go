@@ -102,7 +102,8 @@ func (t Thread) checkSend(from conversations.Ref, req SendRequest, by string) *R
 	if req.Type == Done {
 		// One agent done that waits for approval is enough; more would only pile up.
 		if by == "agent" && slices.ContainsFunc(t.Messages, func(m Message) bool { return m.Type == Done && m.State == Held }) {
-			return NewRefusal("closed")
+			// The thread is still open here, so the closed text would contradict its status.
+			return &Refusal{"closed", "A done message for this thread already waits for approval.", "Approve or reject it in the companion. The thread closes once it is approved."}
 		}
 		return nil
 	}
