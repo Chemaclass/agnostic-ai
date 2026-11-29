@@ -237,9 +237,6 @@ func TestMailboxHelp_FlagsStartUpperCaseAndCommandsHaveAnExample(t *testing.T) {
 		if cmd.Runnable() && !cmd.HasSubCommands() && cmd.Example == "" {
 			t.Errorf("%s has no example", cmd.CommandPath())
 		}
-		if strings.Contains(cmd.Use, "[--") {
-			t.Errorf("%s repeats its flags in the usage line %q", cmd.CommandPath(), cmd.Use)
-		}
 		cmd.LocalFlags().VisitAll(func(flag *pflag.Flag) {
 			if first := []rune(flag.Usage)[0]; !unicode.IsUpper(first) {
 				t.Errorf("%s --%s: %q does not start with an upper-case letter", cmd.CommandPath(), flag.Name, flag.Usage)
@@ -250,6 +247,28 @@ func TestMailboxHelp_FlagsStartUpperCaseAndCommandsHaveAnExample(t *testing.T) {
 		}
 	}
 	walk(newMailboxCmd())
+	// The usage line and the flag list show at least what earlier releases showed.
+	for name, want := range map[string][]string{
+		"claim":   {"mailbox claim [--worktree <dir>] <path>...", "--worktree string"},
+		"release": {"mailbox release [--worktree <dir>] <path>...", "--worktree string"},
+		"stats":   {"mailbox stats [--since <date>] [--json]", "--since string", "--json"},
+		"done":    {"mailbox done <thread>", "--thread string"},
+		"accept":  {"mailbox accept <thread> --n <n>", "--thread string", "--n int"},
+		"decline": {"mailbox decline <thread> --n <n>", "--thread string", "--n int"},
+		"refs":    {"mailbox refs", "--base string", "--commit string"},
+	} {
+		root := NewRootCmd("test")
+		sub, _, err := root.Find([]string{"mailbox", name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		usage := sub.UsageString()
+		for _, part := range want {
+			if !strings.Contains(usage, part) {
+				t.Errorf("mailbox %s usage misses %q:\n%s", name, part, usage)
+			}
+		}
+	}
 	decline := newMailboxAnswerCmd("decline").Long
 	if !strings.Contains(decline, "Declin") || strings.Contains(decline, "Accepting moves") {
 		t.Errorf("decline help = %q", decline)

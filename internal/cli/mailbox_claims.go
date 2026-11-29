@@ -14,7 +14,7 @@ import (
 func newMailboxClaimCmd() *cobra.Command {
 	var worktree string
 	cmd := &cobra.Command{
-		Use:     "claim <path>...",
+		Use:     "claim [--worktree <dir>] <path>...",
 		Short:   "Claim paths in a worktree for this session.",
 		Long:    "Claim paths so other sessions see that this session works on them. Run it inside the worktree; --worktree defaults to the Git root of the current folder. A path another session holds is refused and names the holder.",
 		Example: `  agnostic-ai mailbox claim internal/mailbox docs/site/content/docs/mailbox.md`,
@@ -40,7 +40,7 @@ func newMailboxClaimCmd() *cobra.Command {
 func newMailboxReleaseCmd() *cobra.Command {
 	var worktree string
 	cmd := &cobra.Command{
-		Use:     "release <path>...",
+		Use:     "release [--worktree <dir>] <path>...",
 		Short:   "Release paths this session claimed.",
 		Long:    "Release claimed paths so other sessions can claim them. --worktree defaults to the Git root of the current folder. A path this session does not hold is left as it is.",
 		Example: `  agnostic-ai mailbox release internal/mailbox`,

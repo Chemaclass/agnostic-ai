@@ -21,7 +21,7 @@ func newMailboxStatsCmd() *cobra.Command {
 	var since string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "stats",
+		Use:   "stats [--since <date>] [--json]",
 		Short: "Print counts and durations from the mailbox.",
 		Long: `Print counts and durations from every mailbox thread on this computer: threads, messages, refusals, delivery time, human actions, handoffs and review requests. Durations are in seconds. With no data, counts are 0 and medians, percentiles and ratios are null.
 
