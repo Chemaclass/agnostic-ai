@@ -568,3 +568,21 @@ func TestCompanionUpdateApp_NamesABadVersionWhenTheAppIsMissingToo(t *testing.T)
 		t.Errorf("relative app error = %v", err)
 	}
 }
+
+func TestCompanionCommandFolders_MatchesWholePATHEntries(t *testing.T) {
+	local := filepath.Join("/home/me", ".local", "bin")
+	for path, first := range map[string]string{
+		"/opt/usr/local/bin:/bin":      local,
+		"/usr/local/bin-old:/bin":      local,
+		"/usr/local/bin/sub":           local,
+		"":                             local,
+		"/bin:/usr/local/bin":          "/usr/local/bin",
+		"/usr/local/bin/:/bin":         "/usr/local/bin",
+		"/bin:/usr/local/../local/bin": "/usr/local/bin",
+	} {
+		folders := companionCommandFolders("/home/me", path)
+		if folders[0] != first || folders[len(folders)-1] != local {
+			t.Errorf("PATH %q: folders = %v; want %s first and %s last", path, folders, first, local)
+		}
+	}
+}

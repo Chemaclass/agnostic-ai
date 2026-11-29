@@ -411,6 +411,18 @@ func runCompanionAppTool(ctx context.Context, name string, args ...string) error
 	return nil
 }
 
+// companionCommandFolders is where install-command links the command, in
+// order: /usr/local/bin when it is an entry of path, then ~/.local/bin.
+func companionCommandFolders(home, path string) []string {
+	folders := []string{filepath.Join(home, ".local", "bin")}
+	for _, entry := range filepath.SplitList(path) {
+		if filepath.Clean(entry) == "/usr/local/bin" {
+			return append([]string{"/usr/local/bin"}, folders...)
+		}
+	}
+	return folders
+}
+
 func companionAppCommands(tools companionTools) []*cobra.Command {
 	var installApp, updateApp, version string
 	install := &cobra.Command{Use: "install-command", Short: "Link the app's bundled command into PATH.", Long: `Link the app's bundled command into PATH.
@@ -427,11 +439,7 @@ the folder already holds a file of that name.`, Example: `  agnostic-ai companio
 		if err != nil {
 			return fmt.Errorf("find home folder: %w", err)
 		}
-		folders := []string{filepath.Join(home, ".local", "bin")}
-		if strings.Contains(os.Getenv("PATH"), "/usr/local/bin") {
-			folders = append([]string{"/usr/local/bin"}, folders...)
-		}
-		return installCompanionCommand(cmd.OutOrStdout(), installApp, folders, exec.LookPath)
+		return installCompanionCommand(cmd.OutOrStdout(), installApp, companionCommandFolders(home, os.Getenv("PATH")), exec.LookPath)
 	}}
 	install.Flags().StringVar(&installApp, "app", "", "Absolute path of the companion app.")
 	_ = install.MarkFlagRequired("app")
