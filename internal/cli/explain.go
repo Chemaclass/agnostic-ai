@@ -109,6 +109,9 @@ func newExplainCmd() *cobra.Command {
   agnostic-ai explain --context --target codex --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				args[0] = canonicalCode(args[0])
+			}
 			if layers {
 				if len(args) != 1 || userLevel || file != "" || target != "" || inputs || context {
 					return errs.Coded(errs.CodeFlagConflict, "--layers requires one spec and cannot be combined with --scope user, --file, --target, --inputs, or --context")
