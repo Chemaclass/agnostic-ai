@@ -927,3 +927,22 @@ func TestPrintMigrationPlan_PutsEachSkipOnOneLine(t *testing.T) {
 		t.Errorf("a skip reason must print on one line:\n%s", out.String())
 	}
 }
+
+// A group typed as an argument used to be ignored, so every pending
+// migration ran.
+func TestMigrate_RejectsAPositionalArgumentAndWritesNothing(t *testing.T) {
+	dir := migrationFixture(t, "config-file-name")
+	_, err := runCLI(t, "migrate", "config")
+	if err == nil || !strings.Contains(err.Error(), `unknown command "config" for "agnostic-ai migrate"; did you mean --only config?`) {
+		t.Errorf("migrate config = %v", err)
+	}
+	if _, err := runCLI(t, "migrate", "config-file-name"); err == nil || !strings.Contains(err.Error(), "did you mean --only config?") {
+		t.Errorf("migrate config-file-name = %v", err)
+	}
+	if _, err := runCLI(t, "migrate", "extra"); err == nil || !strings.Contains(err.Error(), `unknown command "extra" for "agnostic-ai migrate"`) || strings.Contains(err.Error(), "--only") {
+		t.Errorf("migrate extra = %v", err)
+	}
+	if !exists(filepath.Join(dir, "agnostic.config.yaml")) || exists(filepath.Join(dir, "agnostic-ai.yaml")) {
+		t.Error("a rejected argument must write nothing")
+	}
+}

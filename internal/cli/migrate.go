@@ -189,6 +189,18 @@ func newMigrateCmd() *cobra.Command {
 
   # Rewrite the user specs sync --scope user reads
   agnostic-ai migrate --scope user`,
+		// A group or migration name given as an argument used to be
+		// ignored, so every pending migration ran.
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				for _, m := range specMigrations {
+					if args[0] == m.Group || args[0] == m.ID {
+						return fmt.Errorf("unknown command %q for %q; did you mean --only %s?", args[0], cmd.CommandPath(), m.Group)
+					}
+				}
+			}
+			return cobra.NoArgs(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			scope, err := resolveMigrationScope(userLevel)
 			if err != nil {
