@@ -100,29 +100,44 @@ func reportImportPlan(args []string, prepare func() error, overwrite, diff bool)
 }
 
 // printImportPlan writes the short report: the paths the import would
-// write and a closing count. A plan that stops on a spec it would
-// replace ends without the count, since the error that follows says why
-// nothing would be written.
+// create or change and a closing count. A destination the import leaves
+// as it is counts as unchanged and is not listed, as a real re-import
+// reports no change for it. A plan that stops on a spec it would replace
+// ends without the count, since the error that follows says why nothing
+// would be written.
 func printImportPlan(w io.Writer, p importPreview, stops bool) {
 	for _, e := range p.entries {
-		_, _ = fmt.Fprintf(w, "  would write %s\n", filepath.FromSlash(e.path))
+		if e.status() != "unchanged" {
+			_, _ = fmt.Fprintf(w, "  would write %s\n", filepath.FromSlash(e.path))
+		}
 	}
 	if stops {
 		return
 	}
 	printImportOverwrites(w, p.overwrites())
-	_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written\n", len(p.entries), plural(len(p.entries)))
-	printImportPlanNextStep(w, p)
+	writes, unchanged := p.writes(), len(p.entries)-p.writes()
+	switch {
+	case writes == 0 && unchanged > 0:
+		_, _ = fmt.Fprintf(w, "dry-run: no file would change (%d unchanged)\n", unchanged)
+	case unchanged > 0:
+		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written (%d unchanged)\n", writes, plural(writes), unchanged)
+	default:
+		_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written\n", writes, plural(writes))
+	}
+	if p.command != "" && writes > 0 {
+		_, _ = fmt.Fprintf(w, "nothing was written; run %s to write this plan\n", p.command)
+	}
 }
 
-// printImportPlanNextStep ends a plan that would write something with
-// the command that writes it: the next step of a dry run is the same
-// command without --dry-run, not a sync.
-func printImportPlanNextStep(w io.Writer, p importPreview) {
-	if p.command == "" || len(p.entries) == 0 {
-		return
+// writes counts the destinations the import would create or change.
+func (p importPreview) writes() int {
+	n := 0
+	for _, e := range p.entries {
+		if e.status() != "unchanged" {
+			n++
+		}
 	}
-	_, _ = fmt.Fprintf(w, "nothing was written; run %s to write this plan\n", p.command)
+	return n
 }
 
 // planImportPreview runs the import in a copy of the project and
@@ -403,8 +418,11 @@ func printImportPreview(w io.Writer, p importPreview) {
 			_, _ = fmt.Fprint(w, importPreviewDiff(e))
 		}
 	}
-	_, _ = fmt.Fprintf(w, "dry-run: %d file%s would be written (%d created, %d changed, %d unchanged), %d conflict%s; nothing was written\n",
+	_, _ = fmt.Fprintf(w, "dry-run: %d file%s checked (%d created, %d changed, %d unchanged), %d conflict%s; nothing was written\n",
 		len(p.entries), plural(len(p.entries)), counts["create"], counts["change"], counts["unchanged"], conflicts, plural(conflicts))
+	if p.command != "" && p.writes() > 0 {
+		_, _ = fmt.Fprintf(w, "run %s to write this plan\n", p.command)
+	}
 }
 
 // importPreviewDiff renders one destination's change. Binary content
