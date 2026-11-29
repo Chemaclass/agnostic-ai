@@ -1087,3 +1087,26 @@ func TestWhy_LegacyRulesFileKeepsTheOtherReaders(t *testing.T) {
 		t.Errorf("want cursor on the adapter line, got:\n%s", text)
 	}
 }
+
+// A folder at the path of a generated file blocks sync, so the report
+// names the folder and does not send the user to a plain sync.
+func TestWhy_FolderAtTheOutputPathIsReportedAsInTheWay(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [codex]\n", map[string]string{
+		"AGENTS.md/keep": "",
+	})
+
+	text, err := runWhyErr(t, "AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: not written; a folder is at this path, move or remove it first\n") {
+		t.Errorf("want the folder named as in the way, got:\n%s", text)
+	}
+	if strings.Contains(text, "run agnostic-ai sync") {
+		t.Errorf("a sync cannot write over a folder, got:\n%s", text)
+	}
+	got := runWhyRawJSON(t, "AGENTS.md")
+	if got["exists"] != false || got["blocked_by"] != "directory" {
+		t.Errorf("want exists false and blocked_by directory, got %v and %v", got["exists"], got["blocked_by"])
+	}
+}

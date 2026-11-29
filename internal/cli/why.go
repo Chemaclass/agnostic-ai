@@ -48,6 +48,9 @@ type whyOutput struct {
 	// not be checked, with the reason in existsErr.
 	Exists    *bool `json:"exists"`
 	existsErr error
+	// BlockedBy is "directory" when a folder sits at the file's path,
+	// so sync cannot write the file until the folder is gone.
+	BlockedBy string `json:"blocked_by,omitempty"`
 }
 
 func newWhyCmd() *cobra.Command {
@@ -178,7 +181,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 }
 
 // whyOnDisk records on the report whether the traced file rel is on
-// disk. A folder at that path is not the file. A path that leaves the
+// disk. A folder at that path is not the file and blocks it. A path that leaves the
 // project is not looked up.
 func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
 	if !filepath.IsLocal(rel) {
@@ -191,6 +194,9 @@ func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
 		return report
 	}
 	exists := err == nil && !fi.IsDir()
+	if err == nil && fi.IsDir() {
+		report.BlockedBy = "directory"
+	}
 	report.Exists = &exists
 	return report
 }
@@ -751,6 +757,8 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 	case r.Exists == nil:
 		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%v)\n", r.existsErr)
 	case *r.Exists:
+	case r.BlockedBy != "":
+		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, move or remove it first")
 	case r.Configured:
 		_, _ = fmt.Fprintln(out, "  status: not written; run agnostic-ai sync")
 	default:
