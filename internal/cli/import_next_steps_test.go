@@ -48,7 +48,7 @@ func TestPrintImportNextSteps_SuggestsOtherDetectedTargets(t *testing.T) {
 	buf := captureSummary(t)
 	printImportNextSteps(dir, "claude")
 	out := buf.String()
-	wantHint := "also detected codex/ - run 'agnostic-ai import codex' to import it"
+	wantHint := "also detected codex: run 'agnostic-ai import codex' to import it"
 	if !strings.Contains(out, wantHint) {
 		t.Errorf("expected codex hint %q in output:\n%s", wantHint, out)
 	}
@@ -126,7 +126,7 @@ func TestImport_MultiSourceRunPrintsNextStepsOnce(t *testing.T) {
 				t.Errorf("want one next steps block, got %d:\n%s", got, out)
 			}
 			for _, imported := range []string{"claude", "cursor", "windsurf"} {
-				if strings.Contains(out, "also detected "+imported+"/") {
+				if strings.Contains(out, "also detected "+imported) {
 					t.Errorf("suggests %s, which this run imported:\n%s", imported, out)
 				}
 			}
