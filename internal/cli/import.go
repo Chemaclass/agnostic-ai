@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
 // importSourceNames lists every source runImport dispatches. Both the
@@ -105,7 +106,8 @@ func newImportCmd() *cobra.Command {
 			// A name that cannot run, or a folder with no project, fails
 			// before a preview prints a plan or the lock writes
 			// .agnostic-ai/ and .gitignore.
-			if err := checkImportSources(args); err != nil {
+			args, err := checkImportSources(args)
+			if err != nil {
 				return err
 			}
 			if _, _, err := config.ResolveConfigPath("."); err != nil {
@@ -285,22 +287,33 @@ func runImportSource(root, source string, cfg *config.Config) error {
 }
 
 // checkImportSources rejects a source name no importer answers to, and
-// `all` next to other names, before any source runs.
-func checkImportSources(sources []string) error {
-	for _, s := range sources {
-		if s == "all" {
-			if len(sources) > 1 {
-				return errs.Coded(errs.CodeImportFileUnknown,
-					"`all` cannot be combined with other sources")
-			}
-			continue
+// `all` next to other names, before any source runs. It returns the
+// names as the importers spell them, so `Claude` imports claude. A name
+// close to one source gets that source as a suggestion; any other gets
+// the whole list.
+func checkImportSources(sources []string) ([]string, error) {
+	names := append(slices.Clone(importSourceNames), "all")
+	out := make([]string, len(sources))
+	for i, s := range sources {
+		if lower := strings.ToLower(s); slices.Contains(names, lower) {
+			s = lower
 		}
-		if !isKnownImportSource(s) {
-			return errs.Coded(errs.CodeImportFileUnknown,
+		out[i] = s
+		switch {
+		case s == "all" && len(sources) > 1:
+			return nil, errs.Coded(errs.CodeImportFileUnknown,
+				"`all` cannot be combined with other sources")
+		case slices.Contains(names, s):
+		default:
+			if near := suggest.Name(s, names); near != "" {
+				return nil, errs.Coded(errs.CodeImportFileUnknown,
+					"unknown source %q (did you mean %s?)", s, near)
+			}
+			return nil, errs.Coded(errs.CodeImportFileUnknown,
 				"unknown source: %q (supported: %s, all)", s, importSources())
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // runImportMany imports from each named source in order. Each adds to
@@ -308,7 +321,8 @@ func checkImportSources(sources []string) error {
 // instructions file it lacks. Sources are validated up-front so a typo
 // on arg N fails before any writes happen.
 func runImportMany(root string, sources []string, cfg *config.Config) error {
-	if err := checkImportSources(sources); err != nil {
+	sources, err := checkImportSources(sources)
+	if err != nil {
 		return err
 	}
 	imported, err := importEach(root, sources, cfg)
