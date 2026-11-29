@@ -538,3 +538,36 @@ x-windsurf:
 		t.Errorf("actual emitted portable transport = %+v, want translated with native output path", r)
 	}
 }
+
+// A stdio server whose spec sets no type launches the same command on
+// both targets. One target spelling the transport out is not a difference.
+func TestCompare_MCPUnstatedTransportIsNotADifference(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/mcps/fs.yaml"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+	writeFile(t, path, "name: fs\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out := compareJSON(t, "claude", "cursor")
+	field := findCompareField(t, out, path, "type")
+	if field.Results[0].Status == field.Results[1].Status {
+		t.Fatalf("fixture must give the targets different type results: %+v", field)
+	}
+	if field.Differs || out.Differences != 0 {
+		t.Errorf("unstated transport counted as a difference (%d): %+v", out.Differences, field)
+	}
+	text, err := runCompare(t, "claude", "cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "type (differs)") || !strings.Contains(text, "0 of 3 fields differ") {
+		t.Errorf("text report counts the unstated transport:\n%s", text)
+	}
+
+	writeFile(t, path, "name: fs\ntype: stdio\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out = compareJSON(t, "claude", "cursor")
+	field = findCompareField(t, out, path, "type")
+	if stated := field.Results[0].Status != field.Results[1].Status; field.Differs != stated {
+		t.Errorf("a type the spec sets keeps counting when results differ: %+v", field)
+	}
+}

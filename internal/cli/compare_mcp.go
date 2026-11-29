@@ -55,6 +55,18 @@ func comparedMCPFields(e spec.Entry, keys, targets []string) []string {
 	return fields
 }
 
+// mcpTransportUnstated reports whether the spec sets no `type` for any
+// of targets. The `type` row is then compare's own addition, and a
+// target that writes no transport key is no evidence of a difference.
+func mcpTransportUnstated(e spec.Entry, targets []string) bool {
+	for _, target := range targets {
+		if resolvedValue(e, "type", target) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target string, adapter adapters.Adapter, base []adapters.CapturedFile, notes []adapters.Note) (map[string]compareResult, []compareNote, error) {
 	results := make(map[string]compareResult, len(fields))
 	if len(base) == 0 || adapters.OmittedEntry(target, spec.KindMCP, e.Name) {

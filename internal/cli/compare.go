@@ -225,6 +225,9 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 			}
 			cf.Differs = cf.Results[0].Status != cf.Results[1].Status &&
 				!cf.Results[0].authorOmitted && !cf.Results[1].authorOmitted
+			if e.Kind == spec.KindMCP && f == "type" && mcpTransportUnstated(e, targets) && slices.ContainsFunc(cf.Results, func(r compareResult) bool { return r.Status == statusUnknown }) {
+				cf.Differs = false
+			}
 			if e.Kind == spec.KindSettings {
 				cf.Differs = cf.Differs || cf.Results[0].permissionMeaning != cf.Results[1].permissionMeaning ||
 					cf.Results[0].permissionComplete != cf.Results[1].permissionComplete
