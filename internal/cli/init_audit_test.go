@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -290,6 +291,39 @@ func TestInitCmd_AcceptsASharedSpecFolder(t *testing.T) {
 	}
 	if _, err := runRoot(t, "init", "--all"); err != nil {
 		t.Fatalf("init with a shared spec folder: %v", err)
+	}
+}
+
+// `rules: team #1/rules` as a plain YAML value ends at the #, so the
+// config named other folders than the ones init created.
+func TestInitCmd_DirNeedingYAMLQuotesRoundTrips(t *testing.T) {
+	for _, base := range []string{"team #1", "a: b", "it's", `say "hi"`, "[x]", "true", "caf\U000000e9 specs"} {
+		t.Run(base, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			captureLogOut(t)
+			if _, err := runRoot(t, "init", base, "--all"); err != nil {
+				t.Fatalf("init %q: %v", base, err)
+			}
+			cfg, err := config.Load(".")
+			if err != nil {
+				t.Fatalf("load the generated config: %v", err)
+			}
+			want := base + "/rules"
+			if cfg.Sources.Rules != want {
+				t.Errorf("sources.rules = %q, want %q", cfg.Sources.Rules, want)
+			}
+			if info, err := os.Stat(filepath.Join(dir, filepath.FromSlash(cfg.Sources.Rules))); err != nil || !info.IsDir() {
+				t.Errorf("sources.rules should name the folder init created: %v", err)
+			}
+		})
+	}
+}
+
+func TestYAMLString_LeavesOrdinaryPathsPlain(t *testing.T) {
+	for _, s := range []string{"agents", ".agnostic-ai/rules", "config/ai/skills", "my specs/rules", "a-b_c.d/hooks"} {
+		if got := yamlString(s); got != s {
+			t.Errorf("yamlString(%q) = %s, want it unquoted", s, got)
+		}
 	}
 }
 

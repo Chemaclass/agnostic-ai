@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -39,7 +43,7 @@ func renderConfig(base string, targets []string, gitignoreEnabled bool, version 
 		}
 		sb.WriteString("\nsources:\n")
 		for _, k := range scaffoldKinds {
-			fmt.Fprintf(&sb, "  %s: %s%s\n", k, prefix, k)
+			fmt.Fprintf(&sb, "  %s: %s\n", k, yamlString(prefix+k))
 		}
 	}
 	sb.WriteString("\ntargets:\n")
@@ -55,6 +59,24 @@ func renderConfig(base string, targets []string, gitignoreEnabled bool, version 
 		}
 	}
 	return sb.String()
+}
+
+// yamlString writes s as a one-line YAML string value. A value YAML
+// reads back unchanged stays plain, so an ordinary path keeps its bytes.
+// Any other is double-quoted: a folder named `team #1` would otherwise
+// end at the `#`, which starts a comment. A JSON string is a YAML
+// double-quoted string.
+func yamlString(s string) string {
+	if plain, err := yaml.Marshal(s); err == nil && string(plain) == s+"\n" {
+		return s
+	}
+	var quoted strings.Builder
+	enc := json.NewEncoder(&quoted)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return strconv.Quote(s)
+	}
+	return strings.TrimSuffix(quoted.String(), "\n")
 }
 
 // schemaURL is the config schema of the release named by version, or
