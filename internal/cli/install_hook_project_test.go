@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,6 +15,12 @@ import (
 )
 
 const hookTestConfig = "version: 1\ntargets: [claude]\n"
+
+// The commands a hook manager's lines run for a project in packages/web.
+const (
+	nestedCheckCommand = `agnostic_ai_top="$(pwd -P)"; cd packages/web || exit 1; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project --check --against index ;; *) echo "agnostic-ai check skipped, packages/web leads outside this worktree" >&2; exit 1 ;; esac`
+	nestedSyncCommand  = `agnostic_ai_top="$(pwd -P)"; cd packages/web || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac`
+)
 
 // subfolderProject is a git repository whose project lives in folder,
 // below the root. It enters the project and returns both folders.
@@ -181,7 +188,7 @@ func TestInstallHook_RerunPointsAnInstalledHookAtTheSubfolderProject(t *testing.
 	}
 	rootLine := `root="$(git rev-parse --show-toplevel)/app" || exit 1`
 	got := readHook(t, filepath.Join(hooks, "pre-commit"))
-	if want := strings.Replace(old["pre-commit"], projectHookRootLine, rootLine, 1); got != want {
+	if want := strings.Replace(old["pre-commit"], projectHook.text(), projectHook.forProject("app/", false).text(), 1); got != want {
 		t.Errorf("pre-commit:\n%s\nwant:\n%s", got, want)
 	}
 	for _, file := range []string{"post-merge", "post-checkout", "post-rewrite"} {
@@ -319,7 +326,7 @@ func TestInstallHook_LeavesAMatchingLineOutsideTheBlockAlone(t *testing.T) {
 	if !strings.HasPrefix(got, preamble) {
 		t.Errorf("the lines before the block changed:\n%s", got)
 	}
-	if want := preamble + strings.Replace(projectHook.text(), projectHookRootLine, appLine, 1); got != want {
+	if want := preamble + projectHook.forProject("app/", false).text(); got != want {
 		t.Errorf("hook:\n%s\nwant:\n%s", got, want)
 	}
 
@@ -459,25 +466,25 @@ func TestInstallHook_HookManagerSnippetNamesTheProjectFolder(t *testing.T) {
 			file:      "lefthook.yml",
 			wantCheck: []string{"      root: packages/web/\n      run: agnostic-ai project --check --against index\n"},
 			wantIn: []string{
-				`run: '[ "{3}" = 1 ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'`,
-				`run: '[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'`,
-				`run: '[ "{1}" = rebase ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'`,
+				`run: '[ "{3}" = 1 ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; ` + nestedSyncCommand + `'`,
+				`run: '[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; ` + nestedSyncCommand + `'`,
+				`run: '[ "{1}" = rebase ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; ` + nestedSyncCommand + `'`,
 			},
 		},
 		"husky": {
 			file:      ".husky",
 			dir:       true,
-			wantCheck: []string{"# .husky/pre-commit\ncd packages/web && agnostic-ai project --check --against index\n"},
+			wantCheck: []string{"# .husky/pre-commit\n" + nestedCheckCommand + "\n"},
 			wantIn: []string{
-				"# .husky/post-checkout\n[ \"$3\" = 1 ] || exit 0\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\ncd packages/web && agnostic-ai project\n",
-				"# .husky/post-merge\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\ncd packages/web && agnostic-ai project\n",
-				"# .husky/post-rewrite\n[ \"$1\" = rebase ] || exit 0\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\ncd packages/web && agnostic-ai project\n",
+				"# .husky/post-checkout\n[ \"$3\" = 1 ] || exit 0\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\n" + nestedSyncCommand + "\n",
+				"# .husky/post-merge\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\n" + nestedSyncCommand + "\n",
+				"# .husky/post-rewrite\n[ \"$1\" = rebase ] || exit 0\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\n" + nestedSyncCommand + "\n",
 			},
 		},
 		"pre-commit": {
 			file:      ".pre-commit-config.yaml",
-			wantCheck: []string{"entry: sh -c 'cd packages/web && agnostic-ai project --check --against index'\n"},
-			wantIn:    []string{"= rebase ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'\n"},
+			wantCheck: []string{"entry: sh -c '" + nestedCheckCommand + "'\n"},
+			wantIn:    []string{"= rebase ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; " + nestedSyncCommand + "'\n"},
 		},
 	}
 	for name, tc := range cases {
@@ -902,7 +909,7 @@ func TestInstallHook_LefthookLinesAreValidYAMLForAScopedFolder(t *testing.T) {
 			if got := parsed["pre-commit"].Commands["agnostic-ai-check"].Root; got != "@scope/app/" {
 				t.Errorf("root = %q, want @scope/app/\n%s", got, lines)
 			}
-		} else if got := parsed["post-merge"].Commands["agnostic-ai-sync"].Run; !strings.Contains(got, "cd @scope/app ") {
+		} else if got := parsed["post-merge"].Commands["agnostic-ai-sync"].Run; !strings.Contains(got, "cd @scope/app || exit 0") {
 			t.Errorf("post-merge run = %q", got)
 		}
 	}
@@ -912,5 +919,165 @@ func TestInstallHook_LefthookLinesAreValidYAMLForAScopedFolder(t *testing.T) {
 	}
 	if lines, _ := manager.snippet(false, "packages/web"); !strings.Contains(lines, "      root: packages/web/\n") {
 		t.Errorf("a plain folder is no longer unquoted:\n%s", lines)
+	}
+}
+
+// writingFakeAgnosticAI is fakeAgnosticAI that also leaves a file in the
+// folder it runs in, as a sync would.
+func writingFakeAgnosticAI(t *testing.T) (bin, log string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake agnostic-ai is a sh script")
+	}
+	bin = t.TempDir()
+	log = filepath.Join(t.TempDir(), "calls.log")
+	fake := "#!/bin/sh\nif [ \"$2\" = --help ]; then exit 0; fi\n: > synced-by-hook\n" + `echo "$* cwd=$(pwd -P)" >> "` + log + "\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(bin, "agnostic-ai"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin, log
+}
+
+// The hook enters the project folder by name. A branch that replaces the
+// folder with a link to another checkout must not make the hooks sync or
+// check that checkout.
+func TestInstallHook_AFolderReplacedByALinkOutOfTheWorktreeIsNotSyncedOrChecked(t *testing.T) {
+	bin, log := writingFakeAgnosticAI(t)
+	root, project := subfolderProject(t, "app")
+	other := t.TempDir()
+	git(t, other, "init", "-q")
+	if err := os.WriteFile(filepath.Join(other, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The branches come first: a hook installed now would run, with
+	// whatever agnostic-ai the machine has, while the fixture is built.
+	testutil.Chdir(t, root)
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "--no-verify", "-m", "the nested project")
+	nested := git(t, root, "rev-parse", "--abbrev-ref", "HEAD")
+	git(t, root, "checkout", "-q", "-b", "linked")
+	git(t, root, "rm", "-r", "-q", "app")
+	if err := os.RemoveAll(project); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, project); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	git(t, root, "add", "app")
+	git(t, root, "commit", "-q", "--no-verify", "-m", "app is a link to another checkout")
+	git(t, root, "checkout", "-q", nested)
+	testutil.Chdir(t, project)
+	for _, args := range [][]string{nil, {"--post-checkout"}} {
+		if out, err := runInstallHook(args...); err != nil {
+			t.Fatalf("install-hook %v: %v %s", args, err, out)
+		}
+	}
+	testutil.Chdir(t, root)
+	untouched := func(step string) {
+		t.Helper()
+		if _, err := os.Stat(filepath.Join(other, "synced-by-hook")); !os.IsNotExist(err) {
+			t.Fatalf("%s wrote into the other checkout: %v", step, err)
+		}
+		if calls, _ := os.ReadFile(log); strings.Contains(string(calls), "cwd="+canonicalPath(t, other)) {
+			t.Fatalf("%s ran agnostic-ai in the other checkout: %s", step, calls)
+		}
+	}
+
+	// A real branch switch: post-checkout runs with app a link out.
+	out, err := runGitWithFakeCLI(t, root, bin, "checkout", "-q", "linked")
+	if err != nil || strings.TrimSpace(out) != "" {
+		t.Errorf("checkout of the branch with the link: %v %q", err, out)
+	}
+	if target, err := os.Readlink(project); err != nil || target != other {
+		t.Fatalf("the fixture's app is not the link: %q %v", target, err)
+	}
+	untouched("post-checkout")
+	hooks := filepath.Join(root, ".git", "hooks")
+	for _, hook := range [][]string{{"post-merge", "0"}, {"post-rewrite", "rebase"}} {
+		if out, err := runHookFile(t, root, bin, filepath.Join(hooks, hook[0]), hook[1:]...); err != nil || out != "" {
+			t.Errorf("%s with the link: %v %q", hook[0], err, out)
+		}
+		untouched(hook[0])
+	}
+	out, err = runHookFile(t, root, bin, filepath.Join(hooks, "pre-commit"))
+	if err == nil || !strings.Contains(out, "leads outside this worktree") || strings.Count(strings.TrimSpace(out), "\n") != 0 {
+		t.Errorf("pre-commit with the link: want one line and a failure, got %v %q", err, out)
+	}
+	untouched("pre-commit")
+	for name, command := range managerSyncCommands(t, "app") {
+		cmd := exec.Command("sh", "-c", command)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s lines with the link: %v %s", name, err, out)
+		}
+		untouched(name + " lines")
+	}
+	if calls, _ := os.ReadFile(log); len(calls) != 0 {
+		t.Errorf("agnostic-ai ran with the link in place: %s", calls)
+	}
+
+	// Back on the branch with the real folder the hook syncs it.
+	if out, err := runGitWithFakeCLI(t, root, bin, "checkout", "-q", nested); err != nil {
+		t.Fatalf("checkout back: %v %s", err, out)
+	}
+	calls, _ := os.ReadFile(log)
+	if want := "project cwd=" + canonicalPath(t, project); strings.TrimSpace(string(calls)) != want {
+		t.Errorf("calls after checking out the real folder = %q, want %q", calls, want)
+	}
+	if _, err := os.Stat(filepath.Join(project, "synced-by-hook")); err != nil {
+		t.Errorf("the real folder was not synced: %v", err)
+	}
+}
+
+// A hook moved from the root with --force, or written before the guard,
+// still has the plain cd. Installing for the nested project adds the
+// guard, in the block only.
+func TestInstallHook_NestedInstallAddsTheWorktreeGuardToAnInstalledBlock(t *testing.T) {
+	root, _ := subfolderProject(t, "app")
+	hooks := filepath.Join(root, ".git", "hooks")
+	preamble := "#!/bin/sh\n" + projectHookCd + "\n\n"
+	nestedCheck := projectHook.forProject("app/", false)
+	nestedSync := postMergeHook.forProject("app/", false)
+	earlier := map[string]string{
+		"pre-commit": preamble + strings.Replace(nestedCheck.text(), projectHookGuardedCd+"\n"+projectHookCheckGuard, projectHookCd, 1),
+		"post-merge": preamble + strings.Replace(nestedSync.text(), projectHookGuardedCd+"\n"+projectHookSyncGuard, projectHookCd, 1),
+	}
+	for file, content := range earlier {
+		if strings.Contains(content, "agnostic_ai_top") {
+			t.Fatalf("fixture for %s already has the guard", file)
+		}
+		if err := os.WriteFile(filepath.Join(hooks, file), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, args := range [][]string{nil, {"--post-checkout"}} {
+		if out, err := runInstallHook(args...); err != nil || !strings.Contains(out, "updated the checks in") {
+			t.Fatalf("install-hook %v: %v %q", args, err, out)
+		}
+	}
+	if got := readHook(t, filepath.Join(hooks, "pre-commit")); got != preamble+nestedCheck.text() {
+		t.Errorf("pre-commit:\n%s\nwant:\n%s", got, preamble+nestedCheck.text())
+	}
+	if got := readHook(t, filepath.Join(hooks, "post-merge")); got != preamble+nestedSync.text() {
+		t.Errorf("post-merge:\n%s\nwant:\n%s", got, preamble+nestedSync.text())
+	}
+	for _, args := range [][]string{nil, {"--post-checkout"}} {
+		if out, err := runInstallHook(args...); err != nil || strings.Contains(out, "updated") {
+			t.Errorf("rerun of install-hook %v changed the hooks again: %v %q", args, err, out)
+		}
+	}
+}
+
+// A project at the root keeps the hook main writes, byte for byte.
+func TestInstallHook_RootProjectHookHasNoWorktreeGuard(t *testing.T) {
+	dir := hookProjectRepo(t)
+	if out, err := runInstallHook(); err != nil {
+		t.Fatalf("install-hook: %v %s", err, out)
+	}
+	got := readHook(t, filepath.Join(dir, ".git", "hooks", "pre-commit"))
+	if got != "#!/bin/sh\n"+projectHook.text() || strings.Contains(got, "agnostic_ai_top") {
+		t.Errorf("the root hook changed:\n%s", got)
 	}
 }

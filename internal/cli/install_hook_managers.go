@@ -26,6 +26,10 @@ type hookManager struct {
 	// a config in the folder first and end quietly without one, as the
 	// git hooks do: with the folder kept and its config gone, project
 	// would sync a project above it, or fail after git has switched.
+	// After the cd they compare physical paths, as the git hooks do, so a
+	// folder that a branch replaced with a link out of the worktree is
+	// not synced or checked. lefthook's check has no such test: its root
+	// setting changes folder before the command starts.
 	preCommitIn, syncIn string
 	// install applies the config.
 	install string
@@ -59,15 +63,15 @@ post-rewrite:
 		syncIn: `post-checkout:
   commands:
     agnostic-ai-sync:
-      run: '[ "{3}" = 1 ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'
+      run: '[ "{3}" = 1 ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac'
 post-merge:
   commands:
     agnostic-ai-sync:
-      run: '[ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'
+      run: '[ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac'
 post-rewrite:
   commands:
     agnostic-ai-sync:
-      run: '[ "{1}" = rebase ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'`,
+      run: '[ "{1}" = rebase ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac'`,
 		install: "lefthook install",
 	},
 	{
@@ -86,20 +90,20 @@ agnostic-ai project
 [ "$1" = rebase ] || exit 0
 agnostic-ai project`,
 		preCommitIn: `# .husky/pre-commit
-cd <dir> && agnostic-ai project --check --against index`,
+agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 1; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project --check --against index ;; *) echo "agnostic-ai check skipped, <dir> leads outside this worktree" >&2; exit 1 ;; esac`,
 		syncIn: `# .husky/post-checkout
 [ "$3" = 1 ] || exit 0
 [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0
-cd <dir> && agnostic-ai project
+agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac
 
 # .husky/post-merge
 [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0
-cd <dir> && agnostic-ai project
+agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac
 
 # .husky/post-rewrite
 [ "$1" = rebase ] || exit 0
 [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0
-cd <dir> && agnostic-ai project`,
+agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac`,
 		install: "npm install (husky's prepare script)",
 	},
 	{
@@ -129,7 +133,7 @@ repos:
     hooks:
       - id: agnostic-ai-check
         name: agnostic-ai project --check
-        entry: sh -c 'cd <dir> && agnostic-ai project --check --against index'
+        entry: sh -c 'agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 1; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project --check --against index ;; *) echo "agnostic-ai check skipped, <dir> leads outside this worktree" >&2; exit 1 ;; esac'
         language: system
         pass_filenames: false`,
 		syncIn: `default_install_hook_types: [pre-commit, post-checkout, post-merge, post-rewrite]
@@ -138,7 +142,7 @@ repos:
     hooks:
       - id: agnostic-ai-sync
         name: agnostic-ai project
-        entry: sh -c '[ "${PRE_COMMIT_CHECKOUT_TYPE:-1}" = 1 ] && [ "${PRE_COMMIT_REWRITE_COMMAND:-rebase}" = rebase ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'
+        entry: sh -c '[ "${PRE_COMMIT_CHECKOUT_TYPE:-1}" = 1 ] && [ "${PRE_COMMIT_REWRITE_COMMAND:-rebase}" = rebase ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; agnostic_ai_top="$(pwd -P)"; cd <dir> || exit 0; case "$(pwd -P)/" in "$agnostic_ai_top"/*) agnostic-ai project ;; esac'
         language: system
         pass_filenames: false
         always_run: true

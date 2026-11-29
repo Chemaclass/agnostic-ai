@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -132,8 +133,22 @@ const projectHookRootLine = `root="$(git rev-parse --show-toplevel)" || exit 1`
 
 const projectHookResolver = projectHookRootLine + "\n" + projectHookEnter
 
+const projectHookCd = `cd "$root" || exit 1`
+
+// A project below the worktree root is entered by name, and a later
+// branch may replace that folder with a link to another checkout. The
+// hook would then check, or sync, a project outside this worktree. So
+// the hook of such a project compares physical paths after the cd: the
+// sync hooks end quietly, and the pre-commit check fails. A project at
+// the root needs none of this, and its hook keeps the plain cd.
+const (
+	projectHookGuardedCd  = `agnostic_ai_top="$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" && cd "$root" || exit 1`
+	projectHookCheckGuard = `case "$(pwd -P)/" in "$agnostic_ai_top"/*) ;; *) echo "agnostic-ai: $root leads outside this worktree, so nothing was checked" >&2; exit 1 ;; esac`
+	projectHookSyncGuard  = `case "$(pwd -P)/" in "$agnostic_ai_top"/*) ;; *) exit 0 ;; esac`
+)
+
 // projectHookEnter changes into the project folder and picks the binary.
-const projectHookEnter = `cd "$root" || exit 1
+const projectHookEnter = projectHookCd + `
 agnostic_ai_bin=agnostic-ai
 if [ -x "$root/node_modules/.bin/agnostic-ai" ]; then
 	agnostic_ai_bin="$root/node_modules/.bin/agnostic-ai"
@@ -264,10 +279,29 @@ func isHookRootLine(line string) bool {
 func (b hookBlock) forProject(prefix string, retarget bool) hookBlock {
 	b.rootLine = hookRootLine(prefix)
 	b.retarget = retarget
-	b.checks = strings.Replace(b.checks, projectHookRootLine, b.rootLine, 1)
+	enter := func(text string) string { return text }
+	if b.rootLine != projectHookRootLine {
+		guard := projectHookGuardedCd + "\n" + projectHookCheckGuard
+		if b.syncs() {
+			guard = projectHookGuardedCd + "\n" + projectHookSyncGuard
+		}
+		enter = func(text string) string { return strings.Replace(text, projectHookCd, guard, 1) }
+		// A block that still has the plain cd gets the guard: one
+		// --force moved here from the root, or one from before the guard.
+		blockUpgrades := map[string]string{projectHookCd: guard}
+		maps.Copy(blockUpgrades, b.blockUpgrades)
+		b.blockUpgrades = blockUpgrades
+		// The reorders run after the line upgrades, so they see the guard.
+		reorders := make(map[string]string, len(b.reorders))
+		for old, next := range b.reorders {
+			reorders[enter(old)] = enter(next)
+		}
+		b.reorders = reorders
+	}
+	b.checks = enter(strings.Replace(b.checks, projectHookRootLine, b.rootLine, 1))
 	upgrades := make(map[string]string, len(b.upgrades))
 	for old, next := range b.upgrades {
-		upgrades[old] = strings.Replace(next, projectHookRootLine, b.rootLine, 1)
+		upgrades[old] = enter(strings.Replace(next, projectHookRootLine, b.rootLine, 1))
 	}
 	b.upgrades = upgrades
 	return b
