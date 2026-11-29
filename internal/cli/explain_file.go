@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -112,9 +113,17 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 	// A planned file is a fair question, so a missing path still gets an
 	// answer. A directory matches no file pattern and would mislead.
 	var fileNote string
-	if info, statErr := os.Stat(abs); errors.Is(statErr, os.ErrNotExist) {
+	info, statErr := os.Stat(abs)
+	switch {
+	case errors.Is(statErr, os.ErrNotExist):
 		fileNote = rel + " does not exist; matching is by path only"
-	} else if statErr == nil && info.IsDir() {
+	case statErr != nil:
+		// os.Stat names the path itself, so keep only its cause.
+		if pathErr, ok := errors.AsType[*fs.PathError](statErr); ok {
+			statErr = pathErr.Err
+		}
+		return explainFileOutput{}, fmt.Errorf("%s: %w", input, statErr)
+	case info.IsDir():
 		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
 	}
 

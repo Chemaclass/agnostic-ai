@@ -3,11 +3,14 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -356,5 +359,21 @@ func TestExplainFile_NotesAMissingFileAndRefusesADirectory(t *testing.T) {
 	_, err = runExplainFile(t, "--file", "src", "--target", "cursor")
 	if err == nil || !strings.Contains(err.Error(), "src: is a directory") {
 		t.Errorf("directory: err=%v", err)
+	}
+}
+
+func TestExplainFile_ReportsAPathItCannotInspect(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink loops need privileges on Windows")
+	}
+	dir := setupFileContextFixture(t, "cursor")
+	testutil.Chdir(t, dir)
+	silence(t)
+	if err := os.Symlink("loop.go", filepath.Join(dir, "loop.go")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runExplainFile(t, "--file", "loop.go", "--target", "cursor")
+	if err == nil || !strings.HasPrefix(err.Error(), "loop.go: ") || !errors.Is(err, syscall.ELOOP) {
+		t.Errorf("symlink loop: err=%v\n%s", err, out)
 	}
 }
