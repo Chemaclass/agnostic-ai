@@ -21,7 +21,7 @@ func newMailboxStatsCmd() *cobra.Command {
 	var since string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "stats [--since <date>] [--json]",
+		Use:   "stats",
 		Short: "Print counts and durations from the mailbox.",
 		Long: `Print counts and durations from every mailbox thread on this computer: threads, messages, refusals, delivery time, human actions, handoffs and review requests. Durations are in seconds. With no data, counts are 0 and medians, percentiles and ratios are null.
 
@@ -64,8 +64,8 @@ The output holds no message text, paths or session IDs, and draws no conclusions
 			return printMailboxStats(cmd.OutOrStdout(), stats, note)
 		},
 	}
-	cmd.Flags().StringVar(&since, "since", "", "count only messages, events and refusals from this date on (YYYY-MM-DD, UTC)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	cmd.Flags().StringVar(&since, "since", "", "Count only messages, events and refusals from this date on (YYYY-MM-DD, UTC)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the counts as JSON")
 	return cmd
 }
 

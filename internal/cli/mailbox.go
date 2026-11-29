@@ -158,6 +158,20 @@ func (w mailboxWording) commandError(err error) error {
 
 const mailboxNotSent = "Not sent"
 
+// mailboxThreadArg reads the thread from the argument, as show takes
+// it, or from --thread, which earlier releases required.
+func mailboxThreadArg(cmd *cobra.Command, flag string, args []string) (string, error) {
+	switch {
+	case len(args) == 1 && flag != "" && flag != args[0]:
+		return "", fmt.Errorf("two threads named, %s and --thread %s: pass one", mailboxShown(args[0]), mailboxShown(flag))
+	case len(args) == 1:
+		return args[0], nil
+	case flag != "" || cmd.Flags().Changed("thread"):
+		return flag, nil
+	}
+	return "", fmt.Errorf("name the thread: %s <thread>; list yours with agnostic-ai mailbox list", cmd.CommandPath())
+}
+
 func runMailboxAgent(cmd *cobra.Command, wording mailboxWording, run func(context.Context, mailboxAgent) error) error {
 	agent, err := currentMailboxAgent()
 	if err != nil {
@@ -213,6 +227,7 @@ func newMailboxRefsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "refs",
 		Short:   "Print the Git refs for a code review.",
+		Long:    `Print the worktree, base, commit and changed paths of a code review as JSON. Run it inside the Git worktree to review. Pass the output as the "refs" field of a review_request to mailbox send. This command only reads Git and needs no session.`,
 		Example: "  agnostic-ai mailbox refs --base origin/main",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -227,8 +242,8 @@ func newMailboxRefsCmd() *cobra.Command {
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(refs)
 		},
 	}
-	cmd.Flags().StringVar(&base, "base", "", "base ref or commit ID (uses local origin/HEAD when present)")
-	cmd.Flags().StringVar(&commit, "commit", "", "commit ref or ID to review (default HEAD)")
+	cmd.Flags().StringVar(&base, "base", "", "Base ref or commit ID (uses local origin/HEAD when present)")
+	cmd.Flags().StringVar(&commit, "commit", "", "Commit ref or ID to review (default HEAD)")
 	return cmd
 }
 

@@ -70,12 +70,16 @@ The sender is the session this command detects, which is context, not proof of i
 func newMailboxDoneCmd() *cobra.Command {
 	var thread string
 	cmd := &cobra.Command{
-		Use:     "done",
+		Use:     "done <thread>",
 		Short:   "Close a mailbox thread this session is in.",
-		Long:    "Send a done message that closes the thread once its accepted messages are delivered. The sender is the session this command detects.",
-		Example: "  agnostic-ai mailbox done --thread th_20261121_7f3a9c10",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Long:    "Send a done message that closes the thread once its accepted messages are delivered. The sender is the session this command detects. Name the thread as the argument; --thread <id> works too.",
+		Example: "  agnostic-ai mailbox done th_20261121_7f3a9c10",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			thread, err := mailboxThreadArg(cmd, thread, args)
+			if err != nil {
+				return err
+			}
 			return runMailboxAgent(cmd, mailboxWording{verb: mailboxNotSent, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				req := mailbox.SendRequest{Type: mailbox.Done, Thread: thread}
 				to, err := agent.store.Peer(ctx, thread, agent.me)
@@ -90,8 +94,7 @@ func newMailboxDoneCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&thread, "thread", "", "thread to close")
-	_ = cmd.MarkFlagRequired("thread")
+	cmd.Flags().StringVar(&thread, "thread", "", "Thread to close (same as the argument)")
 	return cmd
 }
 

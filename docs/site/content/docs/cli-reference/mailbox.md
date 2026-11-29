@@ -80,10 +80,10 @@ The receipt names the saved handoff note or says when there is none. The reader 
 ## mailbox done
 
 ```text
-agnostic-ai mailbox done --thread <id>
+agnostic-ai mailbox done <thread>
 ```
 
-Sends a `done` message. Once approved, the thread moves to closing and closes after its accepted messages are delivered. A second `done` while one waits for approval is refused with `closed` and says that one already waits. The thread stays `open` until the first is approved.
+Sends a `done` message. `--thread <id>` names the thread too, as earlier releases required. Once approved, the thread moves to closing and closes after its accepted messages are delivered. A second `done` while one waits for approval is refused with `closed` and says that one already waits. The thread stays `open` until the first is approved.
 
 ```text
 Held for approval in the companion. Thread th_20261121_033e736b, message 2. The thread closes after it is approved.
@@ -152,11 +152,11 @@ Released 0 paths: this session holds none of them in /Users/you/Code/app.
 ## mailbox accept and decline
 
 ```text
-agnostic-ai mailbox accept --thread <id> --n <n>
-agnostic-ai mailbox decline --thread <id> --n <n>
+agnostic-ai mailbox accept <thread> --n <n>
+agnostic-ai mailbox decline <thread> --n <n>
 ```
 
-Answer a handoff offered to this session. Accepting moves the paths only when no other session holds them at that moment. The sender of the offer gets `ownership`, and a session outside the thread gets `not-in-thread`. An agent answers a handoff only after the hook delivered it to its session. `--n` is the message number that `mailbox show` prints, starting at 1.
+Answer a handoff offered to this session. `--thread <id>` names the thread too, as earlier releases required. Accepting moves the paths only when no other session holds them at that moment. Declining moves no path and records the answer on the thread. The sender of the offer gets `ownership`, and a session outside the thread gets `not-in-thread`. An agent answers a handoff only after the hook delivered it to its session. `--n` is the message number that `mailbox show` prints, starting at 1.
 
 ```text
 Handoff accepted. Work only in /Users/you/Code/app: src/parser.go.

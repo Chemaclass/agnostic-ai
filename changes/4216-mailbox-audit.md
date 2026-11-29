@@ -7,3 +7,5 @@
 - A second `mailbox done` while the first waits for approval says `A done message for this thread already waits for approval.` Before, it said the thread was closing or closed while `mailbox show` still printed `"status": "open"`. The guard stays `closed`.
 - `mailbox list --help` explains `cap` and `count`: a done message and a rejected message do not count toward the limit.
 - `mailbox stats` rounds a fraction to three decimals in its plain output, such as `refusals.perSendAttempt: 0.81`. Before, it printed 16 digits. `--json` keeps every digit.
+- `mailbox done`, `accept` and `decline` take the thread as an argument, as `mailbox show` does: `agnostic-ai mailbox done th_20261121_7f3a9c10`. `--thread <id>` still works.
+- `mailbox decline --help` says what declining does, `mailbox list` has an example, `mailbox refs --help` says where its output goes, and every mailbox flag description starts with a capital letter.

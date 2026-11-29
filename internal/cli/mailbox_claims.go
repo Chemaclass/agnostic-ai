@@ -14,7 +14,7 @@ import (
 func newMailboxClaimCmd() *cobra.Command {
 	var worktree string
 	cmd := &cobra.Command{
-		Use:     "claim [--worktree <dir>] <path>...",
+		Use:     "claim <path>...",
 		Short:   "Claim paths in a worktree for this session.",
 		Long:    "Claim paths so other sessions see that this session works on them. Run it inside the worktree; --worktree defaults to the Git root of the current folder. A path another session holds is refused and names the holder.",
 		Example: `  agnostic-ai mailbox claim internal/mailbox docs/site/content/docs/mailbox.md`,
@@ -33,14 +33,14 @@ func newMailboxClaimCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&worktree, "worktree", "", "worktree that holds the paths (default: the Git root of the current folder)")
+	cmd.Flags().StringVar(&worktree, "worktree", "", "Worktree that holds the paths (default: the Git root of the current folder)")
 	return cmd
 }
 
 func newMailboxReleaseCmd() *cobra.Command {
 	var worktree string
 	cmd := &cobra.Command{
-		Use:     "release [--worktree <dir>] <path>...",
+		Use:     "release <path>...",
 		Short:   "Release paths this session claimed.",
 		Long:    "Release claimed paths so other sessions can claim them. --worktree defaults to the Git root of the current folder. A path this session does not hold is left as it is.",
 		Example: `  agnostic-ai mailbox release internal/mailbox`,
@@ -65,7 +65,7 @@ func newMailboxReleaseCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&worktree, "worktree", "", "worktree that holds the paths (default: the Git root of the current folder)")
+	cmd.Flags().StringVar(&worktree, "worktree", "", "Worktree that holds the paths (default: the Git root of the current folder)")
 	return cmd
 }
 
@@ -93,16 +93,22 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 	var thread string
 	var n int
 	short, done, verb := "Accept a handoff offered to this session.", "Handoff accepted.", "Not accepted"
+	long := "Accept a handoff that was offered to the session this runs in. Accepting moves the paths to this session only if no other session holds them at that moment."
 	if action == "decline" {
 		short, done, verb = "Decline a handoff offered to this session.", "Handoff declined.", "Not declined"
+		long = "Decline a handoff that was offered to the session this runs in. Declining moves no path: the offered paths stay with the session that holds them, and the thread records the answer."
 	}
 	cmd := &cobra.Command{
-		Use:     action + " --thread <id> --n <n>",
+		Use:     action + " <thread> --n <n>",
 		Short:   short,
-		Long:    "Answer a handoff that was offered to the session this runs in. Accepting moves the paths to this session only if no other session holds them at that moment.",
-		Example: "  agnostic-ai mailbox " + action + " --thread th_20261121_7f3a9c10 --n 2",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Long:    long + " Name the thread as the argument; --thread <id> works too. --n is the message number that mailbox show prints.",
+		Example: "  agnostic-ai mailbox " + action + " th_20261121_7f3a9c10 --n 2",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			thread, err := mailboxThreadArg(cmd, thread, args)
+			if err != nil {
+				return err
+			}
 			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				if n < 1 {
 					return fmt.Errorf("--n starts at 1, not %d: it is the number of the handoff message in the thread", n)
@@ -123,17 +129,17 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&thread, "thread", "", "thread that holds the handoff")
-	cmd.Flags().IntVar(&n, "n", 0, "number of the handoff message in the thread")
-	_ = cmd.MarkFlagRequired("thread")
+	cmd.Flags().StringVar(&thread, "thread", "", "Thread that holds the handoff (same as the argument)")
+	cmd.Flags().IntVar(&n, "n", 0, "Number of the handoff message in the thread")
 	_ = cmd.MarkFlagRequired("n")
 	return cmd
 }
 
 func newMailboxListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List the mailbox threads this session is in.",
+		Use:     "list",
+		Short:   "List the mailbox threads this session is in.",
+		Example: "  agnostic-ai mailbox list",
 		Long: `Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.
 
 Each thread shows "cap", the most messages it takes, and "count", how many count toward that limit. A done message and a rejected message do not count, so "count" can be lower than the number of messages listed.`,

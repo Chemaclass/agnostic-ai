@@ -4,6 +4,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
@@ -134,6 +138,28 @@ func TestMailboxDone_ASecondDoneSaysOneAlreadyWaits(t *testing.T) {
 	}
 }
 
+func TestMailboxDone_TakesTheThreadAsArgumentOrFlag(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	f.approval(false)
+	f.as(agentClaude)
+	id := threadOf(t, f.mustSend(question(agentCodex)))
+	other := threadOf(t, f.mustSend(question(agentCodex)))
+	for _, args := range [][]string{{"mailbox", "done"}, {"mailbox", "done", id, "--thread", other}, {"mailbox", "accept", "--n", "1"}} {
+		if out, err := runRoot(t, args...); err == nil || !strings.Contains(err.Error(), "thread") {
+			t.Errorf("%v = %q, %v; want an error that names the thread", args, out, err)
+		}
+	}
+	if f.thread(id).Status != mailbox.Open || f.thread(other).Status != mailbox.Open {
+		t.Error("a refused done closed a thread")
+	}
+	if out, err := runRoot(t, "mailbox", "done", id, "--thread", id); err != nil || !strings.HasPrefix(out, "The thread is closing.") {
+		t.Errorf("done with the same thread twice = %q, %v", out, err)
+	}
+	if out, err := runRoot(t, "mailbox", "done", other); err != nil || !strings.HasPrefix(out, "The thread is closing.") {
+		t.Errorf("done <thread> = %q, %v", out, err)
+	}
+}
+
 func TestMailboxStats_PlainOutputRoundsRatios(t *testing.T) {
 	ratio, seconds := 17.0/21, 0.023458
 	stats := mailbox.Stats{}
@@ -147,5 +173,33 @@ func TestMailboxStats_PlainOutputRoundsRatios(t *testing.T) {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("plain stats miss %q:\n%s", line, out.String())
 		}
+	}
+}
+
+func TestMailboxHelp_FlagsStartUpperCaseAndCommandsHaveAnExample(t *testing.T) {
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		if cmd.Runnable() && !cmd.HasSubCommands() && cmd.Example == "" {
+			t.Errorf("%s has no example", cmd.CommandPath())
+		}
+		if strings.Contains(cmd.Use, "[--") {
+			t.Errorf("%s repeats its flags in the usage line %q", cmd.CommandPath(), cmd.Use)
+		}
+		cmd.LocalFlags().VisitAll(func(flag *pflag.Flag) {
+			if first := []rune(flag.Usage)[0]; !unicode.IsUpper(first) {
+				t.Errorf("%s --%s: %q does not start with an upper-case letter", cmd.CommandPath(), flag.Name, flag.Usage)
+			}
+		})
+		for _, sub := range cmd.Commands() {
+			walk(sub)
+		}
+	}
+	walk(newMailboxCmd())
+	decline := newMailboxAnswerCmd("decline").Long
+	if !strings.Contains(decline, "Declin") || strings.Contains(decline, "Accepting moves") {
+		t.Errorf("decline help = %q", decline)
+	}
+	if !strings.Contains(newMailboxRefsCmd().Long, "mailbox send") {
+		t.Errorf("refs help does not name mailbox send: %q", newMailboxRefsCmd().Long)
 	}
 }
