@@ -61,7 +61,7 @@ Load all specs and report parse errors. On success it prints `loaded 12 specs. o
 
 ## lint
 
-Check spec quality after parsing. Exits 1 on errors. Each code is on [lint codes](@/docs/cli-reference/lint-codes.md); `agnostic-ai explain LINT011` prints one code's cause, fix, and config key.
+Check spec quality after parsing. Exits 1 on errors, and stderr then says how many findings failed the run, such as `lint failed on 1 error`. `--quiet` drops the `ok` line of a clean run and the `explain` hint, and keeps the findings and their count. Each code is on [lint codes](@/docs/cli-reference/lint-codes.md); `agnostic-ai explain LINT011` prints one code's cause, fix, and config key.
 
 ```bash
 agnostic-ai lint --strict

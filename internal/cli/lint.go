@@ -133,7 +133,9 @@ func newLintCmd() *cobra.Command {
 					return printLintJSON(cmd, "lint", findings, strict)
 				}
 				if len(findings) == 0 {
-					cmd.Printf("ok — %d file%s clean\n", len(files), plural(len(files)))
+					if verbosity >= levelDefault {
+						cmd.Printf("ok — %d file%s clean\n", len(files), plural(len(files)))
+					}
 					return nil
 				}
 				printLintFindings(cmd, findings)
@@ -165,7 +167,9 @@ func newLintCmd() *cobra.Command {
 			}
 
 			if len(findings) == 0 {
-				cmd.Printf("ok — %d spec%s clean\n", len(entries), plural(len(entries)))
+				if verbosity >= levelDefault {
+					cmd.Printf("ok — %d spec%s clean\n", len(entries), plural(len(entries)))
+				}
 				return nil
 			}
 
@@ -181,6 +185,8 @@ func newLintCmd() *cobra.Command {
 	return cmd
 }
 
+// printLintFindings prints each finding and the count. --quiet drops the
+// explain hint, which is advice and not part of the result.
 func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 	for _, f := range findings {
 		cmd.Printf("%s\n", f)
@@ -188,7 +194,9 @@ func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 	errorCount, warnCount := countSeverity(findings, lintError), countSeverity(findings, lintWarn)
 	cmd.Printf("\n%d finding%s: %d error%s, %d warning%s\n",
 		len(findings), plural(len(findings)), errorCount, plural(errorCount), warnCount, plural(warnCount))
-	cmd.Printf("Run `agnostic-ai explain %s` for a code's cause and fix.\n", findings[0].Code)
+	if verbosity >= levelDefault {
+		cmd.Printf("Run `agnostic-ai explain %s` for a code's cause and fix.\n", findings[0].Code)
+	}
 }
 
 // lintFileArgs expands a `-` argument to the paths stdin lists, one per
@@ -232,9 +240,22 @@ func printLintJSON(cmd *cobra.Command, command string, findings []lintFinding, s
 }
 
 // lintExitErr fails on any error finding, and on a warning with strict.
+// Its text names the findings that failed the run, which the count
+// printed above it does not say.
 func lintExitErr(findings []lintFinding, strict bool) error {
-	if countSeverity(findings, lintError) > 0 || (strict && countSeverity(findings, lintWarn) > 0) {
-		return errors.New("lint failed")
+	errorCount, warnCount := countSeverity(findings, lintError), 0
+	if strict {
+		warnCount = countSeverity(findings, lintWarn)
+	}
+	errorText := fmt.Sprintf("%d error%s", errorCount, plural(errorCount))
+	warnText := fmt.Sprintf("%d warning%s (--strict)", warnCount, plural(warnCount))
+	switch {
+	case errorCount > 0 && warnCount > 0:
+		return errors.New("lint failed on " + errorText + " and " + warnText)
+	case errorCount > 0:
+		return errors.New("lint failed on " + errorText)
+	case warnCount > 0:
+		return errors.New("lint failed on " + warnText)
 	}
 	return nil
 }
