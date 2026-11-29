@@ -339,6 +339,9 @@ Formats: `--format text|mermaid|dot|json`. Narrow with `--target`, `--spec`, or 
 {% <details summary="Graph flags, formats, and ordering"> %}
 
 - Rows sort by spec name, then target. Without `targets`, graph covers every tool that can render your setup.
+- A spec that no configured target emits shows a row of `-`.
+- Two specs of different kinds that share a name get one row each, labelled `style (rule)` and `style (skill)`.
+- `mermaid` and `dot` link each spec to the files it produces and group the files in one box per target.
 - `mermaid` starts with `graph LR`, `dot` pipes to Graphviz (`agnostic-ai graph --format dot | dot -Tsvg > graph.svg`), and `json` gives one record per file:
 
 ```json
@@ -350,7 +353,7 @@ Formats: `--format text|mermaid|dot|json`. Narrow with `--target`, `--spec`, or 
 | `--format` | `text` (default, aligned table), `mermaid`, `dot`, `json`. |
 | `--json` | Same as `--format json`. Fails with another `--format`. |
 | `--target` | Restrict to one configured target. Any other name fails. |
-| `--spec` | Restrict to one spec name. |
+| `--spec` | Restrict to one spec name. A name no spec has fails. |
 | `--kind` | Restrict to one kind: agent, skill, rule, hook, mcp, command, settings, review, environment, ignore. Any other kind fails. |
 
 {% </details> %}

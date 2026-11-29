@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -82,12 +83,23 @@ func newGraphCmd() *cobra.Command {
 			if targets := graphTargets(cfg); targetFilter != "" && !slices.Contains(targets, targetFilter) {
 				return notATargetError(targetFilter, targets)
 			}
-			edges, err := computeGraphEdges(bundle, cfg, graphFilter{spec: specFilter, target: targetFilter, kind: kindFilter})
+			if err := validateGraphSpec(specFilter, bundle); err != nil {
+				return err
+			}
+			filter := graphFilter{spec: specFilter, target: targetFilter, kind: kindFilter}
+			edges, err := computeGraphEdges(bundle, cfg, filter)
 			if err != nil {
 				return err
 			}
 			sortGraphEdges(edges)
-			return renderGraph(cmd.OutOrStdout(), format, edges, cfg.Targets, specFilter, targetFilter, kindFilter)
+			return renderGraph(cmd.OutOrStdout(), format, graphData{
+				edges: edges,
+				rows:  graphRows(bundle, filter),
+				// Edges come from every adapter when the config names no
+				// target, so the columns must offer the same set.
+				targets:    graphColumns(graphTargets(cfg), filter),
+				configured: graphColumns(cfg.Targets, filter),
+			})
 		},
 	}
 	cmd.Flags().StringVar(&format, "format", graphFormatText, "Output format: text, mermaid, dot, json.")
@@ -125,10 +137,62 @@ func validateGraphKind(kind string) error {
 	return fmt.Errorf("unknown --kind %q; expected one of: %s", kind, strings.Join(kinds, ", "))
 }
 
+// validateGraphSpec rejects a --spec name that no loaded spec has, so a
+// typo does not look like a spec without outputs.
+func validateGraphSpec(name string, b spec.Bundle) error {
+	if name == "" {
+		return nil
+	}
+	entries := b.All()
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.Name == name {
+			return nil
+		}
+		names = append(names, e.Name)
+	}
+	if s := suggest.Name(name, names); s != "" {
+		return fmt.Errorf("unknown --spec %q (did you mean %s?)", name, s)
+	}
+	return fmt.Errorf("unknown --spec %q; run `agnostic-ai list` to see the spec names", name)
+}
+
 // graphFilter narrows the graph to one spec, target, or kind. An empty
 // field matches everything.
 type graphFilter struct {
 	spec, target, kind string
+}
+
+// matches reports whether e passes the spec and kind filters.
+func (f graphFilter) matches(e spec.Entry) bool {
+	return (f.spec == "" || e.Name == f.spec) && (f.kind == "" || string(e.Kind) == f.kind)
+}
+
+// graphRows lists the specs the filter keeps, whether or not a target
+// emits them, so a spec without outputs still gets a matrix row.
+func graphRows(b spec.Bundle, f graphFilter) []graphRow {
+	var rows []graphRow
+	for _, e := range b.All() {
+		if f.matches(e) {
+			rows = append(rows, graphRow{e.Name, string(e.Kind)})
+		}
+	}
+	return rows
+}
+
+// graphColumns lists the targets in names that the filter keeps, in
+// that order, leaving out names no adapter matches.
+func graphColumns(names []string, f graphFilter) []string {
+	var cols []string
+	for _, t := range names {
+		if f.target != "" && t != f.target {
+			continue
+		}
+		if _, err := adapters.Resolve(t); err == nil {
+			cols = append(cols, t)
+		}
+	}
+	return cols
 }
 
 // graphTargets returns the configured targets, or every adapter when the
@@ -169,7 +233,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 			continue
 		}
 		for _, e := range b.All() {
-			if f.spec != "" && e.Name != f.spec || f.kind != "" && string(e.Kind) != f.kind {
+			if !f.matches(e) {
 				continue
 			}
 			single := singleEntryBundle(e)
@@ -215,16 +279,28 @@ func sortGraphEdges(edges []graphEdge) {
 	})
 }
 
-func renderGraph(w io.Writer, format string, edges []graphEdge, configuredTargets []string, specFilter, targetFilter, kindFilter string) error {
+// graphData is what a renderer needs: the edges, already filtered and
+// sorted, the specs the filter keeps, and the configured targets the
+// filter keeps in the order their columns print.
+type graphData struct {
+	edges []graphEdge
+	rows  []graphRow
+	// targets are the columns a target with an edge can take.
+	targets []string
+	// configured are the columns shown when no target emits anything.
+	configured []string
+}
+
+func renderGraph(w io.Writer, format string, g graphData) error {
 	switch format {
 	case graphFormatJSON:
-		return renderGraphJSON(w, edges)
+		return renderGraphJSON(w, g.edges)
 	case graphFormatMermaid:
-		return renderGraphMermaid(w, edges)
+		return renderGraphMermaid(w, g)
 	case graphFormatDOT:
-		return renderGraphDOT(w, edges)
+		return renderGraphDOT(w, g)
 	default:
-		return renderGraphText(w, edges, configuredTargets, specFilter, targetFilter, kindFilter)
+		return renderGraphText(w, g)
 	}
 }
 
@@ -237,55 +313,130 @@ func renderGraphJSON(w io.Writer, edges []graphEdge) error {
 	return enc.Encode(edges)
 }
 
-// renderGraphMermaid prints a Mermaid LR graph. Each edge becomes
-//
-//	S_<spec>["spec"] --> T_<target>["target"] --> F_<n>["path"]
-//
-// Node IDs are sanitized; labels keep the original text.
-func renderGraphMermaid(w io.Writer, edges []graphEdge) error {
-	if _, err := fmt.Fprintln(w, "graph LR"); err != nil {
-		return err
-	}
-	if len(edges) == 0 {
-		return nil
-	}
-	pathID := make(map[string]string, len(edges))
-	nextID := 0
-	for _, e := range edges {
-		sNode := "S_" + sanitizeMermaidID(e.Spec)
-		tNode := "T_" + sanitizeMermaidID(e.Target)
-		id, ok := pathID[e.Path]
+// graphFile is one output file of one target. Two targets may write the
+// same path, so the path alone is not a key.
+type graphFile struct {
+	target, path string
+}
+
+// graphPicture is the node view of the edges that Mermaid and DOT
+// share: one node per spec, the files grouped by target, and each
+// spec → file link once.
+type graphPicture struct {
+	specs   []graphRow
+	labels  []string
+	targets []string
+	files   map[string][]string
+	links   [][2]int // spec index, then file index from fileIdx
+	fileIdx map[graphFile]int
+}
+
+func newGraphPicture(g graphData) graphPicture {
+	p := graphPicture{files: map[string][]string{}, fileIdx: map[graphFile]int{}}
+	specIdx := map[graphRow]int{}
+	linked := map[[2]int]struct{}{}
+	for _, e := range g.edges {
+		r := graphRow{e.Spec, e.Kind}
+		si, ok := specIdx[r]
 		if !ok {
-			id = fmt.Sprintf("F_%d", nextID)
-			nextID++
-			pathID[e.Path] = id
+			si = len(p.specs)
+			specIdx[r] = si
+			p.specs = append(p.specs, r)
 		}
-		if _, err := fmt.Fprintf(w, "  %s[%q] --> %s[%q] --> %s[%q]\n",
-			sNode, e.Spec, tNode, e.Target, id, e.Path); err != nil {
-			return err
+		f := graphFile{e.Target, e.Path}
+		fi, ok := p.fileIdx[f]
+		if !ok {
+			fi = len(p.fileIdx)
+			p.fileIdx[f] = fi
+			p.files[e.Target] = append(p.files[e.Target], e.Path)
+		}
+		link := [2]int{si, fi}
+		if _, dup := linked[link]; !dup {
+			linked[link] = struct{}{}
+			p.links = append(p.links, link)
 		}
 	}
-	return nil
+	p.labels = graphRowLabels(p.specs)
+	// Targets in the order of g.targets, then any other in name order.
+	for _, t := range g.targets {
+		if _, ok := p.files[t]; ok && !slices.Contains(p.targets, t) {
+			p.targets = append(p.targets, t)
+		}
+	}
+	var rest []string
+	for t := range p.files {
+		if !slices.Contains(p.targets, t) {
+			rest = append(rest, t)
+		}
+	}
+	slices.Sort(rest)
+	p.targets = append(p.targets, rest...)
+	return p
+}
+
+// renderGraphMermaid prints a Mermaid LR graph: one node per spec, one
+// subgraph per target holding the files it writes, and one
+//
+//	S_<n> --> F_<n>
+//
+// link per file a spec produces. Node IDs are counters, so two names
+// never share a node; labels keep the original text.
+func renderGraphMermaid(w io.Writer, g graphData) error {
+	p := newGraphPicture(g)
+	var b strings.Builder
+	b.WriteString("graph LR\n")
+	for i, label := range p.labels {
+		fmt.Fprintf(&b, "  S_%d[%q]\n", i, label)
+	}
+	for i, t := range p.targets {
+		fmt.Fprintf(&b, "  subgraph T_%d[%q]\n", i, t)
+		for _, path := range p.files[t] {
+			fmt.Fprintf(&b, "    F_%d[%q]\n", p.fileIdx[graphFile{t, path}], path)
+		}
+		b.WriteString("  end\n")
+	}
+	for _, l := range p.links {
+		fmt.Fprintf(&b, "  S_%d --> F_%d\n", l[0], l[1])
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // renderGraphDOT prints a graphviz directed graph. No external deps;
-// just plain text the user can pipe to `dot`.
-func renderGraphDOT(w io.Writer, edges []graphEdge) error {
-	if _, err := fmt.Fprintln(w, "digraph agnostic_ai {"); err != nil {
-		return err
+// just plain text the user can pipe to `dot`. Node IDs carry the kind
+// (`spec:<kind>:<name>`) or the target (`file:<target>:<path>`), so a
+// spec named like a target, or like another spec, stays its own node.
+func renderGraphDOT(w io.Writer, g graphData) error {
+	p := newGraphPicture(g)
+	specID := func(i int) string { return "spec:" + p.specs[i].kind + ":" + p.specs[i].spec }
+	fileIDs := make([]string, len(p.fileIdx))
+	for f, i := range p.fileIdx {
+		fileIDs[i] = "file:" + f.target + ":" + f.path
 	}
-	if _, err := fmt.Fprintln(w, "  rankdir=LR;"); err != nil {
-		return err
+	var b strings.Builder
+	b.WriteString("digraph agnostic_ai {\n  rankdir=LR;\n")
+	for i, label := range p.labels {
+		fmt.Fprintf(&b, "  %q [label=%q];\n", specID(i), label)
 	}
-	for _, e := range edges {
-		if _, err := fmt.Fprintf(w, "  %q -> %q -> %q;\n", e.Spec, e.Target, e.Path); err != nil {
-			return err
+	for _, t := range p.targets {
+		fmt.Fprintf(&b, "  subgraph %q {\n    label=%q;\n", "cluster_"+t, t)
+		for _, path := range p.files[t] {
+			fmt.Fprintf(&b, "    %q [label=%q];\n", fileIDs[p.fileIdx[graphFile{t, path}]], path)
 		}
+		b.WriteString("  }\n")
 	}
-	if _, err := fmt.Fprintln(w, "}"); err != nil {
-		return err
+	for _, l := range p.links {
+		fmt.Fprintf(&b, "  %q -> %q;\n", specID(l[0]), fileIDs[l[1]])
 	}
-	return nil
+	b.WriteString("}\n")
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// graphRow identifies one matrix row. Two specs of different kinds may
+// share a name, so the name alone is not a key.
+type graphRow struct {
+	spec, kind string
 }
 
 // renderGraphText prints an aligned matrix:
@@ -294,123 +445,112 @@ func renderGraphDOT(w io.Writer, edges []graphEdge) error {
 //	name | <kind>  -        ...
 //
 // A cell holds the spec kind when that target emits the spec, or `-`
-// when nothing was produced.
-func renderGraphText(w io.Writer, edges []graphEdge, configuredTargets []string, specFilter, targetFilter, kindFilter string) error {
-	specs, targets := graphAxes(edges, configuredTargets, specFilter, targetFilter)
-	if len(specs) == 0 || len(targets) == 0 {
+// when nothing was produced. A name that more than one row uses prints
+// as `name (kind)`.
+func renderGraphText(w io.Writer, g graphData) error {
+	rows, targets := graphAxes(g)
+	if len(rows) == 0 || len(targets) == 0 {
 		_, err := fmt.Fprintln(w, "(no spec → target edges to display)")
 		return err
 	}
 
-	// kind-by-(spec,target) lookup. A spec has one kind, so the matrix
-	// cell is either that kind or `-`.
-	cell := make(map[string]map[string]string, len(specs))
-	for _, e := range edges {
-		row, ok := cell[e.Spec]
-		if !ok {
-			row = make(map[string]string, len(targets))
-			cell[e.Spec] = row
-		}
-		row[e.Target] = e.Kind
+	type cellKey struct {
+		row    graphRow
+		target string
 	}
+	emitted := make(map[cellKey]struct{}, len(g.edges))
+	for _, e := range g.edges {
+		emitted[cellKey{graphRow{e.Spec, e.Kind}, e.Target}] = struct{}{}
+	}
+	cell := func(r graphRow, target string) string {
+		if _, ok := emitted[cellKey{r, target}]; ok {
+			return r.kind
+		}
+		return "-"
+	}
+	labels := graphRowLabels(rows)
 
 	specCol := "spec"
 	specWidth := len(specCol)
-	for _, s := range specs {
-		if len(s) > specWidth {
-			specWidth = len(s)
-		}
+	for _, l := range labels {
+		specWidth = max(specWidth, len(l))
 	}
 	colWidth := make([]int, len(targets))
 	for i, t := range targets {
 		colWidth[i] = len(t)
-	}
-	for _, s := range specs {
-		row := cell[s]
-		for i, t := range targets {
-			v := row[t]
-			if v == "" {
-				v = "-"
-			}
-			if kindFilter != "" && v != kindFilter {
-				v = "-"
-			}
-			if len(v) > colWidth[i] {
-				colWidth[i] = len(v)
-			}
+		for _, r := range rows {
+			colWidth[i] = max(colWidth[i], len(cell(r, t)))
 		}
 	}
 
+	// The last column is not padded, so no line ends with a space.
 	var b strings.Builder
-	fmt.Fprintf(&b, "%-*s |", specWidth, specCol)
-	for i, t := range targets {
-		fmt.Fprintf(&b, " %-*s", colWidth[i], t)
-	}
-	b.WriteByte('\n')
-	for _, s := range specs {
-		row := cell[s]
-		fmt.Fprintf(&b, "%-*s |", specWidth, s)
+	writeLine := func(label string, value func(target string) string) {
+		var line strings.Builder
+		fmt.Fprintf(&line, "%-*s |", specWidth, label)
 		for i, t := range targets {
-			v := row[t]
-			if v == "" {
-				v = "-"
-			}
-			if kindFilter != "" && v != kindFilter {
-				v = "-"
-			}
-			fmt.Fprintf(&b, " %-*s", colWidth[i], v)
+			fmt.Fprintf(&line, " %-*s", colWidth[i], value(t))
 		}
+		b.WriteString(strings.TrimRight(line.String(), " "))
 		b.WriteByte('\n')
+	}
+	writeLine(specCol, func(t string) string { return t })
+	for n, r := range rows {
+		writeLine(labels[n], func(t string) string { return cell(r, t) })
 	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }
 
-// graphAxes derives the spec rows and target columns for the matrix.
-// Targets honor the user's configured order so the matrix matches the
-// project layout; specs are sorted alphabetically. Filters narrow each
-// axis so a `--target X` view does not show empty columns for the rest.
-func graphAxes(edges []graphEdge, configuredTargets []string, specFilter, targetFilter string) (specs []string, targets []string) {
-	specSet := make(map[string]struct{})
-	targetSet := make(map[string]struct{})
-	for _, e := range edges {
-		specSet[e.Spec] = struct{}{}
-		targetSet[e.Target] = struct{}{}
+// graphRowLabels returns the text for each row: the spec name, with the
+// kind added when another row has the same name.
+func graphRowLabels(rows []graphRow) []string {
+	uses := make(map[string]int, len(rows))
+	for _, r := range rows {
+		uses[r.spec]++
 	}
-	for s := range specSet {
-		if specFilter != "" && s != specFilter {
-			continue
+	labels := make([]string, len(rows))
+	for i, r := range rows {
+		labels[i] = r.spec
+		if uses[r.spec] > 1 {
+			labels[i] = fmt.Sprintf("%s (%s)", r.spec, r.kind)
 		}
-		specs = append(specs, s)
 	}
-	slices.Sort(specs)
-	for _, t := range configuredTargets {
-		if _, ok := targetSet[t]; !ok {
-			continue
-		}
-		if targetFilter != "" && t != targetFilter {
-			continue
-		}
-		targets = append(targets, t)
-	}
-	return specs, targets
+	return labels
 }
 
-// sanitizeMermaidID returns a Mermaid-safe node ID for s. Replaces any
-// character outside [A-Za-z0-9_] with `_`. Empty input maps to `_`.
-func sanitizeMermaidID(s string) string {
-	if s == "" {
-		return "_"
+// graphAxes derives the spec rows and target columns for the matrix.
+// Rows are the specs the filter keeps, sorted by name, then kind, so a
+// spec no target emits shows a row of `-`. Columns keep the order of
+// g.targets and hold the targets that emit something. When none does,
+// every configured target gets a column.
+func graphAxes(g graphData) (rows []graphRow, targets []string) {
+	rowSet := make(map[graphRow]struct{})
+	targetSet := make(map[string]struct{})
+	for _, r := range g.rows {
+		rowSet[r] = struct{}{}
 	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		switch {
-		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('_')
+	for _, e := range g.edges {
+		rowSet[graphRow{e.Spec, e.Kind}] = struct{}{}
+		targetSet[e.Target] = struct{}{}
+	}
+	for r := range rowSet {
+		rows = append(rows, r)
+	}
+	sortGraphRows(rows)
+	if len(targetSet) == 0 {
+		return rows, g.configured
+	}
+	for _, t := range g.targets {
+		if _, ok := targetSet[t]; ok {
+			targets = append(targets, t)
 		}
 	}
-	return b.String()
+	return rows, targets
+}
+
+func sortGraphRows(rows []graphRow) {
+	slices.SortFunc(rows, func(a, b graphRow) int {
+		return cmp.Or(strings.Compare(a.spec, b.spec), strings.Compare(a.kind, b.kind))
+	})
 }
