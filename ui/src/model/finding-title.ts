@@ -7,7 +7,7 @@ const TITLES: Record<string, string> = {
   LINT005: 'This hook names a tool to match, but its event never uses one.',
   LINT006: 'The settings block at the top of this file is never closed.',
   LINT007: 'A setting at the top of this file looks misspelled, so it is ignored.',
-  LINT008: 'A server is missing the command or address that starts it.',
+  LINT008: 'A server has no usable command or address to start it.',
   LINT009: 'A permission allows more than it appears to.',
   LINT010: 'A rule in the user setup has conditions the user setup cannot use.',
   LINT011: 'Your tools load more text at startup than the startup budget allows.',
