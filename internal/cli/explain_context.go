@@ -187,9 +187,6 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		}
 	}
 	if file != "" {
-		if !slices.Contains(fileContextTargets, target) {
-			return explainContextOutput{}, fmt.Errorf("explain --file: target %q is unsupported", target)
-		}
 		report.File = scope.File
 		matched := map[string]bool{}
 		for _, item := range scope.Instructions {
