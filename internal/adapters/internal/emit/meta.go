@@ -37,8 +37,9 @@ var routingKeys = map[string]bool{
 var collapsedKeys = []string{"model", "effort"}
 
 // TargetMapOmits reports whether meta sets key as a per-target map that
-// gives target no value: no entry for target, no `default`, and no
-// `x-<target>` override. ResolveMetaOrdered drops such a key for target.
+// leaves target without a value. It asks ResolveMeta, so it agrees with
+// emission on `default`, on an `x-<target>` value, and on the
+// `x-<target>: {<key>: null}` delete marker.
 func TargetMapOmits(meta map[string]any, key, target string) bool {
 	if !slices.Contains(collapsedKeys, key) {
 		return false
@@ -46,15 +47,7 @@ func TargetMapOmits(meta map[string]any, key, target string) bool {
 	if _, ok := meta[key].(map[string]any); !ok {
 		return false
 	}
-	if custom, ok := meta[XPrefix+target].(map[string]any); ok {
-		if _, set := custom[key]; set {
-			return false
-		}
-	}
-	picked := map[string]any{key: meta[key]}
-	keys := []string{key}
-	collapseTargetMap(picked, &keys, key, target)
-	_, kept := picked[key]
+	_, kept := ResolveMeta(meta, target)[key]
 	return !kept
 }
 

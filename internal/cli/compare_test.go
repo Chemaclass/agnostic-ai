@@ -822,3 +822,25 @@ func TestCompare_PerTargetMapGapStillCountsWhenTheOtherTargetLosesItsValue(t *te
 		t.Errorf("a lost effort must count (differences %d): %+v", out.Differences, f)
 	}
 }
+
+// `x-<target>: {model: null}` deletes the model the map's default would
+// give the target, so the spec withholds it there too.
+func TestCompare_NullOverrideOfAMapDefaultIsExcluded(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/agents/mapped.md"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+	writeFile(t, path, "---\nname: mapped\ndescription: x\nmodel:\n  default: gpt-4o\nx-cursor:\n  model: null\n---\n\nbody\n")
+	out := compareJSON(t, "claude", "cursor")
+	if r := findCompareResult(t, out, path, "model", "claude"); r.Status != statusPreserved {
+		t.Fatalf("claude model: %+v, want preserved", r)
+	}
+	r := findCompareResult(t, out, path, "model", "cursor")
+	if r.Status != statusExcluded || r.Reason != "the spec sets no model for cursor" {
+		t.Errorf("cursor model: %+v, want excluded by the spec", r)
+	}
+	if f := findCompareField(t, out, path, "model"); f.Differs || out.Differences != 0 {
+		t.Errorf("a deleted model must not count (differences %d): %+v", out.Differences, f)
+	}
+}
