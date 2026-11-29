@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
 
 func newHookWorktreeRemoveCmd() *cobra.Command {
@@ -47,7 +48,7 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 			}
 			dec := json.NewDecoder(bytes.NewReader(raw))
 			if err := dec.Decode(&payload); err != nil {
-				return fmt.Errorf("parse worktree removal payload: %w", err)
+				return fmt.Errorf("parse worktree removal payload: %w", hookpaths.PlainJSONError(err))
 			}
 			var extra any
 			if err := dec.Decode(&extra); err != io.EOF {

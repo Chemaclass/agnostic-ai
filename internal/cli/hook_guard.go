@@ -38,10 +38,16 @@ func newHookGuardCmd() *cobra.Command {
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"after-edit", "stop"},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			unknown := fmt.Errorf("unknown guard %q: want after-edit or stop", args[0])
 			raw, _ := io.ReadAll(cmd.InOrStdin())
 			// A hook can start in a directory below the project root.
 			root := guardProjectRoot()
 			if root == "" {
+				// A user-level hook may name a guard a newer version adds,
+				// so outside a project a wrong name is said, not failed.
+				if args[0] != "after-edit" && args[0] != "stop" {
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), unknown)
+				}
 				return nil
 			}
 			wd, err := os.Getwd()
@@ -53,11 +59,11 @@ func newHookGuardCmd() *cobra.Command {
 			defer adapters.SetWarner(os.Stderr)
 			switch args[0] {
 			case "after-edit":
-				return guardAfterEdit(raw, target)
+				return guardAfterEdit(raw, target, wd)
 			case "stop":
 				return guardStop(raw)
 			}
-			return fmt.Errorf("unknown guard %q: want after-edit or stop", args[0])
+			return unknown
 		},
 	}
 	cmd.Flags().StringVarP(&target, "target", "t", "", "Target whose payload stdin holds, for after-edit (default $"+adapters.HookTargetEnv+")")
@@ -65,8 +71,9 @@ func newHookGuardCmd() *cobra.Command {
 }
 
 // guardAfterEdit reports the error findings lint raises on the specs an
-// edit touched.
-func guardAfterEdit(raw []byte, target string) error {
+// edit touched. start is the directory the hook started in, which a
+// payload without a `cwd` may name its relative paths from.
+func guardAfterEdit(raw []byte, target, start string) error {
 	if target == "" {
 		target = os.Getenv(adapters.HookTargetEnv)
 	}
@@ -81,8 +88,20 @@ func guardAfterEdit(raw []byte, target string) error {
 	if err != nil {
 		return nil
 	}
+	changes := payload.Relative(root)
+	// Augment names paths from the workspace root. For the others, the
+	// paths of a payload with no cwd may start from the hook's own
+	// directory. One payload has one base: the root when every written
+	// path exists there, else the start folder when every one exists
+	// there, else the root.
+	if payload.Cwd == "" && target != "augment" && !writtenPathsExist(changes) {
+		payload.Cwd = start
+		if fromStart := payload.Relative(root); writtenPathsExist(fromStart) {
+			changes = fromStart
+		}
+	}
 	var edited []string
-	for _, c := range payload.Relative(root) {
+	for _, c := range changes {
 		if c.Action != hookpaths.ActionDelete {
 			edited = append(edited, c.Path)
 		}
@@ -105,6 +124,17 @@ func guardAfterEdit(raw []byte, target string) error {
 		return nil
 	}
 	return &guardReport{"agnostic-ai lint found errors in the specs you edited:\n" + strings.Join(lines, "\n")}
+}
+
+// writtenPathsExist reports whether every path the changes leave on
+// disk is there.
+func writtenPathsExist(changes []hookpaths.Change) bool {
+	for _, c := range changes {
+		if c.Written() && !fileExists(c.Path) {
+			return false
+		}
+	}
+	return true
 }
 
 // guardStop reports drift between the specs and the files sync writes.

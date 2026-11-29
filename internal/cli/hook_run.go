@@ -40,7 +40,7 @@ func newHookRunCmd() *cobra.Command {
 		Short: "Run a hook spec with each target's payload and report what each target decides.",
 		Long: "Runs the hook spec named <hook> once for every target it reaches, with the payload, " +
 			"environment, shell, and timeout that target gives it, from the project root. " +
-			"Builds payloads for " + strings.Join(hookrun.Targets(), " and ") + "; other targets are listed as not run. " +
+			"Builds payloads for " + strings.Join(slices.Sorted(slices.Values(hookrun.Targets())), ", ") + "; other targets are listed as not run. " +
 			"Prints each command's decision (allow, block, error, or timeout), exit code, time, stdout, and stderr, " +
 			"and warns when the synced native file does not run the command the spec produces. " +
 			"--format json (or --json) prints one object per target instead. " +
@@ -84,7 +84,7 @@ func newHookRunCmd() *cobra.Command {
 				}
 				raw, err := os.ReadFile(payloadFile)
 				if err != nil {
-					return fmt.Errorf("%s: %w", payloadFile, err)
+					return fmt.Errorf("read --payload: %w", err)
 				}
 				var event map[string]json.RawMessage
 				if err := json.Unmarshal(raw, &event); err != nil || event == nil {
@@ -92,16 +92,28 @@ func newHookRunCmd() *cobra.Command {
 				}
 				in.Raw = raw
 			}
+			// Some targets build their payload apart from the shared
+			// input check, so the conflict is caught here for all.
+			if in.Edit != "" && in.Bash != "" {
+				return errors.New("--edit and --bash are mutually exclusive")
+			}
 			cfg, b, err := loadProject(".")
 			if err != nil {
 				return err
 			}
 			hook, ok := findHook(b, args[0])
 			if !ok {
-				return fmt.Errorf("no hook named %s under hooks/", args[0])
+				return noHookError(args[0], b.Hooks)
 			}
 			targets := slices.DeleteFunc(slices.Clone(cfg.Targets), func(t string) bool { return !hook.EmitsTo(t) })
 			for _, t := range only {
+				// A name the project configures needs no adapter here: an
+				// external one this machine lacks is reported as not run.
+				if !slices.Contains(cfg.Targets, t) {
+					if _, err := adapters.Resolve(t); err != nil {
+						return err
+					}
+				}
 				if !slices.Contains(targets, t) {
 					return fmt.Errorf("hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
 				}
@@ -161,6 +173,20 @@ func newHookRunCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("expect", cobra.FixedCompletions([]string{"allow", "block"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"text", "json"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+// noHookError names the hooks the project has, so a typo is easy to
+// fix.
+func noHookError(name string, hooks []spec.Entry) error {
+	names := make([]string, 0, len(hooks))
+	for _, h := range hooks {
+		names = append(names, h.Name)
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no hook named %s under hooks/", name)
+	}
+	slices.Sort(names)
+	return fmt.Errorf("no hook named %s under hooks/; hooks: %s", name, strings.Join(slices.Compact(names), ", "))
 }
 
 func findHook(b spec.Bundle, name string) (spec.Entry, bool) {
@@ -249,6 +275,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		event, matcher, reason := hookRunEvent(target, hook)
 		if reason != "" {
 			run.Reason = reason
+			run.Notes = append(run.Notes, cursorUnlistedEventNotes(cfg, target, hook, event)...)
 			add(run)
 			continue
 		}
@@ -267,6 +294,10 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			run.Reason = unbuilt.Reason
 			add(run)
 			continue
+		}
+		// A flag mistake is no one target's fault.
+		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
+			return runs, err
 		}
 		if err != nil {
 			return runs, adapters.TargetError(target, err)
@@ -372,6 +403,30 @@ func hookRunEvent(target string, hook spec.Entry) (event, matcher, reason string
 		return event, matcher, fmt.Sprintf("%s has no %s event", target, event)
 	}
 	return event, matcher, ""
+}
+
+// cursorUnlistedEventNotes says that sync still writes hook to
+// Cursor's hooks file under event, a name Cursor does not list. Cursor's
+// emitter writes `event:` as written, so "not run" alone would hide an
+// entry in the file. Other targets get no note.
+func cursorUnlistedEventNotes(cfg *config.Config, target string, hook spec.Entry, event string) []string {
+	if target != "cursor" || event == "" {
+		return nil
+	}
+	if _, listed := hookEventsByTarget[target][event]; listed {
+		return nil
+	}
+	// Sync writes a prompt hook that has a prompt, and any other hook
+	// that has a command.
+	if kind, _ := hook.Meta["type"].(string); kind == "prompt" {
+		if prompt, _ := hook.Meta["prompt"].(string); prompt == "" {
+			return nil
+		}
+	} else if handlers, err := adapters.HookHandlers(cfg, target, hook); err != nil || len(handlers) == 0 {
+		return nil
+	}
+	file := filepath.ToSlash(adapters.HookFile(cfg, target, hook.Name, event))
+	return []string{fmt.Sprintf("sync writes this hook to %s under %s, which Cursor does not list as a hook event; add target-exclude: cursor, or use on: with a portable event", file, event)}
 }
 
 // hookRunsAsync reports whether target runs the hook without waiting,
