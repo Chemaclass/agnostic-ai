@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -107,10 +109,11 @@ func (g editGuard) trustingImportedMCPFiles(baselines map[string]string) editGua
 // sameJSONDocument reports whether a and b hold the same JSON value. Numbers
 // compare by their text, so no precision is lost. A document that names
 // a key twice in one object equals nothing: decoding keeps the last
-// value only, so the comparison would not see the first.
+// value only, so the comparison would not see the first. Nor does one
+// with text that is not valid Unicode, which decoding replaces.
 func sameJSONDocument(a, b []byte) bool {
 	decode := func(data []byte) (any, bool) {
-		if repeatsJSONKey(data) {
+		if !utf8.Valid(data) || hasSurrogateEscape(data) || repeatsJSONKey(data) {
 			return nil, false
 		}
 		dec := json.NewDecoder(bytes.NewReader(data))
@@ -127,6 +130,19 @@ func sameJSONDocument(a, b []byte) bool {
 	}
 	vb, ok := decode(b)
 	return ok && reflect.DeepEqual(va, vb)
+}
+
+// hasSurrogateEscape reports whether data holds a \uD800 to \uDFFF
+// escape. Decoding turns an unpaired one into U+FFFD, so the text it
+// stood for would be lost. A valid pair counts too: telling them apart
+// is not worth a wrong answer.
+func hasSurrogateEscape(data []byte) bool {
+	for i := 0; i+3 < len(data); i++ {
+		if data[i] == '\\' && data[i+1] == 'u' && (data[i+2] == 'd' || data[i+2] == 'D') && strings.IndexByte("89abcdefABCDEF", data[i+3]) >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // repeatsJSONKey reports whether an object at any depth of data names a

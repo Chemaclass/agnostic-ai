@@ -122,6 +122,9 @@ func TestSameJSONDocument(t *testing.T) {
 		"comment":                 {"// note\n{\"a\":1}", `{"a":1}`, false},
 		"trailing value":          {`{"a":1} {"b":2}`, `{"a":1}`, false},
 		"cut short":               {`{"a":1`, `{"a":1}`, false},
+		"unpaired surrogate":      {`{"a":"x` + "\\" + `ud800"}`, `{"a":"x` + "\U0000FFFD" + `"}`, false},
+		"surrogate pair":          {`{"a":"` + "\\" + `ud83d` + "\\" + `ude00"}`, `{"a":"` + "\U0001F600" + `"}`, false},
+		"invalid UTF-8":           {"{\"a\":\"x\xff\"}", `{"a":"x` + "\U0000FFFD" + `"}`, false},
 	} {
 		if got := sameJSONDocument([]byte(tc.a), []byte(tc.b)); got != tc.want {
 			t.Errorf("%s: sameJSONDocument = %v, want %v", name, got, tc.want)
@@ -166,6 +169,36 @@ func TestUse_DoesNotCallAnImportedAntigravityMCPFileAHandEdit(t *testing.T) {
 			}
 			if got := readFile(t, tc.path); !strings.Contains(got, "fs-server") {
 				t.Errorf("%s lost the server:\n%s", tc.path, got)
+			}
+		})
+	}
+}
+
+// Decoding turns text that is not valid Unicode into U+FFFD, so such a
+// file would compare equal to the new one and lose its only copy. It
+// keeps its backup (#4188).
+func TestUse_KeepsABackupOfAnMCPFileWithTextThatIsNotUnicode(t *testing.T) {
+	for name, value := range map[string]string{
+		"unpaired surrogate escape": "tok" + "\\" + "ud800",
+		"invalid UTF-8":             "tok\xff",
+	} {
+		t.Run(name, func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			writeFile(t, "CLAUDE.md", "# My project\n\nUse pnpm.\n")
+			original := `{"mcpServers":{"fs":{"command":"npx","args":["-y","fs-server","` + value + `"]}}}` + "\n"
+			writeFile(t, ".mcp.json", original)
+			log := captureLog(t)
+
+			out, err := runCLI(t, "use", "codex")
+			if err != nil {
+				t.Fatalf("use codex: %v\n%s", err, out)
+			}
+
+			if all := out + log.String(); !strings.Contains(all, "overwrote a hand edit to .mcp.json") {
+				t.Errorf("use did not report the file it wrote over:\n%s", all)
+			}
+			if data, err := os.ReadFile(".mcp.json.bak"); err != nil || string(data) != original {
+				t.Errorf(".mcp.json.bak = %q (%v), want the original bytes", data, err)
 			}
 		})
 	}
