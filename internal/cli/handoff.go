@@ -31,18 +31,37 @@ type listedHandoff struct {
 
 func newHandoffCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "handoff", Short: "Inspect task handoffs shared across worktrees."}
-	cmd.AddCommand(&cobra.Command{
+	var asJSON bool
+	list := &cobra.Command{
 		Use: "list", Short: "List saved task handoffs and their local Git state.", Args: cobra.NoArgs,
+		Long: "Prints one row per branch that has a saved handoff note, with the Git state of its worktree. " +
+			"It reads only the header of each note and never changes or deletes one.\n\n" +
+			"Notes are read from .agnostic-ai/local/handoffs/*.md, .agnostic-ai/local/HANDOFF.md and " +
+			".agnostic-ai/local/HANDOFF.auto.md, in this project and in the same folder of the main worktree. " +
+			"A note that Git tracks or does not ignore is skipped, and so is one reached through a link.\n\n" +
+			"WORKTREE is \"removed\" when no live worktree has the branch checked out. " +
+			"DIRTY is \"unknown\" when the worktree is removed or Git could not report its state. " +
+			"HEAD, DATE, STATUS and PR come from the note, and \"-\" means the note does not give one. " +
+			"The table shortens the commit and the paths; --json prints them in full.",
+		Example: `  agnostic-ai handoff list
+  agnostic-ai handoff list --json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root := memoryProjectRoot("")
-			if root == "" {
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No task handoffs found.")
-				return err
+			var worktrees []handoffWorktree
+			var handoffs []listedHandoff
+			if root != "" {
+				worktrees = handoffWorktrees(root)
+				var err error
+				if handoffs, err = listHandoffFiles(root, worktrees); err != nil {
+					return err
+				}
 			}
-			worktrees := handoffWorktrees(root)
-			handoffs, err := listHandoffFiles(root, worktrees)
-			if err != nil {
-				return err
+			if asJSON {
+				rows := make([]handoffRow, len(handoffs))
+				for i, note := range handoffs {
+					rows[i] = handoffRow{note.branch, note.worktree, note.head, note.dirty, note.date, note.status, note.pr, note.path}
+				}
+				return writeIndentedJSON(cmd, rows)
 			}
 			if len(handoffs) == 0 {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No task handoffs found.")
@@ -76,8 +95,22 @@ func newHandoffCmd() *cobra.Command {
 			}
 			return nil
 		},
-	})
+	}
+	list.Flags().BoolVar(&asJSON, "json", false, "Print the rows as a JSON array, with the full commit and absolute paths")
+	cmd.AddCommand(list)
 	return rejectUnknownSubcommands(cmd)
+}
+
+// handoffRow is one row of handoff list --json.
+type handoffRow struct {
+	Branch   string `json:"branch"`
+	Worktree string `json:"worktree"`
+	Head     string `json:"head"`
+	Dirty    string `json:"dirty"`
+	Date     string `json:"date"`
+	Status   string `json:"status"`
+	PR       string `json:"pr"`
+	File     string `json:"file"`
 }
 
 // handoffShownPath shortens an absolute path for a table row: relative to
