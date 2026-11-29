@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -27,11 +28,18 @@ import (
 func newUseCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "use <tool>...",
-		Short: "Start using an AI tool with what the project already has, in one step.",
-		Long: "Sets the project up when it has no agnostic-ai.yaml yet, importing the instructions, " +
-			"skills, agents, hooks, and MCP servers of the tools it already uses. Adds each named tool " +
-			"to targets, imports that tool's own existing config first, syncs, and shows what the " +
-			"tool now reads.",
+		Short: "Set a project up for an AI tool: add it to targets, import its config, sync.",
+		Long: "Adds each named tool to targets in agnostic-ai.yaml, imports that tool's own existing " +
+			"config into .agnostic-ai/ first, syncs, and shows what the tool now reads. It does not " +
+			"start the tool.\n\n" +
+			"When the project has no agnostic-ai.yaml yet, use creates it for the named tools and " +
+			"the tools it detects, and imports the instructions, skills, agents, hooks, and MCP " +
+			"servers they already have.\n\n" +
+			"The sync writes each target's native files from .agnostic-ai/, replacing what they " +
+			"held; files under sync.unmanaged are left alone. A new project also gets a managed " +
+			".gitignore block. Without a terminal that block ignores the generated files; set " +
+			"gitignore.enabled: false in agnostic-ai.yaml to commit them.\n\n" +
+			"use has no flags of its own. Tools: " + strings.Join(adapters.Names(), ", ") + ".",
 		Example: `  # Switching to Codex this month
   agnostic-ai use codex
 
@@ -55,18 +63,27 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			added, err := useTools(cmd, tools)
+			// The targets before this run, none when it starts the project.
+			var before []string
+			if cfg, err := config.Load("."); err == nil {
+				before = cfg.Targets
+			}
+			added, imported, err := useTools(cmd, tools)
 			if err != nil {
 				return err
 			}
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that
 			// stopped halfway finishes on the next try.
-			if err := runSyncPass(".", nil, syncRunOptions{}); err != nil {
+			if err := runSyncPass(".", nil, syncRunOptions{imported: imported, alignedReads: true}); err != nil {
 				return err
 			}
 			if len(added) == 0 {
-				summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what it reads\n", tick(), strings.Join(tools, ", "))
+				reads := "it reads"
+				if len(tools) > 1 {
+					reads = "they read"
+				}
+				summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what %s\n", tick(), strings.Join(tools, ", "), reads)
 				return nil
 			}
 			// The sync lists a tool the first time it writes for it, so use
@@ -75,21 +92,28 @@ func newUseCmd() *cobra.Command {
 			added = slices.DeleteFunc(added, func(t string) bool {
 				return slices.Contains(listedNow, t) && !slices.Contains(listedBefore, t)
 			})
-			if len(added) == 0 || verbosity < levelDefault {
+			if verbosity < levelDefault {
+				// A quiet sync leaves the list for the next sync to show.
+				// The user asked this run to stay quiet about the tools
+				// it added, so a later run about another tool must not
+				// list them. A list left for an earlier target stays.
+				return markTargetsListed(before)
+			}
+			if len(added) == 0 {
 				return nil
 			}
 			cfg, b, err := loadProject(".")
 			if err != nil {
 				return err
 			}
-			printToolReads(logOut, cfg, b, added)
+			printToolReads(logOut, cfg, b, added, true)
 			return nil
 		},
 	}
 }
 
 // knownTools checks each name against the built-in targets, with a
-// did-you-mean for a likely typo.
+// did-you-mean for a likely typo, or the names use takes.
 func knownTools(args []string) ([]string, error) {
 	var tools []string
 	for _, a := range args {
@@ -97,7 +121,7 @@ func knownTools(args []string) ([]string, error) {
 			if s := suggest.Name(a, adapters.Names()); s != "" {
 				return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q (did you mean %s?)", a, s)
 			}
-			return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q; see https://agnostic-ai.org/docs/targets/", a)
+			return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q; use takes one of: %s; see https://agnostic-ai.org/docs/targets/", a, strings.Join(adapters.Names(), ", "))
 		}
 		if !slices.Contains(tools, a) {
 			tools = append(tools, a)
@@ -107,28 +131,29 @@ func knownTools(args []string) ([]string, error) {
 }
 
 // useTools sets the project up or extends it so it emits for tools, and
-// returns the tools it added. A new project enables the tools it detects
-// too and imports what they already have. An existing one imports each
-// added tool's own config before the sync would write over it.
-func useTools(cmd *cobra.Command, tools []string) ([]string, error) {
+// returns the tools it added and the tools whose own config it imported.
+// A new project enables the tools it detects too and imports what they
+// already have. An existing one imports each added tool's own config
+// before the sync would write over it.
+func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err error) {
 	path, _, err := config.ResolveConfigPath(".")
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) && errs.CodeOf(err) != errs.CodeConfigMissing {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := refuseNestedProject("use"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return tools, startProject(cmd, tools)
+		imported, err = startProject(cmd, tools)
+		return tools, imported, err
 	}
 	if err := readLedger(".").refuseNewer(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg, err := config.Load(".")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var added []string
 	for _, t := range tools {
 		if !slices.Contains(cfg.Targets, t) {
 			added = append(added, t)
@@ -146,20 +171,19 @@ func useTools(cmd *cobra.Command, tools []string) ([]string, error) {
 		// The local file's targets win over the committed list, so a
 		// tool added to the committed list would never sync.
 		if localSetsTargets() {
-			return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
+			return nil, nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
 		}
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := setPendingImports(importing); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := config.PersistTargets(".", append(slices.Clone(cfg.Targets), added...)); err != nil {
-			return nil, fmt.Errorf("add %s to targets: %w", strings.Join(added, ", "), err)
+			return nil, nil, fmt.Errorf("add %s to targets: %w", strings.Join(added, ", "), err)
 		}
-		summaryf("→ added %s to targets in %s\n", strings.Join(added, ", "), filepath.Base(path))
 		if cfg, err = config.Load("."); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// Only an added tool's own config is imported, so a rerun never
@@ -177,13 +201,20 @@ func useTools(cmd *cobra.Command, tools []string) ([]string, error) {
 	if err != nil {
 		err = leaveOut(cfg, failedNew, err)
 	}
+	// Said only now, so a tool whose import failed and was taken out
+	// again is never reported as added. On a failure it names the
+	// added tools that stay in targets.
+	stays := slices.DeleteFunc(slices.Clone(added), func(t string) bool { return slices.Contains(failedNew, t) })
+	if len(stays) > 0 {
+		summaryf("→ added %s to targets in %s\n", strings.Join(stays, ", "), filepath.Base(path))
+	}
 	if perr := setPendingImports(stillConfigured(failedNew)); perr != nil {
-		return nil, errors.Join(err, perr)
+		return nil, nil, errors.Join(err, perr)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return added, nil
+	return added, sources, nil
 }
 
 // uncapturedInstructions reports whether target's instructions file holds
@@ -305,10 +336,11 @@ func enclosingProject(dir string) (string, bool) {
 }
 
 // startProject writes agnostic-ai.yaml for the detected tools plus
-// tools, then imports everything the project already has.
-func startProject(cmd *cobra.Command, tools []string) (err error) {
+// tools, then imports everything the project already has. It returns
+// the tools it imported.
+func startProject(cmd *cobra.Command, tools []string) (imported []string, err error) {
 	if localSetsTargets() {
-		return fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
+		return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
 	}
 	// A start that leaves no config takes back the state file it made, so
 	// a later init and first sync see a project with no ledger.
@@ -328,10 +360,10 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 	}
 	gitignoreOn, err := promptGitignoreEnable(cmd.InOrStdin())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := setPendingImports(targets); err != nil {
-		return err
+		return nil, err
 	}
 	if err := scaffoldSilently(scaffoldOptions{
 		Root:             ".",
@@ -339,7 +371,7 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 		GitignoreEnabled: gitignoreOn,
 		Version:          cmd.Root().Version,
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
 	if !stdinIsTerminal(cmd.InOrStdin()) {
@@ -347,12 +379,12 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 	}
 	cfg, err := config.Load(".")
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
+		return nil, fmt.Errorf("load config: %w", err)
 	}
 	// agnostic-ai.local.yaml can list an instructions file as unmanaged
 	// before the project exists.
 	if err := refuseUnmanagedImport(cfg, targets, true); err != nil {
-		return errors.Join(err, os.Remove(config.ConfigFileName), setPendingImports(nil))
+		return nil, errors.Join(err, os.Remove(config.ConfigFileName), setPendingImports(nil))
 	}
 	if release, stable := stableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
@@ -368,18 +400,19 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 		err = leaveOut(cfg, failed, err)
 	}
 	if perr := setPendingImports(stillConfigured(failed)); perr != nil {
-		return errors.Join(err, perr)
+		return nil, errors.Join(err, perr)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return sources, nil
 }
 
 // leaveOut takes the tools whose import failed back out of targets, so a
 // retry of `use` for them imports again, while the tools that imported
 // stay and are not imported over later spec edits. With no target left,
-// it removes the config, so a retry starts the project again.
+// it removes the config, so a retry starts the project again. What it
+// undid is the last line of the error, on its own.
 func leaveOut(cfg *config.Config, failed []string, err error) error {
 	if len(failed) == 0 {
 		return err
@@ -391,13 +424,13 @@ func leaveOut(cfg *config.Config, failed []string, err error) error {
 		if rerr := os.Remove(config.ConfigFileName); rerr != nil {
 			return errors.Join(err, rerr)
 		}
-		return fmt.Errorf("%w (removed %s; fix this and run agnostic-ai use again)", err, config.ConfigFileName)
+		return fmt.Errorf("%w\nremoved %s; fix this and run agnostic-ai use again", err, config.ConfigFileName)
 	}
 	if rerr := config.PersistTargets(".", kept); rerr != nil {
 		return errors.Join(err, rerr)
 	}
 	names := strings.Join(failed, " ")
-	return fmt.Errorf("%w (left %s out of targets; fix this and run agnostic-ai use %s)", err, strings.Join(failed, ", "), names)
+	return fmt.Errorf("%w\nleft %s out of targets; fix this and run agnostic-ai use %s", err, strings.Join(failed, ", "), names)
 }
 
 func intersect(a, b []string) []string {
@@ -493,7 +526,11 @@ func importToolConfig(cfg *config.Config, tools []string) (failed []string, err 
 // printToolReads shows what each tool now reads from .agnostic-ai/: its
 // instructions file, then each kind of spec it got, with where it lives.
 // A spec the last sync pass left out for a tool is not listed for it.
-func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string) {
+// With aligned, as `use` asks, the location column is as wide as the
+// tool's longest location, and a kind's only file in a tool folder is
+// shown as that folder. Without it the table keeps the layout a sync
+// run on its own has had.
+func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string, aligned bool) {
 	for _, t := range tools {
 		mine := adapters.FlatCommandNames(b.For(t), t)
 		if adapters.WritesCommandsAsSkills(cfg, t) {
@@ -521,6 +558,8 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		if a, err := adapters.Resolve(t); err == nil {
 			supports = a.Capabilities()
 		}
+		var rows [][3]string
+		width := toolReadsLocationWidth
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
 				return adapters.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookRunnable(e)
@@ -530,10 +569,15 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 			}
 			location := where[strings.ToLower(kind)]
 			if location == "" {
-				location = landingLocation(cfg, b, t, entries)
+				location = landingLocation(cfg, b, t, entries, aligned)
 			}
-			label := fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries)))
-			_, _ = fmt.Fprintf(w, "    %-16s %-22s %s\n", label, location, entryNames(entries))
+			if aligned {
+				width = max(width, utf8.RuneCountInString(location))
+			}
+			rows = append(rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
+		}
+		for _, row := range rows {
+			_, _ = fmt.Fprintf(w, "    %-16s %-*s %s\n", row[0], width, row[1], row[2])
 		}
 	}
 	_, _ = fmt.Fprintln(w, "  edit .agnostic-ai/ and run agnostic-ai sync to change what every tool reads")
@@ -633,6 +677,28 @@ func stillConfigured(failed []string) []string {
 		return failed
 	}
 	return intersect(failed, cfg.Targets)
+}
+
+// markTargetsListed records each target that is not in before, so one
+// this run added, as one whose "now reads" list was shown, in the state
+// file, which keeps every other field.
+func markTargetsListed(before []string) error {
+	cfg, err := config.Load(".")
+	if err != nil {
+		return err
+	}
+	state, err := readStateFileStrict(".")
+	if err != nil {
+		return err
+	}
+	unlisted := slices.DeleteFunc(unlistedTargets(state, cfg.Targets), func(t string) bool {
+		return slices.Contains(before, t)
+	})
+	if len(unlisted) == 0 {
+		return nil
+	}
+	state.Listed = append(slices.Clone(state.Listed), unlisted...)
+	return replaceStateFile(".", state)
 }
 
 // setPendingImports records the tools whose import has not finished in

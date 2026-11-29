@@ -49,7 +49,7 @@ agnostic-ai use claude codex cursor    # a team on several tools
 | Existing project | Imports each named tool's own config, such as a hand-written `AGENTS.md`, then adds the tool to `targets`. |
 
 - If an import would replace a spec with content that tool never read, `use` writes no spec, lists each one, and names the `agnostic-ai import <tool> --overwrite` command.
-- If an import fails, `use` leaves that tool out of `targets` and names the retry command.
+- If an import fails, `use` leaves that tool out of `targets` and names the retry command on the last line of the error. It prints `added <tool> to targets` only for a tool whose import passed.
 
 It then syncs and shows what each added tool now reads:
 
@@ -61,7 +61,11 @@ It then syncs and shows what each added tool now reads:
   edit .agnostic-ai/ and run agnostic-ai sync to change what every tool reads
 ```
 
-A tool already in `targets` changes nothing, and an interrupted run finishes on the next try. A mistyped name suggests the closest one. To remove a tool, edit `targets` by hand.
+The names column starts after the longest location, and a kind with one file in a tool's folder shows that folder.
+
+The sync writes each tool's native files from `.agnostic-ai/`. An MCP file such as `.mcp.json` that `use` imported in the same run is written again without a backup when it holds the same servers. A file the import read in another form, and a generated file edited by hand before the run, are kept as `<file>.bak` and reported.
+
+A tool already in `targets` changes nothing, and an interrupted run finishes on the next try. A mistyped name suggests the closest one, and any other unknown name lists the tools `use` takes. With `--quiet`, `use` prints no list, and later runs do not print it for the tools that run added either. To remove a tool, edit `targets` by hand.
 
 {% <details summary="When use refuses or stops"> %}
 
