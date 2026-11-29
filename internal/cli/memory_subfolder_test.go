@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,5 +82,62 @@ func TestMemoryList_KeepsTheWorkingDirectoryStoreWithNoProject(t *testing.T) {
 
 	if err != nil || !strings.Contains(out, "Tabs") {
 		t.Errorf("memory list = %q, err=%v", out, err)
+	}
+}
+
+// repoModeCheckout makes a Git project with memory.personal: repo at dir,
+// with one unlinked fact in its personal store, and returns that store.
+func repoModeCheckout(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.local.yaml"), "memory:\n  personal: repo\n")
+	stores, err := memoryStoresAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(stores[1].dir, "mine.md"), memoryFact("Mine", "user", "A personal fact"))
+	return stores[1].dir
+}
+
+func TestMemoryIndex_RepoModeThroughALinkFromAnotherCheckout(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AGNOSTIC_AI_HOME", filepath.Join(base, "home"))
+	other, app := filepath.Join(base, "work"), filepath.Join(base, "repos", "app")
+	otherStore := repoModeCheckout(t, other)
+	appStore := repoModeCheckout(t, app)
+	if otherStore == appStore {
+		t.Fatalf("both checkouts share the store %s", appStore)
+	}
+	if err := os.MkdirAll(filepath.Join(app, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(other, "alias")
+	if err := os.Symlink(filepath.Join(app, "src"), alias); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	testutil.Chdir(t, alias)
+
+	out, err := runRoot(t, "memory", "index")
+
+	if err != nil {
+		t.Fatalf("memory index: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(filepath.Join(appStore, "MEMORY.md")); err != nil || string(got) != "- [Mine](mine.md): A personal fact\n" {
+		t.Errorf("the linked project's index = %q, err=%v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(otherStore, "MEMORY.md")); err == nil {
+		t.Error("memory index rewrote the personal store of the checkout holding the link")
+	}
+	if want := filepath.ToSlash(filepath.Join(appStore, "MEMORY.md")) + ": rebuilt, 1 fact"; !strings.Contains(out, want) {
+		t.Errorf("missing %q in:\n%s", want, out)
 	}
 }

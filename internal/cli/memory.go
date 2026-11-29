@@ -37,32 +37,17 @@ var defaultMemoryStores = []memoryStore{
 	{scope: "personal", dir: filepath.Dir(filepath.FromSlash(adapters.PersonalMemoryIndexPath))},
 }
 
-// memoryStores returns the stores of the project the working directory
-// is in, with the personal one where memory.personal puts it, as paths
-// from the working directory.
-func memoryStores() ([]memoryStore, error) {
-	return memoryStoresFrom(memoryCommandRoot())
-}
-
-// memoryCommandRoot returns the project `memory path` finds, as a path
-// from the working directory. A working directory with its own config,
-// or with no project around it, is the root itself.
+// memoryCommandRoot returns the project `memory path` finds, as a
+// resolved absolute path. A working directory with its own config, or
+// with no project around it, is the root itself, named ".".
 func memoryCommandRoot() string {
 	if _, _, missing := config.ResolveConfigPath("."); missing == nil {
 		return "."
 	}
-	root := memoryProjectRoot("")
-	if root == "" {
-		return "."
-	}
-	wd, err := os.Getwd()
-	if err != nil {
+	if root := memoryProjectRoot(""); root != "" {
 		return root
 	}
-	if rel, err := filepath.Rel(canonicalDir(wd), root); err == nil {
-		return rel
-	}
-	return root
+	return "."
 }
 
 // memoryStoresFrom returns the stores of the project at root, each
@@ -81,9 +66,32 @@ func memoryStoresFrom(root string) ([]memoryStore, error) {
 	return out, nil
 }
 
+// memoryShownPath returns how the memory commands print a path of the
+// project at root: from the working directory when that names the same
+// file, which a working directory reached through a link may not, and
+// in full otherwise. A path outside the project prints as it is.
+func memoryShownPath(root string) func(string) string {
+	if root == "." {
+		return func(path string) string { return path }
+	}
+	base := root
+	if wd, err := os.Getwd(); err == nil {
+		if up, err := filepath.Rel(canonicalDir(wd), root); err == nil && sameFileOnDisk(filepath.Join(wd, up), root) {
+			base = up
+		}
+	}
+	return func(path string) string {
+		rel, err := filepath.Rel(root, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return path
+		}
+		return filepath.Join(base, rel)
+	}
+}
+
 // memoryNoStoreNotice says that neither store folder exists.
-func memoryNoStoreNotice(stores []memoryStore) string {
-	return fmt.Sprintf("No memory store found in %s/ or %s/.", filepath.ToSlash(stores[0].dir), filepath.ToSlash(stores[1].dir))
+func memoryNoStoreNotice(stores []memoryStore, shown func(string) string) string {
+	return fmt.Sprintf("No memory store found in %s/ or %s/.", filepath.ToSlash(shown(stores[0].dir)), filepath.ToSlash(shown(stores[1].dir)))
 }
 
 // memoryStoresAt returns the stores of the project at root. A project
@@ -713,6 +721,10 @@ func newMemoryLintCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			shown := memoryShownPath(root)
+			for i := range findings {
+				findings[i].Path = shown(findings[i].Path)
+			}
 			if asJSON {
 				return printLintJSON(cmd, "memory lint", findings, strict)
 			}
@@ -721,7 +733,7 @@ func newMemoryLintCmd() *cobra.Command {
 				if err != nil {
 					stores = defaultMemoryStores
 				}
-				cmd.Println(memoryNoStoreNotice(stores))
+				cmd.Println(memoryNoStoreNotice(stores, shown))
 				if len(findings) == 0 {
 					return nil
 				}
@@ -757,10 +769,11 @@ func newMemoryIndexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// status prints one routine line per store, which --quiet drops.
-			status := func(format string, args ...any) {
+			shown := memoryShownPath(root)
+			// status prints one routine line per index, which --quiet drops.
+			status := func(index, state string) {
 				if verbosity != levelQuiet {
-					cmd.Printf(format, args...)
+					cmd.Printf("%s: %s\n", filepath.ToSlash(shown(index)), state)
 				}
 			}
 			found := false
@@ -773,7 +786,7 @@ func newMemoryIndexCmd() *cobra.Command {
 					return err
 				} else if created {
 					found = true
-					status("%s: created, %d fact%s\n", filepath.ToSlash(s.indexPath()), len(c.topics), plural(len(c.topics)))
+					status(s.indexPath(), fmt.Sprintf("created, %d fact%s", len(c.topics), plural(len(c.topics))))
 					continue
 				}
 				if !ok {
@@ -786,16 +799,16 @@ func newMemoryIndexCmd() *cobra.Command {
 					current = strings.Join(c.index, "\n") + "\n"
 				}
 				if index == current {
-					status("%s: up to date\n", filepath.ToSlash(c.indexPath()))
+					status(c.indexPath(), "up to date")
 					continue
 				}
 				if err := os.WriteFile(c.indexPath(), []byte(index), 0o644); err != nil {
 					return fmt.Errorf("%s: %w", c.indexPath(), err)
 				}
-				status("%s: rebuilt, %d fact%s\n", filepath.ToSlash(c.indexPath()), len(c.topics), plural(len(c.topics)))
+				status(c.indexPath(), fmt.Sprintf("rebuilt, %d fact%s", len(c.topics), plural(len(c.topics))))
 			}
 			if !found && verbosity != levelQuiet {
-				cmd.Println(memoryNoStoreNotice(stores))
+				cmd.Println(memoryNoStoreNotice(stores, shown))
 			}
 			return nil
 		},
@@ -832,7 +845,8 @@ func newMemoryListCmd() *cobra.Command {
 			"the index line's link text, or the fact's name when no line links it.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			stores, err := memoryStores()
+			root := memoryCommandRoot()
+			stores, err := memoryStoresFrom(root)
 			if err != nil {
 				return err
 			}
@@ -859,7 +873,7 @@ func newMemoryListCmd() *cobra.Command {
 			if rows == 0 && verbosity != levelQuiet {
 				notice := "No facts."
 				if !found {
-					notice = memoryNoStoreNotice(stores)
+					notice = memoryNoStoreNotice(stores, memoryShownPath(root))
 				}
 				_, _ = fmt.Fprintln(w, notice)
 			}
