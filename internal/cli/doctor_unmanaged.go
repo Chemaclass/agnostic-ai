@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -197,7 +198,33 @@ type unmanagedFinding struct {
 // advisory and a single unreadable file should not abort the scan. A
 // failed walk drops only the scoped files it would have found.
 func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, error) {
-	var out []unmanagedFinding
+	out, _, err := scanUnmanagedTree(root, cfg)
+	return out, err
+}
+
+// scanUnmanagedTree is findUnmanagedConfig that also returns, in unread,
+// each folder a walk could not read, by its path under root. The findings
+// of the checks that completed stay. A folder that does not exist is not
+// an error.
+func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding, unread []error, err error) {
+	failed := func(err error) {
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+			rel, relErr := filepath.Rel(root, pathErr.Path)
+			if relErr != nil {
+				rel = pathErr.Path
+			}
+			err = fmt.Errorf("%s: %w", filepath.ToSlash(rel), pathErr.Err)
+		}
+		for _, seen := range unread {
+			if seen.Error() == err.Error() {
+				return
+			}
+		}
+		unread = append(unread, err)
+	}
 	headerless := headerlessEntryPoints(cfg)
 	sums := readStateFile(root).OutputSums
 	add := func(path, target string) *unmanagedFinding {
@@ -223,7 +250,7 @@ func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, e
 		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(c.glob)))
 		if err != nil {
 			// Only ErrBadPattern, which our static globs never trigger.
-			return nil, err
+			return nil, nil, err
 		}
 		for _, m := range matches {
 			add(m, c.target)
@@ -232,7 +259,7 @@ func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, e
 	for _, c := range unmanagedImportedOnce {
 		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(c.glob)))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, m := range matches {
 			if !fileExists(filepath.Join(unmanagedSourceDir(root, cfg, c.kind), c.nameOf(m)+".md")) {
@@ -254,7 +281,11 @@ func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, e
 	}
 	for _, tree := range unmanagedTrees {
 		_ = filepath.WalkDir(filepath.Join(root, filepath.FromSlash(tree.dir)), func(path string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() && strings.HasSuffix(d.Name(), tree.ext) {
+			if err != nil {
+				failed(err)
+				return nil
+			}
+			if !d.IsDir() && strings.HasSuffix(d.Name(), tree.ext) {
 				add(path, tree.target)
 			}
 			return nil
@@ -263,6 +294,7 @@ func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, e
 	for _, f := range unmanagedScopedFiles {
 		dirs, err := findScopedSkillDirs(root, f.nativeDir)
 		if err != nil {
+			failed(err)
 			continue
 		}
 		for _, dir := range dirs {
@@ -270,11 +302,18 @@ func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, e
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out, nil
+	return out, unread, nil
 }
 
-// scanUnmanagedConfig is the scan doctor runs; tests make it fail.
-var scanUnmanagedConfig = findUnmanagedConfig
+// scanUnmanagedConfig is the scan doctor runs: the findings, and an error
+// with one line per folder that could not be read. Tests make it fail.
+var scanUnmanagedConfig = func(root string, cfg *config.Config) ([]unmanagedFinding, error) {
+	out, unread, err := scanUnmanagedTree(root, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return out, errors.Join(unread...)
+}
 
 // withoutLeftOutClaudeAgents moves out of found each Claude agent file
 // whose spec sync leaves out for an empty tool list. Import already has
@@ -313,13 +352,14 @@ func reportUnmanagedConfig(cmd *cobra.Command, root string, cfg *config.Config) 
 	return printUnmanagedConfig(cmd, cfg, all, err)
 }
 
-// printUnmanagedConfig prints what findUnmanagedConfig found, or why
-// the scan could not run: that is no clean result.
+// printUnmanagedConfig prints what the scan found, and each reason it
+// could not finish: an incomplete scan is no clean result.
 func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanagedFinding, err error) int {
 	section := newDoctorSection(cmd, "Unmanaged config (on disk, not generated from .agnostic-ai/):")
 	if err != nil {
-		section.findingf("  ! could not check: %v\n", err)
-		return 0
+		for _, reason := range strings.Split(err.Error(), "\n") {
+			section.findingf("  ! could not check: %s\n", reason)
+		}
 	}
 	var findings []unmanagedFinding
 	for _, f := range all {
@@ -328,7 +368,9 @@ func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanage
 		}
 	}
 	if len(findings) == 0 {
-		section.passf("  ✓ none found\n")
+		if err == nil {
+			section.passf("  ✓ none found\n")
+		}
 		return 0
 	}
 	section.open()

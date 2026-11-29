@@ -690,7 +690,9 @@ func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten erro
 	out := doctorJSONOutput{jsonOutput: jsonOutput{Version: "1", Command: "doctor", Writes: driftRecords(reports)}.forOutput(), Lint: slashLintPaths(lint), HookTrust: slashHookTrustPaths(hookTrust), PackagingIgnore: slashPackagingPaths(packaging), CoverageAccepted: coverageAccepted, HookTrustCheck: trustCheck, SkillOverrides: skillOverrides,
 		Globs: gate.globs, NestedCopies: nestedCopyRecords(gate.nestedCopies), HookScriptDrift: gate.hookScripts}
 	out.MCPCommands, out.MCPUnsetEnv, out.Unmanaged = advisories.mcpCommands, advisories.mcpUnsetEnv, advisories.unmanaged
-	out.addError(advisories.unmanagedErr)
+	for _, err := range advisories.unmanagedErrs {
+		out.addError(err)
+	}
 	out.Writes = withHandWrittenReasons(out.Writes, handWritten)
 	if _, stop := errors.AsType[handWrittenStop](handWritten); !stop {
 		out.addError(withoutNothingWritten(handWritten))

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -26,8 +27,9 @@ type doctorAdvisories struct {
 	// mcpUnsetEnv holds only the servers that read an unset variable.
 	mcpUnsetEnv []mcpEnvCheck
 	unmanaged   []unmanagedRecord
-	// unmanagedErr is why the unmanaged config scan did not run.
-	unmanagedErr error
+	// unmanagedErrs are the reasons the unmanaged config scan did not
+	// finish.
+	unmanagedErrs []error
 }
 
 // collectDoctorAdvisories runs the checks behind the "MCP command
@@ -49,8 +51,9 @@ func collectDoctorAdvisories(cfg *config.Config, b spec.Bundle, targets []string
 	}
 	found, err := scanUnmanagedConfig(".", cfg)
 	if err != nil {
-		out.unmanagedErr = fmt.Errorf("unmanaged config: could not check: %w", err)
-		return out
+		for _, reason := range strings.Split(err.Error(), "\n") {
+			out.unmanagedErrs = append(out.unmanagedErrs, fmt.Errorf("unmanaged config: could not check: %s", reason))
+		}
 	}
 	// Text mode prints a file sync leaves out whether or not
 	// sync.unmanaged lists it, so --json lists it too, after the rest.
