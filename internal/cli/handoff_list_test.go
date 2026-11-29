@@ -75,6 +75,24 @@ func TestHandoffList_ShortensTheCommitOfADetachedTask(t *testing.T) {
 	}
 }
 
+func TestHandoffList_ShortensTheCommitInADetachedNoteFileName(t *testing.T) {
+	root, _, head := handoffSingleProject(t)
+	git(t, root, "checkout", "--detach", "-q", "HEAD")
+	file := filepath.Join(root, ".agnostic-ai", "local", "handoffs", "detached-"+head+".auto.md")
+	writeFile(t, file, "# Automatic handoff\ntool: codex | date: 2026-10-13T09:00Z | branch: detached | head: "+head+"\nworktree: "+root+" | detached: true\n")
+	out, err := runRoot(t, "handoff", "list")
+	if err != nil {
+		t.Fatalf("handoff list: %v %s", err, out)
+	}
+	if !strings.Contains(out, filepath.Join(".agnostic-ai", "local", "handoffs", "detached-"+head[:12]+".auto.md")) || strings.Contains(out, head) {
+		t.Errorf("want the note file named by 12 characters of its commit: %s", out)
+	}
+	out, err = runRoot(t, "handoff", "list", "--json")
+	if err != nil || !strings.Contains(out, "detached-"+head+".auto.md") {
+		t.Errorf("JSON lost the full file name: %v %s", err, out)
+	}
+}
+
 func TestHandoffList_JSONKeepsFullValues(t *testing.T) {
 	root, branch, head := handoffSingleProject(t)
 	if out, err := runRoot(t, "handoff", "list", "--json"); err != nil || strings.TrimSpace(out) != "[]" {

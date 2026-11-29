@@ -78,12 +78,8 @@ func newHandoffCmd() *cobra.Command {
 				if handoffCommitID(head) {
 					head = shortRevision(head)
 				}
-				// A detached task is named after its full commit.
-				branch := note.branch
-				if commit, ok := strings.CutPrefix(branch, "detached-"); ok && handoffCommitID(commit) {
-					branch = "detached-" + shortRevision(commit)
-				}
-				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", branch, handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, handoffShownPath(shown, note.path)); err != nil {
+				dir, file := filepath.Split(handoffShownPath(shown, note.path))
+				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", handoffShortTask(note.branch), handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, dir+handoffShortTask(file)); err != nil {
 					return err
 				}
 			}
@@ -133,6 +129,17 @@ func handoffShownPath(root, path string) string {
 		return short
 	}
 	return path
+}
+
+// handoffShortTask shortens the commit in the name of a detached task,
+// detached-<commit ID>, or of its note file, which adds an extension.
+func handoffShortTask(name string) string {
+	rest, ok := strings.CutPrefix(name, "detached-")
+	commit, _, _ := strings.Cut(rest, ".")
+	if !ok || !handoffCommitID(commit) {
+		return name
+	}
+	return "detached-" + shortRevision(commit) + rest[len(commit):]
 }
 
 // handoffCommitID reports whether head, a value read from a note, looks
