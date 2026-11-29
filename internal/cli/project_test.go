@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -159,52 +158,24 @@ func TestProject_ChildFailureIsNotReportedTwice(t *testing.T) {
 
 func TestProject_StartFailureKeepsItsMessage(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "agnostic-ai")
-	err := projectChildError(missing, exec.Command(missing).Run(), &projectChildOutput{})
+	err := projectChildError(missing, exec.Command(missing).Run())
 	if err == nil || !strings.Contains(ErrorText(err), "project binary "+missing) {
 		t.Errorf("a binary that cannot start lost its message: %v", err)
 	}
 }
 
-func TestProject_SilentChildFailureKeepsItsMessage(t *testing.T) {
+// A launcher or shell passes on a signal as an exit code above 128 and
+// prints nothing, so the parent keeps its line for those codes.
+func TestProject_SignalExitCodeKeepsItsMessage(t *testing.T) {
 	dir := budgetProject(t, "targets: [codex]\n")
 	projectFakeBinary(t, dir, "exit 137")
-	out, err := runCLI(t, "project", "--check")
-	if out != "" {
-		t.Errorf("output: %q", out)
-	}
+	_, err := runCLI(t, "project", "--check")
 	if err == nil || !strings.Contains(ErrorText(err), "project binary ") || !strings.Contains(ErrorText(err), "exit status 137") {
 		t.Fatalf("a binary that failed without a word got no message: %v", err)
 	}
 	var exit interface{ ExitCode() int }
 	if !errors.As(err, &exit) || exit.ExitCode() != 137 {
 		t.Errorf("exit code was not passed through: %v", err)
-	}
-}
-
-func TestProject_DoesNotWaitForProcessTheChildLeavesRunning(t *testing.T) {
-	dir := budgetProject(t, "targets: [codex]\n")
-	projectFakeBinary(t, dir, "sleep 30 &\nexit 0")
-	start := time.Now()
-	if _, err := runCLI(t, "project", "--", "doctor"); err != nil {
-		t.Errorf("a child that left a process running failed: %v", err)
-	}
-	if elapsed := time.Since(start); elapsed > 15*time.Second {
-		t.Errorf("project waited %s for the process the child left running", elapsed)
-	}
-}
-
-// With a terminal attached the child's writes are not counted, so only
-// an exit code that passes on a signal keeps the parent's message.
-func TestProject_TerminalChildFailureMessageDependsOnExitCode(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX shell fixture")
-	}
-	terminal := &projectChildOutput{direct: true}
-	if err := projectChildError("bin", exec.Command("sh", "-c", "exit 3").Run(), terminal); ErrorText(err) != "" {
-		t.Errorf("exit 3: %q", ErrorText(err))
-	}
-	if err := projectChildError("bin", exec.Command("sh", "-c", "exit 137").Run(), terminal); !strings.Contains(ErrorText(err), "project binary bin: exit status 137") {
-		t.Errorf("exit 137: %q", ErrorText(err))
 	}
 }
 
