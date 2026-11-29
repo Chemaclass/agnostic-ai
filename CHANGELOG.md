@@ -6,6 +6,142 @@ Releases before v0.90.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archiv
 
 ## [Unreleased]
 
+### Highlights
+
+- Cloud handoffs carry the next agent’s task, required permissions and test command. A receiver missing a required reviewer reports the gap (#4179).
+- Agents keep comma-separated tool restrictions, and Gemini CLI refuses an agent if none of its allowed tools translate (#4167, #4170).
+- The approvals gate catches writes through dangling links and ambiguous `sed` scripts, and folder rules cover their contents (#4096).
+- Failed single-tool imports roll back their writes, and `revert --force` preserves restored shared skills (#4106, #4111).
+- GitHub Copilot skills can pre-approve matching tools, and sync reports scoped patterns it cannot translate (#4125, #4141, #4172).
+
+### General
+
+#### Agents and commands
+
+- A cloud handoff can use a differently named agent when its role and enforced permissions match the task (#4179).
+- Adapters that translate agent tool names now read `tools: Read, Grep` the same way as a YAML list (#4167).
+- Sync names targets that omit a nonempty agent `disallowedTools` list (#4174, #4175).
+- Sync reports omitted command fields for populated `model`, `argument-hint` and `allowed-tools` values (#4177, #4180).
+- `lint` and `sync` accept a command's `allowed-tools` when a configured or explicitly selected target writes it (#4176).
+
+#### Approvals and privacy
+
+- The approvals gate asks before ambiguous `sed -n` writes and checks where a dangling link under a linked directory would write (#4096).
+- A rule such as `Edit(secrets/)` matches files in that directory for approvals and hook conditions (#4096).
+- Web previews and `explain` hide passwords in wrapped commands and curl credentials, and previews redact fenced JSON or withhold duplicate keys (#4097).
+
+#### Project setup and config
+
+- `init` leaves existing projects untouched and preserves a config file or link created while initialization is running (#4143, #4146).
+- Local config overrides preserve YAML anchors, merge keys and text values such as `010` and `1.10` from the project config (#4145, #4149).
+- Invalid sync modes, empty target names and misspelled tool names under `outputs` now produce config errors (#4119, #4181).
+- YAML spec files must contain one mapping, and Markdown specs keep frontmatter after a byte order mark or leading blank line (#4097, #4099, #4113).
+
+#### Import, migration and recovery
+
+- A failed single-tool import rolls back its writes, while `import all` keeps results from tools that succeeded (#4111).
+- `migrate` preserves Windows line endings and applies multiple rewrites of the same file in one run (#4120, #4144).
+- `revert --force` keeps restored shared skills, and `cleanup` preserves backups in the source folder (#4106).
+- `cleanup` and `doctor --fix` wait for an active sync or revert before modifying files (#4106).
+
+#### Generated files
+
+- Cursor, GitHub Copilot and Trae quote descriptions that would otherwise produce invalid YAML in their generated Markdown (#4103).
+- Sync preserves local dates and times when updating TOML files (#4100).
+
+#### Hooks and MCP servers
+
+- Hooks and MCP servers keep unquoted numeric and boolean arguments and environment values as text (#4104, #4107).
+- Sync copies hook scripts with quoted paths or shell operators, and launch commands handle escaped dollars and backticks in double quotes (#4104).
+- Hooks that return decisions through stdout run in the foreground, and sync reports invalid timeouts before omitting them (#4150, #4153).
+- Sync skips MCP servers missing both a command and URL, and reports list-form commands on targets other than Mistral Vibe (#4161, #4164).
+
+#### Validation and diagnostics
+
+- LINT007 suggests keys for the spec's own kind, and LINT068 warns about misspelled spec folders such as `rule/` (#4116, #4152).
+- Lint names invalid field types in descriptions, agent models and tool lists, MCP commands and URLs, and hook commands (#4165, #4166).
+- Invalid rule scopes are reported on the rule itself, and equivalent `paths` and `globs` in different orders pass lint (#4113, #4114).
+- LINT017 points to the config file containing the entry, including local overrides, so `lint --files` finds it (#4113).
+- Sync notes escape line breaks in names and paths, and adapter errors name the tool once (#4148, #4163).
+
+#### CLI and local server
+
+- CLI counts use the correct singular and plural forms, help descriptions use consistent punctuation, and `init` aligns its next steps (#4093, #4095).
+- `doctor` says when a project has no per-tool hook scripts to compare (#4102).
+- The local API returns a JSON 413 for bodies over 1 MB and rejects trailing text on `POST /api/global/create` (#4115).
+
+### By tool
+
+#### Web interface
+
+- Path rule previews and file counts respect wildcard prefixes, named folders and case-insensitive patterns (#4098).
+- Conversations retries a failed list request, shows full search titles on hover and displays one empty-state message (#4090, #4105).
+- Filtering Lifecycle or following a finding keeps an open Add hook draft intact (#4112).
+- Keyboard focus stays visible on tabs and page links, returns after approval confirmation, and Context size controls are easier to select (#4090, #4108).
+- Conversation deletion reports freed space with consistent units, and a built-in affecting one file uses the singular (#4105).
+
+#### Claude Code
+
+- Project and user hooks honor `x-claude` handler fields, including `if`, `once`, `async`, `asyncRewake` and `shell`, in sync and `hook run` (#4150).
+- Sync identifies MCP servers, skills and commands that use names Claude Code reserves (#4139, #4147).
+- `validate` accepts `PreSkillShellCommand`, and sync warns about prompt handlers Claude Code cannot run for that event (#4136).
+- `import claude` quotes descriptions that would break YAML, and LINT009 checks `Bash(...)` rules under `x-claude.permissions` (#4109, #4113).
+
+#### OpenCode
+
+- Portable agents load as subagents, and import preserves aliased agent fields and the native default for profiles that omit `mode` (#4154, #4160).
+- `import opencode` reads MCP servers from `opencode.json` with comments or trailing commas (#4110).
+
+#### Ellipsis
+
+- Sync and import use `mcp` for environment MCP servers and connected integrations, and still accept `mcp_servers` on input (#4137).
+- Import preserves an environment file containing an MCP server that sync cannot write back (#4142).
+
+#### Qoder
+
+- `import qoder` preserves a server's gateway URL under `x-qoder.qoder_url` across sync (#4138).
+- `validate` accepts the `PreModelSwitch` and `PostModelSwitch` hook events (#4136).
+
+#### GitHub Copilot
+
+- Skills map whole-tool grants in dedicated folders, report skipped patterns and import native grants under `x-copilot.allowed-tools` (#4125, #4141, #4172).
+
+#### Gemini CLI
+
+- Sync refuses an agent when none of its allowed tools map to Gemini. Set `x-gemini.tools` to the intended native names (#4170).
+
+#### Codex
+
+- Hooks sharing a command preserve blocking behavior and hooks without a matcher still run for every tool (#4118).
+
+#### Cursor
+
+- `import cursor` preserves rule scopes and descriptions even when unquoted globs or punctuation would normally break YAML (#4109).
+
+#### Junie
+
+- Sync preserves native names with spaces and reports duplicate names, and import keeps aliased agent metadata (#4155, #4160).
+
+#### Factory
+
+- Sync warns when a droid name contains characters outside lowercase letters, digits, hyphens and underscores (#4140).
+
+#### Qwen Code
+
+- Decision hooks run in the foreground even when a nested handler under `x-qwen.hooks` sets `async: true` (#4151).
+
+#### Kiro
+
+- `validate` accepts the `SubagentStop` hook event (#4136).
+
+### Site
+
+- The Updates page groups older releases by month and shows three highlights per release, and the docs index groups guides by topic (#4082, #4083).
+- Docs search finds flags and dotted keys, the target filter accepts spaces, and missing pages link back to the site (#4117).
+- Phone layouts, keyboard scrolling, dark-theme search and collapsible sections are easier to use, and `llms-full.txt` drops stray template tags (#4088).
+- Tool guides identify Cursor's additional agent folder, the VS Code Local harness removal date and Mistral Vibe's approval policy key (#4133, #4134, #4135).
+- The handoff and setup guides explain Factory's Windows shell requirement and show how to check generated Jules instructions locally (#4156, #4157, #4159).
+
 ## v0.100.0 - 2026-11-28
 
 ### Highlights
