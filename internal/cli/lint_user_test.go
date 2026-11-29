@@ -137,3 +137,24 @@ func TestLintUser_EmptyHintNamesResolvedSourceRoot(t *testing.T) {
 		t.Errorf("expected the hint to name %s, got:\n%s", missing, errOut)
 	}
 }
+
+// The capped event list must not name a project command: under
+// --scope user that command checks other specs.
+func TestValidateUser_CappedEventHintNamesNoCommand(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "hooks", "bad.yaml"), "name: bad\nevent: Bogus\ncommand: echo hi\n")
+
+	out, _, err := runUserCheck("validate")
+	if err == nil {
+		t.Fatalf("validate --scope user passed an unknown hook event:\n%s", out)
+	}
+	if !strings.Contains(out, "more (rerun with -v for the full list)") || strings.Contains(out, "agnostic-ai validate") {
+		t.Errorf("want a hint that names no command:\n%s", out)
+	}
+
+	t.Cleanup(func() { verbosity = levelDefault })
+	out, _, err = runUserCheck("validate", "-v")
+	if err == nil || strings.Contains(out, "more (") || !strings.Contains(out, "PreToolUse") {
+		t.Errorf("validate -v --scope user did not print the full list (err %v):\n%s", err, out)
+	}
+}

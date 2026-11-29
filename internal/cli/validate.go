@@ -311,9 +311,11 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 // Three tools know 58 between them, which made one 900 character line.
 const hookEventsShown = 5
 
-// hookEventsFullList is the command that prints every supported event.
-// No docs page lists them all, so the message names no URL.
-const hookEventsFullList = "agnostic-ai validate -v"
+// hookEventsFullList says how to print every supported event. It names
+// no command: the message also prints for --scope user and in serve,
+// where a fixed one would check something else. No docs page lists
+// them all, so it names no URL either.
+const hookEventsFullList = "rerun with -v for the full list"
 
 // supportedEventsHint lists events. When there are more than fit one
 // readable line it names the first few and how to see the rest, which
@@ -322,7 +324,7 @@ func supportedEventsHint(events []string) string {
 	if len(events) <= hookEventsShown || verbosity >= levelVerbose {
 		return commaList(events)
 	}
-	return fmt.Sprintf("%s, +%d more (%s lists them all); or use on: for a portable event",
+	return fmt.Sprintf("%s, +%d more (%s); or use on: for a portable event",
 		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
