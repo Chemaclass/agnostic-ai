@@ -87,8 +87,11 @@ func lintFindingToDiagnostic(f lintFinding) lsp.Diagnostic {
 	if !strings.Contains(msg, f.Code) {
 		msg = fmt.Sprintf("[%s] %s", f.Code, msg)
 	}
+	// The range covers one whole line, so the editor always has
+	// something to underline: the line the finding names, else the first.
+	line := max(0, f.Line-1)
 	return lsp.Diagnostic{
-		Range:    lsp.Range{Start: lsp.Position{}, End: lsp.Position{Character: 1}},
+		Range:    lsp.Range{Start: lsp.Position{Line: line}, End: lsp.Position{Line: line + 1}},
 		Severity: sev,
 		Code:     f.Code,
 		Source:   "agnostic-ai",

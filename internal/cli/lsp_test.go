@@ -245,3 +245,62 @@ func mustEvalSymlinks(t *testing.T, path string) string {
 	}
 	return resolved
 }
+
+func TestLSPLinter_HookWithoutCommandPointsAtTheMisspelledKey(t *testing.T) {
+	dir := newProject(t)
+	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+	hook := filepath.Join(dir, ".agnostic-ai", "hooks", "bad.yaml")
+	writeFile(t, hook, "event: PreToolUse\nrun: echo hi\n")
+	diagnostics, err := lspLinter(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range diagnostics {
+		for _, d := range list {
+			if d.Code != "LINT052" {
+				continue
+			}
+			want := lsp.Range{Start: lsp.Position{Line: 1}, End: lsp.Position{Line: 2}}
+			if d.Range != want {
+				t.Errorf("LINT052 range = %+v, want the `run:` line %+v", d.Range, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("no LINT052 diagnostic: %+v", diagnostics)
+}
+
+func TestLintFindingToDiagnostic_WithoutLineCoversTheFirstLine(t *testing.T) {
+	d := lintFindingToDiagnostic(lintFinding{Code: "LINT001", Severity: lintWarn, Path: "a.md", Message: "empty"})
+	want := lsp.Range{Start: lsp.Position{}, End: lsp.Position{Line: 1}}
+	if d.Range != want {
+		t.Errorf("range = %+v, want the whole first line %+v", d.Range, want)
+	}
+}
+
+func TestTopLevelKeyLine(t *testing.T) {
+	dir := t.TempDir()
+	cases := []struct {
+		name, content, key string
+		want               int
+	}{
+		{"hook.yaml", "event: PreToolUse\nrun: echo hi\n", "run", 2},
+		{"quoted.yaml", "event: Stop\n\"run\" : echo hi\n", "run", 2},
+		{"nested.yaml", "event: Stop\nhooks:\n  run: echo hi\n", "run", 0},
+		{"prefix.yaml", "runner: x\nrun: echo hi\n", "run", 2},
+		{"crlf.yaml", "event: Stop\r\nrun: echo hi\r\n", "run", 2},
+		{"rule.md", "---\nname: a\nglobs: x\n---\nglobs: body text\n", "globs", 3},
+		{"body.md", "---\nname: a\n---\nglobs: body text\n", "globs", 0},
+		{"plain.md", "globs: body text\n", "globs", 0},
+	}
+	for _, tc := range cases {
+		path := filepath.Join(dir, tc.name)
+		writeFile(t, path, tc.content)
+		if got := topLevelKeyLine(path, tc.key); got != tc.want {
+			t.Errorf("%s: line of %q = %d, want %d", tc.name, tc.key, got, tc.want)
+		}
+	}
+	if got := topLevelKeyLine(filepath.Join(dir, "missing.yaml"), "run"); got != 0 {
+		t.Errorf("missing file = %d, want 0", got)
+	}
+}
