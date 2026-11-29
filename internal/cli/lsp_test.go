@@ -330,3 +330,9 @@ func TestLSP_StartsWithoutArguments(t *testing.T) {
 		t.Errorf("lsp on an empty stream = %v, want nil", err)
 	}
 }
+
+func TestLSP_AcceptsStdioFlag(t *testing.T) {
+	if err := runLSPCommand(t, "--stdio"); err != nil {
+		t.Errorf("lsp --stdio on an empty stream = %v, want nil", err)
+	}
+}

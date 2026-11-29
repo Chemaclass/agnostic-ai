@@ -346,7 +346,7 @@ Restart your shell or `source` the file. Completing `--target` reads `agnostic-a
 
 ## lsp
 
-Start the language server on stdin and stdout. The [VS Code extension](https://github.com/Chemaclass/agnostic-ai/tree/main/editors/vscode) starts it for a configured workspace, using `agnostic-ai.binaryPath`. Other editors can launch `agnostic-ai lsp` for Markdown and YAML files.
+Start the language server on stdin and stdout. The [VS Code extension](https://github.com/Chemaclass/agnostic-ai/tree/main/editors/vscode) starts it for a configured workspace, using `agnostic-ai.binaryPath`. Other editors can launch `agnostic-ai lsp` for Markdown and YAML files. A client that adds `--stdio` works too: the flag is accepted and changes nothing.
 
 It lints the project's configured sources when you open or save a file.
 

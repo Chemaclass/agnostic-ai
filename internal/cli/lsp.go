@@ -15,7 +15,7 @@ import (
 )
 
 func newLSPCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "lsp",
 		Short: "Start the agnostic-ai Language Server (LSP) on stdio.",
 		Long: "Runs a Language Server Protocol server on stdin/stdout. " +
@@ -39,6 +39,11 @@ func newLSPCmd() *cobra.Command {
 			return srv.Run()
 		},
 	}
+	// Language clients append --stdio to pick the transport, as
+	// vscode-languageclient does. The server speaks nothing else.
+	cmd.Flags().Bool("stdio", false, "Use stdin and stdout, the only transport. Accepted for language clients that pass it.")
+	_ = cmd.Flags().MarkHidden("stdio")
+	return cmd
 }
 
 // A load failure leaves the lint results incomplete, even with source diagnostics.
