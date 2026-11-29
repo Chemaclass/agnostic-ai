@@ -30,3 +30,17 @@ func TestExplain_InputErrorsNameEveryAcceptedForm(t *testing.T) {
 		}
 	}
 }
+
+func TestExplain_AToolNamedLikeAConfiguredOneIsNotATypo(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [kiro]\n")
+	_, err := runCLI(t, "explain", "--context", "--target", "kilo")
+	if err == nil || !strings.Contains(err.Error(), "kilo is not in this run's targets (kiro)") || strings.Contains(err.Error(), "did you mean") {
+		t.Errorf("kilo: %v", err)
+	}
+	_, err = runCLI(t, "explain", "--context", "--target", "kirro")
+	if err == nil || !strings.Contains(err.Error(), "unknown target: kirro (did you mean kiro?)") {
+		t.Errorf("kirro: %v", err)
+	}
+}

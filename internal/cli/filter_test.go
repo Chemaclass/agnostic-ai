@@ -88,6 +88,14 @@ func TestFilterTargets_KnownAdapterOutsideRunNamesTheRunTargets(t *testing.T) {
 	}
 }
 
+func TestFilterTargets_AnAdapterNamedLikeARunTargetIsNotATypo(t *testing.T) {
+	_, err := filterTargets([]string{"kiro"}, []string{"kilo"}, nil)
+
+	if err == nil || !strings.HasSuffix(err.Error(), "kilo is not in this run's targets (kiro)") {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestFilterTargets_EmptyRunOmitsTheList(t *testing.T) {
 	_, err := filterTargets(nil, []string{"codex"}, nil)
 
