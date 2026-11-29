@@ -1,0 +1,11 @@
+### General
+
+- `install-hook` run in a project that sits in a folder below the root of the git repository writes hooks that run in that folder. Before, the pre-commit hook ran at the root, found no config and refused every commit, and the checkout, merge and rewrite hooks did nothing. Run `install-hook` again to fix a hook that is already installed.
+- `install-hook` stops and writes nothing when neither the working folder nor the repository root holds `agnostic-ai.yaml`. Before, it installed a pre-commit hook that refused every commit. `install-hook --post-checkout` still installs there and warns that the hooks do nothing until a config exists.
+- `install-hook` leaves the hook file executable when it adds its lines to a hook that was not. Before, it reported success and git skipped the hook.
+- The checkout, merge and rewrite hooks also run for a project whose config is still named `agnostic.config.yaml`. Run `install-hook --post-checkout` again to update installed hooks.
+- `install-hook -q` prints nothing on success.
+- `install-hook post-checkout`, or any other extra word, is an error. Before, it installed the pre-commit hook and ignored the word.
+- `install-hook --help` shows `--post-checkout` as a flag without a value, has one short paragraph per mode, and says how to undo an install.
+- `install-hook --scope user` with no user source says the folder is missing and how to create it, in place of a raw `stat` error.
+- `install-hook --shared` prints paths from the working folder. It lists the hooks git stops running one per line, says where to copy them, and names the command that moves the ones `install-hook` wrote. A sync hook that is already there is reported as `already installed`.
