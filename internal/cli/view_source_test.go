@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,7 +75,7 @@ func TestView_JSONValidatesAddrAndAcceptsAValidOne(t *testing.T) {
 	userOverviewHome(t)
 	projectWithSubfolder(t)
 
-	for _, addr := range []string{"bogus", "example.com:4310", "0.0.0.0:4310"} {
+	for _, addr := range []string{"bogus", "example.com:4310", "0.0.0.0:4310", "127.0.0.1:65536"} {
 		out, jsonErr := viewWithoutBrowser(t, "--json", "--addr", addr)
 		_, serveErr := viewWithoutBrowser(t, "--addr", addr)
 		if jsonErr == nil || serveErr == nil || jsonErr.Error() != serveErr.Error() {
@@ -140,6 +141,33 @@ func TestView_HelpPointsToServeForNoBrowser(t *testing.T) {
 	}
 	if !strings.Contains(out, "To serve without opening a browser, run `agnostic-ai serve`.") {
 		t.Errorf("view --help does not point to serve:\n%s", out)
+	}
+}
+
+func TestValidateServeAddr_RefusesOnlyPortsTheListenerRefuses(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:65536", "127.0.0.1:-1", "127.0.0.1:99999", "127.0.0.1:no-such-service", "[::1]:65536"} {
+		if err := validateServeAddr(addr); err == nil {
+			t.Errorf("accepted %s", addr)
+		}
+		if ln, err := net.Listen("tcp", addr); err == nil {
+			_ = ln.Close()
+			t.Errorf("the listener takes %s, so the check must too", addr)
+		}
+	}
+	// An empty port and port 0 ask for any free port; a service name is
+	// looked up. The listener takes all of them.
+	for _, addr := range []string{"127.0.0.1:", "127.0.0.1:0", "127.0.0.1:00", "127.0.0.1:65535", "127.0.0.1:http"} {
+		if err := validateServeAddr(addr); err != nil {
+			t.Errorf("refused %s: %v", addr, err)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:", "127.0.0.1:0", "127.0.0.1:00"} {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Errorf("the listener refuses %s: %v", addr, err)
+			continue
+		}
+		_ = ln.Close()
 	}
 }
 
