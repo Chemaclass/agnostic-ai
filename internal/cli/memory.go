@@ -38,32 +38,40 @@ var defaultMemoryStores = []memoryStore{
 	{scope: "personal", dir: filepath.Dir(filepath.FromSlash(adapters.PersonalMemoryIndexPath))},
 }
 
-// memoryCommandRoot returns the project of the working directory as a
-// resolved absolute path, or "." when the working directory is the
-// project: it has a config or a store of its own, or nothing around it
-// is a project. Below that it is the nearest folder with a config, up
-// to the root of the Git checkout and never past it, since a nested
-// checkout is not part of the project around it. A checkout with no
-// config is its own project.
+// memoryCommandRoot returns the project the memory commands work on, as
+// a resolved absolute path, or "." when it is the working directory. It
+// is the nearest folder, from the working directory up, with a config or
+// a memory store. The walk never leaves the checkout: it stops at the
+// root Git reports or, when Git reports none, at the nearest folder with
+// a .git entry, since a nested checkout is not part of the project
+// around it. With nothing found the checkout root is the project, and
+// with no checkout the working directory is, as before.
 func memoryCommandRoot() string {
-	if _, _, missing := config.ResolveConfigPath("."); missing == nil || anyMemoryStore(defaultMemoryStores) {
-		return "."
-	}
 	wd, err := os.Getwd()
 	if err != nil {
 		return "."
 	}
-	top := ""
+	wd = canonicalDir(wd)
 	// gitquery drops GIT_DIR and GIT_WORK_TREE, which a hook inherits and
 	// which may name another checkout.
-	if out, err := gitquery.Toplevel(canonicalDir(wd)); err == nil {
+	top := ""
+	if out, err := gitquery.Toplevel(wd); err == nil {
 		top = canonicalDir(out)
 	}
 	isUser := userRootMatcher()
-	for dir := canonicalDir(wd); ; {
-		if !isUser(dir) {
-			if _, _, missing := config.ResolveConfigPath(dir); missing == nil {
-				return dir
+	found := ""
+	for dir := wd; ; {
+		// The user source root is no project, but main worked in it when
+		// it was the working directory itself.
+		if dir == wd || !isUser(dir) {
+			if _, _, missing := config.ResolveConfigPath(dir); missing == nil || memoryStoreIn(dir) {
+				found = dir
+				break
+			}
+		}
+		if top == "" {
+			if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+				top = dir
 			}
 		}
 		parent := filepath.Dir(dir)
@@ -72,10 +80,23 @@ func memoryCommandRoot() string {
 		}
 		dir = parent
 	}
-	if top != "" && !isUser(top) {
-		return top
+	if found == "" && top != "" && !isUser(top) {
+		found = top
 	}
-	return "."
+	if found == "" || found == wd {
+		return "."
+	}
+	return found
+}
+
+// memoryStoreIn reports whether dir holds a checkout memory folder.
+func memoryStoreIn(dir string) bool {
+	for _, s := range defaultMemoryStores {
+		if info, err := os.Stat(filepath.Join(dir, s.dir)); err == nil && info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // memoryStoresFrom returns the stores of the project at root, each

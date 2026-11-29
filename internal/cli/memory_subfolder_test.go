@@ -248,3 +248,64 @@ func TestMemoryIndex_IgnoresInheritedGitVariables(t *testing.T) {
 		t.Errorf("memory index = %q, want %q", out, noMemoryStoreNotice)
 	}
 }
+
+// configuredOuterProject makes a resolved Git project with a config and
+// one unindexed project fact, and returns its root and its index path.
+func configuredOuterProject(t *testing.T) (root, index string) {
+	t.Helper()
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	index = gitCheckoutWithFact(t, root)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	return root, index
+}
+
+func TestMemoryIndex_StopsAtTheCheckoutGitCannotReport(t *testing.T) {
+	outer, outerIndex := configuredOuterProject(t)
+	inner := filepath.Join(outer, "vendor", "lib")
+	if err := os.MkdirAll(filepath.Join(inner, "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", inner, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	t.Setenv("GIT_CEILING_DIRECTORIES", inner)
+	testutil.Chdir(t, filepath.Join(inner, "pkg"))
+
+	out, err := runRoot(t, "memory", "index")
+
+	if err != nil {
+		t.Fatalf("memory index: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(outerIndex); err != nil || string(got) != "" {
+		t.Errorf("the outer index changed to %q, err=%v", got, err)
+	}
+	if !strings.HasPrefix(out, "No memory store found in ") {
+		t.Errorf("memory index = %q, want the no-store notice", out)
+	}
+}
+
+func TestMemoryIndex_UsesTheNearestStoreAboveTheWorkingDirectory(t *testing.T) {
+	outer, outerIndex := configuredOuterProject(t)
+	lib := filepath.Join(outer, "packages", "lib")
+	writeMemory(t, lib, ".agnostic-ai/memory", map[string]string{"lib.md": memoryFact("Lib", "project", "A lib fact")})
+	if err := os.MkdirAll(filepath.Join(lib, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, filepath.Join(lib, "src"))
+
+	out, err := runRoot(t, "memory", "index")
+
+	if err != nil {
+		t.Fatalf("memory index: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(filepath.Join(lib, ".agnostic-ai", "memory", "MEMORY.md")); err != nil || string(got) != "- [Lib](lib.md): A lib fact\n" {
+		t.Errorf("the nested store's index = %q, err=%v", got, err)
+	}
+	if got, err := os.ReadFile(outerIndex); err != nil || string(got) != "" {
+		t.Errorf("the outer index changed to %q, err=%v", got, err)
+	}
+}
