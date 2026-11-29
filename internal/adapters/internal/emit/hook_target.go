@@ -190,6 +190,10 @@ func TargetHook(target string, h spec.Entry) spec.Entry {
 			delete(meta, key)
 			continue
 		}
+		if nativeHookFlags[key] && value != nil && slices.Contains(nativeHookKeys[target], key) {
+			// One spelling for every writer: a quoted "true" becomes true.
+			value = HookBoolMeta(resolved, key)
+		}
 		meta[key] = value
 		if h.MetaKeys != nil && !slices.Contains(h.MetaKeys, key) {
 			h.MetaKeys = append(slices.Clone(h.MetaKeys), key)
@@ -205,6 +209,8 @@ var targetHookKeys = []string{"event", "matcher", "command", "args", "timeout", 
 // may set for one of them under `x-<target>`. Resolving them here, with
 // the shared keys, gives project sync, user sync and `hook run` one view
 // of the hook. Without it they were dropped without a note.
+var nativeHookFlags = map[string]bool{"once": true, "async": true, "asyncRewake": true}
+
 var nativeHookKeys = map[string][]string{
 	"claude": {"if", "once", "async", "asyncRewake", "shell"},
 }

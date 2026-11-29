@@ -27,3 +27,15 @@ func TestTargetHook_AppliesClaudeOnlyKeys(t *testing.T) {
 		t.Errorf("another target must not see x-claude keys: %v", other)
 	}
 }
+
+// Every writer must get a real boolean, also from a quoted YAML value.
+func TestTargetHook_ClaudeFlagsBecomeBooleans(t *testing.T) {
+	h := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+		"event": "Stop", "command": "x",
+		"x-claude": map[string]any{"async": "true", "once": "false"},
+	}}
+	got := TargetHook("claude", h).Meta
+	if got["async"] != true || got["once"] != false {
+		t.Errorf("want async true and once false as booleans, got %#v and %#v", got["async"], got["once"])
+	}
+}

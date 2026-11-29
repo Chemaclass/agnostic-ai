@@ -292,8 +292,18 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	if decision && portableHookTargets[target].noDecision != "" {
 		return e, portableHookTargets[target].noDecision
 	}
-	if native, _ := e.Meta["x-"+target].(map[string]any); decision && native["shell"] == "powershell" {
-		return e, "decision: stdout runs through a bash wrapper; remove x-" + target + ".shell: powershell"
+	if decision && target == "claude" {
+		// Claude Code reads these handler fields from x-claude too. Each
+		// would stop the wrapper from blocking the tool call.
+		native, _ := e.Meta["x-claude"].(map[string]any)
+		if native["shell"] == "powershell" {
+			return e, "decision: stdout runs through a bash wrapper; remove x-claude.shell: powershell"
+		}
+		for _, key := range []string{"async", "asyncRewake"} {
+			if v := native[key]; v == true || v == "true" {
+				return e, "decision: stdout cannot block from a background hook; remove x-claude." + key
+			}
+		}
 	}
 	match, _ := e.Meta["match"].(string)
 	meta := maps.Clone(e.Meta)
