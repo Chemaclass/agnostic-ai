@@ -83,7 +83,7 @@ func newMCPToolsCmd() *cobra.Command {
 	cmd.Flags().StringVar(&dir, "dir", ".", "Project directory to read.")
 	addScopeFlag(cmd, &userLevel, "Read the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai).")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the cached result as JSON.")
-	cmd.Flags().DurationVar(&timeout, "timeout", 20*time.Second, "How long to wait for each server.")
+	cmd.Flags().DurationVar(&timeout, "timeout", 20*time.Second, "How long to wait for each server; must be greater than 0.")
 	return cmd
 }
 
