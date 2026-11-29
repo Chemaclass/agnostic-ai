@@ -27,20 +27,26 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 	in := []spec.Entry{
 		hook("negative", -5, nil), hook("text", "ten", nil), hook("list", []any{1}, nil),
 		hook("fine", 30, nil), hook("quoted", "30", nil), hook("zero", 0, nil),
-		hook("override-bad", 30, -1), hook("override-good", -5, 10),
+		hook("override-bad", 30, -1), hook("override-good", -5, 10), hook("fraction", 0.5, nil),
 	}
 	out := TargetHooksForEmit("claude", in)
-	for i, want := range []bool{false, false, false, true, true, true, false, true} {
+	for i, want := range []bool{false, false, false, true, true, true, false, true, false} {
 		if _, kept := out[i].Meta["timeout"]; kept != want {
 			t.Errorf("%s: timeout kept = %v, want %v", in[i].Name, kept, want)
 		}
+	}
+	if native, _ := out[6].Meta["x-claude"].(map[string]any); native["timeout"] != nil {
+		t.Errorf("the override block must lose the timeout too: %v", native)
+	}
+	if native, _ := in[6].Meta["x-claude"].(map[string]any); native["timeout"] != -1 {
+		t.Errorf("the spec's own override must stay as written: %v", native)
 	}
 	if in[0].Meta["timeout"] != -5 {
 		t.Error("the spec's own meta must stay as written")
 	}
 	FlushCoverageNotes()
-	if got := buf.String(); !strings.Contains(got, "timeout") || !strings.Contains(got, "4 hook") {
-		t.Errorf("want one note counting 4 hooks, got: %q", got)
+	if got := buf.String(); !strings.Contains(got, "timeout") || !strings.Contains(got, "5 hook") {
+		t.Errorf("want one note counting 5 hooks, got: %q", got)
 	}
 }
 

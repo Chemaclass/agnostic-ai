@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -164,7 +165,7 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
 	out, dropped := targetHooks(target, hooks)
 	NoteFieldNoOp(target, spec.KindHook, "timeout", dropped,
-		"a hook timeout is a whole number of seconds above zero, so sync leaves this one out and the tool uses its default")
+		"a hook timeout is a whole number of seconds, zero or more, so sync leaves this one out and the tool uses its default")
 	return out
 }
 
@@ -179,6 +180,15 @@ func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
 		if unusableHookTimeout(h.Meta["timeout"]) {
 			h.Meta = maps.Clone(h.Meta)
 			delete(h.Meta, "timeout")
+			// Some adapters read the override block again, so the value
+			// goes from there too.
+			if native, ok := h.Meta[XPrefix+target].(map[string]any); ok {
+				if _, set := native["timeout"]; set {
+					native = maps.Clone(native)
+					delete(native, "timeout")
+					h.Meta[XPrefix+target] = native
+				}
+			}
 			dropped++
 		}
 		out[i] = h
@@ -187,8 +197,9 @@ func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
 }
 
 // unusableHookTimeout reports a timeout no tool can use: a negative
-// number, or text that is not a number. Written as is, it reached each
-// tool's hooks file as -5, or was dropped without a word.
+// number, a fraction, or text that is not a number. Written as is, -5
+// reached each tool's hooks file, 0.5 was cut to 0, which turns the
+// limit off on some tools, and text was dropped without a word.
 func unusableHookTimeout(raw any) bool {
 	switch v := raw.(type) {
 	case int:
@@ -196,10 +207,10 @@ func unusableHookTimeout(raw any) bool {
 	case int64:
 		return v < 0
 	case float64:
-		return v < 0
+		return v < 0 || v != math.Trunc(v)
 	case string:
 		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		return err != nil || n < 0
+		return err != nil || n < 0 || n != math.Trunc(n)
 	case nil:
 		return false
 	}

@@ -66,3 +66,9 @@ func UnwrapPortableHook(command string) (options []string, inner string, ok bool
 	_, options, inner, ok = emit.UnwrapDecisionCommand(command)
 	return options, inner, ok
 }
+
+// TargetHooksForEmit is TargetHooks for a caller about to write the
+// hooks: it also records one note when a timeout was left out.
+func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+	return emit.TargetHooksForEmit(target, hooks)
+}
