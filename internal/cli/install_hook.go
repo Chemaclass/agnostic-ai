@@ -445,7 +445,7 @@ func resolveHookProject(dir string) (hookProject, error) {
 	}
 	project := hookProject{top: top}
 	if _, _, err := config.ResolveConfigPath(dir); err == nil {
-		if project.prefix, err = gitRevParse(dir, "--show-prefix"); err != nil {
+		if project.prefix, err = gitShowPrefix(dir); err != nil {
 			return hookProject{}, err
 		}
 		if strings.ContainsAny(project.prefix, "\r\n") {
@@ -457,6 +457,18 @@ func resolveHookProject(dir string) (hookProject, error) {
 	_, _, rootErr := config.ResolveConfigPath(top)
 	project.found = rootErr == nil
 	return project, nil
+}
+
+// gitShowPrefix returns dir's folder below the worktree root, as git
+// prints it. It drops only the line ending: gitRevParse trims all
+// white space, which would turn a folder named " app" into its
+// sibling "app".
+func gitShowPrefix(dir string) (string, error) {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-prefix").Output()
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse --show-prefix in %s: %w", dir, err)
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
 }
 
 // hookBlocksForProject points blocks at project. With no config, a

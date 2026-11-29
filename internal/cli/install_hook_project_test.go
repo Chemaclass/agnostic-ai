@@ -774,3 +774,57 @@ func TestInstallHook_SharedOverAnUnmanagedOrSameProjectHookGoesThrough(t *testin
 		t.Fatalf("--shared for the same project: %v %s", err, out)
 	}
 }
+
+// A folder name may start or end with a space. With a sibling of the
+// trimmed name beside it, the hook must run in the folder it was
+// installed from, and a manager's lines must never name the sibling.
+func TestInstallHook_KeepsWhiteSpaceInTheProjectFolderName(t *testing.T) {
+	for name, folder := range map[string]string{"leading space": " app", "trailing space": "app "} {
+		t.Run(name, func(t *testing.T) {
+			bin, log := fakeAgnosticAI(t)
+			root, project := subfolderProject(t, folder)
+			sibling := filepath.Join(root, "app")
+			if err := os.MkdirAll(sibling, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sibling, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, args := range [][]string{nil, {"--post-checkout"}} {
+				if out, err := runInstallHook(args...); err != nil {
+					t.Fatalf("install-hook %v: %v %s", args, err, out)
+				}
+			}
+			hooks := filepath.Join(root, ".git", "hooks")
+			if got := readHook(t, filepath.Join(hooks, "pre-commit")); !strings.Contains(got, `--show-toplevel)/`+folder+`" || exit 1`) {
+				t.Errorf("the hook does not name %q:\n%s", folder, got)
+			}
+			for _, hook := range [][]string{{"pre-commit"}, {"post-merge", "0"}} {
+				if out, err := runHookFile(t, root, bin, filepath.Join(hooks, hook[0]), hook[1:]...); err != nil {
+					t.Fatalf("%s: %v %s", hook[0], err, out)
+				}
+			}
+			calls, _ := os.ReadFile(log)
+			if strings.Count(string(calls), "cwd="+canonicalPath(t, project)+"\n") != 2 || strings.Contains(string(calls), "cwd="+canonicalPath(t, sibling)+"\n") {
+				t.Errorf("the hooks did not run in %q only: %q", folder, calls)
+			}
+
+			if err := os.WriteFile(filepath.Join(root, "lefthook.yml"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{nil, {"--post-checkout"}} {
+				out, err := runInstallHook(args...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(out, "This project is in the folder \""+folder+"\"") {
+					t.Errorf("the lines do not say they cannot name %q:\n%s", folder, out)
+				}
+				if strings.Contains(out, "root: app") || strings.Contains(out, "cd app ") {
+					t.Errorf("the lines name the sibling app:\n%s", out)
+				}
+			}
+		})
+	}
+}
