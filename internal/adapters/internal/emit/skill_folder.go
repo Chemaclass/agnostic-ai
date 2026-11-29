@@ -184,5 +184,5 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 // fields") under its own tool names, such as `shell`, so a portable list
 // of Claude-style names would pre-approve nothing.
 var droppedSkillFieldReasons = map[string]map[string]string{
-	"copilot": {"allowed-tools": "Copilot reads allowed-tools under its own tool names, such as shell, so the portable list is not written; set x-copilot.allowed-tools"},
+	"copilot": {"allowed-tools": "Copilot reads allowed-tools under its own tool names, such as shell, so the portable list is not written; set x-copilot.allowed-tools, in a skills folder no other tool writes"},
 }
