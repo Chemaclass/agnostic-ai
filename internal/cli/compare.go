@@ -404,8 +404,10 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		case changed:
 			r.Status, r.Paths = statusTranslated, landed
 		default:
-			r.Status = statusUnsupported
-			r.Reason = "no " + target + " output carries it"
+			// No output changed and the adapter raised no note: that is
+			// no evidence of a loss. The value may be the target default.
+			r.Status = statusUnknown
+			r.Reason = "the output is the same without this field"
 		}
 		results[f] = r
 	}

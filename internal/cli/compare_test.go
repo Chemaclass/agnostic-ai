@@ -736,3 +736,24 @@ func TestCompare_PerTargetMapWithoutTheTargetIsExcludedNotUnsupported(t *testing
 		})
 	}
 }
+
+// A rule that loads on every file anyway loses nothing when the target
+// writes no alwaysApply key, so the row must not read as a loss.
+func TestCompare_FieldThatChangesNoOutputIsNotUnsupported(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/rules/style.md"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+	writeFile(t, path, "---\nname: style\ndescription: General style.\nalwaysApply: true\n---\n\n- Short sentences.\n")
+	out := compareJSON(t, "claude", "cursor")
+	for _, target := range []string{"claude", "cursor"} {
+		if r := findCompareResult(t, out, path, "alwaysApply", target); r.Status == statusUnsupported {
+			t.Errorf("%s alwaysApply: %+v, must not be unsupported", target, r)
+		}
+	}
+	r := findCompareResult(t, out, path, "alwaysApply", "claude")
+	if r.Status != statusUnknown || r.Reason != "the output is the same without this field" {
+		t.Errorf("claude alwaysApply: %+v, want unknown with the same-output reason", r)
+	}
+}
