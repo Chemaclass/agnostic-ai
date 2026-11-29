@@ -137,7 +137,18 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			ln, err := net.Listen("tcp", addr)
 			if err != nil {
-				return serveListenError(addr, err, cmd.HasParent())
+				if !cmd.HasParent() {
+					// view runs serve outside the root command, matches on
+					// this text and words its own port errors.
+					return fmt.Errorf("listen on %s: %w", addr, err)
+				}
+				view := "agnostic-ai view"
+				if userLevel {
+					view += " --scope " + specScopeUser
+				} else if cmd.Flags().Changed("dir") {
+					view += " --dir " + shellQuote(dir)
+				}
+				return serveListenError(addr, err, src, view)
 			}
 			url := "http://" + ln.Addr().String() + "/"
 			out := cmd.OutOrStdout()
@@ -468,43 +479,47 @@ type wordedError struct {
 func (e *wordedError) Error() string { return e.msg }
 func (e *wordedError) Unwrap() error { return e.err }
 
-// serveListenError words a taken address with a next step. view runs
-// serve outside the root command and words its own port errors, so it
-// gets the plain wrap; both keep the listen error view matches on.
-func serveListenError(addr string, err error, direct bool) error {
+// serveListenError words a taken address with a next step and keeps the
+// listen error underneath. view is the command that opens what this run
+// asked for; a server that already shows it is named by its address,
+// which view may not scan.
+func serveListenError(addr string, err error, want *authoritySource, view string) error {
 	// 10048 is WSAEADDRINUSE, which Windows reports for a taken address.
 	inUse := errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10048)))
-	if !direct || !inUse {
+	if !inUse {
 		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
 	host, _, _ := net.SplitHostPort(addr)
-	holder := ""
-	if root := takenAddrRoot(addr); root != "" {
-		holder = " by an agnostic-ai server for " + root
+	another := "pass --addr " + net.JoinHostPort(host, "<port>")
+	holder, next := "", another+", or run "+view+" to reuse a running server"
+	if running := takenAddrServer(addr); running != nil {
+		holder = " by an agnostic-ai server for " + running.Root
+		if running.UI && running.UserLevel == want.userLevel && sameProjectRoot(running.Root, want.root) {
+			next = "open http://" + addr + "/, or " + another + " to start another"
+		}
 	}
-	return &wordedError{err: err, msg: fmt.Sprintf("%s is already in use%s; pass --addr %s, or run agnostic-ai view to reuse a running server",
-		addr, holder, net.JoinHostPort(host, "<port>"))}
+	return &wordedError{err: err, msg: addr + " is already in use" + holder + "; " + next}
 }
 
-// takenAddrRoot asks the server on addr which root it serves. Whatever
+// takenAddrServer asks the server on addr what it serves. Whatever
 // holds the port is unknown, so the request stays on addr: a redirect is
 // not followed, and its target cannot answer for the port. The answer is
 // printed, so anything but a one-line absolute path counts as no answer.
-func takenAddrRoot(addr string) string {
+func takenAddrServer(addr string) *viewServer {
 	client := &http.Client{Timeout: viewProbeTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get("http://" + addr + authority.HealthPath)
 	if err != nil {
-		return ""
+		return nil
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var server viewServer
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4096)).Decode(&server) != nil || !server.OK {
-		return ""
+		return nil
 	}
 	if !filepath.IsAbs(server.Root) || strings.ContainsFunc(server.Root, func(r rune) bool { return !strconv.IsPrint(r) }) {
-		return ""
+		return nil
 	}
-	return server.Root
+	return &server
 }
 
 func validateServeAddr(addr string) error {

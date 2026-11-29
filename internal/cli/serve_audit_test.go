@@ -177,6 +177,51 @@ func TestServe_LeavesOutARootThatIsNotAPlainPath(t *testing.T) {
 	}
 }
 
+func TestServe_TakenAddressPointsToTheConfigurationThisRunAskedFor(t *testing.T) {
+	silence(t)
+	home := t.TempDir()
+	t.Setenv(envUserRoot, home)
+	launchProject, asked, other := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, project := range []string{launchProject, asked} {
+		writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	}
+	testutil.Chdir(t, launchProject)
+	for _, tc := range []struct {
+		name   string
+		holder viewServer
+		args   []string
+		want   func(addr string) string
+	}{
+		{"--dir, held by that project's server", viewServer{OK: true, Root: asked, UI: true}, []string{"--dir", asked}, func(addr string) string {
+			return "; open http://" + addr + "/, or pass --addr 127.0.0.1:<port> to start another"
+		}},
+		{"--dir, held by that project without a page", viewServer{OK: true, Root: asked}, []string{"--dir", asked}, func(string) string {
+			return "; pass --addr 127.0.0.1:<port>, or run agnostic-ai view --dir '" + asked + "' to reuse a running server"
+		}},
+		{"--dir, held by another project", viewServer{OK: true, Root: other, UI: true}, []string{"--dir", asked}, func(string) string {
+			return "; pass --addr 127.0.0.1:<port>, or run agnostic-ai view --dir '" + asked + "' to reuse a running server"
+		}},
+		{"--scope user, held by a project", viewServer{OK: true, Root: home, UI: true}, []string{"--scope", "user"}, func(string) string {
+			return "; pass --addr 127.0.0.1:<port>, or run agnostic-ai view --scope user to reuse a running server"
+		}},
+		{"--scope user, held by the user server", viewServer{OK: true, Root: home, UI: true, UserLevel: true}, []string{"--scope", "user"}, func(addr string) string {
+			return "; open http://" + addr + "/, or pass --addr 127.0.0.1:<port> to start another"
+		}},
+	} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		servePeer(t, ln, tc.holder)
+		addr := ln.Addr().String()
+		_, err = runCLI(t, append([]string{"serve", "--addr", addr}, tc.args...)...)
+		want := addr + " is already in use by an agnostic-ai server for " + tc.holder.Root + tc.want(addr)
+		if err == nil || err.Error() != want {
+			t.Errorf("%s:\n got %v\nwant %s", tc.name, err, want)
+		}
+	}
+}
+
 func TestDirFlag_NamesAMissingFolderInOneMessage(t *testing.T) {
 	silence(t)
 	t.Setenv(envUserRoot, t.TempDir())
