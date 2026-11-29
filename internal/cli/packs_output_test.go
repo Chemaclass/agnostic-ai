@@ -139,3 +139,35 @@ func TestPacksUpdate_AnUnknownNameFailsWhenNoPackIsInstalled(t *testing.T) {
 		t.Errorf("update with no name and no packs should pass: %v", err)
 	}
 }
+
+func TestPacks_QuietPrintsNothingOnSuccess(t *testing.T) {
+	root := testutil.TempCwd(t)
+	prev := verbosity
+	t.Cleanup(func() { verbosity = prev })
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(root, "pk", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+
+	for _, args := range [][]string{
+		{"packs", "add", "./pk", "-q"},
+		{"packs", "update", "-q"},
+		{"packs", "update", "pk", "--quiet"},
+		{"packs", "remove", "pk", "-q"},
+	} {
+		out, err := runCLI(t, args...)
+		if err != nil || out != "" {
+			t.Errorf("%v: err = %v, output = %q, want none", args, err, out)
+		}
+	}
+	if dirExists(filepath.Join(root, packsDir, "pk")) {
+		t.Error("the quiet remove left the pack installed")
+	}
+}
+
+func TestPacksList_RejectsAnArgument(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	out, err := runCLI(t, "packs", "list", "extra")
+	if err == nil || !strings.Contains(err.Error(), `unknown command "extra" for "agnostic-ai packs list"`) {
+		t.Errorf("packs list extra: err = %v\n%s", err, out)
+	}
+}

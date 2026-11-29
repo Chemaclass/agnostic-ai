@@ -132,6 +132,7 @@ func newPacksListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List installed spec packs.",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runPacksList(".", cmd.OutOrStdout())
 		},
@@ -207,7 +208,7 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	if err := ensureManagedGitignore(root); err != nil {
 		return fmt.Errorf("packs add: gitignore: %w", err)
 	}
-	_, _ = fmt.Fprintf(out, "✓ %s %s\n", verb, name)
+	packsStatusf(out, "✓ %s %s\n", verb, name)
 	return nil
 }
 
@@ -233,7 +234,7 @@ func runPacksRemove(root, name string, out io.Writer) error {
 	if err := writePacksLock(root, lock); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "✓ removed %s\n", name)
+	packsStatusf(out, "✓ removed %s\n", name)
 	return nil
 }
 
@@ -540,14 +541,23 @@ func fetchLockedPack(p packEntry, latest bool, dest string) (string, error) {
 	return "", fmt.Errorf("restore recorded commit %s: %w; run `agnostic-ai packs update --latest %s` to move to the newest commit of its ref", short(p.Sha), err, p.Name)
 }
 
+// packsStatusf prints the line that reports a finished add, remove or
+// update. --quiet drops it; a skipped pack and every error still print.
+func packsStatusf(out io.Writer, format string, a ...any) {
+	if verbosity < levelDefault {
+		return
+	}
+	_, _ = fmt.Fprintf(out, format, a...)
+}
+
 func reportPackUpdate(out io.Writer, p packEntry, sha string) {
 	switch {
 	case p.Sha != "" && sha != "" && p.Sha != sha:
-		_, _ = fmt.Fprintf(out, "✓ updated %s from %s to %s\n", p.Name, short(p.Sha), short(sha))
+		packsStatusf(out, "✓ updated %s from %s to %s\n", p.Name, short(p.Sha), short(sha))
 	case sha != "":
-		_, _ = fmt.Fprintf(out, "✓ updated %s at %s\n", p.Name, short(sha))
+		packsStatusf(out, "✓ updated %s at %s\n", p.Name, short(sha))
 	default:
-		_, _ = fmt.Fprintf(out, "✓ updated %s\n", p.Name)
+		packsStatusf(out, "✓ updated %s\n", p.Name)
 	}
 }
 
