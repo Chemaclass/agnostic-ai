@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -33,22 +34,28 @@ func TestValidate_AllowsMissingNameForMarkdownSpecs(t *testing.T) {
 	}
 }
 
-// No check ever produced an issue --fix could repair, so the flag is
-// gone instead of reporting "fixed 0 issues" on every project.
-func TestValidate_FixIsNotAFlag(t *testing.T) {
+// No check ever produced an issue --fix could repair. The flag stays
+// accepted for scripts that pass it, and says it changes nothing.
+func TestValidate_FixIsAcceptedAndSaysItDoesNothing(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "no-name.md"),
 		"---\ndescription: a rule\n---\nbody\n")
 	testutil.Chdir(t, dir)
 
+	var out, errOut bytes.Buffer
 	root := NewRootCmd("test")
 	root.SetArgs([]string{"validate", "--fix"})
-	root.SetOut(&bytes.Buffer{})
-	root.SetErr(&bytes.Buffer{})
-	err := root.Execute()
-	if err == nil || !strings.Contains(err.Error(), "unknown flag: --fix") {
-		t.Fatalf("validate --fix: want an unknown flag error, got %v", err)
+	root.SetOut(&out)
+	root.SetErr(&errOut)
+	if err := root.Execute(); err != nil {
+		t.Fatalf("validate --fix must keep running for scripts that pass it: %v", err)
+	}
+	if got := out.String() + errOut.String(); !strings.Contains(got, "--fix has been deprecated") || strings.Contains(got, "fixed 0") {
+		t.Errorf("want a deprecation notice and no fixed count:\n%s", got)
+	}
+	if after, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai", "rules", "no-name.md")); err != nil || strings.Contains(string(after), "name:") {
+		t.Errorf("validate --fix changed the spec: %q, %v", after, err)
 	}
 }
 

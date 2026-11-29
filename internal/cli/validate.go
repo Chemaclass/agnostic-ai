@@ -55,6 +55,10 @@ func newValidateCmd() *cobra.Command {
 		},
 	}
 	addScopeFlag(cmd, &userLevel, "Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes")
+	// --fix never had an issue to repair. It stays accepted, so a script
+	// or a commit hook that passes it keeps running, and says so.
+	cmd.Flags().Bool("fix", false, "")
+	_ = cmd.Flags().MarkDeprecated("fix", "it never had an issue to repair, so it changes nothing; drop it")
 	return cmd
 }
 
