@@ -45,7 +45,7 @@ func newValidateCmd() *cobra.Command {
 			}
 			_, notes := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
 			reportNotes(cmd, notes)
-			issues := append(scopeValidationIssues(scope), unparsedFrontmatterIssues(entries)...)
+			issues := scopeValidationIssues(scope)
 			reportLoaded(cmd, len(entries), len(issues) == 0)
 			reportIssues(cmd, issues)
 			if len(entries) == 0 {
@@ -96,6 +96,9 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 		return scopeIssues
 	}
 	issues := shadowedSpecIssues(b)
+	// Here, not in the command, so the web client's preview refuses the
+	// same spec the command line does.
+	issues = append(issues, unparsedFrontmatterIssues(entries)...)
 	issues = append(issues, lintEntries(entries)...)
 	issues = append(issues, lintHookEvents(entries, scope.hookTargets)...)
 	orphans, _ := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
@@ -109,9 +112,7 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 
 // unparsedFrontmatterIssues reports each spec whose frontmatter never
 // closes, which lint calls LINT006. Validate says it parses every spec,
-// so a block that did not parse fails it too. It is a check of the
-// command and not of scopeValidationIssues, whose other callers keep
-// their own reports.
+// so a block that did not parse fails it too.
 func unparsedFrontmatterIssues(entries []spec.Entry) []validationIssue {
 	var out []validationIssue
 	for _, f := range lintUnterminatedFrontmatter(entries) {
