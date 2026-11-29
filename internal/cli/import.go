@@ -66,7 +66,7 @@ func newImportCmd() *cobra.Command {
   # Migrate from Cursor (.cursor/rules/*.mdc -> rules/*.md)
   agnostic-ai import cursor
 
-  # Import from multiple CLIs in one shot (AGNOSTIC_AI.md = AGENTS.md, last-wins)
+  # Import from multiple CLIs in one shot (each adds the sections AGNOSTIC_AI.md lacks)
   agnostic-ai import claude codex
 
   # Import from every detected AI CLI in one shot
