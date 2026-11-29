@@ -78,7 +78,7 @@ func TestSyncCheck_GitHubAnnotatesASharedFileOnce(t *testing.T) {
 func TestStatus_CountsASharedFileOnce(t *testing.T) {
 	syncSharedSkillThenEdit(t)
 	out, _ := runCLI(t, "status")
-	if !strings.Contains(out, "Drift:   2 files out of date") {
+	if !strings.Contains(out, "Drift:     2 files out of date") {
 		t.Errorf("expected 2 distinct drifted files:\n%s", out)
 	}
 }

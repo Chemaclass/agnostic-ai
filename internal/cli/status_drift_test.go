@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -75,5 +76,48 @@ func TestStatus_DriftMatchesSyncCheckJSON(t *testing.T) {
 				t.Errorf("DriftFiles = %d, sync --check lists %d files: %v", r.DriftFiles, len(paths), paths)
 			}
 		})
+	}
+}
+
+// statusValueOffsets maps each label of the status block to the column
+// its value starts in. Lines that are not "Label: value" are left out.
+func statusValueOffsets(out string) map[string]int {
+	offsets := map[string]int{}
+	for _, line := range strings.Split(out, "\n") {
+		label, value, ok := strings.Cut(line, ":")
+		if !ok || strings.HasPrefix(line, " ") || strings.TrimSpace(value) == "" {
+			continue
+		}
+		offsets[label] = len(line) - len(strings.TrimLeft(value, " "))
+	}
+	return offsets
+}
+
+func TestStatus_ValuesStartInOneColumn(t *testing.T) {
+	staleSharedInstructionsProject(t)
+
+	out, err := runCLI(t, "status")
+	if err != nil {
+		t.Fatalf("status: %v\n%s", err, out)
+	}
+	offsets := statusValueOffsets(out)
+	for _, label := range []string{"Project", "Layers", "Specs", "Targets", "Last sync", "Drift"} {
+		if offsets[label] != offsets["Last sync"] || offsets[label] == 0 {
+			t.Errorf("%s value starts in column %d, Last sync in %d:\n%s", label, offsets[label], offsets["Last sync"], out)
+		}
+	}
+}
+
+func TestStatus_EmptyTargetsWarnsAfterTheBlock(t *testing.T) {
+	syncedEmptyTargetsProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\n")
+
+	out, err := runCLI(t, "status")
+	if err != nil {
+		t.Fatalf("status: %v\n%s", err, out)
+	}
+	warning, drift := strings.Index(out, "targets lists no tool"), strings.Index(out, "Drift:")
+	if warning < drift || drift < 0 {
+		t.Errorf("the warning must follow the Drift line:\n%s", out)
 	}
 }

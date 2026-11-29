@@ -137,7 +137,7 @@ func TestStatus_EmptyTargetsWarnsAndShowsNoDrift(t *testing.T) {
 	if !strings.Contains(out, "targets lists no tool") {
 		t.Errorf("status did not warn:\n%s", out)
 	}
-	if !strings.Contains(out, "Drift:   in sync") {
+	if !strings.Contains(out, "Drift:     in sync") {
 		t.Errorf("status shows drift:\n%s", out)
 	}
 }

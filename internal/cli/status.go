@@ -200,8 +200,13 @@ func countSpecs(b spec.Bundle) specCounts {
 	}
 }
 
+// printStatus prints one "Label: value" line per fact, each value in the
+// column the longest label sets.
 func printStatus(cmd *cobra.Command, r *statusResult) {
-	cmd.Printf("Project: %s\n", r.ProjectName)
+	line := func(label, value string) {
+		cmd.Println(strings.TrimRight(fmt.Sprintf("%-10s %s", label+":", value), " "))
+	}
+	line("Project", r.ProjectName)
 
 	parts := make([]string, len(r.Layers))
 	for i, l := range r.Layers {
@@ -211,30 +216,28 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 			parts[i] = fmt.Sprintf("%s (%s)", l.Name, l.Path)
 		}
 	}
-	cmd.Printf("Layers:  %s\n", strings.Join(parts, ", "))
-
-	cmd.Printf("Specs:   %s\n", formatSpecCounts(r.Specs))
-
-	cmd.Printf("Targets: %s\n", strings.Join(r.Targets, ", "))
-	if len(r.Targets) == 0 {
-		warnEmptyTargets(cmd.OutOrStdout())
-	}
+	line("Layers", strings.Join(parts, ", "))
+	line("Specs", formatSpecCounts(r.Specs))
+	line("Targets", strings.Join(r.Targets, ", "))
 
 	switch {
 	case r.LastSync == nil:
-		cmd.Printf("Last sync: unknown\n")
+		line("Last sync", "unknown")
 	case r.FilesChanged != nil:
-		cmd.Printf("Last sync: %s (%d file%s changed)\n",
-			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, plural(*r.FilesChanged))
+		line("Last sync", fmt.Sprintf("%s (%d file%s changed)",
+			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, plural(*r.FilesChanged)))
 	default:
-		cmd.Printf("Last sync: %s\n", r.LastSync.Local().Format("2006-01-02 15:04"))
+		line("Last sync", r.LastSync.Local().Format("2006-01-02 15:04"))
 	}
 
 	if r.DriftFiles == 0 {
-		cmd.Printf("Drift:   in sync\n")
+		line("Drift", "in sync")
 	} else {
-		cmd.Printf("Drift:   %d file%s out of date (run `agnostic-ai sync` or `agnostic-ai doctor --fix`)\n",
-			r.DriftFiles, plural(r.DriftFiles))
+		line("Drift", fmt.Sprintf("%d file%s out of date (run `agnostic-ai sync` or `agnostic-ai doctor --fix`)",
+			r.DriftFiles, plural(r.DriftFiles)))
+	}
+	if len(r.Targets) == 0 {
+		warnEmptyTargets(cmd.OutOrStdout())
 	}
 }
 

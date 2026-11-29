@@ -158,12 +158,12 @@ agnostic-ai status [--json]
 ```
 
 ```
-Project: my-project
-Layers:  project (.agnostic-ai/)
-Specs:   3 rules, 1 agent, 2 skills
-Targets: claude, cursor, copilot
+Project:   my-project
+Layers:    project (.agnostic-ai/)
+Specs:     3 rules, 1 agent, 2 skills
+Targets:   claude, cursor, copilot
 Last sync: 2026-05-07 14:22 (5 files changed)
-Drift:   in sync
+Drift:     in sync
 ```
 
 {% <details summary="Details: --json keys"> %}
