@@ -393,6 +393,12 @@ var lintCodes = map[string]lintCode{
 		Cause:    "A file under `.agnostic-ai/overlays/` is not one any target reads, such as `gemini.settings.json` or a misspelled `claude.setings.json`. Its keys reach no tool. A name that differs from a known overlay only in case is read only where file names ignore case, such as macOS and Windows. Sync prints the same note. A known overlay of a target missing from `targets` is not flagged. Dot files, dot folders, and README files at the top of `overlays/` are skipped.",
 		Fix:      "For a `<target>.settings.*` file of a tool that merges `x-<target>` from settings specs, such as Gemini CLI, move the keys there. Otherwise rename the file to an overlay the finding lists, or delete it.",
 	},
+	"LINT068": {
+		Severity: lintWarn,
+		Title:    "Spec folder sync does not read",
+		Cause:    "A folder under `.agnostic-ai/` holds spec files and has a name one letter away from a spec folder, such as `rule/` for `rules/` or `mcp/` for `mcps/`. Sync reads only the folders `sources` names, so those specs reach no tool.",
+		Fix:      "Rename the folder to the one the finding names, or point `sources` in `agnostic-ai.yaml` at it.",
+	},
 	"LINT053": {
 		Severity: lintError,
 		Title:    "Spec or setting a selected tool refuses",
