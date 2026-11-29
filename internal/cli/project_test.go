@@ -164,26 +164,23 @@ func TestProject_StartFailureKeepsItsMessage(t *testing.T) {
 	}
 }
 
-func TestProject_ArgumentsBeforeDashAreRejected(t *testing.T) {
+func TestProject_ForwardsCommandWithoutDash(t *testing.T) {
 	dir := budgetProject(t, "targets: [codex]\n")
 	log := filepath.Join(dir, "calls")
 	projectFakeBinary(t, dir, "printf '%s\\n' \"$*\" >> '"+log+"'")
-	_, err := runCLI(t, "project", "extra")
-	if err == nil || !strings.Contains(err.Error(), "after --") {
-		t.Errorf("project extra: %v", err)
-	}
-	_, err = runCLI(t, "project", "sync", "--", "--check")
-	if err == nil || !strings.Contains(err.Error(), "after --") {
-		t.Errorf("project sync -- --check: %v", err)
-	}
-	if fileExists(log) {
-		t.Errorf("a binary was started: %s", readFile(t, log))
-	}
-	if _, err := runCLI(t, "project", "--", "sync", "--check"); err != nil {
+	if _, err := runCLI(t, "project", "sync"); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, log); got != "sync --check\n" {
+	if _, err := runCLI(t, "project", "sync", "--", "--check"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, log); got != "sync\nsync --check\n" {
 		t.Errorf("calls: %q", got)
+	}
+	// --check before -- is project's own flag, so it never reaches the child.
+	_, err := runCLI(t, "project", "--check", "extra")
+	if err == nil || !strings.Contains(err.Error(), "cannot be combined with --check or --bootstrap") {
+		t.Errorf("project --check extra: %v", err)
 	}
 }
 

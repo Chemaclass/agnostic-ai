@@ -23,7 +23,7 @@ agnostic-ai project --bootstrap         # repair dependencies once, then sync
 agnostic-ai project -- hook memory --target codex
 ```
 
-Put a command for the project binary after `--`. The binary's exit code is passed through, and its own report is the last thing printed. `-q` and `-v` reach the binary too.
+Put a command for the project binary after `--`. The binary's exit code is passed through, and its own report is the last thing printed. `-v` reaches the binary too, and so does `-q` for a command you give. `--check -q` still lists the files that drifted.
 
 <details>
 <summary>Version checks, mismatches, and limits</summary>

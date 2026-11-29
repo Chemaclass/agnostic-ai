@@ -107,12 +107,6 @@ this. The exit code of the binary is passed through.`,
 
   # Run another command with the project binary
   agnostic-ai project -- hook memory --target codex`,
-		Args: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
-				return errors.New("project: put the command after --, for example agnostic-ai project -- hook memory")
-			}
-			return nil
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && (check || bootstrap || args[0] == "project") {
 				return errors.New("project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project")
