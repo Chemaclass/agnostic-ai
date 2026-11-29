@@ -301,6 +301,24 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	if matcher != "" {
 		meta["matcher"] = matcher
 	}
+	if decision {
+		// A decision hook blocks only as a foreground bash handler, so
+		// the fields that would change that do not apply to it, wherever
+		// the spec sets them. No tool waits for a background hook.
+		delete(meta, "async")
+		delete(meta, "asyncRewake")
+		if native, _ := meta["x-"+target].(map[string]any); native != nil {
+			native = maps.Clone(native)
+			delete(native, "async")
+			delete(native, "asyncRewake")
+			// Only a bash pin stays. PowerShell cannot run the wrapper,
+			// and a null would clear a bash pin the spec sets.
+			if shell, set := native["shell"]; set && shell != "bash" {
+				delete(native, "shell")
+			}
+			meta["x-"+target] = native
+		}
+	}
 	e.Meta = meta
 	e.PortableOn, e.PortableMatch, e.PortableDecision = on, match, decision
 	if e.MetaKeys != nil {

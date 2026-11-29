@@ -164,7 +164,11 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 // TargetHook is TargetHooks for one hook.
 func TargetHook(target string, h spec.Entry) spec.Entry {
 	override, _ := h.Meta[XPrefix+target].(map[string]any)
-	if !slices.ContainsFunc(targetHookKeys, func(key string) bool { _, ok := override[key]; return ok }) {
+	keys := targetHookKeys
+	if native := nativeHookKeys[target]; len(native) > 0 {
+		keys = slices.Concat(keys, native)
+	}
+	if !slices.ContainsFunc(keys, func(key string) bool { _, ok := override[key]; return ok }) {
 		return h
 	}
 	resolved := ResolveMeta(h.Meta, target)
@@ -180,11 +184,22 @@ func TargetHook(target string, h spec.Entry) spec.Entry {
 		h.HookAssetDirs["command"] = dir
 	}
 	meta := maps.Clone(h.Meta)
-	for _, key := range targetHookKeys {
+	for _, key := range keys {
 		value, ok := resolved[key]
 		if !ok {
 			delete(meta, key)
 			continue
+		}
+		if native := override[key]; nativeHookText[key] && native != nil && slices.Contains(nativeHookKeys[target], key) {
+			// A text field takes only text. Anything else under the
+			// override is a mistake, and the portable value stays.
+			if _, text := native.(string); !text {
+				continue
+			}
+		}
+		if nativeHookFlags[key] && value != nil && slices.Contains(nativeHookKeys[target], key) {
+			// One spelling for every writer: a quoted "true" becomes true.
+			value = HookBoolMeta(resolved, key)
 		}
 		meta[key] = value
 		if h.MetaKeys != nil && !slices.Contains(h.MetaKeys, key) {
@@ -196,6 +211,18 @@ func TargetHook(target string, h spec.Entry) spec.Entry {
 }
 
 var targetHookKeys = []string{"event", "matcher", "command", "args", "timeout", "statusMessage"}
+
+// nativeHookKeys are handler fields only some tools have, which a hook
+// may set for one of them under `x-<target>`. Resolving them here, with
+// the shared keys, gives project sync, user sync and `hook run` one view
+// of the hook. Without it they were dropped without a note.
+var nativeHookText = map[string]bool{"if": true, "shell": true}
+
+var nativeHookFlags = map[string]bool{"once": true, "async": true, "asyncRewake": true}
+
+var nativeHookKeys = map[string][]string{
+	"claude": {"if", "once", "async", "asyncRewake", "shell"},
+}
 
 // HookArgs returns a hook spec's exec-form args on target, after its
 // `x-<target>` override, the same view RewriteHookPath reads.
