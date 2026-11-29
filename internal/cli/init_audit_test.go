@@ -232,6 +232,67 @@ func TestInitCmd_RefusesAScaffoldThroughALinkOutOfTheProject(t *testing.T) {
 	}
 }
 
+// The preflight covers the paths init writes besides the source
+// folders: with --memory, a linked memory folder received MEMORY.md.
+func TestInitCmd_RefusesWritesBesideSourcesThroughALinkOutOfTheProject(t *testing.T) {
+	cases := map[string]struct {
+		link  string
+		flags []string
+	}{
+		"memory folder":         {".agnostic-ai/memory", []string{"--all", "--memory"}},
+		"memory folder dry run": {".agnostic-ai/memory", []string{"--all", "--memory", "--dry-run"}},
+		"spec folder":           {".agnostic-ai", []string{"--all"}},
+		"spec folder dry run":   {".agnostic-ai", []string{"--all", "--dry-run"}},
+		"scripts folder":        {".agnostic-ai/scripts", []string{"--all", "--demo"}},
+		"gitignore":             {".gitignore", []string{"--all"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			outside := t.TempDir()
+			target := outside
+			if tc.link == ".gitignore" {
+				target = filepath.Join(outside, "ignore")
+			}
+			dir := testutil.TempCwd(t)
+			if err := os.MkdirAll(filepath.Dir(tc.link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(target, tc.link); err != nil {
+				t.Skip("symlinks are not available:", err)
+			}
+			out, err := runRoot(t, append([]string{"init"}, tc.flags...)...)
+			if err == nil || !strings.Contains(err.Error(), "refusing to write") {
+				t.Fatalf("err = %v, want a refusal to write through the link:\n%s", err, out)
+			}
+			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+				t.Errorf("init wrote through the link: %v", entries)
+			}
+			top := strings.Split(tc.link, "/")[0]
+			if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != top {
+				t.Errorf("a refused init left files behind: %v", entries)
+			}
+			if entries, _ := os.ReadDir(filepath.Dir(tc.link)); len(entries) != 1 {
+				t.Errorf("a refused init wrote next to the link: %v", entries)
+			}
+		})
+	}
+}
+
+// A spec folder shared between projects through a link holds the note
+// already, and the lock follows it, so a plain init still works there.
+func TestInitCmd_AcceptsASharedSpecFolder(t *testing.T) {
+	shared := t.TempDir()
+	writeFile(t, filepath.Join(shared, "AGNOSTIC_AI.md"), "# Shared\n")
+	testutil.TempCwd(t)
+	captureLogOut(t)
+	if err := os.Symlink(shared, ".agnostic-ai"); err != nil {
+		t.Skip("symlinks are not available:", err)
+	}
+	if _, err := runRoot(t, "init", "--all"); err != nil {
+		t.Fatalf("init with a shared spec folder: %v", err)
+	}
+}
+
 // A link that stays inside the project is an ordinary folder to init.
 func TestInitCmd_AcceptsALinkedDirInsideTheProject(t *testing.T) {
 	dir := testutil.TempCwd(t)

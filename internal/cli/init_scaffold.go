@@ -264,14 +264,36 @@ func declaredSourceDirs(base string) []string {
 }
 
 // checkScaffoldLinks refuses a scaffold that would write through a link
-// leading outside the project: the custom base and the source folders
-// it declares, and each demo or preset file. validateInitBase reads only
-// the spelling of [dir], and a folder that exists can be such a link.
-// It applies the guard sync applies before a write, and runs before
-// anything is created.
-func checkScaffoldLinks(root, base, preset string, demo bool) error {
+// leading outside the project. It covers every path writeScaffold
+// writes besides the config, which is created exclusively and never
+// followed: the .gitignore, the starter note, with memory the project
+// memory index and the local override, the custom base and the source
+// folders it declares, and each demo or preset file. validateInitBase
+// reads only the spelling of [dir], and a folder that exists can be such
+// a link. It applies the guard sync applies before a write, and runs
+// before anything is created.
+func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
 	baseDir := filepath.Join(root, base)
-	var paths []string
+	paths := []string{filepath.Join(root, gitignoreRel(&config.Config{}))}
+	// The note is written only when missing, into the spec folder, which
+	// may be a link to specs shared between projects, as the lock allows.
+	note := filepath.Join(root, agnosticMainFile)
+	if _, err := os.Lstat(note); errors.Is(err, fs.ErrNotExist) && !isUserSourceDir(filepath.Dir(note)) {
+		if err := config.CheckBookkeepingPath(root, note); err != nil {
+			return err
+		}
+	}
+	if memory {
+		// The index is written through a temporary file beside it, so
+		// its folder counts even when the index exists.
+		if index := projectMemoryIndexFor(root); index != "" {
+			paths = append(paths, filepath.Dir(index), index)
+		}
+		override := filepath.Join(root, config.LocalOverrideFileName)
+		if _, err := os.Lstat(override); errors.Is(err, fs.ErrNotExist) {
+			paths = append(paths, override)
+		}
+	}
 	if kinds := declaredSourceDirs(base); len(kinds) > 0 {
 		paths = append(paths, baseDir)
 		for _, k := range kinds {

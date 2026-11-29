@@ -120,7 +120,7 @@ func newInitCmd() *cobra.Command {
 					return err
 				}
 			}
-			if err := checkScaffoldLinks(".", base, preset, demo); err != nil {
+			if err := checkScaffoldLinks(".", base, preset, demo, memory); err != nil {
 				return err
 			}
 			// Checked up front like the preset: the import runs after the
