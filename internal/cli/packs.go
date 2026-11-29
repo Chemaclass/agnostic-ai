@@ -657,14 +657,37 @@ func captureCmd(dir, name string, args ...string) (string, error) {
 
 // splitSourceRef splits "github.com/foo/bar@v1.2.0" into
 // ("github.com/foo/bar", "v1.2.0"). A bare source returns ref "".
-// The split honors only the last "@" so SSH-style "git@host:path@ref"
-// still parses correctly.
+// The split honors only the last "@", and never the one that ends the
+// user part of an SSH or URL source, so "git@host:path" has no ref and
+// "git@host:path@ref" still parses correctly.
 func splitSourceRef(s string) (src, ref string) {
 	at := strings.LastIndex(s, "@")
-	if at < 0 {
+	if at < sourceUserEnd(s) {
 		return s, ""
 	}
 	return s[:at], s[at+1:]
+}
+
+// sourceUserEnd returns the index just past the "@" that ends the user
+// part of s, as in "git@host:path" or "ssh://git@host/path", or 0 when
+// s has no user part.
+func sourceUserEnd(s string) int {
+	if strings.HasPrefix(s, "git@") {
+		return len("git@")
+	}
+	scheme := strings.Index(s, "://")
+	if scheme < 0 {
+		return 0
+	}
+	start := scheme + len("://")
+	host := s[start:]
+	if slash := strings.Index(host, "/"); slash >= 0 {
+		host = host[:slash]
+	}
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		return start + at + 1
+	}
+	return 0
 }
 
 // derivePackName picks an install directory name from a source string.
