@@ -105,21 +105,20 @@ func lspLint(root string, searchAbove bool) (map[string][]lsp.Diagnostic, error)
 	return out, nil
 }
 
-// lspProjectRoot returns the nearest folder at or above root that holds
-// a project config, so a server started in a folder inside a project
-// still lints it. The user source root counts only when it is root
-// itself: a folder below it is not part of that source. With no config
-// above, root comes back and loading reports the missing config there.
+// lspProjectRoot returns root when it holds a project config, and else
+// the project enclosingProject finds above it, so a server started in a
+// folder inside a project still lints it. That search stops at the Git
+// root and skips the user source root, so a nested checkout with no
+// config never lints the repository around it. With no project above,
+// root comes back and loading reports the missing config there.
 func lspProjectRoot(root string) string {
-	isUser := userRootMatcher()
-	for dir := root; ; dir = filepath.Dir(dir) {
-		if _, _, err := config.ResolveConfigPath(dir); err == nil && (dir == root || !isUser(dir)) {
-			return dir
-		}
-		if filepath.Dir(dir) == dir {
-			return root
-		}
+	if _, _, err := config.ResolveConfigPath(root); err == nil {
+		return root
 	}
+	if dir, ok := enclosingProject(root); ok {
+		return dir
+	}
+	return root
 }
 
 func lintFindingToDiagnostic(f lintFinding) lsp.Diagnostic {

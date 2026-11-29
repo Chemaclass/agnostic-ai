@@ -375,11 +375,18 @@ func TestLSP_ReportsTheCLIVersion(t *testing.T) {
 // whether the hook finding was published and the workspace errors shown.
 func lspSubfolderSession(t *testing.T, params func(dir string) map[string]any, openURI string) (published bool, errorsShown []string) {
 	t.Helper()
+	return lspSessionBelowProject(t, func(dir string) string { return filepath.Join(dir, ".agnostic-ai") }, params, openURI)
+}
+
+// lspSessionBelowProject is lspSubfolderSession with the folder to start
+// in chosen by start, which gets the project folder.
+func lspSessionBelowProject(t *testing.T, start func(dir string) string, params func(dir string) map[string]any, openURI string) (published bool, errorsShown []string) {
+	t.Helper()
 	dir := newProject(t)
 	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
 	hook := filepath.Join(dir, ".agnostic-ai", "hooks", "bad.yaml")
 	writeFile(t, hook, "event: PreToolUse\nrun: echo hi\n")
-	testutil.Chdir(t, filepath.Join(dir, ".agnostic-ai"))
+	testutil.Chdir(t, start(dir))
 	if openURI == "" {
 		openURI = (&url.URL{Scheme: "file", Path: filepath.ToSlash(hook)}).String()
 	}
@@ -423,6 +430,21 @@ func TestLSP_WithoutRootURIFindsTheProjectAboveTheWorkingDirectory(t *testing.T)
 	}
 	if !published {
 		t.Error("the hook finding must be published from a subfolder of the project")
+	}
+}
+
+func TestLSP_WithoutRootURIStopsAtANestedGitRepository(t *testing.T) {
+	isolateGit(t)
+	published, errorsShown := lspSessionBelowProject(t, func(dir string) string {
+		nested := filepath.Join(dir, "vendor", "nested")
+		gitInit(t, nested)
+		return nested
+	}, func(string) map[string]any { return map[string]any{"rootUri": nil} }, "")
+	if published {
+		t.Error("a nested repository with no config must not publish the findings of the project around it")
+	}
+	if len(errorsShown) != 1 || !strings.Contains(errorsShown[0], "AAI-003") || !strings.Contains(errorsShown[0], "nested. Fix") {
+		t.Errorf("workspace errors = %v, want the missing config in the nested repository", errorsShown)
 	}
 }
 
@@ -475,7 +497,7 @@ func TestLSPProjectRoot(t *testing.T) {
 	t.Setenv(envUserRoot, user)
 	for _, tc := range []struct{ name, root, want string }{
 		{"the root itself", dir, dir},
-		{"a folder below the project", nested, dir},
+		{"a folder below the project", nested, mustEvalSymlinks(t, dir)},
 		{"the nearest config wins", inner, inner},
 		{"no project above", bare, bare},
 		{"the user source root itself", user, user},
