@@ -753,6 +753,25 @@ func sharedHooksTop(dir string, block hookBlock) (top, value string, err error) 
 	return top, value, nil
 }
 
+// activeHookRefusal refuses a --shared install of block when the hook
+// git runs today is install-hook's own and runs in another folder.
+// Moving core.hooksPath stops that hook, so the project it checks would
+// lose its check without a word, as a retargeted hook would. A hook
+// that is absent or not install-hook's is left to the warning, and
+// --force goes ahead.
+func activeHookRefusal(top string, block hookBlock) error {
+	gitPath, err := gitRevParse(top, "--git-path", "hooks")
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(absFrom(top, gitPath), block.file)
+	content, err := os.ReadFile(path)
+	if err != nil || !block.installedIn(string(content)) {
+		return nil
+	}
+	return block.otherProjectRefusal(path, string(content))
+}
+
 // checkHookInstall runs every check of an install of block and writes
 // nothing, so a command that installs several hooks refuses before it
 // has written the first.
@@ -761,6 +780,9 @@ func checkHookInstall(dir string, block hookBlock, shared bool) error {
 	if shared {
 		top, _, err := sharedHooksTop(dir, block)
 		if err != nil {
+			return err
+		}
+		if err := activeHookRefusal(top, block); err != nil {
 			return err
 		}
 		hooksDir = filepath.Join(top, sharedHooksPath)
@@ -784,6 +806,9 @@ func checkHookInstall(dir string, block hookBlock, shared bool) error {
 func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
 	top, value, err := sharedHooksTop(dir, block)
 	if err != nil {
+		return err
+	}
+	if err := activeHookRefusal(top, block); err != nil {
 		return err
 	}
 	var stopped []string

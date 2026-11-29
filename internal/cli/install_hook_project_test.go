@@ -697,3 +697,80 @@ func TestInstallHook_HookManagerSyncLinesNeedAConfigInTheFolder(t *testing.T) {
 		}
 	}
 }
+
+// --shared moves core.hooksPath, which stops the hook git runs today.
+// When that hook is install-hook's own for another project, the move is
+// a retarget: it is refused before anything is written, unless --force.
+func TestInstallHook_SharedDoesNotSilentlyStopAnotherProjectsHook(t *testing.T) {
+	for name, args := range map[string][]string{"pre-commit": nil, "sync hooks": {"--post-checkout"}} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := subfolderProject(t, "a")
+			if out, err := runInstallHook(args...); err != nil {
+				t.Fatalf("install-hook %v in a: %v %s", args, err, out)
+			}
+			b := filepath.Join(root, "b")
+			if err := os.MkdirAll(b, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(b, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Chdir(t, b)
+			shared := append([]string{"--shared"}, args...)
+
+			_, err := runInstallHook(shared...)
+			if err == nil || !strings.Contains(err.Error(), "another project folder") || !strings.Contains(err.Error(), "--force") {
+				t.Fatalf("install-hook %v in b: want the other folder refusal, got %v", shared, err)
+			}
+			if hooksPath, _ := exec.Command("git", "-C", root, "config", "core.hooksPath").Output(); len(hooksPath) != 0 {
+				t.Errorf("core.hooksPath set despite the refusal: %s", hooksPath)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".githooks")); !os.IsNotExist(err) {
+				t.Errorf(".githooks written despite the refusal: %v", err)
+			}
+
+			out, err := runInstallHook(append(shared, "--force")...)
+			if err != nil {
+				t.Fatalf("install-hook %v --force: %v %s", shared, err, out)
+			}
+			if got := git(t, root, "config", "core.hooksPath"); got != ".githooks" {
+				t.Errorf("core.hooksPath = %q, want .githooks", got)
+			}
+			entries, err := os.ReadDir(filepath.Join(root, ".githooks"))
+			if err != nil || len(entries) == 0 {
+				t.Fatalf("no shared hook after --force: %v", err)
+			}
+			for _, entry := range entries {
+				if got := readHook(t, filepath.Join(root, ".githooks", entry.Name())); !strings.Contains(got, `--show-toplevel)/b"`) {
+					t.Errorf("%s does not run in b:\n%s", entry.Name(), got)
+				}
+			}
+		})
+	}
+}
+
+// A hook that is not install-hook's, or one for the same project, does
+// not stop --shared, as before.
+func TestInstallHook_SharedOverAnUnmanagedOrSameProjectHookGoesThrough(t *testing.T) {
+	root, _ := subfolderProject(t, "a")
+	hook := filepath.Join(root, ".git", "hooks", "pre-commit")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\n"+projectHookRootLine+"\necho mine\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runInstallHook("--shared"); err != nil {
+		t.Fatalf("--shared over a hook that is not ours: %v %s", err, out)
+	}
+	git(t, root, "config", "--unset", "core.hooksPath")
+	if err := os.RemoveAll(filepath.Join(root, ".githooks")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runInstallHook(); err != nil {
+		t.Fatalf("install-hook in a: %v %s", err, out)
+	}
+	if out, err := runInstallHook("--shared"); err != nil {
+		t.Fatalf("--shared for the same project: %v %s", err, out)
+	}
+}
