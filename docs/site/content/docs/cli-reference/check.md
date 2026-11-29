@@ -36,7 +36,7 @@ Pick the command for the problem:
 
 ## validate
 
-Load all specs and report parse errors. On success it prints `loaded 12 entries. ok.`. With no specs it prints `loaded 0 entries. ok.` and stderr suggests `init` or `import`.
+Load all specs and report parse errors. On success it prints `loaded 12 specs. ok.`. With no specs it prints `loaded 0 specs. ok.` and stderr suggests `init` or `import`. When a spec has an issue it prints the count and one line per issue, then exits 1 with `validate failed` on stderr. `--quiet` drops the `loaded` line.
 
 | Flag | Description |
 |------|-------------|

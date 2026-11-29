@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -37,7 +38,6 @@ func newValidateCmd() *cobra.Command {
 			}
 			b := scope.bundle
 			entries := b.All()
-			cmd.Printf("loaded %d entries.\n", len(entries))
 			if !userLevel {
 				reportNotes(cmd, missingSourceNotes("."))
 				// A user or plugin skill is valid and invisible here.
@@ -46,12 +46,11 @@ func newValidateCmd() *cobra.Command {
 			_, notes := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
 			reportNotes(cmd, notes)
 			issues := append(scopeValidationIssues(scope), unparsedFrontmatterIssues(entries)...)
-			if len(entries) == 0 {
-				reportIssues(cmd, issues)
-				cmd.PrintErrln(scope.emptyHint())
-				return issuesError(issues)
-			}
+			reportLoaded(cmd, len(entries), len(issues) == 0)
 			reportIssues(cmd, issues)
+			if len(entries) == 0 {
+				cmd.PrintErrln(scope.emptyHint())
+			}
 			return issuesError(issues)
 		},
 	}
@@ -170,18 +169,32 @@ func nonJSONValueMessage(server, field string, value any) string {
 }
 
 // issuesError turns a non-empty issue list into the command's exit
-// status. A reporting command that always exits 0 cannot gate a CI
+// status. reportIssues already printed the count, so the error does not
+// repeat it. A reporting command that always exits 0 cannot gate a CI
 // step: a project pinned 24 versions behind printed 23 invalid specs
 // and stayed green for months (#617).
 func issuesError(issues []validationIssue) error {
 	if len(issues) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d spec issue%s found", len(issues), plural(len(issues)))
+	return errors.New("validate failed")
+}
+
+// reportLoaded prints how many specs validate read, and the verdict when
+// none has an issue, so a clean run is one line. --quiet drops the line.
+func reportLoaded(cmd *cobra.Command, specs int, clean bool) {
+	if verbosity < levelDefault {
+		return
+	}
+	verdict := ""
+	if clean {
+		verdict = " ok."
+	}
+	cmd.Printf("loaded %d spec%s.%s\n", specs, plural(specs), verdict)
 }
 
 // reportIssues prints the issue list to the command's stdout. An empty
-// list prints nothing so a clean validate run stays terse.
+// list prints nothing: reportLoaded gives the verdict of a clean run.
 func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	if len(issues) == 0 {
 		return

@@ -98,7 +98,7 @@ func TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex(t *t
 	status(clone, "?? .gitignore\n")
 	assertContains(t, filepath.Join(clone, ".gitignore"), "agnostic-ai")
 	cli(clone, "import", "claude")
-	if out := cli(clone, "validate"); !strings.Contains(out, "loaded 500 entries") {
+	if out := cli(clone, "validate"); !strings.Contains(out, "loaded 500 specs") {
 		t.Errorf("fixture must contain 500 specs after adoption:\n%s", out)
 	}
 	cli(clone, "sync")

@@ -72,7 +72,7 @@ func TestValidateUser_CleanHomeExitsZeroOutsideProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("validate --scope user on a clean home: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "loaded 2 entries.") {
+	if !strings.Contains(out, "loaded 2 specs. ok.") {
 		t.Errorf("expected both layers loaded, got:\n%s", out)
 	}
 }
