@@ -145,8 +145,9 @@ func TestScopeFlag_ProjectOnlyCommandsNameTheUserLevelAlternative(t *testing.T) 
 				t.Errorf("%s --scope %s: err=%v, want the scope refused with an alternative", command, scope, err)
 			}
 		}
-		if _, _, err := runSplit(t, command, "--scope", "bogus"); err == nil || !strings.Contains(err.Error(), "user, project, or local") {
-			t.Errorf("%s --scope bogus: err=%v", command, err)
+		// Only project is named: user and local are refused above.
+		if _, _, err := runSplit(t, command, "--scope", "bogus"); err == nil || !strings.HasSuffix(err.Error(), "must be project") {
+			t.Errorf("%s --scope bogus: err=%v, want it to name only project", command, err)
 		}
 	}
 	if _, _, err := runSplit(t, "status", "--scope", "project"); err != nil {

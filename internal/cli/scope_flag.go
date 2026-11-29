@@ -30,6 +30,9 @@ type scopeFlag struct {
 	local  *bool
 	scope  string
 	legacy bool
+	// projectOnly marks a command that accepts project alone, so an
+	// unknown value is not answered with scopes the command refuses.
+	projectOnly bool
 }
 
 func (f *scopeFlag) apply() {
@@ -47,6 +50,9 @@ func (v scopeValue) Set(s string) error {
 	switch s {
 	case specScopeUser, specScopeProject, specScopeLocal:
 	default:
+		if v.flag.projectOnly {
+			return fmt.Errorf("must be %s", specScopeProject)
+		}
 		return fmt.Errorf("must be %s, %s, or %s", specScopeUser, specScopeProject, specScopeLocal)
 	}
 	v.flag.scope = s
@@ -147,7 +153,7 @@ func userScopeSet(cmd *cobra.Command) bool {
 // when the flag asks for it.
 func addProjectOnlyScopeFlag(cmd *cobra.Command, userInstead string) {
 	var user bool
-	state := &scopeFlag{user: &user, scope: specScopeProject}
+	state := &scopeFlag{user: &user, scope: specScopeProject, projectOnly: true}
 	flags := cmd.Flags()
 	flags.Var(scopeValue{state}, scopeFlagName, "Where the specs live. This command reads a project: only project is accepted.")
 	_ = cmd.RegisterFlagCompletionFunc(scopeFlagName, func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
