@@ -866,6 +866,8 @@ func (p memoryImportPlan) print(w io.Writer, dryRun bool) {
 		_, _ = fmt.Fprintf(w, "Nothing to copy: %s has every fact in %s.\n", to, from)
 	case len(p.present)+len(p.kept)+len(p.skipped)+len(p.imported)+len(p.declined)+len(p.pending)+len(p.toDecline) == 0:
 		_, _ = fmt.Fprintf(w, "No facts in %s.\n", from)
+	case dryRun:
+		_, _ = fmt.Fprintf(w, "Nothing to copy from %s.\n", from)
 	default:
 		_, _ = fmt.Fprintf(w, "Nothing copied from %s.\n", from)
 	}
