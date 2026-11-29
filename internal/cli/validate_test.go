@@ -204,15 +204,17 @@ func TestValidate_FailsOnUnterminatedFrontmatterInEitherLayer(t *testing.T) {
 	}
 }
 
-// The report matches whole `---` lines: a four-dash divider opens no
-// header, and a line that only starts with `---` closes none.
-func TestValidateAndLint_MatchDelimitersAsWholeLines(t *testing.T) {
+// A four-dash divider opens no header. A closer with text after the
+// dashes closes one for the parser, so a spec that loads is not failed.
+func TestValidateAndLint_PassADividerBodyAndALooseCloser(t *testing.T) {
 	cases := []struct {
 		name, text string
 		fails      bool
 	}{
 		{"four-dash divider", "----\nKeep tests fast.\n", false},
-		{"closer with a suffix", "---\ndescription: x\n---suffix\nBody.\n", true},
+		{"closer with a suffix", "---\ndescription: x\n---suffix\nBody.\n", false},
+		{"four-dash closer", "---\ndescription: x\n----\nBody.\n", false},
+		{"no closer", "---\ndescription: x\nBody.\n", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

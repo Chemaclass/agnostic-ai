@@ -848,11 +848,12 @@ func TestSplitFrontmatter_ReportsOnlyAnUnclosedBlockAsUnclosed(t *testing.T) {
 		"Body only\n": false,
 		// A four-dash divider is not an opener.
 		"----\nKeep tests fast.\n": false,
-		// A line that only starts with the delimiter does not close.
-		"---\ndescription: x\n---suffix\nBody\n": true,
+		// The split takes a line that starts with the delimiter as a
+		// closer, so the header is closed.
+		"---\ndescription: x\n---suffix\nBody\n": false,
+		"---\ndescription: x\n----\nBody\n":      false,
 		"---\ndescription: x\n--- \nBody\n":      false,
-		// A later divider closes for the report.
-		"---\ndescription: x\n---suffix\nBody\n---\nMore\n": false,
+		"--- \ndescription: x\nBody\n":           true,
 	}
 	for input, want := range cases {
 		front, _, err := splitFrontmatter([]byte(input))
@@ -865,8 +866,8 @@ func TestSplitFrontmatter_ReportsOnlyAnUnclosedBlockAsUnclosed(t *testing.T) {
 	}
 }
 
-// The report is stricter than the split, and must not move it: these
-// inputs keep the metadata and body they had before the flag existed.
+// The flag must not move the split: these inputs keep the metadata and
+// body they had before it existed.
 func TestSplitFrontmatter_LooseDelimitersSplitAsBefore(t *testing.T) {
 	front, body, err := splitFrontmatter([]byte("---\ndescription: x\n---suffix\nBody\n"))
 	if err != nil {

@@ -83,9 +83,9 @@ type Entry struct {
 	// frontmatter and stays in Body.
 	OpeningBlockKept bool
 	// UnclosedFrontmatter is set when the file at Path opens with a line
-	// that is `---` alone and no later line that is `---` alone closes
-	// it. It is the parser's own result: a body that starts with a
-	// divider, after a closed header or as `----`, does not set it. On an entry that extends
+	// that is `---` alone and the parser found nothing that closes it. It
+	// is the parser's own result: a body that starts with a divider,
+	// after a closed header or as `----`, does not set it. On an entry that extends
 	// another it describes the extending file; Base carries its own.
 	UnclosedFrontmatter bool
 	// DuplicateKeys lists the top-level keys the source writes more than
