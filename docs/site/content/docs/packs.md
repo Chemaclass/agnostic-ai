@@ -20,7 +20,7 @@ agnostic-ai packs add github.com/obra/superpowers@v6.4.2
 agnostic-ai packs add ./shared/security-rules
 ```
 
-`packs add` copies the pack into `.agnostic-ai/packs/<name>/` and records its version in `agnostic.packs.lock`. Then run `agnostic-ai sync` to generate its files for your tools. A project spec with the same name wins; see [which spec wins](#which-spec-wins).
+`packs add` copies the pack into `.agnostic-ai/packs/<name>/` and records its version in `agnostic.packs.lock`. Run it from the project root: it fails in a folder with no `agnostic-ai.yaml`. Then run `agnostic-ai sync` to generate its files for your tools. A project spec with the same name wins; see [which spec wins](#which-spec-wins).
 
 <details>
 <summary>Find example packs</summary>
@@ -63,7 +63,10 @@ The lockfile comes from the repository, so `update` checks every entry before it
 |------------------|--------------------------------------|
 | Git URL          | `github.com/foo/bar`, `gitlab.com/x` |
 | Git URL with a tag or branch | `github.com/foo/bar@v1.2.0`          |
+| Git over SSH     | `git@github.com:foo/bar`, `ssh://git@host/foo/bar`, each with an optional `@ref` |
 | Local directory  | `./local/pack`, `file:///abs/path`   |
+
+A local directory starts with `./`, `../`, `/` or `file://`. A bare name such as `mypack` is read as a Git host, so `packs add mypack` stops and asks for `./mypack` when that folder exists. A local directory takes no `@ref`: an `@` in its path is part of the path. The copy keeps each file's permission bits and leaves out `.git`.
 
 ## Pack layout
 
