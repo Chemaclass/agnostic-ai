@@ -37,6 +37,7 @@ func TestStatus_CountsAStaleSharedInstructionsFile(t *testing.T) {
 
 func TestStatus_DriftMatchesSyncCheckJSON(t *testing.T) {
 	unsynced := func(t *testing.T) {
+		t.Helper()
 		t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 		testutil.TempCwd(t)
 		silence(t)
@@ -48,6 +49,7 @@ func TestStatus_DriftMatchesSyncCheckJSON(t *testing.T) {
 		"stale shared instructions": staleSharedInstructionsProject,
 		"file shared by targets":    syncSharedSkillThenEdit,
 		"in sync": func(t *testing.T) {
+			t.Helper()
 			unsynced(t)
 			execCLI(t, "sync", "--all")
 		},
