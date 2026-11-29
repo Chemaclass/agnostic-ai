@@ -330,32 +330,43 @@ func TestUpgradeCache_TheGuidedCheckKeepsTheImageAnotherProcessWrote(t *testing.
 
 func TestUpgradeCache_WaitsForAnotherWriter(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "update-check.json")
+	// Stage the holder's update so its disk flush does not use up the waiter's lock retries.
+	staged := path + ".new"
+	if err := writeUpgradeCache(staged, upgradeCheckCache{CompanionImageTag: "0.97.0"}); err != nil {
+		t.Fatal(err)
+	}
 	lock, err := os.OpenFile(path+".lock", os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := tryLockProjectFile(lock); err != nil {
+		_ = lock.Close()
 		t.Skipf("no file locks here: %v", err)
 	}
-	released := make(chan struct{})
+	published := make(chan struct{})
+	finished := make(chan struct{})
 	go func() {
+		defer close(finished)
 		time.Sleep(100 * time.Millisecond)
-		if err := writeUpgradeCache(path, upgradeCheckCache{CompanionImageTag: "0.97.0"}); err != nil {
+		if err := os.Rename(staged, path); err != nil {
 			t.Error(err)
 		}
-		close(released)
-		_ = lock.Close()
+		close(published)
+		if err := lock.Close(); err != nil {
+			t.Error(err)
+		}
 	}()
 
 	err = updateUpgradeCache(path, func(cache *upgradeCheckCache) {
 		select {
-		case <-released:
+		case <-published:
 		default:
 			t.Error("wrote while another process held the cache")
 		}
 		cache.Current = "0.96.0"
 	})
 
+	<-finished
 	if cache := readUpgradeCache(path); err != nil || cache.CompanionImageTag != "0.97.0" || cache.Current != "0.96.0" {
 		t.Errorf("cache = %+v, %v; want both writes", cache, err)
 	}
