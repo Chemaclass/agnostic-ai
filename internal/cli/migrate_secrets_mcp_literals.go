@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -13,7 +14,8 @@ import (
 // value `!literal`, which sync drops, so the output stays the same. A
 // value import's detector reads as a credential becomes a `${NAME}`
 // reference instead, the one change to synced output the issue allows
-// (#1753); the note names each variable to set.
+// (#1753); each change names the values that leave its file, by key and
+// file only, and the note names each variable to set.
 var secretsMCPLiteralsMigration = specMigration{
 	ID:      "secrets-mcp-literals",
 	Group:   "secrets",
@@ -121,14 +123,16 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 	for _, f := range files {
 		var edits []yamlValueEdit
 		var variables []string
+		var removed []string
 		for i, l := range f.literals {
 			c, isCredential := f.credential[i]
 			if !isCredential {
-				edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag})
+				edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag, Was: &l.value})
 				continue
 			}
-			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c])})
+			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c]), Was: &l.value})
 			variables = append(variables, names[c])
+			removed = append(removed, l.field+" "+l.key)
 		}
 		if len(edits) == 0 {
 			continue
@@ -138,11 +142,18 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			return plan, err
 		}
 		after, err := editNestedYAMLValues(string(body), edits)
+		// The values were classified from the specs as loaded. A file
+		// edited since then, such as with a literal the user replaced by
+		// a reference, is left alone: the next run reads it fresh.
+		if errors.Is(err, errYAMLValueChanged) {
+			plan.skips = append(plan.skips, migrationSkip{Path: f.entry.Path, Reason: err.Error()})
+			continue
+		}
 		if err != nil {
 			plan.skips = append(plan.skips, migrationSkip{Path: f.entry.Path, Actionable: true, Reason: "cannot rewrite in place: " + err.Error()})
 			continue
 		}
-		plan.changes = append(plan.changes, migrationChange{Path: f.entry.Path, Before: string(body), After: after})
+		plan.changes = append(plan.changes, migrationChange{Path: f.entry.Path, Before: string(body), After: after, removedLiterals: removed})
 		for _, v := range variables {
 			if !slices.Contains(plan.variables, v) {
 				plan.variables = append(plan.variables, v)

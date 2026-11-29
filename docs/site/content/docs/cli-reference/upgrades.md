@@ -134,13 +134,16 @@ agnostic-ai migrate --scope user    # rewrite the user specs
 | Flag | Description |
 |------|-------------|
 | `--dry-run` | Print each rename and a diff of each rewrite, and write nothing. Every `env` and `headers` value, `args` item, URL, and credential-like value prints as `<redacted>`; a `${NAME}` reference and a `!literal` tag still show. See [credential previews](@/docs/cli-reference/sync.md#credential-previews). |
-| `--list` | List every migration with its release and whether it applies here. It names each pack whose author needs to update its specs. |
+| `--list` | List every migration, one per line: whether it applies here, then its ID, group, release, and summary. It names each pack whose author needs to update its specs. Cannot be combined with `--dry-run`. |
 | `--only <group>` | Run only these groups, comma-separated. A migration ID starts with its group, such as `config-file-name` in group `config`. |
 | `--scope user` | Rewrite the specs in `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`) and its `local/` folder. |
 
 {% <details summary="Migration rules and limits"> %}
 
 - A migration rewrites only what keeps its meaning; anything else stays, with the reason. `secrets-mcp-literals` names each variable to set, never the value.
+- `secrets-mcp-literals` takes a credential's literal value out of its file and keeps no copy. `--dry-run` names the key and the file, so save the value before you apply. `-q` prints that line too.
+- A run that changes files ends with a count and the next command: `migrate` after a dry run, `sync` after a real run. `-q` drops that line.
+- `migrate` takes no argument. Pass a group with `--only`.
 - A symlinked spec keeps its link, and its target gets the rewrite. A pack, or a spec linked into one, is never rewritten; the output names the pack.
 - Migrations stay within the project (or, with `--scope user`, the user specs folder) and its local folder, even a linked one.
 - A migration that cannot plan, such as on a spec that does not parse, prints `cannot plan` with the reason; the others run, and `migrate` exits 1.
@@ -155,7 +158,7 @@ The migrations, by ID:
 |-----------|----------|
 | `config-file-name` | `agnostic.config.yaml` to `agnostic-ai.yaml`, in a project only. When both exist with the same content, it removes the old file; it skips when they differ or Git ignores `agnostic-ai.yaml`. |
 | `hooks-portable-events` | A hook's `event` and `matcher` to the [portable](@/docs/spec-format/hook-reference.md#portable-events) `on` and `match`, such as `PreToolUse` on `Bash` to `before-tool` on `shell`. Comments, quoting, and key order stay. Skipped when the portable form would change a tool's event or matcher (such as `matcher: Read` on Codex, or `matcher: Edit\|Write` on Claude Code, since `match: edit` also covers `MultiEdit` and `NotebookEdit`), when a `local/` spec extends the hook, and for a pack's hook. |
-| `capabilities-agent-tools`, `capabilities-settings-permissions`, `capabilities-skill-tools` | Agent `tools` to `can`, and Claude Code names in permissions and skill `allowed-tools` to names shared across tools. An adjacent `WebFetch, WebSearch` pair becomes `web`; names without a shared form stay. Run with `--only capabilities`. |
+| `capabilities-agent-tools`, `capabilities-settings-permissions`, `capabilities-skill-tools` | Agent `tools` to `can`, and Claude Code names in permissions and skill `allowed-tools` to names shared across tools. An adjacent `WebFetch, WebSearch` pair becomes `web`; names without a shared form stay. A skill's comma-separated `allowed-tools` string is rewritten in place and stays a string, with such a pair left as written. Run with `--only capabilities`. |
 | `secrets-mcp-literals` | Plain MCP `env` and `headers` values: credentials become `${NAME}` references, named as `import` names them, and other values get [`!literal`](@/docs/spec-format/mcps.md#plain-settings). Skips keys with credential names whose values do not look like credentials, credentials mixed with a reference, and pack specs. Run with `--only secrets`. |
 | `mcps-codex-environment-id` | The Codex MCP field `experimental_environment: local` to `environment_id: local`. Skips `remote` and other values, which name no executor, a spec that sets both fields, a spec a `local/` spec extends, and pack specs. Run with `--only mcps`. |
 {% </details> %}

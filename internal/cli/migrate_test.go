@@ -226,7 +226,7 @@ func TestMigrate_UserRewritesTheHomeAndLocalLayerAndKeepsModes(t *testing.T) {
 	}
 
 	out, err := runCLI(t, "migrate", "--scope", "user", "--list")
-	if err != nil || strings.Contains(out, "config-file-name") || !strings.Contains(out, "hooks-portable-events (0.79.0): rewrite a hook's event: and matcher: as the portable on: and match:: 2 to rewrite, 0 skipped") {
+	if err != nil || strings.Contains(out, "config-file-name") || !strings.Contains(out, "2 to rewrite, 0 skipped  hooks-portable-events ") {
 		t.Fatalf("--scope user --list must leave out project-only migrations: %v\n%s", err, out)
 	}
 	if out, err := runCLI(t, "migrate", "--scope", "user"); err != nil || !strings.Contains(out, "rewrote "+filepath.ToSlash(local)) {
@@ -430,7 +430,7 @@ func TestMigrate_ConfigFileNameSkipsWhenBothFilesExist(t *testing.T) {
 func TestMigrate_ListAndOnly(t *testing.T) {
 	newProject(t)
 	out, err := runCLI(t, "migrate", "--list")
-	if err != nil || !strings.Contains(out, "config-file-name (0.79.0): rename agnostic.config.yaml to agnostic-ai.yaml: does not apply") {
+	if err != nil || !strings.Contains(out, "does not apply  config-file-name ") {
 		t.Errorf("--list: %v\n%s", err, out)
 	}
 	if out, err := runCLI(t, "migrate"); err != nil || !strings.Contains(out, "no migrations apply") {
@@ -600,8 +600,9 @@ func TestMigrate_ConfigFileNameSkipsWhenGitIgnoresTheNewName(t *testing.T) {
 
 func TestMigrate_ListAndDryRunAreExclusive(t *testing.T) {
 	newProject(t)
-	if _, err := runCLI(t, "migrate", "--list", "--dry-run"); err == nil {
-		t.Error("--list with --dry-run must fail, not ignore --dry-run")
+	_, err := runCLI(t, "migrate", "--list", "--dry-run")
+	if err == nil || !strings.HasPrefix(err.Error(), "[AAI-302] --list cannot be combined with --dry-run") {
+		t.Errorf("--list with --dry-run must fail with the coded conflict, not ignore --dry-run: %v", err)
 	}
 }
 
@@ -860,7 +861,7 @@ func TestPendingMigrationHint_CountsOnlyRewritesAndActionableSkips(t *testing.T)
 	if got := pendingMigrationHint(projectMigrationScope(".")); got != "" {
 		t.Errorf("only skips that need nothing remain, so doctor must stay quiet: %q", got)
 	}
-	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "hooks-portable-events (0.79.0): rewrite a hook's event: and matcher: as the portable on: and match:: 0 to rewrite, 2 skipped") {
+	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "0 to rewrite, 2 skipped  hooks-portable-events ") {
 		t.Errorf("--list still counts every skip:\n%s", out)
 	}
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "both.yaml"), "on: stop\nevent: Stop\ncommand: 'true'\n")
@@ -899,7 +900,7 @@ func TestMigrate_APlanThatFailsDoesNotStopTheOthers(t *testing.T) {
 	specMigrations = append([]specMigration{broken}, registry...)
 	t.Cleanup(func() { specMigrations = registry })
 
-	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "hooks-broken (0.79.0): fails to plan: cannot plan: parse hooks/x.yaml: token: <redacted>") {
+	if out, _ := runCLI(t, "migrate", "--list"); !strings.Contains(out, "0.79.0  fails to plan (parse hooks/x.yaml: token: <redacted>)") || !strings.HasPrefix(out, "cannot plan ") {
 		t.Errorf("--list must show the failed plan:\n%s", out)
 	}
 	if got := pendingMigrationHint(projectMigrationScope(".")); !strings.HasPrefix(got, "1 spec migration applies (config-file-name)") {
@@ -925,5 +926,118 @@ func TestPrintMigrationPlan_PutsEachSkipOnOneLine(t *testing.T) {
 	printMigrationPlan(&out, pending, true, false)
 	if !strings.Contains(out.String(), "  skipped hooks/a.yaml: cannot rewrite in place: yaml: line 3: mapping key \"on\" already defined at line 2\n") {
 		t.Errorf("a skip reason must print on one line:\n%s", out.String())
+	}
+}
+
+// A group typed as an argument used to be ignored, so every pending
+// migration ran.
+func TestMigrate_RejectsAPositionalArgumentAndWritesNothing(t *testing.T) {
+	dir := migrationFixture(t, "config-file-name")
+	_, err := runCLI(t, "migrate", "config")
+	if err == nil || !strings.Contains(err.Error(), `unknown command "config" for "agnostic-ai migrate"; did you mean --only config?`) {
+		t.Errorf("migrate config = %v", err)
+	}
+	if _, err := runCLI(t, "migrate", "config-file-name"); err == nil || !strings.Contains(err.Error(), "did you mean --only config?") {
+		t.Errorf("migrate config-file-name = %v", err)
+	}
+	if _, err := runCLI(t, "migrate", "extra"); err == nil || !strings.Contains(err.Error(), `unknown command "extra" for "agnostic-ai migrate"`) || strings.Contains(err.Error(), "--only") {
+		t.Errorf("migrate extra = %v", err)
+	}
+	if !exists(filepath.Join(dir, "agnostic.config.yaml")) || exists(filepath.Join(dir, "agnostic-ai.yaml")) {
+		t.Error("a rejected argument must write nothing")
+	}
+}
+
+// A run that changes files ends with what changed and the next command.
+func TestMigrate_EndsWithASummaryAndTheNextCommand(t *testing.T) {
+	migrationFixture(t, "config-file-name")
+	lastLine := func(out string) string {
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		return lines[len(lines)-1]
+	}
+
+	out, err := runCLI(t, "migrate", "--dry-run", "--only", "config")
+	if err != nil || lastLine(out) != "1 file in 1 migration would change; run agnostic-ai migrate --only config to apply" {
+		t.Errorf("dry run: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "-q", "migrate", "--dry-run"); err != nil || strings.TrimSpace(out) != "" {
+		t.Errorf("-q must drop the summary: %v\n%s", err, out)
+	}
+	out, err = runCLI(t, "migrate")
+	if err != nil || lastLine(out) != "migrated 1 file in 1 migration; run agnostic-ai sync" {
+		t.Errorf("migrate: %v\n%s", err, out)
+	}
+}
+
+func TestMigrationClosingLine_CountsEachFileOnceAndTheSkipsThatNeedTheUser(t *testing.T) {
+	pending := []pendingMigration{
+		{specMigration: specMigration{ID: "a-one"}, changes: []migrationChange{{Path: "x.yaml"}, {Path: "y.yaml"}},
+			skips: []migrationSkip{{Path: "z.yaml", Actionable: true}, {Path: "w.yaml"}}},
+		{specMigration: specMigration{ID: "a-two"}, changes: []migrationChange{{Path: "x.yaml"}}},
+		{specMigration: specMigration{ID: "a-three"}, planErr: errors.New("boom")},
+	}
+	if got, want := migrationClosingLine(pending, true, " --scope user"), "2 files in 2 migrations would change, 1 skipped needs a change by hand; run agnostic-ai migrate --scope user to apply"; got != want {
+		t.Errorf("dry run line = %q, want %q", got, want)
+	}
+	if got, want := migrationClosingLine(pending, false, " --scope user"), "migrated 2 files in 2 migrations, 1 skipped needs a change by hand; run agnostic-ai sync --scope user"; got != want {
+		t.Errorf("line = %q, want %q", got, want)
+	}
+	if got := migrationClosingLine(pending[2:], false, ""); got != "" {
+		t.Errorf("a run that changes no file has no summary, got %q", got)
+	}
+}
+
+// Each --list line starts with the state and shows the group --only
+// takes, in aligned columns.
+func TestMigrate_ListPutsTheStateFirstAndShowsTheGroup(t *testing.T) {
+	migrationFixture(t, "config-file-name")
+	out, err := runCLI(t, "migrate", "--list")
+	if err != nil {
+		t.Fatalf("--list: %v\n%s", err, out)
+	}
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	if len(lines) != len(specMigrations) {
+		t.Fatalf("--list prints %d lines for %d migrations:\n%s", len(lines), len(specMigrations), out)
+	}
+	for i, m := range specMigrations {
+		state := "does not apply"
+		if m.ID == "config-file-name" {
+			state = "1 to rename, 0 skipped"
+		}
+		fields := strings.Fields(strings.TrimPrefix(lines[i], state))
+		if !strings.HasPrefix(lines[i], state+"  ") || len(fields) < 3 || fields[0] != m.ID || fields[1] != m.Group || fields[2] != m.Release || !strings.HasSuffix(lines[i], "  "+m.Summary) {
+			t.Errorf("line %d = %q, want state %q, then %s, %s, %s and the summary", i, lines[i], state, m.ID, m.Group, m.Release)
+		}
+		if strings.Index(lines[i], m.ID) != strings.Index(lines[0], specMigrations[0].ID) {
+			t.Errorf("line %d does not align its ID column: %q", i, lines[i])
+		}
+	}
+}
+
+// A plan that fails part way may return the rewrites it built before the
+// failure. A failed plan writes none of them; the other migrations run.
+func TestMigrate_APlanThatFailsWithChangesWritesNoneOfThem(t *testing.T) {
+	dir := migrationFixture(t, "config-file-name")
+	spec := filepath.Join(dir, ".agnostic-ai", "mcps", "alpha.yaml")
+	body := "name: alpha\ncommand: alpha-mcp\nenv:\n  ALPHA_TOKEN: ghp_AAAAbbbbCCCC1111\n"
+	writeFile(t, spec, body)
+	broken := specMigration{ID: "secrets-broken", Group: "secrets", Release: "0.79.0", Summary: "fails to plan",
+		Plan: func(migrationScope) ([]migrationChange, []migrationSkip, error) {
+			return []migrationChange{{Path: spec, Before: body, After: strings.Replace(body, "ghp_AAAAbbbbCCCC1111", "${ALPHA_TOKEN}", 1), removedLiterals: []string{"env ALPHA_TOKEN"}}},
+				nil, errors.New("beta.yaml: no such file")
+		}}
+	registry := specMigrations
+	specMigrations = []specMigration{broken, configFileNameMigration}
+	t.Cleanup(func() { specMigrations = registry })
+
+	out, err := runCLI(t, "migrate")
+	if err == nil || !strings.Contains(err.Error(), "1 migration could not plan: secrets-broken") {
+		t.Errorf("migrate must fail on the plan error: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(spec); string(got) != body {
+		t.Errorf("a failed plan must write nothing:\n%s", got)
+	}
+	if !exists(filepath.Join(dir, "agnostic-ai.yaml")) || exists(filepath.Join(dir, "agnostic.config.yaml")) {
+		t.Errorf("the other migration must still run:\n%s", out)
 	}
 }

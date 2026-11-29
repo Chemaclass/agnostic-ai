@@ -14,10 +14,15 @@ import (
 
 // yamlValueEdit changes the value of Key in the top-level mapping Field.
 // A non-empty Tag goes in front of the value; otherwise Value replaces
-// it, in the quote style the old value used.
+// it, in the quote style the old value used. Was, when set, is the value
+// the edit was planned for: a file that holds another one by now fails
+// with errYAMLValueChanged.
 type yamlValueEdit struct {
 	Field, Key, Tag, Value string
+	Was                    *string
 }
+
+var errYAMLValueChanged = errors.New("changed since it was loaded; run migrate again")
 
 type yamlSplice struct {
 	line, start, end int
@@ -55,6 +60,9 @@ func editNestedYAMLValues(src string, edits []yamlValueEdit) (string, error) {
 		}
 		if value.Kind != yaml.ScalarNode || value.ShortTag() != "!!str" || value.Anchor != "" || value.Style&yaml.TaggedStyle != 0 {
 			return "", fmt.Errorf("%s %s: is not an untagged string", ed.Field, ed.Key)
+		}
+		if ed.Was != nil && value.Value != *ed.Was {
+			return "", fmt.Errorf("%s %s: %w", ed.Field, ed.Key, errYAMLValueChanged)
 		}
 		line := []rune(lines[value.Line-1])
 		start := value.Column - 1

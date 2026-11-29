@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -38,7 +42,14 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			continue
 		}
 		list, ok := raw.([]any)
-		if !ok {
+		// A comma-separated string is the form Claude Code skills use,
+		// and the loader reads it as the same list.
+		text, scalar := raw.(string)
+		if scalar {
+			for _, item := range spec.SplitToolList(text) {
+				list = append(list, item)
+			}
+		} else if !ok {
 			skip("allowed-tools: is not a list")
 			continue
 		}
@@ -54,7 +65,7 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 				kept = append(kept, name)
 			}
 		}
-		if len(items) == 0 && !hasWebPair(list) {
+		if len(items) == 0 && (scalar || !hasWebPair(list)) {
 			if slices.ContainsFunc(tools, isNeutralCapability) {
 				continue
 			}
@@ -69,7 +80,13 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 		for i, c := range items {
 			can[i] = c
 		}
-		if got, problem := spec.CapabilityTools(can); problem != "" || !slices.Equal(got, tools) {
+		// A list that already mixes neutral and native names, such as
+		// `read, Bash`, is compared by the tools each side stands for.
+		want, problem := spec.CapabilityTools(tools)
+		if problem != "" {
+			want = tools
+		}
+		if got, problem := spec.CapabilityTools(can); problem != "" || !slices.Equal(got, want) {
 			skip("allowed-tools: would not stand for the same tools")
 			continue
 		}
@@ -78,6 +95,19 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			return nil, nil, fmt.Errorf("%s: %w", a.Path, err)
 		}
 		after, err := rewriteFrontmatter(string(body), func(front string) (string, error) {
+			// The new value was built from the skill as loaded, string
+			// or list. A file edited since then, such as with a tool
+			// taken out, must not get that older list written back.
+			var now map[string]any
+			if err := yaml.Unmarshal([]byte(front), &now); err != nil {
+				return "", err
+			}
+			if !reflect.DeepEqual(now["allowed-tools"], raw) {
+				return "", errors.New("allowed-tools: changed since the skill was loaded; run migrate again")
+			}
+			if scalar {
+				return rewriteTopLevelYAMLKeys(front, []yamlKeyRewrite{{Key: "allowed-tools", NewKey: "allowed-tools", Value: strings.Join(can, ", ")}})
+			}
 			rewritten, err := rewriteTopLevelYAMLSequence(front, yamlSequenceRewrite{Key: "allowed-tools", NewKey: "allowed-tools", Items: items})
 			if err != nil {
 				return "", err
@@ -89,7 +119,10 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			continue
 		}
 		changes = append(changes, migrationChange{Path: a.Path, Before: string(body), After: after})
-		for _, reason := range aliasReasons(withoutAdjacentWebPair(kept)) {
+		if !scalar {
+			kept = withoutAdjacentWebPair(kept)
+		}
+		for _, reason := range aliasReasons(kept) {
 			skip(reason)
 		}
 	}

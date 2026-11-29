@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -120,6 +121,11 @@ type migrationChange struct {
 	After    string
 	Remove   bool
 	realPath string
+	// removedLiterals names each credential the rewrite takes out of the
+	// file with no copy kept, as `<field> <key>`, never by value. It is
+	// recorded with the rewrite, so the report and the write share one
+	// read of the file.
+	removedLiterals []string
 }
 
 // migrationSkip is an entry a migration leaves as written. Actionable
@@ -150,6 +156,42 @@ type pendingMigration struct {
 	skips   []migrationSkip
 	planErr error
 	note    string
+	// wrote holds the Path of each change applyMigrations has written.
+	wrote map[string]bool
+}
+
+// warningLine says which credentials leave their files with no copy
+// kept: for a dry run every planned one, else those in the files the run
+// wrote, which are fewer than planned when a write failed. The user
+// needs the line to judge the run, so -q prints it too.
+func (p pendingMigration) warningLine(dryRun bool) string {
+	var names []string
+	for _, c := range p.changes {
+		if !dryRun && !p.wrote[c.Path] {
+			continue
+		}
+		for _, what := range c.removedLiterals {
+			names = append(names, what+" in "+filepath.ToSlash(c.Path))
+		}
+	}
+	switch {
+	case len(names) == 0:
+		return ""
+	case dryRun:
+		return "applying this removes the literal value of " + andList(names) + " and keeps no copy; save each value first"
+	}
+	return "removed the literal value of " + andList(names) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
+}
+
+// printWrittenWarnings prints, after a run that failed part way, the
+// warning for the files it wrote before the failure. A second run could
+// not: it finds those files already rewritten.
+func printWrittenWarnings(out io.Writer, pending []pendingMigration) {
+	for _, p := range pending {
+		if warning := p.warningLine(false); warning != "" {
+			_, _ = fmt.Fprintf(out, "%s: note: %s\n", p.ID, warning)
+		}
+	}
 }
 
 // needsUser reports whether the migration rewrites something or asks the
@@ -182,7 +224,22 @@ func newMigrateCmd() *cobra.Command {
 
   # Rewrite the user specs sync --scope user reads
   agnostic-ai migrate --scope user`,
+		// A group or migration name given as an argument used to be
+		// ignored, so every pending migration ran.
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				for _, m := range specMigrations {
+					if args[0] == m.Group || args[0] == m.ID {
+						return fmt.Errorf("unknown command %q for %q; did you mean --only %s?", args[0], cmd.CommandPath(), m.Group)
+					}
+				}
+			}
+			return cobra.NoArgs(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if list && dryRun {
+				return errs.Coded(errs.CodeFlagConflict, "--list cannot be combined with --dry-run")
+			}
 			scope, err := resolveMigrationScope(userLevel)
 			if err != nil {
 				return err
@@ -207,8 +264,18 @@ func newMigrateCmd() *cobra.Command {
 				}
 				return nil
 			}
+			var flags string
+			if userLevel {
+				flags = " --scope user"
+			}
 			if dryRun {
 				printMigrationPlan(out, pending, true, quiet)
+				if cmd.Flags().Changed("only") {
+					flags += " --only " + strings.Join(only, ",")
+				}
+				if line := migrationClosingLine(pending, true, flags); line != "" && !quiet {
+					_, _ = fmt.Fprintln(out, line)
+				}
 				return planFailures(pending)
 			}
 			if !userLevel {
@@ -219,9 +286,13 @@ func newMigrateCmd() *cobra.Command {
 				defer func() { _ = lock.Close() }()
 			}
 			if err := applyMigrations(scope, pending); err != nil {
+				printWrittenWarnings(out, pending)
 				return err
 			}
 			printMigrationPlan(out, pending, false, quiet)
+			if line := migrationClosingLine(pending, false, flags); line != "" && !quiet {
+				_, _ = fmt.Fprintln(out, line)
+			}
 			return planFailures(pending)
 		},
 	}
@@ -229,7 +300,6 @@ func newMigrateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&list, "list", false, "List every migration and whether it applies here.")
 	cmd.Flags().StringSliceVar(&only, "only", nil, "Run only these migration groups (comma-separated).")
 	addScopeFlag(cmd, &userLevel, "Rewrite the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, checked against the targets sync --scope user writes.")
-	cmd.MarkFlagsMutuallyExclusive("list", "dry-run")
 	return cmd
 }
 
@@ -317,6 +387,11 @@ func planMigrations(s migrationScope, selected []specMigration) []pendingMigrati
 	var pending []pendingMigration
 	for _, m := range selected {
 		changes, skips, err := m.Plan(s)
+		if err != nil {
+			// A plan that fails part way may hold the rewrites it built
+			// before the failure. A failed plan writes nothing.
+			changes, skips = nil, nil
+		}
 		if err == nil {
 			var outside []migrationSkip
 			changes, outside = s.keepInSpecRoots(changes)
@@ -439,25 +514,45 @@ func migrationLine(text string) string {
 	return strings.Join(lines, " ")
 }
 
+// printMigrationList prints one line per migration, the state first, in
+// aligned columns: state, ID, the group --only takes, release, summary.
 func printMigrationList(out io.Writer, selected []specMigration, pending []pendingMigration) {
 	applies := map[string]pendingMigration{}
 	for _, p := range pending {
 		applies[p.ID] = p
 	}
-	for _, m := range selected {
-		state := "does not apply"
+	rows := make([][5]string, len(selected))
+	var width [4]int
+	for i, m := range selected {
+		state, summary := "does not apply", m.Summary
 		if p, ok := applies[m.ID]; ok {
 			_, skips := keptInRewrites(p.changes, p.skips)
-			state = fmt.Sprintf("%d to rewrite, %d skipped", len(p.changes), len(skips))
+			state = fmt.Sprintf("%d to %s, %d skipped", len(p.changes), migrationListVerb(p.changes), len(skips))
 			if packs := skippedPacks(p.skips); len(packs) > 0 {
 				state += fmt.Sprintf("; update %s %s", migrationWord(len(packs), "pack", "packs"), strings.Join(packs, ", "))
 			}
 			if p.planErr != nil {
-				state = "cannot plan: " + planErrorText(p.planErr)
+				state, summary = "cannot plan", summary+" ("+planErrorText(p.planErr)+")"
 			}
 		}
-		_, _ = fmt.Fprintf(out, "%s (%s): %s: %s\n", m.ID, m.Release, m.Summary, state)
+		rows[i] = [5]string{state, m.ID, m.Group, m.Release, summary}
+		for col := range width {
+			width[col] = max(width[col], len(rows[i][col]))
+		}
 	}
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(out, "%-*s  %-*s  %-*s  %-*s  %s\n", width[0], r[0], width[1], r[1], width[2], r[2], width[3], r[3], r[4])
+	}
+}
+
+// migrationListVerb is rename when every change only renames its file.
+func migrationListVerb(changes []migrationChange) string {
+	if len(changes) > 0 && !slices.ContainsFunc(changes, func(c migrationChange) bool {
+		return c.Remove || c.NewPath == "" || c.Before != c.After
+	}) {
+		return "rename"
+	}
+	return "rewrite"
 }
 
 func skippedPacks(skips []migrationSkip) []string {
@@ -483,6 +578,7 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			continue
 		}
 		kept, skips := keptInRewrites(p.changes, p.skips)
+		warning := p.warningLine(dryRun)
 		if quiet {
 			for _, c := range p.changes {
 				for _, reason := range kept[c.Path] {
@@ -491,6 +587,9 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			}
 			for _, s := range skips {
 				_, _ = fmt.Fprintf(out, "%s: skipped %s: %s\n", p.ID, filepath.ToSlash(s.Path), migrationLine(s.Reason))
+			}
+			if warning != "" {
+				_, _ = fmt.Fprintf(out, "%s: note: %s\n", p.ID, warning)
 			}
 			continue
 		}
@@ -515,10 +614,49 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 		for _, s := range skips {
 			_, _ = fmt.Fprintf(out, "  skipped %s: %s\n", filepath.ToSlash(s.Path), migrationLine(s.Reason))
 		}
+		if warning != "" {
+			_, _ = fmt.Fprintf(out, "  note: %s\n", warning)
+		}
 		if p.note != "" {
 			_, _ = fmt.Fprintf(out, "  note: %s\n", p.note)
 		}
 	}
+}
+
+// migrationClosingLine sums up a run that changes files and names the
+// next command, with the flags it needs to act on the same specs. It is
+// "" when no file changes, so a run of skips alone ends as before.
+func migrationClosingLine(pending []pendingMigration, dryRun bool, flags string) string {
+	files := map[string]bool{}
+	var migrations, manual int
+	for _, p := range pending {
+		if p.planErr != nil {
+			continue
+		}
+		if len(p.changes) > 0 {
+			migrations++
+		}
+		for _, c := range p.changes {
+			files[c.target()] = true
+		}
+		for _, s := range p.skips {
+			if s.Actionable {
+				manual++
+			}
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	sum := fmt.Sprintf("%d %s in %d %s", len(files), migrationWord(len(files), "file", "files"), migrations, migrationWord(migrations, "migration", "migrations"))
+	var byHand string
+	if manual > 0 {
+		byHand = fmt.Sprintf(", %d skipped %s a change by hand", manual, migrationWord(manual, "needs", "need"))
+	}
+	if dryRun {
+		return fmt.Sprintf("%s would change%s; run agnostic-ai migrate%s to apply", sum, byHand, flags)
+	}
+	return fmt.Sprintf("migrated %s%s; run agnostic-ai sync%s", sum, byHand, flags)
 }
 
 // keptInRewrites splits off the notes on a file the migration also
@@ -746,7 +884,10 @@ func applyMigrations(s migrationScope, pending []pendingMigration) error {
 	touched := func(c migrationChange) bool { return written[c.Path] }
 	for i := range pending {
 		p := &pending[i]
-		if p.planErr == nil && slices.ContainsFunc(p.changes, touched) {
+		if p.planErr != nil {
+			continue
+		}
+		if slices.ContainsFunc(p.changes, touched) {
 			if err := replanWrittenFiles(s, p, touched); err != nil {
 				return fmt.Errorf("migration %s: %w", p.ID, err)
 			}
@@ -756,6 +897,10 @@ func applyMigrations(s migrationScope, pending []pendingMigration) error {
 				return fmt.Errorf("migration %s: %w", p.ID, err)
 			}
 			written[c.Path] = true
+			if p.wrote == nil {
+				p.wrote = map[string]bool{}
+			}
+			p.wrote[c.Path] = true
 			if c.NewPath != "" {
 				written[c.NewPath] = true
 			}
