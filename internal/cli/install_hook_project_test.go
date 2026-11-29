@@ -1081,3 +1081,58 @@ func TestInstallHook_RootProjectHookHasNoWorktreeGuard(t *testing.T) {
 		t.Errorf("the root hook changed:\n%s", got)
 	}
 }
+
+// Moving core.hooksPath stops every hook in .git/hooks, not only the
+// ones of the names being installed. A shared install for project B
+// must not stop a hook of another name that checks or syncs project A.
+func TestInstallHook_SharedDoesNotStopAnotherProjectsHookOfAnotherName(t *testing.T) {
+	cases := map[string]struct {
+		forA, forB []string
+		stopped    string
+	}{
+		"local pre-commit for A, shared sync for B": {nil, []string{"--post-checkout", "--shared"}, "pre-commit"},
+		"local sync for A, shared pre-commit for B": {[]string{"--post-checkout"}, []string{"--shared"}, "post-checkout"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			root, _ := subfolderProject(t, "a")
+			if out, err := runInstallHook(tc.forA...); err != nil {
+				t.Fatalf("install-hook %v in a: %v %s", tc.forA, err, out)
+			}
+			active := filepath.Join(root, ".git", "hooks", tc.stopped)
+			installed := readHook(t, active)
+			b := filepath.Join(root, "b")
+			if err := os.MkdirAll(b, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(b, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Chdir(t, b)
+
+			_, err := runInstallHook(tc.forB...)
+			if err == nil || !strings.Contains(err.Error(), "another project folder") || !strings.Contains(err.Error(), "--force") {
+				t.Fatalf("install-hook %v in b: want the other folder refusal, got %v", tc.forB, err)
+			}
+			if !strings.Contains(err.Error(), filepath.Join("hooks", tc.stopped)+" is installed") {
+				t.Errorf("the refusal does not name the %s hook: %v", tc.stopped, err)
+			}
+			if hooksPath, _ := exec.Command("git", "-C", root, "config", "core.hooksPath").Output(); len(hooksPath) != 0 {
+				t.Errorf("core.hooksPath set despite the refusal: %s", hooksPath)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".githooks")); !os.IsNotExist(err) {
+				t.Errorf(".githooks written despite the refusal: %v", err)
+			}
+			if got := readHook(t, active); got != installed {
+				t.Errorf("the hook for a changed:\n%s", got)
+			}
+
+			if out, err := runInstallHook(append(tc.forB, "--force")...); err != nil {
+				t.Fatalf("install-hook %v --force: %v %s", tc.forB, err, out)
+			}
+			if got := git(t, root, "config", "core.hooksPath"); got != ".githooks" {
+				t.Errorf("core.hooksPath = %q, want .githooks", got)
+			}
+		})
+	}
+}

@@ -45,6 +45,8 @@ type hookBlock struct {
 	// rootLine is the line that names the project folder the hook runs
 	// in, set by forProject. Empty leaves an installed hook's own line.
 	rootLine string
+	// prefix is the folder forProject was given.
+	prefix string
 	// retarget lets an install point a hook installed for another folder
 	// at rootLine. Only --force sets it.
 	retarget bool
@@ -278,6 +280,7 @@ func isHookRootLine(line string) bool {
 // the worktree root, so a project kept below it needs its folder named.
 func (b hookBlock) forProject(prefix string, retarget bool) hookBlock {
 	b.rootLine = hookRootLine(prefix)
+	b.prefix = prefix
 	b.retarget = retarget
 	enter := func(text string) string { return text }
 	if b.rootLine != projectHookRootLine {
@@ -801,23 +804,39 @@ func sharedHooksTop(dir string, block hookBlock) (top, value string, err error) 
 	return top, value, nil
 }
 
-// activeHookRefusal refuses a --shared install of block when the hook
-// git runs today is install-hook's own and runs in another folder.
-// Moving core.hooksPath stops that hook, so the project it checks would
-// lose its check without a word, as a retargeted hook would. A hook
-// that is absent or not install-hook's is left to the warning, and
-// --force goes ahead.
+// activeHookRefusal refuses a --shared install of block when a hook git
+// runs today is install-hook's own and runs in another folder. Moving
+// core.hooksPath stops every hook in the folder git uses now, not only
+// the one of block's name, so each of install-hook's hooks there is
+// read: the project it checks or syncs would lose that without a word,
+// as a retargeted hook would. A hook that is absent or not
+// install-hook's is left to the warning, and --force goes ahead. When
+// git already runs the shared folder nothing stops, and planHook reads
+// the one hook the install changes.
 func activeHookRefusal(top string, block hookBlock) error {
+	if block.rootLine == "" {
+		return nil
+	}
 	gitPath, err := gitRevParse(top, "--git-path", "hooks")
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(absFrom(top, gitPath), block.file)
-	content, err := os.ReadFile(path)
-	if err != nil || !block.installedIn(string(content)) {
+	active := absFrom(top, gitPath)
+	if sameHooksDir(active, filepath.Join(top, sharedHooksPath)) {
 		return nil
 	}
-	return block.otherProjectRefusal(path, string(content))
+	for _, base := range append([]hookBlock{projectHook}, syncHookBlocks...) {
+		managed := base.forProject(block.prefix, block.retarget)
+		path := filepath.Join(active, managed.file)
+		content, err := os.ReadFile(path)
+		if err != nil || !managed.installedIn(string(content)) {
+			continue
+		}
+		if err := managed.otherProjectRefusal(path, string(content)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkHookInstall runs every check of an install of block and writes
