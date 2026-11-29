@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -39,7 +43,7 @@ func renderConfig(base string, targets []string, gitignoreEnabled bool, version 
 		}
 		sb.WriteString("\nsources:\n")
 		for _, k := range scaffoldKinds {
-			fmt.Fprintf(&sb, "  %s: %s%s\n", k, prefix, k)
+			fmt.Fprintf(&sb, "  %s: %s\n", k, yamlString(prefix+k))
 		}
 	}
 	sb.WriteString("\ntargets:\n")
@@ -55,6 +59,24 @@ func renderConfig(base string, targets []string, gitignoreEnabled bool, version 
 		}
 	}
 	return sb.String()
+}
+
+// yamlString writes s as a one-line YAML string value. A value YAML
+// reads back unchanged stays plain, so an ordinary path keeps its bytes.
+// Any other is double-quoted: a folder named `team #1` would otherwise
+// end at the `#`, which starts a comment. A JSON string is a YAML
+// double-quoted string.
+func yamlString(s string) string {
+	if plain, err := yaml.Marshal(s); err == nil && string(plain) == s+"\n" {
+		return s
+	}
+	var quoted strings.Builder
+	enc := json.NewEncoder(&quoted)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return strconv.Quote(s)
+	}
+	return strings.TrimSuffix(quoted.String(), "\n")
 }
 
 // schemaURL is the config schema of the release named by version, or
@@ -107,6 +129,11 @@ type scaffoldOptions struct {
 	// .gitignore block.
 	GitignoreEnabled bool
 	MemoryEnabled    bool
+	// ImportFollows says the caller imports existing config right after
+	// the scaffold. The summary then leaves the next steps to the import,
+	// which prints its own, instead of suggesting the import that is
+	// about to run.
+	ImportFollows bool
 	// Version is the running build's version, which pins the schema URL.
 	Version string
 }
@@ -143,7 +170,8 @@ func ensureNoExistingConfig(root, cfgPath string) error {
 	// Any answer but "not there" stops the init.
 	switch _, err := os.Lstat(cfgPath); {
 	case err == nil:
-		return fmt.Errorf("%s already exists", config.ConfigFileName)
+		return fmt.Errorf("%s already exists, so this folder is already a project: run `agnostic-ai use <tool>` to add a tool, or `agnostic-ai sync`",
+			config.ConfigFileName)
 	case !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%s: %w", cfgPath, err)
 	}
@@ -217,14 +245,30 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 // scaffoldWrite materializes the scaffold on disk and prints the
 // post-scaffold guidance.
 func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
+	// The local override is written only when it is missing, so the
+	// memory line names it only when this run created it.
+	localOverride := filepath.Join(opts.Root, config.LocalOverrideFileName)
+	_, statErr := os.Lstat(localOverride)
+	hadLocalOverride := !errors.Is(statErr, fs.ErrNotExist)
 	if err := writeScaffold(opts, cfgPath); err != nil {
 		return err
+	}
+	if opts.MemoryEnabled {
+		if !hadLocalOverride && fileExists(localOverride) {
+			summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
+		} else {
+			summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
+		}
 	}
 	if opts.Demo {
 		summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
 	}
 	if opts.Preset != "" {
 		summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
+	}
+	if opts.ImportFollows {
+		printInitialized(opts.Base, opts.Targets)
+		return nil
 	}
 	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "")
 	return nil
@@ -239,6 +283,78 @@ func declaredSourceDirs(base string) []string {
 		return nil
 	}
 	return scaffoldKinds
+}
+
+// checkScaffoldLinks refuses a scaffold that would write through a link
+// leading outside the project. It covers every path writeScaffold
+// writes besides the config, which is created exclusively and never
+// followed: the .gitignore, the starter note, with memory the project
+// memory index and the local override, the custom base and the source
+// folders it declares, and each demo or preset file. validateInitBase
+// reads only the spelling of [dir], and a folder that exists can be such
+// a link. It applies the guard sync applies before a write, and runs
+// before anything is created.
+func checkScaffoldLinks(root, base, preset string, demo, memory bool) error {
+	baseDir := filepath.Join(root, base)
+	paths := []string{filepath.Join(root, gitignoreRel(&config.Config{}))}
+	// The note is written only when missing, into the spec folder, which
+	// may be a link to specs shared between projects, as the lock allows.
+	note := filepath.Join(root, agnosticMainFile)
+	if _, err := os.Lstat(note); errors.Is(err, fs.ErrNotExist) && !isUserSourceDir(filepath.Dir(note)) {
+		if err := config.CheckBookkeepingPath(root, note); err != nil {
+			return err
+		}
+	}
+	if memory {
+		// The index is written through a temporary file beside it, so
+		// its folder counts even when the index exists.
+		if index := projectMemoryIndexFor(root); index != "" {
+			paths = append(paths, filepath.Dir(index), index)
+		}
+		override := filepath.Join(root, config.LocalOverrideFileName)
+		if _, err := os.Lstat(override); errors.Is(err, fs.ErrNotExist) {
+			paths = append(paths, override)
+		}
+	}
+	if kinds := declaredSourceDirs(base); len(kinds) > 0 {
+		paths = append(paths, baseDir)
+		for _, k := range kinds {
+			paths = append(paths, filepath.Join(baseDir, k))
+		}
+	}
+	collect := func(fsys fs.FS, dir string, dst func(embedded string) string) error {
+		return fs.WalkDir(fsys, dir, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if !d.IsDir() {
+				paths = append(paths, dst(path))
+			}
+			return nil
+		})
+	}
+	if demo {
+		if err := collect(demoFS, "initdata", func(embedded string) string {
+			p, _ := demoDestination(root, baseDir, embedded)
+			return p
+		}); err != nil {
+			return err
+		}
+	}
+	if preset != "" {
+		dir := presetRoot + "/" + preset
+		if err := collect(presetFS, dir, func(embedded string) string {
+			return filepath.Join(baseDir, filepath.FromSlash(strings.TrimPrefix(embedded, dir+"/")))
+		}); err != nil {
+			return err
+		}
+	}
+	for _, p := range paths {
+		if err := config.CheckProjectLinks(root, p, "write", false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // scaffoldSilently writes the scaffold without the guidance, for the
@@ -439,10 +555,7 @@ func listPresetFiles(baseDir, preset string) error {
 // A closing tip points at `completion` so first-time users discover
 // shell tab-completion (never auto-installed; instructions only).
 func printNextSteps(root, base string, targets []string, seeded bool) {
-	summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
-	if len(targets) > 0 {
-		summaryf("  enabled: %s\n", strings.Join(targets, ", "))
-	}
+	printInitialized(base, targets)
 	summaryf("\n")
 	summaryf("next steps:\n")
 	// Each step is a command and what it does; the notes share a column.
@@ -480,6 +593,14 @@ func printNextSteps(root, base string, targets []string, seeded bool) {
 	}
 	summaryf("\n")
 	summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
+}
+
+// printInitialized confirms the scaffold and names the enabled targets.
+func printInitialized(base string, targets []string) {
+	summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
+	if len(targets) > 0 {
+		summaryf("  enabled: %s\n", strings.Join(targets, ", "))
+	}
 }
 
 // baseLabel renders the user-facing label for the scaffold root. "."

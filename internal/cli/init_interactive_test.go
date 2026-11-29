@@ -55,6 +55,36 @@ func TestParsePipedSelection_RejectsUnknown(t *testing.T) {
 	}
 }
 
+func TestParsePipedSelection_AcceptsAnyCase(t *testing.T) {
+	got, err := parsePipedSelection("Claude, CODEX")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := []string{"claude", "codex"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestParsePipedSelection_SuggestsTheClosestName(t *testing.T) {
+	_, err := parsePipedSelection("claud")
+	if err == nil || !strings.Contains(err.Error(), `unknown target "claud" (did you mean claude?)`) {
+		t.Errorf("err = %v, want a did-you-mean for claude", err)
+	}
+}
+
+func TestParsePipedSelection_ListsValidNamesSorted(t *testing.T) {
+	_, err := parsePipedSelection("fnord")
+	if err == nil {
+		t.Fatal("expected error for unknown target")
+	}
+	names := allTargetNames()
+	slices.Sort(names)
+	if want := "(valid: " + strings.Join(names, ", ") + ")"; !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v, want the sorted list %s", err, want)
+	}
+}
+
 func TestParsePipedSelection_Empty(t *testing.T) {
 	for _, in := range []string{"", "\n", "  ", " , , "} {
 		_, err := parsePipedSelection(in)

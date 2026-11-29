@@ -83,18 +83,18 @@ agnostic-ai sync
 
 | Flag | Description |
 |------|-------------|
-| `[dir]` | Base directory for the source folders (`.` for the old root layout). Writes matching `sources:` paths; the default `.agnostic-ai/` writes none. |
-| `--memory` | Enable shared memory and start an empty project index, `.agnostic-ai/memory/MEMORY.md`. In Git with managed ignores, also write `memory.personal: repo` to a new `agnostic-ai.local.yaml`, never to an existing one. See [repo memory](@/docs/memory.md#one-store-per-repository) for Kilo Code. |
+| `[dir]` | Base directory for the source folders (`.` for the old root layout). Writes matching `sources:` paths and creates the folders; the default `.agnostic-ai/` writes none. Must be a folder inside the project: an absolute path, a path that leaves the project with `..` or through a symlink, and the name of a config file are refused. |
+| `--memory` | Enable shared memory, confirmed by an `enabled shared memory` line, and start an empty project index, `.agnostic-ai/memory/MEMORY.md`. In Git with managed ignores, also write `memory.personal: repo` to a new `agnostic-ai.local.yaml`, never to an existing one. See [repo memory](@/docs/memory.md#one-store-per-repository) for Kilo Code. |
 | `--demo` | Add example specs, one per source folder plus the `memory-curator` skill and two [spec guard hooks](@/docs/spec-format/hook-reference.md#spec-guard). The [`no-force-push` hook](@/docs/spec-format/hook-recipes.md#shared-hook-scripts) script goes to `.agnostic-ai/scripts/` whatever the base dir. Never overwrites files. |
 | `--preset <name>` | Add starter specs for a stack: `go`, `ts-react`, `python`. Combines with `--demo` and `--all`. Never overwrites files. |
 | `-a, --all` | Skip the target picker and enable every supported target. |
 | `--gitignore[=on\|off]` | On by default: generated outputs go into a managed `.gitignore` block; `off` commits them. `true` and `false` work too, here and on `sync`. Write the value after `=`: `--gitignore off` stops with a hint, since `off` would read as the folder. |
-| `--from <cli>` | Then import existing config from this [import source](@/docs/cli-reference/import.md#import), or `all`. |
+| `--from <cli>` | Then import existing config from this [import source](@/docs/cli-reference/import.md#import), or `all`. An unknown source fails before anything is written. The next steps printed are the import's. |
 | `--dry-run` | List the files it, and with `--from` the import, would write. |
 
 {% <details summary="How init picks targets and offers an import"> %}
 
-Without `--all`, `init` takes targets from a terminal prompt or a comma-separated list on stdin. Unknown names error and write nothing. The prompt preselects the first nonempty set below. Press Enter to accept it:
+Without `--all`, `init` takes targets from a terminal prompt or a comma-separated list on stdin. Names match in any case. Unknown names error, with the closest name when one is near, and write nothing. The prompt preselects the first nonempty set below. Press Enter to accept it:
 
 1. Tools the project uses, by a marker such as `.claude/`, a root `CLAUDE.md`, `.codex/`, `.gemini/`, `.cursor/`, or `.github/copilot-instructions.md`. A root `AGENTS.md` is not a marker, since most tools read it.
 2. Tools whose CLI is on `PATH`, as [`doctor install`](@/docs/cli-reference/doctor.md#doctor) reports.

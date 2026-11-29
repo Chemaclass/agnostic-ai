@@ -10,6 +10,12 @@ import (
 // as `use` runs the next steps itself. Sequential use only.
 var importNextStepsOff bool
 
+// importNextStepsPrinted records that printImportNextSteps printed its
+// block. Init leaves its guidance to the import and reads this to print
+// the block itself when the import had none, as `import all` has when
+// it detects no tool. Sequential use only.
+var importNextStepsPrinted bool
+
 // importReportsNoChange lets the import command replace the sync steps
 // with a no-change line. Init and use write other files first, so sync
 // stays their next step.
@@ -28,6 +34,7 @@ func printImportNextSteps(root string, justImported ...string) {
 		importLocal.nextSteps = func() { printImportNextSteps(root, justImported...) }
 		return
 	}
+	importNextStepsPrinted = true
 	summaryf("\n")
 	if importReportsNoChange && importSandbox == "" && importTxn != nil && !importTxn.changed() {
 		summaryf("no spec changed, so sync has nothing new to write\n")
