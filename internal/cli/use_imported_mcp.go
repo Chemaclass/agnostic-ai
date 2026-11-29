@@ -34,7 +34,7 @@ func importedMCPBaselines(files []unledgeredMCPFile, renders *targetRenders, cfg
 	cfg = cfg.WithAdditionalTargets(targets...)
 	baselines := map[string]string{}
 	for _, f := range files {
-		if !slices.Contains(imported, mcpFileImporters[filepath.ToSlash(f.path)]) {
+		if !slices.Contains(imported, mcpFileImporter(cfg, f.path)) {
 			continue
 		}
 		content, ok := onlyRenderOf(renders, cfg, f.path)
@@ -51,6 +51,19 @@ func importedMCPBaselines(files []unledgeredMCPFile, renders *targetRenders, cfg
 		}
 	}
 	return baselines
+}
+
+// mcpFileImporter names the importer that reads the whole MCP file at
+// path, "" when none does. It follows mcpKeepStep: the fixed paths,
+// then Antigravity's file, which outputs.antigravity.mcp-file can move.
+func mcpFileImporter(cfg *config.Config, path string) string {
+	if source := mcpFileImporters[filepath.ToSlash(path)]; source != "" {
+		return source
+	}
+	if sameFileOnDisk(path, antigravityMCPFileFromCfg(cfg)) {
+		return "antigravity"
+	}
+	return ""
 }
 
 // onlyRenderOf returns the content every target of cfg renders for

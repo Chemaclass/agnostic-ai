@@ -128,3 +128,45 @@ func TestSameJSONDocument(t *testing.T) {
 		}
 	}
 }
+
+// Antigravity's MCP file has its own path lookup. use imports it and
+// writes it again with the same servers, so it is no hand edit (#4188).
+func TestUse_DoesNotCallAnImportedAntigravityMCPFileAHandEdit(t *testing.T) {
+	for name, tc := range map[string]struct{ config, path string }{
+		"default path": {"version: 1\ntargets: [codex]\n", ".agents/mcp_config.json"},
+		"mcp-file override": {
+			"version: 1\ntargets: [codex]\noutputs:\n  antigravity:\n    mcp-file: tools/servers.json\n",
+			"tools/servers.json",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			writeFile(t, "agnostic-ai.yaml", tc.config)
+			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+			runSyncOK(t)
+			// A rules folder is the marker that makes use import the tool.
+			writeFile(t, ".agents/rules/style.md", "Use tabs.\n")
+			writeFile(t, tc.path, oneLineMCPFile)
+			log := captureLog(t)
+
+			out, err := runCLI(t, "use", "antigravity")
+			if err != nil {
+				t.Fatalf("use antigravity: %v\n%s", err, out)
+			}
+
+			all := out + log.String()
+			if !strings.Contains(all, "1 mcps") {
+				t.Fatalf("use did not import the MCP file, so the test proves nothing:\n%s", all)
+			}
+			if strings.Contains(all, "overwrote a hand edit") {
+				t.Errorf("use reported its own import as a hand edit:\n%s", all)
+			}
+			if _, err := os.Stat(tc.path + ".bak"); err == nil {
+				t.Errorf("use kept %s.bak of a file whose servers it imported", tc.path)
+			}
+			if got := readFile(t, tc.path); !strings.Contains(got, "fs-server") {
+				t.Errorf("%s lost the server:\n%s", tc.path, got)
+			}
+		})
+	}
+}
