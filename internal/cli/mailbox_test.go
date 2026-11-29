@@ -249,8 +249,8 @@ func requireMailboxRefusal(t *testing.T, out string, err error, guard string) {
 		t.Fatalf("output %q, want guard %q", out, guard)
 	}
 	text := err.Error()
-	prefix := "Not sent (guard: " + guard + "). "
-	if !strings.HasPrefix(text, prefix) || !strings.Contains(text, "\n") || len(strings.TrimSpace(strings.SplitN(text, "\n", 2)[1])) == 0 {
+	verb, rest, _ := strings.Cut(text, " (guard: ")
+	if !strings.HasPrefix(verb, "Not ") || strings.ContainsAny(verb, ".\n") || !strings.HasPrefix(rest, guard+"). ") || !strings.Contains(text, "\n") || len(strings.TrimSpace(strings.SplitN(text, "\n", 2)[1])) == 0 {
 		t.Errorf("refusal = %q, want guard %q, reason and next step", text, guard)
 	}
 	if out != "" {
@@ -290,7 +290,7 @@ func TestMailboxCommands_OutsideASupportedSessionStoreNothing(t *testing.T) {
 		{"no session", (*mailboxAgentFixture).outside, "inside a Claude Code or Codex session"},
 		{"a Cursor agent", func(f *mailboxAgentFixture) {
 			f.as(conversations.Ref{Tool: conversations.ToolCursor, ID: "cursor-chat-1234"})
-		}, "Not sent (guard: unknown-session). The mailbox works between Claude Code and Codex sessions."},
+		}, "(guard: unknown-session). The mailbox works between Claude Code and Codex sessions."},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			f := newMailboxAgentFixture(t)

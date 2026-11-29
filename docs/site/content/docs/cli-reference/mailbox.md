@@ -15,11 +15,18 @@ Each command except `refs` and `stats` detects the session it runs in and acts a
 
 A command only checks a message and stores it. It never types into a terminal, uses the clipboard, moves focus or starts a process. The reader's [prompt hook](@/docs/mailbox.md#deliver-with-the-next-prompt) delivers it.
 
-Every command exits 0 when it sent, queued, held or read, and 1 otherwise. A refusal prints the guard, the reason and the next step on standard error, the same text the companion shows:
+Every command exits 0 when it sent, queued, held or read, and 1 otherwise. A refusal prints the guard, the reason and the next step on standard error:
 
 ```text
 Not sent (guard: format). A message takes one JSON object with to or thread, type, body, refs, gives and model, each once.
 Remove the other fields. The mailbox sets the sender, state, number and times.
+```
+
+The first words say what the command did not do: `Not sent` for `send` and `done`, and `Not listed`, `Not shown`, `Not claimed`, `Not released`, `Not accepted`, `Not declined` or `Not resolved` for the others. The guard is the same one the companion shows. The next step names a command to run:
+
+```text
+Not shown (guard: not-in-thread). No thread th_20261129_00000000.
+Run agnostic-ai mailbox list.
 ```
 
 Outside a session, a command stops before it touches the mailbox:

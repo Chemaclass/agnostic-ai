@@ -52,7 +52,7 @@ The sender is the session this command detects, which is context, not proof of i
   MSG`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runMailboxAgent(cmd, mailboxWording{verb: mailboxNotSent}, func(ctx context.Context, agent mailboxAgent) error {
 				raw, err := readMailboxPayload(cmd.InOrStdin())
 				if err != nil {
 					return err
@@ -76,7 +76,7 @@ func newMailboxDoneCmd() *cobra.Command {
 		Example: "  agnostic-ai mailbox done --thread th_20261121_7f3a9c10",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runMailboxAgent(cmd, mailboxWording{verb: mailboxNotSent, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				req := mailbox.SendRequest{Type: mailbox.Done, Thread: thread}
 				to, err := agent.store.Peer(ctx, thread, agent.me)
 				if refused, ok := errors.AsType[*mailbox.Refusal](err); ok {

@@ -45,7 +45,7 @@ The output holds no message text, paths or session IDs, and draws no conclusions
 			defer cancel()
 			stats, err := store.Stats(ctx, from)
 			if err != nil {
-				return mailboxCommandError(err)
+				return mailboxWording{verb: "Not counted"}.commandError(err)
 			}
 			for _, name := range stats.Unreadable {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "skipped %s: it could not be read\n", name)

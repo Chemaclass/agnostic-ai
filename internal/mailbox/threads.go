@@ -331,9 +331,13 @@ func (t *Thread) markStaged(m *Message, how string) {
 
 func (t *Thread) message(n int) (*Message, *Refusal) {
 	if n < 1 || n > len(t.Messages) {
-		return nil, &Refusal{"not-in-thread", "That message is not in this thread.", "Refresh the thread and choose an available message."}
+		return nil, missingMessage()
 	}
 	return &t.Messages[n-1], nil
+}
+
+func missingMessage() *Refusal {
+	return &Refusal{"not-in-thread", "That message is not in this thread.", "Refresh the thread and choose an available message."}
 }
 
 func (t Thread) canStage(m *Message) *Refusal {

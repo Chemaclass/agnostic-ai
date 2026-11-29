@@ -20,7 +20,7 @@ func newMailboxClaimCmd() *cobra.Command {
 		Example: `  agnostic-ai mailbox claim internal/mailbox docs/site/content/docs/mailbox.md`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, paths []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not claimed", worktree: worktree}, func(ctx context.Context, agent mailboxAgent) error {
 				gives, err := agent.gives(ctx, worktree, paths)
 				if err != nil {
 					return err
@@ -46,7 +46,7 @@ func newMailboxReleaseCmd() *cobra.Command {
 		Example: `  agnostic-ai mailbox release internal/mailbox`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, paths []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not released", worktree: worktree}, func(ctx context.Context, agent mailboxAgent) error {
 				gives, err := agent.gives(ctx, worktree, paths)
 				if err != nil {
 					return err
@@ -86,9 +86,9 @@ func (a mailboxAgent) gives(ctx context.Context, worktree string, paths []string
 func newMailboxAnswerCmd(action string) *cobra.Command {
 	var thread string
 	var n int
-	short, done := "Accept a handoff offered to this session.", "Handoff accepted."
+	short, done, verb := "Accept a handoff offered to this session.", "Handoff accepted.", "Not accepted"
 	if action == "decline" {
-		short, done = "Decline a handoff offered to this session.", "Handoff declined."
+		short, done, verb = "Decline a handoff offered to this session.", "Handoff declined.", "Not declined"
 	}
 	cmd := &cobra.Command{
 		Use:     action + " --thread <id> --n <n>",
@@ -97,7 +97,7 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 		Example: "  agnostic-ai mailbox " + action + " --thread th_20261121_7f3a9c10 --n 2",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				if n < 1 {
 					return mailbox.NewRefusal("format")
 				}
@@ -131,7 +131,7 @@ func newMailboxListCmd() *cobra.Command {
 		Long:  "Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not listed"}, func(ctx context.Context, agent mailboxAgent) error {
 				list, err := agent.store.ThreadsFor(ctx, agent.me)
 				if err != nil {
 					return err
@@ -150,7 +150,7 @@ func newMailboxShowCmd() *cobra.Command {
 		Example: "  agnostic-ai mailbox show th_20261121_7f3a9c10",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not shown", thread: args[0]}, func(ctx context.Context, agent mailboxAgent) error {
 				thread, err := agent.store.ThreadFor(ctx, args[0], agent.me)
 				if err != nil {
 					return err

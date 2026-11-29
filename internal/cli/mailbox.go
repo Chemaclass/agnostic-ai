@@ -8,7 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -71,27 +74,104 @@ func currentMailboxAgent() (mailboxAgent, error) {
 	return mailboxAgent{me: ref, store: store, scanner: env.scanner, folder: folder}, nil
 }
 
-func mailboxCommandError(err error) error {
+// mailboxWording is how one command words a refusal: what it failed to
+// do, and the thread or worktree the user named, to print back.
+type mailboxWording struct {
+	verb     string
+	thread   string
+	worktree string
+}
+
+// mailboxRefusal prints a refusal for a command line. The store's own
+// text says "Not sent" and gives advice for the companion window.
+type mailboxRefusal struct {
+	refused      *mailbox.Refusal
+	verb         string
+	reason, next string
+}
+
+func (r *mailboxRefusal) Error() string {
+	return fmt.Sprintf("%s (guard: %s). %s\n%s", r.verb, r.refused.Guard, r.reason, r.next)
+}
+
+func (r *mailboxRefusal) Unwrap() error { return r.refused }
+
+// mailboxShown prints a value the user typed on one line.
+func mailboxShown(value string) string {
+	if value == "" || strings.ContainsFunc(value, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return strconv.Quote(value)
+	}
+	return value
+}
+
+func (w mailboxWording) refusal(refused *mailbox.Refusal) error {
+	reason, next := refused.Reason, refused.Next
+	switch refused.Kind() {
+	case mailbox.KindMissingThread:
+		if w.thread != "" {
+			reason = "No thread " + mailboxShown(w.thread) + "."
+		}
+		next = "Run agnostic-ai mailbox list."
+	case mailbox.KindThreadID:
+		if w.thread != "" {
+			reason = mailboxShown(w.thread) + " is not a thread ID."
+		}
+		next = "List yours with agnostic-ai mailbox list."
+	case mailbox.KindMissingMessage:
+		next = "See its messages with agnostic-ai mailbox show <thread>."
+	case mailbox.KindClaimWorktree:
+		switch {
+		case w.verb == mailboxNotSent:
+			reason, next = "gives.worktree takes the absolute path of the Git worktree of the current folder.", "Run this inside that worktree."
+		case w.worktree == "":
+			reason, next = "No Git worktree found for the current folder.", "Run this inside a Git worktree."
+		case !filepath.IsAbs(w.worktree):
+			reason, next = "--worktree takes an absolute path.", "Leave --worktree out to use the Git root of the current folder."
+		default:
+			reason = mailboxShown(w.worktree) + " is not the Git worktree of the current folder."
+			next = "Run this inside that worktree, or leave --worktree out."
+		}
+	}
+	return &mailboxRefusal{refused: refused, verb: w.verb, reason: reason, next: next}
+}
+
+// commandError words each refusal in err for this command and keeps
+// any other error joined to it.
+func (w mailboxWording) commandError(err error) error {
 	if errors.Is(err, mailbox.ErrBusy) {
 		return errors.New("the mailbox is busy; try again")
+	}
+	var joined interface{ Unwrap() []error }
+	if errors.As(err, &joined) {
+		parts := joined.Unwrap()
+		worded := make([]error, len(parts))
+		for i, part := range parts {
+			worded[i] = w.commandError(part)
+		}
+		return errors.Join(worded...)
+	}
+	if refused, ok := errors.AsType[*mailbox.Refusal](err); ok {
+		return w.refusal(refused)
 	}
 	return err
 }
 
-func runMailboxAgent(cmd *cobra.Command, run func(context.Context, mailboxAgent) error) error {
+const mailboxNotSent = "Not sent"
+
+func runMailboxAgent(cmd *cobra.Command, wording mailboxWording, run func(context.Context, mailboxAgent) error) error {
 	agent, err := currentMailboxAgent()
 	if err != nil {
-		return err
+		return wording.commandError(err)
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), mailboxCommandTimeout)
 	defer cancel()
-	return mailboxCommandError(run(ctx, agent))
+	return wording.commandError(run(ctx, agent))
 }
 
 // runListedMailboxAgent is runMailboxAgent for commands with no target,
 // so send's participant check does not cover the sender.
-func runListedMailboxAgent(cmd *cobra.Command, run func(context.Context, mailboxAgent) error) error {
-	return runMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+func runListedMailboxAgent(cmd *cobra.Command, wording mailboxWording, run func(context.Context, mailboxAgent) error) error {
+	return runMailboxAgent(cmd, wording, func(ctx context.Context, agent mailboxAgent) error {
 		if err := agent.listed(ctx); err != nil {
 			return err
 		}
@@ -142,7 +222,7 @@ func newMailboxRefsCmd() *cobra.Command {
 			}
 			refs, err := mailbox.ResolveReviewRefs(cmd.Context(), folder, base, commit)
 			if err != nil {
-				return err
+				return mailboxRefsError(err)
 			}
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(refs)
 		},
@@ -150,4 +230,23 @@ func newMailboxRefsCmd() *cobra.Command {
 	cmd.Flags().StringVar(&base, "base", "", "base ref or commit ID (uses local origin/HEAD when present)")
 	cmd.Flags().StringVar(&commit, "commit", "", "commit ref or ID to review (default HEAD)")
 	return cmd
+}
+
+// mailboxRefsError words a refusal for mailbox refs, which sends nothing
+// and runs outside the companion's review window.
+func mailboxRefsError(err error) error {
+	refused, ok := errors.AsType[*mailbox.Refusal](err)
+	if !ok {
+		return err
+	}
+	worded := &mailboxRefusal{refused: refused, verb: "Not resolved", reason: refused.Reason, next: refused.Next}
+	switch refused.Kind() {
+	case mailbox.KindMissingBase:
+		worded.reason, worded.next = "mailbox refs needs --base: origin/HEAD does not resolve here.", "Pass --base <ref>, such as --base main."
+	case mailbox.KindNotWorktree:
+		worded.reason, worded.next = "The current folder is outside a Git worktree.", "Run this inside a Git worktree."
+	case mailbox.KindUnverifiedRefs:
+		worded.next = "Check the base and commit, then run it again."
+	}
+	return worded
 }
