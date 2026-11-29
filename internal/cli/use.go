@@ -63,6 +63,11 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
+			// The targets before this run, none when it starts the project.
+			var before []string
+			if cfg, err := config.Load("."); err == nil {
+				before = cfg.Targets
+			}
 			added, imported, err := useTools(cmd, tools)
 			if err != nil {
 				return err
@@ -89,9 +94,10 @@ func newUseCmd() *cobra.Command {
 			})
 			if verbosity < levelDefault {
 				// A quiet sync leaves the list for the next sync to show.
-				// The user asked this run to stay quiet about these
-				// tools, so a later run about another tool must not.
-				return markTargetsListed()
+				// The user asked this run to stay quiet about the tools
+				// it added, so a later run about another tool must not
+				// list them. A list left for an earlier target stays.
+				return markTargetsListed(before)
 			}
 			if len(added) == 0 {
 				return nil
@@ -673,9 +679,10 @@ func stillConfigured(failed []string) []string {
 	return intersect(failed, cfg.Targets)
 }
 
-// markTargetsListed records every target as one whose "now reads" list
-// was shown, in the state file, which keeps every other field.
-func markTargetsListed() error {
+// markTargetsListed records each target that is not in before, so one
+// this run added, as one whose "now reads" list was shown, in the state
+// file, which keeps every other field.
+func markTargetsListed(before []string) error {
 	cfg, err := config.Load(".")
 	if err != nil {
 		return err
@@ -684,7 +691,9 @@ func markTargetsListed() error {
 	if err != nil {
 		return err
 	}
-	unlisted := unlistedTargets(state, cfg.Targets)
+	unlisted := slices.DeleteFunc(unlistedTargets(state, cfg.Targets), func(t string) bool {
+		return slices.Contains(before, t)
+	})
 	if len(unlisted) == 0 {
 		return nil
 	}

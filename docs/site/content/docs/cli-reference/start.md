@@ -65,7 +65,7 @@ The names column starts after the longest location, and a kind with one file in 
 
 The sync writes each tool's native files from `.agnostic-ai/`. An MCP file such as `.mcp.json` that `use` imported in the same run is written again without a backup when it holds the same servers. A file the import read in another form, and a generated file edited by hand before the run, are kept as `<file>.bak` and reported.
 
-A tool already in `targets` changes nothing, and an interrupted run finishes on the next try. A mistyped name suggests the closest one, and any other unknown name lists the tools `use` takes. With `--quiet`, `use` prints no list, and later runs do not print it for those tools either. To remove a tool, edit `targets` by hand.
+A tool already in `targets` changes nothing, and an interrupted run finishes on the next try. A mistyped name suggests the closest one, and any other unknown name lists the tools `use` takes. With `--quiet`, `use` prints no list, and later runs do not print it for the tools that run added either. To remove a tool, edit `targets` by hand.
 
 {% <details summary="When use refuses or stops"> %}
 

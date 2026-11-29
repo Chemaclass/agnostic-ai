@@ -383,3 +383,29 @@ func TestUse_HelpSaysWhatItWrites(t *testing.T) {
 		}
 	}
 }
+
+// A quiet use marks only the tools it added. The list an earlier quiet
+// sync left for another tool is still shown (#4188).
+func TestUse_AQuietRunKeepsTheListAnEarlierQuietSyncLeft(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := runCLI(t, "sync", "--quiet"); err != nil {
+		t.Fatalf("sync --quiet: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "use", "gemini", "--quiet"); err != nil {
+		t.Fatalf("use gemini --quiet: %v\n%s", err, out)
+	}
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+
+	if !strings.Contains(log.String(), "codex now reads") {
+		t.Errorf("the sync must list codex, which no run has shown:\n%s", log.String())
+	}
+	if strings.Contains(log.String(), "gemini now reads") {
+		t.Errorf("the sync listed the tool a quiet use added:\n%s", log.String())
+	}
+}
