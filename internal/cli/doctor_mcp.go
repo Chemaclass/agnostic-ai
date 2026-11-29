@@ -20,10 +20,15 @@ import (
 //
 // HTTP/SSE servers (no command, only url) are skipped. The check is
 // advisory: missing binaries do not flip doctor's exit code, since
-// they reflect environment state, not spec state.
-func reportMCPCommandResolution(cmd *cobra.Command, b spec.Bundle) {
+// they reflect environment state, not spec state. Only servers a target
+// in targets (default: the configured ones) starts are checked. It
+// returns how many commands are missing, for the next step.
+func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, targets []string) int {
 	if len(b.MCPs) == 0 {
-		return
+		return 0
+	}
+	if len(targets) == 0 {
+		targets = cfg.Targets
 	}
 	type result struct {
 		name string
@@ -38,21 +43,28 @@ func reportMCPCommandResolution(cmd *cobra.Command, b spec.Bundle) {
 			// HTTP/SSE server (url-only); nothing to resolve.
 			continue
 		}
+		// A server no checked target starts needs no command here.
+		if len(targets) > 0 && !slices.ContainsFunc(targets, e.EmitsTo) {
+			continue
+		}
 		resolved, err := exec.LookPath(command)
 		results = append(results, result{name: e.Name, cmd: command, path: resolved, err: err})
 	}
 	if len(results) == 0 {
-		return
+		return 0
 	}
 	cmd.Println()
 	cmd.Println("MCP command resolution:")
+	missing := 0
 	for _, r := range results {
 		if r.err == nil {
 			cmd.Printf("  ✓ %s (%s) → %s\n", r.name, r.cmd, r.path)
 			continue
 		}
+		missing++
 		cmd.Printf("  ✗ %s (%s) not found on PATH. %s\n", r.name, r.cmd, installHint(r.cmd))
 	}
+	return missing
 }
 
 // installHint returns a short, well-known install suggestion for the
@@ -79,8 +91,9 @@ func installHint(command string) string {
 // Most tools pass the unexpanded text or an empty value to the server,
 // and Factory fails the connection. A reference with a default is
 // skipped. The tool may run with a different environment than this
-// shell, so the check is advisory and prints names, never values.
-func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, targets []string) {
+// shell, so the check is advisory and prints names, never values. It
+// returns how many servers read an unset variable, for the next step.
+func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, targets []string) int {
 	if len(targets) == 0 {
 		targets = cfg.Targets
 	}
@@ -110,17 +123,20 @@ func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle
 		results = append(results, result{name: e.Name, unset: unset})
 	}
 	if len(results) == 0 {
-		return
+		return 0
 	}
 	cmd.Println()
 	cmd.Println("MCP environment references:")
+	unset := 0
 	for _, r := range results {
 		if len(r.unset) == 0 {
 			cmd.Printf("  ✓ %s\n", r.name)
 			continue
 		}
+		unset++
 		cmd.Printf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", r.name, strings.Join(r.unset, ", "))
 	}
+	return unset
 }
 
 // mcpEnvRefNames returns the variables a server reads through `${NAME}`

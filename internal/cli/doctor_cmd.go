@@ -238,6 +238,9 @@ type doctorTextFindings struct {
 	unloadableRules int
 	brokenRefs      int
 	cloneSetup      cloneSetupReport
+	mcpCommands     int
+	mcpEnv          int
+	skillOverrides  int
 }
 
 // runDoctorText prints the numbered checks, suggests a next step, and with
@@ -257,7 +260,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		} else {
 			cmd.Println("  ✗ agnostic-ai.yaml not found. Run: agnostic-ai init")
 		}
-		doctorNextStep(cmd, false, false, false, false, nil, 0, 0, 0, errDoctorNoConfig, 0, 0, cloneSetupReport{})
+		doctorNextStep(cmd, doctorNextStepInput{configErr: errDoctorNoConfig})
 		return errDoctorNoConfig
 	}
 	if err := resolveRequestedTargets(opts.targets); err != nil {
@@ -267,7 +270,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	scope, err := loadCheckScope(false)
 	if err != nil {
 		cmd.Printf("  ✗ %v\n", err)
-		doctorNextStep(cmd, false, false, false, false, nil, 0, 0, 0, err, 0, 0, cloneSetupReport{})
+		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
 		return err
 	}
 	cfg := scope.cfg
@@ -320,9 +323,16 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 			return err
 		}
 	}
+	skillOverrides := 0
 	if claudeSkillOverridesSelected(cfg, targets) {
 		overrides := collectClaudeSkillOverrides(cfg, scope.bundle, opts.checks == "project")
 		reportClaudeSkillOverrides(cmd, overrides)
+		for _, report := range overrides {
+			// With --fix the local entries are cleared below.
+			if report.problem != "" || len(report.unknown) > 0 || report.actionable() && (!opts.fix || !report.editable) {
+				skillOverrides++
+			}
+		}
 		if opts.fix {
 			if err := fixClaudeSkillOverrides(cmd, localSkillOverrides(overrides), opts.backup); err != nil {
 				return err
@@ -373,8 +383,8 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	reportCloneSetup(cmd, cloneSetup)
 
 	// 5. MCP resolution
-	reportMCPCommandResolution(cmd, bundle)
-	reportMCPUnsetEnvRefs(cmd, cfg, bundle, targets)
+	mcpCommands := reportMCPCommandResolution(cmd, cfg, bundle, targets)
+	mcpEnv := reportMCPUnsetEnvRefs(cmd, cfg, bundle, targets)
 
 	// 5b. Hook script body divergence across per-tool stashes.
 	scriptDrift, err := reportDivergentHookScripts(cmd, ".")
@@ -405,6 +415,9 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		unloadableRules: unloadableRules,
 		brokenRefs:      brokenRefs,
 		cloneSetup:      cloneSetup,
+		mcpCommands:     mcpCommands,
+		mcpEnv:          mcpEnv,
+		skillOverrides:  skillOverrides,
 	})
 }
 
@@ -526,7 +539,15 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 	manualFiles, manualOnly := manualOnlyDrift(reports)
 	// Hook script divergence is drift a scope document does not explain.
 	manualOnly = manualOnly && !f.scriptDrift && len(f.drift.copies) == 0 && !f.drift.handWritten
-	doctorNextStep(cmd, f.drift.hasDrift, manualOnly, f.drift.copiesOnly, f.drift.handWritten, manualFiles, len(f.lint), len(f.hookTrust), f.unmanaged, nil, len(f.packaging), f.mergedHooks, f.cloneSetup)
+	doctorNextStep(cmd, doctorNextStepInput{
+		drift: f.drift.hasDrift, manualOnly: manualOnly, manual: manualFiles,
+		fixOnly: f.drift.copiesOnly, handWritten: f.drift.handWritten,
+		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged,
+		packaging: len(f.packaging), mergedHookSpecs: f.mergedHooks,
+		mcpCommands: f.mcpCommands, mcpEnv: f.mcpEnv, skillOverrides: f.skillOverrides,
+		unloadableRules: f.unloadableRules, brokenRefs: f.brokenRefs,
+		cloneSetup: f.cloneSetup,
+	})
 
 	// A rule whose globs match nothing never loads, so it
 	// silently does not exist. Reported before, but exit 0 meant
