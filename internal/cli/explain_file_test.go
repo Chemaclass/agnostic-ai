@@ -337,3 +337,24 @@ func TestExplainFile_CursorNotConfigured(t *testing.T) {
 		t.Fatalf("want not-configured error, got %v", err)
 	}
 }
+
+func TestExplainFile_NotesAMissingFileAndRefusesADirectory(t *testing.T) {
+	dir := setupFileContextFixture(t, "cursor")
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "src", "main.go"), "package main\n")
+
+	const note = "note: src/missing.go does not exist; matching is by path only"
+	out, err := runExplainFile(t, "--file", "src/missing.go", "--target", "cursor")
+	if err != nil || !strings.Contains(out, note) {
+		t.Errorf("missing file: err=%v\n%s", err, out)
+	}
+	out, err = runExplainFile(t, "--file", "src/main.go", "--target", "cursor")
+	if err != nil || strings.Contains(out, "does not exist") {
+		t.Errorf("existing file: err=%v\n%s", err, out)
+	}
+	_, err = runExplainFile(t, "--file", "src", "--target", "cursor")
+	if err == nil || !strings.Contains(err.Error(), "src: is a directory") {
+		t.Errorf("directory: err=%v", err)
+	}
+}

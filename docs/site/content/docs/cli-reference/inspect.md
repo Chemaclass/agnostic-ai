@@ -145,7 +145,7 @@ List the instructions planned for one project file, with their source, output pa
 agnostic-ai explain --file services/payments/handler.go --target cursor
 ```
 
-`--file <path>` is the project file (it does not have to exist). `--target <name>` is required: `cursor`, `claude`, or `codex`.
+`--file <path>` is the project file. It does not have to exist: the report then adds a note that it matched the path only (`file_note` in JSON). A directory is refused. `--target <name>` is required: `cursor`, `claude`, or `codex`.
 
 The report describes planned sync output, not what the model loaded.
 

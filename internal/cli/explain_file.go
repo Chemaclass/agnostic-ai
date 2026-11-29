@@ -56,11 +56,14 @@ type fileContextItem struct {
 
 // explainFileOutput is the JSON envelope for `explain --file`.
 type explainFileOutput struct {
-	Version      string            `json:"version"`
-	Command      string            `json:"command"`
-	File         string            `json:"file"`
-	Target       string            `json:"target"`
-	Note         string            `json:"note"`
+	Version string `json:"version"`
+	Command string `json:"command"`
+	File    string `json:"file"`
+	Target  string `json:"target"`
+	Note    string `json:"note"`
+	// FileNote says the file is not on disk, so the report matched its
+	// path only.
+	FileNote     string            `json:"file_note,omitempty"`
 	Instructions []fileContextItem `json:"instructions"`
 }
 
@@ -98,13 +101,21 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 	if !slices.Contains(cfg.Targets, target) {
 		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
-	_, rel, err := normalizeInputPath(input, projectRoot)
+	abs, rel, err := normalizeInputPath(input, projectRoot)
 	if err != nil {
 		return explainFileOutput{}, err
 	}
 	rel = filepath.ToSlash(rel)
 	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
 		return explainFileOutput{}, fmt.Errorf("%s: file is outside the project", input)
+	}
+	// A planned file is a fair question, so a missing path still gets an
+	// answer. A directory matches no file pattern and would mislead.
+	var fileNote string
+	if info, statErr := os.Stat(abs); errors.Is(statErr, os.ErrNotExist) {
+		fileNote = rel + " does not exist; matching is by path only"
+	} else if statErr == nil && info.IsDir() {
+		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
 	}
 
 	adapters.SetWarner(io.Discard)
@@ -163,6 +174,7 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 		File:         rel,
 		Target:       target,
 		Note:         fileContextNote,
+		FileNote:     fileNote,
 		Instructions: items,
 	}, nil
 }
@@ -414,7 +426,11 @@ func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) er
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s (%s)\n", report.File, report.Target)
-	_, _ = fmt.Fprintf(out, "%s\n\n", report.Note)
+	_, _ = fmt.Fprintf(out, "%s\n", report.Note)
+	if report.FileNote != "" {
+		_, _ = fmt.Fprintf(out, "note: %s\n", report.FileNote)
+	}
+	_, _ = fmt.Fprintln(out)
 	if len(report.Instructions) == 0 {
 		_, _ = fmt.Fprintln(out, "  (no configured instructions)")
 	}
