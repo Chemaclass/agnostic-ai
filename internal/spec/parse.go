@@ -28,15 +28,16 @@ func ParseMarkdownBytes(kind Kind, data []byte) (Entry, error) {
 	}
 	name, _ := front.meta["name"].(string)
 	return Entry{
-		Kind:             kind,
-		Name:             name,
-		Meta:             front.meta,
-		MetaKeys:         front.keys,
-		NestedKeys:       front.nestedKeys,
-		MetaStyles:       front.styles,
-		DuplicateKeys:    front.duplicates,
-		Body:             body,
-		OpeningBlockKept: front.bodyOnly,
+		Kind:                kind,
+		Name:                name,
+		Meta:                front.meta,
+		MetaKeys:            front.keys,
+		NestedKeys:          front.nestedKeys,
+		MetaStyles:          front.styles,
+		DuplicateKeys:       front.duplicates,
+		Body:                body,
+		OpeningBlockKept:    front.bodyOnly,
+		UnclosedFrontmatter: front.unclosed,
 	}, nil
 }
 
@@ -65,16 +66,17 @@ func parseMarkdown(path string) (Entry, error) {
 	}
 	name, _ := front.meta["name"].(string)
 	return Entry{
-		Path:             path,
-		Name:             name,
-		Meta:             front.meta,
-		MetaKeys:         front.keys,
-		NestedKeys:       front.nestedKeys,
-		MetaStyles:       front.styles,
-		DuplicateKeys:    front.duplicates,
-		Body:             body,
-		OpeningBlockKept: front.bodyOnly,
-		BodyLine:         bytes.Count(normalized[:len(normalized)-len(body)], []byte("\n")) + 1,
+		Path:                path,
+		Name:                name,
+		Meta:                front.meta,
+		MetaKeys:            front.keys,
+		NestedKeys:          front.nestedKeys,
+		MetaStyles:          front.styles,
+		DuplicateKeys:       front.duplicates,
+		Body:                body,
+		OpeningBlockKept:    front.bodyOnly,
+		UnclosedFrontmatter: front.unclosed,
+		BodyLine:            bytes.Count(normalized[:len(normalized)-len(body)], []byte("\n")) + 1,
 	}, nil
 }
 
@@ -206,8 +208,11 @@ func plainNumberOrBool(n *yaml.Node) bool {
 // order of its keys, how the author quoted scalar values, and the keys
 // written more than once.
 type decodedMapping struct {
-	meta       map[string]any
-	bodyOnly   bool
+	meta     map[string]any
+	bodyOnly bool
+	// unclosed is set when the text opens with a line that is `---`
+	// alone and the split found no closing delimiter.
+	unclosed   bool
 	keys       []string
 	nestedKeys map[string][]string
 	styles     map[string]yaml.Style
@@ -358,6 +363,10 @@ func splitFrontmatter(data []byte) (decodedMapping, string, error) {
 	rest := data[len(delim):]
 	before, after, ok := bytes.Cut(rest, []byte("\n"+delim))
 	if !ok {
+		// A body that starts with a longer divider, such as `----`, is
+		// not a header someone forgot to close.
+		opener, _, _ := bytes.Cut(data, []byte("\n"))
+		empty.unclosed = delimiterLine(opener)
 		return empty, string(data), nil
 	}
 	yamlPart := before
@@ -375,4 +384,11 @@ func splitFrontmatter(data []byte) (decodedMapping, string, error) {
 		return empty, string(data), nil
 	}
 	return front, string(body), nil
+}
+
+// delimiterLine reports whether line is `---` and nothing else. The
+// split above takes any `---` prefix as a delimiter, and stays as it is
+// so no spec changes what it emits.
+func delimiterLine(line []byte) bool {
+	return string(bytes.TrimRight(line, " \t\r")) == "---"
 }

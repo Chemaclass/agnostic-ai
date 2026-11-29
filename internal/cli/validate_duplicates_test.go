@@ -47,21 +47,6 @@ func TestSync_WarnsWhenADuplicateNameDropsASpec(t *testing.T) {
 	}
 }
 
-func TestValidate_NoAutofixHintWhenNothingIsAutofixable(t *testing.T) {
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [aider]\n")
-	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "fmt.yaml"), "name: fmt\nevent: PostToolUse\ncommand: \"true\"\n")
-	testutil.Chdir(t, dir)
-
-	out, err := runCLI(t, "validate")
-	if err == nil {
-		t.Fatalf("validate passed a hook spec no target reads:\n%s", out)
-	}
-	if strings.Contains(out, "autofixable") {
-		t.Errorf("validate offered --fix with no autofixable issue:\n%s", out)
-	}
-}
-
 func TestNew_NotesWhenNoEnabledTargetReadsTheKind(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
@@ -104,15 +89,5 @@ func TestSyncUser_WarnsWhenADuplicateNameDropsASpec(t *testing.T) {
 	}
 	if !strings.Contains(filepath.ToSlash(errOut), `duplicate rule name "b"`) {
 		t.Errorf("sync --scope user did not warn about the dropped spec:\n%s", errOut)
-	}
-}
-
-func TestReportIssues_OffersFixForAnAutofixableIssue(t *testing.T) {
-	var out bytes.Buffer
-	cmd := NewRootCmd("test")
-	cmd.SetOut(&out)
-	reportIssues(cmd, []validationIssue{{Path: "rules/a.md", Message: "missing name", kind: issueMissingName}})
-	if !strings.Contains(out.String(), "(* = autofixable; rerun with --fix)") {
-		t.Errorf("reportIssues did not offer --fix:\n%s", out.String())
 	}
 }

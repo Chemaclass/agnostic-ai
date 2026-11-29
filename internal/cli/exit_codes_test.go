@@ -65,17 +65,6 @@ func TestValidate_ExitsZeroWhenClean(t *testing.T) {
 	}
 }
 
-// --fix that resolves everything is a success; --fix that leaves
-// something behind is not.
-func TestValidate_FixExitsNonZeroOnlyWhenIssuesRemain(t *testing.T) {
-	dir := newProject(t)
-	writeFile(t, filepath.Join(dir, ".agnostic-ai/rules/ok.md"), "---\ndescription: fine\n---\nbody\n")
-
-	if _, err := runCLI(t, "validate", "--fix"); err != nil {
-		t.Errorf("nothing to fix must exit 0: %v", err)
-	}
-}
-
 func TestDoctorCheckGlobs_ExitsNonZeroOnRuleThatNeverLoads(t *testing.T) {
 	dir := newProject(t)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai/rules/bad.md"),

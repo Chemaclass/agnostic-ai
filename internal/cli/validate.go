@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
-	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -21,7 +19,7 @@ import (
 )
 
 func newValidateCmd() *cobra.Command {
-	var fix, userLevel bool
+	var userLevel bool
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Args:  cobra.NoArgs,
@@ -30,9 +28,6 @@ func newValidateCmd() *cobra.Command {
 			"issue is reported, so a CI step can gate on it.",
 		Example: `  # Parse every spec, list any issues (exit 1 if any)
   agnostic-ai validate
-
-  # Reconcile autofixable issues in source spec files
-  agnostic-ai validate --fix
 
   # Validate the user specs before sync --scope user writes them
   agnostic-ai validate --scope user`,
@@ -43,7 +38,6 @@ func newValidateCmd() *cobra.Command {
 			}
 			b := scope.bundle
 			entries := b.All()
-			cmd.Printf("loaded %d entries.\n", len(entries))
 			if !userLevel {
 				reportNotes(cmd, missingSourceNotes("."))
 				// A user or plugin skill is valid and invisible here.
@@ -52,31 +46,19 @@ func newValidateCmd() *cobra.Command {
 			_, notes := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
 			reportNotes(cmd, notes)
 			issues := scopeValidationIssues(scope)
+			reportLoaded(cmd, len(entries), len(issues) == 0)
+			reportIssues(cmd, issues)
 			if len(entries) == 0 {
-				reportIssues(cmd, issues)
 				cmd.PrintErrln(scope.emptyHint())
-				return issuesError(issues)
 			}
-			if !fix {
-				reportIssues(cmd, issues)
-				return issuesError(issues)
-			}
-			fixed, remaining, err := applyFixes(issues)
-			if err != nil {
-				return err
-			}
-			cmd.Printf("fixed %d issue%s.\n", fixed, plural(fixed))
-			if len(remaining) > 0 {
-				cmd.Printf("%d issue%s left (not autofixable):\n", len(remaining), plural(len(remaining)))
-				for _, i := range remaining {
-					cmd.Printf("    %s: %s\n", i.Path, i.Message)
-				}
-			}
-			return issuesError(remaining)
+			return issuesError(issues)
 		},
 	}
-	cmd.Flags().BoolVar(&fix, "fix", false, "Apply autofixable issues by rewriting source spec files")
 	addScopeFlag(cmd, &userLevel, "Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes")
+	// --fix never had an issue to repair. It stays accepted, so a script
+	// or a commit hook that passes it keeps running, and says so.
+	cmd.Flags().Bool("fix", false, "")
+	_ = cmd.Flags().MarkDeprecated("fix", "it never had an issue to repair, so it changes nothing; drop it")
 	return cmd
 }
 
@@ -114,6 +96,9 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 		return scopeIssues
 	}
 	issues := shadowedSpecIssues(b)
+	// Here, not in the command, so the web client's preview refuses the
+	// same spec the command line does.
+	issues = append(issues, unparsedFrontmatterIssues(entries)...)
 	issues = append(issues, lintEntries(entries)...)
 	issues = append(issues, lintHookEvents(entries, scope.hookTargets)...)
 	orphans, _ := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
@@ -123,6 +108,20 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 		issues = append(issues, agentFileCredentialIssues(agentFileMCPs(b, scope.targets))...)
 	}
 	return append(issues, scopeIssues...)
+}
+
+// unparsedFrontmatterIssues reports each spec whose frontmatter never
+// closes, which lint calls LINT006. Validate says it parses every spec,
+// so a block that did not parse fails it too.
+func unparsedFrontmatterIssues(entries []spec.Entry) []validationIssue {
+	var out []validationIssue
+	for _, f := range lintUnterminatedFrontmatter(entries) {
+		if f.Severity != lintError {
+			continue
+		}
+		out = append(out, validationIssue{Path: f.Path, Field: "frontmatter", Message: f.Message})
+	}
+	return out
 }
 
 // lintEntries scans loaded specs for validation problems that are specific
@@ -175,32 +174,39 @@ func nonJSONValueMessage(server, field string, value any) string {
 }
 
 // issuesError turns a non-empty issue list into the command's exit
-// status. A reporting command that always exits 0 cannot gate a CI
+// status. reportIssues already printed the count, so the error does not
+// repeat it. A reporting command that always exits 0 cannot gate a CI
 // step: a project pinned 24 versions behind printed 23 invalid specs
 // and stayed green for months (#617).
 func issuesError(issues []validationIssue) error {
 	if len(issues) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%d spec issue%s found", len(issues), plural(len(issues)))
+	return errors.New("validate failed")
+}
+
+// reportLoaded prints how many specs validate read, and the verdict when
+// none has an issue, so a clean run is one line. --quiet drops the line.
+func reportLoaded(cmd *cobra.Command, specs int, clean bool) {
+	if verbosity < levelDefault {
+		return
+	}
+	verdict := ""
+	if clean {
+		verdict = " ok."
+	}
+	cmd.Printf("loaded %d spec%s.%s\n", specs, plural(specs), verdict)
 }
 
 // reportIssues prints the issue list to the command's stdout. An empty
-// list prints nothing so a clean validate run stays terse.
+// list prints nothing: reportLoaded gives the verdict of a clean run.
 func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	if len(issues) == 0 {
 		return
 	}
 	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
 	for _, i := range issues {
-		marker := " "
-		if i.Autofixable() {
-			marker = "*"
-		}
-		cmd.Printf("  %s %s: %s\n", marker, i.Path, i.Message)
-	}
-	if slices.ContainsFunc(issues, validationIssue.Autofixable) {
-		cmd.Printf("(* = autofixable; rerun with --fix)\n")
+		cmd.Printf("    %s: %s\n", i.Path, i.Message)
 	}
 }
 
@@ -237,29 +243,13 @@ func reportNotes(cmd *cobra.Command, notes []validationIssue) {
 	}
 }
 
-// validationIssue is one problem flagged by the linter. A non-zero
-// kind makes the issue autofixable; the kind enum decides which fix
-// routine `--fix` will run.
+// validationIssue is one problem flagged by the linter.
 type validationIssue struct {
 	Path    string
 	Field   string
 	Message string
-	kind    issueKind
 	entry   spec.Entry
 }
-
-// Autofixable reports whether `validate --fix` knows how to repair the
-// issue without further user input.
-func (i validationIssue) Autofixable() bool {
-	return i.kind != issueNone
-}
-
-type issueKind int
-
-const (
-	issueNone issueKind = iota
-	issueMissingName
-)
 
 // lintHookEvents flags hook specs whose event, after each target's
 // `x-<target>` override, no target the hook emits to knows. One target
@@ -312,10 +302,31 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 		out = append(out, validationIssue{
 			Path:    e.Path,
 			Field:   "event",
-			Message: "unknown hook event " + quote(event) + " for targets " + commaList(scoped) + "; supported events: " + commaList(sortedKeys(allowed)),
+			Message: "unknown hook event " + quote(event) + " for targets " + commaList(scoped) + "; supported events: " + supportedEventsHint(sortedKeys(allowed)),
 		})
 	}
 	return out
+}
+
+// hookEventsShown caps the event names an unknown-event message lists.
+// Three tools know 58 between them, which made one 900 character line.
+const hookEventsShown = 5
+
+// hookEventsFullList says how to print every supported event. It names
+// no command: the message also prints for --scope user and in serve,
+// where a fixed one would check something else. No docs page lists
+// them all, so it names no URL either.
+const hookEventsFullList = "rerun with -v for the full list"
+
+// supportedEventsHint lists events. When there are more than fit one
+// readable line it names the first few and how to see the rest, which
+// --verbose prints in full.
+func supportedEventsHint(events []string) string {
+	if len(events) <= hookEventsShown || verbosity >= levelVerbose {
+		return commaList(events)
+	}
+	return fmt.Sprintf("%s, +%d more (%s); or use on: for a portable event",
+		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
 // lintOrphanKinds reports each spec kind whose specs no enabled
@@ -451,114 +462,6 @@ func sortStrings(s []string) {
 			j--
 		}
 	}
-}
-
-// applyFixes runs the autofix routine for every issue whose kind is
-// non-zero. Returns the count fixed and the remaining (non-autofixable)
-// issues so the caller can report them.
-func applyFixes(issues []validationIssue) (fixed int, remaining []validationIssue, err error) {
-	for _, i := range issues {
-		if !i.Autofixable() {
-			remaining = append(remaining, i)
-			continue
-		}
-		switch i.kind {
-		case issueMissingName:
-			if err := fixInjectName(i.entry); err != nil {
-				return fixed, remaining, fmt.Errorf("%s: %w", i.Path, err)
-			}
-			fixed++
-		default:
-			remaining = append(remaining, i)
-		}
-	}
-	return fixed, remaining, nil
-}
-
-// fixInjectName rewrites a markdown spec to include a `name:` key in
-// its frontmatter, deriving the value from the file path. The rest of
-// the frontmatter and the body are preserved byte-for-byte.
-func fixInjectName(e spec.Entry) error {
-	data, err := os.ReadFile(e.Path)
-	if err != nil {
-		return fmt.Errorf("read: %w", err)
-	}
-
-	derived := derivedSpecName(e)
-	if derived == "" {
-		return fmt.Errorf("cannot derive name from %s", e.Path)
-	}
-
-	patched, err := injectFrontmatterName(data, derived)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(e.Path, patched, 0o644)
-}
-
-// derivedSpecName picks the name used to backfill missing frontmatter.
-// Skills nest under `<skill>/SKILL.md` so the parent directory is the
-// authoritative name; everything else uses the bare filename.
-func derivedSpecName(e spec.Entry) string {
-	if e.Kind == spec.KindSkill && filepath.Base(e.Path) == "SKILL.md" {
-		return filepath.Base(filepath.Dir(e.Path))
-	}
-	base := filepath.Base(e.Path)
-	return strings.TrimSuffix(base, filepath.Ext(base))
-}
-
-// injectFrontmatterName parses the existing frontmatter (creating an
-// empty block when none is present), sets `name`, and re-serializes
-// the document. yaml.v3 round-trips comments and field order for
-// existing keys; new keys land at the end of the block.
-func injectFrontmatterName(data []byte, name string) ([]byte, error) {
-	const delim = "---"
-	yamlBytes, body, hadFrontmatter := splitFrontmatter(data)
-
-	var node yaml.Node
-	if hadFrontmatter && len(bytes.TrimSpace(yamlBytes)) > 0 {
-		if err := yaml.Unmarshal(yamlBytes, &node); err != nil {
-			return nil, fmt.Errorf("parse existing frontmatter: %w", err)
-		}
-	}
-	if node.Kind == 0 {
-		node = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
-	}
-	if node.Kind != yaml.DocumentNode || len(node.Content) == 0 || node.Content[0].Kind != yaml.MappingNode {
-		return nil, errors.New("frontmatter root must be a mapping")
-	}
-	mapping := node.Content[0]
-
-	keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "name"}
-	valueNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name}
-	updated := false
-	for i := 0; i < len(mapping.Content); i += 2 {
-		if mapping.Content[i].Value == "name" {
-			mapping.Content[i+1] = valueNode
-			updated = true
-			break
-		}
-	}
-	if !updated {
-		mapping.Content = append([]*yaml.Node{keyNode, valueNode}, mapping.Content...)
-	}
-
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&node); err != nil {
-		return nil, fmt.Errorf("encode frontmatter: %w", err)
-	}
-	if err := enc.Close(); err != nil {
-		return nil, err
-	}
-
-	var out bytes.Buffer
-	out.WriteString(delim + "\n")
-	out.Write(buf.Bytes())
-	out.WriteString(delim + "\n")
-	out.WriteString(body)
-	return out.Bytes(), nil
 }
 
 // splitFrontmatter mirrors spec.splitFrontmatter but returns the raw

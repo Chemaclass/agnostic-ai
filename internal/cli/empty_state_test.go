@@ -56,7 +56,7 @@ func TestValidate_EmptyHintsToStderr(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "loaded 0 entries") {
+	if !strings.Contains(out.String(), "loaded 0 specs. ok.") {
 		t.Errorf("expected entry count on stdout, got %q", out.String())
 	}
 	if !strings.Contains(errBuf.String(), "no specs found") {

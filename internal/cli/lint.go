@@ -513,17 +513,21 @@ func lintUnterminatedFrontmatter(entries []spec.Entry) []lintFinding {
 				Code: "LINT056", Severity: lintWarn, Path: e.Path,
 				Message: "opening `---` block is not a YAML mapping; sync keeps it as Markdown body text",
 			})
-			continue
 		}
-		if len(e.Meta) > 0 || !strings.HasPrefix(e.Body, "---") || strings.Contains(e.Body[3:], "\n---") {
-			continue
+		// A local spec that extends a shared one is one entry from two
+		// files, and its merged fields say nothing about either header.
+		// A kept block in the local file does not clear the shared one.
+		for src := &e; src != nil; src = src.Base {
+			if !src.UnclosedFrontmatter {
+				continue
+			}
+			out = append(out, lintFinding{
+				Code:     "LINT006",
+				Severity: lintError,
+				Path:     src.Path,
+				Message:  "frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text",
+			})
 		}
-		out = append(out, lintFinding{
-			Code:     "LINT006",
-			Severity: lintError,
-			Path:     e.Path,
-			Message:  "frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text",
-		})
 	}
 	return out
 }

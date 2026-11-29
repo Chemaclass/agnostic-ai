@@ -38,7 +38,7 @@ func TestLintUnterminatedFrontmatter_FlagsMissingClosingDelimiter(t *testing.T) 
 		// Closing `---` omitted, so splitFrontmatter yields empty meta and
 		// hands the raw YAML back as the body.
 		{Kind: spec.KindAgent, Name: "broken", Path: "agents/broken.md",
-			Body: "---\nname: broken\ndescription: Reviews code.\n", Meta: map[string]any{}},
+			Body: "---\nname: broken\ndescription: Reviews code.\n", Meta: map[string]any{}, UnclosedFrontmatter: true},
 		// Parsed frontmatter: meta is populated and the delimiters are gone.
 		{Kind: spec.KindAgent, Name: "ok", Path: "agents/ok.md",
 			Body: "Do something.", Meta: map[string]any{"description": "fine"}},
@@ -48,6 +48,9 @@ func TestLintUnterminatedFrontmatter_FlagsMissingClosingDelimiter(t *testing.T) 
 		// A horizontal rule after parsed frontmatter is not a broken block.
 		{Kind: spec.KindRule, Name: "hr", Path: "rules/hr.md",
 			Body: "---\nstill fine", Meta: map[string]any{"description": "fine"}},
+		// Nor is one after a closed header that sets no field.
+		{Kind: spec.KindRule, Name: "divider", Path: "rules/divider.md",
+			Body: "---\nUse short names.\n", Meta: map[string]any{}},
 	}
 	findings := lintUnterminatedFrontmatter(entries)
 	if len(findings) != 1 {

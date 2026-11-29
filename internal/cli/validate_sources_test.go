@@ -30,7 +30,7 @@ func TestValidate_AbsoluteSourceNotesOnlyNameMissingDirectories(t *testing.T) {
 	if !strings.Contains(out, "note: "+filepath.ToSlash(missing)+": directory not found (no hooks will be emitted)") {
 		t.Errorf("missing absolute source was not reported:\n%s", out)
 	}
-	if !strings.Contains(out, "loaded 1 entries.") {
+	if !strings.Contains(out, "loaded 1 spec. ok.") {
 		t.Errorf("external rule was not loaded:\n%s", out)
 	}
 }

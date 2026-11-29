@@ -839,3 +839,48 @@ func TestExtendEntry_CarriesKeptOpeningBlockFromSharedBody(t *testing.T) {
 		t.Error("local layer over a shared body lost OpeningBlockKept")
 	}
 }
+
+func TestSplitFrontmatter_ReportsOnlyAnUnclosedBlockAsUnclosed(t *testing.T) {
+	cases := map[string]bool{
+		"---\ndescription: x\nBody\n":                            true,
+		"---\ndescription: x\n---\nBody\n":                       false,
+		"---\n# description: TODO\n---\n---\nUse short names.\n": false,
+		"Body only\n": false,
+		// A four-dash divider is not an opener.
+		"----\nKeep tests fast.\n": false,
+		// The split takes a line that starts with the delimiter as a
+		// closer, so the header is closed.
+		"---\ndescription: x\n---suffix\nBody\n": false,
+		"---\ndescription: x\n----\nBody\n":      false,
+		"---\ndescription: x\n--- \nBody\n":      false,
+		"--- \ndescription: x\nBody\n":           true,
+	}
+	for input, want := range cases {
+		front, _, err := splitFrontmatter([]byte(input))
+		if err != nil {
+			t.Fatalf("%q: %v", input, err)
+		}
+		if front.unclosed != want {
+			t.Errorf("%q: unclosed = %v, want %v", input, front.unclosed, want)
+		}
+	}
+}
+
+// The flag must not move the split: these inputs keep the metadata and
+// body they had before it existed.
+func TestSplitFrontmatter_LooseDelimitersSplitAsBefore(t *testing.T) {
+	front, body, err := splitFrontmatter([]byte("---\ndescription: x\n---suffix\nBody\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if front.meta["description"] != "x" || body != "suffix\nBody\n" {
+		t.Errorf("meta = %v, body = %q", front.meta, body)
+	}
+	front, body, err = splitFrontmatter([]byte("----\nKeep tests fast.\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(front.meta) != 0 || body != "----\nKeep tests fast.\n" {
+		t.Errorf("meta = %v, body = %q", front.meta, body)
+	}
+}

@@ -36,17 +36,17 @@ Pick the command for the problem:
 
 ## validate
 
-Load all specs and report parse errors. On success it prints `loaded 12 entries. ok.`. With no specs it prints `loaded 0 entries. ok.` and stderr suggests `init` or `import`.
+Load all specs and report parse errors. On success it prints `loaded 12 specs. ok.`. With no specs it prints `loaded 0 specs. ok.` and stderr suggests `init` or `import`. When a spec has an issue it prints the count and one line per issue, then exits 1 with `validate failed` on stderr. `--quiet` drops the `loaded` line.
 
 | Flag | Description |
 |------|-------------|
-| `--fix` | Rewrite source spec files to repair issues it can fix. |
 | `--scope user` | Validate the specs in `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`) and its `local/` overrides. Works outside a project. |
 
 {% <details summary="Details: what validate checks, and user scope"> %}
 | Check | Reports |
 |-------|------------|
-| Hook events | A hook with neither `on:` nor `event:`, or an event no target the hook emits to supports, after its `x-<target>` event. The report lists the supported events. |
+| Unclosed frontmatter | A spec whose frontmatter opens with `---` and never closes, in the shared file or in a `local/` file that extends it. `lint` reports the same file as [LINT006](@/docs/cli-reference/lint-codes.md). |
+| Hook events | A hook with neither `on:` nor `event:`, or an event no target the hook emits to supports, after its `x-<target>` event. The report lists the supported events, or the first 5 and how many more when the tools know more. Rerun with `-v` for all of them. |
 | Unused spec kinds | Hook, MCP, command, settings, review, or environment specs that no enabled target reads. The line names the targets that would. `new` names them too when it writes such a spec. Ignore specs no target reads print a `note:` on stderr and pass, as `lint` and `sync` do. |
 | Duplicate names | Two specs of one kind with the same `name` in one layer. Only the last one loaded reaches any tool, so validate fails and `sync` prints a warning naming both files. A project spec that overrides a pack, or a `local/` spec that extends a project spec, is not a duplicate. |
 | Case-only output clashes | On a filesystem where letter case does not count, such as macOS or Windows: outputs that differ only in letter case, such as the files of rules `b` and `B`, which land on one file. Validate fails with [AAI-102](@/docs/errors.md#aai-102-targets-emit-to-the-same-output-path) and names both paths, as `sync` would. To find them it renders every target, which makes validate slower on those filesystems. |
