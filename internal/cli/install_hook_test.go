@@ -556,3 +556,20 @@ func TestInstallHook_SharedFromASubfolderPrintsARelativePath(t *testing.T) {
 		t.Errorf("want %q, got %q", want, out)
 	}
 }
+
+func TestInstallHook_HelpSaysHowToUndoAnInstall(t *testing.T) {
+	out, err := runInstallHook("--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"To undo an install", projectHook.sentinel, "git config --unset core.hooksPath"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("help missing %q:\n%s", want, out)
+		}
+	}
+	for _, block := range append([]hookBlock{projectHook, userLevelHook}, syncHookBlocks...) {
+		if !strings.HasPrefix(block.sentinel, projectHook.sentinel) {
+			t.Errorf("the comment the help names does not start the %s block: %q", block.file, block.sentinel)
+		}
+	}
+}

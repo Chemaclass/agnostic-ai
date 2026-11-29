@@ -324,7 +324,11 @@ never install dependencies.
 
 When the project uses lefthook, husky or pre-commit, it writes no hook and
 prints the lines to add to that tool's config. --force writes the hooks
-anyway.`,
+anyway.
+
+To undo an install, open each hook and delete the lines that start at its
+"# agnostic-ai install-hook" comment, or delete the file when it holds nothing
+else. After --shared, also run git config --unset core.hooksPath.`,
 		Example: `  # Install into .git/hooks/pre-commit (local only)
   agnostic-ai install-hook
 
