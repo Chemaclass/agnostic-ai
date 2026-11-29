@@ -178,3 +178,81 @@ func TestRender_DoesNotWriteToDisk(t *testing.T) {
 		t.Error("render must not write CLAUDE.md to disk")
 	}
 }
+
+func setupShadowedAgentFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	agents := filepath.Join(dir, ".agnostic-ai", "agents")
+	if err := os.MkdirAll(agents, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		filepath.Join(dir, "agnostic-ai.yaml"): "version: 1\ntargets: [claude]\n",
+		filepath.Join(agents, "helper.md"):     "---\nname: helper\ndescription: one\n---\nOne.\n",
+		filepath.Join(agents, "helper2.md"):    "---\nname: helper\ndescription: two\n---\nTwo.\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestRender_ShadowedSpecNamesTheSpecThatReplacesIt(t *testing.T) {
+	dir := setupShadowedAgentFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	inputs := []string{
+		".agnostic-ai/agents/helper.md",
+		"agents/helper.md",
+		filepath.Join(dir, ".agnostic-ai", "agents", "helper.md"),
+	}
+	for _, input := range inputs {
+		root := NewRootCmd("test")
+		root.SetArgs([]string{"render", input})
+		err := root.Execute()
+		if err == nil {
+			t.Fatalf("render %s: expected an error", input)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "helper2.md") || !strings.Contains(msg, `agent name "helper"`) {
+			t.Errorf("render %s: error does not name the winning spec: %s", input, msg)
+		}
+		if strings.Contains(msg, "recognized extension") || strings.Contains(msg, "not found") {
+			t.Errorf("render %s: error still blames the path: %s", input, msg)
+		}
+	}
+}
+
+func TestRender_ShadowedSpecLookupLeavesTheWinnerAndStrayFilesAlone(t *testing.T) {
+	dir := setupShadowedAgentFixture(t)
+	// A file outside the sources that happens to share the short form.
+	stray := filepath.Join(dir, "agents", "helper.md")
+	if err := os.MkdirAll(filepath.Dir(stray), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stray, []byte("stray\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(&out)
+	root.SetArgs([]string{"render", "agents/helper2.md"})
+	if err := root.Execute(); err != nil {
+		t.Fatalf("the winning spec must still render: %v", err)
+	}
+	if !strings.Contains(out.String(), "Two.") {
+		t.Errorf("expected the winning body, got:\n%s", out.String())
+	}
+
+	root = NewRootCmd("test")
+	root.SetArgs([]string{"render", "agents/helper.md"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "not loaded as a spec") {
+		t.Fatalf("a stray file is not the shadowed spec, got %v", err)
+	}
+}

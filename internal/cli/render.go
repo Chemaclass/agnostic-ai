@@ -40,6 +40,10 @@ func newRenderCmd() *cobra.Command {
 			}
 			entry, err := findSpecEntry(args[0], bundle)
 			if err != nil {
+				if lost, ok := shadowedSpecEntry(args[0], bundle); ok {
+					return fmt.Errorf("%s is replaced by %s, which has the same %s name %q; rename one of them",
+						filepath.ToSlash(lost.Path), filepath.ToSlash(lost.ShadowedBy), lost.Kind, lost.Name)
+				}
 				return err
 			}
 			targets := onceEach(targetFlags)
@@ -93,6 +97,32 @@ func newRenderCmd() *cobra.Command {
 	registerTargetCompletion(cmd)
 	addProjectOnlyScopeFlag(cmd, "`agnostic-ai sync --scope user --dry-run` previews user-level output")
 	return cmd
+}
+
+// shadowedSpecEntry finds the spec input names among the ones a same-named
+// spec of the same layer replaced. Call it only after findSpecEntry failed.
+// The file is matched on disk, so an absolute path or another letter case
+// names it too. The rules/x.md short form counts only when no file sits at
+// that path, as in findSpecEntry.
+func shadowedSpecEntry(input string, b spec.Bundle) (spec.Entry, bool) {
+	if strings.HasPrefix(input, "builtin:") {
+		return spec.Entry{}, false
+	}
+	var lost []spec.Entry
+	for _, e := range b.Shadowed {
+		if e.Path != "" && e.ShadowedBy != "" {
+			lost = append(lost, e)
+		}
+	}
+	for _, e := range lost {
+		if sameFileOnDisk(input, e.Path) {
+			return e, true
+		}
+	}
+	if _, err := os.Stat(input); err == nil {
+		return spec.Entry{}, false
+	}
+	return entryUnderSpecRoot(input, lost)
 }
 
 // findSpecEntry resolves the user-supplied path to a loaded spec entry.
