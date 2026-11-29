@@ -206,6 +206,12 @@ func ForeignClaudeModel(target, model string) bool {
 // target shares: a string `model`, or the map's `default`.
 func SharedModel(meta map[string]any, target string) string { return emit.SharedModel(meta, target) }
 
+// TargetMapOmits reports whether meta sets key as a per-target map that
+// gives target no value (re-exported from the emit layer).
+func TargetMapOmits(meta map[string]any, key, target string) bool {
+	return emit.TargetMapOmits(meta, key, target)
+}
+
 // Note is one buffered capability warning or coverage note in structured
 // form (re-exported from the emit layer).
 type Note = emit.Note

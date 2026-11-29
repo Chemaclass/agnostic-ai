@@ -54,11 +54,14 @@ var compareSkippedFields = map[string]bool{
 }
 
 type compareResult struct {
-	Target             string        `json:"target"`
-	Status             compareStatus `json:"status"`
-	Paths              []string      `json:"paths,omitempty"`
-	Reason             string        `json:"reason,omitempty"`
-	Next               string        `json:"next,omitempty"`
+	Target string        `json:"target"`
+	Status compareStatus `json:"status"`
+	Paths  []string      `json:"paths,omitempty"`
+	Reason string        `json:"reason,omitempty"`
+	Next   string        `json:"next,omitempty"`
+	// authorOmitted marks a field the spec itself withholds from the
+	// target. It is the author's choice, so it never counts as a difference.
+	authorOmitted      bool
 	permissionMeaning  string
 	permissionComplete bool
 }
@@ -220,7 +223,8 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 			for i := range targets {
 				cf.Results = append(cf.Results, perTarget[i][f])
 			}
-			cf.Differs = cf.Results[0].Status != cf.Results[1].Status
+			cf.Differs = cf.Results[0].Status != cf.Results[1].Status &&
+				!cf.Results[0].authorOmitted && !cf.Results[1].authorOmitted
 			if e.Kind == spec.KindSettings {
 				cf.Differs = cf.Differs || cf.Results[0].permissionMeaning != cf.Results[1].permissionMeaning ||
 					cf.Results[0].permissionComplete != cf.Results[1].permissionComplete
@@ -360,6 +364,15 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 				results[f] = direct
 				continue
 			}
+		}
+		if adapters.TargetMapOmits(e.Meta, f, target) {
+			r.Status, r.authorOmitted = statusExcluded, true
+			r.Reason = "the spec sets no " + f + " for " + target
+			if f == "model" && e.ModelTier != "" {
+				r.Reason = "model tier " + e.ModelTier + " sets no model for " + target
+			}
+			results[f] = r
+			continue
 		}
 		projection := withoutField(e, f, target)
 		if e.Kind == spec.KindHook && f == "command" {

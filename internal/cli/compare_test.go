@@ -677,3 +677,62 @@ func TestCompare_PointsBuiltinExclusionAtBuiltinsSetting(t *testing.T) {
 		t.Errorf("header must name the built-in, not the cache path:\n%s", text)
 	}
 }
+
+func findCompareField(t *testing.T, out compareOutput, path, field string) compareField {
+	t.Helper()
+	for _, s := range out.Specs {
+		if s.Path != path {
+			continue
+		}
+		for _, f := range s.Fields {
+			if f.Field == field {
+				return f
+			}
+		}
+	}
+	t.Fatalf("no field %s %s in %+v", path, field, out.Specs)
+	return compareField{}
+}
+
+// A per-target map with no key for a target is the author's choice, not
+// a gap in the target.
+func TestCompare_PerTargetMapWithoutTheTargetIsExcludedNotUnsupported(t *testing.T) {
+	const path = ".agnostic-ai/agents/mapped.md"
+	for name, tc := range map[string]struct {
+		frontmatter string
+		field       string
+		want        compareStatus
+		differs     bool
+	}{
+		"model map without the target":  {"model:\n  claude: opus\n", "model", statusExcluded, false},
+		"effort map without the target": {"effort:\n  claude: high\n", "effort", statusExcluded, false},
+		"map default reaches the target": {
+			"model:\n  claude: opus\n  default: gpt-4o\n", "model", statusPreserved, false,
+		},
+		"native override reaches the target": {
+			"model:\n  claude: opus\nx-cursor:\n  model: gpt-4o\n", "model", statusPreserved, false,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			testutil.Chdir(t, dir)
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+			writeFile(t, path, "---\nname: mapped\ndescription: x\n"+tc.frontmatter+"---\n\nbody\n")
+			out := compareJSON(t, "claude", "cursor")
+			r := findCompareResult(t, out, path, tc.field, "cursor")
+			if r.Status != tc.want {
+				t.Errorf("cursor %s: %+v, want %s", tc.field, r, tc.want)
+			}
+			if tc.want == statusExcluded && !strings.Contains(r.Reason, "the spec sets no "+tc.field+" for cursor") {
+				t.Errorf("cursor %s: reason %q must name the missing key", tc.field, r.Reason)
+			}
+			if f := findCompareField(t, out, path, tc.field); f.Differs != tc.differs {
+				t.Errorf("%s differs = %v, want %v: %+v", tc.field, f.Differs, tc.differs, f)
+			}
+			if out.Differences != 0 {
+				t.Errorf("differences = %d, want 0: %+v", out.Differences, out.Specs)
+			}
+		})
+	}
+}
