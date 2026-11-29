@@ -1,10 +1,15 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -87,7 +92,33 @@ func installedReleaseVersion() (string, error) {
 	if release, ok := stableReleaseVersion(runningVersion); ok {
 		return release, nil
 	}
-	return "", fmt.Errorf("upgrade --requires needs a stable installed release; this build is %q; install a stable release (agnostic-ai upgrade), or edit requires in agnostic-ai.yaml by hand", runningVersion)
+	return "", fmt.Errorf("upgrade --requires needs a stable installed release; this build is %q; install a stable release (agnostic-ai upgrade), or edit %s by hand", runningVersion, requiresEditTarget("."))
+}
+
+// requiresEditTarget names what to edit to change requires by hand: the
+// local override when it sets requires, since it wins, else the config
+// file the project has. It names no file when it cannot tell, because a
+// wrong name would have the user create a file that shadows the real one.
+func requiresEditTarget(root string) string {
+	const unknown = "the requires value in your project config"
+	base, _, err := config.ResolveConfigPath(root)
+	if err != nil {
+		return unknown
+	}
+	data, err := os.ReadFile(filepath.Join(root, config.LocalOverrideFileName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "requires in " + filepath.Base(base)
+	}
+	var local struct {
+		Requires string `yaml:"requires"`
+	}
+	if err != nil || yaml.Unmarshal(data, &local) != nil {
+		return unknown
+	}
+	if local.Requires != "" {
+		return "requires in " + config.LocalOverrideFileName
+	}
+	return "requires in " + filepath.Base(base)
 }
 
 // runUpgradeRequiresGuided is the guided upgrade's requires step, run by

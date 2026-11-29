@@ -301,19 +301,43 @@ func TestUpgradeRequires_RefusesUserHome(t *testing.T) {
 }
 
 func TestUpgradeRequires_UnstableBuildErrorNamesRemedy(t *testing.T) {
-	requiresProject(t, "0.76.0")
-	err := executeUpgradeRequiresForTest(t, "v0.100.1-0.20261129133643-2ac3061e0ac4")
-	if err == nil {
-		t.Fatal("upgrade --requires on a pseudo-version build must fail")
-	}
-	for _, want := range []string{
-		`this build is "v0.100.1-0.20261129133643-2ac3061e0ac4"`,
-		"install a stable release (agnostic-ai upgrade)",
-		"edit requires in agnostic-ai.yaml by hand",
+	const base = "version: 1\ntargets: [claude]\nrequires: \"0.76.0\"\n"
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"base config", map[string]string{config.ConfigFileName: base}, "edit requires in agnostic-ai.yaml by hand"},
+		{"legacy config", map[string]string{config.LegacyConfigFileName: base}, "edit requires in agnostic.config.yaml by hand"},
+		{"local override sets requires", map[string]string{config.ConfigFileName: base, config.LocalOverrideFileName: "requires: \">=0.75.0\"\n"}, "edit requires in agnostic-ai.local.yaml by hand"},
+		{"local override without requires", map[string]string{config.LegacyConfigFileName: base, config.LocalOverrideFileName: "targets: [claude]\n"}, "edit requires in agnostic.config.yaml by hand"},
+		{"unreadable local override", map[string]string{config.ConfigFileName: base, config.LocalOverrideFileName: "requires: [\n"}, "edit the requires value in your project config by hand"},
+		{"no project config", nil, "edit the requires value in your project config by hand"},
 	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q is missing %q", err, want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+			testutil.TempCwd(t)
+			for name, body := range tc.files {
+				writeFile(t, name, body)
+			}
+			err := executeUpgradeRequiresForTest(t, "v0.100.1-0.20261129133643-2ac3061e0ac4")
+			if err == nil {
+				t.Fatal("upgrade --requires on a pseudo-version build must fail")
+			}
+			for _, want := range []string{
+				`this build is "v0.100.1-0.20261129133643-2ac3061e0ac4"`,
+				"install a stable release (agnostic-ai upgrade)",
+				tc.want,
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q is missing %q", err, want)
+				}
+			}
+			if tc.want != "edit requires in agnostic-ai.yaml by hand" && strings.Contains(err.Error(), " agnostic-ai.yaml") {
+				t.Errorf("error %q names a config file the project does not use", err)
+			}
+			assertAbsent(t, filepath.Join(".agnostic-ai", projectLockName))
+		})
 	}
 }
 
