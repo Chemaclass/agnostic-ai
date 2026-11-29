@@ -10,7 +10,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
 // unreadSpecFolder is a folder under `.agnostic-ai/` whose name is one
@@ -36,28 +35,32 @@ func unreadSpecFolders(root string, cfg *config.Config) ([]unreadSpecFolder, err
 		return nil, fmt.Errorf("%s: %w", base, err)
 	}
 	s := cfg.Sources
-	var read []string
+	// read holds the spec folders directly under the base directory, the
+	// names a mistyped folder is compared with. used holds every folder
+	// there that a source lives in, at any depth: sync reads those.
+	var read, used []string
 	for _, source := range []string{s.Agents, s.Skills, s.Rules, s.Hooks, s.MCPs, s.Commands, s.Settings, s.Reviews, s.Environments, s.Ignore} {
-		// A source moved out of the base directory has no folder here
-		// to mistype.
-		if rel, err := filepath.Rel(config.SourceBaseDir, filepath.FromSlash(source)); err == nil && rel != "." && !strings.Contains(rel, string(filepath.Separator)) && !strings.HasPrefix(rel, "..") {
-			read = append(read, rel)
+		rel, err := filepath.Rel(config.SourceBaseDir, filepath.FromSlash(source))
+		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+			continue
+		}
+		first, _, nested := strings.Cut(rel, string(filepath.Separator))
+		used = append(used, first)
+		if !nested {
+			read = append(read, first)
 		}
 	}
 	var out []unreadSpecFolder
 	for _, entry := range entries {
 		name := entry.Name()
-		if !entry.IsDir() || strings.HasPrefix(name, ".") || slices.Contains(read, name) {
+		if !entry.IsDir() || strings.HasPrefix(name, ".") || slices.Contains(used, name) {
 			continue
 		}
-		meant := suggest.Name(name, read)
-		if meant == "" {
+		meant := nearSpecFolder(name, read)
+		if meant == "" || sameFolder(filepath.Join(base, name), filepath.Join(base, meant)) {
 			continue
 		}
-		specs, err := countSpecFiles(filepath.Join(base, name))
-		if err != nil {
-			return nil, err
-		}
+		specs := countSpecFiles(filepath.Join(base, name))
 		if specs == 0 {
 			continue
 		}
@@ -70,12 +73,64 @@ func unreadSpecFolders(root string, cfg *config.Config) ([]unreadSpecFolder, err
 	return out, nil
 }
 
-// countSpecFiles counts the Markdown and YAML files under dir.
-func countSpecFiles(dir string) (int, error) {
+// nearSpecFolder returns the one folder in read that name is a single
+// edit away from, ignoring case, or "" when none or several are.
+func nearSpecFolder(name string, read []string) string {
+	meant := ""
+	for _, folder := range read {
+		if !oneEditApart(strings.ToLower(name), strings.ToLower(folder)) {
+			continue
+		}
+		if meant != "" {
+			return ""
+		}
+		meant = folder
+	}
+	return meant
+}
+
+// oneEditApart reports whether a becomes b by at most one inserted,
+// removed or replaced character.
+func oneEditApart(a, b string) bool {
+	x, y := []rune(a), []rune(b)
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	if len(y)-len(x) > 1 {
+		return false
+	}
+	i := 0
+	for i < len(x) && x[i] == y[i] {
+		i++
+	}
+	if len(x) == len(y) {
+		return i == len(x) || string(x[i+1:]) == string(y[i+1:])
+	}
+	return string(x[i:]) == string(y[i+1:])
+}
+
+// sameFolder reports whether two paths name one folder, as `Rules` and
+// `rules` do where file names ignore case. Sync reads that folder.
+func sameFolder(a, b string) bool {
+	left, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	right, err := os.Stat(b)
+	return err == nil && os.SameFile(left, right)
+}
+
+// countSpecFiles counts the Markdown and YAML files under dir. The
+// folder is not one sync reads, so a part of it that cannot be read is
+// skipped, never an error.
+func countSpecFiles(dir string) int {
 	count := 0
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			if d != nil && d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if d.IsDir() {
 			return nil
@@ -86,7 +141,7 @@ func countSpecFiles(dir string) (int, error) {
 		}
 		return nil
 	})
-	return count, err
+	return count
 }
 
 // noteUnreadSpecFolders prints one sync note per misnamed spec folder.

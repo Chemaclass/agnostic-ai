@@ -86,3 +86,58 @@ func TestLintCodes_ExplainsTheMisnamedSpecFolder(t *testing.T) {
 		t.Error("LINT068 has no explain entry")
 	}
 }
+
+// A folder a nested source lives in is read, a name two edits away is
+// the project's own, and a folder sync cannot open is skipped.
+func TestUnreadSpecFolders_LeavesOutFoldersThatAreNotAMistake(t *testing.T) {
+	root := t.TempDir()
+	cfg := loadSpecFolderConfig(t, root, "sources:\n  rules: .agnostic-ai/skill/rules\n")
+	writeSpecFolderFile(t, root, "skill/rules/a.md")
+	writeSpecFolderFile(t, root, "events/launch.md")
+	writeSpecFolderFile(t, root, "hook/locked/x.yaml")
+	locked := filepath.Join(root, config.SourceBaseDir, "hook", "locked")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	got, err := unreadSpecFolders(root, cfg)
+	if err != nil {
+		t.Fatalf("a folder sync does not read must never fail the run: %v", err)
+	}
+	for _, u := range got {
+		if u.Path != ".agnostic-ai/hook/" {
+			t.Errorf("unexpected finding %+v", u)
+		}
+	}
+}
+
+// Where file names ignore case, Rules/ is the folder sync reads.
+func TestUnreadSpecFolders_ACaseOnlyDifferenceThatSyncReadsIsNotReported(t *testing.T) {
+	root := t.TempDir()
+	cfg := loadSpecFolderConfig(t, root, "")
+	writeSpecFolderFile(t, root, "Rules/a.md")
+	_, err := os.Stat(filepath.Join(root, config.SourceBaseDir, "rules"))
+	ignoresCase := err == nil
+	got, err := unreadSpecFolders(root, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ignoresCase && len(got) != 0 {
+		t.Errorf("sync reads Rules/ here, got %+v", got)
+	}
+	if !ignoresCase && len(got) != 1 {
+		t.Errorf("sync does not read Rules/ here, got %+v", got)
+	}
+}
+
+func TestOneEditApart(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"rule", "rules", true}, {"mcp", "mcps", true}, {"hokks", "hooks", true}, {"rules", "rules", true}, {"events", "agents", false}, {"ru", "rules", false}} {
+		if got := oneEditApart(c.a, c.b); got != c.want {
+			t.Errorf("oneEditApart(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
