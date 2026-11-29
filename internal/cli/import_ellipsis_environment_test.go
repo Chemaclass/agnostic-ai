@@ -208,6 +208,11 @@ func TestImportEllipsisEnvironment_UnrepresentableFilesAreLeftWithANote(t *testi
 		"url and command":  {strings.Replace(handWrittenEllipsisEnvironment, "    command: node\n", "    command: node\n    url: https://x.example/mcp\n", 1), "repo-tools"},
 		"server key":       {strings.Replace(handWrittenEllipsisEnvironment, "    command: node\n", "    command: node\n    cwd: tools\n", 1), "cwd"},
 		"no repository":    {strings.Replace(handWrittenEllipsisEnvironment, "repositories:\n  - name: api-repo\n    ref: main\n", "", 1), "repositor"},
+		// Sync leaves out a server whose command sits outside the checkout,
+		// so taking this file over would lose the server on the next sync.
+		"numeric argument":            {strings.Replace(handWrittenEllipsisEnvironment, "    args: [/sandbox/api-repo/scripts/mcp-server.js]\n", "    args: [--port, 8080]\n", 1), "quoted strings"},
+		"numeric env value":           {strings.Replace(handWrittenEllipsisEnvironment, "      LOG_LEVEL: debug\n", "      LOG_LEVEL: 3\n", 1), "quoted strings"},
+		"command outside the sandbox": {strings.Replace(handWrittenEllipsisEnvironment, "    command: node\n", "    command: /home/tools/bin/repo-mcp\n", 1), "server repo-tools"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := ellipsisEnvironmentImportProject(t, tc.native)

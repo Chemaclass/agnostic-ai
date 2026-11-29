@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/ellipsis"
+
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -130,6 +132,9 @@ func planEllipsisEnvironment(root string, cfg *config.Config) (ellipsisEnvironme
 	imported, problem := splitEllipsisEnvironment(doc)
 	if problem == "" {
 		problem = ellipsisLaunchCredential(imported.servers)
+	}
+	if problem == "" {
+		problem = ellipsisUnsyncableServer(doc, imported.servers)
 	}
 	if problem != "" {
 		return ellipsisEnvironmentPlan{leave: fmt.Sprintf("  ! left %s as written: %s, which the specs cannot hold, so sync would drop it\n", rel, problem)}, nil
@@ -551,4 +556,47 @@ func setAsidePlainValues(servers map[string]any) map[string]map[string]map[strin
 		}
 	}
 	return plain
+}
+
+// ellipsisUnsyncableServer names the first server the next sync would
+// leave out, such as one whose command sits outside the sandbox checkout.
+func ellipsisUnsyncableServer(doc map[string]any, servers map[string]any) string {
+	var repo string
+	if list, _ := doc["repositories"].([]any); len(list) > 0 {
+		first, _ := list[0].(map[string]any)
+		repo, _ = first["name"].(string)
+	}
+	for _, name := range slices.Sorted(maps.Keys(servers)) {
+		meta, _ := servers[name].(map[string]any)
+		// Sync writes strings only, so `args: [--port, 8080]` would come
+		// back as a flag without its value.
+		if args, set := meta["args"]; set {
+			list, ok := args.([]any)
+			for _, arg := range list {
+				if _, text := arg.(string); !text {
+					ok = false
+				}
+			}
+			if !ok {
+				return fmt.Sprintf("server %s has args that are not a list of quoted strings", name)
+			}
+		}
+		for _, field := range []string{"env", "headers"} {
+			if raw, set := meta[field]; set {
+				values, ok := raw.(map[string]any)
+				for _, value := range values {
+					if _, text := value.(string); !text {
+						ok = false
+					}
+				}
+				if !ok {
+					return fmt.Sprintf("server %s has %s values that are not quoted strings", name, field)
+				}
+			}
+		}
+		if why := ellipsis.ServerProblem(name, meta, repo); why != "" {
+			return fmt.Sprintf("server %s %s", name, why)
+		}
+	}
+	return ""
 }
