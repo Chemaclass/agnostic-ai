@@ -947,3 +947,42 @@ func TestMigrate_RejectsAPositionalArgumentAndWritesNothing(t *testing.T) {
 		t.Error("a rejected argument must write nothing")
 	}
 }
+
+// A run that changes files ends with what changed and the next command.
+func TestMigrate_EndsWithASummaryAndTheNextCommand(t *testing.T) {
+	migrationFixture(t, "config-file-name")
+	lastLine := func(out string) string {
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		return lines[len(lines)-1]
+	}
+
+	out, err := runCLI(t, "migrate", "--dry-run", "--only", "config")
+	if err != nil || lastLine(out) != "1 file in 1 migration would change; run agnostic-ai migrate --only config to apply" {
+		t.Errorf("dry run: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "-q", "migrate", "--dry-run"); err != nil || strings.TrimSpace(out) != "" {
+		t.Errorf("-q must drop the summary: %v\n%s", err, out)
+	}
+	out, err = runCLI(t, "migrate")
+	if err != nil || lastLine(out) != "migrated 1 file in 1 migration; run agnostic-ai sync" {
+		t.Errorf("migrate: %v\n%s", err, out)
+	}
+}
+
+func TestMigrationClosingLine_CountsEachFileOnceAndTheSkipsThatNeedTheUser(t *testing.T) {
+	pending := []pendingMigration{
+		{specMigration: specMigration{ID: "a-one"}, changes: []migrationChange{{Path: "x.yaml"}, {Path: "y.yaml"}},
+			skips: []migrationSkip{{Path: "z.yaml", Actionable: true}, {Path: "w.yaml"}}},
+		{specMigration: specMigration{ID: "a-two"}, changes: []migrationChange{{Path: "x.yaml"}}},
+		{specMigration: specMigration{ID: "a-three"}, planErr: errors.New("boom")},
+	}
+	if got, want := migrationClosingLine(pending, true, " --scope user"), "2 files in 2 migrations would change, 1 skipped needs a change by hand; run agnostic-ai migrate --scope user to apply"; got != want {
+		t.Errorf("dry run line = %q, want %q", got, want)
+	}
+	if got, want := migrationClosingLine(pending, false, " --scope user"), "migrated 2 files in 2 migrations, 1 skipped needs a change by hand; run agnostic-ai sync --scope user"; got != want {
+		t.Errorf("line = %q, want %q", got, want)
+	}
+	if got := migrationClosingLine(pending[2:], false, ""); got != "" {
+		t.Errorf("a run that changes no file has no summary, got %q", got)
+	}
+}

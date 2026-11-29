@@ -230,8 +230,18 @@ func newMigrateCmd() *cobra.Command {
 				}
 				return nil
 			}
+			var flags string
+			if userLevel {
+				flags = " --scope user"
+			}
 			if dryRun {
 				printMigrationPlan(out, pending, true, quiet)
+				if cmd.Flags().Changed("only") {
+					flags += " --only " + strings.Join(only, ",")
+				}
+				if line := migrationClosingLine(pending, true, flags); line != "" && !quiet {
+					_, _ = fmt.Fprintln(out, line)
+				}
 				return planFailures(pending)
 			}
 			if !userLevel {
@@ -245,6 +255,9 @@ func newMigrateCmd() *cobra.Command {
 				return err
 			}
 			printMigrationPlan(out, pending, false, quiet)
+			if line := migrationClosingLine(pending, false, flags); line != "" && !quiet {
+				_, _ = fmt.Fprintln(out, line)
+			}
 			return planFailures(pending)
 		},
 	}
@@ -554,6 +567,42 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			_, _ = fmt.Fprintf(out, "  note: %s\n", p.note)
 		}
 	}
+}
+
+// migrationClosingLine sums up a run that changes files and names the
+// next command, with the flags it needs to act on the same specs. It is
+// "" when no file changes, so a run of skips alone ends as before.
+func migrationClosingLine(pending []pendingMigration, dryRun bool, flags string) string {
+	files := map[string]bool{}
+	var migrations, manual int
+	for _, p := range pending {
+		if p.planErr != nil {
+			continue
+		}
+		if len(p.changes) > 0 {
+			migrations++
+		}
+		for _, c := range p.changes {
+			files[c.target()] = true
+		}
+		for _, s := range p.skips {
+			if s.Actionable {
+				manual++
+			}
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	sum := fmt.Sprintf("%d %s in %d %s", len(files), migrationWord(len(files), "file", "files"), migrations, migrationWord(migrations, "migration", "migrations"))
+	var byHand string
+	if manual > 0 {
+		byHand = fmt.Sprintf(", %d skipped %s a change by hand", manual, migrationWord(manual, "needs", "need"))
+	}
+	if dryRun {
+		return fmt.Sprintf("%s would change%s; run agnostic-ai migrate%s to apply", sum, byHand, flags)
+	}
+	return fmt.Sprintf("migrated %s%s; run agnostic-ai sync%s", sum, byHand, flags)
 }
 
 // keptInRewrites splits off the notes on a file the migration also
