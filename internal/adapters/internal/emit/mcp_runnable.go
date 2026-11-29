@@ -31,7 +31,7 @@ func RunnableMCPs(target string, mcps []spec.Entry) []spec.Entry {
 		return mcps
 	}
 	NoteFieldNoOp(target, spec.KindMCP, "command", len(left),
-		"an MCP server needs a command or a url as text, so sync leaves out "+strings.Join(left, ", "))
+		"an MCP server needs a command or a url as text, with the arguments under args, so sync leaves out "+strings.Join(left, ", "))
 	return out
 }
 
@@ -47,7 +47,7 @@ func unusableMCP(target string, e spec.Entry) bool {
 	}
 	// A spec may exist only to switch a server off, or to be named by an
 	// agent. Adapters read those by name, so they stay.
-	if _, set := e.Meta["disabled"]; set || e.AgentOnly() {
+	if HookBoolMeta(e.Meta, "disabled") || e.AgentOnly() {
 		return false
 	}
 	if native, _ := e.Meta[XPrefix+target].(map[string]any); len(native) > 0 {
@@ -59,8 +59,8 @@ func unusableMCP(target string, e spec.Entry) bool {
 			return false
 		}
 	case []any:
-		// Some tools take the command as a list of words.
-		if len(command) > 0 {
+		// Only Vibe reads a command written as a list of words.
+		if commandListTargets[target] && len(command) > 0 {
 			return false
 		}
 	}
@@ -71,3 +71,7 @@ func unusableMCP(target string, e spec.Entry) bool {
 	}
 	return true
 }
+
+// commandListTargets names the targets whose adapter reads an MCP
+// command written as a list of words.
+var commandListTargets = map[string]bool{"vibe": true}
