@@ -57,29 +57,13 @@ func newLintCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "lint [--files <path>...]",
 		Short: "Run semantic lint checks on source specs beyond schema validation.",
-		Long: "Checks for empty specs, duplicate names, dead specs (kinds not " +
-			"supported by any enabled target), hooks whose event ignores their " +
-			"matcher, unterminated frontmatter, top-level keys written twice, and frontmatter keys that near-miss " +
-			"a key agnostic-ai owns (allowed_tools vs tools), and allowed Bash rules " +
-			"with a wildcard before the end of the command, spec bodies that name " +
-			"another spec by one target's native path, skill and command lines with " +
-			"Claude Code body syntax an enabled target reads as plain text, missing or conflicting " +
-			"Codex command prefixes for Bash permissions, coverage.accept entries " +
-			"that match no coverage note, MCP values JSON cannot hold, one tool's reference form in an MCP url or args, MCP env and headers values that are neither a reference nor marked !literal, invalid protected paths and protected " +
-			"paths that cover a file sync writes, Kiro agents whose resources omit the AGENTS.md that carries the rules, " +
-			"native hook events `migrate --only hooks` can rewrite as on: and match:, model tiers with no model for an enabled " +
-			"target, Claude model names that reach another vendor's target, shared memory problems " +
-			"(see `memory lint`), and warns when a " +
-			"target's always-loaded instructions pass the lint.instructions-words " +
-			"budget, the AGENTS.md chain Codex reads in a scope passes lint.codex-chain-bytes, " +
-			"or a skill or agent description passes lint.description-chars. " +
-			"With --scope user, it " +
-			"also flags rules sync --scope user rejects and settings values a target cannot take. --json prints " +
-			"the findings as JSON on stdout with the same exit status. --files reports only the " +
-			"findings on the named files, read one per line from stdin for `-`; checks across " +
-			"specs still load every spec. Exit code 1 on " +
-			"error-severity findings, or on warn-severity findings when --strict " +
-			"is set.",
+		Long: "Checks the quality of specs that already parse: empty and duplicate " +
+			"specs, specs no enabled target reads, values a target cannot take, and " +
+			"instructions over budget. Exit code 1 on an error finding, or on a warning " +
+			"with --strict. validate checks that every spec parses and that hook events " +
+			"exist, which lint does not, so run both. Each finding starts with a code: " +
+			"`agnostic-ai explain <code>` prints its cause and fix, and " +
+			"https://agnostic-ai.org/docs/cli-reference/lint-codes/ lists them all.",
 		Example: `  # Lint all specs
   agnostic-ai lint
 

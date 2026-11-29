@@ -61,7 +61,7 @@ Load all specs and report parse errors. On success it prints `loaded 12 specs. o
 
 ## lint
 
-Check spec quality after parsing. Exits 1 on errors, and stderr then says how many findings failed the run, such as `lint failed on 1 error`. `--quiet` drops the `ok` line of a clean run and the `explain` hint, and keeps the findings and their count. Each code is on [lint codes](@/docs/cli-reference/lint-codes.md); `agnostic-ai explain LINT011` prints one code's cause, fix, and config key.
+Check spec quality after parsing. [`validate`](#validate) checks that every spec parses and that hook events exist, which lint does not, so run both. Exits 1 on errors, and stderr then says how many findings failed the run, such as `lint failed on 1 error`. `--quiet` drops the `ok` line of a clean run and the `explain` hint, and keeps the findings and their count. Each code is on [lint codes](@/docs/cli-reference/lint-codes.md); `agnostic-ai explain LINT011` prints one code's cause, fix, and config key.
 
 ```bash
 agnostic-ai lint --strict
@@ -80,7 +80,7 @@ Fix the named source, rerun lint, then sync if generated output changes.
 {% <details summary="Details: --scope user, --json, and --files"> %}
 - `--scope user` also reports LINT010 and LINT014. Budgets come from the `lint` key in the home config. `$AGNOSTIC_AI_HOME` defaults to `~/.agnostic-ai`.
 - Each `--json` finding has `code`, `severity` (`error` or `warn`), `path`, and `message`, like the `lint` list in `doctor --json`.
-- `--files -` reads paths from stdin, one per line. A missing path, or no path, fails. Not with `--scope user`.
+- `--files -` reads paths from stdin, one per line. A missing path, or no path, fails. Not with `--scope user`. Checks that compare specs still load every spec.
 - The [spec guard hook](@/docs/spec-format/hook-reference.md#spec-guard) uses `--files` after each edit.
 {% </details> %}
 

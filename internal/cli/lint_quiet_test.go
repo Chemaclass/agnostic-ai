@@ -90,3 +90,17 @@ func TestLint_StrictFailureLineNamesTheWarnings(t *testing.T) {
 		t.Errorf("lint --strict error = %q, want %q", got, want)
 	}
 }
+
+// The description was one sentence of about 280 words that listed every
+// check and hid the exit rule and how lint differs from validate (#4193).
+func TestLint_HelpIsShortAndNamesValidateAndTheExitCode(t *testing.T) {
+	long := newLintCmd().Long
+	if words := len(strings.Fields(long)); words >= 80 {
+		t.Errorf("lint description has %d words, want under 80:\n%s", words, long)
+	}
+	for _, want := range []string{"validate", "Exit code 1", "--strict", "agnostic-ai explain", "https://agnostic-ai.org/docs/cli-reference/lint-codes/"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("lint description lacks %q:\n%s", want, long)
+		}
+	}
+}
