@@ -104,7 +104,7 @@ func TestComparePermissions_ReportsPolicyWithoutWriting(t *testing.T) {
 		t.Fatalf("expected one web permission row: %+v", document)
 	}
 	field := document.Specs[0].Fields[0]
-	if !field.Differs || document.Differences != 1 || !strings.Contains(partialText, "permissions.allow[0] (differs)") || !strings.Contains(partialText, "1 of 1 fields differ") {
+	if !field.Differs || document.Differences != 1 || !strings.Contains(partialText, "permissions.allow[0] (differs)") || !strings.Contains(partialText, "1 of 1 field differs") {
 		t.Errorf("text and JSON must count partial permission loss: %+v\n%s", document, partialText)
 	}
 	for _, result := range field.Results {

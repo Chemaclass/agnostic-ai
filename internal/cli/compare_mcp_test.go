@@ -538,3 +538,90 @@ x-windsurf:
 		t.Errorf("actual emitted portable transport = %+v, want translated with native output path", r)
 	}
 }
+
+// A stdio server whose spec sets no type launches the same command on
+// both targets. One target spelling the transport out is not a difference.
+func TestCompare_MCPUnstatedTransportIsNotADifference(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/mcps/fs.yaml"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+	writeFile(t, path, "name: fs\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out := compareJSON(t, "claude", "cursor")
+	field := findCompareField(t, out, path, "type")
+	if field.Results[0].Status == field.Results[1].Status {
+		t.Fatalf("fixture must give the targets different type results: %+v", field)
+	}
+	if field.Differs || out.Differences != 0 {
+		t.Errorf("unstated transport counted as a difference (%d): %+v", out.Differences, field)
+	}
+	text, err := runCompare(t, "claude", "cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "type (differs)") || !strings.Contains(text, "0 of 3 fields differ") {
+		t.Errorf("text report counts the unstated transport:\n%s", text)
+	}
+
+	writeFile(t, path, "name: fs\ntype: stdio\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out = compareJSON(t, "claude", "cursor")
+	field = findCompareField(t, out, path, "type")
+	if stated := field.Results[0].Status != field.Results[1].Status; field.Differs != stated {
+		t.Errorf("a type the spec sets keeps counting when results differ: %+v", field)
+	}
+}
+
+// The unstated-transport exception covers two tools that both write the
+// server. A tool with no MCP support, or one a target filter skips, is
+// still a difference on every row.
+func TestCompare_MCPUnstatedTransportStillCountsALostServer(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/mcps/fs.yaml"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, aider, cursor]\n")
+	writeFile(t, path, "name: fs\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out := compareJSON(t, "claude", "aider")
+	if r := findCompareResult(t, out, path, "type", "claude"); r.Status != statusUnknown {
+		t.Fatalf("claude type: %+v, want unknown", r)
+	}
+	if r := findCompareResult(t, out, path, "type", "aider"); r.Status != statusUnsupported {
+		t.Fatalf("aider type: %+v, want unsupported", r)
+	}
+	if f := findCompareField(t, out, path, "type"); !f.Differs {
+		t.Errorf("unknown against unsupported must count: %+v", f)
+	}
+
+	writeFile(t, path, "name: fs\ntarget-exclude: cursor\ncommand: mcp-test-command\nargs: [\"x\"]\n")
+	out = compareJSON(t, "claude", "cursor")
+	if r := findCompareResult(t, out, path, "type", "cursor"); r.Status != statusExcluded {
+		t.Fatalf("cursor type: %+v, want excluded", r)
+	}
+	if f := findCompareField(t, out, path, "type"); !f.Differs {
+		t.Errorf("unknown against excluded must count: %+v", f)
+	}
+}
+
+// A native override can give one tool another transport under its own
+// `transport` key. That key is present, so the pair is not the implicit
+// stdio case, whatever value the key holds.
+func TestCompare_MCPNativeTransportOverrideStillDiffersFromImplicitStdio(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/mcps/fs.yaml"
+	writeFile(t, "agnostic-ai.yaml", "targets: [cursor, kimi]\n")
+	writeFile(t, path, "name: fs\ncommand: mcp-test-command\nargs: [\"x\"]\nx-kimi:\n  command: null\n  args: null\n  transport: sse\n  url: https://example.org/mcp\n")
+	out := compareJSON(t, "cursor", "kimi")
+	if r := findCompareResult(t, out, path, "type", "cursor"); r.Status != statusPreserved {
+		t.Fatalf("cursor type: %+v, want preserved", r)
+	}
+	kimi := findCompareResult(t, out, path, "type", "kimi")
+	if kimi.Status == statusPreserved {
+		t.Fatalf("kimi must not write the implicit stdio transport: %+v", kimi)
+	}
+	if f := findCompareField(t, out, path, "type"); !f.Differs {
+		t.Errorf("sse against stdio must count: %+v", f)
+	}
+}

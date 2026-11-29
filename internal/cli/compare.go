@@ -28,6 +28,10 @@ const compareCaveat = "preserved means the field is written under the same key; 
 
 type compareStatus string
 
+// partlyPrefix opens the reason of a translation that keeps only part of
+// the field.
+const partlyPrefix = "partly: "
+
 const (
 	// statusPreserved: the target writes the field under its own name.
 	statusPreserved compareStatus = "preserved"
@@ -42,6 +46,29 @@ const (
 	statusUnknown compareStatus = "unknown"
 )
 
+// compareStatusLegend is the help's one line per status, in the order
+// the statuses are declared.
+var compareStatusLegend = []struct {
+	status  compareStatus
+	meaning string
+}{
+	{statusPreserved, "written under the same key with the same values"},
+	{statusTranslated, "written under another key or file, with rewritten values, or only in part"},
+	{statusUnsupported, "the target has no place for the field or the kind"},
+	{statusExcluded, "the spec does not reach the target, or sets no value for it"},
+	{statusUnknown, "the written files do not show either way"},
+}
+
+// compareStatusHelp renders compareStatusLegend for the command help.
+func compareStatusHelp() string {
+	var b strings.Builder
+	b.WriteString("Each result is one of:\n")
+	for _, l := range compareStatusLegend {
+		fmt.Fprintf(&b, "  %-11s  %s\n", l.status, l.meaning)
+	}
+	return b.String()
+}
+
 // ruleActivationFields are the portable rule fields that decide where and
 // when a rule loads. Other rule fields carry text, not activation.
 var ruleActivationFields = map[string]bool{
@@ -54,11 +81,18 @@ var compareSkippedFields = map[string]bool{
 }
 
 type compareResult struct {
-	Target             string        `json:"target"`
-	Status             compareStatus `json:"status"`
-	Paths              []string      `json:"paths,omitempty"`
-	Reason             string        `json:"reason,omitempty"`
-	Next               string        `json:"next,omitempty"`
+	Target string        `json:"target"`
+	Status compareStatus `json:"status"`
+	Paths  []string      `json:"paths,omitempty"`
+	Reason string        `json:"reason,omitempty"`
+	Next   string        `json:"next,omitempty"`
+	// authorOmitted marks a field the spec itself withholds from the
+	// target. It is the author's choice, so it is no difference when the
+	// other target carries the value it was given.
+	authorOmitted bool
+	// noTransportKey marks an MCP `type` result for a server the target
+	// writes without any transport key.
+	noTransportKey     bool
 	permissionMeaning  string
 	permissionComplete bool
 }
@@ -101,10 +135,10 @@ func newCompareCmd() *cobra.Command {
 		Use:   "compare <target> <target>",
 		Short: "Compare fields, rule activation, hooks, MCP connections, and permissions.",
 		Long: "Emits agents, skills, rules with scope or activation fields, hooks, MCP servers, and portable permissions " +
-			"to both targets in memory, then reports per field whether each " +
-			"target preserves, translates, drops, or never receives it. " +
+			"to both targets in memory, then reports one result per field and target. " +
 			"Uses the project's specs, output options, and x-<target> " +
 			"overrides. Writes nothing.\n\n" +
+			compareStatusHelp() + "\n" +
 			"Coverage includes agent and skill fields, rule scope/activation, hook configuration, MCP connection fields, and portable permissions. " +
 			"A preserved field is written under the same key; that does not " +
 			"prove both tools behave the same, that a hook ran, or that an MCP server connects. " +
@@ -220,7 +254,12 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 			for i := range targets {
 				cf.Results = append(cf.Results, perTarget[i][f])
 			}
-			cf.Differs = cf.Results[0].Status != cf.Results[1].Status
+			cf.Differs = cf.Results[0].Status != cf.Results[1].Status &&
+				!omittedAgainstCarried(cf.Results[0], cf.Results[1]) && !omittedAgainstCarried(cf.Results[1], cf.Results[0])
+			if e.Kind == spec.KindMCP && f == "type" && mcpTransportUnstated(e, targets) &&
+				(implicitTransportPair(cf.Results[0], cf.Results[1]) || implicitTransportPair(cf.Results[1], cf.Results[0])) {
+				cf.Differs = false
+			}
 			if e.Kind == spec.KindSettings {
 				cf.Differs = cf.Differs || cf.Results[0].permissionMeaning != cf.Results[1].permissionMeaning ||
 					cf.Results[0].permissionComplete != cf.Results[1].permissionComplete
@@ -234,6 +273,26 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 		out.Specs = append(out.Specs, s)
 	}
 	return out, nil
+}
+
+// carriesValue reports whether r shows the field's whole value in the
+// target's output. A partial translation is a loss, so it does not count.
+func carriesValue(r compareResult) bool {
+	switch r.Status {
+	case statusPreserved:
+		return true
+	case statusTranslated:
+		return !strings.HasPrefix(r.Reason, partlyPrefix)
+	}
+	return false
+}
+
+// omittedAgainstCarried reports whether omitted is a field the spec
+// withholds from its target while other carries the value it was given.
+// Only then is the pair no difference: a target that loses its own value
+// still counts.
+func omittedAgainstCarried(omitted, other compareResult) bool {
+	return omitted.authorOmitted && carriesValue(other)
 }
 
 // compareEntries keeps kind order and sorts each kind by source path.
@@ -361,6 +420,15 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 				continue
 			}
 		}
+		if adapters.TargetMapOmits(e.Meta, f, target) {
+			r.Status, r.authorOmitted = statusExcluded, true
+			r.Reason = "the spec sets no " + f + " for " + target
+			if f == "model" && e.ModelTier != "" {
+				r.Reason = "model tier " + e.ModelTier + " sets no model for " + target
+			}
+			results[f] = r
+			continue
+		}
 		projection := withoutField(e, f, target)
 		if e.Kind == spec.KindHook && f == "command" {
 			projection = compareHookCommandVariant(e, target)
@@ -382,7 +450,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		case noted && !changed:
 			r.Status, r.Reason = statusUnsupported, note
 		case noted:
-			r.Status, r.Paths, r.Reason = statusTranslated, landed, "partly: "+note
+			r.Status, r.Paths, r.Reason = statusTranslated, landed, partlyPrefix+note
 		case len(keyed) > 0 && verbatim:
 			r.Status, r.Paths = statusPreserved, keyed
 		case len(keyed) > 0:
@@ -391,8 +459,10 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		case changed:
 			r.Status, r.Paths = statusTranslated, landed
 		default:
-			r.Status = statusUnsupported
-			r.Reason = "no " + target + " output carries it"
+			// No output changed and the adapter raised no note: that is
+			// no evidence of a loss. The value may be the target default.
+			r.Status = statusUnknown
+			r.Reason = "the output is the same without this field"
 		}
 		results[f] = r
 	}
@@ -619,5 +689,9 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 			_, _ = fmt.Fprintf(w, "  note: %s: %s\n", n.Target, n.Text)
 		}
 	}
-	_, _ = fmt.Fprintf(w, "\n%d of %d fields differ between %s and %s\n", out.Differences, out.Fields, a, b)
+	verb := "differ"
+	if out.Differences == 1 {
+		verb = "differs"
+	}
+	_, _ = fmt.Fprintf(w, "\n%d of %d field%s %s between %s and %s\n", out.Differences, out.Fields, plural(out.Fields), verb, a, b)
 }

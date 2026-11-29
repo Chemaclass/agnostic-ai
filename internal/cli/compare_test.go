@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -675,5 +676,171 @@ func TestCompare_PointsBuiltinExclusionAtBuiltinsSetting(t *testing.T) {
 	}
 	if !strings.Contains(text, "builtin:memory") || strings.Contains(text, "/builtins/") || strings.Contains(text, "agnostic-ai-builtin-") {
 		t.Errorf("header must name the built-in, not the cache path:\n%s", text)
+	}
+}
+
+func findCompareField(t *testing.T, out compareOutput, path, field string) compareField {
+	t.Helper()
+	for _, s := range out.Specs {
+		if s.Path != path {
+			continue
+		}
+		for _, f := range s.Fields {
+			if f.Field == field {
+				return f
+			}
+		}
+	}
+	t.Fatalf("no field %s %s in %+v", path, field, out.Specs)
+	return compareField{}
+}
+
+// A per-target map with no key for a target is the author's choice, not
+// a gap in the target.
+func TestCompare_PerTargetMapWithoutTheTargetIsExcludedNotUnsupported(t *testing.T) {
+	const path = ".agnostic-ai/agents/mapped.md"
+	for name, tc := range map[string]struct {
+		frontmatter string
+		field       string
+		want        compareStatus
+		differs     bool
+	}{
+		"model map without the target":  {"model:\n  claude: opus\n", "model", statusExcluded, false},
+		"effort map without the target": {"effort:\n  claude: high\n", "effort", statusExcluded, false},
+		"map default reaches the target": {
+			"model:\n  claude: opus\n  default: gpt-4o\n", "model", statusPreserved, false,
+		},
+		"native override reaches the target": {
+			"model:\n  claude: opus\nx-cursor:\n  model: gpt-4o\n", "model", statusPreserved, false,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			testutil.Chdir(t, dir)
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+			writeFile(t, path, "---\nname: mapped\ndescription: x\n"+tc.frontmatter+"---\n\nbody\n")
+			out := compareJSON(t, "claude", "cursor")
+			r := findCompareResult(t, out, path, tc.field, "cursor")
+			if r.Status != tc.want {
+				t.Errorf("cursor %s: %+v, want %s", tc.field, r, tc.want)
+			}
+			if tc.want == statusExcluded && !strings.Contains(r.Reason, "the spec sets no "+tc.field+" for cursor") {
+				t.Errorf("cursor %s: reason %q must name the missing key", tc.field, r.Reason)
+			}
+			if f := findCompareField(t, out, path, tc.field); f.Differs != tc.differs {
+				t.Errorf("%s differs = %v, want %v: %+v", tc.field, f.Differs, tc.differs, f)
+			}
+			if out.Differences != 0 {
+				t.Errorf("differences = %d, want 0: %+v", out.Differences, out.Specs)
+			}
+		})
+	}
+}
+
+// A rule that loads on every file anyway loses nothing when the target
+// writes no alwaysApply key, so the row must not read as a loss.
+func TestCompare_FieldThatChangesNoOutputIsNotUnsupported(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/rules/style.md"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+	writeFile(t, path, "---\nname: style\ndescription: General style.\nalwaysApply: true\n---\n\n- Short sentences.\n")
+	out := compareJSON(t, "claude", "cursor")
+	for _, target := range []string{"claude", "cursor"} {
+		if r := findCompareResult(t, out, path, "alwaysApply", target); r.Status == statusUnsupported {
+			t.Errorf("%s alwaysApply: %+v, must not be unsupported", target, r)
+		}
+	}
+	r := findCompareResult(t, out, path, "alwaysApply", "claude")
+	if r.Status != statusUnknown || r.Reason != "the output is the same without this field" {
+		t.Errorf("claude alwaysApply: %+v, want unknown with the same-output reason", r)
+	}
+}
+
+// The help names each result the way the report prints it.
+func TestCompare_HelpListsEveryStatusAsPrinted(t *testing.T) {
+	help, err := runCompare(t, "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []compareStatus{statusPreserved, statusTranslated, statusUnsupported, statusExcluded, statusUnknown} {
+		if !strings.Contains(help, "\n  "+fmt.Sprintf("%-11s", status)+"  ") {
+			t.Errorf("help has no legend line for %q:\n%s", status, help)
+		}
+	}
+	for _, stale := range []string{"drops", "never receives"} {
+		if strings.Contains(help, stale) {
+			t.Errorf("help uses %q, which the report never prints:\n%s", stale, help)
+		}
+	}
+}
+
+func TestCompare_SummaryLineAgreesWithItsCounts(t *testing.T) {
+	for _, tc := range []struct {
+		fields, differences int
+		want                string
+	}{
+		{1, 1, "1 of 1 field differs between claude and cursor"},
+		{1, 0, "0 of 1 field differ between claude and cursor"},
+		{3, 1, "1 of 3 fields differs between claude and cursor"},
+		{3, 2, "2 of 3 fields differ between claude and cursor"},
+		{3, 0, "0 of 3 fields differ between claude and cursor"},
+	} {
+		var buf bytes.Buffer
+		writeCompareReport(&buf, compareOutput{
+			Targets:     []string{"claude", "cursor"},
+			Specs:       []compareSpec{{Kind: "agent", Name: "a", Path: ".agnostic-ai/agents/a.md"}},
+			Fields:      tc.fields,
+			Differences: tc.differences,
+		})
+		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+		if got := lines[len(lines)-1]; got != tc.want {
+			t.Errorf("summary = %q, want %q", got, tc.want)
+		}
+	}
+}
+
+// An omitted map entry is not a difference only when the other target
+// carries the value it was given. A target that drops its value is a loss.
+func TestCompare_PerTargetMapGapStillCountsWhenTheOtherTargetLosesItsValue(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/agents/mapped.md"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, copilot]\n")
+	writeFile(t, path, "---\nname: mapped\ndescription: x\neffort:\n  copilot: high\n---\n\nbody\n")
+	out := compareJSON(t, "copilot", "claude")
+	if r := findCompareResult(t, out, path, "effort", "claude"); r.Status != statusExcluded {
+		t.Errorf("claude effort: %+v, want excluded", r)
+	}
+	if r := findCompareResult(t, out, path, "effort", "copilot"); r.Status != statusUnsupported {
+		t.Fatalf("copilot effort: %+v, want unsupported", r)
+	}
+	if f := findCompareField(t, out, path, "effort"); !f.Differs || out.Differences != 1 {
+		t.Errorf("a lost effort must count (differences %d): %+v", out.Differences, f)
+	}
+}
+
+// `x-<target>: {model: null}` deletes the model the map's default would
+// give the target, so the spec withholds it there too.
+func TestCompare_NullOverrideOfAMapDefaultIsExcluded(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/agents/mapped.md"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, cursor]\n")
+	writeFile(t, path, "---\nname: mapped\ndescription: x\nmodel:\n  default: gpt-4o\nx-cursor:\n  model: null\n---\n\nbody\n")
+	out := compareJSON(t, "claude", "cursor")
+	if r := findCompareResult(t, out, path, "model", "claude"); r.Status != statusPreserved {
+		t.Fatalf("claude model: %+v, want preserved", r)
+	}
+	r := findCompareResult(t, out, path, "model", "cursor")
+	if r.Status != statusExcluded || r.Reason != "the spec sets no model for cursor" {
+		t.Errorf("cursor model: %+v, want excluded by the spec", r)
+	}
+	if f := findCompareField(t, out, path, "model"); f.Differs || out.Differences != 0 {
+		t.Errorf("a deleted model must not count (differences %d): %+v", out.Differences, f)
 	}
 }

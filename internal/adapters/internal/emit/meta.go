@@ -36,6 +36,21 @@ var routingKeys = map[string]bool{
 // significant: the keys resolve independently of each other.
 var collapsedKeys = []string{"model", "effort"}
 
+// TargetMapOmits reports whether meta sets key as a per-target map that
+// leaves target without a value. It asks ResolveMeta, so it agrees with
+// emission on `default`, on an `x-<target>` value, and on the
+// `x-<target>: {<key>: null}` delete marker.
+func TargetMapOmits(meta map[string]any, key, target string) bool {
+	if !slices.Contains(collapsedKeys, key) {
+		return false
+	}
+	if _, ok := meta[key].(map[string]any); !ok {
+		return false
+	}
+	_, kept := ResolveMeta(meta, target)[key]
+	return !kept
+}
+
 // StringSlice coerces a `[]any` of strings (YAML's default unmarshalled
 // shape for list-of-strings) into `[]string`. Non-string elements and
 // non-slice inputs return nil. Adapters use this to read `args`,

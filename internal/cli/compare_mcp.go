@@ -55,6 +55,26 @@ func comparedMCPFields(e spec.Entry, keys, targets []string) []string {
 	return fields
 }
 
+// implicitTransportPair reports whether both targets write the server,
+// silent with no transport key and stated with one. With a spec that
+// sets no `type`, that pair launches the same server. A target that
+// does not write the server (unsupported, excluded) never matches.
+func implicitTransportPair(silent, stated compareResult) bool {
+	return silent.noTransportKey && (stated.Status == statusPreserved || stated.Status == statusTranslated)
+}
+
+// mcpTransportUnstated reports whether the spec sets no `type` for any
+// of targets. The `type` row is then compare's own addition, and a
+// target that writes no transport key is no evidence of a difference.
+func mcpTransportUnstated(e spec.Entry, targets []string) bool {
+	for _, target := range targets {
+		if resolvedValue(e, "type", target) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target string, adapter adapters.Adapter, base []adapters.CapturedFile, notes []adapters.Note) (map[string]compareResult, []compareNote, error) {
 	results := make(map[string]compareResult, len(fields))
 	if len(base) == 0 || adapters.OmittedEntry(target, spec.KindMCP, e.Name) {
@@ -87,9 +107,13 @@ func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target 
 			}
 			paths, verbatim := mcpChangedKeyPaths(base, absent, field, value, e.Name)
 			renamed := false
+			// aliasKey: the output holds a `transport` key, whatever its value.
+			aliasKey := false
 			if len(paths) == 0 {
 				for _, expected := range []any{value, mcpCompareValue(e, field, "")} {
-					if aliasPaths, literal := mcpChangedKeyPaths(base, absent, "transport", expected, e.Name); len(aliasPaths) > 0 && literal {
+					aliasPaths, literal := mcpChangedKeyPaths(base, absent, "transport", expected, e.Name)
+					aliasKey = aliasKey || len(aliasPaths) > 0
+					if len(aliasPaths) > 0 && literal {
 						paths, renamed = aliasPaths, true
 						break
 					}
@@ -98,6 +122,7 @@ func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target 
 			switch {
 			case len(paths) == 0:
 				r.Status, r.Reason = statusUnknown, "the native output does not state an explicit transport"
+				r.noTransportKey = !aliasKey
 			case verbatim && !renamed:
 				r.Status, r.Paths = statusPreserved, paths
 			case renamed:
