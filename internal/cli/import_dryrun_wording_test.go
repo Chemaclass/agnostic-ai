@@ -12,7 +12,7 @@ func TestImport_DryRunPrintsOnlyThePlan(t *testing.T) {
 	dir := nativeImportProject(t, "claude, cursor")
 	before := snapshotProject(t, dir)
 
-	out, _, err := importOutput(t, "import", "claude", "--dry-run")
+	out, err := importOutput(t, "import", "claude", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestImport_DryRunPrintsOnlyThePlan(t *testing.T) {
 func TestImport_DryRunKeepsWarnings(t *testing.T) {
 	nativeImportProject(t, "claude, cursor")
 	writeFile(t, "AGENTS.md", "# Other\n\nUse spaces.\n")
-	out, _, err := importOutput(t, "import", "claude", "--dry-run")
+	out, err := importOutput(t, "import", "claude", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}

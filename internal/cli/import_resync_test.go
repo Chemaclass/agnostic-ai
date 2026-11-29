@@ -14,7 +14,7 @@ func TestImport_AfterSyncDryRunAgreesWithTheRealRun(t *testing.T) {
 	git(t, dir, "init", "-q")
 	run := func(args ...string) {
 		t.Helper()
-		if _, _, err := importOutput(t, args...); err != nil {
+		if _, err := importOutput(t, args...); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
@@ -22,7 +22,7 @@ func TestImport_AfterSyncDryRunAgreesWithTheRealRun(t *testing.T) {
 	run("sync")
 	before := snapshotProject(t, dir)
 
-	out, _, err := importOutput(t, "import", "cursor")
+	out, err := importOutput(t, "import", "cursor")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestImport_AfterSyncDryRunAgreesWithTheRealRun(t *testing.T) {
 		t.Errorf("a re-import that changed no spec must say so:\n%s", out)
 	}
 
-	out, _, err = importOutput(t, "import", "codex", "--dry-run", "--diff")
+	out, err = importOutput(t, "import", "codex", "--dry-run", "--diff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestImport_AfterSyncDryRunAgreesWithTheRealRun(t *testing.T) {
 		t.Errorf("a rule sync wrote into AGENTS.md is not content to merge by hand:\n%s", out)
 	}
 
-	out, _, err = importOutput(t, "import", "all", "--dry-run", "--diff")
+	out, err = importOutput(t, "import", "all", "--dry-run", "--diff")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,13 +65,13 @@ func TestImportCodex_EditedGeneratedAgentsFileStillWarns(t *testing.T) {
 	dir := nativeImportProject(t, "claude, cursor, codex")
 	git(t, dir, "init", "-q")
 	for _, args := range [][]string{{"import", "all"}, {"sync"}} {
-		if _, _, err := importOutput(t, args...); err != nil {
+		if _, err := importOutput(t, args...); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
 	writeFile(t, "AGENTS.md", strings.Replace(readFile(t, "AGENTS.md"), "Rule x body.", "Rule x body, edited in Codex.", 1))
 
-	out, _, err := importOutput(t, "import", "codex")
+	out, err := importOutput(t, "import", "codex")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ func TestImport_MissingConfigErrorLeadsWithItsCode(t *testing.T) {
 	isolateGit(t)
 	testutil.TempCwd(t)
 	for _, args := range [][]string{{"import", "claude"}, {"import", "all"}} {
-		_, _, err := importOutput(t, args...)
+		_, err := importOutput(t, args...)
 		if errs.CodeOf(err) != errs.CodeConfigMissing {
 			t.Fatalf("%v: want the missing config code, got %v", args, err)
 		}

@@ -11,7 +11,7 @@ func TestImport_NoUncapturedWarningForAFileALaterSourceReads(t *testing.T) {
 	nativeImportProject(t, "claude, cursor")
 	writeFile(t, "AGENTS.md", "# Other\n\nUse spaces.\n")
 
-	out, _, err := importOutput(t, "import", "claude", "codex")
+	out, err := importOutput(t, "import", "claude", "codex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestImport_NoUncapturedWarningForAFileALaterSourceReads(t *testing.T) {
 func TestImport_UncapturedWarningStaysForASingleSource(t *testing.T) {
 	nativeImportProject(t, "claude, cursor")
 	writeFile(t, "AGENTS.md", "# Other\n\nUse spaces.\n")
-	out, _, err := importOutput(t, "import", "claude")
+	out, err := importOutput(t, "import", "claude")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestImport_UncapturedWarningStaysForASingleSource(t *testing.T) {
 }
 
 func TestImport_HelpDoesNotSayLastWins(t *testing.T) {
-	out, _, err := importOutput(t, "import", "--help")
+	out, err := importOutput(t, "import", "--help")
 	if err != nil {
 		t.Fatal(err)
 	}

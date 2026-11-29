@@ -15,7 +15,7 @@ func TestImport_DryRunOfABadSourcePrintsOnlyTheError(t *testing.T) {
 		{"import", "bogus", "--dry-run", "--diff"},
 		{"import", "claude", "bogus", "--dry-run"},
 	} {
-		out, _, err := importOutput(t, args...)
+		out, err := importOutput(t, args...)
 		if err == nil {
 			t.Errorf("%v: want an error", args)
 		}
@@ -30,7 +30,7 @@ func TestImport_DryRunWithoutAConfigPrintsOnlyTheError(t *testing.T) {
 	isolateGit(t)
 	testutil.TempCwd(t)
 	for _, args := range [][]string{{"import", "codex", "--dry-run"}, {"import", "codex", "--dry-run", "--diff"}} {
-		out, _, err := importOutput(t, args...)
+		out, err := importOutput(t, args...)
 		if err == nil || out != "" {
 			t.Errorf("%v: err=%v, stdout:\n%s", args, err, out)
 		}

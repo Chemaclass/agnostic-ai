@@ -25,10 +25,10 @@ func nativeImportProject(t *testing.T, targets string) string {
 }
 
 // importOutput runs the CLI with args and returns what it printed on
-// standard output, the summary log included, and on standard error.
-func importOutput(t *testing.T, args ...string) (stdout, stderr string, err error) {
+// standard output, the summary log included. Standard error is held back.
+func importOutput(t *testing.T, args ...string) (stdout string, err error) {
 	t.Helper()
-	stderr = captureStderr(t, func() {
+	_ = captureStderr(t, func() {
 		stdout = captureStdout(t, func() {
 			prev := logOut
 			logOut = os.Stdout
@@ -40,7 +40,7 @@ func importOutput(t *testing.T, args ...string) (stdout, stderr string, err erro
 			err = root.Execute()
 		})
 	})
-	return stdout, stderr, err
+	return stdout, err
 }
 
 func lastLine(s string) string {

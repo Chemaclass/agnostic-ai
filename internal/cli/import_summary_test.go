@@ -32,7 +32,7 @@ func TestImportSummaryLine(t *testing.T) {
 // Every importer reports through the one helper.
 func TestImport_SummaryIsTheSameShapeForEverySource(t *testing.T) {
 	nativeImportProject(t, "claude, cursor")
-	out, _, err := importOutput(t, "import", "claude", "cursor")
+	out, err := importOutput(t, "import", "claude", "cursor")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestImport_SummaryIsTheSameShapeForEverySource(t *testing.T) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
-	out, _, err = importOutput(t, "import", "zed")
+	out, err = importOutput(t, "import", "zed")
 	if err != nil {
 		t.Fatal(err)
 	}

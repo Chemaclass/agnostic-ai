@@ -484,8 +484,7 @@ func TestImportReconcile_UnknownRevisionNamesItsFlag(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s nope: want an error", flag)
 		}
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			t.Errorf("%s: the error wraps the exit status of git: %v", flag, err)
 		}
 		if want := `revision "nope" not found (` + flag + `)`; !strings.Contains(err.Error(), want) {

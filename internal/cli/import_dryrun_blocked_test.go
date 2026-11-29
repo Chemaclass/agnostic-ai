@@ -11,7 +11,7 @@ import (
 // fails as the real run does.
 func TestImport_DryRunSaysTheImportWouldStop(t *testing.T) {
 	nativeImportProject(t, "claude, cursor")
-	if _, _, err := importOutput(t, "import", "claude"); err != nil {
+	if _, err := importOutput(t, "import", "claude"); err != nil {
 		t.Fatal(err)
 	}
 	mine := "---\nname: x\ndescription: mine\n---\nMy edit.\n"
@@ -19,7 +19,7 @@ func TestImport_DryRunSaysTheImportWouldStop(t *testing.T) {
 
 	for _, args := range [][]string{{"--dry-run"}, {"--dry-run", "--diff"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			out, _, err := importOutput(t, append([]string{"import", "claude"}, args...)...)
+			out, err := importOutput(t, append([]string{"import", "claude"}, args...)...)
 			if errs.CodeOf(err) != errs.CodeImportWouldReplace {
 				t.Fatalf("want the would-replace error, got %v", err)
 			}
@@ -43,11 +43,11 @@ func TestImport_DryRunSaysTheImportWouldStop(t *testing.T) {
 // The real run keeps its own wording: it did undo what it wrote.
 func TestImport_RealRunStillSaysNoSpecWasWritten(t *testing.T) {
 	nativeImportProject(t, "claude, cursor")
-	if _, _, err := importOutput(t, "import", "claude"); err != nil {
+	if _, err := importOutput(t, "import", "claude"); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, ".agnostic-ai/rules/x.md", "---\nname: x\ndescription: mine\n---\nMy edit.\n")
-	_, _, err := importOutput(t, "import", "claude")
+	_, err := importOutput(t, "import", "claude")
 	if errs.CodeOf(err) != errs.CodeImportWouldReplace || !strings.Contains(err.Error(), "so no spec was written") {
 		t.Errorf("real run: %v", err)
 	}
