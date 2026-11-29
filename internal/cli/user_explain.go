@@ -32,9 +32,9 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 	}
 	entry, err := findSpecEntry(input, scope.bundle)
 	if err != nil {
-		// The exact lookup read input under the user root. A short name
-		// is matched as the user typed it.
-		entry, err = shortSpecFallback(given, scope.bundle.All(), specFileKey, err)
+		// The exact lookup read input under the user root, so a file there
+		// still wins. A short name is matched as the user typed it.
+		entry, err = shortSpecFallback(given, input, scope.bundle.All(), specFileKey, err)
 	}
 	if err != nil {
 		return err

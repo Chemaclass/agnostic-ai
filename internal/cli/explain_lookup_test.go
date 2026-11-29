@@ -123,3 +123,22 @@ func TestExplain_EverySpecViewFindsAUniqueSpecByShortName(t *testing.T) {
 		}
 	}
 }
+
+func TestExplain_AFileAtTheTypedPathWinsOverAShortName(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	explainLookupProject(t)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "targets: [claude]\n")
+	writeFile(t, filepath.Join(source, "rules", "tone.md"), "---\nname: tone\ndescription: Tone.\n---\n\nBe kind.\n")
+	writeFile(t, filepath.Join(source, "rules", "tone"), "Not a spec.\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "rules", "tone"), "Not a spec.\n")
+	for _, args := range [][]string{
+		{"explain", "--scope", "user", "rules/tone"},
+		{"explain", ".agnostic-ai/rules/tone"},
+		{"explain", ".agnostic-ai/rules/tone", "--layers"},
+	} {
+		out, err := runCLI(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "exists but is not loaded as a spec") {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
+	}
+}

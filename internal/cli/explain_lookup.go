@@ -18,7 +18,7 @@ func findExplainSpec(input string, b spec.Bundle) (spec.Entry, error) {
 	if err == nil {
 		return e, nil
 	}
-	return shortSpecFallback(input, b.All(), specFileKey, err)
+	return shortSpecFallback(input, input, b.All(), specFileKey, err)
 }
 
 // specFileKey tells two spec files apart. specLayerKey treats the layers
@@ -29,14 +29,15 @@ func specLayerKey(e spec.Entry) string { return string(e.Kind) + "\x00" + e.Name
 // shortSpecFallback picks the one spec that input names by a shorter
 // spelling: the spec name, its path without the extension, or a skill's
 // folder. Several matches are listed, so the user picks one by path.
-// With none, it returns notFound, the exact lookup's error.
-func shortSpecFallback(input string, all []spec.Entry, key func(spec.Entry) string, notFound error) (spec.Entry, error) {
+// With none, it returns notFound, the exact lookup's error. resolved is
+// where the exact lookup read input, which differs under the user root.
+func shortSpecFallback(input, resolved string, all []spec.Entry, key func(spec.Entry) string, notFound error) (spec.Entry, error) {
 	if strings.HasPrefix(input, "builtin:") {
 		return spec.Entry{}, notFound
 	}
 	// A file on disk that is no spec keeps the exact lookup's answer. A
 	// folder may still be a skill's.
-	if info, statErr := os.Stat(input); statErr == nil && !info.IsDir() {
+	if info, statErr := os.Stat(resolved); statErr == nil && !info.IsDir() {
 		return spec.Entry{}, notFound
 	}
 	found := specsSpelledShort(input, all, key)
