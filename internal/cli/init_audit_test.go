@@ -14,7 +14,10 @@ import (
 // a base that is absolute, leaves the project or names the config file
 // pointed the config at folders init never created.
 func TestInitCmd_RefusesADirOutsideTheProject(t *testing.T) {
-	for _, base := range []string{"/abs/dir", "../x", "sub/../../x", "agnostic-ai.yaml", "agnostic.config.yaml"} {
+	for _, base := range []string{
+		"/abs/dir", "../x", "sub/../../x", "agnostic-ai.yaml", "agnostic.config.yaml",
+		"agnostic-ai.local.yaml", "agnostic-ai.local.yaml/specs",
+	} {
 		for _, flags := range [][]string{{"--all"}, {"--all", "--dry-run"}} {
 			t.Run(base+" "+strings.Join(flags, " "), func(t *testing.T) {
 				dir := filepath.Join(t.TempDir(), "project")

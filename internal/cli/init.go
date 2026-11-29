@@ -284,8 +284,13 @@ func validateInitBase(base string) error {
 		return fmt.Errorf("[dir] %q is an absolute path: %s", base, remedy)
 	case first == "..":
 		return fmt.Errorf("[dir] %q is outside the project: %s", base, remedy)
-	case strings.EqualFold(first, config.ConfigFileName) || strings.EqualFold(first, config.LegacyConfigFileName):
-		return fmt.Errorf("[dir] %q is the name of the config file: %s", base, remedy)
+	}
+	// The local override counts too: a folder of that name makes the next
+	// sync fail when it reads the override.
+	for _, name := range []string{config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName} {
+		if strings.EqualFold(first, name) {
+			return fmt.Errorf("[dir] %q uses %s, the name of a config file: %s", base, name, remedy)
+		}
 	}
 	return nil
 }
