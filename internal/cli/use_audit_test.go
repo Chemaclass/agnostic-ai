@@ -247,3 +247,27 @@ func TestUse_SaysItAddedTheToolOnceTheImportPassed(t *testing.T) {
 		t.Errorf("the added line must come before the sync report:\n%s", all)
 	}
 }
+
+// Several tools already in use are "they", one is "it" (#4188).
+func TestUse_AlreadyInUseCountsTheTools(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	if out, err := runCLI(t, "use", "codex", "claude"); err != nil {
+		t.Fatalf("use codex claude: %v\n%s", err, out)
+	}
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "use", "codex", "claude"); err != nil {
+		t.Fatalf("use codex claude again: %v\n%s", err, out)
+	}
+	if want := "codex, claude already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what they read\n"; !strings.Contains(log.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, log.String())
+	}
+
+	log.Reset()
+	if out, err := runCLI(t, "use", "codex"); err != nil {
+		t.Fatalf("use codex again: %v\n%s", err, out)
+	}
+	if want := "codex already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what it reads\n"; !strings.Contains(log.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, log.String())
+	}
+}

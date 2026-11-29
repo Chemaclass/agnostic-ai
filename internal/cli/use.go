@@ -69,7 +69,11 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			if len(added) == 0 {
-				summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what it reads\n", tick(), strings.Join(tools, ", "))
+				reads := "it reads"
+				if len(tools) > 1 {
+					reads = "they read"
+				}
+				summaryf("%s %s already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what %s\n", tick(), strings.Join(tools, ", "), reads)
 				return nil
 			}
 			// The sync lists a tool the first time it writes for it, so use
