@@ -24,12 +24,18 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 	if err != nil {
 		return err
 	}
+	given := input
 	if !filepath.IsAbs(input) && !strings.HasPrefix(input, "builtin:") {
 		if _, statErr := os.Stat(input); statErr != nil {
 			input = filepath.Join(scope.source, input)
 		}
 	}
 	entry, err := findSpecEntry(input, scope.bundle)
+	if err != nil {
+		// The exact lookup read input under the user root, so a file there
+		// still wins. A short name is matched as the user typed it.
+		entry, err = shortSpecFallback(given, input, scope.bundle.All(), specFileKey, err)
+	}
 	if err != nil {
 		return err
 	}

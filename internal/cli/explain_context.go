@@ -33,6 +33,7 @@ type explainContextOutput struct {
 	Command       string                `json:"command"`
 	Target        string                `json:"target"`
 	File          string                `json:"file,omitempty"`
+	FileNote      string                `json:"file_note,omitempty"`
 	Note          string                `json:"note"`
 	Startup       contextSize           `json:"startup"`
 	FileScope     contextSize           `json:"file_scope"`
@@ -151,7 +152,7 @@ func (l *sessionLoad) addFileContext(output, text string, layers []instructionLa
 
 func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (explainContextOutput, error) {
 	if !slices.Contains(cfg.Targets, target) {
-		return explainContextOutput{}, fmt.Errorf("explain --context: %s is not a configured target", target)
+		return explainContextOutput{}, notATargetError(target, cfg.Targets)
 	}
 	loads, err := projectSessionLoads(cfg, projectKindSupport(cfg), b)
 	if err != nil {
@@ -175,7 +176,7 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 	}
 	var scope explainFileOutput
 	if file != "" {
-		scope, err = explainFile(file, target, cfg, b, ".")
+		scope, err = explainFileScope(file, target, cfg, b, ".", true)
 		if err != nil {
 			return explainContextOutput{}, err
 		}
@@ -187,10 +188,7 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		}
 	}
 	if file != "" {
-		if !slices.Contains(fileContextTargets, target) {
-			return explainContextOutput{}, fmt.Errorf("explain --file: target %q is unsupported", target)
-		}
-		report.File = scope.File
+		report.File, report.FileNote = scope.File, scope.FileNote
 		matched := map[string]bool{}
 		for _, item := range scope.Instructions {
 			if item.Status == contextMatch && slices.Contains(outputs[item.Source], filepath.ToSlash(item.Output)) {
@@ -269,6 +267,9 @@ func runExplainContext(cmd *cobra.Command, target, file string, jsonOut bool) er
 	_, _ = fmt.Fprintf(out, "%s estimated context\n%s\n\nStartup: %d words, %d bytes\nFile scope (additional): %d words, %d bytes\nOn demand: %d words, %d bytes\n", target, report.Note, report.Startup.Words, report.Startup.Bytes, report.FileScope.Words, report.FileScope.Bytes, report.OnDemand.Words, report.OnDemand.Bytes)
 	if report.File != "" {
 		_, _ = fmt.Fprintf(out, "File: %s\n", report.File)
+		if report.FileNote != "" {
+			_, _ = fmt.Fprintf(out, "note: %s\n", report.FileNote)
+		}
 	}
 	for _, c := range report.Contributions {
 		_, _ = fmt.Fprintf(out, "  [%s] %d words, %d bytes: %s (%s)\n", c.Load, c.Words, c.Bytes, c.Source, c.Category)

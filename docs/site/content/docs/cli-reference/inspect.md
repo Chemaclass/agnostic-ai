@@ -42,7 +42,7 @@ For the browser and companion, see [`view` and `serve`](@/docs/cli-reference/ser
 
 List the output files and sections a spec feeds, using the `<!-- source: ... -->` markers in merged documents. With `--file`, list instructions that apply to a source file.
 
-Name a spec by its path, or by its path under `.agnostic-ai/` such as `rules/conventional-commits.md`.
+Name a spec by its path, or by its path under `.agnostic-ai/` such as `rules/conventional-commits.md`. A shorter form works when one spec answers to it: the spec name (`conventional-commits`), the path without its extension (`rules/conventional-commits`), or a skill's folder (`skills/greet`). When several specs match, `explain` lists them. `--layers` and `--scope user` accept the same short forms.
 
 Pass an [error code](@/docs/errors.md) such as `AAI-003` or a [lint code](@/docs/cli-reference/check.md#lint) such as `LINT011` to see its cause and fix. Lint codes also show severity and any related `lint` config key (`severity` and `config` in JSON).
 
@@ -63,7 +63,7 @@ agnostic-ai explain builtin:handoff --json
 <details>
 <summary>How explain groups contributions and shows models</summary>
 
-- Contributions are grouped by configured target, tagged `(full file)` or `(section "<name>")`, plus a "would emit if enabled" list for other tools.
+- Contributions are grouped by configured target, tagged `(full file)` or `(section "<name>")`, plus one line counting the other tools that would take the spec. `-v` lists them under "would emit if enabled", `-q` drops the line, and `--json` always carries the full list.
 - A tool outside `targets` that cannot render your setup is left out. A failure from a tool in `targets` stops the command and names it once.
 - With `--scope user`: an agent or skill is a whole file, a rule a section of the instructions file, a hook its event in a shared hooks file or its standalone hook files, an MCP server its key in the user MCP file, and a settings spec each key it sets, tagged `(key "<key>")`.
 - Directory-based user-level hooks (Cline, Grok, Kiro) also list copied command scripts, with the same paths and target root settings as `sync --scope user`.
@@ -145,7 +145,7 @@ List the instructions planned for one project file, with their source, output pa
 agnostic-ai explain --file services/payments/handler.go --target cursor
 ```
 
-`--file <path>` is the project file (it does not have to exist). `--target <name>` is required: `cursor`, `claude`, or `codex`.
+`--file <path>` is the project file. It does not have to exist: the report then adds a note that it matched the path only (`file_note` in JSON). A directory is refused. `--target <name>` is required: `cursor`, `claude`, or `codex`.
 
 The report describes planned sync output, not what the model loaded.
 
@@ -205,7 +205,7 @@ agnostic-ai explain --context --target cursor --file src/main.go
 
 Entry-point layers, marked rule and review sections, inlined imports, always-on rules, each skill and agent description, and generated framing count separately, so the startup total matches lint. Sources sharing a document count once. A root `AGENTS.md` another tool writes counts for Cursor, and for Copilot when VS Code reads it.
 
-Skill and agent bodies and conditional rule bodies appear under `on-demand`, outside the startup total, with their own `on_demand` sum. With `--file` for Cursor or Claude Code, matching scoped rule bodies appear under `file-scope` with their own total; unmatched or uncertain ones stay on demand. Entries sort by group, then words and bytes (descending), then source path and category. Text and JSON agree.
+Skill and agent bodies and conditional rule bodies appear under `on-demand`, outside the startup total, with their own `on_demand` sum. With `--file` for Cursor or Claude Code, matching scoped rule bodies appear under `file-scope` with their own total; unmatched or uncertain ones stay on demand. A `--file` path that is not on disk adds the same note as `explain --file` (`file_note` in JSON). A directory is noted there too, not refused. Entries sort by group, then words and bytes (descending), then source path and category. Text and JSON agree.
 
 ```json
 {"version": "1", "command": "explain", "target": "claude", "note": "...",

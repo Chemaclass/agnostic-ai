@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -55,11 +57,14 @@ type fileContextItem struct {
 
 // explainFileOutput is the JSON envelope for `explain --file`.
 type explainFileOutput struct {
-	Version      string            `json:"version"`
-	Command      string            `json:"command"`
-	File         string            `json:"file"`
-	Target       string            `json:"target"`
-	Note         string            `json:"note"`
+	Version string `json:"version"`
+	Command string `json:"command"`
+	File    string `json:"file"`
+	Target  string `json:"target"`
+	Note    string `json:"note"`
+	// FileNote says the file is not on disk, so the report matched its
+	// path only.
+	FileNote     string            `json:"file_note,omitempty"`
 	Instructions []fileContextItem `json:"instructions"`
 }
 
@@ -80,9 +85,9 @@ func validateExplainInput(args []string, file, target string) error {
 	case file != "" && target == "":
 		return fmt.Errorf("--file requires --target (supported: %s)", strings.Join(fileContextTargets, ", "))
 	case file == "" && target != "":
-		return errors.New("--target applies only with --file")
+		return errs.Coded(errs.CodeFlagConflict, "--target needs --file or --context")
 	case file == "" && len(args) == 0:
-		return errors.New("explain needs a spec path, an AAI-NNN error code, a LINTNNN lint code, or --file")
+		return errs.Coded(errs.CodeFlagConflict, "explain needs a spec path, an AAI-NNN or LINTNNN code, --file, --context, or --inputs")
 	}
 	return nil
 }
@@ -91,11 +96,18 @@ func validateExplainInput(args []string, file, target string) error {
 // project file for target, using the output sync would plan. It writes
 // nothing: every emission runs in capture mode.
 func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string) (explainFileOutput, error) {
+	return explainFileScope(input, target, cfg, b, projectRoot, false)
+}
+
+// explainFileScope is explainFile for the context report, which passes
+// notesOnly: there a directory or an unreadable path is noted like a missing file, since
+// its callers read an error as a rejected file and target.
+func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string, notesOnly bool) (explainFileOutput, error) {
 	if !slices.Contains(fileContextTargets, target) {
 		return explainFileOutput{}, fmt.Errorf("explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
 	}
 	if !slices.Contains(cfg.Targets, target) {
-		return explainFileOutput{}, fmt.Errorf("explain --file: %s is not a configured target; add it to targets in agnostic-ai.yaml", target)
+		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
 	_, rel, err := normalizeInputPath(input, projectRoot)
 	if err != nil {
@@ -104,6 +116,28 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 	rel = filepath.ToSlash(rel)
 	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
 		return explainFileOutput{}, fmt.Errorf("%s: file is outside the project", input)
+	}
+	// A planned file is a fair question, so a missing path still gets an
+	// answer. A directory matches no file pattern and would mislead.
+	var fileNote string
+	info, statErr := statInProject(projectRoot, rel)
+	switch {
+	case errors.Is(statErr, os.ErrNotExist):
+		fileNote = rel + " does not exist; matching is by path only"
+	case statErr != nil:
+		// os.Stat names the path itself, so keep only its cause.
+		if pathErr, ok := errors.AsType[*fs.PathError](statErr); ok {
+			statErr = pathErr.Err
+		}
+		if !notesOnly {
+			return explainFileOutput{}, fmt.Errorf("%s: %w", input, statErr)
+		}
+		// The context view reports by path, as it did before the check.
+		fileNote = fmt.Sprintf("%s cannot be read (%v); matching is by path only", rel, statErr)
+	case info.IsDir() && notesOnly:
+		fileNote = rel + " is a directory, not a file"
+	case info.IsDir():
+		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
 	}
 
 	adapters.SetWarner(io.Discard)
@@ -162,6 +196,7 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 		File:         rel,
 		Target:       target,
 		Note:         fileContextNote,
+		FileNote:     fileNote,
 		Instructions: items,
 	}, nil
 }
@@ -413,7 +448,11 @@ func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) er
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s (%s)\n", report.File, report.Target)
-	_, _ = fmt.Fprintf(out, "%s\n\n", report.Note)
+	_, _ = fmt.Fprintf(out, "%s\n", report.Note)
+	if report.FileNote != "" {
+		_, _ = fmt.Fprintf(out, "note: %s\n", report.FileNote)
+	}
+	_, _ = fmt.Fprintln(out)
 	if len(report.Instructions) == 0 {
 		_, _ = fmt.Fprintln(out, "  (no configured instructions)")
 	}
@@ -430,4 +469,16 @@ func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) er
 		_, _ = fmt.Fprintf(out, "      %s\n", detail)
 	}
 	return nil
+}
+
+// statInProject stats rel through a root opened at projectRoot, so a
+// path that leaves the project, by its spelling or through a link, is
+// an error instead of a lookup outside it.
+func statInProject(projectRoot, rel string) (fs.FileInfo, error) {
+	root, err := os.OpenRoot(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Stat(filepath.FromSlash(rel))
 }

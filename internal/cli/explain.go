@@ -155,7 +155,7 @@ func newExplainCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			entry, err := findSpecEntry(args[0], bundle)
+			entry, err := findExplainSpec(args[0], bundle)
 			if err != nil {
 				return err
 			}
@@ -193,13 +193,7 @@ func newExplainCmd() *cobra.Command {
 			}
 			printExplainModels(out, entry.ModelTier, explainModels(entry, configured))
 			printExplainCapabilities(out, explainCapabilities(entry, cfg, bundle.Settings...))
-			if len(extra) > 0 {
-				_, _ = fmt.Fprintln(out, "")
-				_, _ = fmt.Fprintln(out, "would emit if enabled:")
-				for _, c := range extra {
-					_, _ = fmt.Fprintf(out, "  %s\n", formatContribution(c))
-				}
-			}
+			printWouldEmitIfEnabled(out, extra)
 			printExplainSkillOverrides(out, overrides)
 			return nil
 		},
@@ -212,6 +206,32 @@ func newExplainCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&inputs, "inputs", false, "List every file and directory whose change can change a generated output, one per line, for a git hook's trigger list.")
 	cmd.Flags().BoolVar(&context, "context", false, "Rank estimated words and bytes by canonical source; separate startup context from on-demand bodies. Requires --target; optional --file for "+strings.Join(fileContextTargets, ", ")+".")
 	return cmd
+}
+
+// printWouldEmitIfEnabled reports the targets outside the config that
+// would also take the spec. The rows are listed under -v only: by
+// default they outnumber the answer several times over.
+func printWouldEmitIfEnabled(out io.Writer, extra []contribution) {
+	if len(extra) == 0 || verbosity < levelDefault {
+		return
+	}
+	_, _ = fmt.Fprintln(out, "")
+	if verbosity == levelDefault {
+		targets := map[string]struct{}{}
+		for _, c := range extra {
+			targets[c.Target] = struct{}{}
+		}
+		noun := "targets"
+		if len(targets) == 1 {
+			noun = "target"
+		}
+		_, _ = fmt.Fprintf(out, "would also emit for %d %s not enabled; pass -v to list them\n", len(targets), noun)
+		return
+	}
+	_, _ = fmt.Fprintln(out, "would emit if enabled:")
+	for _, c := range extra {
+		_, _ = fmt.Fprintf(out, "  %s\n", formatContribution(c))
+	}
 }
 
 func formatContribution(c contribution) string {

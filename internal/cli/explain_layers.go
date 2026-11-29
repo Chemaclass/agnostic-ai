@@ -89,5 +89,5 @@ func findLayerSpecEntry(input string, candidates []spec.Entry) (spec.Entry, erro
 			}
 		}
 	}
-	return spec.Entry{}, err
+	return shortSpecFallback(input, input, candidates, specLayerKey, err)
 }

@@ -3,11 +3,14 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -333,7 +336,44 @@ func TestExplainFile_CursorNotConfigured(t *testing.T) {
 	silence(t)
 
 	_, err := runExplainFile(t, "--file", "a.go", "--target", "cursor")
-	if err == nil || !strings.Contains(err.Error(), "not a configured target") {
+	if err == nil || !strings.Contains(err.Error(), "is not in this run's targets (claude)") {
 		t.Fatalf("want not-configured error, got %v", err)
+	}
+}
+
+func TestExplainFile_NotesAMissingFileAndRefusesADirectory(t *testing.T) {
+	dir := setupFileContextFixture(t, "cursor")
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "src", "main.go"), "package main\n")
+
+	const note = "note: src/missing.go does not exist; matching is by path only"
+	out, err := runExplainFile(t, "--file", "src/missing.go", "--target", "cursor")
+	if err != nil || !strings.Contains(out, note) {
+		t.Errorf("missing file: err=%v\n%s", err, out)
+	}
+	out, err = runExplainFile(t, "--file", "src/main.go", "--target", "cursor")
+	if err != nil || strings.Contains(out, "does not exist") {
+		t.Errorf("existing file: err=%v\n%s", err, out)
+	}
+	_, err = runExplainFile(t, "--file", "src", "--target", "cursor")
+	if err == nil || !strings.Contains(err.Error(), "src: is a directory") {
+		t.Errorf("directory: err=%v", err)
+	}
+}
+
+func TestExplainFile_ReportsAPathItCannotInspect(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink loops need privileges on Windows")
+	}
+	dir := setupFileContextFixture(t, "cursor")
+	testutil.Chdir(t, dir)
+	silence(t)
+	if err := os.Symlink("loop.go", filepath.Join(dir, "loop.go")); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runExplainFile(t, "--file", "loop.go", "--target", "cursor")
+	if err == nil || !strings.HasPrefix(err.Error(), "loop.go: ") || !errors.Is(err, syscall.ELOOP) {
+		t.Errorf("symlink loop: err=%v\n%s", err, out)
 	}
 }

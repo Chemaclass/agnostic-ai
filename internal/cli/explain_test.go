@@ -65,7 +65,7 @@ func TestExplain_HumanOutputListsConfiguredAndExtras(t *testing.T) {
 	var out bytes.Buffer
 	root := NewRootCmd("test")
 	root.SetOut(&out)
-	root.SetArgs([]string{"explain", "rules/no-console-log.md"})
+	root.SetArgs([]string{"explain", "rules/no-console-log.md", "-v"})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +81,37 @@ func TestExplain_HumanOutputListsConfiguredAndExtras(t *testing.T) {
 	}
 	if !strings.Contains(got, "[cursor]") {
 		t.Errorf("expected cursor in would-emit-if-enabled: %s", got)
+	}
+}
+
+func TestExplain_ListsUnconfiguredTargetsOnlyWhenVerbose(t *testing.T) {
+	dir := setupExplainFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	out, err := runCLI(t, "explain", "rules/no-console-log.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "[aider]") || strings.Contains(out, "would emit if enabled:") {
+		t.Errorf("default report lists unconfigured targets:\n%s", out)
+	}
+	if !strings.Contains(out, "targets not enabled; pass -v to list them") {
+		t.Errorf("default report has no summary of unconfigured targets:\n%s", out)
+	}
+	verbose, err := runCLI(t, "explain", "rules/no-console-log.md", "-v")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(verbose, "would emit if enabled:") || !strings.Contains(verbose, "[aider]") {
+		t.Errorf("-v does not list unconfigured targets:\n%s", verbose)
+	}
+	quiet, err := runCLI(t, "explain", "rules/no-console-log.md", "-q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(quiet, "not enabled") || !strings.Contains(quiet, "[claude] .claude/rules/no-console-log.md") {
+		t.Errorf("-q should keep the configured targets and drop the summary:\n%s", quiet)
 	}
 }
 
@@ -293,7 +324,7 @@ func TestExplain_RuleCreditsEntryPointInliners(t *testing.T) {
 	var out bytes.Buffer
 	root := NewRootCmd("test")
 	root.SetOut(&out)
-	root.SetArgs([]string{"explain", "rules/no-console-log.md"})
+	root.SetArgs([]string{"explain", "rules/no-console-log.md", "-v"})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
