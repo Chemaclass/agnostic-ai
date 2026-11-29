@@ -83,12 +83,20 @@ func newGraphCmd() *cobra.Command {
 			if targets := graphTargets(cfg); targetFilter != "" && !slices.Contains(targets, targetFilter) {
 				return notATargetError(targetFilter, targets)
 			}
-			edges, err := computeGraphEdges(bundle, cfg, graphFilter{spec: specFilter, target: targetFilter, kind: kindFilter})
+			if err := validateGraphSpec(specFilter, bundle); err != nil {
+				return err
+			}
+			filter := graphFilter{spec: specFilter, target: targetFilter, kind: kindFilter}
+			edges, err := computeGraphEdges(bundle, cfg, filter)
 			if err != nil {
 				return err
 			}
 			sortGraphEdges(edges)
-			return renderGraph(cmd.OutOrStdout(), format, graphData{edges: edges, targets: cfg.Targets})
+			return renderGraph(cmd.OutOrStdout(), format, graphData{
+				edges:   edges,
+				rows:    graphRows(bundle, filter),
+				targets: graphColumns(cfg, filter),
+			})
 		},
 	}
 	cmd.Flags().StringVar(&format, "format", graphFormatText, "Output format: text, mermaid, dot, json.")
@@ -126,10 +134,62 @@ func validateGraphKind(kind string) error {
 	return fmt.Errorf("unknown --kind %q; expected one of: %s", kind, strings.Join(kinds, ", "))
 }
 
+// validateGraphSpec rejects a --spec name that no loaded spec has, so a
+// typo does not look like a spec without outputs.
+func validateGraphSpec(name string, b spec.Bundle) error {
+	if name == "" {
+		return nil
+	}
+	entries := b.All()
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.Name == name {
+			return nil
+		}
+		names = append(names, e.Name)
+	}
+	if s := suggest.Name(name, names); s != "" {
+		return fmt.Errorf("unknown --spec %q (did you mean %s?)", name, s)
+	}
+	return fmt.Errorf("unknown --spec %q; run `agnostic-ai list` to see the spec names", name)
+}
+
 // graphFilter narrows the graph to one spec, target, or kind. An empty
 // field matches everything.
 type graphFilter struct {
 	spec, target, kind string
+}
+
+// matches reports whether e passes the spec and kind filters.
+func (f graphFilter) matches(e spec.Entry) bool {
+	return (f.spec == "" || e.Name == f.spec) && (f.kind == "" || string(e.Kind) == f.kind)
+}
+
+// graphRows lists the specs the filter keeps, whether or not a target
+// emits them, so a spec without outputs still gets a matrix row.
+func graphRows(b spec.Bundle, f graphFilter) []graphRow {
+	var rows []graphRow
+	for _, e := range b.All() {
+		if f.matches(e) {
+			rows = append(rows, graphRow{e.Name, string(e.Kind)})
+		}
+	}
+	return rows
+}
+
+// graphColumns lists the configured targets the filter keeps, in config
+// order, leaving out names no adapter matches.
+func graphColumns(cfg *config.Config, f graphFilter) []string {
+	var cols []string
+	for _, t := range cfg.Targets {
+		if f.target != "" && t != f.target {
+			continue
+		}
+		if _, err := adapters.Resolve(t); err == nil {
+			cols = append(cols, t)
+		}
+	}
+	return cols
 }
 
 // graphTargets returns the configured targets, or every adapter when the
@@ -170,7 +230,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 			continue
 		}
 		for _, e := range b.All() {
-			if f.spec != "" && e.Name != f.spec || f.kind != "" && string(e.Kind) != f.kind {
+			if !f.matches(e) {
 				continue
 			}
 			single := singleEntryBundle(e)
@@ -217,9 +277,11 @@ func sortGraphEdges(edges []graphEdge) {
 }
 
 // graphData is what a renderer needs: the edges, already filtered and
-// sorted, and the targets in the order their columns print.
+// sorted, the specs the filter keeps, and the configured targets the
+// filter keeps in the order their columns print.
 type graphData struct {
 	edges   []graphEdge
+	rows    []graphRow
 	targets []string
 }
 
@@ -452,12 +514,16 @@ func graphRowLabels(rows []graphRow) []string {
 }
 
 // graphAxes derives the spec rows and target columns for the matrix.
-// Targets keep the order of g.targets so the matrix matches the project
-// layout; rows sort by spec name, then kind. Both come from the edges,
-// so a filtered view does not show empty rows or columns for the rest.
+// Rows are the specs the filter keeps, sorted by name, then kind, so a
+// spec no target emits shows a row of `-`. Columns keep the order of
+// g.targets and hold the targets that emit something. When none does,
+// every target in g.targets gets a column.
 func graphAxes(g graphData) (rows []graphRow, targets []string) {
 	rowSet := make(map[graphRow]struct{})
 	targetSet := make(map[string]struct{})
+	for _, r := range g.rows {
+		rowSet[r] = struct{}{}
+	}
 	for _, e := range g.edges {
 		rowSet[graphRow{e.Spec, e.Kind}] = struct{}{}
 		targetSet[e.Target] = struct{}{}
@@ -466,6 +532,9 @@ func graphAxes(g graphData) (rows []graphRow, targets []string) {
 		rows = append(rows, r)
 	}
 	sortGraphRows(rows)
+	if len(targetSet) == 0 {
+		return rows, g.targets
+	}
 	for _, t := range g.targets {
 		if _, ok := targetSet[t]; ok {
 			targets = append(targets, t)

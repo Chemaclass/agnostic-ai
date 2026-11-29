@@ -475,3 +475,47 @@ func TestGraph_MermaidKeepsSimilarNamesApart(t *testing.T) {
 		}
 	}
 }
+
+func lonelyGraphProject(t *testing.T) {
+	t.Helper()
+	writeGraphProject(t, "[claude, cursor]", map[string]string{
+		".agnostic-ai/rules/lonely.md": "---\nname: lonely\ndescription: x\ntarget: windsurf\n---\n- x\n",
+		".agnostic-ai/rules/shared.md": "---\nname: shared\ndescription: x\n---\n- x\n",
+	})
+}
+
+func TestGraph_UnknownSpecErrors(t *testing.T) {
+	lonelyGraphProject(t)
+
+	for _, format := range []string{"text", "json", "dot"} {
+		_, err := runCLI(t, "graph", "--spec", "nope", "--format", format)
+		if err == nil || !strings.Contains(err.Error(), `unknown --spec "nope"`) {
+			t.Errorf("--format %s: want an error naming --spec, got %v", format, err)
+		}
+	}
+	_, err := runCLI(t, "graph", "--spec", "lonelx")
+	if err == nil || !strings.Contains(err.Error(), "did you mean lonely?") {
+		t.Errorf("want a suggestion for a near miss, got %v", err)
+	}
+}
+
+func TestGraph_SpecNoTargetEmitsStillGetsARow(t *testing.T) {
+	lonelyGraphProject(t)
+
+	if got, want := runGraph(t, "--spec", "lonely"), "spec   | claude cursor\nlonely | -      -\n"; got != want {
+		t.Errorf("--spec lonely:\n got %q\nwant %q", got, want)
+	}
+	if got, want := runGraph(t, "--spec", "lonely", "--target", "cursor"), "spec   | cursor\nlonely | -\n"; got != want {
+		t.Errorf("--spec lonely --target cursor:\n got %q\nwant %q", got, want)
+	}
+	if got, want := runGraph(t), "spec   | claude cursor\nlonely | -      -\nshared | rule   rule\n"; got != want {
+		t.Errorf("full graph:\n got %q\nwant %q", got, want)
+	}
+	// A known spec that the kind filter drops is not a typo and has no row.
+	if got := runGraph(t, "--spec", "lonely", "--kind", "skill"); !strings.Contains(got, "(no spec → target edges to display)") {
+		t.Errorf("want the empty note, got:\n%s", got)
+	}
+	if got := runGraph(t, "--spec", "lonely", "--json"); strings.TrimSpace(got) != "[]" {
+		t.Errorf("want no JSON edges for lonely, got:\n%s", got)
+	}
+}
