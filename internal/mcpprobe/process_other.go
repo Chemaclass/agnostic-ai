@@ -5,7 +5,6 @@ package mcpprobe
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"runtime"
 )
@@ -19,4 +18,4 @@ func startProcess(context.Context, *exec.Cmd) (func() error, error) {
 }
 
 // stopFailed reports whether a cleanup error means a process may still run.
-func stopFailed(err error, _ *os.ProcessState) bool { return err != nil }
+func stopFailed(err error, _ int) bool { return err != nil }

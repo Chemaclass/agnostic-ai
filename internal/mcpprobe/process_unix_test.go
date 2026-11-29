@@ -5,6 +5,7 @@ package mcpprobe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
@@ -33,34 +34,46 @@ func TestListTools_StdioServerThatExitsEarlyReportsOneLine(t *testing.T) {
 	}
 }
 
-// Only a leader that exited by itself excuses a refused group signal.
-func TestStopFailed_KeepsARefusedSignalForALeaderItHadToKill(t *testing.T) {
+// A refused group signal is dropped only when the group is gone. A
+// group that still exists, or one whose state is unknown, may hold a
+// descendant that was not stopped.
+func TestCleanupFailed_DropsARefusedSignalOnlyWhenTheGroupIsGone(t *testing.T) {
 	refused := &os.SyscallError{Syscall: "kill", Err: syscall.EPERM}
-	exited := exec.Command("false")
-	_ = exited.Run()
-	killed := exec.Command("sleep", "30")
-	if err := killed.Start(); err != nil {
+	for name, tc := range map[string]struct {
+		err, probe error
+		want       bool
+	}{
+		"no error":                   {nil, nil, false},
+		"another error, group gone":  {errors.New("boom"), syscall.ESRCH, true},
+		"refused, group gone":        {refused, syscall.ESRCH, false},
+		"refused, group exists":      {refused, nil, true},
+		"refused, probe refused":     {refused, syscall.EPERM, true},
+		"refused, probe unclear":     {refused, syscall.EINVAL, true},
+		"refused, wrapped gone":      {refused, &os.SyscallError{Syscall: "kill", Err: syscall.ESRCH}, false},
+		"wrapped refusal, no answer": {fmt.Errorf("terminate MCP process group: %w", syscall.EPERM), errors.New("unknown"), true},
+	} {
+		if got := cleanupFailed(tc.err, func() error { return tc.probe }); got != tc.want {
+			t.Errorf("%s: cleanupFailed = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// A live group answers signal 0, so its refused cleanup stays reported.
+func TestStopFailed_KeepsARefusedSignalWhileTheGroupExists(t *testing.T) {
+	refused := &os.SyscallError{Syscall: "kill", Err: syscall.EPERM}
+	live := exec.Command("sleep", "30")
+	live.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := live.Start(); err != nil {
 		t.Skip("no sleep command")
 	}
-	_ = killed.Process.Kill()
-	_ = killed.Wait()
-	if exited.ProcessState == nil {
-		t.Skip("no false command")
+	pid := live.Process.Pid
+	if !stopFailed(refused, pid) {
+		t.Error("a refused signal was dropped while the group still runs")
 	}
-	for name, tc := range map[string]struct {
-		err   error
-		state *os.ProcessState
-		want  bool
-	}{
-		"no error":               {nil, exited.ProcessState, false},
-		"refused, leader exited": {refused, exited.ProcessState, false},
-		"refused, leader killed": {refused, killed.ProcessState, true},
-		"refused, state unknown": {refused, nil, true},
-		"another error, exited":  {errors.New("boom"), exited.ProcessState, true},
-	} {
-		if got := stopFailed(tc.err, tc.state); got != tc.want {
-			t.Errorf("%s: stopFailed = %v, want %v", name, got, tc.want)
-		}
+	_ = syscall.Kill(-pid, syscall.SIGKILL)
+	_ = live.Wait()
+	if stopFailed(refused, pid) {
+		t.Error("a refused signal was kept after the group was reaped")
 	}
 }
 

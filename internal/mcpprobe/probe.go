@@ -246,7 +246,7 @@ func listStdio(ctx context.Context, s Server, client string) (tools []Tool, err 
 		_ = stdout.Close()
 		stopErr := cleanup()
 		_ = cmd.Wait()
-		if stopFailed(stopErr, cmd.ProcessState) {
+		if stopFailed(stopErr, cmd.Process.Pid) {
 			err = withCleanupError(err, stopErr)
 		}
 	}()
