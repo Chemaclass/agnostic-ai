@@ -397,7 +397,7 @@ var lintCodes = map[string]lintCode{
 		Severity: lintWarn,
 		Title:    "Field with the wrong kind of value",
 		Cause:    "A `description` is a list, a map or a number, an agent's `model` is a list or a number, or an agent's `tools` or `disallowedTools` holds an entry that is not a tool name. Sync copies the value into each tool's file as written, where the tool ignores the field or skips the file.",
-		Fix:      "Write `description` as one line of text, `model` as text or a map with one entry per tool, and each tool as a name.",
+		Fix:      "Write `description` as one line of text, `model` as text or a map with one line of text per tool, and `tools` as a list of names.",
 	},
 	"LINT068": {
 		Severity: lintWarn,

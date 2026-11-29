@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -32,8 +34,14 @@ func lintWrongKindFields(entries []spec.Entry) []lintFinding {
 	for _, e := range entries {
 		for _, field := range textFields[e.Kind] {
 			kind := wrongValueKind(e.Meta[field])
-			if field == "model" && kind == "a map" {
-				// A model may be a map with one entry per tool.
+			if byTool, ok := e.Meta[field].(map[string]any); ok && field == "model" {
+				// A model may be a map with one entry per tool. Each
+				// entry is then read as text.
+				for _, tool := range slices.Sorted(maps.Keys(byTool)) {
+					if inner := wrongValueKind(byTool[tool]); inner != "" && inner != "empty" {
+						add(e, fmt.Sprintf("`model.%s:` is %s, but tools read it as text; write it as one line of text", tool, inner))
+					}
+				}
 				continue
 			}
 			if kind != "" && kind != "empty" {
@@ -49,12 +57,12 @@ func lintWrongKindFields(entries []spec.Entry) []lintFinding {
 			case []any:
 				for _, item := range value {
 					if _, text := item.(string); !text {
-						add(e, fmt.Sprintf("`%s:` holds an entry that is %s, but each entry is a tool name; write each as text", field, entryKind(item)))
+						add(e, fmt.Sprintf("`%s:` holds an entry that is %s, but each entry is a tool name; write a list of names", field, entryKind(item)))
 						break
 					}
 				}
 			default:
-				add(e, fmt.Sprintf("`%s:` is %s, but it takes a tool name or a list of them", field, wrongValueKind(value)))
+				add(e, fmt.Sprintf("`%s:` is %s, but it takes a list of tool names", field, wrongValueKind(value)))
 			}
 		}
 	}
