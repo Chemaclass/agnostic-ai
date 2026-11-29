@@ -172,3 +172,34 @@ func TestValidateAndLint_PassADividerAfterAClosedEmptyHeader(t *testing.T) {
 		}
 	}
 }
+
+// A local spec that extends a shared one loads as one entry with the
+// fields of both. Each file's own header still has to close.
+func TestValidate_FailsOnUnterminatedFrontmatterInEitherLayer(t *testing.T) {
+	const closed, unclosed = "---\ndescription: fine\n---\nBody.\n", "---\ndescription: unterminated\nBody here\n"
+	shared := filepath.Join(".agnostic-ai", "rules", "tone.md")
+	local := filepath.Join(".agnostic-ai", "local", "rules", "tone.md")
+	cases := []struct{ name, sharedText, localText, want string }{
+		{"local override", closed, unclosed, local},
+		{"shared spec under an override", unclosed, closed, shared},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+			writeFile(t, filepath.Join(dir, shared), tc.sharedText)
+			writeFile(t, filepath.Join(dir, local), tc.localText)
+			testutil.Chdir(t, dir)
+
+			for _, command := range []string{"validate", "lint"} {
+				out, err := runCLI(t, command)
+				if err == nil {
+					t.Fatalf("%s passed an unclosed header in %s:\n%s", command, tc.want, out)
+				}
+				if !strings.Contains(out, tc.want+": frontmatter opens with") {
+					t.Errorf("%s did not name %s:\n%s", command, tc.want, out)
+				}
+			}
+		})
+	}
+}

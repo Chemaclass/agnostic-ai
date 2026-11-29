@@ -515,15 +515,19 @@ func lintUnterminatedFrontmatter(entries []spec.Entry) []lintFinding {
 			})
 			continue
 		}
-		if !e.UnclosedFrontmatter {
-			continue
+		// A local spec that extends a shared one is one entry from two
+		// files, and its merged fields say nothing about either header.
+		for src := &e; src != nil; src = src.Base {
+			if !src.UnclosedFrontmatter {
+				continue
+			}
+			out = append(out, lintFinding{
+				Code:     "LINT006",
+				Severity: lintError,
+				Path:     src.Path,
+				Message:  "frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text",
+			})
 		}
-		out = append(out, lintFinding{
-			Code:     "LINT006",
-			Severity: lintError,
-			Path:     e.Path,
-			Message:  "frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text",
-		})
 	}
 	return out
 }
