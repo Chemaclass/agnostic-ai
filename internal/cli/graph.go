@@ -87,7 +87,7 @@ func newGraphCmd() *cobra.Command {
 				return err
 			}
 			sortGraphEdges(edges)
-			return renderGraph(cmd.OutOrStdout(), format, edges, cfg.Targets, specFilter, targetFilter, kindFilter)
+			return renderGraph(cmd.OutOrStdout(), format, graphData{edges: edges, targets: cfg.Targets})
 		},
 	}
 	cmd.Flags().StringVar(&format, "format", graphFormatText, "Output format: text, mermaid, dot, json.")
@@ -215,16 +215,23 @@ func sortGraphEdges(edges []graphEdge) {
 	})
 }
 
-func renderGraph(w io.Writer, format string, edges []graphEdge, configuredTargets []string, specFilter, targetFilter, kindFilter string) error {
+// graphData is what a renderer needs: the edges, already filtered and
+// sorted, and the targets in the order their columns print.
+type graphData struct {
+	edges   []graphEdge
+	targets []string
+}
+
+func renderGraph(w io.Writer, format string, g graphData) error {
 	switch format {
 	case graphFormatJSON:
-		return renderGraphJSON(w, edges)
+		return renderGraphJSON(w, g.edges)
 	case graphFormatMermaid:
-		return renderGraphMermaid(w, edges)
+		return renderGraphMermaid(w, g.edges)
 	case graphFormatDOT:
-		return renderGraphDOT(w, edges)
+		return renderGraphDOT(w, g.edges)
 	default:
-		return renderGraphText(w, edges, configuredTargets, specFilter, targetFilter, kindFilter)
+		return renderGraphText(w, g)
 	}
 }
 
@@ -295,8 +302,8 @@ func renderGraphDOT(w io.Writer, edges []graphEdge) error {
 //
 // A cell holds the spec kind when that target emits the spec, or `-`
 // when nothing was produced.
-func renderGraphText(w io.Writer, edges []graphEdge, configuredTargets []string, specFilter, targetFilter, kindFilter string) error {
-	specs, targets := graphAxes(edges, configuredTargets, specFilter, targetFilter)
+func renderGraphText(w io.Writer, g graphData) error {
+	specs, targets := graphAxes(g)
 	if len(specs) == 0 || len(targets) == 0 {
 		_, err := fmt.Fprintln(w, "(no spec → target edges to display)")
 		return err
@@ -304,40 +311,32 @@ func renderGraphText(w io.Writer, edges []graphEdge, configuredTargets []string,
 
 	// kind-by-(spec,target) lookup. A spec has one kind, so the matrix
 	// cell is either that kind or `-`.
-	cell := make(map[string]map[string]string, len(specs))
-	for _, e := range edges {
-		row, ok := cell[e.Spec]
+	kinds := make(map[string]map[string]string, len(specs))
+	for _, e := range g.edges {
+		row, ok := kinds[e.Spec]
 		if !ok {
 			row = make(map[string]string, len(targets))
-			cell[e.Spec] = row
+			kinds[e.Spec] = row
 		}
 		row[e.Target] = e.Kind
+	}
+	cell := func(spec, target string) string {
+		if v := kinds[spec][target]; v != "" {
+			return v
+		}
+		return "-"
 	}
 
 	specCol := "spec"
 	specWidth := len(specCol)
 	for _, s := range specs {
-		if len(s) > specWidth {
-			specWidth = len(s)
-		}
+		specWidth = max(specWidth, len(s))
 	}
 	colWidth := make([]int, len(targets))
 	for i, t := range targets {
 		colWidth[i] = len(t)
-	}
-	for _, s := range specs {
-		row := cell[s]
-		for i, t := range targets {
-			v := row[t]
-			if v == "" {
-				v = "-"
-			}
-			if kindFilter != "" && v != kindFilter {
-				v = "-"
-			}
-			if len(v) > colWidth[i] {
-				colWidth[i] = len(v)
-			}
+		for _, s := range specs {
+			colWidth[i] = max(colWidth[i], len(cell(s, t)))
 		}
 	}
 
@@ -348,17 +347,9 @@ func renderGraphText(w io.Writer, edges []graphEdge, configuredTargets []string,
 	}
 	b.WriteByte('\n')
 	for _, s := range specs {
-		row := cell[s]
 		fmt.Fprintf(&b, "%-*s |", specWidth, s)
 		for i, t := range targets {
-			v := row[t]
-			if v == "" {
-				v = "-"
-			}
-			if kindFilter != "" && v != kindFilter {
-				v = "-"
-			}
-			fmt.Fprintf(&b, " %-*s", colWidth[i], v)
+			fmt.Fprintf(&b, " %-*s", colWidth[i], cell(s, t))
 		}
 		b.WriteByte('\n')
 	}
@@ -367,31 +358,24 @@ func renderGraphText(w io.Writer, edges []graphEdge, configuredTargets []string,
 }
 
 // graphAxes derives the spec rows and target columns for the matrix.
-// Targets honor the user's configured order so the matrix matches the
-// project layout; specs are sorted alphabetically. Filters narrow each
-// axis so a `--target X` view does not show empty columns for the rest.
-func graphAxes(edges []graphEdge, configuredTargets []string, specFilter, targetFilter string) (specs []string, targets []string) {
+// Targets keep the order of g.targets so the matrix matches the project
+// layout; specs are sorted alphabetically. Both come from the edges, so
+// a filtered view does not show empty rows or columns for the rest.
+func graphAxes(g graphData) (specs []string, targets []string) {
 	specSet := make(map[string]struct{})
 	targetSet := make(map[string]struct{})
-	for _, e := range edges {
+	for _, e := range g.edges {
 		specSet[e.Spec] = struct{}{}
 		targetSet[e.Target] = struct{}{}
 	}
 	for s := range specSet {
-		if specFilter != "" && s != specFilter {
-			continue
-		}
 		specs = append(specs, s)
 	}
 	slices.Sort(specs)
-	for _, t := range configuredTargets {
-		if _, ok := targetSet[t]; !ok {
-			continue
+	for _, t := range g.targets {
+		if _, ok := targetSet[t]; ok {
+			targets = append(targets, t)
 		}
-		if targetFilter != "" && t != targetFilter {
-			continue
-		}
-		targets = append(targets, t)
 	}
 	return specs, targets
 }
