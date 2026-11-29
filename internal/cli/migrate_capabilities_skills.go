@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -94,17 +95,17 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			return nil, nil, fmt.Errorf("%s: %w", a.Path, err)
 		}
 		after, err := rewriteFrontmatter(string(body), func(front string) (string, error) {
+			// The new value was built from the skill as loaded, string
+			// or list. A file edited since then, such as with a tool
+			// taken out, must not get that older list written back.
+			var now map[string]any
+			if err := yaml.Unmarshal([]byte(front), &now); err != nil {
+				return "", err
+			}
+			if !reflect.DeepEqual(now["allowed-tools"], raw) {
+				return "", errors.New("allowed-tools: changed since the skill was loaded; run migrate again")
+			}
 			if scalar {
-				// The new value was built from the skill as loaded. A
-				// file edited since then, such as with a tool taken
-				// out, must not get that older list written back.
-				var now map[string]any
-				if err := yaml.Unmarshal([]byte(front), &now); err != nil {
-					return "", err
-				}
-				if now["allowed-tools"] != text {
-					return "", errors.New("allowed-tools: changed since the skill was loaded; run migrate again")
-				}
 				return rewriteTopLevelYAMLKeys(front, []yamlKeyRewrite{{Key: "allowed-tools", NewKey: "allowed-tools", Value: strings.Join(can, ", ")}})
 			}
 			rewritten, err := rewriteTopLevelYAMLSequence(front, yamlSequenceRewrite{Key: "allowed-tools", NewKey: "allowed-tools", Items: items})

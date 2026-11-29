@@ -136,3 +136,57 @@ func TestMigrate_CapabilitiesRewritesAStringThatMixesSharedAndNativeNames(t *tes
 		t.Errorf("a second run must find nothing: %v\n%s", err, out)
 	}
 }
+
+// The list form gets the same check as the string form: a list narrowed
+// since the skill was loaded must not get the older entry written back.
+func TestMigrate_CapabilitiesDoesNotRewriteAListChangedSinceTheSkillWasLoaded(t *testing.T) {
+	dir := newProject(t)
+	silence(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	skill := filepath.Join(dir, ".agnostic-ai", "skills", "greet", "SKILL.md")
+	writeFile(t, skill, "---\nname: greet\ndescription: Greet.\nallowed-tools: [read, Bash]\n---\n\nHi.\n")
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := "---\nname: greet\ndescription: Greet.\nallowed-tools: [read, Grep]\n---\n\nHi.\n"
+	writeFile(t, skill, edited)
+
+	scope := loadedMigrationScope(".", cfg, b)
+	pending := planMigrations(scope, []specMigration{capabilitiesSkillToolsMigration})
+	if len(pending) != 1 || len(pending[0].changes) != 0 || len(pending[0].skips) != 1 || !strings.Contains(pending[0].skips[0].Reason, "changed since the skill was loaded; run migrate again") {
+		t.Fatalf("a list edited since the load must be a skip: %+v", pending)
+	}
+	if err := applyMigrations(scope, pending); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(skill); string(got) != edited {
+		t.Errorf("the edited skill must stay as written, without shell:\n%s", got)
+	}
+}
+
+// A list that already mixes a shared name with a Claude Code one is
+// rewritten, and a second run finds nothing.
+func TestMigrate_CapabilitiesRewritesAListThatMixesSharedAndNativeNames(t *testing.T) {
+	dir := newProject(t)
+	silence(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	skill := filepath.Join(dir, ".agnostic-ai", "skills", "greet", "SKILL.md")
+	writeFile(t, skill, "---\nname: greet\ndescription: Greet.\nallowed-tools: [read, Bash]\n---\n\nHi.\n")
+	mustSync(t)
+
+	if out, err := runCLI(t, "migrate"); err != nil || !strings.Contains(out, "rewrote .agnostic-ai/skills/greet/SKILL.md") {
+		t.Fatalf("migrate: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(skill); string(got) != "---\nname: greet\ndescription: Greet.\nallowed-tools: [read, shell]\n---\n\nHi.\n" {
+		t.Errorf("SKILL.md =\n%s", got)
+	}
+	if out, err := runCLI(t, "sync", "--check", "--gitignore=off"); err != nil {
+		t.Errorf("sync --check after migrate: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "migrate"); err != nil || !strings.Contains(out, "no migrations apply") {
+		t.Errorf("a second run must find nothing: %v\n%s", err, out)
+	}
+}
