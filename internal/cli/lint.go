@@ -457,27 +457,31 @@ func lintDuplicateNames(entries []spec.Entry) []lintFinding {
 
 // lintDeadSpecs flags individual specs whose kind is not supported by any
 // enabled target (LINT004, warn), one finding per spec so the user can act
-// on each file. validate prints the same findings as notes (deadSpecNotes).
+// on each file. validate reports the same specs (deadSpecIssues).
 func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) []lintFinding {
-	enabled := setOf(targets...)
 	var out []lintFinding
-	for _, e := range entries {
-		if anyTargetSupports(e.Kind, enabled, support) {
-			continue
-		}
-		supporters := sortedKeys(support[e.Kind])
-		msg := fmt.Sprintf(
-			"%s spec not consumed by any enabled target; targets that support %s: %s",
-			e.Kind, kindPlural(e.Kind), commaList(supporters),
-		)
-		out = append(out, lintFinding{
-			Code:     "LINT004",
-			Severity: lintWarn,
-			Path:     e.Path,
-			Message:  msg,
-		})
+	for _, e := range deadSpecs(entries, targets, support) {
+		out = append(out, lintFinding{Code: "LINT004", Severity: lintWarn, Path: e.Path, Message: deadSpecMessage(e, support)})
 	}
 	return out
+}
+
+// deadSpecs returns the specs whose kind no enabled target reads. lint,
+// validate and the web client all ask it, so they cannot disagree.
+func deadSpecs(entries []spec.Entry, targets []string, support kindSupport) []spec.Entry {
+	enabled := setOf(targets...)
+	var out []spec.Entry
+	for _, e := range entries {
+		if !anyTargetSupports(e.Kind, enabled, support) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func deadSpecMessage(e spec.Entry, support kindSupport) string {
+	return fmt.Sprintf("%s spec not consumed by any enabled target; targets that support %s: %s",
+		e.Kind, kindPlural(e.Kind), commaList(sortedKeys(support[e.Kind])))
 }
 
 // lintHookMatcherMisuse flags hook specs whose event does not consume a

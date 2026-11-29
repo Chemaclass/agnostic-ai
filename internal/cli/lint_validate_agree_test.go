@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -111,5 +112,81 @@ func TestLintAndValidate_NameADuplicateWithOneSentence(t *testing.T) {
 	want := "loaded 1 spec.\n1 issue found:\n    LINT003 .agnostic-ai/agents/helper.md: " + sentence + "\n"
 	if validateOut != want {
 		t.Errorf("validate stdout = %q, want %q", validateOut, want)
+	}
+}
+
+// clineMCPProject writes a project whose one target, cline, reads no MCP
+// server, with one MCP spec and the given extra config and spec lines.
+func clineMCPProject(t *testing.T, config, mcp string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n"+config)
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "files.yaml"), "command: npx\n"+mcp)
+	testutil.Chdir(t, dir)
+	silence(t)
+	return dir
+}
+
+// With on-unsupported: error sync rejects a spec its target cannot
+// take, so validate must not pass it with a note.
+func TestValidate_FailsOnASpecSyncRejectsUnderOnUnsupportedError(t *testing.T) {
+	clineMCPProject(t, "on-unsupported: error\n", "")
+	file := filepath.Join(".agnostic-ai", "mcps", "files.yaml")
+
+	lintOut, _, lintErr := runSplit(t, "lint")
+	if lintErr != nil {
+		t.Errorf("LINT004 stays a warning for lint: %v", lintErr)
+	}
+	prefix := "LINT004 [warn] " + file + ": "
+	line, _ := lineWithPrefix(lintOut, prefix)
+	sentence := strings.TrimPrefix(line, prefix)
+	if !strings.HasPrefix(sentence, "mcp spec not consumed by any enabled target; targets that support mcps: ") {
+		t.Fatalf("lint did not report %s as LINT004:\n%s", file, lintOut)
+	}
+
+	out, notes, err := runSplit(t, "validate")
+	if err == nil {
+		t.Errorf("validate passed a spec sync rejects")
+	}
+	want := "loaded 1 spec.\n1 issue found:\n    LINT004 " + file + ": " + sentence + "; sync fails on it under on-unsupported: error\n"
+	if out != want {
+		t.Errorf("validate stdout = %q, want %q", out, want)
+	}
+	if notes != "" {
+		t.Errorf("the issue must not print as a note too, stderr = %q", notes)
+	}
+	if _, syncErr := runCLI(t, "sync"); errs.CodeOf(syncErr) != errs.CodeUnsupportedKind {
+		t.Errorf("sync should reject the same spec, got %v", syncErr)
+	}
+}
+
+// Under the default policy sync skips the spec and passes, and so does
+// validate, with the note.
+func TestValidate_PassesOnASpecSyncSkipsUnderTheDefaultPolicy(t *testing.T) {
+	clineMCPProject(t, "", "")
+
+	out, notes, err := runSplit(t, "validate")
+	if err != nil || out != "loaded 1 spec. ok.\n" {
+		t.Errorf("validate err = %v, stdout = %q", err, out)
+	}
+	if !strings.HasPrefix(notes, "note: LINT004 "+filepath.Join(".agnostic-ai", "mcps", "files.yaml")+": mcp spec not consumed by any enabled target; ") || strings.Contains(notes, "on-unsupported") {
+		t.Errorf("validate stderr = %q, want the plain LINT004 note", notes)
+	}
+	if _, syncErr := runCLI(t, "sync"); syncErr != nil {
+		t.Errorf("sync should pass: %v", syncErr)
+	}
+}
+
+// A spec whose own targets list leaves out every enabled tool is never
+// handed to one, so sync passes under the error policy and so does validate.
+func TestValidate_PassesOnASpecItsOwnTargetsKeepFromSync(t *testing.T) {
+	clineMCPProject(t, "on-unsupported: error\n", "targets: [claude]\n")
+
+	out, _, err := runSplit(t, "validate")
+	if err != nil || out != "loaded 1 spec. ok.\n" {
+		t.Errorf("validate err = %v, stdout = %q", err, out)
+	}
+	if _, syncErr := runCLI(t, "sync"); syncErr != nil {
+		t.Errorf("sync should pass: %v", syncErr)
 	}
 }

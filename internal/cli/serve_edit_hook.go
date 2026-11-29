@@ -405,8 +405,12 @@ func (h *editHandler) addedHookIssues(scope checkScope, entry spec.Entry) hookSp
 			added = append(added, problem)
 		}
 	}
-	for _, dead := range lintDeadSpecs([]spec.Entry{entry}, scope.targets, scope.support) {
-		added = append(added, overviewDisplay(h.root, dead.Path)+": "+dead.Message)
+	for _, dead := range deadSpecs([]spec.Entry{entry}, scope.targets, scope.support) {
+		problem := overviewDisplay(h.root, dead.Path) + ": " + deadSpecMessage(dead, scope.support)
+		// Under on-unsupported: error validate already named it above.
+		if !slices.ContainsFunc(added, func(have string) bool { return strings.HasPrefix(have, problem) }) {
+			added = append(added, problem)
+		}
 	}
 	return added
 }

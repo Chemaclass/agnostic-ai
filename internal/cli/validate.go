@@ -26,8 +26,9 @@ func newValidateCmd() *cobra.Command {
 		Short: "Validate agnostic specs.",
 		Long: "Parses every spec and reports problems. Exit code 1 when any " +
 			"issue is reported, so a CI step can gate on it. A spec no enabled " +
-			"target reads is a note on stderr and does not fail the run; lint " +
-			"reports the same spec as the LINT004 warning.",
+			"target reads is a note on stderr and does not fail the run, unless " +
+			"on-unsupported: error makes sync reject it; lint reports the same " +
+			"spec as the LINT004 warning.",
 		Example: `  # Parse every spec, list any issues (exit 1 if any)
   agnostic-ai validate
 
@@ -45,7 +46,8 @@ func newValidateCmd() *cobra.Command {
 				// A user or plugin skill is valid and invisible here.
 				reportNotes(cmd, agentSkillTypos(b))
 			}
-			reportNotes(cmd, deadSpecNotes(scope))
+			_, notes := deadSpecIssues(scope)
+			reportNotes(cmd, notes)
 			issues := scopeValidationIssues(scope)
 			reportLoaded(cmd, len(entries), len(issues) == 0)
 			reportIssues(cmd, issues)
@@ -102,6 +104,9 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 	issues = append(issues, unparsedFrontmatterIssues(entries)...)
 	issues = append(issues, lintEntries(entries)...)
 	issues = append(issues, lintHookEvents(entries, scope.hookTargets)...)
+	// Here too, so the web client refuses what the command line does.
+	rejected, _ := deadSpecIssues(scope)
+	issues = append(issues, rejected...)
 	if !scope.userLevel {
 		issues = append(issues, agentSkillClashes(scope.cfg, b, scope.targets)...)
 		issues = append(issues, agentFileCredentialIssues(agentFileMCPs(b, scope.targets))...)
@@ -345,17 +350,39 @@ func supportedEventsHint(events []string) string {
 		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
-// deadSpecNotes is each spec no enabled target reads, as lint reports
-// it (LINT004). lint and sync accept such a spec, so validate notes it
-// and passes. It reads lintDeadSpecs, so the two commands cannot differ
-// on which kind a target supports.
-func deadSpecNotes(scope checkScope) []validationIssue {
-	dead := lintDeadSpecs(scope.bundle.All(), scope.targets, scope.support)
-	var out []validationIssue
-	for _, f := range withoutBuiltinFindings(dead, scope.bundle) {
-		out = append(out, validationIssue{Code: f.Code, Path: f.Path, Message: f.Message})
+// deadSpecIssues sorts each spec no enabled target reads, which lint
+// reports as LINT004. sync skips such a spec, so it is a note that does
+// not fail validate, unless the project's on-unsupported policy makes
+// sync reject it: then it is an issue, so a project validate passes is
+// not one sync refuses for this.
+func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
+	for _, e := range deadSpecs(scope.bundle.All(), scope.targets, scope.support) {
+		if e.Layer == layerNameBuiltin {
+			continue
+		}
+		issue := validationIssue{Code: "LINT004", Path: e.Path, Field: string(e.Kind), Message: deadSpecMessage(e, scope.support), entry: e}
+		if !syncRejectsDeadSpec(scope, e) {
+			notes = append(notes, issue)
+			continue
+		}
+		issue.Message += "; sync fails on it under on-unsupported: " + scope.cfg.OnUnsupported
+		issues = append(issues, issue)
 	}
-	return out
+	return issues, notes
+}
+
+// syncRejectsDeadSpec reports whether sync fails on a spec no enabled
+// target reads. A built-in adapter the spec emits to does, under the
+// project's on-unsupported: error (adapters.RejectsUnsupported). The
+// user scope writes only what each tool takes and rejects nothing.
+func syncRejectsDeadSpec(scope checkScope, e spec.Entry) bool {
+	if scope.userLevel || !adapters.RejectsUnsupported(scope.cfg) {
+		return false
+	}
+	return slices.ContainsFunc(scope.targets, func(target string) bool {
+		_, builtin := adapters.Get(target)
+		return builtin && e.EmitsTo(target)
+	})
 }
 
 // hookEventAlias returns the first enabled target that accepts event as
