@@ -354,3 +354,11 @@ func EntrySourcePath(e spec.Entry) string {
 // SetPriorOutputSum tells the merge writers where to find the sum the
 // last sync recorded for a file it wrote whole.
 func SetPriorOutputSum(prior func(path string) string) { emit.PriorOutputSum = prior }
+
+// CommandFieldDroppers returns the targets whose command file has no
+// place for field, so sync writes the command there without it.
+func CommandFieldDroppers(field string) []string { return emit.CommandFieldDroppers(field) }
+
+// CommandOverrideFilterers returns the targets that also drop such a
+// field when it is set under `x-<target>`.
+func CommandOverrideFilterers() []string { return emit.CommandOverrideFilterers() }
