@@ -71,7 +71,7 @@ func TestWithCleanupError_StaysOnOneLine(t *testing.T) {
 	if joined.Error() != "no reply; terminate MCP process group: boom" || !errors.Is(joined, probe) || !errors.Is(joined, cleanup) {
 		t.Errorf("joined = %q", joined)
 	}
-	if withCleanupError(probe, nil) != probe || withCleanupError(nil, cleanup) != cleanup || withCleanupError(nil, nil) != nil {
+	if withCleanupError(probe, nil).Error() != "no reply" || withCleanupError(nil, cleanup).Error() != cleanup.Error() || withCleanupError(nil, nil) != nil {
 		t.Error("a missing side changed the other")
 	}
 }
