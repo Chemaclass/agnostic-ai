@@ -154,7 +154,7 @@ func newDoctorCmd() *cobra.Command {
 					}
 				}
 			}
-			return runDoctorText(cmd, opts)
+			return quietDoctorReport(cmd, func() error { return runDoctorText(cmd, opts) })
 		},
 	}
 	cmd.Flags().StringSliceVarP(&opts.targets, "target", "t", nil, "Targets to check (default: all in config)")
@@ -248,8 +248,11 @@ type doctorTextFindings struct {
 func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configOK := doctorConfigOK()
 
-	// 1. Installed CLIs
-	reportInstalledCLIs(cmd)
+	// 1. Installed CLIs: an inventory, not a check, so --quiet skips it.
+	quiet := verbosity < levelDefault
+	if !quiet {
+		reportInstalledCLIs(cmd)
+	}
 
 	// 2. Config check
 	cmd.Println()
@@ -321,7 +324,9 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	for _, line := range leftOut {
 		cmd.Printf("  ! %s\n", line)
 	}
-	reportUserOwned(cmd, cfg)
+	if !quiet {
+		reportUserOwned(cmd, cfg)
+	}
 	reportLegacyDefaultInstructions(cmd)
 	reportUserNameClashes(cmd, scope.bundle, cfg)
 	// Stop on sync's hand-written file guards before the first --fix write.
@@ -404,7 +409,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	packaging := collectPackagingIgnoreFindings(drift.reports)
 	reportPackagingIgnoreFindings(cmd, packaging)
 	hookTrust, trustCheck := doctorTrustForScope(cfg, targets, opts.checks)
-	if trustCheck != nil {
+	if trustCheck != nil && !quiet {
 		cmd.Printf("\nCodex hook trust:\n  SKIPPED: %s\n", trustCheck.Reason)
 	}
 	reportCodexHookTrust(cmd, hookTrust)
@@ -486,6 +491,12 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	limit := doctorDriftListCap
 	if verbosity >= levelVerbose {
 		limit = 0
+	}
+	// Drift fails doctor, so --quiet still names the files. With --fix
+	// they are reconciled next, and --quiet stays silent.
+	if verbosity < levelDefault && !opts.fix {
+		defer func(previous int) { verbosity = previous }(verbosity)
+		verbosity = levelDefault
 	}
 	hasDrift := printDriftCapped(displayReports, limit)
 	// A target that did not resolve was warned about and skipped,

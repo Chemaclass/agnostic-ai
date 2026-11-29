@@ -84,7 +84,9 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 	if err != nil {
 		return nil, err
 	}
-	defer reportAcceptedCoverageNotes(cmd, scope.cfg, accepted)
+	if verbosity >= levelDefault {
+		defer reportAcceptedCoverageNotes(cmd, scope.cfg, accepted)
+	}
 	cmd.Println()
 	cmd.Println("Spec health:")
 	if len(findings) == 0 {
@@ -163,6 +165,10 @@ func (in doctorNextStepInput) clean() bool {
 // doctorNextStep prints what to do next, one line per check that found
 // something, in the order to act on them.
 func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
+	// --quiet prints findings only, and a clean run has none.
+	if in.configErr == nil && in.clean() && verbosity < levelDefault {
+		return
+	}
 	cmd.Println()
 	cmd.Println("Next step:")
 	if errors.Is(in.configErr, errDoctorNoConfig) {
