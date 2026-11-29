@@ -60,3 +60,35 @@ func TestTargetCompletion_DoctorAndRevert(t *testing.T) {
 		}
 	}
 }
+
+func TestValueCompletion_OffersFixedValuesNotFileNames(t *testing.T) {
+	dir := t.TempDir()
+	lock := "version: 1\npacks:\n  - name: team-pack\n    source: ../team-pack\n"
+	if err := os.WriteFile(filepath.Join(dir, packsLockfile), []byte(lock), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	cases := []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"migrate --only", []string{"migrate", "--only", ""}, []string{"capabilities", "config", "hooks", "mcps", "secrets"}},
+		{"project --against", []string{"project", "--against", ""}, []string{"index", "HEAD"}},
+		{"packs remove", []string{"packs", "remove", ""}, []string{"team-pack"}},
+		{"packs update", []string{"packs", "update", ""}, []string{"team-pack"}},
+		{"packs remove after its one name", []string{"packs", "remove", "team-pack", ""}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := runCompletion(t, tc.args...)
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if directive := lines[len(lines)-1]; directive != ":4" {
+				t.Errorf("directive = %q, want :4 (no file completion):\n%s", directive, out)
+			}
+			if got := lines[:len(lines)-1]; strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Errorf("values = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

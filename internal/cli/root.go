@@ -126,6 +126,7 @@ func NewRootCmd(version string) *cobra.Command {
 		newApprovalsCmd(),
 	)
 	root.ValidArgsFunction = completeCommandAliases
+	registerValueCompletions(root)
 	root.SetHelpCommandGroupID("maintenance")
 	root.SetCompletionCommandGroupID("maintenance")
 	root.InitDefaultCompletionCmd()
