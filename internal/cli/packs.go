@@ -554,9 +554,22 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
+		// A pack cloned from Git comes without its Git folder, so a
+		// local one does too.
+		if d.Name() == ".git" && rel != "." {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
+		}
+		// Stat follows a linked file, whose own mode says nothing.
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -565,7 +578,12 @@ func copyTree(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, 0o644)
+		// Keep the execute bits a skill script needs, and keep the copy
+		// writable by its owner.
+		if err := os.WriteFile(target, data, info.Mode().Perm()|0o600); err != nil {
+			return fmt.Errorf("%s: %w", target, err)
+		}
+		return nil
 	})
 }
 

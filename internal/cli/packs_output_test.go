@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -75,5 +77,34 @@ func TestPacksAdd_ALocalPathKeepsItsAtSign(t *testing.T) {
 	}
 	if !dirExists(filepath.Join(root, packsDir, "plain")) {
 		t.Error("./plain@v1 did not install ./plain")
+	}
+}
+
+func TestPacksAdd_ALocalPackKeepsExecuteBitsAndDropsItsGitFolder(t *testing.T) {
+	root := testutil.TempCwd(t)
+	script := filepath.Join("skills", "pk-skill", "scripts", "run.sh")
+	writeFile(t, filepath.Join(root, "mypack", "skills", "pk-skill", "SKILL.md"), "---\nname: pk-skill\ndescription: Use to test packs\n---\nBody.\n")
+	writeFile(t, filepath.Join(root, "mypack", script), "#!/bin/sh\necho hi\n")
+	if err := os.Chmod(filepath.Join(root, "mypack", script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(root, "mypack", ".git", "HEAD"), "ref: refs/heads/main\n")
+
+	if err := runPacksAdd(root, "./mypack", "", &bytes.Buffer{}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	installed := filepath.Join(root, packsDir, "mypack")
+	if _, err := os.Lstat(filepath.Join(installed, ".git")); !os.IsNotExist(err) {
+		t.Errorf("the installed pack holds a .git folder: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(installed, script))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
+		t.Errorf("the installed script lost its execute bits: %v", info.Mode())
+	}
+	if info, err := os.Stat(filepath.Join(installed, "skills", "pk-skill", "SKILL.md")); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 != 0) {
+		t.Errorf("a plain file should stay plain: %v %v", info, err)
 	}
 }
