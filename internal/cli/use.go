@@ -63,8 +63,6 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			alignToolReads = true
-			defer func() { alignToolReads = false }()
 			added, imported, err := useTools(cmd, tools)
 			if err != nil {
 				return err
@@ -72,7 +70,7 @@ func newUseCmd() *cobra.Command {
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that
 			// stopped halfway finishes on the next try.
-			if err := runSyncPass(".", nil, syncRunOptions{imported: imported}); err != nil {
+			if err := runSyncPass(".", nil, syncRunOptions{imported: imported, alignedReads: true}); err != nil {
 				return err
 			}
 			if len(added) == 0 {
@@ -102,7 +100,7 @@ func newUseCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			printToolReads(logOut, cfg, b, added)
+			printToolReads(logOut, cfg, b, added, true)
 			return nil
 		},
 	}
@@ -522,7 +520,11 @@ func importToolConfig(cfg *config.Config, tools []string) (failed []string, err 
 // printToolReads shows what each tool now reads from .agnostic-ai/: its
 // instructions file, then each kind of spec it got, with where it lives.
 // A spec the last sync pass left out for a tool is not listed for it.
-func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string) {
+// With aligned, as `use` asks, the location column is as wide as the
+// tool's longest location, and a kind's only file in a tool folder is
+// shown as that folder. Without it the table keeps the layout a sync
+// run on its own has had.
+func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string, aligned bool) {
 	for _, t := range tools {
 		mine := adapters.FlatCommandNames(b.For(t), t)
 		if adapters.WritesCommandsAsSkills(cfg, t) {
@@ -561,9 +563,9 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 			}
 			location := where[strings.ToLower(kind)]
 			if location == "" {
-				location = landingLocation(cfg, b, t, entries)
+				location = landingLocation(cfg, b, t, entries, aligned)
 			}
-			if alignToolReads {
+			if aligned {
 				width = max(width, utf8.RuneCountInString(location))
 			}
 			rows = append(rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})

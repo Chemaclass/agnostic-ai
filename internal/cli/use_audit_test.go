@@ -131,11 +131,9 @@ func TestPrintToolReads_NamesShareAColumnWithALongLocation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	alignToolReads = true
-	t.Cleanup(func() { alignToolReads = false })
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"})
+	printToolReads(&out, cfg, b, []string{"cursor"}, true)
 
 	names := map[string]string{"rules": "x, y", "agent": "reviewer"}
 	column := -1
@@ -168,11 +166,9 @@ func TestPrintToolReads_OneSpecShowsItsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	alignToolReads = true
-	t.Cleanup(func() { alignToolReads = false })
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"})
+	printToolReads(&out, cfg, b, []string{"cursor"}, true)
 
 	if strings.Contains(out.String(), ".cursor/agents/reviewer.md") || !strings.Contains(out.String(), ".cursor/agents/ ") {
 		t.Errorf("the agent row must show the folder .cursor/agents/:\n%s", out.String())
@@ -188,7 +184,7 @@ func TestPrintToolReads_SyncKeepsItsLayout(t *testing.T) {
 	}
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"})
+	printToolReads(&out, cfg, b, []string{"cursor"}, false)
 
 	for _, want := range []string{"AGENTS.md, services/billing/internal/AGENTS.md x, y\n", "    1 agent          .cursor/agents/reviewer.md reviewer\n"} {
 		if !strings.Contains(out.String(), want) {
