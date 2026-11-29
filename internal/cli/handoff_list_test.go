@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -111,7 +112,7 @@ func TestHandoffList_GitCallsDoNotGrowWithNotes(t *testing.T) {
 		}
 		return calls
 	}
-	if few, many := count(2), count(20); few != many || many > 6 {
+	if few, many := count(2), count(20); few != many || many > 8 {
 		t.Errorf("Git calls: %d for 2 notes, %d for 20 notes; want the same small number", few, many)
 	}
 }
@@ -130,6 +131,38 @@ func TestHandoffList_BatchedChecksSkipATrackedNote(t *testing.T) {
 	if !strings.Contains(out, "task/kept") || strings.Contains(out, "task/tracked") {
 		t.Errorf("want only the untracked note: %s", out)
 	}
+}
+
+func TestHandoffList_SkipsANoteTrackedUnderAnotherSpellingOfItsFolder(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	writeListHandoff(t, filepath.Join(main, ".agnostic-ai", "local", "handoffs", "kept.md"), "task/kept", main, head, "ready", "none")
+	writeListHandoff(t, filepath.Join(main, ".agnostic-ai", "local", "handoffs", "tracked.md"), "task/tracked", main, head, "ready", "none")
+	writeListHandoff(t, filepath.Join(main, ".agnostic-ai", "local", "HANDOFF.md"), "task/legacy", main, head, "ready", "none")
+	if _, err := os.Stat(filepath.Join(main, ".agnostic-ai", "LOCAL", "HANDOFF.md")); err != nil {
+		t.Skip("the disk tells letter case apart")
+	}
+	git(t, main, "-c", "core.ignorecase=false", "add", "-f", ".agnostic-ai/LOCAL/handoffs/tracked.md", ".agnostic-ai/LOCAL/HANDOFF.md")
+	check := func(mode string) {
+		t.Helper()
+		out, err := runRoot(t, "handoff", "list")
+		if err != nil {
+			t.Fatalf("%s: handoff list: %v %s", mode, err, out)
+		}
+		if !strings.Contains(out, "task/kept") || strings.Contains(out, "task/tracked") || strings.Contains(out, "task/legacy") {
+			t.Errorf("%s: want only the untracked note: %s", mode, out)
+		}
+	}
+	check("batched")
+	run := handoffGitRun
+	handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+		if stdin != "" {
+			return "", errors.New("git check-ignore: batch refused")
+		}
+		return run(root, stdin, args...)
+	}
+	t.Cleanup(func() { handoffGitRun = run })
+	check("one check per file")
 }
 
 func TestHandoffList_FallsBackToOneCheckPerFileWhenTheBatchFails(t *testing.T) {

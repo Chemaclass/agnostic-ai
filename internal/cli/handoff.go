@@ -166,11 +166,55 @@ func handoffGit(root string, args ...string) (string, error) {
 	return handoffGitRun(root, "", args...)
 }
 
-// handoffChecks answers two questions for one project with two Git
+// handoffTracked returns the files Git tracks in the project's local
+// folder and its task store. A disk may open one file under another
+// spelling of a folder or file name than the index holds, so the index is
+// listed by depth, with no name in the query, and the disk says which
+// entries lie in the two folders.
+func handoffTracked(project, store string) ([]os.FileInfo, error) {
+	prefix, err := handoffGit(project, "rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, err
+	}
+	depth := ":(top,glob)" + strings.Repeat("*/", strings.Count(prefix, "/")+2)
+	listed, err := handoffGit(project, "ls-files", "-z", "--", depth+"*", depth+"*/*")
+	if err != nil {
+		return nil, err
+	}
+	var folders, tracked []os.FileInfo
+	for _, dir := range []string{filepath.Dir(store), store} {
+		if info, err := os.Stat(dir); err == nil {
+			folders = append(folders, info)
+		}
+	}
+	inFolder := map[string]bool{}
+	for name := range strings.SplitSeq(listed, "\x00") {
+		if name == "" {
+			continue
+		}
+		path := filepath.Join(project, filepath.FromSlash(name))
+		dir := filepath.Dir(path)
+		same, seen := inFolder[dir]
+		if !seen {
+			info, err := os.Stat(dir)
+			same = err == nil && slices.ContainsFunc(folders, func(folder os.FileInfo) bool { return os.SameFile(folder, info) })
+			inFolder[dir] = same
+		}
+		if !same {
+			continue
+		}
+		if info, err := os.Lstat(path); err == nil {
+			tracked = append(tracked, info)
+		}
+	}
+	return tracked, nil
+}
+
+// handoffChecks answers two questions for one project with three Git
 // commands, however many files there are: whether Git ignores the task
 // store, and which of files are safe to read. A safe file is a regular
 // file reached through no link that Git ignores and does not track. When
-// a batched command fails, each file is checked on its own instead.
+// the batched ignore check fails, each file is checked on its own instead.
 func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) bool) {
 	probe := filepath.Join(store, "handoff.md")
 	infos := map[string]os.FileInfo{}
@@ -187,37 +231,42 @@ func handoffChecks(project, store string, files []string) (storeIgnored bool, sa
 			ask = append(ask, path)
 		}
 	}
+	none := func(string) bool { return false }
 	if len(ask) == 0 {
-		return false, func(string) bool { return false }
+		return false, none
 	}
 	// check-ignore exits 1 when it matched no path, which is an answer.
 	ignored, err := handoffGitRun(project, strings.Join(ask, "\x00")+"\x00", "check-ignore", "-z", "--stdin")
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
 		ignored, err = "", nil
 	}
-	var listed string
-	if err == nil {
-		listed, err = handoffGit(project, "ls-files", "-z", "--", filepath.Join(project, ".agnostic-ai", "local"))
-	}
+	var isIgnored func(string) bool
 	if err != nil {
-		return handoffIgnoredStore(project), func(path string) bool { return handoffSafeFile(project, path) }
-	}
-	// A tracked file is matched by identity on disk: the index may spell
-	// its name in another letter case than the folder listing does.
-	var tracked []os.FileInfo
-	for name := range strings.SplitSeq(listed, "\x00") {
-		if info, err := os.Lstat(filepath.Join(project, name)); name != "" && err == nil {
-			tracked = append(tracked, info)
+		storeIgnored = handoffIgnoredStore(project)
+		isIgnored = func(path string) bool {
+			_, err := handoffGit(project, "check-ignore", "-q", "--", path)
+			return err == nil
 		}
+	} else {
+		// Git echoes each ignored path as it was given, bar the separator.
+		names := map[string]bool{}
+		for name := range strings.SplitSeq(ignored, "\x00") {
+			names[filepath.ToSlash(name)] = true
+		}
+		storeIgnored = names[filepath.ToSlash(probe)]
+		isIgnored = func(path string) bool { return names[filepath.ToSlash(path)] }
 	}
-	// Git echoes each ignored path as it was given, bar the separator.
-	names := map[string]bool{}
-	for name := range strings.SplitSeq(ignored, "\x00") {
-		names[filepath.ToSlash(name)] = true
+	if len(infos) == 0 {
+		return storeIgnored, none
 	}
-	return names[filepath.ToSlash(probe)], func(path string) bool {
+	// With no list of tracked files, no file is known to be untracked.
+	tracked, err := handoffTracked(project, store)
+	if err != nil {
+		return storeIgnored, none
+	}
+	return storeIgnored, func(path string) bool {
 		info, ok := infos[path]
-		return ok && names[filepath.ToSlash(path)] && !slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) })
+		return ok && isIgnored(path) && !slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) })
 	}
 }
 
@@ -419,21 +468,6 @@ func handoffIgnoredStore(project string) bool {
 	}
 	_, err := handoffGit(project, "check-ignore", "-q", "--", filepath.Join(project, ".agnostic-ai", "local", "handoffs", "handoff.md"))
 	return err == nil
-}
-
-func handoffSafeFile(project, path string) bool {
-	if !handoffNoSymlinks(project, path) {
-		return false
-	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	if _, err := handoffGit(project, "check-ignore", "-q", "--", path); err != nil {
-		return false
-	}
-	_, err = handoffGit(project, "ls-files", "--error-unmatch", "--", path)
-	return err != nil
 }
 
 func handoffNoSymlinks(root, path string) bool {
