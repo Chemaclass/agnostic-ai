@@ -43,6 +43,84 @@ func TestRefreshCompanionForUpgrade_QuietTakesBothStreamsAtOnce(t *testing.T) {
 	}
 }
 
+// The CLI install and the companion refresh both report the provenance
+// result through checkReleaseProvenance, so --quiet keeps it on both.
+func TestUpgradeCommand_QuietKeepsTheProvenanceResult(t *testing.T) {
+	prev := verbosity
+	t.Cleanup(func() { verbosity = prev })
+	t.Setenv(verifyAttestationEnv, "")
+	unchecked := func(out io.Writer) error {
+		return checkReleaseProvenance(out, []byte("archive"), "asset.tar.gz", "2.0.0", func(string, string) error {
+			return provenanceUnchecked{reason: "the GitHub CLI (gh) is not installed"}
+		})
+	}
+	verified := func(out io.Writer) error {
+		return checkReleaseProvenance(out, []byte("archive"), "asset.tar.gz", "2.0.0", func(string, string) error { return nil })
+	}
+	const uncheckedLine = "Build provenance not checked: the GitHub CLI (gh) is not installed. The checksum matched.\n"
+	const verifiedLine = "Build provenance verified with gh attestation verify.\n"
+	companionOnly := upgradeInfo{Path: "/tool", Method: installHomebrew, Version: "2.0.0", Latest: "2.0.0"}
+	cliInstall := upgradeInfo{Path: "/tool", Method: installBinary, Version: "1.0.0", Latest: "2.0.0"}
+	for _, tc := range []struct {
+		name      string
+		info      upgradeInfo
+		companion bool
+		result    func(io.Writer) error
+		want      string
+	}{
+		{"companion only refresh, unchecked", companionOnly, true, unchecked, uncheckedLine},
+		{"companion only refresh, verified", companionOnly, true, verified, verifiedLine},
+		{"CLI install, unchecked", cliInstall, false, unchecked, uncheckedLine},
+		{"CLI install, verified", cliInstall, false, verified, verifiedLine},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			deps := upgradeDeps{
+				detect: func(string) (upgradeInfo, error) { return tc.info, nil },
+				install: func(out io.Writer, _, _, _ string, _ *http.Client) error {
+					_, _ = io.WriteString(out, "Downloading the archive.\n")
+					return tc.result(out)
+				},
+			}
+			if tc.companion {
+				deps.companion = &upgradeCompanionDeps{
+					installed: func() (bool, error) { return true, nil },
+					current:   func() (string, bool, error) { return "1.0.0", true, nil },
+					run: func(_, _ string, args []string, out io.Writer) (string, error) {
+						if args[0] == "--version" {
+							return "agnostic-ai version 2.0.0", nil
+						}
+						_, _ = io.WriteString(out, "Downloading the companion for agnostic-ai 2.0.0.\n")
+						err := tc.result(out)
+						_, _ = io.WriteString(out, "Companion installed.\n")
+						return "", err
+					},
+				}
+			}
+			root := NewRootCmd("1.0.0")
+			for _, command := range root.Commands() {
+				if command.Name() == "upgrade" {
+					root.RemoveCommand(command)
+				}
+			}
+			root.AddCommand(newUpgradeCmdWithDeps(deps))
+			root.SetArgs([]string{"upgrade", "-q"})
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(io.Discard)
+			if err := root.Execute(); err != nil {
+				t.Fatalf("execute: %v", err)
+			}
+			if !strings.Contains(out.String(), tc.want) {
+				t.Errorf("stdout = %q, want the provenance result %q", out.String(), tc.want)
+			}
+			if strings.Contains(out.String(), "Companion installed.") || strings.Contains(out.String(), "Downloading the companion") {
+				t.Errorf("stdout = %q, want companion progress dropped", out.String())
+			}
+		})
+	}
+}
+
 func TestUpgradeCommand_QuietSilencesCompanionRefresh(t *testing.T) {
 	prev := verbosity
 	t.Cleanup(func() { verbosity = prev })

@@ -83,7 +83,8 @@ func defaultUpgradeCompanionDeps() *upgradeCompanionDeps {
 // refreshCompanionForUpgrade refreshes the companion for an upgrade.
 // Under --quiet it holds the refresh output back: a failed refresh prints
 // all of it, since that is the failure detail, and a refresh that worked
-// prints only its "! " warnings.
+// prints only its "! " warnings and the build provenance result, which a
+// quiet CLI install prints too.
 func refreshCompanionForUpgrade(out io.Writer, quiet bool, info upgradeInfo, version string, deps upgradeCompanionDeps) error {
 	if !quiet {
 		return refreshUpgradedCompanion(out, info, version, deps)
@@ -94,7 +95,7 @@ func refreshCompanionForUpgrade(out io.Writer, quiet bool, info upgradeInfo, ver
 		return err
 	}
 	for line := range strings.Lines(held.buf.String()) {
-		if strings.HasPrefix(line, "! ") {
+		if strings.HasPrefix(line, "! ") || strings.HasPrefix(line, provenanceResultPrefix) {
 			_, _ = io.WriteString(out, line)
 		}
 	}

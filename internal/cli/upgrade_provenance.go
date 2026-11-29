@@ -22,6 +22,9 @@ const (
 	// gh exits 4 when a command needs a login it does not have.
 	ghAuthRequiredExit = 4
 	ghVerifyTimeout    = time.Minute
+	// provenanceResultPrefix opens every line checkReleaseProvenance
+	// prints. A quiet upgrade keeps the lines that start with it.
+	provenanceResultPrefix = "Build provenance "
 )
 
 // firstAttestedRelease is the first release whose archives carry build
@@ -52,14 +55,14 @@ type provenanceCheck func(archivePath, version string) error
 func checkReleaseProvenance(out io.Writer, archive []byte, asset, version string, verify provenanceCheck) error {
 	required := os.Getenv(verifyAttestationEnv) == "1"
 	if os.Getenv(verifyAttestationEnv) == "0" {
-		_, _ = fmt.Fprintf(out, "Build provenance not checked: %s=0. The checksum matched.\n", verifyAttestationEnv)
+		_, _ = fmt.Fprintf(out, provenanceResultPrefix+"not checked: %s=0. The checksum matched.\n", verifyAttestationEnv)
 		return nil
 	}
 	if !releaseHasProvenance(version) {
 		if required {
 			return fmt.Errorf("%s: v%s predates build provenance, which starts at %s", asset, version, firstAttestedTag())
 		}
-		_, _ = fmt.Fprintf(out, "Build provenance not checked: releases before %s do not publish it.\n", firstAttestedTag())
+		_, _ = fmt.Fprintf(out, provenanceResultPrefix+"not checked: releases before %s do not publish it.\n", firstAttestedTag())
 		return nil
 	}
 	file, err := os.CreateTemp("", "agnostic-ai-release-*.tar.gz")
@@ -78,12 +81,12 @@ func checkReleaseProvenance(out io.Writer, archive []byte, asset, version string
 	var unchecked provenanceUnchecked
 	switch {
 	case errors.As(err, &unchecked) && !required:
-		_, _ = fmt.Fprintf(out, "Build provenance not checked: %s. The checksum matched.\n", unchecked.reason)
+		_, _ = fmt.Fprintf(out, provenanceResultPrefix+"not checked: %s. The checksum matched.\n", unchecked.reason)
 		return nil
 	case err != nil:
 		return fmt.Errorf("%s: %w", asset, err)
 	}
-	_, _ = fmt.Fprintln(out, "Build provenance verified with gh attestation verify.")
+	_, _ = fmt.Fprintln(out, provenanceResultPrefix+"verified with gh attestation verify.")
 	return nil
 }
 
