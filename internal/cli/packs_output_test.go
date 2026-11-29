@@ -211,3 +211,18 @@ func TestGitClone_AFailedCloneHidesTheExitStatus(t *testing.T) {
 		t.Errorf("gitClone of a missing repository: %v", err)
 	}
 }
+
+func TestPacks_SubcommandHelpHasADescriptionAndExamples(t *testing.T) {
+	for _, sub := range []string{"add", "remove", "list", "update"} {
+		out, err := runCLI(t, "packs", sub, "--help")
+		if err != nil || !strings.Contains(out, "Examples:") || !strings.Contains(out, packsLockfile) {
+			t.Errorf("packs %s --help lacks examples or the lockfile name: err = %v\n%s", sub, err, out)
+		}
+	}
+	out, _ := runCLI(t, "packs", "add", "--help")
+	for _, want := range []string{"@ref", "git@host:org/repo", "ssh://", "file://", "./folder", "--name"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("packs add --help does not mention %s:\n%s", want, out)
+		}
+	}
+}

@@ -88,7 +88,35 @@ func newPacksAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <source>",
 		Short: "Install a spec pack from a Git URL or local directory.",
-		Args:  cobra.ExactArgs(1),
+		Long: `Install a spec pack into .agnostic-ai/packs/<name>/ and record it in
+agnostic.packs.lock. Run it from the project root, then run
+agnostic-ai sync to write the pack's specs to your tools.
+
+A source is one of:
+
+  github.com/org/repo      a host path, cloned over https
+  https://host/org/repo    an https URL
+  ssh://git@host/org/repo  an ssh URL
+  git@host:org/repo        the short ssh form
+  ./folder, ../folder, /abs/folder, file:///abs/folder
+                           a local folder, copied as it is now
+
+Add @ref to a Git source to install a tag or branch, as in
+github.com/org/repo@v1.2.0. Without it the default branch is installed.
+A local folder takes no ref, and must start with ./, ../, / or file://.
+
+The pack is named after the last part of the source, without a .git
+suffix; --name sets another name. Adding a pack that is already
+installed reinstalls it.`,
+		Example: `  # Install a pack at a tag
+  agnostic-ai packs add github.com/obra/superpowers@v6.4.2
+
+  # Install the default branch over ssh
+  agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install from a local directory, under another name
+  agnostic-ai packs add ./path/to/pack --name team-rules`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
@@ -109,7 +137,13 @@ func newPacksRemoveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Uninstall a spec pack.",
-		Args:  cobra.ExactArgs(1),
+		Long: `Delete the pack's folder under .agnostic-ai/packs/ and its entry in
+agnostic.packs.lock. The name is the first column of agnostic-ai packs
+list. Run agnostic-ai sync afterwards to remove the files the pack
+generated for your tools.`,
+		Example: `  agnostic-ai packs remove superpowers
+  agnostic-ai sync`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
@@ -132,7 +166,12 @@ func newPacksListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List installed spec packs.",
-		Args:  cobra.NoArgs,
+		Long: `List the packs recorded in agnostic.packs.lock, one per line: the pack
+name, a tab, then its source. A Git pack shows source@ref, with HEAD for
+the default branch, and the first 8 characters of the recorded commit in
+parentheses. A local pack shows its path.`,
+		Example: `  agnostic-ai packs list`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runPacksList(".", cmd.OutOrStdout())
 		},
@@ -144,7 +183,23 @@ func newPacksUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update [<name>]",
 		Short: "Reinstall packs at the commit recorded in the lockfile.",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Reinstall every pack in agnostic.packs.lock, or the one named. Run it
+after a fresh clone, where the lockfile is present and the packs folder
+is not.
+
+A Git pack is installed at its recorded commit, even if its tag or
+branch has moved. With --latest it moves to the newest commit of its
+recorded tag or branch and the lockfile records that commit. A local
+pack is copied again as it is now.`,
+		Example: `  # Reinstall all packs at the commits in agnostic.packs.lock
+  agnostic-ai packs update
+
+  # Reinstall one pack
+  agnostic-ai packs update superpowers
+
+  # Move packs to the newest commit of their recorded tag or branch
+  agnostic-ai packs update --latest`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
@@ -663,8 +718,7 @@ func gitClone(source, ref, dest string) (string, error) {
 	cloneURL := gitSourceURL(source)
 	if err := runCmd("git", gitCloneArgs(cloneURL, ref, dest)...); err != nil {
 		// Git already printed why it failed; its exit status adds nothing.
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", &plainError{msg: "git clone failed (see the git output above)", err: err}
 		}
 		return "", fmt.Errorf("git clone: %w", err)
