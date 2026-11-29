@@ -53,7 +53,7 @@ Reads one JSON object on standard input. It takes these keys, each at most once:
 | `gives` | Optional `{worktree, paths}` for a handoff that offers claimed files. |
 | `model` | The model the agent says it runs: up to 80 letters, digits, spaces and `. _ : / -`. The thread stores it as stated by the agent. |
 
-Any other key, such as `from`, `by`, `state`, `n`, a time stamp, `cap` or `events`, is refused with `format`. A review request with a `body` or an unknown `refs` key is refused with `echo`. The store checks the refs again, and drops the `branch` and `uncommitted` values it computes itself. Run a review request or handoff from inside the source worktree. For a handoff, the command fills in the worktree, branch, commit and any handoff note itself.
+Any other key, such as `from`, `by`, `state`, `n`, a time stamp, `cap` or `events`, is refused with `format`. So is empty input, and input that is not a JSON object; each says which it is. A review request with a `body` or an unknown `refs` key is refused with `echo`. The store checks the refs again, and drops the `branch` and `uncommitted` values it computes itself. Run a review request or handoff from inside the source worktree. For a handoff, the command fills in the worktree, branch, commit and any handoff note itself.
 
 ```bash
 agnostic-ai mailbox send <<'MSG'

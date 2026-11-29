@@ -111,6 +111,16 @@ func parseMailboxPayload(ctx context.Context, agent mailboxAgent, raw []byte) (m
 		return mailbox.SendRequest{}, mailbox.NewRefusal("size")
 	}
 	fields := mailboxFields(raw)
+	if fields == nil {
+		// Still a format refusal, so the audit counts it as before.
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return mailbox.SendRequest{}, &mailbox.Refusal{Guard: "format", Reason: "No message on standard input.", Next: "Pass one JSON object on standard input."}
+		}
+		return mailbox.SendRequest{}, &mailbox.Refusal{
+			Guard: "format", Reason: "The input is not a JSON object the mailbox can read.",
+			Next: `Pass one JSON object, such as {"to": "codex:<session ID>", "type": "question", "body": "..."}.`,
+		}
+	}
 	if !mailboxKeysAllowed(fields, "to", "thread", "type", "body", "refs", "gives", "model") {
 		return mailbox.SendRequest{}, &mailbox.Refusal{
 			Guard: "format", Reason: "A message takes one JSON object with to or thread, type, body, refs, gives and model, each once.",

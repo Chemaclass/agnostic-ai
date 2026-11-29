@@ -69,3 +69,25 @@ func TestMailboxCommands_NameAMalformedThreadIDAndN(t *testing.T) {
 		}
 	}
 }
+
+func TestMailboxSend_SaysWhenTheInputIsEmptyOrNotAnObject(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	f.as(agentClaude)
+	for _, test := range []struct{ input, want string }{
+		{"", "No message"},
+		{" \n", "No message"},
+		{"{x", "not a JSON object"},
+		{"[]", "not a JSON object"},
+	} {
+		out, err := f.send(test.input)
+		requireMailboxRefusal(t, out, err, "format")
+		if err != nil && (strings.Contains(err.Error(), "Remove the other fields") || !strings.Contains(err.Error(), test.want)) {
+			t.Errorf("send %q = %q, want %q", test.input, err, test.want)
+		}
+	}
+	out, err := f.send(`{"to":"codex:` + mailboxCodexID + `","type":"question","body":"Hi","by":"human"}`)
+	requireMailboxRefusal(t, out, err, "format")
+	if err != nil && !strings.Contains(err.Error(), "Remove the other fields") {
+		t.Errorf("an unknown key = %q", err)
+	}
+}
