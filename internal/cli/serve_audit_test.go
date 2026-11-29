@@ -84,3 +84,25 @@ func TestServe_SaysWhatToDoWhenTheAddressIsInUse(t *testing.T) {
 		}
 	}
 }
+
+func TestDirFlag_NamesAMissingFolderInOneMessage(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	missing := filepath.Join(t.TempDir(), "gone")
+	file := filepath.Join(t.TempDir(), "file")
+	writeFile(t, file, "x")
+	for _, args := range [][]string{{"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
+		_, err := runCLI(t, append(args, "--dir", missing)...)
+		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %v, want %q", args, err, want)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
+		}
+		_, err = runCLI(t, append(args, "--dir", file)...)
+		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %v, want %q", args, err, want)
+		}
+	}
+}
