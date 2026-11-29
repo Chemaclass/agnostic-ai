@@ -757,6 +757,12 @@ func newMemoryIndexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// status prints one routine line per store, which --quiet drops.
+			status := func(format string, args ...any) {
+				if verbosity != levelQuiet {
+					cmd.Printf(format, args...)
+				}
+			}
 			found := false
 			for _, s := range stores {
 				c, ok, err := loadMemoryStore(s)
@@ -767,7 +773,7 @@ func newMemoryIndexCmd() *cobra.Command {
 					return err
 				} else if created {
 					found = true
-					cmd.Printf("%s: created, %d fact%s\n", filepath.ToSlash(s.indexPath()), len(c.topics), plural(len(c.topics)))
+					status("%s: created, %d fact%s\n", filepath.ToSlash(s.indexPath()), len(c.topics), plural(len(c.topics)))
 					continue
 				}
 				if !ok {
@@ -780,13 +786,13 @@ func newMemoryIndexCmd() *cobra.Command {
 					current = strings.Join(c.index, "\n") + "\n"
 				}
 				if index == current {
-					cmd.Printf("%s: up to date\n", filepath.ToSlash(c.indexPath()))
+					status("%s: up to date\n", filepath.ToSlash(c.indexPath()))
 					continue
 				}
 				if err := os.WriteFile(c.indexPath(), []byte(index), 0o644); err != nil {
 					return fmt.Errorf("%s: %w", c.indexPath(), err)
 				}
-				cmd.Printf("%s: rebuilt, %d fact%s\n", filepath.ToSlash(c.indexPath()), len(c.topics), plural(len(c.topics)))
+				status("%s: rebuilt, %d fact%s\n", filepath.ToSlash(c.indexPath()), len(c.topics), plural(len(c.topics)))
 			}
 			if !found && verbosity != levelQuiet {
 				cmd.Println(memoryNoStoreNotice(stores))

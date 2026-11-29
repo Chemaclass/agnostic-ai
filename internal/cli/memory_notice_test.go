@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -47,5 +49,23 @@ func TestMemoryListAndIndex_QuietPrintsNoNotice(t *testing.T) {
 		if out, err := runRoot(t, "memory", sub, "-q"); err != nil || out != "" {
 			t.Errorf("memory %s -q = %q, err=%v, want no output", sub, out, err)
 		}
+	}
+}
+
+func TestMemoryIndex_QuietPrintsNoStatus(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	writeMemory(t, dir, ".agnostic-ai/memory", map[string]string{"tabs.md": memoryFact("Tabs", "project", "Use tabs")})
+
+	rebuilt, err := runRoot(t, "memory", "index", "-q")
+	if err != nil || rebuilt != "" {
+		t.Errorf("memory index -q = %q, err=%v, want no output", rebuilt, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai", "memory", "MEMORY.md")); err != nil || string(got) != "- [Tabs](tabs.md): Use tabs\n" {
+		t.Errorf("index = %q, err=%v", got, err)
+	}
+	current, err := runRoot(t, "memory", "index", "-q")
+	if err != nil || current != "" {
+		t.Errorf("second memory index -q = %q, err=%v, want no output", current, err)
 	}
 }
