@@ -472,3 +472,28 @@ func TestImportQoder_OAuthCredentialsLeaveServerOut(t *testing.T) {
 		})
 	}
 }
+
+// A Qoder-managed gateway URL wins over `url`, so losing it on import
+// sent the server back to its plain endpoint after the next sync.
+func TestImportUser_QoderMCPGatewayURLRoundTrips(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := filepath.Join(home, qoderSettingsFile)
+	native := `{"mcpServers":{"routed":{"type":"http","url":"https://example.invalid/mcp","qoder_url":"https://gateway.example.invalid/mcp"}}}` + "\n"
+	writeFile(t, path, native)
+	if _, warnings, err := runImportUserTest("qoder"); err != nil {
+		t.Fatalf("import: %v\n%s", err, warnings)
+	}
+	spec := readFile(t, filepath.Join(source, "mcps/routed.yaml"))
+	if !strings.Contains(spec, "x-qoder:") || strings.HasPrefix(spec, "qoder_url") || strings.Contains(spec, "\nqoder_url") {
+		t.Errorf("qoder_url must sit under x-qoder:\n%s", spec)
+	}
+	if _, warnings, err := runUserAgentTest("--only", "qoder"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	if got := readFile(t, path); !strings.Contains(got, `"qoder_url"`) {
+		t.Errorf("sync dropped the gateway URL: %s", got)
+	}
+	if _, warnings, err := runUserAgentTest("--only", "qoder", "--check"); err != nil {
+		t.Errorf("sync --check: %v\n%s", err, warnings)
+	}
+}

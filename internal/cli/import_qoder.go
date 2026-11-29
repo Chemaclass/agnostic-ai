@@ -184,14 +184,24 @@ func importQoderMCP(root, dstDir string) (int, error) {
 	return count, nil
 }
 
+// qoderNativeMCPKeys are server keys only Qoder reads. Import moves them
+// under x-qoder, the one place the next sync writes them back from: left
+// at the top level they were dropped. `qoder_url` routes the server
+// through a Qoder-managed MCP gateway and wins over `url`.
+var qoderNativeMCPKeys = []string{"protocolVersion", "qoder_url"}
+
 func normalizeQoderMCP(server map[string]any) {
-	if revision, ok := server["protocolVersion"].(string); ok {
+	for _, key := range qoderNativeMCPKeys {
+		value, ok := server[key].(string)
+		if !ok {
+			continue
+		}
 		native, _ := server["x-qoder"].(map[string]any)
 		if native == nil {
 			native = map[string]any{}
 		}
-		native["protocolVersion"] = revision
+		native[key] = value
 		server["x-qoder"] = native
-		delete(server, "protocolVersion")
+		delete(server, key)
 	}
 }
