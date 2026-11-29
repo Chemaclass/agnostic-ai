@@ -481,6 +481,31 @@ func TestNew_DryRunPrintsThePreviewUnderQuiet(t *testing.T) {
 	}
 }
 
+// An unknown kind is the first mistake to fix, so --dir must not answer
+// for it (#4187).
+func TestNew_UnknownKindWinsOverDir(t *testing.T) {
+	testutil.Chdir(t, setupEmptyProject(t))
+	if _, _, err := runSplit(t, "new", "bogus", "x", "--dir", "src"); err == nil || !strings.Contains(err.Error(), "unknown kind") {
+		t.Errorf("err=%v, want unknown kind", err)
+	}
+}
+
+// --scope now says where a spec lives, so a bad --dir value must name
+// --dir and not call itself a scope (#4187).
+func TestNew_BadDirErrorNamesTheDirFlag(t *testing.T) {
+	testutil.Chdir(t, setupEmptyProject(t))
+	for _, tc := range []struct{ value, want string }{
+		{"../x", `--dir "../x": parent traversal is not allowed`},
+		{"/abs", `--dir "/abs": use a project-relative directory`},
+		{"./", `--dir "./": omit --dir for project-wide rules`},
+	} {
+		_, _, err := runSplit(t, "new", "rule", "x", "--dir", tc.value)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("--dir %s: err=%v, want %s", tc.value, err, tc.want)
+		}
+	}
+}
+
 // The scope line ends in its own newline, so the template lines it
 // replaces must take theirs along (#4187).
 func TestNew_DirLeavesNoBlankLineInFrontmatter(t *testing.T) {

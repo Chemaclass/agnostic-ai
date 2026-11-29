@@ -81,6 +81,12 @@ func newNewCmd() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, name := strings.ToLower(args[0]), args[1]
+			if !validKind(kind) {
+				if s := suggest.Name(kind, newSpecKinds); s != "" {
+					return fmt.Errorf("unknown kind %q (did you mean %s?); expected one of: %s", kind, s, strings.Join(newSpecKinds, ", "))
+				}
+				return fmt.Errorf("unknown kind %q; expected one of: %s", kind, strings.Join(newSpecKinds, ", "))
+			}
 			dirSet := cmd.Flags().Changed("dir")
 			if cmd.Flags().Changed(scopeFlagName) {
 				switch scope {
@@ -113,20 +119,14 @@ func newNewCmd() *cobra.Command {
 				if kind != "rule" {
 					return errors.New("--dir is supported only for rules")
 				}
-				var err error
-				dir, err = spec.NormalizeScope(dir)
+				normalized, err := spec.NormalizeScope(dir)
 				if err != nil {
-					return err
+					return fmt.Errorf("--dir %q: %s", dir, dirErrorReason(err))
 				}
+				dir = normalized
 				if dir == "" {
 					return errors.New("--dir requires a project-relative subdirectory")
 				}
-			}
-			if !validKind(kind) {
-				if s := suggest.Name(kind, newSpecKinds); s != "" {
-					return fmt.Errorf("unknown kind %q (did you mean %s?); expected one of: %s", kind, s, strings.Join(newSpecKinds, ", "))
-				}
-				return fmt.Errorf("unknown kind %q; expected one of: %s", kind, strings.Join(newSpecKinds, ", "))
 			}
 			if !slugRe.MatchString(name) {
 				return fmt.Errorf("invalid name %q; use lowercase letters, digits, and hyphens (e.g. no-console-log)", name)
@@ -179,6 +179,17 @@ func newNewCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
 		"Print the spec that would be scaffolded (path plus rendered frontmatter and body) without writing it.")
 	return cmd
+}
+
+// dirErrorReason returns why spec.NormalizeScope refused a --dir value,
+// without its `invalid scope "<value>": ` lead. On this command --scope
+// says where a spec lives, so the word would point at the wrong flag.
+func dirErrorReason(err error) string {
+	reason := err.Error()
+	if i := strings.LastIndex(reason, "\": "); i >= 0 {
+		reason = reason[i+len("\": "):]
+	}
+	return strings.Replace(reason, "omit scope", "omit --dir", 1)
 }
 
 // printNewSpecHints says what to do with the spec new just wrote at path,
