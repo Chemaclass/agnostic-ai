@@ -155,7 +155,8 @@ func newNewCmd() *cobra.Command {
 				return fmt.Errorf("%s already exists", path)
 			}
 			if dryRun {
-				summaryf("would create %s\n\n%s", path, body)
+				// The preview is the result, so --quiet keeps it.
+				_, _ = fmt.Fprintf(logOut, "would create %s\n\n%s", path, body)
 				return nil
 			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

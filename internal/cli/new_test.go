@@ -464,6 +464,23 @@ func TestNew_RenderHintQuotesConfiguredSettingsPath(t *testing.T) {
 	}
 }
 
+// The preview is the result of a dry run, so --quiet keeps it, as
+// init and import do (#4187).
+func TestNew_DryRunPrintsThePreviewUnderQuiet(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	out := captureSummary(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"new", "rule", "x", "--dry-run", "--quiet"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "would create") || !strings.Contains(out.String(), "name: x") {
+		t.Errorf("--dry-run --quiet dropped the preview:\n%s", out.String())
+	}
+}
+
 // The scope line ends in its own newline, so the template lines it
 // replaces must take theirs along (#4187).
 func TestNew_DirLeavesNoBlankLineInFrontmatter(t *testing.T) {

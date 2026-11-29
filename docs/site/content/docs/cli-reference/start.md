@@ -134,7 +134,7 @@ agnostic-ai new rule my-style --scope user         # → ~/.agnostic-ai/rules/my
 
 | Flag | Description |
 |------|-------------|
-| `--dry-run` | Preview the destination and exact content. |
+| `--dry-run` | Preview the destination and exact content. `--quiet` keeps the preview. |
 | `--scope <project\|local\|user>` | Where the spec lives. `project` (default) is shared with the team. `local` is yours in this project: see [local overrides](@/docs/local-overrides.md#add-a-spec). `user` is yours in every project and works from any directory: see [user configuration](@/docs/global-configuration.md#source-and-targets). |
 | `--dir <dir>` | `new rule` only. Create a flat rule for a project-relative directory. `--scope <dir>` is the older spelling, still accepted with a deprecation warning on stderr. See [scoped context](@/docs/scoped-context.md). |
 
