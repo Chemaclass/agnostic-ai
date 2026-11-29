@@ -570,6 +570,9 @@ func TestCompanionUpdateApp_NamesABadVersionWhenTheAppIsMissingToo(t *testing.T)
 }
 
 func TestCompanionCommandFolders_MatchesWholePATHEntries(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install-command is macOS only, and these lists use the Unix separator")
+	}
 	local := filepath.Join("/home/me", ".local", "bin")
 	for path, first := range map[string]string{
 		"/opt/usr/local/bin:/bin":      local,
