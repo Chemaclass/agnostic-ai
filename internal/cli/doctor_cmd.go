@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -251,16 +252,6 @@ type doctorTextFindings struct {
 // --fix reconciles drift.
 func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configOK := doctorConfigOK()
-	// Load before the report starts: a warning the load prints on stderr
-	// then comes ahead of the report, as in every command, not inside the
-	// Config section.
-	var (
-		scope   checkScope
-		loadErr error
-	)
-	if configOK {
-		scope, loadErr = loadCheckScope(false)
-	}
 
 	// 1. Installed CLIs: an inventory, not a check, so --quiet skips it.
 	quiet := verbosity < levelDefault
@@ -283,10 +274,13 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		configSection.findingf("  ✗ %v\n", err)
 		return err
 	}
-	if loadErr != nil {
-		configSection.findingf("  ✗ %v\n", loadErr)
-		doctorNextStep(cmd, doctorNextStepInput{configErr: loadErr})
-		return loadErr
+	// The Config line below stands in for the stderr warning about a
+	// requires this build cannot check, so the load does not print it.
+	scope, err := loadProjectCheckScope(io.Discard)
+	if err != nil {
+		configSection.findingf("  ✗ %v\n", err)
+		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
+		return err
 	}
 	cfg := scope.cfg
 	configPath, _, _ := config.ResolveConfigPath(".")

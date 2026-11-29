@@ -161,6 +161,13 @@ func uncheckedRequirement(requires string) (string, bool) {
 }
 
 func requireVersionInScope(source, requires string, userLevel bool) error {
+	return requireVersionWarning(requiresWarnOut, source, requires, userLevel)
+}
+
+// requireVersionWarning is requireVersionInScope with the warning for a
+// build it cannot place written to warn, for a caller that reports the
+// unchecked requirement itself.
+func requireVersionWarning(warn io.Writer, source, requires string, userLevel bool) error {
 	if requires == "" {
 		return nil
 	}
@@ -182,7 +189,7 @@ func requireVersionInScope(source, requires string, userLevel bool) error {
 		if running == "" {
 			running = "(unknown)"
 		}
-		if _, err := fmt.Fprintf(requiresWarnOut, "warning: %s: requires %s, but %s is not a release build; not checked\n", source, req, running); err != nil {
+		if _, err := fmt.Fprintf(warn, "warning: %s: requires %s, but %s is not a release build; not checked\n", source, req, running); err != nil {
 			return fmt.Errorf("write requires warning: %w", err)
 		}
 		return nil

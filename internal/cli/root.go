@@ -228,7 +228,13 @@ func loadProject(root string) (*config.Config, spec.Bundle, error) {
 var loadSpecLayers = spec.LoadLayered
 
 func loadProjectWithLoader(root string, load func([]spec.Layer) (spec.Bundle, error)) (*config.Config, spec.Bundle, error) {
-	cfg, sources, err := loadValidConfig(root)
+	return loadProjectWarning(root, load, requiresWarnOut)
+}
+
+// loadProjectWarning is loadProjectWithLoader with the warning for a
+// requires this build cannot check written to warn.
+func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer) (*config.Config, spec.Bundle, error) {
+	cfg, sources, err := loadValidConfigWarning(root, warn)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
@@ -252,9 +258,13 @@ func loadProjectWithLoader(root string, load func([]spec.Layer) (spec.Bundle, er
 // rejects what sync cannot honor, so doctor config and every command
 // that loads the project agree on what a valid config is.
 func loadValidConfig(root string) (*config.Config, []string, error) {
+	return loadValidConfigWarning(root, requiresWarnOut)
+}
+
+func loadValidConfigWarning(root string, warn io.Writer) (*config.Config, []string, error) {
 	cfg, sources, err := config.LoadWithSources(root)
 	if unknown, ok := errors.AsType[*config.UnknownKeysError](err); ok {
-		if rerr := requireVersion(unknown.Source, unknown.Requires); rerr != nil {
+		if rerr := requireVersionWarning(warn, unknown.Source, unknown.Requires, false); rerr != nil {
 			return nil, nil, withRequiresProject(rerr, root, unknown.Requires, unknown.Targets)
 		}
 	}
@@ -262,7 +272,7 @@ func loadValidConfig(root string) (*config.Config, []string, error) {
 		return nil, nil, err
 	}
 	source := strings.Join(sources, " + ")
-	if err := requireVersion(source, cfg.Requires); err != nil {
+	if err := requireVersionWarning(warn, source, cfg.Requires, false); err != nil {
 		return nil, nil, withRequiresProject(err, root, cfg.Requires, cfg.Targets)
 	}
 	if err := validateConfigTargets(cfg, source); err != nil {

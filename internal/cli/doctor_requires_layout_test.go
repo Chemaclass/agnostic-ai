@@ -36,10 +36,13 @@ func TestDoctor_PrintsTheUncheckedRequiresInsideTheConfigSection(t *testing.T) {
 	if !strings.Contains(section, want) {
 		t.Errorf("the Config section should hold the unchecked requirement as a ! line:\n%s", out)
 	}
-	// The stderr warning every command prints stays, ahead of the report.
-	warning, _, found := strings.Cut(out, "\nInstalled AI CLIs:\n")
-	if !found || !strings.Contains(warning, "warning: agnostic-ai.yaml: requires >=0.100.0, but (devel) is not a release build; not checked\n") {
-		t.Errorf("the stderr warning must come before the report:\n%s", out)
+	if strings.Contains(out, "All checks passed") {
+		t.Errorf("doctor gave a clean verdict with a check that did not run:\n%s", out)
+	}
+	// Text mode says it once: the Config line stands in for the stderr
+	// warning other commands print.
+	if got := strings.Count(out, "not a release build"); got != 1 {
+		t.Errorf("doctor said the requirement was unchecked %d times, want once:\n%s", got, out)
 	}
 
 	quiet, _ := runDoctor(t, "--checks", "project", "-q")
