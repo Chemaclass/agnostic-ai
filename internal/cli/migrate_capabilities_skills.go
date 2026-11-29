@@ -79,7 +79,13 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 		for i, c := range items {
 			can[i] = c
 		}
-		if got, problem := spec.CapabilityTools(can); problem != "" || !slices.Equal(got, tools) {
+		// A list that already mixes neutral and native names, such as
+		// `read, Bash`, is compared by the tools each side stands for.
+		want, problem := spec.CapabilityTools(tools)
+		if problem != "" {
+			want = tools
+		}
+		if got, problem := spec.CapabilityTools(can); problem != "" || !slices.Equal(got, want) {
 			skip("allowed-tools: would not stand for the same tools")
 			continue
 		}

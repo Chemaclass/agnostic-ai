@@ -111,3 +111,28 @@ func TestMigrate_CapabilitiesDoesNotRestoreAToolRemovedSinceTheSkillWasLoaded(t 
 		t.Errorf("the edited skill must stay as written, without Bash or shell:\n%s", got)
 	}
 }
+
+// A string that already mixes a shared name with a Claude Code one is
+// compared by the tools each side stands for, so it is rewritten too.
+func TestMigrate_CapabilitiesRewritesAStringThatMixesSharedAndNativeNames(t *testing.T) {
+	dir := newProject(t)
+	silence(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	skill := filepath.Join(dir, ".agnostic-ai", "skills", "greet", "SKILL.md")
+	writeFile(t, skill, "---\nname: greet\ndescription: Greet.\nallowed-tools: read, Bash\n---\n\nHi.\n")
+	mustSync(t)
+
+	if out, err := runCLI(t, "migrate"); err != nil || !strings.Contains(out, "rewrote .agnostic-ai/skills/greet/SKILL.md") {
+		t.Fatalf("migrate: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(skill); string(got) != "---\nname: greet\ndescription: Greet.\nallowed-tools: read, shell\n---\n\nHi.\n" {
+		t.Errorf("SKILL.md =\n%s", got)
+	}
+	if out, err := runCLI(t, "sync", "--check", "--gitignore=off"); err != nil {
+		t.Errorf("sync --check after migrate: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "migrate"); err != nil || !strings.Contains(out, "no migrations apply") {
+		t.Errorf("a second run must find nothing: %v\n%s", err, out)
+	}
+}
