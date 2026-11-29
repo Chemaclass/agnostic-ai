@@ -223,7 +223,7 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 	if claudeSkillOverridesSelected(scope.cfg, targets) {
 		overrides = collectClaudeSkillOverrides(scope.cfg, scope.bundle, opts.checks == "project")
 	}
-	return printDoctorJSON(cmd, displayReports, handWritten, gate, refs, opts.checkRefs, lint, accepted, hookTrust, collectPackagingIgnoreFindings(reports), trustCheck, skillOverrideRecords(overrides))
+	return printDoctorJSON(cmd, displayReports, handWritten, gate, refs, opts.checkRefs, lint, accepted, hookTrust, collectPackagingIgnoreFindings(reports), trustCheck, skillOverrideRecords(overrides), collectDoctorAdvisories(scope.cfg, scope.bundle, targets))
 }
 
 // doctorTextFindings carries what the text checks found into the final gate.
@@ -640,18 +640,25 @@ type doctorJSONOutput struct {
 	// CoverageAccepted counts the coverage notes coverage.accept matches.
 	CoverageAccepted int                   `json:"coverage_accepted"`
 	SkillOverrides   []skillOverrideRecord `json:"skill_overrides"`
+	// MCPCommands, MCPUnsetEnv and Unmanaged are the checks text mode
+	// prints that never fail doctor.
+	MCPCommands []mcpCommandCheck `json:"mcp_commands"`
+	MCPUnsetEnv []mcpEnvCheck     `json:"mcp_unset_env"`
+	Unmanaged   []unmanagedRecord `json:"unmanaged"`
 }
 
 // printDoctorJSON emits a JSON drift report for `doctor`. Mirrors the schema
 // used by `sync --check --json`: missing, stale, and orphaned files appear
 // in writes. Lint, hook trust, packaging, nested copy, and hook script findings have their own lists. With checkRefs, broken skill
 // references appear in references, and with --check-globs, rules that never load appear in globs.
-func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten error, gate doctorGateFindings, refs []referenceFinding, checkRefs bool, lint []lintFinding, coverageAccepted int, hookTrust []codex.HookTrustFinding, packaging []packagingIgnoreFinding, trustCheck *doctorTrustCheck, skillOverrides []skillOverrideRecord) error {
+func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten error, gate doctorGateFindings, refs []referenceFinding, checkRefs bool, lint []lintFinding, coverageAccepted int, hookTrust []codex.HookTrustFinding, packaging []packagingIgnoreFinding, trustCheck *doctorTrustCheck, skillOverrides []skillOverrideRecord, advisories doctorAdvisories) error {
 	if lint == nil {
 		lint = []lintFinding{}
 	}
 	out := doctorJSONOutput{jsonOutput: jsonOutput{Version: "1", Command: "doctor", Writes: driftRecords(reports)}.forOutput(), Lint: slashLintPaths(lint), HookTrust: slashHookTrustPaths(hookTrust), PackagingIgnore: slashPackagingPaths(packaging), CoverageAccepted: coverageAccepted, HookTrustCheck: trustCheck, SkillOverrides: skillOverrides,
 		Globs: gate.globs, NestedCopies: nestedCopyRecords(gate.nestedCopies), HookScriptDrift: gate.hookScripts}
+	out.MCPCommands, out.MCPUnsetEnv, out.Unmanaged = advisories.mcpCommands, advisories.mcpUnsetEnv, advisories.unmanaged
+	out.addError(advisories.unmanagedErr)
 	out.Writes = withHandWrittenReasons(out.Writes, handWritten)
 	if _, stop := errors.AsType[handWrittenStop](handWritten); !stop {
 		out.addError(withoutNothingWritten(handWritten))

@@ -24,19 +24,39 @@ import (
 // in targets (default: the configured ones) starts are checked. It
 // returns how many commands are missing, for the next step.
 func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, targets []string) int {
-	if len(b.MCPs) == 0 {
+	results := collectMCPCommands(cfg, b, targets)
+	if len(results) == 0 {
 		return 0
 	}
+	cmd.Println()
+	cmd.Println("MCP command resolution:")
+	missing := 0
+	for _, r := range results {
+		if r.Found {
+			cmd.Printf("  ✓ %s (%s) → %s\n", r.Name, r.Command, r.Path)
+			continue
+		}
+		missing++
+		cmd.Printf("  ✗ %s (%s) not found on PATH. %s\n", r.Name, r.Command, installHint(r.Command))
+	}
+	return missing
+}
+
+// mcpCommandCheck is one stdio MCP server and where its command resolves
+// on PATH, as doctor prints it and doctor --json lists it.
+type mcpCommandCheck struct {
+	Name    string `json:"name"`
+	Command string `json:"command"`
+	Found   bool   `json:"found"`
+	Path    string `json:"path,omitempty"`
+}
+
+// collectMCPCommands is the check reportMCPCommandResolution prints.
+func collectMCPCommands(cfg *config.Config, b spec.Bundle, targets []string) []mcpCommandCheck {
 	if len(targets) == 0 {
 		targets = cfg.Targets
 	}
-	type result struct {
-		name string
-		cmd  string
-		path string
-		err  error
-	}
-	var results []result
+	results := []mcpCommandCheck{}
 	for _, e := range b.MCPs {
 		command, _ := e.Meta["command"].(string)
 		if command == "" {
@@ -48,23 +68,12 @@ func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.B
 			continue
 		}
 		resolved, err := exec.LookPath(command)
-		results = append(results, result{name: e.Name, cmd: command, path: resolved, err: err})
-	}
-	if len(results) == 0 {
-		return 0
-	}
-	cmd.Println()
-	cmd.Println("MCP command resolution:")
-	missing := 0
-	for _, r := range results {
-		if r.err == nil {
-			cmd.Printf("  ✓ %s (%s) → %s\n", r.name, r.cmd, r.path)
-			continue
+		if err != nil {
+			resolved = ""
 		}
-		missing++
-		cmd.Printf("  ✗ %s (%s) not found on PATH. %s\n", r.name, r.cmd, installHint(r.cmd))
+		results = append(results, mcpCommandCheck{Name: e.Name, Command: command, Found: err == nil, Path: resolved})
 	}
-	return missing
+	return results
 }
 
 // installHint returns a short, well-known install suggestion for the
@@ -94,14 +103,38 @@ func installHint(command string) string {
 // shell, so the check is advisory and prints names, never values. It
 // returns how many servers read an unset variable, for the next step.
 func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, targets []string) int {
+	results := collectMCPEnvRefs(cfg, b, targets)
+	if len(results) == 0 {
+		return 0
+	}
+	cmd.Println()
+	cmd.Println("MCP environment references:")
+	unset := 0
+	for _, r := range results {
+		if len(r.Unset) == 0 {
+			cmd.Printf("  ✓ %s\n", r.Name)
+			continue
+		}
+		unset++
+		cmd.Printf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", r.Name, strings.Join(r.Unset, ", "))
+	}
+	return unset
+}
+
+// mcpEnvCheck is one MCP server that reads `${NAME}` references and the
+// names unset in this shell. It never holds a value.
+type mcpEnvCheck struct {
+	Name  string   `json:"name"`
+	Unset []string `json:"unset"`
+}
+
+// collectMCPEnvRefs is the check reportMCPUnsetEnvRefs prints: one item
+// per server that reads a variable, with an empty Unset when all are set.
+func collectMCPEnvRefs(cfg *config.Config, b spec.Bundle, targets []string) []mcpEnvCheck {
 	if len(targets) == 0 {
 		targets = cfg.Targets
 	}
-	type result struct {
-		name  string
-		unset []string
-	}
-	var results []result
+	var results []mcpEnvCheck
 	for _, e := range b.MCPs {
 		var names []string
 		for _, target := range targets {
@@ -120,23 +153,9 @@ func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle
 				unset = append(unset, name)
 			}
 		}
-		results = append(results, result{name: e.Name, unset: unset})
+		results = append(results, mcpEnvCheck{Name: e.Name, Unset: unset})
 	}
-	if len(results) == 0 {
-		return 0
-	}
-	cmd.Println()
-	cmd.Println("MCP environment references:")
-	unset := 0
-	for _, r := range results {
-		if len(r.unset) == 0 {
-			cmd.Printf("  ✓ %s\n", r.name)
-			continue
-		}
-		unset++
-		cmd.Printf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", r.name, strings.Join(r.unset, ", "))
-	}
-	return unset
+	return results
 }
 
 // mcpEnvRefNames returns the variables a server reads through `${NAME}`
