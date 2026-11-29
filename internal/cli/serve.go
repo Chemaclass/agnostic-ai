@@ -113,10 +113,11 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			defer src.close()
 			// A folder with no project answers every view with this error,
-			// so say it before listening. Any other config error still
-			// starts: the page reports it, and a fix shows on the next request.
+			// so say it before listening. This only looks for the file:
+			// reading it is left to each request, so a config error still
+			// starts and the page reports it.
 			if !userLevel {
-				if _, _, err := loadValidConfig(src.root); errs.CodeOf(err) == errs.CodeConfigMissing {
+				if _, _, err := config.ResolveConfigPath(src.root); errs.CodeOf(err) == errs.CodeConfigMissing {
 					return missingServeConfig(err, launch)
 				}
 			}
