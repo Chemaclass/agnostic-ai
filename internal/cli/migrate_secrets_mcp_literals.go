@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -126,10 +127,10 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 		for i, l := range f.literals {
 			c, isCredential := f.credential[i]
 			if !isCredential {
-				edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag})
+				edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Tag: spec.LiteralTag, Was: &l.value})
 				continue
 			}
-			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c])})
+			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c]), Was: &l.value})
 			variables = append(variables, names[c])
 			removed = append(removed, l.field+" "+l.key)
 		}
@@ -141,6 +142,13 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			return plan, err
 		}
 		after, err := editNestedYAMLValues(string(body), edits)
+		// The values were classified from the specs as loaded. A file
+		// edited since then, such as with a literal the user replaced by
+		// a reference, is left alone: the next run reads it fresh.
+		if errors.Is(err, errYAMLValueChanged) {
+			plan.skips = append(plan.skips, migrationSkip{Path: f.entry.Path, Reason: err.Error()})
+			continue
+		}
 		if err != nil {
 			plan.skips = append(plan.skips, migrationSkip{Path: f.entry.Path, Actionable: true, Reason: "cannot rewrite in place: " + err.Error()})
 			continue

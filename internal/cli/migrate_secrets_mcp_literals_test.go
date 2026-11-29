@@ -325,3 +325,40 @@ func TestMigrate_UserSecretsReportsTheRemovedKeyWhenASecondFileBreaksAfterThePla
 		t.Errorf("a failed write must leave the second file untouched:\n%s", got)
 	}
 }
+
+// The values are classified from the specs as loaded. A literal the user
+// replaced by a reference since then must not be overwritten, nor
+// reported as a removed literal.
+func TestMigrate_SecretsSkipsAFileWhoseValueChangedSinceItWasLoaded(t *testing.T) {
+	dir := newProject(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	path := filepath.Join(dir, ".agnostic-ai", "mcps", "api.yaml")
+	writeFile(t, path, "name: api\ncommand: api-mcp\nenv:\n  API_TOKEN: ghp_AAAAbbbbCCCC1111\n  MODE: fast\n")
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := loadedMigrationScope(".", cfg, b)
+	// Loading the layer caches the spec as it is now.
+	if p, err := planMCPLiterals(scope); err != nil || len(p.changes) != 1 {
+		t.Fatalf("first plan = %+v, %v", p, err)
+	}
+	edited := "name: api\ncommand: api-mcp\nenv:\n  API_TOKEN: ${NEW_TOKEN}\n  MODE: fast\n"
+	writeFile(t, path, edited)
+
+	pending := planMigrations(scope, []specMigration{secretsMCPLiteralsMigration})
+	if len(pending) != 1 || len(pending[0].changes) != 0 || len(pending[0].skips) != 1 ||
+		pending[0].skips[0].Reason != "env API_TOKEN: changed since it was loaded; run migrate again" {
+		t.Fatalf("a file edited since the load must be a skip: %+v", pending)
+	}
+	if line := pending[0].warningLine(true); line != "" {
+		t.Errorf("nothing is removed, so there is no warning: %q", line)
+	}
+	if err := applyMigrations(scope, pending); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != edited {
+		t.Errorf("the user's reference must stay as written:\n%s", got)
+	}
+}
