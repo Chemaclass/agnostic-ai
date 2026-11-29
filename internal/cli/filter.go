@@ -54,6 +54,9 @@ func filterTargets(configured, only, except []string) ([]string, error) {
 // onceEach keeps the first mention of each target: `-t claude,claude`
 // names one tool, not two.
 func onceEach(targets []string) []string {
+	if len(targets) < 2 {
+		return targets
+	}
 	out := make([]string, 0, len(targets))
 	for _, name := range targets {
 		if !contains(out, name) {

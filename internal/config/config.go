@@ -169,7 +169,11 @@ type SyncConfig struct {
 // twice, in one file or across the base and local config, is still one
 // tool: sync wrote it twice and counted it twice.
 func withoutRepeats(targets []string) []string {
-	var out []string
+	if len(targets) < 2 {
+		// Nothing to drop, and `targets: []` stays an empty list.
+		return targets
+	}
+	out := make([]string, 0, len(targets))
 	for _, target := range targets {
 		if !slices.Contains(out, target) {
 			out = append(out, target)

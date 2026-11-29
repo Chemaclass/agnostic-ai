@@ -111,6 +111,7 @@ func newDoctorCmd() *cobra.Command {
 		Long:    doctorLong,
 		Example: doctorExample,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.targets = onceEach(opts.targets)
 			if cmd.Flags().Changed(scopeFlagName) {
 				// Before --scope meant where specs live, it chose the
 				// checks here.

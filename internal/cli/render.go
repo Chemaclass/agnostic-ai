@@ -42,7 +42,7 @@ func newRenderCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			targets := targetFlags
+			targets := onceEach(targetFlags)
 			if len(targets) == 0 {
 				targets = cfg.Targets
 			}

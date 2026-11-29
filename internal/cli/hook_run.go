@@ -61,6 +61,7 @@ func newHookRunCmd() *cobra.Command {
   agnostic-ai hook run protect-files --edit .env --json`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			only = onceEach(only)
 			if hookRuntime != "" && hookRuntime != "vscode" {
 				return fmt.Errorf("--runtime: expected vscode, got %q", hookRuntime)
 			}
