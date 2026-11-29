@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -59,8 +60,12 @@ func newMCPToolsCmd() *cobra.Command {
 				return err
 			}
 			cache := listMCPTools(cmd.Context(), root, entries, timeout, runningVersion)
-			if err := mcpprobe.SaveCache(root, cache); err != nil {
-				return fmt.Errorf("cache MCP tools: %w", err)
+			// A configuration folder that does not exist has no servers
+			// and no cache to replace, and its cache path cannot be resolved.
+			if len(entries) > 0 || !missingOnDisk(root) {
+				if err := mcpprobe.SaveCache(root, cache); err != nil {
+					return fmt.Errorf("cache MCP tools: %w", err)
+				}
 			}
 			if asJSON {
 				if err := writeIndentedJSON(cmd, cache); err != nil {
@@ -104,6 +109,12 @@ func mcpToolsScope(dir string, userLevel bool) (string, []spec.Entry, error) {
 		return "", nil, err
 	}
 	return root, b.MCPs, nil
+}
+
+// missingOnDisk reports whether nothing exists at path.
+func missingOnDisk(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 const mcpProbeWorkers = 4

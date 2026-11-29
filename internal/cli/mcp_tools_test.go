@@ -12,6 +12,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // fakeMCP answers initialize and tools/list over streamable HTTP when the
@@ -154,5 +155,30 @@ func TestMCPTools_SkippedServersDoNotFailTheRun(t *testing.T) {
 	out, err = runCLI(t, "mcp", "tools")
 	if err == nil || err.Error() != "1 of 1 server could not be listed" {
 		t.Fatalf("mcp tools error = %v, want the unknown type counted as a failure\n%s", err, out)
+	}
+}
+
+// With no user-level folder there are no servers: that is not an error,
+// as in a project with no servers (#4200).
+func TestMCPTools_UserScopeWithoutAFolderReportsNoServers(t *testing.T) {
+	home := isolateMCPToolsCache(t)
+	silence(t)
+	testutil.Chdir(t, t.TempDir())
+	t.Setenv("AGNOSTIC_AI_HOME", "")
+	for _, tc := range []struct{ flag, want string }{{"", "No MCP servers are configured.\n"}, {"--json", `"servers": {}`}} {
+		args := []string{"mcp", "tools", "--scope", "user"}
+		if tc.flag != "" {
+			args = append(args, tc.flag)
+		}
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if !strings.Contains(out, tc.want) {
+			t.Errorf("%v output = %q, want %q", args, out, tc.want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".agnostic-ai")); !os.IsNotExist(err) {
+		t.Errorf("the run created the user-level folder: %v", err)
 	}
 }
