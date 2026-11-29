@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,7 +65,9 @@ func TestServe_RequireCompanionSecretStartsWithOne(t *testing.T) {
 	t.Setenv(companionSecretEnv, string(testCompanionSecret))
 	cmd := newServeCmd()
 	var out bytes.Buffer
-	cmd.SetArgs([]string{"--api-only", "--addr", "127.0.0.1:0", "--dir", t.TempDir(), "--stop-with-stdin", "--require-companion-secret"})
+	project := t.TempDir()
+	writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\n")
+	cmd.SetArgs([]string{"--api-only", "--addr", "127.0.0.1:0", "--dir", project, "--stop-with-stdin", "--require-companion-secret"})
 	cmd.SetIn(strings.NewReader(""))
 	cmd.SetOut(&out)
 	cmd.SetErr(&bytes.Buffer{})

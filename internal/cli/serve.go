@@ -108,6 +108,14 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 				return err
 			}
 			defer src.close()
+			// A folder with no project answers every view with this error,
+			// so say it before listening. Any other config error still
+			// starts: the page reports it, and a fix shows on the next request.
+			if !userLevel {
+				if _, _, err := loadValidConfig(src.root); errs.CodeOf(err) == errs.CodeConfigMissing {
+					return err
+				}
+			}
 			peer := switchPeerFor(".", userLevel)
 			opts := authority.HandlerOptions{Root: src.root, UIDir: uiDir, ConfigFiles: src.configFiles, UserLevel: userLevel, Version: cmd.Root().Version, AllowedOrigins: allowedOrigins}
 			if userLevel && peer != nil {
