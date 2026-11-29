@@ -55,6 +55,10 @@ func TestExecute_HelpFlagStillPrintsHelp(t *testing.T) {
 		{[]string{"hook", "memory", "--help"}, "agnostic-ai hook memory [flags]"},
 		{[]string{"--profile", "cpu.pprof", "hook", "--help"}, "agnostic-ai hook [command]"},
 		{[]string{"memory", "--help"}, "agnostic-ai memory [command]"},
+		// A flag before the subcommand stops cobra at the group, as on
+		// main: the group help, and no "unknown command".
+		{[]string{"hook", "--help", "memory"}, "agnostic-ai hook [command]"},
+		{[]string{"hook", "-h", "memory"}, "agnostic-ai hook [command]"},
 		{[]string{"memory", "lint", "--help"}, "agnostic-ai memory lint [flags]"},
 		{[]string{"help", "hook"}, "agnostic-ai hook [command]"},
 	}

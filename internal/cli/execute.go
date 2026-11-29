@@ -27,7 +27,24 @@ func unknownGroupSubcommand(root *cobra.Command, args []string) (*cobra.Command,
 	if err != nil || cmd == nil || cmd.Annotations[groupOnlyAnnotation] == "" {
 		return nil, nil
 	}
-	return cmd, unknownSubcommand(cmd, positionalArgs(cmd, rest))
+	words := positionalArgs(cmd, rest)
+	// cobra stops at the group when a flag such as --help comes before
+	// the subcommand, so a word left over can still name a real one.
+	if len(words) > 0 && hasSubcommand(cmd, words[0]) {
+		return nil, nil
+	}
+	return cmd, unknownSubcommand(cmd, words)
+}
+
+// hasSubcommand reports whether word is the name or an alias of one of
+// cmd's subcommands.
+func hasSubcommand(cmd *cobra.Command, word string) bool {
+	for _, sub := range cmd.Commands() {
+		if sub.Name() == word || sub.HasAlias(word) {
+			return true
+		}
+	}
+	return false
 }
 
 // positionalArgs returns the words of args that are no flag and no flag

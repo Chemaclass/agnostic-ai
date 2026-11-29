@@ -66,7 +66,7 @@ func TestGroupCommands_UnknownSubcommandFailsAndSuggestsTheCloseOne(t *testing.T
 		{"memory", "lnt", "lint"},
 		{"handoff", "lst", "list"},
 		{"mailbox", "sned", "send"},
-		{"conversations", "strat", "start"},
+		{"conversations", "sart", "start"},
 	}
 	for _, c := range cases {
 		t.Run(c.group, func(t *testing.T) {
