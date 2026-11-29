@@ -56,7 +56,6 @@ func newStatusCmd() *cobra.Command {
   # Output as JSON for editor extensions or dashboards
   agnostic-ai status --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			readLedger(".").warnNewer()
 			r, err := gatherStatus(".")
 			if err != nil {
 				return err
@@ -73,7 +72,11 @@ func newStatusCmd() *cobra.Command {
 	return cmd
 }
 
+// gatherStatus reads the state file once and hands that read to the
+// drift count and the last sync line.
 func gatherStatus(projectRoot string) (*statusResult, error) {
+	ledger := readLedger(projectRoot)
+	ledger.warnNewer()
 	abs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
@@ -83,12 +86,12 @@ func gatherStatus(projectRoot string) (*statusResult, error) {
 		return nil, err
 	}
 
-	driftFiles, allPaths, err := captureAllAndDiff(cfg.Targets, cfg, b)
+	driftFiles, allPaths, err := statusDrift(cfg, b, ledger)
 	if err != nil {
 		return nil, err
 	}
 
-	syncedAt, filesChanged := readSyncState(projectRoot, allPaths)
+	syncedAt, filesChanged := readSyncState(ledger, allPaths)
 	layers, err := buildLayerInfos(projectRoot, cfg)
 	if err != nil {
 		return nil, err
@@ -105,80 +108,46 @@ func gatherStatus(projectRoot string) (*statusResult, error) {
 	}, nil
 }
 
-// captureAllAndDiff runs every target adapter in capture mode, counts files
-// whose on-disk content differs from what would be emitted, plus the
-// files the next sync removes, and returns all would-be emitted paths
-// (for mtime fallback).
-func captureAllAndDiff(targets []string, cfg *config.Config, b spec.Bundle) (driftFiles int, allPaths []string, err error) {
-	sess := adapters.NewSession()
-	resolvedAll := true
-	// Targets that share a file, such as .agents/skills/, count it once.
-	counted := map[string]bool{}
-	defer func() {
-		if err == nil && resolvedAll {
-			emitted := make(map[string]bool, len(allPaths))
-			for _, p := range allPaths {
-				emitted[p] = true
-			}
-			for _, rep := range leftoverReports(cfg, emitted) {
-				driftFiles += len(rep.Leftover) + len(rep.Orphaned)
-			}
-		}
-	}()
-	release := holdCaptureState(readStateFile("."))
-	defer release()
-	winners, err := detectCollisions(cfg, b, targets)
+// statusDrift counts the files `sync --check` reports as drift, from the
+// drift reports it builds, and returns every path sync would write (for
+// the mtime fallback). It skips the checks that stop a sync, so status
+// still reports where `sync --check` fails for another reason.
+func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot) (driftFiles int, allPaths []string, err error) {
+	// With no targets kept, sync writes nothing, so nothing can drift.
+	if noTargetsKept(cfg) {
+		return 0, nil, nil
+	}
+	resetDrops()
+	defer resetDrops()
+	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil)
 	if err != nil {
 		return 0, nil, err
 	}
-	sess.SetCollisionWinners(winners)
-	for _, t := range targets {
-		adapter, err := adapters.Resolve(t)
-		if err != nil {
-			resolvedAll = false
-			continue
-		}
-		sess.StartCapture()
-		if emitErr := emitAdapter(sess, adapter, b, cfg, false); emitErr != nil {
-			sess.StopCapture()
-			return 0, nil, adapters.TargetError(t, emitErr)
-		}
-		files := sess.StopCapture()
-		for _, f := range files {
-			allPaths = append(allPaths, f.Path)
-			key := filepath.ToSlash(filepath.Clean(f.Path))
-			if counted[key] {
-				continue
-			}
-			disk, readErr := os.ReadFile(f.Path)
-			if os.IsNotExist(readErr) {
-				counted[key] = true
-				driftFiles++
-				continue
-			}
-			if readErr != nil {
-				return 0, nil, fmt.Errorf("read %s: %w", f.Path, readErr)
-			}
-			if string(disk) != f.Content {
-				counted[key] = true
-				driftFiles++
+	if reports, err = previewMergedLeftovers(reports, ledger.state, cfg.Sync.Unmanaged, false); err != nil {
+		return 0, nil, err
+	}
+	for _, r := range reports {
+		for _, list := range [][]adapters.CapturedFile{r.Current, r.Missing, r.Stale, r.Edited} {
+			for _, f := range list {
+				allPaths = append(allPaths, f.Path)
 			}
 		}
 	}
-	return driftFiles, allPaths, nil
+	// Targets that share a file, such as .agents/skills/, count it once.
+	counted := map[string]bool{}
+	for _, rec := range driftRecords(reports) {
+		counted[filepath.ToSlash(filepath.Clean(rec.Path))] = true
+	}
+	return len(counted), allPaths, nil
 }
 
-// readSyncState reads the state file written by sync. If absent or unreadable,
-// falls back to the newest mtime across fallbackPaths. Returns (nil, nil) when
-// no timestamp can be determined.
-func readSyncState(projectRoot string, fallbackPaths []string) (syncedAt *time.Time, filesChanged *int) {
-	data, err := os.ReadFile(stateFilePath(projectRoot))
-	if err == nil {
-		var s syncStateFile
-		if json.Unmarshal(data, &s) == nil && !s.SyncedAt.IsZero() {
-			fc := s.FilesChanged
-			return &s.SyncedAt, &fc
-		}
+// readSyncState takes the last sync from the state file the caller read.
+// If that is absent or does not parse, it falls back to the newest mtime
+// across fallbackPaths. Returns (nil, nil) when no timestamp can be
+// determined.
+func readSyncState(ledger ledgerSnapshot, fallbackPaths []string) (syncedAt *time.Time, filesChanged *int) {
+	if s := ledger.state; ledger.parseErr == nil && !s.SyncedAt.IsZero() {
+		return &s.SyncedAt, &s.FilesChanged
 	}
 	var newest time.Time
 	for _, p := range fallbackPaths {
@@ -234,8 +203,13 @@ func countSpecs(b spec.Bundle) specCounts {
 	}
 }
 
+// printStatus prints one "Label: value" line per fact, each value in the
+// column the longest label sets.
 func printStatus(cmd *cobra.Command, r *statusResult) {
-	cmd.Printf("Project: %s\n", r.ProjectName)
+	line := func(label, value string) {
+		cmd.Println(strings.TrimRight(fmt.Sprintf("%-10s %s", label+":", value), " "))
+	}
+	line("Project", r.ProjectName)
 
 	parts := make([]string, len(r.Layers))
 	for i, l := range r.Layers {
@@ -245,30 +219,28 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 			parts[i] = fmt.Sprintf("%s (%s)", l.Name, l.Path)
 		}
 	}
-	cmd.Printf("Layers:  %s\n", strings.Join(parts, ", "))
-
-	cmd.Printf("Specs:   %s\n", formatSpecCounts(r.Specs))
-
-	cmd.Printf("Targets: %s\n", strings.Join(r.Targets, ", "))
-	if len(r.Targets) == 0 {
-		warnEmptyTargets(cmd.OutOrStdout())
-	}
+	line("Layers", strings.Join(parts, ", "))
+	line("Specs", formatSpecCounts(r.Specs))
+	line("Targets", strings.Join(r.Targets, ", "))
 
 	switch {
 	case r.LastSync == nil:
-		cmd.Printf("Last sync: unknown\n")
+		line("Last sync", "unknown")
 	case r.FilesChanged != nil:
-		cmd.Printf("Last sync: %s (%d file%s changed)\n",
-			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, plural(*r.FilesChanged))
+		line("Last sync", fmt.Sprintf("%s (%d file%s changed)",
+			r.LastSync.Local().Format("2006-01-02 15:04"), *r.FilesChanged, plural(*r.FilesChanged)))
 	default:
-		cmd.Printf("Last sync: %s\n", r.LastSync.Local().Format("2006-01-02 15:04"))
+		line("Last sync", r.LastSync.Local().Format("2006-01-02 15:04"))
 	}
 
 	if r.DriftFiles == 0 {
-		cmd.Printf("Drift:   in sync\n")
+		line("Drift", "in sync")
 	} else {
-		cmd.Printf("Drift:   %d file%s out of date (run `agnostic-ai sync` or `agnostic-ai doctor --fix`)\n",
-			r.DriftFiles, plural(r.DriftFiles))
+		line("Drift", fmt.Sprintf("%d file%s out of date (run `agnostic-ai sync` or `agnostic-ai doctor --fix`)",
+			r.DriftFiles, plural(r.DriftFiles)))
+	}
+	if len(r.Targets) == 0 {
+		warnEmptyTargets(cmd.OutOrStdout())
 	}
 }
 

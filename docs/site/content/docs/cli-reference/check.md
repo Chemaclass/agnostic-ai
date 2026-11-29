@@ -158,12 +158,12 @@ agnostic-ai status [--json]
 ```
 
 ```
-Project: my-project
-Layers:  project (.agnostic-ai/)
-Specs:   3 rules, 1 agent, 2 skills
-Targets: claude, cursor, copilot
+Project:   my-project
+Layers:    project (.agnostic-ai/)
+Specs:     3 rules, 1 agent, 2 skills
+Targets:   claude, cursor, copilot
 Last sync: 2026-05-07 14:22 (5 files changed)
-Drift:   in sync
+Drift:     in sync
 ```
 
 {% <details summary="Details: --json keys"> %}
@@ -175,5 +175,5 @@ Drift:   in sync
 | `targets` | array | Targets in `agnostic-ai.yaml`. |
 | `last_sync` | string or null | RFC 3339 time of the last successful `sync`. Falls back to the newest generated file's modified time. `null` (`unknown` in text) with no files. |
 | `files_changed_last_sync` | number or null | Files written by the last sync. `null` when `last_sync` uses the modified-time fallback. |
-| `drift_files` | number | Generated files that differ from what `sync` would write. |
+| `drift_files` | number | Files `sync --check` reports as drift, shared instruction files such as `AGENTS.md` included. A file several targets read counts once. |
 {% </details> %}
