@@ -225,6 +225,41 @@ func TestHandoffList_SkipsANoteReplacedAfterItWasChecked(t *testing.T) {
 	}
 }
 
+func TestHandoffList_TrackedListingIgnoresUnrelatedFiles(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	store := filepath.Join(main, ".agnostic-ai", "local", "handoffs")
+	writeListHandoff(t, filepath.Join(store, "kept.md"), "task/kept", main, head, "ready", "none")
+	writeListHandoff(t, filepath.Join(store, "tracked.md"), "task/tracked", main, head, "ready", "none")
+	git(t, main, "add", "-f", filepath.Join(store, "tracked.md"))
+	run, listed := handoffGitRun, 0
+	handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+		out, err := run(root, stdin, args...)
+		if args[0] == "ls-files" {
+			listed += strings.Count(out, "\x00")
+		}
+		return out, err
+	}
+	t.Cleanup(func() { handoffGitRun = run })
+	count := func() int {
+		t.Helper()
+		listed = 0
+		if out, err := runRoot(t, "handoff", "list"); err != nil || !strings.Contains(out, "task/kept") || strings.Contains(out, "task/tracked") {
+			t.Fatalf("handoff list: %v %s", err, out)
+		}
+		return listed
+	}
+	before := count()
+	for i := range 30 {
+		writeFile(t, filepath.Join(main, "src", "pkg", fmt.Sprintf("file-%02d.go", i)), "package pkg\n")
+		writeFile(t, filepath.Join(main, "src", "pkg", "deep", fmt.Sprintf("file-%02d.go", i)), "package deep\n")
+	}
+	git(t, main, "add", "src")
+	if after := count(); before != 1 || after != before {
+		t.Errorf("Git listed %d tracked paths, then %d with an unrelated tree; want 1 both times", before, after)
+	}
+}
+
 func TestHandoffList_FailsWhenGitCannotListTrackedFiles(t *testing.T) {
 	main, _, _ := handoffListProject(t)
 	head := git(t, main, "rev-parse", "HEAD")

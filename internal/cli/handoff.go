@@ -173,42 +173,26 @@ func handoffGit(root string, args ...string) (string, error) {
 
 // handoffTracked returns the files Git tracks in the project's local
 // folder and its task store. A disk may open one file under another
-// spelling of a folder or file name than the index holds, so the index is
-// listed by depth, with no name in the query, and the disk says which
-// entries lie in the two folders.
-func handoffTracked(project, store string) ([]os.FileInfo, error) {
+// spelling of a folder or file name than the index holds, so Git matches
+// the folder in any letter case and the caller compares each entry with a
+// note on the disk. The path starts at the top level: Git compares the
+// folders above the working one letter for letter. Git folds ASCII letters
+// only.
+func handoffTracked(project string) ([]os.FileInfo, error) {
 	prefix, err := handoffGit(project, "rev-parse", "--show-prefix")
 	if err != nil {
 		return nil, err
 	}
-	depth := ":(top,glob)" + strings.Repeat("*/", strings.Count(prefix, "/")+2)
-	listed, err := handoffGit(project, "ls-files", "-z", "--", depth+"*", depth+"*/*")
+	listed, err := handoffGit(project, "ls-files", "-z", "--", ":(top,literal,icase)"+strings.TrimRight(prefix, "\r\n")+".agnostic-ai/local")
 	if err != nil {
 		return nil, err
 	}
-	var folders, tracked []os.FileInfo
-	for _, dir := range []string{filepath.Dir(store), store} {
-		if info, err := os.Stat(dir); err == nil {
-			folders = append(folders, info)
-		}
-	}
-	inFolder := map[string]bool{}
+	var tracked []os.FileInfo
 	for name := range strings.SplitSeq(listed, "\x00") {
 		if name == "" {
 			continue
 		}
-		path := filepath.Join(project, filepath.FromSlash(name))
-		dir := filepath.Dir(path)
-		same, seen := inFolder[dir]
-		if !seen {
-			info, err := os.Stat(dir)
-			same = err == nil && slices.ContainsFunc(folders, func(folder os.FileInfo) bool { return os.SameFile(folder, info) })
-			inFolder[dir] = same
-		}
-		if !same {
-			continue
-		}
-		if info, err := os.Lstat(path); err == nil {
+		if info, err := os.Lstat(filepath.Join(project, filepath.FromSlash(name))); err == nil {
 			tracked = append(tracked, info)
 		}
 	}
@@ -276,7 +260,7 @@ func handoffChecks(project, store string, files []string) (storeIgnored bool, sa
 		return storeIgnored, none, nil
 	}
 	// With no list of tracked files, no file is known to be untracked.
-	tracked, err := handoffTracked(project, store)
+	tracked, err := handoffTracked(project)
 	if err != nil {
 		return storeIgnored, none, err
 	}
