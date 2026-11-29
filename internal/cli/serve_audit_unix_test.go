@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"os"
 	"strings"
 	"syscall"
 	"testing"
@@ -10,6 +11,24 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestServe_StartsWhenTheConfigIsADanglingLink(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	if err := os.Symlink("gone.yaml", "agnostic-ai.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	root := NewRootCmd("test")
+	var out strings.Builder
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetIn(strings.NewReader(""))
+	root.SetArgs([]string{"serve", "--api-only", "--addr", "127.0.0.1:0", "--stop-with-stdin"})
+	if err := root.Execute(); err != nil || !strings.Contains(out.String(), "Serving agnostic-ai at ") {
+		t.Errorf("serve = %q, %v; want it to start and let requests report the link", out.String(), err)
+	}
+}
 
 func TestServe_StartsWithoutReadingTheConfig(t *testing.T) {
 	silence(t)

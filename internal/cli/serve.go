@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -115,9 +116,11 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			// A folder with no project answers every view with this error,
 			// so say it before listening. This only looks for the file:
 			// reading it is left to each request, so a config error still
-			// starts and the page reports it.
+			// starts and the page reports it. So does a config name that
+			// exists but does not resolve, such as a dangling link, which
+			// init cannot repair.
 			if !userLevel {
-				if _, _, err := config.ResolveConfigPath(src.root); errs.CodeOf(err) == errs.CodeConfigMissing {
+				if _, _, err := config.ResolveConfigPath(src.root); errs.CodeOf(err) == errs.CodeConfigMissing && noConfigEntry(src.root) {
 					return missingServeConfig(err, launch)
 				}
 			}
@@ -453,6 +456,17 @@ func openBrowser(url string) error {
 		cmd = exec.Command("xdg-open", url)
 	}
 	return cmd.Start()
+}
+
+// noConfigEntry reports whether root has neither config name, as a file
+// or as a link to anything.
+func noConfigEntry(root string) bool {
+	for _, name := range []string{config.ConfigFileName, config.LegacyConfigFileName} {
+		if _, err := os.Lstat(filepath.Join(root, name)); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }
 
 // missingServeConfig names the folder --dir entered and the next step
