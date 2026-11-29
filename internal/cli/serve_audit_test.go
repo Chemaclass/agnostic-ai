@@ -35,6 +35,36 @@ func TestServe_FailsBeforeListeningOutsideAProject(t *testing.T) {
 	}
 }
 
+func TestServe_MissingConfigNamesTheDirFolderAndNotTheLaunchProject(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	launchProject, other := t.TempDir(), t.TempDir()
+	writeFile(t, filepath.Join(launchProject, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(other, "project", "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(other, "project", "sub", "keep"), "")
+	writeFile(t, filepath.Join(launchProject, "sub", "keep"), "")
+	testutil.Chdir(t, filepath.Join(launchProject, "sub"))
+	empty := t.TempDir()
+
+	_, err := runCLI(t, "serve", "--addr", "127.0.0.1:0", "--dir", empty)
+	text := ""
+	if err != nil {
+		text = ErrorText(err)
+	}
+	if errs.CodeOf(err) != errs.CodeConfigMissing || !strings.Contains(text, empty) || strings.Contains(text, launchProject) || strings.Contains(text, "inside the agnostic-ai project") {
+		t.Errorf("error for an empty --dir folder = %q", text)
+	}
+
+	_, err = runCLI(t, "serve", "--addr", "127.0.0.1:0", "--dir", filepath.Join(other, "project", "sub"))
+	text = ""
+	if err != nil {
+		text = ErrorText(err)
+	}
+	if errs.CodeOf(err) != errs.CodeConfigMissing || !strings.Contains(text, "inside the agnostic-ai project at") || !strings.Contains(text, filepath.Join(other, "project")+";") || strings.Contains(text, launchProject) {
+		t.Errorf("error for a --dir subfolder of another project = %q", text)
+	}
+}
+
 func TestServe_StartsWithAConfigErrorThePageReports(t *testing.T) {
 	silence(t)
 	t.Setenv(envUserRoot, t.TempDir())

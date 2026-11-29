@@ -105,6 +105,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 				return fmt.Errorf("--require-companion-secret needs a secret of at least %d characters in %s", minCompanionSecret, companionSecretEnv)
 			}
 			stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
+			launch, _ := os.Getwd()
 			src, err := openAuthoritySource(dir, userLevel)
 			if err != nil {
 				return err
@@ -115,7 +116,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			// starts: the page reports it, and a fix shows on the next request.
 			if !userLevel {
 				if _, _, err := loadValidConfig(src.root); errs.CodeOf(err) == errs.CodeConfigMissing {
-					return err
+					return missingServeConfig(err, launch)
 				}
 			}
 			peer := switchPeerFor(".", userLevel)
@@ -439,6 +440,21 @@ func openBrowser(url string) error {
 		cmd = exec.Command("xdg-open", url)
 	}
 	return cmd.Start()
+}
+
+// missingServeConfig names the folder --dir entered. The error is worded
+// after serve returns to the launch folder, where "." and the hint about
+// an enclosing project would describe the wrong place.
+func missingServeConfig(err error, launch string) error {
+	dir, werr := os.Getwd()
+	if werr != nil || sameProjectRoot(dir, launch) {
+		return err
+	}
+	missing := &config.MissingError{Root: dir}
+	if project, ok := enclosingProject(dir); ok {
+		return errs.Coded(errs.CodeConfigMissing, "read config: %w, a folder inside the agnostic-ai project at %s; pass --dir %s", missing, project, project)
+	}
+	return errs.Coded(errs.CodeConfigMissing, "read config: %w", missing)
 }
 
 // wordedError says msg and keeps err for errors.Is and errors.As.
