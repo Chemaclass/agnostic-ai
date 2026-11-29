@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -269,5 +270,68 @@ func TestUse_AlreadyInUseCountsTheTools(t *testing.T) {
 	}
 	if want := "codex already in use; edit .agnostic-ai/ and run agnostic-ai sync to change what it reads\n"; !strings.Contains(log.String(), want) {
 		t.Errorf("output lacks %q:\n%s", want, log.String())
+	}
+}
+
+// A tool added with --quiet counts as listed, so a later run about
+// another tool does not show what it reads (#4188).
+func TestUse_AQuietRunIsNotAnnouncedByALaterRun(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	if out, err := runCLI(t, "use", "codex"); err != nil {
+		t.Fatalf("use codex: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "use", "gemini", "--quiet"); err != nil {
+		t.Fatalf("use gemini --quiet: %v\n%s", err, out)
+	}
+	if listed := readStateFile(".").Listed; !slices.Contains(listed, "gemini") || !slices.Contains(listed, "codex") {
+		t.Errorf("listed = %v, want codex and gemini", listed)
+	}
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "use", "codex"); err != nil {
+		t.Fatalf("use codex again: %v\n%s", err, out)
+	}
+
+	if strings.Contains(log.String(), "gemini now reads") {
+		t.Errorf("a later run listed the tool the quiet run added:\n%s", log.String())
+	}
+	if !strings.Contains(log.String(), "codex already in use") {
+		t.Errorf("the later run lost its own line:\n%s", log.String())
+	}
+}
+
+// A quiet run that starts the project counts every tool it set up.
+func TestUse_AQuietStartIsNotAnnouncedByALaterRun(t *testing.T) {
+	claudeOnlyProject(t)
+	if out, err := runCLI(t, "use", "codex", "--quiet"); err != nil {
+		t.Fatalf("use codex --quiet: %v\n%s", err, out)
+	}
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "use", "codex"); err != nil {
+		t.Fatalf("use codex again: %v\n%s", err, out)
+	}
+
+	if strings.Contains(log.String(), "now reads") {
+		t.Errorf("a later run listed the tools the quiet run set up:\n%s", log.String())
+	}
+}
+
+// A quiet sync on its own still leaves the list for the next sync.
+func TestSync_AQuietSyncStillLeavesTheListForTheNextOne(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := runCLI(t, "sync", "--quiet"); err != nil {
+		t.Fatalf("sync --quiet: %v\n%s", err, out)
+	}
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+
+	if !strings.Contains(log.String(), "codex now reads") {
+		t.Errorf("the sync after a quiet one must list codex:\n%s", log.String())
 	}
 }

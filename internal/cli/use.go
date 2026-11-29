@@ -82,7 +82,13 @@ func newUseCmd() *cobra.Command {
 			added = slices.DeleteFunc(added, func(t string) bool {
 				return slices.Contains(listedNow, t) && !slices.Contains(listedBefore, t)
 			})
-			if len(added) == 0 || verbosity < levelDefault {
+			if verbosity < levelDefault {
+				// A quiet sync leaves the list for the next sync to show.
+				// The user asked this run to stay quiet about these
+				// tools, so a later run about another tool must not.
+				return markTargetsListed()
+			}
+			if len(added) == 0 {
 				return nil
 			}
 			cfg, b, err := loadProject(".")
@@ -656,6 +662,25 @@ func stillConfigured(failed []string) []string {
 		return failed
 	}
 	return intersect(failed, cfg.Targets)
+}
+
+// markTargetsListed records every target as one whose "now reads" list
+// was shown, in the state file, which keeps every other field.
+func markTargetsListed() error {
+	cfg, err := config.Load(".")
+	if err != nil {
+		return err
+	}
+	state, err := readStateFileStrict(".")
+	if err != nil {
+		return err
+	}
+	unlisted := unlistedTargets(state, cfg.Targets)
+	if len(unlisted) == 0 {
+		return nil
+	}
+	state.Listed = append(slices.Clone(state.Listed), unlisted...)
+	return replaceStateFile(".", state)
 }
 
 // setPendingImports records the tools whose import has not finished in
