@@ -103,6 +103,14 @@ func overrideLiteral(meta map[string]any) string {
 	return ""
 }
 
+// ServerProblem says why sync would leave the server out of the
+// environment file, or "" when it would write it. Import asks before it
+// takes a native file over, so a server is never accepted and then lost.
+func ServerProblem(name string, meta map[string]any, repo string) string {
+	_, why := buildServer(name, meta, repo)
+	return why
+}
+
 // buildServer renders one server, or says why it cannot be written.
 func buildServer(name string, meta map[string]any, repo string) (*yaml.Node, string) {
 	switch {
