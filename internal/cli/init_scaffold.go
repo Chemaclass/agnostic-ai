@@ -148,7 +148,8 @@ func ensureNoExistingConfig(root, cfgPath string) error {
 	// Any answer but "not there" stops the init.
 	switch _, err := os.Lstat(cfgPath); {
 	case err == nil:
-		return fmt.Errorf("%s already exists", config.ConfigFileName)
+		return fmt.Errorf("%s already exists, so this folder is already a project: run `agnostic-ai use <tool>` to add a tool, or `agnostic-ai sync`",
+			config.ConfigFileName)
 	case !errors.Is(err, fs.ErrNotExist):
 		return fmt.Errorf("%s: %w", cfgPath, err)
 	}

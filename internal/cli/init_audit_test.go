@@ -125,6 +125,23 @@ func TestInitCmd_HelpMatchesWhatInitCreates(t *testing.T) {
 	t.Errorf("help has no --gitignore flag line:\n%s", out)
 }
 
+func TestInitCmd_SecondRunNamesTheNextStep(t *testing.T) {
+	testutil.TempCwd(t)
+	captureLogOut(t)
+	if _, err := runRoot(t, "init", "--all"); err != nil {
+		t.Fatalf("first init: %v", err)
+	}
+	_, err := runRoot(t, "init", "--all")
+	if err == nil {
+		t.Fatal("a second init must be refused")
+	}
+	for _, want := range []string{"agnostic-ai.yaml already exists", "agnostic-ai use <tool>", "agnostic-ai sync"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error should contain %q, got: %v", want, err)
+		}
+	}
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {
