@@ -276,7 +276,7 @@ func TestCompare_PermissionPartialLossDiffersFromCompleteTranslation(t *testing.
 	}
 	var text bytes.Buffer
 	writeCompareReport(&text, out)
-	if !strings.Contains(text.String(), "permissions.allow[0] (differs)") || !strings.Contains(text.String(), "1 of 1 fields differ") {
+	if !strings.Contains(text.String(), "permissions.allow[0] (differs)") || !strings.Contains(text.String(), "1 of 1 field differs") {
 		t.Errorf("text must identify and count partial permission loss:\n%s", text.String())
 	}
 	completePair, err := compareTargets(cfg, spec.Bundle{Settings: []spec.Entry{entry}}, []string{"claude", "opencode"})

@@ -660,5 +660,9 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 			_, _ = fmt.Fprintf(w, "  note: %s: %s\n", n.Target, n.Text)
 		}
 	}
-	_, _ = fmt.Fprintf(w, "\n%d of %d fields differ between %s and %s\n", out.Differences, out.Fields, a, b)
+	verb := "differ"
+	if out.Differences == 1 {
+		verb = "differs"
+	}
+	_, _ = fmt.Fprintf(w, "\n%d of %d field%s %s between %s and %s\n", out.Differences, out.Fields, plural(out.Fields), verb, a, b)
 }

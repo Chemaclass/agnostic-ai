@@ -776,3 +776,28 @@ func TestCompare_HelpListsEveryStatusAsPrinted(t *testing.T) {
 		}
 	}
 }
+
+func TestCompare_SummaryLineAgreesWithItsCounts(t *testing.T) {
+	for _, tc := range []struct {
+		fields, differences int
+		want                string
+	}{
+		{1, 1, "1 of 1 field differs between claude and cursor"},
+		{1, 0, "0 of 1 field differ between claude and cursor"},
+		{3, 1, "1 of 3 fields differs between claude and cursor"},
+		{3, 2, "2 of 3 fields differ between claude and cursor"},
+		{3, 0, "0 of 3 fields differ between claude and cursor"},
+	} {
+		var buf bytes.Buffer
+		writeCompareReport(&buf, compareOutput{
+			Targets:     []string{"claude", "cursor"},
+			Specs:       []compareSpec{{Kind: "agent", Name: "a", Path: ".agnostic-ai/agents/a.md"}},
+			Fields:      tc.fields,
+			Differences: tc.differences,
+		})
+		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+		if got := lines[len(lines)-1]; got != tc.want {
+			t.Errorf("summary = %q, want %q", got, tc.want)
+		}
+	}
+}
