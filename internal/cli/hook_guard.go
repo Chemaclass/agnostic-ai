@@ -90,14 +90,19 @@ func guardAfterEdit(raw []byte, target, start string) error {
 	}
 	changes := payload.Relative(root)
 	// Augment names paths from the workspace root. For the others, a
-	// relative path may also start from the hook's own directory.
+	// path with no file at the root may start from the hook's own
+	// directory. Each path names one file: the root one when it exists.
 	if payload.Cwd == "" && target != "augment" {
 		payload.Cwd = start
-		changes = append(changes, payload.Relative(root)...)
+		for i, fromStart := range payload.Relative(root) {
+			if !fileExists(changes[i].Path) && fileExists(fromStart.Path) {
+				changes[i] = fromStart
+			}
+		}
 	}
 	var edited []string
 	for _, c := range changes {
-		if c.Action != hookpaths.ActionDelete && !slices.Contains(edited, c.Path) {
+		if c.Action != hookpaths.ActionDelete {
 			edited = append(edited, c.Path)
 		}
 	}

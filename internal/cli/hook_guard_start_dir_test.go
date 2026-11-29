@@ -32,3 +32,19 @@ func TestHookGuard_AfterEditStillReadsARootRelativePathFromASubfolder(t *testing
 		wantGuardReport(t, err, "LINT052")
 	}
 }
+
+// A path that names an existing file from the project root is that
+// file, as on main. A spec of the same name in the start folder was not
+// edited, so its lint errors are not reported.
+func TestHookGuard_AfterEditPrefersTheRootRelativeFileThatExists(t *testing.T) {
+	guardProject(t)
+	hooks := filepath.Join(".agnostic-ai", "hooks")
+	writeFile(t, "build.yaml", "name: build\n")
+	writeFile(t, filepath.Join(hooks, "build.yaml"), "event: PreToolUse\nrun: echo hi\n")
+	t.Chdir(hooks)
+
+	out, err := runHookGuard(t, `{"tool_name":"Write","tool_input":{"file_path":"build.yaml"}}`, "after-edit", "-t", "claude")
+	if err != nil || out != "" {
+		t.Errorf("want no output and exit 0, got %v %q", err, out)
+	}
+}
