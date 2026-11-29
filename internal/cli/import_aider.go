@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const aiderMainFile = "CONVENTIONS.md"
@@ -24,6 +25,6 @@ func importFromAider(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, aiderMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d ignores\n", n, ignores)
+	printImportSummary(importKindCounts{spec.KindRule: n, spec.KindIgnore: ignores}, "")
 	return nil
 }

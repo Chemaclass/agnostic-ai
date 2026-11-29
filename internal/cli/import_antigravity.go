@@ -326,8 +326,7 @@ func importFromAntigravity(root string, src config.Sources, cfg *config.Config) 
 	if _, err := mirrorMainFile(root, antigravityImportMainFile(root)); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d mcps\n",
-		c.rules+rulesFileCount, c.agents, c.skills, mcps)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules + rulesFileCount, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 

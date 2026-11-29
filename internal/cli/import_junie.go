@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
@@ -104,7 +105,7 @@ func importFromJunie(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d commands, %d ignores, %d settings, %d MCP servers (from junie)\n", c.rules, c.agents, c.skills, commands, ignores, settings, mcps)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
 	return nil
 }
 

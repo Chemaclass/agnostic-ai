@@ -12,6 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func importFromPi(root string, cfg *config.Config) error {
@@ -55,7 +56,7 @@ func importFromPi(root string, cfg *config.Config) error {
 	if _, err := mirrorMainFile(root, "AGENTS.md"); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d skills, %d commands, %d mcps, %d settings (from pi)\n", rules, skills, commands, mcps, settings)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	return nil
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // clineRulesDirs lists both project directories Cline reads. Identical
@@ -111,7 +112,7 @@ func importFromCline(root string, src config.Sources) error {
 		}
 		c.skills += folderSkills
 	}
-	summaryf("imported %d rules, %d agents, %d skills (from cline)\n", c.rules, c.agents, c.skills)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills}, "")
 	return nil
 }
 

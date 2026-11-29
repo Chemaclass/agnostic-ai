@@ -96,8 +96,7 @@ func importFromClaude(root string, src config.Sources, layout claudeLayout) erro
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d hooks, %d mcps, %d commands, %d environments\n",
-		c.rules, c.agents, c.skills, c.hooks, c.mcps, c.commands, environments)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: c.hooks, spec.KindMCP: c.mcps, spec.KindCommand: c.commands, spec.KindEnvironment: environments}, "")
 	switch mainResult {
 	case mirrorUnchanged:
 		verb := "says"

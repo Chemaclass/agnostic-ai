@@ -20,6 +20,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // ellipsisEnvironmentDir holds one file per environment
@@ -102,7 +103,11 @@ func importEllipsisEnvironment(root string, src config.Sources, cfg *config.Conf
 		summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
 			ellipsisEnvironmentDir, name, rel, name)
 	}
-	summaryf("imported %d environments, %d settings, %d mcps\n", envs, settings, mcps)
+	// The review import above already ended with a summary, so this one
+	// speaks only when the environment file held something.
+	if envs+settings+mcps > 0 {
+		printImportSummary(importKindCounts{spec.KindEnvironment: envs, spec.KindSettings: settings, spec.KindMCP: mcps}, "")
+	}
 	return nil
 }
 

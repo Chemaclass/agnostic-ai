@@ -94,8 +94,7 @@ func importFromCopilot(root string, src config.Sources, cfg *config.Config) erro
 	if _, err := mirrorMainFile(root, copilotMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d commands, %d hooks, %d mcps, %d settings\n",
-		counts.rules, counts.agents+agents+chatmodes, counts.skills+skills, commands, hooks, mcps, settings)
+	printImportSummary(importKindCounts{spec.KindRule: counts.rules, spec.KindAgent: counts.agents + agents + chatmodes, spec.KindSkill: counts.skills + skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	noteImportedOnceDuplicates(root, "copilot", importHookConfig)
 	return nil
 }

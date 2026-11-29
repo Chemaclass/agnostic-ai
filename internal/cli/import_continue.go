@@ -58,8 +58,7 @@ func importFromContinue(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d mcps\n",
-		c.rules, c.agents, c.skills+skills, mcps)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills + skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 

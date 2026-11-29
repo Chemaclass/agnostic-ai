@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importFromAugment restores the Augment surfaces sync can own safely:
@@ -24,6 +25,6 @@ func importFromAugment(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d agents, %d ignores, %d settings (other Augment configuration is not imported)\n", agents, ignores, settings)
+	printImportSummary(importKindCounts{spec.KindAgent: agents, spec.KindIgnore: ignores, spec.KindSettings: settings}, "other Augment configuration is not imported")
 	return nil
 }

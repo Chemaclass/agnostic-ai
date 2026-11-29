@@ -95,7 +95,7 @@ func importFromQwen(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, qwenMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d commands, %d mcps, %d hooks, %d settings, %d ignores (from qwen)\n", rules, agents, skills, commands, mcps, hooks, settings, ignores)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindSettings: settings, spec.KindIgnore: ignores}, "")
 	return nil
 }
 

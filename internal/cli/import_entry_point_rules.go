@@ -64,7 +64,7 @@ func importInlinedEntryPointRules(root, source string, cfg *config.Config) error
 		count++
 	}
 	if count > 0 {
-		summaryf("imported %d rules from %s, where %s reads them\n", count, name, source)
+		summaryf("imported %d rule%s from %s, where %s reads them\n", count, plural(count), name, source)
 	}
 	return nil
 }

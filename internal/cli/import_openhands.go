@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
@@ -96,8 +97,7 @@ func importFromOpenhands(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, openhandsMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d hooks, %d mcps, %d environments\n",
-		rules+skillRules, agents, skills, hooks, mcps, envs)
+	printImportSummary(importKindCounts{spec.KindRule: rules + skillRules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindEnvironment: envs}, "")
 	return nil
 }
 

@@ -55,7 +55,7 @@ func importFromWarp(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, warpMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d mcps\n", rules, agents, skills, mcps)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 
