@@ -210,14 +210,6 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 	if len(consumers) == 0 {
 		return whyOutput{}, false
 	}
-	// A target can read the file without having it as its entry point:
-	// Cursor writes none and reads the root AGENTS.md.
-	var readers []string
-	for _, t := range cfg.Targets {
-		if slices.Contains(consumers, t) || !adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) && samePath(adapters.RootInstructionsPath(cfg, t), rel) {
-			readers = append(readers, t)
-		}
-	}
 	target := consumers[0]
 	var rules []spec.Entry
 	if inliners := pathRuleInliners(cfg, consumers); len(inliners) > 0 {
@@ -255,7 +247,7 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		File:       filepath.ToSlash(rel),
 		Target:     target,
 		Configured: true,
-		Readers:    readers,
+		Readers:    whyReaders(rel, cfg, b),
 		OutputKeys: nil,
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
@@ -271,6 +263,28 @@ func managedEntryPoint(cfg *config.Config, t string) string {
 		return ""
 	}
 	return p
+}
+
+// whyReaders lists, in `targets` order, the configured targets that
+// load the root instructions file rel when a session starts. The answer
+// is the one lint and `explain --context` measure (projectSessionLoads),
+// so a switch of the tool counts: Trae's "Include AGENTS.md", VS Code's
+// chat.useAgentsMdFile. Nil when that cannot be worked out.
+func whyReaders(rel string, cfg *config.Config, b spec.Bundle) []string {
+	loads, err := projectSessionLoads(cfg, projectKindSupport(cfg), b)
+	if err != nil {
+		return nil
+	}
+	var readers []string
+	for _, l := range loads {
+		// The file a target starts from, or the root AGENTS.md it loads
+		// beside or through that file.
+		beside := func(p wordCount) bool { return p.name == "AGENTS.md" || p.name == "AGENTS.md import" }
+		if l.file != "" && samePath(l.file, rel) || samePath(rel, "AGENTS.md") && slices.ContainsFunc(l.parts, beside) {
+			readers = append(readers, l.target)
+		}
+	}
+	return readers
 }
 
 // instructionsSource credits the shared AGNOSTIC_AI.md body: the whole

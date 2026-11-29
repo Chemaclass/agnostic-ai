@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1016,4 +1017,50 @@ func TestWhy_UnwrittenFileIsReportedAsNotWritten(t *testing.T) {
 	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["exists"] != true {
 		t.Errorf("exists: want true, got %v", got["exists"])
 	}
+}
+
+const whyStyleRule = "---\nname: style\ndescription: x\n---\n- x\n"
+
+// whyReadersOf returns the `readers` of `why <file> --json`, joined.
+func whyReadersOf(t *testing.T, file string) string {
+	t.Helper()
+	readers, _ := runWhyRawJSON(t, file)["readers"].([]any)
+	return strings.Trim(fmt.Sprint(readers), "[]")
+}
+
+// The readers of a shared entry point are the tools that load it when a
+// session starts, which a switch of the tool can turn on or off.
+func TestWhy_ReadersAreTheToolsThatLoadTheFile(t *testing.T) {
+	rule := map[string]string{".agnostic-ai/rules/style.md": whyStyleRule}
+
+	t.Run("trae switch off", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [codex, trae]\n", rule)
+		if got := whyReadersOf(t, "AGENTS.md"); got != "codex" {
+			t.Errorf("readers: want codex alone, got %q", got)
+		}
+	})
+	t.Run("trae switch on", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [trae, codex]\noutputs:\n  trae:\n    rules-mode: entry-point\n", rule)
+		if got := whyReadersOf(t, "AGENTS.md"); got != "trae codex" {
+			t.Errorf("readers: want trae and codex in targets order, got %q", got)
+		}
+	})
+	t.Run("copilot switch on", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [codex, copilot]\n", map[string]string{
+			".agnostic-ai/rules/style.md": whyStyleRule,
+			".vscode/settings.json":       "{\"chat.useAgentsMdFile\": true}\n",
+		})
+		if got := whyReadersOf(t, "AGENTS.md"); got != "codex copilot" {
+			t.Errorf("readers: want codex and copilot, got %q", got)
+		}
+	})
+	t.Run("copilot switch off", func(t *testing.T) {
+		whyProject(t, "version: 1\ntargets: [codex, copilot]\n", map[string]string{
+			".agnostic-ai/rules/style.md": whyStyleRule,
+			".vscode/settings.json":       "{\"chat.useAgentsMdFile\": false}\n",
+		})
+		if got := whyReadersOf(t, "AGENTS.md"); got != "codex" {
+			t.Errorf("readers: want codex alone, got %q", got)
+		}
+	})
 }
