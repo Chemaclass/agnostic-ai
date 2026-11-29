@@ -51,8 +51,20 @@ func unreadSpecFolders(root string, cfg *config.Config) []unreadSpecFolder {
 		if source.path == "" {
 			continue
 		}
-		rel, err := filepath.Rel(base, config.ResolveSourcePath(absRoot, filepath.FromSlash(source.path)))
-		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		resolved := config.ResolveSourcePath(absRoot, filepath.FromSlash(source.path))
+		rel, err := filepath.Rel(base, resolved)
+		if err != nil {
+			continue
+		}
+		if rel == "." {
+			// A source rooted at the base folder reads every folder in it.
+			return nil
+		}
+		if strings.HasPrefix(rel, "..") {
+			if inside, err := filepath.Rel(resolved, base); err == nil && !strings.HasPrefix(inside, "..") {
+				// So does a source rooted above it.
+				return nil
+			}
 			continue
 		}
 		first, _, nested := strings.Cut(rel, string(filepath.Separator))

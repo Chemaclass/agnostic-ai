@@ -149,3 +149,13 @@ func TestUnreadSpecFolders_CountsOnlyFilesTheRenameWouldLoad(t *testing.T) {
 		t.Errorf("sync reads rule/ as commands, got %+v", got)
 	}
 }
+
+// A source rooted at the base folder reads every folder under it.
+func TestUnreadSpecFolders_ASourceRootedAtTheBaseReadsEverything(t *testing.T) {
+	root := t.TempDir()
+	cfg := loadSpecFolderConfig(t, root, "sources:\n  commands: .agnostic-ai\n")
+	writeSpecFolderFile(t, root, "rule/build.md")
+	if got := unreadSpecFolders(root, cfg); len(got) != 0 {
+		t.Errorf("sync reads rule/build.md as a command, got %+v", got)
+	}
+}
