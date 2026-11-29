@@ -14,7 +14,7 @@ Run `agnostic-ai explain LINT011` for one code, or [lint](@/docs/cli-reference/c
 | Code | Finding |
 |------|---------|
 | LINT001 | Warning. A spec has no body and no description. Hook specs are skipped; see LINT052. |
-| LINT003 | Error. Two specs of one kind share a `name`. Hooks that share an event and matcher are fine. |
+| LINT003 | Error, also from `validate`. Two specs of one kind share a `name`. The finding names the file that wins. Hooks that share an event and matcher are fine. |
 | LINT004 | Warning, also a `note:` from `validate`. No enabled target supports the spec's kind, so sync writes it nowhere. The finding lists the tools that do. |
 | LINT005 | Warning. A hook sets `matcher` on an event that reads none. Drop it or use a tool-call event such as `PreToolUse`. |
 | LINT006 | Error, also from `validate`. Frontmatter opens with `---` and never closes. |

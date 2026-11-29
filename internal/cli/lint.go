@@ -433,15 +433,16 @@ func lintDuplicateNames(entries []spec.Entry) []lintFinding {
 		}
 		k := key{e.Kind, e.Name}
 		if prior, ok := seen[k]; ok {
-			out = append(out, lintFinding{
-				Code:     "LINT003",
-				Severity: lintError,
-				Path:     e.Path,
-				Message: fmt.Sprintf(
-					"duplicate %s name %q — also defined in %s; later spec shadows earlier one",
-					e.Kind, e.Name, prior,
-				),
-			})
+			message := fmt.Sprintf(
+				"duplicate %s name %q — also defined in %s; later spec shadows earlier one",
+				e.Kind, e.Name, prior,
+			)
+			// The loader dropped this one, so say which file won, in
+			// the words validate and sync use.
+			if e.ShadowedBy != "" {
+				message = shadowedSpecMessage(e)
+			}
+			out = append(out, lintFinding{Code: "LINT003", Severity: lintError, Path: e.Path, Message: message})
 		} else {
 			seen[k] = e.Path
 		}

@@ -85,3 +85,31 @@ func TestValidate_NotesEachSpecNoTargetReads(t *testing.T) {
 		}
 	}
 }
+
+// lint and validate worded a duplicate name differently, and the
+// validate line had no code to pass to explain (#4193).
+func TestLintAndValidate_NameADuplicateWithOneSentence(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "helper.md"), "---\nname: helper\ndescription: one\n---\nOne.\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "helper2.md"), "---\nname: helper\ndescription: two\n---\nTwo.\n")
+	testutil.Chdir(t, dir)
+
+	const sentence = `duplicate agent name "helper"; .agnostic-ai/agents/helper2.md wins and this spec reaches no tool`
+	lintOut, _, lintErr := runSplit(t, "lint")
+	if lintErr == nil {
+		t.Errorf("lint passed with two agents named helper:\n%s", lintOut)
+	}
+	lintLine := "LINT003 [error] " + filepath.Join(".agnostic-ai", "agents", "helper.md") + ": " + sentence
+	if !strings.HasPrefix(lintOut, lintLine+"\n") {
+		t.Errorf("lint output does not start with %q:\n%s", lintLine, lintOut)
+	}
+	validateOut, _, validateErr := runSplit(t, "validate")
+	if validateErr == nil {
+		t.Errorf("validate passed with two agents named helper:\n%s", validateOut)
+	}
+	want := "loaded 1 spec.\n1 issue found:\n    LINT003 .agnostic-ai/agents/helper.md: " + sentence + "\n"
+	if validateOut != want {
+		t.Errorf("validate stdout = %q, want %q", validateOut, want)
+	}
+}

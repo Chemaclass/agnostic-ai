@@ -205,6 +205,10 @@ func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	}
 	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
 	for _, i := range issues {
+		if i.Code != "" {
+			cmd.Printf("    %s %s: %s\n", i.Code, i.Path, i.Message)
+			continue
+		}
 		cmd.Printf("    %s: %s\n", i.Path, i.Message)
 	}
 }
@@ -225,13 +229,20 @@ func shadowedSpecIssues(b spec.Bundle) []validationIssue {
 			continue
 		}
 		out = append(out, validationIssue{
+			Code:    "LINT003",
 			Path:    filepath.ToSlash(e.Path),
 			Field:   "name",
-			Message: fmt.Sprintf("duplicate %s name %q; %s wins and this spec reaches no tool", e.Kind, e.Name, filepath.ToSlash(e.ShadowedBy)),
+			Message: shadowedSpecMessage(e),
 			entry:   e,
 		})
 	}
 	return out
+}
+
+// shadowedSpecMessage is the one sentence lint (LINT003), validate and
+// sync print for a spec the loader dropped for a same-named peer.
+func shadowedSpecMessage(e spec.Entry) string {
+	return fmt.Sprintf("duplicate %s name %q; %s wins and this spec reaches no tool", e.Kind, e.Name, filepath.ToSlash(e.ShadowedBy))
 }
 
 // reportNotes prints findings that do not fail the run to stderr, so

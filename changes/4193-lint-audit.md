@@ -1,3 +1,4 @@
 ### General
 
 - `validate` passes on a spec of a kind no enabled target reads, and prints one `note:` per spec on stderr with the code and text of the `LINT004` warning from `lint`. Before, it exited 1 on such a hook, MCP, command, settings, review or environment spec with its own wording, and said nothing about an agent, skill or rule. The web client follows: saving an edit no longer fails for such a spec, and adding a hook that no enabled tool runs is still refused.
+- `lint` and `validate` report two specs with one name in the same words, which name the file that wins: `duplicate agent name "helper"; .agnostic-ai/agents/helper2.md wins and this spec reaches no tool`. The `validate` line now starts with the code `LINT003`, so `agnostic-ai explain LINT003` applies to it. The `message` of that finding in `lint --json` and `doctor --json` changes with it.
