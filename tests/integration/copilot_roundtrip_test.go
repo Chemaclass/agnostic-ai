@@ -172,7 +172,7 @@ func TestCopilotRoundTrip_PreservesNativeSkillPriority(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
 		"agnostic-ai.yaml":                 "version: 1\ntargets: [copilot]\n",
-		".agents/skills/priority/SKILL.md": "---\nname: priority\ndescription: Shared winner\n---\nShared winner body.\n",
+		".agents/skills/priority/SKILL.md": "---\nname: priority\ndescription: Shared winner\nallowed-tools: custom_tool,view\n---\nShared winner body.\n",
 		".claude/skills/priority/SKILL.md": "---\nname: priority\ndescription: Claude loser\n---\nClaude loser body.\n",
 	}
 	for path, body := range files {
@@ -192,7 +192,10 @@ func TestCopilotRoundTrip_PreservesNativeSkillPriority(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(string(raw), "Shared winner body.") {
+		if strings.HasPrefix(path, ".agnostic-ai/") && !strings.Contains(string(raw), "x-copilot:\n  allowed-tools:") {
+			t.Errorf("native pre-approval escaped the Copilot block: %s", raw)
+		}
+		if !strings.Contains(string(raw), "allowed-tools: custom_tool,view") || !strings.Contains(string(raw), "Shared winner body.") {
 			t.Errorf("%s lost winning skill: %s", path, raw)
 		}
 	}

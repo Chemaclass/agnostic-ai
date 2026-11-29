@@ -420,3 +420,19 @@ func TestSyncUser_SharedSkillFencesStayNeutralAcrossTargetSelections(t *testing.
 		}
 	}
 }
+
+func TestSyncUser_CopilotReportsOnlySkippedSkillPreapprovals(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "skills/review/SKILL.md"), "---\nname: review\nallowed-tools: [read, shell(git diff *), delete]\n---\nReview.\n")
+	_, warnings, err := runUserAgentTest("--only", "copilot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warnings, "allowed-tools skips Bash(git diff *) because") || !strings.Contains(warnings, "allowed-tools: delete") {
+		t.Errorf("expected only the scoped command and the separate delete note: %s", warnings)
+	}
+	got := readFile(t, filepath.Join(home, ".copilot/skills/review/SKILL.md"))
+	if !strings.Contains(got, "  - view\n") || strings.Contains(got, "bash") {
+		t.Errorf("Copilot skill approvals: %s", got)
+	}
+}

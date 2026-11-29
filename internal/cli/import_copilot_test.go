@@ -56,7 +56,7 @@ func TestImportCopilotHooks_RoundTripsHandlerForms(t *testing.T) {
 
 func TestImportFromCopilot_NoSources(t *testing.T) {
 	dir := t.TempDir()
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, agnosticMainFile)); !os.IsNotExist(err) {
@@ -68,7 +68,7 @@ func TestImportFromCopilot_MirrorsMainFile(t *testing.T) {
 	dir := t.TempDir()
 	body := "# Copilot\n\n## rule-a\n\nbody.\n"
 	writeFile(t, filepath.Join(dir, copilotMainFile), body)
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, agnosticMainFile))
@@ -86,7 +86,7 @@ func TestImportFromCopilot_PrefersInstructionsDir(t *testing.T) {
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "go-style.instructions.md"),
 		"---\napplyTo: \"**/*.go\"\n---\n\ngofmt clean.\n")
 
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "rules", "go-style.md"))
@@ -108,7 +108,7 @@ func TestImportFromCopilot_DropsCatchAllApplyTo(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "rule-a.instructions.md"),
 		"---\napplyTo: \"**\"\n---\n\nbody.\n")
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(filepath.Join(dir, "rules", "rule-a.md"))
@@ -124,7 +124,7 @@ func TestImportFromCopilot_ChatmodesBecomeAgents(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotChatmodesDir, "reviewer.chatmode.md"),
 		"---\ndescription: Review diffs\nmodel: gpt-4\n---\n\nReview diffs.\n")
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "agents", "reviewer.md"))
@@ -149,7 +149,7 @@ func TestImportFromCopilot_AgentAndSkillPrefixesRoute(t *testing.T) {
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "go-style.instructions.md"),
 		"---\napplyTo: \"**/*.go\"\n---\n\ngofmt clean.\n")
 
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "agents", "reviewer.md")); err != nil {
@@ -170,7 +170,7 @@ func TestImportFromCopilot_ItalicDescriptionMovesToFrontmatter(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, copilotInstructionsDir, "rule-a.instructions.md"),
 		"---\napplyTo: \"**\"\n---\n\n_The reason in italics_\n\nBody text.\n")
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "rules", "rule-a.md"))
@@ -194,7 +194,7 @@ func TestImportFromCopilot_ImportsMCP(t *testing.T) {
   }
 }`
 	writeFile(t, filepath.Join(dir, copilotMCPFile), settings)
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "mcps", "fs.yaml"))
@@ -212,7 +212,7 @@ func TestImportFromCopilot_ImportsProjectModel(t *testing.T) {
   "model": "gpt-5.4",
   "respectGitignore": true
 }`)
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 	got := readFile(t, filepath.Join(dir, "settings", "copilot.yaml"))
@@ -230,7 +230,7 @@ func TestImportFromCopilot_NativeAgentsAndSkills(t *testing.T) {
 	writeFile(t, filepath.Join(dir, copilotSkillsDirs[0], "greet", "SKILL.md"), "---\nname: greet\n---\nhi\n")
 	writeFile(t, filepath.Join(dir, copilotSkillsDirs[0], "greet", "helper.sh"), "echo hi\n")
 
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -258,7 +258,7 @@ func TestImportFromCopilot_ImportsEveryProjectSkillPathWithPrecedence(t *testing
 			"---\nname: shared\n---\n\nfrom "+name+"\n")
 	}
 
-	if err := importFromCopilot(dir, rootSources()); err != nil {
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -593,4 +593,126 @@ func TestImportCopilot_PreservesSharedSkillBeforeClaudeSkill(t *testing.T) {
 	}
 	execCLI(t, "sync", "--check")
 	execCLI(t, "lint")
+}
+
+func TestImportCopilot_ChangingSkillGrantsKeepsOtherTargetsPolicy(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	const src = ".agnostic-ai/skills/probe/SKILL.md"
+	const dst = ".github/skills/probe/SKILL.md"
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot, claude]\n")
+	writeFile(t, src, "---\nname: probe\ndescription: Probe files.\nallowed-tools: [read, shell(git diff *)]\n---\n\nRead files.\n")
+	execCLI(t, "sync")
+	execCLI(t, "import", "copilot")
+	if got := readFile(t, src); strings.Contains(got, "x-copilot") || !strings.Contains(got, "shell(git diff *)") {
+		t.Errorf("import pinned or replaced the portable list: %s", got)
+	}
+	writeFile(t, dst, "---\nname: probe\ndescription: Probe files.\n---\n\nRead files.\n")
+	execCLI(t, "import", "copilot", "--overwrite")
+	execCLI(t, "sync")
+	if got := readFile(t, dst); strings.Contains(got, "allowed-tools") {
+		t.Errorf("sync restored deleted native approval: %s", got)
+	}
+	if got := readFile(t, ".claude/skills/probe/SKILL.md"); !strings.Contains(got, "Bash(git diff *)") || !strings.Contains(got, "Read") {
+		t.Errorf("Copilot import changed Claude approvals: %s", got)
+	}
+}
+
+func TestImportCopilot_SharedSkillsDoNotSuppressPortableGrants(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	const src = ".agnostic-ai/skills/probe/SKILL.md"
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot, codex]\noutputs:\n  copilot:\n    skills-dir: '"+filepath.ToSlash(filepath.Join(root, ".agents/skills"))+"'\n")
+	writeFile(t, src, "---\nname: probe\ndescription: Probe files.\nallowed-tools: [read]\n---\n\nRead files.\n")
+	execCLI(t, "sync")
+	if got := readFile(t, ".agents/skills/probe/SKILL.md"); strings.Contains(got, "allowed-tools") {
+		t.Errorf("shared skill contains a Copilot approval: %s", got)
+	}
+	execCLI(t, "import", "copilot")
+	if got := readFile(t, src); strings.Contains(got, "x-copilot") || !strings.Contains(got, "allowed-tools: [read]") {
+		t.Errorf("import treated a shared omission as a deleted approval: %s", got)
+	}
+}
+
+func TestImportCopilot_KeepsNativeGrantsInAnotherWritersFolder(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot]\n")
+	const src = ".claude/skills/review/SKILL.md"
+	writeFile(t, src, "---\nname: review\ndescription: Review.\nallowed-tools: [Read, Bash(git diff *)]\n---\n\nReview.\n")
+	execCLI(t, "import", "copilot")
+	execCLI(t, "sync")
+	for _, dir := range []string{".claude", ".github"} {
+		got := readFile(t, filepath.Join(dir, "skills/review/SKILL.md"))
+		if !strings.Contains(got, "Read") || !strings.Contains(got, "Bash(git diff *)") || strings.Contains(got, "- bash\n") {
+			t.Errorf("%s changed hand-written approvals: %s", dir, got)
+		}
+	}
+	execCLI(t, "sync", "--check")
+	execCLI(t, "lint")
+
+	// Only the grant belongs to this import. Keep unrelated owner settings.
+	const specPath = ".agnostic-ai/skills/review/SKILL.md"
+	body := readFile(t, specPath)
+	writeFile(t, specPath, strings.Replace(body, "x-claude:", "x-claude:\n  context: fork", 1))
+	// Remove the higher-priority copy so this import reads Claude's file again.
+	if err := os.Remove(".github/skills/review/SKILL.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, src, "---\nname: review\ndescription: Review.\nallowed-tools: Grep\n---\n\nReview.\n")
+	execCLI(t, "import", "copilot", "--overwrite")
+	if got := readFile(t, specPath); !strings.Contains(got, "context: fork") {
+		t.Errorf("updating an approval removed Claude's other fields: %s", got)
+	}
+	writeFile(t, src, "---\nname: review\ndescription: Review.\n---\n\nReview.\n")
+	execCLI(t, "import", "copilot", "--overwrite")
+	execCLI(t, "sync")
+	if got := readFile(t, src); strings.Contains(got, "allowed-tools") {
+		t.Errorf("sync restored a deleted approval: %s", got)
+	}
+}
+
+func TestImportCopilot_AbsoluteSkillFolderMatchesPreview(t *testing.T) {
+	root := testutil.TempCwd(t)
+	silence(t)
+	custom := filepath.Join(root, "team", "skills")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\noutputs:\n  copilot:\n    skills-dir: '"+filepath.ToSlash(custom)+"'\n")
+	writeFile(t, filepath.Join(custom, "review/SKILL.md"), "---\nname: review\ndescription: Review.\nallowed-tools: view\n---\n\nReview.\n")
+	out := captureStdout(t, func() { execCLI(t, "import", "copilot", "--dry-run", "--diff") })
+	if !strings.Contains(out, "allowed-tools: view") {
+		t.Errorf("preview missed native grant: %s", out)
+	}
+	execCLI(t, "import", "copilot")
+	got := readFile(t, ".agnostic-ai/skills/review/SKILL.md")
+	if !strings.Contains(got, "x-copilot:\n  allowed-tools: view") {
+		t.Errorf("import missed native grant: %s", got)
+	}
+}
+
+func TestImportCopilot_RevokesPortableGrantsRemovedInSoleWritersFolder(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot, codebuddy]\n")
+	const src = ".agnostic-ai/skills/review/SKILL.md"
+	writeFile(t, src, "---\nname: review\ndescription: Review.\nallowed-tools: [read]\n---\n\nReview.\n")
+	execCLI(t, "sync")
+	// Copilot reads the existing Claude file when its own copy is absent.
+	if err := os.Remove(".github/skills/review/SKILL.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, ".claude/skills/review/SKILL.md", "---\nname: review\ndescription: Review.\n---\n\nReview.\n")
+	execCLI(t, "import", "copilot", "--overwrite")
+	execCLI(t, "sync")
+	for _, dir := range []string{".claude", ".github"} {
+		if got := readFile(t, filepath.Join(dir, "skills/review/SKILL.md")); strings.Contains(got, "allowed-tools:") {
+			t.Errorf("%s restored a deleted grant: %s", dir, got)
+		}
+	}
+	if got := readFile(t, ".codebuddy/skills/review/SKILL.md"); !strings.Contains(got, "Read") {
+		t.Errorf("CodeBuddy lost its portable grant: %s", got)
+	}
 }

@@ -2,4 +2,4 @@
 
 #### Copilot
 
-- The sync note for a skill's `allowed-tools` no longer says Copilot has no such field. It names `x-copilot.allowed-tools`, which writes it.
+- A skill's `allowed-tools` pre-approves matching Copilot tools in a dedicated skills folder. Sync names skipped tools and patterns. Import keeps native pre-approvals under `x-copilot.allowed-tools` (#4125).

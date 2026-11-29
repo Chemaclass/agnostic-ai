@@ -64,7 +64,7 @@ func TestSpecFields_MatchWhatSyncEmits(t *testing.T) {
 				t.Fatalf("read emitted file: %v", err)
 			}
 			for _, key := range emittedFrontmatterKeys(t, data) {
-				if !c.fields.expresses(key) {
+				if !c.fields.expresses(key) && !c.fields.scopedNative[key] {
 					t.Errorf("%s writes %q but the field set calls it unexpressible, so import would restore a deleted value", c.emitted, key)
 				}
 			}

@@ -48,7 +48,7 @@ var (
 	vibeSkillFields      = specFields{keys: fieldsOf("name", "description", "license", "compatibility", "metadata", "disable-model-invocation", "user-invocable").keys, scopedNative: map[string]bool{"allowed-tools": true}}
 	defaultSkillFields   = fieldsOf("name", "description", "license")
 	opencodeSkillFields  = specFields{keys: fieldsOf("name", "description", "license", "disable-model-invocation", "metadata").keys, preserve: preserveOpencodeSkillPolicy}
-	copilotSkillFields   = fieldsOf("name", "description", "license", "argument-hint", "disable-model-invocation")
+	copilotSkillFields   = specFields{keys: fieldsOf("name", "description", "license", "argument-hint", "disable-model-invocation").keys, scopedNative: map[string]bool{"allowed-tools": true}}
 	cursorSkillFields    = fieldsOf("name", "description", "license", "paths", "disable-model-invocation", "icon", "color", "metadata")
 	flattenedSkillFields = fieldsOf("name", "description")
 )

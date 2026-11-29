@@ -89,6 +89,11 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool) {
 	if shared {
 		coverage.Markdown = func(skill spec.Entry) string { return emit.SkillMarkdown(skill, "") }
 	} else if adapter, ok := Get(target); ok {
+		if translator, ok := adapter.(interface {
+			SkillAllowedTools(spec.Entry) ([]string, []string)
+		}); ok {
+			coverage.AllowedTools = translator.SkillAllowedTools
+		}
 		if renderer, ok := adapter.(SkillRenderer); ok {
 			coverage.Markdown = renderer.SkillMarkdown
 		}

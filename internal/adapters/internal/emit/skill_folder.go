@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -115,6 +116,7 @@ func (s *Session) WriteScopedSkillFoldersWith(skills []spec.Entry, skillsDir str
 }
 
 type SkillFieldCoverage struct {
+	AllowedTools     func(spec.Entry) (mapped, skipped []string)
 	Markdown         func(spec.Entry) string
 	AdditionalFields func(spec.Entry) map[string]any
 	Handled          []string
@@ -144,6 +146,12 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 			additional = fields.AdditionalFields(skill)
 		}
 		for field, value := range ResolveMeta(skill.Meta, target) {
+			if field == "allowed-tools" && fields.AllowedTools != nil {
+				if _, skipped := fields.AllowedTools(skill); len(skipped) > 0 {
+					NoteProject(fmt.Sprintf("%s: skill %s: allowed-tools skips %s because no equivalent pre-approval is known; use x-%s.allowed-tools for native names", target, skill.Name, strings.Join(skipped, ", "), target))
+				}
+				continue
+			}
 			if field == "name" || field == "description" || slices.Contains(fields.Handled, field) || value == nil {
 				continue
 			}
@@ -178,11 +186,8 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 	}
 }
 
-// droppedSkillFieldReasons holds the reason for a portable skill field a
-// target's file does have but sync does not fill. Copilot reads
-// `allowed-tools` in SKILL.md (docs.github.com, "Skill frontmatter
-// fields") under its own tool names, such as `shell`, so a portable list
-// of Claude-style names would pre-approve nothing.
+// A shared skills directory uses the common frontmatter even when the
+// target's dedicated file has a field for the portable setting.
 var droppedSkillFieldReasons = map[string]map[string]string{
-	"copilot": {"allowed-tools": "Copilot reads allowed-tools under its own tool names, such as shell, so the portable list is not written; set x-copilot.allowed-tools, in a skills folder no other tool writes"},
+	"copilot": {"allowed-tools": "the shared skills folder omits portable pre-approvals; give Copilot its own skills folder for mapped tools or x-copilot.allowed-tools"},
 }
