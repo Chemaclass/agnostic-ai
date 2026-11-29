@@ -158,10 +158,29 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	child := exec.CommandContext(cmd.Context(), binary.path, append(binary.prefix, args...)...)
 	child.Dir, child.Stdin, child.Stdout, child.Stderr = root, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	child.Env = append(os.Environ(), envNoUpdateCheck+"=1")
-	if err := child.Run(); err != nil {
-		return fmt.Errorf("project binary %s: %w", binary.path, err)
+	return projectChildError(binary.path, child.Run())
+}
+
+// projectChildExit is a project binary that ran and exited non-zero. It
+// printed its own report, so it carries the exit code and no message.
+type projectChildExit struct{ code int }
+
+func (e *projectChildExit) Error() string {
+	return fmt.Sprintf("project command exited with code %d", e.code)
+}
+
+func (e *projectChildExit) ExitCode() int { return e.code }
+
+// projectChildError keeps the message of a binary that did not start or
+// was stopped by a signal, the cases in which the child reported nothing.
+func projectChildError(path string, err error) error {
+	if err == nil {
+		return nil
 	}
-	return nil
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() > 0 {
+		return &projectChildExit{code: exit.ExitCode()}
+	}
+	return fmt.Errorf("project binary %s: %w", path, err)
 }
 
 func readProjectContract(root, against string) (string, *config.Config, projectPackage, error) {

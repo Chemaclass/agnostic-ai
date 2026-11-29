@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -116,6 +118,48 @@ func TestProjectMemory_UsesConfiglessGitRootFromNestedDirectory(t *testing.T) {
 	got, err := runCLI(t, "project", "--", "hook", "memory", "-t", "codex")
 	if err != nil || !strings.Contains(got, "hook memory -t codex") {
 		t.Fatalf("configless local binary was not used: output=%q error=%v", got, err)
+	}
+}
+
+// projectFakeBinary installs a project binary that answers the version
+// and capability probes, then runs body for any other call.
+func projectFakeBinary(t *testing.T, root, body string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launcher fixture")
+	}
+	local := filepath.Join(root, "node_modules", ".bin", "agnostic-ai")
+	writeFile(t, local, "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'agnostic-ai version 0.82.0'; exit 0; fi\n"+
+		"if [ \"$1\" = project ] && [ \"$2\" = --help ]; then exit 0; fi\n"+body+"\n")
+	if err := os.Chmod(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestProject_ChildFailureIsNotReportedTwice(t *testing.T) {
+	dir := budgetProject(t, "targets: [codex]\n")
+	projectFakeBinary(t, dir, "echo boom >&2\nexit 3")
+	out, err := runCLI(t, "project", "--check")
+	if err == nil {
+		t.Fatal("a failing project binary passed")
+	}
+	if !strings.Contains(out, "boom") || strings.Contains(out, "exit status") {
+		t.Errorf("output: %q", out)
+	}
+	var exit interface{ ExitCode() int }
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Errorf("exit code was not passed through: %v", err)
+	}
+	if text := ErrorText(err); text != "" {
+		t.Errorf("the parent adds a line after the child's report: %q", text)
+	}
+}
+
+func TestProject_StartFailureKeepsItsMessage(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "agnostic-ai")
+	err := projectChildError(missing, exec.Command(missing).Run())
+	if err == nil || !strings.Contains(ErrorText(err), "project binary "+missing) {
+		t.Errorf("a binary that cannot start lost its message: %v", err)
 	}
 }
 
