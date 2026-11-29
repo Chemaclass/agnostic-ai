@@ -304,3 +304,29 @@ func TestTopLevelKeyLine(t *testing.T) {
 		t.Errorf("missing file = %d, want 0", got)
 	}
 }
+
+// runLSPCommand runs the lsp command on an empty input stream, so the
+// server stops at once when the arguments let it start.
+func runLSPCommand(t *testing.T, args ...string) error {
+	t.Helper()
+	newProject(t)
+	root := NewRootCmd("test")
+	root.SetIn(strings.NewReader(""))
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetArgs(append([]string{"lsp"}, args...))
+	return root.Execute()
+}
+
+func TestLSP_RejectsStrayArguments(t *testing.T) {
+	err := runLSPCommand(t, "bogus")
+	if err == nil || !strings.Contains(err.Error(), `unknown command "bogus" for "agnostic-ai lsp"`) {
+		t.Errorf("lsp bogus = %v, want an unknown command error", err)
+	}
+}
+
+func TestLSP_StartsWithoutArguments(t *testing.T) {
+	if err := runLSPCommand(t); err != nil {
+		t.Errorf("lsp on an empty stream = %v, want nil", err)
+	}
+}
