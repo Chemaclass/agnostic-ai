@@ -871,14 +871,14 @@ func resolveNode(n *yaml.Node, depth int) *yaml.Node {
 	}
 	var merged []*yaml.Node
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		key, value := n.Content[i], resolveNode(n.Content[i+1], depth+1)
-		if value == nil {
+		// The key is resolved too: an alias used as a key holds the
+		// anchor's name, not the text the key stands for.
+		key, value := resolveNode(n.Content[i], depth+1), resolveNode(n.Content[i+1], depth+1)
+		if key == nil || value == nil {
 			return nil
 		}
 		if key.Tag != "!!merge" {
-			keyCopy := *key
-			keyCopy.Anchor = ""
-			out.Content = append(out.Content, &keyCopy, value)
+			out.Content = append(out.Content, key, value)
 			continue
 		}
 		sources := []*yaml.Node{value}

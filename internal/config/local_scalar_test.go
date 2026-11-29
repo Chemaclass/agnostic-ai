@@ -101,3 +101,25 @@ func TestLoad_LocalFileKeepsScalarsInAFileWithAnchors(t *testing.T) {
 		t.Errorf("the merge key must fill BUILD and leave the written MODE: %v", got)
 	}
 }
+
+// An alias used as a key stands for the anchored text. A local key that
+// happens to share the anchor's name is a different key.
+func TestLoad_LocalFileDoesNotMatchAnAliasKeyByItsAnchorName(t *testing.T) {
+	dir := t.TempDir()
+	base := "version: 1\ntargets: [claude]\n" +
+		"outputs:\n  claude:\n    settings:\n      env:\n        NAME: &slot BUILD\n        *slot : base\n"
+	local := "outputs:\n  claude:\n    settings:\n      env:\n        slot: local\n"
+	if err := os.WriteFile(filepath.Join(dir, config.ConfigFileName), []byte(base), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, config.LocalOverrideFileName), []byte(local), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env := cfg.Outputs["claude"].Settings.Env; env["BUILD"] != "base" || env["slot"] != "local" {
+		t.Errorf("want BUILD=base and slot=local, got %v", env)
+	}
+}
