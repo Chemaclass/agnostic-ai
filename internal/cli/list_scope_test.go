@@ -153,3 +153,26 @@ func TestScopeFlag_ProjectOnlyCommandsNameTheUserLevelAlternative(t *testing.T) 
 		t.Errorf("status --scope project must run as status does: %v", err)
 	}
 }
+
+func TestList_HelpNamesTheFourthColumnAndJSON(t *testing.T) {
+	out, _, err := runSplit(t, "list", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, examples, found := strings.Cut(out, "Examples:")
+	if !found {
+		t.Fatalf("help has no examples section:\n%s", out)
+	}
+	examples, _, _ = strings.Cut(examples, "Flags:")
+	for _, want := range []string{"overrides:", "agnostic-ai list --json"} {
+		if !strings.Contains(examples, want) {
+			t.Errorf("examples lack %q:\n%s", want, examples)
+		}
+	}
+	description, _, _ := strings.Cut(out, "Usage:")
+	for _, want := range []string{"<kind>", "<name>", "<layer>", "overrides:<layer>", "builtin:<name>", "--json"} {
+		if !strings.Contains(description, want) {
+			t.Errorf("description lacks %q:\n%s", want, description)
+		}
+	}
+}

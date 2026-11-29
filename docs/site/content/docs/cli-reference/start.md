@@ -112,6 +112,13 @@ The [first-sync picker](@/docs/cli-reference/sync.md#first-sync-target-picker) t
 
 Print all loaded specs as `kind<tab>name<tab>layer`; built-ins add their name and the running version, and a local spec that changes a shared one adds `overrides:<layer>`. With no specs, a hint goes to stderr and stdout stays empty.
 
+A script that splits on tabs gets three fields on most lines and four on these two. `list --help` shows the same columns.
+
+```text
+rule	tone	local	overrides:project
+skill	handoff	builtin	builtin:handoff (agnostic-ai v1.2.3)
+```
+
 Layers are `builtin`, `pack:<name>`, `project` and `local` in a project, and `user` and `user-local` at user scope. Releases up to v0.96.0 printed `project-user`, `global` and `global-local`.
 
 | Flag | Description |

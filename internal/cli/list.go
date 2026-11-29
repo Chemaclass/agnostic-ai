@@ -16,8 +16,30 @@ func newListCmd() *cobra.Command {
 		Use:   "list",
 		Args:  cobra.NoArgs,
 		Short: "List loaded specs.",
-		Example: `  # Print every loaded entry as <kind>\t<name>\t<layer>
+		Long: `List loaded specs.
+
+Each line is one spec, with tab-separated columns:
+
+  <kind>   agent, skill, rule, hook and so on
+  <name>   the spec's name
+  <layer>  where it comes from, such as project, local, user or builtin
+
+Some lines have a fourth column:
+
+  overrides:<layer>                       a local spec that changes the spec
+                                          of the same kind and name in <layer>
+  builtin:<name> (agnostic-ai <version>)  a built-in, with the built-in it
+                                          belongs to and the running version
+
+Every other line has three columns. --json prints the same specs with
+where each one comes from, which the text output leaves out: the source
+path of a spec read from a file, the name and version of a built-in.`,
+		Example: `  # Print every loaded entry as <kind>\t<name>\t<layer>.
+  # A local spec that changes a shared one adds \toverrides:<layer>
   agnostic-ai list
+
+  # Print the same entries as JSON, with the file or built-in each comes from
+  agnostic-ai list --json
 
   # Print effective user specs and their layers
   agnostic-ai list --scope user
