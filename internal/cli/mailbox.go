@@ -111,6 +111,9 @@ func (w mailboxWording) refusal(refused *mailbox.Refusal) error {
 		switch {
 		case w.verb == mailboxNotSent:
 			reason, next = "gives.worktree takes the absolute path of the Git worktree of the current folder.", "Run this inside that worktree."
+		case w.verb == mailboxNotAccepted:
+			// The worktree is the one in the offer, which the receiver cannot repair.
+			reason, next = "The worktree this handoff offers is no longer there, or is no longer a Git worktree.", "Ask the sender for a new offer."
 		case w.worktree == "":
 			reason, next = "No Git worktree found for the current folder.", "Run this inside a Git worktree."
 		case !filepath.IsAbs(w.worktree):
@@ -145,7 +148,10 @@ func (w mailboxWording) commandError(err error) error {
 	return err
 }
 
-const mailboxNotSent = "Not sent"
+const (
+	mailboxNotSent     = "Not sent"
+	mailboxNotAccepted = "Not accepted"
+)
 
 // mailboxThreadArg reads the thread from the argument, as show takes
 // it, or from --thread, which earlier releases required.

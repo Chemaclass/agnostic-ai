@@ -92,7 +92,7 @@ func (a mailboxAgent) gives(ctx context.Context, worktree string, paths []string
 func newMailboxAnswerCmd(action string) *cobra.Command {
 	var thread string
 	var n int
-	short, done, verb := "Accept a handoff offered to this session.", "Handoff accepted.", "Not accepted"
+	short, done, verb := "Accept a handoff offered to this session.", "Handoff accepted.", mailboxNotAccepted
 	long := "Accept a handoff that was offered to the session this runs in. Accepting moves the paths to this session only if no other session holds them at that moment."
 	if action == "decline" {
 		short, done, verb = "Decline a handoff offered to this session.", "Handoff declined.", "Not declined"

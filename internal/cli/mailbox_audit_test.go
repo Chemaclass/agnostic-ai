@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -142,6 +144,31 @@ func TestMailboxRelease_CountsOverlappingPathsTheSameInAnyOrder(t *testing.T) {
 		if view, err := f.store.ClaimsOf(context.Background(), agentClaude); err != nil || len(view.Claims) != 0 {
 			t.Errorf("claims after release %v = %+v, %v", paths, view, err)
 		}
+	}
+}
+
+func TestMailboxAccept_SaysWhenTheOfferedWorktreeIsGone(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	f.approval(false)
+	root := claimFixtureRepo(t, f)
+	f.as(agentClaude)
+	if _, err := runRoot(t, "mailbox", "claim", "src"); err != nil {
+		t.Fatal(err)
+	}
+	id := threadOf(t, f.mustSend(fmt.Sprintf(`{"to":"codex:%s","type":"handoff","gives":{"worktree":%q,"paths":["src"]}}`, mailboxCodexID, root)))
+	runHookMailbox(t, "codex", hookPayload(mailboxCodexID, "UserPromptSubmit", ""))
+	if err := os.Rename(filepath.Join(root, ".git"), filepath.Join(root, ".git-gone")); err != nil {
+		t.Fatal(err)
+	}
+	f.as(agentCodex)
+	out, err := runRoot(t, "mailbox", "accept", id, "--n", "1")
+	requireMailboxRefusal(t, out, err, "format")
+	if err != nil && (!strings.HasPrefix(err.Error(), "Not accepted (guard: format). The worktree this handoff offers is no longer there") ||
+		!strings.Contains(err.Error(), "Ask the sender for a new offer.") || strings.Contains(err.Error(), "Run this inside")) {
+		t.Errorf("accept of an offer whose worktree is gone = %q", err)
+	}
+	if got := f.thread(id).Messages[0].Handoff; got != mailbox.Offered {
+		t.Errorf("handoff after a refused accept = %q", got)
 	}
 }
 
