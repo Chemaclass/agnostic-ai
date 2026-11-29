@@ -63,3 +63,31 @@ func TestNativeHook_DecisionHookIsNeverAsyncOnClaude(t *testing.T) {
 		t.Error("the spec's own meta must stay as written")
 	}
 }
+
+// An explicit bash pin stays: it keeps the wrapper off PowerShell.
+func TestNativeHook_DecisionHookKeepsABashPin(t *testing.T) {
+	e := Entry{Kind: KindHook, Name: "guard", Meta: map[string]any{
+		"on": "before-tool", "match": "shell", "decision": "stdout", "command": "./guard.sh",
+		"x-claude": map[string]any{"shell": "bash"},
+	}}
+	got, _ := e.NativeHook("claude")
+	if kept, _ := got.Meta["x-claude"].(map[string]any); kept["shell"] != "bash" {
+		t.Errorf("want shell: bash kept, got %v", got.Meta)
+	}
+}
+
+// No tool waits for a background hook, so the flags go on every target.
+func TestNativeHook_DecisionHookIsForegroundOnEveryTarget(t *testing.T) {
+	e := Entry{Kind: KindHook, Name: "guard", Meta: map[string]any{
+		"on": "before-tool", "match": "shell", "decision": "stdout", "command": "./guard.sh",
+		"async": true, "x-codex": map[string]any{"async": true},
+	}}
+	got, reason := e.NativeHook("codex")
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	native, _ := got.Meta["x-codex"].(map[string]any)
+	if _, set := got.Meta["async"]; set || native["async"] != nil {
+		t.Errorf("async must not reach codex on a decision hook: %v", got.Meta)
+	}
+}

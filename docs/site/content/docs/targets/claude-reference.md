@@ -55,7 +55,7 @@ Claude Code runs some handlers only on some events. Prompt handlers run on tool,
 
 `failClosed: true` becomes `onFailure: "block"`. Command and HTTP handlers need Claude Code 2.1.295 or later. MCP-tool handlers (`mcp_tool`) need 2.1.328 or later. Use synchronous `PreToolUse` or `UserPromptSubmit` when a failed check must stop an action. Claude ignores this field for `Stop`, `SubagentStop`, `TaskCompleted`, `TeammateIdle`, and background command handlers (`async` or `asyncRewake`). Import keeps the MCP-tool value and other native values under `x-claude`. Portable `failClosed: true` wins. [Claude Code hook failures](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)
 
-A hook spec can set `if`, `once`, `async`, `asyncRewake` and `shell` under `x-claude`, so only Claude Code gets them. A null there turns the portable value off. A hook with `decision: stdout` always runs in the foreground: it ignores `async` and `asyncRewake`, and `shell` under `x-claude`, since it blocks only as a foreground Bash handler.
+A hook spec can set `if`, `once`, `async`, `asyncRewake` and `shell` under `x-claude`, so only Claude Code gets them. A null there turns the portable value off. A hook with `decision: stdout` always runs in the foreground on every tool: it ignores `async`, `asyncRewake` and a PowerShell `shell` override, since it blocks only as a foreground Bash handler.
 
 With command hooks, sync sets `AGNOSTIC_AI_TARGET: claude` in settings `env`; an explicit settings value wins. When Cursor is also selected, a portable hook's Claude copy exits under Cursor to avoid running twice. Other compatibility reads need [cross-target checks](@/docs/target-behavior.md#spec-kind-behavior).
 

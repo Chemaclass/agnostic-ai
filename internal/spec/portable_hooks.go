@@ -301,18 +301,20 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	if matcher != "" {
 		meta["matcher"] = matcher
 	}
-	if decision && target == "claude" {
+	if decision {
 		// A decision hook blocks only as a foreground bash handler, so
 		// the fields that would change that do not apply to it, wherever
-		// the spec sets them.
+		// the spec sets them. No tool waits for a background hook.
 		delete(meta, "async")
 		delete(meta, "asyncRewake")
-		if native, _ := meta["x-claude"].(map[string]any); native != nil {
+		if native, _ := meta["x-"+target].(map[string]any); native != nil {
 			native = maps.Clone(native)
-			for _, key := range decisionIgnoredKeys {
-				delete(native, key)
+			delete(native, "async")
+			delete(native, "asyncRewake")
+			if native["shell"] == "powershell" {
+				delete(native, "shell")
 			}
-			meta["x-claude"] = native
+			meta["x-"+target] = native
 		}
 	}
 	e.Meta = meta
@@ -504,8 +506,3 @@ func PortableHookForm(targets []string, event, matcher string, hasMatcher bool) 
 	}
 	return candidates[0].on, candidates[0].match, ""
 }
-
-// decisionIgnoredKeys are the Claude Code handler fields a hook with
-// decision: stdout leaves out of its x-claude block: a background or
-// PowerShell handler cannot deny a tool call through the bash wrapper.
-var decisionIgnoredKeys = []string{"async", "asyncRewake", "shell"}
