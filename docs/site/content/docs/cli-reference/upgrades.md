@@ -19,6 +19,8 @@ agnostic-ai upgrade --check              # show install details without updating
 agnostic-ai upgrade --version v0.92.0    # install a specific release
 ```
 
+`--check` looks up the latest release online and waits up to 2 seconds. When the lookup fails, it prints `Latest: unknown` with the reason.
+
 With `--quiet`, `upgrade` prints only `!` notes, errors, the build provenance result and the package manager's own output. `--check` prints its report either way.
 
 Install the new CLI before upgrading its projects. If you already have the latest release and the project requires an older one, the message points to `agnostic-ai upgrade --requires`.

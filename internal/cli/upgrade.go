@@ -173,8 +173,10 @@ stays a minimum and an exact release stays exact; a range becomes a
 minimum. Existing local requires overrides are updated too. This mode
 does not install a binary or change package dependencies.
 
-Pass --check to show install details without changing anything. --run
-is still accepted for compatibility.`,
+Pass --check to show install details without changing anything. It
+looks up the latest release online, waits up to 2 seconds, and prints
+"Latest: unknown" with the reason when the lookup fails. --run is still
+accepted for compatibility.`,
 		Example: `  # Upgrade to the latest release
   agnostic-ai upgrade
 
@@ -230,7 +232,7 @@ is still accepted for compatibility.`,
 	cmd.Flags().StringVar(&confirmedRelease, "companion-confirmed-release", "", "Internal: refuse to upgrade to a different release")
 	_ = cmd.Flags().MarkHidden("companion-confirmed-release")
 	cmd.Flags().Bool("run", false, "Run upgrade (now the default)")
-	cmd.Flags().BoolVar(&checkOnly, "check", false, "Print detection details and exit without running")
+	cmd.Flags().BoolVar(&checkOnly, "check", false, "Print install details and the latest release (looked up online) without changing anything")
 	cmd.Flags().StringVar(&targetVersion, "version", "", "Install this release instead of the latest (e.g. v0.56.1)")
 	cmd.Flags().BoolVar(&reconcile, "requires", false, "Raise project requires to the installed stable release, keeping its form, update the schema URL, then sync")
 	cmd.Flags().BoolVar(&guided, "guided", false, "Internal: with --requires, raise requires only and skip sync, for the guided upgrade")
