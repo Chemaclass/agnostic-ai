@@ -61,10 +61,28 @@ func TestValidate_UnknownHookEventMessageStaysShort(t *testing.T) {
 	if message == "" || len(message) >= 300 {
 		t.Errorf("want an unknown-event line under 300 characters, got %d:\n%s", len(message), out)
 	}
-	for _, want := range []string{`"Bogus"`, "more", "on:", hookEventsDocs} {
+	for _, want := range []string{`"Bogus"`, "+53 more", "on:", hookEventsFullList} {
 		if !strings.Contains(message, want) {
 			t.Errorf("message lacks %q:\n%s", want, message)
 		}
+	}
+	if strings.Contains(message, "http") {
+		t.Errorf("message links a page, and no page lists every event:\n%s", message)
+	}
+
+	// The command the message names must print the names it left out.
+	t.Cleanup(func() { verbosity = levelDefault })
+	out, err = runCLI(t, "validate", "-v")
+	if err == nil {
+		t.Fatalf("validate -v passed an unknown hook event:\n%s", out)
+	}
+	for _, want := range []string{"ConfigChange", "PreToolUse", "beforeShellExecution", "workspaceOpen"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("validate -v does not list %s:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "more (") {
+		t.Errorf("validate -v still cut the list:\n%s", out)
 	}
 }
 

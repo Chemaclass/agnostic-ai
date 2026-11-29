@@ -311,17 +311,19 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 // Three tools know 58 between them, which made one 900 character line.
 const hookEventsShown = 5
 
-// hookEventsDocs is where every tool's hook events are listed.
-const hookEventsDocs = "https://agnostic-ai.org/docs/spec-format/hook-reference/#events"
+// hookEventsFullList is the command that prints every supported event.
+// No docs page lists them all, so the message names no URL.
+const hookEventsFullList = "agnostic-ai validate -v"
 
-// supportedEventsHint lists events, or the first few and where the rest
-// are when there are more than fit one readable line.
+// supportedEventsHint lists events. When there are more than fit one
+// readable line it names the first few and how to see the rest, which
+// --verbose prints in full.
 func supportedEventsHint(events []string) string {
-	if len(events) <= hookEventsShown {
+	if len(events) <= hookEventsShown || verbosity >= levelVerbose {
 		return commaList(events)
 	}
-	return fmt.Sprintf("%s, +%d more, see %s; or use on:",
-		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsDocs)
+	return fmt.Sprintf("%s, +%d more (%s lists them all); or use on: for a portable event",
+		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
 // lintOrphanKinds reports each spec kind whose specs no enabled
