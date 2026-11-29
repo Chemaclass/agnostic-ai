@@ -4,3 +4,4 @@
 - `hook guard after-edit` finds the edited spec when the hook starts in a folder below the project root and the payload names a relative path without a `cwd`. Before, it read the path from the project root, found no spec, and stayed silent.
 - `hook guard` with a name other than `after-edit` or `stop` fails with `unknown guard` and exit code 1 outside a project too. Before, it exited 0 there with no output, and failed only inside a project.
 - `hook paths` and `hook worktree-remove` report a bad payload in plain words, such as `read claude hook payload: not a JSON object` and `parse worktree removal payload: no payload on stdin`. Before, they printed the decoder's text, with Go type names. The exit code is unchanged.
+- `hook run --help` lists the tools it builds payloads for in order, with commas. Before, it joined the 17 names with "and".

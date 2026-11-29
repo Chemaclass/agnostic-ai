@@ -40,7 +40,7 @@ func newHookRunCmd() *cobra.Command {
 		Short: "Run a hook spec with each target's payload and report what each target decides.",
 		Long: "Runs the hook spec named <hook> once for every target it reaches, with the payload, " +
 			"environment, shell, and timeout that target gives it, from the project root. " +
-			"Builds payloads for " + strings.Join(hookrun.Targets(), " and ") + "; other targets are listed as not run. " +
+			"Builds payloads for " + strings.Join(slices.Sorted(slices.Values(hookrun.Targets())), ", ") + "; other targets are listed as not run. " +
 			"Prints each command's decision (allow, block, error, or timeout), exit code, time, stdout, and stderr, " +
 			"and warns when the synced native file does not run the command the spec produces. " +
 			"--format json (or --json) prints one object per target instead. " +
