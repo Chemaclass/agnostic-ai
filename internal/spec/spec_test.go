@@ -846,6 +846,13 @@ func TestSplitFrontmatter_ReportsOnlyAnUnclosedBlockAsUnclosed(t *testing.T) {
 		"---\ndescription: x\n---\nBody\n":                       false,
 		"---\n# description: TODO\n---\n---\nUse short names.\n": false,
 		"Body only\n": false,
+		// A four-dash divider is not an opener.
+		"----\nKeep tests fast.\n": false,
+		// A line that only starts with the delimiter does not close.
+		"---\ndescription: x\n---suffix\nBody\n": true,
+		"---\ndescription: x\n--- \nBody\n":      false,
+		// A later divider closes for the report.
+		"---\ndescription: x\n---suffix\nBody\n---\nMore\n": false,
 	}
 	for input, want := range cases {
 		front, _, err := splitFrontmatter([]byte(input))
@@ -855,5 +862,24 @@ func TestSplitFrontmatter_ReportsOnlyAnUnclosedBlockAsUnclosed(t *testing.T) {
 		if front.unclosed != want {
 			t.Errorf("%q: unclosed = %v, want %v", input, front.unclosed, want)
 		}
+	}
+}
+
+// The report is stricter than the split, and must not move it: these
+// inputs keep the metadata and body they had before the flag existed.
+func TestSplitFrontmatter_LooseDelimitersSplitAsBefore(t *testing.T) {
+	front, body, err := splitFrontmatter([]byte("---\ndescription: x\n---suffix\nBody\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if front.meta["description"] != "x" || body != "suffix\nBody\n" {
+		t.Errorf("meta = %v, body = %q", front.meta, body)
+	}
+	front, body, err = splitFrontmatter([]byte("----\nKeep tests fast.\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(front.meta) != 0 || body != "----\nKeep tests fast.\n" {
+		t.Errorf("meta = %v, body = %q", front.meta, body)
 	}
 }

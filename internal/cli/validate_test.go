@@ -203,3 +203,30 @@ func TestValidate_FailsOnUnterminatedFrontmatterInEitherLayer(t *testing.T) {
 		})
 	}
 }
+
+// The report matches whole `---` lines: a four-dash divider opens no
+// header, and a line that only starts with `---` closes none.
+func TestValidateAndLint_MatchDelimitersAsWholeLines(t *testing.T) {
+	cases := []struct {
+		name, text string
+		fails      bool
+	}{
+		{"four-dash divider", "----\nKeep tests fast.\n", false},
+		{"closer with a suffix", "---\ndescription: x\n---suffix\nBody.\n", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "fast.md"), tc.text)
+			testutil.Chdir(t, dir)
+
+			for _, command := range []string{"validate", "lint"} {
+				out, err := runCLI(t, command)
+				if reported := strings.Contains(out, "fast.md: frontmatter opens with"); (err != nil) != tc.fails || reported != tc.fails {
+					t.Errorf("%s: failed = %v, reported = %v, want both %v:\n%s", command, err != nil, reported, tc.fails, out)
+				}
+			}
+		})
+	}
+}

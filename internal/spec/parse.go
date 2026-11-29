@@ -210,8 +210,8 @@ func plainNumberOrBool(n *yaml.Node) bool {
 type decodedMapping struct {
 	meta     map[string]any
 	bodyOnly bool
-	// unclosed is set when the text opens with `---` and no later line
-	// closes the block, so all of it is body.
+	// unclosed is set when the text opens with a `---` line and no later
+	// `---` line closes the block. See unclosedHeader.
 	unclosed   bool
 	keys       []string
 	nestedKeys map[string][]string
@@ -360,10 +360,10 @@ func splitFrontmatter(data []byte) (decodedMapping, string, error) {
 	if !bytes.HasPrefix(data, []byte(delim)) {
 		return empty, string(data), nil
 	}
+	empty.unclosed = unclosedHeader(data)
 	rest := data[len(delim):]
 	before, after, ok := bytes.Cut(rest, []byte("\n"+delim))
 	if !ok {
-		empty.unclosed = true
 		return empty, string(data), nil
 	}
 	yamlPart := before
@@ -380,5 +380,32 @@ func splitFrontmatter(data []byte) (decodedMapping, string, error) {
 		empty.bodyOnly = true
 		return empty, string(data), nil
 	}
+	front.unclosed = empty.unclosed
 	return front, string(body), nil
+}
+
+// unclosedHeader reports whether data opens with a line that is `---`
+// and nothing else, and no later line that is `---` and nothing else
+// closes it. It is stricter than the split above, which takes any
+// `---` prefix as a delimiter and stays as it is so no spec changes
+// what it emits. A body that starts with a `----` divider is therefore
+// not an unclosed header, and a header whose only closer is a line such
+// as `---suffix` is one. It only feeds the report: the split is the same.
+func unclosedHeader(data []byte) bool {
+	first, rest, _ := bytes.Cut(data, []byte("\n"))
+	if !delimiterLine(first) {
+		return false
+	}
+	for len(rest) > 0 {
+		var line []byte
+		line, rest, _ = bytes.Cut(rest, []byte("\n"))
+		if delimiterLine(line) {
+			return false
+		}
+	}
+	return true
+}
+
+func delimiterLine(line []byte) bool {
+	return string(bytes.TrimRight(line, " \t\r")) == "---"
 }
