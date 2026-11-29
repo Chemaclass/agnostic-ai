@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -31,18 +32,37 @@ type listedHandoff struct {
 
 func newHandoffCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "handoff", Short: "Inspect task handoffs shared across worktrees."}
-	cmd.AddCommand(&cobra.Command{
+	var asJSON bool
+	list := &cobra.Command{
 		Use: "list", Short: "List saved task handoffs and their local Git state.", Args: cobra.NoArgs,
+		Long: "Prints one row per branch that has a saved handoff note, with the Git state of its worktree. " +
+			"It reads only the header of each note and never changes or deletes one.\n\n" +
+			"Notes are read from .agnostic-ai/local/handoffs/*.md, .agnostic-ai/local/HANDOFF.md and " +
+			".agnostic-ai/local/HANDOFF.auto.md, in this project and in the same folder of the main worktree. " +
+			"A note that Git tracks or does not ignore is skipped, and so is one reached through a link.\n\n" +
+			"WORKTREE is \"removed\" when no live worktree has the branch checked out. " +
+			"DIRTY is \"unknown\" when the worktree is removed or Git could not report its state. " +
+			"HEAD, DATE, STATUS and PR come from the note, and \"-\" means the note does not give one. " +
+			"The table shortens the commit and the paths; --json prints them in full.",
+		Example: `  agnostic-ai handoff list
+  agnostic-ai handoff list --json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root := memoryProjectRoot("")
-			if root == "" {
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No task handoffs found.")
-				return err
+			var worktrees []handoffWorktree
+			var handoffs []listedHandoff
+			if root != "" {
+				worktrees = handoffWorktrees(root)
+				var err error
+				if handoffs, err = listHandoffFiles(root, worktrees); err != nil {
+					return err
+				}
 			}
-			worktrees := handoffWorktrees(root)
-			handoffs, err := listHandoffFiles(root, worktrees)
-			if err != nil {
-				return err
+			if asJSON {
+				rows := make([]handoffRow, len(handoffs))
+				for i, note := range handoffs {
+					rows[i] = handoffRow{note.branch, note.worktree, note.head, note.dirty, note.date, note.status, note.pr, note.path}
+				}
+				return writeIndentedJSON(cmd, rows)
 			}
 			if len(handoffs) == 0 {
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "No task handoffs found.")
@@ -52,8 +72,14 @@ func newHandoffCmd() *cobra.Command {
 			if _, err := fmt.Fprintln(out, "BRANCH\tWORKTREE\tHEAD\tDIRTY\tDATE\tSTATUS\tPR\tFILE"); err != nil {
 				return err
 			}
+			shown := canonicalDir(root)
 			for _, note := range handoffs {
-				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", note.branch, note.worktree, note.head, note.dirty, note.date, note.status, note.pr, note.path); err != nil {
+				head := note.head
+				if handoffCommitID(head) {
+					head = shortRevision(head)
+				}
+				dir, file := filepath.Split(handoffShownPath(shown, note.path))
+				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", handoffShortTask(note.branch), handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, dir+handoffShortTask(file)); err != nil {
 					return err
 				}
 			}
@@ -63,7 +89,7 @@ func newHandoffCmd() *cobra.Command {
 			if len(worktrees) > 0 && !worktrees[0].bare {
 				for _, note := range handoffs {
 					if handoffBranchMerged(root, note, worktrees[0]) {
-						if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Review %s for removal: %s is merged into %s.\n", note.path, note.branch, worktrees[0].branch); err != nil {
+						if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Review %s for removal: %s is merged into %s.\n", handoffShownPath(shown, note.path), note.branch, worktrees[0].branch); err != nil {
 							return err
 						}
 					}
@@ -71,12 +97,187 @@ func newHandoffCmd() *cobra.Command {
 			}
 			return nil
 		},
-	})
+	}
+	list.Flags().BoolVar(&asJSON, "json", false, "Print the rows as a JSON array, with the full commit and absolute paths")
+	cmd.AddCommand(list)
 	return rejectUnknownSubcommands(cmd)
 }
 
+// handoffRow is one row of handoff list --json.
+type handoffRow struct {
+	Branch   string `json:"branch"`
+	Worktree string `json:"worktree"`
+	Head     string `json:"head"`
+	Dirty    string `json:"dirty"`
+	Date     string `json:"date"`
+	Status   string `json:"status"`
+	PR       string `json:"pr"`
+	File     string `json:"file"`
+}
+
+// handoffShownPath shortens an absolute path for a table row: relative to
+// root when inside it, else from the home folder as ~/. Any other value,
+// such as "removed", prints as it is.
+func handoffShownPath(root, path string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+		return rel
+	}
+	if short := homeRelative(path); strings.HasPrefix(short, "~/") {
+		return short
+	}
+	return path
+}
+
+// handoffShortTask shortens the commit in the name of a detached task,
+// detached-<commit ID>, or of its note file, which adds an extension.
+func handoffShortTask(name string) string {
+	rest, ok := strings.CutPrefix(name, "detached-")
+	commit, _, _ := strings.Cut(rest, ".")
+	if !ok || !handoffCommitID(commit) {
+		return name
+	}
+	return "detached-" + shortRevision(commit) + rest[len(commit):]
+}
+
+// handoffCommitID reports whether head, a value read from a note, looks
+// like a commit ID and not free text.
+func handoffCommitID(head string) bool {
+	if len(head) < 7 || len(head) > 64 {
+		return false
+	}
+	for _, char := range head {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') && (char < 'A' || char > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// handoffGitRun runs one read-only Git command in root, with stdin as its
+// input, and returns its standard output. A test replaces it to count the
+// commands.
+var handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), againstGitTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd.Dir, cmd.Env = root, isolatedGitEnv()
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return string(out), nil
+}
+
 func handoffGit(root string, args ...string) (string, error) {
-	return gitOutput(root, isolatedGitEnv(), append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	return handoffGitRun(root, "", args...)
+}
+
+// handoffTracked returns the files Git tracks in the project's local
+// folder and its task store. A disk may open one file under another
+// spelling of a folder or file name than the index holds, so Git matches
+// the folder in any letter case and the caller compares each entry with a
+// note on the disk. The path starts at the top level: Git compares the
+// folders above the working one letter for letter. Git folds ASCII letters
+// only.
+func handoffTracked(project string) ([]os.FileInfo, error) {
+	prefix, err := handoffGit(project, "rev-parse", "--show-prefix")
+	if err != nil {
+		return nil, err
+	}
+	listed, err := handoffGit(project, "ls-files", "-z", "--", ":(top,literal,icase)"+strings.TrimRight(prefix, "\r\n")+".agnostic-ai/local")
+	if err != nil {
+		return nil, err
+	}
+	var tracked []os.FileInfo
+	for name := range strings.SplitSeq(listed, "\x00") {
+		if name == "" {
+			continue
+		}
+		if info, err := os.Lstat(filepath.Join(project, filepath.FromSlash(name))); err == nil {
+			tracked = append(tracked, info)
+		}
+	}
+	return tracked, nil
+}
+
+// handoffChecks answers two questions for one project with three Git
+// commands, however many files there are: whether Git ignores the task
+// store, and which of files are safe to read. A safe file is a regular
+// file reached through no link that Git ignores and does not track. When
+// the batched ignore check fails, each file is checked on its own instead.
+// safe returns the file it approved, or nil, so the reader can tell a file
+// that was swapped since.
+// The error is Git failing to say which files it tracks; safe then
+// approves nothing.
+func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) os.FileInfo, err error) {
+	probe := filepath.Join(store, "handoff.md")
+	infos := map[string]os.FileInfo{}
+	var ask []string
+	if handoffNoSymlinks(project, store) {
+		ask = append(ask, probe)
+	}
+	for _, path := range files {
+		if !handoffNoSymlinks(project, path) {
+			continue
+		}
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			infos[path] = info
+			ask = append(ask, path)
+		}
+	}
+	none := func(string) os.FileInfo { return nil }
+	if len(ask) == 0 {
+		return false, none, nil
+	}
+	// check-ignore exits 1 when it matched no path, which is an answer.
+	ignored, err := handoffGitRun(project, strings.Join(ask, "\x00")+"\x00", "check-ignore", "-z", "--stdin")
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() == 1 {
+		ignored, err = "", nil
+	}
+	var isIgnored func(string) bool
+	if err != nil {
+		storeIgnored = handoffIgnoredStore(project)
+		isIgnored = func(path string) bool {
+			_, err := handoffGit(project, "check-ignore", "-q", "--", path)
+			return err == nil
+		}
+	} else {
+		// Git echoes each ignored path as it was given, bar the separator.
+		names := map[string]bool{}
+		for name := range strings.SplitSeq(ignored, "\x00") {
+			names[filepath.ToSlash(name)] = true
+		}
+		storeIgnored = names[filepath.ToSlash(probe)]
+		isIgnored = func(path string) bool { return names[filepath.ToSlash(path)] }
+	}
+	// Only an ignored file needs the list of tracked files. A folder
+	// outside Git has none, so it is never asked there.
+	for path := range infos {
+		if !isIgnored(path) {
+			delete(infos, path)
+		}
+	}
+	if len(infos) == 0 {
+		return storeIgnored, none, nil
+	}
+	// With no list of tracked files, no file is known to be untracked.
+	tracked, err := handoffTracked(project)
+	if err != nil {
+		return storeIgnored, none, err
+	}
+	return storeIgnored, func(path string) os.FileInfo {
+		info, ok := infos[path]
+		if !ok || slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) }) {
+			return nil
+		}
+		return info
+	}, nil
 }
 
 func handoffWorktrees(root string) []handoffWorktree {
@@ -168,47 +369,56 @@ func handoffResume(ctx context.Context, folder string) (*mailbox.Resume, *mailbo
 }
 
 func readHandoffNotes(root string, worktrees []handoffWorktree, strict bool) (map[string]listedHandoff, error) {
-	projects := []string{root}
+	// The main worktree's project is read first, and only when Git
+	// ignores its task store.
+	projects, shared := []string{canonicalDir(root)}, ""
 	if len(worktrees) > 0 && !worktrees[0].bare && !worktrees[0].prunable {
 		top, err := handoffGit(root, "rev-parse", "--show-toplevel")
 		if err == nil {
 			prefix, err := filepath.Rel(canonicalDir(strings.TrimSpace(top)), root)
 			if err == nil {
-				shared := canonicalDir(filepath.Join(worktrees[0].path, prefix))
-				relative, err := filepath.Rel(worktrees[0].path, shared)
-				if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && handoffIgnoredStore(shared) {
+				candidate := canonicalDir(filepath.Join(worktrees[0].path, prefix))
+				relative, err := filepath.Rel(worktrees[0].path, candidate)
+				if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && candidate != projects[0] {
+					shared = candidate
 					projects = append([]string{shared}, projects...)
 				}
 			}
 		}
 	}
-	seen := map[string]bool{}
 	notes := map[string]listedHandoff{}
 	for _, project := range projects {
-		project = canonicalDir(project)
-		if seen[project] {
-			continue
-		}
-		seen[project] = true
+		store := filepath.Join(project, ".agnostic-ai", "local", "handoffs")
 		var files []string
-		if handoffIgnoredStore(project) {
-			store := filepath.Join(project, ".agnostic-ai", "local", "handoffs")
-			entries, err := os.ReadDir(store)
-			if strict && err != nil && !os.IsNotExist(err) {
-				return nil, fmt.Errorf("%s: %w", store, err)
-			}
+		var storeErr error
+		if handoffNoSymlinks(project, store) {
+			var entries []os.DirEntry
+			entries, storeErr = os.ReadDir(store)
 			for _, entry := range entries {
 				if entry.Type().IsRegular() && strings.HasSuffix(entry.Name(), ".md") {
 					files = append(files, filepath.Join(store, entry.Name()))
 				}
 			}
 		}
-		files = append(files, filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.md"), filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.auto.md"))
-		for _, path := range files {
-			if !handoffSafeFile(project, path) {
+		legacy := []string{filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.md"), filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.auto.md")}
+		storeIgnored, safe, err := handoffChecks(project, store, slices.Concat(files, legacy))
+		if strict && err != nil {
+			return nil, fmt.Errorf("%s: %w", project, err)
+		}
+		if !storeIgnored {
+			if project == shared {
 				continue
 			}
-			note, ok, err := readHandoffHeader(path)
+			files = nil
+		} else if strict && storeErr != nil && !os.IsNotExist(storeErr) {
+			return nil, fmt.Errorf("%s: %w", store, storeErr)
+		}
+		for _, path := range append(files, legacy...) {
+			approved := safe(path)
+			if approved == nil {
+				continue
+			}
+			note, ok, err := readHandoffHeader(path, approved)
 			if strict && err != nil {
 				return nil, err
 			}
@@ -274,21 +484,6 @@ func handoffIgnoredStore(project string) bool {
 	return err == nil
 }
 
-func handoffSafeFile(project, path string) bool {
-	if !handoffNoSymlinks(project, path) {
-		return false
-	}
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	if _, err := handoffGit(project, "check-ignore", "-q", "--", path); err != nil {
-		return false
-	}
-	_, err = handoffGit(project, "ls-files", "--error-unmatch", "--", path)
-	return err != nil
-}
-
 func handoffNoSymlinks(root, path string) bool {
 	for path != root {
 		if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
@@ -307,8 +502,15 @@ func handoffNoSymlinks(root, path string) bool {
 
 var handoffHeaderField = regexp.MustCompile(`(?:^| \| )(tool|date|branch|head):[ \t]*`)
 
-func readHandoffHeader(path string) (listedHandoff, bool, error) {
+// readHandoffHeader reads the header of the note at path. approved is the
+// file the safety checks saw there. The checks ran a while ago, so a path
+// that now names a link or another file is skipped, before it is opened
+// and again on the opened file.
+func readHandoffHeader(path string, approved os.FileInfo) (listedHandoff, bool, error) {
 	note := listedHandoff{path: path, status: "-", pr: "-", head: "-", date: "-"}
+	if now, err := os.Lstat(path); err != nil || !now.Mode().IsRegular() || !os.SameFile(approved, now) {
+		return note, false, nil
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return note, false, fmt.Errorf("%s: %w", path, err)
@@ -317,6 +519,9 @@ func readHandoffHeader(path string) (listedHandoff, bool, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return note, false, fmt.Errorf("%s: %w", path, err)
+	}
+	if !os.SameFile(approved, info) {
+		return note, false, nil
 	}
 	note.modified = info.ModTime()
 	scan := bufio.NewScanner(io.LimitReader(file, 16*1024))
@@ -443,13 +648,8 @@ func handoffBranchMerged(root string, note listedHandoff, main handoffWorktree) 
 	if note.branch == main.branch || main.branch == "" || note.head == "-" || note.worktree != "removed" && note.dirty != "clean" {
 		return false
 	}
-	if len(note.head) < 7 || len(note.head) > 64 {
+	if !handoffCommitID(note.head) {
 		return false
-	}
-	for _, char := range note.head {
-		if (char < '0' || char > '9') && (char < 'a' || char > 'f') && (char < 'A' || char > 'F') {
-			return false
-		}
 	}
 	ref := "refs/heads/" + note.branch
 	if _, err := handoffGit(root, "show-ref", "--verify", "--quiet", ref); err != nil {

@@ -41,16 +41,23 @@ List saved [task handoffs](@/docs/handoff.md) across the repository's worktrees.
 
 ```bash
 agnostic-ai handoff list
+agnostic-ai handoff list --json
 ```
 
 | Column | Value |
 |--------|-------|
-| Worktree | Live, or `removed` |
-| Saved HEAD | Commit and date |
-| Working changes | `clean`, `dirty`, or `unknown` |
-| Task status | From the handoff |
+| Worktree | Live path, or `removed` when no live worktree has the branch checked out |
+| Saved HEAD | Commit (first 12 characters) and date, or `-` when the note gives none |
+| Working changes | `clean`, `dirty`, or `unknown` when the worktree is removed or Git could not report |
+| Task status | From the handoff, or `-` |
 | PR | `-` when missing |
 | Handoff file | Path |
+
+Paths inside the project print relative to its root, so `.` is the project itself. Other paths under your home folder start with `~/`. A detached task shows as `detached-` and the first 12 characters of its commit, in its name and in the name of its note file. Use `--json` for the full file name.
+
+`--json` prints the rows as an array with the full commit and absolute paths. Each row has `branch`, `worktree`, `head`, `dirty`, `date`, `status`, `pr`, and `file`, all strings. With no handoff it prints `[]`. It leaves out the removal hints.
+
+Notes come from `.agnostic-ai/local/handoffs/*.md`, `.agnostic-ai/local/HANDOFF.md`, and `.agnostic-ai/local/HANDOFF.auto.md`. A note that Git tracks or does not ignore is skipped.
 
 {% <details summary="Details: which note wins, and removal hints"> %}
 - The newest manual note wins over automatic snapshots.
