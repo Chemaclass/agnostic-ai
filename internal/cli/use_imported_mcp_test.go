@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -33,5 +35,51 @@ func TestUse_KeepsAnEditSavedBetweenTheComparisonAndTheWrite(t *testing.T) {
 	}
 	if data, err := os.ReadFile(".mcp.json.bak"); err != nil || string(data) != edited {
 		t.Errorf(".mcp.json.bak = %q (%v), want the late edit", data, err)
+	}
+}
+
+// mcpRenderOf returns what target renders for the MCP file at path.
+func mcpRenderOf(t *testing.T, renders *targetRenders, cfg *config.Config, target, path string) string {
+	t.Helper()
+	adapter, err := adapters.Resolve(target)
+	if err != nil {
+		t.Fatalf("resolve %s: %v", target, err)
+	}
+	for _, f := range renders.capture(adapter, cfg).files {
+		if f.Path == path {
+			return f.Content
+		}
+	}
+	t.Fatalf("%s does not write %s", target, path)
+	return ""
+}
+
+// Two targets write .mcp.json and the last one wins. A file that equals
+// only the losing render is not what the sync writes, so it keeps its
+// backup (#4188).
+func TestImportedMCPBaselines_KeepsTheBackupWhenOnlyTheLosingRenderMatches(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codebuddy]\nsync:\n  collision-policy: prefer-spec\noutputs:\n  codebuddy:\n    root-mcp-file: .mcp.json\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	writeFile(t, ".agnostic-ai/mcps/fs.yaml", "name: fs\ncommand: npx\nargs: [-y, fs-server]\n")
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	renders := newTargetRenders(cfg, b)
+	loser := mcpRenderOf(t, renders, cfg, "claude", ".mcp.json")
+	if winner := mcpRenderOf(t, renders, cfg, "codebuddy", ".mcp.json"); winner == loser {
+		t.Fatalf("both targets render the same file, so the test proves nothing:\n%s", winner)
+	}
+	writeFile(t, ".mcp.json", loser)
+	files := unledgeredMCPFiles(renders, cfg, cfg.Targets, nil)
+	if len(files) != 1 || files[0].target != "claude" {
+		t.Fatalf("unledgered files = %+v, want .mcp.json from claude", files)
+	}
+
+	got := importedMCPBaselines(files, renders, cfg, cfg.Targets, []string{"claude"})
+
+	if len(got) != 0 {
+		t.Errorf("baselines = %v, want none for a path two targets write differently", got)
 	}
 }

@@ -22,7 +22,9 @@ var afterImportedMCPComparison func(path string)
 // JSON the sync is about to write, each with the sum of the bytes that
 // were compared. Writing over those bytes changes spacing and key order
 // only, so it replaces no hand edit. A file the import read in another
-// form, or one that holds comments, is not returned.
+// form, or one that holds comments, is not returned. Neither is a path
+// several targets render differently: which render the sync writes is
+// settled later, so the file keeps its backup.
 func importedMCPBaselines(files []unledgeredMCPFile, renders *targetRenders, cfg *config.Config, targets, imported []string) map[string]string {
 	if len(imported) == 0 || len(files) == 0 {
 		return nil
@@ -33,26 +35,43 @@ func importedMCPBaselines(files []unledgeredMCPFile, renders *targetRenders, cfg
 		if !slices.Contains(imported, mcpFileImporters[filepath.ToSlash(f.path)]) {
 			continue
 		}
-		adapter, err := adapters.Resolve(f.target)
+		content, ok := onlyRenderOf(renders, cfg, f.path)
+		if !ok {
+			continue
+		}
+		onDisk, err := os.ReadFile(f.path)
+		if err != nil || !sameJSONDocument(onDisk, []byte(content)) {
+			continue
+		}
+		baselines[f.path] = adapters.ContentSum(string(onDisk))
+		if afterImportedMCPComparison != nil {
+			afterImportedMCPComparison(f.path)
+		}
+	}
+	return baselines
+}
+
+// onlyRenderOf returns the content every target of cfg renders for
+// path, when they all render the same bytes as a whole file. With
+// renders that differ, or a merged write among them, it reports false.
+func onlyRenderOf(renders *targetRenders, cfg *config.Config, path string) (string, bool) {
+	content, found := "", false
+	for _, t := range cfg.Targets {
+		adapter, err := adapters.Resolve(t)
 		if err != nil {
 			continue
 		}
 		for _, r := range renders.capture(adapter, cfg).files {
-			if r.Path != f.path {
+			if !sameFileOnDisk(r.Path, path) {
 				continue
 			}
-			onDisk, err := os.ReadFile(f.path)
-			if err != nil || !sameJSONDocument(onDisk, []byte(r.Content)) {
-				break
+			if r.Merged || found && r.Content != content {
+				return "", false
 			}
-			baselines[f.path] = adapters.ContentSum(string(onDisk))
-			if afterImportedMCPComparison != nil {
-				afterImportedMCPComparison(f.path)
-			}
-			break
+			content, found = r.Content, true
 		}
 	}
-	return baselines
+	return content, found
 }
 
 // trustingImportedMCPFiles makes the edit guard compare each path in
