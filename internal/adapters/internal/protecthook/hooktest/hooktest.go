@@ -11,7 +11,9 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // Result is one hook run's exit code and output.
@@ -69,6 +71,15 @@ func Runtimes(t *testing.T) []Runtime {
 	return out
 }
 
+// cpuNanos adds up the processor time of every hook run so far.
+var cpuNanos atomic.Int64
+
+// CPUTime is the processor time the hook runs of this test binary have
+// used so far, the shells and the commands they waited for. A test that
+// bounds how long a hook takes compares two readings: unlike the clock,
+// they do not grow when the machine is busy with other work.
+func CPUTime() time.Duration { return time.Duration(cpuNanos.Load()) }
+
 // RunAll runs script from dir with payload on stdin under every
 // runtime and fails the test when they disagree.
 func RunAll(t *testing.T, script, dir string, payload []byte) Result {
@@ -94,6 +105,9 @@ func Run(t *testing.T, rt Runtime, script, dir string, payload []byte) Result {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
+	if state := cmd.ProcessState; state != nil {
+		cpuNanos.Add(int64(state.UserTime() + state.SystemTime()))
+	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil:

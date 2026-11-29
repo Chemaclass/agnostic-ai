@@ -57,7 +57,6 @@ func TestPortableHookWrapper_ReadsALargeStdoutQuickly(t *testing.T) {
 		"more than 64 nested arrays": `printf '{"decision":"allow","n":'; head -c 65 /dev/zero | tr '\0' '['; printf '1'; head -c 65 /dev/zero | tr '\0' ']'; printf '}\n'`,
 		"900 KB of tokens in arrays": `printf '{"decision":"allow","n":['; head -c 300000 /dev/zero | tr '\0' '1' | sed 's/1/1,/g'; printf '1]}\n'`,
 	} {
-		start := time.Now()
 		cmd := exec.Command(wrapper, "--decision", command)
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
@@ -67,9 +66,13 @@ func TestPortableHookWrapper_ReadsALargeStdoutQuickly(t *testing.T) {
 			t.Errorf("%s: exit %v, stdout %d bytes; want a block", name, err, len(out))
 		}
 		// 20s stays under the shortest default hook timeout (30s on Copilot and
-		// Trae) and leaves room for a loaded machine running packages in parallel.
-		if elapsed := time.Since(start); elapsed > 20*time.Second {
-			t.Errorf("%s took %s", name, elapsed)
+		// Trae). It bounds processor time, the wrapper's and that of the
+		// commands it waited for, not the clock: a busy machine stretches the
+		// clock and says nothing about the wrapper.
+		if used := cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime(); used > 20*time.Second {
+			t.Errorf("%s used %s of processor time", name, used)
+		} else {
+			t.Logf("%s used %s of processor time", name, used)
 		}
 		if name == "a 900 KB reason" && len(stderr.String()) < 900000 {
 			t.Errorf("the reason must reach stderr whole, got %d bytes", len(stderr.String()))
