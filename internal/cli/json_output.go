@@ -41,8 +41,11 @@ type dropRecord struct {
 // jsonOutput is the stable schema emitted by --json on sync, revert, and
 // doctor. The version field is bumped on any breaking change.
 type jsonOutput struct {
-	Version string        `json:"version"`
-	Command string        `json:"command"`
+	Version string `json:"version"`
+	Command string `json:"command"`
+	// DryRun marks a `revert --dry-run` report: its writes are planned,
+	// not done. Absent otherwise.
+	DryRun  bool          `json:"dry_run,omitempty"`
 	Writes  []fileRecord  `json:"writes"`
 	Skipped []fileRecord  `json:"skipped"`
 	Errors  []errorRecord `json:"errors"`

@@ -50,6 +50,12 @@ func newRevertCmd() *cobra.Command {
 
   # Machine-readable output for CI dashboards and editor extensions
   agnostic-ai revert --json`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 && slices.Contains(adapters.Names(), args[0]) {
+				return fmt.Errorf("revert takes no arguments; to revert one target, run `agnostic-ai revert --only %s`", args[0])
+			}
+			return cobra.NoArgs(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(only) > 0 && len(except) > 0 {
 				return errors.New("--only and --except are mutually exclusive")
@@ -82,18 +88,36 @@ func newRevertCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Resolve every target first: a mistyped name fails the run
+			// before any file is reverted.
+			for _, t := range effective {
+				if _, err := adapters.Resolve(t); err != nil {
+					if jsonOut {
+						out := jsonOutput{Version: "1", Command: "revert", DryRun: dryRun, Errors: []errorRecord{{Target: t, Message: err.Error()}}}
+						if jsonErr := emitJSON(cmd, out); jsonErr != nil {
+							return jsonErr
+						}
+					}
+					return err
+				}
+			}
 			cfg = cfg.WithAdditionalTargets(effective...)
 
+			opts := revertOptions{
+				targets:    effective,
+				dryRun:     dryRun,
+				force:      force,
+				unfiltered: len(targets) == 0 && len(only) == 0 && len(except) == 0,
+			}
 			if jsonOut {
-				return runRevertJSON(cmd, effective, dryRun, force, len(targets) == 0 && len(only) == 0 && len(except) == 0)
+				return runRevertJSON(cmd, cfg, b, opts)
 			}
-
-			unfiltered := len(targets) == 0 && len(only) == 0 && len(except) == 0
-			seen := map[string]bool{}
-			if err := revertTargetOutputs(cfg, b, effective, seen, dryRun, force); err != nil {
-				return err
+			records, failures := collectRevert(cfg, b, opts)
+			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, len(failures) > 0)
+			if len(failures) > 0 {
+				return failures[0].err
 			}
-			return revertSharedOutputs(cfg, b, effective, seen, dryRun, force, unfiltered)
+			return nil
 		},
 	}
 	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to revert (default: all in config)")
@@ -107,90 +131,256 @@ func newRevertCmd() *cobra.Command {
 	return cmd
 }
 
-// revertTargetOutputs reverts the files each target's adapter emits.
-// seen collects the paths handled, so a shared path is reverted once.
-func revertTargetOutputs(cfg *config.Config, b spec.Bundle, targets []string, seen map[string]bool, dryRun, force bool) error {
+// revertOptions says what one revert covers and how it runs.
+type revertOptions struct {
+	targets []string
+	dryRun  bool
+	force   bool
+	// unfiltered is a run without -t, --only or --except. Only such a
+	// run restores recorded backups of outputs sync removed.
+	unfiltered bool
+	// keepGoing collects every failure, as --json reports them. Without
+	// it the walk stops at the first one.
+	keepGoing bool
+}
+
+// revertEntryPoints is the group of the files sync writes outside
+// adapter emission.
+const revertEntryPoints = "entry-points"
+
+// revertRemovedOutputs is the group of the recorded backups of outputs
+// sync removed. Such a file belongs to no target of this run.
+const revertRemovedOutputs = "removed outputs"
+
+// revertRecord is what revert did to one path.
+type revertRecord struct {
+	// group is the header the path is listed under in text output.
+	group string
+	// target is the name --json reports the path under.
+	target string
+	path   string
+	// action is "restore", "remove", "preserve", "keep" or "skip".
+	action string
+	// restoreOnly marks a file revert never deletes. Only its restore
+	// is reported, so --force does not count it as kept for lack of
+	// --force.
+	restoreOnly bool
+}
+
+// revertFailure is one error of the walk: err as the text path returns
+// it, and the target and message --json reports.
+type revertFailure struct {
+	target  string
+	message string
+	err     error
+}
+
+// collectRevert reverts the files each target's adapter emits, then
+// what sync writes outside adapter emission: the entry-point files,
+// their companions and, for an unfiltered revert, the recorded backups
+// of outputs sync removed. It returns one record per path handled, in
+// the order handled. A shared path is reverted once.
+func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]revertRecord, []revertFailure) {
+	var records []revertRecord
+	var failures []revertFailure
+	seen := map[string]bool{}
 	inSource := sourceTree(cfg)
+	// fail records err and reports whether the walk goes on.
+	fail := func(target string, err, wrapped error) bool {
+		failures = append(failures, revertFailure{target: target, message: err.Error(), err: wrapped})
+		return opts.keepGoing
+	}
+	// revert handles rec.path once and reports whether the walk goes on.
+	revert := func(rec revertRecord, force bool, wrap func(error) error) bool {
+		if alreadyHandled(seen, rec.path) {
+			return true
+		}
+		action, err := revertOutput(inSource, rec.path, opts.dryRun, force)
+		if err != nil {
+			return fail(rec.target, err, wrap(err))
+		}
+		if action == "remove" && !opts.dryRun {
+			removeEmptiedFolders(rec.path)
+		}
+		rec.action = action
+		records = append(records, rec)
+		return true
+	}
+
 	sess := adapters.NewSession()
-	for _, t := range targets {
+	for _, t := range opts.targets {
+		inTarget := func(err error) error { return adapters.TargetError(t, err) }
 		adapter, err := adapters.Resolve(t)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "! %v\n", err)
+			if !fail(t, err, err) {
+				return records, failures
+			}
 			continue
 		}
 		sess.StartCapture()
 		// Pass dryRun=true so any adapter that writes outside
 		// WriteFile (e.g. a future os.Mkdir for an empty
 		// output dir) does not side-effect during revert.
-		if err := emitAdapter(sess, adapter, b, cfg, true); err != nil {
-			sess.StopCapture()
-			return adapters.TargetError(t, err)
-		}
+		err = emitAdapter(sess, adapter, b, cfg, true)
 		files := sess.StopCapture()
-		summaryf("← revert %s\n", t)
-		var tally revertTally
-		for _, f := range files {
-			if alreadyHandled(seen, f.Path) {
-				continue
+		if err != nil {
+			if !fail(t, err, inTarget(err)) {
+				return records, failures
 			}
-			action, err := revertOutput(inSource, f.Path, dryRun, force)
-			if err != nil {
-				return adapters.TargetError(t, err)
-			}
-			tally.add(action)
+			continue
 		}
-		tally.report(dryRun)
+		for _, f := range files {
+			if !revert(revertRecord{group: t, target: t, path: f.Path}, opts.force, inTarget) {
+				return records, failures
+			}
+		}
 	}
-	return nil
-}
 
-// revertSharedOutputs reverts what sync writes outside adapter emission:
-// the entry-point files, their companions and, for an unfiltered revert,
-// the recorded backups of outputs sync removed.
-func revertSharedOutputs(cfg *config.Config, b spec.Bundle, effective []string, seen map[string]bool, dryRun, force, unfiltered bool) error {
-	inSource := sourceTree(cfg)
 	// sync writes the entry-point files (CLAUDE.md, AGENTS.md, ...)
 	// outside adapter emission, so revert them on the same terms.
-	summaryf("← revert entry-points\n")
-	var tally revertTally
-	for _, p := range generatedEntryPoints(cfg, effective) {
-		if alreadyHandled(seen, p) {
-			continue
+	for _, p := range generatedEntryPoints(cfg, opts.targets) {
+		rec := revertRecord{group: revertEntryPoints, target: "agnostic-ai", path: p}
+		if !revert(rec, opts.force, func(err error) error { return fmt.Errorf("entry-point: %w", err) }) {
+			return records, failures
 		}
-		action, err := revertOutput(inSource, p, dryRun, force)
-		if err != nil {
-			return fmt.Errorf("entry-point: %w", err)
-		}
-		tally.add(action)
 	}
-	companions, err := adapters.AgentsCompanionPaths(cfg, b, effective)
-	if err != nil {
-		return err
+	companions, err := adapters.AgentsCompanionPaths(cfg, b, opts.targets)
+	if err != nil && !fail("claude", err, err) {
+		return records, failures
 	}
 	for _, p := range companions {
-		if alreadyHandled(seen, p) {
-			continue
+		rec := revertRecord{group: revertEntryPoints, target: "claude", path: p, restoreOnly: true}
+		if !revert(rec, false, func(err error) error { return fmt.Errorf("claude: %w", err) }) {
+			return records, failures
 		}
-		action, err := revertOutput(inSource, p, dryRun, false)
-		if err != nil {
-			return fmt.Errorf("claude: %w", err)
-		}
-		tally.addRestore(action)
 	}
-	if unfiltered {
+	if opts.unfiltered {
 		for _, p := range missingRecordedBackups(cfg) {
-			if alreadyHandled(seen, p) {
+			rec := revertRecord{group: revertRemovedOutputs, target: "agnostic-ai", path: p, restoreOnly: true}
+			if !revert(rec, false, func(err error) error { return fmt.Errorf("recorded backup: %w", err) }) {
+				return records, failures
+			}
+		}
+	}
+	return records, failures
+}
+
+// removeEmptiedFolders removes the folders that held path and are now
+// empty, from the nearest up to the project root, and stops at the first
+// one that still holds something. Without it `revert --force` leaves the
+// folders sync created. A folder outside the project stays, and so does
+// every folder of a file that sits under a link.
+func removeEmptiedFolders(path string) {
+	root, err := filepath.Abs(".")
+	if err != nil {
+		return
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	// A link anywhere above the file can lead out of the project, where
+	// the folders belong to someone else. Check the whole chain before
+	// the first removal.
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || underSymlinkedDir(rel) {
+		return
+	}
+	for dir := filepath.Dir(abs); dir != root && underOrAt(root, dir); dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return
+		}
+		// Remove fails on a folder that is not empty, which ends the climb.
+		if err := os.Remove(dir); err != nil {
+			return
+		}
+	}
+}
+
+// printRevert prints each group with something to report: its header,
+// its files under -v, and its counts. A closing line sums the run, so a
+// revert that found nothing says so. stopped marks a walk an error ended
+// early, whose counts are partial.
+func printRevert(groups []string, records []revertRecord, dryRun, stopped bool) {
+	var total revertTally
+	for _, g := range groups {
+		var tally revertTally
+		var files []string
+		for _, rec := range records {
+			if rec.group != g {
 				continue
 			}
-			action, err := revertOutput(inSource, p, dryRun, false)
-			if err != nil {
-				return fmt.Errorf("recorded backup: %w", err)
+			if line := rec.verboseLine(dryRun); line != "" {
+				files = append(files, line)
 			}
-			tally.addRestore(action)
+			if rec.restoreOnly {
+				tally.addRestore(rec.action)
+			} else {
+				tally.add(rec.action)
+			}
 		}
+		if tally == (revertTally{}) && (verbosity < levelVerbose || len(files) == 0) {
+			continue
+		}
+		summaryf("\U00002190 revert %s\n", g)
+		for _, line := range files {
+			verbosef("%s", line)
+		}
+		tally.report(dryRun)
+		total.restored += tally.restored
+		total.removed += tally.removed
+		total.preserved += tally.preserved
+		total.kept += tally.kept
 	}
-	tally.report(dryRun)
-	return nil
+	if stopped {
+		// The walk ended at the error, so the counts cover only part of it.
+		summaryf("%s\n", total.stoppedLine())
+		return
+	}
+	summaryf("%s\n", total.closingLine(dryRun))
+}
+
+// stoppedLine closes a revert that an error ended early.
+func (t revertTally) stoppedLine() string {
+	return fmt.Sprintf("revert stopped on an error after %d restored, %d removed, %d kept", t.restored, t.removed, t.preserved+t.kept)
+}
+
+// closingLine sums a whole revert in one line. A preserved file and a
+// source file both count as kept.
+func (t revertTally) closingLine(dryRun bool) string {
+	kept := t.preserved + t.kept
+	switch {
+	case t.restored+t.removed+kept == 0 && dryRun:
+		return "nothing to revert (dry-run)"
+	case t.restored+t.removed+kept == 0:
+		return "nothing to revert"
+	case dryRun:
+		return fmt.Sprintf("would revert: %d restored, %d removed, %d kept (dry-run)", t.restored, t.removed, kept)
+	}
+	return fmt.Sprintf("reverted: %d restored, %d removed, %d kept", t.restored, t.removed, kept)
+}
+
+// verboseLine is the -v line for one record, empty for a file that was
+// already gone.
+func (r revertRecord) verboseLine(dryRun bool) string {
+	switch r.action {
+	case "restore":
+		if dryRun {
+			return fmt.Sprintf("    restore: %s ← %s.bak\n", r.path, r.path)
+		}
+		return fmt.Sprintf("    restored: %s\n", r.path)
+	case "remove":
+		if dryRun {
+			return fmt.Sprintf("    remove:  %s\n", r.path)
+		}
+		return fmt.Sprintf("    removed:  %s\n", r.path)
+	case "preserve":
+		return fmt.Sprintf("    preserve: %s (no .bak; pass --force to delete)\n", r.path)
+	case "keep":
+		return fmt.Sprintf("    keep:    %s (source file)\n", r.path)
+	}
+	return ""
 }
 
 // sourceTree reports whether path resolves into the source tree: the
@@ -301,7 +491,6 @@ func sourceFolders(cfg *config.Config) []string {
 // path in the source tree is kept.
 func revertOutput(inSource func(string) bool, path string, dryRun, force bool) (string, error) {
 	if inSource(path) {
-		verbosef("    keep:    %s (source file)\n", path)
 		return "keep", nil
 	}
 	return revertOne(path, dryRun, force)
@@ -385,7 +574,6 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 	switch {
 	case err == nil:
 		if dryRun {
-			verbosef("    restore: %s ← %s\n", path, bak)
 			return "restore", nil
 		}
 		if _, statErr := os.Lstat(path); errors.Is(statErr, fs.ErrNotExist) {
@@ -415,7 +603,6 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		if err := os.Remove(bak); err != nil {
 			return "", fmt.Errorf("remove %s: %w", bak, err)
 		}
-		verbosef("    restored: %s\n", path)
 		return "restore", nil
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", fmt.Errorf("read backup %s: %w", bak, err)
@@ -425,7 +612,6 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
 			return "skip", nil
 		}
-		verbosef("    preserve: %s (no .bak; pass --force to delete)\n", path)
 		return "preserve", nil
 	}
 
@@ -433,7 +619,6 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 			return "skip", nil
 		}
-		verbosef("    remove:  %s\n", path)
 		return "remove", nil
 	}
 	if err := os.Remove(path); err != nil {
@@ -442,105 +627,40 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		}
 		return "", fmt.Errorf("remove %s: %w", path, err)
 	}
-	verbosef("    removed:  %s\n", path)
 	return "remove", nil
 }
 
 // runRevertJSON performs the revert and emits a JSON result describing each
 // file restored, removed, preserved, or skipped per target.
-func runRevertJSON(cmd *cobra.Command, targets []string, dryRun, force, all bool) error {
-	cfg, b, err := loadProject(".")
-	if err != nil {
+func runRevertJSON(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, opts revertOptions) error {
+	opts.keepGoing = true
+	records, failures := collectRevert(cfg, b, opts)
+
+	out := jsonOutput{Version: "1", Command: "revert", DryRun: opts.dryRun}
+	for _, rec := range records {
+		file := fileRecord{Target: rec.target, Path: rec.path, Action: rec.action}
+		switch {
+		case rec.restoreOnly:
+			if rec.action == "restore" {
+				out.Writes = append(out.Writes, file)
+			}
+		case rec.action == "skip" || rec.action == "preserve" || rec.action == "keep":
+			out.Skipped = append(out.Skipped, file)
+		default:
+			out.Writes = append(out.Writes, file)
+		}
+	}
+	for _, f := range failures {
+		out.Errors = append(out.Errors, errorRecord{Target: f.target, Message: f.message})
+	}
+	if err := emitJSON(cmd, out); err != nil {
 		return err
 	}
-	cfg = cfg.WithAdditionalTargets(targets...)
-
-	out := jsonOutput{Version: "1", Command: "revert"}
-	seen := map[string]bool{}
-	inSource := sourceTree(cfg)
-	sess := adapters.NewSession()
-	for _, t := range targets {
-		adapter, err := adapters.Resolve(t)
-		if err != nil {
-			out.Errors = append(out.Errors, errorRecord{Target: t, Message: err.Error()})
-			continue
-		}
-		sess.StartCapture()
-		if err := emitAdapter(sess, adapter, b, cfg, true); err != nil {
-			sess.StopCapture()
-			out.Errors = append(out.Errors, errorRecord{Target: t, Message: err.Error()})
-			continue
-		}
-		files := sess.StopCapture()
-		for _, f := range files {
-			if alreadyHandled(seen, f.Path) {
-				continue
-			}
-			action, err := revertOutput(inSource, f.Path, dryRun, force)
-			if err != nil {
-				out.Errors = append(out.Errors, errorRecord{Target: t, Message: err.Error()})
-				continue
-			}
-			rec := fileRecord{Target: t, Path: f.Path, Action: action, Bytes: 0}
-			if action == "skip" || action == "preserve" || action == "keep" {
-				out.Skipped = append(out.Skipped, rec)
-			} else {
-				out.Writes = append(out.Writes, rec)
-			}
-		}
+	// The report lists every error; the exit code says there was one.
+	if len(out.Errors) > 0 {
+		return fmt.Errorf("%s: %s", out.Errors[0].Target, out.Errors[0].Message)
 	}
-
-	// Entry-point files are written outside adapter emission; revert them
-	// too so the JSON report matches the text path.
-	for _, p := range generatedEntryPoints(cfg, targets) {
-		if alreadyHandled(seen, p) {
-			continue
-		}
-		action, err := revertOutput(inSource, p, dryRun, force)
-		if err != nil {
-			out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: err.Error()})
-			continue
-		}
-		rec := fileRecord{Target: "agnostic-ai", Path: p, Action: action, Bytes: 0}
-		if action == "skip" || action == "preserve" || action == "keep" {
-			out.Skipped = append(out.Skipped, rec)
-		} else {
-			out.Writes = append(out.Writes, rec)
-		}
-	}
-	companions, err := adapters.AgentsCompanionPaths(cfg, b, targets)
-	if err != nil {
-		out.Errors = append(out.Errors, errorRecord{Target: "claude", Message: err.Error()})
-	}
-	for _, p := range companions {
-		if alreadyHandled(seen, p) {
-			continue
-		}
-		action, err := revertOutput(inSource, p, dryRun, false)
-		if err != nil {
-			out.Errors = append(out.Errors, errorRecord{Target: "claude", Message: err.Error()})
-			continue
-		}
-		if action == "restore" {
-			out.Writes = append(out.Writes, fileRecord{Target: "claude", Path: p, Action: action})
-		}
-	}
-	if all {
-		for _, p := range missingRecordedBackups(cfg) {
-			if alreadyHandled(seen, p) {
-				continue
-			}
-			action, err := revertOutput(inSource, p, dryRun, false)
-			if err != nil {
-				out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: err.Error()})
-				continue
-			}
-			if action == "restore" {
-				out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: p, Action: action})
-			}
-		}
-	}
-	return emitJSON(cmd, out)
+	return nil
 }
 
 // alreadyHandled reports whether revert already handled path, and marks it

@@ -1,15 +1,221 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+// syncWithEntryPointBackup syncs claude over a hand-written CLAUDE.md, so
+// CLAUDE.md.bak exists for revert to restore.
+func syncWithEntryPointBackup(t *testing.T) {
+	t.Helper()
+	testutil.Chdir(t, setupFixture(t))
+	silence(t)
+	if err := os.WriteFile("CLAUDE.md", []byte("MY NOTES\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "sync", "-t", "claude", "--backup"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+// An unknown -t target fails before anything is reverted (#4205).
+func TestRevertCmd_UnknownTargetFailsBeforeReverting(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	_, err := runCLI(t, "revert", "-t", "claude,bogus")
+	if errs.CodeOf(err) != errs.CodeSyncTargetUnknown {
+		t.Errorf("revert -t claude,bogus: err = %v, want AAI-301", err)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+func TestRevertJSON_UnknownTargetFailsBeforeReverting(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"revert", "--json", "-t", "claude,bogus"})
+	out := &bytes.Buffer{}
+	root.SetOut(out)
+	err := root.Execute()
+	if errs.CodeOf(err) != errs.CodeSyncTargetUnknown {
+		t.Errorf("revert --json -t claude,bogus: err = %v, want AAI-301", err)
+	}
+	result := assertJSONShape(t, out)
+	if list, _ := result["errors"].([]any); len(list) != 1 {
+		t.Errorf("errors = %v, want one", result["errors"])
+	}
+	if list, _ := result["writes"].([]any); len(list) != 0 {
+		t.Errorf("writes = %v, want none", result["writes"])
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+// A stray argument is rejected, not ignored (#4205).
+func TestRevertCmd_RejectsPositionalArguments(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	if _, err := runCLI(t, "revert", "extra"); err == nil {
+		t.Error("revert extra: want an error")
+	}
+	_, err := runCLI(t, "revert", "claude")
+	if err == nil || !strings.Contains(err.Error(), "--only claude") {
+		t.Errorf("revert claude: err = %v, want a hint to use --only claude", err)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+// The text and --json reports come from one walk, so they name the same
+// files (#4205).
+func TestRevertCmd_TextAndJSONReportTheSamePaths(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"revert", "-t", "claude", "--dry-run", "--json"})
+	out := &bytes.Buffer{}
+	root.SetOut(out)
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	result := assertJSONShape(t, out)
+	var fromJSON []string
+	for _, list := range []string{"writes", "skipped"} {
+		records, _ := result[list].([]any)
+		for _, r := range records {
+			rec, _ := r.(map[string]any)
+			path, _ := rec["path"].(string)
+			fromJSON = append(fromJSON, path)
+		}
+	}
+
+	buf := captureLog(t)
+	if _, err := runCLI(t, "revert", "-t", "claude", "--dry-run", "-v"); err != nil {
+		t.Fatal(err)
+	}
+	var fromText []string
+	for _, line := range strings.Split(buf.String(), "\n") {
+		// A file line reads "    <action>: <path> ...".
+		if _, rest, ok := strings.Cut(line, ": "); ok && strings.HasPrefix(line, "    ") {
+			fromText = append(fromText, strings.Fields(rest)[0])
+		}
+	}
+
+	slices.Sort(fromJSON)
+	slices.Sort(fromText)
+	if len(fromJSON) < 2 || !slices.Equal(fromJSON, fromText) {
+		t.Errorf("--json paths = %v, text paths = %v, want the same two or more", fromJSON, fromText)
+	}
+}
+
+// A recorded backup of an output sync removed is not an entry point, so
+// it is counted in a group of its own (#4205).
+func TestRevertCmd_ListsRemovedOutputsInTheirOwnGroup(t *testing.T) {
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := runCLI(t, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	write("agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	write(".agnostic-ai/rules/r2.md", "---\nname: r2\n---\nrule two")
+	run("sync")
+	write(".claude/rules/r2.md", "hand edit\n")
+	write(".agnostic-ai/rules/r2.md", "---\nname: r2\n---\nrule two, changed")
+	run("sync", "--backup")
+	if err := os.Remove(".agnostic-ai/rules/r2.md"); err != nil {
+		t.Fatal(err)
+	}
+	run("sync")
+	requireExists(t, ".claude/rules/r2.md", false)
+	requireExists(t, ".claude/rules/r2.md.bak", true)
+
+	buf := captureLog(t)
+	run("revert", "--dry-run", "-v")
+	got := buf.String()
+	want := "← revert removed outputs\n    restore: .claude/rules/r2.md ← .claude/rules/r2.md.bak\n    1 file would be restored from .bak\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("revert --dry-run -v printed:\n%s\nwant it to contain:\n%s", got, want)
+	}
+}
+
+// revert --force removes the folders it emptied, and no folder that
+// still holds a file (#4205).
+func TestRevertCmd_ForceRemovesEmptiedFolders(t *testing.T) {
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	if err := os.MkdirAll(".agnostic-ai/skills/greet", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".agnostic-ai/skills/greet/SKILL.md", []byte("---\nname: greet\ndescription: greet people\n---\nSay hi.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "sync", "-t", "claude,codex"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	requireExists(t, ".claude/skills/greet/SKILL.md", true)
+	requireExists(t, ".agents/skills/greet/SKILL.md", true)
+	if err := os.WriteFile(".claude/rules/mine.md", []byte("my own rule\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := runCLI(t, "revert", "-t", "claude,codex", "--force", "--dry-run"); err != nil {
+		t.Fatalf("revert --dry-run: %v\n%s", err, out)
+	}
+	requireExists(t, ".claude/skills/greet/SKILL.md", true)
+	if out, err := runCLI(t, "revert", "-t", "claude,codex", "--force"); err != nil {
+		t.Fatalf("revert: %v\n%s", err, out)
+	}
+	requireExists(t, ".claude/skills", false)
+	requireExists(t, ".agents", false)
+	requireExists(t, ".claude/rules/mine.md", true)
+	requireExists(t, ".agnostic-ai/rules/r1.md", true)
+}
+
+// A consumer tells a preview from a real revert by "dry_run" (#4205).
+func TestRevertJSON_MarksADryRun(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"revert", "-t", "claude", "--json", "--dry-run"}, true},
+		{[]string{"revert", "-t", "claude", "--json"}, false},
+	} {
+		root := NewRootCmd("test")
+		root.SetArgs(tc.args)
+		out := &bytes.Buffer{}
+		root.SetOut(out)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		got, present := assertJSONShape(t, out)["dry_run"]
+		if present != tc.want || (present && got != true) {
+			t.Errorf("%v: dry_run = %v (present %v), want present %v", tc.args, got, present, tc.want)
+		}
+	}
+}
 
 func TestRevertOne_RestoresFromBak(t *testing.T) {
 	dir := t.TempDir()
@@ -547,11 +753,13 @@ func TestRevertCmd_ReportsRestoredAndRemovedCounts(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--dry-run"}, "← revert claude\n    1 file would be removed\n← revert entry-points\n    1 file would be restored from .bak\n"},
-		{nil, "← revert claude\n    1 file removed\n← revert entry-points\n    1 file restored from .bak\n"},
+		{[]string{"--dry-run"}, "← revert claude\n    1 file would be removed\n← revert entry-points\n    1 file would be restored from .bak\nwould revert: 1 restored, 1 removed, 0 kept (dry-run)\n"},
+		{nil, "← revert claude\n    1 file removed\n← revert entry-points\n    1 file restored from .bak\nreverted: 1 restored, 1 removed, 0 kept\n"},
 		// The restored CLAUDE.md has no .bak left, so --force removes it.
-		{nil, "← revert claude\n← revert entry-points\n    1 file removed\n"},
-		{[]string{"--dry-run"}, "← revert claude\n← revert entry-points\n"},
+		// A group with nothing to report prints no header (#4205).
+		{nil, "← revert entry-points\n    1 file removed\nreverted: 0 restored, 1 removed, 0 kept\n"},
+		{[]string{"--dry-run"}, "nothing to revert (dry-run)\n"},
+		{nil, "nothing to revert\n"},
 	} {
 		buf := captureLog(t)
 		root = NewRootCmd("test")
@@ -562,5 +770,47 @@ func TestRevertCmd_ReportsRestoredAndRemovedCounts(t *testing.T) {
 		if got := buf.String(); got != tc.want {
 			t.Errorf("revert --force %v printed:\n%s\nwant:\n%s", tc.args, got, tc.want)
 		}
+	}
+}
+
+// A tool folder can be a link to a folder other projects share. The
+// folders behind it are not this project's to remove (#4205).
+func TestRemoveEmptiedFolders_LeavesFoldersBehindALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks")
+	}
+	shared := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.TempCwd(t)
+	if err := os.Symlink(shared, ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("plain/rules", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	removeEmptiedFolders(filepath.Join(".claude", "rules", "r1.md"))
+	removeEmptiedFolders(filepath.Join("plain", "rules", "r1.md"))
+
+	if _, err := os.Stat(filepath.Join(shared, "rules")); err != nil {
+		t.Errorf("a folder behind a link was removed: %v", err)
+	}
+	requireExists(t, "plain", false)
+}
+
+// An error ends the walk early, so the closing line must not read as
+// the result of a whole revert (#4205).
+func TestPrintRevert_AStoppedWalkDoesNotSayNothingToRevert(t *testing.T) {
+	var out bytes.Buffer
+	prior := logOut
+	logOut = &out
+	t.Cleanup(func() { logOut = prior })
+
+	printRevert([]string{"claude"}, nil, false, true)
+
+	if got := out.String(); strings.Contains(got, "nothing to revert") || !strings.Contains(got, "revert stopped on an error") {
+		t.Errorf("closing line of a stopped revert:\n%s", got)
 	}
 }

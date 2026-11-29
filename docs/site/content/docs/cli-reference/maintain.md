@@ -61,14 +61,24 @@ agnostic-ai handoff list
 
 ## revert
 
-Undo a `sync --backup`. For each generated file and tool instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `CONVENTIONS.md`), it restores `<path>.bak` and removes the backup. It prints how many files it restored, removed, and kept for each target.
+Undo a `sync --backup`. For each generated file and tool instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `CONVENTIONS.md`), it restores `<path>.bak` and removes the backup. It prints how many files it restored, removed, and kept for each target that has any, then one closing line for the run:
+
+```text
+← revert claude
+    2 files removed
+← revert entry-points
+    1 file restored from .bak
+reverted: 1 restored, 2 removed, 0 kept
+```
+
+With nothing to undo, it prints `nothing to revert`. Under `--dry-run` the closing line ends in `(dry-run)`. A restored backup of an output that sync removed is listed under `removed outputs`. `revert` takes no arguments, and a `-t` name that matches no adapter fails before any file changes.
 
 | Flag | Description |
 |------|-------------|
 | `-t`, `--only`, `--except` | Select targets, as in [`sync`](@/docs/cli-reference/sync.md#sync). |
 | `--dry-run` | Show what it would do and change nothing. |
 | `--force` | Also delete generated files that have no `.bak`, including generated tool instruction files and your own files at the same paths. |
-| `--json` | Same format as `sync --json`. Actions: `"restore"`, `"remove"`, `"preserve"` (no `.bak`, no `--force`), `"keep"` (in the source tree), `"skip"` (already gone). |
+| `--json` | Same format as `sync --json`. Actions: `"restore"`, `"remove"`, `"preserve"` (no `.bak`, no `--force`), `"keep"` (in the source tree), `"skip"` (already gone). With `--dry-run` the report has `"dry_run": true`. The exit code is 1 when `errors` is not empty. |
 
 {% <details summary="Details: what revert restores and skips"> %}
 - Restored files keep their permissions, never wider than the file's.
@@ -77,6 +87,7 @@ Undo a `sync --backup`. For each generated file and tool instruction file (`CLAU
 - Paths under [`sync.unmanaged`](@/docs/sync-settings.md#syncunmanaged) are never touched.
 - Files in `.agnostic-ai/` and in the spec folders `sources` sets, your note `AGNOSTIC_AI.md` included, are what you write, so `revert` never restores or deletes them, even with `--force` and even when an `outputs` path or a link points there. A spec folder set to the project root does not count.
 - A shared `AGENTS.md` is handled once.
+- `--force` also removes each folder it emptied, up to the project root. A folder that still holds a file stays.
 - `revert` takes the project lock, so it stops while another command writes. `--dry-run` does not.
 {% </details> %}
 
