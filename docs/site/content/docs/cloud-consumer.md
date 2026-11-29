@@ -11,7 +11,7 @@ group = "Workflows"
 
 Use a disposable Python project to check what Claude Code or Codex Cloud receives before assigning work. You need Git, Python 3 and Go 1.27.4. The first install needs access to the public Go module proxy and checksum service.
 
-The [example project](https://github.com/Chemaclass/agnostic-ai/tree/main/docs/examples/cloud-consumer) pins a preview of agnostic-ai by commit. Release v0.99.0 predates both the Claude cloud install hook and `doctor environment`. The preview prints the same version number as that release. Use the Go module revision to identify it.
+The [example project](https://github.com/Chemaclass/agnostic-ai/tree/main/docs/examples/cloud-consumer) pins agnostic-ai v0.100.0.
 
 ## Prepare the example
 
@@ -39,14 +39,14 @@ The setup script installs the pinned binary under `.tools/` and runs `agnostic-a
 
 ```bash
 sh setup.sh
-export PATH="$PWD/.tools/47e82b256ad1e73456b50b55734f514eea2a130f:$PATH"
+export PATH="$PWD/.tools/v0.100.0:$PATH"
 agnostic-ai --version
 go version -m "$(command -v agnostic-ai)"
 agnostic-ai doctor environment
 python3 -m unittest test_greeting
 ```
 
-The Go module version ends in `47e82b256ad1`. The checklist shows the committed Claude settings and install hook, and gives the Codex UI install command. The test passes for a named person.
+The Go module version is `v0.100.0`. The checklist shows the committed Claude settings and install hook, and gives the Codex UI install command. The test passes for a named person.
 
 In this scratch clone, change the source instructions while leaving the generated files at the old revision. Setup must report drift and exit nonzero. Regenerate the outputs, then check readiness and run the test again.
 
@@ -65,10 +65,12 @@ agnostic-ai project --check && python3 -m unittest test_greeting
 Push the original `greeting` repository to a disposable remote your provider can access. Choose that repository and the commit printed above. The example needs no credentials of its own.
 
 - **Claude Code.** Use an Anthropic-hosted session with one repository outside a project's cloud threads. Its committed session hook runs `sh setup.sh`. Configure network access for Go downloads in the environment. Put any required toolchain installation in the dashboard setup script, which can be cached. The repository hook runs outside that cache. [Claude cloud environments](https://code.claude.com/docs/en/cloud-environments)
-- **Codex Cloud.** In the environment for this repository, enter `sh setup.sh` as the install script. Set up the toolchain and permitted domains there. Run the checkout check again as part of the task when the environment reuses cached setup. [Codex cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments)
+- **Codex Cloud.** In the environment for this repository, enter `sh setup.sh` as the install script. Set up the toolchain and permitted domains there. Publish the prepared environment. Run the checkout check in the task because a repository refresh preserves caches without rerunning the install script. [Codex cloud environments](https://learn.chatgpt.com/docs/environments/cloud-environments)
 
 Replace `<base>` with the original fixture commit and send this brief:
 
 > Start at `<base>`. In greeting.py, make an empty name return "Hello, world!". Keep the named greeting unchanged. Add the empty-name case to test_greeting.py. Run `sh setup.sh && python3 -m unittest test_greeting`. Return the commit or diff and the test result. If blocked, include the failing command and error.
+
+The example pins v0.100.0 and enables no built-ins. Its released `cloud-handoff` template predates the agent-and-limits section in the source checkout. To try the agent check with this release, paste the brief above into the receiving tool yourself and add this step: “Have an independent read-only reviewer check the diff. Report its findings. If the receiver cannot delegate to such a reviewer, return the diff and passing test with the review marked pending.” The example ships no named reviewer. A provider could have one configured separately. Ask the receiver which agent it actually used and which tool limits it could enforce. See [Cloud handoffs](@/docs/cloud-handoff.md#when-the-agent-name-changes).
 
 To compare runs, start once with a fresh environment and once with reused setup, each from the same base. Record dashboard setup time separately. For each run, record elapsed time to the first passing check and to the reviewable diff, retries, manual interventions, and billed usage when visible. A local clone verifies the files and commands. Hosted timings require a connected disposable repository and an environment for each provider.

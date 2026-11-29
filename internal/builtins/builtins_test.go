@@ -570,7 +570,10 @@ func TestMaterialize_LoadsCloudHandoffAsOneSkill(t *testing.T) {
 		"default branch", "detached HEAD", "git status --short", "`.env`", "looks like a secret",
 		"If the commit fails", "Do not change Git settings", "need network access", "Never force-push", "git push -u origin <branch>",
 		// prompt
-		"## Done", "## Next step", "## Branch", "## Verify", "under 60 lines", "quoted heredoc",
+		"## Done", "## Next step", "## Agent and limits", "## Branch", "## Verify", "under 60 lines", "quoted heredoc",
+		"its role and enforced restrictions match",
+		"If a required reviewer, skill or restriction is unavailable, stop before that step and report the gap.",
+		"exact check command, its working directory and the expected result",
 		"any pull request targets this branch, not the default branch",
 		// launch table and its exact lines from decision 021
 		"## Launch", "| Tool | Launch | Needs |",
