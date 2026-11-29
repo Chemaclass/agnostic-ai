@@ -32,15 +32,19 @@ func TestLint_NamesTheKindOfAWrongCommandValue(t *testing.T) {
 	hooks := []spec.Entry{
 		{Kind: spec.KindHook, Name: "n", Path: "n.yaml", Meta: map[string]any{"event": "Stop", "command": 42}},
 		{Kind: spec.KindHook, Name: "m", Path: "m.yaml", Meta: map[string]any{"event": "Stop"}},
+		{Kind: spec.KindHook, Name: "l", Path: "l.yaml", Meta: map[string]any{"event": "Stop", "command": []any{42}}},
 	}
 	issues := hookCommandIssues(hooks)
-	if len(issues) != 2 {
-		t.Fatalf("want 2 hook issues, got %+v", issues)
+	if len(issues) != 3 {
+		t.Fatalf("want 3 hook issues, got %+v", issues)
 	}
 	if want := "hook `command:` is a number, so no tool runs it; write the shell command as text"; issues[0].Message != want {
 		t.Errorf("message = %q, want %q", issues[0].Message, want)
 	}
 	if !strings.Contains(issues[1].Message, "hook has no `command`") {
 		t.Errorf("a hook with no command keeps its message, got %q", issues[1].Message)
+	}
+	if want := "hook `command:` lists no shell command as text, so no tool runs it; write each entry as text"; issues[2].Message != want {
+		t.Errorf("message = %q, want %q", issues[2].Message, want)
 	}
 }
