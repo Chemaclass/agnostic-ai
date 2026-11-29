@@ -14,7 +14,7 @@ import (
 
 // claudeIfEvents are the events Claude Code evaluates `if` on. "On
 // other events, a hook with `if` set never runs" (code.claude.com/docs/en/hooks).
-var claudeIfEvents = []string{"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied"}
+var claudeIfEvents = []string{"PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "PermissionDenied", "PreSkillShellCommand"}
 
 // claudeEditTools are the tools an `Edit(...)` rule covers: "Edit rules
 // apply to all built-in tools that edit files" (code.claude.com/docs/en/permissions).

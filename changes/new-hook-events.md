@@ -2,7 +2,7 @@
 
 #### Claude Code
 
-- `validate` accepts the `PreSkillShellCommand` hook event from Claude Code 2.1.332. Sync notes a prompt handler on it, which Claude Code does not run there.
+- `validate` accepts the `PreSkillShellCommand` hook event from Claude Code 2.1.332. Sync notes a prompt handler on it: Claude Code cannot run one there and blocks the command.
 
 #### Kiro
 
