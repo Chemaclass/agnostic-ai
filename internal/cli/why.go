@@ -32,11 +32,14 @@ type whySource struct {
 
 // whyOutput is the JSON envelope for `why --format json`.
 type whyOutput struct {
-	Version    string      `json:"version"`
-	Command    string      `json:"command"`
-	File       string      `json:"file"`
-	Target     string      `json:"target"`
-	Configured bool        `json:"configured"`
+	Version    string `json:"version"`
+	Command    string `json:"command"`
+	File       string `json:"file"`
+	Target     string `json:"target"`
+	Configured bool   `json:"configured"`
+	// Readers lists every configured target that reads a shared entry
+	// point, in `targets` order. Absent for a file one adapter writes.
+	Readers    []string    `json:"readers,omitempty"`
 	OutputKeys []string    `json:"output_keys"`
 	Sources    []whySource `json:"sources"`
 	LastSync   *string     `json:"last_sync"`
@@ -183,6 +186,14 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 	if len(consumers) == 0 {
 		return whyOutput{}, false
 	}
+	// A target can read the file without having it as its entry point:
+	// Cursor writes none and reads the root AGENTS.md.
+	var readers []string
+	for _, t := range cfg.Targets {
+		if slices.Contains(consumers, t) || !adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) && samePath(adapters.RootInstructionsPath(cfg, t), rel) {
+			readers = append(readers, t)
+		}
+	}
 	target := consumers[0]
 	var rules []spec.Entry
 	if inliners := pathRuleInliners(cfg, consumers); len(inliners) > 0 {
@@ -220,6 +231,7 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		File:       filepath.ToSlash(rel),
 		Target:     target,
 		Configured: true,
+		Readers:    readers,
 		OutputKeys: nil,
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
@@ -572,7 +584,9 @@ func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {
 func printWhyText(cmd *cobra.Command, r whyOutput) {
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s\n", r.File)
-	if r.Configured {
+	if others := slices.DeleteFunc(slices.Clone(r.Readers), func(t string) bool { return t == r.Target }); len(others) > 0 {
+		_, _ = fmt.Fprintf(out, "  adapter: %s (also read by: %s)\n", r.Target, strings.Join(others, ", "))
+	} else if r.Configured {
 		_, _ = fmt.Fprintf(out, "  adapter: %s\n", r.Target)
 	} else {
 		_, _ = fmt.Fprintf(out, "  adapter: %s (not configured)\n", r.Target)

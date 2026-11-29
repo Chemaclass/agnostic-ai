@@ -858,3 +858,59 @@ func TestWhy_LinkedJunieMirrorKeepsTheSharedInstructionsSource(t *testing.T) {
 		}
 	}
 }
+
+// runWhyRawJSON runs `why <file> --json` and returns the decoded object,
+// so a test can assert fields by their JSON name and type.
+func runWhyRawJSON(t *testing.T, file string) map[string]any {
+	t.Helper()
+	out, err := runWhyErr(t, file, "--json")
+	if err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	return got
+}
+
+// A shared entry point names every configured target that reads it, not
+// only the one its rules are credited to.
+func TestWhy_SharedEntryPointListsEveryReader(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude, cursor, codex]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+	})
+
+	got := runWhyRawJSON(t, "AGENTS.md")
+	if got["target"] != "codex" {
+		t.Errorf("target: want the string codex, got %v", got["target"])
+	}
+	readers, _ := got["readers"].([]any)
+	if !slices.Contains(readers, any("codex")) || !slices.Contains(readers, any("cursor")) || slices.Contains(readers, any("claude")) {
+		t.Errorf("readers: want codex and cursor only, got %v", got["readers"])
+	}
+
+	text, err := runWhyErr(t, "AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  adapter: codex (also read by: cursor)\n") {
+		t.Errorf("want the other reader on the adapter line, got:\n%s", text)
+	}
+
+	// One reader: the adapter line stays as it was.
+	text, err = runWhyErr(t, "CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  adapter: claude\n") {
+		t.Errorf("a file with one reader names it alone, got:\n%s", text)
+	}
+	if one, _ := runWhyRawJSON(t, "CLAUDE.md")["readers"].([]any); len(one) != 1 || one[0] != "claude" {
+		t.Errorf("readers: want claude alone, got %v", one)
+	}
+	// A file one adapter writes has no reader list to report.
+	if got := runWhyRawJSON(t, ".claude/rules/style.md"); got["readers"] != nil {
+		t.Errorf("readers: want none for an adapter file, got %v", got["readers"])
+	}
+}
