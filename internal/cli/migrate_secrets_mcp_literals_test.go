@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
@@ -213,5 +214,74 @@ func TestMigrate_SecretsDryRunSaysTheLiteralValueIsRemovedAndMustBeSavedFirst(t 
 	}
 	if out, err := runCLI(t, "migrate", "--only", "secrets"); err != nil || !strings.Contains(out, "no migrations apply") {
 		t.Errorf("a second run must change nothing: %v\n%s", err, out)
+	}
+}
+
+// Each file is written on its own. When a later write fails, the run
+// still says which credential left the files it did write, under -q too,
+// because a second run finds them already rewritten and cannot.
+func TestMigrate_SecretsReportsTheRemovedValuesOfWrittenFilesWhenALaterWriteFails(t *testing.T) {
+	dir := newProject(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	first := filepath.Join(dir, ".agnostic-ai", "mcps", "alpha.yaml")
+	second := filepath.Join(dir, ".agnostic-ai", "mcps", "beta.yaml")
+	const firstSecret, secondSecret = "ghp_AAAAbbbbCCCC1111", "ghp_DDDDeeeeFFFF2222"
+	writeFile(t, first, "name: alpha\ncommand: alpha-mcp\nenv:\n  ALPHA_TOKEN: "+firstSecret+"\n")
+	secondBody := "name: beta\ncommand: beta-mcp\nenv:\n  BETA_TOKEN: " + secondSecret + "\n"
+	writeFile(t, second, secondBody)
+
+	scope := projectMigrationScope(".")
+	pending := planMigrations(scope, []specMigration{secretsMCPLiteralsMigration})
+	if len(pending) != 1 || len(pending[0].changes) != 2 {
+		t.Fatalf("plan = %+v", pending)
+	}
+	// A save to the second file after the plan makes its write fail.
+	changed := secondBody + "# saved since the plan\n"
+	writeFile(t, second, changed)
+	err := applyMigrations(scope, pending)
+	if err == nil || !strings.Contains(err.Error(), "beta.yaml changed since the plan") {
+		t.Fatalf("the second write must fail: %v", err)
+	}
+	if got, _ := os.ReadFile(second); string(got) != changed {
+		t.Errorf("a failed write must leave the file untouched:\n%s", got)
+	}
+
+	var out bytes.Buffer
+	printWrittenWarnings(&out, pending)
+	want := "secrets-mcp-literals: note: removed the literal value of env ALPHA_TOKEN in .agnostic-ai/mcps/alpha.yaml and kept no copy; if you did not save it, recover it from version control or issue a new one\n"
+	if out.String() != want {
+		t.Errorf("warning =\n%s\nwant\n%s", out.String(), want)
+	}
+	if strings.Contains(out.String(), firstSecret) || strings.Contains(out.String(), secondSecret) || strings.Contains(err.Error(), secondSecret) {
+		t.Errorf("the report quotes a value:\n%s\n%v", out.String(), err)
+	}
+}
+
+// The command prints that report before it fails, with -q as well.
+func TestMigrate_SecretsFailedRunStillPrintsTheRemovalWarningUnderQuiet(t *testing.T) {
+	dir := newProject(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "alpha.yaml"), "name: alpha\ncommand: alpha-mcp\nenv:\n  ALPHA_TOKEN: ghp_AAAAbbbbCCCC1111\n")
+	second := filepath.Join(dir, ".agnostic-ai", "mcps", "beta.yaml")
+	writeFile(t, second, "name: beta\ncommand: beta-mcp\nenv:\n  BETA_TOKEN: ghp_DDDDeeeeFFFF2222\n")
+	// The second file changes between the plan and its write: the first
+	// migration's own warning hook runs after the plan, before any write.
+	registry := specMigrations
+	trip := secretsMCPLiteralsMigration
+	trip.Note = func(s migrationScope) string {
+		writeFile(t, second, "name: beta\ncommand: beta-mcp\nenv:\n  BETA_TOKEN: ghp_DDDDeeeeFFFF2222\n# saved since the plan\n")
+		return ""
+	}
+	specMigrations = []specMigration{trip}
+	t.Cleanup(func() { specMigrations = registry })
+
+	out, err := runCLI(t, "-q", "migrate")
+	if err == nil || !strings.Contains(err.Error(), "beta.yaml changed since the plan") {
+		t.Fatalf("migrate must fail on the second file: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "note: removed the literal value of env ALPHA_TOKEN in .agnostic-ai/mcps/alpha.yaml and kept no copy") || strings.Contains(out, "BETA_TOKEN") || strings.Contains(out, "ghp_") {
+		t.Errorf("-q must name the key the run removed, and only that one:\n%s", out)
 	}
 }

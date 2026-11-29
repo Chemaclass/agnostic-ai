@@ -36,12 +36,16 @@ type specMigration struct {
 	// Note, when set, returns a line printed once after the migration's
 	// rewrites, such as what the new form does not cover yet.
 	Note func(s migrationScope) string
-	// Warning, when set, returns a line about something the rewrites
-	// lose, such as a value they take out of a file. dryRun picks the
-	// wording for a run that has written nothing. The user needs it to
-	// judge the run, so -q prints it too.
-	Warning func(s migrationScope, dryRun bool) string
+	// Warning, when set, returns the plan's warning, or nil when it has
+	// none.
+	Warning func(s migrationScope) migrationWarning
 }
+
+// migrationWarning is a line about something the rewrites lose, such as
+// a value they take out of a file, or "" when the files wrote reports
+// lose nothing. dryRun picks the wording for a run that has written
+// nothing. The user needs the line to judge the run, so -q prints it too.
+type migrationWarning func(dryRun bool, wrote func(path string) bool) string
 
 // migrationScope is the spec tree a migration reads and writes: the
 // project at root, or the user source at root that sync --scope user reads.
@@ -156,8 +160,33 @@ type pendingMigration struct {
 	skips   []migrationSkip
 	planErr error
 	note    string
-	// warning is the line for a real run, dryRunWarning for a dry run.
-	warning, dryRunWarning string
+	warn    migrationWarning
+	// wrote holds the Path of each change applyMigrations has written.
+	wrote map[string]bool
+}
+
+// warningLine is the migration's warning: for a dry run about every
+// planned file, else about the files the run wrote, which are fewer than
+// planned when a write failed.
+func (p pendingMigration) warningLine(dryRun bool) string {
+	if p.warn == nil {
+		return ""
+	}
+	if dryRun {
+		return p.warn(true, func(string) bool { return true })
+	}
+	return p.warn(false, func(path string) bool { return p.wrote[path] })
+}
+
+// printWrittenWarnings prints, after a run that failed part way, the
+// warning for the files it wrote before the failure. A second run could
+// not: it finds those files already rewritten.
+func printWrittenWarnings(out io.Writer, pending []pendingMigration) {
+	for _, p := range pending {
+		if warning := p.warningLine(false); warning != "" {
+			_, _ = fmt.Fprintf(out, "%s: note: %s\n", p.ID, warning)
+		}
+	}
 }
 
 // needsUser reports whether the migration rewrites something or asks the
@@ -252,6 +281,7 @@ func newMigrateCmd() *cobra.Command {
 				defer func() { _ = lock.Close() }()
 			}
 			if err := applyMigrations(scope, pending); err != nil {
+				printWrittenWarnings(out, pending)
 				return err
 			}
 			printMigrationPlan(out, pending, false, quiet)
@@ -363,7 +393,7 @@ func planMigrations(s migrationScope, selected []specMigration) []pendingMigrati
 				p.note = m.Note(s)
 			}
 			if err == nil && len(changes) > 0 && m.Warning != nil {
-				p.warning, p.dryRunWarning = m.Warning(s, false), m.Warning(s, true)
+				p.warn = m.Warning(s)
 			}
 			pending = append(pending, p)
 		}
@@ -541,10 +571,7 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			continue
 		}
 		kept, skips := keptInRewrites(p.changes, p.skips)
-		warning := p.warning
-		if dryRun {
-			warning = p.dryRunWarning
-		}
+		warning := p.warningLine(dryRun)
 		if quiet {
 			for _, c := range p.changes {
 				for _, reason := range kept[c.Path] {
@@ -860,6 +887,10 @@ func applyMigrations(s migrationScope, pending []pendingMigration) error {
 				return fmt.Errorf("migration %s: %w", p.ID, err)
 			}
 			written[c.Path] = true
+			if p.wrote == nil {
+				p.wrote = map[string]bool{}
+			}
+			p.wrote[c.Path] = true
 			if c.NewPath != "" {
 				written[c.NewPath] = true
 			}

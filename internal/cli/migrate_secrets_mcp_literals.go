@@ -32,9 +32,15 @@ type mcpLiteralsPlan struct {
 	changes   []migrationChange
 	skips     []migrationSkip
 	variables []string
-	// removed names each credential a rewrite takes out of its file, as
-	// `<field> <key> in <path>`, never by value.
-	removed []string
+	// removed names each credential a rewrite takes out of its file, by
+	// field and key, never by value.
+	removed []mcpRemovedLiteral
+}
+
+// mcpRemovedLiteral is one credential a rewrite of path takes out of it,
+// named as `<field> <key>`.
+type mcpRemovedLiteral struct {
+	path, what string
 }
 
 // mcpLiteralsFile is one spec file's unmarked values.
@@ -60,16 +66,28 @@ func secretsMCPLiteralsNote(s migrationScope) string {
 }
 
 // secretsMCPLiteralsWarning says, before and after the run, that a
-// credential's value leaves its file with no copy kept.
-func secretsMCPLiteralsWarning(s migrationScope, dryRun bool) string {
+// credential's value leaves its file with no copy kept. It names only the
+// files the run wrote, so a run that fails part way still reports them.
+func secretsMCPLiteralsWarning(s migrationScope) migrationWarning {
 	p, err := planMCPLiterals(s)
 	if err != nil || len(p.removed) == 0 {
-		return ""
+		return nil
 	}
-	if dryRun {
-		return "applying this removes the literal value of " + andList(p.removed) + " and keeps no copy; save each value first"
+	return func(dryRun bool, wrote func(path string) bool) string {
+		var names []string
+		for _, r := range p.removed {
+			if wrote(r.path) {
+				names = append(names, r.what+" in "+filepath.ToSlash(r.path))
+			}
+		}
+		switch {
+		case len(names) == 0:
+			return ""
+		case dryRun:
+			return "applying this removes the literal value of " + andList(names) + " and keeps no copy; save each value first"
+		}
+		return "removed the literal value of " + andList(names) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
 	}
-	return "removed the literal value of " + andList(p.removed) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
 }
 
 // planMCPLiterals reads every MCP spec file of the scope, the project or
@@ -139,7 +157,8 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 	names := mcpLiteralNames(credentials, referenced)
 	for _, f := range files {
 		var edits []yamlValueEdit
-		var variables, removed []string
+		var variables []string
+		var removed []mcpRemovedLiteral
 		for i, l := range f.literals {
 			c, isCredential := f.credential[i]
 			if !isCredential {
@@ -148,7 +167,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			}
 			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c])})
 			variables = append(variables, names[c])
-			removed = append(removed, l.field+" "+l.key+" in "+filepath.ToSlash(f.entry.Path))
+			removed = append(removed, mcpRemovedLiteral{path: f.entry.Path, what: l.field + " " + l.key})
 		}
 		if len(edits) == 0 {
 			continue
