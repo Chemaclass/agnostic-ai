@@ -40,7 +40,6 @@ Load all specs and report parse errors. On success it prints `loaded 12 entries.
 
 | Flag | Description |
 |------|-------------|
-| `--fix` | Rewrite source spec files to repair issues it can fix. |
 | `--scope user` | Validate the specs in `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`) and its `local/` overrides. Works outside a project. |
 
 {% <details summary="Details: what validate checks, and user scope"> %}
