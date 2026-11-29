@@ -147,7 +147,7 @@ agnostic-ai mailbox accept --thread <id> --n <n>
 agnostic-ai mailbox decline --thread <id> --n <n>
 ```
 
-Answer a handoff offered to this session. Accepting moves the paths only when no other session holds them at that moment. The sender of the offer gets `ownership`, and a session outside the thread gets `not-in-thread`. An agent answers a handoff only after the hook delivered it to its session.
+Answer a handoff offered to this session. Accepting moves the paths only when no other session holds them at that moment. The sender of the offer gets `ownership`, and a session outside the thread gets `not-in-thread`. An agent answers a handoff only after the hook delivered it to its session. `--n` is the message number that `mailbox show` prints, starting at 1.
 
 ```text
 Handoff accepted. Work only in /Users/you/Code/app: src/parser.go.

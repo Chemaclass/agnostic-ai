@@ -43,3 +43,29 @@ func TestMailboxCommandsThatSendNothing_DoNotSayNotSent(t *testing.T) {
 		}
 	}
 }
+
+func TestMailboxCommands_NameAMalformedThreadIDAndN(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	f.approval(false)
+	f.as(agentClaude)
+	id := threadOf(t, f.mustSend(question(agentCodex)))
+	for _, test := range []struct {
+		want string
+		args []string
+	}{
+		{"th_nope is not a thread ID", []string{"mailbox", "show", "th_nope"}},
+		{"th_nope is not a thread ID", []string{"mailbox", "done", "--thread", "th_nope"}},
+		{"th_nope is not a thread ID", []string{"mailbox", "accept", "--thread", "th_nope", "--n", "1"}},
+		{`"th_\x1b[31mred" is not a thread ID`, []string{"mailbox", "show", "th_\x1b[31mred"}},
+		{"--n starts at 1", []string{"mailbox", "accept", "--thread", id, "--n", "0"}},
+		{"--n starts at 1", []string{"mailbox", "decline", "--thread", id, "--n", "-2"}},
+	} {
+		out, err := runRoot(t, test.args...)
+		if err == nil || out != "" || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "supplied fields") {
+			t.Errorf("%v = %q, %v; want %q", test.args, out, err, test.want)
+		}
+		if err != nil && strings.ContainsRune(err.Error(), '\x1b') {
+			t.Errorf("%v printed a control character: %q", test.args, err)
+		}
+	}
+}

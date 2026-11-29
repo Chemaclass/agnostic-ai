@@ -97,7 +97,7 @@ func (s Store) memberThread(ctx context.Context, id string, me conversations.Ref
 		return Thread{}, refused
 	}
 	if !threadID.MatchString(id) {
-		return Thread{}, NewRefusal("format")
+		return Thread{}, invalidThreadID()
 	}
 	release, present, err := s.lockForRead(ctx)
 	if err != nil {

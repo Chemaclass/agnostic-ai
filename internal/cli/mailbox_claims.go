@@ -99,7 +99,7 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				if n < 1 {
-					return mailbox.NewRefusal("format")
+					return fmt.Errorf("--n starts at 1, not %d: it is the number of the handoff message in the thread", n)
 				}
 				if err := agent.store.AnswerHandoffFromAgent(ctx, agent.me, thread, n, action); err != nil {
 					return err
