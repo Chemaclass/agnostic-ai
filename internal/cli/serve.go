@@ -138,11 +138,14 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			url := "http://" + ln.Addr().String() + "/"
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
-			_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
-			if apiOnly {
-				_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
+			// --quiet keeps the address: a caller that asked for port 0 reads it.
+			if verbosity >= levelDefault {
+				_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
+				if apiOnly {
+					_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
+				}
+				_, _ = fmt.Fprintln(out, "Press Ctrl-C to stop.")
 			}
-			_, _ = fmt.Fprintln(out, "Press Ctrl-C to stop.")
 			// A user-level page gets the key that lets it loosen approvals
 			// through a file only this account can read. A later view run
 			// asks for one, so a server that opened none still has a key.

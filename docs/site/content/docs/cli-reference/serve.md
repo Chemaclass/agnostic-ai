@@ -68,6 +68,7 @@ agnostic-ai serve --api-only
 - The server works without a source checkout or frontend build.
 - `serve` needs a project config in `--dir` (default: the current folder). Without one it exits 1 with `AAI-003` before it listens. It does not search parent folders; `view` does.
 - `serve` does not look for a running server. When the address is taken it exits 1 and names the server that holds it, if that is agnostic-ai. Pass another `--addr`, or run `view` to reuse a running server.
+- `-q` prints only the `Serving agnostic-ai at <url>` line.
 - Without `--allow-origin`, the server accepts loopback hosts and same-origin requests.
 - `--ui` replaces the bundled client.
 - With `--scope user`, the overview shows `lint --scope user` findings and drift against what `sync --scope user` would write. Doctor checks are skipped.

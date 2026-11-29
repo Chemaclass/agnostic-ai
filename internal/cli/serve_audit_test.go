@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"net"
 	"os"
@@ -118,5 +119,36 @@ func TestServe_HelpSaysServeAndPointsToView(t *testing.T) {
 	}
 	if short := newServeCmd().Short; !strings.HasPrefix(short, "Serve ") {
 		t.Errorf("short help = %q", short)
+	}
+}
+
+func TestServe_QuietPrintsOnlyTheAddress(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	for _, tc := range []struct {
+		flag  string
+		lines int
+	}{{"-q", 1}, {"", 4}} {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		root := NewRootCmd("test")
+		var out strings.Builder
+		root.SetOut(&out)
+		root.SetErr(&out)
+		root.SetContext(ctx)
+		args := []string{"serve", "--api-only", "--addr", "127.0.0.1:0"}
+		if tc.flag != "" {
+			args = append(args, tc.flag)
+		}
+		root.SetArgs(args)
+		if err := root.Execute(); err != nil {
+			t.Fatalf("%q: %v", tc.flag, err)
+		}
+		got := strings.Split(strings.TrimSpace(out.String()), "\n")
+		if len(got) != tc.lines || !strings.HasPrefix(got[0], "Serving agnostic-ai at http://127.0.0.1:") {
+			t.Errorf("%q: output = %q, want %d lines starting with the address", tc.flag, out.String(), tc.lines)
+		}
 	}
 }
