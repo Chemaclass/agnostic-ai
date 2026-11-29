@@ -234,7 +234,7 @@ func TestDoctorNextStep_CloneSetupReplacesAllPassed(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&out)
 
-	doctorNextStep(cmd, false, false, false, false, nil, 0, 0, 0, nil, 0, 0, cloneSetupReport{Stale: true})
+	doctorNextStep(cmd, doctorNextStepInput{cloneSetup: cloneSetupReport{Stale: true}})
 
 	if strings.Contains(out.String(), "All checks passed") || !strings.Contains(out.String(), "install-hook --post-checkout") {
 		t.Errorf("next step must name the hook, not claim all passed:\n%s", out.String())
