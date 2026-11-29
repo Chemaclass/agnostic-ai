@@ -16,18 +16,21 @@ Run the project's installed agnostic-ai binary after checking its version agains
 
 ```bash
 agnostic-ai project                     # sync --keep-edits --quiet
+agnostic-ai project -v                  # the same sync, showing what it wrote
 agnostic-ai project --check             # sync --check, no install or writes
 agnostic-ai project --check --against index
 agnostic-ai project --bootstrap         # repair dependencies once, then sync
 agnostic-ai project -- hook memory --target codex
 ```
 
+Put a command for the project binary after `--`. The binary's exit code is passed through, and its own report is the last thing printed. `-q` and `-v` reach the binary too.
+
 <details>
 <summary>Version checks, mismatches, and limits</summary>
 
 - It finds the nearest project config at or above the working directory; a built-in hook can use the host's project-directory variable instead.
 - A mismatch names the installed and required versions and the `agnostic-ai project --bootstrap` recovery. Conflicting exact declarations stop before any install. npm ranges, tags, aliases, prereleases, and file dependencies are not read as requirements; state those in `requires`.
-- With `--against index` or `HEAD`, version requirements come from the staged files or commit. The binary comes from the working checkout.
+- With `--against index` or `HEAD`, version requirements come from the staged files or commit. The binary comes from the working checkout. A config that is not staged or committed fails with the Git root's path.
 - Version and command checks share ten seconds. A failed check shows up to 64 KiB of the command's error output, marking cut-off text, timeouts, and cancellation. Warnings from a successful command do not fail it.
 - A binary without `project` gets an instruction to upgrade the owning package through its package manager.
 
@@ -36,7 +39,7 @@ agnostic-ai project -- hook memory --target codex
 | Flag | Description |
 |------|-------------|
 | `--check` | Check the version and generated output without installing or writing. |
-| `--against index\|HEAD` | With `--check`, use the existing check for staged or committed output. |
+| `--against index\|HEAD` | With `--check`, check the staged files (`index`) or the last commit (`HEAD`). |
 | `--bootstrap` | If the binary is missing or mismatched, install once from the npm, pnpm, or bun lockfile, then sync preserving manual edits. |
 
 <details>
