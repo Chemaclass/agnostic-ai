@@ -13,7 +13,7 @@ group = "Reference"
 
 ## view
 
-Open the web interface in your browser. `ui` is an alias. Ctrl-C stops it. See the [browser walkthrough](@/docs/inspect-configuration.md).
+Open the web interface in your browser. `ui` is an alias. Ctrl-C stops it. In a remote shell, a container or a script, run [`serve`](#serve), which opens no browser. See the [browser walkthrough](@/docs/inspect-configuration.md).
 
 ```bash
 agnostic-ai ui
@@ -25,10 +25,10 @@ agnostic-ai view --scope user
 |------|-------------|
 | `--json` | Print the overview as JSON (schema `overview/v1`). No server, no browser. |
 | `--dir` | Read this project directory. |
-| `--addr` | Loopback IP and port. Default `127.0.0.1:4310`. |
+| `--addr` | Loopback IP and port. Default `127.0.0.1:4310`. With `--json` it is checked but not used. |
 | `--scope user` | Read the user configuration. Cannot combine with `--dir`. |
 
-Inside a project, `view` reads that project. Outside one, it reads `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`). A second run for the same project and scope opens the running server and exits.
+Inside a project, `view` reads that project. Outside one, it reads `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`). With `--scope project`, it fails outside a project. A second run for the same project and scope opens the running server and exits.
 
 {% <details summary="Details: ports, overview contents"> %}
 - With `--addr`, `view` stays on that port and fails if another configuration serves it.

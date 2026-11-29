@@ -437,6 +437,12 @@ func validateServeAddr(addr string) error {
 	if ip == nil || !ip.IsLoopback() {
 		return fmt.Errorf("listen address %s must use an explicit loopback IP", addr)
 	}
+	// The listener resolves the port the same way, so this refuses only
+	// what it would refuse, without binding. The host is an IP literal:
+	// no name is looked up.
+	if _, err := net.ResolveTCPAddr("tcp", addr); err != nil {
+		return fmt.Errorf("listen address %s: %w", addr, err)
+	}
 	return nil
 }
 
