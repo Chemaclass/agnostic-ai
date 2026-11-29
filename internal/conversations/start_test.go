@@ -192,7 +192,7 @@ func TestStart_RefusesBeforeWritingOrOpeningAnything(t *testing.T) {
 		"unknown session":    {chain("agnostic-ai", "/bin/zsh"), []string{"claude"}, request("", "Write the notes"), "cannot tell which conversation"},
 		"tool not installed": {ghosttyChain(), nil, request(ToolCodex, "Write the notes"), "Codex is not installed: no codex command on PATH"},
 		"empty brief":        {ghosttyChain(), []string{"claude"}, request("", " \n\t "), "no brief"},
-		"long brief":         {ghosttyChain(), []string{"claude"}, request("", strings.Repeat("x", briefLimit+1)), "the brief is 4097 bytes"},
+		"long brief":         {ghosttyChain(), []string{"claude"}, request("", strings.Repeat("x", BriefLimit+1)), "the brief is 4097 bytes"},
 		"unknown tool":       {ghosttyChain(), []string{"claude"}, request("gemini", "Write the notes"), `unknown tool "gemini"`},
 	} {
 		start := newFakeStart(t, tc.table, tc.installed...)

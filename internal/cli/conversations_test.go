@@ -6,8 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/spf13/pflag"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -110,5 +115,26 @@ func TestConversationsRun_HandsTheIDToTheRunner(t *testing.T) {
 	run, _, err := root.Find([]string{"conversations", "run"})
 	if err != nil || !run.Hidden {
 		t.Errorf("run is not hidden: %v", err)
+	}
+}
+
+func TestConversationsStart_HelpStatesTheBriefLimit(t *testing.T) {
+	long := newConversationsStartCmd().Long
+
+	if want := strconv.Itoa(conversations.BriefLimit) + " bytes"; !strings.Contains(long, want) {
+		t.Errorf("Long text does not hold %q:\n%s", want, long)
+	}
+}
+
+func TestConversationsStart_FlagUsagesStartInUpperCase(t *testing.T) {
+	seen := 0
+	newConversationsStartCmd().Flags().VisitAll(func(f *pflag.Flag) {
+		seen++
+		if first, _ := utf8.DecodeRuneInString(f.Usage); !unicode.IsUpper(first) {
+			t.Errorf("--%s usage starts in lower case: %q", f.Name, f.Usage)
+		}
+	})
+	if seen != 2 {
+		t.Errorf("saw %d flags, want 2", seen)
 	}
 }
