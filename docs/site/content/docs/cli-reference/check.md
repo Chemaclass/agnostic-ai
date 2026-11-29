@@ -118,7 +118,7 @@ agnostic-ai verify compare before.json after.json [--json]
 
 | Flag | Effect |
 |------|--------|
-| `--record <path>` | Save one run at this path. Parent directories must exist. Pick a private destination. |
+| `--record <path>` | Save one run at this path. The folder must exist, be writable, and for a new file support hard links: `verify` checks this before any verifier runs. Pick a private destination. |
 | `--evaluation <identifier>` | Name the task suite and dataset revision. Required with `--record`. |
 | `--overwrite` | Allow replacing an existing result file. Requires `--record`. |
 
@@ -137,7 +137,8 @@ Each target in a comparison gets one result:
 
 {% <details summary="Details: comparison output, file format, identity, and privacy"> %}
 - A changed harness fingerprint names the configuration change, not a failure.
-- The elapsed difference is the second duration minus the first (nanoseconds in JSON). One comparison does not show a statistical improvement.
+- The elapsed difference is the second duration minus the first (nanoseconds in JSON). The text output prints it only for a target that is in both files. One comparison does not show a statistical improvement.
+- The text output leaves out the CLI, configured model, and harness a record does not hold, prints `verifier unknown` for a missing verifier identity, and ends with a count per result, such as `1 regression, 1 missing target`.
 - The files use schema `version: 1` with `started_at` (UTC RFC 3339), `evaluation`, `verifier_identity`, and `targets`. Each target holds the input fields above, `elapsed_ns`, `outcome`, and an optional `exit_code`.
 - The outcome is `passed` (exit 0), `failed` (non-zero exit), `execution_error` (launch, cancellation, or context preparation failed), or `skipped` (not attempted after an earlier failure; no context or exit code, duration `0`).
 - The CLI and model fields do not establish the model used at runtime.

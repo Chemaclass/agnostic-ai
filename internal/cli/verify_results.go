@@ -58,6 +58,50 @@ func validateVerifyRecording(path, evaluation string, overwrite bool) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	return checkVerifyRecordFolder(filepath.Dir(path), overwrite)
+}
+
+// checkVerifyRecordFolder proves, before any verifier starts, that the result
+// folder takes what writeVerifyRun needs later, so a long run is not lost to a
+// bad --record path. That is a temporary file and, for a new result, a hard
+// link to it: the link is what saves a result without replacing one.
+func checkVerifyRecordFolder(dir string, overwrite bool) error {
+	info, err := os.Stat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%s: result folder does not exist; create it before recording", dir)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s: result folder is not a folder", dir)
+	}
+	probe, err := os.CreateTemp(dir, ".verify-result-*")
+	if err != nil {
+		return fmt.Errorf("%s: cannot write a result in this folder: %w", dir, err)
+	}
+	name := probe.Name()
+	closeErr := probe.Close()
+	var linkErr error
+	if !overwrite {
+		// The temporary name is unique, so the link name is free too.
+		link := name + ".link"
+		if linkErr = os.Link(name, link); linkErr == nil {
+			if err := os.Remove(link); err != nil {
+				_ = os.Remove(name)
+				return fmt.Errorf("%s: %w", link, err)
+			}
+		}
+	}
+	if err := os.Remove(name); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("%s: %w", name, closeErr)
+	}
+	if linkErr != nil {
+		return fmt.Errorf("%s: cannot save a new result in this folder, a hard link failed there; record in another folder: %w", dir, linkErr)
+	}
 	return nil
 }
 
@@ -189,9 +233,32 @@ type verifyTargetComparison struct {
 	ElapsedDifferenceNS int64               `json:"elapsed_difference_ns"`
 }
 
+const verifyCompareLong = `Compare two runs saved with "verify --record". The first file is the
+baseline and the second is the candidate.
+
+Each target gets one status:
+
+  regression       the baseline passed and the candidate failed
+  recovery         the baseline failed and the candidate passed
+  unchanged        both runs have the same outcome
+  missing_target   the target is in only one file
+  non_comparable   the verifier identity is unknown or changed, the
+                   evaluation identifiers differ, or the target was skipped
+  execution_error  the verifier did not run to an exit code in one of the runs
+
+Exit codes: 0 when both files can be read, regressions included. 1 when a
+file is missing, invalid or unsupported. To gate a script on the result,
+read the statuses from --json.`
+
+const verifyCompareExample = `  # Compare a run from before a change with one from after it
+  agnostic-ai verify compare before.json after.json
+
+  # Machine-readable
+  agnostic-ai verify compare before.json after.json --json`
+
 func newVerifyCompareCmd() *cobra.Command {
 	var jsonOut bool
-	cmd := &cobra.Command{Use: "compare <baseline.json> <candidate.json>", Short: "Compare two explicitly recorded verification runs.", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "compare <baseline.json> <candidate.json>", Short: "Compare two explicitly recorded verification runs.", Long: verifyCompareLong, Example: verifyCompareExample, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		baseline, err := readVerifyRun(args[0])
 		if err != nil {
 			return err
@@ -204,33 +271,98 @@ func newVerifyCompareCmd() *cobra.Command {
 		if jsonOut {
 			return writeIndentedJSON(cmd, result)
 		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Baseline: %s, evaluation %s, verifier %s\nCandidate: %s, evaluation %s, verifier %s\n", baseline.StartedAt.Format(time.RFC3339), baseline.Evaluation, baseline.Verifier, candidate.StartedAt.Format(time.RFC3339), candidate.Evaluation, candidate.Verifier); err != nil {
+		return writeVerifyComparisonText(cmd.OutOrStdout(), baseline, candidate, result)
+	}}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output a versioned JSON comparison.")
+	return cmd
+}
+
+// writeVerifyComparisonText prints the comparison for a person. It leaves out
+// what a record does not hold, so a line never ends in an empty value.
+func writeVerifyComparisonText(w io.Writer, baseline, candidate verifyRun, result verifyComparison) error {
+	if _, err := fmt.Fprintf(w, "Baseline: %s, evaluation %s, verifier %s\nCandidate: %s, evaluation %s, verifier %s\n", baseline.StartedAt.Format(time.RFC3339), baseline.Evaluation, verifyVerifierLabel(baseline.Verifier), candidate.StartedAt.Format(time.RFC3339), candidate.Evaluation, verifyVerifierLabel(candidate.Verifier)); err != nil {
+		return err
+	}
+	counts := map[string]int{}
+	for _, target := range result.Targets {
+		counts[target.Status]++
+		elapsed := ""
+		if target.Before != nil && target.After != nil {
+			elapsed = fmt.Sprintf(" (elapsed difference %s)", time.Duration(target.ElapsedDifferenceNS))
+		}
+		if _, err := fmt.Fprintf(w, "%s: %s%s%s\n", target.Target, target.Status, elapsed, verifyComparisonReason(target.Reason)); err != nil {
 			return err
 		}
-		for _, target := range result.Targets {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s (elapsed difference %s)%s\n", target.Target, target.Status, time.Duration(target.ElapsedDifferenceNS), verifyComparisonReason(target.Reason)); err != nil {
+		for _, item := range []struct {
+			label  string
+			result *verifyTargetResult
+		}{{"before", target.Before}, {"after", target.After}} {
+			if item.result == nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "  %s: %s\n", item.label, verifyResultSummary(item.result)); err != nil {
 				return err
 			}
-			for _, item := range []struct {
-				label  string
-				result *verifyTargetResult
-			}{{"before", target.Before}, {"after", target.After}} {
-				if item.result == nil {
-					continue
-				}
-				identity := "unknown"
-				if item.result.CLI != nil {
-					identity = item.result.CLI.Command + " " + item.result.CLI.Version + " (" + item.result.CLI.Path + ")"
-				}
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s, elapsed %s, CLI %s, configured model %q, harness %s\n", item.label, item.result.Outcome, time.Duration(item.result.ElapsedNS), identity, item.result.ConfiguredModel, item.result.HarnessFingerprint); err != nil {
-					return err
-				}
-			}
 		}
-		return nil
-	}}
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output a versioned JSON comparison")
-	return cmd
+	}
+	if summary := verifyComparisonSummary(counts); summary != "" {
+		if _, err := fmt.Fprintln(w, summary); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifyVerifierLabel(identity string) string {
+	if identity == "" {
+		return "unknown"
+	}
+	return identity
+}
+
+func verifyResultSummary(result *verifyTargetResult) string {
+	parts := []string{result.Outcome, "elapsed " + time.Duration(result.ElapsedNS).String()}
+	if result.CLI != nil {
+		identity := result.CLI.Command
+		if result.CLI.Version != "" {
+			identity += " " + result.CLI.Version
+		}
+		if result.CLI.Path != "" {
+			identity += " (" + result.CLI.Path + ")"
+		}
+		if identity != "" {
+			parts = append(parts, "CLI "+identity)
+		}
+	}
+	if result.ConfiguredModel != "" {
+		parts = append(parts, fmt.Sprintf("configured model %q", result.ConfiguredModel))
+	}
+	if result.HarnessFingerprint != "" {
+		parts = append(parts, "harness "+result.HarnessFingerprint)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// verifyComparisonSummary counts the targets per status, in a fixed order.
+func verifyComparisonSummary(counts map[string]int) string {
+	var parts []string
+	for _, status := range []struct{ name, one, many string }{
+		{"regression", "regression", "regressions"},
+		{"recovery", "recovery", "recoveries"},
+		{"unchanged", "unchanged", "unchanged"},
+		{"non_comparable", "not comparable", "not comparable"},
+		{"missing_target", "missing target", "missing targets"},
+		{"execution_error", "execution error", "execution errors"},
+	} {
+		switch count := counts[status.name]; count {
+		case 0:
+		case 1:
+			parts = append(parts, "1 "+status.one)
+		default:
+			parts = append(parts, fmt.Sprintf("%d %s", count, status.many))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func verifyComparisonReason(reason string) string {

@@ -59,6 +59,13 @@ func TestVerifyResultProcess(t *testing.T) {
 		}
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
+	case "killed":
+		self, err := os.FindProcess(os.Getpid())
+		if err != nil || self.Kill() != nil {
+			os.Exit(91)
+		}
+		time.Sleep(30 * time.Second)
+		os.Exit(93)
 	case "write-error", "write-success-error":
 		if err := os.Mkdir("run.json", 0o700); err != nil {
 			os.Exit(91)
@@ -507,5 +514,153 @@ func TestVerify_RecordingRunsDuplicateSelectionOnce(t *testing.T) {
 	}
 	if len(run.Targets) != 2 || run.Targets[0].Target != "codex" || run.Targets[1].Target != "claude" {
 		t.Errorf("selected targets = %+v", run.Targets)
+	}
+}
+
+func TestVerify_RecordingRejectsUnwritableFolderBeforeTheRun(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	err := validateVerifyRecording(filepath.Join("missing-dir", "run.json"), "suite@1", false)
+	if err == nil || !strings.Contains(err.Error(), "missing-dir") || !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("missing folder = %v", err)
+	}
+	writeFile(t, "plain-file", "Not a folder.\n")
+	err = validateVerifyRecording(filepath.Join("plain-file", "run.json"), "suite@1", false)
+	if err == nil || !strings.Contains(err.Error(), "plain-file") {
+		t.Fatalf("file as folder = %v", err)
+	}
+	if err := validateVerifyRecording("run.json", "suite@1", false); err != nil {
+		t.Fatalf("current folder rejected: %v", err)
+	}
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		if err := os.Mkdir("read-only", 0o500); err != nil {
+			t.Fatal(err)
+		}
+		err = validateVerifyRecording(filepath.Join("read-only", "run.json"), "suite@1", false)
+		if err == nil || !strings.Contains(err.Error(), "read-only") || !strings.Contains(err.Error(), "cannot write") {
+			t.Fatalf("read-only folder = %v", err)
+		}
+	}
+	left, err := filepath.Glob(".verify-result-*")
+	if err != nil || len(left) != 0 {
+		t.Errorf("probe left files behind: %v %v", left, err)
+	}
+}
+
+func TestVerify_MissingRecordFolderStopsBeforeAnyVerifierRuns(t *testing.T) {
+	setupRecordedVerifier(t, "wait")
+	err := executeRecordedVerify("--record", filepath.Join("missing-dir", "run.json"), "--evaluation", "v1")
+	if err == nil || !strings.Contains(err.Error(), "missing-dir") {
+		t.Fatalf("missing folder = %v", err)
+	}
+	if _, statErr := os.Stat("verifier-started"); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("verifier ran before the destination was checked: %v", statErr)
+	}
+}
+
+func TestVerify_RecordFolderProbeLeavesNothingBehind(t *testing.T) {
+	dir := t.TempDir()
+	for _, overwrite := range []bool{false, true} {
+		if err := checkVerifyRecordFolder(dir, overwrite); err != nil {
+			t.Fatalf("overwrite %v: %v", overwrite, err)
+		}
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 0 {
+		t.Errorf("probe left files behind: %v %v", files, err)
+	}
+}
+
+func TestVerify_ComparisonTextLeavesOutWhatARecordDoesNotHold(t *testing.T) {
+	dir := t.TempDir()
+	baseline := filepath.Join(dir, "a.json")
+	candidate := filepath.Join(dir, "b.json")
+	compare := func() string {
+		t.Helper()
+		root := NewRootCmd("test")
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&bytes.Buffer{})
+		root.SetArgs([]string{"verify", "compare", baseline, candidate})
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	write := func(verifier string) {
+		t.Helper()
+		writeFile(t, baseline, `{"version":1,"started_at":"2026-01-01T00:00:00Z","evaluation":"suite@1",`+verifier+`"targets":[{"version":1,"target":"claude","harness_fingerprint":"abc","outcome":"passed","exit_code":0,"elapsed_ns":1500000000,"configured_model":"opus","cli":{"command":"claude","path":"/bin/claude","version":"2.0"}}]}`)
+		writeFile(t, candidate, `{"version":1,"started_at":"2026-01-02T00:00:00Z","evaluation":"suite@1",`+verifier+`"targets":[{"version":1,"target":"claude","harness_fingerprint":"abd","outcome":"failed","exit_code":2,"elapsed_ns":2500000000},{"version":1,"target":"codex","harness_fingerprint":"x","outcome":"passed","exit_code":0,"elapsed_ns":1}]}`)
+	}
+
+	write(`"verifier_identity":"sha256:aa",`)
+	out := compare()
+	for _, want := range []string{
+		"Baseline: 2026-01-01T00:00:00Z, evaluation suite@1, verifier sha256:aa\n",
+		"claude: regression (elapsed difference 1s)\n",
+		"  before: passed, elapsed 1.5s, CLI claude 2.0 (/bin/claude), configured model \"opus\", harness abc\n",
+		"  after: failed, elapsed 2.5s, harness abd\n",
+		"codex: missing_target\n",
+		"  after: passed, elapsed 1ns, harness x\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if !strings.HasSuffix(out, "\n1 regression, 1 missing target\n") {
+		t.Errorf("no closing count line:\n%s", out)
+	}
+
+	write("")
+	out = compare()
+	if !strings.Contains(out, "verifier unknown\nCandidate: ") || !strings.Contains(out, "claude: non_comparable (elapsed difference 1s): verifier identity unknown\n") {
+		t.Errorf("unknown verifier output:\n%s", out)
+	}
+	if !strings.HasSuffix(out, "\n1 not comparable, 1 missing target\n") {
+		t.Errorf("no closing count line:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasSuffix(line, " ") {
+			t.Errorf("line ends with a space: %q", line)
+		}
+		if strings.Contains(line, "missing_target") && strings.Contains(line, "elapsed difference") {
+			t.Errorf("elapsed difference for a target in one file: %q", line)
+		}
+		if strings.Contains(line, "CLI unknown") || strings.Contains(line, `configured model ""`) {
+			t.Errorf("absent value printed: %q", line)
+		}
+	}
+}
+
+func TestVerify_ComparisonSummaryUsesPlurals(t *testing.T) {
+	got := verifyComparisonSummary(map[string]int{"regression": 2, "recovery": 2, "unchanged": 3, "non_comparable": 1, "missing_target": 2, "execution_error": 2})
+	want := "2 regressions, 2 recoveries, 3 unchanged, 1 not comparable, 2 missing targets, 2 execution errors"
+	if got != want {
+		t.Errorf("summary = %q, want %q", got, want)
+	}
+}
+
+func TestVerify_SignalKilledVerifierExitsOneAndRecordsExecutionError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a killed process has an ordinary exit code on Windows")
+	}
+	setupRecordedVerifier(t, "killed")
+	err := executeRecordedVerify("--record", "run.json", "--evaluation", "v1")
+	var coded interface{ ExitCode() int }
+	if !errors.As(err, &coded) || coded.ExitCode() != 1 {
+		t.Fatalf("killed verifier = %v, want exit code 1", err)
+	}
+	if !strings.Contains(err.Error(), "signal: killed") {
+		t.Errorf("error lost the signal: %v", err)
+	}
+	data, readErr := os.ReadFile("run.json")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var run verifyRun
+	if err := json.Unmarshal(data, &run); err != nil || len(run.Targets) != 2 {
+		t.Fatalf("record = %s, error %v", data, err)
+	}
+	if run.Targets[0].Outcome != "execution_error" || run.Targets[0].ExitCode != nil || run.Targets[1].Outcome != "skipped" {
+		t.Errorf("recorded outcomes = %+v", run.Targets)
 	}
 }

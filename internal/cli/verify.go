@@ -48,12 +48,24 @@ type verifierExitError struct {
 }
 
 func (e *verifierExitError) Error() string {
+	if e.err.ExitCode() < 0 {
+		// No exit status: a signal ended the verifier. Keep its name.
+		return fmt.Sprintf("verify %s: verifier ended without an exit status (%s)", e.target, e.err)
+	}
 	return fmt.Sprintf("verify %s: verifier exited with status %d", e.target, e.err.ExitCode())
 }
 
 func (e *verifierExitError) Unwrap() error { return e.err }
 
-func (e *verifierExitError) ExitCode() int { return e.err.ExitCode() }
+// ExitCode is the code the CLI exits with. A verifier that a signal ended has
+// no exit status of its own (-1), which a shell would show as 255, so it
+// counts as any other error.
+func (e *verifierExitError) ExitCode() int {
+	if code := e.err.ExitCode(); code >= 0 {
+		return code
+	}
+	return 1
+}
 
 func newVerifyCmd() *cobra.Command {
 	var targets []string
@@ -62,12 +74,35 @@ func newVerifyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify",
 		Short: "Run an external behavior gate against the current AI harness.",
-		Args:  cobra.NoArgs,
+		Long: `Run your own checks against each selected AI tool.
+
+Set the command in agnostic-ai.yaml under verify.command, as a list with the
+program first and its arguments after it:
+
+  verify:
+    command: [./scripts/verify.sh]
+
+verify first runs the drift check of "sync --check". A missing or stale
+generated file stops it before any verifier starts.
+
+The command then runs once per target, without a shell. It gets one JSON
+object on stdin: version, target, harness_fingerprint and, when known,
+configured_model and cli. Its stdout and stderr pass through.
+
+Exit codes: 0 when the verifier exits 0 for every target. A non-zero verifier
+exit stops the run, and verify exits with that same code. Drift, a missing
+verify.command and any other error exit 1.
+
+--record saves the run as JSON for "verify compare". Its folder must exist.`,
+		Args: cobra.NoArgs,
 		Example: `  # Verify every configured target
   agnostic-ai verify
 
   # Verify one target after changing its model or CLI version
-  agnostic-ai verify --target codex`,
+  agnostic-ai verify --target codex
+
+  # Record a run to compare with a later one
+  agnostic-ai verify --evaluation smoke-v1 --record before.json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := validateVerifyRecording(record, evaluation, overwrite); err != nil {
 				return err
@@ -77,7 +112,7 @@ func newVerifyCmd() *cobra.Command {
 				return err
 			}
 			if len(cfg.Verify.Command) == 0 || strings.TrimSpace(cfg.Verify.Command[0]) == "" {
-				return errors.New("verify.command must name an executable and optional arguments")
+				return fmt.Errorf("verify.command must name an executable and optional arguments in %s; add for example: verify: {command: [./scripts/verify.sh]}", config.ConfigFileName)
 			}
 
 			effective := cfg.Targets
@@ -109,35 +144,10 @@ func newVerifyCmd() *cobra.Command {
 				run.Verifier = verifierIdentity(cfg.Verify.Command)
 			}
 			var verifyErr error
-			for _, target := range effective {
-				if verifyErr != nil {
-					run.Targets = append(run.Targets, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "skipped"})
-					continue
-				}
-				verification, err := buildVerifyContext(cfg, b, target)
-				if err != nil {
-					verifyErr = err
-					run.Targets = append(run.Targets, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "execution_error"})
-					continue
-				}
-				started := time.Now()
-				err = runVerifier(cmd, cfg.Verify.Command, verification)
-				result := verifyTargetResult{verifyContext: verification, ElapsedNS: time.Since(started).Nanoseconds(), Outcome: "passed"}
-				code := 0
-				result.ExitCode = &code
-				if err != nil {
-					verifyErr = err
-					var exitErr *verifierExitError
-					if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 {
-						result.Outcome = "failed"
-						code = exitErr.ExitCode()
-					} else {
-						result.Outcome = "execution_error"
-						result.ExitCode = nil
-					}
-				}
-				run.Targets = append(run.Targets, result)
-			}
+			run.Targets, verifyErr = runVerifyTargets(effective,
+				func(target string) (verifyContext, error) { return buildVerifyContext(cfg, b, target) },
+				func(verification verifyContext) error { return runVerifier(cmd, cfg.Verify.Command, verification) },
+			)
 			if record != "" {
 				if err := writeVerifyRun(record, run, overwrite); err != nil {
 					return errors.Join(verifyErr, err)
@@ -149,13 +159,51 @@ func newVerifyCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to verify (default: all in config)")
-	cmd.Flags().StringVar(&record, "record", "", "Write a private JSON result to this explicit path")
-	cmd.Flags().StringVar(&evaluation, "evaluation", "", "Evaluation suite and dataset revision (required with --record)")
-	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace an existing recorded result")
+	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to verify (default: all in config).")
+	cmd.Flags().StringVar(&record, "record", "", "Write a private JSON result to this explicit path.")
+	cmd.Flags().StringVar(&evaluation, "evaluation", "", "Evaluation suite and dataset revision (required with --record).")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace an existing recorded result.")
 	cmd.AddCommand(newVerifyCompareCmd())
 	registerTargetCompletion(cmd)
 	return cmd
+}
+
+// runVerifyTargets runs the gate for each target in order and maps what
+// happened to a recorded outcome. After the first failure the remaining
+// targets are recorded as skipped, and that first error is returned.
+func runVerifyTargets(targets []string, build func(target string) (verifyContext, error), run func(verifyContext) error) ([]verifyTargetResult, error) {
+	results := make([]verifyTargetResult, 0, len(targets))
+	var verifyErr error
+	for _, target := range targets {
+		if verifyErr != nil {
+			results = append(results, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "skipped"})
+			continue
+		}
+		verification, err := build(target)
+		if err != nil {
+			verifyErr = err
+			results = append(results, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "execution_error"})
+			continue
+		}
+		started := time.Now()
+		err = run(verification)
+		result := verifyTargetResult{verifyContext: verification, ElapsedNS: time.Since(started).Nanoseconds(), Outcome: "passed"}
+		code := 0
+		result.ExitCode = &code
+		if err != nil {
+			verifyErr = err
+			var exitErr *verifierExitError
+			if errors.As(err, &exitErr) && exitErr.err.ExitCode() >= 0 {
+				result.Outcome = "failed"
+				code = exitErr.ExitCode()
+			} else {
+				result.Outcome = "execution_error"
+				result.ExitCode = nil
+			}
+		}
+		results = append(results, result)
+	}
+	return results, verifyErr
 }
 
 func buildVerifyContext(cfg *config.Config, b spec.Bundle, target string) (verifyContext, error) {
@@ -174,15 +222,10 @@ func buildVerifyContext(cfg *config.Config, b spec.Bundle, target string) (verif
 	return verifyContext{
 		Version:            verifyContractVersion,
 		Target:             target,
-		ConfiguredModel:    configuredModel(cfg, target, files),
+		ConfiguredModel:    emittedConfiguredModel(cfg, target, files),
 		CLI:                discoverCLIIdentity(target),
 		HarnessFingerprint: fingerprint,
 	}, nil
-}
-
-func configuredModel(cfg *config.Config, target string, files []adapters.CapturedFile) string {
-	model := emittedConfiguredModel(cfg, target, files)
-	return model
 }
 
 // emittedConfiguredModel reads model identity from the exact config bytes the
