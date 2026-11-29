@@ -142,6 +142,7 @@ package factory
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -300,6 +301,7 @@ func factoryMCPs(entries []spec.Entry) []spec.Entry {
 // true` folds into its own note (see droidMarkdown).
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	noteUnsupportedEffort(agents)
+	noteInvalidDroidNames(agents)
 	var emptyBody int
 	var droppedTools, readonlyOverrodeTools []spec.Entry
 	for _, a := range agents {
@@ -326,6 +328,24 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	emit.NoteAgentToolsNoOp(target, readonlyOverrodeTools,
 		"readonly: true replaces the portable tools list with the tools: read-only category; set x-factory.tools to keep a custom list instead")
 	return nil
+}
+
+// droidName is the pattern docs.factory.com/harness/subagents gives for
+// a droid `name`: "Lowercase letters, digits, `-`, `_`".
+var droidName = regexp.MustCompile(`^[a-z0-9_-]+$`)
+
+// noteInvalidDroidNames reports agents whose name Droid CLI's load-time
+// validator rejects. The file is still written under the spec name: a
+// renamed droid would no longer match what other specs call it.
+func noteInvalidDroidNames(agents []spec.Entry) {
+	var invalid int
+	for _, a := range agents {
+		if strings.TrimSpace(a.Body) != "" && !droidName.MatchString(a.Name) {
+			invalid++
+		}
+	}
+	emit.NoteFieldNoOp(target, spec.KindAgent, "name", invalid,
+		"Droid CLI accepts only lowercase letters, digits, - and _ in a droid name and reports any other name as invalid when it loads; rename the agent")
 }
 
 // droidMarkdown renders a single droid definition: `name`,
