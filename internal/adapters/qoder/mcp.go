@@ -202,11 +202,14 @@ func buildMCPServer(e spec.Entry) map[string]any {
 		out["oauth"] = oauth
 	}
 
-	// Older imports wrote the revision at the top level.
-	if revision, ok := e.Meta["protocolVersion"].(string); ok {
-		native, _ := e.Meta["x-qoder"].(map[string]any)
-		if _, overridden := native["protocolVersion"]; !overridden {
-			out["protocolVersion"] = revision
+	// Older imports wrote the revision and the gateway URL at the top
+	// level. An x-qoder value wins over either.
+	for _, key := range []string{"protocolVersion", "qoder_url"} {
+		if legacy, ok := e.Meta[key].(string); ok {
+			native, _ := e.Meta["x-qoder"].(map[string]any)
+			if _, overridden := native[key]; !overridden {
+				out[key] = legacy
+			}
 		}
 	}
 	var keys []string
