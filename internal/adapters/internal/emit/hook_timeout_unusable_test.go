@@ -27,10 +27,10 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 	in := []spec.Entry{
 		hook("negative", -5, nil), hook("text", "ten", nil), hook("list", []any{1}, nil),
 		hook("fine", 30, nil), hook("quoted", "30", nil), hook("zero", 0, nil),
-		hook("override-bad", 30, -1), hook("override-good", -5, 10), hook("fraction", 0.5, nil),
+		hook("override-bad", 30, -1), hook("override-good", -5, 10), hook("fraction", 0.5, nil), hook("exponent", "1e2", nil),
 	}
 	out := TargetHooksForEmit("claude", in)
-	for i, want := range []bool{false, false, false, true, true, true, false, true, false} {
+	for i, want := range []bool{false, false, false, true, true, true, false, true, false, false} {
 		if _, kept := out[i].Meta["timeout"]; kept != want {
 			t.Errorf("%s: timeout kept = %v, want %v", in[i].Name, kept, want)
 		}
@@ -45,8 +45,8 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 		t.Error("the spec's own meta must stay as written")
 	}
 	FlushCoverageNotes()
-	if got := buf.String(); !strings.Contains(got, "timeout") || !strings.Contains(got, "5 hook") {
-		t.Errorf("want one note counting 5 hooks, got: %q", got)
+	if got := buf.String(); !strings.Contains(got, "timeout") || !strings.Contains(got, "6 hook") {
+		t.Errorf("want one note counting 6 hooks, got: %q", got)
 	}
 }
 
@@ -61,5 +61,17 @@ func TestTargetHooks_DropsTheTimeoutWithoutANote(t *testing.T) {
 	FlushCoverageNotes()
 	if _, kept := out[0].Meta["timeout"]; kept || buf.Len() != 0 {
 		t.Errorf("want the timeout dropped and no note, got %v and %q", out[0].Meta, buf.String())
+	}
+}
+
+// hook run resolves one hook at a time and must see what sync wrote.
+// OpenCode refuses a bad timeout itself, so it gets the value as written.
+func TestTargetHook_SingleHookDropsTheTimeoutExceptWhereTheAdapterChecks(t *testing.T) {
+	h := spec.Entry{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "Stop", "command": "x", "timeout": "ten"}}
+	if _, kept := TargetHook("cursor", h).Meta["timeout"]; kept {
+		t.Error("cursor must not get a timeout it cannot read")
+	}
+	if TargetHook("opencode", h).Meta["timeout"] != "ten" {
+		t.Error("opencode validates the timeout itself and must get it as written")
 	}
 }

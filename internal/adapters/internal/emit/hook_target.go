@@ -176,24 +176,37 @@ func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
 	out := make([]spec.Entry, len(hooks))
 	dropped := 0
 	for i, h := range hooks {
-		h = TargetHook(target, h)
-		if unusableHookTimeout(h.Meta["timeout"]) {
-			h.Meta = maps.Clone(h.Meta)
-			delete(h.Meta, "timeout")
-			// Some adapters read the override block again, so the value
-			// goes from there too.
-			if native, ok := h.Meta[XPrefix+target].(map[string]any); ok {
-				if _, set := native["timeout"]; set {
-					native = maps.Clone(native)
-					delete(native, "timeout")
-					h.Meta[XPrefix+target] = native
-				}
-			}
+		resolved, left := withoutUnusableTimeout(target, resolveTargetHook(target, h))
+		if left {
 			dropped++
 		}
-		out[i] = h
+		out[i] = resolved
 	}
 	return out, dropped
+}
+
+// timeoutCheckedByAdapter names the targets that refuse a bad timeout
+// themselves, with the spec path, so it must reach them as written.
+var timeoutCheckedByAdapter = map[string]bool{"opencode": true}
+
+// withoutUnusableTimeout returns h without a timeout no tool can use,
+// and whether it left one out.
+func withoutUnusableTimeout(target string, h spec.Entry) (spec.Entry, bool) {
+	if timeoutCheckedByAdapter[target] || !unusableHookTimeout(h.Meta["timeout"]) {
+		return h, false
+	}
+	h.Meta = maps.Clone(h.Meta)
+	delete(h.Meta, "timeout")
+	// Some adapters read the override block again, so the value goes
+	// from there too.
+	if native, ok := h.Meta[XPrefix+target].(map[string]any); ok {
+		if _, set := native["timeout"]; set {
+			native = maps.Clone(native)
+			delete(native, "timeout")
+			h.Meta[XPrefix+target] = native
+		}
+	}
+	return h, true
 }
 
 // unusableHookTimeout reports a timeout no tool can use: a negative
@@ -209,8 +222,10 @@ func unusableHookTimeout(raw any) bool {
 	case float64:
 		return v < 0 || v != math.Trunc(v)
 	case string:
-		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		return err != nil || n < 0 || n != math.Trunc(n)
+		// Whole decimal digits only: adapters read a quoted number with
+		// an integer scan, which takes "1e2" as 1.
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		return err != nil || n < 0
 	case nil:
 		return false
 	}
@@ -219,6 +234,11 @@ func unusableHookTimeout(raw any) bool {
 
 // TargetHook is TargetHooks for one hook.
 func TargetHook(target string, h spec.Entry) spec.Entry {
+	h, _ = withoutUnusableTimeout(target, resolveTargetHook(target, h))
+	return h
+}
+
+func resolveTargetHook(target string, h spec.Entry) spec.Entry {
 	override, _ := h.Meta[XPrefix+target].(map[string]any)
 	keys := targetHookKeys
 	if native := nativeHookKeys[target]; len(native) > 0 {
