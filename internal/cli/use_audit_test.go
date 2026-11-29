@@ -92,3 +92,105 @@ func TestUse_KeepsABackupWhenTheImportChangedTheServers(t *testing.T) {
 		t.Errorf(".mcp.json.bak = %q, want the original file", got)
 	}
 }
+
+// longLocationProject is a Cursor project whose rules land in files with
+// no folder in common, so their location is over 40 characters.
+func longLocationProject(t *testing.T) {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [cursor, codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	writeFile(t, ".agnostic-ai/rules/x.md", "---\nname: x\ndescription: x rule\nalwaysApply: true\n---\n\nRule x.\n")
+	writeFile(t, ".agnostic-ai/rules/y.md", "---\nname: y\ndescription: y rule\nglobs: services/billing/internal/**\n---\n\nRule y.\n")
+	writeFile(t, ".agnostic-ai/agents/reviewer.md", "---\nname: reviewer\ndescription: Reviews code.\n---\n\nReview it.\n")
+}
+
+// toolReadsRows returns the spec rows of a "now reads" block: the lines
+// that start with a count.
+func toolReadsRows(t *testing.T, out string) []string {
+	t.Helper()
+	var rows []string
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) > 1 && strings.HasPrefix(line, "    ") && f[0][0] >= '0' && f[0][0] <= '9' {
+			rows = append(rows, line)
+		}
+	}
+	if len(rows) < 2 {
+		t.Fatalf("want two or more spec rows:\n%s", out)
+	}
+	return rows
+}
+
+// The names of every row start at one column, however long a location
+// is (#4188).
+func TestPrintToolReads_NamesShareAColumnWithALongLocation(t *testing.T) {
+	longLocationProject(t)
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	alignToolReads = true
+	t.Cleanup(func() { alignToolReads = false })
+	var out strings.Builder
+
+	printToolReads(&out, cfg, b, []string{"cursor"})
+
+	names := map[string]string{"rules": "x, y", "agent": "reviewer"}
+	column := -1
+	long := false
+	for _, row := range toolReadsRows(t, out.String()) {
+		want, ok := names[strings.Fields(row)[1]]
+		if !ok {
+			continue
+		}
+		long = long || len(strings.TrimSpace(strings.TrimSuffix(row, want))) >= 40+len("2 rules")
+		at := strings.LastIndex(row, want)
+		if !strings.HasSuffix(row, "  "+want) && !strings.HasSuffix(row, " "+want) || at < 0 {
+			t.Errorf("row does not end in its names %q: %q", want, row)
+			continue
+		}
+		if column >= 0 && at != column {
+			t.Errorf("names start at column %d, want %d:\n%s", at, column, out.String())
+		}
+		column = at
+	}
+	if !long {
+		t.Errorf("no row has a 40-character location:\n%s", out.String())
+	}
+}
+
+// A kind with one spec shows its folder, as a kind with several does.
+func TestPrintToolReads_OneSpecShowsItsFolder(t *testing.T) {
+	longLocationProject(t)
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	alignToolReads = true
+	t.Cleanup(func() { alignToolReads = false })
+	var out strings.Builder
+
+	printToolReads(&out, cfg, b, []string{"cursor"})
+
+	if strings.Contains(out.String(), ".cursor/agents/reviewer.md") || !strings.Contains(out.String(), ".cursor/agents/ ") {
+		t.Errorf("the agent row must show the folder .cursor/agents/:\n%s", out.String())
+	}
+}
+
+// sync on its own prints the table as before.
+func TestPrintToolReads_SyncKeepsItsLayout(t *testing.T) {
+	longLocationProject(t)
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	var out strings.Builder
+
+	printToolReads(&out, cfg, b, []string{"cursor"})
+
+	for _, want := range []string{"AGENTS.md, services/billing/internal/AGENTS.md x, y\n", "    1 agent          .cursor/agents/reviewer.md reviewer\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("sync layout lacks %q:\n%s", want, out.String())
+		}
+	}
+}

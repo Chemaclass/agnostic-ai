@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -55,6 +56,8 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
+			alignToolReads = true
+			defer func() { alignToolReads = false }()
 			added, imported, err := useTools(cmd, tools)
 			if err != nil {
 				return err
@@ -523,6 +526,8 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		if a, err := adapters.Resolve(t); err == nil {
 			supports = a.Capabilities()
 		}
+		var rows [][3]string
+		width := toolReadsLocationWidth
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
 				return adapters.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookRunnable(e)
@@ -534,8 +539,13 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 			if location == "" {
 				location = landingLocation(cfg, b, t, entries)
 			}
-			label := fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries)))
-			_, _ = fmt.Fprintf(w, "    %-16s %-22s %s\n", label, location, entryNames(entries))
+			if alignToolReads {
+				width = max(width, utf8.RuneCountInString(location))
+			}
+			rows = append(rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
+		}
+		for _, row := range rows {
+			_, _ = fmt.Fprintf(w, "    %-16s %-*s %s\n", row[0], width, row[1], row[2])
 		}
 	}
 	_, _ = fmt.Fprintln(w, "  edit .agnostic-ai/ and run agnostic-ai sync to change what every tool reads")
