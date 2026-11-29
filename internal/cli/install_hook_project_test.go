@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -456,9 +457,9 @@ func TestInstallHook_HookManagerSnippetNamesTheProjectFolder(t *testing.T) {
 			file:      "lefthook.yml",
 			wantCheck: []string{"      root: packages/web/\n      run: agnostic-ai project --check --against index\n"},
 			wantIn: []string{
-				`run: '[ "{3}" = 1 ] || exit 0; [ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'`,
-				`run: '[ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'`,
-				`run: '[ "{1}" = rebase ] || exit 0; [ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'`,
+				`run: '[ "{3}" = 1 ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'`,
+				`run: '[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'`,
+				`run: '[ "{1}" = rebase ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'`,
 			},
 		},
 		"husky": {
@@ -466,15 +467,15 @@ func TestInstallHook_HookManagerSnippetNamesTheProjectFolder(t *testing.T) {
 			dir:       true,
 			wantCheck: []string{"# .husky/pre-commit\ncd packages/web && agnostic-ai project --check --against index\n"},
 			wantIn: []string{
-				"# .husky/post-checkout\n[ \"$3\" = 1 ] || exit 0\n[ -d packages/web ] || exit 0\ncd packages/web && agnostic-ai project\n",
-				"# .husky/post-merge\n[ -d packages/web ] || exit 0\ncd packages/web && agnostic-ai project\n",
-				"# .husky/post-rewrite\n[ \"$1\" = rebase ] || exit 0\n[ -d packages/web ] || exit 0\ncd packages/web && agnostic-ai project\n",
+				"# .husky/post-checkout\n[ \"$3\" = 1 ] || exit 0\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\ncd packages/web && agnostic-ai project\n",
+				"# .husky/post-merge\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\ncd packages/web && agnostic-ai project\n",
+				"# .husky/post-rewrite\n[ \"$1\" = rebase ] || exit 0\n[ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0\ncd packages/web && agnostic-ai project\n",
 			},
 		},
 		"pre-commit": {
 			file:      ".pre-commit-config.yaml",
 			wantCheck: []string{"entry: sh -c 'cd packages/web && agnostic-ai project --check --against index'\n"},
-			wantIn:    []string{"= rebase ] || exit 0; [ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'\n"},
+			wantIn:    []string{"= rebase ] || exit 0; [ -f packages/web/agnostic-ai.yaml ] || [ -f packages/web/agnostic.config.yaml ] || exit 0; cd packages/web && agnostic-ai project'\n"},
 		},
 	}
 	for name, tc := range cases {
@@ -617,6 +618,82 @@ func TestInstallHook_RootInstallKeepsAnEditedRootBlock(t *testing.T) {
 		}
 		if got := readHook(t, hook); got != content {
 			t.Errorf("%s: the hook changed:\n%s", name, got)
+		}
+	}
+}
+
+// managerSyncCommands returns the sh command each manager's sync lines
+// run after a merge, for the project in folder.
+func managerSyncCommands(t *testing.T, folder string) map[string]string {
+	t.Helper()
+	commands := map[string]string{}
+	for _, manager := range hookManagers {
+		lines, _ := manager.snippet(true, folder)
+		var pattern string
+		switch manager.name {
+		case "lefthook":
+			pattern = `(?s)post-merge:.*?run: '([^\n]*)'\n`
+		case "husky":
+			pattern = `(?s)# \.husky/post-merge\n(.*?)\n\n`
+		default:
+			pattern = `entry: sh -c '([^\n]*)'\n`
+		}
+		match := regexp.MustCompile(pattern).FindStringSubmatch(lines)
+		if match == nil {
+			t.Fatalf("no post-merge command in the %s lines:\n%s", manager.name, lines)
+		}
+		commands[manager.name] = match[1]
+	}
+	return commands
+}
+
+// A branch may keep the project folder and have a config only at the
+// root. project run in the folder would then sync the project above it.
+// The manager lines test for a config in the folder, as the git hooks do.
+func TestInstallHook_HookManagerSyncLinesNeedAConfigInTheFolder(t *testing.T) {
+	bin, log := fakeAgnosticAI(t)
+	root, project := subfolderProject(t, "app")
+	if err := os.WriteFile(filepath.Join(project, "keep.txt"), []byte("kept\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "the nested project")
+	nested := git(t, root, "rev-parse", "--abbrev-ref", "HEAD")
+	git(t, root, "checkout", "-q", "-b", "root-only")
+	git(t, root, "mv", filepath.Join("app", "agnostic-ai.yaml"), "agnostic-ai.yaml")
+	git(t, root, "commit", "-q", "-m", "the project at the root")
+	testutil.Chdir(t, root)
+	run := func(command string) (string, error) {
+		cmd := exec.Command("sh", "-c", command)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	for name, command := range managerSyncCommands(t, "app") {
+		if _, err := os.Stat(filepath.Join(project, "keep.txt")); err != nil {
+			t.Fatalf("the fixture lost the folder on the root-only branch: %v", err)
+		}
+		if out, err := run(command); err != nil || out != "" {
+			t.Errorf("%s on the branch with a config only at the root: %v %q", name, err, out)
+		}
+		if calls, _ := os.ReadFile(log); len(calls) != 0 {
+			t.Errorf("%s synced with no config in the folder: %s", name, calls)
+		}
+	}
+
+	git(t, root, "checkout", "-q", nested)
+	for name, command := range managerSyncCommands(t, "app") {
+		if err := os.Remove(log); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if out, err := run(command); err != nil {
+			t.Errorf("%s on the branch with the nested project: %v %q", name, err, out)
+		}
+		calls, _ := os.ReadFile(log)
+		if want := "project cwd=" + canonicalPath(t, project); strings.TrimSpace(string(calls)) != want {
+			t.Errorf("%s calls = %q, want %q", name, calls, want)
 		}
 	}
 }

@@ -11,4 +11,4 @@
 - `install-hook --shared` prints paths from the working folder. It lists the hooks git stops running one per line, says where to copy them, and names the command that moves the ones `install-hook` wrote. A sync hook that is already there is reported as `already installed`.
 - `install-hook` no longer writes through a hook, or a hooks folder, that is a link leading out of the repository. It leaves the file as it is and prints the lines to add by hand. With `--post-checkout` it checks all three hooks before it writes the first.
 - The checkout, merge and rewrite hooks end quietly on a branch that does not hold the project folder. They test for the config before they change into the folder.
-- For a project below the root of the repository, the lines `install-hook` prints for lefthook, husky or pre-commit run in the project folder. Before, they ran at the root.
+- For a project below the root of the repository, the lines `install-hook` prints for lefthook, husky or pre-commit run in the project folder. Before, they ran at the root. The sync lines end quietly on a branch with no config in that folder.

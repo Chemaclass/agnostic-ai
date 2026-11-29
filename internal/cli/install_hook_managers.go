@@ -23,7 +23,9 @@ type hookManager struct {
 	// folder below the worktree root, where the manager starts. Each
 	// hookFolderMark stands for that folder. The check uses the manager's
 	// working-directory setting where it has one. The sync lines test for
-	// the folder first and end quietly without it, as the git hooks do.
+	// a config in the folder first and end quietly without one, as the
+	// git hooks do: with the folder kept and its config gone, project
+	// would sync a project above it, or fail after git has switched.
 	preCommitIn, syncIn string
 	// install applies the config.
 	install string
@@ -57,15 +59,15 @@ post-rewrite:
 		syncIn: `post-checkout:
   commands:
     agnostic-ai-sync:
-      run: '[ "{3}" = 1 ] || exit 0; [ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'
+      run: '[ "{3}" = 1 ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'
 post-merge:
   commands:
     agnostic-ai-sync:
-      run: '[ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'
+      run: '[ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'
 post-rewrite:
   commands:
     agnostic-ai-sync:
-      run: '[ "{1}" = rebase ] || exit 0; [ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'`,
+      run: '[ "{1}" = rebase ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'`,
 		install: "lefthook install",
 	},
 	{
@@ -87,16 +89,16 @@ agnostic-ai project`,
 cd <dir> && agnostic-ai project --check --against index`,
 		syncIn: `# .husky/post-checkout
 [ "$3" = 1 ] || exit 0
-[ -d <dir> ] || exit 0
+[ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0
 cd <dir> && agnostic-ai project
 
 # .husky/post-merge
-[ -d <dir> ] || exit 0
+[ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0
 cd <dir> && agnostic-ai project
 
 # .husky/post-rewrite
 [ "$1" = rebase ] || exit 0
-[ -d <dir> ] || exit 0
+[ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0
 cd <dir> && agnostic-ai project`,
 		install: "npm install (husky's prepare script)",
 	},
@@ -136,7 +138,7 @@ repos:
     hooks:
       - id: agnostic-ai-sync
         name: agnostic-ai project
-        entry: sh -c '[ "${PRE_COMMIT_CHECKOUT_TYPE:-1}" = 1 ] && [ "${PRE_COMMIT_REWRITE_COMMAND:-rebase}" = rebase ] || exit 0; [ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'
+        entry: sh -c '[ "${PRE_COMMIT_CHECKOUT_TYPE:-1}" = 1 ] && [ "${PRE_COMMIT_REWRITE_COMMAND:-rebase}" = rebase ] || exit 0; [ -f <dir>/agnostic-ai.yaml ] || [ -f <dir>/agnostic.config.yaml ] || exit 0; cd <dir> && agnostic-ai project'
         language: system
         pass_filenames: false
         always_run: true
