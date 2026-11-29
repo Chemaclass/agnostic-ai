@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -8,8 +9,56 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+// syncWithEntryPointBackup syncs claude over a hand-written CLAUDE.md, so
+// CLAUDE.md.bak exists for revert to restore.
+func syncWithEntryPointBackup(t *testing.T) {
+	t.Helper()
+	testutil.Chdir(t, setupFixture(t))
+	silence(t)
+	if err := os.WriteFile("CLAUDE.md", []byte("MY NOTES\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "sync", "-t", "claude", "--backup"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+// An unknown -t target fails before anything is reverted (#4205).
+func TestRevertCmd_UnknownTargetFailsBeforeReverting(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	_, err := runCLI(t, "revert", "-t", "claude,bogus")
+	if errs.CodeOf(err) != errs.CodeSyncTargetUnknown {
+		t.Errorf("revert -t claude,bogus: err = %v, want AAI-301", err)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+func TestRevertJSON_UnknownTargetFailsBeforeReverting(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"revert", "--json", "-t", "claude,bogus"})
+	out := &bytes.Buffer{}
+	root.SetOut(out)
+	err := root.Execute()
+	if errs.CodeOf(err) != errs.CodeSyncTargetUnknown {
+		t.Errorf("revert --json -t claude,bogus: err = %v, want AAI-301", err)
+	}
+	result := assertJSONShape(t, out)
+	if list, _ := result["errors"].([]any); len(list) != 1 {
+		t.Errorf("errors = %v, want one", result["errors"])
+	}
+	if list, _ := result["writes"].([]any); len(list) != 0 {
+		t.Errorf("writes = %v, want none", result["writes"])
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
 
 func TestRevertOne_RestoresFromBak(t *testing.T) {
 	dir := t.TempDir()

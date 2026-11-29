@@ -82,6 +82,19 @@ func newRevertCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// Resolve every target first: a mistyped name fails the run
+			// before any file is reverted.
+			for _, t := range effective {
+				if _, err := adapters.Resolve(t); err != nil {
+					if jsonOut {
+						out := jsonOutput{Version: "1", Command: "revert", Errors: []errorRecord{{Target: t, Message: err.Error()}}}
+						if jsonErr := emitJSON(cmd, out); jsonErr != nil {
+							return jsonErr
+						}
+					}
+					return err
+				}
+			}
 			cfg = cfg.WithAdditionalTargets(effective...)
 
 			if jsonOut {
@@ -540,7 +553,14 @@ func runRevertJSON(cmd *cobra.Command, targets []string, dryRun, force, all bool
 			}
 		}
 	}
-	return emitJSON(cmd, out)
+	if err := emitJSON(cmd, out); err != nil {
+		return err
+	}
+	// The report lists every error; the exit code says there was one.
+	if len(out.Errors) > 0 {
+		return fmt.Errorf("%s: %s", out.Errors[0].Target, out.Errors[0].Message)
+	}
+	return nil
 }
 
 // alreadyHandled reports whether revert already handled path, and marks it
