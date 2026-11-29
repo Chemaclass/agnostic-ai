@@ -85,12 +85,28 @@ func newProjectCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "project [--check | --bootstrap] [-- <command>...]",
 		Short: "Run the installed project binary with its configured version contract.",
-		Long: "Prefers node_modules/.bin/agnostic-ai to PATH and checks exact stable package.json pins and the project's requires. " +
-			"By default syncs with --keep-edits --quiet. --check checks output without installing " +
-			"or writing files. --bootstrap installs missing or mismatched npm, pnpm, or bun dependencies " +
-			"from the lockfile, then syncs. Package scripts run normally; recursive bootstrap " +
-			"calls cannot start another install. Takes an optional command after -- for hooks.",
-		Example: "  agnostic-ai project --check\n  agnostic-ai project --bootstrap\n  agnostic-ai project -- hook memory --target codex",
+		Long: `Run the agnostic-ai version this project pins, then sync.
+
+It prefers node_modules/.bin/agnostic-ai to PATH. Before it runs the binary, it
+checks the version against the project's requires and any exact stable pin in
+package.json.
+
+With no flag it runs sync --keep-edits --quiet. Pass -v to see what sync wrote.
+--check checks the output without installing or writing files. --bootstrap
+installs a missing or mismatched npm, pnpm, or bun dependency from the lockfile,
+then syncs. Package scripts run normally, and a recursive bootstrap call cannot
+start another install.
+
+A command after -- runs with the project binary in place of sync. Hooks use
+this. The exit code of the binary is passed through.`,
+		Example: `  # Check the installed version and the generated files, writing nothing
+  agnostic-ai project --check
+
+  # Install the pinned version from the lockfile if needed, then sync
+  agnostic-ai project --bootstrap
+
+  # Run another command with the project binary
+  agnostic-ai project -- hook memory --target codex`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
 				return errors.New("project: put the command after --, for example agnostic-ai project -- hook memory")
@@ -107,9 +123,9 @@ func newProjectCmd() *cobra.Command {
 			return runProject(cmd, args, check, bootstrap, against)
 		},
 	}
-	cmd.Flags().BoolVar(&check, "check", false, "Check the installed version and generated output without installing or writing.")
-	cmd.Flags().BoolVar(&bootstrap, "bootstrap", false, "Install missing or mismatched npm, pnpm, or bun dependencies once from the lockfile, then sync preserving manual edits.")
-	cmd.Flags().StringVar(&against, "against", "", "With --check, compare index or HEAD using the existing sync gate.")
+	cmd.Flags().BoolVar(&check, "check", false, "Check the version and the generated output. Installs and writes nothing.")
+	cmd.Flags().BoolVar(&bootstrap, "bootstrap", false, "Install a missing or mismatched binary from the lockfile, then sync.")
+	cmd.Flags().StringVar(&against, "against", "", "With --check, check the staged files (index) or the last commit (HEAD).")
 	cmd.MarkFlagsMutuallyExclusive("check", "bootstrap")
 	return cmd
 }

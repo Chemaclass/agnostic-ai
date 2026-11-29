@@ -248,6 +248,42 @@ func TestProject_AgainstWithoutConfigNamesTheRepository(t *testing.T) {
 	}
 }
 
+func TestProject_HelpIsWrappedAndExamplesAreCommented(t *testing.T) {
+	out, err := runCLI(t, "project", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out, "Run the agnostic-ai version this project pins") {
+		t.Errorf("help does not start with the purpose: %q", out)
+	}
+	// The global flags belong to the root command.
+	local, _, _ := strings.Cut(out, "Global Flags:")
+	for _, line := range strings.Split(local, "\n") {
+		if len(line) > 100 {
+			t.Errorf("line over 100 columns: %q", line)
+		}
+	}
+	_, examples, _ := strings.Cut(local, "Examples:")
+	examples, _, _ = strings.Cut(examples, "Flags:")
+	previous, commands := "", 0
+	for _, line := range strings.Split(examples, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "agnostic-ai ") {
+			commands++
+			if !strings.HasPrefix(previous, "# ") {
+				t.Errorf("example without a comment: %q", line)
+			}
+		}
+		previous = line
+	}
+	if commands < 3 {
+		t.Errorf("examples: %q", examples)
+	}
+	if !strings.Contains(out, "staged files (index) or the last commit (HEAD)") {
+		t.Errorf("--against does not name its values: %q", out)
+	}
+}
+
 func TestProjectCheck_IsRecognizedAsProjectGate(t *testing.T) {
 	if !hasProjectCheck(projectHook.text()) {
 		t.Error("new project gate was not recognized")
