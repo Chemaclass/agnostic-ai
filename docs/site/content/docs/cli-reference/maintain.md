@@ -45,12 +45,14 @@ agnostic-ai handoff list
 
 | Column | Value |
 |--------|-------|
-| Worktree | Live, or `removed` |
-| Saved HEAD | Commit and date |
+| Worktree | Live path, or `removed` |
+| Saved HEAD | Commit (first 12 characters) and date |
 | Working changes | `clean`, `dirty`, or `unknown` |
 | Task status | From the handoff |
 | PR | `-` when missing |
 | Handoff file | Path |
+
+Paths inside the project print relative to its root, so `.` is the project itself. Other paths under your home folder start with `~/`.
 
 {% <details summary="Details: which note wins, and removal hints"> %}
 - The newest manual note wins over automatic snapshots.

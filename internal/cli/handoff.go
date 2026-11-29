@@ -52,8 +52,13 @@ func newHandoffCmd() *cobra.Command {
 			if _, err := fmt.Fprintln(out, "BRANCH\tWORKTREE\tHEAD\tDIRTY\tDATE\tSTATUS\tPR\tFILE"); err != nil {
 				return err
 			}
+			shown := canonicalDir(root)
 			for _, note := range handoffs {
-				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", note.branch, note.worktree, note.head, note.dirty, note.date, note.status, note.pr, note.path); err != nil {
+				head := note.head
+				if handoffCommitID(head) {
+					head = shortRevision(head)
+				}
+				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", note.branch, handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, handoffShownPath(shown, note.path)); err != nil {
 					return err
 				}
 			}
@@ -63,7 +68,7 @@ func newHandoffCmd() *cobra.Command {
 			if len(worktrees) > 0 && !worktrees[0].bare {
 				for _, note := range handoffs {
 					if handoffBranchMerged(root, note, worktrees[0]) {
-						if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Review %s for removal: %s is merged into %s.\n", note.path, note.branch, worktrees[0].branch); err != nil {
+						if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Review %s for removal: %s is merged into %s.\n", handoffShownPath(shown, note.path), note.branch, worktrees[0].branch); err != nil {
 							return err
 						}
 					}
@@ -73,6 +78,36 @@ func newHandoffCmd() *cobra.Command {
 		},
 	})
 	return rejectUnknownSubcommands(cmd)
+}
+
+// handoffShownPath shortens an absolute path for a table row: relative to
+// root when inside it, else from the home folder as ~/. Any other value,
+// such as "removed", prints as it is.
+func handoffShownPath(root, path string) string {
+	if !filepath.IsAbs(path) {
+		return path
+	}
+	if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+		return rel
+	}
+	if short := homeRelative(path); strings.HasPrefix(short, "~/") {
+		return short
+	}
+	return path
+}
+
+// handoffCommitID reports whether head, a value read from a note, looks
+// like a commit ID and not free text.
+func handoffCommitID(head string) bool {
+	if len(head) < 7 || len(head) > 64 {
+		return false
+	}
+	for _, char := range head {
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') && (char < 'A' || char > 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 func handoffGit(root string, args ...string) (string, error) {
@@ -443,13 +478,8 @@ func handoffBranchMerged(root string, note listedHandoff, main handoffWorktree) 
 	if note.branch == main.branch || main.branch == "" || note.head == "-" || note.worktree != "removed" && note.dirty != "clean" {
 		return false
 	}
-	if len(note.head) < 7 || len(note.head) > 64 {
+	if !handoffCommitID(note.head) {
 		return false
-	}
-	for _, char := range note.head {
-		if (char < '0' || char > '9') && (char < 'a' || char > 'f') && (char < 'A' || char > 'F') {
-			return false
-		}
 	}
 	ref := "refs/heads/" + note.branch
 	if _, err := handoffGit(root, "show-ref", "--verify", "--quiet", ref); err != nil {

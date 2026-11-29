@@ -13,6 +13,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
+// handoffHere is the WORKTREE cell of the checkout the command runs in.
+const handoffHere = "  .  "
+
 func handoffListProject(t *testing.T) (string, string, string) {
 	t.Helper()
 	main := setupGitRepo(t)
@@ -48,7 +51,7 @@ func TestHandoffList_JoinsLiveAndRemovedWorktreesWithoutDuplicatingSnapshots(t *
 	if err != nil {
 		t.Fatalf("handoff list: %v %s", err, out)
 	}
-	for _, value := range []string{"feat/a", "feat/b", canonicalDir(a), "removed", head[:7], "dirty", "blocked", "ready", "#17", "2026-10-13T09:00Z"} {
+	for _, value := range []string{"feat/a", "feat/b", handoffHere, "removed", head[:7], "dirty", "blocked", "ready", "#17", "2026-10-13T09:00Z"} {
 		if !strings.Contains(out, value) {
 			t.Errorf("missing %q: %s", value, out)
 		}
@@ -199,7 +202,7 @@ func TestHandoffList_BareMainUsesCurrentCheckoutStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "feat/bare") || !strings.Contains(out, canonicalDir(linked)) {
+	if !strings.Contains(out, "feat/bare") || !strings.Contains(out, handoffHere) {
 		t.Errorf("bare fallback missing: %s", out)
 	}
 }
@@ -302,7 +305,7 @@ func TestHandoffList_JoinsLegacyDetachedSnapshotWithLiveWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, canonicalDir(a)) || strings.Contains(out, "removed") || !strings.Contains(out, "clean") {
+	if !strings.Contains(out, handoffHere) || strings.Contains(out, "removed") || !strings.Contains(out, "clean") {
 		t.Errorf("live detached snapshot treated as removed: %s", out)
 	}
 	main := git(t, a, "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -317,7 +320,7 @@ func TestHandoffList_JoinsLegacyDetachedSnapshotWithLiveWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, canonicalDir(a)) || !strings.Contains(out, canonicalDir(named)) || !strings.Contains(out, "detached-"+head) {
+	if !strings.Contains(out, handoffHere) || !strings.Contains(out, canonicalDir(named)) || !strings.Contains(out, "detached-"+head) {
 		t.Errorf("named and detached tasks conflated: %s", out)
 	}
 }
@@ -381,7 +384,7 @@ func TestHandoffList_PreservesPipesInBranchesAndWorktreeHeaders(t *testing.T) {
 	}
 	found := false
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "detached-"+head+" ") && strings.Contains(line, linked) {
+		if strings.HasPrefix(line, "detached-"+head+" ") && strings.Contains(line, handoffHere) {
 			found = true
 		}
 	}
@@ -432,7 +435,7 @@ func TestHandoffList_PreservesMetadataLabelsInsideWorktreePaths(t *testing.T) {
 	}
 	found := false
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "detached-"+head+" ") && strings.Contains(line, linked) {
+		if strings.HasPrefix(line, "detached-"+head+" ") && strings.Contains(line, handoffHere) {
 			found = true
 		}
 	}
@@ -481,7 +484,7 @@ func TestHandoffList_CanonicalizesLiveWorktreeAliases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("handoff list from alias: %v %s", err, out)
 	}
-	if !strings.Contains(out, "feat/a") || !strings.Contains(out, canonicalDir(active)) || !strings.Contains(out, "blocked") || !strings.Contains(out, "#17") {
+	if !strings.Contains(out, "feat/a") || !strings.Contains(out, handoffHere) || !strings.Contains(out, "blocked") || !strings.Contains(out, "#17") {
 		t.Errorf("canonical worktree metadata missing: %s", out)
 	}
 	if strings.Contains(out, alias) || strings.Contains(out, "removed") {
