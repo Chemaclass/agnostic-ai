@@ -302,3 +302,39 @@ func TestInstallHook_RejectsPositionalArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallHook_HelpIsWrappedAndPostCheckoutTakesNoValue(t *testing.T) {
+	out, err := runInstallHook("--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	usage, _, _ := strings.Cut(out, "\nUsage:")
+	if strings.Count(usage, "\n\n") < 4 {
+		t.Errorf("the description is not split into paragraphs:\n%s", usage)
+	}
+	for _, line := range strings.Split(usage, "\n") {
+		if len(line) > 100 {
+			t.Errorf("description line longer than 100 columns: %q", line)
+		}
+	}
+	for _, flag := range []string{"--post-checkout", "--shared", "--force"} {
+		var found bool
+		_, flags, _ := strings.Cut(out, "\nFlags:")
+		for _, line := range strings.Split(flags, "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 || fields[0] != flag {
+				continue
+			}
+			found = true
+			if fields[1] != "Write" {
+				t.Errorf("%s shows a value name: %q", flag, line)
+			}
+			if len(line) > 100 {
+				t.Errorf("%s line longer than 100 columns: %q", flag, line)
+			}
+		}
+		if !found {
+			t.Errorf("no help line for %s:\n%s", flag, out)
+		}
+	}
+}

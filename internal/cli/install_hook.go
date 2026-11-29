@@ -180,16 +180,27 @@ func newInstallHookCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install-hook",
 		Short: "Install a pre-commit check or checkout and merge sync hooks.",
-		Long: "Writes .git/hooks/pre-commit (or appends to an existing file). " +
-			"With --shared, writes to .githooks/pre-commit and sets core.hooksPath so " +
-			"the hook is committed alongside the project. With --scope user, run in the " +
-			"user source kept in git, writes a hook that runs lint --strict, " +
-			"validate, and sync --check at user scope. With --post-checkout, writes " +
-			"post-checkout and post-merge in .git/hooks (or .githooks with --shared) instead: " +
-			"they run `agnostic-ai project` with the local binary from the worktree root after a branch or " +
-			"worktree checkout or a merge, including a pull, to restore the tool files. It also writes post-rewrite, " +
-			"which does the same after a rebase. When the project uses lefthook, husky or pre-commit, it writes no " +
-			"hook and prints the lines to add to that tool's config instead; --force writes the hooks anyway.",
+		Long: `Install a git hook that checks the generated files before each commit.
+
+With no flag it writes .git/hooks/pre-commit, or adds its lines at the end of
+an existing hook. The hook runs agnostic-ai project --check --against index,
+so a commit stops when a regenerated file is not staged.
+
+--shared writes .githooks/pre-commit instead and sets core.hooksPath, so the
+hook is committed with the project and runs for the whole team.
+
+--scope user, run in the user source kept in git, writes a hook that runs
+lint --strict, validate and sync --check at user scope.
+
+--post-checkout writes post-checkout, post-merge and post-rewrite instead, in
+.git/hooks or, with --shared, in .githooks. They run agnostic-ai project with
+the local binary from the worktree root after a branch or worktree checkout,
+a merge (a pull included) or a rebase, to restore the tool files. They keep
+your edits and never install dependencies.
+
+When the project uses lefthook, husky or pre-commit, it writes no hook and
+prints the lines to add to that tool's config. --force writes the hooks
+anyway.`,
 		Example: `  # Install into .git/hooks/pre-commit (local only)
   agnostic-ai install-hook
 
@@ -236,10 +247,10 @@ func newInstallHookCmd() *cobra.Command {
 			return installPreCommitHook(".", shared, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}
-	cmd.Flags().BoolVar(&shared, "shared", false, "Write .githooks/<hook> and set core.hooksPath so the hook is shared with the team.")
+	cmd.Flags().BoolVar(&shared, "shared", false, "Write .githooks/<hook> and set core.hooksPath, so the team shares it.")
 	addScopeFlag(cmd, &userLevel, "Write the pre-commit hook of the user source in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai), which must be the root of a git repository.")
-	cmd.Flags().BoolVar(&postCheckout, "post-checkout", false, "Write post-checkout, post-merge and post-rewrite hooks that run `agnostic-ai project` after a checkout, pull or rebase, preserving edits and never installing dependencies.")
-	cmd.Flags().BoolVar(&force, "force", false, "Write the git hooks even when the project uses lefthook, husky or pre-commit, which can replace or skip them.")
+	cmd.Flags().BoolVar(&postCheckout, "post-checkout", false, "Write hooks that run agnostic-ai project after a checkout, pull or rebase.")
+	cmd.Flags().BoolVar(&force, "force", false, "Write the git hooks even when lefthook, husky or pre-commit manages them.")
 	cmd.MarkFlagsMutuallyExclusive("shared", "global")
 	cmd.MarkFlagsMutuallyExclusive("global", "post-checkout")
 	return cmd
