@@ -364,7 +364,7 @@ func (s Store) threadPath(id string) string {
 
 func (s Store) loadThread(id string) (Thread, error) {
 	if !threadID.MatchString(id) {
-		return Thread{}, NewRefusal("format")
+		return Thread{}, invalidThreadID()
 	}
 	if err := s.checkThreadDir(); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

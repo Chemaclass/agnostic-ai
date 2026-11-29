@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
@@ -151,6 +152,14 @@ func (s Store) Claim(ctx context.Context, owner conversations.Ref, gives Gives, 
 }
 
 func (s Store) Release(ctx context.Context, owner conversations.Ref, gives Gives) error {
+	_, _, err := s.release(ctx, owner, gives, false)
+	return err
+}
+
+// ReleaseCounted is Release, and says how many of the named paths the
+// owner held and gave up, and the worktree of the claim they were cut
+// from, as the claim records it.
+func (s Store) ReleaseCounted(ctx context.Context, owner conversations.Ref, gives Gives) (int, string, error) {
 	return s.release(ctx, owner, gives, false)
 }
 
@@ -159,55 +168,75 @@ func (s Store) Release(ctx context.Context, owner conversations.Ref, gives Gives
 // request otherwise: a release of a gone session's claims must not cut a
 // path out of a wider claim or free one that changed hands.
 func (s Store) ReleaseExact(ctx context.Context, owner conversations.Ref, gives Gives) error {
-	return s.release(ctx, owner, gives, true)
+	_, _, err := s.release(ctx, owner, gives, true)
+	return err
 }
 
-func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives, exact bool) error {
+// release returns how many of the named paths it cut from the owner's
+// claims, and the recorded worktree of those claims.
+func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives, exact bool) (int, string, error) {
 	if refused := ValidateRef(owner); refused != nil {
-		return refused
+		return 0, "", refused
 	}
 	if refused := validateClaimPaths(gives); refused != nil {
-		return refused
+		return 0, "", refused
 	}
 	release, err := s.lock(ctx)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	defer release()
 	state, err := s.readClaims()
 	if err != nil {
-		return err
+		return 0, "", err
 	}
 	if exact && !holdsEach(state.Claims, owner, gives) {
-		return &Refusal{"ownership", "Those claims changed since the list was read.", "Reload the file claims and try again."}
+		return 0, "", &Refusal{"ownership", "Those claims changed since the list was read.", "Reload the file claims and try again."}
 	}
 	idx := indexClaimWorktree(state.Claims, owner, filepath.Clean(gives.Worktree))
 	if idx < 0 {
 		canonical, err := filepath.EvalSymlinks(gives.Worktree)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return 0, "", nil
+		}
 		if err != nil {
-			return nil
+			// A claim may still stand under the name this path resolves to. The
+			// path is left out: nothing has checked it.
+			if failed, ok := errors.AsType[*fs.PathError](err); ok {
+				err = failed.Err
+			}
+			return 0, "", fmt.Errorf("look up the worktree: %w", err)
 		}
 		idx = indexClaimWorktree(state.Claims, owner, canonical)
 		if idx < 0 {
-			return nil
+			return 0, "", nil
 		}
 	}
 	known := state.Claims[idx]
 	paths, err := releasePaths(state.Claims, known, gives.Paths)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
-	changed := false
-	for _, named := range paths {
-		var cut bool
-		state.Claims, cut = removeScope(state.Claims, owner, known.Worktree, named)
-		changed = changed || cut
+	// Each distinct path counts against the claims as they were read, so
+	// the count does not depend on the order of overlapping paths.
+	held, released := state.Claims, 0
+	for i, named := range paths {
+		if slices.ContainsFunc(paths[:i], func(earlier string) bool { return claimPathEqual(earlier, named, known.IgnoreCase) }) {
+			continue
+		}
+		if _, cut := removeScope(held, owner, known.Worktree, named); cut {
+			released++
+		}
+		state.Claims, _ = removeScope(state.Claims, owner, known.Worktree, named)
 	}
-	if !changed {
-		return nil
+	if released == 0 {
+		return 0, "", nil
 	}
 	retireUnblocked(&state)
-	return s.writeClaims(state)
+	if err := s.writeClaims(state); err != nil {
+		return 0, "", err
+	}
+	return released, known.Worktree, nil
 }
 
 func holdsEach(claims []Claim, owner conversations.Ref, gives Gives) bool {

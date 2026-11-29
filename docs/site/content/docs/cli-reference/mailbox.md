@@ -15,11 +15,18 @@ Each command except `refs` and `stats` detects the session it runs in and acts a
 
 A command only checks a message and stores it. It never types into a terminal, uses the clipboard, moves focus or starts a process. The reader's [prompt hook](@/docs/mailbox.md#deliver-with-the-next-prompt) delivers it.
 
-Every command exits 0 when it sent, queued, held or read, and 1 otherwise. A refusal prints the guard, the reason and the next step on standard error, the same text the companion shows:
+Every command exits 0 when it sent, queued, held or read, and 1 otherwise. A refusal prints the guard, the reason and the next step on standard error:
 
 ```text
 Not sent (guard: format). A message takes one JSON object with to or thread, type, body, refs, gives and model, each once.
 Remove the other fields. The mailbox sets the sender, state, number and times.
+```
+
+The first words say what the command did not do: `Not sent` for `send` and `done`, and `Not listed`, `Not shown`, `Not claimed`, `Not released`, `Not accepted`, `Not declined` or `Not resolved` for the others. The guard is the same one the companion shows. The next step names a command to run:
+
+```text
+Not shown (guard: not-in-thread). No thread th_20261129_00000000.
+Run agnostic-ai mailbox list.
 ```
 
 Outside a session, a command stops before it touches the mailbox:
@@ -46,7 +53,7 @@ Reads one JSON object on standard input. It takes these keys, each at most once:
 | `gives` | Optional `{worktree, paths}` for a handoff that offers claimed files. |
 | `model` | The model the agent says it runs: up to 80 letters, digits, spaces and `. _ : / -`. The thread stores it as stated by the agent. |
 
-Any other key, such as `from`, `by`, `state`, `n`, a time stamp, `cap` or `events`, is refused with `format`. A review request with a `body` or an unknown `refs` key is refused with `echo`. The store checks the refs again, and drops the `branch` and `uncommitted` values it computes itself. Run a review request or handoff from inside the source worktree. For a handoff, the command fills in the worktree, branch, commit and any handoff note itself.
+Any other key, such as `from`, `by`, `state`, `n`, a time stamp, `cap` or `events`, is refused with `format`. So is empty input, and input that is not a JSON object; each says which it is. A review request with a `body` or an unknown `refs` key is refused with `echo`. The store checks the refs again, and drops the `branch` and `uncommitted` values it computes itself. Run a review request or handoff from inside the source worktree. For a handoff, the command fills in the worktree, branch, commit and any handoff note itself.
 
 ```bash
 agnostic-ai mailbox send <<'MSG'
@@ -73,10 +80,10 @@ The receipt names the saved handoff note or says when there is none. The reader 
 ## mailbox done
 
 ```text
-agnostic-ai mailbox done --thread <id>
+agnostic-ai mailbox done <thread>
 ```
 
-Sends a `done` message. Once approved, the thread moves to closing and closes after its accepted messages are delivered. A second `done` while one waits for approval is refused with `closed`.
+Sends a `done` message. `--thread <id>` names the thread too, as earlier releases required. Once approved, the thread moves to closing and closes after its accepted messages are delivered. A second `done` while one waits for approval is refused with `closed` and says that one already waits. The thread stays `open` until the first is approved.
 
 ```text
 Held for approval in the companion. Thread th_20261121_033e736b, message 2. The thread closes after it is approved.
@@ -90,6 +97,8 @@ agnostic-ai mailbox show <thread>
 ```
 
 Print the threads of this session, or one of them, as JSON. Each message shows its number, type, sender, reader, state and time. Its `body`, `refs` and `gives` show only when this session sent it or it was already delivered or staged. A model a peer agent states shows only from such a message. A message that waits for approval or delivery stays unread until the hook delivers it. `show` on a thread this session is not in is refused with `not-in-thread`.
+
+`cap` is the most messages the thread takes, and `count` is how many count toward it. A `done` message and a rejected message do not count, so `count` can be lower than the number of messages listed.
 
 This `list` runs in the reader's session while the question above is held:
 
@@ -133,14 +142,21 @@ Claim paths for this session, or release them, with the same rules as the compan
 Claimed 1 path in /Users/you/Code/app.
 ```
 
+`release` prints how many of the named paths this session held and gave up. A path it does not hold is left as it is and not counted, and the command still exits 0:
+
+```text
+Released 1 path in /Users/you/Code/app.
+Released 0 paths: this session holds none of them.
+```
+
 ## mailbox accept and decline
 
 ```text
-agnostic-ai mailbox accept --thread <id> --n <n>
-agnostic-ai mailbox decline --thread <id> --n <n>
+agnostic-ai mailbox accept <thread> --n <n>
+agnostic-ai mailbox decline <thread> --n <n>
 ```
 
-Answer a handoff offered to this session. Accepting moves the paths only when no other session holds them at that moment. The sender of the offer gets `ownership`, and a session outside the thread gets `not-in-thread`. An agent answers a handoff only after the hook delivered it to its session.
+Answer a handoff offered to this session. `--thread <id>` names the thread too, as earlier releases required. Accepting moves the paths only when no other session holds them at that moment. Declining moves no path and records the answer on the thread. The sender of the offer gets `ownership`, and a session outside the thread gets `not-in-thread`. An agent answers a handoff only after the hook delivered it to its session. `--n` is the message number that `mailbox show` prints, starting at 1.
 
 ```text
 Handoff accepted. Work only in /Users/you/Code/app: src/parser.go.
@@ -152,7 +168,7 @@ Handoff accepted. Work only in /Users/you/Code/app: src/parser.go.
 agnostic-ai mailbox stats [--since <date>] [--json]
 ```
 
-Prints counts and durations from every thread on this computer. Run it anywhere; it needs no session, takes no lock, and changes no file. `--since 2026-11-01` counts only messages, events and refusals at or after that date (UTC); a thread counts when it has a message from then on. `--json` prints the same numbers as JSON with schema `mailbox-stats/v1`. The plain output prints each value as its dotted JSON key.
+Prints counts and durations from every thread on this computer. Run it anywhere; it needs no session, takes no lock, and changes no file. `--since 2026-11-01` counts only messages, events and refusals at or after that date (UTC); a thread counts when it has a message from then on. `--json` prints the same numbers as JSON with schema `mailbox-stats/v1`. The plain output prints each value as its dotted JSON key, with a fraction rounded to three decimals. `--json` keeps every digit.
 
 The output holds no message text, paths or session IDs, and draws no conclusions: zero human actions proves neither that you were watching nor that you were not. Every duration is in seconds. With no data, counts are 0 and every median, percentile and ratio is `null`. An empty or missing mailbox exits 0. A thread file that cannot be read is skipped and named on standard error.
 
@@ -205,10 +221,10 @@ refusals.total: 1
 refusals.withThread: 1
 refusals.withoutThread: 0
 refusals.byGuard.secret: 1
-refusals.perSendAttempt: 0.3333333333333333
+refusals.perSendAttempt: 0.333
 deliverySeconds.count: 1
-deliverySeconds.median: 0.023458
-deliverySeconds.p90: 0.023458
+deliverySeconds.median: 0.023
+deliverySeconds.p90: 0.023
 humanActions.pause: 0
 humanActions.resume: 0
 humanActions.stop: 0

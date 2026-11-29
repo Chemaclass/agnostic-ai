@@ -20,7 +20,7 @@ func newMailboxClaimCmd() *cobra.Command {
 		Example: `  agnostic-ai mailbox claim internal/mailbox docs/site/content/docs/mailbox.md`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, paths []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not claimed", worktree: worktree}, func(ctx context.Context, agent mailboxAgent) error {
 				gives, err := agent.gives(ctx, worktree, paths)
 				if err != nil {
 					return err
@@ -33,7 +33,7 @@ func newMailboxClaimCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&worktree, "worktree", "", "worktree that holds the paths (default: the Git root of the current folder)")
+	cmd.Flags().StringVar(&worktree, "worktree", "", "Worktree that holds the paths (default: the Git root of the current folder)")
 	return cmd
 }
 
@@ -46,20 +46,26 @@ func newMailboxReleaseCmd() *cobra.Command {
 		Example: `  agnostic-ai mailbox release internal/mailbox`,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, paths []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not released", worktree: worktree}, func(ctx context.Context, agent mailboxAgent) error {
 				gives, err := agent.gives(ctx, worktree, paths)
 				if err != nil {
 					return err
 				}
-				if err := agent.store.Release(ctx, agent.me, gives); err != nil {
+				released, where, err := agent.store.ReleaseCounted(ctx, agent.me, gives)
+				if err != nil {
 					return err
 				}
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Released.")
+				if released == 0 {
+					// No claim matched the worktree, so it is not printed.
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), "Released 0 paths: this session holds none of them.")
+					return err
+				}
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released %d path%s in %s.\n", released, plural(released), mailboxShown(where))
 				return err
 			})
 		},
 	}
-	cmd.Flags().StringVar(&worktree, "worktree", "", "worktree that holds the paths (default: the Git root of the current folder)")
+	cmd.Flags().StringVar(&worktree, "worktree", "", "Worktree that holds the paths (default: the Git root of the current folder)")
 	return cmd
 }
 
@@ -86,20 +92,26 @@ func (a mailboxAgent) gives(ctx context.Context, worktree string, paths []string
 func newMailboxAnswerCmd(action string) *cobra.Command {
 	var thread string
 	var n int
-	short, done := "Accept a handoff offered to this session.", "Handoff accepted."
+	short, done, verb := "Accept a handoff offered to this session.", "Handoff accepted.", mailboxNotAccepted
+	long := "Accept a handoff that was offered to the session this runs in. Accepting moves the paths to this session only if no other session holds them at that moment."
 	if action == "decline" {
-		short, done = "Decline a handoff offered to this session.", "Handoff declined."
+		short, done, verb = "Decline a handoff offered to this session.", "Handoff declined.", "Not declined"
+		long = "Decline a handoff that was offered to the session this runs in. Declining moves no path: the offered paths stay with the session that holds them, and the thread records the answer."
 	}
 	cmd := &cobra.Command{
-		Use:     action + " --thread <id> --n <n>",
+		Use:     action + " <thread> --n <n>",
 		Short:   short,
-		Long:    "Answer a handoff that was offered to the session this runs in. Accepting moves the paths to this session only if no other session holds them at that moment.",
-		Example: "  agnostic-ai mailbox " + action + " --thread th_20261121_7f3a9c10 --n 2",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+		Long:    long + " Name the thread as the argument; --thread <id> works too. --n is the message number that mailbox show prints.",
+		Example: "  agnostic-ai mailbox " + action + " th_20261121_7f3a9c10 --n 2",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			thread, err := mailboxThreadArg(cmd, thread, args)
+			if err != nil {
+				return err
+			}
+			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				if n < 1 {
-					return mailbox.NewRefusal("format")
+					return &mailbox.Refusal{Guard: "format", Reason: "--n starts at 1.", Next: "Pass the number of the handoff message that agnostic-ai mailbox show prints."}
 				}
 				if err := agent.store.AnswerHandoffFromAgent(ctx, agent.me, thread, n, action); err != nil {
 					return err
@@ -117,21 +129,23 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&thread, "thread", "", "thread that holds the handoff")
-	cmd.Flags().IntVar(&n, "n", 0, "number of the handoff message in the thread")
-	_ = cmd.MarkFlagRequired("thread")
+	cmd.Flags().StringVar(&thread, "thread", "", "Thread that holds the handoff (same as the argument)")
+	cmd.Flags().IntVar(&n, "n", 0, "Number of the handoff message in the thread")
 	_ = cmd.MarkFlagRequired("n")
 	return cmd
 }
 
 func newMailboxListCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "list",
-		Short: "List the mailbox threads this session is in.",
-		Long:  "Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.",
-		Args:  cobra.NoArgs,
+		Use:     "list",
+		Short:   "List the mailbox threads this session is in.",
+		Example: "  agnostic-ai mailbox list",
+		Long: `Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.
+
+Each thread shows "cap", the most messages it takes, and "count", how many count toward that limit. A done message and a rejected message do not count, so "count" can be lower than the number of messages listed.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not listed"}, func(ctx context.Context, agent mailboxAgent) error {
 				list, err := agent.store.ThreadsFor(ctx, agent.me)
 				if err != nil {
 					return err
@@ -150,7 +164,7 @@ func newMailboxShowCmd() *cobra.Command {
 		Example: "  agnostic-ai mailbox show th_20261121_7f3a9c10",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runListedMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runListedMailboxAgent(cmd, mailboxWording{verb: "Not shown", thread: args[0]}, func(ctx context.Context, agent mailboxAgent) error {
 				thread, err := agent.store.ThreadFor(ctx, args[0], agent.me)
 				if err != nil {
 					return err

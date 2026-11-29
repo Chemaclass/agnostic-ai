@@ -37,6 +37,38 @@ func (r *Refusal) Error() string {
 	return fmt.Sprintf("Not sent (guard: %s). %s\n%s", r.Guard, r.Reason, r.Next)
 }
 
+// The kinds name refusals whose wording suits the companion window, so
+// a command line can say the same thing in its own words.
+const (
+	KindMissingThread  = "missing-thread"
+	KindThreadID       = "thread-id"
+	KindMissingMessage = "missing-message"
+	KindMissingBase    = "missing-base"
+	KindNotWorktree    = "not-worktree"
+	KindUnverifiedRefs = "unverified-refs"
+	KindClaimWorktree  = "claim-worktree"
+)
+
+// Kind is one of the Kind constants, or "" for any other refusal. It
+// compares with the refusal each constructor returns, so a changed
+// text cannot fall out of step.
+func (r *Refusal) Kind() string {
+	for kind, known := range map[string]*Refusal{
+		KindMissingThread: missingThread(), KindThreadID: invalidThreadID(), KindMissingMessage: missingMessage(),
+		KindMissingBase: missingBase(), KindNotWorktree: notWorktree(), KindUnverifiedRefs: NewRefusal("refs"),
+		KindClaimWorktree: claimWorktreeRefusal(),
+	} {
+		if *r == *known {
+			return kind
+		}
+	}
+	return ""
+}
+
+func invalidThreadID() *Refusal {
+	return &Refusal{"format", "That is not a thread ID.", "A thread ID looks like th_20261121_7f3a9c10."}
+}
+
 func NewRefusal(guard string) *Refusal {
 	switch guard {
 	case "unknown-session":

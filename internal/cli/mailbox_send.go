@@ -52,7 +52,7 @@ The sender is the session this command detects, which is context, not proof of i
   MSG`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+			return runMailboxAgent(cmd, mailboxWording{verb: mailboxNotSent}, func(ctx context.Context, agent mailboxAgent) error {
 				raw, err := readMailboxPayload(cmd.InOrStdin())
 				if err != nil {
 					return err
@@ -70,13 +70,17 @@ The sender is the session this command detects, which is context, not proof of i
 func newMailboxDoneCmd() *cobra.Command {
 	var thread string
 	cmd := &cobra.Command{
-		Use:     "done",
+		Use:     "done <thread>",
 		Short:   "Close a mailbox thread this session is in.",
-		Long:    "Send a done message that closes the thread once its accepted messages are delivered. The sender is the session this command detects.",
-		Example: "  agnostic-ai mailbox done --thread th_20261121_7f3a9c10",
-		Args:    cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runMailboxAgent(cmd, func(ctx context.Context, agent mailboxAgent) error {
+		Long:    "Send a done message that closes the thread once its accepted messages are delivered. The sender is the session this command detects. Name the thread as the argument; --thread <id> works too.",
+		Example: "  agnostic-ai mailbox done th_20261121_7f3a9c10",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			thread, err := mailboxThreadArg(cmd, thread, args)
+			if err != nil {
+				return err
+			}
+			return runMailboxAgent(cmd, mailboxWording{verb: mailboxNotSent, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
 				req := mailbox.SendRequest{Type: mailbox.Done, Thread: thread}
 				to, err := agent.store.Peer(ctx, thread, agent.me)
 				if refused, ok := errors.AsType[*mailbox.Refusal](err); ok {
@@ -90,8 +94,7 @@ func newMailboxDoneCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().StringVar(&thread, "thread", "", "thread to close")
-	_ = cmd.MarkFlagRequired("thread")
+	cmd.Flags().StringVar(&thread, "thread", "", "Thread to close (same as the argument)")
 	return cmd
 }
 
@@ -111,6 +114,16 @@ func parseMailboxPayload(ctx context.Context, agent mailboxAgent, raw []byte) (m
 		return mailbox.SendRequest{}, mailbox.NewRefusal("size")
 	}
 	fields := mailboxFields(raw)
+	if fields == nil {
+		// Still a format refusal, so the audit counts it as before.
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return mailbox.SendRequest{}, &mailbox.Refusal{Guard: "format", Reason: "No message on standard input.", Next: "Pass one JSON object on standard input."}
+		}
+		return mailbox.SendRequest{}, &mailbox.Refusal{
+			Guard: "format", Reason: "The input is not a JSON object the mailbox can read.",
+			Next: `Pass one JSON object, such as {"to": "codex:<session ID>", "type": "question", "body": "..."}.`,
+		}
+	}
 	if !mailboxKeysAllowed(fields, "to", "thread", "type", "body", "refs", "gives", "model") {
 		return mailbox.SendRequest{}, &mailbox.Refusal{
 			Guard: "format", Reason: "A message takes one JSON object with to or thread, type, body, refs, gives and model, each once.",

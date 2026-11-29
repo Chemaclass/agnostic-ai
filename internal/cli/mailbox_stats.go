@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,7 +46,7 @@ The output holds no message text, paths or session IDs, and draws no conclusions
 			defer cancel()
 			stats, err := store.Stats(ctx, from)
 			if err != nil {
-				return mailboxCommandError(err)
+				return mailboxWording{verb: "Not counted"}.commandError(err)
 			}
 			for _, name := range stats.Unreadable {
 				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "skipped %s: it could not be read\n", name)
@@ -63,8 +64,8 @@ The output holds no message text, paths or session IDs, and draws no conclusions
 			return printMailboxStats(cmd.OutOrStdout(), stats, note)
 		},
 	}
-	cmd.Flags().StringVar(&since, "since", "", "count only messages, events and refusals from this date on (YYYY-MM-DD, UTC)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	cmd.Flags().StringVar(&since, "since", "", "Count only messages, events and refusals from this date on (YYYY-MM-DD, UTC)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the counts as JSON")
 	return cmd
 }
 
@@ -111,7 +112,7 @@ func printMailboxStats(out io.Writer, stats mailbox.Stats, note string) error {
 		}
 		value := "null"
 		if token != nil {
-			value = fmt.Sprint(token)
+			value = mailboxStatText(token)
 		}
 		fmt.Fprintf(&b, "%s: %s\n", strings.Join(path, "."), value)
 		path = path[:len(path)-1]
@@ -122,4 +123,23 @@ func printMailboxStats(out io.Writer, stats mailbox.Stats, note string) error {
 	}
 	_, err = io.WriteString(out, b.String())
 	return err
+}
+
+// mailboxStatText rounds a fraction to three decimals for reading; the
+// JSON output keeps every digit. A value that would round to zero
+// prints in full, so a short duration does not read as none.
+func mailboxStatText(token json.Token) string {
+	number, ok := token.(json.Number)
+	if !ok || !strings.ContainsAny(number.String(), ".eE") {
+		return fmt.Sprint(token)
+	}
+	value, err := number.Float64()
+	if err != nil {
+		return number.String()
+	}
+	short := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(value, 'f', 3, 64), "0"), ".")
+	if value != 0 && (short == "0" || short == "-0") {
+		return number.String()
+	}
+	return short
 }

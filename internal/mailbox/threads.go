@@ -102,7 +102,8 @@ func (t Thread) checkSend(from conversations.Ref, req SendRequest, by string) *R
 	if req.Type == Done {
 		// One agent done that waits for approval is enough; more would only pile up.
 		if by == "agent" && slices.ContainsFunc(t.Messages, func(m Message) bool { return m.Type == Done && m.State == Held }) {
-			return NewRefusal("closed")
+			// The thread is still open here, so the closed text would contradict its status.
+			return &Refusal{"closed", "A done message for this thread already waits for approval.", "Approve or reject it in the companion. The thread closes once it is approved."}
 		}
 		return nil
 	}
@@ -331,9 +332,13 @@ func (t *Thread) markStaged(m *Message, how string) {
 
 func (t *Thread) message(n int) (*Message, *Refusal) {
 	if n < 1 || n > len(t.Messages) {
-		return nil, &Refusal{"not-in-thread", "That message is not in this thread.", "Refresh the thread and choose an available message."}
+		return nil, missingMessage()
 	}
 	return &t.Messages[n-1], nil
+}
+
+func missingMessage() *Refusal {
+	return &Refusal{"not-in-thread", "That message is not in this thread.", "Refresh the thread and choose an available message."}
 }
 
 func (t Thread) canStage(m *Message) *Refusal {
