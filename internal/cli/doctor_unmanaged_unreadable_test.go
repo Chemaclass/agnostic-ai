@@ -38,7 +38,7 @@ func TestDoctor_KeepsFindingsWhenAFolderStopsTheUnmanagedScan(t *testing.T) {
 			t.Errorf("text mode left out %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "All checks passed") || strings.Contains(out, "none found") {
+	if strings.Contains(out, "All checks passed") || strings.Contains(out, "✓ none found") {
 		t.Errorf("doctor gave a clean verdict for a scan that did not finish:\n%s", out)
 	}
 

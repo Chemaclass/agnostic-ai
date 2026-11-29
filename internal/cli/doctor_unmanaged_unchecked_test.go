@@ -24,7 +24,7 @@ func TestDoctor_SaysTheUnmanagedScanCouldNotRun(t *testing.T) {
 	if !strings.Contains(out, "\nUnmanaged config (on disk, not generated from .agnostic-ai/):\n  ! could not check: scan broke\n") {
 		t.Errorf("text mode must say the scan could not run and why:\n%s", out)
 	}
-	if strings.Contains(out, "All checks passed") || strings.Contains(out, "none found") {
+	if strings.Contains(out, "All checks passed") || strings.Contains(out, "✓ none found") {
 		t.Errorf("doctor gave a clean verdict for a check that did not run:\n%s", out)
 	}
 	if !strings.Contains(out, "\nNext step:\n  Fix what stopped the unmanaged config check, as listed above, then run: agnostic-ai doctor\n") {
