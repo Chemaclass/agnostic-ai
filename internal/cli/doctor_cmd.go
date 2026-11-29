@@ -301,7 +301,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	background.Add(2)
 	go func() {
 		defer background.Done()
-		unmanagedFound, unmanagedErr = findUnmanagedConfig(".", cfg)
+		unmanagedFound, unmanagedErr = scanUnmanagedConfig(".", cfg)
 	}()
 	go func() {
 		defer background.Done()
@@ -321,8 +321,8 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	// the paths the user owns through sync.unmanaged.
 	unmanagedFound, leftOut := withoutLeftOutClaudeAgents(unmanagedFound, scope.bundle, cfg)
 	unmanaged := printUnmanagedConfig(cmd, cfg, unmanagedFound, unmanagedErr)
-	for _, line := range leftOut {
-		cmd.Printf("  ! %s\n", line)
+	for _, f := range leftOut {
+		cmd.Printf("  ! %s: %s\n", f.Path, f.Reason)
 	}
 	if !quiet {
 		reportUserOwned(cmd, cfg)

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -10,11 +11,13 @@ import (
 
 // unmanagedRecord is one config file on disk that no spec generates, as
 // doctor --json lists it. Duplicate, when set, says the file repeats one
-// sync writes and how to fix it.
+// sync writes and how to fix it. Reason, when set, says why a file that
+// import cannot adopt stays unmanaged, and what to do about it.
 type unmanagedRecord struct {
 	Path      string `json:"path"`
 	Target    string `json:"target"`
 	Duplicate string `json:"duplicate,omitempty"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 // doctorAdvisories are the checks text mode prints that never fail
@@ -45,16 +48,17 @@ func collectDoctorAdvisories(cfg *config.Config, b spec.Bundle, targets []string
 			out.mcpUnsetEnv = append(out.mcpUnsetEnv, check)
 		}
 	}
-	found, err := findUnmanagedConfig(".", cfg)
+	found, err := scanUnmanagedConfig(".", cfg)
 	if err != nil {
 		out.unmanagedErr = fmt.Errorf("unmanaged config: could not check: %w", err)
 		return out
 	}
-	found, _ = withoutLeftOutClaudeAgents(found, b, cfg)
-	for _, f := range found {
-		if !cfg.IsUnmanaged(f.Path) {
-			out.unmanaged = append(out.unmanaged, unmanagedRecord{Path: filepath.ToSlash(f.Path), Target: f.Target, Duplicate: f.Duplicate})
-		}
+	// Text mode prints a file sync leaves out whether or not
+	// sync.unmanaged lists it, so --json lists it too, after the rest.
+	found, leftOut := withoutLeftOutClaudeAgents(found, b, cfg)
+	found = slices.DeleteFunc(found, func(f unmanagedFinding) bool { return cfg.IsUnmanaged(f.Path) })
+	for _, f := range append(found, leftOut...) {
+		out.unmanaged = append(out.unmanaged, unmanagedRecord{Path: filepath.ToSlash(f.Path), Target: f.Target, Duplicate: f.Duplicate, Reason: f.Reason})
 	}
 	return out
 }

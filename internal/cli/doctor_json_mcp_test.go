@@ -80,3 +80,31 @@ func TestDoctorJSON_EmitsEmptyMCPAndUnmanagedListsWhenClean(t *testing.T) {
 		}
 	}
 }
+
+// The JSON twin of TestDoctor_ExplainsAHandWrittenAgentSyncLeavesOut:
+// --json must carry what text mode says about the same file.
+func TestDoctorJSON_ExplainsAHandWrittenAgentSyncLeavesOut(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, ".claude", "agents", "idle.md"), "---\nname: idle\ndescription: Thinks.\ntools: []\n---\nThink.\n")
+	execCLI(t, "import", "claude")
+	mustSync(t)
+
+	out, _ := runRoot(t, "doctor", "--checks", "project", "--json")
+
+	var got struct {
+		Unmanaged []struct {
+			Path   string `json:"path"`
+			Target string `json:"target"`
+			Reason string `json:"reason"`
+		} `json:"unmanaged"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("parse: %v\n%s", err, out)
+	}
+	want := "sync leaves agent idle out of Claude Code because its tool list is empty; give it a tool, or delete the file"
+	if len(got.Unmanaged) != 1 || got.Unmanaged[0].Path != ".claude/agents/idle.md" || got.Unmanaged[0].Target != "claude" || got.Unmanaged[0].Reason != want {
+		t.Errorf("unmanaged = %+v, want the agent file with the reason text mode prints\n%s", got.Unmanaged, out)
+	}
+}

@@ -186,6 +186,9 @@ type unmanagedFinding struct {
 	// Duplicate, when set, says the file repeats one sync writes and
 	// how to fix it; importing it again changes nothing.
 	Duplicate string
+	// Reason, when set, says why the file stays unmanaged although
+	// importing it changes nothing, and what to do about it.
+	Reason string
 }
 
 // findUnmanagedConfig scans root for known agentic config files that
@@ -270,11 +273,14 @@ func findUnmanagedConfig(root string, cfg *config.Config) ([]unmanagedFinding, e
 	return out, nil
 }
 
+// scanUnmanagedConfig is the scan doctor runs; tests make it fail.
+var scanUnmanagedConfig = findUnmanagedConfig
+
 // withoutLeftOutClaudeAgents moves out of found each Claude agent file
 // whose spec sync leaves out for an empty tool list. Import already has
-// that spec, so adopting the file changes nothing; the returned lines say
-// why it stays unmanaged instead.
-func withoutLeftOutClaudeAgents(found []unmanagedFinding, b spec.Bundle, cfg *config.Config) ([]unmanagedFinding, []string) {
+// that spec, so adopting the file changes nothing; each returned file has
+// the Reason it stays unmanaged instead.
+func withoutLeftOutClaudeAgents(found []unmanagedFinding, b spec.Bundle, cfg *config.Config) (kept, leftOutFiles []unmanagedFinding) {
 	dir := filepath.ToSlash(claudeLayoutFor(cfg).agents)
 	leftOut := map[string]string{}
 	for _, a := range b.Agents {
@@ -285,17 +291,16 @@ func withoutLeftOutClaudeAgents(found []unmanagedFinding, b spec.Bundle, cfg *co
 	if len(leftOut) == 0 {
 		return found, nil
 	}
-	var kept []unmanagedFinding
-	var lines []string
 	for _, f := range found {
 		name, ok := leftOut[f.Path]
 		if f.Target != "claude" || !ok {
 			kept = append(kept, f)
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("%s: sync leaves agent %s out of Claude Code because its tool list is empty; give it a tool, or delete the file", f.Path, name))
+		f.Reason = fmt.Sprintf("sync leaves agent %s out of Claude Code because its tool list is empty; give it a tool, or delete the file", name)
+		leftOutFiles = append(leftOutFiles, f)
 	}
-	return kept, lines
+	return kept, leftOutFiles
 }
 
 // reportUnmanagedConfig prints the doctor section listing agentic config
@@ -304,7 +309,7 @@ func withoutLeftOutClaudeAgents(found []unmanagedFinding, b spec.Bundle, cfg *co
 // sync.unmanaged are user-owned by choice, so they are left out. Returns
 // the number of findings so callers can fold the count into a summary.
 func reportUnmanagedConfig(cmd *cobra.Command, root string, cfg *config.Config) int {
-	all, err := findUnmanagedConfig(root, cfg)
+	all, err := scanUnmanagedConfig(root, cfg)
 	return printUnmanagedConfig(cmd, cfg, all, err)
 }
 
