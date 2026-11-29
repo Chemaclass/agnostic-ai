@@ -27,10 +27,13 @@ func TestNoteReservedNames(t *testing.T) {
 		t.Fatalf("free names must raise no note, got: %s", buf.String())
 	}
 
-	noteReservedNames(entry(spec.KindSkill, "computer-use"), nil, entry(spec.KindMCP, "Claude Preview"))
+	override := []spec.Entry{{Kind: spec.KindSkill, Name: "review", Meta: map[string]any{"x-claude": map[string]any{"name": "anthropic-skills"}}}}
+	noteReservedNames(append(entry(spec.KindSkill, "computer-use"), override...), nil, entry(spec.KindMCP, "Claude Preview"))
 	emit.FlushCoverageNotes()
 	got := buf.String()
-	if strings.Count(got, "`name`") != 2 || !strings.Contains(got, "does not load a skill") || !strings.Contains(got, "skips a server") {
-		t.Errorf("want one note for the skill and one for the server, got: %s", got)
+	for _, want := range []string{"1 skill(s) or command(s) use the name anthropic-skills", "on a Mac with computer use on", "skips a server"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in: %s", want, got)
+		}
 	}
 }
