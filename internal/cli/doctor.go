@@ -59,8 +59,12 @@ func reportInstalledCLIs(cmd *cobra.Command) {
 
 // reportUnsupportedKinds prints any spec kinds that no enabled target supports,
 // using the same logic as lintOrphanKinds in validate but formatted for doctor.
-func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundle) {
-	issues := lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg))
+// A kind whose spec lint already reports as LINT004 is left to "Spec
+// health", so one finding prints once, with the severity lint gives it.
+func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, lint []lintFinding) {
+	issues := slices.DeleteFunc(lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg)), func(i validationIssue) bool {
+		return slices.ContainsFunc(lint, func(f lintFinding) bool { return f.Code == "LINT004" && f.Path == i.Path })
+	})
 	if len(issues) == 0 {
 		return
 	}
@@ -71,10 +75,12 @@ func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundl
 	}
 }
 
-// reportSpecHealth prints the findings `lint` reports for the project,
+// reportSpecHealth prints the spec kinds no enabled target supports that
+// lint does not report, then the findings `lint` reports for the project,
 // then the accepted coverage note count, and returns the findings.
 func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, error) {
 	findings, accepted, err := lintScopeReport(scope)
+	reportUnsupportedKinds(cmd, scope.cfg, scope.bundle, findings)
 	if err != nil {
 		return nil, err
 	}

@@ -300,7 +300,6 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	cmd.Printf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
 
 	// 3. Unsupported kinds, then what `lint` reports.
-	reportUnsupportedKinds(cmd, cfg, scope.bundle)
 	lint, err := reportSpecHealth(cmd, scope)
 	background.Wait()
 	if err != nil {
