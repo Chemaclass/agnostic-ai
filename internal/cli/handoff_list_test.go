@@ -165,6 +165,44 @@ func TestHandoffList_SkipsANoteTrackedUnderAnotherSpellingOfItsFolder(t *testing
 	check("one check per file")
 }
 
+func TestHandoffList_SkipsANoteReplacedAfterItWasChecked(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	store := filepath.Join(main, ".agnostic-ai", "local", "handoffs")
+	writeListHandoff(t, filepath.Join(store, "kept.md"), "task/kept", main, head, "ready", "none")
+	link := filepath.Join(store, "linked.md")
+	writeListHandoff(t, link, "task/linked", main, head, "ready", "none")
+	other := filepath.Join(t.TempDir(), "other.md")
+	writeListHandoff(t, other, "task/other", main, head, "ready", "none")
+	run, swapped := handoffGitRun, false
+	handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+		out, err := run(root, stdin, args...)
+		if args[0] == "ls-files" && !swapped {
+			swapped = true
+			if err := os.Remove(link); err != nil {
+				t.Errorf("remove %s: %v", link, err)
+			}
+			if err := os.Symlink(other, link); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+		}
+		return out, err
+	}
+	t.Cleanup(func() { handoffGitRun = run })
+	out, err := runRoot(t, "handoff", "list")
+	if err != nil || !swapped {
+		t.Fatalf("handoff list (swapped %v): %v %s", swapped, err, out)
+	}
+	if !strings.Contains(out, "task/kept") {
+		t.Errorf("unchanged note lost: %s", out)
+	}
+	for _, gone := range []string{"task/other", "task/linked"} {
+		if strings.Contains(out, gone) {
+			t.Errorf("read a file that replaced a checked note (%s): %s", gone, out)
+		}
+	}
+}
+
 func TestHandoffList_FallsBackToOneCheckPerFileWhenTheBatchFails(t *testing.T) {
 	main, _, _ := handoffListProject(t)
 	head := git(t, main, "rev-parse", "HEAD")

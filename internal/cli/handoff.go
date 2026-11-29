@@ -215,7 +215,9 @@ func handoffTracked(project, store string) ([]os.FileInfo, error) {
 // store, and which of files are safe to read. A safe file is a regular
 // file reached through no link that Git ignores and does not track. When
 // the batched ignore check fails, each file is checked on its own instead.
-func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) bool) {
+// safe returns the file it approved, or nil, so the reader can tell a file
+// that was swapped since.
+func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) os.FileInfo) {
 	probe := filepath.Join(store, "handoff.md")
 	infos := map[string]os.FileInfo{}
 	var ask []string
@@ -231,7 +233,7 @@ func handoffChecks(project, store string, files []string) (storeIgnored bool, sa
 			ask = append(ask, path)
 		}
 	}
-	none := func(string) bool { return false }
+	none := func(string) os.FileInfo { return nil }
 	if len(ask) == 0 {
 		return false, none
 	}
@@ -264,9 +266,12 @@ func handoffChecks(project, store string, files []string) (storeIgnored bool, sa
 	if err != nil {
 		return storeIgnored, none
 	}
-	return storeIgnored, func(path string) bool {
+	return storeIgnored, func(path string) os.FileInfo {
 		info, ok := infos[path]
-		return ok && isIgnored(path) && !slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) })
+		if !ok || !isIgnored(path) || slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) }) {
+			return nil
+		}
+		return info
 	}
 }
 
@@ -401,10 +406,11 @@ func readHandoffNotes(root string, worktrees []handoffWorktree, strict bool) (ma
 			return nil, fmt.Errorf("%s: %w", store, storeErr)
 		}
 		for _, path := range append(files, legacy...) {
-			if !safe(path) {
+			approved := safe(path)
+			if approved == nil {
 				continue
 			}
-			note, ok, err := readHandoffHeader(path)
+			note, ok, err := readHandoffHeader(path, approved)
 			if strict && err != nil {
 				return nil, err
 			}
@@ -488,8 +494,15 @@ func handoffNoSymlinks(root, path string) bool {
 
 var handoffHeaderField = regexp.MustCompile(`(?:^| \| )(tool|date|branch|head):[ \t]*`)
 
-func readHandoffHeader(path string) (listedHandoff, bool, error) {
+// readHandoffHeader reads the header of the note at path. approved is the
+// file the safety checks saw there. The checks ran a while ago, so a path
+// that now names a link or another file is skipped, before it is opened
+// and again on the opened file.
+func readHandoffHeader(path string, approved os.FileInfo) (listedHandoff, bool, error) {
 	note := listedHandoff{path: path, status: "-", pr: "-", head: "-", date: "-"}
+	if now, err := os.Lstat(path); err != nil || !now.Mode().IsRegular() || !os.SameFile(approved, now) {
+		return note, false, nil
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return note, false, fmt.Errorf("%s: %w", path, err)
@@ -498,6 +511,9 @@ func readHandoffHeader(path string) (listedHandoff, bool, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return note, false, fmt.Errorf("%s: %w", path, err)
+	}
+	if !os.SameFile(approved, info) {
+		return note, false, nil
 	}
 	note.modified = info.ModTime()
 	scan := bufio.NewScanner(io.LimitReader(file, 16*1024))
