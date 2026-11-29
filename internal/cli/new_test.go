@@ -463,3 +463,20 @@ func TestNew_RenderHintQuotesConfiguredSettingsPath(t *testing.T) {
 		})
 	}
 }
+
+// The scope line ends in its own newline, so the template lines it
+// replaces must take theirs along (#4187).
+func TestNew_DirLeavesNoBlankLineInFrontmatter(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	if _, _, err := runSplit(t, "new", "rule", "d1", "--dir", "src/api", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai", "rules", "d1.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "scope: src/api\n---\n") {
+		t.Errorf("scope line is not directly followed by the closing fence:\n%s", body)
+	}
+}

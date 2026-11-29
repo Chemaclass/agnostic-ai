@@ -149,7 +149,7 @@ func newNewCmd() *cobra.Command {
 				body = newOverrideTemplate(path, name)
 			}
 			if dir != "" {
-				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true", yamlFrontmatterLine("scope", dir), 1)
+				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", yamlFrontmatterLine("scope", dir), 1)
 			}
 			if _, err := os.Stat(path); err == nil {
 				return fmt.Errorf("%s already exists", path)
