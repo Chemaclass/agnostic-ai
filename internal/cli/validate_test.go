@@ -230,3 +230,24 @@ func TestValidateAndLint_MatchDelimitersAsWholeLines(t *testing.T) {
 		})
 	}
 }
+
+// A local file that opens with a kept Markdown block gets LINT056. The
+// shared file under it still has to close its own header.
+func TestValidateAndLint_ReportUnclosedSharedHeaderUnderAKeptLocalBlock(t *testing.T) {
+	dir := t.TempDir()
+	shared := filepath.Join(".agnostic-ai", "rules", "tone.md")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, shared), "---\ndescription: unterminated\nBody here\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "local", "rules", "tone.md"), "---\n## Setup\n---\nLocal body.\n")
+	testutil.Chdir(t, dir)
+
+	for _, command := range []string{"validate", "lint"} {
+		out, err := runCLI(t, command)
+		if err == nil || !strings.Contains(out, shared+": frontmatter opens with") {
+			t.Errorf("%s did not fail on %s (err %v):\n%s", command, shared, err, out)
+		}
+	}
+	if out, _ := runCLI(t, "lint"); !strings.Contains(out, "LINT056") {
+		t.Errorf("lint lost the kept-block warning:\n%s", out)
+	}
+}
