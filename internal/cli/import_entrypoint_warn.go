@@ -28,11 +28,11 @@ import (
 // Generated siblings (carrying the agnostic-ai header) are skipped: sync
 // rewrites them with the same body, so nothing is lost. Under `import
 // all` the root AGENTS.md is skipped too: foldRootAgentsMainFile merges
-// it once every importer has run. So is a file a later source of the
-// same run merges (see laterSourceMerges).
+// it once every importer has run. A run of several sources holds the
+// warning until all of them finished (see flushEntryPointWarnings).
 func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string) {
 	for _, rel := range adapters.ConventionalEntryPointPaths() {
-		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() || laterSourceMerges(rel) {
+		if slices.Contains(mirroredSrcs, rel) || rel == claudeAgentsMainFile && importingAll() {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, rel))
@@ -42,44 +42,66 @@ func warnUncapturedEntryPoints(root, capturedBody string, mirroredSrcs ...string
 		if uncapturedEntryBody(root, rel, capturedBody, string(data)) == "" {
 			continue
 		}
-		summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
-			rel, agnosticMainFile)
+		if heldEntryPointWarnings != nil {
+			if !slices.Contains(*heldEntryPointWarnings, rel) {
+				*heldEntryPointWarnings = append(*heldEntryPointWarnings, rel)
+			}
+			continue
+		}
+		printUncapturedEntryPoint(rel)
 	}
 }
 
-// importMainFiles names the root instructions file each of these sources
-// merges into AGNOSTIC_AI.md on every import. A source whose file depends
-// on the project, such as claude, opencode, antigravity and vibe, is left
-// out, so a file only such a source reads still gets the warning.
-var importMainFiles = map[string]string{
-	"aider":     aiderMainFile,
-	"amp":       ampMainFile,
-	"codex":     claudeAgentsMainFile,
-	"copilot":   copilotMainFile,
-	"crush":     crushMainFile,
-	"factory":   factoryMainFile,
-	"gemini":    geminiMainFile,
-	"goose":     gooseMainFile,
-	"kiro":      kiroMainFile,
-	"openhands": openhandsMainFile,
-	"pi":        claudeAgentsMainFile,
-	"qwen":      qwenMainFile,
-	"warp":      warpMainFile,
-	"zed":       zedMainFile,
+func printUncapturedEntryPoint(rel string) {
+	summaryf("  ! %s has unique content not captured by this import — sync will overwrite it with the shared body. Merge it into %s first to keep it.\n",
+		rel, agnosticMainFile)
 }
 
-// laterSourceMerges reports whether a source that runs after the current
-// one in this `import a b` run merges the root file rel into
-// AGNOSTIC_AI.md, so its content is not lost and needs no warning now.
-func laterSourceMerges(rel string) bool {
-	at := slices.Index(importRunSources, importScopeTarget)
-	if at < 0 {
+// heldEntryPointWarnings collects, while a run of several sources is in
+// progress, the entry points the source that seeded AGNOSTIC_AI.md did
+// not capture. A later source may still merge one. Sequential use only,
+// like importRunSources.
+var heldEntryPointWarnings *[]string
+
+// holdEntryPointWarnings starts collecting the warnings of a run of
+// several sources and returns the function that prints the ones still
+// true once every source has run.
+func holdEntryPointWarnings(root string) (flush func()) {
+	held := []string{}
+	heldEntryPointWarnings = &held
+	return func() {
+		heldEntryPointWarnings = nil
+		for _, rel := range held {
+			if !entryPointCaptured(root, rel) {
+				printUncapturedEntryPoint(rel)
+			}
+		}
+	}
+}
+
+// entryPointCaptured reports whether AGNOSTIC_AI.md, as the run left it,
+// holds every section of the entry point rel. It goes by the text on
+// disk, not by which source was meant to read rel, so a source that
+// failed before it merged the file does not silence the warning.
+func entryPointCaptured(root, rel string) bool {
+	data, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	main, err := os.ReadFile(filepath.Join(root, agnosticMainFile))
+	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(importRunSources[at+1:], func(s string) bool {
-		main, ok := importMainFiles[s]
-		return ok && filepath.Clean(main) == filepath.Clean(rel)
-	})
+	captured := header.Strip(string(main))
+	body := uncapturedEntryBody(root, rel, captured, string(data))
+	if body == "" {
+		return true
+	}
+	if hasTargetFences(captured) {
+		return false
+	}
+	_, titles, twice := foldText(captured, captured, body)
+	return len(titles) == 0 && len(twice) == 0
 }
 
 func uncapturedEntryBody(root, rel, capturedBody, raw string) string {

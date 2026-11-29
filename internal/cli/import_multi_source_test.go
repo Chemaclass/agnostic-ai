@@ -37,6 +37,25 @@ func TestImport_UncapturedWarningStaysForASingleSource(t *testing.T) {
 	}
 }
 
+// A later source that fails before it reads AGENTS.md captured nothing,
+// so the warning that protects the file must still print.
+func TestImport_UncapturedWarningStaysWhenTheLaterSourceFails(t *testing.T) {
+	nativeImportProject(t, "claude, cursor")
+	writeFile(t, "AGENTS.md", "# Other\n\nUse spaces.\n")
+	writeFile(t, ".codex/config.toml", "[mcp_servers\nbroken = \n")
+
+	out, err := importOutput(t, "import", "claude", "codex")
+	if err == nil {
+		t.Fatalf("a malformed codex config must fail the codex step:\n%s", out)
+	}
+	if strings.Contains(readFile(t, ".agnostic-ai/AGNOSTIC_AI.md"), "Use spaces.") {
+		t.Fatal("the fixture must fail before AGENTS.md is merged")
+	}
+	if !strings.Contains(out, "AGENTS.md has unique content not captured") {
+		t.Errorf("the run kept the claude import and dropped the warning:\n%s", out)
+	}
+}
+
 func TestImport_HelpDoesNotSayLastWins(t *testing.T) {
 	out, err := importOutput(t, "import", "--help")
 	if err != nil {

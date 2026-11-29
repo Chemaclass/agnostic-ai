@@ -338,6 +338,7 @@ func runImportMany(root string, sources []string, cfg *config.Config) error {
 func importEach(root string, sources []string, cfg *config.Config) (imported bool, err error) {
 	setImportRunSources(sources)
 	defer setImportRunSources(nil)
+	flushWarnings := holdEntryPointWarnings(root)
 	var failed []string
 	var failures []error
 	for _, s := range sources {
@@ -348,6 +349,7 @@ func importEach(root string, sources []string, cfg *config.Config) (imported boo
 			failures = append(failures, err)
 		}
 	}
+	flushWarnings()
 	imported = len(failed) < len(sources)
 	if len(failed) > 0 {
 		if imported {
