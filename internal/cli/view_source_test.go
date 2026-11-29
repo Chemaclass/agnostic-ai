@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -139,6 +140,35 @@ func TestView_HelpPointsToServeForNoBrowser(t *testing.T) {
 	}
 	if !strings.Contains(out, "To serve without opening a browser, run `agnostic-ai serve`.") {
 		t.Errorf("view --help does not point to serve:\n%s", out)
+	}
+}
+
+func TestView_ExplicitProjectScopeInTheUserSourceIsAMissingConfig(t *testing.T) {
+	home := userOverviewHome(t)
+	source := filepath.Join(home, "source")
+
+	for _, cwd := range []string{source, filepath.Join(source, "skills")} {
+		testutil.Chdir(t, cwd)
+		out, err := viewWithoutBrowser(t, "--json", "--scope", "project")
+		if err == nil || errs.CodeOf(err) != errs.CodeConfigMissing {
+			t.Errorf("view --json --scope project in %s: err = %v, want %s\n%s", cwd, err, errs.CodeConfigMissing, out)
+			continue
+		}
+		if out != "" {
+			t.Errorf("view --json --scope project in %s printed a document:\n%s", cwd, out)
+		}
+		if text := ErrorText(err); !strings.Contains(text, "user configuration") || !strings.Contains(text, "--scope user") || strings.Contains(text, "agnostic-ai init") {
+			t.Errorf("error in %s should name the user configuration and not init:\n%s", cwd, text)
+		}
+
+		out, err = viewWithoutBrowser(t, "--json")
+		if err != nil {
+			t.Errorf("bare view --json in %s: %v", cwd, err)
+			continue
+		}
+		if name := viewJSONProjectName(t, out); !strings.HasPrefix(name, "user (") {
+			t.Errorf("bare view --json in %s read %q, want the user-level document", cwd, name)
+		}
 	}
 }
 

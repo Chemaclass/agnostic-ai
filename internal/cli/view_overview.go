@@ -330,6 +330,14 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 	for candidate := root; ; candidate = filepath.Dir(candidate) {
 		for _, userRoot := range userRoots {
 			if info, err := os.Stat(candidate); err == nil && os.SameFile(info, userRoot) {
+				if wantProject {
+					// The folder may hold a config file, so the error says
+					// whose it is and not that none exists.
+					return "", false, &fixedError{
+						err: errs.Coded(errs.CodeConfigMissing, "read config: %s is in the user configuration at %s, not in a project", dir, candidate),
+						fix: "Run `agnostic-ai view --scope user` for the user configuration, or pass --dir with a project folder.",
+					}
+				}
 				return "", true, nil
 			}
 		}
