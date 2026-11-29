@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -443,5 +445,79 @@ func TestImportReconcile_NestedProjectUsesItsConfiguredTrees(t *testing.T) {
 	writeFile(t, "specs/skills/example/SKILL.md", "uncommitted project change")
 	if _, err := planSkillReconciliation(base, migrated, upstream, []string{"native=specs/skills"}); err == nil || !strings.Contains(err.Error(), "uncommitted") {
 		t.Errorf("nested mapped dirty tree must still be rejected: %v", err)
+	}
+}
+
+// reconciledSkillRepo is a committed project whose skill tree already
+// holds everything upstream has, so every plan from HEAD is empty.
+func reconciledSkillRepo(t *testing.T) {
+	t.Helper()
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [cursor]\n")
+	writeFile(t, "native/example/SKILL.md", "original")
+	writeFile(t, ".agnostic-ai/skills/example/SKILL.md", "original")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "base")
+}
+
+func runReconcile(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	cmd := NewRootCmd("dev")
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs(append([]string{"import", "reconcile", "--map", "native=.agnostic-ai/skills"}, args...))
+	err := cmd.Execute()
+	return out.String(), err
+}
+
+// The exit status of git must not become the exit status of the CLI.
+func TestImportReconcile_UnknownRevisionNamesItsFlag(t *testing.T) {
+	reconciledSkillRepo(t)
+	for flag, args := range map[string][]string{
+		"--base":     {"--base", "nope", "--migrated", "HEAD", "--upstream", "HEAD"},
+		"--migrated": {"--base", "HEAD", "--migrated", "nope", "--upstream", "HEAD"},
+		"--upstream": {"--base", "HEAD", "--migrated", "HEAD", "--upstream", "nope"},
+	} {
+		_, err := runReconcile(t, args...)
+		if err == nil {
+			t.Fatalf("%s nope: want an error", flag)
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			t.Errorf("%s: the error wraps the exit status of git: %v", flag, err)
+		}
+		if want := `revision "nope" not found (` + flag + `)`; !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want it to contain %q", err, want)
+		}
+	}
+}
+
+func TestImportReconcile_EmptyPlanSaysSo(t *testing.T) {
+	reconciledSkillRepo(t)
+	out, err := runReconcile(t, "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "no upstream skill changes to reconcile") || !strings.Contains(out, "base ") {
+		t.Errorf("an empty plan must say so under its revisions:\n%s", out)
+	}
+
+	out, err = runReconcile(t, "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--quiet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "" {
+		t.Errorf("--quiet printed for an empty plan:\n%s", out)
+	}
+
+	out, err = runReconcile(t, "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan reconciliationPlan
+	if err := json.Unmarshal([]byte(out), &plan); err != nil || plan.Base == "" || plan.Entries == nil {
+		t.Errorf("--json must keep its fields: %v\n%s", err, out)
 	}
 }
