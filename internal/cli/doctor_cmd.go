@@ -329,7 +329,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		reportClaudeSkillOverrides(cmd, overrides)
 		for _, report := range overrides {
 			// With --fix the local entries are cleared below.
-			if report.problem != "" || len(report.unknown) > 0 || report.actionable() && !(opts.fix && report.editable) {
+			if report.problem != "" || len(report.unknown) > 0 || report.actionable() && (!opts.fix || !report.editable) {
 				skillOverrides++
 			}
 		}
