@@ -116,7 +116,7 @@ func newImportCmd() *cobra.Command {
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
 				cfg, err := config.Load(".")
 				if err != nil {
-					return fmt.Errorf("load config: %w", err)
+					return importConfigError(err)
 				}
 				if err := validateVibeImport(".", cfg); err != nil {
 					return err
@@ -408,11 +408,13 @@ func importAll(root string, cfg *config.Config) error {
 	return importErr
 }
 
-// importConfigError wraps a config load failure. It suggests init only
-// when no enclosing project would make that a second, nested one.
+// importConfigError returns a config load failure as the import command
+// reports it. A missing config stays the coded error every command
+// prints, code first, whose fix line gives the init advice once, or
+// points at the enclosing project. Any other failure names the step.
 func importConfigError(err error) error {
-	if _, nested := projectAboveMissingConfig(err); nested {
-		return fmt.Errorf("load config: %w", err)
+	if errs.CodeOf(err) == errs.CodeConfigMissing {
+		return err
 	}
-	return fmt.Errorf("load config: %w (run `agnostic-ai init` first)", err)
+	return fmt.Errorf("load config: %w", err)
 }
