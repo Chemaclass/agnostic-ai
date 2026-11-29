@@ -174,7 +174,7 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 // step's limit joined to a different probe failure. A failed cleanup
 // stays in the text either way.
 func mcpProbeFailure(err error, timedOut bool, timeout time.Duration, sensitive []string) string {
-	probe, cleanup := mcpprobe.SplitCleanup(err)
+	cleanup, probe := mcpprobe.SplitCleanup(err)
 	if !timedOut || probe == nil || !errors.Is(probe, context.DeadlineExceeded) {
 		return preview.RedactText(err.Error(), sensitive...)
 	}

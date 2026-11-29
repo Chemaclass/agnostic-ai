@@ -131,18 +131,18 @@ type probeAndCleanup struct {
 func (e *probeAndCleanup) Error() string   { return e.probe.Error() + "; " + e.cleanup.Error() }
 func (e *probeAndCleanup) Unwrap() []error { return []error{e.probe, e.cleanup} }
 
-// SplitCleanup returns the probe's own failure and the cleanup failure
-// that err holds; either may be nil. A caller that judges why the probe
+// SplitCleanup returns the cleanup failure that err holds and the probe's
+// own failure; either may be nil. A caller that judges why the probe
 // failed must not read a cleanup step's error, which has its own limits,
 // as the probe's.
-func SplitCleanup(err error) (probe error, cleanup *CleanupError) {
+func SplitCleanup(err error) (cleanup *CleanupError, probe error) {
 	if both, ok := errors.AsType[*probeAndCleanup](err); ok {
-		return both.probe, both.cleanup
+		return both.cleanup, both.probe
 	}
 	if only, ok := errors.AsType[*CleanupError](err); ok {
-		return nil, only
+		return only, nil
 	}
-	return err, nil
+	return nil, err
 }
 
 type probeError struct {
