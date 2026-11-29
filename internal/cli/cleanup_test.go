@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -81,5 +83,70 @@ func TestCleanupCmd_BareInvocationRemovesBakFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("expected .bak removed by bare cleanup, err=%v", err)
+	}
+}
+
+// Regression for #4204: a backup sync --backup wrote outlives its output
+// once the spec is removed. cleanup must still remove it.
+func TestCleanup_RemovesBackupOfRemovedOutput(t *testing.T) {
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	specPath := filepath.Join(dir, ".agnostic-ai", "rules", "b.md")
+	out := filepath.Join(dir, ".claude", "rules", "b.md")
+	bak := out + ".bak"
+	unrelated := filepath.Join(dir, "notes.txt.bak")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(specPath, "---\ndescription: b\n---\nRule B.\n")
+	if err := runSync(t); err != nil {
+		t.Fatal(err)
+	}
+	write(out, "a hand edit\n")
+	write(specPath, "---\ndescription: b\n---\nRule B2.\n")
+	if err := runSync(t, "--backup"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSync(t); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(bak); err != nil {
+		t.Fatalf("setup: sync should keep the backup of the removed output: %v", err)
+	}
+	write(unrelated, "mine\n")
+
+	var listed bytes.Buffer
+	prev := logOut
+	logOut = &listed
+	err := runCleanupBackups(".", true)
+	logOut = prev
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(listed.String(), filepath.Join(".claude", "rules", "b.md.bak")) {
+		t.Errorf("dry-run should list the backup of the removed output, got:\n%s", listed.String())
+	}
+	if _, err := os.Stat(bak); err != nil {
+		t.Errorf("dry-run should not delete: %v", err)
+	}
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"cleanup"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(bak); !os.IsNotExist(err) {
+		t.Errorf("expected the backup of the removed output gone, err=%v", err)
+	}
+	if _, err := os.Stat(unrelated); err != nil {
+		t.Errorf("unrelated backup must survive: %v", err)
 	}
 }

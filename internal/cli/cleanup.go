@@ -33,7 +33,8 @@ func newCleanupCmd() *cobra.Command {
 
 Today only .bak cleanup is supported. It removes the ` + "`<path>.bak`" + ` backups
 that ` + "`sync --backup`" + ` writes, scoped to the paths the configured adapters
-emit plus the entry-point files (CLAUDE.md, AGENTS.md, ...). Unrelated
+emit plus the entry-point files (CLAUDE.md, AGENTS.md, ...), and the
+recorded backups of outputs sync has since removed. Unrelated
 .bak files (vim backups, manual saves, other tools) are never touched.
 
 Pair with --dry-run to preview the deletions without touching disk.`,
@@ -114,9 +115,10 @@ func runCleanupBackups(root string, dryRun bool) error {
 }
 
 // syncBackupPaths returns the `<path>.bak` paths `sync --backup` creates:
-// one per emitted adapter file plus per entry-point file, deduplicated. The
-// emitted set is captured the same way check and revert compute it, so
-// cleanup only ever targets sync-written backups, never unrelated *.bak.
+// one per emitted adapter file plus per entry-point file, and the recorded
+// ones of removed outputs, deduplicated. The emitted set is captured the
+// same way check and revert compute it, so cleanup only ever targets
+// sync-written backups, never unrelated *.bak.
 func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	seen := map[string]bool{}
 	// A file under the source folders is the user's: sync writes no
@@ -148,6 +150,12 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 		}
 	}
 	for _, p := range generatedEntryPoints(cfg, cfg.Targets) {
+		add(p)
+	}
+	// An output sync has since removed is in neither list, yet its
+	// backup is still on disk. The state file records it, and only an
+	// intact one is taken, as revert does.
+	for _, p := range missingRecordedBackups(cfg) {
 		add(p)
 	}
 	return out, nil
