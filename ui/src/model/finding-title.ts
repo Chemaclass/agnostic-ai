@@ -66,6 +66,7 @@ const TITLES: Record<string, string> = {
   LINT064: 'A project file turns on automatic approvals, which only the home config may do.',
   LINT065: 'A Copilot environment spec has an invalid setup option.',
   LINT066: 'A cloud environment requirement has an invalid entry or carries a value.',
+  LINT069: 'A field holds a list, a map or a number where tools read text.',
   LINT068: 'A folder has a name close to a spec folder, so its specs reach no tool.',
   LINT067: 'Shared memory is on, but its project list is missing, so tools load nothing.',
   'lint-incomplete': 'The check stopped before it finished, so some findings may be missing.',
