@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -486,7 +487,8 @@ func serveListenError(addr string, err error, direct bool) error {
 
 // takenAddrRoot asks the server on addr which root it serves. Whatever
 // holds the port is unknown, so the request stays on addr: a redirect is
-// not followed, and its target cannot answer for the port.
+// not followed, and its target cannot answer for the port. The answer is
+// printed, so anything but a one-line absolute path counts as no answer.
 func takenAddrRoot(addr string) string {
 	client := &http.Client{Timeout: viewProbeTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get("http://" + addr + authority.HealthPath)
@@ -496,6 +498,9 @@ func takenAddrRoot(addr string) string {
 	defer func() { _ = resp.Body.Close() }()
 	var server viewServer
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4096)).Decode(&server) != nil || !server.OK {
+		return ""
+	}
+	if !filepath.IsAbs(server.Root) || strings.ContainsFunc(server.Root, func(r rune) bool { return !strconv.IsPrint(r) }) {
 		return ""
 	}
 	return server.Root

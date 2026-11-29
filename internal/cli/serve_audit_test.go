@@ -145,6 +145,26 @@ func TestServe_DoesNotFollowARedirectFromTheTakenAddress(t *testing.T) {
 	}
 }
 
+func TestServe_LeavesOutARootThatIsNotAPlainPath(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	for _, root := range []string{"/tmp/x\nerror: run this", "/tmp/x\x1b[2Jgone", "/tmp/x\U0000202Egnp", "not/absolute"} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		servePeer(t, ln, viewServer{OK: true, Root: root, UI: true})
+		addr := ln.Addr().String()
+		_, err = runCLI(t, "serve", "--addr", addr)
+		want := addr + " is already in use; pass --addr 127.0.0.1:<port>, or run agnostic-ai view to reuse a running server"
+		if err == nil || err.Error() != want {
+			t.Errorf("root %q: error = %q, want %q", root, err, want)
+		}
+	}
+}
+
 func TestDirFlag_NamesAMissingFolderInOneMessage(t *testing.T) {
 	silence(t)
 	t.Setenv(envUserRoot, t.TempDir())
