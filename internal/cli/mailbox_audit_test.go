@@ -133,3 +133,19 @@ func TestMailboxDone_ASecondDoneSaysOneAlreadyWaits(t *testing.T) {
 		t.Errorf("mailbox list help does not explain count and cap: %s", list)
 	}
 }
+
+func TestMailboxStats_PlainOutputRoundsRatios(t *testing.T) {
+	ratio, seconds := 17.0/21, 0.023458
+	stats := mailbox.Stats{}
+	stats.Refusals.PerSendAttempt = &ratio
+	stats.DeliverySeconds.Median = &seconds
+	var out strings.Builder
+	if err := printMailboxStats(&out, stats, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"refusals.perSendAttempt: 0.81\n", "deliverySeconds.median: 0.023\n", "threads.total: 0\n"} {
+		if !strings.Contains(out.String(), line) {
+			t.Errorf("plain stats miss %q:\n%s", line, out.String())
+		}
+	}
+}

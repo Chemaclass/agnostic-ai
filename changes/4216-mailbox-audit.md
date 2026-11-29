@@ -6,3 +6,4 @@
 - `mailbox release` prints how many paths it released and where, such as `Released 1 path in /Users/you/Code/app.`, and `Released 0 paths: this session holds none of them in /Users/you/Code/app.` when it held none. Before, it printed `Released.` in every case.
 - A second `mailbox done` while the first waits for approval says `A done message for this thread already waits for approval.` Before, it said the thread was closing or closed while `mailbox show` still printed `"status": "open"`. The guard stays `closed`.
 - `mailbox list --help` explains `cap` and `count`: a done message and a rejected message do not count toward the limit.
+- `mailbox stats` rounds a fraction to three decimals in its plain output, such as `refusals.perSendAttempt: 0.81`. Before, it printed 16 digits. `--json` keeps every digit.

@@ -168,7 +168,7 @@ Handoff accepted. Work only in /Users/you/Code/app: src/parser.go.
 agnostic-ai mailbox stats [--since <date>] [--json]
 ```
 
-Prints counts and durations from every thread on this computer. Run it anywhere; it needs no session, takes no lock, and changes no file. `--since 2026-11-01` counts only messages, events and refusals at or after that date (UTC); a thread counts when it has a message from then on. `--json` prints the same numbers as JSON with schema `mailbox-stats/v1`. The plain output prints each value as its dotted JSON key.
+Prints counts and durations from every thread on this computer. Run it anywhere; it needs no session, takes no lock, and changes no file. `--since 2026-11-01` counts only messages, events and refusals at or after that date (UTC); a thread counts when it has a message from then on. `--json` prints the same numbers as JSON with schema `mailbox-stats/v1`. The plain output prints each value as its dotted JSON key, with a fraction rounded to three decimals. `--json` keeps every digit.
 
 The output holds no message text, paths or session IDs, and draws no conclusions: zero human actions proves neither that you were watching nor that you were not. Every duration is in seconds. With no data, counts are 0 and every median, percentile and ratio is `null`. An empty or missing mailbox exits 0. A thread file that cannot be read is skipped and named on standard error.
 
@@ -221,10 +221,10 @@ refusals.total: 1
 refusals.withThread: 1
 refusals.withoutThread: 0
 refusals.byGuard.secret: 1
-refusals.perSendAttempt: 0.3333333333333333
+refusals.perSendAttempt: 0.333
 deliverySeconds.count: 1
-deliverySeconds.median: 0.023458
-deliverySeconds.p90: 0.023458
+deliverySeconds.median: 0.023
+deliverySeconds.p90: 0.023
 humanActions.pause: 0
 humanActions.resume: 0
 humanActions.stop: 0
