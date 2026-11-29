@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -202,6 +203,9 @@ func newMigrateCmd() *cobra.Command {
 			return cobra.NoArgs(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if list && dryRun {
+				return errs.Coded(errs.CodeFlagConflict, "--list cannot be combined with --dry-run")
+			}
 			scope, err := resolveMigrationScope(userLevel)
 			if err != nil {
 				return err
@@ -248,7 +252,6 @@ func newMigrateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&list, "list", false, "List every migration and whether it applies here.")
 	cmd.Flags().StringSliceVar(&only, "only", nil, "Run only these migration groups (comma-separated).")
 	addScopeFlag(cmd, &userLevel, "Rewrite the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, checked against the targets sync --scope user writes.")
-	cmd.MarkFlagsMutuallyExclusive("list", "dry-run")
 	return cmd
 }
 

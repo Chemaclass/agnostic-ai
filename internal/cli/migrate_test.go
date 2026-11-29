@@ -600,8 +600,9 @@ func TestMigrate_ConfigFileNameSkipsWhenGitIgnoresTheNewName(t *testing.T) {
 
 func TestMigrate_ListAndDryRunAreExclusive(t *testing.T) {
 	newProject(t)
-	if _, err := runCLI(t, "migrate", "--list", "--dry-run"); err == nil {
-		t.Error("--list with --dry-run must fail, not ignore --dry-run")
+	_, err := runCLI(t, "migrate", "--list", "--dry-run")
+	if err == nil || !strings.HasPrefix(err.Error(), "[AAI-302] --list cannot be combined with --dry-run") {
+		t.Errorf("--list with --dry-run must fail with the coded conflict, not ignore --dry-run: %v", err)
 	}
 }
 
