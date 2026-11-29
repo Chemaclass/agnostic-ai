@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -755,5 +756,23 @@ func TestCompare_FieldThatChangesNoOutputIsNotUnsupported(t *testing.T) {
 	r := findCompareResult(t, out, path, "alwaysApply", "claude")
 	if r.Status != statusUnknown || r.Reason != "the output is the same without this field" {
 		t.Errorf("claude alwaysApply: %+v, want unknown with the same-output reason", r)
+	}
+}
+
+// The help names each result the way the report prints it.
+func TestCompare_HelpListsEveryStatusAsPrinted(t *testing.T) {
+	help, err := runCompare(t, "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, status := range []compareStatus{statusPreserved, statusTranslated, statusUnsupported, statusExcluded, statusUnknown} {
+		if !strings.Contains(help, "\n  "+fmt.Sprintf("%-11s", status)+"  ") {
+			t.Errorf("help has no legend line for %q:\n%s", status, help)
+		}
+	}
+	for _, stale := range []string{"drops", "never receives"} {
+		if strings.Contains(help, stale) {
+			t.Errorf("help uses %q, which the report never prints:\n%s", stale, help)
+		}
 	}
 }

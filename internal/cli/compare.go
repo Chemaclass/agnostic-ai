@@ -42,6 +42,29 @@ const (
 	statusUnknown compareStatus = "unknown"
 )
 
+// compareStatusLegend is the help's one line per status, in the order
+// the statuses are declared.
+var compareStatusLegend = []struct {
+	status  compareStatus
+	meaning string
+}{
+	{statusPreserved, "written under the same key with the same values"},
+	{statusTranslated, "written under another key or file, with rewritten values, or only in part"},
+	{statusUnsupported, "the target has no place for the field or the kind"},
+	{statusExcluded, "the spec does not reach the target, or sets no value for it"},
+	{statusUnknown, "the written files do not show either way"},
+}
+
+// compareStatusHelp renders compareStatusLegend for the command help.
+func compareStatusHelp() string {
+	var b strings.Builder
+	b.WriteString("Each result is one of:\n")
+	for _, l := range compareStatusLegend {
+		fmt.Fprintf(&b, "  %-11s  %s\n", l.status, l.meaning)
+	}
+	return b.String()
+}
+
 // ruleActivationFields are the portable rule fields that decide where and
 // when a rule loads. Other rule fields carry text, not activation.
 var ruleActivationFields = map[string]bool{
@@ -104,10 +127,10 @@ func newCompareCmd() *cobra.Command {
 		Use:   "compare <target> <target>",
 		Short: "Compare fields, rule activation, hooks, MCP connections, and permissions.",
 		Long: "Emits agents, skills, rules with scope or activation fields, hooks, MCP servers, and portable permissions " +
-			"to both targets in memory, then reports per field whether each " +
-			"target preserves, translates, drops, or never receives it. " +
+			"to both targets in memory, then reports one result per field and target. " +
 			"Uses the project's specs, output options, and x-<target> " +
 			"overrides. Writes nothing.\n\n" +
+			compareStatusHelp() + "\n" +
 			"Coverage includes agent and skill fields, rule scope/activation, hook configuration, MCP connection fields, and portable permissions. " +
 			"A preserved field is written under the same key; that does not " +
 			"prove both tools behave the same, that a hook ran, or that an MCP server connects. " +
