@@ -147,16 +147,27 @@ const projectHookCapability = projectHookMissing + "\n" + projectHookProbe
 
 const projectPreCommitHookChecks = projectHookResolver + "\n" + projectHookCapability + "\n\"$agnostic_ai_bin\" project --check --against index || exit 1"
 
-const projectSyncHookChecks = projectHookResolver + `
-[ -f "$root/agnostic-ai.yaml" ] || exit 0
-` + projectHookCapability + "\n\"$agnostic_ai_bin\" project"
+// projectSyncHookConfigV1 skipped a project whose config has the legacy
+// name, which the CLI still loads.
+const projectSyncHookConfigV1 = `[ -f "$root/agnostic-ai.yaml" ] || exit 0`
+
+const projectSyncHookConfig = `[ -f "$root/agnostic-ai.yaml" ] || [ -f "$root/agnostic.config.yaml" ] || exit 0`
+
+const projectSyncHookChecks = projectHookResolver + "\n" + projectSyncHookConfig + "\n" + projectHookCapability + "\n\"$agnostic_ai_bin\" project"
+
+// syncHookUpgrades are the lines an installed sync hook replaces on the
+// next install.
+var syncHookUpgrades = map[string]string{
+	projectHookMissingV1:    projectHookMissing,
+	projectSyncHookConfigV1: projectSyncHookConfig,
+}
 
 var postCheckoutHook = hookBlock{
 	file:         "post-checkout",
 	sentinel:     "# agnostic-ai install-hook --post-checkout",
 	checks:       `[ "$3" = "1" ] || exit 0` + "\n" + projectSyncHookChecks,
 	legacyChecks: `[ "$3" = "1" ] || exit 0` + "\n" + legacyProjectSyncHookChecks,
-	upgrades:     map[string]string{projectHookMissingV1: projectHookMissing},
+	upgrades:     syncHookUpgrades,
 }
 
 var postMergeHook = hookBlock{
@@ -164,7 +175,7 @@ var postMergeHook = hookBlock{
 	sentinel:     "# agnostic-ai install-hook --post-checkout (post-merge)",
 	checks:       projectSyncHookChecks,
 	legacyChecks: legacyProjectSyncHookChecks,
-	upgrades:     map[string]string{projectHookMissingV1: projectHookMissing},
+	upgrades:     syncHookUpgrades,
 }
 
 // postRewriteHook syncs after a rebase, pull --rebase included, which
@@ -174,6 +185,7 @@ var postRewriteHook = hookBlock{
 	file:     "post-rewrite",
 	sentinel: "# agnostic-ai install-hook --post-checkout (post-rewrite)",
 	checks:   `[ "$1" = "rebase" ] || exit 0` + "\n" + projectSyncHookChecks,
+	upgrades: syncHookUpgrades,
 }
 
 // syncHookBlocks are the hooks --post-checkout writes.
