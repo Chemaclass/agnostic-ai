@@ -35,8 +35,8 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 	for _, e := range out {
 		names = append(names, e.Name)
 	}
-	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,words,off" {
-		t.Errorf("kept %s, want stdio,remote,native,untyped-url,words,off", got)
+	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,off" {
+		t.Errorf("kept %s, want stdio,remote,native,untyped-url,off", got)
 	}
 	if len(in) != 10 {
 		t.Error("the input must stay as it was")
@@ -46,7 +46,7 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 	}
 	FlushCoverageNotes()
 	got := buf.String()
-	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"url-list"`, "4 "} {
+	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"url-list"`, `"words"`, "5 "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("note misses %s: %q", want, got)
 		}

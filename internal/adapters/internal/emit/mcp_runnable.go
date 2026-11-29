@@ -31,7 +31,7 @@ func RunnableMCPs(target string, mcps []spec.Entry) []spec.Entry {
 		return mcps
 	}
 	NoteFieldNoOp(target, spec.KindMCP, "command", len(left),
-		"an MCP server needs a command or a url as text, so sync leaves out "+strings.Join(left, ", "))
+		"an MCP server needs a command or a url as text, with the arguments under args, so sync leaves out "+strings.Join(left, ", "))
 	return out
 }
 
@@ -53,16 +53,9 @@ func unusableMCP(target string, e spec.Entry) bool {
 	if native, _ := e.Meta[XPrefix+target].(map[string]any); len(native) > 0 {
 		return false
 	}
-	switch command := e.Meta["command"].(type) {
-	case string:
-		if strings.TrimSpace(command) != "" {
-			return false
-		}
-	case []any:
-		// Some tools take the command as a list of words.
-		if len(command) > 0 {
-			return false
-		}
+	// Text only: no adapter reads a command written as a list of words.
+	if command, _ := e.Meta["command"].(string); strings.TrimSpace(command) != "" {
+		return false
 	}
 	for _, key := range []string{"url", "httpUrl", "serverUrl"} {
 		if url, _ := e.Meta[key].(string); strings.TrimSpace(url) != "" {
