@@ -300,6 +300,38 @@ func TestUpgradeRequires_RefusesUserHome(t *testing.T) {
 	assertAbsent(t, filepath.Join(".agnostic-ai", projectLockName))
 }
 
+func TestUpgradeRequires_UnstableBuildErrorNamesRemedy(t *testing.T) {
+	check := func(t *testing.T) {
+		t.Helper()
+		err := executeUpgradeRequiresForTest(t, "v0.100.1-0.20261129133643-2ac3061e0ac4")
+		if err == nil {
+			t.Fatal("upgrade --requires on a pseudo-version build must fail")
+		}
+		for _, want := range []string{
+			`this build is "v0.100.1-0.20261129133643-2ac3061e0ac4"`,
+			"install a stable release (agnostic-ai upgrade)",
+			"edit the requires value by hand in the project config, or in the local override when that sets it",
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q is missing %q", err, want)
+			}
+		}
+		// A named file would be wrong for a legacy or locally overridden project.
+		if strings.Contains(err.Error(), ".yaml") {
+			t.Errorf("error %q names a config file", err)
+		}
+	}
+	t.Run("with a project config", func(t *testing.T) {
+		requiresProject(t, "0.76.0")
+		check(t)
+	})
+	t.Run("without a project config", func(t *testing.T) {
+		t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+		testutil.TempCwd(t)
+		check(t)
+	})
+}
+
 func TestUpgradeRequires_NamesPendingMigrations(t *testing.T) {
 	requiresProject(t, "0.76.0")
 	if err := os.Rename(config.ConfigFileName, config.LegacyConfigFileName); err != nil {

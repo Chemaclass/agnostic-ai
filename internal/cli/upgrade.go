@@ -121,10 +121,13 @@ func newUpgradeCmd() *cobra.Command {
 
 type upgradeDeps struct {
 	expectedLatest string
-	companion      *upgradeCompanionDeps
-	detect         func(string) (upgradeInfo, error)
-	run            func(io.Writer, string) error
-	install        func(io.Writer, string, string, string, *http.Client) error
+	// quiet drops the status lines of an upgrade, as --quiet asks. Notes,
+	// errors and the --check report still print.
+	quiet     bool
+	companion *upgradeCompanionDeps
+	detect    func(string) (upgradeInfo, error)
+	run       func(io.Writer, string) error
+	install   func(io.Writer, string, string, string, *http.Client) error
 }
 
 func defaultUpgradeDeps() upgradeDeps {
@@ -170,8 +173,10 @@ stays a minimum and an exact release stays exact; a range becomes a
 minimum. Existing local requires overrides are updated too. This mode
 does not install a binary or change package dependencies.
 
-Pass --check to show install details without changing anything. --run
-is still accepted for compatibility.`,
+Pass --check to show install details without changing anything. It
+looks up the latest release online, waits up to 2 seconds, and prints
+"Latest: unknown" with the reason when the lookup fails. --run is still
+accepted for compatibility.`,
 		Example: `  # Upgrade to the latest release
   agnostic-ai upgrade
 
@@ -212,6 +217,7 @@ is still accepted for compatibility.`,
 			}
 			run := deps
 			run.expectedLatest = confirmedRelease
+			run.quiet = verbosity < levelDefault
 			err := runUpgradeWithDeps(out, checkOnly, want, cmd.Root().Version, run)
 			if run.expectedLatest != "" {
 				if err != nil {
@@ -226,7 +232,7 @@ is still accepted for compatibility.`,
 	cmd.Flags().StringVar(&confirmedRelease, "companion-confirmed-release", "", "Internal: refuse to upgrade to a different release")
 	_ = cmd.Flags().MarkHidden("companion-confirmed-release")
 	cmd.Flags().Bool("run", false, "Run upgrade (now the default)")
-	cmd.Flags().BoolVar(&checkOnly, "check", false, "Print detection details and exit without running")
+	cmd.Flags().BoolVar(&checkOnly, "check", false, "Print install details and the latest release (looked up online) without changing anything")
 	cmd.Flags().StringVar(&targetVersion, "version", "", "Install this release instead of the latest (e.g. v0.56.1)")
 	cmd.Flags().BoolVar(&reconcile, "requires", false, "Raise project requires to the installed stable release, keeping its form, update the schema URL, then sync")
 	cmd.Flags().BoolVar(&guided, "guided", false, "Internal: with --requires, raise requires only and skip sync, for the guided upgrade")
@@ -295,7 +301,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 		// command and left the companion behind.
 		installed, companionErr = deps.companion.installed()
 		if companionErr == nil && installed && (info.Path != "" || info.LinkPath != "") {
-			companionErr = refreshUpgradedCompanion(out, info, info.Version, *deps.companion)
+			companionErr = refreshCompanionForUpgrade(out, deps.quiet, info, info.Version, *deps.companion)
 		}
 		if companionErr != nil {
 			return &companionUpgradeError{cause: companionErr, cliCurrent: true}
@@ -303,7 +309,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 		return nil
 	}
 	if companionErr == nil && installed {
-		companionErr = refreshUpgradedCompanion(out, info, want, *deps.companion)
+		companionErr = refreshCompanionForUpgrade(out, deps.quiet, info, want, *deps.companion)
 	}
 	if notYet, ok := errors.AsType[cliNotYetPublished](companionErr); ok {
 		return notYet
@@ -315,7 +321,15 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 }
 
 func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, info upgradeInfo, deps upgradeDeps) error {
-	printUpgradeInfo(out, info, requestedVersion)
+	// status takes the lines --quiet drops. The --check report is that
+	// mode's whole job, so it prints either way.
+	status := out
+	if deps.quiet && !checkOnly {
+		status = io.Discard
+		printQuietUpgradeWarnings(out, info)
+	} else {
+		printUpgradeInfo(out, info, requestedVersion)
+	}
 	if checkOnly {
 		if info.Method == installNPM && info.Command == "" {
 			_, _ = fmt.Fprintln(out, "! "+npmUpgradeGuidance)
@@ -323,11 +337,11 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 		return nil
 	}
 	if requestedVersion != "" {
-		return installRequestedVersion(out, info, requestedVersion, deps)
+		return installRequestedVersion(out, status, info, requestedVersion, deps)
 	}
 	if info.Latest != "" && info.Version != "" && versionsEqual(info.Version, info.Latest) {
-		_, _ = fmt.Fprintf(out, "\nAlready on latest (%s). No binary update needed.\n", info.Latest)
-		printUpgradeRequiresHint(out, info.Version)
+		_, _ = fmt.Fprintf(status, "\nAlready on latest (%s). No binary update needed.\n", info.Latest)
+		printUpgradeRequiresHint(status, info.Version)
 		return nil
 	}
 	if info.Method == installBinary {
@@ -340,10 +354,10 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 		if err := requireLatestProvenance(info.Latest); err != nil {
 			return err
 		}
-		if err := downloadRelease(out, info.Path, info.Latest, deps); err != nil {
+		if err := downloadRelease(out, status, info.Path, info.Latest, deps); err != nil {
 			return err
 		}
-		_, _ = fmt.Fprintf(out, "Upgraded %s to %s.\n", info.Path, info.Latest)
+		_, _ = fmt.Fprintf(status, "Upgraded %s to %s.\n", info.Path, info.Latest)
 		return nil
 	}
 	if info.Command == "" {
@@ -363,7 +377,7 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 		}
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "\n→ %s\n", info.Command)
+	_, _ = fmt.Fprintf(status, "\n→ %s\n", info.Command)
 	if err := deps.run(out, info.Command); err != nil {
 		return fmt.Errorf("upgrade: run %s: %w", info.Command, err)
 	}
@@ -373,29 +387,31 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 // installRequestedVersion installs one named release. Unlike the latest
 // path it allows a downgrade, which is the case that motivated the flag:
 // a project pinned behind the installed CLI had no way back other than
-// re-running the installer by hand.
-func installRequestedVersion(out io.Writer, info upgradeInfo, requestedVersion string, deps upgradeDeps) error {
+// re-running the installer by hand. status takes the lines --quiet drops.
+func installRequestedVersion(out, status io.Writer, info upgradeInfo, requestedVersion string, deps upgradeDeps) error {
 	if info.Version != "" && versionsEqual(info.Version, requestedVersion) {
-		_, _ = fmt.Fprintf(out, "\nAlready on %s. No binary install needed.\n", requestedVersion)
-		printUpgradeRequiresHint(out, info.Version)
+		_, _ = fmt.Fprintf(status, "\nAlready on %s. No binary install needed.\n", requestedVersion)
+		printUpgradeRequiresHint(status, info.Version)
 		return nil
 	}
 	if info.Method != installBinary {
 		return fmt.Errorf("upgrade: --version needs a standalone binary install, and this one is %s; pin the version through %s itself, or install a standalone binary from %s",
 			info.Method, info.Method, releasesHTMLURL)
 	}
-	if err := downloadRelease(out, info.Path, requestedVersion, deps); err != nil {
+	if err := downloadRelease(out, status, info.Path, requestedVersion, deps); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "Installed %s at %s.\n", requestedVersion, info.Path)
+	_, _ = fmt.Fprintf(status, "Installed %s at %s.\n", requestedVersion, info.Path)
 	return nil
 }
 
 // downloadRelease fetches one release archive and replaces the binary at
 // path with it. The caller reports the outcome, since upgrading to latest
 // and installing a named version say different things about the same work.
-func downloadRelease(out io.Writer, path, version string, deps upgradeDeps) error {
-	_, _ = fmt.Fprintf(out, "\nDownloading and installing %s...\n", version)
+// The installer writes to out under --quiet too: it reports whether the
+// build provenance was checked.
+func downloadRelease(out, status io.Writer, path, version string, deps upgradeDeps) error {
+	_, _ = fmt.Fprintf(status, "\nDownloading and installing %s...\n", version)
 	if err := deps.install(out, path, version, releasesBaseURL, &http.Client{Timeout: time.Minute}); err != nil {
 		return fmt.Errorf("upgrade: %w", err)
 	}
@@ -742,6 +758,26 @@ func printUpgradeInfo(out io.Writer, info upgradeInfo, requested string) {
 			_, _ = fmt.Fprintf(out, "  - %s\n", s)
 		}
 	}
+	printUpgradeNotes(out, info)
+}
+
+// printQuietUpgradeWarnings prints what --quiet keeps of the report: the
+// facts a user needs to judge the run. A release lookup that failed
+// reads as "up to date" otherwise, and the note about a copy that wins
+// on PATH is no use without the path of that copy.
+func printQuietUpgradeWarnings(out io.Writer, info upgradeInfo) {
+	if info.Latest == "" && info.LatestError != nil {
+		_, _ = fmt.Fprintf(out, "! Latest release unknown (%v)\n", info.LatestError)
+	}
+	for _, s := range info.Shadows {
+		_, _ = fmt.Fprintf(out, "! PATH shadow: %s\n", s)
+	}
+	printUpgradeNotes(out, info)
+}
+
+// printUpgradeNotes prints the warnings about this install, which --quiet
+// keeps.
+func printUpgradeNotes(out io.Writer, info upgradeInfo) {
 	for _, n := range info.Notes {
 		_, _ = fmt.Fprintf(out, "! %s\n", n)
 	}

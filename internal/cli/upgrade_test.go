@@ -464,6 +464,19 @@ func TestUpgradeCommand_ExecutesAndChecksBothInstallPaths(t *testing.T) {
 	}
 }
 
+func TestUpgradeCommand_CheckHelpNamesOnlineLookup(t *testing.T) {
+	cmd := newUpgradeCmdWithDeps(upgradeDeps{})
+	usage := cmd.Flags().Lookup("check").Usage
+	if !strings.Contains(usage, "looked up online") {
+		t.Errorf("--check usage = %q, want it to name the online lookup", usage)
+	}
+	for _, want := range []string{"looks up the latest release online", "Latest: unknown"} {
+		if !strings.Contains(cmd.Long, want) {
+			t.Errorf("upgrade help is missing %q:\n%s", want, cmd.Long)
+		}
+	}
+}
+
 func TestStandalonePlatformError_WindowsInstallerGuidance(t *testing.T) {
 	err := standalonePlatformError("windows")
 	if err == nil || !strings.Contains(err.Error(), "irm "+windowsInstallerURL+" | iex") {
