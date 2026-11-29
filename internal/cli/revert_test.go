@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,6 +73,48 @@ func TestRevertCmd_RejectsPositionalArguments(t *testing.T) {
 		t.Errorf("revert claude: err = %v, want a hint to use --only claude", err)
 	}
 	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+// The text and --json reports come from one walk, so they name the same
+// files (#4205).
+func TestRevertCmd_TextAndJSONReportTheSamePaths(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"revert", "-t", "claude", "--dry-run", "--json"})
+	out := &bytes.Buffer{}
+	root.SetOut(out)
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	result := assertJSONShape(t, out)
+	var fromJSON []string
+	for _, list := range []string{"writes", "skipped"} {
+		records, _ := result[list].([]any)
+		for _, r := range records {
+			rec, _ := r.(map[string]any)
+			path, _ := rec["path"].(string)
+			fromJSON = append(fromJSON, path)
+		}
+	}
+
+	buf := captureLog(t)
+	if _, err := runCLI(t, "revert", "-t", "claude", "--dry-run", "-v"); err != nil {
+		t.Fatal(err)
+	}
+	var fromText []string
+	for _, line := range strings.Split(buf.String(), "\n") {
+		// A file line reads "    <action>: <path> ...".
+		if _, rest, ok := strings.Cut(line, ": "); ok && strings.HasPrefix(line, "    ") {
+			fromText = append(fromText, strings.Fields(rest)[0])
+		}
+	}
+
+	slices.Sort(fromJSON)
+	slices.Sort(fromText)
+	if len(fromJSON) < 2 || !slices.Equal(fromJSON, fromText) {
+		t.Errorf("--json paths = %v, text paths = %v, want the same two or more", fromJSON, fromText)
+	}
 }
 
 func TestRevertOne_RestoresFromBak(t *testing.T) {
