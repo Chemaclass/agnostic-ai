@@ -23,6 +23,12 @@ func TestSplitSourceRef(t *testing.T) {
 		{"github.com/foo/bar", "github.com/foo/bar", ""},
 		{"github.com/foo/bar@v1.2.0", "github.com/foo/bar", "v1.2.0"},
 		{"git@host:foo/bar@v1", "git@host:foo/bar", "v1"},
+		{"git@host:foo/bar", "git@host:foo/bar", ""},
+		{"git@host:foo/bar@feature/x", "git@host:foo/bar", "feature/x"},
+		{"ssh://git@host/foo/bar", "ssh://git@host/foo/bar", ""},
+		{"ssh://git@host/foo/bar@v1", "ssh://git@host/foo/bar", "v1"},
+		{"https://user@host/foo/bar", "https://user@host/foo/bar", ""},
+		{"github.com/foo/bar@feature/x", "github.com/foo/bar", "feature/x"},
 		{"./local/pack", "./local/pack", ""},
 	}
 	for _, c := range cases {

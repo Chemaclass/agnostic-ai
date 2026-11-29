@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -208,5 +209,43 @@ func TestInsideAProject_EveryCommandUsesOneSentence(t *testing.T) {
 				t.Errorf("want %q in:\n%s", want, text)
 			}
 		})
+	}
+}
+
+func TestPacksAdd_OutsideAProjectFailsAndWritesNothing(t *testing.T) {
+	root := projectWithSubfolder(t)
+	writeFile(t, filepath.Join("pk", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+
+	out, err := runCLI(t, "packs", "add", "./pk")
+	if errs.CodeOf(err) != errs.CodeConfigMissing {
+		t.Fatalf("packs add in a folder with no config: err = %v\n%s", err, out)
+	}
+	if text := ErrorText(err); !strings.Contains(text, "inside the agnostic-ai project at "+root) {
+		t.Errorf("the error does not name the enclosing project:\n%s", text)
+	}
+	for _, path := range []string{".agnostic-ai", ".gitignore", packsLockfile} {
+		if _, statErr := os.Lstat(path); !os.IsNotExist(statErr) {
+			t.Errorf("a refused packs add left %s in the subfolder", path)
+		}
+	}
+}
+
+func TestPacksRemove_OutsideAProjectNamesItButStillRemovesAStrayPack(t *testing.T) {
+	projectWithSubfolder(t)
+
+	if _, err := runCLI(t, "packs", "remove", "pk"); errs.CodeOf(err) != errs.CodeConfigMissing {
+		t.Errorf("packs remove in a folder with no config: err = %v", err)
+	}
+
+	// An older version installed packs in such a folder.
+	writeFile(t, filepath.Join("pk", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+	if err := runPacksAdd(".", "./pk", "", &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "packs", "remove", "pk"); err != nil {
+		t.Fatalf("removing a stray pack: %v\n%s", err, out)
+	}
+	if _, err := os.Lstat(filepath.Join(packsDir, "pk")); !os.IsNotExist(err) {
+		t.Errorf("the stray pack is still installed: %v", err)
 	}
 }

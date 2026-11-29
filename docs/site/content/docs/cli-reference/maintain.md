@@ -113,6 +113,8 @@ agnostic-ai packs update --latest [name]   # move to the newest commit of the re
 agnostic-ai packs remove superpowers
 ```
 
+`add` and `remove` change the installed packs only: run `agnostic-ai sync` afterwards to write or remove the files in your tools. Both fail in a folder with no config. `--quiet` drops the success line of `add`, `remove` and `update`. `packs update <name>` exits 1 when that pack is not installed. Each subcommand's `--help` lists the source forms and examples.
+
 ## hook paths
 
 Run inside an edit hook to print the files the edit leaves on disk, one per line. [Edited paths](@/docs/spec-format/hook-reference.md#edited-paths) explains the input, tool detection, and exit codes.

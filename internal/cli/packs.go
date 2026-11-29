@@ -88,9 +88,42 @@ func newPacksAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <source>",
 		Short: "Install a spec pack from a Git URL or local directory.",
-		Args:  cobra.ExactArgs(1),
+		Long: `Install a spec pack into .agnostic-ai/packs/<name>/ and record it in
+agnostic.packs.lock. Run it from the project root, then run
+agnostic-ai sync to write the pack's specs to your tools.
+
+A source is one of:
+
+  github.com/org/repo      a host path, cloned over https
+  https://host/org/repo    an https URL
+  ssh://git@host/org/repo  an ssh URL
+  git@host:org/repo        the short ssh form
+  ./folder, ../folder, /abs/folder, file:///abs/folder
+                           a local folder, copied as it is now
+
+Add @ref to a Git source to install a tag or branch, as in
+github.com/org/repo@v1.2.0. Without it the default branch is installed.
+A local folder takes no ref, and must start with ./, ../, / or file://.
+
+The pack is named after the last part of the source, without a .git
+suffix; --name sets another name. Adding a pack that is already
+installed reinstalls it.`,
+		Example: `  # Install a pack at a tag
+  agnostic-ai packs add github.com/obra/superpowers@v6.4.2
+
+  # Install the default branch over ssh
+  agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install from a local directory, under another name
+  agnostic-ai packs add ./path/to/pack --name team-rules`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
+				return err
+			}
+			// Without a config this folder is no project: the pack
+			// would land where no sync reads it.
+			if _, _, err := config.ResolveConfigPath("."); err != nil {
 				return err
 			}
 			return runPacksAdd(".", args[0], name, cmd.OutOrStdout())
@@ -104,10 +137,25 @@ func newPacksRemoveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "remove <name>",
 		Short: "Uninstall a spec pack.",
-		Args:  cobra.ExactArgs(1),
+		Long: `Delete the pack's folder under .agnostic-ai/packs/ and its entry in
+agnostic.packs.lock. The name is the first column of agnostic-ai packs
+list. Run agnostic-ai sync afterwards to remove the files the pack
+generated for your tools.`,
+		Example: `  agnostic-ai packs remove superpowers
+  agnostic-ai sync`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
+			}
+			// A pack an older version installed in a folder with no
+			// config can still be removed there. Any other name gets
+			// the missing config error, which names the project to
+			// run the command from.
+			if _, _, err := config.ResolveConfigPath("."); err != nil {
+				if lock, lockErr := readPacksLock("."); lockErr != nil || !lock.has(args[0]) {
+					return err
+				}
 			}
 			return runPacksRemove(".", args[0], cmd.OutOrStdout())
 		},
@@ -118,6 +166,12 @@ func newPacksListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list",
 		Short: "List installed spec packs.",
+		Long: `List the packs recorded in agnostic.packs.lock, one per line: the pack
+name, a tab, then its source. A Git pack shows source@ref, with HEAD for
+the default branch, and the first 8 characters of the recorded commit in
+parentheses. A local pack shows its path.`,
+		Example: `  agnostic-ai packs list`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runPacksList(".", cmd.OutOrStdout())
 		},
@@ -129,7 +183,23 @@ func newPacksUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update [<name>]",
 		Short: "Reinstall packs at the commit recorded in the lockfile.",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Reinstall every pack in agnostic.packs.lock, or the one named. Run it
+after a fresh clone, where the lockfile is present and the packs folder
+is not.
+
+A Git pack is installed at its recorded commit, even if its tag or
+branch has moved. With --latest it moves to the newest commit of its
+recorded tag or branch and the lockfile records that commit. A local
+pack is copied again as it is now.`,
+		Example: `  # Reinstall all packs at the commits in agnostic.packs.lock
+  agnostic-ai packs update
+
+  # Reinstall one pack
+  agnostic-ai packs update superpowers
+
+  # Move packs to the newest commit of their recorded tag or branch
+  agnostic-ai packs update --latest`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
@@ -150,7 +220,17 @@ func newPacksUpdateCmd() *cobra.Command {
 // `add` after a manual edit restores a clean state.
 func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	name := nameOverride
-	src, ref := splitSourceRef(source)
+	src, ref := splitAddSource(source)
+	// Before any other error or write, so none can carry a credential.
+	// src is what Git is given. The whole argument is read too when it
+	// has a path, since "TOKEN@host/org/repo" would otherwise be split
+	// at its only "@"; without a path that "@" starts the ref.
+	if host, found := sourcePassword(src); found {
+		return sourceCredentialError(host)
+	}
+	if host, found := sourcePassword(source); found && sourceHasPath(source) {
+		return sourceCredentialError(host)
+	}
 	if name == "" {
 		name = derivePackName(src)
 	}
@@ -161,6 +241,9 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 		return err
 	}
 	if !isLocalSource(src) {
+		if folder, ok := bareLocalFolder(source, src); ok {
+			return fmt.Errorf("packs add: %s is a local folder; write ./%s", folder, folder)
+		}
 		if err := checkLockedSource(root, src); err != nil {
 			return fmt.Errorf("packs add: %w", err)
 		}
@@ -190,7 +273,7 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	if err := ensureManagedGitignore(root); err != nil {
 		return fmt.Errorf("packs add: gitignore: %w", err)
 	}
-	_, _ = fmt.Fprintf(out, "✓ %s %s\n", verb, name)
+	packsStatusf(out, "✓ %s %s; run agnostic-ai sync to write its specs to your tools\n", verb, name)
 	return nil
 }
 
@@ -216,7 +299,7 @@ func runPacksRemove(root, name string, out io.Writer) error {
 	if err := writePacksLock(root, lock); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(out, "✓ removed %s\n", name)
+	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", name)
 	return nil
 }
 
@@ -237,7 +320,7 @@ func runPacksList(root string, out io.Writer) error {
 		if isLocalSource(p.Source) {
 			_, _ = fmt.Fprintf(out, "%s\t%s", p.Name, p.Source)
 		} else {
-			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, p.Source, ref)
+			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, maskSourcePassword(p.Source), ref)
 		}
 		if p.Sha != "" {
 			_, _ = fmt.Fprintf(out, " (%s)", short(p.Sha))
@@ -253,6 +336,9 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 		return err
 	}
 	if len(lock.Packs) == 0 {
+		if only != "" {
+			return fmt.Errorf("packs update: %q not installed", only)
+		}
 		reportNoPacks(root, out, "update")
 		return nil
 	}
@@ -297,6 +383,56 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 		return fmt.Errorf("packs update: %q not installed", only)
 	}
 	return nil
+}
+
+// sourceCredentialError refuses a source that sourcePassword flags. It
+// names the host only, so the credential is not printed again.
+func sourceCredentialError(host string) error {
+	return fmt.Errorf("packs add: the source holds a user name or password for host %s, and %s would record it; "+
+		"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
+}
+
+// splitAddSource is splitSourceRef for the argument of packs add. A
+// local folder has no ref, so its path is kept whole, "@" included. The
+// one exception keeps an older command line working: "./pack@v1" still
+// installs ./pack when that is a folder and "./pack@v1" does not exist.
+// The "@" must sit in the last path element, so a missing
+// "./team@work/rules" never installs ./team.
+func splitAddSource(source string) (src, ref string) {
+	if !isLocalSource(source) {
+		return splitSourceRef(source)
+	}
+	cut, cutRef := splitSourceRef(source)
+	if cutRef == "" || strings.ContainsAny(cutRef, `/\`) {
+		return source, ""
+	}
+	if _, err := os.Stat(localPath(source)); !errors.Is(err, fs.ErrNotExist) {
+		return source, ""
+	}
+	if info, err := os.Stat(localPath(cut)); err != nil || !info.IsDir() {
+		return source, ""
+	}
+	return cut, cutRef
+}
+
+// bareLocalFolder reports the candidate that names an existing folder
+// and cannot be a Git host path, so packs add can ask for "./" instead
+// of sending the name to Git as a host. A host has a dot or a port in
+// its first segment; a name without one that is a folder here is local.
+func bareLocalFolder(candidates ...string) (string, bool) {
+	for _, c := range candidates {
+		if c == "" || strings.HasPrefix(c, "-") || strings.HasPrefix(c, "git@") || strings.Contains(c, "://") {
+			continue
+		}
+		first, _, _ := strings.Cut(filepath.ToSlash(c), "/")
+		if strings.ContainsAny(first, ".:") {
+			continue
+		}
+		if dirExists(c) {
+			return c, true
+		}
+	}
+	return "", false
 }
 
 func installPack(dest string, fetch func(string) (string, error), record func(string) error) error {
@@ -403,11 +539,11 @@ func checkLockedSource(root, source string) error {
 		return nil
 	case strings.HasPrefix(source, "git@"):
 		if !isSCPLikeSource(source) {
-			return fmt.Errorf("source %q must have the form git@host:path", source)
+			return fmt.Errorf("source %q must have the form git@host:path", maskSourcePassword(source))
 		}
 		return nil
 	case strings.Contains(source, "://") || strings.Contains(source, "::"):
-		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", source)
+		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", maskSourcePassword(source))
 	}
 	return nil
 }
@@ -482,14 +618,23 @@ func fetchLockedPack(p packEntry, latest bool, dest string) (string, error) {
 	return "", fmt.Errorf("restore recorded commit %s: %w; run `agnostic-ai packs update --latest %s` to move to the newest commit of its ref", short(p.Sha), err, p.Name)
 }
 
+// packsStatusf prints the line that reports a finished add, remove or
+// update. --quiet drops it; a skipped pack and every error still print.
+func packsStatusf(out io.Writer, format string, a ...any) {
+	if verbosity < levelDefault {
+		return
+	}
+	_, _ = fmt.Fprintf(out, format, a...)
+}
+
 func reportPackUpdate(out io.Writer, p packEntry, sha string) {
 	switch {
 	case p.Sha != "" && sha != "" && p.Sha != sha:
-		_, _ = fmt.Fprintf(out, "✓ updated %s from %s to %s\n", p.Name, short(p.Sha), short(sha))
+		packsStatusf(out, "✓ updated %s from %s to %s\n", p.Name, short(p.Sha), short(sha))
 	case sha != "":
-		_, _ = fmt.Fprintf(out, "✓ updated %s at %s\n", p.Name, short(sha))
+		packsStatusf(out, "✓ updated %s at %s\n", p.Name, short(sha))
 	default:
-		_, _ = fmt.Fprintf(out, "✓ updated %s\n", p.Name)
+		packsStatusf(out, "✓ updated %s\n", p.Name)
 	}
 }
 
@@ -520,8 +665,21 @@ func localPath(s string) string {
 	return strings.TrimPrefix(s, "file://")
 }
 
+// plainError says msg in place of the text of err, which a user cannot
+// act on, and still unwraps to err for errors.Is and errors.As.
+type plainError struct {
+	msg string
+	err error
+}
+
+func (e *plainError) Error() string { return e.msg }
+func (e *plainError) Unwrap() error { return e.err }
+
 func copyTree(src, dst string) error {
 	info, err := os.Stat(src)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &plainError{msg: src + " does not exist", err: err}
+	}
 	if err != nil {
 		return err
 	}
@@ -536,9 +694,32 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
+		// A pack cloned from Git comes without its Git folder, so a
+		// local one does too.
+		if d.Name() == ".git" && rel != "." {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
+		}
+		// A link is read through, so one that leaves the pack would
+		// copy a file the pack does not hold, from anywhere on disk.
+		if d.Type()&fs.ModeSymlink != 0 {
+			if err := config.CheckProjectLinks(src, path, "copy", false); err != nil {
+				if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
+					return err
+				}
+				return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", path, src), err: err}
+			}
+		}
+		// Stat follows a linked file, whose own mode says nothing.
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -547,7 +728,12 @@ func copyTree(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 			return err
 		}
-		return os.WriteFile(target, data, 0o644)
+		// Keep the execute bits a skill script needs, and keep the copy
+		// writable by its owner.
+		if err := os.WriteFile(target, data, info.Mode().Perm()|0o600); err != nil {
+			return fmt.Errorf("%s: %w", target, err)
+		}
+		return nil
 	})
 }
 
@@ -563,6 +749,10 @@ func gitClone(source, ref, dest string) (string, error) {
 	}
 	cloneURL := gitSourceURL(source)
 	if err := runCmd("git", gitCloneArgs(cloneURL, ref, dest)...); err != nil {
+		// Git already printed why it failed; its exit status adds nothing.
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			return "", &plainError{msg: "git clone failed (see the git output above)", err: err}
+		}
 		return "", fmt.Errorf("git clone: %w", err)
 	}
 	sha, err := captureCmd(dest, "git", "rev-parse", "HEAD")
@@ -657,14 +847,114 @@ func captureCmd(dir, name string, args ...string) (string, error) {
 
 // splitSourceRef splits "github.com/foo/bar@v1.2.0" into
 // ("github.com/foo/bar", "v1.2.0"). A bare source returns ref "".
-// The split honors only the last "@" so SSH-style "git@host:path@ref"
-// still parses correctly.
+// The split honors only the last "@", and never the one that ends the
+// user part of an SSH or URL source, so "git@host:path" has no ref and
+// "git@host:path@ref" still parses correctly.
 func splitSourceRef(s string) (src, ref string) {
 	at := strings.LastIndex(s, "@")
-	if at < 0 {
+	if at < sourceUserEnd(s) {
 		return s, ""
 	}
 	return s[:at], s[at+1:]
+}
+
+// sourceUserEnd returns the index just past the "@" that ends the user
+// part of s, as in "git@host:path" or "ssh://git@host/path", or 0 when
+// s has no user part.
+func sourceUserEnd(s string) int {
+	if strings.HasPrefix(s, "git@") {
+		return len("git@")
+	}
+	scheme := strings.Index(s, "://")
+	if scheme < 0 {
+		return 0
+	}
+	start := scheme + len("://")
+	host := s[start:]
+	if slash := strings.Index(host, "/"); slash >= 0 {
+		host = host[:slash]
+	}
+	if at := strings.LastIndex(host, "@"); at >= 0 {
+		return start + at + 1
+	}
+	return 0
+}
+
+// sourceUserPart finds the user part of a Git source in the URL Git is
+// given for it (see gitSourceURL), so a host path such as
+// "user:secret@host/path", cloned over https, is read like
+// "https://user:secret@host/path". It returns that URL, the index in it
+// where "user:secret" starts, that text, and "host". The last "@" before
+// the path ends the user part, as Git reads it. The short ssh form
+// "git@host:path" has no "://" and so no password.
+func sourceUserPart(s string) (cloneURL string, start int, user, host string, ok bool) {
+	cloneURL = gitSourceURL(s)
+	scheme := strings.Index(cloneURL, "://")
+	if scheme < 0 {
+		return cloneURL, 0, "", "", false
+	}
+	start = scheme + len("://")
+	authority := cloneURL[start:]
+	if slash := strings.Index(authority, "/"); slash >= 0 {
+		authority = authority[:slash]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return cloneURL, 0, "", "", false
+	}
+	return cloneURL, start, authority[:at], authority[at+1:], true
+}
+
+// sourcePassword reports the host of a Git source whose user part
+// carries a credential. Over http and https, which a host path such as
+// "host/org/repo" is cloned with, any user part counts: a token is often
+// given as the user name alone, as in "https://TOKEN@host/path". Over
+// another scheme only a password does, so the user name of
+// "ssh://git@host/path" is not one.
+func sourcePassword(s string) (host string, found bool) {
+	if isLocalSource(s) {
+		return "", false
+	}
+	cloneURL, _, user, host, ok := sourceUserPart(s)
+	if !ok {
+		return "", false
+	}
+	if sourceOverHTTP(cloneURL) {
+		return host, user != ""
+	}
+	_, password, has := strings.Cut(user, ":")
+	return host, has && password != ""
+}
+
+// sourceHasPath reports whether the URL Git is given for s has a path
+// after its host.
+func sourceHasPath(s string) bool {
+	_, rest, ok := strings.Cut(gitSourceURL(s), "://")
+	return ok && strings.Contains(rest, "/")
+}
+
+func sourceOverHTTP(cloneURL string) bool {
+	scheme, _, _ := strings.Cut(strings.ToLower(cloneURL), "://")
+	return scheme == "http" || scheme == "https"
+}
+
+// maskSourcePassword hides the credential of a Git source for printing,
+// and keeps the source as it was written otherwise: the whole user part
+// over http and https, the password alone over another scheme. A
+// lockfile written before packs add refused such a source may hold one.
+func maskSourcePassword(s string) string {
+	if _, found := sourcePassword(s); !found {
+		return s
+	}
+	cloneURL, start, user, _, _ := sourceUserPart(s)
+	shown := "***"
+	if !sourceOverHTTP(cloneURL) {
+		name, _, _ := strings.Cut(user, ":")
+		shown = name + ":***"
+	}
+	masked := cloneURL[:start] + shown + cloneURL[start+len(user):]
+	// Drop the scheme gitSourceURL added, which the user did not write.
+	return masked[len(cloneURL)-len(s):]
 }
 
 // derivePackName picks an install directory name from a source string.
