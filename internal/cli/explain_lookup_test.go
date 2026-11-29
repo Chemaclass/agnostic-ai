@@ -41,9 +41,13 @@ func TestExplain_FindsAUniqueSpecByNameStemOrSkillFolder(t *testing.T) {
 		line, _, _ := strings.Cut(out, "\n")
 		return line
 	}
+	root, err := filepath.Abs(".agnostic-ai")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for full, short := range map[string][]string{
-		".agnostic-ai/rules/tone.md":         {"tone", "rules/tone", ".agnostic-ai/rules/tone"},
-		".agnostic-ai/skills/greet/SKILL.md": {"greet", "skills/greet", ".agnostic-ai/skills/greet"},
+		".agnostic-ai/rules/tone.md":         {"tone", "rules/tone", ".agnostic-ai/rules/tone", filepath.Join(root, "rules", "tone")},
+		".agnostic-ai/skills/greet/SKILL.md": {"greet", "skills/greet", ".agnostic-ai/skills/greet", filepath.Join(root, "skills", "greet")},
 	} {
 		want := firstLine("explain", full)
 		for _, input := range short {

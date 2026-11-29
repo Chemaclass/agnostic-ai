@@ -60,14 +60,24 @@ func shortSpecFallback(input, resolved string, all []spec.Entry, key func(spec.E
 // Entries that share a key count once.
 func specsSpelledShort(input string, all []spec.Entry, key func(spec.Entry) string) []spec.Entry {
 	rel := filepath.ToSlash(filepath.Clean(input))
-	if filepath.IsAbs(input) || rel == "." || strings.HasPrefix(rel, "../") {
+	if rel == "." || strings.HasPrefix(rel, "../") {
 		return nil
 	}
-	endsIn := func(p string) bool { return p == rel || strings.HasSuffix(p, "/"+rel) }
+	// An absolute input names one place, so it must equal the stem or
+	// the folder. A relative one may also end it.
+	absolute := filepath.IsAbs(input)
+	endsIn := func(p string) bool { return p == rel || (!absolute && strings.HasSuffix(p, "/"+rel)) }
 	var found []spec.Entry
 	seen := map[string]bool{}
 	for _, e := range all {
 		p := filepath.ToSlash(e.Path)
+		if absolute {
+			abs, err := filepath.Abs(e.Path)
+			if err != nil {
+				continue
+			}
+			p = filepath.ToSlash(abs)
+		}
 		match := e.Name == input || endsIn(strings.TrimSuffix(p, path.Ext(p)))
 		if !match && path.Base(p) == "SKILL.md" {
 			match = endsIn(path.Dir(p))
