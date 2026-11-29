@@ -54,7 +54,7 @@ Tested in virtual X11 and Wayland sessions. Under Wayland, the desktop controls 
 
 Tested on a Windows Server 2025 CI runner. [Windows 11 desktop verification](https://github.com/Chemaclass/agnostic-ai/issues/3221) is open.
 
-See the [platform test results](https://github.com/Chemaclass/agnostic-ai/blob/main/docs/internal/companion-platform-checks.md) for the environments tested. Local Codex and Cursor chats need [`sqlite3` on `PATH`](@/docs/cli-reference/serve.md#conversations-page).
+See the [platform test results](https://github.com/Chemaclass/agnostic-ai/blob/main/docs/internal/companion-platform-checks.md) for the environments tested. Local Codex and Cursor chats need [`sqlite3` on `PATH`](@/docs/cli-reference/serve-conversations.md).
 
 ## Commands {#commands}
 
