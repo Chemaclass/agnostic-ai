@@ -162,7 +162,7 @@ func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 				}
 			}
 			v := ResolveMeta(a.Meta, c.Target)[t.field]
-			if t.field == "disallowedTools" && !hasDeniedTool(v) {
+			if t.field == "disallowedTools" && !hasToolName(v) {
 				continue
 			}
 			if v != nil && v != "" && v != false {
@@ -177,7 +177,7 @@ func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 	}
 }
 
-func hasDeniedTool(value any) bool {
+func hasToolName(value any) bool {
 	names := StringSlice(value)
 	if text, ok := value.(string); ok {
 		names = spec.SplitToolList(text)

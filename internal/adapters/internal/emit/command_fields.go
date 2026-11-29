@@ -2,13 +2,13 @@ package emit
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// commandFieldDroppers lists, per command field, the targets whose
-// command file has no place for it. Sync writes the command there without
-// the field. A parity test in internal/cli syncs one command to every
+// commandFieldDroppers lists, per command field, the targets that omit
+// the field from the generated command. A parity test in internal/cli syncs one command to every
 // target and fails when this table and the written files disagree.
 var commandFieldDroppers = map[string][]string{
 	"argument-hint": {"cursor", "gemini", "kilo", "kiro", "opencode", "qoder", "qwen", "trae"},
@@ -35,8 +35,8 @@ func TrackedCommandFields() []string {
 	return []string{"allowed-tools", "argument-hint", "model"}
 }
 
-// noteDroppedCommandFields raises one field no-op note per command field
-// the target's command file cannot hold. A field set under `x-<target>`
+// noteDroppedCommandFields raises one note for each populated command field
+// the adapter omits. A field set under `x-<target>`
 // passes through with the rest of that block, so it is not counted,
 // unless the target filters that block. A null override sets nothing.
 func noteDroppedCommandFields(target string, commands []spec.Entry) {
@@ -50,10 +50,15 @@ func noteDroppedCommandFields(target string, commands []spec.Entry) {
 			if _, explicit := custom[field]; explicit && !slices.Contains(commandOverrideFilterers, target) {
 				continue
 			}
-			if v := ResolveMeta(c.Meta, target)[field]; v != nil && v != "" {
-				dropped++
+			v := ResolveMeta(c.Meta, target)[field]
+			if v == nil || (field == "allowed-tools" && !hasToolName(v)) {
+				continue
 			}
+			if text, ok := v.(string); ok && strings.TrimSpace(text) == "" {
+				continue
+			}
+			dropped++
 		}
-		NoteFieldNoOp(target, spec.KindCommand, field, dropped, "the command file has no such field")
+		NoteFieldNoOp(target, spec.KindCommand, field, dropped, "sync omits this field from the command file")
 	}
 }
