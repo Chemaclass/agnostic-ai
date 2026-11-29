@@ -56,7 +56,6 @@ func newStatusCmd() *cobra.Command {
   # Output as JSON for editor extensions or dashboards
   agnostic-ai status --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			readLedger(".").warnNewer()
 			r, err := gatherStatus(".")
 			if err != nil {
 				return err
@@ -73,7 +72,11 @@ func newStatusCmd() *cobra.Command {
 	return cmd
 }
 
+// gatherStatus reads the state file once and hands that read to the
+// drift count and the last sync line.
 func gatherStatus(projectRoot string) (*statusResult, error) {
+	ledger := readLedger(projectRoot)
+	ledger.warnNewer()
 	abs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
@@ -83,12 +86,12 @@ func gatherStatus(projectRoot string) (*statusResult, error) {
 		return nil, err
 	}
 
-	driftFiles, allPaths, err := statusDrift(cfg, b, readLedger(projectRoot))
+	driftFiles, allPaths, err := statusDrift(cfg, b, ledger)
 	if err != nil {
 		return nil, err
 	}
 
-	syncedAt, filesChanged := readSyncState(projectRoot, allPaths)
+	syncedAt, filesChanged := readSyncState(ledger, allPaths)
 	layers, err := buildLayerInfos(projectRoot, cfg)
 	if err != nil {
 		return nil, err
@@ -134,17 +137,13 @@ func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot) (drif
 	return len(counted), allPaths, nil
 }
 
-// readSyncState reads the state file written by sync. If absent or unreadable,
-// falls back to the newest mtime across fallbackPaths. Returns (nil, nil) when
-// no timestamp can be determined.
-func readSyncState(projectRoot string, fallbackPaths []string) (syncedAt *time.Time, filesChanged *int) {
-	data, err := os.ReadFile(stateFilePath(projectRoot))
-	if err == nil {
-		var s syncStateFile
-		if json.Unmarshal(data, &s) == nil && !s.SyncedAt.IsZero() {
-			fc := s.FilesChanged
-			return &s.SyncedAt, &fc
-		}
+// readSyncState takes the last sync from the state file the caller read.
+// If that is absent or does not parse, it falls back to the newest mtime
+// across fallbackPaths. Returns (nil, nil) when no timestamp can be
+// determined.
+func readSyncState(ledger ledgerSnapshot, fallbackPaths []string) (syncedAt *time.Time, filesChanged *int) {
+	if s := ledger.state; ledger.parseErr == nil && !s.SyncedAt.IsZero() {
+		return &s.SyncedAt, &s.FilesChanged
 	}
 	var newest time.Time
 	for _, p := range fallbackPaths {

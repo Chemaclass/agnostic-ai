@@ -121,3 +121,27 @@ func TestStatus_EmptyTargetsWarnsAfterTheBlock(t *testing.T) {
 		t.Errorf("the warning must follow the Drift line:\n%s", out)
 	}
 }
+
+// Three parsers of one state file can disagree, so a status run reads it
+// once and hands that read to the code that needs it (#4191).
+func TestStatus_ReadsTheStateFileOnce(t *testing.T) {
+	staleSharedInstructionsProject(t)
+	reads := 0
+	read := readStateBytes
+	readStateBytes = func(path string) ([]byte, error) {
+		reads++
+		return read(path)
+	}
+	t.Cleanup(func() { readStateBytes = read })
+
+	out, err := runCLI(t, "status")
+	if err != nil {
+		t.Fatalf("status: %v\n%s", err, out)
+	}
+	if reads != 1 {
+		t.Errorf("status read the state file %d times, want 1", reads)
+	}
+	if !strings.Contains(out, "(2 files changed)") {
+		t.Errorf("status lost the last sync's file count:\n%s", out)
+	}
+}
