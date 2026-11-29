@@ -393,7 +393,7 @@ Without `.agnostic-ai/.sync-state`, run `sync` first. Use `--json` (or `--format
 {% <details summary="Other paths, tools outside targets, and flags"> %}
 
 - `why` also recognizes files from tools outside `targets`, skipping any that cannot generate files with your configuration. A failure from a tool in `targets` stops the command and names it once.
-- A spec path points you to `explain`, and `AGNOSTIC_AI.md` names the entry-point files it feeds. A path sync does not write reports "not synced or not tracked". A path that only shares a file name with a generated file is not traced either: the error adds the generated files with that name, such as `did you mean .claude/agents/reviewer.md?`.
+- A spec path points you to `explain`, and `AGNOSTIC_AI.md` names the entry-point files it feeds. A path no tool writes reports "not synced or not tracked" and says whether the file exists. A folder gets the generated files inside it, so you can name one. `agnostic-ai.yaml` is reported as the project config. A path that only shares a file name with a generated file is not traced either: the error adds the generated files with that name, such as `did you mean .claude/agents/reviewer.md?`.
 
 | Flag | Description |
 |------|-------------|

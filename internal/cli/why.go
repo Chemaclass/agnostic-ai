@@ -138,7 +138,12 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		if isSourceFile(rel, b) {
 			return whyOutput{}, fmt.Errorf("%s is a source spec, not a generated file. Run `agnostic-ai explain %s` to see the files it writes", input, filepath.ToSlash(rel))
 		}
-		return whyOutput{}, whyNotTrackedError(input, projectRoot, sameName...)
+		if filepath.IsLocal(rel) {
+			if err := whyNotAFileError(input, rel, b, cfg); err != nil {
+				return whyOutput{}, err
+			}
+		}
+		return whyOutput{}, whyUntrackedError(input, rel, projectRoot, sameName...)
 	}
 
 	adapter, err := adapters.Resolve(target)
@@ -176,12 +181,9 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectRoot string) (whyOutput, bool) {
 	var consumers []string
 	for _, t := range cfg.Targets {
-		p := adapters.EntryPointPath(cfg, t)
-		if p == "" || p == adapters.AgnosticEntryPointPath || cfg.IsUnmanaged(p) ||
-			adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) || !samePath(p, rel) {
-			continue
+		if p := managedEntryPoint(cfg, t); p != "" && samePath(p, rel) {
+			consumers = append(consumers, t)
 		}
-		consumers = append(consumers, t)
 	}
 	if len(consumers) == 0 {
 		return whyOutput{}, false
@@ -236,6 +238,17 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
 	}, true
+}
+
+// managedEntryPoint returns the entry-point file sync writes for target
+// t, or "" when t has none, the project marks it unmanaged, or a legacy
+// rules file takes its place.
+func managedEntryPoint(cfg *config.Config, t string) string {
+	p := adapters.EntryPointPath(cfg, t)
+	if p == "" || p == adapters.AgnosticEntryPointPath || cfg.IsUnmanaged(p) || adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
+		return ""
+	}
+	return p
 }
 
 // instructionsSource credits the shared AGNOSTIC_AI.md body: the whole
@@ -548,25 +561,96 @@ func lastSyncTimestamp(projectRoot string) *string {
 	return &formatted
 }
 
-// whyNotTrackedError builds a clear "not tracked" error. When no sync has
-// written the state file, suggest running sync first. sameName, the
-// generated files that share the input's file name, are appended as a
-// "did you mean" hint.
+// whyNotAFileError answers for a path inside the project that names no
+// file sync could write: a project config file, or a folder. A folder
+// gets the files configured targets generate inside it, so the user can
+// name one. Returns nil for anything else.
+func whyNotAFileError(input, rel string, b spec.Bundle, cfg *config.Config) error {
+	if sameFileOnDisk(rel, config.ConfigFileName) || sameFileOnDisk(rel, config.LocalOverrideFileName) {
+		return fmt.Errorf("%s is the project config, not a generated file. sync reads it to decide what to write", input)
+	}
+	if fi, err := os.Stat(rel); err != nil || !fi.IsDir() {
+		return nil
+	}
+	var inside []string
+	for _, name := range cfg.Targets {
+		paths := []string{managedEntryPoint(cfg, name)}
+		if adapter, err := adapters.Resolve(name); err == nil {
+			captured, _ := captureEmit(adapter, b, cfg)
+			for _, f := range captured {
+				paths = append(paths, f.Path)
+			}
+		}
+		for _, p := range paths {
+			for dir := filepath.Clean(filepath.FromSlash(p)); p != "" && dir != filepath.Dir(dir); {
+				dir = filepath.Dir(dir)
+				if sameFileOnDisk(dir, rel) {
+					inside = append(inside, filepath.ToSlash(filepath.Clean(filepath.FromSlash(p))))
+					break
+				}
+			}
+		}
+	}
+	if len(inside) == 0 {
+		return fmt.Errorf("%s is a directory, and no configured target writes a file inside it. Name a generated file", input)
+	}
+	slices.Sort(inside)
+	return fmt.Errorf("%s is a directory, not a generated file. Name a file in it: %s", input, whyPathList(slices.Compact(inside)))
+}
+
+// whyPathList joins paths for an error, capped at whyHintLimit.
+func whyPathList(paths []string) string {
+	if n := len(paths); n > whyHintLimit {
+		return fmt.Sprintf("%s and %d more", strings.Join(paths[:whyHintLimit], ", "), n-whyHintLimit)
+	}
+	return strings.Join(paths, ", ")
+}
+
+// whyNotTrackedError is whyUntrackedError for a path that is not looked
+// up on disk.
 func whyNotTrackedError(input, projectRoot string, sameName ...string) error {
+	return whyUntrackedError(input, "", projectRoot, sameName...)
+}
+
+// whyUntrackedError builds the "not tracked" error for rel, a path no
+// adapter writes. When no sync has written the state file, it suggests
+// running sync first. Otherwise it says what is on disk at a path inside
+// the project: nothing, or a file sync does not write. A path outside
+// the project is never looked up. sameName, the generated files that
+// share the input's file name, are appended as a "did you mean" hint.
+func whyUntrackedError(input, rel, projectRoot string, sameName ...string) error {
 	if err := unparsableLedger(projectRoot); err != nil {
 		return fmt.Errorf("%s: %w. Run `agnostic-ai sync` to rebuild it", input, err)
 	}
 	hint := ""
-	if n := len(sameName); n > whyHintLimit {
-		hint = fmt.Sprintf(" (did you mean %s and %d more?)", strings.Join(sameName[:whyHintLimit], ", "), n-whyHintLimit)
-	} else if n > 0 {
-		hint = fmt.Sprintf(" (did you mean %s?)", strings.Join(sameName, ", "))
+	if len(sameName) > 0 {
+		hint = fmt.Sprintf(" (did you mean %s?)", whyPathList(sameName))
 	}
 	if ledgerMissing(projectRoot) {
 		return fmt.Errorf("%s: no sync state found at %s. Run `agnostic-ai sync` first%s",
 			input, filepath.ToSlash(stateFilePath(projectRoot)), hint)
 	}
-	return fmt.Errorf("%s: not synced or not tracked by any adapter. Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output%s", input, hint)
+	const notTracked = "%s: not synced or not tracked by any adapter"
+	if !filepath.IsLocal(rel) {
+		return fmt.Errorf(notTracked+". Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output%s", input, hint)
+	}
+	_, err := os.Lstat(filepath.Join(projectRoot, rel))
+	switch {
+	case err == nil:
+		return fmt.Errorf(notTracked+": the file exists, but no adapter output matches this path. `why` traces generated files only%s", input, hint)
+	case errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf(notTracked+": the file does not exist and no adapter output matches this path%s", input, hint)
+	}
+	return fmt.Errorf(notTracked+": could not check the file on disk (%w), and no adapter output matches this path%s", input, whyStatCause(err), hint)
+}
+
+// whyStatCause returns the reason a stat failed without the path, which
+// the caller has already printed.
+func whyStatCause(err error) error {
+	if pe, ok := errors.AsType[*os.PathError](err); ok {
+		return pe.Err
+	}
+	return err
 }
 
 func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {

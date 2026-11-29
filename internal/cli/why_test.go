@@ -914,3 +914,59 @@ func TestWhy_SharedEntryPointListsEveryReader(t *testing.T) {
 		t.Errorf("readers: want none for an adapter file, got %v", got["readers"])
 	}
 }
+
+// A path no adapter writes gets an answer that fits what is on disk: a
+// missing file, a file of the user, a folder, or the project config.
+func TestWhy_UntrackedPathSaysWhatItIs(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		".claude/rules/style.md":      "- x\n",
+		"src/a.js":                    "",
+	})
+
+	seen := map[string]string{}
+	for path, want := range map[string]string{
+		"nope.md":          "does not exist",
+		"src/a.js":         "the file exists, but no adapter output matches",
+		".claude/rules":    "is a directory",
+		"agnostic-ai.yaml": "is the project config",
+	} {
+		out, err := runWhyErr(t, path)
+		if err == nil {
+			t.Fatalf("%s: want an error, got:\n%s", path, out)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, want) {
+			t.Errorf("%s: want %q, got %v", path, want, err)
+		}
+		if strings.Contains(msg, "(re)emit") {
+			t.Errorf("%s: sync cannot write this path, got %v", path, err)
+		}
+		rest := strings.TrimPrefix(msg, path)
+		if other, dup := seen[rest]; dup {
+			t.Errorf("%s and %s share one message: %v", path, other, err)
+		}
+		seen[rest] = path
+	}
+
+	_, err := runWhyErr(t, ".claude/rules")
+	if err == nil || !strings.Contains(err.Error(), ".claude/rules/style.md") {
+		t.Errorf("want the generated file in the folder named, got %v", err)
+	}
+	_, err = runWhyErr(t, "src")
+	if err == nil || !strings.Contains(err.Error(), "is a directory") || strings.Contains(err.Error(), "style.md") {
+		t.Errorf("a folder with no generated file lists none, got %v", err)
+	}
+	// The editor extension matches this phrase for a file of the user.
+	for _, path := range []string{"nope.md", "src/a.js"} {
+		if _, err := runWhyErr(t, path); err == nil || !strings.Contains(err.Error(), "not synced or not tracked") {
+			t.Errorf("%s: want the not-tracked phrase kept, got %v", path, err)
+		}
+	}
+	// A path outside the project is never looked up on disk.
+	outside := filepath.Join("..", filepath.Base(t.TempDir()))
+	if _, err := runWhyErr(t, outside); err == nil || strings.Contains(err.Error(), "directory") || strings.Contains(err.Error(), "exist") {
+		t.Errorf("want the plain not-tracked error outside the project, got %v", err)
+	}
+}
