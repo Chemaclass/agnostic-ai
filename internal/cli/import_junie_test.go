@@ -234,20 +234,29 @@ func TestImportJunie_KnownSourceWiredIn(t *testing.T) {
 }
 
 func TestImportJunie_KeepsFilenameAndNormalizableNativeName(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	silence(t)
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [junie]\nbuiltins: []\n")
-	native := filepath.Join(dir, ".junie/agents/helper.md")
-	writeFile(t, native, "\U0000FEFF\n---\nname: Deploy Bot\ndescription: Review a deployment.\n---\n\nReview.\n")
-	execCLI(t, "import", "junie")
-	execCLI(t, "sync")
-	files, err := os.ReadDir(filepath.Dir(native))
-	if err != nil {
-		t.Fatal(err)
+	for _, tc := range []struct{ name, front, description string }{
+		{"plain", "name: Deploy Bot\ndescription: Review a deployment.", "Review a deployment."},
+		{"merged fields", "<<: {name: Deploy Bot, description: Deploy}", "Deploy"},
+		{"name anchor", "name: &label Deploy Bot\ndescription: *label", "Deploy Bot"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [junie]\nbuiltins: []\n")
+			native := filepath.Join(dir, ".junie/agents/helper.md")
+			writeFile(t, native, "\U0000FEFF\n---\n"+tc.front+"\n---\n\nReview.\n")
+			execCLI(t, "import", "junie")
+			execCLI(t, "sync")
+			files, err := os.ReadDir(filepath.Dir(native))
+			if err != nil {
+				t.Fatal(err)
+			}
+			meta := agentFrontmatter(t, native)
+			if len(files) != 1 || files[0].Name() != "helper.md" || meta["name"] != "Deploy Bot" || meta["description"] != tc.description {
+				t.Errorf("want one helper.md with the authored name, got %v with %#v", files, meta)
+			}
+			execCLI(t, "sync", "--check")
+			execCLI(t, "lint")
+		})
 	}
-	if len(files) != 1 || files[0].Name() != "helper.md" || !strings.Contains(readFile(t, native), "name: Deploy Bot") {
-		t.Errorf("want one helper.md with the authored name, got %v", files)
-	}
-	execCLI(t, "sync", "--check")
-	execCLI(t, "lint")
 }

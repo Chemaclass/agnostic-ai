@@ -14,8 +14,11 @@ import (
 // OpenCode's own default differs between V1 and V2. Preserve a missing
 // native mode through import with the existing per-target delete marker.
 func importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
-	mapping, rest, ok := frontmatterNode(data)
-	if !ok {
+	mapping, rest, err := agentImportFrontmatter(data)
+	if err != nil {
+		return nil, fmt.Errorf("parse OpenCode agent: %w", err)
+	}
+	if mapping == nil {
 		entry, err := spec.ParseMarkdownBytes(spec.KindAgent, data)
 		if err != nil {
 			return nil, fmt.Errorf("parse OpenCode agent: %w", err)
@@ -27,16 +30,15 @@ func importOpencodeAgentMode(data []byte, dst string) ([]byte, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}
-	have, _, _ := frontmatterNode(existing)
+	have, _, err := agentImportFrontmatter(existing)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", dst, err)
+	}
 	shared := mappingValue(have, "mode")
 	scoped := mappingValue(mappingValue(have, "x-opencode"), "mode")
 	mode := mappingValue(mapping, "mode")
 	switch {
 	case mode == nil:
-		// A YAML merge can supply the native mode without a direct key.
-		if fields, _ := splitMdcFrontmatter(data); fields["mode"] != nil {
-			return data, nil
-		}
 		markKeyDeleted(mapping, "mode", "opencode")
 		if shared != nil {
 			setMappingKey(mapping, "mode", shared)

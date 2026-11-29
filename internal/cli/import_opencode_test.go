@@ -410,3 +410,59 @@ func TestImportFromOpencode_RecognizesNativeFrontmatterAfterBlankLines(t *testin
 		t.Errorf("lost native frontmatter: %#v", got)
 	}
 }
+
+func TestImportFromOpencode_KeepsReferencesToGeneratedMode(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\nbuiltins: []\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/agents/test.md"), "---\ndescription: Original\n---\nReview.\n")
+	execCLI(t, "sync")
+	native := filepath.Join(dir, ".opencode/agents/test.md")
+	writeFile(t, native, "---\nmode: &role subagent\ndescription: *role\n---\nReview.\n")
+	execCLI(t, "import", "opencode", "--overwrite")
+	execCLI(t, "sync")
+	meta := agentFrontmatter(t, native)
+	if meta["mode"] != "subagent" || meta["description"] != "subagent" {
+		t.Errorf("lost mode or aliased description: %#v", meta)
+	}
+	execCLI(t, "sync", "--check")
+	execCLI(t, "lint")
+}
+
+func TestImportFromOpencode_KeepsPrefixedSpecSharedModeOnNativeDeletion(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\nbuiltins: []\n")
+	src := filepath.Join(dir, ".agnostic-ai/agents/test.md")
+	writeFile(t, src, "\U0000FEFF\n---\nmode: all\nx-opencode: {mode: subagent}\ndescription: Original\n---\nReview.\n")
+	execCLI(t, "sync")
+	native := filepath.Join(dir, ".opencode/agents/test.md")
+	writeFile(t, native, "---\ndescription: Original\n---\nReview.\n")
+	execCLI(t, "import", "opencode", "--overwrite")
+	meta := agentFrontmatter(t, src)
+	scope, _ := meta["x-opencode"].(map[string]any)
+	if mode, ok := scope["mode"]; !ok || mode != nil || meta["mode"] != "all" {
+		t.Errorf("want shared mode all and a scoped delete marker, got %#v", meta)
+	}
+	execCLI(t, "sync")
+	if _, ok := agentFrontmatter(t, native)["mode"]; ok {
+		t.Error("sync restored deleted native mode")
+	}
+	execCLI(t, "sync", "--check")
+	execCLI(t, "lint")
+}
+
+func TestImportFromOpencode_OmittedModeKeepsAliasedPatternOrder(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [opencode]\nbuiltins: []\n")
+	native := filepath.Join(dir, ".opencode/agents/test.md")
+	writeFile(t, native, "---\ndescription: Review.\npermission:\n  read: &patterns {zebra: ask, apple: ask}\n  edit: *patterns\n---\nReview.\n")
+	execCLI(t, "import", "opencode")
+	execCLI(t, "sync")
+	doc := readFile(t, native)
+	if !strings.Contains(doc, "edit:\n    zebra: ask\n    apple: ask") {
+		t.Errorf("lost order of aliased patterns:\n%s", doc)
+	}
+	execCLI(t, "sync", "--check")
+}

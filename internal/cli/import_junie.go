@@ -170,10 +170,15 @@ func importJunieAgents(root, dstDir string) (int, error) {
 			data = nativeAgentMarkdown(data)
 			// Junie takes the ID from frontmatter even when the filename
 			// differs. Keep the filename for sync and the name for Junie.
-			meta, _ := splitMdcFrontmatter(data)
-			if name, ok := meta["name"].(string); ok && name != strings.TrimSuffix(filepath.Base(dst), ".md") {
-				var err error
-				data, err = importScopedAgentValue(data, "junie", "name", "name", "name", nil, nil)
+			mapping, rest, err := agentImportFrontmatter(data)
+			if err != nil {
+				return nil, err
+			}
+			name := mappingValue(mapping, "name")
+			if name != nil && name.ShortTag() == "!!str" && name.Value != strings.TrimSuffix(filepath.Base(dst), ".md") {
+				setScopedKey(mapping, "name", "junie", name)
+				removeMappingKey(mapping, "name")
+				data, err = encodeFrontmatter(mapping, rest, "junie")
 				if err != nil {
 					return nil, err
 				}
