@@ -57,6 +57,32 @@ func TestApprovalsLog_PrintsDecisions(t *testing.T) {
 	}
 }
 
+func TestApprovalsLog_AlignsTheCallColumn(t *testing.T) {
+	source := approvalsHome(t, "")
+	log := approvals.Log{Path: approvals.LogPath(source)}
+	now := time.Now()
+	for _, e := range []approvals.Entry{
+		{Time: now.Add(-time.Minute), Tool: "claude", Call: "Bash", Detail: "ls -la", Mode: "yolo", Decision: approvals.Approved},
+		{Time: now, Tool: "claude", Call: "Bash", Detail: "cat /etc/hosts", Mode: "yolo", Decision: approvals.Asked, Rule: approvals.RuleOutsideProject},
+	} {
+		if err := log.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	lines := strings.Split(strings.TrimRight(runApprovalsLog(t), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want 2 lines, got %q", lines)
+	}
+	first, second := strings.Index(lines[0], "Bash"), strings.Index(lines[1], "Bash")
+	if first < 0 || first != second {
+		t.Errorf("call column starts at %d and %d:\n%s\n%s", first, second, lines[0], lines[1])
+	}
+	if !strings.Contains(lines[1], "asked (outside-project) Bash") {
+		t.Errorf("the widest decision is not followed by one space:\n%s", lines[1])
+	}
+}
+
 func TestApprovalsLog_RejectsABadSince(t *testing.T) {
 	approvalsHome(t, "")
 	root := NewRootCmd("test")

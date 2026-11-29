@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -53,15 +54,15 @@ func newApprovalsLogCmd() *cobra.Command {
 				cmd.Println("No approvals decisions logged.")
 				return nil
 			}
-			for _, e := range entries {
-				decision := string(e.Decision)
-				if e.Rule != "" {
-					decision += " (" + e.Rule + ")"
-				}
-				if e.By != "" && e.Rule != e.By {
-					decision += " by " + e.By
-				}
-				cmd.Println(fmt.Sprintf("%s  %-7s %-16s %-10s %s", e.Time.Local().Format("2006-01-02 15:04:05"), e.Tool, decision, e.Call, e.Detail))
+			// The decision column is as wide as its longest value, and never
+			// narrower than the 16 columns a bare decision always had.
+			decisions, width := make([]string, len(entries)), 16
+			for i, e := range entries {
+				decisions[i] = approvalsLogDecision(e)
+				width = max(width, utf8.RuneCountInString(decisions[i]))
+			}
+			for i, e := range entries {
+				cmd.Println(fmt.Sprintf("%s  %-7s %-*s %-10s %s", e.Time.Local().Format("2006-01-02 15:04:05"), e.Tool, width, decisions[i], e.Call, e.Detail))
 			}
 			return nil
 		},
@@ -69,4 +70,17 @@ func newApprovalsLogCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the decisions as a JSON array")
 	cmd.Flags().DurationVar(&since, "since", 0, "Only decisions from this long ago on, such as 1h or 30m")
 	return cmd
+}
+
+// approvalsLogDecision is the decision column of one log line: the
+// decision, the rule that asked, and who answered when it was not the rule.
+func approvalsLogDecision(e approvals.Entry) string {
+	decision := string(e.Decision)
+	if e.Rule != "" {
+		decision += " (" + e.Rule + ")"
+	}
+	if e.By != "" && e.Rule != e.By {
+		decision += " by " + e.By
+	}
+	return decision
 }
