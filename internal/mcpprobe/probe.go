@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
@@ -102,6 +103,28 @@ func ListTools(ctx context.Context, s Server, client string) (tools []Tool, err 
 		return listHTTP(ctx, s, client)
 	}
 	return nil, fmt.Errorf("%w: %s", ErrUnsupported, s.Type)
+}
+
+// cleanupWait is how long a process whose stop was refused gets to end
+// by itself, the limit the Windows job wait also uses.
+const cleanupWait = 3 * time.Second
+
+// waitBriefly runs wait and reports whether it returned within limit. A
+// wait that outlasts it is left behind: its process could not be stopped.
+func waitBriefly(wait func() error, limit time.Duration) bool {
+	done := make(chan struct{})
+	go func() {
+		_ = wait()
+		close(done)
+	}()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-done:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 // WithCleanupError adds a failed cleanup to err on the same line: the
@@ -274,8 +297,13 @@ func listStdio(ctx context.Context, s Server, client string) (tools []Tool, err 
 		_ = stdin.Close()
 		_ = stdout.Close()
 		stopErr := cleanup()
-		_ = cmd.Wait()
-		if stopFailed(stopErr, cmd.Process.Pid) {
+		if stopErr == nil {
+			_ = cmd.Wait()
+			return
+		}
+		// The stop was refused, so the leader may still run: waiting
+		// for it without a limit would hold the command past its deadline.
+		if !waitBriefly(cmd.Wait, cleanupWait) || stopFailed(stopErr, cmd.Process.Pid) {
 			err = WithCleanupError(err, stopErr)
 		}
 	}()

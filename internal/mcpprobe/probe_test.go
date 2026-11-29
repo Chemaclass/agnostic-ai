@@ -174,6 +174,33 @@ func TestListTools_StdioServerThatExitsWithoutReplyingReportsOneLine(t *testing.
 	}
 }
 
+// A process that cannot be stopped must not hold the command: the wait
+// for it gives up after its limit and says so.
+func TestWaitBriefly_GivesUpOnAWaitThatNeverReturns(t *testing.T) {
+	release := make(chan struct{})
+	returned := make(chan struct{})
+	never := func() error {
+		<-release
+		close(returned)
+		return nil
+	}
+	// The stuck wait is let go when the test ends, so nothing stays blocked.
+	t.Cleanup(func() {
+		close(release)
+		<-returned
+	})
+	start := time.Now()
+	if waitBriefly(never, 20*time.Millisecond) {
+		t.Error("a wait that never returns was reported as finished")
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("giving up took %s", elapsed)
+	}
+	if !waitBriefly(func() error { return errors.New("exit status 1") }, time.Minute) {
+		t.Error("a wait that returned at once was reported as stuck")
+	}
+}
+
 func TestListTools_StdioReportsACommandThatCannotStart(t *testing.T) {
 	_, err := ListTools(ctx(t), Server{Command: "agnostic-ai-no-such-mcp-server"}, "test")
 	if err == nil || !strings.Contains(err.Error(), "start agnostic-ai-no-such-mcp-server") {
