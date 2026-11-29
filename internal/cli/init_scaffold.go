@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -137,12 +138,22 @@ func scaffold(opts scaffoldOptions) error {
 // ensureNoExistingConfig refuses to overwrite an existing project. The
 // legacy filename gets a tailored rename hint.
 func ensureNoExistingConfig(root, cfgPath string) error {
-	if _, err := os.Stat(cfgPath); err == nil {
+	// Lstat, so a config that is a symlink counts even when its target is
+	// missing: writing through it would create a file outside the project.
+	// Any answer but "not there" stops the init.
+	switch _, err := os.Lstat(cfgPath); {
+	case err == nil:
 		return fmt.Errorf("%s already exists", config.ConfigFileName)
+	case !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s: %w", cfgPath, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, config.LegacyConfigFileName)); err == nil {
+	legacy := filepath.Join(root, config.LegacyConfigFileName)
+	switch _, err := os.Lstat(legacy); {
+	case err == nil:
 		return fmt.Errorf("%s already exists (legacy name; rename to %s)",
 			config.LegacyConfigFileName, config.ConfigFileName)
+	case !errors.Is(err, fs.ErrNotExist):
+		return fmt.Errorf("%s: %w", legacy, err)
 	}
 	return nil
 }
