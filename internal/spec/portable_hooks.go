@@ -311,7 +311,9 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 			native = maps.Clone(native)
 			delete(native, "async")
 			delete(native, "asyncRewake")
-			if native["shell"] == "powershell" {
+			// Only a bash pin stays. PowerShell cannot run the wrapper,
+			// and a null would clear a bash pin the spec sets.
+			if shell, set := native["shell"]; set && shell != "bash" {
 				delete(native, "shell")
 			}
 			meta["x-"+target] = native

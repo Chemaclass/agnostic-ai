@@ -91,3 +91,16 @@ func TestNativeHook_DecisionHookIsForegroundOnEveryTarget(t *testing.T) {
 		t.Errorf("async must not reach codex on a decision hook: %v", got.Meta)
 	}
 }
+
+// A null override must not clear the bash pin the spec sets.
+func TestNativeHook_DecisionHookKeepsATopLevelBashPinOverANullOverride(t *testing.T) {
+	e := Entry{Kind: KindHook, Name: "guard", Meta: map[string]any{
+		"on": "before-tool", "match": "shell", "decision": "stdout", "command": "./guard.sh",
+		"shell": "bash", "x-claude": map[string]any{"shell": nil},
+	}}
+	got, _ := e.NativeHook("claude")
+	native, _ := got.Meta["x-claude"].(map[string]any)
+	if _, set := native["shell"]; set || got.Meta["shell"] != "bash" {
+		t.Errorf("want the top-level bash pin kept and the null left out, got %v", got.Meta)
+	}
+}
