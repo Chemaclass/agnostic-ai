@@ -108,21 +108,17 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
 		return whyOutput{}, err
 	}
-	target, hit, exact, err := findEmittingAdapter(rel, resolved, b, cfg)
+	target, hit, sameName, err := findEmittingAdapter(rel, resolved, b, cfg)
 	if err != nil {
 		return whyOutput{}, err
 	}
-	if target == "" || !exact {
+	if target == "" {
 		// Entry-point files (AGENTS.md, GEMINI.md, CONVENTIONS.md, ...) are
 		// written by sync's entry-point distribution, not by any adapter,
-		// so findEmittingAdapter never finds an exact (rel- or abs-path)
-		// match for them. It can still surface a weak, best-effort basename
-		// match against an unrelated per-target file that happens to share
-		// the same leaf name at a different directory depth (e.g. Junie's
-		// own `.junie/AGENTS.md` entry-point mirror versus the root
-		// `AGENTS.md` this project-relative query means). Prefer the
-		// entry-point resolution whenever it applies; only fall back to a
-		// weak adapter match when this path inlines no rules at all.
+		// so findEmittingAdapter never finds a match for them. A generated
+		// file that only shares the leaf name (Junie's `.junie/AGENTS.md`
+		// mirror versus the root `AGENTS.md`) is a different file: it is
+		// offered as a suggestion, never traced.
 		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
 			return report, nil
 		}
@@ -131,9 +127,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		if isSourceFile(rel, b) {
 			return whyOutput{}, fmt.Errorf("%s is a source spec, not a generated file. Run `agnostic-ai explain %s` to see the files it writes", input, filepath.ToSlash(rel))
 		}
-		if target == "" {
-			return whyOutput{}, whyNotTrackedError(input, projectRoot)
-		}
+		return whyOutput{}, whyNotTrackedError(input, projectRoot, sameName...)
 	}
 
 	adapter, err := adapters.Resolve(target)
@@ -299,15 +293,19 @@ func resolveSymlinks(p string) string {
 	}
 }
 
+// whyHintLimit caps how many paths the "did you mean" hint lists.
+const whyHintLimit = 5
+
 // findEmittingAdapter runs every registered adapter in capture mode and
-// returns the target name plus the captured file matching the user input,
-// and whether that match was exact (project-relative or absolute path
-// equality) as opposed to the basename-only fallback (best effort).
-// Match order: project-relative path equality, then absolute path
-// equality, then basename equality. Within one match kind, a target listed
-// in cfg.Targets beats an unconfigured one, since several adapters share
-// paths (`.agents/skills/` is written by codex, amp, and others).
-func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (string, adapters.CapturedFile, bool, error) {
+// returns the target name plus the captured file matching the user input.
+// A match is project-relative path equality, or absolute path equality
+// with the symlinks on disk followed, for a file inside the project.
+// Among matches, a target listed in cfg.Targets beats an unconfigured
+// one, whichever spelling it uses, since several adapters share paths
+// (`.agents/skills/` is written by codex, amp, and others). With no
+// match the target is empty, and sameName lists the generated files that
+// share only the input's file name, as suggestions.
+func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (target string, hit adapters.CapturedFile, sameName []string, err error) {
 	type match struct {
 		target     string
 		file       adapters.CapturedFile
@@ -329,7 +327,7 @@ func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (st
 			if !strings.HasPrefix(err.Error(), name+":") {
 				err = fmt.Errorf("%s: %w", name, err)
 			}
-			return "", adapters.CapturedFile{}, false, err
+			return "", adapters.CapturedFile{}, nil, err
 		}
 		for _, f := range captured {
 			score := scoreCapturedMatch(f.Path, rel, abs)
@@ -339,11 +337,21 @@ func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (st
 		}
 	}
 	if len(matches) == 0 {
-		return "", adapters.CapturedFile{}, false, nil
+		return "", adapters.CapturedFile{}, nil, nil
 	}
-	// Highest score wins, then configured targets. Past that, prefer the
-	// first registry entry to keep output deterministic.
+	// A match on the file itself (score 2 or 3) beats one on its name.
+	// Among matches on the file, a configured target wins, then the
+	// closer spelling: a configured tool that writes the file through a
+	// link owns it over an unconfigured tool that names the same path.
+	// Past that, prefer the first registry entry to keep output
+	// deterministic.
 	sort.SliceStable(matches, func(i, j int) bool {
+		if ei, ej := matches[i].score >= 2, matches[j].score >= 2; ei != ej {
+			return ei
+		}
+		if matches[i].configured != matches[j].configured {
+			return matches[i].configured
+		}
 		if matches[i].score != matches[j].score {
 			return matches[i].score > matches[j].score
 		}
@@ -353,7 +361,22 @@ func findEmittingAdapter(rel, abs string, b spec.Bundle, cfg *config.Config) (st
 		return matches[i].target < matches[j].target
 	})
 	best := matches[0]
-	return best.target, best.file, best.score >= 2, nil
+	if best.score >= 2 {
+		return best.target, best.file, nil, nil
+	}
+	// Only the file name matched. Suggest the files of configured targets,
+	// or of any tool when no configured target writes that name. A path
+	// outside the project gets no suggestion.
+	if !filepath.IsLocal(rel) {
+		return "", adapters.CapturedFile{}, nil, nil
+	}
+	for _, m := range matches {
+		if m.configured == best.configured {
+			sameName = append(sameName, filepath.ToSlash(m.file.Path))
+		}
+	}
+	slices.Sort(sameName)
+	return "", adapters.CapturedFile{}, slices.Compact(sameName), nil
 }
 
 // scoreCapturedMatch ranks how closely a captured path matches the user
@@ -364,15 +387,32 @@ func scoreCapturedMatch(capturedPath, rel, abs string) int {
 	if cp == rp {
 		return 3
 	}
-	if capturedAbs, err := filepath.Abs(capturedPath); err == nil {
-		if filepath.ToSlash(capturedAbs) == filepath.ToSlash(abs) {
-			return 2
+	sameName := filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != ""
+	// abs has its symlinks followed, so follow them in the captured path
+	// too: a tool folder that links into the project (`.claude` to
+	// `tools/claude`) names the same file under either spelling. Two
+	// spellings of one file share a file name unless the file itself is
+	// a link, so only those two kinds of path pay for the lookup. A file
+	// outside the project is never a match: sync refuses to write through
+	// a link that leaves the project.
+	if filepath.IsLocal(rel) && (sameName || isSymlink(capturedPath)) {
+		if capturedAbs, err := filepath.Abs(capturedPath); err == nil {
+			if filepath.ToSlash(resolveSymlinks(capturedAbs)) == filepath.ToSlash(abs) {
+				return 2
+			}
 		}
 	}
-	if filepath.Base(cp) == filepath.Base(rp) && filepath.Base(rp) != "" {
+	if sameName {
 		return 1
 	}
 	return 0
+}
+
+// isSymlink reports whether path itself, not a folder above it, is a
+// symbolic link on disk.
+func isSymlink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
 // tracedSources determines which source specs contribute to hit by
@@ -471,16 +511,24 @@ func lastSyncTimestamp(projectRoot string) *string {
 }
 
 // whyNotTrackedError builds a clear "not tracked" error. When no sync has
-// written the state file, suggest running sync first.
-func whyNotTrackedError(input, projectRoot string) error {
+// written the state file, suggest running sync first. sameName, the
+// generated files that share the input's file name, are appended as a
+// "did you mean" hint.
+func whyNotTrackedError(input, projectRoot string, sameName ...string) error {
 	if err := unparsableLedger(projectRoot); err != nil {
 		return fmt.Errorf("%s: %w. Run `agnostic-ai sync` to rebuild it", input, err)
 	}
-	if ledgerMissing(projectRoot) {
-		return fmt.Errorf("%s: no sync state found at %s. Run `agnostic-ai sync` first",
-			input, filepath.ToSlash(stateFilePath(projectRoot)))
+	hint := ""
+	if n := len(sameName); n > whyHintLimit {
+		hint = fmt.Sprintf(" (did you mean %s and %d more?)", strings.Join(sameName[:whyHintLimit], ", "), n-whyHintLimit)
+	} else if n > 0 {
+		hint = fmt.Sprintf(" (did you mean %s?)", strings.Join(sameName, ", "))
 	}
-	return fmt.Errorf("%s: not synced or not tracked by any adapter. Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output", input)
+	if ledgerMissing(projectRoot) {
+		return fmt.Errorf("%s: no sync state found at %s. Run `agnostic-ai sync` first%s",
+			input, filepath.ToSlash(stateFilePath(projectRoot)), hint)
+	}
+	return fmt.Errorf("%s: not synced or not tracked by any adapter. Run `agnostic-ai sync` to (re)emit, or check that the path matches an adapter output%s", input, hint)
 }
 
 func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {

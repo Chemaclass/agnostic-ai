@@ -632,3 +632,111 @@ func TestWhy_JSONPathsUseSlashes(t *testing.T) {
 		}
 	}
 }
+
+// runWhyErr runs `why <args>` in the current directory and returns what
+// it printed and its error.
+func runWhyErr(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(&out)
+	root.SetArgs(append([]string{"why"}, args...))
+	err := root.Execute()
+	return out.String(), err
+}
+
+const whySyncedState = `{"synced_at":"2026-01-01T00:00:00Z","files_changed":1}`
+
+// A path that only shares a file name with a generated file is another
+// file: it gets the not-tracked error and the generated files as a hint.
+func TestWhy_FileNameOnlyMatchIsNotTraced(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude, cursor, codex]\n", map[string]string{
+		".agnostic-ai/agents/reviewer.md": "---\nname: reviewer\ndescription: Use to review\n---\nbody\n",
+		".agnostic-ai/mcps/fs.yaml":       "name: fs\ncommand: /usr/bin/false\n",
+		".agnostic-ai/.sync-state":        whySyncedState,
+	})
+
+	out, err := runWhyErr(t, "docs/reviewer.md")
+	if err == nil {
+		t.Fatalf("a file name match was traced:\n%s", out)
+	}
+	if !strings.Contains(err.Error(), "not synced or not tracked") {
+		t.Errorf("want the not-tracked error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "did you mean") || !strings.Contains(err.Error(), ".claude/agents/reviewer.md") {
+		t.Errorf("want a hint naming .claude/agents/reviewer.md, got %v", err)
+	}
+	if out != "" {
+		t.Errorf("want no report, got:\n%s", out)
+	}
+
+	_, err = runWhyErr(t, "src/mcp.json")
+	if err == nil || !strings.Contains(err.Error(), "did you mean .cursor/mcp.json?") {
+		t.Errorf("want a hint naming .cursor/mcp.json, got %v", err)
+	}
+
+	if _, err = runWhyErr(t, "x/y/config.toml", "--json"); err == nil {
+		t.Error("a file name match was traced as JSON")
+	}
+
+	if _, err = runWhyErr(t, "nope.md"); err == nil || strings.Contains(err.Error(), "did you mean") {
+		t.Errorf("a path no generated file shares a name with gets no hint, got %v", err)
+	}
+
+	if got := runWhyJSON(t, ".claude/agents/reviewer.md"); got.Target != "claude" {
+		t.Errorf("the exact path must still trace to claude, got %q", got.Target)
+	}
+}
+
+// A generated file that is a link to a file with another name is still
+// that generated file, under either spelling.
+func TestWhy_FileLinkWithAnotherLeafNameStillTraces(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		"docs/project-style.md":       "- x\n",
+		"docs/other.md":               "- y\n",
+	})
+	if err := os.MkdirAll(filepath.Join(".claude", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", "docs", "project-style.md"), filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".claude/rules/style.md", "docs/project-style.md"} {
+		out, err := runWhyErr(t, p, "--json")
+		if err != nil {
+			t.Errorf("why %s: %v", p, err)
+			continue
+		}
+		if !strings.Contains(out, `"target": "claude"`) {
+			t.Errorf("why %s: want claude, got:\n%s", p, out)
+		}
+	}
+	if _, err := runWhyErr(t, "docs/other.md"); err == nil {
+		t.Error("a file beside the link target must stay untraced")
+	}
+}
+
+// One file reached by two spellings belongs to the configured tool that
+// writes it, not to an unconfigured tool that names the other spelling.
+func TestWhy_ConfiguredWriterWinsAcrossALink(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [cursor]\n", map[string]string{
+		".agnostic-ai/skills/greet.md":  "---\nname: greet\ndescription: Say hi\n---\nGreet the user.\n",
+		".agents/skills/greet/SKILL.md": "x\n",
+	})
+	if err := os.MkdirAll(".cursor", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", ".agents", "skills"), filepath.Join(".cursor", "skills")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".cursor/skills/greet/SKILL.md", ".agents/skills/greet/SKILL.md"} {
+		got := runWhyJSON(t, p)
+		if got.Target != "cursor" || !got.Configured {
+			t.Errorf("why %s: want configured cursor, got target %q, configured %v", p, got.Target, got.Configured)
+		}
+	}
+}
