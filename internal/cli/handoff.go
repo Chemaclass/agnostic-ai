@@ -222,7 +222,9 @@ func handoffTracked(project, store string) ([]os.FileInfo, error) {
 // the batched ignore check fails, each file is checked on its own instead.
 // safe returns the file it approved, or nil, so the reader can tell a file
 // that was swapped since.
-func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) os.FileInfo) {
+// The error is Git failing to say which files it tracks; safe then
+// approves nothing.
+func handoffChecks(project, store string, files []string) (storeIgnored bool, safe func(string) os.FileInfo, err error) {
 	probe := filepath.Join(store, "handoff.md")
 	infos := map[string]os.FileInfo{}
 	var ask []string
@@ -240,7 +242,7 @@ func handoffChecks(project, store string, files []string) (storeIgnored bool, sa
 	}
 	none := func(string) os.FileInfo { return nil }
 	if len(ask) == 0 {
-		return false, none
+		return false, none, nil
 	}
 	// check-ignore exits 1 when it matched no path, which is an answer.
 	ignored, err := handoffGitRun(project, strings.Join(ask, "\x00")+"\x00", "check-ignore", "-z", "--stdin")
@@ -263,21 +265,28 @@ func handoffChecks(project, store string, files []string) (storeIgnored bool, sa
 		storeIgnored = names[filepath.ToSlash(probe)]
 		isIgnored = func(path string) bool { return names[filepath.ToSlash(path)] }
 	}
+	// Only an ignored file needs the list of tracked files. A folder
+	// outside Git has none, so it is never asked there.
+	for path := range infos {
+		if !isIgnored(path) {
+			delete(infos, path)
+		}
+	}
 	if len(infos) == 0 {
-		return storeIgnored, none
+		return storeIgnored, none, nil
 	}
 	// With no list of tracked files, no file is known to be untracked.
 	tracked, err := handoffTracked(project, store)
 	if err != nil {
-		return storeIgnored, none
+		return storeIgnored, none, err
 	}
 	return storeIgnored, func(path string) os.FileInfo {
 		info, ok := infos[path]
-		if !ok || !isIgnored(path) || slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) }) {
+		if !ok || slices.ContainsFunc(tracked, func(other os.FileInfo) bool { return os.SameFile(info, other) }) {
 			return nil
 		}
 		return info
-	}
+	}, nil
 }
 
 func handoffWorktrees(root string) []handoffWorktree {
@@ -401,7 +410,10 @@ func readHandoffNotes(root string, worktrees []handoffWorktree, strict bool) (ma
 			}
 		}
 		legacy := []string{filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.md"), filepath.Join(project, ".agnostic-ai", "local", "HANDOFF.auto.md")}
-		storeIgnored, safe := handoffChecks(project, store, slices.Concat(files, legacy))
+		storeIgnored, safe, err := handoffChecks(project, store, slices.Concat(files, legacy))
+		if strict && err != nil {
+			return nil, fmt.Errorf("%s: %w", project, err)
+		}
 		if !storeIgnored {
 			if project == shared {
 				continue

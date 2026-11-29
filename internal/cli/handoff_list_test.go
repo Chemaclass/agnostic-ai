@@ -225,6 +225,42 @@ func TestHandoffList_SkipsANoteReplacedAfterItWasChecked(t *testing.T) {
 	}
 }
 
+func TestHandoffList_FailsWhenGitCannotListTrackedFiles(t *testing.T) {
+	main, _, _ := handoffListProject(t)
+	head := git(t, main, "rev-parse", "HEAD")
+	writeListHandoff(t, filepath.Join(main, ".agnostic-ai", "local", "handoffs", "kept.md"), "task/kept", main, head, "ready", "none")
+	run := handoffGitRun
+	handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+		if args[0] == "ls-files" {
+			return "", errors.New("git ls-files: index unreadable")
+		}
+		return run(root, stdin, args...)
+	}
+	t.Cleanup(func() { handoffGitRun = run })
+	for _, args := range [][]string{{"handoff", "list"}, {"handoff", "list", "--json"}} {
+		out, err := runRoot(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "index unreadable") || !strings.Contains(err.Error(), canonicalDir(main)) {
+			t.Errorf("%v: want the Git error with the project path, got %v", args, err)
+		}
+		if strings.Contains(out, "[]") || strings.Contains(out, "No task handoffs") {
+			t.Errorf("%v: reported an empty list: %s", args, out)
+		}
+	}
+	if notes, err := readHandoffNotes(canonicalDir(main), handoffWorktrees(main), false); err != nil || len(notes) != 0 {
+		t.Errorf("resume lookup: want no note and no error, got %v %v", notes, err)
+	}
+}
+
+func TestHandoffList_ReportsNoHandoffOutsideGitWithANotePresent(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+	writeListHandoff(t, filepath.Join(root, ".agnostic-ai", "local", "HANDOFF.md"), "main", root, "-", "ready", "none")
+	out, err := runRoot(t, "handoff", "list")
+	if err != nil || !strings.Contains(out, "No task handoffs") {
+		t.Errorf("want the empty message outside Git: %v %s", err, out)
+	}
+}
+
 func TestHandoffList_FallsBackToOneCheckPerFileWhenTheBatchFails(t *testing.T) {
 	main, _, _ := handoffListProject(t)
 	head := git(t, main, "rev-parse", "HEAD")
