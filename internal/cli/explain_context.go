@@ -176,7 +176,7 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 	}
 	var scope explainFileOutput
 	if file != "" {
-		scope, err = explainFile(file, target, cfg, b, ".")
+		scope, err = explainFileScope(file, target, cfg, b, ".", true)
 		if err != nil {
 			return explainContextOutput{}, err
 		}

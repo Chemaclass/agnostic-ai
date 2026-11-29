@@ -96,6 +96,13 @@ func validateExplainInput(args []string, file, target string) error {
 // project file for target, using the output sync would plan. It writes
 // nothing: every emission runs in capture mode.
 func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string) (explainFileOutput, error) {
+	return explainFileScope(input, target, cfg, b, projectRoot, false)
+}
+
+// explainFileScope is explainFile for the context report, which passes
+// noteDirectory: there a directory is noted like a missing file, since
+// its callers read an error as a rejected file and target.
+func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string, noteDirectory bool) (explainFileOutput, error) {
 	if !slices.Contains(fileContextTargets, target) {
 		return explainFileOutput{}, fmt.Errorf("explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
 	}
@@ -123,6 +130,8 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 			statErr = pathErr.Err
 		}
 		return explainFileOutput{}, fmt.Errorf("%s: %w", input, statErr)
+	case info.IsDir() && noteDirectory:
+		fileNote = rel + " is a directory, not a file"
 	case info.IsDir():
 		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
 	}

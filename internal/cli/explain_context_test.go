@@ -387,3 +387,19 @@ func TestExplainContext_KeepsTheMissingFileNote(t *testing.T) {
 		t.Errorf("existing file: %v\n%s", err, out)
 	}
 }
+
+func TestExplainContext_NotesADirectoryThatStandaloneFileRefuses(t *testing.T) {
+	dir := budgetProject(t, "targets: [codex]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "AGNOSTIC_AI.md"), "Root guidance.\n")
+	writeFile(t, filepath.Join(dir, "src", "main.go"), "package main\n")
+
+	out, err := runCLI(t, "explain", "--context", "--target", "codex", "--file", "src", "--json")
+	var got explainContextOutput
+	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.File != "src" || got.FileNote != "src is a directory, not a file" {
+		t.Errorf("context: %v\n%s", err, out)
+	}
+	_, err = runCLI(t, "explain", "--file", "src", "--target", "codex")
+	if err == nil || !strings.Contains(err.Error(), "src: is a directory") {
+		t.Errorf("standalone: %v", err)
+	}
+}
