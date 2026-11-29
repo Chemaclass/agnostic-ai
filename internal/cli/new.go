@@ -156,7 +156,9 @@ func newNewCmd() *cobra.Command {
 			}
 			if dryRun {
 				// The preview is the result, so --quiet keeps it.
-				_, _ = fmt.Fprintf(logOut, "would create %s\n\n%s", path, body)
+				if _, err := fmt.Fprintf(logOut, "would create %s\n\n%s", path, body); err != nil {
+					return fmt.Errorf("print the dry-run preview: %w", err)
+				}
 				return nil
 			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

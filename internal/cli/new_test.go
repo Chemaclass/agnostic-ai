@@ -522,3 +522,17 @@ func TestNew_DirLeavesNoBlankLineInFrontmatter(t *testing.T) {
 		t.Errorf("scope line is not directly followed by the closing fence:\n%s", body)
 	}
 }
+
+func TestNew_DryRunFailsWhenThePreviewCannotBeWritten(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	prior := logOut
+	logOut = failingWriter{}
+	t.Cleanup(func() { logOut = prior })
+	cmd := newNewCmd()
+	cmd.SetArgs([]string{"rule", "r1", "--dry-run"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "dry-run preview") {
+		t.Errorf("err = %v, want the preview write error", err)
+	}
+}
