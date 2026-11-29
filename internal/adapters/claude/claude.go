@@ -1,6 +1,6 @@
 // Package claude emits Claude Code configs.
 //
-// Claude Code natively supports all seven spec kinds:
+// The adapter writes these Claude Code files:
 //   - agents   -> <dir>/agents/<name>.md
 //   - skills   -> <dir>/skills/<name>/SKILL.md
 //   - rules    -> <dir>/rules/<name>.md (one file per rule)
@@ -8,6 +8,7 @@
 //   - mcps     -> .mcp.json
 //   - commands -> <dir>/commands/<name>.md (slash commands)
 //   - settings -> <dir>/settings.json (permissions, model)
+//   - environments -> <dir>/launch.json (preview servers) and setup hooks
 //
 // Disabled project MCP servers are rejected through disabledMcpjsonServers
 // in .claude/settings.json. An internal sidecar records generated additions

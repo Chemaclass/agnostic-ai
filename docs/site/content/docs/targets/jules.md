@@ -40,7 +40,6 @@ Jules has no project-level settings, so nothing else is written. It has no confi
 
 1. Run `agnostic-ai sync --check`.
 2. Look for the commit-prefix rule in `AGENTS.md`.
-3. Commit the file to the branch Jules works on. It reads `AGENTS.md` from there.
 
 ## Protected paths
 
