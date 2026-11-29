@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# install-hook audit (#4209): hooks for a project below the repository root, the link check before every write, and hook manager lines that name the project folder.
-32768
+# install-hook audit (#4209): hooks for a project below the repository root, the link check before every write, hook manager lines that name the project folder, and the check at hook run time that the folder is still inside the worktree.
+40960
