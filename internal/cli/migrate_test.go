@@ -1013,3 +1013,31 @@ func TestMigrate_ListPutsTheStateFirstAndShowsTheGroup(t *testing.T) {
 		}
 	}
 }
+
+// A plan that fails part way may return the rewrites it built before the
+// failure. A failed plan writes none of them; the other migrations run.
+func TestMigrate_APlanThatFailsWithChangesWritesNoneOfThem(t *testing.T) {
+	dir := migrationFixture(t, "config-file-name")
+	spec := filepath.Join(dir, ".agnostic-ai", "mcps", "alpha.yaml")
+	body := "name: alpha\ncommand: alpha-mcp\nenv:\n  ALPHA_TOKEN: ghp_AAAAbbbbCCCC1111\n"
+	writeFile(t, spec, body)
+	broken := specMigration{ID: "secrets-broken", Group: "secrets", Release: "0.79.0", Summary: "fails to plan",
+		Plan: func(migrationScope) ([]migrationChange, []migrationSkip, error) {
+			return []migrationChange{{Path: spec, Before: body, After: strings.Replace(body, "ghp_AAAAbbbbCCCC1111", "${ALPHA_TOKEN}", 1), removedLiterals: []string{"env ALPHA_TOKEN"}}},
+				nil, errors.New("beta.yaml: no such file")
+		}}
+	registry := specMigrations
+	specMigrations = []specMigration{broken, configFileNameMigration}
+	t.Cleanup(func() { specMigrations = registry })
+
+	out, err := runCLI(t, "migrate")
+	if err == nil || !strings.Contains(err.Error(), "1 migration could not plan: secrets-broken") {
+		t.Errorf("migrate must fail on the plan error: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(spec); string(got) != body {
+		t.Errorf("a failed plan must write nothing:\n%s", got)
+	}
+	if !exists(filepath.Join(dir, "agnostic-ai.yaml")) || exists(filepath.Join(dir, "agnostic.config.yaml")) {
+		t.Errorf("the other migration must still run:\n%s", out)
+	}
+}

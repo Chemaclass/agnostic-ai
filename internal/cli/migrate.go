@@ -387,6 +387,11 @@ func planMigrations(s migrationScope, selected []specMigration) []pendingMigrati
 	var pending []pendingMigration
 	for _, m := range selected {
 		changes, skips, err := m.Plan(s)
+		if err != nil {
+			// A plan that fails part way may hold the rewrites it built
+			// before the failure. A failed plan writes nothing.
+			changes, skips = nil, nil
+		}
 		if err == nil {
 			var outside []migrationSkip
 			changes, outside = s.keepInSpecRoots(changes)
@@ -879,7 +884,10 @@ func applyMigrations(s migrationScope, pending []pendingMigration) error {
 	touched := func(c migrationChange) bool { return written[c.Path] }
 	for i := range pending {
 		p := &pending[i]
-		if p.planErr == nil && slices.ContainsFunc(p.changes, touched) {
+		if p.planErr != nil {
+			continue
+		}
+		if slices.ContainsFunc(p.changes, touched) {
 			if err := replanWrittenFiles(s, p, touched); err != nil {
 				return fmt.Errorf("migration %s: %w", p.ID, err)
 			}
