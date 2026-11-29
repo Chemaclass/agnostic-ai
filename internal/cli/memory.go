@@ -37,10 +37,53 @@ var defaultMemoryStores = []memoryStore{
 	{scope: "personal", dir: filepath.Dir(filepath.FromSlash(adapters.PersonalMemoryIndexPath))},
 }
 
-// memoryStores returns the stores of the project in the working
-// directory, with the personal one where memory.personal puts it.
+// memoryStores returns the stores of the project the working directory
+// is in, with the personal one where memory.personal puts it, as paths
+// from the working directory.
 func memoryStores() ([]memoryStore, error) {
-	return memoryStoresAt(".")
+	return memoryStoresFrom(memoryCommandRoot())
+}
+
+// memoryCommandRoot returns the project `memory path` finds, as a path
+// from the working directory. A working directory with its own config,
+// or with no project around it, is the root itself.
+func memoryCommandRoot() string {
+	if _, _, missing := config.ResolveConfigPath("."); missing == nil {
+		return "."
+	}
+	root := memoryProjectRoot("")
+	if root == "" {
+		return "."
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return root
+	}
+	if rel, err := filepath.Rel(canonicalDir(wd), root); err == nil {
+		return rel
+	}
+	return root
+}
+
+// memoryStoresFrom returns the stores of the project at root, each
+// folder joined to root.
+func memoryStoresFrom(root string) ([]memoryStore, error) {
+	stores, err := memoryStoresAt(root)
+	if err != nil || root == "." {
+		return stores, err
+	}
+	out := slices.Clone(stores)
+	for i := range out {
+		if !filepath.IsAbs(out[i].dir) {
+			out[i].dir = filepath.Join(root, out[i].dir)
+		}
+	}
+	return out, nil
+}
+
+// memoryNoStoreNotice says that neither store folder exists.
+func memoryNoStoreNotice(stores []memoryStore) string {
+	return fmt.Sprintf("No memory store found in %s/ or %s/.", filepath.ToSlash(stores[0].dir), filepath.ToSlash(stores[1].dir))
 }
 
 // memoryStoresAt returns the stores of the project at root. A project
@@ -281,21 +324,27 @@ func projectMemoryReaders(cfg *config.Config, bundle spec.Bundle) memoryReaders 
 	return r
 }
 
-// memoryLintReaders returns the readers of the project in the working
-// directory, or none when it has no config.
-func memoryLintReaders() (memoryReaders, error) {
-	if _, _, missing := config.ResolveConfigPath("."); missing != nil {
+// memoryLintReaders returns the readers of the project at root, or none
+// when it has no config.
+func memoryLintReaders(root string) (memoryReaders, error) {
+	if _, _, missing := config.ResolveConfigPath(root); missing != nil {
 		return memoryReaders{}, nil
 	}
-	cfg, bundle, err := loadProject(".")
+	cfg, bundle, err := loadProject(root)
 	if err != nil {
 		return memoryReaders{}, err
 	}
 	return projectMemoryReaders(cfg, bundle), nil
 }
 
+// lintMemory checks the stores of the project in the working directory.
 func lintMemory(readers memoryReaders) ([]lintFinding, error) {
-	stores, err := memoryStores()
+	return lintMemoryAt(readers, ".")
+}
+
+// lintMemoryAt checks the stores of the project at root.
+func lintMemoryAt(readers memoryReaders, root string) ([]lintFinding, error) {
+	stores, err := memoryStoresFrom(root)
 	if err != nil {
 		return nil, err
 	}
@@ -318,7 +367,7 @@ func lintMemory(readers memoryReaders) ([]lintFinding, error) {
 	if err != nil {
 		return nil, err
 	}
-	dark, err := lintMemoryDarkStores(readers, ".")
+	dark, err := lintMemoryDarkStores(readers, root)
 	if err != nil {
 		return nil, err
 	}
@@ -633,9 +682,10 @@ func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
 		Short: "Check, list, rebuild, and import the shared memory.",
-		Long: "Works on the shared memory stores in the working directory: project memory in " +
+		Long: "Works on the shared memory stores of the project the working directory is in: project memory in " +
 			filepath.ToSlash(defaultMemoryStores[0].dir) + "/ and personal memory in " + filepath.ToSlash(defaultMemoryStores[1].dir) +
-			"/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped.",
+			"/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped. " +
+			"Every subcommand finds the project from any folder below its root.",
 	}
 	cmd.AddCommand(newMemoryLintCmd(), newMemoryIndexCmd(), newMemoryListCmd(), newMemoryPathCmd(), newMemoryImportCmd())
 	return rejectUnknownSubcommands(cmd)
@@ -654,11 +704,12 @@ func newMemoryLintCmd() *cobra.Command {
   agnostic-ai memory lint --json | jq -r '.findings[].code'`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			readers, err := memoryLintReaders()
+			root := memoryCommandRoot()
+			readers, err := memoryLintReaders(root)
 			if err != nil {
 				return err
 			}
-			findings, err := lintMemory(readers)
+			findings, err := lintMemoryAt(readers, root)
 			if err != nil {
 				return err
 			}
@@ -666,11 +717,11 @@ func newMemoryLintCmd() *cobra.Command {
 				return printLintJSON(cmd, "memory lint", findings, strict)
 			}
 			// No store leaves only LINT067 to report, after the notice.
-			if stores, err := memoryStores(); err != nil || !anyMemoryStore(stores) {
+			if stores, err := memoryStoresFrom(root); err != nil || !anyMemoryStore(stores) {
 				if err != nil {
 					stores = defaultMemoryStores
 				}
-				cmd.Printf("No memory store found in %s/ or %s/.\n", filepath.ToSlash(stores[0].dir), filepath.ToSlash(stores[1].dir))
+				cmd.Println(memoryNoStoreNotice(stores))
 				if len(findings) == 0 {
 					return nil
 				}
@@ -697,11 +748,12 @@ func newMemoryIndexCmd() *cobra.Command {
 			"built-in on, it creates a missing project index, empty when there are no facts.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			stores, err := memoryStores()
+			root := memoryCommandRoot()
+			stores, err := memoryStoresFrom(root)
 			if err != nil {
 				return err
 			}
-			readers, err := memoryLintReaders()
+			readers, err := memoryLintReaders(root)
 			if err != nil {
 				return err
 			}

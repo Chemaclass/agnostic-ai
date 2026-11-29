@@ -11,7 +11,7 @@ group = "Reference"
 
 ## memory
 
-Check, list, locate, and repair [shared memory](@/docs/memory.md) from the working directory. The command checks project memory in `.agnostic-ai/memory/` before personal memory in `.agnostic-ai/local/memory/`. With `memory.personal: repo`, it uses the [shared personal folder](@/docs/memory.md#one-store-per-repository). Missing folders are skipped.
+Check, list, locate, and repair [shared memory](@/docs/memory.md) for the project the working directory is in. Every subcommand finds the project from any folder below its root, and `lint` and `index` then print paths from the working directory. The command checks project memory in `.agnostic-ai/memory/` before personal memory in `.agnostic-ai/local/memory/`. With `memory.personal: repo`, it uses the [shared personal folder](@/docs/memory.md#one-store-per-repository). Missing folders are skipped.
 
 ```bash
 agnostic-ai memory lint     # run only the memory checks
