@@ -326,6 +326,20 @@ func TestGraph_SkipsAdaptersThatCannotRenderWhenNoTargetsAreSet(t *testing.T) {
 	}
 }
 
+// With no target configured the edges come from every adapter, and the
+// text matrix dropped all of their columns.
+func TestGraph_TextMatrixShowsTheTargetsOfAnEmptyTargetsList(t *testing.T) {
+	writeExplainTargetsProject(t, "[]")
+	out, err := runCLI(t, "graph", "--target", "claude")
+	if err != nil {
+		t.Fatalf("graph --target claude: %v\n%s", err, out)
+	}
+	header, _, _ := strings.Cut(out, "\n")
+	if !strings.Contains(header, "claude") {
+		t.Errorf("want a claude column, got:\n%s", out)
+	}
+}
+
 func TestGraph_ConfiguredAdapterErrorStillFails(t *testing.T) {
 	writeExplainTargetsProject(t, "[claude, grok]")
 	if _, err := runCLI(t, "graph", "--format", "json"); err == nil {

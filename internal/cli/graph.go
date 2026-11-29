@@ -93,9 +93,12 @@ func newGraphCmd() *cobra.Command {
 			}
 			sortGraphEdges(edges)
 			return renderGraph(cmd.OutOrStdout(), format, graphData{
-				edges:   edges,
-				rows:    graphRows(bundle, filter),
-				targets: graphColumns(cfg, filter),
+				edges: edges,
+				rows:  graphRows(bundle, filter),
+				// Edges come from every adapter when the config names no
+				// target, so the columns must offer the same set.
+				targets:    graphColumns(graphTargets(cfg), filter),
+				configured: graphColumns(cfg.Targets, filter),
 			})
 		},
 	}
@@ -177,11 +180,11 @@ func graphRows(b spec.Bundle, f graphFilter) []graphRow {
 	return rows
 }
 
-// graphColumns lists the configured targets the filter keeps, in config
-// order, leaving out names no adapter matches.
-func graphColumns(cfg *config.Config, f graphFilter) []string {
+// graphColumns lists the targets in names that the filter keeps, in
+// that order, leaving out names no adapter matches.
+func graphColumns(names []string, f graphFilter) []string {
 	var cols []string
-	for _, t := range cfg.Targets {
+	for _, t := range names {
 		if f.target != "" && t != f.target {
 			continue
 		}
@@ -280,9 +283,12 @@ func sortGraphEdges(edges []graphEdge) {
 // sorted, the specs the filter keeps, and the configured targets the
 // filter keeps in the order their columns print.
 type graphData struct {
-	edges   []graphEdge
-	rows    []graphRow
+	edges []graphEdge
+	rows  []graphRow
+	// targets are the columns a target with an edge can take.
 	targets []string
+	// configured are the columns shown when no target emits anything.
+	configured []string
 }
 
 func renderGraph(w io.Writer, format string, g graphData) error {
@@ -517,7 +523,7 @@ func graphRowLabels(rows []graphRow) []string {
 // Rows are the specs the filter keeps, sorted by name, then kind, so a
 // spec no target emits shows a row of `-`. Columns keep the order of
 // g.targets and hold the targets that emit something. When none does,
-// every target in g.targets gets a column.
+// every configured target gets a column.
 func graphAxes(g graphData) (rows []graphRow, targets []string) {
 	rowSet := make(map[graphRow]struct{})
 	targetSet := make(map[string]struct{})
@@ -533,7 +539,7 @@ func graphAxes(g graphData) (rows []graphRow, targets []string) {
 	}
 	sortGraphRows(rows)
 	if len(targetSet) == 0 {
-		return rows, g.targets
+		return rows, g.configured
 	}
 	for _, t := range g.targets {
 		if _, ok := targetSet[t]; ok {
