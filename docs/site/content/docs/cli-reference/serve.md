@@ -13,7 +13,7 @@ group = "Reference"
 
 ## view
 
-Open the web interface in your browser. `ui` is an alias. Ctrl-C stops it. See the [browser walkthrough](@/docs/inspect-configuration.md).
+Open the web interface in your browser. `ui` is an alias. Ctrl-C stops it. In a remote shell, a container or a script, run [`serve`](#serve), which opens no browser. See the [browser walkthrough](@/docs/inspect-configuration.md).
 
 ```bash
 agnostic-ai ui

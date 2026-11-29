@@ -123,6 +123,16 @@ func TestView_DirWithoutConfigOrProjectAboveKeepsTheInitHint(t *testing.T) {
 	}
 }
 
+func TestView_HelpPointsToServeForNoBrowser(t *testing.T) {
+	out, err := viewWithoutBrowser(t, "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "To serve without opening a browser, run `agnostic-ai serve`.") {
+		t.Errorf("view --help does not point to serve:\n%s", out)
+	}
+}
+
 func TestView_ExplicitProjectScopeInASubfolderReadsTheProject(t *testing.T) {
 	userOverviewHome(t)
 	projectWithSubfolder(t)

@@ -119,7 +119,8 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			"When the default port serves another project or scope, opens on the next free " +
 			"loopback port up to 127.0.0.1:4319 and prints it; a later run for the same " +
 			"configuration reuses that server. The interface reloads configuration on every " +
-			"request. Stops on Ctrl-C.",
+			"request. Stops on Ctrl-C. To serve without opening a browser, run " +
+			"`agnostic-ai serve`.",
 		Example: `  # Open the project, or user configuration outside a project
   agnostic-ai view
 
