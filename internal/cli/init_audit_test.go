@@ -39,6 +39,24 @@ func TestInitCmd_RefusesADirOutsideTheProject(t *testing.T) {
 	}
 }
 
+// The piped list was parsed under the project lock, and taking the lock
+// creates the specs folder and the managed .gitignore block.
+func TestInitCmd_RejectedPipedTargetWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	gitInit(t, dir)
+	testutil.Chdir(t, dir)
+
+	_, err := runRootWithInput(t, "claude,bogus\n", "init")
+	if err == nil || !strings.Contains(err.Error(), "bogus") {
+		t.Fatalf("err = %v, want the unknown target named", err)
+	}
+	for _, p := range []string{".gitignore", ".agnostic-ai", "agnostic-ai.yaml"} {
+		if _, statErr := os.Lstat(p); !os.IsNotExist(statErr) {
+			t.Errorf("a refused init left %s behind (%v)", p, statErr)
+		}
+	}
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {

@@ -118,6 +118,8 @@ func newInitCmd() *cobra.Command {
 					return err
 				}
 			}
+			var piped []string
+			pipedRead := false
 			if !dryRun {
 				// Refuse before taking the lock when no lock file exists
 				// yet: taking it would create the specs folder and its
@@ -128,6 +130,16 @@ func newInitCmd() *cobra.Command {
 					if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
 						return err
 					}
+				}
+				// A piped target list is read before the lock is taken, so
+				// a name init rejects leaves no specs folder or .gitignore
+				// lines behind. A terminal is asked later, under the lock.
+				if !all && !stdinIsTerminal(cmd.InOrStdin()) {
+					var err error
+					if piped, err = selectTargetsForSync(cmd.InOrStdin(), nil); err != nil {
+						return err
+					}
+					pipedRead = true
 				}
 				lock, err := acquireProjectLock(".", "init")
 				if err != nil {
@@ -144,9 +156,12 @@ func newInitCmd() *cobra.Command {
 			targets := allTargetNames()
 			if !all {
 				defaults, kind := initDefaultTargets(".")
-				picked, err := selectTargetsForSync(cmd.InOrStdin(), defaults)
-				if err != nil {
-					return err
+				picked := piped
+				if !pipedRead {
+					var err error
+					if picked, err = selectTargetsForSync(cmd.InOrStdin(), defaults); err != nil {
+						return err
+					}
 				}
 				targets = picked
 				if len(targets) == 0 {
