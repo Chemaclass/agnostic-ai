@@ -515,7 +515,7 @@ func lintUnterminatedFrontmatter(entries []spec.Entry) []lintFinding {
 			})
 			continue
 		}
-		if len(e.Meta) > 0 || !strings.HasPrefix(e.Body, "---") || strings.Contains(e.Body[3:], "\n---") {
+		if !e.UnclosedFrontmatter {
 			continue
 		}
 		out = append(out, lintFinding{

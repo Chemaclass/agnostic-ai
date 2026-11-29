@@ -155,3 +155,20 @@ func TestValidate_FailingRunPrintsTheCountOnce(t *testing.T) {
 		t.Errorf("want the spec count with no verdict on a failing run:\n%s", out)
 	}
 }
+
+// A closed header that sets no field, then a Markdown divider, leaves a
+// body that starts with `---`. That is not an unclosed block.
+func TestValidateAndLint_PassADividerAfterAClosedEmptyHeader(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "names.md"),
+		"---\n# description: TODO\n---\n---\nUse short names.\n")
+	testutil.Chdir(t, dir)
+
+	for _, command := range []string{"validate", "lint"} {
+		out, err := runCLI(t, command)
+		if err != nil || strings.Contains(out, "never closed") {
+			t.Errorf("%s failed a closed header followed by a divider: %v\n%s", command, err, out)
+		}
+	}
+}

@@ -839,3 +839,21 @@ func TestExtendEntry_CarriesKeptOpeningBlockFromSharedBody(t *testing.T) {
 		t.Error("local layer over a shared body lost OpeningBlockKept")
 	}
 }
+
+func TestSplitFrontmatter_ReportsOnlyAnUnclosedBlockAsUnclosed(t *testing.T) {
+	cases := map[string]bool{
+		"---\ndescription: x\nBody\n":                            true,
+		"---\ndescription: x\n---\nBody\n":                       false,
+		"---\n# description: TODO\n---\n---\nUse short names.\n": false,
+		"Body only\n": false,
+	}
+	for input, want := range cases {
+		front, _, err := splitFrontmatter([]byte(input))
+		if err != nil {
+			t.Fatalf("%q: %v", input, err)
+		}
+		if front.unclosed != want {
+			t.Errorf("%q: unclosed = %v, want %v", input, front.unclosed, want)
+		}
+	}
+}
