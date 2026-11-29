@@ -151,13 +151,14 @@ func (s Store) Claim(ctx context.Context, owner conversations.Ref, gives Gives, 
 }
 
 func (s Store) Release(ctx context.Context, owner conversations.Ref, gives Gives) error {
-	_, err := s.release(ctx, owner, gives, false)
+	_, _, err := s.release(ctx, owner, gives, false)
 	return err
 }
 
 // ReleaseCounted is Release, and says how many of the named paths the
-// owner held and gave up.
-func (s Store) ReleaseCounted(ctx context.Context, owner conversations.Ref, gives Gives) (int, error) {
+// owner held and gave up, and the worktree of the claim they were cut
+// from, as the claim records it.
+func (s Store) ReleaseCounted(ctx context.Context, owner conversations.Ref, gives Gives) (int, string, error) {
 	return s.release(ctx, owner, gives, false)
 }
 
@@ -166,45 +167,46 @@ func (s Store) ReleaseCounted(ctx context.Context, owner conversations.Ref, give
 // request otherwise: a release of a gone session's claims must not cut a
 // path out of a wider claim or free one that changed hands.
 func (s Store) ReleaseExact(ctx context.Context, owner conversations.Ref, gives Gives) error {
-	_, err := s.release(ctx, owner, gives, true)
+	_, _, err := s.release(ctx, owner, gives, true)
 	return err
 }
 
-// release returns how many of the named paths it cut from the owner's claims.
-func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives, exact bool) (int, error) {
+// release returns how many of the named paths it cut from the owner's
+// claims, and the recorded worktree of those claims.
+func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives, exact bool) (int, string, error) {
 	if refused := ValidateRef(owner); refused != nil {
-		return 0, refused
+		return 0, "", refused
 	}
 	if refused := validateClaimPaths(gives); refused != nil {
-		return 0, refused
+		return 0, "", refused
 	}
 	release, err := s.lock(ctx)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	defer release()
 	state, err := s.readClaims()
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if exact && !holdsEach(state.Claims, owner, gives) {
-		return 0, &Refusal{"ownership", "Those claims changed since the list was read.", "Reload the file claims and try again."}
+		return 0, "", &Refusal{"ownership", "Those claims changed since the list was read.", "Reload the file claims and try again."}
 	}
 	idx := indexClaimWorktree(state.Claims, owner, filepath.Clean(gives.Worktree))
 	if idx < 0 {
 		canonical, err := filepath.EvalSymlinks(gives.Worktree)
 		if err != nil {
-			return 0, nil
+			return 0, "", nil
 		}
 		idx = indexClaimWorktree(state.Claims, owner, canonical)
 		if idx < 0 {
-			return 0, nil
+			return 0, "", nil
 		}
 	}
 	known := state.Claims[idx]
 	paths, err := releasePaths(state.Claims, known, gives.Paths)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	// Each distinct path counts against the claims as they were read, so
 	// the count does not depend on the order of overlapping paths.
@@ -219,13 +221,13 @@ func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives
 		state.Claims, _ = removeScope(state.Claims, owner, known.Worktree, named)
 	}
 	if released == 0 {
-		return 0, nil
+		return 0, "", nil
 	}
 	retireUnblocked(&state)
 	if err := s.writeClaims(state); err != nil {
-		return 0, err
+		return 0, "", err
 	}
-	return released, nil
+	return released, known.Worktree, nil
 }
 
 func holdsEach(claims []Claim, owner conversations.Ref, gives Gives) bool {

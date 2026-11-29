@@ -172,6 +172,23 @@ func TestMailboxAccept_SaysWhenTheOfferedWorktreeIsGone(t *testing.T) {
 	}
 }
 
+func TestMailboxRelease_PrintsTheWorktreeOfTheClaimOnOneLine(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	root := claimFixtureRepo(t, f)
+	f.as(agentClaude)
+	if _, err := runRoot(t, "mailbox", "claim", "src"); err != nil {
+		t.Fatal(err)
+	}
+	typed := root + "/never\x1b[31m\nthere/.."
+	out, err := runRoot(t, "mailbox", "release", "--worktree", typed, "src")
+	if err != nil || out != "Released 1 path in "+root+".\n" {
+		t.Errorf("release through a worktree argument that is not canonical = %q, %v", out, err)
+	}
+	if got := mailboxShown("/tmp/a\x1b[31m\nb"); strings.ContainsAny(got, "\x1b\n") {
+		t.Errorf("a worktree with control characters prints as %q", got)
+	}
+}
+
 func TestMailboxDone_ASecondDoneSaysOneAlreadyWaits(t *testing.T) {
 	f := newMailboxAgentFixture(t)
 	f.as(agentClaude)

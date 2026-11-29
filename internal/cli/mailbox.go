@@ -8,7 +8,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -92,6 +95,14 @@ func (r *mailboxRefusal) Error() string {
 }
 
 func (r *mailboxRefusal) Unwrap() error { return r.refused }
+
+// mailboxShown prints a path on one line: one with a control character is quoted.
+func mailboxShown(path string) string {
+	if strings.ContainsFunc(path, unicode.IsControl) {
+		return strconv.Quote(path)
+	}
+	return path
+}
 
 func (w mailboxWording) refusal(refused *mailbox.Refusal) error {
 	reason, next := refused.Reason, refused.Next
