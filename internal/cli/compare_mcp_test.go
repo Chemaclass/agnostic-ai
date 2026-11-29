@@ -602,3 +602,26 @@ func TestCompare_MCPUnstatedTransportStillCountsALostServer(t *testing.T) {
 		t.Errorf("unknown against excluded must count: %+v", f)
 	}
 }
+
+// A native override can give one tool another transport under its own
+// `transport` key. That key is present, so the pair is not the implicit
+// stdio case, whatever value the key holds.
+func TestCompare_MCPNativeTransportOverrideStillDiffersFromImplicitStdio(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/mcps/fs.yaml"
+	writeFile(t, "agnostic-ai.yaml", "targets: [cursor, kimi]\n")
+	writeFile(t, path, "name: fs\ncommand: mcp-test-command\nargs: [\"x\"]\nx-kimi:\n  command: null\n  args: null\n  transport: sse\n  url: https://example.org/mcp\n")
+	out := compareJSON(t, "cursor", "kimi")
+	if r := findCompareResult(t, out, path, "type", "cursor"); r.Status != statusPreserved {
+		t.Fatalf("cursor type: %+v, want preserved", r)
+	}
+	kimi := findCompareResult(t, out, path, "type", "kimi")
+	if kimi.Status == statusPreserved {
+		t.Fatalf("kimi must not write the implicit stdio transport: %+v", kimi)
+	}
+	if f := findCompareField(t, out, path, "type"); !f.Differs {
+		t.Errorf("sse against stdio must count: %+v", f)
+	}
+}
