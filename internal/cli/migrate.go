@@ -743,17 +743,12 @@ func envRefOnly(value string) bool { return migrationEnvRef.MatchString(value) }
 // written.
 func applyMigrations(s migrationScope, pending []pendingMigration) error {
 	written := map[string]bool{}
+	touched := func(c migrationChange) bool { return written[c.Path] }
 	for i := range pending {
 		p := &pending[i]
-		if p.planErr == nil && slices.ContainsFunc(p.changes, func(c migrationChange) bool { return written[c.Path] }) {
-			replanned := planMigrations(s, []specMigration{p.specMigration})
-			if len(replanned) == 0 {
-				p.changes, p.skips = nil, nil
-				continue
-			}
-			*p = replanned[0]
-			if p.planErr != nil {
-				continue
+		if p.planErr == nil && slices.ContainsFunc(p.changes, touched) {
+			if err := replanWrittenFiles(s, p, touched); err != nil {
+				return fmt.Errorf("migration %s: %w", p.ID, err)
 			}
 		}
 		for _, c := range p.changes {
@@ -764,6 +759,43 @@ func applyMigrations(s migrationScope, pending []pendingMigration) error {
 			if c.NewPath != "" {
 				written[c.NewPath] = true
 			}
+		}
+	}
+	return nil
+}
+
+// replanWrittenFiles plans p again and takes the new change for each
+// file an earlier migration wrote. A file no migration has written keeps
+// its first plan, whose Before still guards it against an edit made
+// since: a fresh plan there would read that edit as its starting point.
+// The specs are loaded again, not read from the scope's cache, which
+// holds them as they were before this run wrote anything.
+func replanWrittenFiles(s migrationScope, p *pendingMigration, touched func(migrationChange) bool) error {
+	fresh := s
+	fresh.project = nil
+	var again pendingMigration
+	if replanned := planMigrations(fresh, []specMigration{p.specMigration}); len(replanned) > 0 {
+		again = replanned[0]
+	}
+	if again.planErr != nil {
+		return again.planErr
+	}
+	byPath := map[string]migrationChange{}
+	for _, c := range again.changes {
+		byPath[c.Path] = c
+	}
+	kept := p.changes[:0:0]
+	for _, c := range p.changes {
+		if !touched(c) {
+			kept = append(kept, c)
+		} else if now, ok := byPath[c.Path]; ok {
+			kept = append(kept, now)
+		}
+	}
+	p.changes = kept
+	for _, skip := range again.skips {
+		if touched(migrationChange{Path: skip.Path}) {
+			p.skips = append(p.skips, skip)
 		}
 	}
 	return nil
