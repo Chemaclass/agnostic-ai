@@ -145,6 +145,9 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 	if slices.Contains(a.Capabilities(), spec.KindHook) {
 		NotePortableHookGaps(a.Name(), b.Hooks)
 	}
+	if slices.Contains(a.Capabilities(), spec.KindMCP) {
+		own.MCPs = emit.RunnableMCPs(a.Name(), own.MCPs)
+	}
 	prepared, files, err := emit.PrepareScopedDocuments(own, cfg, a.Name(), ReviewSections(b, cfg, a.Name()))
 	if err != nil {
 		return err

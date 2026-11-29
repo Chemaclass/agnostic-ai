@@ -1,0 +1,64 @@
+package emit
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+)
+
+func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
+	buf := &strings.Builder{}
+	prev := Warner
+	Warner = buf
+	t.Cleanup(func() { Warner = prev })
+	ResetCoverageNotes()
+	t.Cleanup(ResetCoverageNotes)
+
+	mcp := func(name string, meta map[string]any) spec.Entry {
+		return spec.Entry{Kind: spec.KindMCP, Name: name, Meta: meta}
+	}
+	in := []spec.Entry{
+		mcp("stdio", map[string]any{"command": "npx"}),
+		mcp("number", map[string]any{"command": 5}),
+		mcp("remote", map[string]any{"url": "https://x.test/mcp", "type": "http"}),
+		mcp("no-url", map[string]any{"type": "http", "url": 7}),
+		mcp("native", map[string]any{"x-codex": map[string]any{"command": "native"}}),
+		mcp("blank", map[string]any{"command": "  "}),
+		mcp("untyped-url", map[string]any{"url": "https://x.test/mcp"}),
+		mcp("url-list", map[string]any{"type": "http", "url": []any{"https://x.test/mcp"}}),
+		mcp("words", map[string]any{"command": []any{"npx", "x"}}),
+		mcp("off", map[string]any{"disabled": true}),
+	}
+	out := RunnableMCPs("codex", in)
+	var names []string
+	for _, e := range out {
+		names = append(names, e.Name)
+	}
+	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,words,off" {
+		t.Errorf("kept %s, want stdio,remote,native,untyped-url,words,off", got)
+	}
+	if len(in) != 10 {
+		t.Error("the input must stay as it was")
+	}
+	if !OmittedEntry("codex", spec.KindMCP, "number") || OmittedEntry("codex", spec.KindMCP, "stdio") {
+		t.Error("only a server left out must count as omitted for the read summary")
+	}
+	FlushCoverageNotes()
+	got := buf.String()
+	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"url-list"`, "4 "} {
+		if !strings.Contains(got, want) {
+			t.Errorf("note misses %s: %q", want, got)
+		}
+	}
+}
+
+func TestRunnableMCPs_KeepsEveryServerWhenAllAreUsable(t *testing.T) {
+	in := []spec.Entry{{Kind: spec.KindMCP, Name: "a", Meta: map[string]any{"command": "npx"}}}
+	if out := RunnableMCPs("claude", in); len(out) != 1 {
+		t.Errorf("got %v", out)
+	}
+	if out := RunnableMCPs("pi", []spec.Entry{{Kind: spec.KindMCP, Name: "control", Meta: map[string]any{"lifecycle": "lazy"}}}); len(out) != 1 {
+		t.Errorf("pi takes control-only entries, got %v", out)
+	}
+}
