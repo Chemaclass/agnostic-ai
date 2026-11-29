@@ -192,6 +192,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 
 	mcps := withoutMCPDisabled(b.MCPs)
+	noteReservedNames(b.Skills, b.Commands, mcps)
 	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,
 		emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithClaudeMCPExtras())
 }
