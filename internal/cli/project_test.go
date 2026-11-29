@@ -163,6 +163,29 @@ func TestProject_StartFailureKeepsItsMessage(t *testing.T) {
 	}
 }
 
+func TestProject_ArgumentsBeforeDashAreRejected(t *testing.T) {
+	dir := budgetProject(t, "targets: [codex]\n")
+	log := filepath.Join(dir, "calls")
+	projectFakeBinary(t, dir, "printf '%s\\n' \"$*\" >> '"+log+"'")
+	_, err := runCLI(t, "project", "extra")
+	if err == nil || !strings.Contains(err.Error(), "after --") {
+		t.Errorf("project extra: %v", err)
+	}
+	_, err = runCLI(t, "project", "sync", "--", "--check")
+	if err == nil || !strings.Contains(err.Error(), "after --") {
+		t.Errorf("project sync -- --check: %v", err)
+	}
+	if fileExists(log) {
+		t.Errorf("a binary was started: %s", readFile(t, log))
+	}
+	if _, err := runCLI(t, "project", "--", "sync", "--check"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, log); got != "sync --check\n" {
+		t.Errorf("calls: %q", got)
+	}
+}
+
 func TestProjectCheck_IsRecognizedAsProjectGate(t *testing.T) {
 	if !hasProjectCheck(projectHook.text()) {
 		t.Error("new project gate was not recognized")

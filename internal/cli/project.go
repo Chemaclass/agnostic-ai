@@ -91,6 +91,12 @@ func newProjectCmd() *cobra.Command {
 			"from the lockfile, then syncs. Package scripts run normally; recursive bootstrap " +
 			"calls cannot start another install. Takes an optional command after -- for hooks.",
 		Example: "  agnostic-ai project --check\n  agnostic-ai project --bootstrap\n  agnostic-ai project -- hook memory --target codex",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
+				return errors.New("project: put the command after --, for example agnostic-ai project -- hook memory")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && (check || bootstrap || args[0] == "project") {
 				return errors.New("project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project")
