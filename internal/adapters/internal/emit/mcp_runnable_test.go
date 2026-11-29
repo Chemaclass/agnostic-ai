@@ -26,22 +26,26 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 		mcp("native", map[string]any{"x-codex": map[string]any{"command": "native"}}),
 		mcp("blank", map[string]any{"command": "  "}),
 		mcp("untyped-url", map[string]any{"url": "https://x.test/mcp"}),
-		mcp("odd-type", map[string]any{"type": "carrier-pigeon"}),
+		mcp("url-list", map[string]any{"type": "http", "url": []any{"https://x.test/mcp"}}),
+		mcp("words", map[string]any{"command": []any{"npx", "x"}}),
 	}
 	out := RunnableMCPs("codex", in)
 	var names []string
 	for _, e := range out {
 		names = append(names, e.Name)
 	}
-	if got := strings.Join(names, ","); got != "stdio,remote,native,odd-type" {
-		t.Errorf("kept %s, want stdio,remote,native,odd-type", got)
+	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,words" {
+		t.Errorf("kept %s, want stdio,remote,native,untyped-url,words", got)
 	}
-	if len(in) != 8 {
+	if len(in) != 9 {
 		t.Error("the input must stay as it was")
+	}
+	if !OmittedEntry("codex", spec.KindMCP, "number") || OmittedEntry("codex", spec.KindMCP, "stdio") {
+		t.Error("only a server left out must count as omitted for the read summary")
 	}
 	FlushCoverageNotes()
 	got := buf.String()
-	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"untyped-url"`, "4 "} {
+	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"url-list"`, "4 "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("note misses %s: %q", want, got)
 		}
