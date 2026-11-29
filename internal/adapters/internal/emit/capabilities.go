@@ -122,6 +122,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string) error {
 		}
 	}
 	if c.supports(spec.KindCommand) {
+		noteDroppedCommandFields(c.Target, b.Commands)
 		if err := ReportClaudeBodySyntax(c.Target, spec.KindCommand, b.Commands, mode); err != nil {
 			return err
 		}
