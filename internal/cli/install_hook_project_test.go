@@ -562,3 +562,56 @@ func TestInstallHook_HookManagerSnippetFlagsAFolderItCannotName(t *testing.T) {
 		t.Errorf("want the root lines and a sentence naming the folder, got:\n%s", out)
 	}
 }
+
+// A comment or a blank line under the sentinel moves the line that names
+// the folder. The block still changes into that folder, so an install
+// for the root must not report it as installed.
+func TestInstallHook_RootInstallRefusesABlockThatStillRunsInASubfolder(t *testing.T) {
+	appBlock := projectHook.forProject("app/", false)
+	for name, extra := range map[string]string{"comment": "# checks the web app\n", "blank line": "\n"} {
+		for _, force := range []bool{false, true} {
+			t.Run(name, func(t *testing.T) {
+				dir := hookProjectRepo(t)
+				hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+				edited := "#!/bin/sh\n" + appBlock.sentinel + "\n" + extra + appBlock.checks + "\n"
+				if err := os.WriteFile(hook, []byte(edited), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				args := []string{}
+				if force {
+					args = append(args, "--force")
+				}
+
+				out, err := runInstallHook(args...)
+				if err == nil || !strings.Contains(err.Error(), "replace them by hand") {
+					t.Fatalf("install-hook %v: want the manual repair error, got %v %q", args, err, out)
+				}
+				if got := readHook(t, hook); got != edited {
+					t.Errorf("the hook changed:\n%s", got)
+				}
+			})
+		}
+	}
+}
+
+// The same edit in a block that runs at the root changes nothing about
+// where it runs, so it stays installed, as before.
+func TestInstallHook_RootInstallKeepsAnEditedRootBlock(t *testing.T) {
+	dir := hookProjectRepo(t)
+	hook := filepath.Join(dir, ".git", "hooks", "pre-commit")
+	for name, content := range map[string]string{
+		"comment under the sentinel": "#!/bin/sh\n" + projectHook.sentinel + "\n# our check\n" + projectHook.checks + "\n",
+		"block from before the line": "#!/bin/sh\n" + projectHook.sentinel + "\nagnostic-ai project --check --against index || exit 1\n",
+	} {
+		if err := os.WriteFile(hook, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runInstallHook()
+		if err != nil || !strings.Contains(out, "already runs the checks") {
+			t.Errorf("%s: %v %q", name, err, out)
+		}
+		if got := readHook(t, hook); got != content {
+			t.Errorf("%s: the hook changed:\n%s", name, got)
+		}
+	}
+}

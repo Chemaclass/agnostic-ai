@@ -270,7 +270,16 @@ func (b hookBlock) otherProjectRefusal(path, existing string) error {
 	lines := strings.Split(existing, "\n")
 	at := b.managedRootLine(lines)
 	if at < 0 {
-		// A block from before this line existed runs at the worktree root.
+		if stray := b.strayRootLine(lines); stray != "" {
+			// The line is not where it is written, so the block was
+			// edited. It is fine only when it already names this folder.
+			if stray == b.rootLine {
+				return nil
+			}
+			return b.unlocatedRefusal(path)
+		}
+		// A block with no such line at all is from before the line
+		// existed, and runs at the worktree root.
 		if b.rootLine == projectHookRootLine {
 			return nil
 		}
@@ -331,15 +340,42 @@ func (b hookBlock) unlocatedRefusal(path string) error {
 	return fmt.Errorf("%s holds lines from an older install-hook, or lines edited by hand, and the line naming their folder is not where install-hook writes it; replace them by hand with:\n\n%s", path, b.text())
 }
 
+// strayRootLine returns the first line after b's sentinel that names a
+// project folder, for a block that has none where managedRootLine looks.
+// A comment or a blank line added under the sentinel moves the line, and
+// the block then still changes into the folder it names. It returns ""
+// when no line after the sentinel names a folder, which is the layout of
+// the blocks written before the line existed, and of a hook with no
+// sentinel at all.
+func (b hookBlock) strayRootLine(lines []string) string {
+	for i, line := range lines {
+		if strings.TrimSpace(line) != b.sentinel {
+			continue
+		}
+		for _, later := range lines[i+1:] {
+			if trimmed := strings.TrimSpace(later); isHookRootLine(trimmed) {
+				return trimmed
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
 // pointsAtProject reports whether the block b owns in content runs in
-// the folder b names. A block with no folder line runs at the root.
+// the folder b names. A block with no folder line anywhere runs at the
+// root. One whose line is not where install-hook writes it counts only
+// when that line names b's folder.
 func (b hookBlock) pointsAtProject(content string) bool {
 	lines := strings.Split(content, "\n")
 	at := b.managedRootLine(lines)
-	if at < 0 {
-		return b.rootLine == projectHookRootLine
+	if at >= 0 {
+		return strings.TrimSpace(lines[at]) == b.rootLine
 	}
-	return strings.TrimSpace(lines[at]) == b.rootLine
+	if stray := b.strayRootLine(lines); stray != "" {
+		return stray == b.rootLine
+	}
+	return b.rootLine == projectHookRootLine
 }
 
 // hookProject is the project a run of install-hook is for.
