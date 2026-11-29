@@ -32,7 +32,7 @@ A `note:` line under a tool says what keeps its reviewer from matching the mode:
 
 Writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`. That block replaces the shared one, so no tool or project keeps `review` or `yolo`. Its `always-ask` patterns stay, and so do the file's other keys and comments. It refuses a file with more than one YAML document, or an `approvals` block that carries a YAML anchor. The next request reads it; no sync or restart is needed.
 
-A reviewer key that `sync --scope user` wrote, such as Claude Code auto mode, stays in the tool's user settings until the next `sync --scope user` removes it, and the command says so. A running session keeps its mode until you switch it in the tool (Shift+Tab in Claude Code).
+A reviewer key that `sync --scope user` wrote, such as Claude Code auto mode, stays in the tool's user settings until the next `sync --scope user` removes it, and the command says so. A running session keeps its mode until you switch it in the tool (Shift+Tab in Claude Code). With `--quiet` the command prints only these two notes, when they apply.
 
 ## approvals log
 
