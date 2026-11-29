@@ -44,24 +44,36 @@ func TestServe_MissingConfigNamesTheDirFolderAndNotTheLaunchProject(t *testing.T
 	writeFile(t, filepath.Join(other, "project", "sub", "keep"), "")
 	writeFile(t, filepath.Join(launchProject, "sub", "keep"), "")
 	testutil.Chdir(t, filepath.Join(launchProject, "sub"))
-	empty := t.TempDir()
-
-	_, err := runCLI(t, "serve", "--addr", "127.0.0.1:0", "--dir", empty)
-	text := ""
-	if err != nil {
-		text = ErrorText(err)
+	resolved := func(dir string) string {
+		t.Helper()
+		real, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return real
 	}
-	if errs.CodeOf(err) != errs.CodeConfigMissing || !strings.Contains(text, empty) || strings.Contains(text, launchProject) || strings.Contains(text, "inside the agnostic-ai project") {
-		t.Errorf("error for an empty --dir folder = %q", text)
-	}
-
-	_, err = runCLI(t, "serve", "--addr", "127.0.0.1:0", "--dir", filepath.Join(other, "project", "sub"))
-	text = ""
-	if err != nil {
-		text = ErrorText(err)
-	}
-	if errs.CodeOf(err) != errs.CodeConfigMissing || !strings.Contains(text, "inside the agnostic-ai project at") || !strings.Contains(text, filepath.Join(other, "project")+";") || strings.Contains(text, launchProject) {
-		t.Errorf("error for a --dir subfolder of another project = %q", text)
+	empty, inProject, launch := resolved(t.TempDir()), resolved(filepath.Join(other, "project")), resolved(launchProject)
+	missing := "[AAI-003] read config: no agnostic-ai.yaml or agnostic.config.yaml in "
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"an empty --dir folder", []string{"--dir", empty},
+			missing + empty + "\n  fix: Run `agnostic-ai init` in " + empty + " to scaffold a config."},
+		{"a --dir subfolder of another project", []string{"--dir", filepath.Join(inProject, "sub")},
+			missing + filepath.Join(inProject, "sub") + "\n  fix: that folder is inside the agnostic-ai project at " + inProject + "; pass --dir " + inProject + "."},
+		{"no --dir, as before", nil,
+			missing + ".\n  fix: this directory is inside the agnostic-ai project at " + launch + "; run the command from there."},
+	} {
+		_, err := runCLI(t, append([]string{"serve", "--addr", "127.0.0.1:0"}, tc.args...)...)
+		if err == nil {
+			t.Errorf("%s: serve started", tc.name)
+			continue
+		}
+		if got := ErrorText(err); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
 	}
 }
 

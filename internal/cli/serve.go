@@ -444,19 +444,19 @@ func openBrowser(url string) error {
 	return cmd.Start()
 }
 
-// missingServeConfig names the folder --dir entered. The error is worded
-// after serve returns to the launch folder, where "." and the hint about
-// an enclosing project would describe the wrong place.
+// missingServeConfig names the folder --dir entered and the next step
+// for it. The error is worded after serve returns to the launch folder,
+// where "." and the usual fix would describe the wrong place.
 func missingServeConfig(err error, launch string) error {
 	dir, werr := os.Getwd()
 	if werr != nil || sameProjectRoot(dir, launch) {
 		return err
 	}
-	missing := &config.MissingError{Root: dir}
+	fix := "Run `agnostic-ai init` in " + dir + " to scaffold a config."
 	if project, ok := enclosingProject(dir); ok {
-		return errs.Coded(errs.CodeConfigMissing, "read config: %w, a folder inside the agnostic-ai project at %s; pass --dir %s", missing, project, project)
+		fix = "that folder is inside the agnostic-ai project at " + project + "; pass --dir " + project + "."
 	}
-	return errs.Coded(errs.CodeConfigMissing, "read config: %w", missing)
+	return &fixedError{err: errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir}), fix: fix}
 }
 
 // wordedError says msg and keeps err for errors.Is and errors.As.
