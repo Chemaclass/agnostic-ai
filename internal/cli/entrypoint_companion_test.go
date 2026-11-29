@@ -186,7 +186,7 @@ func TestStatus_ClaudeOnlyCompanionShowsNoDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	drift, _, err := captureAllAndDiff(cfg.Targets, cfg, b)
+	drift, _, err := statusDrift(cfg, b, readLedger("."))
 	if err != nil {
 		t.Fatal(err)
 	}

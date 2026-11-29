@@ -175,5 +175,5 @@ Drift:   in sync
 | `targets` | array | Targets in `agnostic-ai.yaml`. |
 | `last_sync` | string or null | RFC 3339 time of the last successful `sync`. Falls back to the newest generated file's modified time. `null` (`unknown` in text) with no files. |
 | `files_changed_last_sync` | number or null | Files written by the last sync. `null` when `last_sync` uses the modified-time fallback. |
-| `drift_files` | number | Generated files that differ from what `sync` would write. |
+| `drift_files` | number | Files `sync --check` reports as drift, shared instruction files such as `AGENTS.md` included. A file several targets read counts once. |
 {% </details> %}
