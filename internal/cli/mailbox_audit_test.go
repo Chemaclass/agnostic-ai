@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -123,6 +124,24 @@ func TestMailboxRelease_PrintsHowManyPathsItReleased(t *testing.T) {
 	}
 	if out, err := runRoot(t, "mailbox", "release", "src"); err != nil || out != none {
 		t.Errorf("second release = %q, %v", out, err)
+	}
+}
+
+func TestMailboxRelease_CountsOverlappingPathsTheSameInAnyOrder(t *testing.T) {
+	f := newMailboxAgentFixture(t)
+	root := claimFixtureRepo(t, f)
+	f.as(agentClaude)
+	for _, paths := range [][]string{{"src", "src/parser.go"}, {"src/parser.go", "src"}, {"src/parser.go", "src", "src", "never-claimed.txt"}} {
+		if _, err := runRoot(t, "mailbox", "claim", "src"); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runRoot(t, append([]string{"mailbox", "release"}, paths...)...)
+		if err != nil || out != "Released 2 paths in "+root+".\n" {
+			t.Errorf("release %v = %q, %v", paths, out, err)
+		}
+		if view, err := f.store.ClaimsOf(context.Background(), agentClaude); err != nil || len(view.Claims) != 0 {
+			t.Errorf("claims after release %v = %+v, %v", paths, view, err)
+		}
 	}
 }
 

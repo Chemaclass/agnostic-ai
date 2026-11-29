@@ -206,13 +206,17 @@ func (s Store) release(ctx context.Context, owner conversations.Ref, gives Gives
 	if err != nil {
 		return 0, err
 	}
-	released := 0
-	for _, named := range paths {
-		var cut bool
-		state.Claims, cut = removeScope(state.Claims, owner, known.Worktree, named)
-		if cut {
+	// Each distinct path counts against the claims as they were read, so
+	// the count does not depend on the order of overlapping paths.
+	held, released := state.Claims, 0
+	for i, named := range paths {
+		if slices.ContainsFunc(paths[:i], func(earlier string) bool { return claimPathEqual(earlier, named, known.IgnoreCase) }) {
+			continue
+		}
+		if _, cut := removeScope(held, owner, known.Worktree, named); cut {
 			released++
 		}
+		state.Claims, _ = removeScope(state.Claims, owner, known.Worktree, named)
 	}
 	if released == 0 {
 		return 0, nil
