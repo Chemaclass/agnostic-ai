@@ -208,7 +208,7 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	if err := ensureManagedGitignore(root); err != nil {
 		return fmt.Errorf("packs add: gitignore: %w", err)
 	}
-	packsStatusf(out, "✓ %s %s\n", verb, name)
+	packsStatusf(out, "✓ %s %s; run agnostic-ai sync to write its specs to your tools\n", verb, name)
 	return nil
 }
 
@@ -234,7 +234,7 @@ func runPacksRemove(root, name string, out io.Writer) error {
 	if err := writePacksLock(root, lock); err != nil {
 		return err
 	}
-	packsStatusf(out, "✓ removed %s\n", name)
+	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", name)
 	return nil
 }
 
@@ -588,8 +588,21 @@ func localPath(s string) string {
 	return strings.TrimPrefix(s, "file://")
 }
 
+// plainError says msg in place of the text of err, which a user cannot
+// act on, and still unwraps to err for errors.Is and errors.As.
+type plainError struct {
+	msg string
+	err error
+}
+
+func (e *plainError) Error() string { return e.msg }
+func (e *plainError) Unwrap() error { return e.err }
+
 func copyTree(src, dst string) error {
 	info, err := os.Stat(src)
+	if errors.Is(err, fs.ErrNotExist) {
+		return &plainError{msg: src + " does not exist", err: err}
+	}
 	if err != nil {
 		return err
 	}
@@ -649,6 +662,11 @@ func gitClone(source, ref, dest string) (string, error) {
 	}
 	cloneURL := gitSourceURL(source)
 	if err := runCmd("git", gitCloneArgs(cloneURL, ref, dest)...); err != nil {
+		// Git already printed why it failed; its exit status adds nothing.
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return "", &plainError{msg: "git clone failed (see the git output above)", err: err}
+		}
 		return "", fmt.Errorf("git clone: %w", err)
 	}
 	sha, err := captureCmd(dest, "git", "rev-parse", "HEAD")

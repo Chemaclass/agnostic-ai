@@ -2,7 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -22,7 +25,8 @@ func TestPacksAdd_SaysReinstalledForAnInstalledPack(t *testing.T) {
 			t.Fatalf("add: %v", err)
 		}
 	}
-	if got := out.String(); got != "✓ added team\n✓ reinstalled team\n" {
+	const hint = "; run agnostic-ai sync to write its specs to your tools\n"
+	if got := out.String(); got != "✓ added team"+hint+"✓ reinstalled team"+hint {
 		t.Errorf("add twice printed %q", got)
 	}
 
@@ -40,6 +44,9 @@ func TestPacksAdd_AMissingFolderNamesTheErrorOnce(t *testing.T) {
 	err := runPacksAdd(root, "./nope", "", &bytes.Buffer{})
 	if err == nil || strings.Count(err.Error(), "nope") != 1 {
 		t.Errorf("add ./nope: %v", err)
+	}
+	if err == nil || err.Error() != "packs add: ./nope does not exist" || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("add ./nope: %v, want a plain message that still is fs.ErrNotExist", err)
 	}
 }
 
@@ -169,5 +176,38 @@ func TestPacksList_RejectsAnArgument(t *testing.T) {
 	out, err := runCLI(t, "packs", "list", "extra")
 	if err == nil || !strings.Contains(err.Error(), `unknown command "extra" for "agnostic-ai packs list"`) {
 		t.Errorf("packs list extra: err = %v\n%s", err, out)
+	}
+}
+
+func TestPacks_AddAndRemoveNameTheSyncThatFollows(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "pk", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+
+	var out bytes.Buffer
+	if err := runPacksAdd(root, "./pk", "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.HasPrefix(got, "✓ added pk; run agnostic-ai sync ") {
+		t.Errorf("add printed %q", got)
+	}
+	out.Reset()
+	if err := runPacksRemove(root, "pk", &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); !strings.HasPrefix(got, "✓ removed pk; run agnostic-ai sync ") {
+		t.Errorf("remove printed %q", got)
+	}
+}
+
+func TestGitClone_AFailedCloneHidesTheExitStatus(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	silence(t)
+	missing := filepath.Join(t.TempDir(), "no-such-repo")
+	_, err := gitClone("file://"+filepath.ToSlash(missing), "", filepath.Join(t.TempDir(), "dest"))
+	var exit *exec.ExitError
+	if err == nil || err.Error() != "git clone failed (see the git output above)" || !errors.As(err, &exit) {
+		t.Errorf("gitClone of a missing repository: %v", err)
 	}
 }
