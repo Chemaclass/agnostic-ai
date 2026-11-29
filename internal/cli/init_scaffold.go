@@ -260,8 +260,12 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 		}
 	}
 	cfgBody := renderConfig(opts.Base, opts.Targets, opts.GitignoreEnabled, opts.Version, opts.MemoryEnabled)
-	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o644); err != nil {
+	// Created, never overwritten or followed: a file or link that turned
+	// up at this path since the check stops the init.
+	if created, err := writeNewFile(cfgPath, []byte(cfgBody)); err != nil {
 		return fmt.Errorf("write %s: %w", cfgPath, err)
+	} else if !created {
+		return fmt.Errorf("%s already exists", config.ConfigFileName)
 	}
 	// Seed the managed block with the fixed agnostic-ai ignores
 	// (local-override config, sync state, packs dir). These must never be
