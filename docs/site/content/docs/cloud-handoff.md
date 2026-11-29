@@ -29,10 +29,18 @@ Say "send this to a remote agent", "run it in the cloud", or "I'm closing my lap
 
 1. Checks that the folder is a Git checkout with an `origin` remote and that the tool's command is installed.
 2. Commits the task's files and pushes them to a branch.
-3. Writes the cloud prompt: the goal on its first line, then what is done, the next step, the branch, and how to verify. It asks the cloud session to aim any pull request at that branch, not the default branch.
+3. Writes the cloud prompt: the goal on its first line, then what is done, the next step, the agent and its limits, the pushed commit, and the exact check to run. It asks the cloud session to aim any pull request at that branch, not the default branch.
 4. Starts the cloud session and replies with its link, such as `Sent to the cloud: https://claude.ai/code/session_...`.
 
 It never runs on its own. Without the phrase, the session stays local.
+
+## When the agent name changes
+
+Describe the work that the named agent should do and which limits it needs. For example, a developer handing off a Go change can ask for an independent review of the diff, allow reading files, forbid edits and commits, and give the package test to the developer doing the change. Link the review instructions by their path in the pushed commit. After checkout and setup, the receiver checks which agents and permissions it has. A differently named reviewer can do the job if the same limits are enforced. If an independent reviewer is unavailable, the receiver returns its diff and test result with the review marked pending.
+
+In a fresh clone of agnostic-ai, build the checkout's CLI and run `./agnostic-ai sync`. Compare `.claude/agents/code-reviewer.md` and `.codex/agents/code-reviewer.toml`. Both carry the review instructions. Claude's file lists Read, Grep and Bash. Codex's file omits the portable tool allowlist, and sync reports that omission. Neither the reviewer's name nor “do not edit” in its instructions proves the hosted session enforces read-only access. If that boundary is required, verify it before assigning the review.
+
+For another provider, check which project instructions and skills it loads, how it enforces the required tool restrictions, and how it returns the diff and check output. Run the [fresh-clone consumer example](@/docs/cloud-consumer.md) with a missing reviewer before claiming support. Record what the hosted runner actually loaded.
 
 ## What gets pushed
 

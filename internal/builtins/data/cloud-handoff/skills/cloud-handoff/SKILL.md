@@ -39,6 +39,7 @@ The prompt is all the cloud session knows. Write it like this:
 
 ## Done
 ## Next step
+## Agent and limits
 ## Branch
 ## Verify
 ```
@@ -46,8 +47,10 @@ The prompt is all the cloud session knows. Write it like this:
 - First line: the goal in one plain sentence, with the branch name at the end in brackets. Some tools use it to make the session title.
 - **Done**: what this session finished, with paths relative to the project root.
 - **Next step**: the first thing to do, then what remains.
+- **Agent and limits**: when the next step calls for a named agent or skill, describe its job in ordinary words. Include any required independence, tool and path restrictions, and approval requirements. Name the relevant project instructions or skill paths if they exist at the pushed commit. Keep personal paths, chat history and secrets out of the prompt.
+- Tell the receiver to check its available agents, skills and tool permissions after setup. A different agent name is fine if its role and enforced restrictions match. If delegation is optional, the receiver can do the step itself under the same restrictions. If a required reviewer, skill or restriction is unavailable, stop before that step and report the gap. A prompt cannot enforce a tool restriction.
 - **Branch**: the pushed branch, that the work is committed on it, and that any pull request targets this branch, not the default branch.
-- **Verify**: the checks to run before calling it done.
+- **Verify**: give the exact check command, its working directory and the expected result. Ask for the diff or commit and the check result, or the first blocker.
 - Keep it under 60 lines. Never write secrets, tokens, or `.env` values.
 - Write it to a file through a quoted heredoc, so the shell expands nothing in it, then read the file into a variable. Keep the heredoc outside `$( )`: an older bash, such as macOS `/bin/bash` and `/bin/sh`, breaks on quotes and parentheses there. Set it and launch in one shell command: a variable does not survive to the next tool call, and the launch refuses an empty prompt. The file stays in the temp folder, which the system clears.
 
@@ -57,7 +60,21 @@ cat >"$f" <<'PROMPT'
 Finish the parser error messages. [cloud/parser-errors]
 
 ## Done
-...
+The parser now reports the input line for an empty value.
+
+## Next step
+Review the change independently and return findings with file paths.
+
+## Agent and limits
+Use an independent reviewer with read-only tools. No edits, commits or pushes.
+If no such reviewer is available, report that the review is pending.
+
+## Branch
+The work is committed on cloud/parser-errors at <recorded commit>.
+
+## Verify
+From the repo root, run `go test ./parser` if permitted. Return its result
+or the reason the check could not run.
 PROMPT
 CLOUD_PROMPT=$(cat "$f")
 export CLOUD_PROMPT
