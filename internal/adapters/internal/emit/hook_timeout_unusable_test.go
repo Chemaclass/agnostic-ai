@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -27,10 +28,10 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 	in := []spec.Entry{
 		hook("negative", -5, nil), hook("text", "ten", nil), hook("list", []any{1}, nil),
 		hook("fine", 30, nil), hook("quoted", "30", nil), hook("zero", 0, nil),
-		hook("override-bad", 30, -1), hook("override-good", -5, 10), hook("fraction", 0.5, nil), hook("exponent", "1e2", nil),
+		hook("override-bad", 30, -1), hook("override-good", -5, 10), hook("fraction", 0.5, nil), hook("exponent", "1e2", nil), hook("infinite", math.Inf(1), nil),
 	}
 	out := TargetHooksForEmit("claude", in)
-	for i, want := range []bool{false, false, false, true, true, true, false, true, false, false} {
+	for i, want := range []bool{false, false, false, true, true, true, false, true, true, false, false} {
 		if _, kept := out[i].Meta["timeout"]; kept != want {
 			t.Errorf("%s: timeout kept = %v, want %v", in[i].Name, kept, want)
 		}
@@ -71,7 +72,9 @@ func TestTargetHook_SingleHookDropsTheTimeoutExceptWhereTheAdapterChecks(t *test
 	if _, kept := TargetHook("cursor", h).Meta["timeout"]; kept {
 		t.Error("cursor must not get a timeout it cannot read")
 	}
-	if TargetHook("opencode", h).Meta["timeout"] != "ten" {
-		t.Error("opencode validates the timeout itself and must get it as written")
+	for _, target := range []string{"opencode", "kimi"} {
+		if TargetHook(target, h).Meta["timeout"] != "ten" {
+			t.Errorf("%s validates the timeout itself and must get it as written", target)
+		}
 	}
 }

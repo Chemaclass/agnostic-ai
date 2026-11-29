@@ -165,7 +165,7 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
 	out, dropped := targetHooks(target, hooks)
 	NoteFieldNoOp(target, spec.KindHook, "timeout", dropped,
-		"a hook timeout is a whole number of seconds, zero or more, so sync leaves this one out and the tool uses its default")
+		"a hook timeout is a number of seconds, zero or more, so sync leaves this one out and the tool uses its default")
 	return out
 }
 
@@ -187,7 +187,7 @@ func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
 
 // timeoutCheckedByAdapter names the targets that refuse a bad timeout
 // themselves, with the spec path, so it must reach them as written.
-var timeoutCheckedByAdapter = map[string]bool{"opencode": true}
+var timeoutCheckedByAdapter = map[string]bool{"opencode": true, "kimi": true}
 
 // withoutUnusableTimeout returns h without a timeout no tool can use,
 // and whether it left one out.
@@ -210,9 +210,10 @@ func withoutUnusableTimeout(target string, h spec.Entry) (spec.Entry, bool) {
 }
 
 // unusableHookTimeout reports a timeout no tool can use: a negative
-// number, a fraction, or text that is not a number. Written as is, -5
-// reached each tool's hooks file, 0.5 was cut to 0, which turns the
-// limit off on some tools, and text was dropped without a word.
+// or non-finite number, or text that is not a whole number. Written as
+// is, -5 reached each tool's hooks file, .inf failed the JSON writer,
+// and text was dropped without a word. A fraction stays: Cursor reads
+// 0.5 as half a second.
 func unusableHookTimeout(raw any) bool {
 	switch v := raw.(type) {
 	case int:
@@ -220,7 +221,7 @@ func unusableHookTimeout(raw any) bool {
 	case int64:
 		return v < 0
 	case float64:
-		return v < 0 || v != math.Trunc(v)
+		return v < 0 || math.IsInf(v, 0) || math.IsNaN(v)
 	case string:
 		// Whole decimal digits only: adapters read a quoted number with
 		// an integer scan, which takes "1e2" as 1.
