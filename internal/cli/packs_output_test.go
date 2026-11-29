@@ -226,3 +226,28 @@ func TestPacks_SubcommandHelpHasADescriptionAndExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestPacksAdd_AMissingNestedPathNeverInstallsItsPrefix(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "team", "rules", "r.md"), "---\ndescription: r\n---\nTeam.\n")
+	writeFile(t, filepath.Join(root, "mine", "rules", "r.md"), "---\ndescription: r\n---\nMine.\n")
+	var out bytes.Buffer
+	if err := runPacksAdd(root, "./mine", "rules", &out); err != nil {
+		t.Fatal(err)
+	}
+	lockBefore, err := os.ReadFile(filepath.Join(root, packsLockfile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = runPacksAdd(root, "./team@work/rules", "", &out)
+	if err == nil || !strings.Contains(err.Error(), "./team@work/rules does not exist") {
+		t.Fatalf("add ./team@work/rules: err = %v, want the whole path reported missing", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(root, packsDir, "rules", "rules", "r.md")); !strings.Contains(string(got), "Mine.") {
+		t.Errorf("the failed add replaced the installed pack: %q", got)
+	}
+	if lockAfter, _ := os.ReadFile(filepath.Join(root, packsLockfile)); !bytes.Equal(lockBefore, lockAfter) {
+		t.Errorf("the failed add changed the lockfile:\n%s", lockAfter)
+	}
+}

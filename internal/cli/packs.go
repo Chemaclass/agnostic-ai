@@ -378,19 +378,24 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 // splitAddSource is splitSourceRef for the argument of packs add. A
 // local folder has no ref, so its path is kept whole, "@" included. The
 // one exception keeps an older command line working: "./pack@v1" still
-// installs ./pack when that folder exists and "./pack@v1" does not.
+// installs ./pack when that is a folder and "./pack@v1" does not exist.
+// The "@" must sit in the last path element, so a missing
+// "./team@work/rules" never installs ./team.
 func splitAddSource(source string) (src, ref string) {
 	if !isLocalSource(source) {
 		return splitSourceRef(source)
 	}
-	exists := func(path string) bool {
-		_, err := os.Stat(path)
-		return err == nil
+	cut, cutRef := splitSourceRef(source)
+	if cutRef == "" || strings.ContainsAny(cutRef, `/\`) {
+		return source, ""
 	}
-	if cut, cutRef := splitSourceRef(source); cutRef != "" && !exists(localPath(source)) && exists(localPath(cut)) {
-		return cut, cutRef
+	if _, err := os.Stat(localPath(source)); !errors.Is(err, fs.ErrNotExist) {
+		return source, ""
 	}
-	return source, ""
+	if info, err := os.Stat(localPath(cut)); err != nil || !info.IsDir() {
+		return source, ""
+	}
+	return cut, cutRef
 }
 
 // bareLocalFolder reports the candidate that names an existing folder
