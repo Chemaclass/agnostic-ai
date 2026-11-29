@@ -373,7 +373,7 @@ func TestInstallHookPostCheckout_UpgradesTheConfigTestOfAnInstalledHook(t *testi
 	testutil.Chdir(t, dir)
 	writeFile(t, "agnostic.config.yaml", "version: 1\ntargets: [claude]\n")
 	for _, block := range syncHookBlocks {
-		old := "#!/bin/sh\necho mine\n\n" + strings.Replace(block.text(), projectSyncHookConfig, projectSyncHookConfigV1, 1)
+		old := "#!/bin/sh\necho mine\n\n" + strings.Replace(block.text(), projectSyncHookConfig+"\n"+projectHookEnter, projectHookEnter+"\n"+projectSyncHookConfigV1, 1)
 		if strings.Contains(old, "agnostic.config.yaml") {
 			t.Fatalf("fixture for %s still tests the legacy name", block.file)
 		}

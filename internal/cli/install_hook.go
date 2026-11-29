@@ -32,6 +32,10 @@ type hookBlock struct {
 	// upgrades maps a check line an older version wrote to the line that
 	// replaces it, so installing again updates an existing hook.
 	upgrades map[string]string
+	// reorders maps several lines an older version wrote, in order, to
+	// the lines that replace them. Only the lines from the sentinel on
+	// are searched.
+	reorders map[string]string
 	// rootLine is the line that names the project folder the hook runs
 	// in, set by forProject. Empty leaves an installed hook's own line.
 	rootLine string
@@ -121,8 +125,10 @@ cd "$root" && agnostic-ai sync -q`
 // forProject swaps it for a project kept in a folder below the root.
 const projectHookRootLine = `root="$(git rev-parse --show-toplevel)" || exit 1`
 
-const projectHookResolver = projectHookRootLine + `
-cd "$root" || exit 1
+const projectHookResolver = projectHookRootLine + "\n" + projectHookEnter
+
+// projectHookEnter changes into the project folder and picks the binary.
+const projectHookEnter = `cd "$root" || exit 1
 agnostic_ai_bin=agnostic-ai
 if [ -x "$root/node_modules/.bin/agnostic-ai" ]; then
 	agnostic_ai_bin="$root/node_modules/.bin/agnostic-ai"
@@ -169,7 +175,17 @@ const projectSyncHookConfigV1 = `[ -f "$root/agnostic-ai.yaml" ] || exit 0`
 
 const projectSyncHookConfig = `[ -f "$root/agnostic-ai.yaml" ] || [ -f "$root/agnostic.config.yaml" ] || exit 0`
 
-const projectSyncHookChecks = projectHookResolver + "\n" + projectSyncHookConfig + "\n" + projectHookCapability + "\n\"$agnostic_ai_bin\" project"
+// The config test comes before the cd: a checkout of a branch without
+// the project folder must end quietly. Git has already switched by the
+// time a sync hook runs, so a failed cd would only report a checkout
+// that worked as failed. Only the pre-commit hook may stop on it.
+const projectSyncHookChecks = projectHookRootLine + "\n" + projectSyncHookConfig + "\n" + projectHookEnter + "\n" + projectHookCapability + "\n\"$agnostic_ai_bin\" project"
+
+// syncHookReorders moves the config test of an installed sync hook
+// before its cd. It runs after the line upgrades, on the block only.
+var syncHookReorders = map[string]string{
+	projectHookEnter + "\n" + projectSyncHookConfig: projectSyncHookConfig + "\n" + projectHookEnter,
+}
 
 // syncHookUpgrades are the lines an installed sync hook replaces on the
 // next install.
@@ -184,6 +200,7 @@ var postCheckoutHook = hookBlock{
 	checks:       `[ "$3" = "1" ] || exit 0` + "\n" + projectSyncHookChecks,
 	legacyChecks: `[ "$3" = "1" ] || exit 0` + "\n" + legacyProjectSyncHookChecks,
 	upgrades:     syncHookUpgrades,
+	reorders:     syncHookReorders,
 }
 
 var postMergeHook = hookBlock{
@@ -192,6 +209,7 @@ var postMergeHook = hookBlock{
 	checks:       projectSyncHookChecks,
 	legacyChecks: legacyProjectSyncHookChecks,
 	upgrades:     syncHookUpgrades,
+	reorders:     syncHookReorders,
 }
 
 // postRewriteHook syncs after a rebase, pull --rebase included, which
@@ -202,6 +220,7 @@ var postRewriteHook = hookBlock{
 	sentinel: "# agnostic-ai install-hook --post-checkout (post-rewrite)",
 	checks:   `[ "$1" = "rebase" ] || exit 0` + "\n" + projectSyncHookChecks,
 	upgrades: syncHookUpgrades,
+	reorders: syncHookReorders,
 }
 
 // syncHookBlocks are the hooks --post-checkout writes.
@@ -262,6 +281,20 @@ func (b hookBlock) otherProjectRefusal(path, existing string) error {
 		return nil
 	}
 	return fmt.Errorf("%s is installed for another project folder of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or change its line\n\n%s\n\nto\n\n%s", path, current, b.rootLine)
+}
+
+// reorder applies b.reorders to the part of content from b's sentinel
+// on, and leaves the lines before it alone.
+func (b hookBlock) reorder(content string) string {
+	at := strings.Index(content, b.sentinel+"\n")
+	if at < 0 {
+		return content
+	}
+	own := content[at:]
+	for old, next := range b.reorders {
+		own = strings.Replace(own, old, next, 1)
+	}
+	return content[:at] + own
 }
 
 // managedRootLine returns the index in lines of the line that names the
@@ -905,6 +938,9 @@ func planHook(dir string, block hookBlock) (hookWrite, string, error) {
 			}
 		}
 		content := strings.Join(lines, "\n")
+		if reordered := block.reorder(content); reordered != content {
+			content, updated = reordered, true
+		}
 		if block.rootLine != "" && !block.pointsAtProject(content) {
 			return 0, "", block.unlocatedRefusal(path)
 		}

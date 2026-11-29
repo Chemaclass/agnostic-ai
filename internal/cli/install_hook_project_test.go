@@ -354,3 +354,86 @@ func TestInstallHook_ForceDoesNotGuessInAnEditedBlock(t *testing.T) {
 		t.Errorf("the hook changed:\n%s", got)
 	}
 }
+
+// Git has switched branches by the time post-checkout runs. On a branch
+// without the project folder the hook has nothing to sync, and must not
+// report the checkout as failed.
+func TestInstallHookPostCheckout_CheckoutOfABranchWithoutTheProjectFolderSucceeds(t *testing.T) {
+	bin, log := fakeAgnosticAI(t)
+	root, project := subfolderProject(t, "app")
+	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("hi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "add", "README.md")
+	git(t, root, "commit", "-q", "-m", "before the project")
+	git(t, root, "branch", "bare")
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "the project")
+	with := git(t, root, "rev-parse", "--abbrev-ref", "HEAD")
+	if out, err := runInstallHook("--post-checkout"); err != nil {
+		t.Fatalf("install-hook --post-checkout: %v %s", err, out)
+	}
+	// Git cannot remove the folder the test stands in.
+	testutil.Chdir(t, root)
+
+	out, err := runGitWithFakeCLI(t, root, bin, "checkout", "-q", "bare")
+	if err != nil {
+		t.Fatalf("checkout of the branch without app failed: %v %s", err, out)
+	}
+	if _, statErr := os.Stat(project); !os.IsNotExist(statErr) {
+		t.Fatalf("the fixture kept %s on the bare branch: %v", project, statErr)
+	}
+	if strings.TrimSpace(out) != "" {
+		t.Errorf("the hook was not quiet: %q", out)
+	}
+	if calls, _ := os.ReadFile(log); len(calls) != 0 {
+		t.Errorf("synced with no project: %s", calls)
+	}
+	for _, hook := range [][]string{{"post-merge", "0"}, {"post-rewrite", "rebase"}} {
+		if out, err := runHookFile(t, root, bin, filepath.Join(root, ".git", "hooks", hook[0]), hook[1:]...); err != nil || out != "" {
+			t.Errorf("%s without the project folder: %v %q", hook[0], err, out)
+		}
+	}
+
+	if out, err := runGitWithFakeCLI(t, root, bin, "checkout", "-q", with); err != nil {
+		t.Fatalf("checkout back: %v %s", err, out)
+	}
+	calls, _ := os.ReadFile(log)
+	if want := "project cwd=" + canonicalPath(t, project); strings.TrimSpace(string(calls)) != want {
+		t.Errorf("calls after checking out the project branch = %q, want %q", calls, want)
+	}
+}
+
+// An installed sync hook tests for the config after its cd. Installing
+// again moves the test first, inside the block only.
+func TestInstallHookPostCheckout_MovesTheConfigTestBeforeTheCd(t *testing.T) {
+	dir := hookProjectRepo(t)
+	oldOrder := projectHookEnter + "\n" + projectSyncHookConfigV1
+	preamble := "#!/bin/sh\n" + oldOrder + "\n\n"
+	for _, block := range syncHookBlocks {
+		old := strings.Replace(block.text(), projectSyncHookConfig+"\n"+projectHookEnter, oldOrder, 1)
+		if old == block.text() {
+			t.Fatalf("fixture for %s is not the old order", block.file)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", block.file), []byte(preamble+old), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out, err := runInstallHook("--post-checkout")
+	if err != nil || strings.Count(out, "updated") != 3 {
+		t.Fatalf("install-hook --post-checkout: %v %q", err, out)
+	}
+	for _, block := range syncHookBlocks {
+		got := readHook(t, filepath.Join(dir, ".git", "hooks", block.file))
+		// The same lines before the block are the user's: only the one
+		// line upgrade main already applied to every line reaches them.
+		wantPreamble := strings.Replace(preamble, projectSyncHookConfigV1, projectSyncHookConfig, 1)
+		if got != wantPreamble+block.text() {
+			t.Errorf("%s:\n%s\nwant:\n%s", block.file, got, wantPreamble+block.text())
+		}
+	}
+	if out, err := runInstallHook("--post-checkout"); err != nil || strings.Contains(out, "updated") {
+		t.Errorf("rerun changed the hooks again: %v %q", err, out)
+	}
+}
