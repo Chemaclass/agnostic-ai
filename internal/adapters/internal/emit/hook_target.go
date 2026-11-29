@@ -164,7 +164,11 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 // TargetHook is TargetHooks for one hook.
 func TargetHook(target string, h spec.Entry) spec.Entry {
 	override, _ := h.Meta[XPrefix+target].(map[string]any)
-	if !slices.ContainsFunc(targetHookKeys, func(key string) bool { _, ok := override[key]; return ok }) {
+	keys := targetHookKeys
+	if native := nativeHookKeys[target]; len(native) > 0 {
+		keys = slices.Concat(keys, native)
+	}
+	if !slices.ContainsFunc(keys, func(key string) bool { _, ok := override[key]; return ok }) {
 		return h
 	}
 	resolved := ResolveMeta(h.Meta, target)
@@ -180,7 +184,7 @@ func TargetHook(target string, h spec.Entry) spec.Entry {
 		h.HookAssetDirs["command"] = dir
 	}
 	meta := maps.Clone(h.Meta)
-	for _, key := range targetHookKeys {
+	for _, key := range keys {
 		value, ok := resolved[key]
 		if !ok {
 			delete(meta, key)
@@ -196,6 +200,14 @@ func TargetHook(target string, h spec.Entry) spec.Entry {
 }
 
 var targetHookKeys = []string{"event", "matcher", "command", "args", "timeout", "statusMessage"}
+
+// nativeHookKeys are handler fields only some tools have, which a hook
+// may set for one of them under `x-<target>`. Resolving them here, with
+// the shared keys, gives project sync, user sync and `hook run` one view
+// of the hook. Without it they were dropped without a note.
+var nativeHookKeys = map[string][]string{
+	"claude": {"if", "once", "async", "asyncRewake", "shell"},
+}
 
 // HookArgs returns a hook spec's exec-form args on target, after its
 // `x-<target>` override, the same view RewriteHookPath reads.

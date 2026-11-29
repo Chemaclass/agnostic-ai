@@ -292,6 +292,9 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	if decision && portableHookTargets[target].noDecision != "" {
 		return e, portableHookTargets[target].noDecision
 	}
+	if native, _ := e.Meta["x-"+target].(map[string]any); decision && native["shell"] == "powershell" {
+		return e, "decision: stdout runs through a bash wrapper; remove x-" + target + ".shell: powershell"
+	}
 	match, _ := e.Meta["match"].(string)
 	meta := maps.Clone(e.Meta)
 	delete(meta, "on")
