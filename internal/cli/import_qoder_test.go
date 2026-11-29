@@ -289,7 +289,7 @@ func TestImportQoder_NativeMCPJSONCRoundTripsInFreshProject(t *testing.T) {
 	if got := readFile(t, nativePath); got != native {
 		t.Errorf("import changed native settings: %s", got)
 	}
-	if !strings.Contains(log.String(), "2 mcps") {
+	if !strings.Contains(log.String(), "2 MCP servers") {
 		t.Errorf("import summary lacks MCP count: %s", log.String())
 	}
 	assertQoderMCPProtocolVersion(t, filepath.Join(dir, "portable/servers/remote.yaml"))

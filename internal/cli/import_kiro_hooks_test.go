@@ -373,7 +373,7 @@ func TestImportFromKiro_ReportsHooksInSummary(t *testing.T) {
 	if err := importFromKiro(dir, &config.Config{Sources: rootSources()}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(buf.String(), "1 hooks") {
+	if !strings.Contains(buf.String(), "1 hook") {
 		t.Errorf("summary does not report hooks:\n%s", buf.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "hooks", "lint.yaml")); err != nil {
