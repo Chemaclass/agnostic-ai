@@ -132,35 +132,10 @@ verify.command and any other error exit 1.
 				run.Verifier = verifierIdentity(cfg.Verify.Command)
 			}
 			var verifyErr error
-			for _, target := range effective {
-				if verifyErr != nil {
-					run.Targets = append(run.Targets, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "skipped"})
-					continue
-				}
-				verification, err := buildVerifyContext(cfg, b, target)
-				if err != nil {
-					verifyErr = err
-					run.Targets = append(run.Targets, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "execution_error"})
-					continue
-				}
-				started := time.Now()
-				err = runVerifier(cmd, cfg.Verify.Command, verification)
-				result := verifyTargetResult{verifyContext: verification, ElapsedNS: time.Since(started).Nanoseconds(), Outcome: "passed"}
-				code := 0
-				result.ExitCode = &code
-				if err != nil {
-					verifyErr = err
-					var exitErr *verifierExitError
-					if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 {
-						result.Outcome = "failed"
-						code = exitErr.ExitCode()
-					} else {
-						result.Outcome = "execution_error"
-						result.ExitCode = nil
-					}
-				}
-				run.Targets = append(run.Targets, result)
-			}
+			run.Targets, verifyErr = runVerifyTargets(effective,
+				func(target string) (verifyContext, error) { return buildVerifyContext(cfg, b, target) },
+				func(verification verifyContext) error { return runVerifier(cmd, cfg.Verify.Command, verification) },
+			)
 			if record != "" {
 				if err := writeVerifyRun(record, run, overwrite); err != nil {
 					return errors.Join(verifyErr, err)
@@ -181,6 +156,44 @@ verify.command and any other error exit 1.
 	return cmd
 }
 
+// runVerifyTargets runs the gate for each target in order and maps what
+// happened to a recorded outcome. After the first failure the remaining
+// targets are recorded as skipped, and that first error is returned.
+func runVerifyTargets(targets []string, build func(target string) (verifyContext, error), run func(verifyContext) error) ([]verifyTargetResult, error) {
+	results := make([]verifyTargetResult, 0, len(targets))
+	var verifyErr error
+	for _, target := range targets {
+		if verifyErr != nil {
+			results = append(results, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "skipped"})
+			continue
+		}
+		verification, err := build(target)
+		if err != nil {
+			verifyErr = err
+			results = append(results, verifyTargetResult{verifyContext: verifyContext{Version: 1, Target: target}, Outcome: "execution_error"})
+			continue
+		}
+		started := time.Now()
+		err = run(verification)
+		result := verifyTargetResult{verifyContext: verification, ElapsedNS: time.Since(started).Nanoseconds(), Outcome: "passed"}
+		code := 0
+		result.ExitCode = &code
+		if err != nil {
+			verifyErr = err
+			var exitErr *verifierExitError
+			if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 {
+				result.Outcome = "failed"
+				code = exitErr.ExitCode()
+			} else {
+				result.Outcome = "execution_error"
+				result.ExitCode = nil
+			}
+		}
+		results = append(results, result)
+	}
+	return results, verifyErr
+}
+
 func buildVerifyContext(cfg *config.Config, b spec.Bundle, target string) (verifyContext, error) {
 	adapter, err := adapters.Resolve(target)
 	if err != nil {
@@ -197,15 +210,10 @@ func buildVerifyContext(cfg *config.Config, b spec.Bundle, target string) (verif
 	return verifyContext{
 		Version:            verifyContractVersion,
 		Target:             target,
-		ConfiguredModel:    configuredModel(cfg, target, files),
+		ConfiguredModel:    emittedConfiguredModel(cfg, target, files),
 		CLI:                discoverCLIIdentity(target),
 		HarnessFingerprint: fingerprint,
 	}, nil
-}
-
-func configuredModel(cfg *config.Config, target string, files []adapters.CapturedFile) string {
-	model := emittedConfiguredModel(cfg, target, files)
-	return model
 }
 
 // emittedConfiguredModel reads model identity from the exact config bytes the

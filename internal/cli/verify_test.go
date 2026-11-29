@@ -213,8 +213,8 @@ func TestVerify_DoesNotReportPortableModelForTargetsWithoutSettings(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := configuredModel(cfg, target, files); got != "" {
-				t.Errorf("configuredModel() = %q, want empty", got)
+			if got := emittedConfiguredModel(cfg, target, files); got != "" {
+				t.Errorf("emittedConfiguredModel() = %q, want empty", got)
 			}
 		})
 	}
@@ -414,5 +414,56 @@ func TestVerify_MissingCommandErrorNamesTheConfigFile(t *testing.T) {
 	err := root.Execute()
 	if err == nil || !strings.Contains(err.Error(), "agnostic-ai.yaml") || !strings.Contains(err.Error(), "verify: {command: [./scripts/verify.sh]}") {
 		t.Fatalf("missing command error = %v", err)
+	}
+}
+
+func TestVerify_RunTargetsMapsOutcomesAndSkipsAfterTheFirstFailure(t *testing.T) {
+	build := func(target string) (verifyContext, error) {
+		return verifyContext{Version: 1, Target: target, HarnessFingerprint: "sha256:" + target}, nil
+	}
+	var ran []string
+	launchErr := errors.New("launch failed")
+	results, err := runVerifyTargets([]string{"claude", "codex"}, build, func(verification verifyContext) error {
+		ran = append(ran, verification.Target)
+		return launchErr
+	})
+	if !errors.Is(err, launchErr) {
+		t.Fatalf("error = %v, want the first failure", err)
+	}
+	if strings.Join(ran, ",") != "claude" {
+		t.Errorf("ran = %v, want only the first target", ran)
+	}
+	if len(results) != 2 {
+		t.Fatalf("results = %+v", results)
+	}
+	if results[0].Outcome != "execution_error" || results[0].ExitCode != nil || results[0].HarnessFingerprint != "sha256:claude" {
+		t.Errorf("first target = %+v", results[0])
+	}
+	if results[1].Target != "codex" || results[1].Outcome != "skipped" || results[1].ExitCode != nil || results[1].HarnessFingerprint != "" || results[1].ElapsedNS != 0 {
+		t.Errorf("second target = %+v", results[1])
+	}
+
+	results, err = runVerifyTargets([]string{"claude", "codex"}, build, func(verifyContext) error { return nil })
+	if err != nil || len(results) != 2 {
+		t.Fatalf("passing run = %+v, %v", results, err)
+	}
+	for _, result := range results {
+		if result.Outcome != "passed" || result.ExitCode == nil || *result.ExitCode != 0 {
+			t.Errorf("passing target = %+v", result)
+		}
+	}
+
+	buildErr := errors.New("no context")
+	results, err = runVerifyTargets([]string{"claude", "codex"}, func(string) (verifyContext, error) { return verifyContext{}, buildErr }, func(verifyContext) error {
+		t.Error("verifier ran without a context")
+		return nil
+	})
+	if !errors.Is(err, buildErr) || len(results) != 2 || results[0].Outcome != "execution_error" || results[0].Target != "claude" || results[1].Outcome != "skipped" {
+		t.Errorf("context failure = %+v, %v", results, err)
+	}
+
+	results, err = runVerifyTargets(nil, build, func(verifyContext) error { return nil })
+	if err != nil || results == nil || len(results) != 0 {
+		t.Errorf("no targets = %#v, %v", results, err)
 	}
 }
