@@ -106,3 +106,17 @@ func TestDirFlag_NamesAMissingFolderInOneMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestServe_HelpSaysServeAndPointsToView(t *testing.T) {
+	out, err := runCLI(t, "serve", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long, _, _ := strings.Cut(out, "\nUsage:")
+	if strings.Contains(long, "  ") || !strings.Contains(long, "agnostic-ai view") {
+		t.Errorf("long help = %q", long)
+	}
+	if short := newServeCmd().Short; !strings.HasPrefix(short, "Serve ") {
+		t.Errorf("short help = %q", short)
+	}
+}
