@@ -16,6 +16,14 @@ var commandFieldDroppers = map[string][]string{
 	"allowed-tools": {"augment", "cursor", "factory", "gemini", "kilo", "kiro", "opencode", "pi", "qoder", "qwen", "trae"},
 }
 
+// commandOverrideFilterers write a fixed set of command fields, so one of
+// the fields above set under `x-<target>` is dropped there too. Every
+// other target passes its override block through.
+var commandOverrideFilterers = []string{"cursor", "grok", "kiro", "pi"}
+
+// CommandOverrideFilterers returns those targets, for the parity test.
+func CommandOverrideFilterers() []string { return slices.Clone(commandOverrideFilterers) }
+
 // CommandFieldDroppers returns the targets that write a command without
 // field, for the parity test.
 func CommandFieldDroppers(field string) []string {
@@ -29,7 +37,8 @@ func TrackedCommandFields() []string {
 
 // noteDroppedCommandFields raises one field no-op note per command field
 // the target's command file cannot hold. A field set under `x-<target>`
-// passes through with the rest of that block, so it is not counted.
+// passes through with the rest of that block, so it is not counted,
+// unless the target filters that block. A null override sets nothing.
 func noteDroppedCommandFields(target string, commands []spec.Entry) {
 	for _, field := range TrackedCommandFields() {
 		if !slices.Contains(commandFieldDroppers[field], target) {
@@ -38,7 +47,7 @@ func noteDroppedCommandFields(target string, commands []spec.Entry) {
 		dropped := 0
 		for _, c := range commands {
 			custom, _ := c.Meta[XPrefix+target].(map[string]any)
-			if _, explicit := custom[field]; explicit {
+			if _, explicit := custom[field]; explicit && !slices.Contains(commandOverrideFilterers, target) {
 				continue
 			}
 			if v := ResolveMeta(c.Meta, target)[field]; v != nil && v != "" {
