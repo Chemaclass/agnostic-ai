@@ -473,7 +473,8 @@ func gitShowPrefix(dir string) (string, error) {
 
 // hookBlocksForProject points blocks at project. With no config, a
 // pre-commit hook would stop every commit, so that is an error. The
-// sync hooks skip a root with no config, so they install with a warning.
+// sync hooks skip a root with no config, so they install with a warning,
+// pointed at the root.
 func hookBlocksForProject(project hookProject, blocks []hookBlock, sync, retarget bool, warn io.Writer) ([]hookBlock, error) {
 	if project.top == "" {
 		return blocks, nil
@@ -485,7 +486,8 @@ func hookBlocksForProject(project hookProject, blocks []hookBlock, sync, retarge
 		if _, err := fmt.Fprintf(warn, "warning: no %s at the repository root %s; the hooks do nothing until one is there\n", config.ConfigFileName, project.top); err != nil {
 			return nil, err
 		}
-		return blocks, nil
+		// The hooks still get their target, the root: without one, the
+		// check for a hook installed for another folder would pass.
 	}
 	out := make([]hookBlock, len(blocks))
 	for i, block := range blocks {

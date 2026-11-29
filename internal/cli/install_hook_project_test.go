@@ -828,3 +828,47 @@ func TestInstallHook_KeepsWhiteSpaceInTheProjectFolderName(t *testing.T) {
 		})
 	}
 }
+
+// At a root with no config the sync hooks still install, for the root.
+// Working hooks installed for a project below it are not replaced or
+// stopped without --force.
+func TestInstallHookPostCheckout_ConfiglessRootDoesNotReplaceAnotherProjectsHooks(t *testing.T) {
+	for name, shared := range map[string]bool{"local": false, "shared": true} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := subfolderProject(t, "app")
+			if out, err := runInstallHook("--post-checkout"); err != nil {
+				t.Fatalf("install-hook --post-checkout in app: %v %s", err, out)
+			}
+			hook := postCheckoutHookPath(root)
+			installed := readHook(t, hook)
+			testutil.Chdir(t, root)
+			args := []string{"--post-checkout"}
+			if shared {
+				args = append(args, "--shared")
+			}
+
+			_, err := runInstallHook(args...)
+			if err == nil || !strings.Contains(err.Error(), "another project folder") || !strings.Contains(err.Error(), "--force") {
+				t.Fatalf("install-hook %v at the root: want the other folder refusal, got %v", args, err)
+			}
+			if got := readHook(t, hook); got != installed {
+				t.Errorf("the hook for app changed:\n%s", got)
+			}
+			if hooksPath, _ := exec.Command("git", "-C", root, "config", "core.hooksPath").Output(); len(hooksPath) != 0 {
+				t.Errorf("core.hooksPath set despite the refusal: %s", hooksPath)
+			}
+			if _, err := os.Stat(filepath.Join(root, ".githooks")); !os.IsNotExist(err) {
+				t.Errorf(".githooks written despite the refusal: %v", err)
+			}
+
+			if out, err := runInstallHook(append(args, "--force")...); err != nil {
+				t.Fatalf("install-hook %v --force: %v %s", args, err, out)
+			}
+			if shared {
+				if got := git(t, root, "config", "core.hooksPath"); got != ".githooks" {
+					t.Errorf("core.hooksPath = %q, want .githooks", got)
+				}
+			}
+		})
+	}
+}
