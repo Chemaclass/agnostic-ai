@@ -309,3 +309,44 @@ func TestMemoryIndex_UsesTheNearestStoreAboveTheWorkingDirectory(t *testing.T) {
 		t.Errorf("the outer index changed to %q, err=%v", got, err)
 	}
 }
+
+func TestMemory_PathImportAndListAgreeInANestedCheckout(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	outer, _ := configuredOuterProject(t)
+	inner := filepath.Join(outer, "vendor", "lib")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", inner, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	source := t.TempDir()
+	writeFile(t, filepath.Join(source, "MEMORY.md"), "- [Ext](ext.md): external\n")
+	writeFile(t, filepath.Join(source, "ext.md"), memoryFact("Ext", "user", "external"))
+	testutil.Chdir(t, inner)
+	personal := filepath.Join(inner, ".agnostic-ai", "local", "memory")
+
+	paths := memoryPaths(t)
+	if out, err := runRoot(t, "memory", "import", "--path", source); err != nil {
+		t.Fatalf("memory import: %v\n%s", err, out)
+	}
+	list, err := runRoot(t, "memory", "list")
+
+	if err != nil {
+		t.Fatalf("memory list: %v\n%s", err, list)
+	}
+	if paths["personal"] != filepath.ToSlash(personal) {
+		t.Errorf("memory path personal = %q, want %q", paths["personal"], filepath.ToSlash(personal))
+	}
+	if _, err := os.Stat(filepath.Join(personal, "ext.md")); err != nil {
+		t.Errorf("import did not write the nested checkout's store: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outer, ".agnostic-ai", "local", "memory")); err == nil {
+		t.Error("import wrote the outer project's personal store")
+	}
+	if !strings.Contains(list, "Ext") {
+		t.Errorf("memory list does not show the imported fact:\n%s", list)
+	}
+}

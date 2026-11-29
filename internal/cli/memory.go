@@ -89,6 +89,24 @@ func memoryCommandRoot() string {
 	return found
 }
 
+// memoryCommandProject returns memoryCommandRoot as an absolute path,
+// for the commands that print or write absolute folders. It keeps their
+// error where the working directory is in no project and no checkout.
+func memoryCommandProject() (string, error) {
+	if memoryProjectRoot("") == "" {
+		return "", errors.New("no project found: run this inside a project with an agnostic-ai.yaml or a Git checkout")
+	}
+	root := memoryCommandRoot()
+	if root != "." {
+		return root, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("working directory: %w", err)
+	}
+	return canonicalDir(wd), nil
+}
+
 // memoryStoreIn reports whether dir holds a checkout memory folder.
 func memoryStoreIn(dir string) bool {
 	for _, s := range defaultMemoryStores {
@@ -975,9 +993,9 @@ func newMemoryPathCmd() *cobra.Command {
 		Example: "  agnostic-ai memory path",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			root := memoryProjectRoot("")
-			if root == "" {
-				return errors.New("no project found: run this inside a project with an agnostic-ai.yaml or a Git checkout")
+			root, err := memoryCommandProject()
+			if err != nil {
+				return err
 			}
 			stores, err := memoryStoresAt(root)
 			if err != nil {

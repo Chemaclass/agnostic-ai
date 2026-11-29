@@ -66,9 +66,9 @@ func newMemoryImportCmd() *cobra.Command {
 					return fmt.Errorf("%s is in both --only and --skip; pick one", name)
 				}
 			}
-			root := memoryProjectRoot("")
-			if root == "" {
-				return errors.New("no project found: run this inside a project with an agnostic-ai.yaml or a Git checkout")
+			root, err := memoryCommandProject()
+			if err != nil {
+				return err
 			}
 			stores, err := memoryStoresAt(root)
 			if err != nil {
