@@ -228,9 +228,9 @@ func renderGraph(w io.Writer, format string, g graphData) error {
 	case graphFormatJSON:
 		return renderGraphJSON(w, g.edges)
 	case graphFormatMermaid:
-		return renderGraphMermaid(w, g.edges)
+		return renderGraphMermaid(w, g)
 	case graphFormatDOT:
-		return renderGraphDOT(w, g.edges)
+		return renderGraphDOT(w, g)
 	default:
 		return renderGraphText(w, g)
 	}
@@ -245,55 +245,124 @@ func renderGraphJSON(w io.Writer, edges []graphEdge) error {
 	return enc.Encode(edges)
 }
 
-// renderGraphMermaid prints a Mermaid LR graph. Each edge becomes
-//
-//	S_<spec>["spec"] --> T_<target>["target"] --> F_<n>["path"]
-//
-// Node IDs are sanitized; labels keep the original text.
-func renderGraphMermaid(w io.Writer, edges []graphEdge) error {
-	if _, err := fmt.Fprintln(w, "graph LR"); err != nil {
-		return err
-	}
-	if len(edges) == 0 {
-		return nil
-	}
-	pathID := make(map[string]string, len(edges))
-	nextID := 0
-	for _, e := range edges {
-		sNode := "S_" + sanitizeMermaidID(e.Spec)
-		tNode := "T_" + sanitizeMermaidID(e.Target)
-		id, ok := pathID[e.Path]
+// graphFile is one output file of one target. Two targets may write the
+// same path, so the path alone is not a key.
+type graphFile struct {
+	target, path string
+}
+
+// graphPicture is the node view of the edges that Mermaid and DOT
+// share: one node per spec, the files grouped by target, and each
+// spec → file link once.
+type graphPicture struct {
+	specs   []graphRow
+	labels  []string
+	targets []string
+	files   map[string][]string
+	links   [][2]int // spec index, then file index from fileIdx
+	fileIdx map[graphFile]int
+}
+
+func newGraphPicture(g graphData) graphPicture {
+	p := graphPicture{files: map[string][]string{}, fileIdx: map[graphFile]int{}}
+	specIdx := map[graphRow]int{}
+	linked := map[[2]int]struct{}{}
+	for _, e := range g.edges {
+		r := graphRow{e.Spec, e.Kind}
+		si, ok := specIdx[r]
 		if !ok {
-			id = fmt.Sprintf("F_%d", nextID)
-			nextID++
-			pathID[e.Path] = id
+			si = len(p.specs)
+			specIdx[r] = si
+			p.specs = append(p.specs, r)
 		}
-		if _, err := fmt.Fprintf(w, "  %s[%q] --> %s[%q] --> %s[%q]\n",
-			sNode, e.Spec, tNode, e.Target, id, e.Path); err != nil {
-			return err
+		f := graphFile{e.Target, e.Path}
+		fi, ok := p.fileIdx[f]
+		if !ok {
+			fi = len(p.fileIdx)
+			p.fileIdx[f] = fi
+			p.files[e.Target] = append(p.files[e.Target], e.Path)
+		}
+		link := [2]int{si, fi}
+		if _, dup := linked[link]; !dup {
+			linked[link] = struct{}{}
+			p.links = append(p.links, link)
 		}
 	}
-	return nil
+	p.labels = graphRowLabels(p.specs)
+	// Targets in the order of g.targets, then any other in name order.
+	for _, t := range g.targets {
+		if _, ok := p.files[t]; ok && !slices.Contains(p.targets, t) {
+			p.targets = append(p.targets, t)
+		}
+	}
+	var rest []string
+	for t := range p.files {
+		if !slices.Contains(p.targets, t) {
+			rest = append(rest, t)
+		}
+	}
+	slices.Sort(rest)
+	p.targets = append(p.targets, rest...)
+	return p
+}
+
+// renderGraphMermaid prints a Mermaid LR graph: one node per spec, one
+// subgraph per target holding the files it writes, and one
+//
+//	S_<n> --> F_<n>
+//
+// link per file a spec produces. Node IDs are counters, so two names
+// never share a node; labels keep the original text.
+func renderGraphMermaid(w io.Writer, g graphData) error {
+	p := newGraphPicture(g)
+	var b strings.Builder
+	b.WriteString("graph LR\n")
+	for i, label := range p.labels {
+		fmt.Fprintf(&b, "  S_%d[%q]\n", i, label)
+	}
+	for i, t := range p.targets {
+		fmt.Fprintf(&b, "  subgraph T_%d[%q]\n", i, t)
+		for _, path := range p.files[t] {
+			fmt.Fprintf(&b, "    F_%d[%q]\n", p.fileIdx[graphFile{t, path}], path)
+		}
+		b.WriteString("  end\n")
+	}
+	for _, l := range p.links {
+		fmt.Fprintf(&b, "  S_%d --> F_%d\n", l[0], l[1])
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // renderGraphDOT prints a graphviz directed graph. No external deps;
-// just plain text the user can pipe to `dot`.
-func renderGraphDOT(w io.Writer, edges []graphEdge) error {
-	if _, err := fmt.Fprintln(w, "digraph agnostic_ai {"); err != nil {
-		return err
+// just plain text the user can pipe to `dot`. Node IDs carry the kind
+// (`spec:<kind>:<name>`) or the target (`file:<target>:<path>`), so a
+// spec named like a target, or like another spec, stays its own node.
+func renderGraphDOT(w io.Writer, g graphData) error {
+	p := newGraphPicture(g)
+	specID := func(i int) string { return "spec:" + p.specs[i].kind + ":" + p.specs[i].spec }
+	fileIDs := make([]string, len(p.fileIdx))
+	for f, i := range p.fileIdx {
+		fileIDs[i] = "file:" + f.target + ":" + f.path
 	}
-	if _, err := fmt.Fprintln(w, "  rankdir=LR;"); err != nil {
-		return err
+	var b strings.Builder
+	b.WriteString("digraph agnostic_ai {\n  rankdir=LR;\n")
+	for i, label := range p.labels {
+		fmt.Fprintf(&b, "  %q [label=%q];\n", specID(i), label)
 	}
-	for _, e := range edges {
-		if _, err := fmt.Fprintf(w, "  %q -> %q -> %q;\n", e.Spec, e.Target, e.Path); err != nil {
-			return err
+	for _, t := range p.targets {
+		fmt.Fprintf(&b, "  subgraph %q {\n    label=%q;\n", "cluster_"+t, t)
+		for _, path := range p.files[t] {
+			fmt.Fprintf(&b, "    %q [label=%q];\n", fileIDs[p.fileIdx[graphFile{t, path}]], path)
 		}
+		b.WriteString("  }\n")
 	}
-	if _, err := fmt.Fprintln(w, "}"); err != nil {
-		return err
+	for _, l := range p.links {
+		fmt.Fprintf(&b, "  %q -> %q;\n", specID(l[0]), fileIDs[l[1]])
 	}
-	return nil
+	b.WriteString("}\n")
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // graphRow identifies one matrix row. Two specs of different kinds may
@@ -409,23 +478,4 @@ func sortGraphRows(rows []graphRow) {
 	slices.SortFunc(rows, func(a, b graphRow) int {
 		return cmp.Or(strings.Compare(a.spec, b.spec), strings.Compare(a.kind, b.kind))
 	})
-}
-
-// sanitizeMermaidID returns a Mermaid-safe node ID for s. Replaces any
-// character outside [A-Za-z0-9_] with `_`. Empty input maps to `_`.
-func sanitizeMermaidID(s string) string {
-	if s == "" {
-		return "_"
-	}
-	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		switch {
-		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9', r == '_':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('_')
-		}
-	}
-	return b.String()
 }

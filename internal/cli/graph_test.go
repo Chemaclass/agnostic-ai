@@ -391,3 +391,87 @@ func TestGraph_TextMatrixHasNoTrailingSpaces(t *testing.T) {
 		}
 	}
 }
+
+// graphEdgeLines returns the lines of out that hold arrow, trimmed.
+func graphEdgeLines(out, arrow string) []string {
+	var lines []string
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.Contains(line, arrow) {
+			lines = append(lines, strings.TrimSpace(line))
+		}
+	}
+	return lines
+}
+
+func TestGraph_DOTLinksEachSpecToItsOwnFiles(t *testing.T) {
+	writeGraphProject(t, "[claude, cursor]", map[string]string{
+		".agnostic-ai/rules/a.md":             "---\nname: a\ndescription: x\n---\n- x\n",
+		".agnostic-ai/skills/claude/SKILL.md": "---\nname: claude\ndescription: Use to x\n---\nbody\n",
+	})
+
+	out := runGraph(t, "--format", "dot")
+	edges := graphEdgeLines(out, " -> ")
+	if len(edges) != 4 {
+		t.Fatalf("want one edge per file, got %d:\n%s", len(edges), out)
+	}
+	seen := map[string]bool{}
+	for _, line := range edges {
+		if seen[line] {
+			t.Errorf("repeated edge line: %s", line)
+		}
+		seen[line] = true
+		parts := strings.Split(strings.TrimSuffix(line, ";"), " -> ")
+		if len(parts) != 2 {
+			t.Errorf("want one arrow per line, got: %s", line)
+			continue
+		}
+		if parts[0] == parts[1] {
+			t.Errorf("self loop: %s", line)
+		}
+	}
+	for _, want := range []string{
+		`"spec:rule:a" -> "file:claude:.claude/rules/a.md";`,
+		`"spec:skill:claude" -> "file:claude:.claude/skills/claude/SKILL.md";`,
+		`"spec:skill:claude" [label="claude"];`,
+		`subgraph "cluster_cursor" {`,
+		`"file:cursor:.cursor/rules/a.mdc" [label=".cursor/rules/a.mdc"];`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %s in:\n%s", want, out)
+		}
+	}
+}
+
+func TestGraph_MermaidKeepsSimilarNamesApart(t *testing.T) {
+	writeGraphProject(t, "[claude, cursor]", map[string]string{
+		".agnostic-ai/rules/a-b.md": "---\nname: a-b\ndescription: x\n---\n- x\n",
+		".agnostic-ai/rules/a_b.md": "---\nname: a_b\ndescription: x\n---\n- x\n",
+	})
+
+	out := runGraph(t, "--format", "mermaid")
+	edges := graphEdgeLines(out, "-->")
+	if len(edges) != 4 {
+		t.Fatalf("want one edge per file, got %d:\n%s", len(edges), out)
+	}
+	sources, seen := map[string]bool{}, map[string]bool{}
+	for _, line := range edges {
+		if seen[line] {
+			t.Errorf("repeated edge line: %s", line)
+		}
+		seen[line] = true
+		f := strings.Fields(line)
+		if len(f) != 3 || f[1] != "-->" || f[0] == f[2] {
+			t.Errorf("want `spec --> file`, got: %s", line)
+			continue
+		}
+		sources[f[0]] = true
+	}
+	if len(sources) != 2 {
+		t.Errorf("a-b and a_b must be two nodes, got %d:\n%s", len(sources), out)
+	}
+	for _, want := range []string{`["a-b"]`, `["a_b"]`, `["claude"]`, "  end\n", `[".claude/rules/a-b.md"]`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %s in:\n%s", want, out)
+		}
+	}
+}
