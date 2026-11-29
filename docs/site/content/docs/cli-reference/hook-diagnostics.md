@@ -42,7 +42,7 @@ When the matcher does not match the tool or source, that tool reports `allow` an
 
 ### Skip unsupported events {#missing-event-replies}
 
-A tool without the hook's event, such as Codex for `Notification`, is not run.
+A tool without the hook's event, such as Codex for `Notification`, is not run. Sync writes a hook's `event:` to `.cursor/hooks.json` as written, so on Cursor the line carries a `note` that the file holds the hook under a name Cursor does not list. The note does not fail the run.
 
 ### Use the configured timeout {#timeout-replies}
 

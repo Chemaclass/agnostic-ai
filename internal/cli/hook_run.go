@@ -249,6 +249,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		event, matcher, reason := hookRunEvent(target, hook)
 		if reason != "" {
 			run.Reason = reason
+			run.Notes = append(run.Notes, cursorUnlistedEventNotes(cfg, target, hook, event)...)
 			add(run)
 			continue
 		}
@@ -372,6 +373,30 @@ func hookRunEvent(target string, hook spec.Entry) (event, matcher, reason string
 		return event, matcher, fmt.Sprintf("%s has no %s event", target, event)
 	}
 	return event, matcher, ""
+}
+
+// cursorUnlistedEventNotes says that sync still writes hook to
+// Cursor's hooks file under event, a name Cursor does not list. Cursor's
+// emitter writes `event:` as written, so "not run" alone would hide an
+// entry in the file. Other targets get no note.
+func cursorUnlistedEventNotes(cfg *config.Config, target string, hook spec.Entry, event string) []string {
+	if target != "cursor" || event == "" {
+		return nil
+	}
+	if _, listed := hookEventsByTarget[target][event]; listed {
+		return nil
+	}
+	// Sync writes a prompt hook that has a prompt, and any other hook
+	// that has a command.
+	if kind, _ := hook.Meta["type"].(string); kind == "prompt" {
+		if prompt, _ := hook.Meta["prompt"].(string); prompt == "" {
+			return nil
+		}
+	} else if handlers, err := adapters.HookHandlers(cfg, target, hook); err != nil || len(handlers) == 0 {
+		return nil
+	}
+	file := filepath.ToSlash(adapters.HookFile(cfg, target, hook.Name, event))
+	return []string{fmt.Sprintf("sync writes this hook to %s under %s, which Cursor does not list as a hook event; add target-exclude: cursor, or use on: with a portable event", file, event)}
 }
 
 // hookRunsAsync reports whether target runs the hook without waiting,
