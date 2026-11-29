@@ -155,7 +155,9 @@ is the latest or newer, and says how to upgrade otherwise.`,
 				}
 			}
 			// A dev or pre-release build keeps the guidance: nothing says it is current.
-			if stableRelease(status.Installed) && !newerStableRelease(status.Latest, status.Installed) {
+			// So does an npm install that could not be verified: that failure must show.
+			unverified := info.Method == installNPM && status.Command == ""
+			if !unverified && stableRelease(status.Installed) && !newerStableRelease(status.Latest, status.Installed) {
 				guidance = "Up to date."
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Installed: %s\nLatest: %s\nInstalled with: %s\n%s\n", status.Installed, status.Latest, status.Method, guidance)

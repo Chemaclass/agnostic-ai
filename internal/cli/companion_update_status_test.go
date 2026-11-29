@@ -578,7 +578,7 @@ func TestCompanionUpdateStatus_SaysUpToDateWhenNothingIsNewer(t *testing.T) {
 	for _, info := range []upgradeInfo{
 		{Method: installHomebrew, Version: "0.97.0", Latest: "0.97.0", Command: upgradeCommandFor(installHomebrew)},
 		{Method: installHomebrew, Version: "v0.97.0", Latest: "0.97.0"},
-		{Method: installNPM, Version: "0.97.0", Latest: "v0.97.0"},
+		{Method: installNPM, Version: "0.97.0", Latest: "v0.97.0", NPMPrefix: "/prefix", Path: "/prefix/bin/agnostic-ai"},
 		{Method: installBinary, Version: "0.98.0", Latest: "0.97.0"},
 	} {
 		got := companionUpdateStatusText(t, info)
@@ -615,6 +615,16 @@ func TestCompanionUpdateStatus_JSONFlagNamesEveryField(t *testing.T) {
 	for field := range fields {
 		if !strings.Contains(usage, field) {
 			t.Errorf("--json usage %q does not name %s", usage, field)
+		}
+	}
+}
+
+func TestCompanionUpdateStatus_KeepsTheUnverifiedNPMLineWhenNothingIsNewer(t *testing.T) {
+	for _, installed := range []string{"0.97.0", "0.98.0"} {
+		got := companionUpdateStatusText(t, upgradeInfo{Method: installNPM, Version: installed, Latest: "0.97.0"})
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: npm\n%s\n", installed, npmUpgradeGuidance)
+		if got != want {
+			t.Errorf("installed %s: output %q; want %q", installed, got, want)
 		}
 	}
 }
