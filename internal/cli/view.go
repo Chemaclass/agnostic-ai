@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -36,6 +39,13 @@ func openAuthoritySource(dir string, userLevel bool) (*authoritySource, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, fmt.Errorf("resolve working directory: %w", err)
+	}
+	// A missing folder or a file is a mistyped --dir: name the flag once
+	// instead of the chdir error, which repeats the path.
+	if info, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, &wordedError{err: err, msg: "--dir " + dir + ": no such directory"}
+	} else if err == nil && !info.IsDir() {
+		return nil, &wordedError{err: syscall.ENOTDIR, msg: "--dir " + dir + ": not a directory"}
 	}
 	if err := os.Chdir(dir); err != nil {
 		return nil, fmt.Errorf("enter %s: %w", dir, err)

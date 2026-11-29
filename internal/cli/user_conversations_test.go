@@ -60,7 +60,9 @@ func TestServe_UsesHomeShellSettingsInBothScopes(t *testing.T) {
 				if scope == "global" {
 					args = append(args, "--scope", "user")
 				} else {
-					args = append(args, "--dir", t.TempDir())
+					project := t.TempDir()
+					writeFile(t, filepath.Join(project, config.ConfigFileName), "version: 1\n")
+					args = append(args, "--dir", project)
 				}
 				cmd := newServeCmd()
 				var out, warnings bytes.Buffer

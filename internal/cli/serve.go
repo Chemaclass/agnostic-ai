@@ -3,9 +3,11 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -47,12 +50,13 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Open the local web interface and its JSON API.",
+		Short: "Serve the local web interface and its JSON API.",
 		Long: "Serves the bundled web interface and its API under /api. Use --ui for a " +
 			"development client or --api-only to serve just the API. Specs load on every request. " +
 			"Project built-in changes preview and apply source and generated files, with undo " +
 			"for the last change in this server session. User-level built-ins and settings edits save source choices " +
-			" without syncing generated files. Stops on Ctrl-C.",
+			"without syncing generated files. Does not look for a server that already runs: use " +
+			"agnostic-ai view to open the interface or reuse a running server. Stops on Ctrl-C.",
 		Example: `  # Open the bundled interface
   agnostic-ai serve --open
 
@@ -103,11 +107,23 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 				return fmt.Errorf("--require-companion-secret needs a secret of at least %d characters in %s", minCompanionSecret, companionSecretEnv)
 			}
 			stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
+			launch, _ := os.Getwd()
 			src, err := openAuthoritySource(dir, userLevel)
 			if err != nil {
 				return err
 			}
 			defer src.close()
+			// A folder with no project answers every view with this error,
+			// so say it before listening. This only looks for the file:
+			// reading it is left to each request, so a config error still
+			// starts and the page reports it. So does a config name that
+			// exists but does not resolve, such as a dangling link, which
+			// init cannot repair.
+			if !userLevel {
+				if _, _, err := config.ResolveConfigPath(src.root); errs.CodeOf(err) == errs.CodeConfigMissing && noConfigEntry(src.root) {
+					return missingServeConfig(err, launch)
+				}
+			}
 			peer := switchPeerFor(".", userLevel)
 			opts := authority.HandlerOptions{Root: src.root, UIDir: uiDir, ConfigFiles: src.configFiles, UserLevel: userLevel, Version: cmd.Root().Version, AllowedOrigins: allowedOrigins}
 			if userLevel && peer != nil {
@@ -124,16 +140,30 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			ln, err := net.Listen("tcp", addr)
 			if err != nil {
-				return fmt.Errorf("listen on %s: %w", addr, err)
+				if !cmd.HasParent() {
+					// view runs serve outside the root command, matches on
+					// this text and words its own port errors.
+					return fmt.Errorf("listen on %s: %w", addr, err)
+				}
+				view := "agnostic-ai view"
+				if userLevel {
+					view += " --scope " + specScopeUser
+				} else if cmd.Flags().Changed("dir") {
+					view += " --dir " + shellQuote(dir)
+				}
+				return serveListenError(addr, err, src, view)
 			}
 			url := "http://" + ln.Addr().String() + "/"
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
-			_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
-			if apiOnly {
-				_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
+			// --quiet keeps the address: a caller that asked for port 0 reads it.
+			if verbosity >= levelDefault {
+				_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
+				if apiOnly {
+					_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
+				}
+				_, _ = fmt.Fprintln(out, "Press Ctrl-C to stop.")
 			}
-			_, _ = fmt.Fprintln(out, "Press Ctrl-C to stop.")
 			// A user-level page gets the key that lets it loosen approvals
 			// through a file only this account can read. A later view run
 			// asks for one, so a server that opened none still has a key.
@@ -426,6 +456,84 @@ func openBrowser(url string) error {
 		cmd = exec.Command("xdg-open", url)
 	}
 	return cmd.Start()
+}
+
+// noConfigEntry reports whether root has neither config name, as a file
+// or as a link to anything.
+func noConfigEntry(root string) bool {
+	for _, name := range []string{config.ConfigFileName, config.LegacyConfigFileName} {
+		if _, err := os.Lstat(filepath.Join(root, name)); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
+}
+
+// missingServeConfig names the folder --dir entered and the next step
+// for it. The error is worded after serve returns to the launch folder,
+// where "." and the usual fix would describe the wrong place.
+func missingServeConfig(err error, launch string) error {
+	dir, werr := os.Getwd()
+	if werr != nil || sameProjectRoot(dir, launch) {
+		return err
+	}
+	fix := "Run `agnostic-ai init` in " + dir + " to scaffold a config."
+	if project, ok := enclosingProject(dir); ok {
+		fix = "that folder is inside the agnostic-ai project at " + project + "; pass --dir " + project + "."
+	}
+	return &fixedError{err: errs.Coded(errs.CodeConfigMissing, "read config: %w", &config.MissingError{Root: dir}), fix: fix}
+}
+
+// wordedError says msg and keeps err for errors.Is and errors.As.
+type wordedError struct {
+	msg string
+	err error
+}
+
+func (e *wordedError) Error() string { return e.msg }
+func (e *wordedError) Unwrap() error { return e.err }
+
+// serveListenError words a taken address with a next step and keeps the
+// listen error underneath. view is the command that opens what this run
+// asked for; a server that already shows it is named by its address,
+// which view may not scan.
+func serveListenError(addr string, err error, want *authoritySource, view string) error {
+	// 10048 is WSAEADDRINUSE, which Windows reports for a taken address.
+	inUse := errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10048)))
+	if !inUse {
+		return fmt.Errorf("listen on %s: %w", addr, err)
+	}
+	host, _, _ := net.SplitHostPort(addr)
+	another := "pass --addr " + net.JoinHostPort(host, "<port>")
+	holder, next := "", another+", or run "+view+" to reuse a running server"
+	if running := takenAddrServer(addr); running != nil {
+		holder = " by an agnostic-ai server for " + running.Root
+		if running.UI && running.UserLevel == want.userLevel && sameProjectRoot(running.Root, want.root) {
+			next = "open http://" + addr + "/, or " + another + " to start another"
+		}
+	}
+	return &wordedError{err: err, msg: addr + " is already in use" + holder + "; " + next}
+}
+
+// takenAddrServer asks the server on addr what it serves. Whatever
+// holds the port is unknown, so the request stays on addr: a redirect is
+// not followed, and its target cannot answer for the port. The answer is
+// printed, so anything but a one-line absolute path counts as no answer.
+func takenAddrServer(addr string) *viewServer {
+	client := &http.Client{Timeout: viewProbeTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Get("http://" + addr + authority.HealthPath)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var server viewServer
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, resp.Body, 4096)).Decode(&server) != nil || !server.OK {
+		return nil
+	}
+	if !filepath.IsAbs(server.Root) || strings.ContainsFunc(server.Root, func(r rune) bool { return !strconv.IsPrint(r) }) {
+		return nil
+	}
+	return &server
 }
 
 func validateServeAddr(addr string) error {
