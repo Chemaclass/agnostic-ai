@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
+
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -148,5 +150,17 @@ func TestCleanup_RemovesBackupOfRemovedOutput(t *testing.T) {
 	}
 	if _, err := os.Stat(unrelated); err != nil {
 		t.Errorf("unrelated backup must survive: %v", err)
+	}
+}
+
+// Regression for #4204: pflag reads a back-quoted word in a usage string
+// as the name of the flag's value, and --backups takes none.
+func TestCleanupCmd_BackupsFlagHelpNamesNoValue(t *testing.T) {
+	flag := newCleanupCmd().Flags().Lookup("backups")
+	if flag == nil {
+		t.Fatal("cleanup has no --backups flag")
+	}
+	if name, _ := pflag.UnquoteUsage(flag); name != "" {
+		t.Errorf("--backups help shows a value named %q, want none", name)
 	}
 }
