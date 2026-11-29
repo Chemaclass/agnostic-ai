@@ -326,7 +326,7 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 	status := out
 	if deps.quiet && !checkOnly {
 		status = io.Discard
-		printUpgradeNotes(out, info)
+		printQuietUpgradeWarnings(out, info)
 	} else {
 		printUpgradeInfo(out, info, requestedVersion)
 	}
@@ -757,6 +757,20 @@ func printUpgradeInfo(out io.Writer, info upgradeInfo, requested string) {
 		for _, s := range info.Shadows {
 			_, _ = fmt.Fprintf(out, "  - %s\n", s)
 		}
+	}
+	printUpgradeNotes(out, info)
+}
+
+// printQuietUpgradeWarnings prints what --quiet keeps of the report: the
+// facts a user needs to judge the run. A release lookup that failed
+// reads as "up to date" otherwise, and the note about a copy that wins
+// on PATH is no use without the path of that copy.
+func printQuietUpgradeWarnings(out io.Writer, info upgradeInfo) {
+	if info.Latest == "" && info.LatestError != nil {
+		_, _ = fmt.Fprintf(out, "! Latest release unknown (%v)\n", info.LatestError)
+	}
+	for _, s := range info.Shadows {
+		_, _ = fmt.Fprintf(out, "! PATH shadow: %s\n", s)
 	}
 	printUpgradeNotes(out, info)
 }

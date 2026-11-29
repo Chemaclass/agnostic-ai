@@ -194,7 +194,19 @@ func TestUpgradeCommand_QuietSilencesStatusLines(t *testing.T) {
 		{
 			name:    "already on latest prints nothing",
 			command: "upgrade -q",
-			info:    upgradeInfo{Path: "/tmp/agnostic-ai", Method: installGoInstall, Version: "1.0.0", Latest: "1.0.0", Shadows: []string{"/usr/local/bin/agnostic-ai"}},
+			info:    upgradeInfo{Path: "/tmp/agnostic-ai", Method: installGoInstall, Version: "1.0.0", Latest: "1.0.0"},
+		},
+		{
+			name:    "a copy that wins on PATH stays, with its path",
+			command: "upgrade -q",
+			info:    upgradeInfo{Path: "/tmp/agnostic-ai", Method: installGoInstall, Version: "1.0.0", Latest: "1.0.0", Shadows: []string{"/usr/local/bin/agnostic-ai"}, Notes: []string{"another copy wins on PATH"}},
+			want:    "! PATH shadow: /usr/local/bin/agnostic-ai\n! another copy wins on PATH\n",
+		},
+		{
+			name:    "a failed release lookup stays",
+			command: "upgrade -q",
+			info:    upgradeInfo{Path: "/tmp/agnostic-ai", Method: installGoInstall, Version: "1.0.0", LatestError: errors.New("rate limited"), Command: goInstall},
+			want:    "! Latest release unknown (rate limited)\n",
 		},
 		{
 			name:    "package manager upgrade prints nothing of its own",
