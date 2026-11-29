@@ -130,11 +130,31 @@ func loadCheckScopeAllHooks(userLevel bool) (checkScope, []spec.Entry, error) {
 		}
 		scope.targets, scope.hookTargets = targets, userHookTargets(targets)
 	}
-	all := scope.bundle.Hooks
-	scope.bundle.Hooks = slices.DeleteFunc(slices.Clone(all), func(hook spec.Entry) bool {
-		return hook.Layer == layerNameBuiltin && !slices.ContainsFunc(scope.hookTargets, hook.EmitsTo)
-	})
+	all := scope.withoutUnwrittenBuiltinHooks()
 	return scope, all, nil
+}
+
+// withoutUnwrittenBuiltinHooks drops the built-in hooks of tools the
+// scope does not write, and returns every hook it had.
+func (s *checkScope) withoutUnwrittenBuiltinHooks() []spec.Entry {
+	all := s.bundle.Hooks
+	s.bundle.Hooks = slices.DeleteFunc(slices.Clone(all), func(hook spec.Entry) bool {
+		return hook.Layer == layerNameBuiltin && !slices.ContainsFunc(s.hookTargets, hook.EmitsTo)
+	})
+	return all
+}
+
+// loadProjectCheckScope is loadCheckScope for the project, with the
+// warning for a requires this build cannot check written to warn: doctor
+// reports that in its own layout.
+func loadProjectCheckScope(warn io.Writer) (checkScope, error) {
+	cfg, b, err := loadProjectWarning(".", loadSpecLayers, warn)
+	if err != nil {
+		return checkScope{}, err
+	}
+	scope := loadedProjectCheckScope(cfg, b)
+	scope.withoutUnwrittenBuiltinHooks()
+	return scope, nil
 }
 
 // loadSpecScope is loadCheckScope without the user-level targets, for list,

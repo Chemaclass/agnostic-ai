@@ -23,6 +23,7 @@ import (
 // split and checked independently; a rule passes when ANY pattern
 // matches at least one file in the working tree.
 func reportUnmatchedGlobs(cmd *cobra.Command, root string) (int, error) {
+	section := newDoctorSection(cmd, "Glob coverage:")
 	_, b, err := loadProject(root)
 	if err != nil {
 		return 0, err
@@ -32,9 +33,10 @@ func reportUnmatchedGlobs(cmd *cobra.Command, root string) (int, error) {
 		return 0, err
 	}
 	if len(unmatched) == 0 {
-		cmd.Println("  ✓ every rule's `globs:` pattern matches at least one file")
+		section.passf("  ✓ every rule's `globs:` pattern matches at least one file\n")
 		return 0, nil
 	}
+	section.open()
 	cmd.Printf("  ! %d rule%s with no matching files in repo (rule will never load):\n", len(unmatched), plural(len(unmatched)))
 	for _, u := range unmatched {
 		if u.Invalid != "" {

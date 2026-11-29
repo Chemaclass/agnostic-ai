@@ -29,19 +29,18 @@ type hookScriptVariant struct {
 // auto-fixable; reconciliation needs human judgement about which body
 // wins.
 func reportDivergentHookScripts(cmd *cobra.Command, root string) (bool, error) {
-	cmd.Println()
-	cmd.Println("Hook script divergence:")
+	section := newDoctorSection(cmd, "Hook script divergence:")
 
 	divergent, captured, err := collectDivergentHookScripts(root)
 	if err != nil {
 		return false, err
 	}
 	if !captured {
-		cmd.Println("  ✓ no per-tool hook scripts to compare")
+		section.passf("  ✓ no per-tool hook scripts to compare\n")
 		return false, nil
 	}
 	for _, d := range divergent {
-		cmd.Printf("  ✗ divergent hook script: scripts/{%s}/%s\n",
+		section.findingf("  ✗ divergent hook script: scripts/{%s}/%s\n",
 			strings.Join(d.Tools, ","), d.Script)
 		for _, v := range d.variants {
 			cmd.Printf("      %-7s variant: %d bytes  sha256: %s\n",
@@ -53,7 +52,7 @@ func reportDivergentHookScripts(cmd *cobra.Command, root string) (bool, error) {
 		cmd.Println("      or document the intentional divergence in a sibling note.")
 	}
 	if len(divergent) == 0 {
-		cmd.Println("  ✓ no divergent hook scripts")
+		section.passf("  ✓ no divergent hook scripts\n")
 	}
 	return len(divergent) > 0, nil
 }

@@ -59,8 +59,19 @@ func reportInstalledCLIs(cmd *cobra.Command) {
 
 // reportUnsupportedKinds prints any spec kinds that no enabled target supports,
 // using the same logic as lintOrphanKinds in validate but formatted for doctor.
-func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundle) {
-	issues := lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg))
+// A kind whose spec lint already reports as LINT004 is left to "Spec
+// health", so one finding prints once, with the severity lint gives it.
+func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, lint []lintFinding) {
+	var issues []validationIssue
+kinds:
+	for _, i := range lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg)) {
+		for _, f := range lint {
+			if f.Code == "LINT004" && f.Path == i.Path {
+				continue kinds
+			}
+		}
+		issues = append(issues, i)
+	}
 	if len(issues) == 0 {
 		return
 	}
@@ -71,20 +82,24 @@ func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundl
 	}
 }
 
-// reportSpecHealth prints the findings `lint` reports for the project,
+// reportSpecHealth prints the spec kinds no enabled target supports that
+// lint does not report, then the findings `lint` reports for the project,
 // then the accepted coverage note count, and returns the findings.
 func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, error) {
 	findings, accepted, err := lintScopeReport(scope)
+	reportUnsupportedKinds(cmd, scope.cfg, scope.bundle, findings)
 	if err != nil {
 		return nil, err
 	}
-	defer reportAcceptedCoverageNotes(cmd, scope.cfg, accepted)
-	cmd.Println()
-	cmd.Println("Spec health:")
+	if verbosity >= levelDefault {
+		defer reportAcceptedCoverageNotes(cmd, scope.cfg, accepted)
+	}
+	section := newDoctorSection(cmd, "Spec health:")
 	if len(findings) == 0 {
-		cmd.Println("  ✓ no lint findings")
+		section.passf("  ✓ no lint findings\n")
 		return nil, nil
 	}
+	section.open()
 	for _, f := range findings {
 		mark := "!"
 		if f.Severity == lintError {
@@ -124,12 +139,16 @@ type doctorNextStepInput struct {
 	// so neither sync nor doctor --fix reconciles yet.
 	handWritten bool
 	// configErr is why the config failed to load, if it did.
-	configErr       error
-	lintFindings    int
-	hookFindings    int
-	unmanaged       int
-	packaging       int
-	mergedHookSpecs int
+	configErr    error
+	lintFindings int
+	hookFindings int
+	unmanaged    int
+	// unmanagedUnchecked means the unmanaged config scan could not run.
+	unmanagedUnchecked bool
+	// requiresUnchecked means this build could not check `requires`.
+	requiresUnchecked bool
+	packaging         int
+	mergedHookSpecs   int
 	// mcpCommands and mcpEnv count MCP servers whose command is not on
 	// PATH and whose `${NAME}` is unset. Both are machine state: they
 	// never fail doctor, but they are not "all checks passed" either.
@@ -149,7 +168,7 @@ type doctorNextStepInput struct {
 
 // clean reports whether no check found anything to act on.
 func (in doctorNextStepInput) clean() bool {
-	return !in.drift && in.lintFindings == 0 && in.hookFindings == 0 && in.unmanaged == 0 &&
+	return !in.drift && in.lintFindings == 0 && in.hookFindings == 0 && in.unmanaged == 0 && !in.unmanagedUnchecked &&
 		in.packaging == 0 && in.mergedHookSpecs == 0 && in.mcpCommands == 0 && in.mcpEnv == 0 &&
 		in.unloadableRules == 0 && in.brokenRefs == 0 && in.skillOverrides == 0 && in.cloneSetup.findings() == 0
 }
@@ -157,6 +176,10 @@ func (in doctorNextStepInput) clean() bool {
 // doctorNextStep prints what to do next, one line per check that found
 // something, in the order to act on them.
 func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
+	// --quiet prints findings only, and a clean run has none.
+	if in.configErr == nil && in.clean() && !in.requiresUnchecked && verbosity < levelDefault {
+		return
+	}
 	cmd.Println()
 	cmd.Println("Next step:")
 	if errors.Is(in.configErr, errDoctorNoConfig) {
@@ -188,6 +211,9 @@ func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	}
 	if in.unmanaged > 0 {
 		cmd.Println("  Adopt the unmanaged config listed above with its → command, or list it under sync.unmanaged")
+	}
+	if in.unmanagedUnchecked {
+		cmd.Println("  Fix what stopped the unmanaged config check, as listed above, then run: agnostic-ai doctor")
 	}
 	if in.lintFindings > 0 {
 		cmd.Println("  Review spec findings: agnostic-ai lint")
@@ -222,7 +248,14 @@ func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	if len(in.cloneSetup.Cloud) > 0 {
 		cmd.Println("  Commit the root instruction files cloud agents read, as listed above")
 	}
-	if in.clean() {
+	// An unchecked requires fails nothing, but it is no clean verdict.
+	const unchecked = "The version requirement was not checked on this build; use a release build to check it."
+	switch {
+	case in.requiresUnchecked && in.clean():
+		cmd.Println("  The checks that ran passed. " + unchecked)
+	case in.requiresUnchecked:
+		cmd.Println("  " + unchecked)
+	case in.clean():
 		cmd.Println("  All checks passed. Nothing to do.")
 	}
 }

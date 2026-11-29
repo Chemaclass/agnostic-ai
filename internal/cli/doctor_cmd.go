@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -223,24 +224,28 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 	if claudeSkillOverridesSelected(scope.cfg, targets) {
 		overrides = collectClaudeSkillOverrides(scope.cfg, scope.bundle, opts.checks == "project")
 	}
-	return printDoctorJSON(cmd, displayReports, handWritten, gate, refs, opts.checkRefs, lint, accepted, hookTrust, collectPackagingIgnoreFindings(reports), trustCheck, skillOverrideRecords(overrides))
+	return printDoctorJSON(cmd, displayReports, handWritten, gate, refs, opts.checkRefs, lint, accepted, hookTrust, collectPackagingIgnoreFindings(reports), trustCheck, skillOverrideRecords(overrides), collectDoctorAdvisories(scope.cfg, scope.bundle, targets))
 }
 
 // doctorTextFindings carries what the text checks found into the final gate.
 type doctorTextFindings struct {
-	drift           doctorDrift
-	scriptDrift     bool
-	lint            []lintFinding
-	hookTrust       []codex.HookTrustFinding
-	unmanaged       int
-	packaging       []packagingIgnoreFinding
-	mergedHooks     int
-	unloadableRules int
-	brokenRefs      int
-	cloneSetup      cloneSetupReport
-	mcpCommands     int
-	mcpEnv          int
-	skillOverrides  int
+	drift       doctorDrift
+	scriptDrift bool
+	lint        []lintFinding
+	hookTrust   []codex.HookTrustFinding
+	unmanaged   int
+	// unmanagedUnchecked means the unmanaged config scan could not run.
+	unmanagedUnchecked bool
+	// requiresUnchecked means this build could not check `requires`.
+	requiresUnchecked bool
+	packaging         []packagingIgnoreFinding
+	mergedHooks       int
+	unloadableRules   int
+	brokenRefs        int
+	cloneSetup        cloneSetupReport
+	mcpCommands       int
+	mcpEnv            int
+	skillOverrides    int
 }
 
 // runDoctorText prints the numbered checks, suggests a next step, and with
@@ -248,33 +253,44 @@ type doctorTextFindings struct {
 func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configOK := doctorConfigOK()
 
-	// 1. Installed CLIs
-	reportInstalledCLIs(cmd)
+	// 1. Installed CLIs: an inventory, not a check, so --quiet skips it.
+	quiet := verbosity < levelDefault
+	if !quiet {
+		reportInstalledCLIs(cmd)
+	}
 
 	// 2. Config check
-	cmd.Println()
-	cmd.Println("Config:")
+	configSection := newDoctorSection(cmd, "Config:")
 	if !configOK {
 		if dir, ok := enclosingWorkingProject(); ok {
-			cmd.Println("  ✗ agnostic-ai.yaml not found here; " + insideProjectHint(dir, "doctor"))
+			configSection.findingf("  ✗ agnostic-ai.yaml not found here; %s\n", insideProjectHint(dir, "doctor"))
 		} else {
-			cmd.Println("  ✗ agnostic-ai.yaml not found. Run: agnostic-ai init")
+			configSection.findingf("  ✗ agnostic-ai.yaml not found. Run: agnostic-ai init\n")
 		}
 		doctorNextStep(cmd, doctorNextStepInput{configErr: errDoctorNoConfig})
 		return errDoctorNoConfig
 	}
 	if err := resolveRequestedTargets(opts.targets); err != nil {
-		cmd.Printf("  ✗ %v\n", err)
+		configSection.findingf("  ✗ %v\n", err)
 		return err
 	}
-	scope, err := loadCheckScope(false)
+	// The Config line below stands in for the stderr warning about a
+	// requires this build cannot check, so the load does not print it.
+	scope, err := loadProjectCheckScope(io.Discard)
 	if err != nil {
-		cmd.Printf("  ✗ %v\n", err)
+		configSection.findingf("  ✗ %v\n", err)
 		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
 		return err
 	}
 	cfg := scope.cfg
+	configPath, _, _ := config.ResolveConfigPath(".")
+	// A check that could not run is said so here, --quiet included.
+	line, requiresUnchecked := uncheckedRequirement(cfg.Requires)
+	if requiresUnchecked {
+		configSection.findingf("  ! %s: %s\n", filepath.Base(configPath), line)
+	}
 	if noTargetsKept(cfg) {
+		configSection.open()
 		warnEmptyTargets(cmd.OutOrStdout())
 		opts.targets = nil
 	}
@@ -290,17 +306,15 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	background.Add(2)
 	go func() {
 		defer background.Done()
-		unmanagedFound, unmanagedErr = findUnmanagedConfig(".", cfg)
+		unmanagedFound, unmanagedErr = scanUnmanagedConfig(".", cfg)
 	}()
 	go func() {
 		defer background.Done()
 		migrationHint = pendingMigrationHint(scope.migrationScope())
 	}()
-	configPath, _, _ := config.ResolveConfigPath(".")
-	cmd.Printf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
+	configSection.passf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
 
 	// 3. Unsupported kinds, then what `lint` reports.
-	reportUnsupportedKinds(cmd, cfg, scope.bundle)
 	lint, err := reportSpecHealth(cmd, scope)
 	background.Wait()
 	if err != nil {
@@ -311,10 +325,12 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	// the paths the user owns through sync.unmanaged.
 	unmanagedFound, leftOut := withoutLeftOutClaudeAgents(unmanagedFound, scope.bundle, cfg)
 	unmanaged := printUnmanagedConfig(cmd, cfg, unmanagedFound, unmanagedErr)
-	for _, line := range leftOut {
-		cmd.Printf("  ! %s\n", line)
+	for _, f := range leftOut {
+		cmd.Printf("  ! %s: %s\n", f.Path, f.Reason)
 	}
-	reportUserOwned(cmd, cfg)
+	if !quiet {
+		reportUserOwned(cmd, cfg)
+	}
 	reportLegacyDefaultInstructions(cmd)
 	reportUserNameClashes(cmd, scope.bundle, cfg)
 	// Stop on sync's hand-written file guards before the first --fix write.
@@ -355,8 +371,6 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	// 4b. Optional: globs that match nothing in the working tree.
 	unloadableRules := 0
 	if opts.checkGlobs {
-		cmd.Println()
-		cmd.Println("Glob coverage:")
 		n, err := reportUnmatchedGlobs(cmd, ".")
 		if err != nil {
 			return err
@@ -397,7 +411,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	packaging := collectPackagingIgnoreFindings(drift.reports)
 	reportPackagingIgnoreFindings(cmd, packaging)
 	hookTrust, trustCheck := doctorTrustForScope(cfg, targets, opts.checks)
-	if trustCheck != nil {
+	if trustCheck != nil && !quiet {
 		cmd.Printf("\nCodex hook trust:\n  SKIPPED: %s\n", trustCheck.Reason)
 	}
 	reportCodexHookTrust(cmd, hookTrust)
@@ -405,19 +419,21 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	reportMergedClaudeHookSpecs(cmd, cfg, mergedHooks)
 
 	return finishDoctorText(cmd, opts, cfg, doctorTextFindings{
-		drift:           drift,
-		scriptDrift:     scriptDrift,
-		lint:            lint,
-		hookTrust:       hookTrust,
-		unmanaged:       unmanaged,
-		packaging:       packaging,
-		mergedHooks:     len(mergedHooks),
-		unloadableRules: unloadableRules,
-		brokenRefs:      brokenRefs,
-		cloneSetup:      cloneSetup,
-		mcpCommands:     mcpCommands,
-		mcpEnv:          mcpEnv,
-		skillOverrides:  skillOverrides,
+		drift:              drift,
+		scriptDrift:        scriptDrift,
+		lint:               lint,
+		hookTrust:          hookTrust,
+		unmanaged:          unmanaged,
+		unmanagedUnchecked: unmanagedErr != nil,
+		requiresUnchecked:  requiresUnchecked,
+		packaging:          packaging,
+		mergedHooks:        len(mergedHooks),
+		unloadableRules:    unloadableRules,
+		brokenRefs:         brokenRefs,
+		cloneSetup:         cloneSetup,
+		mcpCommands:        mcpCommands,
+		mcpEnv:             mcpEnv,
+		skillOverrides:     skillOverrides,
 	})
 }
 
@@ -438,11 +454,13 @@ type doctorDrift struct {
 // reportDoctorDrift prints the drift section. With --fix it first removes
 // nested CLAUDE.md copies, which would stop the drift check.
 func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Config, bundle spec.Bundle) (doctorDrift, error) {
-	cmd.Println()
-	cmd.Println("Sync drift:")
+	section := newDoctorSection(cmd, "Sync drift:")
 	var copies []nestedClaudeCopy
 	if !noTargetsKept(cfg) {
 		copies = nestedClaudeCopies(cfg, bundle)
+	}
+	if len(copies) > 0 {
+		section.open()
 	}
 	reportNestedClaudeCopies(cmd, copies)
 	removedCopies := 0
@@ -468,17 +486,34 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 			return doctorDrift{}, handWritten
 		}
 		handWritten = withoutNothingWritten(handWritten)
-		cmd.Printf("  ✗ %s\n", strings.ReplaceAll(handWritten.Error(), "\n", "\n  "))
+		section.findingf("  ✗ %s\n", strings.ReplaceAll(handWritten.Error(), "\n", "\n  "))
 	}
 	displayReports, err := doctorPreviewDrift(reports, cfg)
 	if err != nil {
 		return doctorDrift{}, err
 	}
-	hasDrift := printDrift(displayReports)
+	// An unsynced clone has every file missing: name the first few, so
+	// the next step stays on screen. -v and --json keep the full lists.
+	limit := doctorDriftListCap
+	if verbosity >= levelVerbose {
+		limit = 0
+	}
+	// Drift fails doctor, so --quiet still names the files. With --fix
+	// they are reconciled next, and --quiet stays silent.
+	if section.quiet && !opts.fix {
+		for _, r := range displayReports {
+			if r.hasDrift() {
+				section.open()
+			}
+		}
+		defer func(previous int) { verbosity = previous }(verbosity)
+		verbosity = levelDefault
+	}
+	hasDrift := printDriftCapped(displayReports, limit)
 	// A target that did not resolve was warned about and skipped,
 	// so its files were never compared.
 	if !hasDrift && len(copies) == 0 && allTargetsResolve(opts.targets, cfg.Targets) {
-		cmd.Println("  ✓ generated files in sync")
+		section.passf("  ✓ generated files in sync\n")
 	}
 	return doctorDrift{
 		bundle:        bundle,
@@ -542,7 +577,7 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 	doctorNextStep(cmd, doctorNextStepInput{
 		drift: f.drift.hasDrift, manualOnly: manualOnly, manual: manualFiles,
 		fixOnly: f.drift.copiesOnly, handWritten: f.drift.handWritten,
-		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged,
+		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged, unmanagedUnchecked: f.unmanagedUnchecked, requiresUnchecked: f.requiresUnchecked,
 		packaging: len(f.packaging), mergedHookSpecs: f.mergedHooks,
 		mcpCommands: f.mcpCommands, mcpEnv: f.mcpEnv, skillOverrides: f.skillOverrides,
 		unloadableRules: f.unloadableRules, brokenRefs: f.brokenRefs,
@@ -635,18 +670,27 @@ type doctorJSONOutput struct {
 	// CoverageAccepted counts the coverage notes coverage.accept matches.
 	CoverageAccepted int                   `json:"coverage_accepted"`
 	SkillOverrides   []skillOverrideRecord `json:"skill_overrides"`
+	// MCPCommands, MCPUnsetEnv and Unmanaged are the checks text mode
+	// prints that never fail doctor.
+	MCPCommands []mcpCommandCheck `json:"mcp_commands"`
+	MCPUnsetEnv []mcpEnvCheck     `json:"mcp_unset_env"`
+	Unmanaged   []unmanagedRecord `json:"unmanaged"`
 }
 
 // printDoctorJSON emits a JSON drift report for `doctor`. Mirrors the schema
 // used by `sync --check --json`: missing, stale, and orphaned files appear
 // in writes. Lint, hook trust, packaging, nested copy, and hook script findings have their own lists. With checkRefs, broken skill
 // references appear in references, and with --check-globs, rules that never load appear in globs.
-func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten error, gate doctorGateFindings, refs []referenceFinding, checkRefs bool, lint []lintFinding, coverageAccepted int, hookTrust []codex.HookTrustFinding, packaging []packagingIgnoreFinding, trustCheck *doctorTrustCheck, skillOverrides []skillOverrideRecord) error {
+func printDoctorJSON(cmd *cobra.Command, reports []driftReport, handWritten error, gate doctorGateFindings, refs []referenceFinding, checkRefs bool, lint []lintFinding, coverageAccepted int, hookTrust []codex.HookTrustFinding, packaging []packagingIgnoreFinding, trustCheck *doctorTrustCheck, skillOverrides []skillOverrideRecord, advisories doctorAdvisories) error {
 	if lint == nil {
 		lint = []lintFinding{}
 	}
 	out := doctorJSONOutput{jsonOutput: jsonOutput{Version: "1", Command: "doctor", Writes: driftRecords(reports)}.forOutput(), Lint: slashLintPaths(lint), HookTrust: slashHookTrustPaths(hookTrust), PackagingIgnore: slashPackagingPaths(packaging), CoverageAccepted: coverageAccepted, HookTrustCheck: trustCheck, SkillOverrides: skillOverrides,
 		Globs: gate.globs, NestedCopies: nestedCopyRecords(gate.nestedCopies), HookScriptDrift: gate.hookScripts}
+	out.MCPCommands, out.MCPUnsetEnv, out.Unmanaged = advisories.mcpCommands, advisories.mcpUnsetEnv, advisories.unmanaged
+	for _, err := range advisories.unmanagedErrs {
+		out.addError(err)
+	}
 	out.Writes = withHandWrittenReasons(out.Writes, handWritten)
 	if _, stop := errors.AsType[handWrittenStop](handWritten); !stop {
 		out.addError(withoutNothingWritten(handWritten))

@@ -142,7 +142,32 @@ func requireVersion(source, requires string) error {
 	return requireVersionInScope(source, requires, false)
 }
 
+// uncheckedRequirement says, for a build that is no release, that it
+// cannot check requires. It is the fact behind the warning
+// requireVersionInScope prints, for a caller with a layout of its own.
+func uncheckedRequirement(requires string) (string, bool) {
+	req, err := config.ParseRequirement(requires)
+	if requires == "" || err != nil || requiresSkipped {
+		return "", false
+	}
+	if _, release := req.Allows(runningVersion); release {
+		return "", false
+	}
+	running := strings.TrimPrefix(runningVersion, "v")
+	if running == "" {
+		running = "(unknown)"
+	}
+	return fmt.Sprintf("requires %s not checked: %s is not a release build", req, running), true
+}
+
 func requireVersionInScope(source, requires string, userLevel bool) error {
+	return requireVersionWarning(requiresWarnOut, source, requires, userLevel)
+}
+
+// requireVersionWarning is requireVersionInScope with the warning for a
+// build it cannot place written to warn, for a caller that reports the
+// unchecked requirement itself.
+func requireVersionWarning(warn io.Writer, source, requires string, userLevel bool) error {
 	if requires == "" {
 		return nil
 	}
@@ -164,7 +189,7 @@ func requireVersionInScope(source, requires string, userLevel bool) error {
 		if running == "" {
 			running = "(unknown)"
 		}
-		if _, err := fmt.Fprintf(requiresWarnOut, "warning: %s: requires %s, but %s is not a release build; not checked\n", source, req, running); err != nil {
+		if _, err := fmt.Fprintf(warn, "warning: %s: requires %s, but %s is not a release build; not checked\n", source, req, running); err != nil {
 			return fmt.Errorf("write requires warning: %w", err)
 		}
 		return nil
