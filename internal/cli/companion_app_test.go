@@ -582,6 +582,10 @@ func TestCompanionCommandFolders_MatchesWholePATHEntries(t *testing.T) {
 		"/bin:/usr/local/bin":          "/usr/local/bin",
 		"/usr/local/bin/:/bin":         "/usr/local/bin",
 		"/usr/local/bin//:/bin":        "/usr/local/bin",
+		"/usr/local/bin/.:/usr/bin":    "/usr/local/bin",
+		"/bin:/usr/./local/bin":        "/usr/local/bin",
+		"/usr/local/bin/..":            local,
+		"usr/local/bin":                local,
 		"/bin:/usr/local/../local/bin": local,
 		"/usr/local/removed/../bin":    local,
 	} {

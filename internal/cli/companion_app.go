@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -415,13 +416,22 @@ func runCompanionAppTool(ctx context.Context, name string, args ...string) error
 // order: /usr/local/bin when path names it as written, then ~/.local/bin.
 func companionCommandFolders(home, path string) []string {
 	folders := []string{filepath.Join(home, ".local", "bin")}
-	for _, entry := range filepath.SplitList(path) {
-		// No Clean: the shell cannot follow an entry through a missing folder and "..".
-		if strings.TrimRight(entry, "/") == "/usr/local/bin" {
-			return append([]string{"/usr/local/bin"}, folders...)
-		}
+	if slices.ContainsFunc(filepath.SplitList(path), namesUsrLocalBin) {
+		folders = append([]string{"/usr/local/bin"}, folders...)
 	}
 	return folders
+}
+
+// namesUsrLocalBin says a PATH entry is /usr/local/bin, allowing "."
+// parts and extra slashes. An entry with ".." never matches: the shell
+// cannot follow it through a missing folder.
+func namesUsrLocalBin(entry string) bool {
+	if !strings.HasPrefix(entry, "/") {
+		return false
+	}
+	parts := strings.FieldsFunc(entry, func(r rune) bool { return r == '/' })
+	parts = slices.DeleteFunc(parts, func(part string) bool { return part == "." })
+	return slices.Equal(parts, []string{"usr", "local", "bin"})
 }
 
 func companionAppCommands(tools companionTools) []*cobra.Command {
