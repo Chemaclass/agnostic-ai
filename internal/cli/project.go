@@ -176,6 +176,11 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	if len(args) == 0 {
 		switch {
 		case check:
+			// The child's -q drops the list of drifted files, which a
+			// user needs to judge the run, so only -v reaches the check.
+			if quiet {
+				level = nil
+			}
 			args = []string{"sync", "--check"}
 			if against != "" {
 				args = append(args, "--against", against)
