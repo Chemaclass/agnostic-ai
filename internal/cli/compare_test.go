@@ -801,3 +801,24 @@ func TestCompare_SummaryLineAgreesWithItsCounts(t *testing.T) {
 		}
 	}
 }
+
+// An omitted map entry is not a difference only when the other target
+// carries the value it was given. A target that drops its value is a loss.
+func TestCompare_PerTargetMapGapStillCountsWhenTheOtherTargetLosesItsValue(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	const path = ".agnostic-ai/agents/mapped.md"
+	writeFile(t, "agnostic-ai.yaml", "targets: [claude, copilot]\n")
+	writeFile(t, path, "---\nname: mapped\ndescription: x\neffort:\n  copilot: high\n---\n\nbody\n")
+	out := compareJSON(t, "copilot", "claude")
+	if r := findCompareResult(t, out, path, "effort", "claude"); r.Status != statusExcluded {
+		t.Errorf("claude effort: %+v, want excluded", r)
+	}
+	if r := findCompareResult(t, out, path, "effort", "copilot"); r.Status != statusUnsupported {
+		t.Fatalf("copilot effort: %+v, want unsupported", r)
+	}
+	if f := findCompareField(t, out, path, "effort"); !f.Differs || out.Differences != 1 {
+		t.Errorf("a lost effort must count (differences %d): %+v", out.Differences, f)
+	}
+}

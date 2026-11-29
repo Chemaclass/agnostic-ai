@@ -262,7 +262,7 @@ Each result is `preserved`, `translated`, `unsupported`, `excluded`, or `unknown
 | `preserved` | Written under the same key with the same values. This describes the file, not that the tools behave the same, a hook ran, or an MCP server connects. |
 | `translated` | Written under another key or file, with rewritten values, or only in part. |
 | `unsupported` | The target has no place for the field or the kind. A field the tool ignores keeps that reason even when its native key is written. |
-| `excluded` | The spec never reaches the target: a target filter, an opt-in output, or a scope the target cannot express. A `model` or `effort` map with no entry for the target also reads `excluded`, and does not count as a difference. |
+| `excluded` | The spec never reaches the target: a target filter, an opt-in output, or a scope the target cannot express. A `model` or `effort` map with no entry for the target also reads `excluded`. It does not count as a difference when the other target writes the value it was given. |
 | `unknown` | The written files do not show either way. A field whose removal changes no file reads "the output is the same without this field": its value may be the target's default, such as `alwaysApply: true` on a rule with no file condition. |
 
 - A `next:` step can be a required `outputs.zed.tasks-file`.

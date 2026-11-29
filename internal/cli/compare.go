@@ -28,6 +28,10 @@ const compareCaveat = "preserved means the field is written under the same key; 
 
 type compareStatus string
 
+// partlyPrefix opens the reason of a translation that keeps only part of
+// the field.
+const partlyPrefix = "partly: "
+
 const (
 	// statusPreserved: the target writes the field under its own name.
 	statusPreserved compareStatus = "preserved"
@@ -83,7 +87,8 @@ type compareResult struct {
 	Reason string        `json:"reason,omitempty"`
 	Next   string        `json:"next,omitempty"`
 	// authorOmitted marks a field the spec itself withholds from the
-	// target. It is the author's choice, so it never counts as a difference.
+	// target. It is the author's choice, so it is no difference when the
+	// other target carries the value it was given.
 	authorOmitted      bool
 	permissionMeaning  string
 	permissionComplete bool
@@ -247,7 +252,7 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 				cf.Results = append(cf.Results, perTarget[i][f])
 			}
 			cf.Differs = cf.Results[0].Status != cf.Results[1].Status &&
-				!cf.Results[0].authorOmitted && !cf.Results[1].authorOmitted
+				!omittedAgainstCarried(cf.Results[0], cf.Results[1]) && !omittedAgainstCarried(cf.Results[1], cf.Results[0])
 			if e.Kind == spec.KindMCP && f == "type" && mcpTransportUnstated(e, targets) && slices.ContainsFunc(cf.Results, func(r compareResult) bool { return r.Status == statusUnknown }) {
 				cf.Differs = false
 			}
@@ -264,6 +269,26 @@ func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (
 		out.Specs = append(out.Specs, s)
 	}
 	return out, nil
+}
+
+// carriesValue reports whether r shows the field's whole value in the
+// target's output. A partial translation is a loss, so it does not count.
+func carriesValue(r compareResult) bool {
+	switch r.Status {
+	case statusPreserved:
+		return true
+	case statusTranslated:
+		return !strings.HasPrefix(r.Reason, partlyPrefix)
+	}
+	return false
+}
+
+// omittedAgainstCarried reports whether omitted is a field the spec
+// withholds from its target while other carries the value it was given.
+// Only then is the pair no difference: a target that loses its own value
+// still counts.
+func omittedAgainstCarried(omitted, other compareResult) bool {
+	return omitted.authorOmitted && carriesValue(other)
 }
 
 // compareEntries keeps kind order and sorts each kind by source path.
@@ -421,7 +446,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		case noted && !changed:
 			r.Status, r.Reason = statusUnsupported, note
 		case noted:
-			r.Status, r.Paths, r.Reason = statusTranslated, landed, "partly: "+note
+			r.Status, r.Paths, r.Reason = statusTranslated, landed, partlyPrefix+note
 		case len(keyed) > 0 && verbatim:
 			r.Status, r.Paths = statusPreserved, keyed
 		case len(keyed) > 0:
