@@ -693,11 +693,13 @@ func TestRevertCmd_ReportsRestoredAndRemovedCounts(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--dry-run"}, "← revert claude\n    1 file would be removed\n← revert entry-points\n    1 file would be restored from .bak\n"},
-		{nil, "← revert claude\n    1 file removed\n← revert entry-points\n    1 file restored from .bak\n"},
+		{[]string{"--dry-run"}, "← revert claude\n    1 file would be removed\n← revert entry-points\n    1 file would be restored from .bak\nwould revert: 1 restored, 1 removed, 0 kept (dry-run)\n"},
+		{nil, "← revert claude\n    1 file removed\n← revert entry-points\n    1 file restored from .bak\nreverted: 1 restored, 1 removed, 0 kept\n"},
 		// The restored CLAUDE.md has no .bak left, so --force removes it.
-		{nil, "← revert claude\n← revert entry-points\n    1 file removed\n"},
-		{[]string{"--dry-run"}, "← revert claude\n← revert entry-points\n"},
+		// A group with nothing to report prints no header (#4205).
+		{nil, "← revert entry-points\n    1 file removed\nreverted: 0 restored, 1 removed, 0 kept\n"},
+		{[]string{"--dry-run"}, "nothing to revert (dry-run)\n"},
+		{nil, "nothing to revert\n"},
 	} {
 		buf := captureLog(t)
 		root = NewRootCmd("test")

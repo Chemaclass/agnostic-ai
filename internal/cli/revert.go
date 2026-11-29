@@ -113,11 +113,7 @@ func newRevertCmd() *cobra.Command {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
 			records, failures := collectRevert(cfg, b, opts)
-			groups := append(slices.Clone(effective), revertEntryPoints)
-			if slices.ContainsFunc(records, func(r revertRecord) bool { return r.group == revertRemovedOutputs }) {
-				groups = append(groups, revertRemovedOutputs)
-			}
-			printRevert(groups, records, dryRun)
+			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun)
 			if len(failures) > 0 {
 				return failures[0].err
 			}
@@ -266,25 +262,56 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 	return records, failures
 }
 
-// printRevert prints each group's header, its files under -v, and its
-// counts.
+// printRevert prints each group with something to report: its header,
+// its files under -v, and its counts. A closing line sums the run, so a
+// revert that found nothing says so.
 func printRevert(groups []string, records []revertRecord, dryRun bool) {
+	var total revertTally
 	for _, g := range groups {
-		summaryf("← revert %s\n", g)
 		var tally revertTally
+		var files []string
 		for _, rec := range records {
 			if rec.group != g {
 				continue
 			}
-			verbosef("%s", rec.verboseLine(dryRun))
+			if line := rec.verboseLine(dryRun); line != "" {
+				files = append(files, line)
+			}
 			if rec.restoreOnly {
 				tally.addRestore(rec.action)
 			} else {
 				tally.add(rec.action)
 			}
 		}
+		if tally == (revertTally{}) && (verbosity < levelVerbose || len(files) == 0) {
+			continue
+		}
+		summaryf("\U00002190 revert %s\n", g)
+		for _, line := range files {
+			verbosef("%s", line)
+		}
 		tally.report(dryRun)
+		total.restored += tally.restored
+		total.removed += tally.removed
+		total.preserved += tally.preserved
+		total.kept += tally.kept
 	}
+	summaryf("%s\n", total.closingLine(dryRun))
+}
+
+// closingLine sums a whole revert in one line. A preserved file and a
+// source file both count as kept.
+func (t revertTally) closingLine(dryRun bool) string {
+	kept := t.preserved + t.kept
+	switch {
+	case t.restored+t.removed+kept == 0 && dryRun:
+		return "nothing to revert (dry-run)"
+	case t.restored+t.removed+kept == 0:
+		return "nothing to revert"
+	case dryRun:
+		return fmt.Sprintf("would revert: %d restored, %d removed, %d kept (dry-run)", t.restored, t.removed, kept)
+	}
+	return fmt.Sprintf("reverted: %d restored, %d removed, %d kept", t.restored, t.removed, kept)
 }
 
 // verboseLine is the -v line for one record, empty for a file that was

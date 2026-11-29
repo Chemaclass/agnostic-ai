@@ -61,7 +61,17 @@ agnostic-ai handoff list
 
 ## revert
 
-Undo a `sync --backup`. For each generated file and tool instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `CONVENTIONS.md`), it restores `<path>.bak` and removes the backup. It prints how many files it restored, removed, and kept for each target.
+Undo a `sync --backup`. For each generated file and tool instruction file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `CONVENTIONS.md`), it restores `<path>.bak` and removes the backup. It prints how many files it restored, removed, and kept for each target that has any, then one closing line for the run:
+
+```text
+← revert claude
+    2 files removed
+← revert entry-points
+    1 file restored from .bak
+reverted: 1 restored, 2 removed, 0 kept
+```
+
+With nothing to undo, it prints `nothing to revert`. Under `--dry-run` the closing line ends in `(dry-run)`. A restored backup of an output that sync removed is listed under `removed outputs`. `revert` takes no arguments, and a `-t` name that matches no adapter fails before any file changes.
 
 | Flag | Description |
 |------|-------------|
