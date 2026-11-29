@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,12 +86,28 @@ func newProjectCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "project [--check | --bootstrap] [-- <command>...]",
 		Short: "Run the installed project binary with its configured version contract.",
-		Long: "Prefers node_modules/.bin/agnostic-ai to PATH and checks exact stable package.json pins and the project's requires. " +
-			"By default syncs with --keep-edits --quiet. --check checks output without installing " +
-			"or writing files. --bootstrap installs missing or mismatched npm, pnpm, or bun dependencies " +
-			"from the lockfile, then syncs. Package scripts run normally; recursive bootstrap " +
-			"calls cannot start another install. Takes an optional command after -- for hooks.",
-		Example: "  agnostic-ai project --check\n  agnostic-ai project --bootstrap\n  agnostic-ai project -- hook memory --target codex",
+		Long: `Run the agnostic-ai version this project pins, then sync.
+
+It prefers node_modules/.bin/agnostic-ai to PATH. Before it runs the binary, it
+checks the version against the project's requires and any exact stable pin in
+package.json.
+
+With no flag it runs sync --keep-edits --quiet. Pass -v to see what sync wrote.
+--check checks the output without installing or writing files. --bootstrap
+installs a missing or mismatched npm, pnpm, or bun dependency from the lockfile,
+then syncs. Package scripts run normally, and a recursive bootstrap call cannot
+start another install.
+
+A command after -- runs with the project binary in place of sync. Hooks use
+this. The exit code of the binary is passed through.`,
+		Example: `  # Check the installed version and the generated files, writing nothing
+  agnostic-ai project --check
+
+  # Install the pinned version from the lockfile if needed, then sync
+  agnostic-ai project --bootstrap
+
+  # Run another command with the project binary
+  agnostic-ai project -- hook memory --target codex`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && (check || bootstrap || args[0] == "project") {
 				return errors.New("project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project")
@@ -101,9 +118,9 @@ func newProjectCmd() *cobra.Command {
 			return runProject(cmd, args, check, bootstrap, against)
 		},
 	}
-	cmd.Flags().BoolVar(&check, "check", false, "Check the installed version and generated output without installing or writing.")
-	cmd.Flags().BoolVar(&bootstrap, "bootstrap", false, "Install missing or mismatched npm, pnpm, or bun dependencies once from the lockfile, then sync preserving manual edits.")
-	cmd.Flags().StringVar(&against, "against", "", "With --check, compare index or HEAD using the existing sync gate.")
+	cmd.Flags().BoolVar(&check, "check", false, "Check the version and the generated output. Installs and writes nothing.")
+	cmd.Flags().BoolVar(&bootstrap, "bootstrap", false, "Install a missing or mismatched binary from the lockfile, then sync.")
+	cmd.Flags().StringVar(&against, "against", "", "With --check, check the staged files (index) or the last commit (HEAD).")
 	cmd.MarkFlagsMutuallyExclusive("check", "bootstrap")
 	return cmd
 }
@@ -146,22 +163,66 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	if resolveErr != nil {
 		return resolveErr
 	}
+	// The child gets the parent's -q or -v. The flag goes before the
+	// command, so a -- inside a forwarded command cannot turn it into an
+	// argument. The default sync is quiet unless the user asks for more.
+	verbose, _ := cmd.Flags().GetCount("verbose")
+	quiet, _ := cmd.Flags().GetBool("quiet")
+	var level []string
+	if verbose == 1 {
+		level = []string{"-v"}
+	} else if verbose > 1 {
+		// One short argument, whatever the count.
+		level = []string{"--verbose=" + strconv.Itoa(verbose)}
+	} else if quiet {
+		level = []string{"-q"}
+	}
 	if len(args) == 0 {
-		args = []string{"sync", "--keep-edits", "--quiet"}
-		if check {
+		switch {
+		case check:
+			// The child's -q drops the list of drifted files, which a
+			// user needs to judge the run, so only -v reaches the check.
+			if quiet {
+				level = nil
+			}
 			args = []string{"sync", "--check"}
 			if against != "" {
 				args = append(args, "--against", against)
 			}
+		case verbose > 0:
+			args = []string{"sync", "--keep-edits"}
+		default:
+			args, level = []string{"sync", "--keep-edits", "--quiet"}, nil
 		}
 	}
-	child := exec.CommandContext(cmd.Context(), binary.path, append(binary.prefix, args...)...)
+	child := exec.CommandContext(cmd.Context(), binary.path, slices.Concat(binary.prefix, level, args)...)
 	child.Dir, child.Stdin, child.Stdout, child.Stderr = root, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	child.Env = append(os.Environ(), envNoUpdateCheck+"=1")
-	if err := child.Run(); err != nil {
-		return fmt.Errorf("project binary %s: %w", binary.path, err)
+	return projectChildError(binary.path, child.Run())
+}
+
+// projectChildExit is a project binary that ran and exited non-zero. It
+// printed its own report, so it carries the exit code and no message.
+type projectChildExit struct{ code int }
+
+func (e *projectChildExit) Error() string {
+	return fmt.Sprintf("project command exited with code %d", e.code)
+}
+
+func (e *projectChildExit) ExitCode() int { return e.code }
+
+// projectChildError keeps the message of a binary that did not start or
+// was stopped by a signal, the cases in which the child reported nothing.
+// An exit code above 128 is a launcher or shell passing on a signal, so
+// it keeps the message too. The wrapped error still carries the code.
+func projectChildError(path string, err error) error {
+	if err == nil {
+		return nil
 	}
-	return nil
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() > 0 && exit.ExitCode() <= 128 {
+		return &projectChildExit{code: exit.ExitCode()}
+	}
+	return fmt.Errorf("project binary %s: %w", path, err)
 }
 
 func readProjectContract(root, against string) (string, *config.Config, projectPackage, error) {
@@ -216,6 +277,16 @@ func readProjectContract(root, against string) (string, *config.Config, projectP
 	cfg, _, configErr := config.LoadWithSources(contractRoot)
 	if configErr != nil && errs.CodeOf(configErr) != errs.CodeConfigMissing {
 		return root, cfg, projectPackage{}, configErr
+	}
+	if configErr != nil && against != "" {
+		// contractRoot is a temporary export that is gone when the command
+		// ends. The search went up to the Git root, which root now names.
+		state := "staged"
+		if against == againstHEAD {
+			state = "committed"
+		}
+		configErr = errs.Coded(errs.CodeConfigMissing, "read config: no %s or %s in %s at %s: the config is not %s there",
+			config.ConfigFileName, config.LegacyConfigFileName, root, against, state)
 	}
 	pkg, err := readProjectPackage(contractRoot)
 	if err == nil {

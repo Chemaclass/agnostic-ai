@@ -13,7 +13,9 @@ var version = "0.100.0"
 func main() {
 	cmd, err := cli.NewRootCmd(version).ExecuteC()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, cli.ErrorText(err))
+		if text := cli.ErrorText(err); text != "" {
+			fmt.Fprintln(os.Stderr, text)
+		}
 		if recoveryErr := cli.OfferErrorRecovery(cmd, err); recoveryErr != nil {
 			fmt.Fprintln(os.Stderr, cli.ErrorText(recoveryErr))
 		}

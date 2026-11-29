@@ -9,8 +9,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
-// ErrorText renders an error and its next step for the terminal.
+// ErrorText renders an error and its next step for the terminal. It is
+// empty for a project binary that already printed its own report.
 func ErrorText(err error) string {
+	if _, ok := errors.AsType[*projectChildExit](err); ok {
+		return ""
+	}
 	text := err.Error()
 	if errs.CodeOf(err) == errs.CodeRequiresUnmet {
 		return text
