@@ -25,7 +25,9 @@ func newValidateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Validate agnostic specs.",
 		Long: "Parses every spec and reports problems. Exit code 1 when any " +
-			"issue is reported, so a CI step can gate on it.",
+			"issue is reported, so a CI step can gate on it. A spec no enabled " +
+			"target reads is a note on stderr and does not fail the run; lint " +
+			"reports the same spec as the LINT004 warning.",
 		Example: `  # Parse every spec, list any issues (exit 1 if any)
   agnostic-ai validate
 
@@ -43,8 +45,7 @@ func newValidateCmd() *cobra.Command {
 				// A user or plugin skill is valid and invisible here.
 				reportNotes(cmd, agentSkillTypos(b))
 			}
-			_, notes := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
-			reportNotes(cmd, notes)
+			reportNotes(cmd, deadSpecNotes(scope))
 			issues := scopeValidationIssues(scope)
 			reportLoaded(cmd, len(entries), len(issues) == 0)
 			reportIssues(cmd, issues)
@@ -101,8 +102,6 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 	issues = append(issues, unparsedFrontmatterIssues(entries)...)
 	issues = append(issues, lintEntries(entries)...)
 	issues = append(issues, lintHookEvents(entries, scope.hookTargets)...)
-	orphans, _ := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
-	issues = append(issues, orphans...)
 	if !scope.userLevel {
 		issues = append(issues, agentSkillClashes(scope.cfg, b, scope.targets)...)
 		issues = append(issues, agentFileCredentialIssues(agentFileMCPs(b, scope.targets))...)
@@ -239,12 +238,18 @@ func shadowedSpecIssues(b spec.Bundle) []validationIssue {
 // stdout keeps only the entry count and the issues.
 func reportNotes(cmd *cobra.Command, notes []validationIssue) {
 	for _, n := range notes {
+		if n.Code != "" {
+			cmd.PrintErrf("note: %s %s: %s\n", n.Code, n.Path, n.Message)
+			continue
+		}
 		cmd.PrintErrf("note: %s: %s\n", n.Path, n.Message)
 	}
 }
 
 // validationIssue is one problem flagged by the linter.
 type validationIssue struct {
+	// Code is the lint code that reports the same problem, when one does.
+	Code    string
 	Path    string
 	Field   string
 	Message string
@@ -277,7 +282,7 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 		scoped := hookTargetsFor(e, targets)
 		allowed := unionEvents(scoped)
 		if len(allowed) == 0 {
-			continue // no hook-aware target enabled; the orphan-kind lint covers this
+			continue // no hook-aware target enabled; the dead-spec note covers this
 		}
 		if knownHookEventFor(e, scoped) {
 			continue
@@ -329,54 +334,17 @@ func supportedEventsHint(events []string) string {
 		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
-// lintOrphanKinds reports each spec kind whose specs no enabled
-// target consumes. Validation surfaces this once per kind, not per
-// spec, so the message stays scannable.
-func lintOrphanKinds(b spec.Bundle, targets []string, support kindSupport) []validationIssue {
-	type kindCount struct {
-		kind  spec.Kind
-		count int
-		path  string
-	}
-	counts := []kindCount{
-		{spec.KindHook, len(b.Hooks), firstPath(b.Hooks)},
-		{spec.KindMCP, len(b.MCPs), firstPath(b.MCPs)},
-		{spec.KindCommand, len(b.Commands), firstPath(b.Commands)},
-		{spec.KindSettings, len(b.Settings), firstPath(b.Settings)},
-		{spec.KindReview, len(b.Reviews), firstPath(b.Reviews)},
-		{spec.KindEnvironment, len(b.Environments), firstPath(b.Environments)},
-		{spec.KindIgnore, len(b.Ignores), firstPath(b.Ignores)},
-	}
-	enabled := setOf(targets...)
+// deadSpecNotes is each spec no enabled target reads, as lint reports
+// it (LINT004). lint and sync accept such a spec, so validate notes it
+// and passes. It reads lintDeadSpecs, so the two commands cannot differ
+// on which kind a target supports.
+func deadSpecNotes(scope checkScope) []validationIssue {
+	dead := lintDeadSpecs(scope.bundle.All(), scope.targets, scope.support)
 	var out []validationIssue
-	for _, kc := range counts {
-		if kc.count == 0 {
-			continue
-		}
-		if anyTargetSupports(kc.kind, enabled, support) {
-			continue
-		}
-		supporters := sortedKeys(support[kc.kind])
-		out = append(out, validationIssue{
-			Path:    kc.path,
-			Field:   string(kc.kind),
-			Message: pluralize(kc.count, string(kc.kind)) + " configured but no enabled target supports " + kindPlural(kc.kind) + ". Enable one of: " + commaList(supporters),
-		})
+	for _, f := range withoutBuiltinFindings(dead, scope.bundle) {
+		out = append(out, validationIssue{Code: f.Code, Path: f.Path, Message: f.Message})
 	}
 	return out
-}
-
-// splitOrphanIgnores moves an ignore kind no target reads out of the
-// failing issues: lint and sync accept it, so validate only notes it.
-func splitOrphanIgnores(orphans []validationIssue) (issues, notes []validationIssue) {
-	for _, o := range orphans {
-		if o.Field == string(spec.KindIgnore) {
-			notes = append(notes, o)
-			continue
-		}
-		issues = append(issues, o)
-	}
-	return issues, notes
 }
 
 // hookEventAlias returns the first enabled target that accepts event as
@@ -409,13 +377,6 @@ func anyTargetSupports(k spec.Kind, enabled map[string]struct{}, support kindSup
 	return false
 }
 
-func firstPath(entries []spec.Entry) string {
-	if len(entries) == 0 {
-		return ""
-	}
-	return entries[0].Path
-}
-
 func sortedKeys(m map[string]struct{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -434,13 +395,6 @@ func commaList(items []string) string {
 
 func quote(s string) string {
 	return "\"" + s + "\""
-}
-
-func pluralize(n int, kind string) string {
-	if n == 1 {
-		return "1 " + kind + " spec"
-	}
-	return fmt.Sprintf("%d %s specs", n, kind)
 }
 
 // kindPlural returns the plural noun for a kind, leaving kinds that

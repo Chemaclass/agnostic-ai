@@ -12,7 +12,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
-	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // knownCLIBinaries maps target name to the binary expected on PATH.
@@ -57,37 +56,11 @@ func reportInstalledCLIs(cmd *cobra.Command) {
 	}
 }
 
-// reportUnsupportedKinds prints any spec kinds that no enabled target supports,
-// using the same logic as lintOrphanKinds in validate but formatted for doctor.
-// A kind whose spec lint already reports as LINT004 is left to "Spec
-// health", so one finding prints once, with the severity lint gives it.
-func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, lint []lintFinding) {
-	var issues []validationIssue
-kinds:
-	for _, i := range lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg)) {
-		for _, f := range lint {
-			if f.Code == "LINT004" && f.Path == i.Path {
-				continue kinds
-			}
-		}
-		issues = append(issues, i)
-	}
-	if len(issues) == 0 {
-		return
-	}
-	cmd.Println()
-	cmd.Println("Unsupported spec kinds:")
-	for _, i := range issues {
-		cmd.Printf("  ✗ %s: %s\n", i.Path, i.Message)
-	}
-}
-
-// reportSpecHealth prints the spec kinds no enabled target supports that
-// lint does not report, then the findings `lint` reports for the project,
-// then the accepted coverage note count, and returns the findings.
+// reportSpecHealth prints the findings `lint` reports for the project,
+// a spec no enabled target reads among them (LINT004), then the accepted
+// coverage note count, and returns the findings.
 func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, error) {
 	findings, accepted, err := lintScopeReport(scope)
-	reportUnsupportedKinds(cmd, scope.cfg, scope.bundle, findings)
 	if err != nil {
 		return nil, err
 	}

@@ -387,6 +387,8 @@ func (h *editHandler) hookPreview(req hookSpecRequest, where editAudience) (hook
 
 // addedHookIssues runs what validate runs with the hook added, and names
 // only the issues the hook brings, as apply compares before and after.
+// A hook no enabled tool reads is refused here although validate only
+// notes it: the form would write a spec that runs nowhere.
 func (h *editHandler) addedHookIssues(scope checkScope, entry spec.Entry) hookSpecProblems {
 	describe := func(issues []validationIssue) []string {
 		out := make([]string, 0, len(issues))
@@ -402,6 +404,9 @@ func (h *editHandler) addedHookIssues(scope checkScope, entry spec.Entry) hookSp
 		if !slices.Contains(before, problem) {
 			added = append(added, problem)
 		}
+	}
+	for _, dead := range lintDeadSpecs([]spec.Entry{entry}, scope.targets, scope.support) {
+		added = append(added, overviewDisplay(h.root, dead.Path)+": "+dead.Message)
 	}
 	return added
 }

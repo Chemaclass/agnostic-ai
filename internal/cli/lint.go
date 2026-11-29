@@ -450,9 +450,8 @@ func lintDuplicateNames(entries []spec.Entry) []lintFinding {
 }
 
 // lintDeadSpecs flags individual specs whose kind is not supported by any
-// enabled target (LINT004, warn). Unlike lintOrphanKinds in validate (which
-// reports once per kind), this reports per-spec so the user can act on each
-// file directly.
+// enabled target (LINT004, warn), one finding per spec so the user can act
+// on each file. validate prints the same findings as notes (deadSpecNotes).
 func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) []lintFinding {
 	enabled := setOf(targets...)
 	var out []lintFinding
@@ -462,8 +461,8 @@ func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) 
 		}
 		supporters := sortedKeys(support[e.Kind])
 		msg := fmt.Sprintf(
-			"%s spec not consumed by any enabled target; targets that support %ss: %s",
-			e.Kind, e.Kind, commaList(supporters),
+			"%s spec not consumed by any enabled target; targets that support %s: %s",
+			e.Kind, kindPlural(e.Kind), commaList(supporters),
 		)
 		out = append(out, lintFinding{
 			Code:     "LINT004",

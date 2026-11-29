@@ -344,14 +344,17 @@ func TestLintUser_ChecksKindsAgainstUserSurfaces(t *testing.T) {
 	writeFile(t, agent, "---\nname: reviewer\ndescription: Review code\n---\nReview it.\n")
 	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "targets: [windsurf, zed]\n")
 
-	out, _, err := runUserCheck("validate")
-	if err == nil {
-		t.Fatalf("validate --scope user must reject hooks no configured target writes:\n%s", out)
+	out, notes, err := runUserCheck("validate")
+	if err != nil {
+		t.Errorf("validate --scope user failed on a hook lint and sync accept: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, hook) || !strings.Contains(out, "no enabled target supports hooks.") {
-		t.Errorf("expected the hook orphan with the user-level hook targets, got:\n%s", out)
+	if !strings.HasPrefix(notes, "note: LINT004 "+hook+": hook spec not consumed by any enabled target; ") {
+		t.Errorf("expected the hook note with the user-level hook targets, got:\n%s", notes)
 	}
-	checkHookAdvice(out, "Enable one of: ")
+	checkHookAdvice(notes, "targets that support hooks: ")
+	if strings.Contains(notes, agent) {
+		t.Errorf("windsurf writes user-level agents, so validate must not note the agent:\n%s", notes)
+	}
 
 	out, _, _ = runUserCheck("lint")
 	if !strings.Contains(out, hook+": hook spec not consumed by any enabled target;") {

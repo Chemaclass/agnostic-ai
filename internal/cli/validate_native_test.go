@@ -294,17 +294,16 @@ func TestValidate_OrphanHookKindWarning(t *testing.T) {
 
 	root := NewRootCmd("test")
 	root.SetArgs([]string{"validate"})
-	out := &bytes.Buffer{}
+	out, notes := &bytes.Buffer{}, &bytes.Buffer{}
 	root.SetOut(out)
-	root.SetErr(&bytes.Buffer{})
-	// validate exits non-zero once it reports an issue (#617); these
-	// fixtures all carry one on purpose.
-	if err := root.Execute(); err == nil {
-		t.Error("validate reported an issue and exited 0")
+	root.SetErr(notes)
+	// lint and sync accept the spec, so validate notes it and passes.
+	if err := root.Execute(); err != nil {
+		t.Errorf("validate failed on a hook lint and sync accept: %v\n%s", err, out)
 	}
-	got := out.String()
-	if !strings.Contains(got, "no enabled target supports hooks") {
-		t.Errorf("expected orphan-kind warning, got: %s", got)
+	got := notes.String()
+	if !strings.HasPrefix(got, "note: LINT004 "+filepath.Join(".agnostic-ai", "hooks", "fmt.yaml")+": hook spec not consumed by any enabled target; targets that support hooks: ") {
+		t.Errorf("expected the dead-spec note, got: %s", got)
 	}
 	if !strings.Contains(got, "claude") || !strings.Contains(got, "codex") {
 		t.Errorf("expected supporters list to include claude/codex, got: %s", got)
@@ -332,12 +331,12 @@ func TestValidate_MCPNotOrphanedOnNewlySupportedTargets(t *testing.T) {
 			root.SetArgs([]string{"validate"})
 			out := &bytes.Buffer{}
 			root.SetOut(out)
-			root.SetErr(&bytes.Buffer{})
+			root.SetErr(out)
 			if err := root.Execute(); err != nil {
 				t.Fatalf("validate: %v", err)
 			}
 			got := out.String()
-			if strings.Contains(got, "no enabled target supports mcps") {
+			if strings.Contains(got, "mcp spec not consumed by any enabled target") {
 				t.Errorf("%s now supports MCP; must not be flagged as orphaned, got: %s", target, got)
 			}
 		})
@@ -597,7 +596,7 @@ func TestValidate_IgnoreSpecNoTargetReadsIsANote(t *testing.T) {
 	if err := root.Execute(); err != nil {
 		t.Errorf("validate failed on an ignore spec lint and sync accept: %v\n%s", err, out)
 	}
-	if !strings.Contains(errOut.String(), "note: "+filepath.FromSlash(".agnostic-ai/ignore/secrets.md")+": 1 ignore spec configured but no enabled target supports ignores") {
+	if !strings.HasPrefix(errOut.String(), "note: LINT004 "+filepath.FromSlash(".agnostic-ai/ignore/secrets.md")+": ignore spec not consumed by any enabled target; targets that support ignores: ") {
 		t.Errorf("want a note naming the ignore spec, got stderr:\n%s", errOut)
 	}
 }
