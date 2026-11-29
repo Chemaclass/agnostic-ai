@@ -172,3 +172,46 @@ func TestRedactMigrationLines_HidesEnvAndHeadersValuesButKeepsTagsAndReferences(
 		t.Errorf("redacted =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// The rewrite takes the credential's value out of the file and keeps no
+// copy. The dry run says so, names the key and the file, never the value,
+// and leaves the file as written, so the user can still save the value.
+func TestMigrate_SecretsDryRunSaysTheLiteralValueIsRemovedAndMustBeSavedFirst(t *testing.T) {
+	dir := newProject(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	path := filepath.Join(dir, ".agnostic-ai", "mcps", "api.yaml")
+	const secret = "sk-abcdefghijklmnopqrstuvwxyz123456"
+	body := "name: api\ncommand: api-mcp\nenv:\n  API_TOKEN: " + secret + "\n"
+	writeFile(t, path, body)
+
+	for _, args := range [][]string{{"migrate", "--dry-run", "--only", "secrets"}, {"-q", "migrate", "--dry-run", "--only", "secrets"}} {
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if want := "note: applying this removes the literal value of env API_TOKEN in .agnostic-ai/mcps/api.yaml and keeps no copy; save each value first"; !strings.Contains(out, want) {
+			t.Errorf("%v lacks %q:\n%s", args, want, out)
+		}
+		if strings.Contains(out, secret) {
+			t.Errorf("%v quotes the value:\n%s", args, out)
+		}
+	}
+	if got, _ := os.ReadFile(path); string(got) != body {
+		t.Errorf("a dry run must leave the value in the file:\n%s", got)
+	}
+
+	out, err := runCLI(t, "migrate", "--only", "secrets")
+	if err != nil || strings.Contains(out, secret) {
+		t.Fatalf("migrate: %v\n%s", err, out)
+	}
+	if want := "note: removed the literal value of env API_TOKEN in .agnostic-ai/mcps/api.yaml and kept no copy"; !strings.Contains(out, want) {
+		t.Errorf("the run lacks %q:\n%s", want, out)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(dir, ".agnostic-ai", "local")); len(entries) != 0 {
+		t.Errorf("the run must not write the value anywhere else: %v", entries)
+	}
+	if out, err := runCLI(t, "migrate", "--only", "secrets"); err != nil || !strings.Contains(out, "no migrations apply") {
+		t.Errorf("a second run must change nothing: %v\n%s", err, out)
+	}
+}

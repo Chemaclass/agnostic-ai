@@ -35,6 +35,11 @@ type specMigration struct {
 	// Note, when set, returns a line printed once after the migration's
 	// rewrites, such as what the new form does not cover yet.
 	Note func(s migrationScope) string
+	// Warning, when set, returns a line about something the rewrites
+	// lose, such as a value they take out of a file. dryRun picks the
+	// wording for a run that has written nothing. The user needs it to
+	// judge the run, so -q prints it too.
+	Warning func(s migrationScope, dryRun bool) string
 }
 
 // migrationScope is the spec tree a migration reads and writes: the
@@ -150,6 +155,8 @@ type pendingMigration struct {
 	skips   []migrationSkip
 	planErr error
 	note    string
+	// warning is the line for a real run, dryRunWarning for a dry run.
+	warning, dryRunWarning string
 }
 
 // needsUser reports whether the migration rewrites something or asks the
@@ -327,6 +334,9 @@ func planMigrations(s migrationScope, selected []specMigration) []pendingMigrati
 			if err == nil && len(changes) > 0 && m.Note != nil {
 				p.note = m.Note(s)
 			}
+			if err == nil && len(changes) > 0 && m.Warning != nil {
+				p.warning, p.dryRunWarning = m.Warning(s, false), m.Warning(s, true)
+			}
 			pending = append(pending, p)
 		}
 	}
@@ -483,6 +493,10 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			continue
 		}
 		kept, skips := keptInRewrites(p.changes, p.skips)
+		warning := p.warning
+		if dryRun {
+			warning = p.dryRunWarning
+		}
 		if quiet {
 			for _, c := range p.changes {
 				for _, reason := range kept[c.Path] {
@@ -491,6 +505,9 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			}
 			for _, s := range skips {
 				_, _ = fmt.Fprintf(out, "%s: skipped %s: %s\n", p.ID, filepath.ToSlash(s.Path), migrationLine(s.Reason))
+			}
+			if warning != "" {
+				_, _ = fmt.Fprintf(out, "%s: note: %s\n", p.ID, warning)
 			}
 			continue
 		}
@@ -514,6 +531,9 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 		}
 		for _, s := range skips {
 			_, _ = fmt.Fprintf(out, "  skipped %s: %s\n", filepath.ToSlash(s.Path), migrationLine(s.Reason))
+		}
+		if warning != "" {
+			_, _ = fmt.Fprintf(out, "  note: %s\n", warning)
 		}
 		if p.note != "" {
 			_, _ = fmt.Fprintf(out, "  note: %s\n", p.note)
