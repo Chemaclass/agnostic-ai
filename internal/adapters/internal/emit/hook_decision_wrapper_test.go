@@ -61,6 +61,10 @@ func TestPortableHookWrapper_ReadsALargeStdoutQuickly(t *testing.T) {
 		var stderr strings.Builder
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
+		if cmd.ProcessState == nil {
+			t.Errorf("%s: the wrapper did not start: %v", name, err)
+			continue
+		}
 		exit, ok := errors.AsType[*exec.ExitError](err)
 		if !ok || exit.ExitCode() != 2 || len(out) != 0 {
 			t.Errorf("%s: exit %v, stdout %d bytes; want a block", name, err, len(out))
