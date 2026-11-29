@@ -109,7 +109,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 	if !slices.Contains(cfg.Targets, target) {
 		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
-	abs, rel, err := normalizeInputPath(input, projectRoot)
+	_, rel, err := normalizeInputPath(input, projectRoot)
 	if err != nil {
 		return explainFileOutput{}, err
 	}
@@ -120,7 +120,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 	// A planned file is a fair question, so a missing path still gets an
 	// answer. A directory matches no file pattern and would mislead.
 	var fileNote string
-	info, statErr := os.Stat(abs)
+	info, statErr := statInProject(projectRoot, rel)
 	switch {
 	case errors.Is(statErr, os.ErrNotExist):
 		fileNote = rel + " does not exist; matching is by path only"
@@ -469,4 +469,16 @@ func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) er
 		_, _ = fmt.Fprintf(out, "      %s\n", detail)
 	}
 	return nil
+}
+
+// statInProject stats rel through a root opened at projectRoot, so a
+// path that leaves the project, by its spelling or through a link, is
+// an error instead of a lookup outside it.
+func statInProject(projectRoot, rel string) (fs.FileInfo, error) {
+	root, err := os.OpenRoot(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Stat(filepath.FromSlash(rel))
 }
