@@ -155,7 +155,7 @@ func newExplainCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			entry, err := findSpecEntry(args[0], bundle)
+			entry, err := findExplainSpec(args[0], bundle)
 			if err != nil {
 				return err
 			}

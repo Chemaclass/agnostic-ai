@@ -29,11 +29,45 @@ func TestExplain_FindsASpecByItsPathUnderTheSpecRoot(t *testing.T) {
 	}
 }
 
-func TestExplain_SuggestsASpecByName(t *testing.T) {
+func TestExplain_FindsAUniqueSpecByNameStemOrSkillFolder(t *testing.T) {
 	explainLookupProject(t)
+	writeFile(t, filepath.Join(".agnostic-ai", "skills", "greet", "SKILL.md"), "---\nname: greet\ndescription: Use to greet.\n---\n\nSay hi.\n")
+	firstLine := func(args ...string) string {
+		t.Helper()
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		line, _, _ := strings.Cut(out, "\n")
+		return line
+	}
+	for full, short := range map[string][]string{
+		".agnostic-ai/rules/tone.md":         {"tone", "rules/tone", ".agnostic-ai/rules/tone"},
+		".agnostic-ai/skills/greet/SKILL.md": {"greet", "skills/greet", ".agnostic-ai/skills/greet"},
+	} {
+		want := firstLine("explain", full)
+		for _, input := range short {
+			if got := firstLine("explain", input); got != want {
+				t.Errorf("explain %s starts with %q, want %q", input, got, want)
+			}
+		}
+	}
+}
+
+func TestExplain_ListsTheSpecsThatShareAName(t *testing.T) {
+	explainLookupProject(t)
+	writeFile(t, filepath.Join(".agnostic-ai", "skills", "tone", "SKILL.md"), "---\nname: tone\ndescription: Use to set the tone.\n---\n\nBe kind.\n")
 	out, err := runCLI(t, "explain", "tone")
-	if err == nil || !strings.Contains(err.Error(), "Did you mean: .agnostic-ai/rules/tone.md") {
+	if err == nil || !strings.Contains(err.Error(), "Did you mean: .agnostic-ai/rules/tone.md, .agnostic-ai/skills/tone/SKILL.md") {
 		t.Errorf("explain tone: %v\n%s", err, out)
+	}
+}
+
+func TestExplain_SuggestsASpecByFileName(t *testing.T) {
+	explainLookupProject(t)
+	out, err := runCLI(t, "explain", "tone.md")
+	if err == nil || !strings.Contains(err.Error(), "Did you mean: .agnostic-ai/rules/tone.md") {
+		t.Errorf("explain tone.md: %v\n%s", err, out)
 	}
 }
 

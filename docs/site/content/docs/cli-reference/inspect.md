@@ -42,7 +42,7 @@ For the browser and companion, see [`view` and `serve`](@/docs/cli-reference/ser
 
 List the output files and sections a spec feeds, using the `<!-- source: ... -->` markers in merged documents. With `--file`, list instructions that apply to a source file.
 
-Name a spec by its path, or by its path under `.agnostic-ai/` such as `rules/conventional-commits.md`.
+Name a spec by its path, or by its path under `.agnostic-ai/` such as `rules/conventional-commits.md`. A shorter form works when one spec answers to it: the spec name (`conventional-commits`), the path without its extension (`rules/conventional-commits`), or a skill's folder (`skills/greet`). When several specs match, `explain` lists them.
 
 Pass an [error code](@/docs/errors.md) such as `AAI-003` or a [lint code](@/docs/cli-reference/check.md#lint) such as `LINT011` to see its cause and fix. Lint codes also show severity and any related `lint` config key (`severity` and `config` in JSON).
 
