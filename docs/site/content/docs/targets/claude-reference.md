@@ -61,6 +61,8 @@ With command hooks, sync sets `AGNOSTIC_AI_TARGET: claude` in settings `env`; an
 
 `.mcp.json` is rebuilt from MCP specs on every sync. Import hand-written servers before syncing.
 
+Claude Code skips a server named `workspace`, `claude-in-chrome`, `computer-use`, `Claude Preview`, or `Claude Browser`, and does not load a skill or command named `anthropic-skills`, or one named `computer-use` on a Mac with computer use on. Sync writes them and prints a note.
+
 | Transport | Native fields |
 |---|---|
 | Stdio | `command`, `args`, `env`; no `type` |
