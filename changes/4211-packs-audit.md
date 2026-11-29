@@ -9,3 +9,4 @@
 - `--quiet` drops the success line of `packs add`, `packs remove` and `packs update`. `packs list` rejects an extra argument.
 - `packs add` and `packs remove` end their success line with the `agnostic-ai sync` step that follows. A missing local source reads `./missing does not exist`, and a failed clone reads `git clone failed (see the git output above)`.
 - `packs add`, `remove`, `list` and `update` have a description and examples in `--help`, with the accepted source forms and the `source@ref` syntax.
+- `packs add` refuses a URL that holds a password, such as `https://user:token@host/org/repo`, before it clones or writes anything, and names only the host. Before, a URL with a token and an `@ref` was written to `agnostic.packs.lock`. `packs list` shows a password already in the lockfile as `***`.

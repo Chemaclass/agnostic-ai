@@ -220,6 +220,11 @@ pack is copied again as it is now.`,
 // `add` after a manual edit restores a clean state.
 func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	name := nameOverride
+	// First of all, so no later error or lockfile entry can carry it.
+	if host, found := sourcePassword(source); found {
+		return fmt.Errorf("packs add: the source holds a password for host %s, and %s would record it; "+
+			"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
+	}
 	src, ref := splitAddSource(source)
 	if name == "" {
 		name = derivePackName(src)
@@ -310,7 +315,7 @@ func runPacksList(root string, out io.Writer) error {
 		if isLocalSource(p.Source) {
 			_, _ = fmt.Fprintf(out, "%s\t%s", p.Name, p.Source)
 		} else {
-			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, p.Source, ref)
+			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, maskSourcePassword(p.Source), ref)
 		}
 		if p.Sha != "" {
 			_, _ = fmt.Fprintf(out, " (%s)", short(p.Sha))
@@ -522,11 +527,11 @@ func checkLockedSource(root, source string) error {
 		return nil
 	case strings.HasPrefix(source, "git@"):
 		if !isSCPLikeSource(source) {
-			return fmt.Errorf("source %q must have the form git@host:path", source)
+			return fmt.Errorf("source %q must have the form git@host:path", maskSourcePassword(source))
 		}
 		return nil
 	case strings.Contains(source, "://") || strings.Contains(source, "::"):
-		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", source)
+		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", maskSourcePassword(source))
 	}
 	return nil
 }
@@ -851,6 +856,50 @@ func sourceUserEnd(s string) int {
 		return start + at + 1
 	}
 	return 0
+}
+
+// sourceUserPart finds the user part of a URL source: for
+// "https://user:secret@host/path" it returns the index where
+// "user:secret" starts, that text, and "host". The last "@" before the
+// path ends the user part, as Git reads it.
+func sourceUserPart(s string) (start int, user, host string, ok bool) {
+	scheme := strings.Index(s, "://")
+	if scheme < 0 {
+		return 0, "", "", false
+	}
+	start = scheme + len("://")
+	authority := s[start:]
+	if slash := strings.Index(authority, "/"); slash >= 0 {
+		authority = authority[:slash]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return 0, "", "", false
+	}
+	return start, authority[:at], authority[at+1:], true
+}
+
+// sourcePassword reports the host of a URL source whose user part
+// carries a password, as in "https://user:secret@host/path". A user
+// part with no password, as in "ssh://git@host/path", is not one.
+func sourcePassword(s string) (host string, found bool) {
+	_, user, host, ok := sourceUserPart(s)
+	if !ok {
+		return "", false
+	}
+	_, password, has := strings.Cut(user, ":")
+	return host, has && password != ""
+}
+
+// maskSourcePassword hides the password of a URL source for printing.
+// A lockfile written before packs add refused such a source may hold one.
+func maskSourcePassword(s string) string {
+	if _, found := sourcePassword(s); !found {
+		return s
+	}
+	start, user, _, _ := sourceUserPart(s)
+	name, _, _ := strings.Cut(user, ":")
+	return s[:start] + name + ":***" + s[start+len(user):]
 }
 
 // derivePackName picks an install directory name from a source string.

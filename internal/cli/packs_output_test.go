@@ -251,3 +251,55 @@ func TestPacksAdd_AMissingNestedPathNeverInstallsItsPrefix(t *testing.T) {
 		t.Errorf("the failed add changed the lockfile:\n%s", lockAfter)
 	}
 }
+
+func TestPacksAdd_RefusesASourceWithAPasswordBeforeAnyWrite(t *testing.T) {
+	root := testutil.TempCwd(t)
+	// No git on PATH: the refusal must come before any clone.
+	t.Setenv("PATH", t.TempDir())
+
+	for _, source := range []string{
+		"https://bot:s3cret@example.com/org/repo",
+		"https://bot:s3cret@example.com/org/repo@v1",
+		"ssh://bot:s3cret@example.com/org/repo",
+	} {
+		err := runPacksAdd(root, source, "", &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "password for host example.com") || !strings.Contains(err.Error(), "credential helper") {
+			t.Errorf("add of a source with a password: err = %v", err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "s3cret") || strings.Contains(err.Error(), "bot") || strings.Contains(err.Error(), "org/repo")) {
+			t.Errorf("the refusal echoes the URL: %v", err)
+		}
+	}
+	for _, path := range []string{packsLockfile, packsDir} {
+		if _, err := os.Lstat(filepath.Join(root, path)); !os.IsNotExist(err) {
+			t.Errorf("a refused add left %s behind: %v", path, err)
+		}
+	}
+
+	for _, source := range []string{"git@host:org/repo", "ssh://git@host/org/repo", "https://user@host/org/repo", "https://user:@host/org/repo", "github.com/org/repo@v1"} {
+		if host, found := sourcePassword(source); found {
+			t.Errorf("sourcePassword(%q) found a password for %s", source, host)
+		}
+	}
+}
+
+func TestPacks_ALockedSourceWithAPasswordIsMaskedAndStillUpdates(t *testing.T) {
+	root := testutil.TempCwd(t)
+	entry := packEntry{Name: "repo", Source: "https://bot:s3cret@example.com/org/repo", Ref: "v1"}
+	writeLock(t, root, entry)
+
+	var out bytes.Buffer
+	if err := runPacksList(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "repo\thttps://bot:***@example.com/org/repo@v1\n" {
+		t.Errorf("list printed %q", got)
+	}
+	if err := checkLockedEntry(root, entry); err != nil {
+		t.Errorf("update refuses a pack that is already installed: %v", err)
+	}
+	err := checkLockedSource(root, "ftp://bot:s3cret@example.com/org/repo")
+	if err == nil || strings.Contains(err.Error(), "s3cret") {
+		t.Errorf("the refusal of an unsupported source shows its password: %v", err)
+	}
+}

@@ -66,6 +66,8 @@ The lockfile comes from the repository, so `update` checks every entry before it
 | Git over SSH     | `git@github.com:foo/bar`, `ssh://git@host/foo/bar`, each with an optional `@ref` |
 | Local directory  | `./local/pack`, `file:///abs/path`   |
 
+`packs add` refuses a URL with a password in it, such as `https://user:token@host/org/repo`, because the lockfile would record the token. Use a Git credential helper or an SSH source. A lockfile that already holds such a URL still updates, and `packs list` shows the password as `***`.
+
 A local directory starts with `./`, `../`, `/` or `file://`. A bare name such as `mypack` is read as a Git host, so `packs add mypack` stops and asks for `./mypack` when that folder exists. A local directory takes no `@ref`: an `@` in its path is part of the path. The copy keeps each file's permission bits and leaves out `.git`.
 
 ## Pack layout
