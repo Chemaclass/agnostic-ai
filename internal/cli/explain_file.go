@@ -247,7 +247,7 @@ func plannedInstructionDocs(cfg *config.Config, b spec.Bundle, accept func(strin
 		}
 		captured, err := captureEmit(a, b, cfg)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", t, err)
+			return nil, adapters.TargetError(t, err)
 		}
 		for _, f := range captured {
 			add(f.Path, f.Content, t)

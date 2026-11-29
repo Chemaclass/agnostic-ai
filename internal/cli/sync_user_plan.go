@@ -42,7 +42,7 @@ func buildUserWritesForPlatform(home, source string, targets []string, intro []b
 func runUserPlan(home, source string, targets, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string) (*userPlan, error) {
 	for _, target := range targets {
 		if err := userTargets[target].instructionsRootError(platform); err != nil {
-			return nil, fmt.Errorf("%s: %w", target, err)
+			return nil, adapters.TargetError(target, err)
 		}
 		if validate := userTargets[target].mcp.validate; validate != nil {
 			if err := validate(b.For(target).MCPs); err != nil {

@@ -141,7 +141,7 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 		// dryRun=true: capture the paths without writing anything.
 		if err := emitAdapter(sess, adapter, b, cfg, true); err != nil {
 			sess.StopCapture()
-			return nil, fmt.Errorf("%s: %w", t, err)
+			return nil, adapters.TargetError(t, err)
 		}
 		for _, f := range sess.StopCapture() {
 			add(f.Path)

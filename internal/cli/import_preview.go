@@ -456,7 +456,7 @@ type previewDirectoryCopies map[string]string
 func newImportSourceAlias(parent, target string) (string, error) {
 	target = resolveImportSourceExisting(target)
 	if err := os.MkdirAll(target, 0o700); err != nil {
-		return "", fmt.Errorf("%s: %w", target, err)
+		return "", adapters.TargetError(target, err)
 	}
 	alias, err := os.MkdirTemp(parent, "source-")
 	if err != nil {
@@ -556,7 +556,7 @@ func (c previewCopier) copyDir(from, to string) error {
 				return filepath.SkipDir
 			}
 			if err := os.MkdirAll(target, info.Mode().Perm()|0o700); err != nil {
-				return fmt.Errorf("%s: %w", target, err)
+				return adapters.TargetError(target, err)
 			}
 			c.dirs[path] = target
 			return nil
@@ -689,7 +689,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		c.visited = map[string]bool{resolved: true}
 	}
 	if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
-		return fmt.Errorf("%s: %w", target, err)
+		return adapters.TargetError(target, err)
 	}
 	if outside {
 		c.noteOutside(target)

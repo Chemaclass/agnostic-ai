@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -57,7 +56,7 @@ func collectReferenceFindings(targets []string) (findings []referenceFinding, do
 		}
 		owned, err := skillOwnedDocs(sess, adapter, b, cfg)
 		if err != nil {
-			return nil, 0, fmt.Errorf("%s: %w", t, err)
+			return nil, 0, adapters.TargetError(t, err)
 		}
 		skills := b.For(t).Skills
 		for _, p := range owned {

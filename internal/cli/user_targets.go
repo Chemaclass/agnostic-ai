@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
@@ -662,10 +663,10 @@ func (g userTarget) pathForOS(home, p, goos string) string {
 // rootError rejects roots whose ownership would depend on the working directory.
 func (g userTarget) rootError(target string) error {
 	if err := g.instructionsRootError(runtime.GOOS); err != nil {
-		return fmt.Errorf("%s: %w", target, err)
+		return adapters.TargetError(target, err)
 	}
 	if err := g.settings.platformRootError(runtime.GOOS); err != nil {
-		return fmt.Errorf("%s: %w", target, err)
+		return adapters.TargetError(target, err)
 	}
 	if g.rootEnv == "" || g.rootEnv == "KIRO_HOME" {
 		return nil

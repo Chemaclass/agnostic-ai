@@ -179,7 +179,7 @@ func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]grap
 					edges = slices.DeleteFunc(edges, func(e graphEdge) bool { return e.Target == t })
 					break
 				}
-				return nil, fmt.Errorf("%s: %w", t, err)
+				return nil, adapters.TargetError(t, err)
 			}
 			if extra, ok := entryPointRuleFile(cfg, t, e, single); ok {
 				captured = append(captured, extra)

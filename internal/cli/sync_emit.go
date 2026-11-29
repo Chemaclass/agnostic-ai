@@ -180,7 +180,7 @@ func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, 
 				}
 				results[idx] = targetEmit{target: targets[idx], writes: writes, recorded: recorded, resolved: resolved, err: err, dur: emitDur}
 				if failFast && err != nil && resolved {
-					return fmt.Errorf("%s: %w", targets[idx], err)
+					return adapters.TargetError(targets[idx], err)
 				}
 				return nil
 			})

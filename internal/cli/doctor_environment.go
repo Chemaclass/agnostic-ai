@@ -3,7 +3,6 @@ package cli
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -231,7 +230,7 @@ func cloudEnvironmentFiles(sess *adapters.Session, cfg *config.Config, bundle sp
 	}
 	files, err := captureAdapterFiles(sess, adapter, bundleOfKind(bundle, "environments", target), cfg)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", target, err)
+		return nil, adapters.TargetError(target, err)
 	}
 	output := cfg.Outputs[target]
 	inspectionOnly := map[string]bool{}

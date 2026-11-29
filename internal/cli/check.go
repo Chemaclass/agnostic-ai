@@ -316,7 +316,7 @@ func collectGuardedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.Bu
 			render.removals = sess.CapturedRemovals()
 		}
 		if render.err != nil {
-			return nil, fmt.Errorf("%s: %w", t, render.err)
+			return nil, adapters.TargetError(t, render.err)
 		}
 		files := slices.DeleteFunc(slices.Clone(render.files), func(f adapters.CapturedFile) bool {
 			if replaced[t] != filepath.Clean(f.Path) || !sameFileOnDisk(f.Path, replaced[t]) {
