@@ -15,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -23,6 +24,9 @@ import (
 type importViewGuard struct {
 	source string
 	files  map[string]*importViewFile
+	// nextSteps prints the post-import guidance once the guard has
+	// settled, so it reports the specs as the run leaves them.
+	nextSteps func()
 }
 
 type importViewFile struct {
@@ -101,7 +105,11 @@ func withImportViewGuard(root string, fn func() error) error {
 		defer func() { importView = prior }()
 		return fn()
 	}()
-	return errors.Join(runErr, guard.settle(root))
+	settleErr := guard.settle(root)
+	if guard.nextSteps != nil {
+		guard.nextSteps()
+	}
+	return errors.Join(runErr, settleErr)
 }
 
 // settle decides on each rewritten spec. Until the ledger and the
@@ -127,6 +135,10 @@ func (g *importViewGuard) settle(root string) error {
 	if err != nil {
 		return nil
 	}
+	// A preview copy has no .git, and the renders below ask Git whether a
+	// tool file is tracked or ignored. They get the project's answers, so
+	// the preview keeps the specs the real run keeps.
+	defer importPreviewGit()()
 	adapters.SetWarner(io.Discard)
 	defer func() {
 		adapters.ResetCapabilityWarnings()
@@ -226,6 +238,20 @@ func (g *importViewGuard) settle(root string) error {
 		setImportDrops(c.path, lost)
 	}
 	return nil
+}
+
+// importPreviewGit points Git questions about a preview copy at the
+// project it copies, until the returned func runs. It does nothing in a
+// real import.
+func importPreviewGit() (clear func()) {
+	if importSandbox != "" {
+		for _, c := range importSourceCopies {
+			if c.project {
+				return gitquery.UseCopy(c.shadow, c.original)
+			}
+		}
+	}
+	return func() {}
 }
 
 // rewrite writes data to path as a merge by each source that wrote it in

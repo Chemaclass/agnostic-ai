@@ -34,6 +34,12 @@ func printImportNextSteps(root string, justImported ...string) {
 		importLocal.nextSteps = func() { printImportNextSteps(root, justImported...) }
 		return
 	}
+	// The view guard may still put a rewritten spec back, so the block
+	// waits for it: only then is "no spec changed" known.
+	if importView != nil {
+		importView.nextSteps = func() { printImportNextSteps(root, justImported...) }
+		return
+	}
 	importNextStepsPrinted = true
 	summaryf("\n")
 	if importReportsNoChange && importSandbox == "" && importTxn != nil && !importTxn.changed() {

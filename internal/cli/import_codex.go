@@ -491,6 +491,11 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 			name == slugify(filepath.Base(filepath.FromSlash(scope))) && scopeName != name {
 			return writeCodexRule(dstDir, scopeName, description, globs, body, source, handWritten)
 		}
+		if !handWritten && heldAsSynced(source) {
+			// Sync wrote the file from this spec and nobody edited it since,
+			// so it holds nothing the spec lacks.
+			return nil
+		}
 		summaryf("  ! skipped %s: already exists (likely from a prior import); review %s for unique content to merge by hand\n", path, filepath.ToSlash(source))
 		return nil
 	}
@@ -521,4 +526,18 @@ func specCoversScope(meta map[string]any, globs, scope string) bool {
 		}
 	}
 	return false
+}
+
+// heldAsSynced reports whether the project file at rel, a path from the
+// working directory, still holds the bytes the last sync recorded for it.
+func heldAsSynced(rel string) bool {
+	if filepath.IsAbs(rel) {
+		return false
+	}
+	sum, ok := readStateFile(".").OutputSums[filepath.ToSlash(filepath.Clean(rel))]
+	if !ok {
+		return false
+	}
+	data, err := os.ReadFile(rel)
+	return err == nil && adapters.ContentSum(string(data)) == sum
 }

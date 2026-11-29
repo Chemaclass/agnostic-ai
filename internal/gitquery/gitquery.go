@@ -127,9 +127,87 @@ func absKey(dir string) string {
 		dir = "."
 	}
 	if abs, err := filepath.Abs(dir); err == nil {
+		if mapped, ok := inProject(abs); ok {
+			return mapped
+		}
 		return abs
 	}
 	return dir
+}
+
+// projectCopy is a copy of a project that has no repository of its own,
+// such as the one an import preview runs in, and the project it copies.
+var projectCopy struct {
+	mu      sync.RWMutex
+	copies  []string // the copy as given and with its links resolved
+	project string
+}
+
+// UseCopy makes every question about a folder in copyRoot answer for
+// the same path in projectRoot, until the returned func runs. The copy
+// has no .git, so without it a preview is told there is no repository
+// where the real run is told the file is ignored or tracked. One copy at
+// a time.
+func UseCopy(copyRoot, projectRoot string) (clear func()) {
+	copies := []string{filepath.Clean(copyRoot)}
+	if real, err := filepath.EvalSymlinks(copyRoot); err == nil && real != copies[0] {
+		copies = append(copies, real)
+	}
+	projectCopy.mu.Lock()
+	projectCopy.copies, projectCopy.project = copies, filepath.Clean(projectRoot)
+	projectCopy.mu.Unlock()
+	return func() {
+		projectCopy.mu.Lock()
+		projectCopy.copies, projectCopy.project = nil, ""
+		projectCopy.mu.Unlock()
+	}
+}
+
+// below reports whether path is root or lies under it, with its path
+// from root.
+func below(root, path string) (string, bool) {
+	rel, err := filepath.Rel(root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+// inProject returns the project path the absolute path abs stands for
+// when it lies in the active copy.
+func inProject(abs string) (string, bool) {
+	projectCopy.mu.RLock()
+	defer projectCopy.mu.RUnlock()
+	for _, root := range projectCopy.copies {
+		if rel, ok := below(root, abs); ok {
+			return filepath.Join(projectCopy.project, rel), true
+		}
+	}
+	return "", false
+}
+
+// copyRootFor returns the root of the active copy, spelled as asked
+// spells it, when top is the project the copy stands for. A repository
+// whose top level is above the project has no folder in the copy.
+func copyRootFor(top, asked string) (string, bool) {
+	projectCopy.mu.RLock()
+	defer projectCopy.mu.RUnlock()
+	project := projectCopy.project
+	if real, err := filepath.EvalSymlinks(project); err == nil {
+		project = real
+	}
+	if real, err := filepath.EvalSymlinks(top); err == nil {
+		top = real
+	}
+	if top != project {
+		return "", false
+	}
+	for _, root := range projectCopy.copies {
+		if _, ok := below(root, asked); ok {
+			return root, true
+		}
+	}
+	return "", false
 }
 
 // LayoutAt returns the repository layout around dir, one Git process per
@@ -173,6 +251,17 @@ func Toplevel(dir string) (string, error) {
 	}
 	if !l.HasToplevel {
 		return "", errNoAnswer
+	}
+	if asked, err := filepath.Abs(dir); err == nil {
+		if _, mapped := inProject(asked); mapped {
+			// The caller compares its own paths with the answer, so it gets
+			// the root of the copy, or no answer when Git's is above it.
+			top, ok := copyRootFor(l.Toplevel, asked)
+			if !ok {
+				return "", errNoAnswer
+			}
+			return top, nil
+		}
 	}
 	return l.Toplevel, nil
 }
@@ -263,6 +352,14 @@ func diskIgnoresCase(dir string) bool {
 // Ignored reports whether Git ignores path, a slash path or a folder
 // with a trailing separator, in the repository at root.
 func Ignored(root, path string) bool {
+	if filepath.IsAbs(path) {
+		if mapped, ok := inProject(filepath.Clean(path)); ok {
+			if strings.HasSuffix(path, string(filepath.Separator)) {
+				mapped += string(filepath.Separator)
+			}
+			path = mapped
+		}
+	}
 	return ignored.get(absKey(root)+"\x00"+path, func() bool {
 		return isolateGitCommand(exec.Command("git", "-C", absKey(root), "check-ignore", "-q", "--", path)).Run() == nil
 	})
