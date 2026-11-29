@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -170,8 +171,11 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	verbose, _ := cmd.Flags().GetCount("verbose")
 	quiet, _ := cmd.Flags().GetBool("quiet")
 	var level []string
-	if verbose > 0 {
-		level = []string{"-" + strings.Repeat("v", verbose)}
+	if verbose == 1 {
+		level = []string{"-v"}
+	} else if verbose > 1 {
+		// One short argument, whatever the count.
+		level = []string{"--verbose=" + strconv.Itoa(verbose)}
 	} else if quiet {
 		level = []string{"-q"}
 	}
