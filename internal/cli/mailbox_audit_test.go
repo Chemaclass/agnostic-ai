@@ -29,7 +29,7 @@ func TestMailboxCommandsThatSendNothing_DoNotSayNotSent(t *testing.T) {
 	}{
 		{"No thread th_20261129_00000000.", []string{"mailbox", "show", "th_20261129_00000000"}},
 		{"--base", []string{"mailbox", "refs"}},
-		{missing, []string{"mailbox", "claim", "--worktree", missing, "x"}},
+		{"--worktree is not the Git worktree of the current folder.", []string{"mailbox", "claim", "--worktree", missing, "x"}},
 		{"Not claimed (guard: format). Each path must stay inside the Git worktree.", []string{"mailbox", "claim", "../outside"}},
 		{"Not resolved (guard: refs). The commit or base could not be resolved", []string{"mailbox", "refs", "--base", "nonesuch"}},
 	} {
@@ -40,6 +40,9 @@ func TestMailboxCommandsThatSendNothing_DoNotSayNotSent(t *testing.T) {
 		text := err.Error()
 		if !strings.Contains(text, test.want) || !strings.Contains(text, "(guard: ") {
 			t.Errorf("%v = %q, want %q and its guard", test.args, text, test.want)
+		}
+		if strings.Contains(text, missing) {
+			t.Errorf("%v printed the unchecked worktree: %q", test.args, text)
 		}
 		rest := strings.ReplaceAll(text, "(guard: format)", "")
 		for _, word := range []string{"Not sent", "form", "Refresh"} {
@@ -111,7 +114,7 @@ func TestMailboxRelease_PrintsHowManyPathsItReleased(t *testing.T) {
 	if _, err := runRoot(t, "mailbox", "claim", "src"); err != nil {
 		t.Fatal(err)
 	}
-	none := "Released 0 paths: this session holds none of them in " + root + ".\n"
+	none := "Released 0 paths: this session holds none of them.\n"
 	if out, err := runRoot(t, "mailbox", "release", "never-claimed.txt"); err != nil || out != none {
 		t.Errorf("release of an unheld path = %q, %v", out, err)
 	}

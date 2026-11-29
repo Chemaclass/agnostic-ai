@@ -146,7 +146,7 @@ Claimed 1 path in /Users/you/Code/app.
 
 ```text
 Released 1 path in /Users/you/Code/app.
-Released 0 paths: this session holds none of them in /Users/you/Code/app.
+Released 0 paths: this session holds none of them.
 ```
 
 ## mailbox accept and decline

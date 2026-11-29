@@ -55,12 +55,12 @@ func newMailboxReleaseCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				where := mailboxShown(gives.Worktree)
 				if released == 0 {
-					_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released 0 paths: this session holds none of them in %s.\n", where)
+					// No claim matched the worktree, so it is not printed.
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), "Released 0 paths: this session holds none of them.")
 					return err
 				}
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released %d path%s in %s.\n", released, plural(released), where)
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Released %d path%s in %s.\n", released, plural(released), gives.Worktree)
 				return err
 			})
 		},

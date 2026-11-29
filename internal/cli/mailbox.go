@@ -8,10 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/spf13/cobra"
 
@@ -96,14 +93,6 @@ func (r *mailboxRefusal) Error() string {
 
 func (r *mailboxRefusal) Unwrap() error { return r.refused }
 
-// mailboxShown prints a value the user typed on one line.
-func mailboxShown(value string) string {
-	if value == "" || strings.ContainsFunc(value, func(r rune) bool { return !unicode.IsPrint(r) }) {
-		return strconv.Quote(value)
-	}
-	return value
-}
-
 func (w mailboxWording) refusal(refused *mailbox.Refusal) error {
 	reason, next := refused.Reason, refused.Next
 	switch refused.Kind() {
@@ -127,7 +116,8 @@ func (w mailboxWording) refusal(refused *mailbox.Refusal) error {
 		case !filepath.IsAbs(w.worktree):
 			reason, next = "--worktree takes an absolute path.", "Leave --worktree out to use the Git root of the current folder."
 		default:
-			reason = mailboxShown(w.worktree) + " is not the Git worktree of the current folder."
+			// The value is not printed: nothing has checked it yet.
+			reason = "--worktree is not the Git worktree of the current folder."
 			next = "Run this inside that worktree, or leave --worktree out."
 		}
 	}
