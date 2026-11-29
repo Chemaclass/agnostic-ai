@@ -73,6 +73,33 @@ func TestInitCmd_UnknownFromSourceWritesNothing(t *testing.T) {
 	}
 }
 
+// The scaffold summary suggested the import that --from was about to
+// run, and the import then printed a second next steps block.
+func TestInitCmd_FromPrintsNextStepsOnce(t *testing.T) {
+	testutil.TempCwd(t)
+	out := captureLogOut(t)
+	writeFile(t, "CLAUDE.md", "# Hi\n")
+	writeFile(t, ".claude/rules/x.md", "Use tabs.\n")
+
+	if _, err := runInitCapturingStdout(t, "--from", "claude"); err != nil {
+		t.Fatalf("init --from claude: %v", err)
+	}
+	got := out.String()
+	if n := strings.Count(got, "next steps:"); n != 1 {
+		t.Errorf("next steps printed %d times, want once:\n%s", n, got)
+	}
+	for _, unwanted := range []string{"agnostic-ai import claude", "agnostic-ai import <target>", "detected existing config"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("output should not suggest the import this run does (%q):\n%s", unwanted, got)
+		}
+	}
+	for _, want := range []string{"✓ initialized agnostic-ai project at .agnostic-ai/", "enabled: claude"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output should contain %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {

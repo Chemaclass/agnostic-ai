@@ -195,6 +195,7 @@ func newInitCmd() *cobra.Command {
 				DryRun:           dryRun,
 				GitignoreEnabled: gitignoreEnabled,
 				MemoryEnabled:    memory,
+				ImportFollows:    fromCLI != "",
 				Version:          cmd.Root().Version,
 			}
 			// The import preview needs the scaffold a real run would write,

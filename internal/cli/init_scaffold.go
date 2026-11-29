@@ -107,6 +107,11 @@ type scaffoldOptions struct {
 	// .gitignore block.
 	GitignoreEnabled bool
 	MemoryEnabled    bool
+	// ImportFollows says the caller imports existing config right after
+	// the scaffold. The summary then leaves the next steps to the import,
+	// which prints its own, instead of suggesting the import that is
+	// about to run.
+	ImportFollows bool
 	// Version is the running build's version, which pins the schema URL.
 	Version string
 }
@@ -225,6 +230,10 @@ func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
 	}
 	if opts.Preset != "" {
 		summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
+	}
+	if opts.ImportFollows {
+		printInitialized(opts.Base, opts.Targets)
+		return nil
 	}
 	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "")
 	return nil
@@ -439,10 +448,7 @@ func listPresetFiles(baseDir, preset string) error {
 // A closing tip points at `completion` so first-time users discover
 // shell tab-completion (never auto-installed; instructions only).
 func printNextSteps(root, base string, targets []string, seeded bool) {
-	summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
-	if len(targets) > 0 {
-		summaryf("  enabled: %s\n", strings.Join(targets, ", "))
-	}
+	printInitialized(base, targets)
 	summaryf("\n")
 	summaryf("next steps:\n")
 	// Each step is a command and what it does; the notes share a column.
@@ -480,6 +486,14 @@ func printNextSteps(root, base string, targets []string, seeded bool) {
 	}
 	summaryf("\n")
 	summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
+}
+
+// printInitialized confirms the scaffold and names the enabled targets.
+func printInitialized(base string, targets []string) {
+	summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
+	if len(targets) > 0 {
+		summaryf("  enabled: %s\n", strings.Join(targets, ", "))
+	}
 }
 
 // baseLabel renders the user-facing label for the scaffold root. "."
