@@ -88,8 +88,8 @@ Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) 
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&tool, "tool", "", "tool for the new conversation: claude, codex or cursor (default: the tool this runs in)")
-	cmd.Flags().StringVar(&briefFile, "brief-file", "", "read the brief from this file instead of standard input")
+	cmd.Flags().StringVar(&tool, "tool", "", "Tool for the new conversation: claude, codex or cursor (default: the tool this runs in)")
+	cmd.Flags().StringVar(&briefFile, "brief-file", "", "Read the brief from this file instead of standard input")
 	return cmd
 }
 
