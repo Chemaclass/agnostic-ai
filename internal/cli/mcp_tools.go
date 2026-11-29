@@ -55,6 +55,9 @@ func newMCPToolsCmd() *cobra.Command {
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
+			if timeout <= 0 {
+				return errs.Coded(errs.CodeFlagConflict, "--timeout must be greater than 0")
+			}
 			root, entries, err := mcpToolsScope(dir, userLevel)
 			if err != nil {
 				return err
@@ -141,6 +144,11 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 				if err != nil {
 					res.Error = preview.RedactText(err.Error(), server.SensitiveValues...)
 					res.Skipped = mcpServerSkipped(err, server)
+					// The parent is still live, so the deadline that ran
+					// out is this server's own.
+					if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+						res.Error = fmt.Sprintf("timed out after %s; raise --timeout", timeout)
+					}
 					res.Tools = []mcpprobe.Tool{}
 				}
 				if res.Tools == nil {
@@ -200,11 +208,11 @@ func mcpServer(e spec.Entry, root string) (mcpprobe.Server, error) {
 }
 
 func mcpServerContext(ctx context.Context, e spec.Entry, root string) (mcpprobe.Server, error) {
-	if err := ctx.Err(); err != nil {
-		return mcpprobe.Server{}, err
-	}
 	if disabled, _ := e.Meta["disabled"].(bool); disabled {
 		return mcpprobe.Server{}, errMCPDisabled
+	}
+	if err := ctx.Err(); err != nil {
+		return mcpprobe.Server{}, err
 	}
 	str := func(key string) string { s, _ := e.Meta[key].(string); return s }
 	var problems []string

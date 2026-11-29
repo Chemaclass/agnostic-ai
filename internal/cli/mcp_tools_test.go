@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/mcpprobe"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -180,5 +183,58 @@ func TestMCPTools_UserScopeWithoutAFolderReportsNoServers(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".agnostic-ai")); !os.IsNotExist(err) {
 		t.Errorf("the run created the user-level folder: %v", err)
+	}
+}
+
+// A timeout that can never pass is refused before any server is tried,
+// so it cannot replace a good listing with timeouts (#4200).
+func TestMCPTools_RefusesATimeoutThatIsNotPositive(t *testing.T) {
+	dir := mcpToolsProject(t, map[string]string{"off": "command: unused\ndisabled: true\n"})
+	path, err := mcpprobe.CachePath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"0", "-1s"} {
+		out, err := runCLI(t, "mcp", "tools", "--timeout="+value)
+		if err == nil || !strings.Contains(err.Error(), "--timeout must be greater than 0") {
+			t.Errorf("--timeout=%s error = %v\n%s", value, err, out)
+		}
+	}
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Errorf("a refused run wrote the cache: %v", err)
+	}
+}
+
+// A server that never replies is reported as a timeout with the limit
+// and the flag that raises it, not as the raw context error.
+func TestMCPTools_NamesTheTimeoutOfAServerThatNeverReplies(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	mcpToolsProject(t, map[string]string{"slow": "type: http\nurl: " + srv.URL + "\n"})
+
+	out, err := runCLI(t, "mcp", "tools", "--timeout", "50ms")
+	if err == nil {
+		t.Errorf("a timed out server passed:\n%s", out)
+	}
+	if want := "slow: not listed: timed out after 50ms; raise --timeout\n"; !strings.Contains(out, want) {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+}
+
+// A disabled server is skipped, not failed, when the run is canceled.
+func TestMCPTools_CanceledRunStillSkipsADisabledServer(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	entry := spec.Entry{Name: "off", Meta: map[string]any{"command": "unused", "disabled": true}}
+	result := listMCPTools(ctx, t.TempDir(), []spec.Entry{entry}, time.Second, "test").Servers["off"]
+	if !result.Skipped || result.Error != "disabled in its spec" {
+		t.Errorf("result = %+v, want the disabled server skipped", result)
 	}
 }

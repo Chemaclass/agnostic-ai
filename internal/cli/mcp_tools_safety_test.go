@@ -181,7 +181,11 @@ func TestMCPTools_HeaderHelperSharesTimeoutAndParentCancellation(t *testing.T) {
 		start := time.Now()
 		result := listMCPTools(parent, t.TempDir(), []spec.Entry{entry}, timeout, "test").Servers[entry.Name]
 		cancel()
-		if result.Error == "" || !strings.Contains(result.Error, "context") {
+		want := "timed out after 40ms; raise --timeout"
+		if parentCancel {
+			want = "context canceled"
+		}
+		if !strings.Contains(result.Error, want) {
 			t.Errorf("helper failure = %q", result.Error)
 		}
 		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
