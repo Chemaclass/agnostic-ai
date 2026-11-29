@@ -581,6 +581,22 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 		if value, _ := e.Meta[field].(string); value != "" {
 			continue
 		}
+		if kind := wrongValueKind(e.Meta[field]); kind != "" && kind != "empty" {
+			fix := "write it as text"
+			if field == "command" && kind == "a list" {
+				fix = "write the program as text and its arguments under `args:`"
+			}
+			out = append(out, lintFinding{
+				Code:     "LINT008",
+				Severity: lintError,
+				Path:     e.Path,
+				Message: fmt.Sprintf(
+					"%s MCP server %q has `%s:` set to %s, so no target can %s it; %s",
+					transport, e.Name, field, kind, verb, fix,
+				),
+			})
+			continue
+		}
 		out = append(out, lintFinding{
 			Code:     "LINT008",
 			Severity: lintError,
