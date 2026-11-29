@@ -69,6 +69,21 @@ func TestView_ExplicitProjectScopeOutsideAProjectIsAMissingConfig(t *testing.T) 
 	}
 }
 
+func TestView_JSONRejectsAddr(t *testing.T) {
+	userOverviewHome(t)
+	projectWithSubfolder(t)
+
+	for _, addr := range []string{"127.0.0.1:1", "bogus"} {
+		out, err := viewWithoutBrowser(t, "--json", "--addr", addr)
+		if err == nil || errs.CodeOf(err) != errs.CodeFlagConflict {
+			t.Errorf("view --json --addr %s: err = %v, want %s", addr, err, errs.CodeFlagConflict)
+		}
+		if out != "" {
+			t.Errorf("view --json --addr %s printed a document:\n%s", addr, out)
+		}
+	}
+}
+
 func TestView_ExplicitProjectScopeInASubfolderReadsTheProject(t *testing.T) {
 	userOverviewHome(t)
 	projectWithSubfolder(t)

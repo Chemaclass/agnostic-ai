@@ -142,6 +142,9 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 					return err
 				}
 			}
+			if asJSON && cmd.Flags().Changed("addr") {
+				return errs.Coded(errs.CodeFlagConflict, "--json starts no server; --addr does not apply")
+			}
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}

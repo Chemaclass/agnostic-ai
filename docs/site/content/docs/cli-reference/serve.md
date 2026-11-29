@@ -25,7 +25,7 @@ agnostic-ai view --scope user
 |------|-------------|
 | `--json` | Print the overview as JSON (schema `overview/v1`). No server, no browser. |
 | `--dir` | Read this project directory. |
-| `--addr` | Loopback IP and port. Default `127.0.0.1:4310`. |
+| `--addr` | Loopback IP and port. Default `127.0.0.1:4310`. Cannot combine with `--json`. |
 | `--scope user` | Read the user configuration. Cannot combine with `--dir`. |
 
 Inside a project, `view` reads that project. Outside one, it reads `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`). With `--scope project`, it fails outside a project. A second run for the same project and scope opens the running server and exits.
