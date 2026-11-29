@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // hookManager is a tool that owns a repository's git hooks: it writes
@@ -18,6 +19,12 @@ type hookManager struct {
 	// preCommit and sync are the config lines that run the same command
 	// as the pre-commit and the --post-checkout hooks.
 	preCommit, sync string
+	// preCommitIn and syncIn are the same lines for a project kept in a
+	// folder below the worktree root, where the manager starts. Each
+	// hookFolderMark stands for that folder. The check uses the manager's
+	// working-directory setting where it has one. The sync lines test for
+	// the folder first and end quietly without it, as the git hooks do.
+	preCommitIn, syncIn string
 	// install applies the config.
 	install string
 }
@@ -42,6 +49,23 @@ post-rewrite:
   commands:
     agnostic-ai-sync:
       run: '[ "{1}" = rebase ] || exit 0; agnostic-ai project'`,
+		preCommitIn: `pre-commit:
+  commands:
+    agnostic-ai-check:
+      root: <dir>/
+      run: agnostic-ai project --check --against index`,
+		syncIn: `post-checkout:
+  commands:
+    agnostic-ai-sync:
+      run: '[ "{3}" = 1 ] || exit 0; [ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'
+post-merge:
+  commands:
+    agnostic-ai-sync:
+      run: '[ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'
+post-rewrite:
+  commands:
+    agnostic-ai-sync:
+      run: '[ "{1}" = rebase ] || exit 0; [ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'`,
 		install: "lefthook install",
 	},
 	{
@@ -59,6 +83,21 @@ agnostic-ai project
 # .husky/post-rewrite
 [ "$1" = rebase ] || exit 0
 agnostic-ai project`,
+		preCommitIn: `# .husky/pre-commit
+cd <dir> && agnostic-ai project --check --against index`,
+		syncIn: `# .husky/post-checkout
+[ "$3" = 1 ] || exit 0
+[ -d <dir> ] || exit 0
+cd <dir> && agnostic-ai project
+
+# .husky/post-merge
+[ -d <dir> ] || exit 0
+cd <dir> && agnostic-ai project
+
+# .husky/post-rewrite
+[ "$1" = rebase ] || exit 0
+[ -d <dir> ] || exit 0
+cd <dir> && agnostic-ai project`,
 		install: "npm install (husky's prepare script)",
 	},
 	{
@@ -83,8 +122,66 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [post-checkout, post-merge, post-rewrite]`,
+		preCommitIn: `repos:
+  - repo: local
+    hooks:
+      - id: agnostic-ai-check
+        name: agnostic-ai project --check
+        entry: sh -c 'cd <dir> && agnostic-ai project --check --against index'
+        language: system
+        pass_filenames: false`,
+		syncIn: `default_install_hook_types: [pre-commit, post-checkout, post-merge, post-rewrite]
+repos:
+  - repo: local
+    hooks:
+      - id: agnostic-ai-sync
+        name: agnostic-ai project
+        entry: sh -c '[ "${PRE_COMMIT_CHECKOUT_TYPE:-1}" = 1 ] && [ "${PRE_COMMIT_REWRITE_COMMAND:-rebase}" = rebase ] || exit 0; [ -d <dir> ] || exit 0; cd <dir> && agnostic-ai project'
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [post-checkout, post-merge, post-rewrite]`,
 		install: "pre-commit install --hook-type post-checkout --hook-type post-merge --hook-type post-rewrite",
 	},
+}
+
+// hookFolderMark stands for the project folder in a manager's lines.
+const hookFolderMark = "<dir>"
+
+// plainHookFolder reports a folder name that reads the same in sh, in
+// YAML and in a manager's own templates without any quoting.
+func plainHookFolder(folder string) bool {
+	if folder == "" || strings.HasPrefix(folder, "-") {
+		return false
+	}
+	for _, r := range folder {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("._/@+-", r):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// snippet returns the lines to add to the manager's config for the
+// project in folder, a path below the worktree root, or at the root
+// when folder is empty. note is a sentence for a folder whose name the
+// lines cannot hold as it is: they then run at the root, and the user
+// has to change them.
+func (m hookManager) snippet(sync bool, folder string) (lines, note string) {
+	root, in := m.preCommit, m.preCommitIn
+	if sync {
+		root, in = m.sync, m.syncIn
+	}
+	if folder == "" {
+		return root, ""
+	}
+	if !plainHookFolder(folder) {
+		return root, fmt.Sprintf("This project is in the folder %q, below the worktree root where these commands start: change each one to run in that folder.\n", folder)
+	}
+	return strings.ReplaceAll(in, hookFolderMark, folder), ""
 }
 
 // detectHookManager returns the hook manager the worktree at root uses
@@ -103,8 +200,9 @@ func detectHookManager(root string) (hookManager, string, bool) {
 // printHookManagerSnippet prints the lines to add to the hook manager the
 // repository at dir uses, and reports whether it found one. A manager
 // replaces the hooks in .git/hooks on its next install, or runs only its
-// own, so install-hook leaves the hooks to it.
-func printHookManagerSnippet(dir string, postCheckout bool, out io.Writer) (bool, error) {
+// own, so install-hook leaves the hooks to it. folder is the project's
+// folder below the worktree root, empty for a project at the root.
+func printHookManagerSnippet(dir string, postCheckout bool, folder string, out io.Writer) (bool, error) {
 	top, err := gitRevParse(dir, "--show-toplevel")
 	if err != nil {
 		return false, nil
@@ -113,11 +211,12 @@ func printHookManagerSnippet(dir string, postCheckout bool, out io.Writer) (bool
 	if !ok {
 		return false, nil
 	}
-	snippet, use := manager.preCommit, "check staged outputs before each commit"
+	use := "check staged outputs before each commit"
 	if postCheckout {
-		snippet, use = manager.sync, "sync after each branch checkout, merge and rebase"
+		use = "sync after each branch checkout, merge and rebase"
 	}
-	_, err = fmt.Fprintf(out, "%s manages this repository's git hooks (%s), so install-hook wrote nothing: %s would replace or skip a hook in .git/hooks.\nTo %s, add this to its config, then run %s:\n\n%s\n\nRun install-hook --force to write the plain git hooks anyway.\n",
-		manager.name, file, manager.name, use, manager.install, snippet)
+	snippet, note := manager.snippet(postCheckout, folder)
+	_, err = fmt.Fprintf(out, "%s manages this repository's git hooks (%s), so install-hook wrote nothing: %s would replace or skip a hook in .git/hooks.\nTo %s, add this to its config, then run %s:\n\n%s\n\n%sRun install-hook --force to write the plain git hooks anyway.\n",
+		manager.name, file, manager.name, use, manager.install, snippet, note)
 	return true, err
 }

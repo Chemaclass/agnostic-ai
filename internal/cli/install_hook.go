@@ -342,39 +342,70 @@ func (b hookBlock) pointsAtProject(content string) bool {
 	return strings.TrimSpace(lines[at]) == b.rootLine
 }
 
-// hookBlocksForProject points blocks at the project the command runs
-// in: the working folder dir when it holds a config, or else the
-// worktree root, which is where a hook starts and where a command run
-// from a folder inside the project means. With a config in neither, a
-// pre-commit hook would stop every commit, so that is an error. The
-// sync hooks skip a root with no config, so they install with a warning.
-func hookBlocksForProject(dir string, blocks []hookBlock, sync, retarget bool, warn io.Writer) ([]hookBlock, error) {
+// hookProject is the project a run of install-hook is for.
+type hookProject struct {
+	// top is the worktree root, empty outside a git work tree.
+	top string
+	// prefix is the project's folder below top, as `git rev-parse
+	// --show-prefix` prints it. It is empty for a project at top.
+	prefix string
+	// found says a config is in the working folder or at top.
+	found bool
+}
+
+// folder is the project's folder below the worktree root, or empty.
+func (p hookProject) folder() string {
+	if !p.found {
+		return ""
+	}
+	return strings.TrimSuffix(p.prefix, "/")
+}
+
+// resolveHookProject finds the project the command runs in: the working
+// folder dir when it holds a config, or else the worktree root, which
+// is where a hook starts and what a command run from a folder inside
+// the project means.
+func resolveHookProject(dir string) (hookProject, error) {
 	top, err := gitRevParse(dir, "--show-toplevel")
 	if err != nil {
 		// The install itself reports a folder outside a git work tree.
-		return blocks, nil
+		return hookProject{}, nil
+	}
+	project := hookProject{top: top}
+	if _, _, err := config.ResolveConfigPath(dir); err == nil {
+		if project.prefix, err = gitRevParse(dir, "--show-prefix"); err != nil {
+			return hookProject{}, err
+		}
+		if strings.ContainsAny(project.prefix, "\r\n") {
+			return hookProject{}, fmt.Errorf("the project folder %q has a line break in its name, which a hook cannot name; rename it", project.prefix)
+		}
+		project.found = true
+		return project, nil
 	}
 	_, _, rootErr := config.ResolveConfigPath(top)
-	prefix := ""
-	if _, _, err := config.ResolveConfigPath(dir); err == nil {
-		if prefix, err = gitRevParse(dir, "--show-prefix"); err != nil {
-			return nil, err
-		}
-		if strings.ContainsAny(prefix, "\r\n") {
-			return nil, fmt.Errorf("the project folder %q has a line break in its name, which a hook cannot name; rename it", prefix)
-		}
-	} else if rootErr != nil {
+	project.found = rootErr == nil
+	return project, nil
+}
+
+// hookBlocksForProject points blocks at project. With no config, a
+// pre-commit hook would stop every commit, so that is an error. The
+// sync hooks skip a root with no config, so they install with a warning.
+func hookBlocksForProject(project hookProject, blocks []hookBlock, sync, retarget bool, warn io.Writer) ([]hookBlock, error) {
+	if project.top == "" {
+		return blocks, nil
+	}
+	if !project.found {
 		if !sync {
-			return nil, errs.Coded(errs.CodeConfigMissing, "no %s in this folder or at the repository root %s, so the pre-commit hook would stop every commit", config.ConfigFileName, top)
+			return nil, errs.Coded(errs.CodeConfigMissing, "no %s in this folder or at the repository root %s, so the pre-commit hook would stop every commit", config.ConfigFileName, project.top)
 		}
-		if _, err := fmt.Fprintf(warn, "warning: no %s at the repository root %s; the hooks do nothing until one is there\n", config.ConfigFileName, top); err != nil {
+		if _, err := fmt.Fprintf(warn, "warning: no %s at the repository root %s; the hooks do nothing until one is there\n", config.ConfigFileName, project.top); err != nil {
 			return nil, err
 		}
 		return blocks, nil
 	}
 	out := make([]hookBlock, len(blocks))
 	for i, block := range blocks {
-		out[i] = block.forProject(prefix, retarget)
+		out[i] = block.forProject(project.prefix, retarget)
 	}
 	return out, nil
 }
@@ -444,8 +475,12 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 			if err := refuseUserSource(".", userHomeHookRemedy); err != nil {
 				return err
 			}
+			project, err := resolveHookProject(".")
+			if err != nil {
+				return err
+			}
 			if !force {
-				printed, err := printHookManagerSnippet(".", postCheckout, cmd.OutOrStdout())
+				printed, err := printHookManagerSnippet(".", postCheckout, project.folder(), cmd.OutOrStdout())
 				if err != nil || printed {
 					return err
 				}
@@ -454,7 +489,7 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 			if postCheckout {
 				blocks = syncHookBlocks
 			}
-			blocks, err := hookBlocksForProject(".", blocks, postCheckout, force, cmd.ErrOrStderr())
+			blocks, err = hookBlocksForProject(project, blocks, postCheckout, force, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}

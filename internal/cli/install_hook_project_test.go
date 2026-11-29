@@ -437,3 +437,128 @@ func TestInstallHookPostCheckout_MovesTheConfigTestBeforeTheCd(t *testing.T) {
 		t.Errorf("rerun changed the hooks again: %v %q", err, out)
 	}
 }
+
+// A hook manager starts its commands at the worktree root. For a project
+// below it, the printed lines name the folder; for one at the root they
+// are the lines printed before.
+func TestInstallHook_HookManagerSnippetNamesTheProjectFolder(t *testing.T) {
+	cases := map[string]struct {
+		file              string
+		dir               bool
+		wantCheck, wantIn []string
+	}{
+		"lefthook": {
+			file:      "lefthook.yml",
+			wantCheck: []string{"      root: packages/web/\n      run: agnostic-ai project --check --against index\n"},
+			wantIn: []string{
+				`run: '[ "{3}" = 1 ] || exit 0; [ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'`,
+				`run: '[ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'`,
+				`run: '[ "{1}" = rebase ] || exit 0; [ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'`,
+			},
+		},
+		"husky": {
+			file:      ".husky",
+			dir:       true,
+			wantCheck: []string{"# .husky/pre-commit\ncd packages/web && agnostic-ai project --check --against index\n"},
+			wantIn: []string{
+				"# .husky/post-checkout\n[ \"$3\" = 1 ] || exit 0\n[ -d packages/web ] || exit 0\ncd packages/web && agnostic-ai project\n",
+				"# .husky/post-merge\n[ -d packages/web ] || exit 0\ncd packages/web && agnostic-ai project\n",
+				"# .husky/post-rewrite\n[ \"$1\" = rebase ] || exit 0\n[ -d packages/web ] || exit 0\ncd packages/web && agnostic-ai project\n",
+			},
+		},
+		"pre-commit": {
+			file:      ".pre-commit-config.yaml",
+			wantCheck: []string{"entry: sh -c 'cd packages/web && agnostic-ai project --check --against index'\n"},
+			wantIn:    []string{"= rebase ] || exit 0; [ -d packages/web ] || exit 0; cd packages/web && agnostic-ai project'\n"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			root, _ := subfolderProject(t, "packages/web")
+			marker := filepath.Join(root, tc.file)
+			if tc.dir {
+				if err := os.Mkdir(marker, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(marker, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			manager, _, ok := detectHookManager(root)
+			if !ok {
+				t.Fatal("no hook manager detected")
+			}
+
+			check, err := runInstallHook()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.wantCheck {
+				if !strings.Contains(check, want) {
+					t.Errorf("pre-commit lines lack %q:\n%s", want, check)
+				}
+			}
+			sync, err := runInstallHook("--post-checkout")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.wantIn {
+				if !strings.Contains(sync, want) {
+					t.Errorf("sync lines lack %q:\n%s", want, sync)
+				}
+			}
+			if strings.Contains(check+sync, hookFolderMark) {
+				t.Errorf("a folder mark was left in the lines:\n%s%s", check, sync)
+			}
+			if entries, _ := os.ReadDir(filepath.Join(root, ".git", "hooks")); hasHook(entries) {
+				t.Errorf("a hook was written despite the manager")
+			}
+
+			// A project at the root prints what it printed before.
+			if err := os.WriteFile(filepath.Join(root, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Chdir(t, root)
+			for _, sync := range []bool{false, true} {
+				args, lines, use := []string{}, manager.preCommit, "check staged outputs before each commit"
+				if sync {
+					args, lines, use = []string{"--post-checkout"}, manager.sync, "sync after each branch checkout, merge and rebase"
+				}
+				got, err := runInstallHook(args...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := manager.name + " manages this repository's git hooks (" + tc.file + "), so install-hook wrote nothing: " + manager.name + " would replace or skip a hook in .git/hooks.\nTo " + use + ", add this to its config, then run " + manager.install + ":\n\n" + lines + "\n\nRun install-hook --force to write the plain git hooks anyway.\n"
+				if got != want {
+					t.Errorf("root project output changed:\n%s\nwant:\n%s", got, want)
+				}
+			}
+		})
+	}
+}
+
+func hasHook(entries []os.DirEntry) bool {
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".sample") {
+			return true
+		}
+	}
+	return false
+}
+
+// A folder name that needs quoting differs between sh, YAML and each
+// manager's templates. The lines then stay as they are, with a sentence
+// that says where they have to run.
+func TestInstallHook_HookManagerSnippetFlagsAFolderItCannotName(t *testing.T) {
+	root, _ := subfolderProject(t, "my app")
+	if err := os.WriteFile(filepath.Join(root, "lefthook.yml"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runInstallHook()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `This project is in the folder "my app"`) || !strings.Contains(out, "      run: agnostic-ai project --check --against index\n") {
+		t.Errorf("want the root lines and a sentence naming the folder, got:\n%s", out)
+	}
+}
