@@ -124,6 +124,7 @@ func TestProjectGeneratedGit_OldLocalReportsUpgrade(t *testing.T) {
 	root := setupGitRepo(t)
 	local := projectContractBinary(t, root, "0.82.0")
 	writeFile(t, local, "#!/bin/sh\necho 'unknown command project' >&2\nexit 2\n")
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\n")
 	testutil.Chdir(t, root)
 	if _, err := runCLI(t, "install-hook"); err != nil {
 		t.Fatal(err)
@@ -145,6 +146,7 @@ func TestProjectGeneratedGit_ColonPathUsesLocal(t *testing.T) {
 	local := projectContractBinary(t, root, "0.82.0")
 	writeFile(t, local, "#!/bin/sh\nif [ \"$2\" = --help ]; then exit 0; fi\necho local-git-marker\n")
 	git(t, root, "init", "-q")
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\n")
 	global := filepath.Join(t.TempDir(), "agnostic-ai")
 	writeFile(t, global, "#!/bin/sh\nif [ \"$2\" = --help ]; then exit 0; fi\necho old-global-marker\n")
 	if err := os.Chmod(global, 0o755); err != nil {
