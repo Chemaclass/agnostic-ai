@@ -48,12 +48,24 @@ type verifierExitError struct {
 }
 
 func (e *verifierExitError) Error() string {
+	if e.err.ExitCode() < 0 {
+		// No exit status: a signal ended the verifier. Keep its name.
+		return fmt.Sprintf("verify %s: verifier ended without an exit status (%s)", e.target, e.err)
+	}
 	return fmt.Sprintf("verify %s: verifier exited with status %d", e.target, e.err.ExitCode())
 }
 
 func (e *verifierExitError) Unwrap() error { return e.err }
 
-func (e *verifierExitError) ExitCode() int { return e.err.ExitCode() }
+// ExitCode is the code the CLI exits with. A verifier that a signal ended has
+// no exit status of its own (-1), which a shell would show as 255, so it
+// counts as any other error.
+func (e *verifierExitError) ExitCode() int {
+	if code := e.err.ExitCode(); code >= 0 {
+		return code
+	}
+	return 1
+}
 
 func newVerifyCmd() *cobra.Command {
 	var targets []string
@@ -181,7 +193,7 @@ func runVerifyTargets(targets []string, build func(target string) (verifyContext
 		if err != nil {
 			verifyErr = err
 			var exitErr *verifierExitError
-			if errors.As(err, &exitErr) && exitErr.ExitCode() >= 0 {
+			if errors.As(err, &exitErr) && exitErr.err.ExitCode() >= 0 {
 				result.Outcome = "failed"
 				code = exitErr.ExitCode()
 			} else {

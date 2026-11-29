@@ -59,6 +59,13 @@ func TestVerifyResultProcess(t *testing.T) {
 		}
 		time.Sleep(30 * time.Second)
 		os.Exit(0)
+	case "killed":
+		self, err := os.FindProcess(os.Getpid())
+		if err != nil || self.Kill() != nil {
+			os.Exit(91)
+		}
+		time.Sleep(30 * time.Second)
+		os.Exit(93)
 	case "write-error", "write-success-error":
 		if err := os.Mkdir("run.json", 0o700); err != nil {
 			os.Exit(91)
@@ -629,5 +636,31 @@ func TestVerify_ComparisonSummaryUsesPlurals(t *testing.T) {
 	want := "2 regressions, 2 recoveries, 3 unchanged, 1 not comparable, 2 missing targets, 2 execution errors"
 	if got != want {
 		t.Errorf("summary = %q, want %q", got, want)
+	}
+}
+
+func TestVerify_SignalKilledVerifierExitsOneAndRecordsExecutionError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a killed process has an ordinary exit code on Windows")
+	}
+	setupRecordedVerifier(t, "killed")
+	err := executeRecordedVerify("--record", "run.json", "--evaluation", "v1")
+	var coded interface{ ExitCode() int }
+	if !errors.As(err, &coded) || coded.ExitCode() != 1 {
+		t.Fatalf("killed verifier = %v, want exit code 1", err)
+	}
+	if !strings.Contains(err.Error(), "signal: killed") {
+		t.Errorf("error lost the signal: %v", err)
+	}
+	data, readErr := os.ReadFile("run.json")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var run verifyRun
+	if err := json.Unmarshal(data, &run); err != nil || len(run.Targets) != 2 {
+		t.Fatalf("record = %s, error %v", data, err)
+	}
+	if run.Targets[0].Outcome != "execution_error" || run.Targets[0].ExitCode != nil || run.Targets[1].Outcome != "skipped" {
+		t.Errorf("recorded outcomes = %+v", run.Targets)
 	}
 }

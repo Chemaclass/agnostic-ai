@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -465,5 +466,24 @@ func TestVerify_RunTargetsMapsOutcomesAndSkipsAfterTheFirstFailure(t *testing.T)
 	results, err = runVerifyTargets(nil, build, func(verifyContext) error { return nil })
 	if err != nil || results == nil || len(results) != 0 {
 		t.Errorf("no targets = %#v, %v", results, err)
+	}
+}
+
+func TestVerify_VerifierWithoutExitStatusMapsToExitOne(t *testing.T) {
+	// An ExitError without a process state reports -1, as a signal does.
+	noStatus := &verifierExitError{target: "claude", err: &exec.ExitError{}}
+	results, err := runVerifyTargets([]string{"claude"},
+		func(target string) (verifyContext, error) { return verifyContext{Version: 1, Target: target}, nil },
+		func(verifyContext) error { return noStatus },
+	)
+	var coded interface{ ExitCode() int }
+	if !errors.As(err, &coded) || coded.ExitCode() != 1 {
+		t.Fatalf("error = %v, want exit code 1", err)
+	}
+	if !strings.Contains(err.Error(), "without an exit status") {
+		t.Errorf("message = %q", err.Error())
+	}
+	if len(results) != 1 || results[0].Outcome != "execution_error" || results[0].ExitCode != nil {
+		t.Errorf("results = %+v", results)
 	}
 }
