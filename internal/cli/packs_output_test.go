@@ -108,3 +108,22 @@ func TestPacksAdd_ALocalPackKeepsExecuteBitsAndDropsItsGitFolder(t *testing.T) {
 		t.Errorf("a plain file should stay plain: %v %v", info, err)
 	}
 }
+
+func TestPacksAdd_ABareLocalFolderAsksForDotSlash(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "mypack", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+	writeFile(t, filepath.Join(root, "my@pack", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+	// No git on PATH: a clone attempt would fail with another message.
+	t.Setenv("PATH", t.TempDir())
+
+	for _, source := range []string{"mypack", "my@pack", "mypack@v1"} {
+		want := "./" + strings.TrimSuffix(source, "@v1")
+		err := runPacksAdd(root, source, "", &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), "is a local folder; write "+want) {
+			t.Errorf("add %s: err = %v, want the hint to write %s", source, err, want)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(root, packsDir)); !os.IsNotExist(err) {
+		t.Errorf("a refused add left %s behind: %v", packsDir, err)
+	}
+}

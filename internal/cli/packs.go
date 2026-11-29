@@ -161,6 +161,9 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 		return err
 	}
 	if !isLocalSource(src) {
+		if folder, ok := bareLocalFolder(source, src); ok {
+			return fmt.Errorf("packs add: %s is a local folder; write ./%s", folder, folder)
+		}
 		if err := checkLockedSource(root, src); err != nil {
 			return fmt.Errorf("packs add: %w", err)
 		}
@@ -315,6 +318,26 @@ func splitAddSource(source string) (src, ref string) {
 		return cut, cutRef
 	}
 	return source, ""
+}
+
+// bareLocalFolder reports the candidate that names an existing folder
+// and cannot be a Git host path, so packs add can ask for "./" instead
+// of sending the name to Git as a host. A host has a dot or a port in
+// its first segment; a name without one that is a folder here is local.
+func bareLocalFolder(candidates ...string) (string, bool) {
+	for _, c := range candidates {
+		if c == "" || strings.HasPrefix(c, "-") || strings.HasPrefix(c, "git@") || strings.Contains(c, "://") {
+			continue
+		}
+		first, _, _ := strings.Cut(filepath.ToSlash(c), "/")
+		if strings.ContainsAny(first, ".:") {
+			continue
+		}
+		if dirExists(c) {
+			return c, true
+		}
+	}
+	return "", false
 }
 
 func installPack(dest string, fetch func(string) (string, error), record func(string) error) error {
