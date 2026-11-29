@@ -76,6 +76,10 @@ type syncRunOptions struct {
 	// quietWhenClean drops the report of a pass that changed nothing,
 	// such as the watch's reconcile pass right after its first sync.
 	quietWhenClean bool
+	// imported names the tools whose own config `use` imported earlier
+	// in this run. An MCP file one of them read that the pass writes
+	// again with the same servers is no hand edit.
+	imported []string
 }
 
 // runSyncPass is one sync pass. With keepEdits, an output edited since the
@@ -141,7 +145,8 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		return err
 	}
 	prior.warn()
-	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs))
+	unledgered := withoutImportedMCPFiles(unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs), renders, cfg, effectiveTargets, opts.imported)
+	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgered)
 
 	// Each concurrent target owns its own session; sessions collects every
 	// session with a rollback log in write order, so the deferred rollback

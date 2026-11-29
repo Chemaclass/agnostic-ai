@@ -55,14 +55,14 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			added, err := useTools(cmd, tools)
+			added, imported, err := useTools(cmd, tools)
 			if err != nil {
 				return err
 			}
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that
 			// stopped halfway finishes on the next try.
-			if err := runSyncPass(".", nil, syncRunOptions{}); err != nil {
+			if err := runSyncPass(".", nil, syncRunOptions{imported: imported}); err != nil {
 				return err
 			}
 			if len(added) == 0 {
@@ -107,28 +107,29 @@ func knownTools(args []string) ([]string, error) {
 }
 
 // useTools sets the project up or extends it so it emits for tools, and
-// returns the tools it added. A new project enables the tools it detects
-// too and imports what they already have. An existing one imports each
-// added tool's own config before the sync would write over it.
-func useTools(cmd *cobra.Command, tools []string) ([]string, error) {
+// returns the tools it added and the tools whose own config it imported.
+// A new project enables the tools it detects too and imports what they
+// already have. An existing one imports each added tool's own config
+// before the sync would write over it.
+func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err error) {
 	path, _, err := config.ResolveConfigPath(".")
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) && errs.CodeOf(err) != errs.CodeConfigMissing {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := refuseNestedProject("use"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return tools, startProject(cmd, tools)
+		imported, err = startProject(cmd, tools)
+		return tools, imported, err
 	}
 	if err := readLedger(".").refuseNewer(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg, err := config.Load(".")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var added []string
 	for _, t := range tools {
 		if !slices.Contains(cfg.Targets, t) {
 			added = append(added, t)
@@ -146,20 +147,20 @@ func useTools(cmd *cobra.Command, tools []string) ([]string, error) {
 		// The local file's targets win over the committed list, so a
 		// tool added to the committed list would never sync.
 		if localSetsTargets() {
-			return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
+			return nil, nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
 		}
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := setPendingImports(importing); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := config.PersistTargets(".", append(slices.Clone(cfg.Targets), added...)); err != nil {
-			return nil, fmt.Errorf("add %s to targets: %w", strings.Join(added, ", "), err)
+			return nil, nil, fmt.Errorf("add %s to targets: %w", strings.Join(added, ", "), err)
 		}
 		summaryf("→ added %s to targets in %s\n", strings.Join(added, ", "), filepath.Base(path))
 		if cfg, err = config.Load("."); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	// Only an added tool's own config is imported, so a rerun never
@@ -178,12 +179,12 @@ func useTools(cmd *cobra.Command, tools []string) ([]string, error) {
 		err = leaveOut(cfg, failedNew, err)
 	}
 	if perr := setPendingImports(stillConfigured(failedNew)); perr != nil {
-		return nil, errors.Join(err, perr)
+		return nil, nil, errors.Join(err, perr)
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return added, nil
+	return added, sources, nil
 }
 
 // uncapturedInstructions reports whether target's instructions file holds
@@ -305,10 +306,11 @@ func enclosingProject(dir string) (string, bool) {
 }
 
 // startProject writes agnostic-ai.yaml for the detected tools plus
-// tools, then imports everything the project already has.
-func startProject(cmd *cobra.Command, tools []string) (err error) {
+// tools, then imports everything the project already has. It returns
+// the tools it imported.
+func startProject(cmd *cobra.Command, tools []string) (imported []string, err error) {
 	if localSetsTargets() {
-		return fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
+		return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
 	}
 	// A start that leaves no config takes back the state file it made, so
 	// a later init and first sync see a project with no ledger.
@@ -328,10 +330,10 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 	}
 	gitignoreOn, err := promptGitignoreEnable(cmd.InOrStdin())
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := setPendingImports(targets); err != nil {
-		return err
+		return nil, err
 	}
 	if err := scaffoldSilently(scaffoldOptions{
 		Root:             ".",
@@ -339,7 +341,7 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 		GitignoreEnabled: gitignoreOn,
 		Version:          cmd.Root().Version,
 	}); err != nil {
-		return err
+		return nil, err
 	}
 	summaryf("→ created %s with targets: %s\n", config.ConfigFileName, strings.Join(targets, ", "))
 	if !stdinIsTerminal(cmd.InOrStdin()) {
@@ -347,12 +349,12 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 	}
 	cfg, err := config.Load(".")
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
+		return nil, fmt.Errorf("load config: %w", err)
 	}
 	// agnostic-ai.local.yaml can list an instructions file as unmanaged
 	// before the project exists.
 	if err := refuseUnmanagedImport(cfg, targets, true); err != nil {
-		return errors.Join(err, os.Remove(config.ConfigFileName), setPendingImports(nil))
+		return nil, errors.Join(err, os.Remove(config.ConfigFileName), setPendingImports(nil))
 	}
 	if release, stable := stableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
@@ -368,12 +370,12 @@ func startProject(cmd *cobra.Command, tools []string) (err error) {
 		err = leaveOut(cfg, failed, err)
 	}
 	if perr := setPendingImports(stillConfigured(failed)); perr != nil {
-		return errors.Join(err, perr)
+		return nil, errors.Join(err, perr)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return nil
+	return sources, nil
 }
 
 // leaveOut takes the tools whose import failed back out of targets, so a
