@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -159,6 +161,9 @@ type reviewerState struct {
 	values               map[string]any
 	have                 any
 	present, on, written bool
+	// noFolder is set when the settings file and the folder that holds it
+	// are both missing.
+	noFolder bool
 }
 
 func readReviewerState(tool, userHome string, state userState) (reviewerState, bool, error) {
@@ -172,6 +177,8 @@ func readReviewerState(tool, userHome string, state userState) (reviewerState, b
 	switch {
 	case os.IsNotExist(err):
 		rs.values = map[string]any{}
+		_, statErr := os.Stat(filepath.Dir(rs.path))
+		rs.noFolder = errors.Is(statErr, fs.ErrNotExist)
 	case err != nil:
 		return rs, true, fmt.Errorf("read %s: %w", rs.path, err)
 	default:
@@ -203,6 +210,9 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 		notes = append(notes, fmt.Sprintf("%s stays on here: sync --scope user wrote %s = %s to %s, which every folder reads", r.name, r.key, want, rs.path))
 	case mode != config.ApprovalsReview && rs.written:
 		notes = append(notes, fmt.Sprintf("%s stays on from %s until sync --scope user removes %s", r.name, rs.path, r.key))
+	case mode != config.ApprovalsReview && rs.on && !rs.present && rs.noFolder:
+		// The tool has left no trace on this machine, so its default
+		// mode is not worth a note.
 	case mode != config.ApprovalsReview && rs.on && !rs.present:
 		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; to see prompts, set x-%s.%s to %s in a home settings spec",
 			r.name, r.defaultOn, r.key, rs.path, tool, r.key, settingsValueText(r.key, r.askValue)))
