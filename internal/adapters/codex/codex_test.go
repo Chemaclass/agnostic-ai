@@ -115,7 +115,7 @@ func TestEmit_AgentGenericToolsSurfacesCoverageNote(t *testing.T) {
 	t.Cleanup(emit.ResetCoverageNotes)
 
 	entries := []spec.Entry{
-		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read"}}, Body: "body"},
+		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": "Read, Grep"}, Body: "body"},
 		{Kind: spec.KindAgent, Name: "a2", Body: "body"},
 	}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {

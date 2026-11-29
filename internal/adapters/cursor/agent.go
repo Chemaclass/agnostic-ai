@@ -32,7 +32,7 @@ func emitAgent(sess *emit.Session, a spec.Entry, agentsDir string, dryRun bool) 
 // Cursor does document.
 func agentMarkdown(a spec.Entry) (string, bool) {
 	resolved := emit.ResolveMeta(a.Meta, target)
-	hadTools := len(emit.StringSlice(resolved["tools"])) > 0
+	hadTools := len(emit.ToolNames(resolved["tools"])) > 0
 	desc, _ := resolved["description"].(string)
 	if desc == "" {
 		desc = a.Name

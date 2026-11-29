@@ -95,7 +95,7 @@ func agentMarkdown(a spec.Entry) (string, agentDrops) {
 			drops.model = true
 		}
 	}
-	drops.tools = len(emit.StringSlice(a.Meta["tools"])) > 0 && !xAntigravitySetsTools(a.Meta)
+	drops.tools = len(emit.ToolNames(a.Meta["tools"])) > 0 && !xAntigravitySetsTools(a.Meta)
 	emit.MergeCustomTargetMeta(meta, &keys, a.Meta, target, "name", "description", "model")
 	front := emit.FrontmatterOrdered(meta, keys)
 	body := strings.TrimSpace(a.Body)

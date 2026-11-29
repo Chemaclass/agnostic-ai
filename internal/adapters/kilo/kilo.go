@@ -437,7 +437,7 @@ func agentMarkdown(e spec.Entry, project []flatRule, servers []string) (body str
 	}
 	if !hasNativePermission(e) {
 		var permission map[string]any
-		permission, unmapped = agentPermission(emit.StringSlice(resolved["tools"]), project, servers)
+		permission, unmapped = agentPermission(emit.ToolNames(resolved["tools"]), project, servers)
 		if len(permission) > 0 {
 			meta[permissionKey] = permission
 			keys = append(keys, permissionKey)

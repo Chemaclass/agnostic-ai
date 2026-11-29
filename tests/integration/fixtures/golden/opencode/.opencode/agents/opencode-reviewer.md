@@ -5,6 +5,7 @@ permission:
   "*": deny
   doom_loop: ask
   external_directory: ask
+  grep: allow
   read:
     "*": allow
     secrets/*: deny

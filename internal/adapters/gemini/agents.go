@@ -85,7 +85,7 @@ func agentMarkdown(a spec.Entry) (body string, hasUnmappedTools, renamedMCP bool
 		}
 	}
 	if !xGeminiSetsTools(a.Meta) {
-		if raw := emit.StringSlice(a.Meta["tools"]); len(raw) > 0 {
+		if raw := emit.ToolNames(a.Meta["tools"]); len(raw) > 0 {
 			mapped, unmapped := translateTools(raw)
 			if len(mapped) > 0 {
 				meta["tools"] = mapped

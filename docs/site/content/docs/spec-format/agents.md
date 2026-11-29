@@ -56,7 +56,7 @@ Claude Code gets `tools: [Read, Bash]` and can run any command, because it ignor
 | `name` | Agent identifier and output filename. Default: the filename without `.md`. |
 | `description` | When to hand a task to the agent. `lint` warns when it is missing (LINT048). |
 | `can` | What the agent may do, in tool-neutral names. See [capabilities](#capabilities). |
-| `tools` | The same list in Claude Code tool names. Set `can` or `tools`, not both. |
+| `tools` | Claude Code tool names as a YAML list or comma-separated text, such as `tools: Read, Grep`. Choose either `can` or `tools`. |
 | `model` | A string, a map per target, or a [tier](#model-tiers) name. See [per-target `model` and `effort`](#per-target-model-and-effort). |
 | `effort` | A string or integer, or a map per target. Same section. |
 | `color` | Badge color. |

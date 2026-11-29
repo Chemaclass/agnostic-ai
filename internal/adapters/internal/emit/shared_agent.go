@@ -58,7 +58,7 @@ func (s *Session) WriteSharedAgentFiles(agents []spec.Entry, target, agentsDir s
 // delete marker, means the author already chose the target behavior and
 // suppresses the generic-field coverage note.
 func SharedAgentToolsDropped(agent spec.Entry, target string) bool {
-	if len(StringSlice(agent.Meta["tools"])) == 0 {
+	if len(ToolNames(agent.Meta["tools"])) == 0 {
 		return false
 	}
 	custom, _ := agent.Meta[XPrefix+target].(map[string]any)
