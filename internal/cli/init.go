@@ -110,6 +110,9 @@ func newInitCmd() *cobra.Command {
 			if len(args) == 1 {
 				base = args[0]
 			}
+			if err := validateInitBase(base); err != nil {
+				return err
+			}
 			if preset != "" {
 				if err := validatePresetName(preset); err != nil {
 					return err
@@ -236,6 +239,27 @@ func newInitCmd() *cobra.Command {
 		return availablePresets(), cobra.ShellCompDirectiveNoFileComp
 	})
 	return cmd
+}
+
+// validateInitBase refuses a [dir] the scaffold cannot use as written.
+// The value goes into `sources:` as given and is joined under the project
+// root, so it has to name a folder inside the project. An absolute path,
+// or one that climbs out with "..", would point the config at folders
+// init did not create. The config file's own name would collide with the
+// file init writes.
+func validateInitBase(base string) error {
+	clean := filepath.ToSlash(filepath.Clean(base))
+	first, _, _ := strings.Cut(clean, "/")
+	const remedy = "pass a folder inside the project, such as config/ai"
+	switch {
+	case filepath.IsAbs(base) || filepath.VolumeName(base) != "" || strings.HasPrefix(clean, "/"):
+		return fmt.Errorf("[dir] %q is an absolute path: %s", base, remedy)
+	case first == "..":
+		return fmt.Errorf("[dir] %q is outside the project: %s", base, remedy)
+	case strings.EqualFold(first, config.ConfigFileName) || strings.EqualFold(first, config.LegacyConfigFileName):
+		return fmt.Errorf("[dir] %q is the name of the config file: %s", base, remedy)
+	}
+	return nil
 }
 
 // initDefaultTargets picks the targets init starts from when the user
