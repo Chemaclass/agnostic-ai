@@ -85,3 +85,6 @@ func startProcess(ctx context.Context, cmd *exec.Cmd) (func() error, error) {
 	}
 	return cleanup, nil
 }
+
+// stopFailed reports whether a cleanup error means a process may still run.
+func stopFailed(err error, _ *os.ProcessState) bool { return err != nil }

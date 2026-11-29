@@ -104,6 +104,18 @@ func ListTools(ctx context.Context, s Server, client string) (tools []Tool, err 
 	return nil, fmt.Errorf("%w: %s", ErrUnsupported, s.Type)
 }
 
+// withCleanupError adds a failed cleanup to err on the same line: the
+// text is shown as one row per server and stored in the cache.
+func withCleanupError(err, cleanup error) error {
+	switch {
+	case cleanup == nil:
+		return err
+	case err == nil:
+		return cleanup
+	}
+	return fmt.Errorf("%w; %w", err, cleanup)
+}
+
 type probeError struct {
 	cause error
 	text  string
@@ -232,8 +244,11 @@ func listStdio(ctx context.Context, s Server, client string) (tools []Tool, err 
 		stop()
 		_ = stdin.Close()
 		_ = stdout.Close()
-		err = errors.Join(err, cleanup())
+		stopErr := cleanup()
 		_ = cmd.Wait()
+		if stopFailed(stopErr, cmd.ProcessState) {
+			err = withCleanupError(err, stopErr)
+		}
 	}()
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 64*1024), 16<<20)

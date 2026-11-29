@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -34,4 +35,15 @@ func startProcess(_ context.Context, cmd *exec.Cmd) (func() error, error) {
 		return nil, err
 	}
 	return stop, nil
+}
+
+// stopFailed reports whether a cleanup error means a process may still
+// run. macOS answers EPERM, not ESRCH, when the group holds only a
+// leader that exited by itself and was not reaped yet: nothing is left
+// to stop then. A leader the cleanup had to kill keeps the error.
+func stopFailed(err error, state *os.ProcessState) bool {
+	if err == nil {
+		return false
+	}
+	return !errors.Is(err, syscall.EPERM) || state == nil || !state.Exited()
 }

@@ -20,7 +20,7 @@ func Headers(ctx context.Context, helper, cwd string) (headers map[string]string
 	if err != nil {
 		return nil, fmt.Errorf("headersHelper failed: %w", err)
 	}
-	defer func() { err = errors.Join(err, cleanup()) }()
+	defer func() { err = withCleanupError(err, cleanup()) }()
 	if err := cmd.Wait(); err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("headersHelper failed: %w", ctx.Err())
