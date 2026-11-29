@@ -777,7 +777,7 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 	case r.Configured:
 		_, _ = fmt.Fprintln(out, "  status: not written; run agnostic-ai sync")
 	default:
-		_, _ = fmt.Fprintf(out, "  status: not written; sync writes it only with %s in targets\n", r.Target)
+		_, _ = fmt.Fprintf(out, "  status: not written; sync writes it once a tool that uses this path, such as %s, is in targets\n", r.Target)
 	}
 	if len(r.Sources) == 0 {
 		_, _ = fmt.Fprintln(out, "  sources: (adapter emits this file unconditionally)")

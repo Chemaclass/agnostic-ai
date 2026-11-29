@@ -995,7 +995,7 @@ func TestWhy_UnwrittenFileIsReportedAsNotWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "not written") || !strings.Contains(text, "windsurf in targets") || strings.Contains(text, "run agnostic-ai sync") {
+	if !strings.Contains(text, "not written") || !strings.Contains(text, "such as windsurf, is in targets") || strings.Contains(text, "run agnostic-ai sync") {
 		t.Errorf("want the status to name the target to enable, got:\n%s", text)
 	}
 
@@ -1233,5 +1233,26 @@ func TestWhy_FolderAtAnUnconfiguredOutputIsLeftAlone(t *testing.T) {
 	got := runWhyRawJSON(t, ".devin/rules/style.md")
 	if _, present := got["blocked_by"]; present || got["exists"] != false {
 		t.Errorf("want exists false and no blocked_by, got %v and %v", got["exists"], got["blocked_by"])
+	}
+}
+
+// Several tools write a shared skill path. With none configured, the
+// status names the adapter as one possible writer, not the required one.
+func TestWhy_UnconfiguredSharedPathNamesOnePossibleWriter(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/skills/demo/SKILL.md": "---\nname: demo\ndescription: Use to demo\n---\nbody\n",
+	})
+
+	text, err := runWhyErr(t, ".agents/skills/demo/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := runWhyJSON(t, ".agents/skills/demo/SKILL.md").Target
+	want := "  status: not written; sync writes it once a tool that uses this path, such as " + target + ", is in targets\n"
+	if !strings.Contains(text, want) {
+		t.Errorf("want %q, got:\n%s", want, text)
+	}
+	if strings.Contains(text, "only with") {
+		t.Errorf("one of several writers is not the required one, got:\n%s", text)
 	}
 }
