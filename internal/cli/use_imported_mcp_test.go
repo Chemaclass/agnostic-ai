@@ -141,6 +141,11 @@ func TestUse_DoesNotCallAnImportedAntigravityMCPFileAHandEdit(t *testing.T) {
 			"version: 1\ntargets: [codex]\noutputs:\n  antigravity:\n    mcp-file: tools/servers.json\n",
 			"tools/servers.json",
 		},
+		// Claude reads .mcp.json too, but it is no target here.
+		"mcp-file override at Claude's path": {
+			"version: 1\ntargets: [codex]\noutputs:\n  antigravity:\n    mcp-file: .mcp.json\n",
+			".mcp.json",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			testutil.Chdir(t, t.TempDir())
