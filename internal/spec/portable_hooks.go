@@ -301,14 +301,19 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	if matcher != "" {
 		meta["matcher"] = matcher
 	}
-	if native, _ := meta["x-claude"].(map[string]any); decision && target == "claude" && native != nil {
+	if decision && target == "claude" {
 		// A decision hook blocks only as a foreground bash handler, so
-		// the x-claude fields that would change that do not apply to it.
-		native = maps.Clone(native)
-		for _, key := range decisionIgnoredKeys {
-			delete(native, key)
+		// the fields that would change that do not apply to it, wherever
+		// the spec sets them.
+		delete(meta, "async")
+		delete(meta, "asyncRewake")
+		if native, _ := meta["x-claude"].(map[string]any); native != nil {
+			native = maps.Clone(native)
+			for _, key := range decisionIgnoredKeys {
+				delete(native, key)
+			}
+			meta["x-claude"] = native
 		}
-		meta["x-claude"] = native
 	}
 	e.Meta = meta
 	e.PortableOn, e.PortableMatch, e.PortableDecision = on, match, decision

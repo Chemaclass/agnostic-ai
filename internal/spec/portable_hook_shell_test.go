@@ -42,3 +42,24 @@ func TestNativeHook_HookWithoutADecisionKeepsItsClaudeOverrides(t *testing.T) {
 		t.Errorf("want async kept, got %v (%s)", got.Meta, reason)
 	}
 }
+
+// A top-level async with an override that clears it must not come back
+// once the override is left out.
+func TestNativeHook_DecisionHookIsNeverAsyncOnClaude(t *testing.T) {
+	e := Entry{Kind: KindHook, Name: "guard", Meta: map[string]any{
+		"on": "before-tool", "match": "shell", "decision": "stdout", "command": "./guard.sh",
+		"async": true, "asyncRewake": true, "x-claude": map[string]any{"async": false},
+	}}
+	got, reason := e.NativeHook("claude")
+	if reason != "" {
+		t.Fatal(reason)
+	}
+	for _, key := range []string{"async", "asyncRewake"} {
+		if _, set := got.Meta[key]; set {
+			t.Errorf("%s must not reach Claude Code on a decision hook: %v", key, got.Meta)
+		}
+	}
+	if e.Meta["async"] != true {
+		t.Error("the spec's own meta must stay as written")
+	}
+}

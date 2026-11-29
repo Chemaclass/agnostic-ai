@@ -190,6 +190,13 @@ func TargetHook(target string, h spec.Entry) spec.Entry {
 			delete(meta, key)
 			continue
 		}
+		if native := override[key]; nativeHookText[key] && native != nil && slices.Contains(nativeHookKeys[target], key) {
+			// A text field takes only text. Anything else under the
+			// override is a mistake, and the portable value stays.
+			if _, text := native.(string); !text {
+				continue
+			}
+		}
 		if nativeHookFlags[key] && value != nil && slices.Contains(nativeHookKeys[target], key) {
 			// One spelling for every writer: a quoted "true" becomes true.
 			value = HookBoolMeta(resolved, key)
@@ -209,6 +216,8 @@ var targetHookKeys = []string{"event", "matcher", "command", "args", "timeout", 
 // may set for one of them under `x-<target>`. Resolving them here, with
 // the shared keys, gives project sync, user sync and `hook run` one view
 // of the hook. Without it they were dropped without a note.
+var nativeHookText = map[string]bool{"if": true, "shell": true}
+
 var nativeHookFlags = map[string]bool{"once": true, "async": true, "asyncRewake": true}
 
 var nativeHookKeys = map[string][]string{

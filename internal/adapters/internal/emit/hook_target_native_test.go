@@ -39,3 +39,16 @@ func TestTargetHook_ClaudeFlagsBecomeBooleans(t *testing.T) {
 		t.Errorf("want async true and once false as booleans, got %#v and %#v", got["async"], got["once"])
 	}
 }
+
+// A list under x-claude.if is a mistake. It must not replace, and so
+// remove, the condition the hook already has.
+func TestTargetHook_NonTextClaudeConditionKeepsThePortableOne(t *testing.T) {
+	h := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+		"event": "PreToolUse", "command": "x", "if": "Bash(git *)",
+		"x-claude": map[string]any{"if": []any{"Bash(rm *)"}, "once": true},
+	}}
+	got := TargetHook("claude", h).Meta
+	if got["if"] != "Bash(git *)" || got["once"] != true {
+		t.Errorf("want the portable condition kept and once applied, got %v", got)
+	}
+}
