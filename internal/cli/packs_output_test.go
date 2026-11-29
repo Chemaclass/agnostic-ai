@@ -51,3 +51,29 @@ func TestPacks_RejectsAnUnknownSubcommand(t *testing.T) {
 		t.Errorf("bare packs should print help: err = %v\n%s", err, out)
 	}
 }
+
+func TestPacksAdd_ALocalPathKeepsItsAtSign(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "my@pack", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+
+	var out bytes.Buffer
+	if err := runPacksAdd(root, "./my@pack", "", &out); err != nil {
+		t.Fatalf("add ./my@pack: %v", err)
+	}
+	lock, err := readPacksLock(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lock.Packs) != 1 || lock.Packs[0].Name != "my@pack" || lock.Packs[0].Source != "./my@pack" || lock.Packs[0].Ref != "" {
+		t.Errorf("lock = %+v, want one pack my@pack from ./my@pack with no ref", lock.Packs)
+	}
+
+	// A path with a ref that worked before still installs the folder.
+	writeFile(t, filepath.Join(root, "plain", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+	if err := runPacksAdd(root, "./plain@v1", "", &out); err != nil {
+		t.Fatalf("add ./plain@v1: %v", err)
+	}
+	if !dirExists(filepath.Join(root, packsDir, "plain")) {
+		t.Error("./plain@v1 did not install ./plain")
+	}
+}

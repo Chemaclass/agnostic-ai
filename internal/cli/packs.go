@@ -150,7 +150,7 @@ func newPacksUpdateCmd() *cobra.Command {
 // `add` after a manual edit restores a clean state.
 func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	name := nameOverride
-	src, ref := splitSourceRef(source)
+	src, ref := splitAddSource(source)
 	if name == "" {
 		name = derivePackName(src)
 	}
@@ -297,6 +297,24 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 		return fmt.Errorf("packs update: %q not installed", only)
 	}
 	return nil
+}
+
+// splitAddSource is splitSourceRef for the argument of packs add. A
+// local folder has no ref, so its path is kept whole, "@" included. The
+// one exception keeps an older command line working: "./pack@v1" still
+// installs ./pack when that folder exists and "./pack@v1" does not.
+func splitAddSource(source string) (src, ref string) {
+	if !isLocalSource(source) {
+		return splitSourceRef(source)
+	}
+	exists := func(path string) bool {
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	if cut, cutRef := splitSourceRef(source); cutRef != "" && !exists(localPath(source)) && exists(localPath(cut)) {
+		return cut, cutRef
+	}
+	return source, ""
 }
 
 func installPack(dest string, fetch func(string) (string, error), record func(string) error) error {
