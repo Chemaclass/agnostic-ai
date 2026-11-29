@@ -54,6 +54,9 @@ var taggedBuildRE = regexp.MustCompile(`^(v\d+\.\d+\.\d+)\+[0-9A-Za-z.-]+$`)
 var (
 	requiresWarnOut io.Writer = os.Stderr
 	requiresWarned            = map[string]bool{}
+	// requiresUnchecked, when set, takes that warning as a line for the
+	// caller to print in its own layout, in place of requiresWarnOut.
+	requiresUnchecked *[]string
 )
 
 func buildVersion(info *debug.BuildInfo, ok bool) string {
@@ -163,6 +166,10 @@ func requireVersionInScope(source, requires string, userLevel bool) error {
 		requiresWarned[key] = true
 		if running == "" {
 			running = "(unknown)"
+		}
+		if requiresUnchecked != nil {
+			*requiresUnchecked = append(*requiresUnchecked, fmt.Sprintf("%s: requires %s not checked: %s is not a release build", source, req, running))
+			return nil
 		}
 		if _, err := fmt.Fprintf(requiresWarnOut, "warning: %s: requires %s, but %s is not a release build; not checked\n", source, req, running); err != nil {
 			return fmt.Errorf("write requires warning: %w", err)

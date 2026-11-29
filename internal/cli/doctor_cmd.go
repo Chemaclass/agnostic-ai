@@ -267,7 +267,15 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		cmd.Printf("  ✗ %v\n", err)
 		return err
 	}
+	// A build that is no release warns that it cannot check `requires`.
+	// Here that is a line of this section.
+	var unchecked []string
+	requiresUnchecked = &unchecked
 	scope, err := loadCheckScope(false)
+	requiresUnchecked = nil
+	for _, line := range unchecked {
+		cmd.Printf("  ! %s\n", line)
+	}
 	if err != nil {
 		cmd.Printf("  ✗ %v\n", err)
 		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
