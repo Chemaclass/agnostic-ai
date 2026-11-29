@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestHookRun_NoHookErrorListsTheHooks(t *testing.T) {
@@ -53,5 +55,30 @@ func TestHookRun_UnknownTargetNameSaysSo(t *testing.T) {
 	// A real target the hook does not reach keeps main's message.
 	if _, err := runHookRun(t, "guard", "--bash", "ls", "--target", "gemini"); err == nil || err.Error() != "hook guard does not reach gemini; it reaches claude, codex, cursor" {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A project may configure an external adapter this machine lacks. A
+// filter that names it reports it as not run, as a run with no filter
+// does.
+func TestHookRun_TargetFilterAcceptsAConfiguredExternalAdapter(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	dir := testutil.TempCwd(t)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, acme]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "guard.yaml"), "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: 'cat >/dev/null; exit 2'\n")
+
+	unfiltered, err := runHookRun(t, "guard", "--bash", "ls", "--json")
+	if err != nil {
+		t.Fatalf("no filter: %v\n%s", err, unfiltered)
+	}
+	out, err := runHookRun(t, "guard", "--bash", "ls", "--json", "--target", "claude,acme")
+	if err != nil {
+		t.Fatalf("filter: %v\n%s", err, out)
+	}
+	for _, want := range []string{`"target": "claude"`, `"decision": "block"`, `"target": "acme"`, `"reason": "hook run builds no acme payload"`} {
+		if !strings.Contains(out, want) || !strings.Contains(unfiltered, want) {
+			t.Errorf("a result misses %s:\n%s\n%s", want, unfiltered, out)
+		}
 	}
 }

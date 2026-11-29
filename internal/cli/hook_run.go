@@ -102,8 +102,12 @@ func newHookRunCmd() *cobra.Command {
 			}
 			targets := slices.DeleteFunc(slices.Clone(cfg.Targets), func(t string) bool { return !hook.EmitsTo(t) })
 			for _, t := range only {
-				if _, err := adapters.Resolve(t); err != nil {
-					return err
+				// A name the project configures needs no adapter here: an
+				// external one this machine lacks is reported as not run.
+				if !slices.Contains(cfg.Targets, t) {
+					if _, err := adapters.Resolve(t); err != nil {
+						return err
+					}
 				}
 				if !slices.Contains(targets, t) {
 					return fmt.Errorf("hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
