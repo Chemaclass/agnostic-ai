@@ -245,20 +245,68 @@ func (b hookBlock) forProject(prefix string, retarget bool) hookBlock {
 // stale: another worktree may hold its project there. Only --force
 // moves it.
 func (b hookBlock) otherProjectRefusal(path, existing string) error {
-	if b.rootLine == "" {
+	if b.rootLine == "" || b.retarget {
 		return nil
 	}
-	current := projectHookRootLine
-	for _, line := range strings.Split(existing, "\n") {
-		if trimmed := strings.TrimSpace(line); isHookRootLine(trimmed) {
-			current = trimmed
-			break
+	lines := strings.Split(existing, "\n")
+	at := b.managedRootLine(lines)
+	if at < 0 {
+		// A block from before this line existed runs at the worktree root.
+		if b.rootLine == projectHookRootLine {
+			return nil
 		}
+		return fmt.Errorf("%s is installed for the root of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or replace its lines by hand with:\n\n%s", path, b.text())
 	}
-	if current == b.rootLine || b.retarget {
+	current := strings.TrimSpace(lines[at])
+	if current == b.rootLine {
 		return nil
 	}
 	return fmt.Errorf("%s is installed for another project folder of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or change its line\n\n%s\n\nto\n\n%s", path, current, b.rootLine)
+}
+
+// managedRootLine returns the index in lines of the line that names the
+// project folder inside the block b owns, or -1 when the block has
+// none. It is the line that sits where b's own text has it, counted
+// from the sentinel. A line with the same text anywhere else in the
+// hook is the user's own and is never read or changed.
+func (b hookBlock) managedRootLine(lines []string) int {
+	offset := -1
+	for i, line := range strings.Split(b.checks, "\n") {
+		if isHookRootLine(line) {
+			offset = i
+			break
+		}
+	}
+	if offset < 0 {
+		return -1
+	}
+	for i, line := range lines {
+		if strings.TrimSpace(line) != b.sentinel {
+			continue
+		}
+		if at := i + 1 + offset; at < len(lines) && isHookRootLine(strings.TrimSpace(lines[at])) {
+			return at
+		}
+		return -1
+	}
+	return -1
+}
+
+// unlocatedRefusal is the error for a hook whose block cannot be pointed
+// at b's folder, because the line to change is not where it is written.
+func (b hookBlock) unlocatedRefusal(path string) error {
+	return fmt.Errorf("%s holds lines from an older install-hook, or lines edited by hand, and the line naming their folder is not where install-hook writes it; replace them by hand with:\n\n%s", path, b.text())
+}
+
+// pointsAtProject reports whether the block b owns in content runs in
+// the folder b names. A block with no folder line runs at the root.
+func (b hookBlock) pointsAtProject(content string) bool {
+	lines := strings.Split(content, "\n")
+	at := b.managedRootLine(lines)
+	if at < 0 {
+		return b.rootLine == projectHookRootLine
+	}
+	return strings.TrimSpace(lines[at]) == b.rootLine
 }
 
 // hookBlocksForProject points blocks at the project the command runs
@@ -766,26 +814,37 @@ func writeHookContent(dir string, block hookBlock) (hookWrite, error) {
 		}
 		if block.legacyChecks != "" && strings.Contains(string(existing), block.legacyChecks) {
 			content := strings.Replace(string(existing), block.legacyChecks, block.checks, 1)
+			if block.rootLine != "" && !block.pointsAtProject(content) {
+				return 0, block.unlocatedRefusal(path)
+			}
 			return hookUpdated, os.WriteFile(path, []byte(content), 0o755)
 		}
 		lines := strings.Split(string(existing), "\n")
 		updated := false
+		rootAt := -1
+		if block.rootLine != "" {
+			rootAt = block.managedRootLine(lines)
+		}
 		for i, line := range lines {
 			if next, ok := block.upgrades[strings.TrimSpace(line)]; ok {
 				// next may be several lines: each keeps the old line's indent.
 				indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 				lines[i] = strings.Replace(line, strings.TrimSpace(line), strings.ReplaceAll(next, "\n", "\n"+indent), 1)
 				updated = true
-			} else if trimmed := strings.TrimSpace(line); block.rootLine != "" && isHookRootLine(trimmed) && trimmed != block.rootLine {
+			} else if trimmed := strings.TrimSpace(line); i == rootAt && trimmed != block.rootLine {
 				// otherProjectRefusal let it through: --force.
 				lines[i] = strings.Replace(line, trimmed, block.rootLine, 1)
 				updated = true
 			}
 		}
+		content := strings.Join(lines, "\n")
+		if block.rootLine != "" && !block.pointsAtProject(content) {
+			return 0, block.unlocatedRefusal(path)
+		}
 		if !updated {
 			return hookUnchanged, nil
 		}
-		return hookUpdated, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o755)
+		return hookUpdated, os.WriteFile(path, []byte(content), 0o755)
 	}
 	if reason := appendBlocker(string(existing)); reason != "" {
 		return 0, fmt.Errorf("%s %s, so checks appended to it would never run; add these lines by hand where they run:\n\n%s", path, reason, block.text())

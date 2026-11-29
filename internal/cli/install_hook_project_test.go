@@ -161,7 +161,7 @@ func TestInstallHook_RerunPointsAnInstalledHookAtTheSubfolderProject(t *testing.
 	// without --force.
 	for _, args := range [][]string{nil, {"--post-checkout"}} {
 		_, err := runInstallHook(args...)
-		if err == nil || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "another project folder") {
+		if err == nil || !strings.Contains(err.Error(), "--force") || !strings.Contains(err.Error(), "one hook runs in one folder") {
 			t.Fatalf("install-hook %v: want a refusal naming --force, got %v", args, err)
 		}
 	}
@@ -286,5 +286,71 @@ func TestInstallHook_AWorktreeDoesNotRedirectAnotherWorktreesHook(t *testing.T) 
 				t.Errorf("the main worktree's hook changed:\n%s", got)
 			}
 		})
+	}
+}
+
+// A hand-written line before the block may use the same assignment as
+// the block. It is the user's: an install reads and changes only the
+// line inside the block, found from the sentinel.
+func TestInstallHook_LeavesAMatchingLineOutsideTheBlockAlone(t *testing.T) {
+	root, _ := subfolderProject(t, "app")
+	hook := filepath.Join(root, ".git", "hooks", "pre-commit")
+	preamble := "#!/bin/sh\n" + projectHookRootLine + "\ncd \"$root\" && make lint\n\n"
+	appLine := `root="$(git rev-parse --show-toplevel)/app" || exit 1`
+
+	// The block runs at the root: the install is refused, and --force
+	// changes the block's line only.
+	if err := os.WriteFile(hook, []byte(preamble+projectHook.text()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runInstallHook(); err == nil || !strings.Contains(err.Error(), "--force") {
+		t.Fatalf("want a refusal naming --force, got %v", err)
+	}
+	if got := readHook(t, hook); got != preamble+projectHook.text() {
+		t.Fatalf("the refused install changed the hook:\n%s", got)
+	}
+	if out, err := runInstallHook("--force"); err != nil || !strings.Contains(out, "updated the checks in") {
+		t.Fatalf("install-hook --force: %v %q", err, out)
+	}
+	got := readHook(t, hook)
+	if !strings.HasPrefix(got, preamble) {
+		t.Errorf("the lines before the block changed:\n%s", got)
+	}
+	if want := preamble + strings.Replace(projectHook.text(), projectHookRootLine, appLine, 1); got != want {
+		t.Errorf("hook:\n%s\nwant:\n%s", got, want)
+	}
+
+	// The preamble's root line does not hide where the block runs.
+	if out, err := runInstallHook(); err != nil || !strings.Contains(out, "already runs the checks") {
+		t.Errorf("rerun in app: %v %q", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, root)
+	if _, err := runInstallHook(); err == nil || !strings.Contains(err.Error(), appLine) {
+		t.Errorf("install at the root over a block for app: want a refusal naming its line, got %v", err)
+	}
+	if after := readHook(t, hook); after != got {
+		t.Errorf("the refused install changed the hook:\n%s", after)
+	}
+}
+
+// A block edited by hand may have lost the line that names its folder.
+// --force does not guess where it went.
+func TestInstallHook_ForceDoesNotGuessInAnEditedBlock(t *testing.T) {
+	root, _ := subfolderProject(t, "app")
+	hook := filepath.Join(root, ".git", "hooks", "pre-commit")
+	edited := "#!/bin/sh\n" + projectHook.sentinel + "\n# moved by hand\n" + projectHookResolver + "\n\"$agnostic_ai_bin\" project --check --against index || exit 1\n"
+	if err := os.WriteFile(hook, []byte(edited), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := runInstallHook("--force")
+	if err == nil || !strings.Contains(err.Error(), "by hand") {
+		t.Fatalf("want a refusal asking for a hand edit, got %v", err)
+	}
+	if got := readHook(t, hook); got != edited {
+		t.Errorf("the hook changed:\n%s", got)
 	}
 }
