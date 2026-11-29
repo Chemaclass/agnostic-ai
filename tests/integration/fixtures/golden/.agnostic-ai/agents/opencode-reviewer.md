@@ -2,7 +2,7 @@
 name: opencode-reviewer
 target: opencode
 description: Review files within project permission limits.
-can: [read]
+tools: Read, Grep
 ---
 
 Review project files.
