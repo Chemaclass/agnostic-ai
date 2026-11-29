@@ -154,7 +154,7 @@ func TestExplainFile_CodexNotConfigured(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 	_, err := runExplainFile(t, "--file", "a.go", "--target", "codex")
-	if err == nil || !strings.Contains(err.Error(), "not a configured target") {
+	if err == nil || !strings.Contains(err.Error(), "is not in this run's targets (claude)") {
 		t.Errorf("expected not configured error, got %v", err)
 	}
 }

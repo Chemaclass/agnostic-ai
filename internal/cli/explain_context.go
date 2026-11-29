@@ -151,7 +151,7 @@ func (l *sessionLoad) addFileContext(output, text string, layers []instructionLa
 
 func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (explainContextOutput, error) {
 	if !slices.Contains(cfg.Targets, target) {
-		return explainContextOutput{}, fmt.Errorf("explain --context: %s is not a configured target", target)
+		return explainContextOutput{}, notATargetError(target, cfg.Targets)
 	}
 	loads, err := projectSessionLoads(cfg, projectKindSupport(cfg), b)
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -80,9 +81,9 @@ func validateExplainInput(args []string, file, target string) error {
 	case file != "" && target == "":
 		return fmt.Errorf("--file requires --target (supported: %s)", strings.Join(fileContextTargets, ", "))
 	case file == "" && target != "":
-		return errors.New("--target applies only with --file")
+		return errs.Coded(errs.CodeFlagConflict, "--target needs --file or --context")
 	case file == "" && len(args) == 0:
-		return errors.New("explain needs a spec path, an AAI-NNN error code, a LINTNNN lint code, or --file")
+		return errs.Coded(errs.CodeFlagConflict, "explain needs a spec path, an AAI-NNN or LINTNNN code, --file, --context, or --inputs")
 	}
 	return nil
 }
@@ -95,7 +96,7 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 		return explainFileOutput{}, fmt.Errorf("explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
 	}
 	if !slices.Contains(cfg.Targets, target) {
-		return explainFileOutput{}, fmt.Errorf("explain --file: %s is not a configured target; add it to targets in agnostic-ai.yaml", target)
+		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
 	_, rel, err := normalizeInputPath(input, projectRoot)
 	if err != nil {

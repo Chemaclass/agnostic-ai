@@ -333,7 +333,7 @@ func TestExplainFile_CursorNotConfigured(t *testing.T) {
 	silence(t)
 
 	_, err := runExplainFile(t, "--file", "a.go", "--target", "cursor")
-	if err == nil || !strings.Contains(err.Error(), "not a configured target") {
+	if err == nil || !strings.Contains(err.Error(), "is not in this run's targets (claude)") {
 		t.Fatalf("want not-configured error, got %v", err)
 	}
 }
