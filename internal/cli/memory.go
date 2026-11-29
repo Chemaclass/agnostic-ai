@@ -37,15 +37,40 @@ var defaultMemoryStores = []memoryStore{
 	{scope: "personal", dir: filepath.Dir(filepath.FromSlash(adapters.PersonalMemoryIndexPath))},
 }
 
-// memoryCommandRoot returns the project `memory path` finds, as a
-// resolved absolute path. A working directory with its own config, or
-// with no project around it, is the root itself, named ".".
+// memoryCommandRoot returns the project of the working directory as a
+// resolved absolute path, or "." when the working directory is the
+// project: it has a config or a store of its own, or nothing around it
+// is a project. Below that it is the nearest folder with a config, up
+// to the root of the Git checkout and never past it, since a nested
+// checkout is not part of the project around it. A checkout with no
+// config is its own project.
 func memoryCommandRoot() string {
-	if _, _, missing := config.ResolveConfigPath("."); missing == nil {
+	if _, _, missing := config.ResolveConfigPath("."); missing == nil || anyMemoryStore(defaultMemoryStores) {
 		return "."
 	}
-	if root := memoryProjectRoot(""); root != "" {
-		return root
+	wd, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	top := ""
+	if out, err := gitOutput(wd, nil, "rev-parse", "--show-toplevel"); err == nil {
+		top = canonicalDir(strings.TrimSpace(out))
+	}
+	isUser := userRootMatcher()
+	for dir := canonicalDir(wd); ; {
+		if !isUser(dir) {
+			if _, _, missing := config.ResolveConfigPath(dir); missing == nil {
+				return dir
+			}
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir || top != "" && sameFileOnDisk(dir, top) {
+			break
+		}
+		dir = parent
+	}
+	if top != "" && !isUser(top) {
+		return top
 	}
 	return "."
 }

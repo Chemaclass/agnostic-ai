@@ -181,3 +181,49 @@ func TestMemoryLint_SameSizeFindingAndStrictExitFromASubfolder(t *testing.T) {
 		t.Error("memory lint --strict must fail from a subfolder as it does at the root")
 	}
 }
+
+// gitCheckoutWithFact makes a Git checkout at dir whose project store
+// holds one fact and an empty index, and returns the index path.
+func gitCheckoutWithFact(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+	writeMemory(t, dir, ".agnostic-ai/memory", map[string]string{
+		"MEMORY.md": "",
+		"fact.md":   memoryFact("Fact", "project", "A fact"),
+	})
+	return filepath.Join(dir, ".agnostic-ai", "memory", "MEMORY.md")
+}
+
+func TestMemoryIndex_NestedCheckoutKeepsItsOwnStore(t *testing.T) {
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	outer := t.TempDir()
+	outerIndex := gitCheckoutWithFact(t, outer)
+	writeFile(t, filepath.Join(outer, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	inner := filepath.Join(outer, "vendor", "lib")
+	innerIndex := gitCheckoutWithFact(t, inner)
+	if err := os.MkdirAll(filepath.Join(inner, "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dir := range []string{inner, filepath.Join(inner, "pkg")} {
+		writeFile(t, innerIndex, "")
+		testutil.Chdir(t, dir)
+
+		out, err := runRoot(t, "memory", "index")
+
+		if err != nil {
+			t.Fatalf("memory index in %s: %v\n%s", dir, err, out)
+		}
+		if got, err := os.ReadFile(innerIndex); err != nil || string(got) != "- [Fact](fact.md): A fact\n" {
+			t.Errorf("in %s the nested checkout's index = %q, err=%v", dir, got, err)
+		}
+		if got, err := os.ReadFile(outerIndex); err != nil || string(got) != "" {
+			t.Errorf("in %s the outer index changed to %q, err=%v", dir, got, err)
+		}
+	}
+}
