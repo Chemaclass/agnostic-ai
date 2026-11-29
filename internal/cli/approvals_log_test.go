@@ -83,6 +83,60 @@ func TestApprovalsLog_AlignsTheCallColumn(t *testing.T) {
 	}
 }
 
+// A settings event and apply_patch are wider than the old tool and call
+// columns, and shifted the columns after them.
+func TestApprovalsLog_AlignsEveryColumn(t *testing.T) {
+	source := approvalsHome(t, "")
+	log := approvals.Log{Path: approvals.LogPath(source)}
+	now := time.Now()
+	for _, e := range []approvals.Entry{
+		{Time: now.Add(-2 * time.Minute), Tool: "settings", Call: "Bash", Detail: "DETAIL", Mode: "yolo", Decision: approvals.Approved},
+		{Time: now.Add(-time.Minute), Tool: "claude", Call: "apply_patch", Detail: "DETAIL", Mode: "yolo", Decision: approvals.Approved},
+		{Time: now, Tool: "codex", Call: "Bash", Detail: "DETAIL", Mode: "yolo", Decision: approvals.Approved},
+	} {
+		if err := log.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := strings.Split(strings.TrimRight(runApprovalsLog(t), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want 3 lines, got %q", lines)
+	}
+	for _, column := range []string{string(approvals.Approved), "DETAIL"} {
+		at := strings.Index(lines[0], column)
+		for _, line := range lines[1:] {
+			if got := strings.Index(line, column); got != at {
+				t.Errorf("%q starts at %d and %d:\n%s", column, at, got, strings.Join(lines, "\n"))
+			}
+		}
+	}
+}
+
+// One damaged entry must not pad every other row to its width.
+func TestApprovalsLog_BoundsTheColumnWidth(t *testing.T) {
+	source := approvalsHome(t, "")
+	log := approvals.Log{Path: approvals.LogPath(source)}
+	now := time.Now()
+	for _, e := range []approvals.Entry{
+		{Time: now.Add(-time.Minute), Tool: "claude", Call: strings.Repeat("x", 5000), Detail: "long", Mode: "yolo", Decision: approvals.Approved},
+		{Time: now, Tool: "claude", Call: "Bash", Detail: "short", Mode: "yolo", Decision: approvals.Approved},
+	} {
+		if err := log.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines := strings.Split(strings.TrimRight(runApprovalsLog(t), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("want 2 lines, got %d", len(lines))
+	}
+	if !strings.Contains(lines[0], strings.Repeat("x", 5000)) {
+		t.Error("the long call is cut")
+	}
+	if len(lines[1]) > 200 {
+		t.Errorf("the ordinary row is %d bytes wide", len(lines[1]))
+	}
+}
+
 func TestApprovalsLog_SaysWhenSinceLeavesNothing(t *testing.T) {
 	source := approvalsHome(t, "")
 	empty := runApprovalsLog(t, "--since", "1h")
