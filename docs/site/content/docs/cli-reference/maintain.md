@@ -181,7 +181,7 @@ command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook guard stop
 | `after-edit` | Lint errors in the specs the edit touched. Reads event data on stdin, like [`hook paths`](#hook-paths). |
 | `stop` | Specs changed without a sync. It passes when the agent already continued from a stop hook, so the notice cannot loop. |
 
-It uses the nearest `agnostic-ai.yaml` at or above the current directory. It exits 0 when it cannot read the event data or config.
+It uses the nearest `agnostic-ai.yaml` at or above the current directory. It exits 0 when it cannot read the event data or config. A name other than `after-edit` or `stop` exits 1, in a project or not.
 
 | Flag | Description |
 |------|-------------|
