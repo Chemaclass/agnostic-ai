@@ -82,7 +82,7 @@ func validateExplainInput(args []string, file, target string) error {
 	case file == "" && target != "":
 		return errors.New("--target applies only with --file")
 	case file == "" && len(args) == 0:
-		return errors.New("explain needs a spec path, an AAI-NNN error code, or --file")
+		return errors.New("explain needs a spec path, an AAI-NNN error code, a LINTNNN lint code, or --file")
 	}
 	return nil
 }
