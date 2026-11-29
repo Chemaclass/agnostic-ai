@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -100,6 +102,37 @@ func TestGroupCommands_BareGroupStillPrintsHelp(t *testing.T) {
 			}
 			if !strings.Contains(out, "agnostic-ai "+group+" [command]") || !strings.Contains(out, "Available Commands:") {
 				t.Errorf("output is not the %s help:\n%s", group, out)
+			}
+		})
+	}
+}
+
+// A bare group only prints its help. The wrappers that every running
+// command gets, the CPU profile and the guided upgrade, must not start:
+// the profile would truncate the file named here.
+func TestGroupCommands_BareGroupRunsNoCommandWrapper(t *testing.T) {
+	for _, group := range []string{"hook", "memory", "handoff", "mailbox", "conversations", "mcp"} {
+		t.Run(group, func(t *testing.T) {
+			profile := filepath.Join(t.TempDir(), "cpu.pprof")
+			if err := os.WriteFile(profile, []byte("sentinel"), 0o600); err != nil {
+				t.Fatalf("%s: %v", profile, err)
+			}
+			t.Setenv("AGNOSTIC_AI_PROFILE", profile)
+
+			out, err := runCLI(t, group)
+
+			if err != nil {
+				t.Errorf("err = %v, want none", err)
+			}
+			if !strings.Contains(out, "agnostic-ai "+group+" [command]") {
+				t.Errorf("output is not the %s help:\n%s", group, out)
+			}
+			got, err := os.ReadFile(profile)
+			if err != nil {
+				t.Fatalf("%s: %v", profile, err)
+			}
+			if string(got) != "sentinel" {
+				t.Errorf("the profile file was rewritten (%d bytes), want it untouched", len(got))
 			}
 		})
 	}
