@@ -503,8 +503,10 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	// Drift fails doctor, so --quiet still names the files. With --fix
 	// they are reconciled next, and --quiet stays silent.
 	if section.quiet && !opts.fix {
-		if slices.ContainsFunc(displayReports, func(r driftReport) bool { return r.hasDrift() }) {
-			section.open()
+		for _, r := range displayReports {
+			if r.hasDrift() {
+				section.open()
+			}
 		}
 		defer func(previous int) { verbosity = previous }(verbosity)
 		verbosity = levelDefault

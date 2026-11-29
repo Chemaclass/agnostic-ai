@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -56,9 +55,10 @@ func collectDoctorAdvisories(cfg *config.Config, b spec.Bundle, targets []string
 	// Text mode prints a file sync leaves out whether or not
 	// sync.unmanaged lists it, so --json lists it too, after the rest.
 	found, leftOut := withoutLeftOutClaudeAgents(found, b, cfg)
-	found = slices.DeleteFunc(found, func(f unmanagedFinding) bool { return cfg.IsUnmanaged(f.Path) })
 	for _, f := range append(found, leftOut...) {
-		out.unmanaged = append(out.unmanaged, unmanagedRecord{Path: filepath.ToSlash(f.Path), Target: f.Target, Duplicate: f.Duplicate, Reason: f.Reason})
+		if f.Reason != "" || !cfg.IsUnmanaged(f.Path) {
+			out.unmanaged = append(out.unmanaged, unmanagedRecord{Path: filepath.ToSlash(f.Path), Target: f.Target, Duplicate: f.Duplicate, Reason: f.Reason})
+		}
 	}
 	return out
 }

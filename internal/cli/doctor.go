@@ -62,9 +62,16 @@ func reportInstalledCLIs(cmd *cobra.Command) {
 // A kind whose spec lint already reports as LINT004 is left to "Spec
 // health", so one finding prints once, with the severity lint gives it.
 func reportUnsupportedKinds(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, lint []lintFinding) {
-	issues := slices.DeleteFunc(lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg)), func(i validationIssue) bool {
-		return slices.ContainsFunc(lint, func(f lintFinding) bool { return f.Code == "LINT004" && f.Path == i.Path })
-	})
+	var issues []validationIssue
+kinds:
+	for _, i := range lintOrphanKinds(b, cfg.Targets, projectKindSupport(cfg)) {
+		for _, f := range lint {
+			if f.Code == "LINT004" && f.Path == i.Path {
+				continue kinds
+			}
+		}
+		issues = append(issues, i)
+	}
 	if len(issues) == 0 {
 		return
 	}
