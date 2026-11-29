@@ -1,3 +1,4 @@
 ### General
 
 - `serve` exits 1 with the `AAI-003` error when the folder has no project config, also from a subfolder of a project. Before, it started and answered every page with HTTP 500.
+- `serve` says `<address> is already in use` when the port is taken, names the agnostic-ai server that holds it, and points to `--addr` and `view`. Before, it printed Go's `listen tcp ... bind` text.

@@ -132,7 +132,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			ln, err := net.Listen("tcp", addr)
 			if err != nil {
-				return fmt.Errorf("listen on %s: %w", addr, err)
+				return serveListenError(addr, err, cmd.HasParent())
 			}
 			url := "http://" + ln.Addr().String() + "/"
 			out := cmd.OutOrStdout()
@@ -434,6 +434,33 @@ func openBrowser(url string) error {
 		cmd = exec.Command("xdg-open", url)
 	}
 	return cmd.Start()
+}
+
+// wordedError says msg and keeps err for errors.Is and errors.As.
+type wordedError struct {
+	msg string
+	err error
+}
+
+func (e *wordedError) Error() string { return e.msg }
+func (e *wordedError) Unwrap() error { return e.err }
+
+// serveListenError words a taken address with a next step. view runs
+// serve outside the root command and words its own port errors, so it
+// gets the plain wrap; both keep the listen error view matches on.
+func serveListenError(addr string, err error, direct bool) error {
+	// 10048 is WSAEADDRINUSE, which Windows reports for a taken address.
+	inUse := errors.Is(err, syscall.EADDRINUSE) || (runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10048)))
+	if !direct || !inUse {
+		return fmt.Errorf("listen on %s: %w", addr, err)
+	}
+	host, _, _ := net.SplitHostPort(addr)
+	holder := ""
+	if running := probeViewServer(addr, viewProbeTimeout); running != nil {
+		holder = " by an agnostic-ai server for " + running.Root
+	}
+	return &wordedError{err: err, msg: fmt.Sprintf("%s is already in use%s; pass --addr %s, or run agnostic-ai view to reuse a running server",
+		addr, holder, net.JoinHostPort(host, "<port>"))}
 }
 
 func validateServeAddr(addr string) error {

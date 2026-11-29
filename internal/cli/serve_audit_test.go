@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,5 +43,44 @@ func TestServe_StartsWithAConfigErrorThePageReports(t *testing.T) {
 	root.SetArgs([]string{"serve", "--api-only", "--addr", "127.0.0.1:0", "--stop-with-stdin"})
 	if err := root.Execute(); err != nil || !strings.Contains(out.String(), "Serving agnostic-ai at ") {
 		t.Errorf("serve with an invalid config = %q, %v; want it to start as before", out.String(), err)
+	}
+}
+
+func TestServe_SaysWhatToDoWhenTheAddressIsInUse(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	other := t.TempDir()
+	for name, identity := range map[string]*viewServer{
+		"another program":      nil,
+		"an agnostic-ai serve": {OK: true, Root: other, UI: true},
+	} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().String()
+		if identity != nil {
+			servePeer(t, ln, *identity)
+		} else {
+			t.Cleanup(func() { _ = ln.Close() })
+		}
+		_, err = runCLI(t, "serve", "--addr", addr)
+		if err == nil {
+			t.Fatalf("%s: serve started on a taken address", name)
+		}
+		text := err.Error()
+		if strings.Contains(text, "listen tcp") || !strings.Contains(text, addr+" is already in use") || !strings.Contains(text, "--addr 127.0.0.1:<port>") {
+			t.Errorf("%s: error = %q", name, text)
+		}
+		if named := strings.Contains(text, other); named != (identity != nil) {
+			t.Errorf("%s: error = %q, names the served root = %t", name, text, named)
+		}
+		// view finds the listen error underneath.
+		var listenErr *net.OpError
+		if !errors.As(err, &listenErr) || listenErr.Op != "listen" {
+			t.Errorf("%s: error %v does not wrap the listen error", name, err)
+		}
 	}
 }
