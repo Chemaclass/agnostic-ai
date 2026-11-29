@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -110,5 +111,13 @@ func TestConversationsRun_HandsTheIDToTheRunner(t *testing.T) {
 	run, _, err := root.Find([]string{"conversations", "run"})
 	if err != nil || !run.Hidden {
 		t.Errorf("run is not hidden: %v", err)
+	}
+}
+
+func TestConversationsStart_HelpStatesTheBriefLimit(t *testing.T) {
+	long := newConversationsStartCmd().Long
+
+	if want := strconv.Itoa(conversations.BriefLimit) + " bytes"; !strings.Contains(long, want) {
+		t.Errorf("Long text does not hold %q:\n%s", want, long)
 	}
 }

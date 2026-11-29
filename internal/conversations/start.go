@@ -17,13 +17,13 @@ import (
 	"unicode/utf8"
 )
 
-// briefLimit bounds a brief, the new conversation's first prompt.
-const briefLimit = 4096
+// BriefLimit bounds a brief, the new conversation's first prompt, in bytes.
+const BriefLimit = 4096
 
 // briefFileLimit bounds what the runner reads of a brief file. JSON
 // writes a control character as six bytes, so a full brief can grow to
 // six times its size.
-const briefFileLimit = 8 * briefLimit
+const briefFileLimit = 8 * BriefLimit
 
 // briefsKept is how long a brief no tab ran stays before a later start
 // removes it.
@@ -110,8 +110,8 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 	if strings.ContainsRune(brief, 0) || !utf8.ValidString(brief) {
 		return StartReply{}, errors.New("the brief holds a null byte or text that is not UTF-8; a tool cannot take it as its first prompt")
 	}
-	if len(brief) > briefLimit {
-		return StartReply{}, fmt.Errorf("the brief is %d bytes; keep it to %d", len(brief), briefLimit)
+	if len(brief) > BriefLimit {
+		return StartReply{}, fmt.Errorf("the brief is %d bytes; keep it to %d", len(brief), BriefLimit)
 	}
 	table, err := s.Processes.Table()
 	if err != nil {
