@@ -117,6 +117,46 @@ func TestRevertCmd_TextAndJSONReportTheSamePaths(t *testing.T) {
 	}
 }
 
+// A recorded backup of an output sync removed is not an entry point, so
+// it is counted in a group of its own (#4205).
+func TestRevertCmd_ListsRemovedOutputsInTheirOwnGroup(t *testing.T) {
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := runCLI(t, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	write("agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	write(".agnostic-ai/rules/r2.md", "---\nname: r2\n---\nrule two")
+	run("sync")
+	write(".claude/rules/r2.md", "hand edit\n")
+	write(".agnostic-ai/rules/r2.md", "---\nname: r2\n---\nrule two, changed")
+	run("sync", "--backup")
+	if err := os.Remove(".agnostic-ai/rules/r2.md"); err != nil {
+		t.Fatal(err)
+	}
+	run("sync")
+	requireExists(t, ".claude/rules/r2.md", false)
+	requireExists(t, ".claude/rules/r2.md.bak", true)
+
+	buf := captureLog(t)
+	run("revert", "--dry-run", "-v")
+	got := buf.String()
+	want := "← revert removed outputs\n    restore: .claude/rules/r2.md ← .claude/rules/r2.md.bak\n    1 file would be restored from .bak\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("revert --dry-run -v printed:\n%s\nwant it to contain:\n%s", got, want)
+	}
+}
+
 func TestRevertOne_RestoresFromBak(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)

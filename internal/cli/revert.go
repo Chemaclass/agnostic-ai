@@ -113,7 +113,11 @@ func newRevertCmd() *cobra.Command {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
 			records, failures := collectRevert(cfg, b, opts)
-			printRevert(append(slices.Clone(effective), revertEntryPoints), records, dryRun)
+			groups := append(slices.Clone(effective), revertEntryPoints)
+			if slices.ContainsFunc(records, func(r revertRecord) bool { return r.group == revertRemovedOutputs }) {
+				groups = append(groups, revertRemovedOutputs)
+			}
+			printRevert(groups, records, dryRun)
 			if len(failures) > 0 {
 				return failures[0].err
 			}
@@ -147,6 +151,10 @@ type revertOptions struct {
 // revertEntryPoints is the group of the files sync writes outside
 // adapter emission.
 const revertEntryPoints = "entry-points"
+
+// revertRemovedOutputs is the group of the recorded backups of outputs
+// sync removed. Such a file belongs to no target of this run.
+const revertRemovedOutputs = "removed outputs"
 
 // revertRecord is what revert did to one path.
 type revertRecord struct {
@@ -249,7 +257,7 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 	}
 	if opts.unfiltered {
 		for _, p := range missingRecordedBackups(cfg) {
-			rec := revertRecord{group: revertEntryPoints, target: "agnostic-ai", path: p, restoreOnly: true}
+			rec := revertRecord{group: revertRemovedOutputs, target: "agnostic-ai", path: p, restoreOnly: true}
 			if !revert(rec, false, func(err error) error { return fmt.Errorf("recorded backup: %w", err) }) {
 				return records, failures
 			}
