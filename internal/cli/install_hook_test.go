@@ -182,8 +182,7 @@ func TestInstallHook_Shared_CreatesGithooksDir(t *testing.T) {
 }
 
 func TestInstallHook_SharedFlag(t *testing.T) {
-	dir := setupGitRepo(t)
-	testutil.Chdir(t, dir)
+	dir := hookProjectRepo(t)
 
 	if _, err := runInstallHook("--shared"); err != nil {
 		t.Fatalf("install-hook --shared: %v", err)

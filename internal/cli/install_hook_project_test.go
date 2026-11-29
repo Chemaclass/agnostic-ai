@@ -1,0 +1,231 @@
+package cli
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+const hookTestConfig = "version: 1\ntargets: [claude]\n"
+
+// subfolderProject is a git repository whose project lives in folder,
+// below the root. It enters the project and returns both folders.
+func subfolderProject(t *testing.T, folder string) (root, project string) {
+	t.Helper()
+	root = setupGitRepo(t)
+	project = filepath.Join(root, filepath.FromSlash(folder))
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, project)
+	return root, project
+}
+
+// runHookFile runs a written hook the way git does: from the worktree
+// root, with the fake agnostic-ai first on PATH.
+func runHookFile(t *testing.T, root, bin, hook string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command("sh", append([]string{hook}, args...)...)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func canonicalPath(t *testing.T, path string) string {
+	t.Helper()
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return real
+}
+
+// A git hook starts at the worktree root. The hook of a project kept in
+// a folder below it ran the check at the root, where there is no config,
+// so every commit failed.
+func TestInstallHook_SubfolderProjectHookRunsInTheProjectFolder(t *testing.T) {
+	// The subtest name lands in the temp paths the fake binary quotes.
+	for name, folder := range map[string]string{"plain": "app", "nested": "packages/web", "shell characters": `my "$HOME" \` + "`app`"} {
+		t.Run(name, func(t *testing.T) {
+			bin, log := fakeAgnosticAI(t)
+			root, project := subfolderProject(t, folder)
+
+			if out, err := runInstallHook(); err != nil {
+				t.Fatalf("install-hook: %v %s", err, out)
+			}
+			hook := filepath.Join(root, ".git", "hooks", "pre-commit")
+			if out, err := runHookFile(t, root, bin, hook); err != nil {
+				t.Fatalf("the hook failed for a clean index: %v %s", err, out)
+			}
+			calls, _ := os.ReadFile(log)
+			if want := "project --check --against index cwd=" + canonicalPath(t, project); strings.TrimSpace(string(calls)) != want {
+				t.Errorf("hook calls = %q, want %q", calls, want)
+			}
+
+			git(t, root, "add", "-A")
+			if out, err := runGitWithFakeCLI(t, root, bin, "commit", "-q", "-m", "one"); err != nil {
+				t.Errorf("the commit was refused: %v %s", err, out)
+			}
+			if out, err := runInstallHook(); err != nil || !strings.Contains(out, "already runs the checks") {
+				t.Errorf("rerun: %v %q", err, out)
+			}
+		})
+	}
+}
+
+func TestInstallHook_WithoutAConfigWritesNoHook(t *testing.T) {
+	for name, args := range map[string][]string{"local": nil, "shared": {"--shared"}, "forced": {"--force"}} {
+		t.Run(name, func(t *testing.T) {
+			dir := setupGitRepo(t)
+			testutil.Chdir(t, dir)
+
+			_, err := runInstallHook(args...)
+			if err == nil || !strings.Contains(err.Error(), "AAI-003") || !strings.Contains(err.Error(), "agnostic-ai.yaml") {
+				t.Fatalf("want the missing config error, got %v", err)
+			}
+			for _, path := range []string{filepath.Join(".git", "hooks", "pre-commit"), ".githooks"} {
+				if _, err := os.Stat(filepath.Join(dir, path)); !os.IsNotExist(err) {
+					t.Errorf("wrote %s without a config: %v", path, err)
+				}
+			}
+			if hooksPath, _ := exec.Command("git", "-C", dir, "config", "core.hooksPath").Output(); len(hooksPath) != 0 {
+				t.Errorf("set core.hooksPath without a config: %s", hooksPath)
+			}
+		})
+	}
+}
+
+// The sync hooks skip a root with no config, so installing them before
+// the project exists keeps working. It warns, since they do nothing yet.
+func TestInstallHookPostCheckout_WithoutAConfigWarnsAndInstalls(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+
+	out, err := runInstallHook("--post-checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "warning: no agnostic-ai.yaml at the repository root") || !strings.Contains(out, "do nothing until one is there") {
+		t.Errorf("want a warning that the hooks do nothing yet, got %q", out)
+	}
+	if got := readHook(t, postCheckoutHookPath(dir)); got != "#!/bin/sh\n"+postCheckoutHook.text() {
+		t.Errorf("hook differs from the root one:\n%s", got)
+	}
+}
+
+// From a folder inside a project at the root, the hook still runs at the
+// root, as it did before.
+func TestInstallHook_FromAFolderInsideARootProjectChecksTheRoot(t *testing.T) {
+	dir := hookProjectRepo(t)
+	src := filepath.Join(dir, "src")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, src)
+
+	if out, err := runInstallHook(); err != nil {
+		t.Fatalf("install-hook: %v %s", err, out)
+	}
+	if got := readHook(t, filepath.Join(dir, ".git", "hooks", "pre-commit")); got != "#!/bin/sh\n"+projectHook.text() {
+		t.Errorf("hook differs from the root one:\n%s", got)
+	}
+}
+
+// A hook an older version installed from the subfolder runs at the root.
+// Installing again points it at the project and keeps the rest.
+func TestInstallHook_RerunPointsAnInstalledHookAtTheSubfolderProject(t *testing.T) {
+	bin, log := fakeAgnosticAI(t)
+	root, project := subfolderProject(t, "app")
+	hooks := filepath.Join(root, ".git", "hooks")
+	old := map[string]string{
+		"pre-commit":    "#!/bin/sh\necho mine\n\n" + projectHook.text(),
+		"post-merge":    "#!/bin/sh\n" + postMergeHook.text(),
+		"post-checkout": "#!/bin/sh\n" + postCheckoutHook.sentinel + "\n" + postCheckoutHook.legacyChecks + "\n",
+	}
+	for file, content := range old {
+		if err := os.WriteFile(filepath.Join(hooks, file), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, args := range [][]string{nil, {"--post-checkout"}} {
+		out, err := runInstallHook(args...)
+		if err != nil || !strings.Contains(out, "updated the checks in") {
+			t.Fatalf("install-hook %v: %v %q", args, err, out)
+		}
+	}
+	rootLine := `root="$(git rev-parse --show-toplevel)/app" || exit 1`
+	got := readHook(t, filepath.Join(hooks, "pre-commit"))
+	if want := strings.Replace(old["pre-commit"], projectHookRootLine, rootLine, 1); got != want {
+		t.Errorf("pre-commit:\n%s\nwant:\n%s", got, want)
+	}
+	for _, file := range []string{"post-merge", "post-checkout", "post-rewrite"} {
+		if got := readHook(t, filepath.Join(hooks, file)); !strings.Contains(got, rootLine) || strings.Contains(got, projectHookRootLine) {
+			t.Errorf("%s does not run in app:\n%s", file, got)
+		}
+	}
+	if out, err := runHookFile(t, root, bin, filepath.Join(hooks, "post-merge"), "0"); err != nil {
+		t.Fatalf("post-merge: %v %s", err, out)
+	}
+	calls, _ := os.ReadFile(log)
+	if want := "project cwd=" + canonicalPath(t, project); strings.TrimSpace(string(calls)) != want {
+		t.Errorf("post-merge calls = %q, want %q", calls, want)
+	}
+	for _, args := range [][]string{nil, {"--post-checkout"}} {
+		if out, err := runInstallHook(args...); err != nil || strings.Contains(out, "updated") {
+			t.Errorf("rerun of install-hook %v changed the hooks again: %v %q", args, err, out)
+		}
+	}
+}
+
+// One hook runs in one folder. A hook that works for the project at the
+// root is not moved to a second project below it without a word.
+func TestInstallHook_KeepsAHookInstalledForAnotherProject(t *testing.T) {
+	root, _ := subfolderProject(t, "app")
+	if err := os.WriteFile(filepath.Join(root, "agnostic-ai.yaml"), []byte(hookTestConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(root, ".git", "hooks", "pre-commit")
+	installed := "#!/bin/sh\n" + projectHook.text()
+	if err := os.WriteFile(hook, []byte(installed), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := runInstallHook()
+	if err == nil || !strings.Contains(err.Error(), "another project folder") || !strings.Contains(err.Error(), `--show-toplevel)/app"`) {
+		t.Fatalf("want a refusal naming the line to change, got %v", err)
+	}
+	if got := readHook(t, hook); got != installed {
+		t.Errorf("the hook changed:\n%s", got)
+	}
+
+	testutil.Chdir(t, root)
+	if out, err := runInstallHook(); err != nil || !strings.Contains(out, "already runs the checks") {
+		t.Errorf("install-hook at the root: %v %q", err, out)
+	}
+}
+
+func TestInstallHook_SharedFromASubfolderProject(t *testing.T) {
+	bin, log := fakeAgnosticAI(t)
+	root, project := subfolderProject(t, "app")
+
+	if out, err := runInstallHook("--shared"); err != nil {
+		t.Fatalf("install-hook --shared: %v %s", err, out)
+	}
+	hook := filepath.Join(root, ".githooks", "pre-commit")
+	if out, err := runHookFile(t, root, bin, hook); err != nil {
+		t.Fatalf("the shared hook failed: %v %s", err, out)
+	}
+	calls, _ := os.ReadFile(log)
+	if !strings.Contains(string(calls), "cwd="+canonicalPath(t, project)) {
+		t.Errorf("the shared hook did not run in the project: %q", calls)
+	}
+}
