@@ -142,6 +142,45 @@ func TestInitCmd_SecondRunNamesTheNextStep(t *testing.T) {
 	}
 }
 
+// --memory printed the same output as a plain init.
+func TestInitCmd_MemoryIsConfirmedInTheOutput(t *testing.T) {
+	const line = "enabled shared memory"
+	const repoMode = "repo mode, set in agnostic-ai.local.yaml"
+
+	t.Run("in Git with managed ignores", func(t *testing.T) {
+		dir := t.TempDir()
+		gitInit(t, dir)
+		testutil.Chdir(t, dir)
+		out := captureLogOut(t)
+		if _, err := runRoot(t, "init", "--all", "--memory"); err != nil {
+			t.Fatalf("init --memory: %v", err)
+		}
+		if got := out.String(); !strings.Contains(got, line) || !strings.Contains(got, repoMode) {
+			t.Errorf("output should confirm memory and its repo mode:\n%s", got)
+		}
+	})
+	t.Run("outside Git", func(t *testing.T) {
+		testutil.TempCwd(t)
+		out := captureLogOut(t)
+		if _, err := runRoot(t, "init", "--all", "--memory"); err != nil {
+			t.Fatalf("init --memory: %v", err)
+		}
+		if got := out.String(); !strings.Contains(got, line) || strings.Contains(got, repoMode) {
+			t.Errorf("output should confirm memory without a repo mode it did not set:\n%s", got)
+		}
+	})
+	t.Run("without --memory", func(t *testing.T) {
+		testutil.TempCwd(t)
+		out := captureLogOut(t)
+		if _, err := runRoot(t, "init", "--all"); err != nil {
+			t.Fatalf("init: %v", err)
+		}
+		if got := out.String(); strings.Contains(got, "memory") {
+			t.Errorf("a plain init should not mention memory:\n%s", got)
+		}
+	})
+}
+
 func TestValidateInitBase_AcceptsFoldersInsideTheProject(t *testing.T) {
 	for _, base := range []string{".", ".agnostic-ai", "config/ai", "./ai", "a/../b", "..config"} {
 		if err := validateInitBase(base); err != nil {

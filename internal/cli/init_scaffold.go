@@ -223,8 +223,20 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 // scaffoldWrite materializes the scaffold on disk and prints the
 // post-scaffold guidance.
 func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
+	// The local override is written only when it is missing, so the
+	// memory line names it only when this run created it.
+	localOverride := filepath.Join(opts.Root, config.LocalOverrideFileName)
+	_, statErr := os.Lstat(localOverride)
+	hadLocalOverride := !errors.Is(statErr, fs.ErrNotExist)
 	if err := writeScaffold(opts, cfgPath); err != nil {
 		return err
+	}
+	if opts.MemoryEnabled {
+		if !hadLocalOverride && fileExists(localOverride) {
+			summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
+		} else {
+			summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
+		}
 	}
 	if opts.Demo {
 		summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
