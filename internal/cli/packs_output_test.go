@@ -367,3 +367,55 @@ func TestSourcePassword_EverySourceFormIsCheckedAndMasked(t *testing.T) {
 		t.Errorf("a refused add left %s behind: %v", packsDir, err)
 	}
 }
+
+func TestPacksUpdate_ALinkOutOfALocalPackFailsAndKeepsTheInstall(t *testing.T) {
+	root := testutil.TempCwd(t)
+	pack := filepath.Join(root, "pk")
+	writeFile(t, filepath.Join(pack, "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
+	// A link that stays inside the pack is copied as before.
+	if err := os.Symlink("r.md", filepath.Join(pack, "rules", "alias.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	var out bytes.Buffer
+	if err := runPacksAdd(root, "./pk", "", &out); err != nil {
+		t.Fatalf("add with a link inside the pack: %v", err)
+	}
+	installed := filepath.Join(root, packsDir, "pk")
+	if got, _ := os.ReadFile(filepath.Join(installed, "rules", "alias.md")); !strings.Contains(string(got), "R.") {
+		t.Errorf("the link inside the pack was not copied: %q", got)
+	}
+	lockBefore, err := os.ReadFile(filepath.Join(root, packsLockfile))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	secret := filepath.Join(t.TempDir(), "secret.txt")
+	writeFile(t, secret, "outside the project")
+	writeFile(t, filepath.Join(pack, "rules", "r.md"), "---\ndescription: r\n---\nChanged.\n")
+	if err := os.Symlink(secret, filepath.Join(pack, "rules", "leak.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, run := range map[string]func() error{
+		"update": func() error { return runPacksUpdate(root, "pk", false, &out) },
+		"add":    func() error { return runPacksAdd(root, "./pk", "", &out) },
+	} {
+		err := run()
+		if err == nil || !strings.Contains(err.Error(), "leak.md is a link that leads outside the pack folder") {
+			t.Fatalf("%s of a pack with a link out of it: err = %v", name, err)
+		}
+		if _, err := os.Lstat(filepath.Join(installed, "rules", "leak.md")); !os.IsNotExist(err) {
+			t.Errorf("%s copied the linked file: %v", name, err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(installed, "rules", "r.md")); !strings.Contains(string(got), "R.") {
+			t.Errorf("the refused %s replaced the installed pack: %q", name, got)
+		}
+		if lockAfter, _ := os.ReadFile(filepath.Join(root, packsLockfile)); !bytes.Equal(lockBefore, lockAfter) {
+			t.Errorf("the refused %s changed the lockfile:\n%s", name, lockAfter)
+		}
+		entries, _ := os.ReadDir(filepath.Join(root, packsDir))
+		if len(entries) != 1 {
+			t.Errorf("the refused %s left staging folders behind: %v", name, entries)
+		}
+	}
+}

@@ -697,6 +697,16 @@ func copyTree(src, dst string) error {
 		if d.IsDir() {
 			return os.MkdirAll(target, 0o755)
 		}
+		// A link is read through, so one that leaves the pack would
+		// copy a file the pack does not hold, from anywhere on disk.
+		if d.Type()&fs.ModeSymlink != 0 {
+			if err := config.CheckProjectLinks(src, path, "copy", false); err != nil {
+				if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
+					return err
+				}
+				return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", path, src), err: err}
+			}
+		}
 		// Stat follows a linked file, whose own mode says nothing.
 		info, err := os.Stat(path)
 		if err != nil {
