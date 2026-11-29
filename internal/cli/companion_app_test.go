@@ -523,3 +523,76 @@ func TestCompanionUpdateApp_RefusesASecondUpdateOfTheSameApp(t *testing.T) {
 	}
 	again()
 }
+
+func TestCompanionAppCommands_HelpSaysMacOSOnlyAndWhatInstallCommandChanges(t *testing.T) {
+	commands := companionAppCommands(companionTools{})
+	for _, command := range commands {
+		if !strings.Contains(command.Long, "macOS only") {
+			t.Errorf("%s long = %q; want it to say macOS only", command.Name(), command.Long)
+		}
+	}
+	for _, want := range []string{"/usr/local/bin", "~/.local/bin", "another agnostic-ai"} {
+		if !strings.Contains(commands[0].Long, want) {
+			t.Errorf("install-command long = %q; want %q", commands[0].Long, want)
+		}
+	}
+}
+
+func TestCompanionApp_AMissingAppIsNamedWithoutTheSystemCall(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "gone", "Agnostic.app")
+	want := "no companion app at " + missing
+	lookPath := func(string) (string, error) {
+		t.Error("looked for a command before the app was found")
+		return "", os.ErrNotExist
+	}
+	if err := installCompanionCommand(io.Discard, missing, []string{t.TempDir()}, lookPath); err == nil || err.Error() != want {
+		t.Errorf("install-command error = %v; want %q", err, want)
+	}
+	if err := updateCompanionApp(context.Background(), io.Discard, missing, "1.4.0", companionTools{}, companionAppDeps{}); err == nil || err.Error() != want {
+		t.Errorf("update-app error = %v; want %q", err, want)
+	}
+	// The odd name sits below a missing folder: Windows refuses such a name where the folder exists.
+	odd := filepath.Join(t.TempDir(), "gone", "a\x1b[31m\nb.app")
+	if err := installCompanionCommand(io.Discard, odd, nil, lookPath); err == nil || err.Error() != fmt.Sprintf("no companion app at %q", odd) {
+		t.Errorf("control characters error = %q", err)
+	}
+}
+
+func TestCompanionUpdateApp_NamesABadVersionWhenTheAppIsMissingToo(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "Agnostic.app")
+	err := updateCompanionApp(context.Background(), io.Discard, missing, "bogus", companionTools{}, companionAppDeps{})
+	want := fmt.Sprintf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", missing, "bogus")
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v; want %q", err, want)
+	}
+	if err := updateCompanionApp(context.Background(), io.Discard, "Agnostic.app", "bogus", companionTools{}, companionAppDeps{}); err == nil || !strings.Contains(err.Error(), "expected an absolute app path") {
+		t.Errorf("relative app error = %v", err)
+	}
+}
+
+func TestCompanionCommandFolders_MatchesWholePATHEntries(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("install-command is macOS only, and these lists use the Unix separator")
+	}
+	local := filepath.Join("/home/me", ".local", "bin")
+	for path, first := range map[string]string{
+		"/opt/usr/local/bin:/bin":      local,
+		"/usr/local/bin-old:/bin":      local,
+		"/usr/local/bin/sub":           local,
+		"":                             local,
+		"/bin:/usr/local/bin":          "/usr/local/bin",
+		"/usr/local/bin/:/bin":         "/usr/local/bin",
+		"/usr/local/bin//:/bin":        "/usr/local/bin",
+		"/usr/local/bin/.:/usr/bin":    "/usr/local/bin",
+		"/bin:/usr/./local/bin":        "/usr/local/bin",
+		"/usr/local/bin/..":            local,
+		"usr/local/bin":                local,
+		"/bin:/usr/local/../local/bin": local,
+		"/usr/local/removed/../bin":    local,
+	} {
+		folders := companionCommandFolders("/home/me", path)
+		if folders[0] != first || folders[len(folders)-1] != local {
+			t.Errorf("PATH %q: folders = %v; want %s first and %s last", path, folders, first, local)
+		}
+	}
+}

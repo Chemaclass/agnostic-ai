@@ -559,3 +559,129 @@ func TestUpgradeCache_ALateCheckWithANewerReleaseReplacesALaterCheckWithAnOlderO
 		})
 	}
 }
+
+func companionUpdateStatusText(t *testing.T, info upgradeInfo) string {
+	t.Helper()
+	cmd := companionUpdateStatusCommand(func(string, bool) (upgradeInfo, companionImage, error) {
+		return info, companionImage{}, nil
+	})
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetArgs([]string{})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func TestCompanionUpdateStatus_SaysUpToDateWhenNothingIsNewer(t *testing.T) {
+	for _, info := range []upgradeInfo{
+		{Method: installHomebrew, Version: "0.97.0", Latest: "0.97.0", Command: upgradeCommandFor(installHomebrew)},
+		{Method: installHomebrew, Version: "v0.97.0", Latest: "0.97.0"},
+		{Method: installNPM, Version: "0.97.0", Latest: "v0.97.0", NPMPrefix: "/prefix", Path: "/prefix/bin/agnostic-ai"},
+		{Method: installBinary, Version: "0.98.0", Latest: "0.97.0"},
+	} {
+		got := companionUpdateStatusText(t, info)
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: %s\nUp to date.\n", info.Version, info.Method)
+		if got != want {
+			t.Errorf("installed %s, latest %s: output %q; want %q", info.Version, info.Latest, got, want)
+		}
+	}
+}
+
+func TestCompanionUpdateStatus_KeepsTheUpgradeLineWhenAnUpgradeExistsOrIsUnknown(t *testing.T) {
+	for _, installed := range []string{"0.96.0", "dev", "0.97.0-rc.1", "0.97.0-next"} {
+		got := companionUpdateStatusText(t, upgradeInfo{Method: installHomebrew, Version: installed, Latest: "0.97.0"})
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: homebrew\nUpgrade with: agnostic-ai upgrade\n", installed)
+		if got != want {
+			t.Errorf("installed %s: output %q; want %q", installed, got, want)
+		}
+	}
+}
+
+func TestCompanionUpdateStatus_JSONFlagNamesEveryField(t *testing.T) {
+	raw, err := json.Marshal(companionUpdateStatus{Installed: "0.96.0", Latest: "0.97.0", Method: "npm", Command: "x upgrade", OneClick: true, ConfirmsRelease: true, Image: true, ImageError: "offline"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if len(fields) != 8 {
+		t.Fatalf("fields = %v; want all 8 set", fields)
+	}
+	usage := companionUpdateStatusCommand(nil).Flag("json").Usage
+	for field := range fields {
+		if !strings.Contains(usage, field) {
+			t.Errorf("--json usage %q does not name %s", usage, field)
+		}
+	}
+}
+
+func TestCompanionUpdateStatus_KeepsTheUnverifiedNPMLineWhenNothingIsNewer(t *testing.T) {
+	for _, installed := range []string{"0.97.0", "0.98.0"} {
+		got := companionUpdateStatusText(t, upgradeInfo{Method: installNPM, Version: installed, Latest: "0.97.0"})
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: npm\n%s\n", installed, npmUpgradeGuidance)
+		if got != want {
+			t.Errorf("installed %s: output %q; want %q", installed, got, want)
+		}
+	}
+}
+
+func TestCompanionUpdateStatus_AFailedCheckDoesNotSayUpToDate(t *testing.T) {
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	offline := func(string) (upgradeOffer, error) { return upgradeOffer{}, errors.New("offline") }
+	dated := "This check failed. The last successful check, on " + now.Add(-48*time.Hour).Local().Format(time.DateOnly) + ", found 0.97.0 as the latest release."
+	for _, tc := range []struct {
+		checked   time.Time
+		installed string
+		method    installMethod
+		last      string
+	}{
+		{now.Add(-48 * time.Hour), "0.97.0", installHomebrew, dated},
+		{now.Add(48 * time.Hour), "0.97.0", installHomebrew, "This check failed. The last successful check found 0.97.0 as the latest release."},
+		{now.Add(-48 * time.Hour), "0.98.0", installHomebrew, dated},
+		{now.Add(-48 * time.Hour), "0.96.0", installHomebrew, dated},
+		{now.Add(-48 * time.Hour), "dev", installHomebrew, dated},
+		{now.Add(-48 * time.Hour), "0.97.0", installNPM, npmUpgradeGuidance + "\n" + dated},
+	} {
+		path := filepath.Join(t.TempDir(), "update-check.json")
+		if err := writeUpgradeCache(path, upgradeCheckCache{CheckedAt: tc.checked, Offer: upgradeOffer{Latest: "0.97.0"}}); err != nil {
+			t.Fatal(err)
+		}
+		latest, found, err := companionLatestAt(path, tc.installed, now, false, false, offline, nil)
+		if err != nil || latest != "0.97.0" {
+			t.Fatalf("latest = %q, %v; want the cached release", latest, err)
+		}
+		cmd := companionUpdateStatusCommand(func(string, bool) (upgradeInfo, companionImage, error) {
+			return upgradeInfo{Method: tc.method, Version: tc.installed, Latest: latest}, found, nil
+		})
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetArgs([]string{})
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("Installed: %s\nLatest: 0.97.0\nInstalled with: %s\n%s\n", tc.installed, tc.method, tc.last)
+		if out.String() != want {
+			t.Errorf("installed %s with %s, checked %s: output %q; want %q", tc.installed, tc.method, tc.checked, out.String(), want)
+		}
+	}
+}
+
+func TestCompanionLatestAt_OnlyAFailedCheckIsMarkedAsKept(t *testing.T) {
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "update-check.json")
+	online := func(string) (upgradeOffer, error) { return upgradeOffer{Latest: "0.97.0"}, nil }
+	for range 2 {
+		latest, found, err := companionLatestAt(path, "0.97.0", now, false, false, online, nil)
+		if err != nil || latest != "0.97.0" || found != (companionImage{}) {
+			t.Errorf("answered check = %q, %+v, %v; want a plain answer", latest, found, err)
+		}
+	}
+	offline := func(string) (upgradeOffer, error) { return upgradeOffer{}, errors.New("offline") }
+	if latest, found, err := companionLatestAt(path, "0.97.0", now, true, false, offline, nil); err == nil || latest != "" || found != (companionImage{}) {
+		t.Errorf("failed refresh = %q, %+v, %v; want only the error", latest, found, err)
+	}
+}

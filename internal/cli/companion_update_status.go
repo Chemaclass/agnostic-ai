@@ -32,10 +32,14 @@ type companionUpdateStatus struct {
 }
 
 // companionImage is whether the latest release lists this Mac's disk image,
-// or why that is unknown.
+// or why that is unknown, and whether the release itself is a kept answer.
 type companionImage struct {
 	Listed bool
 	Err    error
+	// KeptAfterFailure says this run could not ask for the latest release
+	// and reports the last answer. CheckedAt is when that answer came, if known.
+	KeptAfterFailure bool
+	CheckedAt        time.Time
 }
 
 func companionUpdateStatusOf(info upgradeInfo, image companionImage) (companionUpdateStatus, error) {
@@ -111,13 +115,49 @@ func detectCompanionUpdate(current string, refresh bool) (upgradeInfo, companion
 		image = companionImageListed
 	}
 	keepImageOffer := os.Getenv("AGNOSTIC_AI_COMPANION_KEEP_IMAGE_OFFER") == "1"
-	latest, listed, err := companionUpdateCacheAt(path, info.Version, time.Now(), refresh, keepImageOffer, fetchUpgradeOffer, image)
+	latest, found, err := companionLatestAt(path, info.Version, time.Now(), refresh, keepImageOffer, fetchUpgradeOffer, image)
 	info.Latest = latest
 	if latest == "" {
 		info.LatestError = err
-		return info, companionImage{}, nil
 	}
-	return info, companionImage{Listed: listed, Err: err}, nil
+	return info, found, nil
+}
+
+// companionLatestAt is the latest release from the update cache at path,
+// and what the check found about it. With no release, err says why.
+func companionLatestAt(path, current string, now time.Time, refresh, keepImageOffer bool, fetch func(string) (upgradeOffer, error), image func(string) (bool, error)) (string, companionImage, error) {
+	// Read the time before the check, so it belongs to the answer a failed check keeps.
+	checkedAt := readUpgradeCache(path).CheckedAt
+	failed := false
+	latest, listed, err := companionUpdateCacheAt(path, current, now, refresh, keepImageOffer, func(current string) (upgradeOffer, error) {
+		offer, err := fetch(current)
+		failed = err != nil
+		return offer, err
+	}, image)
+	if latest == "" {
+		return "", companionImage{}, err
+	}
+	found := companionImage{Listed: listed, Err: err}
+	if failed {
+		found.KeptAfterFailure = true
+		if !checkedAt.After(now) {
+			found.CheckedAt = checkedAt
+		}
+	}
+	return latest, found, nil
+}
+
+// companionKeptLine is the last line of update-status when this run could
+// not ask for the latest release: what the last successful check found. It
+// is "" after a check that answered.
+func companionKeptLine(latest string, found companionImage) string {
+	switch {
+	case !found.KeptAfterFailure:
+		return ""
+	case found.CheckedAt.IsZero():
+		return "This check failed. The last successful check found " + latest + " as the latest release."
+	}
+	return "This check failed. The last successful check, on " + found.CheckedAt.Local().Format(time.DateOnly) + ", found " + latest + " as the latest release."
 }
 
 func companionUpdateStatusCommand(detect func(string, bool) (upgradeInfo, companionImage, error)) *cobra.Command {
@@ -129,7 +169,11 @@ func companionUpdateStatusCommand(detect func(string, bool) (upgradeInfo, compan
 
 The companion reads it with --json to offer an update. The answer is kept
 for up to a day in the update cache agnostic-ai upgrade shares, and a failed
-check keeps the last one; --refresh asks GitHub now.`,
+check keeps the last one; --refresh asks GitHub now.
+
+Without --json, the last line reads "Up to date." when the installed release
+is the latest or newer, and says how to upgrade otherwise. When the check
+failed, it names the release the last successful check found instead.`,
 		Example: `  agnostic-ai companion update-status --json`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -151,11 +195,23 @@ check keeps the last one; --refresh asks GitHub now.`,
 					guidance = "Upgrade with: " + status.Command
 				}
 			}
+			// A dev or pre-release build keeps the guidance: nothing says it is current.
+			// So does an npm install that could not be verified: that failure must show.
+			unverified := info.Method == installNPM && status.Command == ""
+			// A kept answer gives no verdict: neither an upgrade nor "Up to date.".
+			switch kept := companionKeptLine(status.Latest, image); {
+			case kept != "" && unverified:
+				guidance += "\n" + kept
+			case kept != "":
+				guidance = kept
+			case !unverified && stableRelease(status.Installed) && !newerStableRelease(status.Latest, status.Installed):
+				guidance = "Up to date."
+			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Installed: %s\nLatest: %s\nInstalled with: %s\n%s\n", status.Installed, status.Latest, status.Method, guidance)
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Print one JSON object: installed, latest, method, command, oneClick, image")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print one JSON object: installed, latest, method, command, oneClick, confirmsRelease, image, imageError")
 	cmd.Flags().BoolVar(&refresh, "refresh", false, "Ask GitHub now instead of using an answer from the last 24 hours")
 	return cmd
 }

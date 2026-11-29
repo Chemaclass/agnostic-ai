@@ -6,13 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 )
@@ -32,10 +36,28 @@ func resolvedCompanionApp(app string) (string, error) {
 		return "", fmt.Errorf("%s: expected an absolute app path", app)
 	}
 	resolved, err := filepath.EvalSymlinks(app)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", missingCompanionApp{path: app}
+	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", app, err)
 	}
 	return resolved, nil
+}
+
+// missingCompanionApp is an app path with nothing at it.
+type missingCompanionApp struct{ path string }
+
+func (m missingCompanionApp) Error() string { return "no companion app at " + m.shown() }
+
+func (missingCompanionApp) Unwrap() error { return fs.ErrNotExist }
+
+// shown is the path, quoted when it holds a control character.
+func (m missingCompanionApp) shown() string {
+	if strings.ContainsFunc(m.path, unicode.IsControl) {
+		return strconv.Quote(m.path)
+	}
+	return m.path
 }
 
 type companionAppLayout struct {
@@ -220,13 +242,23 @@ func sameCompanionSigner(ctx context.Context, installed, built string) error {
 }
 
 func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) error {
-	app, err := resolvedCompanionApp(app)
-	if err != nil {
+	resolved, err := resolvedCompanionApp(app)
+	// A missing app is reported after the version check, so a bad version is named first.
+	missing, isMissing := errors.AsType[missingCompanionApp](err)
+	if err != nil && !isMissing {
 		return err
+	}
+	if isMissing {
+		app = missing.shown()
+	} else {
+		app = resolved
 	}
 	release, ok := stableReleaseVersion(version)
 	if !ok {
 		return fmt.Errorf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", app, version)
+	}
+	if isMissing {
+		return missing
 	}
 	version = release
 	unlock, err := lockCompanionFolder(filepath.Dir(app))
@@ -380,9 +412,37 @@ func runCompanionAppTool(ctx context.Context, name string, args ...string) error
 	return nil
 }
 
+// companionCommandFolders is where install-command links the command, in
+// order: /usr/local/bin when path names it as written, then ~/.local/bin.
+func companionCommandFolders(home, path string) []string {
+	folders := []string{filepath.Join(home, ".local", "bin")}
+	if slices.ContainsFunc(filepath.SplitList(path), namesUsrLocalBin) {
+		folders = append([]string{"/usr/local/bin"}, folders...)
+	}
+	return folders
+}
+
+// namesUsrLocalBin says a PATH entry is /usr/local/bin, allowing "."
+// parts and extra slashes. An entry with ".." never matches: the shell
+// cannot follow it through a missing folder.
+func namesUsrLocalBin(entry string) bool {
+	if !strings.HasPrefix(entry, "/") {
+		return false
+	}
+	parts := strings.FieldsFunc(entry, func(r rune) bool { return r == '/' })
+	parts = slices.DeleteFunc(parts, func(part string) bool { return part == "." })
+	return slices.Equal(parts, []string{"usr", "local", "bin"})
+}
+
 func companionAppCommands(tools companionTools) []*cobra.Command {
 	var installApp, updateApp, version string
-	install := &cobra.Command{Use: "install-command", Short: "Link the app's bundled command into PATH.", Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	install := &cobra.Command{Use: "install-command", Short: "Link the app's bundled command into PATH.", Long: `Link the app's bundled command into PATH.
+
+macOS only. The disk image app runs it to install its command line tool.
+It links the agnostic-ai inside the app into /usr/local/bin when PATH has
+that folder, and into ~/.local/bin otherwise or when that link fails.
+It changes nothing when another agnostic-ai is already on PATH, or when
+the folder already holds a file of that name.`, Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if runtime.GOOS != "darwin" {
 			return fmt.Errorf("install command from %s: supported on macOS only", installApp)
 		}
@@ -390,11 +450,7 @@ func companionAppCommands(tools companionTools) []*cobra.Command {
 		if err != nil {
 			return fmt.Errorf("find home folder: %w", err)
 		}
-		folders := []string{filepath.Join(home, ".local", "bin")}
-		if strings.Contains(os.Getenv("PATH"), "/usr/local/bin") {
-			folders = append([]string{"/usr/local/bin"}, folders...)
-		}
-		return installCompanionCommand(cmd.OutOrStdout(), installApp, folders, exec.LookPath)
+		return installCompanionCommand(cmd.OutOrStdout(), installApp, companionCommandFolders(home, os.Getenv("PATH")), exec.LookPath)
 	}}
 	install.Flags().StringVar(&installApp, "app", "", "Absolute path of the companion app.")
 	_ = install.MarkFlagRequired("app")
@@ -404,7 +460,9 @@ func companionAppCommands(tools companionTools) []*cobra.Command {
 		Long: `Download and replace the companion app and its bundled command.
 
 The release is checked before anything changes. Then update-app quits the running companion,
-replaces the app, and starts it again.`,
+replaces the app, and starts it again.
+
+macOS only. The disk image app runs it to update itself.`,
 		Example: `  agnostic-ai companion update-app --app "/Applications/Agnostic Companion.app" --version 1.4.0`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
