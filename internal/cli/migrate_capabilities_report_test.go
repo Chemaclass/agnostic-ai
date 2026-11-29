@@ -82,3 +82,32 @@ func TestMigrate_ListCountsOnlyFilesLeftAsWritten(t *testing.T) {
 		t.Errorf("--list counts a rewritten file as skipped:\n%s", out)
 	}
 }
+
+// The new string is built from the skill as loaded. A tool the user took
+// out of the file since then must not come back with the rewrite.
+func TestMigrate_CapabilitiesDoesNotRestoreAToolRemovedSinceTheSkillWasLoaded(t *testing.T) {
+	dir := newProject(t)
+	silence(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	skill := filepath.Join(dir, ".agnostic-ai", "skills", "greet", "SKILL.md")
+	writeFile(t, skill, "---\nname: greet\ndescription: Greet.\nallowed-tools: Read, Bash\n---\n\nHi.\n")
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := "---\nname: greet\ndescription: Greet.\nallowed-tools: Read\n---\n\nHi.\n"
+	writeFile(t, skill, edited)
+
+	scope := loadedMigrationScope(".", cfg, b)
+	pending := planMigrations(scope, []specMigration{capabilitiesSkillToolsMigration})
+	if len(pending) != 1 || len(pending[0].changes) != 0 || len(pending[0].skips) != 1 || !strings.Contains(pending[0].skips[0].Reason, "changed since the skill was loaded; run migrate again") {
+		t.Fatalf("a skill edited since the load must be a skip: %+v", pending)
+	}
+	if err := applyMigrations(scope, pending); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(skill); string(got) != edited {
+		t.Errorf("the edited skill must stay as written, without Bash or shell:\n%s", got)
+	}
+}
