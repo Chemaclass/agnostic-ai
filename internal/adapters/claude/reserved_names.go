@@ -33,31 +33,42 @@ func reservedSkillNames(e spec.Entry) []string {
 // `computer-use` is reserved only on a Mac with computer use on
 // (2.1.332), so it gets its own conditional note; the `anthropic-skills`
 // namespace is reserved everywhere.
+//
+// Each note lists the specs by name. Sync hides a note whose text has not
+// changed since the last run, so a count alone would hide a second spec
+// that takes the place of a fixed one.
 func noteReservedNames(skills, commands, mcps []spec.Entry) {
-	var namespace, computerUse int
+	var namespace, computerUse, servers []string
 	for _, e := range append(append([]spec.Entry(nil), skills...), commands...) {
 		names := reservedSkillNames(e)
+		// Quoted: a spec name may hold a newline or a control character,
+		// and the note must stay on one line.
+		label := string(e.Kind) + " " + strconv.Quote(e.Name)
 		switch {
 		case slices.ContainsFunc(names, func(n string) bool {
 			return n == "anthropic-skills" || strings.HasPrefix(n, "anthropic-skills:")
 		}):
-			namespace++
+			namespace = append(namespace, label)
 		case slices.Contains(names, "computer-use"):
-			computerUse++
+			computerUse = append(computerUse, label)
 		}
 	}
-	if namespace > 0 {
-		emit.NoteProject("claude: " + strconv.Itoa(namespace) + " skill(s) or command(s) use the name anthropic-skills, which Claude Code reserves and does not load; rename them")
-	}
-	if computerUse > 0 {
-		emit.NoteProject("claude: " + strconv.Itoa(computerUse) + " skill(s) or command(s) are named computer-use, which Claude Code does not load on a Mac with computer use on; rename them if the project is used there")
-	}
-	var servers int
 	for _, e := range mcps {
 		if slices.Contains(reservedMCPNames, e.Name) {
-			servers++
+			servers = append(servers, strconv.Quote(e.Name))
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindMCP, "name", servers,
-		"Claude Code reserves the names of its built-in servers ("+strings.Join(reservedMCPNames, ", ")+") and skips a server that uses one; rename it")
+	note := func(specs []string, text string) {
+		if len(specs) > 0 {
+			slices.Sort(specs)
+			emit.NoteProject("claude: " + text + ": " + strings.Join(specs, ", "))
+		}
+	}
+	note(namespace, "Claude Code reserves the name anthropic-skills and does not load a skill or command that uses it; rename")
+	note(computerUse, "Claude Code does not load a skill or command named computer-use on a Mac with computer use on; rename it if the project is used there")
+	// A field note, so it still counts toward coverage.fail-on-notes and
+	// matches a coverage.accept rule for the MCP `name` field.
+	slices.Sort(servers)
+	emit.NoteFieldNoOp(target, spec.KindMCP, "name", len(servers),
+		"Claude Code reserves the names of its built-in servers and skips a server that uses one; rename "+strings.Join(servers, ", "))
 }

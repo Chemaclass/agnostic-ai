@@ -31,9 +31,26 @@ func TestNoteReservedNames(t *testing.T) {
 	noteReservedNames(append(entry(spec.KindSkill, "computer-use"), override...), nil, entry(spec.KindMCP, "Claude Preview"))
 	emit.FlushCoverageNotes()
 	got := buf.String()
-	for _, want := range []string{"1 skill(s) or command(s) use the name anthropic-skills", "on a Mac with computer use on", "skips a server"} {
+	for _, want := range []string{`rename: skill "review"`, `used there: skill "computer-use"`, "`name` on 1 mcp", `rename "Claude Preview"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in: %s", want, got)
 		}
+	}
+}
+
+// A spec name may hold a newline. The note must not let it start a line
+// of its own in the sync output.
+func TestNoteReservedNames_QuotesTheSpecName(t *testing.T) {
+	buf := &strings.Builder{}
+	prev := emit.Warner
+	emit.Warner = buf
+	t.Cleanup(func() { emit.Warner = prev })
+	emit.ResetCoverageNotes()
+	t.Cleanup(emit.ResetCoverageNotes)
+
+	noteReservedNames([]spec.Entry{{Kind: spec.KindSkill, Name: "bad\nnote: forged", Meta: map[string]any{"x-claude": map[string]any{"name": "anthropic-skills"}}}}, nil, nil)
+	emit.FlushCoverageNotes()
+	if got := strings.TrimRight(buf.String(), "\n"); strings.Count(got, "\n") != 0 {
+		t.Errorf("the note must stay on one line, got: %q", got)
 	}
 }
