@@ -39,11 +39,9 @@
 // `run_shell_command`, `web_fetch`, `google_web_search`;
 // geminicli.com/docs/reference/tools), which shares no spelling with
 // agnostic-ai's Claude-style set, so this adapter maps the eight generic
-// names onto them (geminiToolName in agents.go). A name outside that set
-// is dropped rather than written unconfirmed and folds into one coverage
-// note per sync: an unknown entry here would restrict the subagent to a
-// tool that does not exist, while an absent `tools` key inherits every
-// tool from the parent session, which is the safer of the two. Set
+// names onto them. A mixed list keeps the known names with a coverage
+// note. Sync refuses a restriction if no names map because omitting
+// tools would grant every tool from the parent session. Set
 // `x-gemini.tools` to write Gemini's own vocabulary directly, including
 // the documented `*`, `mcp_*`, and `mcp_<server>_*` wildcards; that
 // override always wins outright over the translated form.

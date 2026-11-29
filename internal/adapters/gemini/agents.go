@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -15,10 +16,31 @@ import (
 // ResolveMeta has already flattened `x-gemini.model` and friends onto
 // the values read below. `tools` is deliberately absent from this list,
 // since it is read from the raw meta instead and reaches the
-// frontmatter through the merge when set there (see xGeminiSetsTools).
+// frontmatter through the merge when set there (see portableAgentTools).
 // `mcpServers` is listed so the name Gemini's docs show never reaches
 // the file: agentMCPServers writes it as `mcp_servers` instead.
 var resolvedAgentKeys = []string{"name", "description", "kind", "model", "temperature", "max_turns", "maxTurns", "timeout_mins", "mcp_servers", "mcpServers"}
+
+// RefuseSpecs reports agent restrictions that Gemini would otherwise drop.
+func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
+	return validateAgentTools(b.Agents)
+}
+
+func validateAgentTools(agents []spec.Entry) error {
+	for _, agent := range agents {
+		tools, restricted := portableAgentTools(agent)
+		if !restricted {
+			continue
+		}
+		if len(tools) == 0 {
+			return &emit.Refusal{Path: agent.Path, Err: fmt.Errorf("agent %q: tools contains no tool names; list the intended tools or set x-gemini.tools", agent.Name)}
+		}
+		if mapped, _ := translateTools(tools); len(mapped) == 0 {
+			return &emit.Refusal{Path: agent.Path, Err: fmt.Errorf("agent %q: none of the tools %q map to Gemini; set x-gemini.tools to the intended Gemini tool names", agent.Name, tools)}
+		}
+	}
+	return nil
+}
 
 // EmitAgents writes one native subagent per agent at
 // `<dir>/<name>.md`: "Custom agents are defined as Markdown files
@@ -26,10 +48,11 @@ var resolvedAgentKeys = []string{"name", "description", "kind", "model", "temper
 // (geminicli.com/docs/core/subagents). The body is the agent's system
 // prompt.
 //
-// Agents that declare a `tools` list Gemini's own vocabulary has no
-// entry for fold into one coverage note per sync rather than emitting a
-// restriction that silences the subagent.
+// When only some tools translate, keep those tools and report the omission.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
+	if err := validateAgentTools(agents); err != nil {
+		return err
+	}
 	var unmappedTools []spec.Entry
 	renamedMCP := 0
 	for _, a := range agents {
@@ -67,7 +90,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 // the same reason kiro's agent renderer does: ResolveMeta would already
 // have flattened an `x-gemini.tools` override onto it, and running that
 // value back through the Claude-style table would misread Gemini's own
-// vocabulary as unmapped. xGeminiSetsTools guards that case explicitly,
+// vocabulary as unmapped. portableAgentTools guards that case explicitly,
 // so an explicit override always wins outright instead of merging
 // alongside a translated value.
 func agentMarkdown(a spec.Entry) (body string, hasUnmappedTools, renamedMCP bool) {
@@ -84,15 +107,11 @@ func agentMarkdown(a spec.Entry) (body string, hasUnmappedTools, renamedMCP bool
 			keys = append(keys, k)
 		}
 	}
-	if !xGeminiSetsTools(a.Meta) {
-		if raw := emit.ToolNames(a.Meta["tools"]); len(raw) > 0 {
-			mapped, unmapped := translateTools(raw)
-			if len(mapped) > 0 {
-				meta["tools"] = mapped
-				keys = append(keys, "tools")
-			}
-			hasUnmappedTools = unmapped
-		}
+	tools, _ := portableAgentTools(a)
+	mapped, hasUnmappedTools := translateTools(tools)
+	if len(mapped) > 0 {
+		meta["tools"] = mapped
+		keys = append(keys, "tools")
 	}
 	if v, ok := resolved["temperature"]; ok && isNumber(v) {
 		meta["temperature"] = v
@@ -148,13 +167,25 @@ func translateTools(names []string) (mapped []string, hasUnmapped bool) {
 	return emit.TranslateCapabilityTools(toolCapabilities, names)
 }
 
-// xGeminiSetsTools reports whether the spec carries an explicit
-// x-gemini.tools override: the one channel this adapter trusts to
-// already be Gemini's own tool vocabulary (including the documented
-// `*`, `mcp_*`, and `mcp_<server>_*` wildcards) rather than
-// agnostic-ai's generic Claude-style names.
-func xGeminiSetsTools(meta map[string]any) bool {
-	return emit.TargetMetaSets(meta, target, "tools")
+// portableAgentTools keeps a malformed restriction distinct from an absent one.
+func portableAgentTools(a spec.Entry) (names []string, restricted bool) {
+	if emit.TargetMetaSets(a.Meta, target, "tools") {
+		return nil, false
+	}
+	raw := a.Meta["tools"]
+	names = emit.ToolNames(raw)
+	switch value := raw.(type) {
+	case nil:
+		return nil, false
+	case []any:
+		return names, len(value) != 0
+	case string:
+		// ToolNames leaves bare wildcards and blank text unrestricted.
+		// A comma-separated list with no names is still a declaration.
+		return names, len(names) != 0 || strings.Contains(value, ",")
+	default:
+		return nil, true
+	}
 }
 
 // isNumber reports whether v is a YAML-decoded number. `temperature` is

@@ -34,7 +34,7 @@ Native [subagents](https://geminicli.com/docs/core/subagents.md), with automatic
 - `x-gemini.tools` replaces the mapped list with Gemini's own names, including the wildcards `*`, `mcp_*`, and `mcp_<server>_*`.
 - `outputs.gemini.emit-agents-as-commands: true` also writes each agent as a `<name>.toml` command (`/name`). Off, sync removes earlier generated TOML files.
 
-The generic `tools` list maps to [Gemini's tool names](https://geminicli.com/docs/reference/tools). Other names drop with a sync note, since an unknown entry would limit the subagent to a tool that does not exist.
+The generic `tools` list maps to [Gemini's tool names](https://geminicli.com/docs/reference/tools). If only some names map, sync writes those tools and reports the omission. If none map, project sync stops and names the source agent and its tools. Set `x-gemini.tools` to the native tools the agent should use. User sync also stops when you select Gemini explicitly. With default targets it warns and keeps the last synced Gemini agents.
 
 | Generic | Gemini |
 |---|---|

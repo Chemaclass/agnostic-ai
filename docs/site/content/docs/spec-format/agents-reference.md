@@ -55,6 +55,8 @@ A tool that cannot enforce the list prints a sync note. Check these notes before
 | [Windsurf](@/docs/targets/windsurf.md), [Kiro](@/docs/targets/kiro.md), [Factory](@/docs/targets/factory.md), [Gemini](@/docs/targets/gemini.md), [Kilo Code](@/docs/targets/kilo.md), [OpenCode](@/docs/targets/opencode.md) | Changed to the tool's own names or a permission map |
 | [Antigravity](@/docs/targets/antigravity.md), [OpenHands](@/docs/targets/openhands.md), [Goose](@/docs/targets/goose.md), [Codex](@/docs/targets/codex.md), [Cursor](@/docs/targets/cursor.md), [Augment](@/docs/targets/augment.md) | Dropped with a note |
 
+Gemini stops sync if none of the names map to its tools. Set `x-gemini.tools` to the native names the agent should use.
+
 On Trae, an explicitly empty list disables all tools, and an unset field loads every tool. Use `x-trae: {tools: ""}` to restrict only Trae.
 
 Translation can grant extra access: on Kiro, `edit` also allows `delete_file`. Sync prints a note naming the extra access, and `on-unsupported: error` fails. `explain agents/<name>.md` lists each tool's names and any widening. Most tools accept their own names through `x-<target>.tools`, which skips the change.
