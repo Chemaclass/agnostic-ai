@@ -71,9 +71,10 @@ func hookCommandIssues(hooks []spec.Entry) []validationIssue {
 		}
 		message := "hook has no `command`, so no tool runs it; add `command:` with the shell command to run"
 		list, _ := e.Meta["command"].([]any)
-		if kind := wrongValueKind(e.Meta["command"]); len(list) > 0 {
-			// A hook takes a list of commands. This one has entries, but
-			// none is a command.
+		notText := slices.ContainsFunc(list, func(item any) bool { _, text := item.(string); return !text })
+		if kind := wrongValueKind(e.Meta["command"]); notText {
+			// A hook takes a list of commands. This one has an entry
+			// that is not text, and none a tool can run.
 			message = "hook `command:` lists no shell command as text, so no tool runs it; write each entry as text"
 		} else if kind != "" && kind != "empty" && kind != "a list" {
 			// The key is there with a value no tool can run.
