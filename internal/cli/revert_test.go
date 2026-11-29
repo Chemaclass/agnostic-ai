@@ -157,6 +157,40 @@ func TestRevertCmd_ListsRemovedOutputsInTheirOwnGroup(t *testing.T) {
 	}
 }
 
+// revert --force removes the folders it emptied, and no folder that
+// still holds a file (#4205).
+func TestRevertCmd_ForceRemovesEmptiedFolders(t *testing.T) {
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	if err := os.MkdirAll(".agnostic-ai/skills/greet", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".agnostic-ai/skills/greet/SKILL.md", []byte("---\nname: greet\ndescription: greet people\n---\nSay hi.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runCLI(t, "sync", "-t", "claude,codex"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	requireExists(t, ".claude/skills/greet/SKILL.md", true)
+	requireExists(t, ".agents/skills/greet/SKILL.md", true)
+	if err := os.WriteFile(".claude/rules/mine.md", []byte("my own rule\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := runCLI(t, "revert", "-t", "claude,codex", "--force", "--dry-run"); err != nil {
+		t.Fatalf("revert --dry-run: %v\n%s", err, out)
+	}
+	requireExists(t, ".claude/skills/greet/SKILL.md", true)
+	if out, err := runCLI(t, "revert", "-t", "claude,codex", "--force"); err != nil {
+		t.Fatalf("revert: %v\n%s", err, out)
+	}
+	requireExists(t, ".claude/skills", false)
+	requireExists(t, ".agents", false)
+	requireExists(t, ".claude/rules/mine.md", true)
+	requireExists(t, ".agnostic-ai/rules/r1.md", true)
+}
+
 func TestRevertOne_RestoresFromBak(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)

@@ -87,6 +87,7 @@ With nothing to undo, it prints `nothing to revert`. Under `--dry-run` the closi
 - Paths under [`sync.unmanaged`](@/docs/sync-settings.md#syncunmanaged) are never touched.
 - Files in `.agnostic-ai/` and in the spec folders `sources` sets, your note `AGNOSTIC_AI.md` included, are what you write, so `revert` never restores or deletes them, even with `--force` and even when an `outputs` path or a link points there. A spec folder set to the project root does not count.
 - A shared `AGENTS.md` is handled once.
+- `--force` also removes each folder it emptied, up to the project root. A folder that still holds a file stays.
 - `revert` takes the project lock, so it stops while another command writes. `--dry-run` does not.
 {% </details> %}
 

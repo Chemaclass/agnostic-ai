@@ -199,6 +199,9 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 		if err != nil {
 			return fail(rec.target, err, wrap(err))
 		}
+		if action == "remove" && !opts.dryRun {
+			removeEmptiedFolders(rec.path)
+		}
 		rec.action = action
 		records = append(records, rec)
 		return true
@@ -260,6 +263,31 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 		}
 	}
 	return records, failures
+}
+
+// removeEmptiedFolders removes the folders that held path and are now
+// empty, from the nearest up to the project root, and stops at the first
+// one that still holds something. Without it `revert --force` leaves the
+// folders sync created. A link, and a folder outside the project, stay.
+func removeEmptiedFolders(path string) {
+	root, err := filepath.Abs(".")
+	if err != nil {
+		return
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	for dir := filepath.Dir(abs); dir != root && underOrAt(root, dir); dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return
+		}
+		// Remove fails on a folder that is not empty, which ends the climb.
+		if err := os.Remove(dir); err != nil {
+			return
+		}
+	}
 }
 
 // printRevert prints each group with something to report: its header,
