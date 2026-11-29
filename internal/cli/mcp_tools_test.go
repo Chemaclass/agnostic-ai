@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -54,8 +55,8 @@ func TestMCPTools_ListsAndCachesToolsTheOverviewThenReadsOffline(t *testing.T) {
 	writeFile(t, filepath.Join(source, "mcps", "unset.yaml"), fmt.Sprintf("name: unset\ntype: http\nurl: %s\nheaders:\n  Authorization: Bearer ${NOT_SET_ANYWHERE_TOKEN}\n", srv.URL))
 
 	out, err := runCLI(t, "mcp", "tools", "--scope", "user")
-	if err != nil {
-		t.Fatalf("mcp tools: %v\n%s", err, out)
+	if err == nil || err.Error() != "1 of 2 servers could not be listed" {
+		t.Fatalf("mcp tools error = %v, want the count of failed servers\n%s", err, out)
 	}
 	for _, want := range []string{"mail: 1 tool: send_email", "unset: not listed: NOT_SET_ANYWHERE_TOKEN is not set"} {
 		if !strings.Contains(out, want) {
@@ -84,5 +85,74 @@ func TestMCPTools_ListsAndCachesToolsTheOverviewThenReadsOffline(t *testing.T) {
 	}
 	if l := tools["unset"]; l == nil || l.State != overview.ToolsFailed {
 		t.Errorf("unset = %+v", l)
+	}
+}
+
+// mcpToolsProject is a project whose MCP specs are the given files.
+func mcpToolsProject(t *testing.T, specs map[string]string) string {
+	t.Helper()
+	isolateMCPToolsCache(t)
+	dir := newProject(t)
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	for name, body := range specs {
+		writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", name+".yaml"), body)
+	}
+	return dir
+}
+
+// A server that cannot be listed fails the run, so a script can tell,
+// and the listing is still cached for view and serve (#4200).
+func TestMCPTools_FailsWhenAServerCannotBeListedAndStillCaches(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := mcpToolsProject(t, map[string]string{
+		"broken": fmt.Sprintf("command: %q\nargs: [\"-test.run=^$\"]\n", exe),
+	})
+
+	for _, args := range [][]string{{"mcp", "tools"}, {"mcp", "tools", "--json"}} {
+		out, err := runCLI(t, args...)
+		if err == nil || err.Error() != "1 of 1 server could not be listed" {
+			t.Fatalf("%v error = %v, want the count of failed servers\n%s", args, err, out)
+		}
+		if !strings.Contains(out, "broken") {
+			t.Errorf("%v output lacks the failed server:\n%s", args, out)
+		}
+	}
+	cached := mcpprobe.LoadCache(dir).Servers["broken"]
+	if cached.Error == "" || cached.Skipped {
+		t.Errorf("cached listing = %+v, want the failure", cached)
+	}
+}
+
+// A disabled server and an sse or ws server are left out on purpose:
+// they do not fail the run. A type nothing speaks is a failure.
+func TestMCPTools_SkippedServersDoNotFailTheRun(t *testing.T) {
+	skipped := map[string]string{
+		"off":    "command: unused\ndisabled: true\n",
+		"events": "type: sse\nurl: http://127.0.0.1:1/sse\n",
+		"socket": "type: ws\nurl: ws://127.0.0.1:1/ws\n",
+	}
+	dir := mcpToolsProject(t, skipped)
+	out, err := runCLI(t, "mcp", "tools")
+	if err != nil {
+		t.Fatalf("mcp tools: %v\n%s", err, out)
+	}
+	for _, want := range []string{"off: not listed: disabled in its spec", "events: not listed: transport not supported: sse", "socket: not listed: transport not supported: ws"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	for name, r := range mcpprobe.LoadCache(dir).Servers {
+		if !r.Skipped || r.Error == "" {
+			t.Errorf("cached %s = %+v, want a skipped server with its reason", name, r)
+		}
+	}
+
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "typo.yaml"), "type: htpp\nurl: http://127.0.0.1:1/mcp\n")
+	out, err = runCLI(t, "mcp", "tools")
+	if err == nil || err.Error() != "1 of 1 server could not be listed" {
+		t.Fatalf("mcp tools error = %v, want the unknown type counted as a failure\n%s", err, out)
 	}
 }

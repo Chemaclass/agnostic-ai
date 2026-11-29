@@ -63,10 +63,13 @@ func newMCPToolsCmd() *cobra.Command {
 				return fmt.Errorf("cache MCP tools: %w", err)
 			}
 			if asJSON {
-				return writeIndentedJSON(cmd, cache)
+				if err := writeIndentedJSON(cmd, cache); err != nil {
+					return err
+				}
+			} else {
+				printMCPTools(cmd, cache)
 			}
-			printMCPTools(cmd, cache)
-			return nil
+			return mcpToolsFailure(cache)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", ".", "Project directory to read.")
@@ -126,6 +129,7 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 				cancel()
 				if err != nil {
 					res.Error = preview.RedactText(err.Error(), server.SensitiveValues...)
+					res.Skipped = mcpServerSkipped(err, server)
 					res.Tools = []mcpprobe.Tool{}
 				}
 				if res.Tools == nil {
@@ -146,6 +150,38 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 	return cache
 }
 
+// errMCPDisabled is the reason a server with `disabled: true` is not probed.
+var errMCPDisabled = errors.New("disabled in its spec")
+
+// mcpServerSkipped reports whether err means the server was left out on
+// purpose: disabled, or on sse or ws, which the probe does not speak. Any
+// other type the probe refuses, such as a misspelled one, is a failure.
+func mcpServerSkipped(err error, s mcpprobe.Server) bool {
+	if errors.Is(err, errMCPDisabled) {
+		return true
+	}
+	return errors.Is(err, mcpprobe.ErrUnsupported) && (s.Type == "sse" || s.Type == "ws")
+}
+
+// mcpToolsFailure is the error `mcp tools` ends with when a server it
+// tried could not be listed, counted once every server has an answer.
+func mcpToolsFailure(c mcpprobe.Cache) error {
+	tried, failed := 0, 0
+	for _, r := range c.Servers {
+		if r.Skipped {
+			continue
+		}
+		tried++
+		if r.Error != "" {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d of %d server%s could not be listed", failed, tried, plural(tried))
+}
+
 // mcpServer turns a spec into a server to probe, resolving ${NAME}
 // references from the environment and running headersHelper.
 func mcpServer(e spec.Entry, root string) (mcpprobe.Server, error) {
@@ -157,7 +193,7 @@ func mcpServerContext(ctx context.Context, e spec.Entry, root string) (mcpprobe.
 		return mcpprobe.Server{}, err
 	}
 	if disabled, _ := e.Meta["disabled"].(bool); disabled {
-		return mcpprobe.Server{}, errors.New("disabled in its spec")
+		return mcpprobe.Server{}, errMCPDisabled
 	}
 	str := func(key string) string { s, _ := e.Meta[key].(string); return s }
 	var problems []string

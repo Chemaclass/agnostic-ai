@@ -33,6 +33,10 @@ type ServerResult struct {
 	Tools    []Tool    `json:"tools"`
 	// Error says why the listing failed; Tools is then empty.
 	Error string `json:"error,omitempty"`
+	// Skipped marks a server left out on purpose: disabled, or on a
+	// transport the probe does not speak. Error then holds the reason
+	// and is no failure.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // CachePath is where the listing for the configuration at root lives:
