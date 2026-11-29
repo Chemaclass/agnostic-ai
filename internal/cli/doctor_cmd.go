@@ -235,14 +235,16 @@ type doctorTextFindings struct {
 	unmanaged   int
 	// unmanagedUnchecked means the unmanaged config scan could not run.
 	unmanagedUnchecked bool
-	packaging          []packagingIgnoreFinding
-	mergedHooks        int
-	unloadableRules    int
-	brokenRefs         int
-	cloneSetup         cloneSetupReport
-	mcpCommands        int
-	mcpEnv             int
-	skillOverrides     int
+	// requiresUnchecked means this build could not check `requires`.
+	requiresUnchecked bool
+	packaging         []packagingIgnoreFinding
+	mergedHooks       int
+	unloadableRules   int
+	brokenRefs        int
+	cloneSetup        cloneSetupReport
+	mcpCommands       int
+	mcpEnv            int
+	skillOverrides    int
 }
 
 // runDoctorText prints the numbered checks, suggests a next step, and with
@@ -289,7 +291,8 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	cfg := scope.cfg
 	configPath, _, _ := config.ResolveConfigPath(".")
 	// A check that could not run is said so here, --quiet included.
-	if line, unchecked := uncheckedRequirement(cfg.Requires); unchecked {
+	line, requiresUnchecked := uncheckedRequirement(cfg.Requires)
+	if requiresUnchecked {
 		configSection.findingf("  ! %s: %s\n", filepath.Base(configPath), line)
 	}
 	if noTargetsKept(cfg) {
@@ -428,6 +431,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		hookTrust:          hookTrust,
 		unmanaged:          unmanaged,
 		unmanagedUnchecked: unmanagedErr != nil,
+		requiresUnchecked:  requiresUnchecked,
 		packaging:          packaging,
 		mergedHooks:        len(mergedHooks),
 		unloadableRules:    unloadableRules,
@@ -579,7 +583,7 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 	doctorNextStep(cmd, doctorNextStepInput{
 		drift: f.drift.hasDrift, manualOnly: manualOnly, manual: manualFiles,
 		fixOnly: f.drift.copiesOnly, handWritten: f.drift.handWritten,
-		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged, unmanagedUnchecked: f.unmanagedUnchecked,
+		lintFindings: len(f.lint), hookFindings: len(f.hookTrust), unmanaged: f.unmanaged, unmanagedUnchecked: f.unmanagedUnchecked, requiresUnchecked: f.requiresUnchecked,
 		packaging: len(f.packaging), mergedHookSpecs: f.mergedHooks,
 		mcpCommands: f.mcpCommands, mcpEnv: f.mcpEnv, skillOverrides: f.skillOverrides,
 		unloadableRules: f.unloadableRules, brokenRefs: f.brokenRefs,

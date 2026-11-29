@@ -145,8 +145,10 @@ type doctorNextStepInput struct {
 	unmanaged    int
 	// unmanagedUnchecked means the unmanaged config scan could not run.
 	unmanagedUnchecked bool
-	packaging          int
-	mergedHookSpecs    int
+	// requiresUnchecked means this build could not check `requires`.
+	requiresUnchecked bool
+	packaging         int
+	mergedHookSpecs   int
 	// mcpCommands and mcpEnv count MCP servers whose command is not on
 	// PATH and whose `${NAME}` is unset. Both are machine state: they
 	// never fail doctor, but they are not "all checks passed" either.
@@ -175,7 +177,7 @@ func (in doctorNextStepInput) clean() bool {
 // something, in the order to act on them.
 func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	// --quiet prints findings only, and a clean run has none.
-	if in.configErr == nil && in.clean() && verbosity < levelDefault {
+	if in.configErr == nil && in.clean() && !in.requiresUnchecked && verbosity < levelDefault {
 		return
 	}
 	cmd.Println()
@@ -246,7 +248,14 @@ func doctorNextStep(cmd *cobra.Command, in doctorNextStepInput) {
 	if len(in.cloneSetup.Cloud) > 0 {
 		cmd.Println("  Commit the root instruction files cloud agents read, as listed above")
 	}
-	if in.clean() {
+	// An unchecked requires fails nothing, but it is no clean verdict.
+	const unchecked = "The version requirement was not checked on this build; use a release build to check it."
+	switch {
+	case in.requiresUnchecked && in.clean():
+		cmd.Println("  The checks that ran passed. " + unchecked)
+	case in.requiresUnchecked:
+		cmd.Println("  " + unchecked)
+	case in.clean():
 		cmd.Println("  All checks passed. Nothing to do.")
 	}
 }
