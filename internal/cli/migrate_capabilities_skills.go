@@ -38,7 +38,14 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			continue
 		}
 		list, ok := raw.([]any)
-		if !ok {
+		// A comma-separated string is the form Claude Code skills use,
+		// and the loader reads it as the same list.
+		text, scalar := raw.(string)
+		if scalar {
+			for _, item := range spec.SplitToolList(text) {
+				list = append(list, item)
+			}
+		} else if !ok {
 			skip("allowed-tools: is not a list")
 			continue
 		}
@@ -54,7 +61,7 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 				kept = append(kept, name)
 			}
 		}
-		if len(items) == 0 && !hasWebPair(list) {
+		if len(items) == 0 && (scalar || !hasWebPair(list)) {
 			if slices.ContainsFunc(tools, isNeutralCapability) {
 				continue
 			}
@@ -78,6 +85,9 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			return nil, nil, fmt.Errorf("%s: %w", a.Path, err)
 		}
 		after, err := rewriteFrontmatter(string(body), func(front string) (string, error) {
+			if scalar {
+				return rewriteTopLevelYAMLKeys(front, []yamlKeyRewrite{{Key: "allowed-tools", NewKey: "allowed-tools", Value: strings.Join(can, ", ")}})
+			}
 			rewritten, err := rewriteTopLevelYAMLSequence(front, yamlSequenceRewrite{Key: "allowed-tools", NewKey: "allowed-tools", Items: items})
 			if err != nil {
 				return "", err
@@ -89,7 +99,10 @@ func planCapabilitiesSkillTools(s migrationScope) ([]migrationChange, []migratio
 			continue
 		}
 		changes = append(changes, migrationChange{Path: a.Path, Before: string(body), After: after})
-		for _, reason := range aliasReasons(withoutAdjacentWebPair(kept)) {
+		if !scalar {
+			kept = withoutAdjacentWebPair(kept)
+		}
+		for _, reason := range aliasReasons(kept) {
 			skip(reason)
 		}
 	}

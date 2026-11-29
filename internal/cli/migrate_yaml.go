@@ -11,7 +11,8 @@ import (
 )
 
 // yamlKeyRewrite renames the top-level key Key to NewKey and sets its
-// value to Value, in the quote style the old value used.
+// value to Value, in the quote style the old value used. NewKey may be
+// Key, which sets the value alone.
 type yamlKeyRewrite struct {
 	Key, NewKey, Value string
 }
@@ -36,7 +37,7 @@ func rewriteTopLevelYAMLKeys(src string, rewrites []yamlKeyRewrite) (string, err
 		if key == nil {
 			return "", fmt.Errorf("no top-level key %q", rw.Key)
 		}
-		if newKey, _ := topLevelPair(mapping, rw.NewKey); newKey != nil {
+		if newKey, _ := topLevelPair(mapping, rw.NewKey); newKey != nil && rw.NewKey != rw.Key {
 			return "", fmt.Errorf("%s: is already set", rw.NewKey)
 		}
 		if key.Style != 0 || value.Kind != yaml.ScalarNode || value.Line != key.Line || value.Anchor != "" ||
