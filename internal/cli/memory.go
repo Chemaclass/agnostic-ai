@@ -16,6 +16,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -53,8 +54,10 @@ func memoryCommandRoot() string {
 		return "."
 	}
 	top := ""
-	if out, err := gitOutput(wd, nil, "rev-parse", "--show-toplevel"); err == nil {
-		top = canonicalDir(strings.TrimSpace(out))
+	// gitquery drops GIT_DIR and GIT_WORK_TREE, which a hook inherits and
+	// which may name another checkout.
+	if out, err := gitquery.Toplevel(canonicalDir(wd)); err == nil {
+		top = canonicalDir(out)
 	}
 	isUser := userRootMatcher()
 	for dir := canonicalDir(wd); ; {

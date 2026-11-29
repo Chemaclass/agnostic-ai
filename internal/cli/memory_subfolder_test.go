@@ -227,3 +227,24 @@ func TestMemoryIndex_NestedCheckoutKeepsItsOwnStore(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryIndex_IgnoresInheritedGitVariables(t *testing.T) {
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
+	other := t.TempDir()
+	otherIndex := gitCheckoutWithFact(t, other)
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_WORK_TREE", other)
+	testutil.Chdir(t, t.TempDir())
+
+	out, err := runRoot(t, "memory", "index")
+
+	if err != nil {
+		t.Fatalf("memory index: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile(otherIndex); err != nil || string(got) != "" {
+		t.Errorf("the checkout the Git variables name got its index rewritten: %q, err=%v", got, err)
+	}
+	if out != noMemoryStoreNotice {
+		t.Errorf("memory index = %q, want %q", out, noMemoryStoreNotice)
+	}
+}
