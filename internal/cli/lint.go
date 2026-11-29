@@ -763,7 +763,9 @@ func lintNearMissKeys(entries []spec.Entry, targets []string) []lintFinding {
 	for _, e := range entries {
 		keys := slices.Sorted(maps.Keys(e.Meta))
 		for _, k := range keys {
-			if e.Kind == spec.KindSkill && k == "allowed-tools" || readByATarget(e, k, targets) {
+			// Sync writes a skill's and a command's `allowed-tools`, so it
+			// is no near miss of `tools`.
+			if (e.Kind == spec.KindSkill || e.Kind == spec.KindCommand) && k == "allowed-tools" || readByATarget(e, k, targets) {
 				continue
 			}
 			field, claude := claudeAgentNearMiss(e, k, targets)
