@@ -49,7 +49,8 @@ On a fresh CI runner, run `agnostic-ai doctor --checks project --check-reference
 - `--backup` also covers removing a confirmed orphan or confirmed skill overrides.
 - A hand-edited file whose `<path>.bak` already holds an earlier edit is kept, and `--fix` fails until you move both into `.agnostic-ai/` and delete the `.bak`.
 - An edit made through a symlinked output is handled as `sync` handles it. See [hand edits](@/docs/cli-reference/sync.md#hand-edits).
-- A build that is not a release cannot check `requires`. Doctor says so on a `!` line under **Config**.
+- A build that is not a release cannot check `requires`. Doctor says so on a `!` line under **Config**, also with `-q`. The stderr warning comes before the report.
+- When the unmanaged config scan cannot run, **Unmanaged config** shows `! could not check` with the reason, and `--json` adds it to `errors`.
 - A spec that no enabled target reads appears once, as the `LINT004` warning under **Spec health**.
 - With `--checks project`, Codex hook trust shows `SKIPPED` in text. JSON adds `hook_trust_check: {"status": "skipped", "reason": "project scope skips local runtime trust"}` and an empty `hook_trust`.
 - `--checks project --fix` repairs drift without reading or approving trust. `--json` stays read-only.
@@ -249,4 +250,4 @@ Use `-t, --target` to filter to a configured target. Use `--json` for the same c
 | `skill_overrides` | With `claude` selected, one item per `skillOverrides` entry, highest file first: `path` (absolute outside the project), `scope` (`local`, `shared`, or `user`), `skill` (the key as written), `value` (the string, or the JSON text of another value), `synced` (false for a skill sync does not write), and `effective` (false when a higher file sets the skill). An unreadable file has one item with `path`, `scope`, and `problem`. |
 | `mcp_commands` | One item per stdio MCP server a checked target starts: `name`, `command`, `found`, and `path` when the command is on `PATH`. |
 | `mcp_unset_env` | One item per MCP server that reads an unset `${NAME}`: `name` and `unset` (the variable names, never values). |
-| `unmanaged` | One item per unmanaged config file: `path`, `target` (the `import` source that adopts it), and `duplicate` (the fix) when the file repeats one sync writes. |
+| `unmanaged` | One item per unmanaged config file: `path`, `target` (the `import` source that adopts it), `duplicate` (the fix) when the file repeats one sync writes, and `reason` when import cannot adopt the file. |
