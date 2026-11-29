@@ -338,3 +338,41 @@ func TestInstallHook_HelpIsWrappedAndPostCheckoutTakesNoValue(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallHook_QuietPrintsNothingOnSuccess(t *testing.T) {
+	dir := hookProjectRepo(t)
+	prev := verbosity
+	t.Cleanup(func() { verbosity = prev })
+
+	for _, args := range [][]string{{"-q"}, {"-q"}, {"-q", "--post-checkout"}} {
+		out, err := runInstallHook(args...)
+		if err != nil {
+			t.Fatalf("install-hook %v: %v", args, err)
+		}
+		if out != "" {
+			t.Errorf("install-hook %v printed %q, want nothing", args, out)
+		}
+	}
+	for _, file := range []string{"pre-commit", "post-checkout"} {
+		if _, err := os.Stat(filepath.Join(dir, ".git", "hooks", file)); err != nil {
+			t.Errorf("-q did not install %s: %v", file, err)
+		}
+	}
+}
+
+func TestInstallHook_QuietKeepsTheSharedWarning(t *testing.T) {
+	dir := hookProjectRepo(t)
+	prev := verbosity
+	t.Cleanup(func() { verbosity = prev })
+	if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", "commit-msg"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runInstallHook("-q", "--shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "warning: git no longer runs these hooks") || strings.Contains(out, "installed") {
+		t.Errorf("want only the warning under -q, got %q", out)
+	}
+}

@@ -494,7 +494,12 @@ const (
 	hookUpdated
 )
 
+// reportHook prints what an install did to one hook. It is routine
+// status, so --quiet drops it; warnings and refusals print elsewhere.
 func reportHook(out io.Writer, path string, written hookWrite, suffix string) {
+	if verbosity < levelDefault {
+		return
+	}
 	switch written {
 	case hookAppended:
 		_, _ = fmt.Fprintf(out, "✓ appended the checks to %s, after its existing content%s\n", path, suffix)
