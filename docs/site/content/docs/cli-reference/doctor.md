@@ -49,8 +49,8 @@ On a fresh CI runner, run `agnostic-ai doctor --checks project --check-reference
 - `--backup` also covers removing a confirmed orphan or confirmed skill overrides.
 - A hand-edited file whose `<path>.bak` already holds an earlier edit is kept, and `--fix` fails until you move both into `.agnostic-ai/` and delete the `.bak`.
 - An edit made through a symlinked output is handled as `sync` handles it. See [hand edits](@/docs/cli-reference/sync.md#hand-edits).
-- A build that is not a release cannot check `requires`. Doctor says so on a `!` line under **Config**, also with `-q`. The stderr warning comes before the report.
-- When the unmanaged config scan cannot run, **Unmanaged config** shows `! could not check` with the reason, and `--json` adds it to `errors`.
+- A build that is not a release cannot check `requires`. Doctor says so on a `!` line under **Config**, also with `-q`, and the run does not end with "All checks passed".
+- When the unmanaged config scan cannot read a folder, **Unmanaged config** lists what it found and adds `! could not check` with the folder and reason. `--json` adds the same to `errors`.
 - A spec that no enabled target reads appears once, as the `LINT004` warning under **Spec health**.
 - With `--checks project`, Codex hook trust shows `SKIPPED` in text. JSON adds `hook_trust_check: {"status": "skipped", "reason": "project scope skips local runtime trust"}` and an empty `hook_trust`.
 - `--checks project --fix` repairs drift without reading or approving trust. `--json` stays read-only.
