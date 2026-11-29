@@ -303,3 +303,67 @@ func TestPacks_ALockedSourceWithAPasswordIsMaskedAndStillUpdates(t *testing.T) {
 		t.Errorf("the refusal of an unsupported source shows its password: %v", err)
 	}
 }
+
+// Every source form gitSourceURL hands to Git, with and without a
+// password and a ref: the check and the mask read the URL Git is given.
+func TestSourcePassword_EverySourceFormIsCheckedAndMasked(t *testing.T) {
+	root := testutil.TempCwd(t)
+	// No git on PATH: a refusal must come before any clone.
+	t.Setenv("PATH", t.TempDir())
+
+	for _, c := range []struct {
+		source, masked string
+		secret         bool
+	}{
+		{"example.com/org/repo", "", false},
+		{"example.com:8443/org/repo", "", false},
+		{"bot@example.com/org/repo", "", false},
+		{"bot:s3cret@example.com/org/repo", "bot:***@example.com/org/repo", true},
+		{"bot:s3cret@example.com:8443/org/repo", "bot:***@example.com:8443/org/repo", true},
+		{"https://example.com/org/repo", "", false},
+		{"https://bot@example.com/org/repo", "", false},
+		{"https://bot:@example.com/org/repo", "", false},
+		{"https://bot:s3cret@example.com/org/repo", "https://bot:***@example.com/org/repo", true},
+		{"https://bot:s3@cret@example.com/org/repo", "https://bot:***@example.com/org/repo", true},
+		{"ssh://git@example.com/org/repo", "", false},
+		{"ssh://git@example.com:22/org/repo", "", false},
+		{"ssh://git:s3cret@example.com/org/repo", "ssh://git:***@example.com/org/repo", true},
+		{"git@example.com:org/repo", "", false},
+	} {
+		for _, ref := range []string{"", "@v1", "@feature/x"} {
+			source := c.source + ref
+			want := source
+			if c.secret {
+				want = c.masked + ref
+			}
+			host, found := sourcePassword(source)
+			if found != c.secret || (found && !strings.HasPrefix(host, "example.com")) {
+				t.Errorf("sourcePassword(%q) = %q, %v; want found = %v", source, host, found, c.secret)
+			}
+			if got := maskSourcePassword(source); got != want {
+				t.Errorf("maskSourcePassword(%q) = %q, want %q", source, got, want)
+			}
+			if !c.secret {
+				continue
+			}
+			err := runPacksAdd(root, source, "", &bytes.Buffer{})
+			if err == nil || !strings.Contains(err.Error(), "password for host example.com") {
+				t.Errorf("add %q: err = %v, want the password refusal", source, err)
+			} else if strings.Contains(err.Error(), "cret") || strings.Contains(err.Error(), "org/repo") {
+				t.Errorf("add %q: the refusal echoes the source: %v", source, err)
+			}
+
+			writeLock(t, root, packEntry{Name: "repo", Source: c.source, Ref: strings.TrimPrefix(ref, "@")})
+			var out bytes.Buffer
+			if err := runPacksList(root, &out); err != nil || strings.Contains(out.String(), "cret") || !strings.Contains(out.String(), c.masked) {
+				t.Errorf("list of a locked %q printed %q, err = %v", c.source, out.String(), err)
+			}
+			if err := os.Remove(filepath.Join(root, packsLockfile)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(root, packsDir)); !os.IsNotExist(err) {
+		t.Errorf("a refused add left %s behind: %v", packsDir, err)
+	}
+}

@@ -226,6 +226,9 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 			"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
 	}
 	src, ref := splitAddSource(source)
+	if host, found := sourcePassword(src); found {
+		return fmt.Errorf("packs add: the source holds a password for host %s; use a Git credential helper or an SSH source", host)
+	}
 	if name == "" {
 		name = derivePackName(src)
 	}
@@ -858,32 +861,40 @@ func sourceUserEnd(s string) int {
 	return 0
 }
 
-// sourceUserPart finds the user part of a URL source: for
-// "https://user:secret@host/path" it returns the index where
-// "user:secret" starts, that text, and "host". The last "@" before the
-// path ends the user part, as Git reads it.
-func sourceUserPart(s string) (start int, user, host string, ok bool) {
-	scheme := strings.Index(s, "://")
+// sourceUserPart finds the user part of a Git source in the URL Git is
+// given for it (see gitSourceURL), so a host path such as
+// "user:secret@host/path", cloned over https, is read like
+// "https://user:secret@host/path". It returns that URL, the index in it
+// where "user:secret" starts, that text, and "host". The last "@" before
+// the path ends the user part, as Git reads it. The short ssh form
+// "git@host:path" has no "://" and so no password.
+func sourceUserPart(s string) (cloneURL string, start int, user, host string, ok bool) {
+	cloneURL = gitSourceURL(s)
+	scheme := strings.Index(cloneURL, "://")
 	if scheme < 0 {
-		return 0, "", "", false
+		return cloneURL, 0, "", "", false
 	}
 	start = scheme + len("://")
-	authority := s[start:]
+	authority := cloneURL[start:]
 	if slash := strings.Index(authority, "/"); slash >= 0 {
 		authority = authority[:slash]
 	}
 	at := strings.LastIndex(authority, "@")
 	if at < 0 {
-		return 0, "", "", false
+		return cloneURL, 0, "", "", false
 	}
-	return start, authority[:at], authority[at+1:], true
+	return cloneURL, start, authority[:at], authority[at+1:], true
 }
 
-// sourcePassword reports the host of a URL source whose user part
-// carries a password, as in "https://user:secret@host/path". A user
-// part with no password, as in "ssh://git@host/path", is not one.
+// sourcePassword reports the host of a Git source whose user part
+// carries a password, as in "https://user:secret@host/path" or
+// "user:secret@host/path". A user part with no password, as in
+// "ssh://git@host/path", is not one.
 func sourcePassword(s string) (host string, found bool) {
-	_, user, host, ok := sourceUserPart(s)
+	if isLocalSource(s) {
+		return "", false
+	}
+	_, _, user, host, ok := sourceUserPart(s)
 	if !ok {
 		return "", false
 	}
@@ -891,15 +902,18 @@ func sourcePassword(s string) (host string, found bool) {
 	return host, has && password != ""
 }
 
-// maskSourcePassword hides the password of a URL source for printing.
-// A lockfile written before packs add refused such a source may hold one.
+// maskSourcePassword hides the password of a Git source for printing,
+// and keeps the source as it was written otherwise. A lockfile written
+// before packs add refused such a source may hold one.
 func maskSourcePassword(s string) string {
 	if _, found := sourcePassword(s); !found {
 		return s
 	}
-	start, user, _, _ := sourceUserPart(s)
+	cloneURL, start, user, _, _ := sourceUserPart(s)
 	name, _, _ := strings.Cut(user, ":")
-	return s[:start] + name + ":***" + s[start+len(user):]
+	masked := cloneURL[:start] + name + ":***" + cloneURL[start+len(user):]
+	// Drop the scheme gitSourceURL added, which the user did not write.
+	return masked[len(cloneURL)-len(s):]
 }
 
 // derivePackName picks an install directory name from a source string.
