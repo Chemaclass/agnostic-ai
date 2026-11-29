@@ -5,4 +5,4 @@
 - `use` prints `added <tool> to targets` only after that tool's import passed. Before, a refused import printed it and then took the tool out again. The `left <tool> out of targets` note is now the last line of the error (#4188).
 - `use` with several tools already in use says `to change what they read` (#4188).
 - A tool added with `use --quiet` is no longer listed by a later `use` run about another tool (#4188).
-- `use --help` says which files `use` changes and lists the tools it takes. `use <unknown>` lists those tools and points at `use --help`. Before, it printed the `AAI-301` fix text about `sync -t` and external adapters (#4188).
+- `use --help` says which files `use` changes and lists the tools it takes. `use <unknown>` lists those tools in its `AAI-301` error (#4188).

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -336,8 +337,8 @@ func TestSync_AQuietSyncStillLeavesTheListForTheNextOne(t *testing.T) {
 	}
 }
 
-// An unknown tool with no close match lists the tools use takes. The
-// printed error holds no fix text about sync flags (#4188).
+// An unknown tool with no close match lists the tools use takes, under
+// the released AAI-301 code (#4188).
 func TestUse_AnUnknownToolListsTheToolsItTakes(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 
@@ -346,15 +347,13 @@ func TestUse_AnUnknownToolListsTheToolsItTakes(t *testing.T) {
 	if err == nil {
 		t.Fatal("use bogus passed")
 	}
+	if got := errs.CodeOf(err); got != errs.CodeSyncTargetUnknown {
+		t.Errorf("code = %q, want %s", got, errs.CodeSyncTargetUnknown)
+	}
 	text := ErrorText(err)
-	for _, want := range []string{`unknown tool "bogus"`, "claude", "codex", "agnostic-ai use --help"} {
+	for _, want := range []string{`[AAI-301] unknown tool "bogus"`, "claude", "codex", "https://agnostic-ai.org/docs/targets/"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("error lacks %q:\n%s", want, text)
-		}
-	}
-	for _, not := range []string{"`-t`", "PATH"} {
-		if strings.Contains(text, not) {
-			t.Errorf("error holds %q, which use does not take:\n%s", not, text)
 		}
 	}
 	if _, err := os.Stat("agnostic-ai.yaml"); err == nil {
@@ -362,8 +361,8 @@ func TestUse_AnUnknownToolListsTheToolsItTakes(t *testing.T) {
 	}
 }
 
-// A mistyped tool keeps its suggestion, without the sync fix text.
-func TestUse_AMistypedToolSuggestsWithoutSyncAdvice(t *testing.T) {
+// A mistyped tool keeps its suggestion and its code.
+func TestUse_AMistypedToolKeepsItsCode(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 
 	_, err := runCLI(t, "use", "codx")
@@ -371,12 +370,8 @@ func TestUse_AMistypedToolSuggestsWithoutSyncAdvice(t *testing.T) {
 	if err == nil {
 		t.Fatal("use codx passed")
 	}
-	text := ErrorText(err)
-	if !strings.Contains(text, `unknown tool "codx" (did you mean codex?)`) {
-		t.Errorf("error lacks the suggestion:\n%s", text)
-	}
-	if strings.Contains(text, "`-t`") {
-		t.Errorf("error holds sync advice:\n%s", text)
+	if got, want := err.Error(), `[AAI-301] unknown tool "codx" (did you mean codex?)`; got != want {
+		t.Errorf("err = %q, want %q", got, want)
 	}
 }
 

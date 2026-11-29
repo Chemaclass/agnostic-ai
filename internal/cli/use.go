@@ -109,17 +109,15 @@ func newUseCmd() *cobra.Command {
 }
 
 // knownTools checks each name against the built-in targets, with a
-// did-you-mean for a likely typo, or the names use takes. The error has
-// no code: the fix text of the unknown-target code is about sync flags
-// and external adapters, which use does not take.
+// did-you-mean for a likely typo, or the names use takes.
 func knownTools(args []string) ([]string, error) {
 	var tools []string
 	for _, a := range args {
 		if !slices.Contains(adapters.Names(), a) {
 			if s := suggest.Name(a, adapters.Names()); s != "" {
-				return nil, fmt.Errorf("unknown tool %q (did you mean %s?); run agnostic-ai use --help for the tools it takes", a, s)
+				return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q (did you mean %s?)", a, s)
 			}
-			return nil, fmt.Errorf("unknown tool %q; use takes one of: %s\nrun agnostic-ai use --help, or see https://agnostic-ai.org/docs/targets/", a, strings.Join(adapters.Names(), ", "))
+			return nil, errs.Coded(errs.CodeSyncTargetUnknown, "unknown tool %q; use takes one of: %s; see https://agnostic-ai.org/docs/targets/", a, strings.Join(adapters.Names(), ", "))
 		}
 		if !slices.Contains(tools, a) {
 			tools = append(tools, a)
