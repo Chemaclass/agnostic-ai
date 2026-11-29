@@ -339,6 +339,7 @@ Formats: `--format text|mermaid|dot|json`. Narrow with `--target`, `--spec`, or 
 {% <details summary="Graph flags, formats, and ordering"> %}
 
 - Rows sort by spec name, then target. Without `targets`, graph covers every tool that can render your setup.
+- Two specs of different kinds that share a name get one row each, labelled `style (rule)` and `style (skill)`.
 - `mermaid` starts with `graph LR`, `dot` pipes to Graphviz (`agnostic-ai graph --format dot | dot -Tsvg > graph.svg`), and `json` gives one record per file:
 
 ```json

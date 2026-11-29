@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -295,48 +296,53 @@ func renderGraphDOT(w io.Writer, edges []graphEdge) error {
 	return nil
 }
 
+// graphRow identifies one matrix row. Two specs of different kinds may
+// share a name, so the name alone is not a key.
+type graphRow struct {
+	spec, kind string
+}
+
 // renderGraphText prints an aligned matrix:
 //
 //	spec | target1 target2 ...
 //	name | <kind>  -        ...
 //
 // A cell holds the spec kind when that target emits the spec, or `-`
-// when nothing was produced.
+// when nothing was produced. A name that more than one row uses prints
+// as `name (kind)`.
 func renderGraphText(w io.Writer, g graphData) error {
-	specs, targets := graphAxes(g)
-	if len(specs) == 0 || len(targets) == 0 {
+	rows, targets := graphAxes(g)
+	if len(rows) == 0 || len(targets) == 0 {
 		_, err := fmt.Fprintln(w, "(no spec → target edges to display)")
 		return err
 	}
 
-	// kind-by-(spec,target) lookup. A spec has one kind, so the matrix
-	// cell is either that kind or `-`.
-	kinds := make(map[string]map[string]string, len(specs))
-	for _, e := range g.edges {
-		row, ok := kinds[e.Spec]
-		if !ok {
-			row = make(map[string]string, len(targets))
-			kinds[e.Spec] = row
-		}
-		row[e.Target] = e.Kind
+	type cellKey struct {
+		row    graphRow
+		target string
 	}
-	cell := func(spec, target string) string {
-		if v := kinds[spec][target]; v != "" {
-			return v
+	emitted := make(map[cellKey]struct{}, len(g.edges))
+	for _, e := range g.edges {
+		emitted[cellKey{graphRow{e.Spec, e.Kind}, e.Target}] = struct{}{}
+	}
+	cell := func(r graphRow, target string) string {
+		if _, ok := emitted[cellKey{r, target}]; ok {
+			return r.kind
 		}
 		return "-"
 	}
+	labels := graphRowLabels(rows)
 
 	specCol := "spec"
 	specWidth := len(specCol)
-	for _, s := range specs {
-		specWidth = max(specWidth, len(s))
+	for _, l := range labels {
+		specWidth = max(specWidth, len(l))
 	}
 	colWidth := make([]int, len(targets))
 	for i, t := range targets {
 		colWidth[i] = len(t)
-		for _, s := range specs {
-			colWidth[i] = max(colWidth[i], len(cell(s, t)))
+		for _, r := range rows {
+			colWidth[i] = max(colWidth[i], len(cell(r, t)))
 		}
 	}
 
@@ -346,10 +352,10 @@ func renderGraphText(w io.Writer, g graphData) error {
 		fmt.Fprintf(&b, " %-*s", colWidth[i], t)
 	}
 	b.WriteByte('\n')
-	for _, s := range specs {
-		fmt.Fprintf(&b, "%-*s |", specWidth, s)
+	for n, r := range rows {
+		fmt.Fprintf(&b, "%-*s |", specWidth, labels[n])
 		for i, t := range targets {
-			fmt.Fprintf(&b, " %-*s", colWidth[i], cell(s, t))
+			fmt.Fprintf(&b, " %-*s", colWidth[i], cell(r, t))
 		}
 		b.WriteByte('\n')
 	}
@@ -357,27 +363,50 @@ func renderGraphText(w io.Writer, g graphData) error {
 	return err
 }
 
+// graphRowLabels returns the text for each row: the spec name, with the
+// kind added when another row has the same name.
+func graphRowLabels(rows []graphRow) []string {
+	uses := make(map[string]int, len(rows))
+	for _, r := range rows {
+		uses[r.spec]++
+	}
+	labels := make([]string, len(rows))
+	for i, r := range rows {
+		labels[i] = r.spec
+		if uses[r.spec] > 1 {
+			labels[i] = fmt.Sprintf("%s (%s)", r.spec, r.kind)
+		}
+	}
+	return labels
+}
+
 // graphAxes derives the spec rows and target columns for the matrix.
 // Targets keep the order of g.targets so the matrix matches the project
-// layout; specs are sorted alphabetically. Both come from the edges, so
-// a filtered view does not show empty rows or columns for the rest.
-func graphAxes(g graphData) (specs []string, targets []string) {
-	specSet := make(map[string]struct{})
+// layout; rows sort by spec name, then kind. Both come from the edges,
+// so a filtered view does not show empty rows or columns for the rest.
+func graphAxes(g graphData) (rows []graphRow, targets []string) {
+	rowSet := make(map[graphRow]struct{})
 	targetSet := make(map[string]struct{})
 	for _, e := range g.edges {
-		specSet[e.Spec] = struct{}{}
+		rowSet[graphRow{e.Spec, e.Kind}] = struct{}{}
 		targetSet[e.Target] = struct{}{}
 	}
-	for s := range specSet {
-		specs = append(specs, s)
+	for r := range rowSet {
+		rows = append(rows, r)
 	}
-	slices.Sort(specs)
+	sortGraphRows(rows)
 	for _, t := range g.targets {
 		if _, ok := targetSet[t]; ok {
 			targets = append(targets, t)
 		}
 	}
-	return specs, targets
+	return rows, targets
+}
+
+func sortGraphRows(rows []graphRow) {
+	slices.SortFunc(rows, func(a, b graphRow) int {
+		return cmp.Or(strings.Compare(a.spec, b.spec), strings.Compare(a.kind, b.kind))
+	})
 }
 
 // sanitizeMermaidID returns a Mermaid-safe node ID for s. Replaces any

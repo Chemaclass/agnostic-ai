@@ -332,3 +332,46 @@ func TestGraph_ConfiguredAdapterErrorStillFails(t *testing.T) {
 		t.Fatal("expected configured grok emission to fail")
 	}
 }
+
+// writeGraphProject writes agnostic-ai.yaml with the given targets and the
+// given files under .agnostic-ai/, then moves into the project.
+func writeGraphProject(t *testing.T, targets string, files map[string]string) {
+	t.Helper()
+	dir := t.TempDir()
+	files["agnostic-ai.yaml"] = "version: 1\ntargets: " + targets + "\n"
+	for rel, body := range files {
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Chdir(t, dir)
+	silence(t)
+}
+
+func TestGraph_SpecsSharingANameGetOneRowEach(t *testing.T) {
+	writeGraphProject(t, "[claude, cursor, codex]", map[string]string{
+		".agnostic-ai/rules/style.md":        "---\nname: style\ndescription: General style.\ntarget: claude\n---\n- Short.\n",
+		".agnostic-ai/skills/style/SKILL.md": "---\nname: style\ndescription: Use to style\n---\nbody\n",
+	})
+
+	got := runGraph(t)
+	lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("want a header and two rows, got:\n%s", got)
+	}
+	if f := strings.Fields(lines[1]); len(f) != 6 || f[0] != "style" || f[1] != "(rule)" || f[3] != "rule" || f[4] != "-" || f[5] != "-" {
+		t.Errorf("want the rule row first, reaching claude only, got %q", lines[1])
+	}
+	if f := strings.Fields(lines[2]); len(f) != 6 || f[0] != "style" || f[1] != "(skill)" || f[3] != "skill" {
+		t.Errorf("want the skill row second, got %q", lines[2])
+	}
+
+	// A name used once keeps its plain label.
+	if one := runGraph(t, "--kind", "rule"); !strings.Contains(one, "\nstyle |") {
+		t.Errorf("want a plain label for a lone row, got:\n%s", one)
+	}
+}
