@@ -9,3 +9,4 @@
 - `install-hook --help` shows `--post-checkout` as a flag without a value, has one short paragraph per mode, and says how to undo an install.
 - `install-hook --scope user` with no user source says the folder is missing and how to create it, in place of a raw `stat` error.
 - `install-hook --shared` prints paths from the working folder. It lists the hooks git stops running one per line, says where to copy them, and names the command that moves the ones `install-hook` wrote. A sync hook that is already there is reported as `already installed`.
+- `install-hook` no longer writes through a hook, or a hooks folder, that is a link leading out of the repository. It leaves the file as it is and prints the lines to add by hand. With `--post-checkout` it checks all three hooks before it writes the first.

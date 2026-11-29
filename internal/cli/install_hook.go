@@ -426,6 +426,11 @@ else. After --shared, also run git config --unset core.hooksPath.`,
 				return err
 			}
 			for _, block := range blocks {
+				if err := checkHookInstall(".", block, shared); err != nil {
+					return err
+				}
+			}
+			for _, block := range blocks {
 				if err := installHook(".", block, shared, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
 					return err
 				}
@@ -594,6 +599,41 @@ func mainWorktreeToplevel(dir string) (string, error) {
 	return filepath.Dir(commonDir), nil
 }
 
+// sharedHooksTop returns the main worktree's root, where --shared keeps
+// its hooks folder, and the current core.hooksPath. It refuses when
+// that setting already names another folder.
+func sharedHooksTop(dir string, block hookBlock) (top, value string, err error) {
+	if top, err = mainWorktreeToplevel(dir); err != nil {
+		return "", "", err
+	}
+	value, origin := gitHooksPathSetting(top)
+	if value != "" && value != sharedHooksPath {
+		return "", "", fmt.Errorf("core.hooksPath is already %s (set in %s), and --shared would replace it; add these lines to the %s hook there by hand, or unset core.hooksPath:\n\n%s", value, origin, block.file, block.text())
+	}
+	return top, value, nil
+}
+
+// checkHookInstall runs every check of an install of block and writes
+// nothing, so a command that installs several hooks refuses before it
+// has written the first.
+func checkHookInstall(dir string, block hookBlock, shared bool) error {
+	var hooksDir string
+	if shared {
+		top, _, err := sharedHooksTop(dir, block)
+		if err != nil {
+			return err
+		}
+		hooksDir = filepath.Join(top, sharedHooksPath)
+	} else {
+		var err error
+		if hooksDir, err = gitHooksDir(dir, block); err != nil {
+			return err
+		}
+	}
+	_, _, err := planHook(hooksDir, block)
+	return err
+}
+
 // installSharedHook writes .githooks/<block.file> at the main worktree's
 // root and sets core.hooksPath so the hook lives in the repo and runs
 // for every collaborator. Always the main worktree's root, never the
@@ -602,13 +642,9 @@ func mainWorktreeToplevel(dir string) (string, error) {
 // a linked worktree would leave every other worktree, main included,
 // pointed at a hooks directory with nothing in it (#1330 review).
 func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
-	top, err := mainWorktreeToplevel(dir)
+	top, value, err := sharedHooksTop(dir, block)
 	if err != nil {
 		return err
-	}
-	value, origin := gitHooksPathSetting(top)
-	if value != "" && value != sharedHooksPath {
-		return fmt.Errorf("core.hooksPath is already %s (set in %s), and --shared would replace it; add these lines to the %s hook there by hand, or unset core.hooksPath:\n\n%s", value, origin, block.file, block.text())
 	}
 	var stopped []string
 	if value == "" {
@@ -761,21 +797,30 @@ func reportHook(out io.Writer, block hookBlock, path string, written hookWrite, 
 // writeHookAt ensures dir exists and writes block into its hook file
 // (block.file): a new sh script when there is none, nothing when the
 // hook already holds block, and otherwise block appended to the hook.
-// The hook is executable afterwards, or the error says it is not.
+// Every refusal comes from planHook, before anything is written. The
+// hook is executable afterwards, or the error says it is not.
 func writeHookAt(dir string, block hookBlock) (hookWrite, error) {
-	written, err := writeHookContent(dir, block)
+	written, content, err := planHook(dir, block)
 	if err != nil {
 		return 0, err
 	}
-	return written, makeHookExecutable(dir, filepath.Join(dir, block.file))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return 0, fmt.Errorf("mkdir %s: %w", dir, err)
+	}
+	path := filepath.Join(dir, block.file)
+	if written != hookUnchanged {
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			return 0, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return written, makeHookExecutable(path)
 }
 
-// makeHookExecutable adds the execute bit to the hook at path, in the
-// hooks folder dir, for everyone who can read it. Git skips a hook that
-// is not executable, and writing to a file that exists keeps its mode.
-// A hook that is a link leading out of the folder holding dir keeps its
-// mode: the file it names is not this repository's to change.
-func makeHookExecutable(dir, path string) error {
+// makeHookExecutable adds the execute bit to the hook at path for
+// everyone who can read it. Git skips a hook that is not executable,
+// and writing to a file that exists keeps its mode. planHook has
+// already refused a path that leads out of the repository.
+func makeHookExecutable(path string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
@@ -787,37 +832,59 @@ func makeHookExecutable(dir, path string) error {
 	if mode&0o100 != 0 {
 		return nil
 	}
-	if err := config.CheckProjectLinks(filepath.Dir(dir), path, "chmod", false); err != nil {
-		return fmt.Errorf("%s holds the lines but is not executable, so git skips it; run `chmod +x` on it yourself: %w", path, err)
-	}
 	if err := os.Chmod(path, mode|0o100|(mode&0o444)>>2); err != nil {
 		return fmt.Errorf("%s holds the lines but is not executable, so git skips it; run `chmod +x` on it: %w", path, err)
 	}
 	return nil
 }
 
-func writeHookContent(dir string, block hookBlock) (hookWrite, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return 0, fmt.Errorf("mkdir %s: %w", dir, err)
+// checkHookLinks refuses the hook at path, in the hooks folder dir, when
+// a link along it leads out of the repository. The repository is the
+// folder holding dir, which is its Git folder or, for --shared, its main
+// worktree. A hook in .git/hooks may also be a link to a script kept in
+// the worktree beside that .git, a common way to track a hook.
+func checkHookLinks(dir, path string) error {
+	holder := filepath.Dir(dir)
+	err := config.CheckProjectLinks(holder, path, "write", false)
+	var refusal *config.LinkRefusal
+	if !errors.As(err, &refusal) || !config.GitDirName(filepath.Base(holder)) {
+		return err
 	}
+	if config.CheckProjectLinks(filepath.Dir(holder), path, "write", false) == nil {
+		return nil
+	}
+	return err
+}
+
+// planHook reads the hook file of block in the hooks folder dir and
+// returns what an install does to it and the content to write. It
+// writes nothing, so a caller can check every hook before it changes
+// one. It refuses, first, a hook or a hooks folder that is a link
+// leading out of the folder holding dir, which is the repository's Git
+// folder or its main worktree: writing there would change a file that
+// is not this repository's.
+func planHook(dir string, block hookBlock) (hookWrite, string, error) {
 	path := filepath.Join(dir, block.file)
+	if err := checkHookLinks(dir, path); err != nil {
+		return 0, "", fmt.Errorf("%w; add these lines by hand to the file git runs:\n\n%s", err, block.text())
+	}
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return 0, fmt.Errorf("read %s: %w", path, err)
+		return 0, "", fmt.Errorf("read %s: %w", path, err)
 	}
 	if strings.TrimSpace(string(existing)) == "" {
-		return hookCreated, os.WriteFile(path, []byte("#!/bin/sh\n"+block.text()), 0o755)
+		return hookCreated, "#!/bin/sh\n" + block.text(), nil
 	}
 	if block.installedIn(string(existing)) {
 		if err := block.otherProjectRefusal(path, string(existing)); err != nil {
-			return 0, err
+			return 0, "", err
 		}
 		if block.legacyChecks != "" && strings.Contains(string(existing), block.legacyChecks) {
 			content := strings.Replace(string(existing), block.legacyChecks, block.checks, 1)
 			if block.rootLine != "" && !block.pointsAtProject(content) {
-				return 0, block.unlocatedRefusal(path)
+				return 0, "", block.unlocatedRefusal(path)
 			}
-			return hookUpdated, os.WriteFile(path, []byte(content), 0o755)
+			return hookUpdated, content, nil
 		}
 		lines := strings.Split(string(existing), "\n")
 		updated := false
@@ -839,18 +906,17 @@ func writeHookContent(dir string, block hookBlock) (hookWrite, error) {
 		}
 		content := strings.Join(lines, "\n")
 		if block.rootLine != "" && !block.pointsAtProject(content) {
-			return 0, block.unlocatedRefusal(path)
+			return 0, "", block.unlocatedRefusal(path)
 		}
 		if !updated {
-			return hookUnchanged, nil
+			return hookUnchanged, "", nil
 		}
-		return hookUpdated, os.WriteFile(path, []byte(content), 0o755)
+		return hookUpdated, content, nil
 	}
 	if reason := appendBlocker(string(existing)); reason != "" {
-		return 0, fmt.Errorf("%s %s, so checks appended to it would never run; add these lines by hand where they run:\n\n%s", path, reason, block.text())
+		return 0, "", fmt.Errorf("%s %s, so checks appended to it would never run; add these lines by hand where they run:\n\n%s", path, reason, block.text())
 	}
-	content := strings.TrimRight(string(existing), "\n") + "\n\n" + block.text()
-	return hookAppended, os.WriteFile(path, []byte(content), 0o755)
+	return hookAppended, strings.TrimRight(string(existing), "\n") + "\n\n" + block.text(), nil
 }
 
 // appendBlocker says why lines appended to an existing hook would never

@@ -425,31 +425,88 @@ func TestWriteHookAt_LeavesTheHookExecutable(t *testing.T) {
 	}
 }
 
-func TestWriteHookAt_KeepsTheModeOfAHookLinkedOutOfTheRepository(t *testing.T) {
+// A hook that is a link leading out of the repository names a file that
+// is not this repository's. Nothing is written through it: not the
+// lines, and not the mode.
+func TestWriteHookAt_RefusesAHookLinkedOutOfTheRepositoryUntouched(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no execute bit on Windows")
 	}
-	dir := setupGitRepo(t)
+	const mine = "#!/bin/sh\necho mine\n"
+	for name, mode := range map[string]os.FileMode{"not executable": 0o644, "executable": 0o755} {
+		t.Run(name, func(t *testing.T) {
+			dir := setupGitRepo(t)
+			outside := filepath.Join(t.TempDir(), "mine.sh")
+			if err := os.WriteFile(outside, []byte(mine), mode); err != nil {
+				t.Fatal(err)
+			}
+			hooksDir := filepath.Join(dir, ".git", "hooks")
+			if err := os.Symlink(outside, filepath.Join(hooksDir, "pre-commit")); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+
+			_, err := writeHookAt(hooksDir, projectHook)
+			if err == nil || !strings.Contains(err.Error(), "is a link") || !strings.Contains(err.Error(), projectHook.sentinel) {
+				t.Fatalf("want a refusal naming the link and the lines to add, got %v", err)
+			}
+			if got := readHook(t, outside); got != mine {
+				t.Errorf("wrote through the link:\n%s", got)
+			}
+			info, statErr := os.Stat(outside)
+			if statErr != nil {
+				t.Fatal(statErr)
+			}
+			if info.Mode().Perm() != mode {
+				t.Errorf("mode = %v, want %v kept", info.Mode().Perm(), mode)
+			}
+		})
+	}
+}
+
+// --post-checkout writes three hooks. A refusal for the last one comes
+// before the first is written.
+func TestInstallHookPostCheckout_ChecksEveryHookBeforeWritingOne(t *testing.T) {
+	const mine = "#!/bin/sh\necho mine\n"
+	dir := hookProjectRepo(t)
 	outside := filepath.Join(t.TempDir(), "mine.sh")
-	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho mine\n"), 0o644); err != nil {
+	if err := os.WriteFile(outside, []byte(mine), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	hooksDir := filepath.Join(dir, ".git", "hooks")
-	path := filepath.Join(hooksDir, "pre-commit")
-	if err := os.Symlink(outside, path); err != nil {
+	if err := os.Symlink(outside, filepath.Join(hooksDir, "post-rewrite")); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 
-	_, err := writeHookAt(hooksDir, projectHook)
-	if err == nil || !strings.Contains(err.Error(), "not executable") || !strings.Contains(err.Error(), "chmod +x") {
-		t.Fatalf("want an error saying the hook is not executable and how to fix it, got %v", err)
+	if _, err := runInstallHook("--post-checkout"); err == nil || !strings.Contains(err.Error(), "is a link") {
+		t.Fatalf("want the link refusal, got %v", err)
 	}
-	info, statErr := os.Stat(outside)
-	if statErr != nil {
-		t.Fatal(statErr)
+	for _, file := range []string{"post-checkout", "post-merge"} {
+		if _, err := os.Stat(filepath.Join(hooksDir, file)); !os.IsNotExist(err) {
+			t.Errorf("wrote %s before the refusal: %v", file, err)
+		}
 	}
-	if info.Mode().Perm() != 0o644 {
-		t.Errorf("changed the mode of a file outside the repository: %v", info.Mode().Perm())
+	if got := readHook(t, outside); got != mine {
+		t.Errorf("wrote through the link:\n%s", got)
+	}
+}
+
+// A shared hooks folder that is a link leading out of the repository is
+// refused before core.hooksPath changes.
+func TestInstallHook_SharedRefusesAHooksFolderLinkedOutOfTheRepository(t *testing.T) {
+	dir := hookProjectRepo(t)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(dir, ".githooks")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if _, err := runInstallHook("--shared"); err == nil || !strings.Contains(err.Error(), "is a link") {
+		t.Fatalf("want the link refusal, got %v", err)
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Errorf("wrote outside the repository: %v %v", entries, err)
+	}
+	if hooksPath, _ := exec.Command("git", "-C", dir, "config", "core.hooksPath").Output(); len(hooksPath) != 0 {
+		t.Errorf("set core.hooksPath despite the refusal: %s", hooksPath)
 	}
 }
 
@@ -571,5 +628,30 @@ func TestInstallHook_HelpSaysHowToUndoAnInstall(t *testing.T) {
 		if !strings.HasPrefix(block.sentinel, projectHook.sentinel) {
 			t.Errorf("the comment the help names does not start the %s block: %q", block.file, block.sentinel)
 		}
+	}
+}
+
+// A hook in .git/hooks that is a link to a script tracked in the
+// worktree stays inside the repository, so the lines go into the script.
+func TestWriteHookAt_FollowsAHookLinkedIntoTheWorktree(t *testing.T) {
+	dir := setupGitRepo(t)
+	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(dir, "scripts", "pre-commit")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho mine\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hooksDir := filepath.Join(dir, ".git", "hooks")
+	if err := os.Symlink(filepath.Join("..", "..", "scripts", "pre-commit"), filepath.Join(hooksDir, "pre-commit")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	written, err := writeHookAt(hooksDir, projectHook)
+	if err != nil || written != hookAppended {
+		t.Fatalf("writeHookAt = %v, %v, want an append", written, err)
+	}
+	if got := readHook(t, script); got != "#!/bin/sh\necho mine\n\n"+projectHook.text() {
+		t.Errorf("script:\n%s", got)
 	}
 }
