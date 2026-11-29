@@ -72,7 +72,7 @@ func newHandoffCmd() *cobra.Command {
 			return nil
 		},
 	})
-	return cmd
+	return rejectUnknownSubcommands(cmd)
 }
 
 func handoffGit(root string, args ...string) (string, error) {

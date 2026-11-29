@@ -11,7 +11,7 @@ import (
 var version = "0.100.0"
 
 func main() {
-	cmd, err := cli.NewRootCmd(version).ExecuteC()
+	cmd, err := cli.Execute(cli.NewRootCmd(version), os.Args[1:])
 	if err != nil {
 		if text := cli.ErrorText(err); text != "" {
 			fmt.Fprintln(os.Stderr, text)

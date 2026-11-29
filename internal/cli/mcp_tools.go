@@ -27,7 +27,7 @@ func newMCPCmd() *cobra.Command {
 		Short: "Work with the configured MCP servers.",
 	}
 	cmd.AddCommand(newMCPToolsCmd())
-	return cmd
+	return rejectUnknownSubcommands(cmd)
 }
 
 // newMCPToolsCmd is `mcp tools`: connect to each configured MCP server,

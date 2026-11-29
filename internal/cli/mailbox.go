@@ -125,7 +125,7 @@ Each command detects the session it runs in and uses it as the sender. That dete
 		newMailboxRefsCmd(),
 		newMailboxStatsCmd(),
 	)
-	return cmd
+	return rejectUnknownSubcommands(cmd)
 }
 
 func newMailboxRefsCmd() *cobra.Command {
