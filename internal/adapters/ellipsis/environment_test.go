@@ -436,6 +436,7 @@ var brokenEnvironments = []struct {
 		[]spec.Entry{environmentSpec(map[string]any{"setup": "npm run build"})}, "setup", ""},
 	{"mcp names a custom server", selected(map[string]any{"mcp": []any{map[string]any{"name": "x", "url": "https://x"}}}), nil, "slack or linear", ""},
 	{"mcp lists another integration", selected(map[string]any{"mcp": []any{"jira"}}), nil, "slack or linear", ""},
+	{"mcp and the legacy key together", selected(map[string]any{"mcp": []any{"linear"}, "mcp_servers": []any{"slack"}}), nil, "both mcp and mcp_servers", ""},
 }
 
 func TestEnvironment_BrokenSelectionNotesAndWritesNoFile(t *testing.T) {

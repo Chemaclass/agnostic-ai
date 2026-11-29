@@ -357,11 +357,14 @@ func readInputs(raw any, path, repo string, problems []string) ([]string, []stri
 }
 
 func (e *environmentConfig) readIntegrations(block map[string]any) []string {
-	// Ellipsis named this list `mcp_servers` until late 2026. A spec
-	// written then still reads, and `mcp` wins when both are set.
+	// Ellipsis named this list `mcp_servers` until late 2026, and a spec
+	// written then still reads. Both at once is refused: taking one would
+	// drop the integrations listed under the other without a word.
 	key := "mcp"
 	raw, held := block[key]
-	if !held {
+	if _, legacy := block[legacyServersKey]; legacy && held {
+		return []string{"x-ellipsis.environment sets both mcp and mcp_servers; keep mcp and move the integrations there"}
+	} else if legacy {
 		key = legacyServersKey
 		raw, held = block[key]
 	}
