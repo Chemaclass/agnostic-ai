@@ -104,25 +104,46 @@ func ListTools(ctx context.Context, s Server, client string) (tools []Tool, err 
 	return nil, fmt.Errorf("%w: %s", ErrUnsupported, s.Type)
 }
 
-// withCleanupError adds a failed cleanup to err on the same line: the
-// text is shown as one row per server and stored in the cache.
-func withCleanupError(err, cleanup error) error {
+// WithCleanupError adds a failed cleanup to err on the same line: the
+// text is shown as one row per server and stored in the cache. The two
+// stay apart inside the result, so SplitCleanup can tell them apart.
+func WithCleanupError(err, cleanup error) error {
 	switch {
 	case cleanup == nil:
 		return err
 	case err == nil:
 		return &CleanupError{Err: cleanup}
 	}
-	return fmt.Errorf("%w; %w", err, &CleanupError{Err: cleanup})
+	return &probeAndCleanup{probe: err, cleanup: &CleanupError{Err: cleanup}}
 }
 
-// CleanupError is a failure to stop a process the probe started. A
-// caller that rewords the probe error can find it with errors.As and
-// keep it.
+// CleanupError is a failure to stop a process the probe started.
 type CleanupError struct{ Err error }
 
 func (e *CleanupError) Error() string { return e.Err.Error() }
 func (e *CleanupError) Unwrap() error { return e.Err }
+
+type probeAndCleanup struct {
+	probe   error
+	cleanup *CleanupError
+}
+
+func (e *probeAndCleanup) Error() string   { return e.probe.Error() + "; " + e.cleanup.Error() }
+func (e *probeAndCleanup) Unwrap() []error { return []error{e.probe, e.cleanup} }
+
+// SplitCleanup returns the probe's own failure and the cleanup failure
+// that err holds; either may be nil. A caller that judges why the probe
+// failed must not read a cleanup step's error, which has its own limits,
+// as the probe's.
+func SplitCleanup(err error) (probe error, cleanup *CleanupError) {
+	if both, ok := errors.AsType[*probeAndCleanup](err); ok {
+		return both.probe, both.cleanup
+	}
+	if only, ok := errors.AsType[*CleanupError](err); ok {
+		return nil, only
+	}
+	return err, nil
+}
 
 type probeError struct {
 	cause error
@@ -255,7 +276,7 @@ func listStdio(ctx context.Context, s Server, client string) (tools []Tool, err 
 		stopErr := cleanup()
 		_ = cmd.Wait()
 		if stopFailed(stopErr, cmd.Process.Pid) {
-			err = withCleanupError(err, stopErr)
+			err = WithCleanupError(err, stopErr)
 		}
 	}()
 	scanner := bufio.NewScanner(stdout)

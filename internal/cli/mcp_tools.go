@@ -168,16 +168,18 @@ func listMCPTools(ctx context.Context, root string, entries []spec.Entry, timeou
 }
 
 // mcpProbeFailure is the text shown and cached for a failed probe. Only
-// when the server's own deadline ran out does it name --timeout: another
-// deadline, such as the HTTP transport's connection limit, keeps its own
-// text, since raising the flag would not move it. A failed cleanup stays
-// in the text either way.
+// when the probe's own error is the server's deadline does it name
+// --timeout. Another deadline keeps its text, since raising the flag
+// would not move it: the HTTP transport's connection limit, or a cleanup
+// step's limit joined to a different probe failure. A failed cleanup
+// stays in the text either way.
 func mcpProbeFailure(err error, timedOut bool, timeout time.Duration, sensitive []string) string {
-	if !timedOut || !errors.Is(err, context.DeadlineExceeded) {
+	probe, cleanup := mcpprobe.SplitCleanup(err)
+	if !timedOut || probe == nil || !errors.Is(probe, context.DeadlineExceeded) {
 		return preview.RedactText(err.Error(), sensitive...)
 	}
 	text := fmt.Sprintf("timed out after %s; raise --timeout", timeout)
-	if cleanup, ok := errors.AsType[*mcpprobe.CleanupError](err); ok {
+	if cleanup != nil {
 		text += "; " + preview.RedactText(cleanup.Error(), sensitive...)
 	}
 	return text

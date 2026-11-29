@@ -246,18 +246,23 @@ func TestMCPTools_CanceledRunStillSkipsADisabledServer(t *testing.T) {
 // its text, and a failed cleanup is never dropped from it.
 func TestMCPProbeFailure_NamesTheFlagOnlyForTheServerDeadline(t *testing.T) {
 	dial := &url.Error{Op: "Post", URL: "http://127.0.0.1:1/mcp", Err: context.DeadlineExceeded}
-	cleanup := &mcpprobe.CleanupError{Err: errors.New("terminate MCP process group: hunter2 refused")}
-	withCleanup := fmt.Errorf("%w; %w", fmt.Errorf("initialize: %w", context.DeadlineExceeded), cleanup)
+	cleanup := errors.New("terminate MCP process group: hunter2 refused")
+	withCleanup := mcpprobe.WithCleanupError(fmt.Errorf("initialize: %w", context.DeadlineExceeded), cleanup)
+	// A cleanup step has its own limit: its deadline is not the probe's.
+	slowCleanup := mcpprobe.WithCleanupError(errors.New("initialize: the server closed its output before replying"), fmt.Errorf("await MCP process job: %w", context.DeadlineExceeded))
 	for name, tc := range map[string]struct {
 		err      error
 		timedOut bool
 		want     string
 	}{
-		"server deadline":              {fmt.Errorf("initialize: %w", context.DeadlineExceeded), true, "timed out after 2m0s; raise --timeout"},
-		"another deadline, live limit": {fmt.Errorf("initialize: %w", dial), false, `initialize: Post "http://127.0.0.1:1/mcp": context deadline exceeded`},
-		"server deadline, cleanup":     {withCleanup, true, "timed out after 2m0s; raise --timeout; terminate MCP process group: " + preview.Redacted + " refused"},
-		"another deadline, cleanup":    {withCleanup, false, "initialize: context deadline exceeded; terminate MCP process group: " + preview.Redacted + " refused"},
-		"limit passed, other failure":  {errors.New("HTTP 500"), true, "HTTP 500"},
+		"server deadline":                {fmt.Errorf("initialize: %w", context.DeadlineExceeded), true, "timed out after 2m0s; raise --timeout"},
+		"another deadline, live limit":   {fmt.Errorf("initialize: %w", dial), false, `initialize: Post "http://127.0.0.1:1/mcp": context deadline exceeded`},
+		"server deadline, cleanup":       {withCleanup, true, "timed out after 2m0s; raise --timeout; terminate MCP process group: " + preview.Redacted + " refused"},
+		"another deadline, cleanup":      {withCleanup, false, "initialize: context deadline exceeded; terminate MCP process group: " + preview.Redacted + " refused"},
+		"limit passed, other failure":    {errors.New("HTTP 500"), true, "HTTP 500"},
+		"limit passed, cleanup deadline": {slowCleanup, true, "initialize: the server closed its output before replying; await MCP process job: context deadline exceeded"},
+		"start failed, cleanup deadline": {fmt.Errorf("start server: %w", slowCleanup), true, "start server: initialize: the server closed its output before replying; await MCP process job: context deadline exceeded"},
+		"cleanup deadline alone":         {mcpprobe.WithCleanupError(nil, context.DeadlineExceeded), true, "context deadline exceeded"},
 	} {
 		if got := mcpProbeFailure(tc.err, tc.timedOut, 2*time.Minute, []string{"hunter2"}); got != tc.want {
 			t.Errorf("%s: text = %q, want %q", name, got, tc.want)

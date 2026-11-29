@@ -57,14 +57,23 @@ func TestStopFailed_KeepsARefusedSignalWhileTheGroupExists(t *testing.T) {
 }
 
 // A cleanup failure joins the probe error on its line.
-func TestWithCleanupError_StaysOnOneLine(t *testing.T) {
+func TestWithCleanupError_StaysOnOneLineAndSplits(t *testing.T) {
 	probe, cleanup := errors.New("no reply"), errors.New("terminate MCP process group: boom")
-	joined := withCleanupError(probe, cleanup)
+	joined := WithCleanupError(probe, cleanup)
 	var found *CleanupError
 	if joined.Error() != "no reply; terminate MCP process group: boom" || !errors.Is(joined, probe) || !errors.Is(joined, cleanup) || !errors.As(joined, &found) || found.Error() != cleanup.Error() {
 		t.Errorf("joined = %q, cleanup part = %v", joined, found)
 	}
-	if withCleanupError(probe, nil).Error() != "no reply" || withCleanupError(nil, cleanup).Error() != cleanup.Error() || withCleanupError(nil, nil) != nil {
+	if first, second := SplitCleanup(fmt.Errorf("start: %w", joined)); !errors.Is(first, probe) || errors.Is(first, cleanup) || second == nil || !errors.Is(second, cleanup) {
+		t.Errorf("split = %v and %v, want the probe error apart from the cleanup error", first, second)
+	}
+	if first, second := SplitCleanup(WithCleanupError(nil, cleanup)); first != nil || second == nil {
+		t.Errorf("split of a lone cleanup error = %v and %v", first, second)
+	}
+	if first, second := SplitCleanup(probe); !errors.Is(first, probe) || second != nil {
+		t.Errorf("split of a lone probe error = %v and %v", first, second)
+	}
+	if WithCleanupError(probe, nil).Error() != "no reply" || WithCleanupError(nil, cleanup).Error() != cleanup.Error() || WithCleanupError(nil, nil) != nil {
 		t.Error("a missing side changed the other")
 	}
 }
