@@ -21,7 +21,7 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 - Vibe 3.0.3 reserves the name `main` (any case) for hook matching and does not load a file with that name. Sync stops and asks you to rename the agent. Import notes such a file.
 - Portable tools map `Bash`, `Read`, `Write`, `Edit`, `Grep` to `bash`, `read_file`, `write_file`, `edit`, `grep`.
 - Tools that cannot be mapped are omitted with a note, and the rest keep the agent restricted. If none can be mapped, sync fails.
-- For Vibe-specific policy use `x-vibe.enabled_tools`, `x-vibe.disabled_tools`, and native `x-vibe.tools` permission tables.
+- For Vibe-specific policy use `x-vibe.enabled_tools`, `x-vibe.disabled_tools`, and native `x-vibe.tools` permission tables. From Vibe 3.1.4 an agent file can only narrow a tool to `ask` or `never`: Vibe ignores `permission = "always"`, a tool `allowlist` and `sensitive_patterns` there and lists them as config issues ([release notes](https://github.com/mistralai/mistral-vibe/releases)).
 - Empty `enabled_tools` would allow every tool, so sync rejects it.
 - Portable `readonly` and permission patterns have no mapping. Vibe's `safety` field controls presentation, not access.
 
