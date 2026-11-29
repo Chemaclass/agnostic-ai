@@ -211,7 +211,7 @@ func TestInitCmd_RefusesAScaffoldThroughALinkOutOfTheProject(t *testing.T) {
 			if err := os.Symlink(outside, tc.link); err != nil {
 				t.Skip("symlinks are not available:", err)
 			}
-			base := strings.Split(tc.link, "/")[0]
+			base, _, _ := strings.Cut(tc.link, "/")
 			args := []string{"init"}
 			if base != defaultBaseDir {
 				args = append(args, base)
@@ -268,7 +268,7 @@ func TestInitCmd_RefusesWritesBesideSourcesThroughALinkOutOfTheProject(t *testin
 			if entries, _ := os.ReadDir(outside); len(entries) != 0 {
 				t.Errorf("init wrote through the link: %v", entries)
 			}
-			top := strings.Split(tc.link, "/")[0]
+			top, _, _ := strings.Cut(tc.link, "/")
 			if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != top {
 				t.Errorf("a refused init left files behind: %v", entries)
 			}
