@@ -523,3 +523,17 @@ func TestCompanionUpdateApp_RefusesASecondUpdateOfTheSameApp(t *testing.T) {
 	}
 	again()
 }
+
+func TestCompanionAppCommands_HelpSaysMacOSOnlyAndWhatInstallCommandChanges(t *testing.T) {
+	commands := companionAppCommands(companionTools{})
+	for _, command := range commands {
+		if !strings.Contains(command.Long, "macOS only") {
+			t.Errorf("%s long = %q; want it to say macOS only", command.Name(), command.Long)
+		}
+	}
+	for _, want := range []string{"/usr/local/bin", "~/.local/bin", "another agnostic-ai"} {
+		if !strings.Contains(commands[0].Long, want) {
+			t.Errorf("install-command long = %q; want %q", commands[0].Long, want)
+		}
+	}
+}

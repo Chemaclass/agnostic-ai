@@ -382,7 +382,13 @@ func runCompanionAppTool(ctx context.Context, name string, args ...string) error
 
 func companionAppCommands(tools companionTools) []*cobra.Command {
 	var installApp, updateApp, version string
-	install := &cobra.Command{Use: "install-command", Short: "Link the app's bundled command into PATH.", Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	install := &cobra.Command{Use: "install-command", Short: "Link the app's bundled command into PATH.", Long: `Link the app's bundled command into PATH.
+
+macOS only. The disk image app runs it to install its command line tool.
+It links the agnostic-ai inside the app into /usr/local/bin when PATH has
+that folder, and into ~/.local/bin otherwise or when that link fails.
+It changes nothing when another agnostic-ai is already on PATH, or when
+the folder already holds a file of that name.`, Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if runtime.GOOS != "darwin" {
 			return fmt.Errorf("install command from %s: supported on macOS only", installApp)
 		}
@@ -404,7 +410,9 @@ func companionAppCommands(tools companionTools) []*cobra.Command {
 		Long: `Download and replace the companion app and its bundled command.
 
 The release is checked before anything changes. Then update-app quits the running companion,
-replaces the app, and starts it again.`,
+replaces the app, and starts it again.
+
+macOS only. The disk image app runs it to update itself.`,
 		Example: `  agnostic-ai companion update-app --app "/Applications/Agnostic Companion.app" --version 1.4.0`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
