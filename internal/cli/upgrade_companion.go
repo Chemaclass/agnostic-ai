@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -76,6 +77,27 @@ func defaultUpgradeCompanionDeps() *upgradeCompanionDeps {
 		},
 		run: runUpdatedBinary,
 	}
+}
+
+// refreshCompanionForUpgrade refreshes the companion for an upgrade.
+// Under --quiet it holds the refresh output back: a failed refresh prints
+// all of it, since that is the failure detail, and a refresh that worked
+// prints only its "! " warnings.
+func refreshCompanionForUpgrade(out io.Writer, quiet bool, info upgradeInfo, version string, deps upgradeCompanionDeps) error {
+	if !quiet {
+		return refreshUpgradedCompanion(out, info, version, deps)
+	}
+	var held bytes.Buffer
+	if err := refreshUpgradedCompanion(&held, info, version, deps); err != nil {
+		_, _ = out.Write(held.Bytes())
+		return err
+	}
+	for line := range strings.Lines(held.String()) {
+		if strings.HasPrefix(line, "! ") {
+			_, _ = io.WriteString(out, line)
+		}
+	}
+	return nil
 }
 
 func refreshUpgradedCompanion(out io.Writer, info upgradeInfo, version string, deps upgradeCompanionDeps) error {

@@ -301,7 +301,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 		// command and left the companion behind.
 		installed, companionErr = deps.companion.installed()
 		if companionErr == nil && installed && (info.Path != "" || info.LinkPath != "") {
-			companionErr = refreshUpgradedCompanion(out, info, info.Version, *deps.companion)
+			companionErr = refreshCompanionForUpgrade(out, deps.quiet, info, info.Version, *deps.companion)
 		}
 		if companionErr != nil {
 			return &companionUpgradeError{cause: companionErr, cliCurrent: true}
@@ -309,7 +309,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 		return nil
 	}
 	if companionErr == nil && installed {
-		companionErr = refreshUpgradedCompanion(out, info, want, *deps.companion)
+		companionErr = refreshCompanionForUpgrade(out, deps.quiet, info, want, *deps.companion)
 	}
 	if notYet, ok := errors.AsType[cliNotYetPublished](companionErr); ok {
 		return notYet

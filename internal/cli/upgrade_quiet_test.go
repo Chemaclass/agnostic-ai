@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -9,6 +10,67 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestUpgradeCommand_QuietSilencesCompanionRefresh(t *testing.T) {
+	prev := verbosity
+	t.Cleanup(func() { verbosity = prev })
+	for _, tc := range []struct {
+		name, command string
+		installErr    error
+		want          string
+	}{
+		{name: "default prints the install output", command: "upgrade", want: "Downloading companion\n! companion warning\nCompanion installed.\n"},
+		{name: "quiet keeps the warning only", command: "upgrade -q", want: "! companion warning\n"},
+		{name: "quiet keeps the output of a failed install", command: "upgrade -q", installErr: errors.New("build failed"), want: "Downloading companion\n! companion warning\nCompanion installed.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			installs := 0
+			deps := upgradeDeps{
+				detect: func(string) (upgradeInfo, error) {
+					return upgradeInfo{Path: "/tool", Method: installHomebrew, Version: "1.0.0", Latest: "1.0.0"}, nil
+				},
+				companion: &upgradeCompanionDeps{
+					installed: func() (bool, error) { return true, nil },
+					current:   func() (string, bool, error) { return "0.9.0", true, nil },
+					run: func(_, _ string, args []string, out io.Writer) (string, error) {
+						if args[0] == "--version" {
+							return "agnostic-ai version 1.0.0", nil
+						}
+						installs++
+						_, _ = io.WriteString(out, "Downloading companion\n! companion warning\nCompanion installed.\n")
+						return "", tc.installErr
+					},
+				},
+			}
+			root := NewRootCmd("1.0.0")
+			for _, command := range root.Commands() {
+				if command.Name() == "upgrade" {
+					root.RemoveCommand(command)
+				}
+			}
+			root.AddCommand(newUpgradeCmdWithDeps(deps))
+			root.SetArgs(strings.Fields(tc.command))
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(io.Discard)
+			err := root.Execute()
+			if !errors.Is(err, tc.installErr) {
+				t.Errorf("err = %v, want %v", err, tc.installErr)
+			}
+			if installs != 1 {
+				t.Errorf("companion installs = %d, want 1", installs)
+			}
+			got := out.String()
+			if _, rest, found := strings.Cut(got, "No binary update needed.\n"); found {
+				got = rest
+			}
+			if got != tc.want {
+				t.Errorf("companion output = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestUpgradeCommand_QuietSilencesStatusLines(t *testing.T) {
 	prev := verbosity
