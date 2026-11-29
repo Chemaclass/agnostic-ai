@@ -13,8 +13,10 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -192,9 +194,61 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 		}
 	}
 	child := exec.CommandContext(cmd.Context(), binary.path, slices.Concat(binary.prefix, level, args)...)
-	child.Dir, child.Stdin, child.Stdout, child.Stderr = root, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+	var output projectChildOutput
+	child.Dir, child.Stdin, child.Stdout, child.Stderr = root, cmd.InOrStdin(), output.wrap(cmd.OutOrStdout()), output.wrap(cmd.ErrOrStderr())
 	child.Env = append(os.Environ(), envNoUpdateCheck+"=1")
-	return projectChildError(binary.path, child.Run())
+	// A counted stream is a pipe. A process the child leaves running may
+	// hold it open, which must not keep the parent waiting or fail it.
+	child.WaitDelay = time.Second
+	err = child.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	return projectChildError(binary.path, err, &output)
+}
+
+// projectChildOutput records whether the project binary wrote anything,
+// so a binary that fails without a word still gets a message.
+type projectChildOutput struct {
+	mu    sync.Mutex
+	wrote bool
+	// direct is set when a stream is a terminal. The child gets it as it
+	// is, to keep its colors and prompts, so its writes go uncounted.
+	direct bool
+}
+
+func (o *projectChildOutput) wrap(w io.Writer) io.Writer {
+	if file, ok := w.(*os.File); ok && term.IsTerminal(file.Fd()) {
+		o.direct = true
+		return w
+	}
+	return &projectCountedWriter{output: o, w: w}
+}
+
+// reported says whether the child explained a failure with this exit
+// code. With a terminal attached the writes are unknown: a code above
+// 128 is a launcher or shell passing on a signal, which prints nothing.
+func (o *projectChildOutput) reported(code int) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.wrote || (o.direct && code <= 128)
+}
+
+// projectCountedWriter shares one lock across both streams, which may
+// end in the same buffer.
+type projectCountedWriter struct {
+	output *projectChildOutput
+	w      io.Writer
+}
+
+func (c *projectCountedWriter) Write(p []byte) (int, error) {
+	c.output.mu.Lock()
+	defer c.output.mu.Unlock()
+	n, err := c.w.Write(p)
+	if n > 0 {
+		c.output.wrote = true
+	}
+	return n, err
 }
 
 // projectChildExit is a project binary that ran and exited non-zero. It
@@ -207,13 +261,15 @@ func (e *projectChildExit) Error() string {
 
 func (e *projectChildExit) ExitCode() int { return e.code }
 
-// projectChildError keeps the message of a binary that did not start or
-// was stopped by a signal, the cases in which the child reported nothing.
-func projectChildError(path string, err error) error {
+// projectChildError keeps the message of a binary that did not start,
+// was stopped by a signal, or exited non-zero without writing anything:
+// the cases in which the child reported nothing. The wrapped error still
+// carries the exit code.
+func projectChildError(path string, err error, output *projectChildOutput) error {
 	if err == nil {
 		return nil
 	}
-	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() > 0 {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.ExitCode() > 0 && output.reported(exit.ExitCode()) {
 		return &projectChildExit{code: exit.ExitCode()}
 	}
 	return fmt.Errorf("project binary %s: %w", path, err)
