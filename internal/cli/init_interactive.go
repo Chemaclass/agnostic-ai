@@ -6,10 +6,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/x/term"
+
+	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
 // This file holds the canonical target list and the selection helpers
@@ -75,22 +78,28 @@ func allTargetNames() []string {
 var errNoTargets = errors.New("no targets selected; rerun and pick at least one")
 
 // parsePipedSelection takes a single line of comma-separated target
-// names, trims whitespace around each entry, deduplicates while
-// preserving canonical (allTargets) order, and validates every name
-// against allTargets. An empty or whitespace-only line returns
-// errNoTargets. An unknown name returns a descriptive error listing
-// the valid names.
+// names, trims whitespace around each entry, lowercases it, deduplicates
+// while preserving canonical (allTargets) order, and validates every
+// name against allTargets. An empty or whitespace-only line returns
+// errNoTargets. An unknown name returns an error that suggests the
+// closest name, or lists the valid names sorted when none is close.
 func parsePipedSelection(line string) ([]string, error) {
 	raw := strings.Split(strings.TrimSpace(line), ",")
 	picked := make(map[string]bool, len(raw))
 	for _, r := range raw {
-		name := strings.TrimSpace(r)
-		if name == "" {
+		typed := strings.TrimSpace(r)
+		if typed == "" {
 			continue
 		}
+		name := strings.ToLower(typed)
 		if !isKnownTarget(name) {
+			names := allTargetNames()
+			if s := suggest.Name(name, names); s != "" {
+				return nil, fmt.Errorf("unknown target %q (did you mean %s?)", typed, s)
+			}
+			slices.Sort(names)
 			return nil, fmt.Errorf("unknown target %q (valid: %s)",
-				name, strings.Join(allTargetNames(), ", "))
+				typed, strings.Join(names, ", "))
 		}
 		picked[name] = true
 	}
