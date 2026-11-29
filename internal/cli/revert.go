@@ -50,6 +50,12 @@ func newRevertCmd() *cobra.Command {
 
   # Machine-readable output for CI dashboards and editor extensions
   agnostic-ai revert --json`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 && slices.Contains(adapters.Names(), args[0]) {
+				return fmt.Errorf("revert takes no arguments; to revert one target, run `agnostic-ai revert --only %s`", args[0])
+			}
+			return cobra.NoArgs(cmd, args)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(only) > 0 && len(except) > 0 {
 				return errors.New("--only and --except are mutually exclusive")

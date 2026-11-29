@@ -60,6 +60,20 @@ func TestRevertJSON_UnknownTargetFailsBeforeReverting(t *testing.T) {
 	requireExists(t, "CLAUDE.md.bak", true)
 }
 
+// A stray argument is rejected, not ignored (#4205).
+func TestRevertCmd_RejectsPositionalArguments(t *testing.T) {
+	syncWithEntryPointBackup(t)
+
+	if _, err := runCLI(t, "revert", "extra"); err == nil {
+		t.Error("revert extra: want an error")
+	}
+	_, err := runCLI(t, "revert", "claude")
+	if err == nil || !strings.Contains(err.Error(), "--only claude") {
+		t.Errorf("revert claude: err = %v, want a hint to use --only claude", err)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
 func TestRevertOne_RestoresFromBak(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
