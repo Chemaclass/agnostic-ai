@@ -367,16 +367,18 @@ func TestProtectHook_ReadsALargePatchQuickly(t *testing.T) {
 	}
 	patch.WriteString("*** Update File: composer.lock\n+x\n*** End Patch")
 
-	start := time.Now()
+	start := hooktest.CPUTime()
 	run := runProtectHook(t, root, root, patch.String())
-	elapsed := time.Since(start)
+	elapsed := hooktest.CPUTime() - start
 
 	if run.Code != 2 || !strings.Contains(run.Stderr, "composer.lock is protected") {
 		t.Fatalf("exit = %d, stderr = %q; want composer.lock blocked", run.Code, run.Stderr)
 	}
 	runs := len(hooktest.Runtimes(t))
+	// Processor time, not the clock: a busy machine stretches the clock
+	// and says nothing about the script.
 	if limit := time.Duration(runs) * 10 * time.Second; elapsed > limit {
-		t.Errorf("%d runs took %s, over %s", runs, elapsed, limit)
+		t.Errorf("%d runs used %s of processor time, over %s", runs, elapsed, limit)
 	}
-	t.Logf("%d runs took %s", runs, elapsed)
+	t.Logf("%d runs used %s of processor time", runs, elapsed)
 }
