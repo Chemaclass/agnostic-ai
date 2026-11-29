@@ -243,9 +243,32 @@ type verifyTargetComparison struct {
 	ElapsedDifferenceNS int64               `json:"elapsed_difference_ns"`
 }
 
+const verifyCompareLong = `Compare two runs saved with "verify --record". The first file is the
+baseline and the second is the candidate.
+
+Each target gets one status:
+
+  regression       the baseline passed and the candidate failed
+  recovery         the baseline failed and the candidate passed
+  unchanged        both runs have the same outcome
+  missing_target   the target is in only one file
+  non_comparable   the verifier identity is unknown or changed, the
+                   evaluation identifiers differ, or the target was skipped
+  execution_error  the verifier did not run to an exit code in one of the runs
+
+Exit codes: 0 when both files can be read, regressions included. 1 when a
+file is missing, invalid or unsupported. To gate a script on the result,
+read the statuses from --json.`
+
+const verifyCompareExample = `  # Compare a run from before a change with one from after it
+  agnostic-ai verify compare before.json after.json
+
+  # Machine-readable
+  agnostic-ai verify compare before.json after.json --json`
+
 func newVerifyCompareCmd() *cobra.Command {
 	var jsonOut bool
-	cmd := &cobra.Command{Use: "compare <baseline.json> <candidate.json>", Short: "Compare two explicitly recorded verification runs.", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+	cmd := &cobra.Command{Use: "compare <baseline.json> <candidate.json>", Short: "Compare two explicitly recorded verification runs.", Long: verifyCompareLong, Example: verifyCompareExample, Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 		baseline, err := readVerifyRun(args[0])
 		if err != nil {
 			return err
@@ -283,7 +306,7 @@ func newVerifyCompareCmd() *cobra.Command {
 		}
 		return nil
 	}}
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output a versioned JSON comparison")
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output a versioned JSON comparison.")
 	return cmd
 }
 

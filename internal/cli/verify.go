@@ -62,12 +62,35 @@ func newVerifyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify",
 		Short: "Run an external behavior gate against the current AI harness.",
-		Args:  cobra.NoArgs,
+		Long: `Run your own checks against each selected AI tool.
+
+Set the command in agnostic-ai.yaml under verify.command, as a list with the
+program first and its arguments after it:
+
+  verify:
+    command: [./scripts/verify.sh]
+
+verify first runs the drift check of "sync --check". A missing or stale
+generated file stops it before any verifier starts.
+
+The command then runs once per target, without a shell. It gets one JSON
+object on stdin: version, target, harness_fingerprint and, when known,
+configured_model and cli. Its stdout and stderr pass through.
+
+Exit codes: 0 when the verifier exits 0 for every target. A non-zero verifier
+exit stops the run, and verify exits with that same code. Drift, a missing
+verify.command and any other error exit 1.
+
+--record saves the run as JSON for "verify compare". Its folder must exist.`,
+		Args: cobra.NoArgs,
 		Example: `  # Verify every configured target
   agnostic-ai verify
 
   # Verify one target after changing its model or CLI version
-  agnostic-ai verify --target codex`,
+  agnostic-ai verify --target codex
+
+  # Record a run to compare with a later one
+  agnostic-ai verify --evaluation smoke-v1 --record before.json`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := validateVerifyRecording(record, evaluation, overwrite); err != nil {
 				return err
@@ -77,7 +100,7 @@ func newVerifyCmd() *cobra.Command {
 				return err
 			}
 			if len(cfg.Verify.Command) == 0 || strings.TrimSpace(cfg.Verify.Command[0]) == "" {
-				return errors.New("verify.command must name an executable and optional arguments")
+				return fmt.Errorf("verify.command must name an executable and optional arguments in %s; add for example: verify: {command: [./scripts/verify.sh]}", config.ConfigFileName)
 			}
 
 			effective := cfg.Targets
@@ -149,10 +172,10 @@ func newVerifyCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to verify (default: all in config)")
-	cmd.Flags().StringVar(&record, "record", "", "Write a private JSON result to this explicit path")
-	cmd.Flags().StringVar(&evaluation, "evaluation", "", "Evaluation suite and dataset revision (required with --record)")
-	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace an existing recorded result")
+	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to verify (default: all in config).")
+	cmd.Flags().StringVar(&record, "record", "", "Write a private JSON result to this explicit path.")
+	cmd.Flags().StringVar(&evaluation, "evaluation", "", "Evaluation suite and dataset revision (required with --record).")
+	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace an existing recorded result.")
 	cmd.AddCommand(newVerifyCompareCmd())
 	registerTargetCompletion(cmd)
 	return cmd

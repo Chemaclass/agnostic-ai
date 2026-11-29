@@ -379,3 +379,40 @@ func TestVerify_ReturnsVerifierExitCode(t *testing.T) {
 		t.Errorf("exit code = %d, want 23", exitErr.ExitCode())
 	}
 }
+
+func TestVerify_HelpNamesTheConfigKeyAndTheCompareStatuses(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"verify", "--help"}, []string{"verify.command", "agnostic-ai.yaml", "command: [./scripts/verify.sh]", "sync --check", "stdin", "Exit codes"}},
+		{[]string{"verify", "compare", "--help"}, []string{"regression", "recovery", "unchanged", "non_comparable", "missing_target", "execution_error", "Exit codes", "agnostic-ai verify compare before.json after.json"}},
+	} {
+		root := NewRootCmd("test")
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		root.SetArgs(tc.args)
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%v: help lacks %q:\n%s", tc.args, want, out.String())
+			}
+		}
+	}
+}
+
+func TestVerify_MissingCommandErrorNamesTheConfigFile(t *testing.T) {
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"verify", "-t", "claude"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "agnostic-ai.yaml") || !strings.Contains(err.Error(), "verify: {command: [./scripts/verify.sh]}") {
+		t.Fatalf("missing command error = %v", err)
+	}
+}
