@@ -463,3 +463,76 @@ func TestNew_RenderHintQuotesConfiguredSettingsPath(t *testing.T) {
 		})
 	}
 }
+
+// The preview is the result of a dry run, so --quiet keeps it, as
+// init and import do (#4187).
+func TestNew_DryRunPrintsThePreviewUnderQuiet(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	out := captureSummary(t)
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"new", "rule", "x", "--dry-run", "--quiet"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "would create") || !strings.Contains(out.String(), "name: x") {
+		t.Errorf("--dry-run --quiet dropped the preview:\n%s", out.String())
+	}
+}
+
+// An unknown kind is the first mistake to fix, so --dir must not answer
+// for it (#4187).
+func TestNew_UnknownKindWinsOverDir(t *testing.T) {
+	testutil.Chdir(t, setupEmptyProject(t))
+	if _, _, err := runSplit(t, "new", "bogus", "x", "--dir", "src"); err == nil || !strings.Contains(err.Error(), "unknown kind") {
+		t.Errorf("err=%v, want unknown kind", err)
+	}
+}
+
+// --scope now says where a spec lives, so a bad --dir value must name
+// --dir and not call itself a scope (#4187).
+func TestNew_BadDirErrorNamesTheDirFlag(t *testing.T) {
+	testutil.Chdir(t, setupEmptyProject(t))
+	for _, tc := range []struct{ value, want string }{
+		{"../x", `--dir "../x": parent traversal is not allowed`},
+		{"/abs", `--dir "/abs": use a project-relative directory`},
+		{"./", `--dir "./": omit --dir for project-wide rules`},
+	} {
+		_, _, err := runSplit(t, "new", "rule", "x", "--dir", tc.value)
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("--dir %s: err=%v, want %s", tc.value, err, tc.want)
+		}
+	}
+}
+
+// The scope line ends in its own newline, so the template lines it
+// replaces must take theirs along (#4187).
+func TestNew_DirLeavesNoBlankLineInFrontmatter(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	if _, _, err := runSplit(t, "new", "rule", "d1", "--dir", "src/api", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, ".agnostic-ai", "rules", "d1.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "scope: src/api\n---\n") {
+		t.Errorf("scope line is not directly followed by the closing fence:\n%s", body)
+	}
+}
+
+func TestNew_DryRunFailsWhenThePreviewCannotBeWritten(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	prior := logOut
+	logOut = failingWriter{}
+	t.Cleanup(func() { logOut = prior })
+	cmd := newNewCmd()
+	cmd.SetArgs([]string{"rule", "r1", "--dry-run"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "dry-run preview") {
+		t.Errorf("err = %v, want the preview write error", err)
+	}
+}
