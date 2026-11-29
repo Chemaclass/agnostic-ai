@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +164,66 @@ func TestCleanupCmd_BackupsFlagHelpNamesNoValue(t *testing.T) {
 	}
 	if name, _ := pflag.UnquoteUsage(flag); name != "" {
 		t.Errorf("--backups help shows a value named %q, want none", name)
+	}
+}
+
+// backedUpRuleB syncs rule b, edits its output by hand and syncs with
+// --backup, so .claude/rules/b.md.bak is a recorded backup. It returns
+// the spec path and the backup path.
+func backedUpRuleB(t *testing.T) (specPath, bak string) {
+	t.Helper()
+	dir := setupFixture(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	specPath = filepath.Join(dir, ".agnostic-ai", "rules", "b.md")
+	out := filepath.Join(dir, ".claude", "rules", "b.md")
+	writeFile(t, specPath, "---\ndescription: b\n---\nRule B.\n")
+	if err := runSync(t); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, out, "a hand edit\n")
+	writeFile(t, specPath, "---\ndescription: b\n---\nRule B2.\n")
+	if err := runSync(t, "--backup"); err != nil {
+		t.Fatal(err)
+	}
+	return specPath, out + ".bak"
+}
+
+func TestCleanup_RemovesBackupOfDeletedSpecBeforeTheNextSync(t *testing.T) {
+	specPath, bak := backedUpRuleB(t)
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runCleanupBackups(".", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(bak); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("cleanup kept the backup of an output no spec generates: %v", err)
+	}
+}
+
+func TestCleanup_KeepsABackupListedUnderUnmanaged(t *testing.T) {
+	specPath, bak := backedUpRuleB(t)
+	if err := os.Remove(specPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSync(t); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := "agnostic-ai.yaml"
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, cfgPath, string(data)+"\nsync:\n  unmanaged:\n    - .claude/rules/b.md.bak\n")
+
+	if err := runCleanupBackups(".", false); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(bak); err != nil {
+		t.Errorf("cleanup removed a backup listed under sync.unmanaged: %v", err)
 	}
 }

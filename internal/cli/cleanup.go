@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -127,7 +130,8 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	var out []string
 	add := func(path string) {
 		bak := path + ".bak"
-		if seen[bak] || inSource(path) {
+		// A backup path the user lists under sync.unmanaged is theirs.
+		if seen[bak] || inSource(path) || cfg.IsUnmanaged(bak) {
 			return
 		}
 		seen[bak] = true
@@ -152,11 +156,33 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 	for _, p := range generatedEntryPoints(cfg, cfg.Targets) {
 		add(p)
 	}
-	// An output sync has since removed is in neither list, yet its
-	// backup is still on disk. The state file records it, and only an
-	// intact one is taken, as revert does.
-	for _, p := range missingRecordedBackups(cfg) {
+	// An output no spec generates now is in neither list, yet its
+	// backup is still on disk. The state file records it.
+	for _, p := range recordedBackupOutputs(cfg) {
 		add(p)
 	}
 	return out, nil
+}
+
+// recordedBackupOutputs lists the outputs whose backup the state file
+// records and that is still as sync wrote it. Whether the output itself
+// is still on disk does not matter here: the backup is sync's either way.
+func recordedBackupOutputs(cfg *config.Config) []string {
+	var paths []string
+	for bak, sum := range readStateFile(".").Backups {
+		if !strings.HasSuffix(bak, ".bak") || filepath.IsAbs(bak) {
+			continue
+		}
+		p := strings.TrimSuffix(bak, ".bak")
+		clean := filepath.Clean(p)
+		if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || cfg.IsUnmanaged(p) || underSymlinkedDir(p) {
+			continue
+		}
+		if sum == "" || fileSum(bak) != sum {
+			continue
+		}
+		paths = append(paths, p)
+	}
+	slices.Sort(paths)
+	return paths
 }
