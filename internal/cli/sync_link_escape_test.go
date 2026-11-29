@@ -90,6 +90,14 @@ func TestSync_RefusesWritesThroughALinkedToolFolderOutsideTheProject(t *testing.
 	if after := treeEntries(t, outside); strings.Join(after, "\n") != strings.Join(before, "\n") {
 		t.Errorf("sync changed the folder outside the project:\nbefore %v\nafter  %v", before, after)
 	}
+	// A file out there is not one sync generates, under either spelling.
+	external := filepath.Join(outside, "rules", "r1.md")
+	writeFile(t, external, "not generated\n")
+	for _, p := range []string{".claude/rules/r1.md", external} {
+		if out, err := runWhyErr(t, p); err == nil {
+			t.Errorf("why %s must not trace a file outside the project, got:\n%s", p, out)
+		}
+	}
 }
 
 func TestSync_WritesThroughALinkThatStaysInsideTheProject(t *testing.T) {
@@ -110,6 +118,15 @@ func TestSync_WritesThroughALinkThatStaysInsideTheProject(t *testing.T) {
 	}
 	if got := readFile(t, filepath.Join(dir, "tools", "claude", "rules", "r1.md")); !strings.Contains(got, "rule body") {
 		t.Errorf("the rule must land in the linked folder, got:\n%s", got)
+	}
+	// why accepts the path as the tool reads it, through the link.
+	for _, p := range []string{".claude/rules/r1.md", "tools/claude/rules/r1.md"} {
+		if got := runWhyJSON(t, p); got.Target != "claude" {
+			t.Errorf("why %s: want claude, got %q", p, got.Target)
+		}
+	}
+	if _, err := runWhyErr(t, "docs/r1.md"); err == nil {
+		t.Error("a path that only shares the file name must stay untraced")
 	}
 }
 

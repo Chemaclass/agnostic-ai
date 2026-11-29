@@ -632,3 +632,229 @@ func TestWhy_JSONPathsUseSlashes(t *testing.T) {
 		}
 	}
 }
+
+// runWhyErr runs `why <args>` in the current directory and returns what
+// it printed and its error.
+func runWhyErr(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(&out)
+	root.SetArgs(append([]string{"why"}, args...))
+	err := root.Execute()
+	return out.String(), err
+}
+
+const whySyncedState = `{"synced_at":"2026-01-01T00:00:00Z","files_changed":1}`
+
+// A path that only shares a file name with a generated file is another
+// file: it gets the not-tracked error and the generated files as a hint.
+func TestWhy_FileNameOnlyMatchIsNotTraced(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude, cursor, codex]\n", map[string]string{
+		".agnostic-ai/agents/reviewer.md": "---\nname: reviewer\ndescription: Use to review\n---\nbody\n",
+		".agnostic-ai/mcps/fs.yaml":       "name: fs\ncommand: /usr/bin/false\n",
+		".agnostic-ai/.sync-state":        whySyncedState,
+	})
+
+	out, err := runWhyErr(t, "docs/reviewer.md")
+	if err == nil {
+		t.Fatalf("a file name match was traced:\n%s", out)
+	}
+	if !strings.Contains(err.Error(), "not synced or not tracked") {
+		t.Errorf("want the not-tracked error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "did you mean") || !strings.Contains(err.Error(), ".claude/agents/reviewer.md") {
+		t.Errorf("want a hint naming .claude/agents/reviewer.md, got %v", err)
+	}
+	if out != "" {
+		t.Errorf("want no report, got:\n%s", out)
+	}
+
+	_, err = runWhyErr(t, "src/mcp.json")
+	if err == nil || !strings.Contains(err.Error(), "did you mean .cursor/mcp.json?") {
+		t.Errorf("want a hint naming .cursor/mcp.json, got %v", err)
+	}
+
+	if _, err = runWhyErr(t, "x/y/config.toml", "--json"); err == nil {
+		t.Error("a file name match was traced as JSON")
+	}
+
+	if _, err = runWhyErr(t, "nope.md"); err == nil || strings.Contains(err.Error(), "did you mean") {
+		t.Errorf("a path no generated file shares a name with gets no hint, got %v", err)
+	}
+
+	if got := runWhyJSON(t, ".claude/agents/reviewer.md"); got.Target != "claude" {
+		t.Errorf("the exact path must still trace to claude, got %q", got.Target)
+	}
+}
+
+// A generated file that is a link to a file with another name is still
+// that generated file, under either spelling.
+func TestWhy_FileLinkWithAnotherLeafNameStillTraces(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		"docs/project-style.md":       "- x\n",
+		"docs/other.md":               "- y\n",
+	})
+	if err := os.MkdirAll(filepath.Join(".claude", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", "docs", "project-style.md"), filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".claude/rules/style.md", "docs/project-style.md"} {
+		out, err := runWhyErr(t, p, "--json")
+		if err != nil {
+			t.Errorf("why %s: %v", p, err)
+			continue
+		}
+		if !strings.Contains(out, `"target": "claude"`) {
+			t.Errorf("why %s: want claude, got:\n%s", p, out)
+		}
+	}
+	if _, err := runWhyErr(t, "docs/other.md"); err == nil {
+		t.Error("a file beside the link target must stay untraced")
+	}
+}
+
+// One file reached by two spellings belongs to the configured tool that
+// writes it, not to an unconfigured tool that names the other spelling.
+func TestWhy_ConfiguredWriterWinsAcrossALink(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [cursor]\n", map[string]string{
+		".agnostic-ai/skills/greet.md":  "---\nname: greet\ndescription: Say hi\n---\nGreet the user.\n",
+		".agents/skills/greet/SKILL.md": "x\n",
+	})
+	if err := os.MkdirAll(".cursor", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", ".agents", "skills"), filepath.Join(".cursor", "skills")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".cursor/skills/greet/SKILL.md", ".agents/skills/greet/SKILL.md"} {
+		got := runWhyJSON(t, p)
+		if got.Target != "cursor" || !got.Configured {
+			t.Errorf("why %s: want configured cursor, got target %q, configured %v", p, got.Target, got.Configured)
+		}
+	}
+}
+
+// Sync refuses to write through a link into a Git folder, so the file
+// behind one is not a generated file.
+func TestWhy_FileBehindALinkIntoGitIsNotTraced(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		".git/info/team-style.md":     "- x\n",
+	})
+	if err := os.MkdirAll(filepath.Join(".claude", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", ".git", "info", "team-style.md"), filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if out, err := runWhyErr(t, ".git/info/team-style.md", "--json"); err == nil {
+		t.Errorf("a file in a Git folder got a trace:\n%s", out)
+	}
+}
+
+// A tool outside targets whose mirror links to the root AGENTS.md does
+// not take the entry point from the configured target that writes it.
+func TestWhy_UnconfiguredMirrorLinkDoesNotOwnTheRootEntryPoint(t *testing.T) {
+	dir := setupWhyFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\nsources:\n  rules: rules\ntargets:\n  - codex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, dir)
+	silence(t)
+	if err := os.WriteFile("AGENTS.md", []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(".junie", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "AGENTS.md"), filepath.Join(".junie", "AGENTS.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	if got := runWhyJSON(t, "AGENTS.md"); got.Target != "codex" {
+		t.Errorf("root AGENTS.md belongs to codex, got %q", got.Target)
+	}
+}
+
+// On a volume that ignores letter case, another capitalization of a
+// folder names the same file, so it traces. On a volume that tells them
+// apart the path does not exist and stays untraced.
+func TestWhy_AnotherLetterCaseFollowsTheFileSystem(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		".claude/rules/style.md":      "- x\n",
+	})
+	_, statErr := os.Stat(".CLAUDE/rules/style.md")
+	ignoresCase := statErr == nil
+
+	out, err := runWhyErr(t, ".CLAUDE/rules/style.md", "--json")
+
+	if ignoresCase && (err != nil || !strings.Contains(out, `"target": "claude"`)) {
+		t.Errorf("the same file under another letter case must trace: %v\n%s", err, out)
+	}
+	if !ignoresCase && err == nil {
+		t.Errorf("a path that does not exist got a trace:\n%s", out)
+	}
+	// The same holds before sync has written the file.
+	if err := os.Remove(".claude/rules/style.md"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runWhyErr(t, ".CLAUDE/rules/style.md", "--json")
+	if ignoresCase && (err != nil || !strings.Contains(out, `"target": "claude"`)) {
+		t.Errorf("an unwritten file under another letter case must trace: %v\n%s", err, out)
+	}
+	if !ignoresCase && err == nil {
+		t.Errorf("an unwritten path under a folder that does not exist got a trace:\n%s", out)
+	}
+}
+
+// A tool folder can link to another folder in the project. The output
+// traces under either spelling before sync has written it, too.
+func TestWhy_UnwrittenFileUnderALinkedFolderStillTraces(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": "---\nname: style\ndescription: x\n---\n- x\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		"tools/claude/keep":           "",
+	})
+	if err := os.Symlink(filepath.Join("tools", "claude"), ".claude"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".claude/rules/style.md", "tools/claude/rules/style.md"} {
+		if out, err := runWhyErr(t, p, "--json"); err != nil || !strings.Contains(out, `"target": "claude"`) {
+			t.Errorf("why %s: %v\n%s", p, err, out)
+		}
+	}
+}
+
+// Junie's mirror of the shared instructions keeps that source when the
+// mirror is a link to another file in the project.
+func TestWhy_LinkedJunieMirrorKeepsTheSharedInstructionsSource(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [junie]\n", map[string]string{
+		".agnostic-ai/AGNOSTIC_AI.md": "Shared.\n",
+		".agnostic-ai/.sync-state":    whySyncedState,
+		"docs/team.md":                "Shared.\n",
+	})
+	if err := os.MkdirAll(".junie", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "docs", "team.md"), filepath.Join(".junie", "AGENTS.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	for _, p := range []string{".junie/AGENTS.md", "docs/team.md"} {
+		if out, err := runWhyErr(t, p, "--json"); err != nil || !strings.Contains(out, "AGNOSTIC_AI.md") {
+			t.Errorf("why %s: want the shared instructions as a source: %v\n%s", p, err, out)
+		}
+	}
+}
