@@ -1209,3 +1209,29 @@ func TestWhyOnDisk_PathOutsideTheProjectIsNotLookedUp(t *testing.T) {
 		t.Errorf("exists: want null, got:\n%s", out.String())
 	}
 }
+
+// A folder at a path only an unconfigured tool writes is not in the way
+// of anything: the current sync leaves it alone, so the report never
+// tells the user to touch it.
+func TestWhy_FolderAtAnUnconfiguredOutputIsLeftAlone(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [claude]\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+		".devin/rules/style.md/notes": "mine\n",
+	})
+
+	text, err := runWhyErr(t, ".devin/rules/style.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  status: not written; a folder is at this path, and the current sync leaves it alone\n") {
+		t.Errorf("want the folder described, got:\n%s", text)
+	}
+	// "remove" contains "move", so one check covers both words.
+	if strings.Contains(text, "move") {
+		t.Errorf("want no advice to move or remove the folder, got:\n%s", text)
+	}
+	got := runWhyRawJSON(t, ".devin/rules/style.md")
+	if _, present := got["blocked_by"]; present || got["exists"] != false {
+		t.Errorf("want exists false and no blocked_by, got %v and %v", got["exists"], got["blocked_by"])
+	}
+}

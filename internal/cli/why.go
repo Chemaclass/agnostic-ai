@@ -48,6 +48,8 @@ type whyOutput struct {
 	// not be checked, with the reason in existsErr.
 	Exists    *bool `json:"exists"`
 	existsErr error
+	// folder says a folder sits at the file's path.
+	folder bool
 	// BlockedBy is "directory" when a folder sits at the file's path,
 	// so sync cannot write the file until the folder is gone.
 	BlockedBy string `json:"blocked_by,omitempty"`
@@ -201,7 +203,9 @@ func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
 		return report
 	}
 	exists := err == nil && !fi.IsDir()
-	if err == nil && fi.IsDir() {
+	// Only a file a configured target writes is blocked by the folder.
+	// The current sync leaves any other folder alone.
+	if report.folder = err == nil && fi.IsDir(); report.folder && report.Configured {
 		report.BlockedBy = "directory"
 	}
 	report.Exists = &exists
@@ -768,6 +772,8 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 	case *r.Exists:
 	case r.BlockedBy != "":
 		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, move or remove it first")
+	case r.folder:
+		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, and the current sync leaves it alone")
 	case r.Configured:
 		_, _ = fmt.Fprintln(out, "  status: not written; run agnostic-ai sync")
 	default:

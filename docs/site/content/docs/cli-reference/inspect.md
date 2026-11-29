@@ -382,10 +382,10 @@ Edit the path under `sources`, then run `agnostic-ai sync`.
 | `adapter` | Tool that wrote the file. For a shared file such as `AGENTS.md`, the first tool that reads it. For a path several tools share (`.agents/skills/`), a tool listed in `targets`. If only a tool you did not list writes the path, it reads `adapter: amp (not configured)`. When other tools in `targets` read the same shared file, the line adds them: `adapter: codex (also read by: cursor)`. |
 | `output keys` | Every `outputs.<target>.*` key whose value appears in the path, or `(adapter defaults)`. |
 | `last sync` | UTC time from `.agnostic-ai/.sync-state`, or `unknown` when that file is missing. |
-| `status` | Shown only when the file is not on disk: `not written; run agnostic-ai sync`. When a folder sits at the path, it says to move or remove the folder first. For a tool outside `targets` it says sync writes the file only with that tool in `targets`. |
+| `status` | Shown only when the file is not on disk: `not written; run agnostic-ai sync`. When a folder sits at the path, it says to move or remove the folder first, but only for a tool in `targets`. For any other tool it says the current sync leaves the folder alone. For a tool outside `targets` it says sync writes the file only with that tool in `targets`. |
 | `configured` | JSON only. `true` when the tool is listed in `targets`. |
 | `exists` | JSON only. `true` when the file is on disk, `false` when it is not written yet, `null` when that could not be checked. |
-| `blocked_by` | JSON only. `directory` when a folder sits at the path, so sync cannot write the file. Absent otherwise. |
+| `blocked_by` | JSON only. `directory` when a folder sits at the path of a file a tool in `targets` writes, so sync cannot write the file. Absent otherwise. |
 | `readers` | JSON only. For a root instruction file, every tool in `targets` that loads it when a session starts, in `targets` order. A tool's own switch counts, such as Trae's "Include AGENTS.md" or VS Code's `chat.useAgentsMdFile`. Absent for other files and when it cannot be worked out. |
 | `sources` | Every spec that feeds the file: `full` when the spec owns the file, `section` when it is one of several merged into a shared file. Root instruction files list `.agnostic-ai/AGNOSTIC_AI.md` first, then `.agnostic-ai/local/AGNOSTIC_AI.md` when present, then each [inlined rule](@/docs/target-behavior.md#inlined-rules) as a `section`. |
 
