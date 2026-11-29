@@ -249,6 +249,16 @@ type doctorTextFindings struct {
 // --fix reconciles drift.
 func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configOK := doctorConfigOK()
+	// Load before the report starts: a warning the load prints on stderr
+	// then comes ahead of the report, as in every command, not inside the
+	// Config section.
+	var (
+		scope   checkScope
+		loadErr error
+	)
+	if configOK {
+		scope, loadErr = loadCheckScope(false)
+	}
 
 	// 1. Installed CLIs: an inventory, not a check, so --quiet skips it.
 	quiet := verbosity < levelDefault
@@ -272,21 +282,17 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		cmd.Printf("  ✗ %v\n", err)
 		return err
 	}
-	// A build that is no release warns that it cannot check `requires`.
-	// Here that is a line of this section.
-	var unchecked []string
-	requiresUnchecked = &unchecked
-	scope, err := loadCheckScope(false)
-	requiresUnchecked = nil
-	for _, line := range unchecked {
-		cmd.Printf("  ! %s\n", line)
-	}
-	if err != nil {
-		cmd.Printf("  ✗ %v\n", err)
-		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
-		return err
+	if loadErr != nil {
+		cmd.Printf("  ✗ %v\n", loadErr)
+		doctorNextStep(cmd, doctorNextStepInput{configErr: loadErr})
+		return loadErr
 	}
 	cfg := scope.cfg
+	configPath, _, _ := config.ResolveConfigPath(".")
+	// A check that could not run is said so here, --quiet included.
+	if line, unchecked := uncheckedRequirement(cfg.Requires); unchecked {
+		cmd.Printf("  ! %s: %s\n", filepath.Base(configPath), line)
+	}
 	if noTargetsKept(cfg) {
 		warnEmptyTargets(cmd.OutOrStdout())
 		opts.targets = nil
@@ -309,7 +315,6 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		defer background.Done()
 		migrationHint = pendingMigrationHint(scope.migrationScope())
 	}()
-	configPath, _, _ := config.ResolveConfigPath(".")
 	cmd.Printf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
 
 	// 3. Unsupported kinds, then what `lint` reports.
