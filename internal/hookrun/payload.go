@@ -211,6 +211,12 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	return p, err
 }
 
+// FlagError is an error about the flags of the run, which holds
+// whatever the target.
+type FlagError string
+
+func (e FlagError) Error() string { return string(e) }
+
 // checkInput rejects an input the event has no builder for. pre and post
 // are the target's tool events and prompt its prompt event, "" when it
 // has none.
@@ -226,9 +232,9 @@ func checkInput(target, event, pre, post, prompt string, in Input) error {
 	case in.Prompt != "" && event != prompt:
 		return fmt.Errorf("--prompt builds %s, not %s", prompt, event)
 	case isTool && in.Edit == "" && in.Bash == "":
-		return fmt.Errorf("%s needs --edit <path>, --bash <command>, or --payload <file>", event)
+		return FlagError(event + " needs --edit <path>, --bash <command>, or --payload <file>")
 	case in.Edit != "" && in.Bash != "":
-		return errors.New("--edit and --bash are mutually exclusive")
+		return FlagError("--edit and --bash are mutually exclusive")
 	}
 	return nil
 }

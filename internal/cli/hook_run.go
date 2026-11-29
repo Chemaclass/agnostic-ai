@@ -84,7 +84,7 @@ func newHookRunCmd() *cobra.Command {
 				}
 				raw, err := os.ReadFile(payloadFile)
 				if err != nil {
-					return fmt.Errorf("%s: %w", payloadFile, err)
+					return fmt.Errorf("read --payload: %w", err)
 				}
 				var event map[string]json.RawMessage
 				if err := json.Unmarshal(raw, &event); err != nil || event == nil {
@@ -98,10 +98,13 @@ func newHookRunCmd() *cobra.Command {
 			}
 			hook, ok := findHook(b, args[0])
 			if !ok {
-				return fmt.Errorf("no hook named %s under hooks/", args[0])
+				return noHookError(args[0], b.Hooks)
 			}
 			targets := slices.DeleteFunc(slices.Clone(cfg.Targets), func(t string) bool { return !hook.EmitsTo(t) })
 			for _, t := range only {
+				if _, err := adapters.Resolve(t); err != nil {
+					return err
+				}
 				if !slices.Contains(targets, t) {
 					return fmt.Errorf("hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
 				}
@@ -161,6 +164,20 @@ func newHookRunCmd() *cobra.Command {
 	_ = cmd.RegisterFlagCompletionFunc("expect", cobra.FixedCompletions([]string{"allow", "block"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"text", "json"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
+}
+
+// noHookError names the hooks the project has, so a typo is easy to
+// fix.
+func noHookError(name string, hooks []spec.Entry) error {
+	names := make([]string, 0, len(hooks))
+	for _, h := range hooks {
+		names = append(names, h.Name)
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no hook named %s under hooks/", name)
+	}
+	slices.Sort(names)
+	return fmt.Errorf("no hook named %s under hooks/; hooks: %s", name, strings.Join(slices.Compact(names), ", "))
 }
 
 func findHook(b spec.Bundle, name string) (spec.Entry, bool) {
@@ -268,6 +285,10 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			run.Reason = unbuilt.Reason
 			add(run)
 			continue
+		}
+		// A flag mistake is no one target's fault.
+		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
+			return runs, err
 		}
 		if err != nil {
 			return runs, adapters.TargetError(target, err)
