@@ -83,3 +83,48 @@ func TestImportedMCPBaselines_KeepsTheBackupWhenOnlyTheLosingRenderMatches(t *te
 		t.Errorf("baselines = %v, want none for a path two targets write differently", got)
 	}
 }
+
+// A file with two definitions under one server name loses the first one
+// when it is written again, so it keeps its backup (#4188).
+func TestUse_KeepsABackupOfAnMCPFileWithADuplicateServerName(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "CLAUDE.md", "# My project\n\nUse pnpm.\n")
+	original := `{"mcpServers":{"fs":{"command":"first-server"},"fs":{"command":"npx","args":["-y","fs-server"]}}}` + "\n"
+	writeFile(t, ".mcp.json", original)
+	log := captureLog(t)
+
+	out, err := runCLI(t, "use", "codex")
+	if err != nil {
+		t.Fatalf("use codex: %v\n%s", err, out)
+	}
+
+	if all := out + log.String(); !strings.Contains(all, "overwrote a hand edit to .mcp.json") {
+		t.Errorf("use did not report the file it wrote over:\n%s", all)
+	}
+	if data, err := os.ReadFile(".mcp.json.bak"); err != nil || string(data) != original {
+		t.Errorf(".mcp.json.bak = %q (%v), want both definitions", data, err)
+	}
+}
+
+func TestSameJSONDocument(t *testing.T) {
+	for name, tc := range map[string]struct {
+		a, b string
+		want bool
+	}{
+		"spacing and key order":   {`{"a":1,"b":[1,2]}`, "{\n \"b\": [1, 2],\n \"a\": 1\n}\n", true},
+		"another value":           {`{"a":1}`, `{"a":2}`, false},
+		"array order":             {`{"a":[1,2]}`, `{"a":[2,1]}`, false},
+		"number spelling":         {`{"a":1}`, `{"a":1.0}`, false},
+		"duplicate key":           {`{"a":1,"a":2}`, `{"a":2}`, false},
+		"nested duplicate key":    {`{"s":{"x":{"c":"one","c":"two"}}}`, `{"s":{"x":{"c":"two"}}}`, false},
+		"duplicate in an array":   {`[{"a":1,"a":1}]`, `[{"a":1}]`, false},
+		"same key in two objects": {`[{"a":1},{"a":1}]`, `[{"a":1},{"a":1}]`, true},
+		"comment":                 {"// note\n{\"a\":1}", `{"a":1}`, false},
+		"trailing value":          {`{"a":1} {"b":2}`, `{"a":1}`, false},
+		"cut short":               {`{"a":1`, `{"a":1}`, false},
+	} {
+		if got := sameJSONDocument([]byte(tc.a), []byte(tc.b)); got != tc.want {
+			t.Errorf("%s: sameJSONDocument = %v, want %v", name, got, tc.want)
+		}
+	}
+}

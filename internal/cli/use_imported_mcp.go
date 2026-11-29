@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -90,9 +92,14 @@ func (g editGuard) trustingImportedMCPFiles(baselines map[string]string) editGua
 }
 
 // sameJSONDocument reports whether a and b hold the same JSON value. Numbers
-// compare by their text, so no precision is lost.
+// compare by their text, so no precision is lost. A document that names
+// a key twice in one object equals nothing: decoding keeps the last
+// value only, so the comparison would not see the first.
 func sameJSONDocument(a, b []byte) bool {
 	decode := func(data []byte) (any, bool) {
+		if repeatsJSONKey(data) {
+			return nil, false
+		}
 		dec := json.NewDecoder(bytes.NewReader(data))
 		dec.UseNumber()
 		var v any
@@ -107,4 +114,56 @@ func sameJSONDocument(a, b []byte) bool {
 	}
 	vb, ok := decode(b)
 	return ok && reflect.DeepEqual(va, vb)
+}
+
+// repeatsJSONKey reports whether an object at any depth of data names a
+// key twice. Data that does not parse counts as doing so.
+func repeatsJSONKey(data []byte) bool {
+	// Each open object has its keys, and whether a key comes next. An
+	// array has nil keys.
+	type frame struct {
+		keys    map[string]bool
+		wantKey bool
+	}
+	var open []frame
+	// valueDone marks a value of the enclosing object as read.
+	valueDone := func() {
+		if n := len(open); n > 0 && open[n-1].keys != nil {
+			open[n-1].wantKey = true
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return len(open) > 0
+		}
+		if err != nil {
+			return true
+		}
+		switch delim, _ := tok.(json.Delim); delim {
+		case '{':
+			open = append(open, frame{keys: map[string]bool{}, wantKey: true})
+			continue
+		case '[':
+			open = append(open, frame{})
+			continue
+		case '}', ']':
+			open = open[:len(open)-1]
+			valueDone()
+			continue
+		}
+		top := len(open) - 1
+		if top < 0 || open[top].keys == nil || !open[top].wantKey {
+			valueDone()
+			continue
+		}
+		key, _ := tok.(string)
+		if open[top].keys[key] {
+			return true
+		}
+		open[top].keys[key] = true
+		open[top].wantKey = false
+	}
 }
