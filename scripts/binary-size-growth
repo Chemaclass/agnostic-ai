@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Graph rows keyed by kind and name, and DOT and Mermaid output that links each spec to its own files in one box per target.
-32768
+# doctor: --json lists the MCP and unmanaged config checks, --quiet prints findings only, and a scan or requires check that could not run is reported.
+24576
