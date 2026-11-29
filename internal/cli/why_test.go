@@ -1064,3 +1064,26 @@ func TestWhy_ReadersAreTheToolsThatLoadTheFile(t *testing.T) {
 		}
 	})
 }
+
+// A root file Codex writes through its legacy rules file is still read
+// by Cursor, and still credits the rules Codex put in it.
+func TestWhy_LegacyRulesFileKeepsTheOtherReaders(t *testing.T) {
+	whyProject(t, "version: 1\ntargets: [codex, cursor]\noutputs:\n  codex:\n    rules-file: AGENTS.md\n", map[string]string{
+		".agnostic-ai/rules/style.md": whyStyleRule,
+	})
+
+	if got := whyReadersOf(t, "AGENTS.md"); got != "codex cursor" {
+		t.Errorf("readers: want codex and cursor, got %q", got)
+	}
+	got := runWhyJSON(t, "AGENTS.md")
+	if got.Target != "codex" || !slices.Contains(sourceNames(got), "style") || !slices.Contains(got.OutputKeys, "outputs.codex.rules-file") {
+		t.Errorf("want the legacy writer and its rule kept, got %+v", got)
+	}
+	text, err := runWhyErr(t, "AGENTS.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text, "  adapter: codex (also read by: cursor)\n") {
+		t.Errorf("want cursor on the adapter line, got:\n%s", text)
+	}
+}

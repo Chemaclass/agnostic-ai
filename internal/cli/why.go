@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -169,6 +170,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		Target:     target,
 		Configured: slices.Contains(cfg.Targets, target),
 		OutputKeys: outputKeysUsed(cfg, target, hit),
+		Readers:    whyReaders(rel, cfg, b),
 		Sources:    sources,
 		LastSync:   lastSyncTimestamp(projectRoot),
 	}
@@ -269,9 +271,30 @@ func managedEntryPoint(cfg *config.Config, t string) string {
 // load the root instructions file rel when a session starts. The answer
 // is the one lint and `explain --context` measure (projectSessionLoads),
 // so a switch of the tool counts: Trae's "Include AGENTS.md", VS Code's
-// chat.useAgentsMdFile. Nil when that cannot be worked out.
+// chat.useAgentsMdFile. Nil when rel is no configured target's entry
+// point, or when the readers cannot be worked out.
 func whyReaders(rel string, cfg *config.Config, b spec.Bundle) []string {
-	loads, err := projectSessionLoads(cfg, projectKindSupport(cfg), b)
+	// A target that writes rel as its legacy rules file still starts
+	// from it. The session loads leave such a file to the adapter, so
+	// ask them about the same project without that layout.
+	probe := *cfg
+	probe.Outputs = maps.Clone(cfg.Outputs)
+	entryPoint := false
+	for _, t := range cfg.Targets {
+		if !samePath(adapters.EntryPointPath(cfg, t), rel) {
+			continue
+		}
+		entryPoint = true
+		if adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
+			o := probe.Outputs[t]
+			o.RulesFile = ""
+			probe.Outputs[t] = o
+		}
+	}
+	if !entryPoint {
+		return nil
+	}
+	loads, err := projectSessionLoads(&probe, projectKindSupport(&probe), b)
 	if err != nil {
 		return nil
 	}
@@ -279,8 +302,11 @@ func whyReaders(rel string, cfg *config.Config, b spec.Bundle) []string {
 	for _, l := range loads {
 		// The file a target starts from, or the root AGENTS.md it loads
 		// beside or through that file.
-		beside := func(p wordCount) bool { return p.name == "AGENTS.md" || p.name == "AGENTS.md import" }
-		if l.file != "" && samePath(l.file, rel) || samePath(rel, "AGENTS.md") && slices.ContainsFunc(l.parts, beside) {
+		reads := l.file != "" && samePath(l.file, rel)
+		for _, part := range l.parts {
+			reads = reads || samePath(rel, "AGENTS.md") && (part.name == "AGENTS.md" || part.name == "AGENTS.md import")
+		}
+		if reads {
 			readers = append(readers, l.target)
 		}
 	}
