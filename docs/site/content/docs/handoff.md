@@ -181,7 +181,8 @@ builtins: [handoff, handoff-hook]
 
 **Requirements and tool settings**
 
-- Claude hooks need Bash; the others need `sh`. All need Git and `awk`. On Windows, use Git for Windows with its Unix tools on PATH.
+- Claude hooks need Bash. The others need `sh`. All need Git and `awk`. Git for Windows supplies these tools on Windows. Add its Unix tools to PATH.
+- Factory Droid runs hook commands through `cmd.exe` by default on Windows. Its generated handoff hooks use POSIX shell quoting that `cmd.exe` cannot parse, even with Git for Windows on PATH. [Factory hooks on Windows](https://docs.factory.com/harness/hooks#hooks-on-windows)
 - Start Claude Code from the project root so it loads `.claude/settings.json`.
 - Each tool's own hook settings apply: approve Codex hooks with `/hooks`, and approve Gemini project hooks when asked.
 - A tool may stop before the snapshot finishes when it exits or compacts.
