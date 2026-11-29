@@ -578,7 +578,9 @@ func TestCompanionCommandFolders_MatchesWholePATHEntries(t *testing.T) {
 		"":                             local,
 		"/bin:/usr/local/bin":          "/usr/local/bin",
 		"/usr/local/bin/:/bin":         "/usr/local/bin",
-		"/bin:/usr/local/../local/bin": "/usr/local/bin",
+		"/usr/local/bin//:/bin":        "/usr/local/bin",
+		"/bin:/usr/local/../local/bin": local,
+		"/usr/local/removed/../bin":    local,
 	} {
 		folders := companionCommandFolders("/home/me", path)
 		if folders[0] != first || folders[len(folders)-1] != local {

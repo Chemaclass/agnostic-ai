@@ -412,11 +412,12 @@ func runCompanionAppTool(ctx context.Context, name string, args ...string) error
 }
 
 // companionCommandFolders is where install-command links the command, in
-// order: /usr/local/bin when it is an entry of path, then ~/.local/bin.
+// order: /usr/local/bin when path names it as written, then ~/.local/bin.
 func companionCommandFolders(home, path string) []string {
 	folders := []string{filepath.Join(home, ".local", "bin")}
 	for _, entry := range filepath.SplitList(path) {
-		if filepath.Clean(entry) == "/usr/local/bin" {
+		// No Clean: the shell cannot follow an entry through a missing folder and "..".
+		if strings.TrimRight(entry, "/") == "/usr/local/bin" {
 			return append([]string{"/usr/local/bin"}, folders...)
 		}
 	}
