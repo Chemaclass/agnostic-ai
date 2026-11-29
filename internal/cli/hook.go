@@ -20,7 +20,7 @@ func newHookCmd() *cobra.Command {
 		Short: "Helpers for commands that run inside a tool's hook.",
 	}
 	cmd.AddCommand(newHookPathsCmd(), newHookRunCmd(), newHookGuardCmd(), newHookMemoryCmd(), newHookAutosyncCmd(), newHookMailboxCmd(), newHookApproveCmd(), newHookWorktreeRemoveCmd(), newHookWorktreeRefreshCmd())
-	return cmd
+	return rejectUnknownSubcommands(cmd)
 }
 
 func newHookPathsCmd() *cobra.Command {

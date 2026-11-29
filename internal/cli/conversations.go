@@ -48,7 +48,7 @@ var (
 func newConversationsCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "conversations", Short: "Start a conversation linked to the one this runs in."}
 	cmd.AddCommand(newConversationsStartCmd(), newConversationsRunCmd())
-	return cmd
+	return rejectUnknownSubcommands(cmd)
 }
 
 func newConversationsStartCmd() *cobra.Command {

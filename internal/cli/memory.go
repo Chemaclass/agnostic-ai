@@ -638,7 +638,7 @@ func newMemoryCmd() *cobra.Command {
 			"/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped.",
 	}
 	cmd.AddCommand(newMemoryLintCmd(), newMemoryIndexCmd(), newMemoryListCmd(), newMemoryPathCmd(), newMemoryImportCmd())
-	return cmd
+	return rejectUnknownSubcommands(cmd)
 }
 
 func newMemoryLintCmd() *cobra.Command {
