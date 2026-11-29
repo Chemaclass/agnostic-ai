@@ -281,33 +281,98 @@ func newVerifyCompareCmd() *cobra.Command {
 		if jsonOut {
 			return writeIndentedJSON(cmd, result)
 		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Baseline: %s, evaluation %s, verifier %s\nCandidate: %s, evaluation %s, verifier %s\n", baseline.StartedAt.Format(time.RFC3339), baseline.Evaluation, baseline.Verifier, candidate.StartedAt.Format(time.RFC3339), candidate.Evaluation, candidate.Verifier); err != nil {
-			return err
-		}
-		for _, target := range result.Targets {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s (elapsed difference %s)%s\n", target.Target, target.Status, time.Duration(target.ElapsedDifferenceNS), verifyComparisonReason(target.Reason)); err != nil {
-				return err
-			}
-			for _, item := range []struct {
-				label  string
-				result *verifyTargetResult
-			}{{"before", target.Before}, {"after", target.After}} {
-				if item.result == nil {
-					continue
-				}
-				identity := "unknown"
-				if item.result.CLI != nil {
-					identity = item.result.CLI.Command + " " + item.result.CLI.Version + " (" + item.result.CLI.Path + ")"
-				}
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s: %s, elapsed %s, CLI %s, configured model %q, harness %s\n", item.label, item.result.Outcome, time.Duration(item.result.ElapsedNS), identity, item.result.ConfiguredModel, item.result.HarnessFingerprint); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
+		return writeVerifyComparisonText(cmd.OutOrStdout(), baseline, candidate, result)
 	}}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output a versioned JSON comparison.")
 	return cmd
+}
+
+// writeVerifyComparisonText prints the comparison for a person. It leaves out
+// what a record does not hold, so a line never ends in an empty value.
+func writeVerifyComparisonText(w io.Writer, baseline, candidate verifyRun, result verifyComparison) error {
+	if _, err := fmt.Fprintf(w, "Baseline: %s, evaluation %s, verifier %s\nCandidate: %s, evaluation %s, verifier %s\n", baseline.StartedAt.Format(time.RFC3339), baseline.Evaluation, verifyVerifierLabel(baseline.Verifier), candidate.StartedAt.Format(time.RFC3339), candidate.Evaluation, verifyVerifierLabel(candidate.Verifier)); err != nil {
+		return err
+	}
+	counts := map[string]int{}
+	for _, target := range result.Targets {
+		counts[target.Status]++
+		elapsed := ""
+		if target.Before != nil && target.After != nil {
+			elapsed = fmt.Sprintf(" (elapsed difference %s)", time.Duration(target.ElapsedDifferenceNS))
+		}
+		if _, err := fmt.Fprintf(w, "%s: %s%s%s\n", target.Target, target.Status, elapsed, verifyComparisonReason(target.Reason)); err != nil {
+			return err
+		}
+		for _, item := range []struct {
+			label  string
+			result *verifyTargetResult
+		}{{"before", target.Before}, {"after", target.After}} {
+			if item.result == nil {
+				continue
+			}
+			if _, err := fmt.Fprintf(w, "  %s: %s\n", item.label, verifyResultSummary(item.result)); err != nil {
+				return err
+			}
+		}
+	}
+	if summary := verifyComparisonSummary(counts); summary != "" {
+		if _, err := fmt.Fprintln(w, summary); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifyVerifierLabel(identity string) string {
+	if identity == "" {
+		return "unknown"
+	}
+	return identity
+}
+
+func verifyResultSummary(result *verifyTargetResult) string {
+	parts := []string{result.Outcome, "elapsed " + time.Duration(result.ElapsedNS).String()}
+	if result.CLI != nil {
+		identity := result.CLI.Command
+		if result.CLI.Version != "" {
+			identity += " " + result.CLI.Version
+		}
+		if result.CLI.Path != "" {
+			identity += " (" + result.CLI.Path + ")"
+		}
+		if identity != "" {
+			parts = append(parts, "CLI "+identity)
+		}
+	}
+	if result.ConfiguredModel != "" {
+		parts = append(parts, fmt.Sprintf("configured model %q", result.ConfiguredModel))
+	}
+	if result.HarnessFingerprint != "" {
+		parts = append(parts, "harness "+result.HarnessFingerprint)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// verifyComparisonSummary counts the targets per status, in a fixed order.
+func verifyComparisonSummary(counts map[string]int) string {
+	var parts []string
+	for _, status := range []struct{ name, one, many string }{
+		{"regression", "regression", "regressions"},
+		{"recovery", "recovery", "recoveries"},
+		{"unchanged", "unchanged", "unchanged"},
+		{"non_comparable", "not comparable", "not comparable"},
+		{"missing_target", "missing target", "missing targets"},
+		{"execution_error", "execution error", "execution errors"},
+	} {
+		switch count := counts[status.name]; count {
+		case 0:
+		case 1:
+			parts = append(parts, "1 "+status.one)
+		default:
+			parts = append(parts, fmt.Sprintf("%d %s", count, status.many))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 func verifyComparisonReason(reason string) string {

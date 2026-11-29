@@ -4,3 +4,4 @@
 - `verify --record` now saves the result on file systems without hard links. An existing result is still never replaced without `--overwrite` (#4201).
 - `verify --help` now explains the `verify.command` setting with an example, the drift check that runs first, what the verifier gets on stdin, and the exit codes. `verify compare --help` lists the statuses and says that it exits 0 on a regression (#4201).
 - `verify` without a configured command now names `agnostic-ai.yaml` and shows an example value in its error (#4201).
+- `verify compare` text output no longer prints an elapsed difference for a target that is in only one file, prints `verifier unknown` when a record has no verifier identity, leaves out the CLI, configured model and harness when a record does not hold them, and ends with a count line such as `1 regression, 1 missing target`. The `--json` output is unchanged (#4201).
