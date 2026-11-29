@@ -285,3 +285,43 @@ func TestMigrate_SecretsFailedRunStillPrintsTheRemovalWarningUnderQuiet(t *testi
 		t.Errorf("-q must name the key the run removed, and only that one:\n%s", out)
 	}
 }
+
+// The report comes from the changes the plan built, not from a second
+// scan. A second user file that stops parsing after the plan fails its
+// write, and the run still names the key it removed from the first.
+func TestMigrate_UserSecretsReportsTheRemovedKeyWhenASecondFileBreaksAfterThePlan(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	first := filepath.Join(source, "mcps", "alpha.yaml")
+	second := filepath.Join(source, "mcps", "beta.yaml")
+	writeFile(t, first, "name: alpha\ncommand: alpha-mcp\nenv:\n  ALPHA_TOKEN: ghp_AAAAbbbbCCCC1111\n")
+	writeFile(t, second, "name: beta\ncommand: beta-mcp\nenv:\n  BETA_TOKEN: ghp_DDDDeeeeFFFF2222\n")
+	const malformed = "name: beta\nenv: [unclosed\n"
+	// The note hook runs after the plan and before any write.
+	registry := specMigrations
+	trip := secretsMCPLiteralsMigration
+	trip.Note = func(s migrationScope) string {
+		writeFile(t, second, malformed)
+		return secretsMCPLiteralsNote(s)
+	}
+	specMigrations = []specMigration{trip}
+	t.Cleanup(func() { specMigrations = registry })
+
+	out, err := runCLI(t, "-q", "migrate", "--scope", "user")
+	if err == nil || !strings.Contains(err.Error(), "beta.yaml changed since the plan") {
+		t.Fatalf("migrate must fail on the second file: %v\n%s", err, out)
+	}
+	if want := "secrets-mcp-literals: note: removed the literal value of env ALPHA_TOKEN in " + filepath.ToSlash(first) + " and kept no copy"; !strings.Contains(out, want) {
+		t.Errorf("-q output lacks %q:\n%s", want, out)
+	}
+	if strings.Contains(out, "BETA_TOKEN") || strings.Contains(out, "ghp_") || strings.Contains(err.Error(), "ghp_") {
+		t.Errorf("the report must name only the key the run removed, and no value:\n%s\n%v", out, err)
+	}
+	if got, _ := os.ReadFile(first); !strings.Contains(string(got), "ALPHA_TOKEN: ${ALPHA_TOKEN}") {
+		t.Errorf("the first file was written before the failure:\n%s", got)
+	}
+	if got, _ := os.ReadFile(second); string(got) != malformed {
+		t.Errorf("a failed write must leave the second file untouched:\n%s", got)
+	}
+}

@@ -36,16 +36,7 @@ type specMigration struct {
 	// Note, when set, returns a line printed once after the migration's
 	// rewrites, such as what the new form does not cover yet.
 	Note func(s migrationScope) string
-	// Warning, when set, returns the plan's warning, or nil when it has
-	// none.
-	Warning func(s migrationScope) migrationWarning
 }
-
-// migrationWarning is a line about something the rewrites lose, such as
-// a value they take out of a file, or "" when the files wrote reports
-// lose nothing. dryRun picks the wording for a run that has written
-// nothing. The user needs the line to judge the run, so -q prints it too.
-type migrationWarning func(dryRun bool, wrote func(path string) bool) string
 
 // migrationScope is the spec tree a migration reads and writes: the
 // project at root, or the user source at root that sync --scope user reads.
@@ -130,6 +121,11 @@ type migrationChange struct {
 	After    string
 	Remove   bool
 	realPath string
+	// removedLiterals names each credential the rewrite takes out of the
+	// file with no copy kept, as `<field> <key>`, never by value. It is
+	// recorded with the rewrite, so the report and the write share one
+	// read of the file.
+	removedLiterals []string
 }
 
 // migrationSkip is an entry a migration leaves as written. Actionable
@@ -160,22 +156,31 @@ type pendingMigration struct {
 	skips   []migrationSkip
 	planErr error
 	note    string
-	warn    migrationWarning
 	// wrote holds the Path of each change applyMigrations has written.
 	wrote map[string]bool
 }
 
-// warningLine is the migration's warning: for a dry run about every
-// planned file, else about the files the run wrote, which are fewer than
-// planned when a write failed.
+// warningLine says which credentials leave their files with no copy
+// kept: for a dry run every planned one, else those in the files the run
+// wrote, which are fewer than planned when a write failed. The user
+// needs the line to judge the run, so -q prints it too.
 func (p pendingMigration) warningLine(dryRun bool) string {
-	if p.warn == nil {
+	var names []string
+	for _, c := range p.changes {
+		if !dryRun && !p.wrote[c.Path] {
+			continue
+		}
+		for _, what := range c.removedLiterals {
+			names = append(names, what+" in "+filepath.ToSlash(c.Path))
+		}
+	}
+	switch {
+	case len(names) == 0:
 		return ""
+	case dryRun:
+		return "applying this removes the literal value of " + andList(names) + " and keeps no copy; save each value first"
 	}
-	if dryRun {
-		return p.warn(true, func(string) bool { return true })
-	}
-	return p.warn(false, func(path string) bool { return p.wrote[path] })
+	return "removed the literal value of " + andList(names) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
 }
 
 // printWrittenWarnings prints, after a run that failed part way, the
@@ -391,9 +396,6 @@ func planMigrations(s migrationScope, selected []specMigration) []pendingMigrati
 			p := pendingMigration{specMigration: m, changes: changes, skips: skips, planErr: err}
 			if err == nil && len(changes) > 0 && m.Note != nil {
 				p.note = m.Note(s)
-			}
-			if err == nil && len(changes) > 0 && m.Warning != nil {
-				p.warn = m.Warning(s)
 			}
 			pending = append(pending, p)
 		}

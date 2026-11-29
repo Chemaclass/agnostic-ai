@@ -2,7 +2,6 @@ package cli
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -14,7 +13,7 @@ import (
 // value `!literal`, which sync drops, so the output stays the same. A
 // value import's detector reads as a credential becomes a `${NAME}`
 // reference instead, the one change to synced output the issue allows
-// (#1753); the warning names each value that leaves its file, by key and
+// (#1753); each change names the values that leave its file, by key and
 // file only, and the note names each variable to set.
 var secretsMCPLiteralsMigration = specMigration{
 	ID:      "secrets-mcp-literals",
@@ -23,7 +22,6 @@ var secretsMCPLiteralsMigration = specMigration{
 	Summary: "mark a plain MCP env or headers value !literal, and turn a credential into a ${NAME} reference",
 	Plan:    planSecretsMCPLiterals,
 	Note:    secretsMCPLiteralsNote,
-	Warning: secretsMCPLiteralsWarning,
 }
 
 // mcpLiteralsPlan is the migration's plan plus the variables its
@@ -32,15 +30,6 @@ type mcpLiteralsPlan struct {
 	changes   []migrationChange
 	skips     []migrationSkip
 	variables []string
-	// removed names each credential a rewrite takes out of its file, by
-	// field and key, never by value.
-	removed []mcpRemovedLiteral
-}
-
-// mcpRemovedLiteral is one credential a rewrite of path takes out of it,
-// named as `<field> <key>`.
-type mcpRemovedLiteral struct {
-	path, what string
 }
 
 // mcpLiteralsFile is one spec file's unmarked values.
@@ -63,31 +52,6 @@ func secretsMCPLiteralsNote(s migrationScope) string {
 		return ""
 	}
 	return "the rewritten credentials read a variable now; set " + andList(p.variables) + " in the shell that starts your tools"
-}
-
-// secretsMCPLiteralsWarning says, before and after the run, that a
-// credential's value leaves its file with no copy kept. It names only the
-// files the run wrote, so a run that fails part way still reports them.
-func secretsMCPLiteralsWarning(s migrationScope) migrationWarning {
-	p, err := planMCPLiterals(s)
-	if err != nil || len(p.removed) == 0 {
-		return nil
-	}
-	return func(dryRun bool, wrote func(path string) bool) string {
-		var names []string
-		for _, r := range p.removed {
-			if wrote(r.path) {
-				names = append(names, r.what+" in "+filepath.ToSlash(r.path))
-			}
-		}
-		switch {
-		case len(names) == 0:
-			return ""
-		case dryRun:
-			return "applying this removes the literal value of " + andList(names) + " and keeps no copy; save each value first"
-		}
-		return "removed the literal value of " + andList(names) + " and kept no copy; if you did not save it, recover it from version control or issue a new one"
-	}
 }
 
 // planMCPLiterals reads every MCP spec file of the scope, the project or
@@ -158,7 +122,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 	for _, f := range files {
 		var edits []yamlValueEdit
 		var variables []string
-		var removed []mcpRemovedLiteral
+		var removed []string
 		for i, l := range f.literals {
 			c, isCredential := f.credential[i]
 			if !isCredential {
@@ -167,7 +131,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			}
 			edits = append(edits, yamlValueEdit{Field: l.field, Key: l.key, Value: credentials[c].prefix + spec.EnvRef(names[c])})
 			variables = append(variables, names[c])
-			removed = append(removed, mcpRemovedLiteral{path: f.entry.Path, what: l.field + " " + l.key})
+			removed = append(removed, l.field+" "+l.key)
 		}
 		if len(edits) == 0 {
 			continue
@@ -181,8 +145,7 @@ func planMCPLiterals(s migrationScope) (mcpLiteralsPlan, error) {
 			plan.skips = append(plan.skips, migrationSkip{Path: f.entry.Path, Actionable: true, Reason: "cannot rewrite in place: " + err.Error()})
 			continue
 		}
-		plan.changes = append(plan.changes, migrationChange{Path: f.entry.Path, Before: string(body), After: after})
-		plan.removed = append(plan.removed, removed...)
+		plan.changes = append(plan.changes, migrationChange{Path: f.entry.Path, Before: string(body), After: after, removedLiterals: removed})
 		for _, v := range variables {
 			if !slices.Contains(plan.variables, v) {
 				plan.variables = append(plan.variables, v)
