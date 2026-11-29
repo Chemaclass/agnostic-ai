@@ -113,7 +113,7 @@ func newRevertCmd() *cobra.Command {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
 			records, failures := collectRevert(cfg, b, opts)
-			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun)
+			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, len(failures) > 0)
 			if len(failures) > 0 {
 				return failures[0].err
 			}
@@ -268,7 +268,8 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 // removeEmptiedFolders removes the folders that held path and are now
 // empty, from the nearest up to the project root, and stops at the first
 // one that still holds something. Without it `revert --force` leaves the
-// folders sync created. A link, and a folder outside the project, stay.
+// folders sync created. A folder outside the project stays, and so does
+// every folder of a file that sits under a link.
 func removeEmptiedFolders(path string) {
 	root, err := filepath.Abs(".")
 	if err != nil {
@@ -276,6 +277,13 @@ func removeEmptiedFolders(path string) {
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
+		return
+	}
+	// A link anywhere above the file can lead out of the project, where
+	// the folders belong to someone else. Check the whole chain before
+	// the first removal.
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || underSymlinkedDir(rel) {
 		return
 	}
 	for dir := filepath.Dir(abs); dir != root && underOrAt(root, dir); dir = filepath.Dir(dir) {
@@ -292,8 +300,9 @@ func removeEmptiedFolders(path string) {
 
 // printRevert prints each group with something to report: its header,
 // its files under -v, and its counts. A closing line sums the run, so a
-// revert that found nothing says so.
-func printRevert(groups []string, records []revertRecord, dryRun bool) {
+// revert that found nothing says so. stopped marks a walk an error ended
+// early, whose counts are partial.
+func printRevert(groups []string, records []revertRecord, dryRun, stopped bool) {
 	var total revertTally
 	for _, g := range groups {
 		var tally revertTally
@@ -324,7 +333,17 @@ func printRevert(groups []string, records []revertRecord, dryRun bool) {
 		total.preserved += tally.preserved
 		total.kept += tally.kept
 	}
+	if stopped {
+		// The walk ended at the error, so the counts cover only part of it.
+		summaryf("%s\n", total.stoppedLine())
+		return
+	}
 	summaryf("%s\n", total.closingLine(dryRun))
+}
+
+// stoppedLine closes a revert that an error ended early.
+func (t revertTally) stoppedLine() string {
+	return fmt.Sprintf("revert stopped on an error after %d restored, %d removed, %d kept", t.restored, t.removed, t.preserved+t.kept)
 }
 
 // closingLine sums a whole revert in one line. A preserved file and a

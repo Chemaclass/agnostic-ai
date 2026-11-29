@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -769,5 +770,47 @@ func TestRevertCmd_ReportsRestoredAndRemovedCounts(t *testing.T) {
 		if got := buf.String(); got != tc.want {
 			t.Errorf("revert --force %v printed:\n%s\nwant:\n%s", tc.args, got, tc.want)
 		}
+	}
+}
+
+// A tool folder can be a link to a folder other projects share. The
+// folders behind it are not this project's to remove (#4205).
+func TestRemoveEmptiedFolders_LeavesFoldersBehindALink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks")
+	}
+	shared := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.TempCwd(t)
+	if err := os.Symlink(shared, ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll("plain/rules", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	removeEmptiedFolders(filepath.Join(".claude", "rules", "r1.md"))
+	removeEmptiedFolders(filepath.Join("plain", "rules", "r1.md"))
+
+	if _, err := os.Stat(filepath.Join(shared, "rules")); err != nil {
+		t.Errorf("a folder behind a link was removed: %v", err)
+	}
+	requireExists(t, "plain", false)
+}
+
+// An error ends the walk early, so the closing line must not read as
+// the result of a whole revert (#4205).
+func TestPrintRevert_AStoppedWalkDoesNotSayNothingToRevert(t *testing.T) {
+	var out bytes.Buffer
+	prior := logOut
+	logOut = &out
+	t.Cleanup(func() { logOut = prior })
+
+	printRevert([]string{"claude"}, nil, false, true)
+
+	if got := out.String(); strings.Contains(got, "nothing to revert") || !strings.Contains(got, "revert stopped on an error") {
+		t.Errorf("closing line of a stopped revert:\n%s", got)
 	}
 }
