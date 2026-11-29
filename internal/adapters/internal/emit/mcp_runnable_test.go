@@ -1,0 +1,59 @@
+package emit
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+)
+
+func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
+	buf := &strings.Builder{}
+	prev := Warner
+	Warner = buf
+	t.Cleanup(func() { Warner = prev })
+	ResetCoverageNotes()
+	t.Cleanup(ResetCoverageNotes)
+
+	mcp := func(name string, meta map[string]any) spec.Entry {
+		return spec.Entry{Kind: spec.KindMCP, Name: name, Meta: meta}
+	}
+	in := []spec.Entry{
+		mcp("stdio", map[string]any{"command": "npx"}),
+		mcp("number", map[string]any{"command": 5}),
+		mcp("remote", map[string]any{"url": "https://x.test/mcp", "type": "http"}),
+		mcp("no-url", map[string]any{"type": "http", "url": 7}),
+		mcp("native", map[string]any{"x-codex": map[string]any{"command": "native"}}),
+		mcp("blank", map[string]any{"command": "  "}),
+		mcp("untyped-url", map[string]any{"url": "https://x.test/mcp"}),
+		mcp("odd-type", map[string]any{"type": "carrier-pigeon"}),
+	}
+	out := RunnableMCPs("codex", in)
+	var names []string
+	for _, e := range out {
+		names = append(names, e.Name)
+	}
+	if got := strings.Join(names, ","); got != "stdio,remote,native,odd-type" {
+		t.Errorf("kept %s, want stdio,remote,native,odd-type", got)
+	}
+	if len(in) != 8 {
+		t.Error("the input must stay as it was")
+	}
+	FlushCoverageNotes()
+	got := buf.String()
+	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"untyped-url"`, "4 "} {
+		if !strings.Contains(got, want) {
+			t.Errorf("note misses %s: %q", want, got)
+		}
+	}
+}
+
+func TestRunnableMCPs_KeepsEveryServerWhenAllAreUsable(t *testing.T) {
+	in := []spec.Entry{{Kind: spec.KindMCP, Name: "a", Meta: map[string]any{"command": "npx"}}}
+	if out := RunnableMCPs("claude", in); len(out) != 1 {
+		t.Errorf("got %v", out)
+	}
+	if out := RunnableMCPs("pi", []spec.Entry{{Kind: spec.KindMCP, Name: "control", Meta: map[string]any{"lifecycle": "lazy"}}}); len(out) != 1 {
+		t.Errorf("pi takes control-only entries, got %v", out)
+	}
+}
