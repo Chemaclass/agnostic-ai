@@ -154,7 +154,7 @@ func newDoctorCmd() *cobra.Command {
 					}
 				}
 			}
-			return quietDoctorReport(cmd, func() error { return runDoctorText(cmd, opts) })
+			return runDoctorText(cmd, opts)
 		},
 	}
 	cmd.Flags().StringSliceVarP(&opts.targets, "target", "t", nil, "Targets to check (default: all in config)")
@@ -267,23 +267,22 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	}
 
 	// 2. Config check
-	cmd.Println()
-	cmd.Println("Config:")
+	configSection := newDoctorSection(cmd, "Config:")
 	if !configOK {
 		if dir, ok := enclosingWorkingProject(); ok {
-			cmd.Println("  ✗ agnostic-ai.yaml not found here; " + insideProjectHint(dir, "doctor"))
+			configSection.findingf("  ✗ agnostic-ai.yaml not found here; %s\n", insideProjectHint(dir, "doctor"))
 		} else {
-			cmd.Println("  ✗ agnostic-ai.yaml not found. Run: agnostic-ai init")
+			configSection.findingf("  ✗ agnostic-ai.yaml not found. Run: agnostic-ai init\n")
 		}
 		doctorNextStep(cmd, doctorNextStepInput{configErr: errDoctorNoConfig})
 		return errDoctorNoConfig
 	}
 	if err := resolveRequestedTargets(opts.targets); err != nil {
-		cmd.Printf("  ✗ %v\n", err)
+		configSection.findingf("  ✗ %v\n", err)
 		return err
 	}
 	if loadErr != nil {
-		cmd.Printf("  ✗ %v\n", loadErr)
+		configSection.findingf("  ✗ %v\n", loadErr)
 		doctorNextStep(cmd, doctorNextStepInput{configErr: loadErr})
 		return loadErr
 	}
@@ -291,9 +290,10 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configPath, _, _ := config.ResolveConfigPath(".")
 	// A check that could not run is said so here, --quiet included.
 	if line, unchecked := uncheckedRequirement(cfg.Requires); unchecked {
-		cmd.Printf("  ! %s: %s\n", filepath.Base(configPath), line)
+		configSection.findingf("  ! %s: %s\n", filepath.Base(configPath), line)
 	}
 	if noTargetsKept(cfg) {
+		configSection.open()
 		warnEmptyTargets(cmd.OutOrStdout())
 		opts.targets = nil
 	}
@@ -315,7 +315,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		defer background.Done()
 		migrationHint = pendingMigrationHint(scope.migrationScope())
 	}()
-	cmd.Printf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
+	configSection.passf("  ✓ %s valid (version %d, %d target%s)\n", filepath.Base(configPath), cfg.Version, len(cfg.Targets), plural(len(cfg.Targets)))
 
 	// 3. Unsupported kinds, then what `lint` reports.
 	lint, err := reportSpecHealth(cmd, scope)
@@ -374,8 +374,6 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	// 4b. Optional: globs that match nothing in the working tree.
 	unloadableRules := 0
 	if opts.checkGlobs {
-		cmd.Println()
-		cmd.Println("Glob coverage:")
 		n, err := reportUnmatchedGlobs(cmd, ".")
 		if err != nil {
 			return err
@@ -458,11 +456,13 @@ type doctorDrift struct {
 // reportDoctorDrift prints the drift section. With --fix it first removes
 // nested CLAUDE.md copies, which would stop the drift check.
 func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Config, bundle spec.Bundle) (doctorDrift, error) {
-	cmd.Println()
-	cmd.Println("Sync drift:")
+	section := newDoctorSection(cmd, "Sync drift:")
 	var copies []nestedClaudeCopy
 	if !noTargetsKept(cfg) {
 		copies = nestedClaudeCopies(cfg, bundle)
+	}
+	if len(copies) > 0 {
+		section.open()
 	}
 	reportNestedClaudeCopies(cmd, copies)
 	removedCopies := 0
@@ -488,7 +488,7 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 			return doctorDrift{}, handWritten
 		}
 		handWritten = withoutNothingWritten(handWritten)
-		cmd.Printf("  ✗ %s\n", strings.ReplaceAll(handWritten.Error(), "\n", "\n  "))
+		section.findingf("  ✗ %s\n", strings.ReplaceAll(handWritten.Error(), "\n", "\n  "))
 	}
 	displayReports, err := doctorPreviewDrift(reports, cfg)
 	if err != nil {
@@ -502,7 +502,10 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	}
 	// Drift fails doctor, so --quiet still names the files. With --fix
 	// they are reconciled next, and --quiet stays silent.
-	if verbosity < levelDefault && !opts.fix {
+	if section.quiet && !opts.fix {
+		if slices.ContainsFunc(displayReports, func(r driftReport) bool { return r.hasDrift() }) {
+			section.open()
+		}
 		defer func(previous int) { verbosity = previous }(verbosity)
 		verbosity = levelDefault
 	}
@@ -510,7 +513,7 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	// A target that did not resolve was warned about and skipped,
 	// so its files were never compared.
 	if !hasDrift && len(copies) == 0 && allTargetsResolve(opts.targets, cfg.Targets) {
-		cmd.Println("  ✓ generated files in sync")
+		section.passf("  ✓ generated files in sync\n")
 	}
 	return doctorDrift{
 		bundle:        bundle,

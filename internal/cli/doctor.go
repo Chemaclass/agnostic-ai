@@ -87,12 +87,12 @@ func reportSpecHealth(cmd *cobra.Command, scope checkScope) ([]lintFinding, erro
 	if verbosity >= levelDefault {
 		defer reportAcceptedCoverageNotes(cmd, scope.cfg, accepted)
 	}
-	cmd.Println()
-	cmd.Println("Spec health:")
+	section := newDoctorSection(cmd, "Spec health:")
 	if len(findings) == 0 {
-		cmd.Println("  ✓ no lint findings")
+		section.passf("  ✓ no lint findings\n")
 		return nil, nil
 	}
+	section.open()
 	for _, f := range findings {
 		mark := "!"
 		if f.Severity == lintError {

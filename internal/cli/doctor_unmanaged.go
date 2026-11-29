@@ -316,10 +316,9 @@ func reportUnmanagedConfig(cmd *cobra.Command, root string, cfg *config.Config) 
 // printUnmanagedConfig prints what findUnmanagedConfig found, or why
 // the scan could not run: that is no clean result.
 func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanagedFinding, err error) int {
+	section := newDoctorSection(cmd, "Unmanaged config (on disk, not generated from .agnostic-ai/):")
 	if err != nil {
-		cmd.Println()
-		cmd.Println("Unmanaged config (on disk, not generated from .agnostic-ai/):")
-		cmd.Printf("  ! could not check: %v\n", err)
+		section.findingf("  ! could not check: %v\n", err)
 		return 0
 	}
 	var findings []unmanagedFinding
@@ -328,12 +327,11 @@ func printUnmanagedConfig(cmd *cobra.Command, cfg *config.Config, all []unmanage
 			findings = append(findings, f)
 		}
 	}
-	cmd.Println()
-	cmd.Println("Unmanaged config (on disk, not generated from .agnostic-ai/):")
 	if len(findings) == 0 {
-		cmd.Println("  ✓ none found")
+		section.passf("  ✓ none found\n")
 		return 0
 	}
+	section.open()
 	byTarget := map[string][]string{}
 	var targetOrder []string
 	for _, f := range findings {

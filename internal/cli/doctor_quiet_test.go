@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -83,23 +84,75 @@ func TestDoctor_KeepsPassingChecksWithoutQuiet(t *testing.T) {
 	}
 }
 
-func TestDoctorQuietWriter_DropsPassingLinesAndEmptySections(t *testing.T) {
-	var out strings.Builder
-	w := newDoctorQuietWriter(&out)
-	report := "\nConfig:\n  ✓ valid\n\nUnmanaged config:\n  ✓ one\n    → detail of the passing line\n  ✗ CLAUDE.md\n    → adopt with: agnostic-ai import claude\n" +
-		"\nSync drift:\n✗ claude: drift\n    1 file missing:\n      - a.md\n\nHook script divergence:\n  ✓ none\n\nNext step:\n  Run sync"
-	// Writes split inside a line must not change the result.
-	for _, chunk := range strings.SplitAfter(report, "i") {
-		if _, err := w.Write([]byte(chunk)); err != nil {
-			t.Fatal(err)
+// runDoctorReport runs doctor and returns what goes to stdout: the report
+// and the drift lines. Stderr is dropped.
+func runDoctorReport(t *testing.T, args ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	previous := logOut
+	logOut = &out
+	t.Cleanup(func() { logOut = previous })
+	root := NewRootCmd("test")
+	root.SetOut(&out)
+	root.SetErr(&bytes.Buffer{})
+	root.SetArgs(append([]string{"doctor"}, args...))
+	_ = root.Execute()
+	return out.String()
+}
+
+// A project that fails every section it can: -q must print each finding
+// with its detail lines, exactly as the full report does, and no more.
+func TestDoctorQuiet_KeepsEveryFindingAndItsDetail(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\nrequires: \">=0.100.0\"\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "r.md"), "---\nname: r\ndescription: Style.\nglobs: \"*.go\"\n---\nbody\n")
+	// A spec no enabled target reads.
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "ignore", "main.md"), "node_modules/\n")
+	// A server whose command is missing and whose variable is unset. Its
+	// name starts with the passing mark, which must not hide the line.
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "db.yaml"),
+		"name: ✓db\ncommand: no-such-binary-for-this-test\nenv:\n  AA_TEST_UNSET_KEY: ${AA_TEST_UNSET_KEY}\n")
+	syncProjectOK(t)
+	// An unmanaged file, then drift.
+	writeFile(t, filepath.Join(dir, ".cursor", "rules", "legacy.mdc"), "---\ndescription: x\n---\n\nold rule\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "new.md"), "---\nname: new\ndescription: New.\nglobs: \"*.go\"\n---\nbody\n")
+
+	full := runDoctorReport(t, "--checks", "project")
+	quiet := runDoctorReport(t, "--checks", "project", "-q")
+
+	var want strings.Builder
+	for _, section := range strings.Split(strings.Trim(full, "\n"), "\n\n") {
+		lines := strings.Split(section, "\n")
+		routine := lines[0] == "Installed AI CLIs:" || len(lines) > 1 && strings.HasPrefix(lines[1], "  SKIPPED:")
+		kept := lines[:1]
+		for _, line := range lines[1:] {
+			if !strings.HasPrefix(line, "  ✓") {
+				kept = append(kept, line)
+			}
+		}
+		if !routine && len(kept) > 1 {
+			want.WriteString("\n" + strings.Join(kept, "\n") + "\n")
 		}
 	}
-	if err := w.flush(); err != nil {
-		t.Fatal(err)
+	if quiet != want.String() {
+		t.Errorf("doctor -q printed:\n%s\nwant the findings of the full report:\n%s", quiet, want.String())
 	}
-	want := "\nUnmanaged config:\n  ✗ CLAUDE.md\n    → adopt with: agnostic-ai import claude\n" +
-		"\nSync drift:\n✗ claude: drift\n    1 file missing:\n      - a.md\n\nNext step:\n  Run sync"
-	if out.String() != want {
-		t.Errorf("got:\n%q\nwant:\n%q", out.String(), want)
+	for _, finding := range []string{
+		"\nConfig:\n  ! agnostic-ai.yaml: requires >=0.100.0 not checked:",
+		"\nSpec health:\n  ! LINT004 [warn] " + filepath.Join(".agnostic-ai", "ignore", "main.md"),
+		"\n  1 finding: 0 errors, 1 warning\n",
+		"\n  ✗ .cursor/rules/legacy.mdc\n    → adopt with: ",
+		"\nSync drift:\n✗ claude: drift\n    1 file missing (run `agnostic-ai sync` to create):\n      - " + filepath.Join(".claude", "rules", "new.md") + "\n",
+		"\nMCP command resolution:\n  ✗ ✓db (no-such-binary-for-this-test) not found on PATH.",
+		"\nMCP environment references:\n  ✗ ✓db reads AA_TEST_UNSET_KEY, unset in this shell.",
+		"\nNext step:\n  Emit missing or stale files: agnostic-ai sync\n",
+	} {
+		if !strings.Contains(quiet, finding) {
+			t.Errorf("doctor -q left out %q:\n%s", finding, quiet)
+		}
+	}
+	if strings.Contains(quiet, "\n  ✓") {
+		t.Errorf("doctor -q printed a passing check:\n%s", quiet)
 	}
 }

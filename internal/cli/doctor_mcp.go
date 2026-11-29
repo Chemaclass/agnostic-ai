@@ -28,16 +28,15 @@ func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.B
 	if len(results) == 0 {
 		return 0
 	}
-	cmd.Println()
-	cmd.Println("MCP command resolution:")
+	section := newDoctorSection(cmd, "MCP command resolution:")
 	missing := 0
 	for _, r := range results {
 		if r.Found {
-			cmd.Printf("  ✓ %s (%s) → %s\n", r.Name, r.Command, r.Path)
+			section.passf("  ✓ %s (%s) → %s\n", r.Name, r.Command, r.Path)
 			continue
 		}
 		missing++
-		cmd.Printf("  ✗ %s (%s) not found on PATH. %s\n", r.Name, r.Command, installHint(r.Command))
+		section.findingf("  ✗ %s (%s) not found on PATH. %s\n", r.Name, r.Command, installHint(r.Command))
 	}
 	return missing
 }
@@ -107,16 +106,15 @@ func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle
 	if len(results) == 0 {
 		return 0
 	}
-	cmd.Println()
-	cmd.Println("MCP environment references:")
+	section := newDoctorSection(cmd, "MCP environment references:")
 	unset := 0
 	for _, r := range results {
 		if len(r.Unset) == 0 {
-			cmd.Printf("  ✓ %s\n", r.Name)
+			section.passf("  ✓ %s\n", r.Name)
 			continue
 		}
 		unset++
-		cmd.Printf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", r.Name, strings.Join(r.Unset, ", "))
+		section.findingf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", r.Name, strings.Join(r.Unset, ", "))
 	}
 	return unset
 }

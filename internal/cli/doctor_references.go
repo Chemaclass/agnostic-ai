@@ -190,16 +190,16 @@ func skillSourceByRender(sess *adapters.Session, adapter adapters.Adapter, b spe
 // reportBrokenReferences prints the doctor section for
 // --check-references and returns the number of broken links.
 func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
-	cmd.Println()
-	cmd.Println("Skill references:")
+	section := newDoctorSection(cmd, "Skill references:")
 	findings, docs, err := collectReferenceFindings(targets)
 	if err != nil {
 		return 0, err
 	}
 	if len(findings) == 0 {
-		cmd.Printf("  ✓ every local link in %d emitted skill document%s resolves\n", docs, plural(docs))
+		section.passf("  ✓ every local link in %d emitted skill document%s resolves\n", docs, plural(docs))
 		return 0, nil
 	}
+	section.open()
 	for _, g := range groupReferenceFindings(findings) {
 		cmd.Printf("  ✗ %s:%d links to missing %s\n", g.Label, g.Line, g.Destination)
 		cmd.Printf("      targets: %s\n", strings.Join(g.Targets, ", "))
