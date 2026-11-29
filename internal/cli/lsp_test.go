@@ -508,3 +508,28 @@ func TestLSPProjectRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestLSPLinter_ClaudeBodySyntaxPointsAtTheLineItsMessageNames(t *testing.T) {
+	dir := newProject(t)
+	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
+	skill := filepath.Join(dir, ".agnostic-ai", "skills", "pr", "SKILL.md")
+	writeFile(t, skill, "---\nname: pr\ndescription: Summarize the branch.\n---\n\nSummarize the branch.\n\nReview $ARGUMENTS first.\n")
+	diagnostics, err := lspLinter(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, list := range diagnostics {
+		for _, d := range list {
+			if d.Code != "LINT019" {
+				continue
+			}
+			// `$ARGUMENTS` is on line 8 of the file, index 7.
+			want := lsp.Range{Start: lsp.Position{Line: 7}, End: lsp.Position{Line: 8}}
+			if d.Range != want || !strings.Contains(d.Message, "line 8:") {
+				t.Errorf("LINT019 = %+v, want range %+v and a message naming line 8", d, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("no LINT019 diagnostic: %+v", diagnostics)
+}
