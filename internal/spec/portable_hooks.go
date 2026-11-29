@@ -292,19 +292,6 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	if decision && portableHookTargets[target].noDecision != "" {
 		return e, portableHookTargets[target].noDecision
 	}
-	if decision && target == "claude" {
-		// Claude Code reads these handler fields from x-claude too. Each
-		// would stop the wrapper from blocking the tool call.
-		native, _ := e.Meta["x-claude"].(map[string]any)
-		if native["shell"] == "powershell" {
-			return e, "decision: stdout runs through a bash wrapper; remove x-claude.shell: powershell"
-		}
-		for _, key := range []string{"async", "asyncRewake"} {
-			if v := native[key]; v == true || v == "true" {
-				return e, "decision: stdout cannot block from a background hook; remove x-claude." + key
-			}
-		}
-	}
 	match, _ := e.Meta["match"].(string)
 	meta := maps.Clone(e.Meta)
 	delete(meta, "on")
@@ -313,6 +300,15 @@ func (e Entry) NativeHook(target string) (Entry, string) {
 	meta["event"] = event
 	if matcher != "" {
 		meta["matcher"] = matcher
+	}
+	if native, _ := meta["x-claude"].(map[string]any); decision && target == "claude" && native != nil {
+		// A decision hook blocks only as a foreground bash handler, so
+		// the x-claude fields that would change that do not apply to it.
+		native = maps.Clone(native)
+		for _, key := range decisionIgnoredKeys {
+			delete(native, key)
+		}
+		meta["x-claude"] = native
 	}
 	e.Meta = meta
 	e.PortableOn, e.PortableMatch, e.PortableDecision = on, match, decision
@@ -503,3 +499,8 @@ func PortableHookForm(targets []string, event, matcher string, hasMatcher bool) 
 	}
 	return candidates[0].on, candidates[0].match, ""
 }
+
+// decisionIgnoredKeys are the Claude Code handler fields a hook with
+// decision: stdout leaves out of its x-claude block: a background or
+// PowerShell handler cannot deny a tool call through the bash wrapper.
+var decisionIgnoredKeys = []string{"async", "asyncRewake", "shell"}
