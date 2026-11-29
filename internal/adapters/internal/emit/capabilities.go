@@ -54,7 +54,7 @@ var trackedAgentFields = []struct{ field, reason string }{
 	{"background", "the agent file has no background run key"},
 	{"hooks", "the agent file has no hook key"},
 	{"permissionMode", "the agent file has no permission mode key"},
-	{"disallowedTools", "sync writes no tool deny list here, so the agent keeps those tools"},
+	{"disallowedTools", "sync does not write this portable deny list"},
 }
 
 // supports reports whether the adapter declares native support for k.
@@ -160,7 +160,11 @@ func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 					continue
 				}
 			}
-			if v := ResolveMeta(a.Meta, c.Target)[t.field]; v != nil && v != "" && v != false {
+			v := ResolveMeta(a.Meta, c.Target)[t.field]
+			if t.field == "disallowedTools" && !hasDeniedTool(v) {
+				continue
+			}
+			if v != nil && v != "" && v != false {
 				dropped++
 			}
 		}
@@ -170,6 +174,14 @@ func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 		}
 		NoteFieldNoOp(c.Target, spec.KindAgent, t.field, dropped, reason)
 	}
+}
+
+func hasDeniedTool(value any) bool {
+	names := StringSlice(value)
+	if text, ok := value.(string); ok {
+		names = spec.SplitToolList(text)
+	}
+	return slices.ContainsFunc(names, func(name string) bool { return strings.TrimSpace(name) != "" })
 }
 
 func NoteDroppedAgentReadonly(target string, agents []spec.Entry) {

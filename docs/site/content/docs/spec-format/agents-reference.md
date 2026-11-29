@@ -59,6 +59,8 @@ Gemini stops sync if none of the names map to its tools. Set `x-gemini.tools` to
 
 On Trae, an explicitly empty list disables all tools, and an unset field loads every tool. Use `x-trae: {tools: ""}` to restrict only Trae.
 
+Claude Code, CodeBuddy, Grok and Junie can write an agent's portable `disallowedTools` list. Sync reports when another tool skips a nonempty list. Other restrictions, such as a mapped allowlist, still apply.
+
 Translation can grant extra access: on Kiro, `edit` also allows `delete_file`. Sync prints a note naming the extra access, and `on-unsupported: error` fails. `explain agents/<name>.md` lists each tool's names and any widening. Most tools accept their own names through `x-<target>.tools`, which skips the change.
 
 ## `mcpServers` support by target {#mcpservers-support-by-target}
