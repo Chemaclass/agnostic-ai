@@ -168,6 +168,28 @@ func TestUseDryRun_PlansASharedSkillLinkRemoval(t *testing.T) {
 	}
 }
 
+// Claude Code's personal settings hold the absolute path of this
+// checkout's memory folder. The plan runs in a copy of the project, but
+// names the project's folder, so a use that changes nothing plans
+// nothing (#4188).
+func TestUseDryRun_PlansNothingForTheCheckoutMemoryPath(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nbuiltins: [memory]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if !strings.Contains(readFile(t, filepath.Join(".claude", "settings.local.json")), "autoMemoryDirectory") {
+		t.Fatal("the sync wrote no autoMemoryDirectory")
+	}
+
+	out := assertDryRunMatchesRealRun(t, dir, "claude")
+
+	if strings.Contains(out, "settings.local.json") {
+		t.Errorf("the plan changes Claude Code's personal settings:\n%s", out)
+	}
+}
+
 // Claude Code's personal settings name this checkout's memory folder, so
 // the sync keeps them out of Git through info/exclude, outside the
 // project's files; the plan says so, and the real run writes it (#4188).

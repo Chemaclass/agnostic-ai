@@ -156,6 +156,8 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 			project = c.original
 			gitquery.Reset()
 			defer gitquery.UseCopy(c.shadow, c.original)()
+			// Absolute paths a render writes name the project, not the copy.
+			defer adapters.RenderInProject(c.shadow, c.original)()
 			defer gitquery.Reset()
 			break
 		}

@@ -69,7 +69,8 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 	if err := sess.CreateRepoMemoryStore(cfg, store, dryRun); err != nil {
 		return err
 	}
-	if store, err = filepath.Abs(store); err != nil {
+	// The value names the project's folder, even in a preview copy.
+	if store, err = emit.ProjectAbs(store); err != nil {
 		return fmt.Errorf("resolve %s: %w", emit.PersonalMemoryIndexPath, err)
 	}
 	// The file holds this checkout's absolute path, so it must never be
@@ -156,7 +157,7 @@ func (Adapter) NativePersonalMemoryDir(cfg *config.Config, root string) (string,
 	if named == "" {
 		return "", nil
 	}
-	absStore, err := filepath.Abs(store)
+	absStore, err := emit.ProjectAbs(store)
 	if err != nil {
 		return "", fmt.Errorf("resolve %s: %w", emit.PersonalMemoryIndexPath, err)
 	}
