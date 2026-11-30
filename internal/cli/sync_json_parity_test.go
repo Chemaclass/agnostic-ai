@@ -148,7 +148,7 @@ func TestSyncJSON_LeavesTheSameStateAsTextSync(t *testing.T) {
 		t.Errorf("the shared skill has no copy: %q", textFiles[".gemini/skills/review/SKILL.md"])
 	}
 	merged, _ := textState["merged"].(map[string]any)
-	if _, ok := merged[".gemini/settings.json"]; !ok {
+	if _, ok := ledgerEntry(merged, ".gemini/settings.json"); !ok {
 		t.Errorf("ledger records no merged .gemini/settings.json: %v", textState["merged"])
 	}
 	if _, ok := textState["output_targets"]; !ok {
@@ -201,7 +201,7 @@ func TestSyncJSON_AFailedEntryPointKeepsTheEarlierOnes(t *testing.T) {
 			t.Errorf("ledger lost %s: %v", p, state.Outputs)
 		}
 	}
-	if got := state.OutputTargets["CLAUDE.md"]; !slices.Equal(got, []string{"claude"}) {
+	if got, _ := ledgerEntry(state.OutputTargets, "CLAUDE.md"); !slices.Equal(got, []string{"claude"}) {
 		t.Errorf("CLAUDE.md writers = %v, want [claude]", got)
 	}
 }
@@ -240,7 +240,7 @@ func TestSyncJSON_AFailedEntryPointKeepsTheOthersWithNoConfiguredTargets(t *test
 	if _, err := os.Stat("AGENTS.md"); err != nil {
 		t.Errorf("AGENTS.md: %v", err)
 	}
-	if !slices.Contains(readStateFile(".").Outputs, "AGENTS.md") {
+	if !inLedger(readStateFile(".").Outputs, "AGENTS.md") {
 		t.Errorf("ledger lost AGENTS.md: %v", readStateFile(".").Outputs)
 	}
 }
@@ -270,12 +270,12 @@ func TestSyncJSON_AFailedEntryPointRecordsTheReadersOfTheEarlierOnes(t *testing.
 	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "GEMINI.md") }) {
 		t.Fatalf("errors = %+v, want the GEMINI.md write failure", result.Errors)
 	}
-	moved := filepath.Join(".claude", "CLAUDE.md")
+	const moved = ".claude/CLAUDE.md"
 	state := readStateFile(".")
-	if !slices.Contains(state.Outputs, moved) {
+	if !inLedger(state.Outputs, moved) {
 		t.Fatalf("ledger misses %s: %v", moved, state.Outputs)
 	}
-	if got := state.OutputTargets[moved]; !slices.Equal(got, []string{"claude"}) {
+	if got, _ := ledgerEntry(state.OutputTargets, moved); !slices.Equal(got, []string{"claude"}) {
 		t.Errorf("%s writers = %v, want [claude]", moved, got)
 	}
 }
@@ -348,8 +348,8 @@ func TestSyncJSON_AFailedTargetKeepsItsOutputsWithNoConfiguredTargets(t *testing
 	writeFile(t, ".agnostic-ai/environments/dev.yaml", "name: dev\ninstall: npm ci\n")
 	writeFile(t, ".agnostic-ai/mcps/gh.yaml", "name: gh\ncommand: npx\n")
 	runSyncOK(t)
-	setup := filepath.Join(".agents", "setup")
-	if !slices.Contains(readStateFile(".").Outputs, setup) {
+	const setup = ".agents/setup"
+	if !inLedger(readStateFile(".").Outputs, setup) {
 		t.Fatalf("fixture: ledger misses %s: %v", setup, readStateFile(".").Outputs)
 	}
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\nsync:\n  collision-policy: prefer-spec\n")
@@ -361,10 +361,10 @@ func TestSyncJSON_AFailedTargetKeepsItsOutputsWithNoConfiguredTargets(t *testing
 		t.Fatalf("errors = %+v, want the amp failure", result.Errors)
 	}
 	noDeletes(t, result)
-	if _, err := os.Stat(setup); err != nil {
+	if _, err := os.Stat(filepath.FromSlash(setup)); err != nil {
 		t.Errorf("%s: %v", setup, err)
 	}
-	if !slices.Contains(readStateFile(".").Outputs, setup) {
+	if !inLedger(readStateFile(".").Outputs, setup) {
 		t.Errorf("ledger lost %s: %v", setup, readStateFile(".").Outputs)
 	}
 }
@@ -403,7 +403,7 @@ func TestSyncJSON_AFailedManifestWriteKeepsThePreviousOne(t *testing.T) {
 	if string(after) != string(before) {
 		t.Errorf("manifest changed:\n%s", after)
 	}
-	if !slices.Contains(readStateFile(".").Outputs, manifest) {
+	if !inLedger(readStateFile(".").Outputs, outputManifestPath) {
 		t.Errorf("ledger lost %s: %v", manifest, readStateFile(".").Outputs)
 	}
 }
@@ -421,7 +421,7 @@ func TestSyncDryRun_AnUnloadedTargetPreviewsNoMergedCleanup(t *testing.T) {
 	writeFile(t, ".agnostic-ai/mcps/docs.yaml", "name: docs\ndescription: Docs server.\ncommand: docs-server\n")
 	writeFile(t, ".gemini/settings.json", "{\n  \"theme\": \"dark\"\n}\n")
 	runSyncOK(t)
-	if _, ok := readStateFile(".").Merged[filepath.Join(".gemini", "settings.json")]; !ok {
+	if _, ok := ledgerEntry(readStateFile(".").Merged, ".gemini/settings.json"); !ok {
 		t.Fatalf("fixture: ledger records no merged .gemini/settings.json")
 	}
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
