@@ -19,6 +19,8 @@ import (
 	"unicode"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func companionAppForCommand(path string) (string, bool) {
@@ -32,8 +34,8 @@ func companionAppForCommand(path string) (string, bool) {
 }
 
 func resolvedCompanionApp(app string) (string, error) {
-	if !filepath.IsAbs(app) || filepath.Ext(app) != ".app" {
-		return "", fmt.Errorf("%s: expected an absolute app path", app)
+	if err := checkCompanionAppFlag(app); err != nil {
+		return "", err
 	}
 	resolved, err := filepath.EvalSymlinks(app)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -43,6 +45,15 @@ func resolvedCompanionApp(app string) (string, error) {
 		return "", fmt.Errorf("%s: %w", app, err)
 	}
 	return resolved, nil
+}
+
+// checkCompanionAppFlag refuses an --app value that is no absolute .app
+// path, before anything is looked up.
+func checkCompanionAppFlag(app string) error {
+	if !filepath.IsAbs(app) || filepath.Ext(app) != ".app" {
+		return errs.Coded(errs.CodeFlagConflict, "%s: expected an absolute app path", app)
+	}
+	return nil
 }
 
 // missingCompanionApp is an app path with nothing at it.
@@ -242,25 +253,21 @@ func sameCompanionSigner(ctx context.Context, installed, built string) error {
 }
 
 func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) error {
-	resolved, err := resolvedCompanionApp(app)
-	// A missing app is reported after the version check, so a bad version is named first.
-	missing, isMissing := errors.AsType[missingCompanionApp](err)
-	if err != nil && !isMissing {
+	// Both flags are checked before the app is looked at, so a bad
+	// version is named whether or not the app is there.
+	if err := checkCompanionAppFlag(app); err != nil {
 		return err
-	}
-	if isMissing {
-		app = missing.shown()
-	} else {
-		app = resolved
 	}
 	release, ok := stableReleaseVersion(version)
 	if !ok {
-		return fmt.Errorf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", app, version)
-	}
-	if isMissing {
-		return missing
+		return errs.Coded(errs.CodeFlagConflict, "update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", missingCompanionApp{path: app}.shown(), version)
 	}
 	version = release
+	resolved, err := resolvedCompanionApp(app)
+	if err != nil {
+		return err
+	}
+	app = resolved
 	unlock, err := lockCompanionFolder(filepath.Dir(app))
 	if err != nil {
 		return err

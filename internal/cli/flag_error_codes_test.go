@@ -407,3 +407,15 @@ func TestMemoryImport_UnknownFromIsAFlagErrorOutsideAProject(t *testing.T) {
 		t.Errorf("err = %v, want %s naming --from", err, errs.CodeFlagConflict)
 	}
 }
+
+// companion install --source names a checkout; one with no go.mod is a
+// flag mistake, reported before the build tools are looked for.
+func TestCompanionInstall_SourceWithNoCheckoutIsAFlagError(t *testing.T) {
+	dir := testutil.TempCwd(t)
+
+	_, _, err := runSplit(t, "companion", "install", "--source", filepath.Join(dir, "missing"))
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "is not the companion folder of an agnostic-ai checkout") {
+		t.Errorf("err = %v, want %s naming --source", err, errs.CodeFlagConflict)
+	}
+}

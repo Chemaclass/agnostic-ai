@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -143,5 +145,45 @@ func TestHookRun_TargetAndPayloadMistakesCarryTheFlagErrorCode(t *testing.T) {
 		if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
 			t.Errorf("%v: ErrorText has no fix line:\n%s", args, text)
 		}
+	}
+}
+
+// A --payload whose tool_input is no object cannot be read for `if`:
+// that is an input mistake, with the flag error code and the JSON cause.
+// A rule that does not parse is the spec's fault and stays uncoded.
+func TestHookRun_IfPayloadMistakeIsCodedAndABrokenRuleIsNot(t *testing.T) {
+	for _, target := range []string{"claude", "qoder"} {
+		t.Run(target, func(t *testing.T) {
+			for _, tc := range []struct {
+				name, rule, body string
+				coded            bool
+			}{
+				{"bad payload", "Bash(git *)", `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":[]}`, true},
+				{"broken rule", "Bash(git *", `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push"}}`, false},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: '"+tc.rule+"'\ncommand: 'true'\n")
+					writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+target+"]\n")
+					payload := filepath.Join(dir, "payload.json")
+					writeFile(t, payload, tc.body)
+
+					_, err := runHookRun(t, "guard", "--target", target, "--payload", payload)
+
+					if err == nil {
+						t.Fatal("want an error")
+					}
+					if got := errs.CodeOf(err) == errs.CodeFlagConflict; got != tc.coded {
+						t.Errorf("coded = %t, want %t: %v", got, tc.coded, err)
+					}
+					var typeErr *json.UnmarshalTypeError
+					if tc.coded && !errors.As(err, &typeErr) {
+						t.Errorf("err = %v, want it to keep the JSON cause", err)
+					}
+					if !tc.coded && !strings.Contains(err.Error(), "missing closing parenthesis") {
+						t.Errorf("err = %v, want the broken rule named", err)
+					}
+				})
+			}
+		})
 	}
 }

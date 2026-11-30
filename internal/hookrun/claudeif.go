@@ -38,7 +38,7 @@ func ClaudeIfRuns(rule, event string, body []byte, root string) (bool, error) {
 		ToolInput map[string]any `json:"tool_input"`
 	}
 	if err := json.Unmarshal(body, &call); err != nil {
-		return false, fmt.Errorf("read the payload for if: %w", err)
+		return false, payloadDecodeError("if", err)
 	}
 	tool, spec, hasSpec := strings.Cut(rule, "(")
 	if hasSpec {

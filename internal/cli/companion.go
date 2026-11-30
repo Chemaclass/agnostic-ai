@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -19,6 +20,8 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 const (
@@ -393,16 +396,27 @@ func newCompanionInstallCmd(tools companionTools) *cobra.Command {
   agnostic-ai companion install --source ~/code/agnostic-ai/companion`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			dir, err := companionDir()
-			if err != nil {
-				return err
-			}
 			build := companionBuild{goos: runtime.GOOS, version: cmd.Root().Version, revision: buildRevision(), module: buildModuleVersion()}
 			if source != "" {
-				build.source, err = filepath.Abs(source)
+				abs, err := filepath.Abs(source)
 				if err != nil {
 					return fmt.Errorf("--source: %w", err)
 				}
+				// The folder is checked before the build tools run, so a
+				// --source that names no checkout fails first. One that
+				// cannot be read keeps its cause.
+				_, err = os.Stat(filepath.Join(abs, "go.mod"))
+				switch {
+				case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+					return errs.Coded(errs.CodeFlagConflict, "--source %s is not the companion folder of an agnostic-ai checkout: %w", abs, err)
+				case err != nil:
+					return fmt.Errorf("--source %s: %w", abs, err)
+				}
+				build.source = abs
+			}
+			dir, err := companionDir()
+			if err != nil {
+				return err
 			}
 			loginEntries, err := systemCompanionLoginEntries(runtime.GOOS)
 			if err != nil {

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func testDownloadableApp(t *testing.T, parent string) string {
@@ -210,7 +212,7 @@ func TestCompanionUpdateApp_NamesTheVersionItRefusesAndTheFormat(t *testing.T) {
 	}}
 	for _, version := range []string{"v1.2", "", "1.2.3-rc1", "latest"} {
 		err := updateCompanionApp(context.Background(), io.Discard, app, version, builtTools(t), deps)
-		want := fmt.Sprintf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", app, version)
+		want := fmt.Sprintf("[AAI-302] update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", app, version)
 		if err == nil || err.Error() != want {
 			t.Errorf("version %q: error %v; want %q", version, err, want)
 		}
@@ -558,15 +560,25 @@ func TestCompanionApp_AMissingAppIsNamedWithoutTheSystemCall(t *testing.T) {
 	}
 }
 
+// A bad --version or --app is a flag mistake, named before the app is
+// looked at, so a missing app neither hides it nor starts a download.
 func TestCompanionUpdateApp_NamesABadVersionWhenTheAppIsMissingToo(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "Agnostic.app")
-	err := updateCompanionApp(context.Background(), io.Discard, missing, "bogus", companionTools{}, companionAppDeps{})
-	want := fmt.Sprintf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", missing, "bogus")
-	if err == nil || err.Error() != want {
-		t.Errorf("error = %v; want %q", err, want)
+	deps := companionAppDeps{prepare: func(context.Context, io.Writer, string, string) (string, error) {
+		t.Error("downloaded for a refused version")
+		return "", nil
+	}}
+	err := updateCompanionApp(context.Background(), io.Discard, missing, "typo", companionTools{}, deps)
+	want := fmt.Sprintf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", missing, "typo")
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v; want %s with %q", err, errs.CodeFlagConflict, want)
 	}
-	if err := updateCompanionApp(context.Background(), io.Discard, "Agnostic.app", "bogus", companionTools{}, companionAppDeps{}); err == nil || !strings.Contains(err.Error(), "expected an absolute app path") {
-		t.Errorf("relative app error = %v", err)
+	err = updateCompanionApp(context.Background(), io.Discard, "Agnostic.app", "bogus", companionTools{}, deps)
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "expected an absolute app path") {
+		t.Errorf("relative app error = %v; want %s", err, errs.CodeFlagConflict)
+	}
+	if err := installCompanionCommand(io.Discard, "Agnostic.app", nil, nil); errs.CodeOf(err) != errs.CodeFlagConflict {
+		t.Errorf("install-command relative app error = %v; want %s", err, errs.CodeFlagConflict)
 	}
 }
 
