@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Cursor hook events (#4215): one Cursor event list for sync, user sync, lint, and hook run, the Claude Code copy check, the LINT070 finding, and the hook run --expect check. The linux/amd64 binary grows about 8192 bytes more than the macOS one this was measured on.
-32768
+# Cursor hook events (#4215): one Cursor event list for sync, user sync, lint, and hook run, the Claude Code copy and Cursor copy checks, the LINT070 finding, and the hook run --expect check. The linux/amd64 binary grows about 8192 bytes more than the macOS one this was measured on.
+40960
