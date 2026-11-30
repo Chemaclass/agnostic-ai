@@ -1,11 +1,37 @@
 package cli
 
 import (
+	"maps"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+// An explicit --format human did nothing without --check either, yet it
+// passed because it equals the default.
+func TestSync_ExplicitFormatHumanWithoutCheckFailsAndWritesNothing(t *testing.T) {
+	for _, args := range [][]string{
+		{"sync", "--format", "human"},
+		{"sync", "--scope", "user", "-t", "claude", "--format", "human"},
+	} {
+		dir := setupFilterFixture(t)
+		testutil.Chdir(t, dir)
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		silence(t)
+		beforeDir, beforeHome := checkoutSnapshot(t, dir), checkoutSnapshot(t, home)
+
+		_, err := runCLI(t, args...)
+		if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--format requires --check") {
+			t.Errorf("%v: err = %v, want a --format requires --check flag conflict", args, err)
+		}
+		if !maps.Equal(beforeDir, checkoutSnapshot(t, dir)) || !maps.Equal(beforeHome, checkoutSnapshot(t, home)) {
+			t.Errorf("%v changed files before it failed", args)
+		}
+	}
+}
 
 // A flag that cannot take effect ran as if it were absent. Each now fails
 // with a coded flag conflict, as --scope user already did.

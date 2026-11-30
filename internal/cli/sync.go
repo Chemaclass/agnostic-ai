@@ -166,6 +166,9 @@ type syncFlags struct {
 	allowEmptyTargets                                      bool
 	gitignoreFlag, format, against                         string
 	jobs                                                   int
+	// formatSet marks a --format the command line gave, even one equal
+	// to the default.
+	formatSet bool
 }
 
 // writes reports whether the run may write files, so it takes the lock.
@@ -184,11 +187,12 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		logOut = io.Discard
 		defer func() { logOut = previousOut }()
 	}
+	f.formatSet = cmd.Flags().Changed("format")
 	if err := validateSyncFlags(f); err != nil {
 		return err
 	}
 	if f.userLevel {
-		return runUserSync(cmd, userSyncOptions{targets: f.targets, only: f.only, except: f.except, dryRun: f.dryRun, check: f.check, backup: f.backup, plan: f.plan, watch: f.watch, watchPoll: f.watchPoll, jsonOut: f.jsonOut, allTargets: f.allTargets, diff: f.diff, format: f.format, gitignore: f.gitignoreFlag, jobs: f.jobs})
+		return runUserSync(cmd, userSyncOptions{targets: f.targets, only: f.only, except: f.except, dryRun: f.dryRun, check: f.check, backup: f.backup, plan: f.plan, watch: f.watch, watchPoll: f.watchPoll, jsonOut: f.jsonOut, allTargets: f.allTargets, diff: f.diff, format: f.format, formatSet: f.formatSet, gitignore: f.gitignoreFlag, jobs: f.jobs})
 	}
 	if err := refuseUserSource(".", userHomeSyncRemedy); err != nil {
 		return err
@@ -359,7 +363,7 @@ func validateSyncFlags(f syncFlags) error {
 	}
 	// Each flag below did nothing in these combinations, so the run
 	// looked like it honored them.
-	if f.format != checkFormatHuman && !f.check {
+	if (f.formatSet || f.format != checkFormatHuman) && !f.check {
 		return errs.Coded(errs.CodeFlagConflict, "--format requires --check")
 	}
 	if f.watchPoll && !f.watch {

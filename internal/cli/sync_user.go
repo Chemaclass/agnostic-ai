@@ -41,6 +41,8 @@ type userSyncOptions struct {
 	dryRun, check, backup, plan, watch, watchPoll, jsonOut, allTargets, diff bool
 	format, gitignore                                                        string
 	jobs                                                                     int
+	// formatSet marks a --format the command line gave.
+	formatSet bool
 }
 
 type userWrite struct {
@@ -251,7 +253,7 @@ func validateUserFlags(o userSyncOptions) error {
 	if err := validateCheckFormat(o.format); err != nil {
 		return err
 	}
-	if o.format != checkFormatHuman && !o.check {
+	if (o.formatSet || o.format != checkFormatHuman) && !o.check {
 		return errs.Coded(errs.CodeFlagConflict, "--format requires --check with --scope user")
 	}
 	return nil
