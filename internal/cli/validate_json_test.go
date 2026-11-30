@@ -60,7 +60,7 @@ func TestValidateJSON_ReportsErrorsAndWarningsInStableOrder(t *testing.T) {
       "message": "duplicate agent name \"helper\"; .agnostic-ai/agents/helper2.md wins and this spec reaches no tool"
     },
     {
-      "code": "",
+      "code": "LINT006",
       "severity": "error",
       "path": ".agnostic-ai/rules/broken.md",
       "field": "frontmatter",
@@ -71,6 +71,12 @@ func TestValidateJSON_ReportsErrorsAndWarningsInStableOrder(t *testing.T) {
 `
 	if stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", stdout, want)
+	}
+	// The text output keeps the unclosed block's line without a code.
+	text, _, _ := runSplit(t, "validate")
+	const line = "    .agnostic-ai/rules/broken.md: frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text\n"
+	if !strings.Contains(text, line) {
+		t.Errorf("text output lacks %q:\n%s", line, text)
 	}
 }
 

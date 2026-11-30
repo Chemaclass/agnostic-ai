@@ -142,7 +142,7 @@ func unparsedFrontmatterIssues(entries []spec.Entry) []validationIssue {
 		if f.Severity != lintError {
 			continue
 		}
-		out = append(out, validationIssue{Path: f.Path, Field: "frontmatter", Message: f.Message})
+		out = append(out, validationIssue{Path: f.Path, Field: "frontmatter", Message: f.Message, jsonCode: f.Code})
 	}
 	return out
 }
@@ -288,7 +288,11 @@ type validationIssue struct {
 	Path    string
 	Field   string
 	Message string
-	entry   spec.Entry
+	// jsonCode is the lint code --json prints when Code is empty. The
+	// text output and the web client do not show it, so their lines stay
+	// as they were.
+	jsonCode string
+	entry    spec.Entry
 }
 
 // lintHookEvents flags hook specs whose event, after each target's

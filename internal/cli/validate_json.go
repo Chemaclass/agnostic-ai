@@ -44,8 +44,12 @@ func printValidateJSON(cmd *cobra.Command, notes, issues []validationIssue) erro
 	findings := make([]validateFinding, 0, len(notes)+len(issues))
 	add := func(list []validationIssue, severity lintSeverity) {
 		for _, i := range list {
+			code := i.Code
+			if code == "" {
+				code = i.jsonCode
+			}
 			findings = append(findings, validateFinding{
-				Code:     i.Code,
+				Code:     code,
 				Severity: severity,
 				Path:     filepath.ToSlash(i.Path),
 				Field:    i.Field,
