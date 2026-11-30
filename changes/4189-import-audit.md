@@ -11,4 +11,4 @@
 - `import claude codex` no longer warns that `AGENTS.md` holds content the import did not capture when the codex step of the same run merges it. The help example no longer says a multi-source import is last-wins (#4189).
 - `import claud` answers `did you mean claude?`, and `import Claude` imports claude. Before, both failed with the list of every source (#4189).
 - `import` without a config prints `[AAI-003]` first and the `agnostic-ai init` advice once, as other commands do (#4189).
-- `import reconcile` with an unknown revision fails with `revision "x" not found (--base)` and exit status 1. Before, it printed git's raw error and exited 128. An empty plan ends with `no upstream skill changes to reconcile`, and `--quiet` prints nothing for it (#4189).
+- `import reconcile` with an unknown revision fails with `revision "x" not found (--base)` and exit status 1. A folder Git finds no repository in, or a Git that does not start, says so with Git's own message and still exits 1. Before, it printed git's raw error and exited 128. An empty plan ends with `no upstream skill changes to reconcile`, and `--quiet` prints nothing for it (#4189).

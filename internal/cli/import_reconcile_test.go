@@ -520,3 +520,42 @@ func TestImportReconcile_EmptyPlanSaysSo(t *testing.T) {
 		t.Errorf("--json must keep its fields: %v\n%s", err, out)
 	}
 }
+
+// Only a revision Git cannot resolve reads as not found; a folder with
+// no repository and a Git that does not start keep their own cause.
+func TestImportReconcile_RevisionFailuresKeepTheirCause(t *testing.T) {
+	revisions := []string{"--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD"}
+	t.Run("unknown revision", func(t *testing.T) {
+		reconciledSkillRepo(t)
+		_, err := runReconcile(t, "--base", "nope", "--migrated", "HEAD", "--upstream", "HEAD")
+		if err == nil || err.Error() != `revision "nope" not found (--base)` {
+			t.Errorf("err = %v", err)
+		}
+	})
+	t.Run("not a repository", func(t *testing.T) {
+		dir := testutil.TempCwd(t)
+		t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
+		writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [cursor]\n")
+		_, err := runReconcile(t, revisions...)
+		if err == nil {
+			t.Fatal("want an error outside a repository")
+		}
+		if strings.Contains(err.Error(), "not found") || !strings.HasPrefix(err.Error(), `resolve revision "HEAD" (--base): git finds no repository here: `) {
+			t.Errorf("err = %v", err)
+		}
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			t.Errorf("the error wraps the exit status of git: %v", err)
+		}
+	})
+	t.Run("git not found", func(t *testing.T) {
+		reconciledSkillRepo(t)
+		t.Setenv("PATH", t.TempDir())
+		_, err := runReconcile(t, revisions...)
+		if err == nil {
+			t.Fatal("want an error without git")
+		}
+		if strings.Contains(err.Error(), "not found (--base)") || !strings.HasPrefix(err.Error(), `resolve revision "HEAD" (--base): cannot run git: `) {
+			t.Errorf("err = %v", err)
+		}
+	})
+}
