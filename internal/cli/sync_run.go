@@ -212,7 +212,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	applied := shared.apply(mainSess, opts.dryRun)
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
-	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, cfg.Targets, opts.dryRun)
+	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), opts.dryRun)
 	// No session writes after the sweep, so one read of the backups serves
 	// the ignore files and the ledger.
 	var backups map[string]string
@@ -220,7 +220,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		backups = syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, prior.missing(), backups)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups)
 		ignoreFiles = ignores.prior
 		if err != nil {
 			return err
@@ -464,15 +464,13 @@ func (w *passWrites) addWrites(target string, writes []adapters.WrittenFile) {
 	appendFileRecords(w.json, target, writes)
 }
 
-// sweepTargets are the targets whose earlier outputs the sweep may
-// remove. After a failed entry point write that is none: the entry
-// points after the failure were never written, so they would read as
+// covers reports whether the pass wrote every output of the configured
+// targets, so the sweep may remove a prior output it did not write. A
+// failed entry point write leaves the pass partial whatever the targets:
+// the entry points after it were never written and would read as
 // orphans.
-func (w *passWrites) sweepTargets() []string {
-	if w.entryFailed {
-		return nil
-	}
-	return w.emitted
+func (w *passWrites) covers(configured []string) bool {
+	return !w.entryFailed && coversAllConfiguredTargets(w.emitted, configured)
 }
 
 // fail returns err to stop a text pass. A JSON pass records it and goes
@@ -754,14 +752,15 @@ type syncIgnores struct {
 // writeSyncIgnores writes the managed .gitignore block, the personal
 // excludes, and the worktree include after the sweep. recorded is what the
 // targets and entry points wrote; the links and the outputs the sweep
-// kept join it.
-func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, noLedger bool, backups map[string]string) (syncIgnores, error) {
+// kept join it. complete says the run wrote every output (see
+// sweepAndFinalizeLedger); otherwise every ledgered output stays ignored.
+func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string) (syncIgnores, error) {
 	entries := recorded
 	for _, l := range links {
 		entries = append(entries, l.path)
 	}
 	retained := ledger.orphans
-	if sweepErr != nil || !coversAllConfiguredTargets(emitted, cfg.Targets) {
+	if sweepErr != nil || !complete {
 		retained = ledger.outputs
 	}
 	for _, path := range retained {
@@ -1197,7 +1196,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	applied := shared.apply(mainSess, false)
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	mainSess.StartTransaction()
-	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.sweepTargets(), cfg.Targets, false)
+	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), false)
 	backups := syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	for _, l := range applied {
 		if l.changed {
@@ -1207,7 +1206,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.sweepTargets(), prior.missing(), backups)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups)
 		if err != nil {
 			restore := ignores.prior
 			if ignores.step == ignoreWorktree {

@@ -205,6 +205,45 @@ func TestSyncJSON_AFailedEntryPointKeepsTheEarlierOnes(t *testing.T) {
 	}
 }
 
+// With no configured targets, the targets named on the command line are
+// the whole run. A failed entry point still leaves the run incomplete,
+// so the sweep keeps codex's AGENTS.md, which the run never reached.
+func TestSyncJSON_AFailedEntryPointKeepsTheOthersWithNoConfiguredTargets(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini, codex]\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\n")
+	if err := os.Remove("GEMINI.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "GEMINI.md/blocker", "not a file\n")
+
+	out, _ := runCLI(t, "sync", "--json", "--allow-empty-targets", "-t", "gemini,codex")
+
+	var result jsonOutput
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "GEMINI.md") }) {
+		t.Fatalf("errors = %+v, want the GEMINI.md write failure", result.Errors)
+	}
+	for _, w := range result.Writes {
+		if w.Action == "delete" {
+			t.Errorf("a failed entry point write deleted %s", w.Path)
+		}
+	}
+	if _, err := os.Stat("AGENTS.md"); err != nil {
+		t.Errorf("AGENTS.md: %v", err)
+	}
+	if !slices.Contains(readStateFile(".").Outputs, "AGENTS.md") {
+		t.Errorf("ledger lost AGENTS.md: %v", readStateFile(".").Outputs)
+	}
+}
+
 // A plain sync stops on a failed target and undoes what the run wrote
 // before the error, keeping the last ledger, where sync --json keeps
 // those writes and ledgers them

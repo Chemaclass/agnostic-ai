@@ -193,14 +193,17 @@ func reconcilePartialLedger(ledger, priorOutputs []string, coversAll bool) []str
 // their prior sums so the next sync retries them and check can report
 // them. Shared by the text and JSON sync paths.
 //
+// coversAll says the run wrote every output it would write, so a prior
+// output it did not write is an orphan. A partial run keeps the prior
+// outputs instead.
+//
 // A dry run records no writes, so the current output set is unknown and
 // every prior output would look orphaned. It sweeps nothing and returns
 // an empty ledger, which callers never persist on a dry run.
-func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, writers map[string][]string, merged map[string]mergedOutput, emitted, configured []string, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
+func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, writers map[string][]string, merged map[string]mergedOutput, emitted []string, coversAll, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
 	if dryRun {
 		return syncLedger{}, nil, nil, nil, nil
 	}
-	coversAll := coversAllConfiguredTargets(emitted, configured)
 	outputs := reconcilePartialLedger(finalizeLedger(session), prev.Outputs, coversAll)
 	released, removed, stripped, kept, records, err := releaseMergedOrphans(sess, prev, outputs)
 	if err == nil {
