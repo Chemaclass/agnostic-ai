@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Flag error codes: every flag misuse carries AAI-302, empty and blank flag values are refused, and the hook run payload builders return typed input errors. macOS measures 28672 bytes; Linux may measure a page or two more.
-36864
+# Flag error codes: every flag misuse carries AAI-302, empty and blank flag values are refused, and the hook run payload builders return typed input errors. macOS measures 32768 bytes; Linux may measure a page or two more.
+40960
