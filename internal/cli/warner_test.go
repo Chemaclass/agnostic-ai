@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -111,17 +114,29 @@ func TestQuietFlag_StaysQuietAfterAHelperSilencedWarnings(t *testing.T) {
 // An import holds its output in a temp file by pointing os.Stderr at
 // it. A helper that silences warnings inside it must not hand that file
 // back as the warning writer, since the import closes it and the sync
-// that follows would lose every warning.
-func TestWithHeldOutput_WarningsReachAnOpenStreamAfterward(t *testing.T) {
-	err := withHeldOutput(func() (bool, error) {
-		swapWarner(io.Discard)()
-		return false, nil
-	})
-	if err != nil {
-		t.Fatal(err)
+// that follows would lose every warning. It runs in a fresh process, so
+// the first lookup of the writer happens inside the held import.
+func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
+	const marker = "held-import-marker-warning"
+	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
+		err := withHeldOutput(func() (bool, error) {
+			swapWarner(io.Discard)()
+			return false, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fmt.Fprintln(adapters.Warner(), marker)
+		return
 	}
-
-	if _, err := adapters.Warner().Write(nil); err != nil {
-		t.Fatalf("warning writer after a held import: %v", err)
+	cmd := exec.Command(os.Args[0], "-test.run=^TestWithHeldOutput_WarningsReachStderrAfterward$")
+	cmd.Env = append(os.Environ(), "AGNOSTIC_AI_TEST_HELD_WARNER=1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("child: %v\n%s", err, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), marker) {
+		t.Errorf("a warning after a held import did not reach stderr; child stderr:\n%s", stderr.String())
 	}
 }
