@@ -145,3 +145,37 @@ func TestBuild_SelectivePatternNeedsItsField(t *testing.T) {
 		t.Errorf("gemini trims its matcher, so \" * \" fires unread: fires %t, err %v", p.Fires, err)
 	}
 }
+
+// A raw SessionStart or SubagentStart payload is tested against the
+// matcher like a built one: a mismatch skips the handler, and a missing
+// or malformed field is an input mistake for a selective matcher.
+func TestBuild_RawPayloadTestsTheSessionSourceAndSubagentType(t *testing.T) {
+	for _, target := range sourceTargets {
+		p, err := rawPayload(target, "SessionStart", "compact", []byte(`{"source":"startup"}`))
+		if err != nil || p.Fires {
+			t.Errorf("%s compact on startup: fires %t, err %v, want skipped", target, p.Fires, err)
+		}
+		if p, err := rawPayload(target, "SessionStart", "compact", []byte(`{"source":"compact"}`)); err != nil || !p.Fires || p.Trigger != "compact" {
+			t.Errorf("%s compact on compact: %+v, err %v, want fired", target, p, err)
+		}
+		for _, body := range []string{`{}`, `{"source":1}`} {
+			if _, err := rawPayload(target, "SessionStart", "compact", []byte(body)); !isInputError(err) {
+				t.Errorf("%s compact on %s: err = %v, want an input error", target, body, err)
+			}
+		}
+		if p, err := rawPayload(target, "SessionStart", "*", []byte(`{}`)); err != nil || !p.Fires {
+			t.Errorf("%s * on {}: fires %t, err %v, want fired", target, p.Fires, err)
+		}
+	}
+	if p, err := rawPayload("claude", "SubagentStart", "Plan", []byte(`{"agent_type":"Explore"}`)); err != nil || p.Fires {
+		t.Errorf("Plan on Explore: fires %t, err %v, want skipped", p.Fires, err)
+	}
+	if _, err := rawPayload("claude", "SubagentStart", "Plan", []byte(`{}`)); !isInputError(err) {
+		t.Errorf("Plan on {}: err = %v, want an input error", err)
+	}
+}
+
+func isInputError(err error) bool {
+	_, ok := errors.AsType[InputError](err)
+	return ok
+}

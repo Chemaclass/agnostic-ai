@@ -219,6 +219,18 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		}
 		return p, nil
 	}
+	if field, match := eventMatchField(target, event); field != "" {
+		unread, trimmed := toolMatcherAny(target, matcher)
+		value, err := matchValue(doc, unread, trimmed, true, field)
+		if err != nil {
+			return Payload{}, err
+		}
+		if value != "" {
+			p.Trigger = value
+		}
+		p.Fires, err = match(matcher, value)
+		return p, err
+	}
 	if !slices.Contains(claudeIfEvents, event) && event != "BeforeTool" && event != "AfterTool" && event != "PreToolUseResult" {
 		return p, nil
 	}
@@ -276,6 +288,24 @@ var (
 	anyEmptyOrStar = []string{"", "*"}
 	anyCopilot     = []string{"", "*", "**"}
 )
+
+// sourceTargets are the targets whose SessionStart matcher tests the
+// payload's source, as Build tries it against their documented sources.
+var sourceTargets = []string{"claude", "codebuddy", "codex", "gemini", "factory", "qoder"}
+
+// eventMatchField names the field a non-tool event's matcher tests in a
+// raw payload, and the target's match function for it: SessionStart's
+// source, and the subagent type on a subagent-start event. Both fire on
+// "" and "*" unread, gemini's after trimming, as toolMatcherAny says.
+func eventMatchField(target, event string) (string, matchFunc) {
+	switch {
+	case event == "SessionStart" && slices.Contains(sourceTargets, target):
+		return "source", sourceMatcher(target)
+	case event != "" && event == subagentEvents[target]:
+		return "agent_type", matches
+	}
+	return "", nil
+}
 
 // toolMatcherAny is the list of toolMatcher(target), for matcher.
 func toolMatcherAny(target, matcher string) ([]string, string) {

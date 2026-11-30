@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -368,5 +369,28 @@ func TestHookRunsAsync_PerTarget(t *testing.T) {
 				t.Errorf("= %v, %v; want %v, %v", gotAsync, gotFire, tc.async, tc.fireAndForget)
 			}
 		})
+	}
+}
+
+// A raw SessionStart payload is tested against the matcher: another
+// source skips the handler, and a malformed one is a flag mistake.
+func TestHookRun_RawSessionStartPayloadIsMatchedOnItsSource(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	dir := hookRunProject(t, "name: guard\nevent: SessionStart\nmatcher: compact\ntarget: claude\ncommand: 'touch ran'\n")
+	for body, wantErr := range map[string]bool{`{"source":"startup"}`: false, `{"source":1}`: true, `{}`: true} {
+		payload := filepath.Join(dir, "session.json")
+		writeFile(t, payload, body)
+
+		out, err := runHookRun(t, "guard", "--payload", payload)
+
+		if wantErr && errs.CodeOf(err) != errs.CodeFlagConflict {
+			t.Errorf("%s: err = %v, want %s\n%s", body, err, errs.CodeFlagConflict, out)
+		}
+		if !wantErr && (err != nil || !strings.Contains(out, "does not match")) {
+			t.Errorf("%s: err = %v, want the handler skipped\n%s", body, err, out)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(statErr) {
+			t.Fatalf("%s: the handler ran: %v", body, statErr)
+		}
 	}
 }
