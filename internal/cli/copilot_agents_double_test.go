@@ -2,7 +2,9 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -132,6 +134,54 @@ func TestLintBudget_CountsOnlyRootAGENTSMdWithCopilotInstructionsOverride(t *tes
 	if line := copilotBudgetLine(t); !strings.Contains(line, "AGENTS.md") || strings.Contains(line, "COPILOT.md") {
 		t.Errorf("copilot's budget should name only AGENTS.md:\n%s", line)
 	}
+}
+
+func TestSync_KeepsVSCodeProtectionForAbsoluteNativeCopilotPath(t *testing.T) {
+	base := "targets: [copilot, codex]\nlint:\n  instructions-words: 100\n"
+	dir := budgetProject(t, base)
+	native := filepath.Join(dir, filepath.FromSlash(vscodeCopilotInstructions))
+	writeFile(t, "agnostic-ai.yaml", "version: 1\n"+base+"outputs:\n  copilot:\n    file: "+strconv.Quote(filepath.ToSlash(native))+"\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(80)+"\n")
+
+	runSyncOK(t)
+	if got, err := os.ReadFile(vscodeSettings); err != nil || !strings.Contains(string(got), agentsMdOff) {
+		t.Errorf("absolute native path should still set %s, got %q and %v", agentsMdOff, got, err)
+	}
+	writeFile(t, vscodeSettings, `{"chat.useAgentsMdFile": true}`+"\n")
+	if line := copilotBudgetLine(t); !strings.Contains(line, "AGENTS.md ") || !strings.Contains(line, "copilot-instructions.md ") {
+		t.Errorf("the budget should include both native files with the user's setting:\n%s", line)
+	}
+}
+
+func TestSync_KeepsVSCodeProtectionForNativeCopilotCaseAlias(t *testing.T) {
+	base := "targets: [copilot, codex]\n"
+	budgetProject(t, base)
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+	runSyncOK(t)
+	const alternate = ".github/COPILOT-INSTRUCTIONS.md"
+	if _, err := os.Stat(alternate); os.IsNotExist(err) {
+		t.Skip("the temp filesystem distinguishes these paths")
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\n"+base+"outputs:\n  copilot:\n    file: "+alternate+"\n")
+
+	runSyncOK(t)
+	if got, err := os.ReadFile(vscodeSettings); err != nil || !strings.Contains(string(got), agentsMdOff) {
+		t.Errorf("the existing native file's case alias should still set %s, got %q and %v", agentsMdOff, got, err)
+	}
+}
+
+func TestSync_KeepsVSCodeProtectionForFreshNativeCopilotCaseAlias(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .github/COPILOT-INSTRUCTIONS.md\n")
+	if !caseInsensitiveFS(".") {
+		t.Skip("the temp filesystem distinguishes the native path from the case alias")
+	}
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+
+	runSyncOK(t)
+	if got, err := os.ReadFile(vscodeSettings); err != nil || !strings.Contains(string(got), agentsMdOff) {
+		t.Errorf("a fresh native file's case alias should still set %s, got %q and %v", agentsMdOff, got, err)
+	}
+	runSyncOK(t, "--check")
 }
 
 func TestSync_ReleasesVSCodeSettingAfterCopilotInstructionsOverride(t *testing.T) {

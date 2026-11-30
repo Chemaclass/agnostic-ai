@@ -184,7 +184,7 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			agentsFile = &files[i]
 		}
 		for _, t := range f.Readers {
-			if t == "copilot" && !samePath(f.Path, vscodeCopilotInstructions) && !samePath(f.Path, "AGENTS.md") {
+			if t == "copilot" && !adapters.IsCopilotInstructionsFile(f.Path) && !samePath(f.Path, "AGENTS.md") {
 				continue
 			}
 			// Trae reads AGENTS.md only once its switch is on.

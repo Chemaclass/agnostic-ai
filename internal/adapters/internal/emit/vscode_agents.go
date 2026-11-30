@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 // CopilotInstructionsFile is the native file VS Code reads automatically.
@@ -38,12 +40,32 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 	return false
 }
 
+// IsCopilotInstructionsFile reports whether path names the file VS Code reads.
+func IsCopilotInstructionsFile(path string) bool {
+	projectPath := config.ProjectPathKey(".", path)
+	native := filepath.FromSlash(CopilotInstructionsFile)
+	if projectPath == native {
+		return true
+	}
+	if !strings.EqualFold(projectPath, native) {
+		return false
+	}
+	var aliases filealias.Cache
+	match, _ := aliases.Match(projectPath, nil, []string{native})
+	if match != "" {
+		return true
+	}
+	_, pathErr := os.Lstat(projectPath)
+	_, nativeErr := os.Lstat(native)
+	return os.IsNotExist(pathErr) && os.IsNotExist(nativeErr) && filealias.CaseInsensitive(filepath.Dir(native))
+}
+
 // SyncSetsVSCodeAgentsMd reports whether sync turns VS Code's AGENTS.md
 // reading off when Copilot's native instructions share the root AGENTS.md
 // body and the key is unset or still holds the false an earlier sync wrote.
 func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
 	if !CopilotSharesRootAgents(cfg) ||
-		filepath.Clean(EntryPointPath(cfg, "copilot")) != filepath.FromSlash(CopilotInstructionsFile) ||
+		!IsCopilotInstructionsFile(EntryPointPath(cfg, "copilot")) ||
 		cfg.IsUnmanaged(VSCodeSettingsFile) {
 		return false
 	}

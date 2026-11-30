@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/charmbracelet/x/term"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -664,49 +664,4 @@ func directorySetting(key string) bool {
 	return strings.HasSuffix(key, ".dir") || strings.HasSuffix(key, "-dir")
 }
 
-// caseInsensitiveFS reports whether the filesystem holding root finds an
-// entry under a name that differs only in letter case. It probes an entry
-// of root, or failing that, root and its parents.
-func caseInsensitiveFS(root string) bool {
-	if entries, err := os.ReadDir(root); err == nil {
-		for _, e := range entries {
-			if found, ok := findsOtherCase(root, e.Name()); ok {
-				return found
-			}
-		}
-	}
-	abs, err := filepath.Abs(root)
-	if err != nil {
-		return false
-	}
-	for dir := abs; filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
-		if found, ok := findsOtherCase(filepath.Dir(dir), filepath.Base(dir)); ok {
-			return found
-		}
-	}
-	return false
-}
-
-// findsOtherCase reports whether dir finds name with its letter case
-// swapped, and false for ok when name has no letter to swap.
-func findsOtherCase(dir, name string) (found, ok bool) {
-	swapped := swapCase(name)
-	if swapped == name {
-		return false, false
-	}
-	a, err := os.Lstat(filepath.Join(dir, name))
-	if err != nil {
-		return false, true
-	}
-	b, err := os.Lstat(filepath.Join(dir, swapped))
-	return err == nil && os.SameFile(a, b), true
-}
-
-func swapCase(s string) string {
-	return strings.Map(func(r rune) rune {
-		if u := unicode.ToUpper(r); u != r {
-			return u
-		}
-		return unicode.ToLower(r)
-	}, s)
-}
+func caseInsensitiveFS(root string) bool { return filealias.CaseInsensitive(root) }
