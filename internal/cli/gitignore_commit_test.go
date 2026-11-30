@@ -25,7 +25,7 @@ func commitKindsFixture(t *testing.T, targets string) string {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+targets+"]\ngitignore:\n  enabled: true\n  commit: [instructions, hooks]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "style.md"), "---\nname: style\ndescription: Style.\n---\nKeep it short.\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "api.md"), "---\nname: api\ndescription: API rules.\nscope: services/api\n---\nVersion every route.\n")
-	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "fmt.yaml"), "name: fmt\nevent: PostToolUse\nmatcher: Edit\ncommand: echo hi\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "fmt.yaml"), "name: fmt\nevent: PostToolUse\nmatcher: Edit\ncommand: echo hi\nx-cursor:\n  event: afterFileEdit\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "review", "SKILL.md"), "---\nname: review\ndescription: Review a diff.\n---\nReview it.\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "fs.yaml"), "name: fs\ncommand: fs-server\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "defaults.yaml"), "model:\n  codex: gpt-5\n")

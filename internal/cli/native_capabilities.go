@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/grok"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kilo"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
@@ -59,19 +60,7 @@ var hookEventsByTarget = map[string]map[string]struct{}{
 		"BeforeModel", "AfterModel",
 		"BeforeToolSelection",
 	),
-	"cursor": setOf(
-		"beforeShellExecution", "afterShellExecution",
-		"beforeMCPExecution", "afterMCPExecution",
-		"beforeReadFile", "afterFileEdit",
-		"beforeSubmitPrompt",
-		"preToolUse", "postToolUse", "postToolUseFailure",
-		"sessionStart", "sessionEnd",
-		"subagentStart", "subagentStop",
-		"preCompact", "stop",
-		"afterAgentResponse", "afterAgentThought",
-		"beforeTabFileRead", "afterTabFileEdit",
-		"workspaceOpen",
-	),
+	"cursor": setOf(cursor.HookEvents()...),
 	"zed": setOf(
 		"WorktreeCreate",
 	),

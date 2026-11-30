@@ -221,7 +221,7 @@ Written only where the tool's schema defines them:
 
 ## Events
 
-`event` is written as is and never translated, so it works only on tools that know the name. Claude Code and Codex share `PreToolUse`, `PostToolUse`, and `UserPromptSubmit`. Others need their own, such as Cursor's `beforeShellExecution` or Gemini's `BeforeTool`. For one spec across tools, use [portable events](@/docs/spec-format/hook-reference.md#portable-events).
+`event` is written as is and never translated, so it works only on tools that know the name. Claude Code and Codex share `PreToolUse`, `PostToolUse`, and `UserPromptSubmit`. Others need their own, such as Cursor's `beforeShellExecution` or Gemini's `BeforeTool`. Sync leaves a hook out of `.cursor/hooks.json` when Cursor has no event of that name, and `lint` raises [LINT070](@/docs/cli-reference/lint-codes.md). For one spec across tools, use [portable events](@/docs/spec-format/hook-reference.md#portable-events).
 
 - `agnostic-ai validate` flags an event a tool does not recognize.
 - `sync` and `sync --check` stop before writing when an event looks like a typo of a known one, such as `PreToolUze`, and name the closest.

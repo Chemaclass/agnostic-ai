@@ -237,6 +237,7 @@ func TestCompare_HookCommandProbeDoesNotMatchTargetOverride(t *testing.T) {
 event: SessionStart
 command: echo base
 x-cursor:
+  event: sessionStart
   command: printf agnostic_ai_compare_command
 `)
 	out := compareJSON(t, "claude", "cursor")
@@ -253,6 +254,8 @@ func TestCompare_HookCommandProbeKeepsArgumentFormValid(t *testing.T) {
 event: SessionStart
 command: printf
 args: [agnostic_ai_compare_command]
+x-cursor:
+  event: sessionStart
 `)
 	out := compareJSON(t, "claude", "cursor")
 	for target, status := range map[string]compareStatus{"claude": statusPreserved, "cursor": statusTranslated} {

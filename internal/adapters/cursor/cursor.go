@@ -247,6 +247,9 @@ type hooksDoc struct {
 // `.agnostic-ai/scripts/` materialize into `.cursor/hooks/` so the
 // emitted `command:` paths resolve.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
+	if err := reportDroppedHookEvents(cfg, hooks); err != nil {
+		return err
+	}
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	byEvent := buildHooks(hooks)
 	if len(byEvent) == 0 {
@@ -280,10 +283,11 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 }
 
 // buildHooks groups hook specs by their `event` frontmatter into Cursor's
-// `hooks.<event> = [{command, matcher?}, ...]` shape. Cursor passes the
-// event name through verbatim (no cross-tool translation), so a cursor
-// hook spec sets `event:` to a Cursor lifecycle name (e.g.
-// `beforeShellExecution`, `afterFileEdit`). `matcher` is omitted when
+// `hooks.<event> = [{command, matcher?}, ...]` shape. Cursor reads only
+// its own lifecycle names there (e.g. `beforeShellExecution`,
+// `afterFileEdit`), so a hook on any other event, such as Claude Code's
+// PreToolUse, is left out, and reportDroppedHookEvents says so.
+// `matcher` is omitted when
 // absent. A `command:` list yields one entry per element. The optional
 // Cursor entry fields `timeout` (seconds), `loop_limit`, and
 // `failClosed` pass through from the same-named spec Meta keys.
@@ -292,7 +296,7 @@ func buildHooks(hooks []spec.Entry) map[string]any {
 	commands := 0
 	for _, h := range hooks {
 		event, _ := h.Meta["event"].(string)
-		if event == "" {
+		if !HasHookEvent(event) {
 			continue
 		}
 		if kind, _ := h.Meta["type"].(string); kind == "prompt" {

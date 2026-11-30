@@ -399,6 +399,12 @@ var lintCodes = map[string]lintCode{
 		Cause:    "A `description` is a list, a map or a number, an agent's `model` is a list or a number, or an agent's `tools` or `disallowedTools` holds an entry that is not a tool name. Sync copies the value into each tool's file as written, where the tool ignores the field or skips the file.",
 		Fix:      "Write `description` as one line of text, `model` as text or a map with one line of text per tool, and `tools` as a list of names.",
 	},
+	"LINT070": {
+		Severity: lintWarn,
+		Title:    "Hook event Cursor's hooks file does not have",
+		Cause:    "A hook reaches Cursor with an `event:` that `.cursor/hooks.json` does not take, such as Claude Code's `PreToolUse` where Cursor has `preToolUse`. Another target the hook reaches has the event, so `validate` passes it. Sync leaves the hook out of `.cursor/hooks.json` and prints a note, or stops with `on-unsupported: error`. When Claude Code gets the hook too, Cursor runs that copy from `.claude/settings.json` while its third-party hooks setting is on.",
+		Fix:      "Write `on:` and `match:` with a portable event, set `x-cursor.event` to a Cursor event, or add `target-exclude: cursor`.",
+	},
 	"LINT068": {
 		Severity: lintWarn,
 		Title:    "Spec folder sync does not read",

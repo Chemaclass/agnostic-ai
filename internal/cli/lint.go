@@ -346,6 +346,7 @@ func collectLintFindings(targets []string, support kindSupport, b spec.Bundle) [
 	findings = append(findings, lintDeadSpecs(entries, targets, support)...)
 	findings = append(findings, lintHookMatcherMisuse(b.Hooks)...)
 	findings = append(findings, lintPortableHooks(b.Hooks, targets)...)
+	findings = append(findings, lintCursorHookEvents(b.Hooks, targets)...)
 	findings = append(findings, lintAgentCapabilities(b.Agents, b.Settings)...)
 	findings = append(findings, lintAgentLimits(b.Agents)...)
 	findings = append(findings, lintHookCommands(b.Hooks)...)

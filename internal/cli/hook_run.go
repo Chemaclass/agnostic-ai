@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -235,6 +236,9 @@ type hookTargetRun struct {
 	// sharedScript marks a result run apart from the specs the target
 	// runs it with, so none of it is judged.
 	sharedScript bool
+	// writtenNotRun marks a target the hook is written for that does
+	// not run it, so the run fails --expect.
+	writtenNotRun bool
 }
 
 type hookCommandRun struct {
@@ -275,7 +279,10 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		event, matcher, reason := hookRunEvent(target, hook)
 		if reason != "" {
 			run.Reason = reason
-			run.Notes = append(run.Notes, cursorUnlistedEventNotes(cfg, target, hook, event)...)
+			if target == "cursor" && cursor.DroppedHookEvent(hook) != "" {
+				run.Notes = append(run.Notes, cursorDroppedHookNotes(cfg, source, event)...)
+				run.writtenNotRun = true
+			}
 			add(run)
 			continue
 		}
@@ -405,28 +412,16 @@ func hookRunEvent(target string, hook spec.Entry) (event, matcher, reason string
 	return event, matcher, ""
 }
 
-// cursorUnlistedEventNotes says that sync still writes hook to
-// Cursor's hooks file under event, a name Cursor does not list. Cursor's
-// emitter writes `event:` as written, so "not run" alone would hide an
-// entry in the file. Other targets get no note.
-func cursorUnlistedEventNotes(cfg *config.Config, target string, hook spec.Entry, event string) []string {
-	if target != "cursor" || event == "" {
-		return nil
+// cursorDroppedHookNotes says that sync leaves source out of Cursor's
+// hooks file, since Cursor has no event of that name, and whether Cursor
+// still runs its Claude Code copy.
+func cursorDroppedHookNotes(cfg *config.Config, source spec.Entry, event string) []string {
+	file := filepath.ToSlash(adapters.HookFile(cfg, "cursor", source.Name, event))
+	notes := []string{fmt.Sprintf("sync leaves this hook out of %s, since Cursor has no %s event; use on: with a portable event, or set x-cursor.event", file, event)}
+	if cursorRunsClaudeCopy(source, cfg.Targets) {
+		notes = append(notes, cursor.ClaudeCopyNote+"; hook run does not run that copy")
 	}
-	if _, listed := hookEventsByTarget[target][event]; listed {
-		return nil
-	}
-	// Sync writes a prompt hook that has a prompt, and any other hook
-	// that has a command.
-	if kind, _ := hook.Meta["type"].(string); kind == "prompt" {
-		if prompt, _ := hook.Meta["prompt"].(string); prompt == "" {
-			return nil
-		}
-	} else if handlers, err := adapters.HookHandlers(cfg, target, hook); err != nil || len(handlers) == 0 {
-		return nil
-	}
-	file := filepath.ToSlash(adapters.HookFile(cfg, target, hook.Name, event))
-	return []string{fmt.Sprintf("sync writes this hook to %s under %s, which Cursor does not list as a hook event; add target-exclude: cursor, or use on: with a portable event", file, event)}
+	return notes
 }
 
 // hookRunsAsync reports whether target runs the hook without waiting,
@@ -888,10 +883,13 @@ func specTimeout(meta map[string]any) time.Duration {
 // timed out or errored where the result is judged, on a decision other
 // than expect, and on targets that disagree.
 func judgeHookRuns(name string, runs []hookTargetRun, expect hookrun.Decision) error {
-	var notRunReasons []string
+	var notRunReasons, writtenNotRun []string
 	for _, r := range runs {
 		if r.Decision == notRun && r.Reason != "" {
 			notRunReasons = append(notRunReasons, r.Target+": "+r.Reason)
+		}
+		if r.writtenNotRun {
+			writtenNotRun = append(writtenNotRun, r.Target+" not run ("+r.Reason+")")
 		}
 	}
 	runs = slices.DeleteFunc(slices.Clone(runs), func(r hookTargetRun) bool { return r.Decision == notRun })
@@ -936,12 +934,15 @@ func judgeHookRuns(name string, runs []hookTargetRun, expect hookrun.Decision) e
 	if len(runs) == 0 && len(uncounted) > 0 && expect != "" {
 		return fmt.Errorf("hook %s: --expect checks nothing, since no result it got can be counted (%s)", name, strings.Join(uncounted, "; "))
 	}
-	if len(runs) == 0 {
-		return nil
-	}
 	var summary []string
 	for _, r := range runs {
 		summary = append(summary, r.Target+" "+string(r.Decision))
+	}
+	if expect != "" && len(writtenNotRun) > 0 {
+		return fmt.Errorf("hook %s: expected %s, got %s", name, expect, strings.Join(append(summary, writtenNotRun...), ", "))
+	}
+	if len(runs) == 0 {
+		return nil
 	}
 	if expect != "" {
 		for _, r := range runs {
