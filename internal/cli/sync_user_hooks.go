@@ -64,7 +64,9 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 	}
 	// Nothing managed, nothing previously managed, no file: leave the
 	// user's home directory untouched rather than seeding an empty one.
-	if f.absent && len(entries) == 0 && len(previous) == 0 {
+	// A session target hook kept for another tool's copy still counts.
+	keep := target.mode == hookTargetSessionEnv && target.keepTarget
+	if f.absent && len(entries) == 0 && len(previous) == 0 && !keep {
 		return nil, nil
 	}
 	f.target, f.next, f.warn = target, next, warn
