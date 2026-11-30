@@ -160,6 +160,7 @@ func newHookRunCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVarP(&only, "target", "t", nil, "Run only for these targets (default: every target the hook reaches)")
+	markSelectorFlags(cmd, "target")
 	cmd.Flags().StringVar(&hookRuntime, "runtime", "", "Model the VS Code TaskStart runtime (requires --target cline; default: SDK)")
 	cmd.Flags().StringVar(&in.Edit, "edit", "", "Build a tool event that edits this path")
 	cmd.Flags().StringVar(&in.Bash, "bash", "", "Build a tool event that runs this shell command")

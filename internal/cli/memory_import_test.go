@@ -787,6 +787,27 @@ func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) 
 	}
 }
 
+// An empty --only or --skip parses to no names at all, which would let
+// every fact through; it is a flag mistake and copies nothing.
+func TestMemoryImport_EmptySelectorIsAFlagErrorAndCopiesNothing(t *testing.T) {
+	for _, flag := range []string{"--only", "--skip"} {
+		t.Run(flag, func(t *testing.T) {
+			importProject(t)
+			other := filepath.Join(t.TempDir(), "facts")
+			writeStore(t, other, map[string]string{"MEMORY.md": "- [CI](ci-ubuntu.md): CI\n", "ci-ubuntu.md": ciFact})
+
+			_, err := runRoot(t, "memory", "import", "--path", other, flag, "")
+
+			if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+				t.Errorf("code = %q, want %s: %v", got, errs.CodeFlagConflict, err)
+			}
+			if _, statErr := os.Stat(filepath.Join(personalStore, "ci-ubuntu.md")); !errors.Is(statErr, fs.ErrNotExist) {
+				t.Errorf("an empty %s copied a fact: %v", flag, statErr)
+			}
+		})
+	}
+}
+
 // A --path that is missing or names a file is a flag mistake; a folder
 // that cannot be read keeps its cause and no code.
 func TestMemoryImport_PathThatIsNoFolderIsAFlagError(t *testing.T) {

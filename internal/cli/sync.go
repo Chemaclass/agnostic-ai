@@ -83,6 +83,7 @@ func newSyncCmd() *cobra.Command {
 	cmd.Flags().StringSliceVarP(&f.targets, "target", "t", nil, "Targets to emit (default: all in config)")
 	cmd.Flags().StringSliceVar(&f.only, "only", nil, "Emit only these targets (comma-separated); mutually exclusive with --except")
 	cmd.Flags().StringSliceVar(&f.except, "except", nil, "Emit all configured targets except these (comma-separated); mutually exclusive with --only")
+	markSelectorFlags(cmd, "target", "only", "except")
 	cmd.Flags().BoolVar(&f.dryRun, "dry-run", false, "Print outputs instead of writing")
 	cmd.Flags().BoolVar(&f.check, "check", false, "Compare emitted output to disk; non-zero exit on drift")
 	cmd.Flags().BoolVar(&f.diff, "diff", false, "Requires --check, --plan, or --dry-run; prints a unified diff per drifted file (default: counts only, so CI logs stay lean)")

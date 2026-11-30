@@ -87,6 +87,18 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"init", "--preset", "zzz"},
 		{"packs", "add", ".git"},
 		{"project", "--", "hook", "memory", "--target"},
+		{"sync", "--only", ""},
+		{"sync", "--except", ""},
+		{"sync", "--target", ""},
+		{"revert", "--only", ""},
+		{"revert", "--except", ""},
+		{"revert", "--target", ""},
+		{"render", ".agnostic-ai/rules/style.md", "--target", ""},
+		{"verify", "--target", ""},
+		{"doctor", "--target", ""},
+		{"doctor", "environment", "--target", ""},
+		{"hook", "run", "g", "--target", ""},
+		{"migrate", "--only", ""},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := newProject(t)

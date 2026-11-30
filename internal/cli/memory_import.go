@@ -111,6 +111,7 @@ func newMemoryImportCmd() *cobra.Command {
 	cmd.Flags().StringVar(&path, "path", "", "Folder to copy from, holding MEMORY.md and one Markdown file per fact.")
 	cmd.Flags().StringSliceVar(&pick.only, "only", nil, "Copy only this fact file; repeat the flag for more.")
 	cmd.Flags().StringSliceVar(&pick.skip, "skip", nil, "Decline this fact file so lint stops counting it; repeat the flag for more.")
+	markSelectorFlags(cmd, "only", "skip")
 	cmd.Flags().BoolVar(&pick.skipRest, "skip-rest", false, "Decline every fact not imported yet, after copying the --only picks.")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Print which facts are imported, declined and pending, and write nothing.")
 	return cmd
