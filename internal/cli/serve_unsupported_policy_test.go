@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -58,33 +59,45 @@ func TestServeEdit_ValidationProblemsAgreeWithValidateUnderEitherPolicy(t *testi
 	}
 }
 
-// The hook form refuses a hook sync rejects for aider, which runs no
-// hooks, only under the error policy: claude runs it.
-func TestServeEditHook_AgreesWithValidateUnderEitherPolicy(t *testing.T) {
-	for _, tc := range []struct{ name, config, problem string }{
-		{"default policy", "", ""},
-		{"error policy", "on-unsupported: error\n", ".agnostic-ai/hooks/lint-on-stop.yaml: aider does not support hooks; sync fails on it under on-unsupported: error"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
+// The hook form writes a portable hook. sync translates it for claude
+// and leaves it out of aider's bundle, as aider maps no portable event,
+// so even under the error policy aider never rejects it. The form,
+// validate and sync all accept it under either policy.
+func TestServeEditHook_SyncValidateAndFormAcceptAPortableHookAiderNeverGets(t *testing.T) {
+	for _, policy := range []string{"", "on-unsupported: error\n"} {
+		t.Run(policy, func(t *testing.T) {
 			silence(t)
 			project := t.TempDir()
 			testutil.Chdir(t, project)
-			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, aider]\nbuiltins: []\n"+tc.config)
-			rec := hookEditRequest(t, newEditHandler(project, false), hookEditBody("lint-on-stop", "stop", "make lint"))
-			var reply editError
-			if err := json.Unmarshal(rec.Body.Bytes(), &reply); err != nil {
-				t.Fatal(err)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, aider]\nbuiltins: []\n"+policy)
+			preview := hookEditPreview(t, newEditHandler(project, false), hookEditBody("lint-on-stop", "stop", "make lint"))
+			writeFile(t, preview.File, preview.Spec)
+			out, notes, err := runSplit(t, "validate")
+			if err != nil || out != "loaded 1 spec. ok.\n" || notes != "" {
+				t.Errorf("validate err = %v, stdout = %q, stderr = %q", err, out, notes)
 			}
-			if tc.problem == "" {
-				if rec.Code != http.StatusOK {
-					t.Errorf("preview = %d %s", rec.Code, rec.Body)
-				}
-			} else if rec.Code != http.StatusUnprocessableEntity || !slices.Equal(reply.Problems, []string{tc.problem}) {
-				t.Errorf("preview = %d %s, want the problem %q", rec.Code, rec.Body, tc.problem)
+			if _, syncErr := runCLI(t, "sync"); syncErr != nil {
+				t.Errorf("sync should pass: %v", syncErr)
 			}
-			writeFile(t, filepath.Join(".agnostic-ai", "hooks", "lint-on-stop.yaml"), "name: lint-on-stop\non: stop\ncommand: make lint\n")
-			validateAgrees(t, tc.problem)
 		})
+	}
+}
+
+// A native event hook has no translation, so sync hands it to aider too,
+// and under the error policy aider rejects it. validate says so.
+func TestValidate_FailsOnANativeHookAiderGetsUnderOnUnsupportedError(t *testing.T) {
+	silence(t)
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, aider]\nbuiltins: []\non-unsupported: error\n")
+	file := filepath.Join(".agnostic-ai", "hooks", "lint-on-stop.yaml")
+	writeFile(t, file, "name: lint-on-stop\nevent: Stop\ncommand: make lint\n")
+	out, _, err := runSplit(t, "validate")
+	want := "loaded 1 spec.\n1 issue found:\n    " + file + ": aider does not support hooks; sync fails on it under on-unsupported: error\n"
+	if err == nil || out != want {
+		t.Errorf("validate err = %v, stdout = %q, want %q", err, out, want)
+	}
+	if _, syncErr := runCLI(t, "sync"); errs.CodeOf(syncErr) != errs.CodeUnsupportedKind {
+		t.Errorf("sync should reject the same spec, got %v", syncErr)
 	}
 }
 

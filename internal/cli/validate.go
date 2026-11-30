@@ -384,8 +384,16 @@ func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
 	return issues, notes
 }
 
+// syncHandsTo reports whether sync hands e to target: whether e survives
+// spec.Bundle.For, the per-target preparation sync runs before an adapter
+// sees the bundle. It drops a spec scoped away from target and a portable
+// hook target maps to no native event.
+func syncHandsTo(e spec.Entry, target string) bool {
+	return len(spec.NewBundle([]spec.Entry{e}).For(target).All()) > 0
+}
+
 // syncRejectingTargets names the built-in targets that make sync fail on
-// e: each one e emits to whose adapter does not support its kind, under
+// e: each one sync hands e to whose adapter does not support its kind, under
 // the project's on-unsupported: error (adapters.RejectsUnsupported). The
 // support table is pinned to what each adapter rejects under that policy
 // (TestNativeCapabilities_MatchDeclaredAdapterSupport). The user scope
@@ -396,7 +404,7 @@ func syncRejectingTargets(scope checkScope, e spec.Entry) []string {
 	}
 	var out []string
 	for _, target := range scope.targets {
-		if _, builtin := adapters.Get(target); !builtin || !e.EmitsTo(target) {
+		if _, builtin := adapters.Get(target); !builtin || !syncHandsTo(e, target) {
 			continue
 		}
 		if _, supports := scope.support[e.Kind][target]; !supports {
