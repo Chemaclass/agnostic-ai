@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -49,13 +50,15 @@ type explainSpecRef = specSourceRef
 
 func newExplainCmd() *cobra.Command {
 	var (
-		jsonOut   bool
-		userLevel bool
-		file      string
-		target    string
-		inputs    bool
-		context   bool
-		layers    bool
+		jsonOut       bool
+		userLevel     bool
+		file          string
+		target        string
+		inputs        bool
+		context       bool
+		layers        bool
+		inspectCfg    *config.Config
+		inspectBundle spec.Bundle
 	)
 	cmd := &cobra.Command{
 		Use:   "explain <spec | AAI-NNN | LINTNNN> | --file <path> --target <name> | --context --target <name>",
@@ -108,7 +111,7 @@ func newExplainCmd() *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
-		PreRunE: func(_ *cobra.Command, args []string) error {
+		PreRunE: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case layers:
 				if len(args) != 1 || userLevel || file != "" || target != "" || inputs || context {
@@ -121,12 +124,6 @@ func newExplainCmd() *cobra.Command {
 				if len(args) > 0 || userLevel || inputs || target == "" {
 					return errs.Coded(errs.CodeFlagConflict, "--context requires --target and cannot be combined with a spec, --scope user, or --inputs")
 				}
-				// The context view reports a missing, unreadable or folder
-				// path in a note, so only the path rules can fail here.
-				if file != "" {
-					_, _, err := explainFilePath(file, target, ".", true)
-					return codeFileFlagError(err)
-				}
 			case inputs:
 				if len(args) > 0 || file != "" || target != "" || userLevel {
 					return errs.Coded(errs.CodeFlagConflict, "--inputs takes no spec and cannot be combined with --file, --target, or --scope user")
@@ -138,9 +135,21 @@ func newExplainCmd() *cobra.Command {
 				if userLevel && file != "" {
 					return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --file")
 				}
-				if file != "" {
-					_, _, err := explainFilePath(file, target, ".", false)
+			}
+			if file != "" {
+				// The context view reports missing, unreadable and directory paths as notes.
+				if _, _, err := explainFilePath(file, target, ".", context); err != nil {
 					return codeFileFlagError(err)
+				}
+			}
+			if context || file != "" {
+				var err error
+				inspectCfg, inspectBundle, err = loadProject(".", outputFor(cmd))
+				if err != nil {
+					return err
+				}
+				if !slices.Contains(inspectCfg.Targets, target) {
+					return notATargetError(target, inspectCfg.Targets)
 				}
 			}
 			return nil
@@ -153,13 +162,13 @@ func newExplainCmd() *cobra.Command {
 				return runExplainLayers(cmd, args[0], jsonOut)
 			}
 			if context {
-				return runExplainContext(cmd, target, file, jsonOut)
+				return runExplainContext(cmd, inspectCfg, inspectBundle, target, file, jsonOut)
 			}
 			if inputs {
 				return runExplainInputs(cmd, jsonOut)
 			}
 			if file != "" {
-				return runExplainForFile(cmd, file, target, jsonOut)
+				return runExplainForFile(cmd, inspectCfg, inspectBundle, file, target, jsonOut)
 			}
 			if errs.IsCode(args[0]) {
 				return runExplainCode(cmd, errs.Code(args[0]), jsonOut)

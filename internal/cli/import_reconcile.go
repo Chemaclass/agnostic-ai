@@ -35,6 +35,7 @@ func newImportReconcileCmd() *cobra.Command {
 	var base, migrated, upstream string
 	var mappings []string
 	var asJSON bool
+	var plan reconciliationPlan
 	cmd := &cobra.Command{
 		Use:     "reconcile",
 		Short:   "Plan upstream skill changes after moving a native source tree.",
@@ -44,10 +45,15 @@ func newImportReconcileCmd() *cobra.Command {
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
 		PreRunE: func(*cobra.Command, []string) error {
-			return checkReconcileMappings(mappings)
+			if err := checkReconcileMappings(mappings); err != nil {
+				return err
+			}
+			var err error
+			plan, err = prepareSkillReconciliation(base, migrated, upstream, mappings)
+			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			plan, err := planSkillReconciliation(base, migrated, upstream, mappings)
+			plan, err := planSkillReconciliation(plan, mappings)
 			if err != nil {
 				return err
 			}
@@ -99,13 +105,8 @@ func checkReconcileMappings(mappings []string) error {
 	return nil
 }
 
-func planSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
+func prepareSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
 	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
-	// The --map values are checked before the config and Git are read,
-	// so a typo fails first and the same everywhere.
-	if err := checkReconcileMappings(mappings); err != nil {
-		return plan, err
-	}
 	cfg, err := config.Load(".")
 	if err != nil {
 		return plan, fmt.Errorf("load reconciliation config: %w", err)
@@ -128,6 +129,10 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 		}
 		*revision.output = commit
 	}
+	return plan, nil
+}
+
+func planSkillReconciliation(plan reconciliationPlan, mappings []string) (reconciliationPlan, error) {
 	for _, pair := range [][2]string{{plan.Base, plan.Migrated}, {plan.Base, plan.Upstream}, {plan.Migrated, plan.Current}} {
 		if _, err := reconciliationGit("merge-base", "--is-ancestor", pair[0], pair[1]); err != nil {
 			return plan, fmt.Errorf("reconciliation requires %s to be an ancestor of %s: %w", pair[0], pair[1], err)

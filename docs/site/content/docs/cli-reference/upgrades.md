@@ -43,6 +43,8 @@ Release guidance: https://github.com/Chemaclass/agnostic-ai/releases/tag/v<lates
 Update now? [Y/n]
 ```
 
+Commands check their flags against the project before showing the offer. For example, `graph --spec missing` reports the unknown spec without reading a reply.
+
 Enter or `y` accepts. `n` runs your original command and silences the offer for the day.
 
 In a project, accepting does four things:

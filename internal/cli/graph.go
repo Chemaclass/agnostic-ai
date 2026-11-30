@@ -41,6 +41,8 @@ func newGraphCmd() *cobra.Command {
 		specFilter   string
 		kindFilter   string
 		jsonOut      bool
+		cfg          *config.Config
+		bundle       spec.Bundle
 	)
 	cmd := &cobra.Command{
 		Use:   "graph",
@@ -76,18 +78,29 @@ func newGraphCmd() *cobra.Command {
 			if err := validateGraphFormat(format); err != nil {
 				return err
 			}
-			return validateGraphKind(kindFilter)
-		},
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, bundle, err := loadProject(".", outputFor(cmd))
+			if err := validateGraphKind(kindFilter); err != nil {
+				return err
+			}
+			cfg = nil
+			if targetFilter == "" && specFilter == "" {
+				return nil
+			}
+			cfg, bundle, err = loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
 			if targets := graphTargets(cfg); targetFilter != "" && !slices.Contains(targets, targetFilter) {
 				return notATargetError(targetFilter, targets)
 			}
-			if err := validateGraphSpec(specFilter, bundle); err != nil {
-				return err
+			return validateGraphSpec(specFilter, bundle)
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cfg == nil {
+				var err error
+				cfg, bundle, err = loadProject(".", outputFor(cmd))
+				if err != nil {
+					return err
+				}
 			}
 			filter := graphFilter{spec: specFilter, target: targetFilter, kind: kindFilter}
 			edges, err := computeGraphEdges(bundle, cfg, filter)

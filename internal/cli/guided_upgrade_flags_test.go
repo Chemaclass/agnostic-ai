@@ -104,6 +104,61 @@ func TestGuidedUpgrade_FlagMistakesFailBeforeThePrompt(t *testing.T) {
 	}
 }
 
+func TestGuidedUpgrade_ProjectFlagMistakesFailBeforeThePrompt(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		code errs.Code
+	}{
+		{[]string{"graph", "--spec", "missing"}, errs.CodeFlagConflict},
+		{[]string{"graph", "--target", "codex"}, errs.CodeSyncTargetUnknown},
+		{[]string{"explain", "--file", "README.md", "--target", "codex"}, errs.CodeSyncTargetUnknown},
+		{[]string{"explain", "--context", "--target", "codex"}, errs.CodeSyncTargetUnknown},
+		{[]string{"new", "rule", "style", "--scope", "local", "--dir", "src"}, errs.CodeFlagConflict},
+		{[]string{"import", "reconcile", "--base", "a", "--migrated", "b", "--upstream", "c", "--map", "old=wrong"}, errs.CodeFlagConflict},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			newProject(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+			writeFile(t, ".agnostic-ai/rules/style.md", "---\nname: style\n---\nStyle.\n")
+			offerGuidedUpgrade(t)
+			var out bytes.Buffer
+			root := NewRootCmd("test")
+			root.SetIn(failingReader{t})
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(tc.args)
+			if err := root.Execute(); errs.CodeOf(err) != tc.code {
+				t.Errorf("err = %v, want %s", err, tc.code)
+			}
+			if strings.Contains(out.String(), "Update available") {
+				t.Errorf("unexpected upgrade offer:\n%s", out.String())
+			}
+		})
+	}
+}
+
+func TestGuidedUpgrade_ValidGraphFilterOffersThenRunsOnDecline(t *testing.T) {
+	newProject(t)
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\nname: style\n---\nStyle.\n")
+	offerGuidedUpgrade(t)
+	loads := countProjectLoads(t)
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetIn(strings.NewReader("n\n"))
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"graph", "--spec", "style"})
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if *loads != 1 {
+		t.Errorf("loaded the project %d times, want 1", *loads)
+	}
+	if !strings.Contains(out.String(), "Update available") || !strings.Contains(out.String(), "style") {
+		t.Errorf("want the upgrade offer and filtered graph:\n%s", out.String())
+	}
+}
+
 // The seam reaches the prompt: a run with good flags is asked first.
 func TestGuidedUpgrade_AsksBeforeARunWithGoodFlags(t *testing.T) {
 	testutil.TempCwd(t)
