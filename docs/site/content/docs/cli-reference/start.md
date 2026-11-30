@@ -65,7 +65,7 @@ The names column starts after the longest location, and a kind with one file in 
 
 The sync writes each tool's native files from `.agnostic-ai/`. An MCP file such as `.mcp.json` that `use` imported in the same run is written again without a backup when it holds the same servers. A file the import read in another form, and a generated file edited by hand before the run, are kept as `<file>.bak` and reported.
 
-To see what `use` would do first, add `--dry-run`. It runs the same steps in a temporary copy of the project and prints the change to `agnostic-ai.yaml`, the import plan in the shape `import --dry-run` prints, and the files the sync would create, change, or remove, with the `.bak` copy it keeps of each hand edit. It writes nothing: not the config, specs, ledger, lock file, or `.gitignore`, and nothing in your home folder.
+To see what `use` would do first, add `--dry-run`. It runs the same steps in a temporary copy of the project and prints the change to `agnostic-ai.yaml`, the import plan in the shape `import --dry-run` prints, and the files the sync would create, change, or remove. It also names the `.bak` copy the sync keeps of a hand edit, a hand edit it leaves in place because its `.bak` holds an earlier one, and a generated file at an old path that it moves to a backup. It writes nothing: not the config, specs, ledger, lock file, or `.gitignore`, and nothing in your home folder.
 
 ```
 $ agnostic-ai use codex --dry-run
