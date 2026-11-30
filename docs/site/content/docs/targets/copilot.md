@@ -59,7 +59,7 @@ For existing files, check [what `import copilot` reads](@/docs/targets/copilot-r
 .github/hooks/scripts/agnostic-ai-portable-hook.sh          # when a portable before-tool hook exists
 .github/workflows/copilot-setup-steps.yml                   # when an environment opts into Copilot Actions setup
 .github/copilot/settings.json                              # when a Settings model or a disabled MCP server exists
-.vscode/settings.json                                      # chat.useAgentsMdFile: false, when another target writes AGENTS.md
+.vscode/settings.json                                      # chat.useAgentsMdFile: false, when another target writes AGENTS.md and Copilot keeps its native file
 ```
 
 For field mappings, output overrides, and import coverage, see the [GitHub Copilot native reference](@/docs/targets/copilot-reference.md).

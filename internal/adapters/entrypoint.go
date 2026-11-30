@@ -445,8 +445,13 @@ func ApplyImportModeWithSpans(body, mode string) (string, []ImportSpan, error) {
 	return emit.ApplyImportModeWithSpans(body, mode)
 }
 
+// VSCodeCopilotInstructions re-exports emit.VSCodeCopilotInstructions.
+const VSCodeCopilotInstructions = emit.VSCodeCopilotInstructions
+
 // VSCodeReadsRootAgents re-exports emit.VSCodeReadsRootAgents.
 func VSCodeReadsRootAgents(cfg *config.Config) bool { return emit.VSCodeReadsRootAgents(cfg) }
 
-// VSCodeReadsRootAgentsNow re-exports emit.VSCodeReadsRootAgentsNow.
-func VSCodeReadsRootAgentsNow(cfg *config.Config) bool { return emit.VSCodeReadsRootAgentsNow(cfg) }
+// VSCodeAgentsMdOnAfter re-exports emit.VSCodeAgentsMdOnAfter.
+func VSCodeAgentsMdOnAfter(cfg *config.Config, copilotRuns bool) bool {
+	return emit.VSCodeAgentsMdOnAfter(cfg, copilotRuns)
+}

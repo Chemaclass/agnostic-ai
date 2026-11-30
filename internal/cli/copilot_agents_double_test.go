@@ -114,3 +114,65 @@ func TestSync_TurnsOffVSCodeAGENTSMdWithALegacyRulesFile(t *testing.T) {
 		t.Errorf("%s lacks %s:\n%s", vscodeSettings, agentsMdOff, got)
 	}
 }
+
+// VS Code reads only .github/copilot-instructions.md, never an
+// overridden Copilot file, so turning AGENTS.md off would leave VS Code
+// with no instructions: sync leaves the key alone (#4279).
+func TestSync_LeavesVSCodeAGENTSMdWithACopilotFileOverride(t *testing.T) {
+	for name, settings := range map[string]string{
+		"no settings file": "",
+		"user value false": "{\n  \"chat.useAgentsMdFile\": false\n}\n",
+		"user value true":  "{\n  \"chat.useAgentsMdFile\": true\n}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n")
+			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+			if settings != "" {
+				writeFile(t, vscodeSettings, settings)
+			}
+
+			notes := syncNotes(t)
+			if settings == "" {
+				if _, err := os.Stat(vscodeSettings); err == nil {
+					t.Errorf("%s written:\n%s", vscodeSettings, readFile(t, vscodeSettings))
+				}
+			} else if got := readFile(t, vscodeSettings); got != settings {
+				t.Errorf("sync changed the user's settings:\n%s", got)
+			}
+			if hasNote(notes, "note: copilot:") {
+				t.Errorf("unexpected note:\n%s", strings.Join(notes, "\n"))
+			}
+			runSyncOK(t, "--check")
+		})
+	}
+}
+
+// The native path set explicitly behaves like the default.
+func TestSync_TurnsOffVSCodeAGENTSMdWithTheNativeCopilotFileSet(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .github/copilot-instructions.md\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+
+	runSyncOK(t)
+	if got := readFile(t, vscodeSettings); !strings.Contains(got, agentsMdOff) {
+		t.Errorf("%s lacks %s:\n%s", vscodeSettings, agentsMdOff, got)
+	}
+}
+
+// Moving Copilot's file off the native path releases the false an
+// earlier sync wrote, as dropping the AGENTS.md target does.
+func TestSync_MovingTheCopilotFileReleasesTheVSCodeSetting(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+	writeFile(t, vscodeSettings, "{\n  \"editor.tabSize\": 2\n}\n")
+	runSyncOK(t)
+	if got := readFile(t, vscodeSettings); !strings.Contains(got, agentsMdOff) {
+		t.Fatalf("%s lacks %s:\n%s", vscodeSettings, agentsMdOff, got)
+	}
+
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n")
+	runSyncOK(t)
+	got := readFile(t, vscodeSettings)
+	if strings.Contains(got, "chat.useAgentsMdFile") || !strings.Contains(got, "editor.tabSize") {
+		t.Errorf("want only the user's key left:\n%s", got)
+	}
+}
