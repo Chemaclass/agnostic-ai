@@ -12,9 +12,9 @@ import (
 // says so only at start-up, so sync has to say it first.
 func TestNoteReservedNames(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 
@@ -42,9 +42,9 @@ func TestNoteReservedNames(t *testing.T) {
 // of its own in the sync output.
 func TestNoteReservedNames_QuotesTheSpecName(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 

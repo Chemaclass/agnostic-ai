@@ -74,8 +74,8 @@ func DrainNotes() []Note {
 // the real emission once. Not safe to call while adapters emit
 // concurrently.
 func SetAsideNotes() (restore func()) {
-	warner := Warner
-	Warner = io.Discard
+	prevWarner := Warner()
+	SetWarner(io.Discard)
 
 	capabilityWarnState.mu.Lock()
 	warns := capabilityWarnState.pending
@@ -111,7 +111,7 @@ func SetAsideNotes() (restore func()) {
 		coverageNoteState.omitted = omitted
 		coverageNoteState.mu.Unlock()
 
-		Warner = warner
+		SetWarner(prevWarner)
 	}
 }
 

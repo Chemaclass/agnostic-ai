@@ -215,9 +215,9 @@ func TestEmit_NativeMCPExclusionsPreserveExistingRules(t *testing.T) {
 func TestEmit_DisabledMCPCoverageExplainsScopeLimit(t *testing.T) {
 	testutil.TempCwd(t)
 	var notes strings.Builder
-	previous := emit.Warner
-	emit.Warner = &notes
-	t.Cleanup(func() { emit.Warner = previous })
+	previous := emit.Warner()
+	emit.SetWarner(&notes)
+	t.Cleanup(func() { emit.SetWarner(previous) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindMCP, Name: "disabled", Meta: map[string]any{"command": "must-not-start", "disabled": true}}})

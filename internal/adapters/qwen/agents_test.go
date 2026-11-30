@@ -108,10 +108,10 @@ func TestEmitAgents_SharedStopHookBecomesSubagentStop(t *testing.T) {
 func TestEmitAgents_NotesAgentHookEventQwenSkips(t *testing.T) {
 	testutil.TempCwd(t)
 	notes := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = notes
+	prev := emit.Warner()
+	emit.SetWarner(notes)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	group := []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": "./x.sh"}}}}
 	err := New().EmitAgents(emit.NewSession(), []spec.Entry{{
 		Kind: spec.KindAgent, Name: "rev",

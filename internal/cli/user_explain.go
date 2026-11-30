@@ -43,8 +43,7 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 	if err != nil {
 		return err
 	}
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	defer adapters.ResetCoverageNotes()
 	contributions := []contribution{}
 	for _, target := range slices.Sorted(slices.Values(scope.targets)) {

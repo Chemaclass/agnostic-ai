@@ -38,10 +38,10 @@ func urlArgsRefMCPs() []spec.Entry {
 func rewriteURLArgs(t *testing.T, target string, mcps []spec.Entry) (map[string]map[string]any, string) {
 	t.Helper()
 	var notes bytes.Buffer
-	old := emit.Warner
-	emit.Warner = &notes
+	old := emit.Warner()
+	emit.SetWarner(&notes)
 	ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 	kept := map[string]map[string]any{}
 	a, err := Resolve(target)
 	if err != nil {
@@ -226,10 +226,10 @@ func emitMCPEntries(t *testing.T, target string, mcps []spec.Entry) (string, str
 	t.Helper()
 	testutil.TempCwd(t)
 	var notes bytes.Buffer
-	old := emit.Warner
-	emit.Warner = &notes
+	old := emit.Warner()
+	emit.SetWarner(&notes)
 	ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
@@ -382,10 +382,10 @@ func TestMCPURLArgsRefs_EditorVariableNamesRoundTrip(t *testing.T) {
 func rewriteURLArgsMeta(t *testing.T, a Adapter, meta map[string]any) (map[string]any, string) {
 	t.Helper()
 	var notes bytes.Buffer
-	old := emit.Warner
-	emit.Warner = &notes
+	old := emit.Warner()
+	emit.SetWarner(&notes)
 	ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 	got := rewriteMCPRefs(a, mcpEntry("s", meta))
 	FlushCoverageNotes()
 	if len(got) == 0 {

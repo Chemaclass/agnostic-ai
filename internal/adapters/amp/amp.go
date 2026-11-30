@@ -186,7 +186,7 @@ func warnCommandsDirRemoved(sess *emit.Session, cfg *config.Config) {
 	if dir == "" {
 		return
 	}
-	_, _ = fmt.Fprintf(emit.Warner,
+	_, _ = fmt.Fprintf(emit.Warner(),
 		"%s: outputs.amp.commands-dir (%s) is set, but Amp removed custom commands on 2026-01-29 and its migration steps end with \"Delete the original command file\". Nothing is written there anymore. Remove outputs.amp.commands-dir to silence this.\n",
 		target, dir)
 }

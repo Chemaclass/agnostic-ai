@@ -26,9 +26,9 @@ func TestEmit_FirstClassObjectsPreserveUserEntriesAndReleaseOwnEntries(t *testin
 		t.Fatal(err)
 	}
 	var warnings bytes.Buffer
-	oldWarner := emit.Warner
-	emit.Warner = &warnings
-	t.Cleanup(func() { emit.Warner = oldWarner; emit.PriorMergedKeys = nil })
+	oldWarner := emit.Warner()
+	emit.SetWarner(&warnings)
+	t.Cleanup(func() { emit.SetWarner(oldWarner); emit.PriorMergedKeys = nil })
 	cfg := &config.Config{Outputs: map[string]config.Output{"claude": {Settings: &config.ClaudeSettings{
 		Model: "model", Env: map[string]string{"FOO": "new"}, EnabledPlugins: map[string]bool{"ours": true},
 		Attribution: &config.ClaudeAttribution{Commit: new("ours")}, StatusLine: &config.ClaudeStatusLine{Command: "ours"},

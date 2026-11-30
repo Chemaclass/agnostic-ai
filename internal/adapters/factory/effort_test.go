@@ -46,9 +46,9 @@ func TestDroidMarkdown_KeepsEmptyMCPServersList(t *testing.T) {
 	}
 
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	agent := spec.Entry{Kind: spec.KindAgent, Name: "offline", Meta: map[string]any{"mcpServers": []any{}}}

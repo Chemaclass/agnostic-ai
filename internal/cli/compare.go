@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -214,8 +213,7 @@ func compareTargets(cfg *config.Config, b spec.Bundle, targets []string) (compar
 func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (compareOutput, error) {
 	view := *cfg
 	view.OnUnsupported = "warn"
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	adapters.DrainNotes()
 
 	out := compareOutput{

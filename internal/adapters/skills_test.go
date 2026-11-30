@@ -22,10 +22,10 @@ func TestSkillRenderers_MatchProjectMetadataAndReportDroppedFields(t *testing.T)
 		t.Run(tc.target, func(t *testing.T) {
 			dir := testutil.TempCwd(t)
 			var notes bytes.Buffer
-			old := emit.Warner
-			emit.Warner = &notes
+			old := emit.Warner()
+			emit.SetWarner(&notes)
 			ResetCoverageNotes()
-			t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+			t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 			skill := spec.Entry{Kind: spec.KindSkill, Name: "review", Body: "Review code.", Meta: map[string]any{
 				"argument-hint": "[file]", "name": "review", "description": "Review code", "model": map[string]any{"claude": "opus", "default": "other-model"}, "effort": "high",
 				"x-cursor": map[string]any{"model": "cursor-model", "effort": "low", "icon": "search"},

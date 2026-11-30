@@ -251,13 +251,13 @@ func FlushCapabilityWarnings() {
 		}
 		groups[k] = append(groups[k], p.target)
 	}
-	bang := term.Bang(Warner)
+	bang := term.Bang(Warner())
 	for _, k := range order {
 		targets := groups[k]
-		_, _ = fmt.Fprintf(Warner, "  %s %d %s unsupported by %s\n",
+		_, _ = fmt.Fprintf(Warner(), "  %s %d %s unsupported by %s\n",
 			bang, k.n, pluralizeKind(k.k, k.n), strings.Join(targets, ", "))
 	}
-	_, _ = fmt.Fprintln(Warner, "    fix: "+capabilityWarningFix)
+	_, _ = fmt.Fprintln(Warner(), "    fix: "+capabilityWarningFix)
 	capabilityWarnState.pending = nil
 }
 

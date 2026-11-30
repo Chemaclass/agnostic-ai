@@ -140,8 +140,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
 	}
 
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
 		return explainFileOutput{}, err
 	}

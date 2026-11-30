@@ -116,8 +116,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 
 	// Silence per-adapter capability warnings during the multi-adapter
 	// capture sweep below.
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 
 	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
 		return whyOutput{}, err

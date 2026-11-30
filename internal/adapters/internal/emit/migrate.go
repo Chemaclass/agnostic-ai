@@ -385,7 +385,7 @@ func (s *Session) saveReplacedHandValue(path string, dryRun bool) error {
 	backup := path + ".bak"
 	switch err := backUpEdit(cur, backup); {
 	case errors.Is(err, fs.ErrExist):
-		_, _ = fmt.Fprintf(Warner, "%s: a spec now sets a value you wrote there and replaces it; %s.bak already exists, so the value is not saved\n", path, path)
+		_, _ = fmt.Fprintf(Warner(), "%s: a spec now sets a value you wrote there and replaces it; %s.bak already exists, so the value is not saved\n", path, path)
 		return nil
 	case err != nil:
 		return fmt.Errorf("backup %s: %w", path, err)
@@ -459,7 +459,7 @@ func (s *Session) readExistingJSON(path string, dryRun bool) (*OrderedJSON, erro
 	}
 	doc.leadingBOM = bytes.HasPrefix(data, []byte("\xef\xbb\xbf"))
 	if hadComments && !s.IsCapturing() {
-		_, _ = fmt.Fprintf(Warner,
+		_, _ = fmt.Fprintf(Warner(),
 			"%s: comments are not preserved across a sync; every key is kept, the comments are dropped\n", path)
 	}
 	return doc, nil
@@ -569,7 +569,7 @@ func (s *Session) MigrateLegacyPath(target, legacyPath, defaultNewPath string, d
 		return fmt.Errorf("remove %s: %w", legacyPath, err)
 	}
 	newName := filepath.Base(defaultNewPath)
-	_, _ = fmt.Fprintf(Warner, "%s: renamed legacy %s to %s; new layout writes %s\n",
+	_, _ = fmt.Fprintf(Warner(), "%s: renamed legacy %s to %s; new layout writes %s\n",
 		target, legacyPath, filepath.Base(backupPath), newName)
 	return nil
 }
@@ -659,7 +659,7 @@ func (s *Session) WarnIfLegacyFileOutranksEntryPoint(cfg *config.Config, target,
 		return
 	}
 	newName := filepath.Base(defaultNewPath)
-	_, _ = fmt.Fprintf(Warner, "%s: %s takes priority over %s; it is not agnostic-ai-generated, so none of the synced rules reach %s until you rename or remove it\n",
+	_, _ = fmt.Fprintf(Warner(), "%s: %s takes priority over %s; it is not agnostic-ai-generated, so none of the synced rules reach %s until you rename or remove it\n",
 		target, legacyPath, newName, target)
 }
 

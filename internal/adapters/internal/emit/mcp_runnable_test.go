@@ -9,9 +9,9 @@ import (
 
 func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 

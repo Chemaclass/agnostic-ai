@@ -174,8 +174,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 		return fmt.Errorf("%s: recorded under another home, since %s is outside %s; sync under the HOME that recorded it, or remove the state file and the files it lists", statePath, foreign, home)
 	}
 	adapters.ResetCoverageNotes()
-	adapters.SetWarner(diagnostics)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(diagnostics)()
 	defer adapters.ResetCoverageNotes()
 	if slices.Contains(targets, "claude") && slices.Contains(configured, "cursor") {
 		claude.NoteCursorDropsArgs(bundle.HooksFor("claude"), "~/.claude/settings.json")

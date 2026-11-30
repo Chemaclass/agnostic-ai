@@ -54,9 +54,9 @@ func TestEmit_MCPNotesSettingsOnce(t *testing.T) {
 	t.Cleanup(emit.ResetCoverageNotes)
 	t.Cleanup(emit.ResetCapabilityWarnings)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(mcpSpecimens()), &config.Config{OnUnsupported: emit.OnUnsupportedError}, false); err != nil {
 		t.Fatal(err)

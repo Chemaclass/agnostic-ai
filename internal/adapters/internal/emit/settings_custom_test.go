@@ -146,9 +146,9 @@ func TestMergeSettingsCustomKeys_MergesObjectsKeyByKey(t *testing.T) {
 // frontmatter override already has, and say so in a coverage note.
 func TestMergeSettingsCustomKeys_NotesAShapeConflict(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	keys := map[string]any{"commandBlocklist": []string{"rm *"}}
@@ -175,9 +175,9 @@ func TestMergeSettingsCustomKeys_NotesAShapeConflict(t *testing.T) {
 // alone, so a plain union never adds a line to every sync.
 func TestMergeSettingsCustomKeys_UnionRaisesNoNote(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	keys := map[string]any{"commandBlocklist": []string{"rm *"}}
@@ -279,9 +279,9 @@ func TestMergeSettingsCustomRecordMap_UnionsByName(t *testing.T) {
 // no note: there is no translated half for it to displace.
 func TestMergeSettingsCustomRecordMap_TakesTheHatchWhenNothingIsManaged(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	keys := map[string]any{}
@@ -305,9 +305,9 @@ func TestMergeSettingsCustomRecordMap_TakesTheHatchWhenNothingIsManaged(t *testi
 // it replaces and says so rather than replacing in silence.
 func TestMergeSettingsCustomRecordMap_NotesAShapeConflict(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	keys := map[string]any{"mcpServers": map[string]any{"foo": map[string]any{"command": "spec"}}}

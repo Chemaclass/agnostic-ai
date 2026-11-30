@@ -38,10 +38,10 @@ func emitEnvRefs(t *testing.T, target string) (string, string) {
 	t.Helper()
 	testutil.TempCwd(t)
 	var notes bytes.Buffer
-	old := emit.Warner
-	emit.Warner = &notes
+	old := emit.Warner()
+	emit.SetWarner(&notes)
 	ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 	a, err := Resolve(target)
 	if err != nil {
 		t.Fatal(err)
@@ -218,10 +218,10 @@ func TestMCPEnvRefs_DefaultsAndUnknownTokens(t *testing.T) {
 	} {
 		t.Run(target, func(t *testing.T) {
 			var notes bytes.Buffer
-			old := emit.Warner
-			emit.Warner = &notes
+			old := emit.Warner()
+			emit.SetWarner(&notes)
 			ResetCoverageNotes()
-			t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+			t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 			a, err := Resolve(target)
 			if err != nil {
 				t.Fatal(err)

@@ -304,9 +304,9 @@ func TestEmit_NotesRulesWithNoOpenCodeKey(t *testing.T) {
 	testutil.TempCwd(t)
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 
 	entries := []spec.Entry{settingsEntry("base", map[string]any{
 		"deny": []any{"WebSearch(kittens)"},

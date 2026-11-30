@@ -174,9 +174,9 @@ func TestEmit_RejectsPortableEmptyToolsAndPointsToNativeList(t *testing.T) {
 func TestEmit_NativeEmptyToolsWritesEmptyListWithVersionNote(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	b := spec.Bundle{Agents: []spec.Entry{{Kind: spec.KindAgent, Name: "locked", Path: ".agnostic-ai/agents/locked.md", Meta: map[string]any{"x-codebuddy": map[string]any{"tools": []any{}}}}}}
@@ -320,9 +320,9 @@ func TestEmit_RejectsMalformedPromptHooks(t *testing.T) {
 func TestEmit_PromptHookModelPrintsNote(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	b := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "ask", Meta: map[string]any{"event": "UserPromptSubmit", "type": "prompt", "prompt": "Check: $ARGUMENTS", "model": "fast"}}}}

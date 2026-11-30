@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -212,8 +211,7 @@ func graphTargets(cfg *config.Config) []string {
 func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]graphEdge, error) {
 	// Suppress per-adapter "X not supported" warnings; the matrix
 	// already conveys what each target emits.
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	defer holdStateFile(".")()
 
 	targets := graphTargets(cfg)

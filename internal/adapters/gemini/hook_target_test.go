@@ -40,11 +40,11 @@ func TestEmit_NativeHookRootWarnsAndHonorsError(t *testing.T) {
 	if err := New().Emit(emit.NewSession(), bundle, &config.Config{OnUnsupported: "error"}, false); err == nil || !strings.Contains(err.Error(), "native-guard") {
 		t.Errorf("want named native hook error, got %v", err)
 	}
-	previous := emit.Warner
+	previous := emit.Warner()
 	var warnings bytes.Buffer
-	emit.Warner = &warnings
+	emit.SetWarner(&warnings)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = previous; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(previous); emit.ResetCoverageNotes() })
 	if err := New().Emit(emit.NewSession(), bundle, &config.Config{OnUnsupported: "warn"}, false); err != nil {
 		t.Fatal(err)
 	}

@@ -34,8 +34,7 @@ func installedState(target string, cfg *config.Config, b spec.Bundle, root strin
 	defer installedMu.Unlock()
 	var state authority.InstalledState
 	err := inDir(root, func() error {
-		adapters.SetWarner(io.Discard)
-		defer adapters.SetWarner(os.Stderr)
+		defer swapWarner(io.Discard)()
 		defer adapters.SkipNotes()()
 		defer holdStateFile(".")()
 		captured, err := captureEmit(adapter, b, cfg)

@@ -11,7 +11,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -73,10 +72,10 @@ func NewRootCmd(version string) *cobra.Command {
 		}
 		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}
 		gitquery.Reset()
+		applyQuietWarner(quiet)
 		switch {
 		case quiet:
 			verbosity = levelQuiet
-			adapters.SetWarner(io.Discard)
 		default:
 			verbosity = v
 		}

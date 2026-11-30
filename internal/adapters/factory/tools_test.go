@@ -136,9 +136,9 @@ func TestEmit_Agent_UnknownToolDropsAndNotes(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prevWarner := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prevWarner })
+	prevWarner := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prevWarner) })
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "a1", Meta: map[string]any{"tools": []any{"Read", "NotebookEdit"}}, Body: "body"},
@@ -358,9 +358,9 @@ func TestEmit_Agent_ReadonlyOverridesPortableToolsListWithNote(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prevWarner := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prevWarner })
+	prevWarner := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prevWarner) })
 
 	entries := []spec.Entry{
 		{

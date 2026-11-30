@@ -3,7 +3,6 @@ package cli
 import (
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -112,8 +111,7 @@ func runUserOverviewChecks(scope checkScope, compareInstalled bool) overviewChec
 	// Planning the user-level writes prints capability warnings and buffers
 	// coverage notes; a read-only view reports neither.
 	defer adapters.SetAsideNotes()()
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	display := func(path string) string { return userOverviewPath(scope.source, path) }
 	var out overviewChecks
 	out.findings = append(out.findings, overviewScopeLintFindings(scope, userConfigPaths(scope.source)[0], display)...)

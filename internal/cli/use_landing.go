@@ -19,8 +19,7 @@ import (
 func landingLocation(cfg *config.Config, b spec.Bundle, target string, entries []spec.Entry, folderForOne bool) string {
 	view := *cfg
 	view.OnUnsupported = "silent"
-	defer adapters.SetWarner(adapters.Warner())
-	adapters.SetWarner(io.Discard)
+	defer swapWarner(io.Discard)()
 	defer adapters.SkipNotes()()
 
 	var paths []string

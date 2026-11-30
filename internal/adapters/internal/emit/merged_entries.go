@@ -96,7 +96,7 @@ func (s *Session) mergeJSONEntries(path string, doc *OrderedJSON, key string, en
 			_, synced := priorClaim(prior, entryPath)
 			_, wholeClaim := priorClaim(prior, []string{key})
 			if !synced && !wholeClaim && !sameJSONValue(entryRaw, entries[name]) {
-				_, _ = fmt.Fprintf(Warner, "%s: the %q entry under %s comes from a spec now and replaces the one already there\n", path, name, key)
+				_, _ = fmt.Fprintf(Warner(), "%s: the %q entry under %s comes from a spec now and replaces the one already there\n", path, name, key)
 			}
 		}
 		if err := merged.Set(name, entries[name]); err != nil {
@@ -113,7 +113,7 @@ func (s *Session) MergeJSONEntriesInto(path string, doc *OrderedJSON, key string
 		var object map[string]json.RawMessage
 		if json.Unmarshal(raw, &object) != nil || object == nil {
 			if !s.IsCapturing() {
-				_, _ = fmt.Fprintf(Warner, "%s: %s from config replaces the value already there\n", path, key)
+				_, _ = fmt.Fprintf(Warner(), "%s: %s from config replaces the value already there\n", path, key)
 			}
 		} else if !s.IsCapturing() {
 			prior := priorMergedKeys(path)
@@ -122,7 +122,7 @@ func (s *Session) MergeJSONEntriesInto(path string, doc *OrderedJSON, key string
 				entryRaw, found := object[name]
 				_, childClaim := priorClaim(prior, []string{key, name})
 				if found && (wholeClaim || childClaim) && !unchangedSince(prior, []string{key}, raw) && !unchangedSince(prior, []string{key, name}, entryRaw) && !sameJSONValue(entryRaw, value) {
-					_, _ = fmt.Fprintf(Warner, "%s: the %q entry under %s replaces a user edit\n", path, name, key)
+					_, _ = fmt.Fprintf(Warner(), "%s: the %q entry under %s replaces a user edit\n", path, name, key)
 				}
 			}
 		}

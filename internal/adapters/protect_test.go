@@ -27,10 +27,10 @@ func TestEmitWithProvenance_NotesAdvisoryProtectedPaths(t *testing.T) {
 		Meta: map[string]any{"protected": map[string]any{"paths": []any{".github/**"}}}}
 	b := spec.NewBundle([]spec.Entry{settings})
 	var notes bytes.Buffer
-	old := emit.Warner
-	emit.Warner = &notes
+	old := emit.Warner()
+	emit.SetWarner(&notes)
 	ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = old; ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(old); ResetCoverageNotes() })
 	for _, target := range []string{"claude", "codex", "gemini", "kilo"} {
 		adapter, err := Resolve(target)
 		if err != nil {
