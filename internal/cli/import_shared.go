@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -148,6 +149,20 @@ func holdsNothingNew(root, tool string, outputs, imports map[string]string, trus
 	return complete && nothingNew
 }
 
+// importedToolFilesOf sums the files of each of tools (see
+// importedToolFiles), with nil for a tool whose files it cannot sum.
+func importedToolFilesOf(root string, tools []string) map[string]map[string]string {
+	out := map[string]map[string]string{}
+	for _, tool := range tools {
+		files, ok := importedToolFiles(root, tool)
+		if !ok {
+			files = nil
+		}
+		out[tool] = files
+	}
+	return out
+}
+
 // importedToolFiles returns the sum of every file under the marker paths
 // of tool, by its slash path from root, or false when the folders are
 // too large to read whole or a file cannot be read.
@@ -169,7 +184,10 @@ func importedToolFiles(root, tool string) (map[string]string, bool) {
 // walkToolFiles calls visit with the slash path from root of each file
 // under the marker paths of tool, and a reader of its bytes, until visit
 // returns false. It reports false when it stopped early: visit said so,
-// a folder could not be read, or it passed markerWalkLimit files.
+// a folder could not be read, or it passed markerWalkLimit files. Like
+// the importers, it reads only regular files inside the project, so a
+// pipe, socket, device, or link leading out is never opened, and it
+// leaves out the runtime trees an importer skips.
 func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte, error)) bool) bool {
 	seen := 0
 	stopped := false
@@ -181,17 +199,24 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 				}
 				return err
 			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
 			if d.IsDir() {
+				if importRuntimeDir(tool, rel) {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !regularFileInside(root, path) {
 				return nil
 			}
 			if seen++; seen > markerWalkLimit {
 				return fs.ErrExist
 			}
-			rel, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			if !visit(filepath.ToSlash(rel), func() ([]byte, error) { return os.ReadFile(path) }) {
+			if !visit(rel, func() ([]byte, error) { return os.ReadFile(path) }) {
 				stopped = true
 				return fs.SkipAll
 			}
@@ -202,6 +227,14 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 		}
 	}
 	return true
+}
+
+// importRuntimeDir reports whether rel, a slash path from the project
+// root, is a folder a tool writes while it runs, which its importer
+// skips (see claudeRuntimeDirs).
+func importRuntimeDir(tool, rel string) bool {
+	dir, name := path.Split(rel)
+	return tool == "claude" && path.Clean(dir) == claudeDir && slices.Contains(claudeRuntimeDirs, name)
 }
 
 // stringSliceFromAny coerces a YAML-unmarshaled `any` value into a

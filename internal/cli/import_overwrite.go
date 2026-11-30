@@ -467,6 +467,12 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 				overwrites = append(overwrites, e)
 			}
 		}
+		// The files of the tools the run read are summed before the lock:
+		// an interrupt waits on it to roll the run back.
+		var toolFiles map[string]map[string]string
+		if runErr == nil {
+			toolFiles = importedToolFilesOf(".", rec.order)
+		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
 		if importUndoesWrites(runErr) {
@@ -481,11 +487,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		}
 		// A run with a failed source keeps the old file records: the
 		// failed tool's files were not read.
-		var tools []string
-		if runErr == nil {
-			tools = rec.order
-		}
-		recordErr := recordImportedSpecFiles(".", entries, specDirs, tools)
+		recordErr := recordImportedSpecFiles(".", entries, specDirs, toolFiles)
 		importSummaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
@@ -544,9 +546,10 @@ func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, 
 // run wrote, as written by import of its sources, so a later import of
 // them may replace it while nothing else has touched it. A file whose
 // record already holds its bytes keeps that record, with the sources
-// added to the tools that hold them. It also records the files of each
-// of tools as the import found them (see importedToolFiles).
-func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, tools []string) error {
+// added to the tools that hold them. It also records toolFiles, the
+// files of each tool the run read as it found them (see
+// importedToolFilesOf); a nil set drops the tool's record.
+func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
 	state, err := readStateFileStrict(root)
@@ -597,10 +600,9 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 		state.SpecFileSums[key] = rec
 		changed = true
 	}
-	for _, tool := range tools {
-		files, ok := importedToolFiles(root, tool)
+	for tool, files := range toolFiles {
 		switch {
-		case !ok:
+		case files == nil:
 			if _, had := state.ImportedFiles[tool]; had {
 				delete(state.ImportedFiles, tool)
 				changed = true
