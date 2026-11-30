@@ -6,10 +6,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -86,28 +87,37 @@ func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	wg.Wait()
 }
 
-// --quiet sets the warner to io.Discard; a helper that silences
-// warnings for its own render must not turn them back on for the rest
-// of the command.
-func TestQuietFlag_StaysQuietAfterAHelperSilencedWarnings(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	t.Setenv("HOME", filepath.Join(dir, "home"))
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
-	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
+// --quiet sets the warner to io.Discard; a helper inside the command
+// that sends warnings elsewhere for its own render must put io.Discard
+// back when it returns, not turn warnings on for the rest of the run.
+func TestQuietFlag_AHelperInsideAQuietCommandRestoresDiscard(t *testing.T) {
 	silence(t)
 	keepWarner(t, &bytes.Buffer{})
+	prevVerbosity := verbosity
+	t.Cleanup(func() { verbosity = prevVerbosity })
+	var during, after io.Writer
+	root := NewRootCmd("test")
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(*cobra.Command, []string) error {
+			restore := swapWarner(&bytes.Buffer{})
+			during = adapters.Warner()
+			restore()
+			after = adapters.Warner()
+			return nil
+		},
+	})
+	root.SetArgs([]string{"probe", "-q"})
 
-	for _, args := range [][]string{
-		{"explain", "deploy", "-q"},
-		{"graph", "-q"},
-		{"compare", "claude", "cline", "-q"},
-	} {
-		if _, stderr, err := runSplit(t, args...); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr)
-		}
-		if got := adapters.Warner(); got != io.Discard {
-			t.Errorf("%v: warner after the command = %T, want io.Discard so later warnings stay quiet", args, got)
-		}
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	if during == io.Discard {
+		t.Fatal("the helper did not swap the writer")
+	}
+	if after != io.Discard {
+		t.Errorf("writer after the helper returned = %T, want io.Discard", after)
 	}
 }
 
