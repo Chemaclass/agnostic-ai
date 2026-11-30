@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -147,6 +148,12 @@ func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, 
 	orig := adapters.ProvenanceEnabled()
 	defer adapters.SetProvenanceEnabled(orig)
 
+	// A dry run buffers each target's preview and prints the buffers in
+	// target order once its batch finishes, so --jobs never reorders them.
+	var previews []bytes.Buffer
+	if dryRun {
+		previews = make([]bytes.Buffer, len(targets))
+	}
 	var firstErr error
 	for _, batch := range provenanceBatches(cfg, targets) {
 		adapters.SetProvenanceEnabled(batch.provenance)
@@ -165,7 +172,9 @@ func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, 
 				}
 				edits.apply(sess)
 				sess.SetCollisionWinners(winners)
-				if !dryRun {
+				if dryRun {
+					sess.SetDryRunOutput(&previews[idx])
+				} else {
 					sess.StartTransaction()
 				}
 				if gitignoreOn {
@@ -185,7 +194,16 @@ func emitTargetsConcurrent(targets []string, b spec.Bundle, cfg *config.Config, 
 				return nil
 			})
 		}
-		if err := g.Wait(); err != nil {
+		err := g.Wait()
+		for _, idx := range batch.indices {
+			if !dryRun {
+				break
+			}
+			if _, werr := os.Stdout.Write(previews[idx].Bytes()); werr != nil {
+				err = errors.Join(err, fmt.Errorf("print dry run: %w", werr))
+			}
+		}
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}

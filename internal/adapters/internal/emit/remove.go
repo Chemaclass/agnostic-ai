@@ -246,7 +246,7 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 		return false, nil
 	}
 	if dryRun {
-		fmt.Printf("--- rm %s ---\n", path)
+		s.dryRunPrintf("--- rm %s ---\n", path)
 		return true, nil
 	}
 	if err := s.checkProjectPath(path, "remove", true); err != nil {
