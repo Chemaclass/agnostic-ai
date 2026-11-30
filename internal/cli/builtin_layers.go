@@ -114,6 +114,13 @@ func materializeBuiltin(name string) (string, error) {
 	return root, nil
 }
 
+// A failed project flag check returns before RunE can release its builtin layers.
+func cleanupFailedProjectCheck(err *error) {
+	if *err != nil {
+		*err = errors.Join(*err, cleanupBuiltinLayers())
+	}
+}
+
 func cleanupBuiltinLayers() error {
 	builtinLayersMu.Lock()
 	defer builtinLayersMu.Unlock()

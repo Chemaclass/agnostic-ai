@@ -111,7 +111,7 @@ func newExplainCmd() *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
-		PreRunE: func(cmd *cobra.Command, args []string) error {
+		PreRunE: func(cmd *cobra.Command, args []string) (checkErr error) {
 			switch {
 			case layers:
 				if len(args) != 1 || userLevel || file != "" || target != "" || inputs || context {
@@ -143,6 +143,7 @@ func newExplainCmd() *cobra.Command {
 				}
 			}
 			if context || file != "" {
+				defer cleanupFailedProjectCheck(&checkErr)
 				var err error
 				inspectCfg, inspectBundle, err = loadProject(".", outputFor(cmd))
 				if err != nil {

@@ -69,7 +69,7 @@ func newGraphCmd() *cobra.Command {
   agnostic-ai graph --kind rule`,
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
-		PreRunE: func(cmd *cobra.Command, _ []string) error {
+		PreRunE: func(cmd *cobra.Command, _ []string) (checkErr error) {
 			// RunE reads the resolved format.
 			var err error
 			if format, err = formatWithJSONFlag(cmd, format, jsonOut, graphFormatJSON); err != nil {
@@ -85,6 +85,7 @@ func newGraphCmd() *cobra.Command {
 			if targetFilter == "" && specFilter == "" {
 				return nil
 			}
+			defer cleanupFailedProjectCheck(&checkErr)
 			cfg, bundle, err = loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err

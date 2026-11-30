@@ -54,7 +54,8 @@ func guidedUpgradeEachRun(cmd *cobra.Command) {
 			if guidedUpgradeEligible(c, runningVersion) {
 				handled, err := runGuidedUpgrade(c, runningVersion, guidedUpgradeRunDeps())
 				if handled || err != nil {
-					return err
+					// Project flag checks may already have loaded temporary builtins.
+					return errors.Join(err, cleanupBuiltinLayers())
 				}
 			}
 			return run(c, args)

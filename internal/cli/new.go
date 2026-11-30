@@ -81,7 +81,7 @@ func newNewCmd() *cobra.Command {
 		},
 		// The kind and the --scope and --dir flags are checked in
 		// PreRunE, before the guided upgrade can ask anything in RunE.
-		PreRunE: func(cmd *cobra.Command, args []string) error {
+		PreRunE: func(cmd *cobra.Command, args []string) (checkErr error) {
 			kind := strings.ToLower(args[0])
 			if !validKind(kind) {
 				if s := suggest.Name(kind, newSpecKinds); s != "" {
@@ -136,6 +136,7 @@ func newNewCmd() *cobra.Command {
 			}
 			place = newPlace{}
 			if dirSet && scope == specScopeLocal {
+				defer cleanupFailedProjectCheck(&checkErr)
 				var err error
 				place, err = resolveNewPlace(scope, kind, name, outputFor(cmd))
 				if err != nil {

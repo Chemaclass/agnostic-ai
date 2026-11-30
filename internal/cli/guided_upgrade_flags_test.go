@@ -159,6 +159,78 @@ func TestGuidedUpgrade_ValidGraphFilterOffersThenRunsOnDecline(t *testing.T) {
 	}
 }
 
+func TestGuidedUpgrade_InvalidProjectFlagsCleanTemporaryBuiltins(t *testing.T) {
+	for _, args := range [][]string{
+		{"graph", "--spec", "missing"},
+		{"explain", "--context", "--target", "cursor"},
+		{"new", "rule", "style", "--scope", "local", "--dir", "src"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			builtinProject(t, "memory")
+			builtinCache(t, false)
+			writeFile(t, ".agnostic-ai/rules/style.md", "---\nname: style\n---\nStyle.\n")
+			offerGuidedUpgrade(t)
+			if _, _, err := runSplit(t, args...); err == nil {
+				t.Error("expected a project flag error")
+			}
+			assertNoBuiltinFallback(t)
+		})
+	}
+}
+
+func TestGuidedUpgrade_AcceptingAfterProjectChecksCleansTemporaryBuiltins(t *testing.T) {
+	builtinProject(t, "memory")
+	builtinCache(t, false)
+	offerGuidedUpgrade(t)
+	base := guidedUpgradeRunDeps
+	guidedUpgradeRunDeps = func() guidedUpgradeDeps {
+		deps := base()
+		deps.install = func(io.Writer, string, string) (string, error) { return "/tool", nil }
+		deps.run = func(string, string, []string, io.Writer) (string, error) { return "agnostic-ai version 0.82.0", nil }
+		return deps
+	}
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetIn(strings.NewReader("y\n"))
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"graph", "--target", "claude"})
+	if err := root.Execute(); err != nil || !strings.Contains(out.String(), "Upgrade complete") {
+		t.Fatalf("expected a completed upgrade, got %v\n%s", err, out.String())
+	}
+	assertNoBuiltinFallback(t)
+}
+
+func assertNoBuiltinFallback(t *testing.T) {
+	t.Helper()
+	leftover, err := filepath.Glob(filepath.Join(os.TempDir(), "agnostic-ai-builtin-*"))
+	if err != nil || len(leftover) != 0 {
+		t.Errorf("temporary builtin directories after command: %v, %v", leftover, err)
+	}
+}
+
+func TestGuidedUpgrade_ReconcileChecksRevisionAncestryBeforeThePrompt(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "base")
+	git(t, dir, "commit", "--allow-empty", "-qm", "child")
+	offerGuidedUpgrade(t)
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetIn(failingReader{t})
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"import", "reconcile", "--base", "HEAD", "--migrated", "HEAD^", "--upstream", "HEAD", "--map", "native=.agnostic-ai/skills"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "ancestor") {
+		t.Errorf("expected ancestry error, got %v", err)
+	}
+	if strings.Contains(out.String(), "Update available") {
+		t.Errorf("unexpected upgrade offer:\n%s", out.String())
+	}
+}
+
 // The seam reaches the prompt: a run with good flags is asked first.
 func TestGuidedUpgrade_AsksBeforeARunWithGoodFlags(t *testing.T) {
 	testutil.TempCwd(t)

@@ -129,15 +129,15 @@ func prepareSkillReconciliation(base, migrated, upstream string, mappings []stri
 		}
 		*revision.output = commit
 	}
-	return plan, nil
-}
-
-func planSkillReconciliation(plan reconciliationPlan, mappings []string) (reconciliationPlan, error) {
 	for _, pair := range [][2]string{{plan.Base, plan.Migrated}, {plan.Base, plan.Upstream}, {plan.Migrated, plan.Current}} {
 		if _, err := reconciliationGit("merge-base", "--is-ancestor", pair[0], pair[1]); err != nil {
 			return plan, fmt.Errorf("reconciliation requires %s to be an ancestor of %s: %w", pair[0], pair[1], err)
 		}
 	}
+	return plan, nil
+}
+
+func planSkillReconciliation(plan reconciliationPlan, mappings []string) (reconciliationPlan, error) {
 	canonicalFiles := map[string]bool{}
 	owners := map[string]int{}
 	for _, mapping := range mappings {
