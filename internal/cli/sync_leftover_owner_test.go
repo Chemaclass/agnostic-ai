@@ -321,3 +321,54 @@ func TestSyncPlan_KeepsASharedWriterAcrossAPartialSync(t *testing.T) {
 		t.Errorf("plan does not keep the shared skill on the %s row:\n%s", leftoverRowName, out)
 	}
 }
+
+// syncThenMove syncs with first as the config, rewrites it to second, and
+// returns the plan. The first sync runs with syncArgs.
+func syncThenMove(t *testing.T, first, second string, syncArgs ...string) string {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", first)
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# Project\n\nBe kind.\n")
+	if len(syncArgs) == 0 {
+		syncArgs = []string{"-q"}
+	}
+	if out, err := runCLI(t, append([]string{"sync"}, syncArgs...)...); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	writeFile(t, "agnostic-ai.yaml", second)
+	out, err := runCLI(t, "sync", "--plan")
+	if err != nil {
+		t.Fatalf("sync --plan: %v\n%s", err, out)
+	}
+	return out
+}
+
+// Claude alone read the instructions file it moved away from, so that
+// file's removal is claude's, whether the text or the JSON sync wrote it.
+func TestSyncPlan_CountsAMovedEntryPointOnItsOnlyReader(t *testing.T) {
+	for _, args := range [][]string{{"-q"}, {"--json"}} {
+		t.Run(args[0], func(t *testing.T) {
+			out := syncThenMove(t,
+				"version: 1\ntargets: [claude]\noutputs:\n  claude:\n    file: notes/one.md\n",
+				"version: 1\ntargets: [claude]\noutputs:\n  claude:\n    file: notes/two.md\n", args...)
+			if !regexp.MustCompile(`removed: 1$`).MatchString(planRow(out, "claude")) {
+				t.Errorf("plan does not count notes/one.md on claude:\n%s", out)
+			}
+		})
+	}
+}
+
+// Claude and Codex both read one instructions file, as tools share
+// AGENTS.md. Once both move off it, its removal is neither target's alone.
+func TestSyncPlan_KeepsASharedEntryPointOnItsOwnRow(t *testing.T) {
+	out := syncThenMove(t,
+		"version: 1\ntargets: [claude, codex]\noutputs:\n  claude:\n    file: notes/shared.md\n  codex:\n    file: notes/shared.md\n",
+		"version: 1\ntargets: [claude, codex]\n")
+	if strings.Contains(planRow(out, "claude"), "removed") || strings.Contains(planRow(out, "codex"), "removed") {
+		t.Errorf("plan counts the shared instructions file on one target:\n%s", out)
+	}
+	if !strings.Contains(planRow(out, leftoverRowName), "removed: 1") {
+		t.Errorf("plan has no %s row for the shared instructions file:\n%s", leftoverRowName, out)
+	}
+}

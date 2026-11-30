@@ -50,6 +50,23 @@ func recordLedgerWriters(writes []adapters.WrittenFile, target string, writers m
 	}
 }
 
+// recordEntryPointWriters records, for each entry point writes ledgers,
+// the targets that read it as its writers: the entry point pass writes
+// each file once for all of them.
+func recordEntryPointWriters(writes []adapters.WrittenFile, files []entryPointFile, writers map[string][]string) {
+	for _, f := range files {
+		i := slices.IndexFunc(writes, func(w adapters.WrittenFile) bool {
+			return filepath.Clean(w.Path) == filepath.Clean(f.Path)
+		})
+		if i < 0 {
+			continue
+		}
+		for _, target := range f.Readers {
+			recordLedgerWriters(writes[i:i+1], target, writers)
+		}
+	}
+}
+
 // ledgerWriters returns the writers to store for ledger. A path a target
 // wrote this run takes this run's writers. On a partial run, which
 // emitted only the targets in run, the prior writers outside run stay

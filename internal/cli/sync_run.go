@@ -460,6 +460,7 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 		return nil
 	}
 	recordLedgerWrites(entryWrites, &w.ledgerSession, w.written)
+	recordEntryPointWriters(entryWrites, entryFiles, w.writers)
 	w.report.addWrites("", entryWrites)
 	creditEntryPointReaders(cfg, &w.report, w.rows, w.emitted, entryWrites, entryFiles)
 	manifestWrites, err := writeOutputManifest(sess, cfg, w.written, w.complete && coversAllConfiguredTargets(targets, cfg.Targets), false)
@@ -1144,12 +1145,13 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		mainSess.StartRecording()
 	}
 	mainSess.StartDetailedRecording()
-	if err := writeAgnosticEntryPoints(mainSess, cfg, b, effectiveTargets); err != nil {
+	if entryFiles, err := writeEntryPointFiles(mainSess, cfg, b, effectiveTargets, false); err != nil {
 		mainSess.StopDetailedRecording()
 		out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: err.Error()})
 	} else {
 		entryWrites := mainSess.StopDetailedRecording()
 		recordLedgerWrites(entryWrites, &ledgerSession, ledgerWritten)
+		recordEntryPointWriters(entryWrites, entryFiles, writtenBy)
 		appendFileRecords(&out, "agnostic-ai", entryWrites)
 		manifestWrites, err := writeOutputManifest(mainSess, cfg, ledgerWritten, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets), false)
 		if err != nil {
