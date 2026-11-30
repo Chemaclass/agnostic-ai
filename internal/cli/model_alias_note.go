@@ -50,11 +50,16 @@ func addedModelAliases(prev, resolved map[string]map[string]string, emitted []st
 	return next
 }
 
-// movedAliasNotes names each alias that now resolves to another id than
-// the previous sync recorded, sorted by target and alias.
-func movedAliasNotes(prev, resolved map[string]map[string]string) []string {
+// movedAliasNotes names each alias an emitted target now resolves to
+// another id than the previous sync recorded, sorted by target and alias.
+// A target the run renders but does not write, such as one prefer-spec
+// renders for collisions, keeps its record, so it notes nothing.
+func movedAliasNotes(prev, resolved map[string]map[string]string, emitted []string) []string {
 	var notes []string
 	for _, target := range slices.Sorted(maps.Keys(resolved)) {
+		if !slices.Contains(emitted, target) {
+			continue
+		}
 		for _, alias := range slices.Sorted(maps.Keys(resolved[target])) {
 			was, ok := prev[target][alias]
 			if now := resolved[target][alias]; ok && was != now {

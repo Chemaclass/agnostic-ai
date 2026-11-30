@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -140,9 +141,8 @@ func TestSyncJSON_PartialRunLeavesOutNotesOfRenderedExcludedTargets(t *testing.T
 	for _, c := range partialIsolationCases {
 		t.Run(c.name, func(t *testing.T) {
 			partialIsolationProject(t, c)
-			out, _ := runRoot(t, "sync", "-t", "claude", "--json")
-			if strings.Contains(out, c.note) {
-				t.Errorf("sync -t claude --json carried a %s note:\n%s", c.excluded, out)
+			if got := syncJSONMessagesWith(t, c.note, "sync", "-t", "claude", "--json"); len(got) != 0 {
+				t.Errorf("sync -t claude --json carried a %s note: %q", c.excluded, got)
 			}
 		})
 	}
@@ -166,13 +166,9 @@ func TestSync_RunWithTheTargetKeepsItsNote(t *testing.T) {
 func TestSyncJSON_RunWithTheTargetKeepsItsNote(t *testing.T) {
 	for _, c := range partialIsolationCases {
 		t.Run(c.name, func(t *testing.T) {
-			if c.name == "prefer-spec collision render" {
-				t.Skip("sync --json drops this note on main too, a gap in the JSON sync path")
-			}
 			partialIsolationProject(t, c)
-			out, _ := runRoot(t, "sync", "--json")
-			if !strings.Contains(out, c.note) {
-				t.Errorf("sync --json dropped the %s note:\n%s", c.excluded, out)
+			if got := syncJSONMessagesWith(t, c.note, "sync", "--json"); len(got) != 1 {
+				t.Errorf("sync --json carried %d %s notes, want one: %q", len(got), c.excluded, got)
 			}
 		})
 	}
@@ -230,4 +226,25 @@ func TestSync_PartialRunNotesTheWinnerOfAFileItWrites(t *testing.T) {
 	if all := out + log.String(); !strings.Contains(all, "prefer-spec: 1 shared file uses") {
 		t.Errorf("sync -t codex dropped the winner note:\n%s", all)
 	}
+}
+
+// syncJSONMessagesWith runs a sync --json command that must succeed and
+// returns the decoded warning and note messages that contain needle.
+func syncJSONMessagesWith(t *testing.T, needle string, args ...string) []string {
+	t.Helper()
+	out, errOut, err := runSplit(t, args...)
+	if err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, errOut)
+	}
+	var drops syncJSONDrops
+	if err := json.Unmarshal([]byte(out), &drops); err != nil {
+		t.Fatalf("%v: stdout is not JSON: %v\n%s", args, err, out)
+	}
+	var got []string
+	for _, d := range append(drops.Warnings, drops.Notes...) {
+		if strings.Contains(d.Message, needle) {
+			got = append(got, d.Message)
+		}
+	}
+	return got
 }

@@ -636,7 +636,7 @@ func recordModelAliases(ledger *syncLedger, prev map[string]map[string]string, e
 		ledger.modelAliases = addedModelAliases(prev, resolved, emitted)
 		return
 	}
-	for _, note := range movedAliasNotes(prev, resolved) {
+	for _, note := range movedAliasNotes(prev, resolved, emitted) {
 		printKept("  note: %s\n", note)
 	}
 	ledger.modelAliases = nextModelAliases(prev, resolved, emitted)

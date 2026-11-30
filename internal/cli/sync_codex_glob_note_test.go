@@ -50,7 +50,10 @@ func TestSyncJSON_CodexGlobNoteNamesCodexAndTheRule(t *testing.T) {
 	codexGlobNoteProject(t)
 	silence(t)
 
-	out, _ := runRoot(t, "sync", "--json")
+	out, err := runRoot(t, "sync", "--json")
+	if err != nil {
+		t.Fatalf("sync --json: %v\n%s", err, out)
+	}
 	var got struct {
 		Notes []struct {
 			Target  string `json:"target"`
@@ -96,8 +99,7 @@ func TestSyncJSON_PartialRunLeavesOutTheCodexGlobNote(t *testing.T) {
 	codexGlobNoteProject(t)
 	silence(t)
 
-	out, _ := runRoot(t, "sync", "-t", "claude", "--json")
-	if strings.Contains(out, "is always loaded from") {
-		t.Errorf("sync -t claude --json carried the codex glob note:\n%s", out)
+	if got := syncJSONMessagesWith(t, "is always loaded from", "sync", "-t", "claude", "--json"); len(got) != 0 {
+		t.Errorf("sync -t claude --json carried the codex glob note: %q", got)
 	}
 }
