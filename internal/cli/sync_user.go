@@ -276,6 +276,14 @@ func resolveUserTargets(o userSyncOptions, source string, warn io.Writer) (targe
 	}
 	if len(targets) == 0 {
 		targets = userTargetNames()
+		// Most tools in the default are likely not installed, so say
+		// where the list that narrows it lives. --json keeps stderr
+		// for its own diagnostics.
+		if !explicit && !o.jsonOut {
+			if _, err := fmt.Fprintf(warn, "note: no targets set in %s, so sync writes all %d supported tools; set targets there, or pass -t, to narrow it\n", homeRelative(userConfigPaths(source)[0]), len(targets)); err != nil {
+				return nil, nil, false, fmt.Errorf("write user-level targets note: %w", err)
+			}
+		}
 	}
 	// The home config's targets, before --only and --except, as project
 	// sync reads agnostic-ai.yaml.
