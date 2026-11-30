@@ -132,7 +132,6 @@ func newDoctorEnvironmentCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVarP(&targetFilter, "target", "t", nil, "Cloud targets to report (default: all enabled cloud targets)")
-	markSelectorFlags(cmd, "target")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output as JSON for machine consumption")
 	registerTargetCompletion(cmd)
 	return cmd

@@ -106,7 +106,6 @@ func newRenderCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVarP(&targetFlags, "target", "t", nil, "Targets to render (default: all in config). Repeat or comma-separate.")
-	markSelectorFlags(cmd, "target")
 	registerTargetCompletion(cmd)
 	addProjectOnlyScopeFlag(cmd, "`agnostic-ai sync --scope user --dry-run` previews user-level output")
 	return cmd

@@ -159,7 +159,6 @@ func newDoctorCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringSliceVarP(&opts.targets, "target", "t", nil, "Targets to check (default: all in config)")
-	markSelectorFlags(cmd, "target")
 	cmd.Flags().StringVar(&opts.checks, "checks", "all", "Checks to run: all includes local hook trust and personal Claude settings; project skips them")
 	cmd.Flags().StringVar(&opts.legacyScope, scopeFlagName, "", "Same as --checks.")
 	_ = cmd.Flags().MarkHidden(scopeFlagName)

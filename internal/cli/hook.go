@@ -48,7 +48,7 @@ func newHookPathsCmd() *cobra.Command {
 			if withAction && asJSON {
 				return errs.Coded(errs.CodeFlagConflict, "--action and --json are mutually exclusive")
 			}
-			fromFlag := target != ""
+			fromFlag := cmd.Flags().Changed("target")
 			// Check the target first: reading stdin waits on an open pipe
 			// or terminal, and the target alone already decides the error.
 			if fromFlag && !slices.Contains(hookpaths.Targets(), target) {

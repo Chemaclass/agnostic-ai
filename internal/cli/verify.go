@@ -160,9 +160,7 @@ verify.command and any other error exit 1.
 		},
 	}
 	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to verify (default: all in config).")
-	markSelectorFlags(cmd, "target")
 	cmd.Flags().StringVar(&record, "record", "", "Write a private JSON result to this explicit path.")
-	markPathFlags(cmd, "record")
 	cmd.Flags().StringVar(&evaluation, "evaluation", "", "Evaluation suite and dataset revision (required with --record).")
 	cmd.Flags().BoolVar(&overwrite, "overwrite", false, "Replace an existing recorded result.")
 	cmd.AddCommand(newVerifyCompareCmd())

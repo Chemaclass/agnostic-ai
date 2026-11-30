@@ -77,6 +77,9 @@ func NewRootCmd(version string) *cobra.Command {
 		if quiet && v > 0 {
 			return errs.Coded(errs.CodeFlagConflict, "--quiet and --verbose are mutually exclusive")
 		}
+		if err := checkEmptyFlags(cmd); err != nil {
+			return err
+		}
 		// Cobra checks required flags and flag groups after this hook,
 		// with plain errors. Checking them here first gives a missing or
 		// conflicting flag the flag error code; the message stays cobra's.
@@ -85,9 +88,6 @@ func NewRootCmd(version string) *cobra.Command {
 		}
 		if err := cmd.ValidateFlagGroups(); err != nil {
 			return errs.Coded(errs.CodeFlagConflict, "%w", err)
-		}
-		if err := checkNonEmptyFlags(cmd); err != nil {
-			return err
 		}
 		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}
 		gitquery.Reset()

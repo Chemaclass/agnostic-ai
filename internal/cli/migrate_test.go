@@ -439,7 +439,7 @@ func TestMigrate_ListAndOnly(t *testing.T) {
 	if _, err := runCLI(t, "migrate", "--only", "nope"); err == nil || !strings.Contains(err.Error(), `no migration group "nope"; groups: capabilities, config, hooks, mcps, secrets`) {
 		t.Errorf("an unknown group must fail and list the groups: %v", err)
 	}
-	if _, err := runCLI(t, "migrate", "--only", ""); err == nil || !strings.Contains(err.Error(), `no migration group ""`) {
+	if _, err := runCLI(t, "migrate", "--only", ""); err == nil || !strings.Contains(err.Error(), "--only needs a value") {
 		t.Errorf("an empty --only must fail, not run everything: %v", err)
 	}
 }
