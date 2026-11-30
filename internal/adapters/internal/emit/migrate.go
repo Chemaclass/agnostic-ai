@@ -544,6 +544,9 @@ func (s *Session) MigrateLegacyFile(cfg *config.Config, target, legacyName, defa
 // roll the whole sync pass back instead of leaving a half-moved file.
 func (s *Session) MigrateLegacyPath(target, legacyPath, defaultNewPath string, dryRun bool) error {
 	if dryRun || s.IsCapturing() {
+		if s.IsCapturing() {
+			s.planLegacyMove(target, legacyPath)
+		}
 		return nil
 	}
 	data, err := os.ReadFile(legacyPath)

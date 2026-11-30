@@ -161,7 +161,11 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		}
 	}
 	ledger := readLedger(".")
+	// A real sync moves a generated file at a legacy path to a backup.
+	// Capture writes nothing, so the emitter notes each move it would make.
+	stopMoves := adapters.PlanLegacyMoves()
 	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{})
+	moves := stopMoves()
 	if err != nil {
 		return err
 	}
@@ -187,6 +191,14 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		sess.SetCommittedSum(committedSumIn(project))
 	}
 	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
+	for _, m := range moves {
+		if m.Backup == "" {
+			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
+		}
+		from := filepath.FromSlash(filepath.ToSlash(filepath.Clean(m.Path)))
+		p.sync = slices.DeleteFunc(p.sync, func(line string) bool { return line == "remove "+from })
+		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
+	}
 	return notesErr
 }
 
