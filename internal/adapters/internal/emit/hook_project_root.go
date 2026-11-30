@@ -115,7 +115,7 @@ func projectHookRoot() string {
 }
 
 func projectHookRootEscaped(escape *strings.Replacer) string {
-	project, err := os.Getwd()
+	project, err := ProjectAbs(".")
 	if err != nil {
 		return ""
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
@@ -152,7 +153,7 @@ func pathHash(path string) string {
 // canonicalPath returns path absolute with symlinks resolved, as Claude
 // Code names a project after the real folder.
 func canonicalPath(path string) string {
-	if abs, err := filepath.Abs(path); err == nil {
+	if abs, err := emit.ProjectAbs(path); err == nil {
 		path = abs
 	}
 	if real, err := filepath.EvalSymlinks(path); err == nil {

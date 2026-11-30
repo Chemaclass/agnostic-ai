@@ -27,9 +27,9 @@ func RenderInProject(shadow, project string) (restore func()) {
 	}
 }
 
-// ProjectAbs is filepath.Abs for a path a render writes into a file:
-// during a preview it names a path in the project copy by its place in
-// the project.
+// ProjectAbs is filepath.Abs for a path a render writes into a file, or
+// compares with a path Git or a project setting names: during a preview
+// it names a path in the project copy by its place in the project.
 func ProjectAbs(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
