@@ -85,7 +85,8 @@ func writeSkillFolders(sess *emit.Session, skills []spec.Entry, dir string, dryR
 	}
 	for _, s := range skills {
 		folder := filepath.Join(dir, s.Name)
-		if err := sess.WriteFile(filepath.Join(folder, "SKILL.md"), emit.WithHeader(render(s), emit.FormatMarkdown), dryRun); err != nil {
+		path := filepath.Join(folder, "SKILL.md")
+		if err := sess.WriteEntryFile(path, emit.WithHeader(render(s), emit.FormatMarkdown), dryRun, s); err != nil {
 			return err
 		}
 		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {

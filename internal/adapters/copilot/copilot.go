@@ -222,7 +222,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if sess.SkillsDirWrittenByOthers(skillsDir, target) {
 		coverage.SkillFields = emit.SkillFieldCoverage{Markdown: sharedSkillMarkdown}
 	}
-	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := emitSetupSteps(sess, b.Environments, cfg, dryRun); err != nil {
@@ -318,7 +318,7 @@ func emitChatmodes(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun
 	for _, a := range b.Agents {
 		path := filepath.Join(dir, a.Name+".chatmode.md")
 		body := emit.WithHeader(renderChatmode(a), emit.FormatMarkdown)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
 			return err
 		}
 	}
@@ -419,7 +419,7 @@ func emitInstructionFiles(sess *emit.Session, b spec.Bundle, cfg *config.Config,
 func writeInstruction(sess *emit.Session, dir, applyTo string, e spec.Entry, dryRun bool) error {
 	path := filepath.Join(dir, e.Name+instructionFileSuffix)
 	body := emit.WithHeader(renderInstruction(e, applyTo), emit.FormatMarkdown)
-	return sess.WriteFile(path, body, dryRun)
+	return sess.WriteEntryFile(path, body, dryRun, e)
 }
 
 // emitLegacyRulesFile writes always-on rules to the
@@ -452,7 +452,7 @@ func emitLegacyRulesFile(sess *emit.Session, b spec.Bundle, cfg *config.Config, 
 	if len(alwaysOn) == 0 && content == sb.String() {
 		return nil
 	}
-	return sess.WriteFile(rulesFile, content, dryRun)
+	return sess.WriteEntryFile(rulesFile, content, dryRun, alwaysOn...)
 }
 
 // AlwaysOnRule reports whether Copilot reads r on every request, in

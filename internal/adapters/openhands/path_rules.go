@@ -32,7 +32,7 @@ func emitPathTriggeredRules(sess *emit.Session, rules []spec.Entry, skillsDir st
 			usedStems[strings.ToLower(stem)] = true
 		}
 		path := filepath.Join(skillsDir, stem+".md")
-		if err := sess.WriteFile(path, emit.WithHeader(pathRuleMarkdown(r, globs), emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(pathRuleMarkdown(r, globs), emit.FormatMarkdown), dryRun, r); err != nil {
 			return err
 		}
 	}

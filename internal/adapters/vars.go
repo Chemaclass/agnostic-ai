@@ -14,22 +14,24 @@ import (
 // Entries are copied, so the caller's bundle is untouched and each
 // target expands the same source spec to its own paths.
 func expandBundleVars(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) spec.Bundle {
+	return expandBundleVarsForEmit(b, cfg, target, n, nil)
+}
+
+type entryVarNote struct {
+	entry   spec.Entry
+	missing []string
+	plain   []string
+}
+
+func expandBundleVarsForEmit(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes, sess *Session) spec.Bundle {
 	vals := emit.VarsFor(cfg, target)
-	// Count entries per unresolved variable so the coverage note says
-	// how much of the project is affected, not just that it happened.
-	unresolved := map[string]int{}
-	kindOf := map[string]spec.Kind{}
+	var pending []entryVarNote
 	forms := emit.RefForms[target]
 	agentsAreSkills := agentsInSkillsDir(cfg, target)
 	var emits []spec.Kind
 	if a, ok := Get(target); ok {
 		emits = a.Capabilities()
 	}
-	type plainRef struct {
-		keyword string
-		kind    spec.Kind
-	}
-	neutral := map[plainRef]int{}
 	expand := func(entries []spec.Entry, kind spec.Kind) []spec.Entry {
 		// A rule keeps its variables and references until
 		// emit.PrepareScopedDocuments knows whether it lands in a
@@ -60,26 +62,21 @@ func expandBundleVars(b spec.Bundle, cfg *config.Config, target string, n *emit.
 			if !keepRaw {
 				out[i].Body = body
 			}
-			for _, name := range missing {
-				unresolved[name]++
-				if _, seen := kindOf[name]; !seen {
-					kindOf[name] = kind
-				}
-			}
 			expanded, plain := emit.ExpandRefs(out[i].Body, kindForms)
 			if !keepRaw {
 				out[i].Body = expanded
 			}
-			if !slices.Contains(emits, kind) {
-				continue
-			}
 			// A target with no rules directory reads its rules from an
 			// entry point, where references take the neutral phrase.
-			if kind == spec.KindRule && emit.TargetVarPaths[target][emit.VarRulesDir] == "" {
+			if !slices.Contains(emits, kind) {
+				plain = nil
+			} else if kind == spec.KindRule && emit.TargetVarPaths[target][emit.VarRulesDir] == "" {
 				plain = refKeywords(out[i].Body)
 			}
-			for _, keyword := range plain {
-				neutral[plainRef{keyword, kind}]++
+			if n.Records() && (len(missing) > 0 || len(plain) > 0) {
+				entry := out[i]
+				entry.Kind = kind
+				pending = append(pending, entryVarNote{entry, missing, plain})
 			}
 		}
 		return out
@@ -96,6 +93,36 @@ func expandBundleVars(b spec.Bundle, cfg *config.Config, target string, n *emit.
 	b.Environments = expand(b.Environments, spec.KindEnvironment)
 	b.Ignores = expand(b.Ignores, spec.KindIgnore)
 	b.MCPs = expand(b.MCPs, spec.KindMCP)
+	if len(pending) > 0 {
+		sess.DeferEntryNotes(func(visible func(spec.Entry) bool) {
+			reportBundleVarNotes(n, target, pending, visible)
+		})
+	}
+	return b
+}
+
+func reportBundleVarNotes(n *emit.Notes, target string, pending []entryVarNote, visible func(spec.Entry) bool) {
+	type plainRef struct {
+		keyword string
+		kind    spec.Kind
+	}
+	unresolved := map[string]int{}
+	kindOf := map[string]spec.Kind{}
+	neutral := map[plainRef]int{}
+	for _, note := range pending {
+		if !visible(note.entry) {
+			continue
+		}
+		for _, name := range note.missing {
+			unresolved[name]++
+			if _, seen := kindOf[name]; !seen {
+				kindOf[name] = note.entry.Kind
+			}
+		}
+		for _, keyword := range note.plain {
+			neutral[plainRef{keyword, note.entry.Kind}]++
+		}
+	}
 	for name, count := range unresolved {
 		n.FieldNoOp(target, kindOf[name], "{{$"+name+"}}", count,
 			"this target has no surface for that path, so the variable is left verbatim rather than blanked")
@@ -104,7 +131,6 @@ func expandBundleVars(b spec.Bundle, cfg *config.Config, target string, n *emit.
 		n.FieldNoOp(target, ref.kind, "{{$"+ref.keyword+":<name>}}", count,
 			emit.SharedRefReason)
 	}
-	return b
 }
 
 // kindDirVars names the variable for the directory each kind lands in.

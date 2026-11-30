@@ -118,7 +118,7 @@ func (Adapter) Name() string { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	agentsDir := emit.OutputAgentsDir(cfg, target, defaultAgentsDir)
@@ -147,8 +147,8 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	if err := sess.WriteSharedAgentFiles(agents, target, dir, dryRun); err != nil {
 		return err
 	}
-	noteDroppedAgentTools(agents)
-	noteDroppedAgentColor(agents)
+	sess.ReportEntryNotes(agents, noteDroppedAgentTools)
+	sess.ReportEntryNotes(agents, noteDroppedAgentColor)
 	return nil
 }
 

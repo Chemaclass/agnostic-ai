@@ -224,7 +224,7 @@ func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels 
 // AGENTS.md (rules' single source of truth for Droid CLI) is written
 // by `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(caps, b)
@@ -233,7 +233,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
-	noteDroppedManualOnly(b.Skills)
+	sess.ReportEntryNotes(b.Skills, noteDroppedManualOnly)
 	for _, skill := range b.Skills {
 		skillDir := skillsDir
 		if skill.Scope != "" {
@@ -301,8 +301,8 @@ func factoryMCPs(entries []spec.Entry) []spec.Entry {
 // (see tools.go), and a portable tools list superseded by `readonly:
 // true` folds into its own note (see droidMarkdown).
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	noteUnsupportedEffort(agents)
-	noteInvalidDroidNames(agents)
+	sess.ReportEntryNotes(agents, noteUnsupportedEffort)
+	sess.ReportEntryNotes(agents, noteInvalidDroidNames)
 	var emptyBody int
 	var droppedTools, readonlyOverrodeTools []spec.Entry
 	for _, a := range agents {
@@ -318,16 +318,18 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if overrodeList {
 			readonlyOverrodeTools = append(readonlyOverrodeTools, a)
 		}
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}
 	emit.NoteCoverageGap(target, spec.KindAgent, emptyBody,
 		"empty spec body; Droid CLI requires a non-empty system prompt")
-	emit.NoteAgentToolsNoOp(target, droppedTools,
-		"name(s) outside Factory's tool-ID table (Read, LS, Grep, Glob, Create, Edit, ApplyPatch, Execute, WebSearch, FetchUrl) fail Droid CLI's load-time validation and are dropped; set x-factory.tools for a category name or an MCP tool ID")
-	emit.NoteAgentToolsNoOp(target, readonlyOverrodeTools,
-		"readonly: true replaces the portable tools list with the tools: read-only category; set x-factory.tools to keep a custom list instead")
+	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "name(s) outside Factory's tool-ID table (Read, LS, Grep, Glob, Create, Edit, ApplyPatch, Execute, WebSearch, FetchUrl) fail Droid CLI's load-time validation and are dropped; set x-factory.tools for a category name or an MCP tool ID")
+	})
+	sess.ReportEntryNotes(readonlyOverrodeTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "readonly: true replaces the portable tools list with the tools: read-only category; set x-factory.tools to keep a custom list instead")
+	})
 	return nil
 }
 

@@ -109,6 +109,8 @@ func (s *Session) MergedDocument(b spec.Bundle, opts MergedOpts, dryRun bool) er
 	if len(b.Rules) == 0 && len(b.Agents) == 0 && len(b.Skills) == 0 && strings.TrimSpace(opts.local) == "" && opts.tiers == "" {
 		return nil
 	}
+	s.RecordEntryDestination(opts.OutFile, b.Rules...)
+	s.RecordEntryDestination(opts.OutFile, b.Agents...)
 	if opts.RulesHeading == "" {
 		opts.RulesHeading = "Rules"
 	}

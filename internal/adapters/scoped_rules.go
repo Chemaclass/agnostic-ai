@@ -36,13 +36,17 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 // target's entry point keeps verbatim because the tools reading that
 // file do not resolve them to one path.
 func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string) {
+	path := emit.EntryPointPath(cfg, target)
+	if cfg.IsUnmanaged(path) {
+		return
+	}
 	vals, contested := emit.EntryPointVars(cfg, target)
 	rules := emit.EntryPointRules(b, target, cfg).Rules
 	bodies := make([]string, len(rules))
 	for i, r := range rules {
 		bodies[i] = r.Body
 	}
-	emit.NoteSharedVars(emit.EntryPointPath(cfg, target), emit.EntryPointReaders(cfg, target), spec.KindRule, bodies, vals, contested)
+	emit.NoteSharedVars(path, emit.EntryPointReaders(cfg, target), spec.KindRule, bodies, vals, contested)
 }
 
 // ScopedDocuments lists the files target writes inside a scope directory,
@@ -98,8 +102,12 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 	resolved := make(map[string]spec.Bundle, len(targets))
 	prepared := make(map[string]spec.Bundle, len(targets))
 	planned := make(map[string][]emit.CapturedFile, len(targets))
+	var variableNotes *emit.Notes
+	if len(cfg.Sync.Unmanaged) > 0 {
+		variableNotes = emit.DiscardNotes
+	}
 	for _, target := range targets {
-		resolved[target] = expandBundleVars(b.For(target), cfg, target, nil)
+		resolved[target] = expandBundleVars(b.For(target), cfg, target, variableNotes)
 		p, files, err := emit.PrepareScopedDocuments(resolved[target], cfg, target, reviews)
 		if err != nil {
 			return err
@@ -172,17 +180,20 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 // ReviewSections returns the Codex code review section per review scope
 // ("" for the root). Nil unless the project, or this run, syncs codex.
 func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
-	return reviewSections(nil, b, cfg, requested...)
+	return reviewSections(nil, b, cfg, requested)
 }
 
 // reviewSections is ReviewSections recording its notes into n.
-func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
+func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested []string, routes ...func(string, ...spec.Entry)) map[string]string {
 	b = b.For("codex")
 	// The sections land in AGENTS.md, which other tools read too, so
 	// references take the neutral phrase rather than codex's.
 	b.Reviews = slices.Clone(b.Reviews)
 	for i := range b.Reviews {
 		b.Reviews[i].Body, _ = emit.ExpandRefs(b.Reviews[i].Body, nil)
+	}
+	if len(routes) > 0 && slices.Contains(requested, "codex") {
+		return emit.ReviewSectionsWithDestinations(n, b, cfg, requested, routes[0])
 	}
 	return emit.ReviewSectionsInto(n, b, cfg, requested...)
 }

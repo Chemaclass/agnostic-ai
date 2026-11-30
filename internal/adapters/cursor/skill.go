@@ -24,8 +24,8 @@ import (
 // declares them; arbitrary `x-cursor` keys pass through as well.
 func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) error {
 	folder := filepath.Join(skillsDir, s.Name)
-
-	if err := sess.WriteFile(filepath.Join(folder, "SKILL.md"), emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun); err != nil {
+	path := filepath.Join(folder, "SKILL.md")
+	if err := sess.WriteEntryFile(path, emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
 		return err
 	}
 	return sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun)

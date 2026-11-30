@@ -189,7 +189,9 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		unchanged := content
 		if inliners := pathRuleInliners(cfg, consumers[path]); len(inliners) > 0 {
 			inlined, left := withoutPartialBuiltinRules(b, consumers[path])
-			notePartialBuiltinRules(path, left, consumers[path], inliners)
+			if !cfg.IsUnmanaged(path) {
+				notePartialBuiltinRules(path, left, consumers[path], inliners)
+			}
 			var rulesAppendix string
 			for i, target := range inliners {
 				next := adapters.RenderRulesAppendix(adapters.EntryPointRules(inlined, target, cfg))

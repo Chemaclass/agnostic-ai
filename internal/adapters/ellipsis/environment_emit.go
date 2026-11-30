@@ -24,6 +24,7 @@ const environmentDir = ".ellipsis/environments"
 // written, so a problem in one file stops both.
 type plannedFile struct {
 	path, content string
+	entries       []spec.Entry
 }
 
 // portableEnvironment is what the environment specs say: the last spec

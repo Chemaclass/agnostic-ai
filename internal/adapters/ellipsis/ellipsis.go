@@ -66,7 +66,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // problem is reported, never guessed, and no file is written when either
 // one fails under `on-unsupported: error`.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	noteIgnoredSettings(b.Settings)
@@ -82,7 +82,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if f == nil {
 			continue
 		}
-		if err := sess.WriteFile(f.path, f.content, dryRun); err != nil {
+		if err := sess.WriteEntryFile(f.path, f.content, dryRun, f.entries...); err != nil {
 			return err
 		}
 	}
@@ -111,7 +111,7 @@ func planReview(b spec.Bundle, cfg *config.Config, environmentName string) (*pla
 	if err != nil {
 		return nil, err
 	}
-	return &plannedFile{path: path, content: emit.WithHeader(doc, emit.FormatYAML)}, nil
+	return &plannedFile{path: path, content: emit.WithHeader(doc, emit.FormatYAML), entries: b.Reviews}, nil
 }
 
 // keepDeployed returns the generated file already on disk as it is, so the

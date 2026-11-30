@@ -83,9 +83,10 @@ type WrittenFile struct {
 type Session struct {
 	// notes is where the steps before an adapter's emit record notes;
 	// nil records into the package buffers. Set at construction only.
-	notes     *Notes
-	mu        sync.Mutex
-	capturing bool
+	notes      *Notes
+	entryNotes *entryNotes
+	mu         sync.Mutex
+	capturing  bool
 	// writesOnly skips tree sweeps during capture, for callers that
 	// read the captured writes and never the removals.
 	writesOnly bool

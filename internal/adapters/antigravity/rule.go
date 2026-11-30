@@ -21,18 +21,20 @@ const ruleTooLongReason = "Antigravity truncates a rules file over 24,000 bytes;
 // ruleTooLongSurface names what the over-cap rule misses.
 const ruleTooLongSurface = "its rules loader in full"
 
-func noteOversizedRules(rules []spec.Entry, entryDir func(spec.Entry) string) error {
-	over := 0
+func noteOversizedRules(sess *emit.Session, rules []spec.Entry, entryDir func(spec.Entry) string) error {
+	var oversized []spec.Entry
 	for _, r := range rules {
 		size, err := nativeMemoryRuleBytes(r, entryDir(r))
 		if err != nil {
 			return err
 		}
 		if size > ruleByteLimit {
-			over++
+			oversized = append(oversized, r)
 		}
 	}
-	emit.NoteSurfaceGap(target, spec.KindRule, over, ruleTooLongSurface, ruleTooLongReason)
+	sess.ReportEntryNotes(oversized, func(rules []spec.Entry) {
+		emit.NoteSurfaceGap(target, spec.KindRule, len(rules), ruleTooLongSurface, ruleTooLongReason)
+	})
 	return nil
 }
 

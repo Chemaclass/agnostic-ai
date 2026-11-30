@@ -280,7 +280,7 @@ func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels 
 // than `instructions`; see the package doc) is written by `sync`, not
 // here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(caps, b)
@@ -383,16 +383,18 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project []f
 	var unmapped []spec.Entry
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
-		md, hadUnmapped := agentMarkdown(a, project, servers)
+		md, hadUnmapped := agentMarkdown(a, project, servers, sess.NotesForPath(path))
 		if hadUnmapped {
 			unmapped = append(unmapped, a)
 		}
 		body := emit.WithHeader(md, emit.FormatMarkdown)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, unmapped, agentToolsUntranslatedReason)
+	sess.ReportEntryNotes(unmapped, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, agentToolsUntranslatedReason)
+	})
 	return nil
 }
 
@@ -419,7 +421,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project []f
 // unmapped reports whether the spec named at least one tool Kilo Code
 // has no permission key for, so the caller can fold those into one
 // coverage note per sync instead of losing them silently.
-func agentMarkdown(e spec.Entry, project []flatRule, servers []string) (body string, unmapped bool) {
+func agentMarkdown(e spec.Entry, project []flatRule, servers []string, notes *emit.Notes) (body string, unmapped bool) {
 	resolved := emit.ResolveMeta(e.Meta, target)
 	desc, _ := resolved["description"].(string)
 	if desc == "" {
@@ -443,7 +445,7 @@ func agentMarkdown(e spec.Entry, project []flatRule, servers []string) (body str
 			keys = append(keys, permissionKey)
 		}
 	}
-	if steps, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "steps"}).Value(e, target); ok {
+	if steps, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "steps"}).ValueInto(notes, e, target); ok {
 		meta["steps"] = steps
 		keys = append(keys, "steps")
 	}

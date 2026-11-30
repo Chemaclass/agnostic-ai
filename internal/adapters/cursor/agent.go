@@ -20,6 +20,10 @@ import (
 // sync so the dropped restriction is never silent.
 func emitAgent(sess *emit.Session, a spec.Entry, agentsDir string, dryRun bool) (bool, error) {
 	path := filepath.Join(agentsDir, a.Name+".md")
+	sess.RecordEntryDestination(path, a)
+	if sess.IsUnmanaged(path) {
+		return false, sess.WriteFile(path, "", dryRun)
+	}
 	md, hadTools := agentMarkdown(a)
 	return hadTools, sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun)
 }

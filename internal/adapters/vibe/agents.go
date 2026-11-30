@@ -58,7 +58,9 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 				return fmt.Errorf("vibe: agent %s has no supported allowed tools; an empty list would enable all tools; set x-vibe.enabled_tools explicitly", a.Name)
 			}
 			if len(omitted) > 0 {
-				emit.NoteAgentToolsNoOp(target, []spec.Entry{a}, "unsupported names "+strings.Join(omitted, ", ")+" are omitted; native enabled_tools keeps the supported restriction")
+				sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
+					emit.NoteAgentToolsNoOp(target, agents, "unsupported names "+strings.Join(omitted, ", ")+" are omitted; native enabled_tools keeps the supported restriction")
+				})
 			}
 			doc["enabled_tools"] = list
 		}
@@ -66,6 +68,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if v, ok := doc["enabled_tools"]; ok && len(stringsList(v)) == 0 {
 			return fmt.Errorf("vibe: agent %s empty enabled_tools would enable all tools", a.Name)
 		}
+		sess.RecordEntryDestination(path, a)
 		if err := writeDocument(sess, path, doc, true, dryRun); err != nil {
 			return err
 		}

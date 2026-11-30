@@ -247,7 +247,7 @@ func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
 }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := (Adapter{}).RefuseSpecs(b, cfg); err != nil {
@@ -301,6 +301,11 @@ func emitEntryPoint(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	body = emit.AppendModelTiers(body, emit.RenderModelTiers(cfg.Models))
 	if emit.InlinesRulesIntoEntryPoint(target) {
+		for _, rule := range b.Rules {
+			if rule.EffectiveScope() == "" {
+				sess.RecordEntryDestination(defaultEntryFile, rule)
+			}
+		}
 		body = emit.AppendRulesAppendix(body, emit.RenderRulesAppendix(b))
 	}
 	local, err := emit.LocalInstructionsView(cfg, []string{target})
@@ -359,10 +364,10 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		return err
 	}
 	for _, a := range agents {
-		a = emit.WithValidAgentLimits(a, target, emit.AgentMaxTurns)
 		path := filepath.Join(dir, a.Name+".md")
+		a = emit.WithValidAgentLimitsInto(sess.NotesForPath(path), a, target, emit.AgentMaxTurns)
 		body := emit.WithHeader(emit.DocumentStyled(a.Meta, a.MetaKeys, a.MetaStyles, a.Body, target), emit.FormatMarkdown)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
 			return err
 		}
 	}

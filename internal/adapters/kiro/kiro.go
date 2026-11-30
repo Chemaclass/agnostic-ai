@@ -224,7 +224,7 @@ func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels 
 // `.kiro/settings/cli.json` when a settings spec selects a model, plus
 // `.kiro/settings/mcp.json` when MCP entries exist.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	for _, agent := range b.Agents {
@@ -286,7 +286,7 @@ func emitRules(sess *emit.Session, rules []spec.Entry, dir string, cfg *config.C
 		}
 		path := filepath.Join(dir, r.Name+".md")
 		body := emit.WithHeader(renderRule(r), emit.FormatMarkdown)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, r); err != nil {
 			return err
 		}
 	}
@@ -308,12 +308,13 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, agentsDir str
 		if hasUnmapped {
 			unmappedTools = append(unmappedTools, a)
 		}
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, unmappedTools,
-		"value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Kiro category; set x-kiro.tools directly for those")
+	sess.ReportEntryNotes(unmappedTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Kiro category; set x-kiro.tools directly for those")
+	})
 	return nil
 }
 

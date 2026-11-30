@@ -215,7 +215,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // entry-point is written by `sync`, not here; Emit only sweeps a managed
 // leftover at the pre-#1114 `.agent/AGENTS.md` path aside.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := sweepLegacyEntryPoint(sess, cfg, dryRun); err != nil {
@@ -247,12 +247,12 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.RulesDirectory(native, rulesOpts, dryRun); err != nil {
 		return err
 	}
-	if err := noteOversizedRules(native.Rules, func(entry spec.Entry) string {
+	if err := noteOversizedRules(sess, native.Rules, func(entry spec.Entry) string {
 		return emit.RulesDirectoryEntryDir(rulesOpts, entry)
 	}); err != nil {
 		return err
 	}
-	noteInvalidTriggerOverrides(b.Rules)
+	sess.ReportEntryNotes(b.Rules, noteInvalidTriggerOverrides)
 	if rulesDir != legacyRulesDir {
 		if err := sess.RemoveGeneratedTree(legacyRulesDir, dryRun); err != nil {
 			return err

@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# pflag 1.1.0: the new pflag release, plus the usage renderer that keeps flag help as pflag 1.0.9 printed it. macOS measures 28672 bytes; Linux measures about 8192 more.
-36864
+# Track the files each spec writes so strict coverage skips entries whose outputs are all unmanaged.
+57344

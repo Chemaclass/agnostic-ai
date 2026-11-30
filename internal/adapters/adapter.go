@@ -112,6 +112,9 @@ func SkillDirectoryWriters(cfg *config.Config) map[string][]string {
 // per-adapter code.
 func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	defer emit.ProvenanceFor(cfg, a.Name())()
+	if cfg != nil && len(cfg.Sync.Unmanaged) > 0 && sess.Notes().Records() {
+		defer sess.TrackEntryNotes()()
+	}
 	prepared, files, err := prepareEmit(sess, a, b, cfg)
 	if err != nil {
 		return err
@@ -176,7 +179,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
-	own = expandBundleVars(own, cfg, a.Name(), notes)
+	own = expandBundleVarsForEmit(own, cfg, a.Name(), notes, sess)
 	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
 		own.Hooks = emit.TargetHooksForEmit(a.Name(), own.Hooks)
 	} else {
@@ -188,7 +191,8 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if slices.Contains(a.Capabilities(), spec.KindMCP) {
 		own.MCPs = emit.RunnableMCPs(notes, a.Name(), own.MCPs)
 	}
-	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviewSections(notes, b, cfg, a.Name()))
+	reviews := reviewSections(notes, b, cfg, []string{a.Name()}, sess.RecordEntryDestination)
+	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviews, sess.RecordEntryDestination)
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}

@@ -202,7 +202,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	coverage := modelCoverage(cfg, overlayKeys)
-	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(coverage, b)
@@ -250,7 +250,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 			path := filepath.Join(commandsDir, c.Name+".md")
 			rmeta, rkeys := emit.ResolveMetaOrdered(c.Meta, c.MetaKeys, target)
 			body := emit.FrontmatterStyled(rmeta, rkeys, c.MetaStyles) + "\n" + c.Body
-			if err := sess.WriteFile(path, emit.WithHeader(body, emit.FormatMarkdown), dryRun); err != nil {
+			if err := sess.WriteEntryFile(path, emit.WithHeader(body, emit.FormatMarkdown), dryRun, c); err != nil {
 				return err
 			}
 		}

@@ -27,7 +27,11 @@ const (
 // `x-<target>.<Portable>`, the top-level Native when the target reads
 // it, then a valid top-level Portable. An override of the wrong type is
 // skipped with a note, so the shared value still applies.
-func (l AgentLimit) Value(a spec.Entry, target string) (value any, ok bool) {
+func (l AgentLimit) Value(a spec.Entry, target string) (any, bool) {
+	return l.ValueInto(nil, a, target)
+}
+
+func (l AgentLimit) ValueInto(notes *Notes, a spec.Entry, target string) (value any, ok bool) {
 	custom, _ := a.Meta[XPrefix+target].(map[string]any)
 	if v, set := custom[l.Native]; set && v != nil && l.Native != l.Portable {
 		return v, true
@@ -39,7 +43,7 @@ func (l AgentLimit) Value(a spec.Entry, target string) (value any, ok bool) {
 		if valid, ok := l.valid(v); ok {
 			return valid, true
 		}
-		defer func() { l.noteInvalid(a, target, ok) }()
+		defer func() { l.noteInvalid(notes, a, target, ok) }()
 	}
 	if l.TopLevelNative {
 		if v, set := a.Meta[l.Native]; set && v != nil {
@@ -53,6 +57,10 @@ func (l AgentLimit) Value(a spec.Entry, target string) (value any, ok bool) {
 // limits that has the wrong type left out, with a note, so a target
 // that writes the portable key as is gets the shared value instead.
 func WithValidAgentLimits(a spec.Entry, target string, limits ...string) spec.Entry {
+	return WithValidAgentLimitsInto(nil, a, target, limits...)
+}
+
+func WithValidAgentLimitsInto(notes *Notes, a spec.Entry, target string, limits ...string) spec.Entry {
 	custom, _ := a.Meta[XPrefix+target].(map[string]any)
 	var drop []string
 	for _, field := range limits {
@@ -76,12 +84,12 @@ func WithValidAgentLimits(a spec.Entry, target string, limits ...string) spec.En
 	for _, field := range drop {
 		l := AgentLimit{Portable: field, Native: field}
 		_, shared := l.valid(a.Meta[field])
-		l.noteInvalid(a, target, shared)
+		l.noteInvalid(notes, a, target, shared)
 	}
 	return out
 }
 
-func (l AgentLimit) noteInvalid(a spec.Entry, target string, shared bool) {
+func (l AgentLimit) noteInvalid(notes *Notes, a spec.Entry, target string, shared bool) {
 	result := "the shared " + l.Portable
 	if !shared {
 		result = "no turn limit"
@@ -89,7 +97,7 @@ func (l AgentLimit) noteInvalid(a spec.Entry, target string, shared bool) {
 			result = "no background flag"
 		}
 	}
-	NoteProject(fmt.Sprintf("%s: %s%s.%s on agent %s is %s, so sync wrote %s",
+	notes.Project(fmt.Sprintf("%s: %s%s.%s on agent %s is %s, so sync wrote %s",
 		target, XPrefix, target, l.Portable, a.Name, l.expected(), result))
 }
 

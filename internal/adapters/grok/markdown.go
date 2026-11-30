@@ -121,7 +121,8 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if err != nil {
 			return err
 		}
-		if err := sess.WriteFile(filepath.Join(scoped, e.Name+".md"), emit.WithHeader(emit.DocumentOrdered(all[i], agentKeys, e.Body, target), emit.FormatMarkdown), dryRun); err != nil {
+		path := filepath.Join(scoped, e.Name+".md")
+		if err := sess.WriteEntryFile(path, emit.WithHeader(emit.DocumentOrdered(all[i], agentKeys, e.Body, target), emit.FormatMarkdown), dryRun, e); err != nil {
 			return err
 		}
 	}

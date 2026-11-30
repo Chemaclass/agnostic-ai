@@ -57,7 +57,8 @@ func SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
 // (cursor, claude) keep their own emit path.
 func (s *Session) WriteSkillFolder(sk spec.Entry, target, skillsDir string, dryRun bool) error {
 	folder := filepath.Join(skillsDir, sk.Name)
-	if err := s.WriteFile(filepath.Join(folder, "SKILL.md"), WithHeader(SkillMarkdown(sk, target), FormatMarkdown), dryRun); err != nil {
+	path := filepath.Join(folder, "SKILL.md")
+	if err := s.WriteEntryFile(path, WithHeader(SkillMarkdown(sk, target), FormatMarkdown), dryRun, sk); err != nil {
 		return err
 	}
 	return s.PropagateSkillAssets(sk, folder, SkipSKILLMd, dryRun)
@@ -105,7 +106,8 @@ func (s *Session) WriteScopedSkillFoldersWith(skills []spec.Entry, skillsDir str
 			return err
 		}
 		folder := filepath.Join(dir, skill.Name)
-		if err := s.WriteFile(filepath.Join(folder, "SKILL.md"), WithHeader(render(skill), FormatMarkdown), dryRun); err != nil {
+		path := filepath.Join(folder, "SKILL.md")
+		if err := s.WriteEntryFile(path, WithHeader(render(skill), FormatMarkdown), dryRun, skill); err != nil {
 			return err
 		}
 		if err := s.PropagateSkillAssets(skill, folder, SkipSKILLMd, dryRun); err != nil {

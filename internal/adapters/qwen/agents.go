@@ -39,6 +39,14 @@ func ReadonlyDisallowedTools() []string { return slices.Clone(readonlyDisallowed
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	permissionModes := 0
 	for _, a := range agents {
+		path := filepath.Join(dir, a.Name+".md")
+		sess.RecordEntryDestination(path, a)
+		if sess.IsUnmanaged(path) {
+			if err := sess.WriteFile(path, "", dryRun); err != nil {
+				return err
+			}
+			continue
+		}
 		a = emit.WithValidAgentLimits(a, target, emit.AgentMaxTurns, emit.AgentBackground)
 		resolved := emit.ResolveMeta(a.Meta, target)
 		description, _ := resolved["description"].(string)
@@ -93,7 +101,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 		emit.MergeCustomTargetMeta(meta, &keys, a.Meta, target, append([]string{"name", "description", "effort"}, agentFields...)...)
 		body := emit.WithHeader(emit.FrontmatterOrdered(meta, keys)+"\n"+strings.TrimSpace(a.Body)+"\n", emit.FormatMarkdown)
-		if err := sess.WriteFile(filepath.Join(dir, a.Name+".md"), body, dryRun); err != nil {
+		if err := sess.WriteFile(path, body, dryRun); err != nil {
 			return err
 		}
 	}

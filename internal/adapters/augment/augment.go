@@ -223,7 +223,7 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 // skill body never leaks into it. The root AGENTS.md entry-point (with
 // rule bodies inlined) is written centrally by `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := sess.EmitLegacyRulesFile(spec.Bundle{Rules: b.Rules}, cfg, target, emit.MergedOpts{
@@ -434,7 +434,7 @@ func ruleMarkdown(e spec.Entry) string {
 // (see agentMarkdown), so the whole batch surfaces one coverage note
 // instead of a silent drop.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	noteUnsupportedAgentEffort(agents)
+	sess.ReportEntryNotes(agents, noteUnsupportedAgentEffort)
 	var droppedTools []spec.Entry
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
@@ -442,12 +442,13 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if dropped {
 			droppedTools = append(droppedTools, a)
 		}
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, droppedTools,
-		"Augment's tool names differ from agnostic-ai's Claude-style tools (the tools allowlist takes view, codebase-retrieval, str-replace-editor, ... on 0.x and only read, bash, edit, write, grep, find, ls, web-fetch on 1.x; disabled_tools takes any tool name); set x-augment.tools / x-augment.disabled_tools directly instead")
+	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "Augment's tool names differ from agnostic-ai's Claude-style tools (the tools allowlist takes view, codebase-retrieval, str-replace-editor, ... on 0.x and only read, bash, edit, write, grep, find, ls, web-fetch on 1.x; disabled_tools takes any tool name); set x-augment.tools / x-augment.disabled_tools directly instead")
+	})
 	return nil
 }
 

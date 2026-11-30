@@ -67,7 +67,7 @@ func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, asset string) b
 // document. The default CONVENTIONS.md is written centrally by `sync`
 // as a slim pointer body.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	outFile := emit.OutputFile(cfg, target, defaultOutFile)

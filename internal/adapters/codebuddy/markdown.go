@@ -171,7 +171,9 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		return err
 	}
 	for _, a := range agents {
-		a = emit.WithValidAgentLimits(a, target, emit.AgentMaxTurns, emit.AgentBackground)
+		path := filepath.Join(dir, a.Name+".md")
+		notes := sess.NotesForPath(path)
+		a = emit.WithValidAgentLimitsInto(notes, a, target, emit.AgentMaxTurns, emit.AgentBackground)
 		m := emit.ResolveMeta(a.Meta, target)
 		meta := selected(m, "description", "model", "tools", "disallowedTools", "skills", "mcpServers", "effort", "permissionMode", "maxTurns", "background", "initialPrompt", "memory", "hooks", "disable-model-invocation")
 		if mode, ok := meta["permissionMode"].(string); ok && !slices.Contains([]string{"default", "acceptEdits", "bypassPermissions", "plan", "ignore"}, mode) {
@@ -188,12 +190,12 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 		if nativeNoTools(a) {
 			meta["tools"] = []string{}
-			emit.NoteProject("codebuddy: " + a.Path + " sets tools: [], which means no tools only from CodeBuddy 2.179.0; older versions give the agent every tool")
+			notes.Project("codebuddy: " + a.Path + " sets tools: [], which means no tools only from CodeBuddy 2.179.0; older versions give the agent every tool")
 		}
 		if v, ok := meta["effort"]; ok && !slices.Contains((Adapter{}).SettingsEffortLevels(), fmt.Sprint(v)) {
 			return fmt.Errorf("%s: codebuddy: unsupported agent effort %v", a.Path, v)
 		}
-		if err := sess.WriteFile(filepath.Join(dir, a.Name+".md"), emit.WithHeader(markdown(meta, a.Body), emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(markdown(meta, a.Body), emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}

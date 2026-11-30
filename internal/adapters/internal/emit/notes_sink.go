@@ -56,3 +56,10 @@ func (n *Notes) SharedVars(path string, readers []string, kind spec.Kind, bodies
 		NoteSharedVars(path, readers, kind, bodies, vals, contested)
 	}
 }
+
+func (s *Session) NotesForPath(path string) *Notes {
+	if s.IsUnmanaged(path) {
+		return DiscardNotes
+	}
+	return s.Notes()
+}

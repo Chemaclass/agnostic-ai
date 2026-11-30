@@ -46,7 +46,7 @@ func (s *Session) WriteSharedAgentFiles(agents []spec.Entry, target, agentsDir s
 	for _, agent := range agents {
 		path := filepath.Join(agentsDir, agent.Name+".md")
 		content := WithHeader(SharedAgentMarkdown(agent, target), FormatMarkdown)
-		if err := s.WriteFile(path, content, dryRun); err != nil {
+		if err := s.WriteEntryFile(path, content, dryRun, agent); err != nil {
 			return err
 		}
 	}

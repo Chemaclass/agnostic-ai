@@ -29,22 +29,23 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir, rulesDir string, d
 
 // EmitAgents writes native agent profiles without other project outputs.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	droppedModel := 0
+	var droppedModel []spec.Entry
 	for _, a := range agents {
 		if !nativeAgentName.MatchString(a.Name) {
 			return fmt.Errorf("trae agent %q: name must be 1-50 ASCII letters, digits or hyphens, start with a letter and end with a letter or digit", a.Name)
 		}
 		md, dropped := agentMarkdown(a)
 		if dropped {
-			droppedModel++
+			droppedModel = append(droppedModel, a)
 		}
 		path := filepath.Join(dir, a.Name+".md")
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "model", droppedModel,
-		"Trae accepts only its own built-in model IDs; scope the value with model: {trae: <id>} or x-trae.model to reach the file")
+	sess.ReportEntryNotes(droppedModel, func(agents []spec.Entry) {
+		emit.NoteFieldNoOp(target, spec.KindAgent, "model", len(agents), "Trae accepts only its own built-in model IDs; scope the value with model: {trae: <id>} or x-trae.model to reach the file")
+	})
 	return nil
 }
 

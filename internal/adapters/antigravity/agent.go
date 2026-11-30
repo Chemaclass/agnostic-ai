@@ -32,24 +32,26 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, rulesDirs [
 // EmitAgents writes native agents for project or user-level sync.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	var droppedTools []spec.Entry
-	droppedModel := 0
+	var droppedModel []spec.Entry
 	for _, a := range agents {
 		md, drops := agentMarkdown(a)
 		if drops.tools {
 			droppedTools = append(droppedTools, a)
 		}
 		if drops.model {
-			droppedModel++
+			droppedModel = append(droppedModel, a)
 		}
 		path := filepath.Join(dir, a.Name, "agent.md")
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, droppedTools,
-		"Antigravity's tool vocabulary (view_file, run_command, ...) shares no name with agnostic-ai's, and the vendor warns an unmapped name can hang the subagent; set x-antigravity.tools directly")
-	emit.NoteFieldNoOp(target, spec.KindAgent, "model", droppedModel,
-		"Antigravity's model field is the tier enum inherit/flash_lite/flash/pro, not a model ID")
+	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "Antigravity's tool vocabulary (view_file, run_command, ...) shares no name with agnostic-ai's, and the vendor warns an unmapped name can hang the subagent; set x-antigravity.tools directly")
+	})
+	sess.ReportEntryNotes(droppedModel, func(agents []spec.Entry) {
+		emit.NoteFieldNoOp(target, spec.KindAgent, "model", len(agents), "Antigravity's model field is the tier enum inherit/flash_lite/flash/pro, not a model ID")
+	})
 	return nil
 }
 

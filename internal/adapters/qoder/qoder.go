@@ -185,7 +185,7 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 // commands directory (default `.qoder/commands`), plus a merged
 // `.qoder/settings.json` for MCP servers and hooks.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := sess.RulesDirectory(b, emit.RulesDirOpts{
@@ -213,11 +213,12 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 // EmitAgents writes one `<dir>/<name>.md` per agent spec.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	noteAgentPolicyGaps(agents)
+	sess.ReportEntryNotes(agents, noteAgentPolicyGaps)
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
+		a = emit.WithValidAgentLimitsInto(sess.NotesForPath(path), a, target, emit.AgentMaxTurns, emit.AgentBackground)
 		body := emit.WithHeader(agentMarkdown(a), emit.FormatMarkdown)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
 			return err
 		}
 	}
@@ -245,7 +246,6 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 // `isolation`". No translation, the values match. The vendor's
 // conditional is top-level `autoMemoryEnabled`, default false.
 func agentMarkdown(a spec.Entry) string {
-	a = emit.WithValidAgentLimits(a, target, emit.AgentMaxTurns, emit.AgentBackground)
 	resolved := emit.ResolveMeta(a.Meta, target)
 	desc, _ := resolved["description"].(string)
 	if desc == "" {
