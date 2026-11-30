@@ -17,6 +17,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 const testCompanionArchiveName = "agnostic-companion_darwin_arm64.tar.gz"
@@ -240,7 +243,7 @@ func TestInstallCompanion_StopsWhenTheDownloadDoesNotVerify(t *testing.T) {
 
 func TestInstallCompanion_DownloadsOnlyAReleaseForMacOSFetchedFromItsCommit(t *testing.T) {
 	source := t.TempDir()
-	if err := os.WriteFile(filepath.Join(source, "go.mod"), []byte("module companion\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(source, "go.mod"), []byte("module "+companionModule+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for name, build := range map[string]companionBuild{
@@ -294,5 +297,36 @@ func TestInstallCompanion_NamesHowToSkipAProvenanceCheckThatFails(t *testing.T) 
 	want := "download the companion: agnostic-companion_darwin_arm64.tar.gz: build provenance did not verify: gh crashed. If gh failed rather than the archive, AGNOSTIC_AI_VERIFY_ATTESTATION=0 installs it on the checksum alone"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A --source holding another Go module would build that module in the
+// companion's place, so it is refused, naming both modules, before any
+// build or download starts.
+func TestInstallCompanion_RefusesASourceOfAnotherModule(t *testing.T) {
+	source := t.TempDir()
+	if err := os.WriteFile(filepath.Join(source, "go.mod"), []byte("// a fork\nmodule \"example.com/other\" // not ours\n\ngo 1.24\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := `holds module "example.com/other", not the companion module "` + companionModule + `"`
+
+	tools := builtTools(t)
+	tools.build = func(context.Context, string, []string, func(string), ...string) error {
+		t.Error("built another module as the companion")
+		return nil
+	}
+	tools.download = func(context.Context, io.Writer, string, string) (string, error) {
+		t.Error("downloaded a companion")
+		return "", errNoPrebuiltCompanion
+	}
+	err := installCompanion(context.Background(), io.Discard, false, tools, t.TempDir(), companionBuild{goos: "darwin", version: "1.2.3", source: source, module: "v1.2.3"}, nil)
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), want) {
+		t.Errorf("installCompanion err = %v, want %s containing %q", err, errs.CodeFlagConflict, want)
+	}
+
+	testutil.TempCwd(t)
+	_, _, err = runSplit(t, "companion", "install", "--source", source)
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), want) {
+		t.Errorf("companion install err = %v, want %s containing %q", err, errs.CodeFlagConflict, want)
 	}
 }

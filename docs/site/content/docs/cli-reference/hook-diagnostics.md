@@ -246,7 +246,7 @@ The Cline VS Code extension also honors valid reply JSON after a nonzero exit an
 
 {% <details summary="JSON fields and example"> %}
 
-`--format json`, or `--json`, prints the same results as one JSON object; `--json` fails with any other `--format`. Each target has a `decision` (`allow`, `block`, `error`, `timeout`, or `not run` with a `reason`), its `warnings`, its `assumptions`, whether it is `counted`, and one entry per command. `exit_code` is `null` after a timeout or a command that did not start. `error` holds the reason the run fails. When a target cannot be set up, such as a matcher that is not a valid pattern, the object still prints, with `error` naming that target. No handler runs: each target checked before it is listed as `not run`, and one that was ready to run gives the setup failure as its `reason` and has no commands. The exit code is the same as in text:
+`--format json`, or `--json`, prints the same results as one JSON object; `--json` fails with any other `--format`. Each target has a `decision` (`allow`, `block`, `error`, `timeout`, or `not run` with a `reason`), its `warnings`, its `assumptions`, whether it is `counted`, and one entry per command. `exit_code` is `null` after a timeout or a command that did not start. `error` holds the reason the run fails. When a target cannot be set up, such as a matcher that is not a valid pattern, the object still prints, with `error` naming that target. No handler runs: each target checked before it is listed as `not run` and not `counted`. One that was ready to run, or that a matcher or `if` skipped, gives the setup failure in its `reason`, after any skip reason, and has no commands. The exit code is the same as in text:
 
 
 

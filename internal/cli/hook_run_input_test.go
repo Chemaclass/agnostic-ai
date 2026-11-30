@@ -97,3 +97,47 @@ func TestHookRun_JSONRunsNoTargetBeforeASetupError(t *testing.T) {
 		t.Errorf("a handler started before the setup error: %v", err)
 	}
 }
+
+// A target an `if` skipped before another target's setup failed is not
+// run either, so it keeps its skip reason, names the failure, and is not
+// counted. Claude reads the rule as a literal tool name that misses;
+// Qoder reads it as a pattern that does not compile.
+func TestHookRun_JSONCountsNoTargetSkippedBeforeASetupError(t *testing.T) {
+	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: 'Ba[sh'\ncommand: 'touch ran'\n")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, qoder]\n")
+
+	var stdout bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(&stdout)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"hook", "run", "guard", "--bash", "ls", "--format", "json"})
+	if err := root.Execute(); err == nil {
+		t.Fatal("a target that cannot be set up must fail the run")
+	}
+	var report struct {
+		Targets []struct {
+			Target   string `json:"target"`
+			Decision string `json:"decision"`
+			Reason   string `json:"reason"`
+			Counted  bool   `json:"counted"`
+		} `json:"targets"`
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
+		t.Fatalf("stdout must be one JSON object: %v\n%s", err, stdout.String())
+	}
+	if !strings.HasPrefix(report.Error, "qoder:") || len(report.Targets) != 1 {
+		t.Fatalf("want claude alone before the qoder setup error: %+v", report)
+	}
+	for _, r := range report.Targets {
+		if r.Counted || r.Decision != "not run" {
+			t.Errorf("%s: decision %q, counted %t; want not run and not counted", r.Target, r.Decision, r.Counted)
+		}
+		if !strings.Contains(r.Reason, "does not match") || !strings.Contains(r.Reason, report.Error) {
+			t.Errorf("%s: reason %q, want the skip reason and the setup failure", r.Target, r.Reason)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
+		t.Errorf("a handler started before the setup error: %v", err)
+	}
+}
