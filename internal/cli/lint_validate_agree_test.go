@@ -117,14 +117,13 @@ func TestLintAndValidate_NameADuplicateWithOneSentence(t *testing.T) {
 
 // clineMCPProject writes a project whose one target, cline, reads no MCP
 // server, with one MCP spec and the given extra config and spec lines.
-func clineMCPProject(t *testing.T, config, mcp string) string {
+func clineMCPProject(t *testing.T, config, mcp string) {
 	t.Helper()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n"+config)
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "files.yaml"), "command: npx\n"+mcp)
 	testutil.Chdir(t, dir)
 	silence(t)
-	return dir
 }
 
 // With on-unsupported: error sync rejects a spec its target cannot
