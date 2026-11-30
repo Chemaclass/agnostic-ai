@@ -136,8 +136,15 @@ func TestSyncJSON_LeavesTheSameStateAsTextSync(t *testing.T) {
 	if _, ok := textFiles["CLAUDE.md"]; ok {
 		t.Errorf("the moved entry point left CLAUDE.md behind")
 	}
-	if !strings.HasPrefix(textFiles[".gemini/skills/review"], "link to ") {
-		t.Errorf("the shared skill is not linked: %q", textFiles[".gemini/skills/review"])
+	// Where links fail, as on Windows without the symlink privilege,
+	// shared skills stay copies.
+	probe := t.TempDir()
+	if err := os.Symlink(probe, filepath.Join(probe, "link")); err == nil {
+		if !strings.HasPrefix(textFiles[".gemini/skills/review"], "link to ") {
+			t.Errorf("the shared skill is not linked: %q", textFiles[".gemini/skills/review"])
+		}
+	} else if !strings.Contains(textFiles[".gemini/skills/review/SKILL.md"], "Review.") {
+		t.Errorf("the shared skill has no copy: %q", textFiles[".gemini/skills/review/SKILL.md"])
 	}
 	merged, _ := textState["merged"].(map[string]any)
 	if _, ok := merged[".gemini/settings.json"]; !ok {
