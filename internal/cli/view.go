@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -59,15 +60,26 @@ func checkDirFlag(dir string) error {
 }
 
 // dirFlagError words the stat result of the folder --dir names, with dir
-// as typed. It returns nil for a folder and for an error other than a
-// missing path.
+// as typed, and gives it the flag error code. It returns nil for a
+// folder and for an error other than a missing path or a path that is
+// no folder, such as a permission error.
 func dirFlagError(dir string, info fs.FileInfo, err error) error {
-	if errors.Is(err, fs.ErrNotExist) {
-		return &wordedError{err: err, msg: "--dir " + printableArg(dir) + ": no such directory"}
-	} else if err == nil && !info.IsDir() {
-		return &wordedError{err: syscall.ENOTDIR, msg: "--dir " + printableArg(dir) + ": not a directory"}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return flagPathError(err, "--dir "+printableArg(dir)+": no such directory")
+	case errors.Is(err, syscall.ENOTDIR):
+		return flagPathError(err, "--dir "+printableArg(dir)+": not a directory")
+	case err == nil && !info.IsDir():
+		return flagPathError(syscall.ENOTDIR, "--dir "+printableArg(dir)+": not a directory")
 	}
 	return nil
+}
+
+// flagPathError is a flag value naming a path that is missing or no
+// folder: msg with the flag error code, and cause underneath for
+// errors.Is.
+func flagPathError(cause error, msg string) error {
+	return errs.Coded(errs.CodeFlagConflict, "%w", &wordedError{err: cause, msg: msg})
 }
 
 // load reads the configuration and specs. The user configuration has

@@ -233,14 +233,14 @@ func TestDirFlag_NamesAMissingFolderInOneMessage(t *testing.T) {
 	writeFile(t, file, "x")
 	for _, args := range [][]string{{"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
 		_, err := runCLI(t, append(args, "--dir", missing)...)
-		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + missing + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
 		}
 		_, err = runCLI(t, append(args, "--dir", file)...)
-		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + file + ": not a directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 	}
@@ -333,18 +333,18 @@ func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
 	odd := filepath.Join(t.TempDir(), "gone\U0000200B")
 	for _, args := range [][]string{{"view", "--json"}, {"view", "--addr", "127.0.0.1:0"}, {"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
 		_, err := runCLI(t, append(args, "--dir", missing)...)
-		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + missing + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
 		}
 		_, err = runCLI(t, append(args, "--dir", file)...)
-		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + file + ": not a directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 		_, err = runCLI(t, append(args, "--dir", odd)...)
-		if want := "--dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %q, want %q", args, err, want)
 		}
 	}

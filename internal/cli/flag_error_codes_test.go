@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -74,6 +75,16 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"serve", "--addr", "127.0.0.1"},
 		{"serve", "--addr", "0.0.0.0:4310"},
 		{"serve", "--ui", "agnostic-ai.yaml"},
+		{"serve", "--ui", "missing-ui"},
+		{"serve", "--ui", "agnostic-ai.yaml/child"},
+		{"serve", "--dir", "agnostic-ai.yaml"},
+		{"serve", "--dir", "agnostic-ai.yaml/child"},
+		{"view", "--json", "--dir", "agnostic-ai.yaml"},
+		{"view", "--json", "--dir", "agnostic-ai.yaml/child"},
+		{"mcp", "tools", "--dir", "agnostic-ai.yaml"},
+		{"mcp", "tools", "--dir", "missing-dir"},
+		{"packs", "add", "./pack", "--name", "a/b"},
+		{"init", "--preset", "zzz"},
 		{"packs", "add", ".git"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -189,5 +200,30 @@ func TestServe_UIFolderBehindADeniedParentIsNoFlagError(t *testing.T) {
 	}
 	if got := errs.CodeOf(err); got != "" {
 		t.Errorf("code = %q, want none: %v", got, err)
+	}
+}
+
+// A --dir or --ui path that names a file or runs through one keeps the
+// not-a-folder cause under the flag error code.
+func TestPathFlags_KeepTheNotADirectoryCause(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows reports a path through a file as missing")
+	}
+	for _, args := range [][]string{
+		{"serve", "--ui", "agnostic-ai.yaml/child"},
+		{"serve", "--dir", "agnostic-ai.yaml/child"},
+		{"serve", "--ui", "agnostic-ai.yaml"},
+		{"serve", "--dir", "agnostic-ai.yaml"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir := newProject(t)
+			t.Setenv("HOME", filepath.Join(dir, "home"))
+
+			_, _, err := runSplit(t, args...)
+
+			if !errors.Is(err, syscall.ENOTDIR) || errs.CodeOf(err) != errs.CodeFlagConflict {
+				t.Errorf("err = %v, want the flag error code over ENOTDIR", err)
+			}
+		})
 	}
 }

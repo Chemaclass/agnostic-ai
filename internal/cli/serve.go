@@ -271,13 +271,14 @@ func resolveServeUIDir(dir string) (string, error) {
 		return "", fmt.Errorf("resolve --ui %s: %w", dir, err)
 	}
 	info, err := os.Stat(abs)
+	msg := "--ui " + dir + " is not a directory"
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return "", errs.Coded(errs.CodeFlagConflict, "--ui %s is not a directory", dir)
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return "", flagPathError(err, msg)
 	case err != nil:
 		return "", fmt.Errorf("--ui %s: %w", dir, err)
 	case !info.IsDir():
-		return "", errs.Coded(errs.CodeFlagConflict, "--ui %s is not a directory", dir)
+		return "", flagPathError(syscall.ENOTDIR, msg)
 	}
 	return abs, nil
 }

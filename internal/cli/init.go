@@ -117,7 +117,7 @@ func newInitCmd() *cobra.Command {
 			}
 			if preset != "" {
 				if err := validatePresetName(preset); err != nil {
-					return err
+					return errs.Coded(errs.CodeFlagConflict, "%w", err)
 				}
 			}
 			if err := checkScaffoldLinks(".", base, preset, demo, memory); err != nil {
