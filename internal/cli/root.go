@@ -65,29 +65,14 @@ func NewRootCmd(version string) *cobra.Command {
 		vf.Shorthand = ""
 	}
 
-	// run is this root's execution in progress; wired holds the
-	// commands whose RunE already ends it.
-	var run *runState
-	wired := map[*cobra.Command]bool{}
-	endThisRun := func() {
-		endRun(run)
-		run = nil
-		markRunFlagsSeen(root)
-	}
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
-		dropStaleRunFlags(root)
 		v, _ := cmd.Flags().GetCount("verbose")
 		if quiet && v > 0 {
 			return errors.New("--quiet and --verbose are mutually exclusive")
 		}
 		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}
 		gitquery.Reset()
-		if !wired[cmd] {
-			wired[cmd] = true
-			endRunWithCommand(cmd, endThisRun)
-		}
-		endRun(run)
-		run = beginRun(quiet, v)
+		beginRun(quiet, v)
 		return nil
 	}
 
