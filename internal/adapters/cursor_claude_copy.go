@@ -1,6 +1,8 @@
 package adapters
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
@@ -13,10 +15,11 @@ import (
 // CursorRunsClaudeCopy reports whether Cursor runs the Claude Code copy
 // of the hook spec source: cfg syncs claude, and the Claude Code emitter
 // writes a command handler for it on an event Cursor runs from Claude
-// Code's settings files. It resolves the spec for Claude Code the way
-// sync does, so `x-claude` overrides and a missing handler count.
+// Code's settings files, in a settings file Cursor loads. It resolves
+// the spec for Claude Code the way sync does, so `x-claude` overrides, a
+// missing handler, and a moved `outputs.claude.dir` count.
 func CursorRunsClaudeCopy(cfg *config.Config, source spec.Entry) bool {
-	if cfg == nil || !slices.Contains(cfg.Targets, "claude") {
+	if cfg == nil || !slices.Contains(cfg.Targets, "claude") || !cursorLoadsClaudeSettings(cfg) {
 		return false
 	}
 	hooks := emit.TargetHooks("claude", spec.Bundle{Hooks: []spec.Entry{source}}.HooksFor("claude"))
@@ -63,4 +66,24 @@ func cursorHookCopyBySource(cfg *config.Config, sources []spec.Entry) func(spec.
 		}
 		return true
 	}
+}
+
+// cursorLoadsClaudeSettings reports whether Claude Code's settings file,
+// as cfg resolves it, is one Cursor loads: `.claude/settings.json` or
+// `.claude/settings.local.json` under the project root, or under the
+// home directory for user scope, which keeps the default directory
+// (cursor.com/docs/reference/third-party-hooks).
+func cursorLoadsClaudeSettings(cfg *config.Config) bool {
+	path := filepath.Clean(claude.SettingsFilePath(cfg))
+	if filepath.IsAbs(path) {
+		wd, err := os.Getwd()
+		if err != nil {
+			return false
+		}
+		if path, err = filepath.Rel(wd, path); err != nil {
+			return false
+		}
+	}
+	path = filepath.ToSlash(path)
+	return path == ".claude/settings.json" || path == ".claude/settings.local.json"
 }

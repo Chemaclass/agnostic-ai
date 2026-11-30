@@ -27,8 +27,13 @@ func cursorDroppedHookEvent(e spec.Entry, targets []string) string {
 // lintCursorHookEvents flags a hook that reaches Cursor on an event
 // `.cursor/hooks.json` does not have, so sync leaves it out there
 // (LINT070, warning). Validate passes it when another target knows the
-// event.
-func lintCursorHookEvents(hooks []spec.Entry, targets []string) []lintFinding {
+// event. cfg is the project config, so a moved Claude Code settings file
+// counts; nil, for the user scope, keeps the default one.
+func lintCursorHookEvents(cfg *config.Config, hooks []spec.Entry, targets []string) []lintFinding {
+	copyCfg := &config.Config{Targets: targets}
+	if cfg != nil {
+		copyCfg = &config.Config{Targets: targets, Outputs: cfg.Outputs}
+	}
 	var out []lintFinding
 	for _, h := range hooks {
 		event := cursorDroppedHookEvent(h, targets)
@@ -38,7 +43,7 @@ func lintCursorHookEvents(hooks []spec.Entry, targets []string) []lintFinding {
 			continue
 		}
 		message := fmt.Sprintf("Hook %q reaches cursor with event %s, which .cursor/hooks.json does not have, so sync leaves it out there. Use on: with a portable event, set x-cursor.event, or add target-exclude: cursor", h.Name, event)
-		if adapters.CursorRunsClaudeCopy(&config.Config{Targets: targets}, h) {
+		if adapters.CursorRunsClaudeCopy(copyCfg, h) {
 			message += ". " + cursor.ClaudeCopyNote
 		}
 		out = append(out, lintFinding{Code: "LINT070", Severity: lintWarn, Path: h.Path, Message: message})
