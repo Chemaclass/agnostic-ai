@@ -1,3 +1,8 @@
+// Parts of this file are adapted from github.com/spf13/cobra v1.10.2
+// (Apache License 2.0, Copyright 2013-2023 The Cobra Authors) and
+// github.com/spf13/pflag v1.0.9 (BSD 3-Clause, Copyright 2012 Alex Ogier
+// and The Go Authors). See LICENSE-third-party at the repository root.
+
 package cli
 
 import (
