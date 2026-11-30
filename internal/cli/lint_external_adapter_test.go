@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,5 +80,40 @@ func TestLintDeadSpecs_KeepsACommandAnExternalAdapterNeverReceives(t *testing.T)
 	}
 	if got, want := strings.Join(paths, " "), "commands/c.md rules/mine.md"; got != want {
 		t.Errorf("dead specs = %q, want %q", got, want)
+	}
+}
+
+// sync leaves a portable on: hook out of an external adapter's bundle, as
+// it maps no native event for that target, so no tool runs it: lint,
+// validate and the hook form say so. A native event hook reaches the
+// adapter, which may run it, so it is not called unread.
+func TestLintValidateAndHookForm_CallAPortableHookAnExternalAdapterNeverGetsUnread(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [fakex]\n")
+	portable := filepath.Join(".agnostic-ai", "hooks", "portable.yaml")
+	writeFile(t, portable, "name: portable\non: stop\ncommand: make lint\n")
+	native := filepath.Join(".agnostic-ai", "hooks", "native.yaml")
+	writeFile(t, native, "name: native\nevent: Stop\ncommand: make lint\n")
+
+	sentence := "hook spec not consumed by any enabled target; targets that support hooks: "
+	lintOut, _, _ := runSplit(t, "lint")
+	if _, found := lineWithPrefix(lintOut, "LINT004 [warn] "+portable+": "+sentence); !found {
+		t.Errorf("lint did not call the portable hook unread:\n%s", lintOut)
+	}
+	if line, found := lineWithPrefix(lintOut, "LINT004 [warn] "+native+": "); found {
+		t.Errorf("lint called the native hook unread: %s", line)
+	}
+	_, notes, _ := runSplit(t, "validate")
+	if _, found := lineWithPrefix(notes, "note: LINT004 "+portable+": "+sentence); !found {
+		t.Errorf("validate did not note the portable hook:\n%s", notes)
+	}
+	if line, found := lineWithPrefix(notes, "note: LINT004 "+native+": "); found {
+		t.Errorf("validate noted the native hook: %s", line)
+	}
+	rec := hookEditRequest(t, newEditHandler(dir, false), hookEditBody("lint-on-stop", "stop", "make lint"))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "lint-on-stop.yaml: "+sentence) {
+		t.Errorf("hook form saved a hook no tool runs: %d %s", rec.Code, rec.Body)
 	}
 }

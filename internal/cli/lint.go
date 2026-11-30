@@ -468,28 +468,29 @@ func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) 
 	return out
 }
 
-// deadSpecs returns the specs whose kind no enabled target reads. lint,
-// validate and the web client all ask it, so they cannot disagree. The
-// support table knows the built-in targets only. An external adapter
-// declares nothing, so a spec handed to an enabled one is not known to
-// be unread and is left out.
+// deadSpecs returns the specs no enabled target reads. lint, validate and
+// the web client all ask it, so they cannot disagree. It asks about the
+// bundle sync hands each target (syncHandsTo), so a spec scoped away from
+// a target, or a portable hook it maps to no event, does not count as
+// read there. A built-in target reads what the support table says. An
+// external adapter declares nothing, so a spec it is handed is not known
+// to be unread and is left out.
 func deadSpecs(entries []spec.Entry, targets []string, support kindSupport) []spec.Entry {
-	enabled := setOf(targets...)
-	var externals []string
-	for _, target := range targets {
-		if _, builtin := adapters.Get(target); !builtin {
-			externals = append(externals, target)
-		}
-	}
 	var out []spec.Entry
 	for _, e := range entries {
-		if anyTargetSupports(e.Kind, enabled, support) {
-			continue
+		read := slices.ContainsFunc(targets, func(target string) bool {
+			if !syncHandsTo(e, target) {
+				return false
+			}
+			if _, builtin := adapters.Get(target); !builtin {
+				return external.Receives(e.Kind)
+			}
+			_, supports := support[e.Kind][target]
+			return supports
+		})
+		if !read {
+			out = append(out, e)
 		}
-		if external.Receives(e.Kind) && slices.ContainsFunc(externals, e.EmitsTo) {
-			continue
-		}
-		out = append(out, e)
 	}
 	return out
 }
