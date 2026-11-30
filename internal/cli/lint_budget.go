@@ -207,10 +207,18 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			load.path = trae.RulesDir(cfg)
 		}
 		f, ok := fileOf[t]
-		// With Copilot's file moved elsewhere, VS Code chat still loads
-		// the native file another target writes, not Copilot's own.
-		if t == "copilot" && vscodeFile != nil && (!ok || !adapters.IsVSCodeCopilotInstructions(f.Path)) {
-			f, ok = *vscodeFile, true
+		// VS Code chat loads the native file, whichever target writes it,
+		// and never a Copilot file moved elsewhere.
+		vscodeAgents := false
+		if t == "copilot" {
+			f, ok = entryPointFile{}, vscodeFile != nil
+			if ok {
+				f = *vscodeFile
+			}
+			vscodeAgents = agentsFile != nil && adapters.VSCodeAgentsMdOnAfter(cfg, true)
+			if !ok && vscodeAgents {
+				f, ok, vscodeAgents = *agentsFile, true, false
+			}
 		}
 		if ok {
 			load.path = f.Path
@@ -221,7 +229,7 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 			}
 		}
-		if t == "copilot" && agentsFile != nil && (adapters.VSCodeReadsRootAgents(cfg) || vscodeFile != nil && adapters.VSCodeAgentsMdOnAfter(cfg, true)) {
+		if vscodeAgents && f.Path != agentsFile.Path {
 			load.add("AGENTS.md", wordsIn(agentsFile.Content))
 			load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 		}

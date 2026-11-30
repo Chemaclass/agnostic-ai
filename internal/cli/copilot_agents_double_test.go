@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -191,5 +192,86 @@ func TestLint_CountsTheNativeFilesVSCodeLoadsWithACopilotFileOverride(t *testing
 	}
 	if strings.Contains(line, "COPILOT.md") {
 		t.Errorf("VS Code never loads COPILOT.md:\n%s", line)
+	}
+}
+
+// Off Windows a backslash is part of the file name, so sync writes a
+// root file VS Code never reads and must leave the key alone.
+func TestSync_BackslashCopilotFileIsNotTheNativePathOffWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a backslash separates paths on Windows")
+	}
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: '.github\\copilot-instructions.md'\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+
+	runSyncOK(t)
+	if _, err := os.Stat(`.github\copilot-instructions.md`); err != nil {
+		t.Errorf("sync did not write the literal root file: %v", err)
+	}
+	if _, err := os.Stat(vscodeSettings); err == nil {
+		t.Errorf("%s written:\n%s", vscodeSettings, readFile(t, vscodeSettings))
+	}
+}
+
+// With Copilot moved and no native file, VS Code chat loads only
+// AGENTS.md, so Copilot's budget counts that and never COPILOT.md.
+func TestLint_CountsOnlyAGENTSMdWithACopilotFileOverrideAndNoNativeFile(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(120)+"\n")
+	runSyncOK(t)
+
+	out, _ := runCLI(t, "lint")
+	var line string
+	for _, l := range findingLines(out, "LINT011") {
+		if strings.Contains(l, "copilot") {
+			line = l
+		}
+	}
+	if !strings.HasPrefix(line, "LINT011 [warn] AGENTS.md:") || strings.Contains(line, "COPILOT.md") {
+		t.Errorf("copilot's line should count AGENTS.md alone:\n%s", line)
+	}
+	out, err := runCLI(t, "explain", "--context", "--target", "copilot", "--json")
+	if err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "COPILOT.md") || !strings.Contains(out, `"source": "AGENTS.md"`) {
+		t.Errorf("explain --context should attribute AGENTS.md, not COPILOT.md:\n%s", out)
+	}
+}
+
+// A false an earlier sync wrote goes on the next sync once Copilot moves,
+// so lint and the plan already count both files VS Code then loads. A
+// false the user wrote stays and keeps AGENTS.md out.
+func TestLintAndPlan_SeeTheReleasedVSCodeSettingBeforeTheNextSync(t *testing.T) {
+	moved := "version: 1\ntargets: [copilot, claude, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n  claude:\n    file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n"
+	for name, userFalse := range map[string]bool{"sync owned": false, "user owned": true} {
+		t.Run(name, func(t *testing.T) {
+			budgetProject(t, "targets: [copilot, claude, codex]\nlint:\n  instructions-words: 100\n")
+			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(80)+"\n")
+			if userFalse {
+				writeFile(t, vscodeSettings, "{\n  "+agentsMdOff+"\n}\n")
+			}
+			runSyncOK(t)
+			if got := readFile(t, vscodeSettings); !strings.Contains(got, agentsMdOff) {
+				t.Fatalf("%s lacks %s:\n%s", vscodeSettings, agentsMdOff, got)
+			}
+
+			writeFile(t, "agnostic-ai.yaml", moved)
+			line := copilotBudgetLine(t)
+			countsAgents := strings.Contains(line, ".github/copilot-instructions.md") && strings.Contains(line, "AGENTS.md ")
+			if countsAgents == userFalse {
+				t.Errorf("lint before the second sync, AGENTS.md counted = %v, want %v:\n%s", countsAgents, !userFalse, line)
+			}
+			if noted := hasNote(syncNotes(t, "--dry-run"), copilotBothNote); noted == userFalse {
+				t.Errorf("sync --dry-run double-load note = %v, want %v", noted, !userFalse)
+			}
+
+			runSyncOK(t)
+			// Sync created the file for its key, so releasing the key removes it.
+			after, _ := os.ReadFile(vscodeSettings)
+			if kept := strings.Contains(string(after), agentsMdOff); kept != userFalse {
+				t.Errorf("after the second sync, false kept = %v, want %v", kept, userFalse)
+			}
+		})
 	}
 }

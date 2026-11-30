@@ -1,6 +1,7 @@
 package emit
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -17,7 +18,9 @@ func TestCopilotSharesRootAgents_OnlyAtTheNativePath(t *testing.T) {
 		{"default path", "", true},
 		{"native path set explicitly", ".github/copilot-instructions.md", true},
 		{"native path, unclean spelling", "./.github/copilot-instructions.md", true},
-		{"native path, Windows separators", `.github\copilot-instructions.md`, true},
+		// The writer cleans with host rules: a backslash separates on
+		// Windows and is a literal name character elsewhere.
+		{"backslash spelling", `.github\copilot-instructions.md`, runtime.GOOS == "windows"},
 		{"override elsewhere", "COPILOT.md", false},
 		{"override in .github", ".github/COPILOT.md", false},
 	} {

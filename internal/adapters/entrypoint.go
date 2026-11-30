@@ -451,8 +451,8 @@ const VSCodeCopilotInstructions = emit.VSCodeCopilotInstructions
 // IsVSCodeCopilotInstructions re-exports emit.IsVSCodeCopilotInstructions.
 func IsVSCodeCopilotInstructions(p string) bool { return emit.IsVSCodeCopilotInstructions(p) }
 
-// VSCodeReadsRootAgents re-exports emit.VSCodeReadsRootAgents.
-func VSCodeReadsRootAgents(cfg *config.Config) bool { return emit.VSCodeReadsRootAgents(cfg) }
+// CopilotBesideRootAgents re-exports emit.CopilotBesideRootAgents.
+func CopilotBesideRootAgents(cfg *config.Config) bool { return emit.CopilotBesideRootAgents(cfg) }
 
 // VSCodeAgentsMdOnAfter re-exports emit.VSCodeAgentsMdOnAfter.
 func VSCodeAgentsMdOnAfter(cfg *config.Config, copilotRuns bool) bool {

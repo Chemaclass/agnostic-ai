@@ -873,9 +873,9 @@ func runWrittenFiles(run []string, runFiles []entryPointFile, written map[string
 }
 
 // vscodeReadsRootAgents reports whether VS Code chat loads the root
-// AGENTS.md after a run of targets. Only a run with Copilot sets the key,
-// and only while Copilot writes the native file; the caller checks that
-// the native file exists, whatever outputs.copilot.file says.
+// AGENTS.md another target syncs beside Copilot after a run of targets.
+// Only a run with Copilot sets or releases the key; the caller checks
+// that the native file exists, whatever outputs.copilot.file says.
 func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
-	return adapters.VSCodeAgentsMdOnAfter(cfg, slices.Contains(run, "copilot"))
+	return adapters.CopilotBesideRootAgents(cfg) && adapters.VSCodeAgentsMdOnAfter(cfg, slices.Contains(run, "copilot"))
 }

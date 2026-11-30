@@ -4,9 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"path"
+	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -31,20 +30,20 @@ const VSCodeCopilotInstructions = ".github/copilot-instructions.md"
 // With outputs.copilot.file elsewhere VS Code never loads Copilot's
 // file, so AGENTS.md is its only instructions file and stays on.
 func CopilotSharesRootAgents(cfg *config.Config) bool {
-	return copilotBesideRootAgents(cfg) && IsVSCodeCopilotInstructions(EntryPointPath(cfg, "copilot"))
+	return CopilotBesideRootAgents(cfg) && IsVSCodeCopilotInstructions(EntryPointPath(cfg, "copilot"))
 }
 
-// IsVSCodeCopilotInstructions reports whether p names the file VS Code
-// chat loads. It compares slash forms, so a Windows spelling matches on
-// any OS.
+// IsVSCodeCopilotInstructions reports whether sync writes p at the file
+// VS Code chat loads. It cleans p as the writer does: a backslash
+// separates on Windows and is part of the name elsewhere.
 func IsVSCodeCopilotInstructions(p string) bool {
-	return path.Clean(strings.ReplaceAll(p, `\`, "/")) == VSCodeCopilotInstructions
+	return filepath.Clean(p) == filepath.FromSlash(VSCodeCopilotInstructions)
 }
 
-// copilotBesideRootAgents reports whether Copilot is selected next to
+// CopilotBesideRootAgents reports whether Copilot is selected next to
 // another target that syncs the root AGENTS.md, wherever Copilot's own
 // file goes.
-func copilotBesideRootAgents(cfg *config.Config) bool {
+func CopilotBesideRootAgents(cfg *config.Config) bool {
 	if cfg == nil || !slices.Contains(cfg.Targets, "copilot") || EntryPointPath(cfg, "copilot") == "AGENTS.md" || cfg.IsUnmanaged("AGENTS.md") {
 		return false
 	}
@@ -64,26 +63,27 @@ func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
 		return false
 	}
 	raw, found := vscodeAgentsMdValue()
-	return !found || unchangedSince(priorMergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)
+	return !found || syncOwnsVSCodeAgentsMd(raw)
 }
 
-// VSCodeReadsRootAgents reports whether VS Code chat still loads the
-// root AGENTS.md next to Copilot's instructions file after sync.
-func VSCodeReadsRootAgents(cfg *config.Config) bool {
-	return CopilotSharesRootAgents(cfg) && VSCodeAgentsMdOnAfter(cfg, true)
-}
-
-// VSCodeAgentsMdOnAfter reports whether VS Code chat reads the synced
-// root AGENTS.md beside Copilot after a sync, whatever file Copilot
-// writes, so a caller can pair it with the native file on disk. Only a
-// sync that runs Copilot turns the key off; otherwise the key's current
-// value decides, and an absent key is VS Code's default, on.
+// VSCodeAgentsMdOnAfter reports whether VS Code chat reads the root
+// AGENTS.md after a sync. Only a sync that runs Copilot touches the key:
+// it sets false while Copilot shares the root AGENTS.md, and otherwise
+// releases the false an earlier sync wrote. A value the user wrote, or
+// one a sync without Copilot leaves, decides as it stands, and an absent
+// key is VS Code's default, on.
 func VSCodeAgentsMdOnAfter(cfg *config.Config, copilotRuns bool) bool {
-	if !copilotBesideRootAgents(cfg) || copilotRuns && SyncSetsVSCodeAgentsMd(cfg) {
-		return false
-	}
 	raw, found := vscodeAgentsMdValue()
+	if copilotRuns && !cfg.IsUnmanaged(VSCodeSettingsFile) && (!found || syncOwnsVSCodeAgentsMd(raw)) {
+		return !CopilotSharesRootAgents(cfg)
+	}
 	return !found || !bytes.Equal(bytes.TrimSpace(raw), []byte("false"))
+}
+
+// syncOwnsVSCodeAgentsMd reports whether raw is still the value the last
+// sync recorded for the key, the record sync uses to release it.
+func syncOwnsVSCodeAgentsMd(raw json.RawMessage) bool {
+	return unchangedSince(priorMergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)
 }
 
 func vscodeAgentsMdValue() (json.RawMessage, bool) {
