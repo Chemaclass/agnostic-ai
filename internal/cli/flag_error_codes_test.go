@@ -62,6 +62,14 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"init", "--gitignore", "off"},
 		{"explain", "--file", "x", "--target", "cline"},
 		{"explain", "--file", ".agnostic-ai", "--target", "claude"},
+		{"approvals", "log", "--since", "yesterday"},
+		{"status", "--no-such-flag"},
+		{"graph", "--format"},
+		{"serve", "--switch-back", "127.0.0.1"},
+		{"serve", "--addr", "127.0.0.1"},
+		{"serve", "--addr", "0.0.0.0:4310"},
+		{"serve", "--ui", "agnostic-ai.yaml"},
+		{"packs", "add", ".git"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := newProject(t)
@@ -79,6 +87,30 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 			}
 			if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
 				t.Errorf("ErrorText has no fix line:\n%s", text)
+			}
+		})
+	}
+}
+
+// Only flag errors get the flag code: an unknown command and a wrong
+// number of arguments keep the error they had.
+func TestFlagErrorCode_LeavesCommandAndArgumentErrorsAlone(t *testing.T) {
+	for _, args := range [][]string{
+		{"no-such-command"},
+		{"why"},
+		{"why", "a", "b"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir := newProject(t)
+			t.Setenv("HOME", filepath.Join(dir, "home"))
+
+			_, _, err := runSplit(t, args...)
+
+			if err == nil {
+				t.Fatal("want an error, got none")
+			}
+			if got := errs.CodeOf(err); got != "" {
+				t.Errorf("code = %q, want none; error: %v", got, err)
 			}
 		})
 	}

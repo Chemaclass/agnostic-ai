@@ -271,7 +271,7 @@ func resolveServeUIDir(dir string) (string, error) {
 		return "", fmt.Errorf("resolve --ui %s: %w", dir, err)
 	}
 	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("--ui %s is not a directory", dir)
+		return "", errs.Coded(errs.CodeFlagConflict, "--ui %s is not a directory", dir)
 	}
 	return abs, nil
 }
@@ -549,7 +549,7 @@ var lookupServePort = net.LookupPort
 func validateAddrFlag(flag, addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return errors.New(flag + " needs host:port, for example " + defaultServeAddr)
+		return errs.Coded(errs.CodeFlagConflict, "%s needs host:port, for example %s", flag, defaultServeAddr)
 	}
 	// The listener takes what this takes, so this refuses only what it
 	// would refuse, without binding: an empty port and 0 ask for any
@@ -561,18 +561,18 @@ func validateAddrFlag(flag, addr string) error {
 	if port != "" && strings.Trim(port, "0123456789") == "" {
 		n, err := strconv.ParseUint(port, 10, 64)
 		if err != nil || n > 65535 {
-			return fmt.Errorf("%s: port %s is out of range (1 to 65535)", flag, port)
+			return errs.Coded(errs.CodeFlagConflict, "%s: port %s is out of range (1 to 65535)", flag, port)
 		}
 		number = int(n)
 	} else if port != "" {
 		n, err := lookupServePort("tcp", port)
 		if err != nil {
-			return fmt.Errorf("%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
+			return errs.Coded(errs.CodeFlagConflict, "%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
 		}
 		number = n
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
+		return errs.Coded(errs.CodeFlagConflict, "%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
 	}
 	return nil
 }

@@ -19,6 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -235,7 +236,7 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 		name = derivePackName(src)
 	}
 	if name == "" {
-		return fmt.Errorf("packs add: cannot derive a pack name from %q; pass --name", source)
+		return errs.Coded(errs.CodeFlagConflict, "packs add: cannot derive a pack name from %q; pass --name", source)
 	}
 	if err := validatePackName(name); err != nil {
 		return err

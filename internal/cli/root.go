@@ -66,6 +66,12 @@ func NewRootCmd(version string) *cobra.Command {
 		vf.Shorthand = ""
 	}
 
+	// A flag cobra cannot parse, such as an unknown flag, a flag with no
+	// value or a value of the wrong type, gets the flag error code. The
+	// message stays cobra's. A command with its own handler keeps it.
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return errs.Coded(errs.CodeFlagConflict, "%w", err)
+	})
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		v, _ := cmd.Flags().GetCount("verbose")
 		if quiet && v > 0 {

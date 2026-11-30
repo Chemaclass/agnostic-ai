@@ -311,8 +311,11 @@ func TestServe_AddressErrorsArePlainAndSayTheAcceptedForm(t *testing.T) {
 	} {
 		for _, args := range [][]string{{"serve", "--addr", addr}, {"view", "--json", "--addr", addr}} {
 			_, err := runCLI(t, args...)
-			if err == nil || err.Error() != want {
+			if err == nil || err.Error() != "[AAI-302] "+want {
 				t.Errorf("%q: error = %v, want %q", args, err, want)
+			}
+			if err != nil && !strings.Contains(ErrorText(err), "\n  fix: ") {
+				t.Errorf("%q: no fix line in %q", args, ErrorText(err))
 			}
 		}
 	}
@@ -401,7 +404,7 @@ func TestServe_LoopbackExampleUsesTheResolvedPort(t *testing.T) {
 		"localhost:":      "--addr localhost: must use a loopback IP, for example 127.0.0.1:0",
 		"localhost:00080": "--addr localhost:00080 must use a loopback IP, for example 127.0.0.1:80",
 	} {
-		if err := validateServeAddr(addr); err == nil || err.Error() != want {
+		if err := validateServeAddr(addr); err == nil || err.Error() != "[AAI-302] "+want {
 			t.Errorf("%q: error = %q, want %q", addr, err, want)
 		}
 	}
@@ -411,7 +414,11 @@ func TestServe_WordsASwitchBackAddressLikeAnAddr(t *testing.T) {
 	silence(t)
 	cmd := newServeCmd()
 	cmd.SetArgs([]string{"--addr", "127.0.0.1:0", "--switch-back", "127.0.0.1"})
-	if err := cmd.Execute(); err == nil || err.Error() != "--switch-back needs host:port, for example 127.0.0.1:4310" {
+	err := cmd.Execute()
+	if err == nil || err.Error() != "[AAI-302] --switch-back needs host:port, for example 127.0.0.1:4310" {
 		t.Errorf("error = %v", err)
+	}
+	if err != nil && (errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(ErrorText(err), "\n  fix: ")) {
+		t.Errorf("want the flag error code and a fix line: %q", ErrorText(err))
 	}
 }
