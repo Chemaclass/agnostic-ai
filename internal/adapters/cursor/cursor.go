@@ -213,8 +213,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	commandsDir := emit.OutputCommandsDir(cfg, target, defaultCommandsDir)
 	for _, c := range b.Commands {
 		path := commandsDir + "/" + c.Name + ".md"
-		sess.RecordEntryDestination(path, c)
-		if err := sess.WriteFile(path, emit.WithHeader(command(c), emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(command(c), emit.FormatMarkdown), dryRun, c); err != nil {
 			return err
 		}
 	}
@@ -432,8 +431,7 @@ func emitReviews(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun b
 				over += len(byScope[scope])
 			}
 		}
-		sess.RecordEntryDestination(path, byScope[scope]...)
-		if err := sess.WriteFile(path, content, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, content, dryRun, byScope[scope]...); err != nil {
 			return err
 		}
 	}

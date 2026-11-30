@@ -195,8 +195,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if v, ok := meta["effort"]; ok && !slices.Contains((Adapter{}).SettingsEffortLevels(), fmt.Sprint(v)) {
 			return fmt.Errorf("%s: codebuddy: unsupported agent effort %v", a.Path, v)
 		}
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(markdown(meta, a.Body), emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(markdown(meta, a.Body), emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}

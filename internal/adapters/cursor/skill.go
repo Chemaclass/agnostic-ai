@@ -25,8 +25,7 @@ import (
 func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) error {
 	folder := filepath.Join(skillsDir, s.Name)
 	path := filepath.Join(folder, "SKILL.md")
-	sess.RecordEntryDestination(path, s)
-	if err := sess.WriteFile(path, emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun); err != nil {
+	if err := sess.WriteEntryFile(path, emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
 		return err
 	}
 	return sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun)

@@ -87,8 +87,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 			unmapped = append(unmapped, a)
 		}
 		body := emit.WithHeader(md, emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
 			return err
 		}
 	}

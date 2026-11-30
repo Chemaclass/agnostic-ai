@@ -139,8 +139,7 @@ func emitAssistants(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 			return err
 		}
 		path := filepath.Join(dir, a.Name+".yaml")
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(doc, emit.FormatYAML), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(doc, emit.FormatYAML), dryRun, a); err != nil {
 			return err
 		}
 	}

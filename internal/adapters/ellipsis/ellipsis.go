@@ -82,8 +82,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if f == nil {
 			continue
 		}
-		sess.RecordEntryDestination(f.path, f.entries...)
-		if err := sess.WriteFile(f.path, f.content, dryRun); err != nil {
+		if err := sess.WriteEntryFile(f.path, f.content, dryRun, f.entries...); err != nil {
 			return err
 		}
 	}

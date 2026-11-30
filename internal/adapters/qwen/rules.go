@@ -23,8 +23,7 @@ func emitPathRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, d
 		}
 		content := emit.WithHeader(emit.FrontmatterOrdered(meta, keys)+"\n"+r.Body, emit.FormatMarkdown)
 		path := filepath.Join(dir, r.Name+".md")
-		sess.RecordEntryDestination(path, r)
-		if err := sess.WriteFile(path, content, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, content, dryRun, r); err != nil {
 			return err
 		}
 	}

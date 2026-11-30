@@ -143,8 +143,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		folder := filepath.Join(skillsDir, s.Name)
 		path := filepath.Join(folder, "SKILL.md")
 		body := emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, s)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, s); err != nil {
 			return err
 		}
 		if err := sess.PropagateSkillAssets(s, folder, claudeSkillSkipFor(s), dryRun); err != nil {
@@ -156,8 +155,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	for _, c := range b.Commands {
 		path := filepath.Join(commandsDir, c.Name+".md")
 		body := emit.WithHeader(emit.DocumentStyled(c.Meta, c.MetaKeys, c.MetaStyles, c.Body, target), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, c)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, c); err != nil {
 			return err
 		}
 	}
@@ -756,8 +754,7 @@ func writeRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, dryR
 		if len(rules) == 0 && content == sb.String() {
 			return nil
 		}
-		sess.RecordEntryDestination(rulesFile, rules...)
-		return sess.WriteFile(rulesFile, content, dryRun)
+		return sess.WriteEntryFile(rulesFile, content, dryRun, rules...)
 	}
 	rulesDir := emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir))
 	scoped := map[string]*strings.Builder{}
@@ -765,8 +762,7 @@ func writeRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, dryR
 		path := filepath.Join(rulesDir, r.EffectiveScope(), r.Name+".md")
 		meta, keys := ruleMetaWithPaths(r.Meta, r.MetaKeys)
 		body := emit.WithHeader(emit.DocumentStyled(meta, keys, r.MetaStyles, r.Body, target), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, r)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, r); err != nil {
 			return err
 		}
 		if scope := r.EffectiveScope(); scope != "" {

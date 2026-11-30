@@ -286,8 +286,7 @@ func emitRules(sess *emit.Session, rules []spec.Entry, dir string, cfg *config.C
 		}
 		path := filepath.Join(dir, r.Name+".md")
 		body := emit.WithHeader(renderRule(r), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, r)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, r); err != nil {
 			return err
 		}
 	}
@@ -309,8 +308,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, agentsDir str
 		if hasUnmapped {
 			unmappedTools = append(unmappedTools, a)
 		}
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}

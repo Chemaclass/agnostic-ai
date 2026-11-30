@@ -85,8 +85,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	for _, r := range all {
 		body := emit.WithHeader(emit.DocumentStyled(r.meta, r.keys, r.entry.MetaStyles, r.entry.Body, target), emit.FormatMarkdown)
-		sess.RecordEntryDestination(r.path, r.entry)
-		if err := sess.WriteFile(r.path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(r.path, body, dryRun, r.entry); err != nil {
 			return err
 		}
 	}

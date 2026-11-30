@@ -218,8 +218,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		path := filepath.Join(dir, a.Name+".md")
 		a = emit.WithValidAgentLimitsInto(sess.NotesForPath(path), a, target, emit.AgentMaxTurns, emit.AgentBackground)
 		body := emit.WithHeader(agentMarkdown(a), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, a); err != nil {
 			return err
 		}
 	}

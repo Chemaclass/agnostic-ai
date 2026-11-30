@@ -480,8 +480,7 @@ func writeCommandTOML(sess *emit.Session, dir, name string, e spec.Entry, dryRun
 			return err
 		}
 	}
-	sess.RecordEntryDestination(path, e)
-	return sess.WriteFile(path, emit.HeaderBlock(emit.FormatTOML)+commandTOML(e), dryRun)
+	return sess.WriteEntryFile(path, emit.HeaderBlock(emit.FormatTOML)+commandTOML(e), dryRun, e)
 }
 
 func commandCustomMeta(e spec.Entry) (map[string]any, []string) {

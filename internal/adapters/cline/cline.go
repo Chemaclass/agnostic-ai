@@ -274,8 +274,7 @@ func emitAgentFiles(sess *emit.Session, agents []spec.Entry, dir string, dryRun 
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+agentExt)
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(agentFile(a), emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(agentFile(a), emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}
@@ -329,8 +328,7 @@ func emitWorkflows(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun
 		if cliOnly && !sess.IsUnmanaged(path) {
 			cliOnlyWorkflows++
 		}
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(renderWorkflow(a), emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(renderWorkflow(a), emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}

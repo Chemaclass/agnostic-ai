@@ -318,8 +318,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if overrodeList {
 			readonlyOverrodeTools = append(readonlyOverrodeTools, a)
 		}
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun, a); err != nil {
 			return err
 		}
 	}

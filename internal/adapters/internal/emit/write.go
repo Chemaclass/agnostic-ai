@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // WriteFile creates parent directories as needed and writes content to path.
@@ -26,6 +27,11 @@ import (
 // content; unchanged files are skipped and not rewritten.
 func (s *Session) WriteFile(path, content string, dryRun bool) error {
 	return s.writeFileWithMode(path, normalizeTrailingNewline(content), filePerm, false, dryRun)
+}
+
+func (s *Session) WriteEntryFile(path, content string, dryRun bool, entries ...spec.Entry) error {
+	s.RecordEntryDestination(path, entries...)
+	return s.WriteFile(path, content, dryRun)
 }
 
 // WriteGeneratedFile refuses to replace different bytes without proof of ownership.

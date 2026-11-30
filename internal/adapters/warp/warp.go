@@ -162,8 +162,7 @@ func emitWorkflows(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun
 			return err
 		}
 		path := filepath.Join(dir, a.Name+".yaml")
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(doc, emit.FormatYAML), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(doc, emit.FormatYAML), dryRun, a); err != nil {
 			return err
 		}
 	}

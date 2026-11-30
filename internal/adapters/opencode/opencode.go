@@ -394,8 +394,7 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 	for _, c := range commands {
 		path := filepath.Join(dir, c.Name+".md")
 		body := emit.WithHeader(commandFile(c), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, c)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, c); err != nil {
 			return err
 		}
 	}
@@ -414,8 +413,7 @@ func emitSkillCommands(sess *emit.Session, skills []spec.Entry, dir, skillsDir s
 		}
 		s.Body = emit.RelinkBundledAssets(s, s.Body, dir, filepath.Join(scoped, s.Name))
 		body := emit.WithHeader(commandFile(s), emit.FormatMarkdown)
-		sess.RecordEntryDestination(path, s)
-		if err := sess.WriteFile(path, body, dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, body, dryRun, s); err != nil {
 			return err
 		}
 	}

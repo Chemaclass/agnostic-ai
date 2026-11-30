@@ -86,8 +86,7 @@ func (s *Session) RulesDirectory(b spec.Bundle, opts RulesDirOpts, dryRun bool) 
 
 	for _, r := range b.Rules {
 		path := filepath.Join(RulesDirectoryEntryDir(opts, r), r.Name+opts.Ext)
-		s.RecordEntryDestination(path, r)
-		if err := s.WriteFile(path, opts.FormatRule(r), dryRun); err != nil {
+		if err := s.WriteEntryFile(path, opts.FormatRule(r), dryRun, r); err != nil {
 			return err
 		}
 	}
@@ -95,8 +94,7 @@ func (s *Session) RulesDirectory(b spec.Bundle, opts RulesDirOpts, dryRun bool) 
 		for _, a := range b.Agents {
 			name := opts.AgentPrefix + a.Name
 			path := filepath.Join(RulesDirectoryEntryDir(opts, a), name+opts.Ext)
-			s.RecordEntryDestination(path, a)
-			if err := s.WriteFile(path, opts.FormatAgent(a), dryRun); err != nil {
+			if err := s.WriteEntryFile(path, opts.FormatAgent(a), dryRun, a); err != nil {
 				return err
 			}
 		}
@@ -105,8 +103,7 @@ func (s *Session) RulesDirectory(b spec.Bundle, opts RulesDirOpts, dryRun bool) 
 		for _, sk := range b.Skills {
 			name := opts.SkillPrefix + sk.Name
 			path := filepath.Join(RulesDirectoryEntryDir(opts, sk), name+opts.Ext)
-			s.RecordEntryDestination(path, sk)
-			if err := s.WriteFile(path, opts.FormatSkill(sk), dryRun); err != nil {
+			if err := s.WriteEntryFile(path, opts.FormatSkill(sk), dryRun, sk); err != nil {
 				return err
 			}
 		}

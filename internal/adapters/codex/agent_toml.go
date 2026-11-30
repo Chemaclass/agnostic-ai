@@ -355,8 +355,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".toml")
 		body, skips := agentTOMLWithSkips(a)
-		sess.RecordEntryDestination(path, a)
-		if err := sess.WriteFile(path, emit.WithHeader(body, emit.FormatTOML), dryRun); err != nil {
+		if err := sess.WriteEntryFile(path, emit.WithHeader(body, emit.FormatTOML), dryRun, a); err != nil {
 			return err
 		}
 		if sess.IsUnmanaged(path) {
