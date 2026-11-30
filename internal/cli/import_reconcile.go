@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
@@ -106,13 +107,13 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 	for _, mapping := range mappings {
 		old, canonical, ok := strings.Cut(mapping, "=")
 		if !ok || !reconciliationPath(old) || !reconciliationPath(canonical) || old == canonical || strings.HasPrefix(old, canonical+"/") || strings.HasPrefix(canonical, old+"/") {
-			return plan, fmt.Errorf("invalid skill mapping %q: use distinct project-relative directories, old=new", mapping)
+			return plan, errs.Coded(errs.CodeFlagConflict, "invalid skill mapping %q: use distinct project-relative directories, old=new", mapping)
 		}
 		if canonical != cfg.Sources.Skills {
-			return plan, fmt.Errorf("mapping %q: destination must be configured sources.skills %q", mapping, cfg.Sources.Skills)
+			return plan, errs.Coded(errs.CodeFlagConflict, "mapping %q: destination must be configured sources.skills %q", mapping, cfg.Sources.Skills)
 		}
 		if seen[old] {
-			return plan, fmt.Errorf("duplicate native source mapping %q", old)
+			return plan, errs.Coded(errs.CodeFlagConflict, "duplicate native source mapping %q", old)
 		}
 		seen[old] = true
 		status, err := reconciliationGit("status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+old, ":(literal)"+canonical)

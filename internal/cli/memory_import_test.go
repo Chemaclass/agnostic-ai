@@ -784,6 +784,34 @@ func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) 
 	}
 }
 
+// Under --path the notes fact is imported-index-notes.md, so a notes name
+// another source would use is a flag mistake even when the index cannot
+// be read, while the notes name of this source reports the read error.
+func TestMemoryImport_PathNotesNameOfAnotherSourceIsAFlagError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file permission a non-root user cannot pass")
+	}
+	importProject(t)
+	other := filepath.Join(t.TempDir(), "gemini-memory")
+	writeStore(t, other, map[string]string{"MEMORY.md": "Prefer small pull requests.\n", "tabs.md": tabsFact})
+	index := filepath.Join(other, "MEMORY.md")
+	if err := os.Chmod(index, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(index, 0o644) })
+
+	for _, flag := range []string{"--only", "--skip"} {
+		_, err := runRoot(t, "memory", "import", "--path", other, flag, "claude-index-notes.md", "--dry-run")
+		if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+			t.Errorf("%s claude-index-notes.md: code = %q, want %s: %v", flag, got, errs.CodeFlagConflict, err)
+		}
+		_, err = runRoot(t, "memory", "import", "--path", other, flag, "imported-index-notes-3.md", "--dry-run")
+		if err == nil || !errors.Is(err, fs.ErrPermission) || errs.CodeOf(err) != "" {
+			t.Errorf("%s imported-index-notes-3.md: err = %v, want the uncoded read error of %s", flag, err, index)
+		}
+	}
+}
+
 // A fact the source has but cannot be read is no flag mistake: --only
 // names it rightly, and the read error says why it stopped.
 func TestMemoryImport_OnlyAnUnreadableFactReportsTheReadError(t *testing.T) {

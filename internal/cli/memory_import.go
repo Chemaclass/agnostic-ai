@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -363,14 +362,14 @@ func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread map[st
 		if err, ok := unread[name]; ok {
 			return nil, fmt.Errorf("--only %s: %w", name, withPath(filepath.Join(p.source, name), err))
 		}
-		if indexErr != nil && isIndexNotesName(name) {
+		if indexErr != nil && isIndexNotesName(p.label, name) {
 			return nil, fmt.Errorf("--only %s: %w", name, indexErr)
 		}
 		return nil, errs.Coded(errs.CodeFlagConflict, "--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 	}
 	for _, name := range pick.skip {
 		if _, isUnread := unread[name]; !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !isUnread {
-			if indexErr != nil && isIndexNotesName(name) {
+			if indexErr != nil && isIndexNotesName(p.label, name) {
 				return nil, fmt.Errorf("--skip %s: %w", name, indexErr)
 			}
 			return nil, errs.Coded(errs.CodeFlagConflict, "--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
@@ -561,25 +560,45 @@ var memoryNotesLabels = map[string]string{
 	memorySourceRepo:     "the repository's personal memory",
 }
 
-// indexNotesNameRE matches the file names uniqueMemoryNotesFact gives
-// the notes fact: <label>-index-notes.md, then -2, -3 and so on.
-var indexNotesNameRE = regexp.MustCompile(`^.+-index-notes(-[0-9]+)?\.md$`)
+// isIndexNotesName reports whether name could be the notes fact of the
+// source index this import reads: the name memoryNotesFact gives it for
+// label, or one uniqueMemoryNotesFact numbers after it (-2, -3, ...).
+// Only such a name can be missing because the index could not be read;
+// any other missing name is a flag mistake.
+func isIndexNotesName(label, name string) bool {
+	base, _ := memoryNotesName(label)
+	rest, ok := strings.CutPrefix(name, base)
+	if !ok {
+		return false
+	}
+	rest, ok = strings.CutSuffix(rest, ".md")
+	if !ok {
+		return false
+	}
+	if rest == "" {
+		return true
+	}
+	n, ok := strings.CutPrefix(rest, "-")
+	if !ok || n == "" || n[0] == '0' {
+		return false
+	}
+	return strings.Trim(n, "0123456789") == ""
+}
 
-// isIndexNotesName reports whether name could be the notes fact of a
-// source index. Only such a name can be missing because the index could
-// not be read; any other missing name is a flag mistake.
-func isIndexNotesName(name string) bool {
-	return indexNotesNameRE.MatchString(name)
+// memoryNotesName returns the name of the notes fact for label and the
+// phrase its description uses for the source.
+func memoryNotesName(label string) (name, what string) {
+	what, ok := memoryNotesLabels[label]
+	if !ok {
+		label, what = "imported", "the imported memory"
+	}
+	return label + "-index-notes", what
 }
 
 // memoryNotesFact keeps the notes of a source index as one fact, since
 // the target index holds only links.
 func memoryNotesFact(label string, notes []string) memoryCopy {
-	what, ok := memoryNotesLabels[label]
-	if !ok {
-		label, what = "imported", "the imported memory"
-	}
-	name := label + "-index-notes"
+	name, what := memoryNotesName(label)
 	description := "Notes kept in the MEMORY.md of " + what
 	body := "---\nname: " + name + "\ndescription: " + description + "\nmetadata:\n  type: reference\n---\n\n" + strings.Join(notes, "\n") + "\n"
 	file := name + ".md"
