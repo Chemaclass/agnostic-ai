@@ -96,6 +96,8 @@ type entryPointFile struct {
 	// tiers, and the local layer alone, with no rules, review, or
 	// overview block.
 	plain bool
+	// fromDisk marks existing instructions measured without a source render.
+	fromDisk bool
 }
 
 // renderEntryPointFiles returns every target entry-point file sync
@@ -817,7 +819,7 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 // nothing for, such as a rules-file with no rules, is not written.
 func noteRunReaders(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
 	written := func(path string) int {
-		if path == "" {
+		if path == "" || cfg.IsUnmanaged(path) {
 			return -1
 		}
 		return slices.IndexFunc(files, func(f entryPointFile) bool { return samePath(f.Path, path) })

@@ -43,7 +43,7 @@ type explainContextOutput struct {
 }
 
 const contextEstimateNote = "Estimates from generated instruction layers and spec text, using lint's word accounting, not model tokens or live context. " +
-	"On-demand bodies are excluded from startup totals. Runtime context, user-owned files, external imports, and host truncation are unknown."
+	"On-demand bodies are excluded from startup totals. Runtime context, external imports, and host truncation are unknown."
 
 func measuredContext(category, load, source, text string) contextContribution {
 	return contextContribution{Source: filepath.ToSlash(source), Category: category, Load: load, contextSize: contextSize{Words: wordsIn(text), Bytes: len(text)}, text: text}
@@ -64,7 +64,8 @@ func (l *sessionLoad) addEntryContext(entries []spec.Entry, kind string) {
 
 // addFileContext counts disjoint spans from the rendered document. Source
 // identities come from the renderer, never comments in an authored body.
-func (l *sessionLoad) addFileContext(output, text string, layers []instructionLayer) {
+func (l *sessionLoad) addFileContext(file entryPointFile) {
+	text, layers := file.Content, file.Layers
 	remaining := contextSize{Words: wordsIn(text), Bytes: len(text)}
 	cursor := 0
 	original := text
@@ -146,7 +147,11 @@ func (l *sessionLoad) addFileContext(output, text string, layers []instructionLa
 		}
 	}
 	if remaining.Words != 0 || remaining.Bytes != 0 {
-		l.context = append(l.context, contextContribution{Source: filepath.ToSlash(output), Category: "generated framing", Load: "startup", contextSize: remaining})
+		category := "generated framing"
+		if file.fromDisk {
+			category = "instructions on disk"
+		}
+		l.context = append(l.context, contextContribution{Source: filepath.ToSlash(file.Path), Category: category, Load: "startup", contextSize: remaining})
 	}
 }
 
@@ -159,12 +164,15 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		return explainContextOutput{}, err
 	}
 	report := explainContextOutput{Version: "1", Command: "explain", Target: target, Note: contextEstimateNote, Contributions: []contextContribution{}}
+	startupRules := map[string]bool{}
 	for _, load := range loads {
 		if load.target == target {
 			report.Contributions = append(report.Contributions, load.context...)
+			for _, source := range load.inlinedRules {
+				startupRules[source] = true
+			}
 		}
 	}
-	startupRules := map[string]bool{}
 	for _, c := range report.Contributions {
 		if c.Load == "startup" {
 			startupRules[c.Source] = true

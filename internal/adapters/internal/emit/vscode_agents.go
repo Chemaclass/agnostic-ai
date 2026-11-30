@@ -42,8 +42,13 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 
 // IsCopilotInstructionsFile reports whether path names the file VS Code reads.
 func IsCopilotInstructionsFile(path string) bool {
+	return IsNativeInstructionsFile(path, CopilotInstructionsFile)
+}
+
+// IsNativeInstructionsFile compares a planned path with the name VS Code opens.
+func IsNativeInstructionsFile(path, native string) bool {
 	projectPath := config.ProjectPathKey(".", path)
-	native := filepath.FromSlash(CopilotInstructionsFile)
+	native = filepath.FromSlash(native)
 	if projectPath == native {
 		return true
 	}
@@ -76,10 +81,11 @@ func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
 // VSCodeReadsRootAgents reports whether VS Code chat still loads the
 // root AGENTS.md next to Copilot's instructions file after sync.
 func VSCodeReadsRootAgents(cfg *config.Config) bool {
-	if SyncSetsVSCodeAgentsMd(cfg) {
-		return false
+	raw, found := vscodeAgentsMdValue()
+	if !cfg.IsUnmanaged(VSCodeSettingsFile) && (!found || unchangedSince(priorMergedKeys(VSCodeSettingsFile), []string{VSCodeAgentsMdKey}, raw)) {
+		return !CopilotSharesRootAgents(cfg) || !IsCopilotInstructionsFile(EntryPointPath(cfg, "copilot"))
 	}
-	return VSCodeReadsRootAgentsNow(cfg)
+	return !found || !bytes.Equal(bytes.TrimSpace(raw), []byte("false"))
 }
 
 // VSCodeReadsRootAgentsNow is VSCodeReadsRootAgents for a sync that
