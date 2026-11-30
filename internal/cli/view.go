@@ -54,7 +54,15 @@ func openAuthoritySource(dir string, userLevel bool) (*authoritySource, error) {
 // instead of the chdir or stat error, which repeats the path. Any other
 // error is left to the caller's own use of dir.
 func checkDirFlag(dir string) error {
-	if info, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Stat(dir)
+	return dirFlagError(dir, info, err)
+}
+
+// dirFlagError words the stat result of the folder --dir names, with dir
+// as typed. It returns nil for a folder and for an error other than a
+// missing path.
+func dirFlagError(dir string, info fs.FileInfo, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
 		return &wordedError{err: err, msg: "--dir " + printableArg(dir) + ": no such directory"}
 	} else if err == nil && !info.IsDir() {
 		return &wordedError{err: syscall.ENOTDIR, msg: "--dir " + printableArg(dir) + ": not a directory"}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -341,6 +342,29 @@ func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
 		if want := "--dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %q, want %q", args, err, want)
 		}
+	}
+}
+
+func TestDirFlag_EmptyValueReadsTheCurrentFolder(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	for _, args := range [][]string{{"view", "--json", "--dir="}, {"mcp", "tools", "--dir="}} {
+		if _, err := runCLI(t, args...); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	// serve starts and stops at once on a canceled context.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetContext(ctx)
+	root.SetArgs([]string{"serve", "--dir=", "--api-only", "--addr", "127.0.0.1:0"})
+	if err := root.Execute(); err != nil {
+		t.Errorf("serve --dir=: %v", err)
 	}
 }
 
