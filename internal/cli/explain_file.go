@@ -421,11 +421,7 @@ func classifyGlobs(globs, rel string) fileContextItem {
 	return fileContextItem{Status: contextNoMatch, Selector: selector, Reason: "no pattern matches the file"}
 }
 
-func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) error {
-	cfg, bundle, err := loadProject(".", outputFor(cmd))
-	if err != nil {
-		return err
-	}
+func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundle, file, target string, jsonOut bool) error {
 	// Every rule renders alone, and each render reads the state file
 	// through the prior-state hooks unless it is held.
 	defer holdStateFile(".")()

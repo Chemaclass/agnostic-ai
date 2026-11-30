@@ -35,6 +35,7 @@ func newImportReconcileCmd() *cobra.Command {
 	var base, migrated, upstream string
 	var mappings []string
 	var asJSON bool
+	var plan reconciliationPlan
 	cmd := &cobra.Command{
 		Use:     "reconcile",
 		Short:   "Plan upstream skill changes after moving a native source tree.",
@@ -44,13 +45,11 @@ func newImportReconcileCmd() *cobra.Command {
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
 		PreRunE: func(*cobra.Command, []string) error {
-			return checkReconcileMappings(mappings)
+			var err error
+			plan, err = planSkillReconciliation(base, migrated, upstream, mappings)
+			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			plan, err := planSkillReconciliation(base, migrated, upstream, mappings)
-			if err != nil {
-				return err
-			}
 			if asJSON {
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(plan); err != nil {
 					return fmt.Errorf("write reconciliation plan: %w", err)
@@ -101,8 +100,6 @@ func checkReconcileMappings(mappings []string) error {
 
 func planSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
 	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
-	// The --map values are checked before the config and Git are read,
-	// so a typo fails first and the same everywhere.
 	if err := checkReconcileMappings(mappings); err != nil {
 		return plan, err
 	}

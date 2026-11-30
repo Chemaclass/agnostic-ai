@@ -246,11 +246,7 @@ func contextLoadRank(load string) int {
 	}
 }
 
-func runExplainContext(cmd *cobra.Command, target, file string, jsonOut bool) error {
-	cfg, b, err := loadProject(".", outputFor(cmd))
-	if err != nil {
-		return err
-	}
+func runExplainContext(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, target, file string, jsonOut bool) error {
 	// Every rule renders alone, and each render reads the state file
 	// through the prior-state hooks unless it is held.
 	defer holdStateFile(".")()

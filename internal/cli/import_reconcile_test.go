@@ -14,6 +14,20 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
+func reconcileTestPlan(t *testing.T, base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
+	t.Helper()
+	args := []string{"import", "reconcile", "--json", "--base", base, "--migrated", migrated, "--upstream", upstream}
+	for _, mapping := range mappings {
+		args = append(args, "--map", mapping)
+	}
+	out, _, err := runSplit(t, args...)
+	var plan reconciliationPlan
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &plan)
+	}
+	return plan, err
+}
+
 func TestImportReconcile_MapsConcurrentSkillChangesWithoutWriting(t *testing.T) {
 	dir := setupGitRepo(t)
 	testutil.Chdir(t, dir)
@@ -115,7 +129,7 @@ func TestImportReconcile_UpstreamAdditionsConflictWithMigrationFiles(t *testing.
 	git(t, dir, "commit", "-qm", "upstream additions")
 	upstream := git(t, dir, "rev-parse", "HEAD")
 	git(t, dir, "checkout", "-q", migrated)
-	plan, err := planSkillReconciliation(base, migrated, upstream, []string{"native=.agnostic-ai/skills"})
+	plan, err := reconcileTestPlan(t, base, migrated, upstream, []string{"native=.agnostic-ai/skills"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +191,7 @@ func TestImportReconcile_DestinationHierarchy(t *testing.T) {
 			git(t, dir, "commit", "-qm", "upstream")
 			upstream := git(t, dir, "rev-parse", "HEAD")
 			git(t, dir, "checkout", "-q", migrated)
-			plan, err := planSkillReconciliation(base, migrated, upstream, mappings)
+			plan, err := reconcileTestPlan(t, base, migrated, upstream, mappings)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -266,18 +280,18 @@ func TestImportReconcile_RejectsUnsafeMappingsAndDirtySources(t *testing.T) {
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-qm", "base")
 	for _, mapping := range []string{"../native=.agnostic-ai/skills", "native=/tmp/skills", "native=wrong", "native=native", "native\\skills=.agnostic-ai/skills"} {
-		if _, err := planSkillReconciliation("HEAD", "HEAD", "HEAD", []string{mapping}); err == nil {
+		if _, err := reconcileTestPlan(t, "HEAD", "HEAD", "HEAD", []string{mapping}); err == nil {
 			t.Errorf("accepted %q", mapping)
 		}
 	}
-	if _, err := planSkillReconciliation("--help", "HEAD", "HEAD", []string{"native=.agnostic-ai/skills"}); err == nil {
+	if _, err := reconcileTestPlan(t, "--help", "HEAD", "HEAD", []string{"native=.agnostic-ai/skills"}); err == nil {
 		t.Error("accepted invalid revision")
 	}
-	if _, err := planSkillReconciliation("HEAD", "HEAD", "HEAD", []string{"native=.agnostic-ai/skills"}); err == nil || !strings.Contains(err.Error(), "no canonical counterpart") {
+	if _, err := reconcileTestPlan(t, "HEAD", "HEAD", "HEAD", []string{"native=.agnostic-ai/skills"}); err == nil || !strings.Contains(err.Error(), "no canonical counterpart") {
 		t.Errorf("incomplete migration: %v", err)
 	}
 	writeFile(t, "native/example/SKILL.md", "dirty")
-	if _, err := planSkillReconciliation("HEAD", "HEAD", "HEAD", []string{"native=.agnostic-ai/skills"}); err == nil || !strings.Contains(err.Error(), "uncommitted") {
+	if _, err := reconcileTestPlan(t, "HEAD", "HEAD", "HEAD", []string{"native=.agnostic-ai/skills"}); err == nil || !strings.Contains(err.Error(), "uncommitted") {
 		t.Errorf("dirty source: %v", err)
 	}
 }
@@ -329,7 +343,7 @@ func TestImportReconcile_ReportsCompetingMappedSourcesAsConflicts(t *testing.T) 
 	git(t, dir, "commit", "-qm", "upstream")
 	upstream := git(t, dir, "rev-parse", "HEAD")
 	git(t, dir, "checkout", "-q", migrated)
-	plan, err := planSkillReconciliation(base, migrated, upstream, []string{"left=.agnostic-ai/skills", "right=.agnostic-ai/skills"})
+	plan, err := reconcileTestPlan(t, base, migrated, upstream, []string{"left=.agnostic-ai/skills", "right=.agnostic-ai/skills"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +398,7 @@ func TestImportReconcile_UnchangedSharedOwnersMakeDestructiveChangesConflict(t *
 			git(t, dir, "checkout", "-q", migrated)
 			before := git(t, dir, "ls-files", "--stage")
 			for _, mappings := range [][]string{{"left=.agnostic-ai/skills", "right=.agnostic-ai/skills"}, {"right=.agnostic-ai/skills", "left=.agnostic-ai/skills"}} {
-				plan, err := planSkillReconciliation(base, migrated, upstream, mappings)
+				plan, err := reconcileTestPlan(t, base, migrated, upstream, mappings)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -433,7 +447,7 @@ func TestImportReconcile_NestedProjectUsesItsConfiguredTrees(t *testing.T) {
 	writeFile(t, "native/unrelated/SKILL.md", "uncommitted unrelated root change")
 	before := git(t, dir, "status", "--porcelain")
 	testutil.Chdir(t, filepath.Join(dir, project))
-	plan, err := planSkillReconciliation(base, migrated, upstream, []string{"native=specs/skills"})
+	plan, err := reconcileTestPlan(t, base, migrated, upstream, []string{"native=specs/skills"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +458,7 @@ func TestImportReconcile_NestedProjectUsesItsConfiguredTrees(t *testing.T) {
 		t.Error("nested planning changed files")
 	}
 	writeFile(t, "specs/skills/example/SKILL.md", "uncommitted project change")
-	if _, err := planSkillReconciliation(base, migrated, upstream, []string{"native=specs/skills"}); err == nil || !strings.Contains(err.Error(), "uncommitted") {
+	if _, err := reconcileTestPlan(t, base, migrated, upstream, []string{"native=specs/skills"}); err == nil || !strings.Contains(err.Error(), "uncommitted") {
 		t.Errorf("nested mapped dirty tree must still be rejected: %v", err)
 	}
 }

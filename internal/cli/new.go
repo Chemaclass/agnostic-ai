@@ -38,6 +38,7 @@ var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 func newNewCmd() *cobra.Command {
 	var dryRun bool
 	var scope, dir string
+	var place newPlace
 	cmd := &cobra.Command{
 		Use:   "new <kind> <name>",
 		Short: "Create a spec file for any supported kind.",
@@ -80,7 +81,7 @@ func newNewCmd() *cobra.Command {
 		},
 		// The kind and the --scope and --dir flags are checked in
 		// PreRunE, before the guided upgrade can ask anything in RunE.
-		PreRunE: func(cmd *cobra.Command, args []string) error {
+		PreRunE: func(cmd *cobra.Command, args []string) (checkErr error) {
 			kind := strings.ToLower(args[0])
 			if !validKind(kind) {
 				if s := suggest.Name(kind, newSpecKinds); s != "" {
@@ -129,16 +130,32 @@ func newNewCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "--dir requires a project-relative subdirectory")
 				}
 			}
+			name := args[1]
+			if !slugRe.MatchString(name) {
+				return fmt.Errorf("invalid name %q; use lowercase letters, digits, and hyphens (e.g. no-console-log)", name)
+			}
+			place = newPlace{}
+			if dirSet && scope == specScopeLocal {
+				defer cleanupFailedProjectCheck(&checkErr)
+				var err error
+				place, err = resolveNewPlace(scope, kind, name, outputFor(cmd))
+				if err != nil {
+					return err
+				}
+				if place.override {
+					return errs.Coded(errs.CodeFlagConflict, "--dir cannot be combined with a local override of an existing %s; a local file applies to the whole project", kind)
+				}
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, name := strings.ToLower(args[0]), args[1]
-			if !slugRe.MatchString(name) {
-				return fmt.Errorf("invalid name %q; use lowercase letters, digits, and hyphens (e.g. no-console-log)", name)
-			}
-			place, err := resolveNewPlace(scope, kind, name, outputFor(cmd))
-			if err != nil {
-				return err
+			if place.path == "" {
+				var err error
+				place, err = resolveNewPlace(scope, kind, name, outputFor(cmd))
+				if err != nil {
+					return err
+				}
 			}
 			path := place.path
 			body := newSpecTemplate(kind, name)
@@ -148,9 +165,6 @@ func newNewCmd() *cobra.Command {
 				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", "", 1)
 			}
 			if place.override {
-				if dir != "" {
-					return errs.Coded(errs.CodeFlagConflict, "--dir cannot be combined with a local override of an existing %s; a local file applies to the whole project", kind)
-				}
 				body = newOverrideTemplate(path, name)
 			}
 			if dir != "" {
