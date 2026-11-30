@@ -161,11 +161,12 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		}
 	}
 	ledger := readLedger(".")
-	// A real sync moves a generated file at a legacy path to a backup.
-	// Capture writes nothing, so the emitter notes each move it would make.
-	stopMoves := adapters.PlanLegacyMoves()
+	// A real sync makes writes capture skips, such as moving a generated
+	// file at a legacy path to a backup. The emitter notes each one it
+	// would make.
+	stopSideWrites := adapters.PlanSideWrites()
 	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{})
-	moves := stopMoves()
+	side := stopSideWrites()
 	if err != nil {
 		return err
 	}
@@ -191,13 +192,21 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		sess.SetCommittedSum(committedSumIn(project))
 	}
 	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
-	for _, m := range moves {
+	for _, m := range side.Moves {
 		if m.Backup == "" {
 			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
 		}
 		from := filepath.FromSlash(filepath.ToSlash(filepath.Clean(m.Path)))
 		p.sync = slices.DeleteFunc(p.sync, func(line string) bool { return line == "remove "+from })
 		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
+	}
+	for _, v := range side.ValueBackups {
+		path := filepath.Clean(v.Path)
+		if v.Backup == "" {
+			p.sync = append(p.sync, fmt.Sprintf("replace the value you wrote in %s without a backup: %s.bak already exists", path, path))
+			continue
+		}
+		p.sync = append(p.sync, fmt.Sprintf("save the value you wrote in %s as %s", path, filepath.Clean(v.Backup)))
 	}
 	slices.SortStableFunc(p.sync, func(a, b string) int { return strings.Compare(planLinePath(a), planLinePath(b)) })
 	return notesErr
@@ -206,9 +215,9 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 // planLinePath returns the path a sync plan line is about, the one the
 // plan sorts by: the file a backup line saves sorts with that file.
 func planLinePath(line string) string {
-	for _, prefix := range []string{"save the hand edit to ", "keep ", "move "} {
+	for _, prefix := range []string{"save the hand edit to ", "save the value you wrote in ", "replace the value you wrote in ", "keep ", "move "} {
 		if rest, ok := strings.CutPrefix(line, prefix); ok {
-			for _, sep := range []string{" as ", " to "} {
+			for _, sep := range []string{" as ", " to ", " without "} {
 				if path, _, ok := strings.Cut(rest, sep); ok {
 					return path
 				}

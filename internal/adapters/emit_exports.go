@@ -85,13 +85,13 @@ type Session = emit.Session
 // share capture or recording buffers.
 func NewSession() *Session { return emit.NewSession() }
 
-// LegacyMove mirrors emit.LegacyMove: a generated legacy file a real sync
-// moves to a backup.
-type LegacyMove = emit.LegacyMove
+// SideWrites mirrors emit.SideWrites: the writes a real sync makes that
+// capture skips, such as a legacy file moved to a backup.
+type SideWrites = emit.SideWrites
 
-// PlanLegacyMoves mirrors emit.PlanLegacyMoves: it collects the legacy
-// moves the capture passes find until the returned func runs.
-func PlanLegacyMoves() (stop func() []LegacyMove) { return emit.PlanLegacyMoves() }
+// PlanSideWrites mirrors emit.PlanSideWrites: it collects the side writes
+// the capture passes find until the returned func runs.
+func PlanSideWrites() (stop func() SideWrites) { return emit.PlanSideWrites() }
 
 // ContentSum mirrors emit.ContentSum: the fingerprint the sync ledger
 // records for every output.

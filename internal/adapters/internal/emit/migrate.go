@@ -354,7 +354,8 @@ func claimedUnder(prior []MergedKey, key string) bool {
 // replacesHandValue reports whether value, which a spec now sets at
 // parent.child, differs from one already on disk.
 func (s *Session) replacesHandValue(doc *OrderedJSON, parent, child string, value any) bool {
-	if s.IsCapturing() {
+	// Capture keeps no backup, unless a plan asks what the real write keeps.
+	if s.IsCapturing() && !planningSideWrites() {
 		return false
 	}
 	raw, found := doc.Get(parent)
@@ -375,6 +376,9 @@ func (s *Session) replacesHandValue(doc *OrderedJSON, parent, child string, valu
 // a warning says so instead.
 func (s *Session) saveReplacedHandValue(path string, dryRun bool) error {
 	if dryRun || s.IsCapturing() || s.skipUnmanaged(path) {
+		if s.IsCapturing() {
+			s.planValueBackup(path)
+		}
 		return nil
 	}
 	cur := &onDisk{path: path}

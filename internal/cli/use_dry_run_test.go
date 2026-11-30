@@ -250,7 +250,7 @@ func plannedPaths(out string) []string {
 				paths = append(paths, name)
 			}
 		}
-		if rest, ok := strings.CutPrefix(line, "would save the hand edit to "); ok {
+		if rest, ok := strings.CutPrefix(line, "would save the "); ok {
 			if _, backup, ok := strings.Cut(rest, " as "); ok {
 				paths = append(paths, filepath.ToSlash(backup))
 			}
