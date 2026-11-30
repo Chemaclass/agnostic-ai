@@ -89,7 +89,7 @@ func newSyncCmd() *cobra.Command {
 	cmd.Flags().StringVar(&f.format, "format", checkFormatHuman, "With --check, drift report format: 'human' or 'github' (GitHub Actions ::error annotations)")
 	cmd.Flags().StringVar(&f.against, "against", "", "With --check, compare what Git holds instead of the working tree: 'index' (staged, for pre-commit hooks) or 'HEAD' (the last commit, for CI). Only outputs Git tracks are compared.")
 	cmd.Flags().BoolVar(&f.plan, "plan", false, "Show per-target added/changed counts without writing; with --diff, then a unified diff per changed file")
-	cmd.Flags().BoolVar(&f.backup, "backup", false, "Copy each existing target file to <path>.bak before overwriting (consumed by `agnostic-ai revert`; clear leftover .bak with `agnostic-ai cleanup --backups`)")
+	cmd.Flags().BoolVar(&f.backup, "backup", false, "Copy each existing target file to <path>.bak before overwriting (consumed by 'agnostic-ai revert'; clear leftover .bak with 'agnostic-ai cleanup --backups')")
 	cmd.Flags().BoolVar(&f.keepEdits, "keep-edits", false, "Leave each output edited since the last sync in place and list it, writing the rest (for post-checkout and post-merge hooks)")
 	cmd.Flags().BoolVar(&f.untrack, "untrack", false, "Remove a generated path from git's index when it is also gitignored (git rm --cached, working tree untouched). Not with --check, --plan, --dry-run, --watch, or --scope user.")
 	cmd.Flags().BoolVar(&f.allowEmptyTargets, "allow-empty-targets", false, "With an empty targets list, remove every file sync generated instead of keeping them; with --dry-run, name each file it would remove. Not with --check, --plan, --watch, or --scope user.")
