@@ -13,7 +13,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
 
@@ -51,7 +50,7 @@ func newHookGuardCmd() *cobra.Command {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), unknown)
 					return nil
 				}
-				return errs.Coded(errs.CodeFlagConflict, "%w", unknown)
+				return unknown
 			}
 			raw, _ := io.ReadAll(cmd.InOrStdin())
 			root := guardProjectRoot()

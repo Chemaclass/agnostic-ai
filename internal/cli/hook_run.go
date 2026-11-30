@@ -276,15 +276,19 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 	}
 	var queue []prepared
 	add := func(r hookTargetRun) { queue = append(queue, prepared{run: r}) }
-	// fail reports the targets checked so far that run nothing anyway,
-	// and the error that stopped the run before any handler started.
+	// fail reports every target checked so far, in order, and the error
+	// that stopped the run before any handler started. A target that was
+	// ready to run is reported as not run, with the setup failure as its
+	// reason.
 	fail := func(err error) ([]hookTargetRun, error) {
-		var runs []hookTargetRun
+		runs := make([]hookTargetRun, 0, len(queue))
 		for _, p := range queue {
-			if p.exec == nil {
-				show(p.run)
-				runs = append(runs, p.run)
+			if p.exec != nil {
+				p.run.Decision, p.run.Reason = notRun, "not run: "+err.Error()
+				p.run.Commands, p.run.Assumptions = []hookCommandRun{}, []hookrun.Assumption{}
 			}
+			show(p.run)
+			runs = append(runs, p.run)
 		}
 		return runs, err
 	}

@@ -236,7 +236,7 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 		name = derivePackName(src)
 	}
 	if name == "" {
-		return errs.Coded(errs.CodeFlagConflict, "packs add: cannot derive a pack name from %q; pass --name", source)
+		return fmt.Errorf("packs add: cannot derive a pack name from %q; pass --name", source)
 	}
 	if err := validatePackName(name); err != nil {
 		if nameOverride != "" {

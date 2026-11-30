@@ -63,6 +63,11 @@ func newMemoryImportCmd() *cobra.Command {
 			if (from == "") == (path == "") {
 				return errs.Coded(errs.CodeFlagConflict, "pass one of --from or --path")
 			}
+			// The store name is checked before the project is looked for,
+			// so a typo reads the same inside a project and outside one.
+			if from != "" && !slices.Contains(memoryImportSources, from) {
+				return errs.Coded(errs.CodeFlagConflict, "--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
+			}
 			for _, name := range pick.skip {
 				if slices.Contains(pick.only, name) {
 					return errs.Coded(errs.CodeFlagConflict, "%s is in both --only and --skip; pick one", name)

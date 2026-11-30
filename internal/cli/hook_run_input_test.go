@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -56,7 +57,7 @@ func TestHookRun_JSONKeepsItsShapeWhenATargetCannotBeSetUp(t *testing.T) {
 
 func TestHookRun_JSONRunsNoTargetBeforeASetupError(t *testing.T) {
 	skipWithoutPOSIXShell(t)
-	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: 'Bash(git'\ncommand: 'echo no >&2; exit 2'\n")
+	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: 'Bash(git'\ncommand: 'touch ran; echo no >&2; exit 2'\n")
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, claude]\n")
 
 	var stdout bytes.Buffer
@@ -69,17 +70,30 @@ func TestHookRun_JSONRunsNoTargetBeforeASetupError(t *testing.T) {
 	}
 	var report struct {
 		Targets []struct {
-			Target  string `json:"target"`
-			Counted bool   `json:"counted"`
+			Target   string            `json:"target"`
+			Decision string            `json:"decision"`
+			Reason   string            `json:"reason"`
+			Commands []json.RawMessage `json:"commands"`
 		} `json:"targets"`
 		Error string `json:"error"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("stdout must be one JSON object: %v\n%s", err, stdout.String())
 	}
-	// Every payload is checked before any handler starts, so codex does
-	// not run once claude cannot be set up.
-	if len(report.Targets) != 0 || !strings.HasPrefix(report.Error, "claude:") {
-		t.Errorf("no target may run when claude cannot be set up: %+v", report)
+	if !strings.HasPrefix(report.Error, "claude:") {
+		t.Errorf("error = %q, want it to name claude", report.Error)
+	}
+	// Every payload is checked before any handler starts, so codex is
+	// listed as not run, naming the setup failure, once claude cannot be
+	// set up.
+	if len(report.Targets) != 1 {
+		t.Fatalf("want codex alone, as not run: %+v", report.Targets)
+	}
+	codex := report.Targets[0]
+	if codex.Target != "codex" || codex.Decision != "not run" || !strings.Contains(codex.Reason, report.Error) || codex.Commands == nil || len(codex.Commands) != 0 {
+		t.Errorf("codex = %+v, want not run with the setup failure and no commands", codex)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
+		t.Errorf("a handler started before the setup error: %v", err)
 	}
 }

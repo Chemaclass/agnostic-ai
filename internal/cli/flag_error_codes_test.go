@@ -87,7 +87,6 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"mcp", "tools", "--dir", "missing-dir"},
 		{"packs", "add", "./pack", "--name", "a/b"},
 		{"init", "--preset", "zzz"},
-		{"packs", "add", ".git"},
 		{"project", "--", "hook", "memory", "--target"},
 		{"sync", "--only", ""},
 		{"sync", "--except", ""},
@@ -308,15 +307,6 @@ func TestFlagMistakesFailBeforeAnyIO(t *testing.T) {
 		want  string
 	}{
 		{
-			name: "hook guard name in a project",
-			setup: func(t *testing.T) {
-				t.Helper()
-				newProject(t)
-			},
-			args: []string{"hook", "guard", "typo"},
-			want: `unknown guard "typo"`,
-		},
-		{
 			name: "use --dry-run --quiet with an unknown tool",
 			setup: func(t *testing.T) {
 				t.Helper()
@@ -373,5 +363,47 @@ func TestFlagMistakesFailBeforeAnyIO(t *testing.T) {
 				t.Errorf("err = %v, want %s containing %q", err, errs.CodeFlagConflict, tc.want)
 			}
 		})
+	}
+}
+
+// A wrong positional argument is no flag mistake, so it carries no
+// flag error code. hook guard still names it before reading stdin.
+func TestPositionalMistakesCarryNoFlagErrorCode(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"hook", "guard", "typo"}, `unknown guard "typo"`},
+		{[]string{"packs", "add", ".git"}, "cannot derive a pack name"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			newProject(t)
+			root := NewRootCmd("test")
+			root.SetIn(failingReader{t})
+			root.SetOut(&strings.Builder{})
+			root.SetErr(&strings.Builder{})
+			root.SetArgs(tc.args)
+
+			err := root.Execute()
+
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want it to contain %q", err, tc.want)
+			}
+			if code := errs.CodeOf(err); code != "" {
+				t.Errorf("code = %q, want none for a positional mistake: %v", code, err)
+			}
+		})
+	}
+}
+
+// memory import --from names a store; a typo is a flag mistake whether
+// or not the folder holds a project.
+func TestMemoryImport_UnknownFromIsAFlagErrorOutsideAProject(t *testing.T) {
+	testutil.TempCwd(t)
+
+	_, _, err := runSplit(t, "memory", "import", "--from", "typo")
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), `--from "typo" is not one of`) {
+		t.Errorf("err = %v, want %s naming --from", err, errs.CodeFlagConflict)
 	}
 }
