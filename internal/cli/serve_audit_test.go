@@ -288,3 +288,39 @@ func TestServe_QuietPrintsOnlyTheAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestServe_AddressErrorsArePlainAndSayTheAcceptedForm(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	for addr, want := range map[string]string{
+		"127.0.0.1":                   "--addr needs host:port, for example 127.0.0.1:4310",
+		"[::1":                        "--addr needs host:port, for example 127.0.0.1:4310",
+		"127.0.0.1:99999":             "--addr: port 99999 is out of range (1 to 65535)",
+		"[::1]:123456789012345678901": "--addr: port 123456789012345678901 is out of range (1 to 65535)",
+		"127.0.0.1:no-such-service":   "--addr: unknown port no-such-service; use a number from 1 to 65535",
+		"127.0.0.1:-1":                "--addr: unknown port -1; use a number from 1 to 65535",
+		"127.0.0.1:a\x07":             `--addr: unknown port "a\a"; use a number from 1 to 65535`,
+		"localhost:43177":             "--addr localhost:43177 must use a loopback IP, for example 127.0.0.1:43177",
+		":4310":                       "--addr :4310 must use a loopback IP, for example 127.0.0.1:4310",
+		"0.0.0.0:0":                   "--addr 0.0.0.0:0 must use a loopback IP, for example 127.0.0.1:0",
+		"local\x1bhost:1":             `--addr "local\x1bhost:1" must use a loopback IP, for example 127.0.0.1:1`,
+	} {
+		for _, args := range [][]string{{"serve", "--addr", addr}, {"view", "--json", "--addr", addr}} {
+			_, err := runCLI(t, args...)
+			if err == nil || err.Error() != want {
+				t.Errorf("%q: error = %v, want %q", args, err, want)
+			}
+		}
+	}
+}
+
+func TestServe_WordsASwitchBackAddressLikeAnAddr(t *testing.T) {
+	silence(t)
+	cmd := newServeCmd()
+	cmd.SetArgs([]string{"--addr", "127.0.0.1:0", "--switch-back", "127.0.0.1"})
+	if err := cmd.Execute(); err == nil || err.Error() != "--switch-back needs host:port, for example 127.0.0.1:4310" {
+		t.Errorf("error = %v", err)
+	}
+}
