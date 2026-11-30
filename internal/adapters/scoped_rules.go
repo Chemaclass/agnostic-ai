@@ -252,7 +252,14 @@ func RootReviewSection(cfg *config.Config, b spec.Bundle, target string) string 
 		LegacyRulesFileOwnsEntryPoint(cfg, "codex") || LegacyRulesFileOwnsEntryPoint(cfg, target) {
 		return ""
 	}
-	return ReviewSections(b, cfg, target)[""]
+	return RootReviewSectionFor(b, cfg, target)
+}
+
+// RootReviewSectionFor returns the review section of the root AGENTS.md,
+// or "" when none, noting only what the root section raises. requested
+// adds the targets a partial run names.
+func RootReviewSectionFor(b spec.Bundle, cfg *config.Config, requested ...string) string {
+	return emit.RootReviewSectionInto(nil, codexReviews(b), cfg, requested...)
 }
 
 // AgentsCompanionPaths returns the nested CLAUDE.md companions sync

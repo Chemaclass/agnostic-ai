@@ -74,6 +74,17 @@ func ReviewSectionsWithDestinations(n *Notes, b spec.Bundle, cfg *config.Config,
 	return out
 }
 
+// RootReviewSectionInto is ReviewSectionsInto for the root scope alone,
+// recording only the root section's notes into n. "" when no review
+// lands in the root AGENTS.md.
+func RootReviewSectionInto(n *Notes, b spec.Bundle, cfg *config.Config, requested ...string) string {
+	reviews := reviewsByScope(b, cfg, requested)[""]
+	if len(reviews) == 0 {
+		return ""
+	}
+	return RenderReviewSection(expandSharedReviews(n, cfg, "", reviews, nil))
+}
+
 // NoteReviewSections records into n the notes ReviewSectionsInto raises
 // for the given scopes alone, for a writer that plans every section but
 // writes only some.

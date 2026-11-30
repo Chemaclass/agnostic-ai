@@ -53,6 +53,23 @@ var partialIsolationCases = []partialIsolationCase{
 		excluded: "codex",
 		note:     "verbatim, because the tools that read the file",
 	},
+	{
+		// prefer-spec keeps every writer in the collision check, so the
+		// shared rules file of a target outside the run shows up there.
+		name:     "shared rules file of another target",
+		config:   "version: 1\ntargets: [claude, codex, opencode]\nsync:\n  collision-policy: prefer-spec\noutputs:\n  codex:\n    rules-file: AGENTS.md\n",
+		files:    map[string]string{".agnostic-ai/rules/style.md": "---\ndescription: Style\nalwaysApply: true\n---\nKeep it short.\n"},
+		excluded: "codex",
+		note:     "outputs.codex.rules-file has no effect",
+	},
+	{
+		// The VS Code note is about Copilot's instructions file.
+		name:     "copilot VS Code setting",
+		config:   "version: 1\ntargets: [claude, codex, copilot]\n",
+		files:    map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
+		excluded: "copilot",
+		note:     "keeps chat.useAgentsMdFile on",
+	},
 }
 
 func partialIsolationProject(t *testing.T, c partialIsolationCase) *bytes.Buffer {
@@ -125,5 +142,59 @@ func TestSyncJSON_RunWithTheTargetKeepsItsNote(t *testing.T) {
 				t.Errorf("sync --json dropped the %s note:\n%s", c.excluded, out)
 			}
 		})
+	}
+}
+
+// The root AGENTS.md takes only the root review section, so rendering it
+// for cursor reports nothing about a nested AGENTS.md cursor never writes.
+func TestSync_CursorRunNotesNoNestedReviewFile(t *testing.T) {
+	log := partialIsolationProject(t, partialIsolationCase{
+		config: "version: 1\ntargets: [cursor, codex, opencode]\n",
+		files:  map[string]string{".agnostic-ai/reviews/svc/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n", "svc/.keep": ""},
+	})
+
+	out, err := runCLI(t, "sync", "-t", "cursor")
+	if err != nil {
+		t.Fatalf("sync -t cursor: %v\n%s", err, out)
+	}
+	if _, err := os.Stat("svc/AGENTS.md"); err == nil {
+		t.Errorf("sync -t cursor wrote svc/AGENTS.md")
+	}
+	if all := out + log.String(); strings.Contains(all, "svc/AGENTS.md") {
+		t.Errorf("sync -t cursor noted svc/AGENTS.md, which it does not write:\n%s", all)
+	}
+}
+
+// codex and amp write different versions of one shared skill, and
+// prefer-spec picks one.
+func skillWinnerProject(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	return partialIsolationProject(t, partialIsolationCase{
+		config: "version: 1\ntargets: [codex, amp, gemini]\nsync:\n  collision-policy: prefer-spec\n",
+		files:  map[string]string{".agnostic-ai/skills/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy the code\nx-codex:\n  description: Tidy the code for Codex\n---\nKeep it tidy.\n"},
+	})
+}
+
+func TestSync_PartialRunNotesNoWinnerOfAFileItDoesNotWrite(t *testing.T) {
+	log := skillWinnerProject(t)
+
+	out, err := runCLI(t, "sync", "-t", "gemini")
+	if err != nil {
+		t.Fatalf("sync -t gemini: %v\n%s", err, out)
+	}
+	if all := out + log.String(); strings.Contains(all, "prefer-spec: ") {
+		t.Errorf("sync -t gemini reported a winner of a file it does not write:\n%s", all)
+	}
+}
+
+func TestSync_PartialRunNotesTheWinnerOfAFileItWrites(t *testing.T) {
+	log := skillWinnerProject(t)
+
+	out, err := runCLI(t, "sync", "-t", "codex")
+	if err != nil {
+		t.Fatalf("sync -t codex: %v\n%s", err, out)
+	}
+	if all := out + log.String(); !strings.Contains(all, "prefer-spec: 1 shared file uses") {
+		t.Errorf("sync -t codex dropped the winner note:\n%s", all)
 	}
 }

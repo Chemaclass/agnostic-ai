@@ -158,7 +158,11 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	for _, s := range shared {
 		for path, ts := range overwritten {
 			if filepath.Clean(path) == filepath.Clean(s.path) && slices.Contains(ts, s.owner) {
-				adapters.NoteProject(s.noEffect())
+				// The note is about the owner's setting, so only a run that
+				// writes the owner reports it.
+				if slices.Contains(targets, s.owner) {
+					adapters.NoteProject(s.noEffect())
+				}
 				overwritten[path] = slices.DeleteFunc(slices.Clone(ts), func(t string) bool { return t == s.owner })
 			}
 		}
@@ -226,7 +230,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
-		noteCollisionWinners(writers, resolved, lastOwner, written)
+		noteCollisionWinners(writers, runPaths(resolved, owners, targets), lastOwner, written)
 		found.winners = withWinners(found.winners, replaced)
 		return found, nil
 	}
@@ -418,6 +422,19 @@ func noteCollisionWinners(order []string, contents map[string]map[string]bool, l
 		adapters.NoteProject(fmt.Sprintf("prefer-spec: %d %s %s's version over %s (%s); reorder targets to change it",
 			len(w.paths), noun, winner, strings.Join(losers, ", "), list))
 	}
+}
+
+// runPaths keeps the resolved paths at least one target in the run
+// writes. Every configured writer still takes part in picking the winner,
+// but a run reports only the winners of files it writes.
+func runPaths(resolved map[string]map[string]bool, owners map[string][]string, targets []string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for path, variants := range resolved {
+		if slices.ContainsFunc(owners[path], func(t string) bool { return slices.Contains(targets, t) }) {
+			out[path] = variants
+		}
+	}
+	return out
 }
 
 // maxCollisionExamples caps the paths a prefer-spec note lists per winner.

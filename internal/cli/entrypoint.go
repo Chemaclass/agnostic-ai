@@ -65,7 +65,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	if err != nil {
 		return nil, err
 	}
-	if adapters.VSCodeReadsRootAgents(cfg) {
+	if slices.Contains(targets, "copilot") && adapters.VSCodeReadsRootAgents(cfg) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 	for i, f := range files {
@@ -210,7 +210,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		}
 		plain = plain && content == unchanged
 		if slices.Contains(consumers[path], "codex") {
-			if section := adapters.ReviewSections(b, cfg, targets...)[""]; section != "" {
+			if section := adapters.RootReviewSectionFor(b, cfg, targets...); section != "" {
 				plain = false
 				content = adapters.AppendReviewSection(content, section)
 				layers = append(layers, instructionLayer{Name: "reviews", Text: section, Sources: reviewInstructionSources(cfg, b, targets...)})
@@ -473,7 +473,7 @@ func ruleInstructionSources(b spec.Bundle) []instructionSource {
 func reviewInstructionSources(cfg *config.Config, b spec.Bundle, targets ...string) []instructionSource {
 	var sources []instructionSource
 	for _, r := range b.For("codex").Reviews {
-		section := adapters.ReviewSections(spec.Bundle{Reviews: []spec.Entry{r}}, cfg, targets...)[""]
+		section := adapters.RootReviewSectionFor(spec.Bundle{Reviews: []spec.Entry{r}}, cfg, targets...)
 		if section == "" {
 			continue
 		}
