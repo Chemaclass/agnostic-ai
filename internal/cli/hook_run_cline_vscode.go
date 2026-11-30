@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cline"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -21,7 +23,7 @@ func runClineVSCodeTaskStart(cfg *config.Config, source spec.Entry, hooks []spec
 		event = filepath.Base(path)
 	}
 	if event != "TaskStart" {
-		return nil, fmt.Errorf("runtime vscode models only Cline TaskStart, got %q", event)
+		return nil, errs.Coded(errs.CodeFlagConflict, "runtime vscode models only Cline TaskStart, got %q", event)
 	}
 	run := hookTargetRun{Target: "cline", Event: event, Trigger: "task", Decision: notRun, Commands: []hookCommandRun{}, Notes: []string{}, Warnings: []string{}, Assumptions: []hookrun.Assumption{}}
 	finish := func() ([]hookTargetRun, error) {

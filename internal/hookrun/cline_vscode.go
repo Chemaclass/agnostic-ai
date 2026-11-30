@@ -18,7 +18,7 @@ func BuildClineVSCodeTaskStart(root string, in Input) (Payload, error) {
 	if in.Edit != "" || in.Bash != "" {
 		return Payload{}, inputErrorf("--edit and --bash build tool events, not TaskStart")
 	}
-	if in.Prompt != "" {
+	if in.HasPrompt() {
 		return Payload{}, inputErrorf("--prompt builds UserPromptSubmit, not TaskStart")
 	}
 	return clineMarshal(Payload{Fires: true, Trigger: "task"}, map[string]any{

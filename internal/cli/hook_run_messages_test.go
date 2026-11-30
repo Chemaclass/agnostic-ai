@@ -25,7 +25,7 @@ func TestHookRun_PayloadReadErrorNamesTheFileOnce(t *testing.T) {
 	hookRunProject(t, "name: guard\nevent: PreToolUse\ncommand: 'true'\n")
 
 	_, err := runHookRun(t, "guard", "--payload", "nope.json")
-	if err == nil || strings.Count(err.Error(), "nope.json") != 1 || !strings.HasPrefix(err.Error(), "read --payload: open nope.json: ") {
+	if err == nil || strings.Count(err.Error(), "nope.json") != 1 || !strings.HasPrefix(err.Error(), "[AAI-302] read --payload: open nope.json: ") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -56,7 +56,7 @@ func TestHookRun_UnknownTargetNameSaysSo(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	// A real target the hook does not reach keeps main's message.
-	if _, err := runHookRun(t, "guard", "--bash", "ls", "--target", "gemini"); err == nil || err.Error() != "hook guard does not reach gemini; it reaches claude, codex, cursor" {
+	if _, err := runHookRun(t, "guard", "--bash", "ls", "--target", "gemini"); err == nil || err.Error() != "[AAI-302] hook guard does not reach gemini; it reaches claude, codex, cursor" {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -123,5 +123,25 @@ func TestHookRun_PayloadWithAnEmptyPromptIsAFlagError(t *testing.T) {
 
 	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--payload replaces --edit, --bash, and --prompt") {
 		t.Errorf("err = %v, want the conflict before missing.json is read", err)
+	}
+}
+
+// A --target the hook does not reach, and a --payload that names no file
+// or no JSON object, are flag mistakes with the code and fix line.
+func TestHookRun_TargetAndPayloadMistakesCarryTheFlagErrorCode(t *testing.T) {
+	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\ntarget: claude\ncommand: 'true'\n")
+	writeFile(t, filepath.Join(dir, "list.json"), "[]")
+	for _, args := range [][]string{
+		{"guard", "--bash", "ls", "--target", "codex"},
+		{"guard", "--payload", "missing.json"},
+		{"guard", "--payload", "list.json"},
+	} {
+		_, err := runHookRun(t, args...)
+		if errs.CodeOf(err) != errs.CodeFlagConflict {
+			t.Errorf("%v: err = %v, want %s", args, err, errs.CodeFlagConflict)
+		}
+		if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+			t.Errorf("%v: ErrorText has no fix line:\n%s", args, text)
+		}
 	}
 }

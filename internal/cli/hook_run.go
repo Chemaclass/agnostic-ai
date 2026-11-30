@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -64,6 +65,8 @@ func newHookRunCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			only = onceEach(only)
+			// An empty --prompt is still a prompt the builders must see.
+			in.PromptSet = cmd.Flags().Changed("prompt")
 			if hookRuntime != "" && hookRuntime != "vscode" {
 				return errs.Coded(errs.CodeFlagConflict, "--runtime: expected vscode, got %q", hookRuntime)
 			}
@@ -86,12 +89,17 @@ func newHookRunCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "--payload replaces --edit, --bash, and --prompt")
 				}
 				raw, err := os.ReadFile(payloadFile)
-				if err != nil {
+				switch {
+				case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR):
+					// A --payload that names no file is a flag mistake;
+					// a file it cannot read keeps its cause.
+					return errs.Coded(errs.CodeFlagConflict, "read --payload: %w", err)
+				case err != nil:
 					return fmt.Errorf("read --payload: %w", err)
 				}
 				var event map[string]json.RawMessage
 				if err := json.Unmarshal(raw, &event); err != nil || event == nil {
-					return fmt.Errorf("parse %s: want a JSON object", payloadFile)
+					return errs.Coded(errs.CodeFlagConflict, "parse %s: want a JSON object", payloadFile)
 				}
 				in.Raw = raw
 			}
@@ -118,7 +126,7 @@ func newHookRunCmd() *cobra.Command {
 					}
 				}
 				if !slices.Contains(targets, t) {
-					return fmt.Errorf("hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
+					return errs.Coded(errs.CodeFlagConflict, "hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
 				}
 			}
 			if len(only) > 0 {

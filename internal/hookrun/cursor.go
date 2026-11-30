@@ -155,7 +155,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		doc["edits"] = []any{map[string]any{"old_string": "", "new_string": ""}}
 		p.Trigger = "Write"
 	case "beforeSubmitPrompt":
-		if in.Prompt == "" {
+		if !in.HasPrompt() {
 			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		doc["prompt"], doc["attachments"] = in.Prompt, []any{}

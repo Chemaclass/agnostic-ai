@@ -102,7 +102,7 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 		return Payload{}, FlagError("--edit and --bash are mutually exclusive")
 	case !tool && (in.Edit != "" || in.Bash != ""):
 		return Payload{}, inputErrorf("--edit and --bash build tool events, not %s", event)
-	case in.Prompt != "" && event != "UserPromptSubmit":
+	case in.HasPrompt() && event != "UserPromptSubmit":
 		return Payload{}, inputErrorf("--prompt builds UserPromptSubmit, not %s", event)
 	case in.Edit != "":
 		return Payload{}, Unbuilt{"Devin CLI documents no tool_input for its edit, write, or apply_patch tools; pass --payload <file>"}
@@ -127,7 +127,7 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 			doc["tool_response"] = map[string]any{"success": true, "output": "", "error": nil}
 		}
 	case "UserPromptSubmit":
-		if in.Prompt == "" {
+		if !in.HasPrompt() {
 			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		p.Trigger = "prompt"

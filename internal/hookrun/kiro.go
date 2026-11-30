@@ -126,7 +126,7 @@ func kiroSelectorMatches(selector, value string) bool {
 func buildKiro(event, matcher, root string, in Input) (Payload, error) {
 	doc := map[string]any{"cwd": root, "session_id": SessionID}
 	if event == "Stop" {
-		if in.Edit != "" || in.Bash != "" || in.Prompt != "" {
+		if in.Edit != "" || in.Bash != "" || in.HasPrompt() {
 			return Payload{}, inputErrorf("--edit, --bash, and --prompt do not build %s", event)
 		}
 		doc["hook_event_name"], doc["assistant_response"] = "stop", ""

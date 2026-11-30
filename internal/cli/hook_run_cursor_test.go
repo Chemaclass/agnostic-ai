@@ -200,3 +200,19 @@ func TestHookRun_TargetInputMistakeCarriesTheFlagErrorCode(t *testing.T) {
 		})
 	}
 }
+
+// --prompt "" is a prompt: Cursor's beforeSubmitPrompt runs its handler
+// with it rather than asking for --prompt.
+func TestHookRun_CursorPromptHookTakesAnEmptyPrompt(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	cursorProject(t, "name: protect-files\nevent: beforeSubmitPrompt\ncommand: .agnostic-ai/scripts/protect-files.sh\n")
+
+	out, err := runHookRun(t, "protect-files", "--target", "cursor", "--prompt", "")
+
+	if err != nil {
+		t.Fatalf("an empty prompt did not reach the handler: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "cursor: allow") {
+		t.Errorf("the handler did not run:\n%s", out)
+	}
+}

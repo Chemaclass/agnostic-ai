@@ -259,7 +259,7 @@ func buildAugment(event, matcher, root string, in Input) (Payload, error) {
 	case "SessionStart", "SessionEnd":
 		return marshal(p, doc)
 	case "PromptSubmit":
-		if in.Prompt == "" {
+		if !in.HasPrompt() {
 			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		p.Trigger = "prompt"
@@ -337,7 +337,7 @@ func checkAugmentInput(event string, in Input) error {
 	switch {
 	case in.Edit != "" || in.Bash != "":
 		return inputErrorf("--edit and --bash build tool events, not %s", event)
-	case in.Prompt != "":
+	case in.HasPrompt():
 		return inputErrorf("--prompt builds PromptSubmit, not %s", event)
 	}
 	return nil

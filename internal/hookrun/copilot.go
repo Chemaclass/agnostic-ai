@@ -189,7 +189,7 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 		doc["source"] = "startup"
 		p.Trigger = "session"
 	case "userPromptSubmitted":
-		if in.Prompt == "" {
+		if !in.HasPrompt() {
 			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		doc["prompt"] = in.Prompt

@@ -29,8 +29,14 @@ type Input struct {
 	Edit   string
 	Bash   string
 	Prompt string
-	Raw    []byte
+	// PromptSet says --prompt was passed, so an empty prompt is still
+	// a prompt.
+	PromptSet bool
+	Raw       []byte
 }
+
+// HasPrompt reports whether the run supplies a prompt, empty or not.
+func (in Input) HasPrompt() bool { return in.PromptSet || in.Prompt != "" }
 
 // Payload is one target's event JSON. Fires is false when the hook's
 // matcher does not match what the event reports, so the target would
@@ -238,9 +244,9 @@ func checkInput(target, event, pre, post, prompt string, in Input) error {
 		return inputErrorf("hook run builds no %s %s payload; pass --payload <file>", target, event)
 	case !isTool && (in.Edit != "" || in.Bash != ""):
 		return inputErrorf("--edit and --bash build tool events, not %s", event)
-	case in.Prompt != "" && prompt == "":
+	case in.HasPrompt() && prompt == "":
 		return inputErrorf("%s has no prompt event; --prompt does not apply", target)
-	case in.Prompt != "" && event != prompt:
+	case in.HasPrompt() && event != prompt:
 		return inputErrorf("--prompt builds %s, not %s", prompt, event)
 	case isTool && in.Edit == "" && in.Bash == "":
 		return FlagError(event + " needs --edit <path>, --bash <command>, or --payload <file>")
