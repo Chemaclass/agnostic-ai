@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -58,7 +59,7 @@ func newRevertCmd() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(only) > 0 && len(except) > 0 {
-				return errors.New("--only and --except are mutually exclusive")
+				return errs.Coded(errs.CodeFlagConflict, "--only and --except are mutually exclusive")
 			}
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err

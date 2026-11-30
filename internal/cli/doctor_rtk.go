@@ -20,6 +20,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func newDoctorRTKCmd() *cobra.Command {
@@ -34,7 +35,7 @@ func newDoctorRTKCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(command) == "" || len(command) > 8192 {
-				return errors.New("--command must contain between 1 and 8192 bytes")
+				return errs.Coded(errs.CodeFlagConflict, "--command must contain between 1 and 8192 bytes")
 			}
 			report, err := collectRTKReport(command)
 			if err != nil {

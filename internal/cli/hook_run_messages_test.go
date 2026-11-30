@@ -33,8 +33,8 @@ func TestHookRun_FlagErrorsNameNoTarget(t *testing.T) {
 	mustSync(t)
 
 	for want, args := range map[string][]string{
-		"PreToolUse needs --edit <path>, --bash <command>, or --payload <file>": {"guard"},
-		"[AAI-302] --edit and --bash are mutually exclusive":                    {"guard", "--bash", "ls", "--edit", "x"},
+		"[AAI-302] PreToolUse needs --edit <path>, --bash <command>, or --payload <file>": {"guard"},
+		"[AAI-302] --edit and --bash are mutually exclusive":                              {"guard", "--bash", "ls", "--edit", "x"},
 	} {
 		if _, err := runHookRun(t, args...); err == nil || err.Error() != want {
 			t.Errorf("%v: err = %v, want %q", args, err, want)

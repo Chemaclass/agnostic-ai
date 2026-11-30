@@ -82,7 +82,7 @@ func newLintCmd() *cobra.Command {
   agnostic-ai lint --files .agnostic-ai/skills/review/SKILL.md`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && !onlyFiles {
-				return errors.New("lint takes paths only with --files")
+				return errs.Coded(errs.CodeFlagConflict, "lint takes paths only with --files")
 			}
 			if onlyFiles && userLevel {
 				return errs.Coded(errs.CodeFlagConflict, "--files cannot be combined with --scope user")
@@ -96,7 +96,7 @@ func newLintCmd() *cobra.Command {
 					return err
 				}
 				if len(files) == 0 {
-					return errors.New("--files needs at least one path; pass - to read them from stdin")
+					return errs.Coded(errs.CodeFlagConflict, "--files needs at least one path; pass - to read them from stdin")
 				}
 				for _, f := range files {
 					if _, err := os.Stat(f); err != nil {

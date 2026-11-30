@@ -96,6 +96,11 @@ func validateExplainInput(args []string, file, target string) error {
 // project file for target, using the output sync would plan. It writes
 // nothing: every emission runs in capture mode.
 func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string) (explainFileOutput, error) {
+	// Checked here as well as in explainFileScope, so the command line
+	// gets the flag error code and the context view keeps its message.
+	if !slices.Contains(fileContextTargets, target) {
+		return explainFileOutput{}, errs.Coded(errs.CodeFlagConflict, "explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
+	}
 	return explainFileScope(input, target, cfg, b, projectRoot, false)
 }
 
@@ -137,7 +142,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 	case info.IsDir() && notesOnly:
 		fileNote = rel + " is a directory, not a file"
 	case info.IsDir():
-		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
+		return explainFileOutput{}, errs.Coded(errs.CodeFlagConflict, "%s: is a directory; --file takes a file", input)
 	}
 
 	defer swapWarner(io.Discard)()

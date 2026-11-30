@@ -120,7 +120,7 @@ func newDoctorCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "--scope %s is the older spelling of --checks and cannot be combined with --checks %s", opts.legacyScope, opts.checks)
 				}
 				if opts.legacyScope != "all" && opts.legacyScope != "project" {
-					return fmt.Errorf("doctor --scope is the older spelling of --checks, which takes all or project; got %q. doctor checks a project and has no user or local mode", opts.legacyScope)
+					return errs.Coded(errs.CodeFlagConflict, "doctor --scope is the older spelling of --checks, which takes all or project; got %q. doctor checks a project and has no user or local mode", opts.legacyScope)
 				}
 				opts.checks = opts.legacyScope
 			}

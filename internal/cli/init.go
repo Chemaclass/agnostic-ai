@@ -93,7 +93,7 @@ func newInitCmd() *cobra.Command {
 			if cmd.Flags().Changed("gitignore") {
 				for _, a := range args {
 					if _, err := parseSwitch(a); err == nil {
-						return fmt.Errorf("%q after --gitignore is ambiguous: pass the value as --gitignore=on or --gitignore=off, or the folder as ./%s", a, a)
+						return errs.Coded(errs.CodeFlagConflict, "%q after --gitignore is ambiguous: pass the value as --gitignore=on or --gitignore=off, or the folder as ./%s", a, a)
 					}
 				}
 			}

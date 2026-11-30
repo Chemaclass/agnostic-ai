@@ -51,10 +51,23 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"migrate", "--only", "zzz"},
 		{"hook", "worktree-remove", "--repo", "", "--allowed-root", ""},
 		{"hook", "worktree-refresh", "--repo", "", "--worktree", ""},
+		{"hook", "worktree-refresh", "--repo", "."},
+		{"project", "--check", "--bootstrap"},
+		{"revert", "--only", "claude", "--except", "codex"},
+		{"lint", "a.md"},
+		{"lint", "--files"},
+		{"doctor", "--checks", "bogus"},
+		{"doctor", "--scope", "bogus"},
+		{"doctor", "rtk", "--command", " "},
+		{"init", "--gitignore", "off"},
+		{"explain", "--file", "x", "--target", "cline"},
+		{"explain", "--file", ".agnostic-ai", "--target", "claude"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := newProject(t)
 			t.Setenv("HOME", filepath.Join(dir, "home"))
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "style.md"), "Be brief.\n")
 
 			_, _, err := runSplit(t, args...)
 

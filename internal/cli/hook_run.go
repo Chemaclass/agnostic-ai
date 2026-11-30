@@ -306,7 +306,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		}
 		// A flag mistake is no one target's fault.
 		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
-			return runs, err
+			return runs, errs.Coded(errs.CodeFlagConflict, "%w", err)
 		}
 		if err != nil {
 			return runs, adapters.TargetError(target, err)
