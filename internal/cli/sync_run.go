@@ -366,8 +366,15 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 	}
 	// validate rejects these hooks, yet the write pass emits them: a
 	// made-up event lands in every tool file and a hook with no event in
-	// none. A warning, not routine status, so it survives --quiet.
-	for _, is := range lintHookEvents(own, targets) {
+	// none. A warning, not routine status, so it survives --quiet. A
+	// hook for none of this run's targets reaches no file here.
+	var hooks []spec.Entry
+	for _, e := range own {
+		if e.Kind == spec.KindHook && slices.ContainsFunc(targets, e.EmitsTo) {
+			hooks = append(hooks, e)
+		}
+	}
+	for _, is := range lintHookEvents(hooks, targets) {
 		keptf("%s %s: %s\n", bang(), filepath.ToSlash(is.Path), is.Message)
 	}
 	for _, f := range lintMalformedGlobs(unscoped) {
