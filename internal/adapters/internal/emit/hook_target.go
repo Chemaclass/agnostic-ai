@@ -156,7 +156,7 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 	if len(hooks) == 0 {
 		return hooks
 	}
-	out, _ := targetHooks(nil, target, hooks)
+	out, _ := targetHooks(DiscardNotes, target, hooks)
 	return out
 }
 
@@ -239,7 +239,7 @@ func unusableHookTimeout(raw any) bool {
 
 // TargetHook is TargetHooks for one hook.
 func TargetHook(target string, h spec.Entry) spec.Entry {
-	return (*Notes)(nil).TargetHook(target, h)
+	return DiscardNotes.TargetHook(target, h)
 }
 
 func (notes *Notes) TargetHook(target string, h spec.Entry) spec.Entry {

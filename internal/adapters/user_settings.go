@@ -8,7 +8,7 @@ import (
 // SettingsModel returns the model sync writes for target from the
 // settings entries: the last one that resolves a string for it.
 func SettingsModel(entries []spec.Entry, target string) string {
-	return emit.SettingsModel(entries, target)
+	return emit.DiscardNotes.SettingsModel(entries, target)
 }
 
 // EscapeTOMLBasic escapes s for a TOML basic string.

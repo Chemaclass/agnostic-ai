@@ -134,7 +134,7 @@ func ResetCapabilityWarnings() { emit.ResetCapabilityWarnings() }
 // ResolveMeta re-exports emit.ResolveMeta: a spec's meta as target sees
 // it, with its `x-<target>` keys flattened on top.
 func ResolveMeta(meta map[string]any, target string) map[string]any {
-	return emit.ResolveMeta(meta, target)
+	return emit.DiscardNotes.ResolveMeta(meta, target)
 }
 
 // RewriteHookPath re-exports emit.RewriteHookPath, which points a hook
