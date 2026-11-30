@@ -321,7 +321,10 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 		}
 		for _, f := range r.changed() {
 			path := set(f.Path, "change")
-			if verbs[path] != "change" || backups[path] != "" {
+			// A merged write keeps the keys the user wrote, so the write
+			// makes no whole-file backup; a value it replaces is planned
+			// with the other side writes.
+			if verbs[path] != "change" || backups[path] != "" || f.Merged {
 				continue
 			}
 			switch backup, kept := plan(f.Path, f.Content); {

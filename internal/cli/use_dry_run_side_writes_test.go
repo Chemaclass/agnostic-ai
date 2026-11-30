@@ -57,6 +57,34 @@ func TestUseDryRun_PlansNoBackupWhenADanglingLinkTakesTheName(t *testing.T) {
 	}
 }
 
+// Claude Code's settings file is merged key by key, so a key the user
+// added is kept and the spec's hook change is written, even while
+// <file>.bak holds something else. The plan says the file changes, not
+// that it is kept (#4188).
+func TestUseDryRun_PlansAMergedSettingsChangeOverAHandEdit(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	writeFile(t, ".agnostic-ai/hooks/probe.yaml", "name: probe\nevent: Stop\ncommand: echo one\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	settings := readFile(t, ".claude/settings.json")
+	writeFile(t, ".claude/settings.json", strings.Replace(settings, "{", `{"theme": "dark",`, 1))
+	writeFile(t, ".claude/settings.json.bak", "{\"an\": \"earlier edit\"}\n")
+	writeFile(t, ".agnostic-ai/hooks/probe.yaml", "name: probe\nevent: Stop\ncommand: echo two\n")
+
+	out := assertDryRunMatchesRealRun(t, dir, "codex")
+
+	if !strings.Contains(out, "  would change .claude/settings.json\n") || strings.Contains(out, "keep .claude/settings.json") {
+		t.Errorf("the plan should change the merged settings:\n%s", out)
+	}
+	got := readFile(t, filepath.Join(dir, ".claude", "settings.json"))
+	if !strings.Contains(got, `"theme": "dark"`) || !strings.Contains(got, "echo two") {
+		t.Errorf("the real run should keep the theme and write the hook:\n%s", got)
+	}
+}
+
 // Claude Code's personal settings name this checkout's memory folder, so
 // the sync keeps them out of Git through info/exclude, outside the
 // project's files; the plan says so, and the real run writes it (#4188).
