@@ -193,6 +193,9 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	if err := refuseUserSource(".", userHomeSyncRemedy); err != nil {
 		return err
 	}
+	if err := exceptLeftNoneEarly(f); err != nil {
+		return err
+	}
 
 	var tree *againstTree
 	if f.against != "" {
@@ -302,6 +305,28 @@ func exceptLeftNone(effective, except []string) error {
 		return nil
 	}
 	return errs.Coded(errs.CodeFlagConflict, "--except leaves no target to sync: it excludes %s; drop one from --except", strings.Join(onceEach(except), ", "))
+}
+
+// exceptLeftNoneEarly runs exceptLeftNone before the lock and the
+// .gitignore block are written, so a rejected selection changes nothing.
+// A config that does not load is left for the run to report.
+func exceptLeftNoneEarly(f syncFlags) error {
+	if len(f.except) == 0 {
+		return nil
+	}
+	base := f.targets
+	if len(base) == 0 {
+		cfg, _, err := config.LoadWithSources(".")
+		if err != nil || noTargetsKept(cfg) {
+			return nil
+		}
+		base = cfg.Targets
+	}
+	effective, err := filterTargets(base, nil, f.except)
+	if err != nil {
+		return nil
+	}
+	return exceptLeftNone(effective, f.except)
 }
 
 // validateSyncFlags rejects flag combinations sync cannot honor, in a
