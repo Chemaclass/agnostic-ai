@@ -3,6 +3,8 @@ package cli
 import (
 	"io"
 
+	"github.com/spf13/cobra"
+
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
@@ -16,26 +18,38 @@ func swapWarner(w io.Writer) (restore func()) {
 	return func() { adapters.SetWarner(prev) }
 }
 
-// quietRestore puts back the warning writer --quiet replaced. It is nil
-// when no quiet run has the writer silenced.
-var quietRestore func()
+// runRestore puts back the verbosity and warning writer the running
+// command set from -q and -v, then the state of any run around it. It is
+// nil when no command is running.
+var runRestore func()
 
-// silenceWarningsForQuiet sends warnings to io.Discard for a --quiet
-// run. endQuietWarnings puts the earlier writer back.
-func silenceWarningsForQuiet() {
-	if quietRestore == nil {
-		quietRestore = swapWarner(io.Discard)
-		return
+// The root command's pre-run sets verbosity and, under --quiet, silences
+// warnings. Both last until the command ends, on success or error, so a
+// command run later in the same process, as serve and the tests run
+// them, starts from the state before. Cobra runs finalizers after every
+// command that reached its pre-run.
+func init() { cobra.OnFinalize(endRun) }
+
+// beginRun applies -q and -v for one command.
+func beginRun(quiet bool, verbose int) {
+	outer, prevVerbosity := runRestore, verbosity
+	restoreWarner := func() {}
+	if quiet {
+		verbosity = levelQuiet
+		restoreWarner = swapWarner(io.Discard)
+	} else {
+		verbosity = verbose
 	}
-	adapters.SetWarner(io.Discard)
+	runRestore = func() {
+		restoreWarner()
+		verbosity = prevVerbosity
+		runRestore = outer
+	}
 }
 
-// endQuietWarnings puts back the writer a --quiet run replaced: when that
-// run ends, and when the next run in the same process is not quiet, so
-// one quiet command does not silence the commands after it.
-func endQuietWarnings() {
-	if quietRestore != nil {
-		quietRestore()
-		quietRestore = nil
+// endRun puts back what beginRun changed for the command that ended.
+func endRun() {
+	if runRestore != nil {
+		runRestore()
 	}
 }
