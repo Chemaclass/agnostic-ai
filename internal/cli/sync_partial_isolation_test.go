@@ -70,6 +70,39 @@ var partialIsolationCases = []partialIsolationCase{
 		excluded: "copilot",
 		note:     "keeps chat.useAgentsMdFile on",
 	},
+	{
+		// amp's rules file is codex's instructions file, which the
+		// collision check renders to pick the version a full run writes.
+		name:     "replaced rules file outside the run",
+		config:   "version: 1\ntargets: [claude, amp, codex, opencode]\noutputs:\n  amp:\n    rules-file: AGENTS.md\n",
+		files:    map[string]string{".agnostic-ai/reviews/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n"},
+		excluded: "codex",
+		note:     "verbatim, because the tools that read the file",
+	},
+}
+
+// A scoped AGENTS.md under sync.unmanaged is never written, so the
+// review section it would hold reports nothing.
+func TestSync_UnmanagedScopedReviewFileStaysAndNotesNothing(t *testing.T) {
+	const hand = "# Hand-written svc notes\n"
+	log := partialIsolationProject(t, partialIsolationCase{
+		config: "version: 1\ntargets: [codex, opencode]\nsync:\n  unmanaged: [svc/AGENTS.md]\n",
+		files: map[string]string{
+			".agnostic-ai/reviews/svc/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n",
+			"svc/AGENTS.md":                     hand,
+		},
+	})
+
+	out, err := runCLI(t, "sync", "-t", "codex")
+	if err != nil {
+		t.Fatalf("sync -t codex: %v\n%s", err, out)
+	}
+	if got, err := os.ReadFile("svc/AGENTS.md"); err != nil || string(got) != hand {
+		t.Errorf("svc/AGENTS.md = %q, %v; want the hand-written file kept", got, err)
+	}
+	if all := out + log.String(); strings.Contains(all, "svc/AGENTS.md: ") {
+		t.Errorf("sync -t codex noted svc/AGENTS.md, which it does not write:\n%s", all)
+	}
 }
 
 func partialIsolationProject(t *testing.T, c partialIsolationCase) *bytes.Buffer {

@@ -170,7 +170,10 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
-	replaced, err := replacedRulesFileWinners(cfg, b, shared)
+	replaced, err := replacedRulesFileWinners(cfg, b, shared, func(path string) bool {
+		return slices.ContainsFunc(runFiles, func(f entryPointFile) bool { return samePath(f.Path, path) }) ||
+			slices.ContainsFunc(owners[path], func(t string) bool { return slices.Contains(targets, t) })
+	})
 	if err != nil {
 		return found, err
 	}
@@ -330,7 +333,7 @@ func collisionPolicyRank(policy string) int {
 // alone leaves the file as the full run wrote it, and a later sync finds
 // no change there and no hand edit to back up. Only those readers are
 // rendered, so another target's instructions file cannot stop the run.
-func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile) (map[string]string, error) {
+func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, runWrites func(path string) bool) (map[string]string, error) {
 	var out map[string]string
 	var body *string
 	for _, s := range shared {
@@ -344,7 +347,13 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 			}
 			body = &resolved
 		}
+		// A file the run does not write reports no notes.
+		restore := func() {}
+		if !runWrites(s.path) {
+			restore = adapters.SetAsideNotes()
+		}
 		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body)
+		restore()
 		if err != nil {
 			return nil, err
 		}
