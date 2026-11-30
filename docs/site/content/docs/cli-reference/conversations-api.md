@@ -185,7 +185,7 @@ Body: `{tool, id, editor?, helper?}` with `Content-Type: application/json`, from
 - The route comes from the server's own scan, never from the request.
 - macOS asks once for Automation access to each app the server controls: Terminal, Ghostty and iTerm. The prompt names the companion app, or the terminal that runs `agnostic-ai serve`.
 - The last confirmed tab is kept in `conversation-tabs.json`, beside the marks file: the app and the terminal device. It holds no conversation text.
-- A confirmed open marks the conversation seen and clears its completion. A guessed open leaves both marks in place.
+- A confirmed open marks the conversation seen and clears its completion. A guessed open sets the seen mark through the reply it found when the conversation's state is `unread`.
 - A second open of the same conversation while one runs starts nothing: it waits for the first and returns the same reply. Opens of different conversations run side by side.
 - While a list read runs, an open takes its row from the read before it, so it does not wait. A row that would resume a session waits for a fresh read instead: an ended terminal session, and any Claude Code session of the desktop app or an editor, which may run in a terminal since. Such an open can take as long as that read.
 - An open may take up to 90 seconds to answer. When its caller left before that, the server logs whether it opened on its standard error, without the reason.

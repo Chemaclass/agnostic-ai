@@ -533,7 +533,9 @@ func processesWithTable(table []ProcessInfo) fakeProcesses {
 	return fakeProcesses{alive: alive, table: table}
 }
 
-func TestScan_CodexThreadHeldByTheDaemonSwitchesToItsTerminalClient(t *testing.T) {
+func TestReopen_PossibleCodexTabClearsTheUnreadReply(t *testing.T) {
+	ctx := context.Background()
+	opts := ScanOptions{}
 	thread := "01a1c738-eda0-7be0-b151-023a3e0ab7ee"
 	scanner, stores := testScanner(t, fakeStores(t, map[string]string{
 		"state_5.sqlite|FROM threads": `[{"id":"` + thread + `","cwd":"/repo","created_at_ms":1762811359000,"updated_at_ms":1762811587000,"originator":"codex-tui","source":"vscode","name":"Review"}]`,
@@ -545,26 +547,42 @@ func TestScan_CodexThreadHeldByTheDaemonSwitchesToItsTerminalClient(t *testing.T
 	processes.held = map[string]int{thread + ".lock": 6923}
 	processes.cwds = map[int]string{17199: "/repo"}
 	scanner.Processes = processes
+	scanner.MarksPath = filepath.Join(t.TempDir(), "conversation-marks.json")
+	scanner.Now = func() time.Time { return time.UnixMilli(1762811500000) }
+	if err := scanner.Mark(ToolCodex, thread, MarkSeen); err != nil {
+		t.Fatal(err)
+	}
 	scanner.Now = func() time.Time { return time.UnixMilli(1762811600000) }
 	write(t, filepath.Join(stores.CodexDir, "state_5.sqlite"), "")
 	write(t, filepath.Join(stores.CodexDir, "thread-writer-locks", thread+".lock"), "")
 
-	c, found := scanner.Find(context.Background(), ToolCodex, thread, ScanOptions{})
-	if !found || c.Open.Kind != RouteFocus || c.Open.Label != "Switch to Ghostty" {
-		t.Fatalf("the open thread switches to Ghostty: %s", asJSON(t, c))
+	view := scanner.Scan(ctx, opts)
+	c := byID(t, view, thread)
+	if view.NeedsYou != 1 || c.State != StateUnread || c.Open.Kind != RouteFocus || c.Open.Label != "Switch to Ghostty" {
+		t.Fatalf("the only unread thread switches to Ghostty: needs you %d, row %s", view.NeedsYou, asJSON(t, c))
 	}
-	scanner.MarksPath = filepath.Join(t.TempDir(), "conversation-marks.json")
+	failed, found := scanner.Reopen(ctx, ToolCodex, thread, opts, &fakeLauncher{})
+	if !found || failed.Opened || scanner.Scan(ctx, opts).NeedsYou != 1 {
+		t.Errorf("a failed switch keeps the reply unread: found %t, reply %+v", found, failed)
+	}
+	launcher := &fakeLauncher{focusOK: true}
+	reply, found := scanner.Reopen(ctx, ToolCodex, thread, opts, launcher)
+	if !found || strings.Join(launcher.calls, "; ") != "focus Ghostty /dev/ttys002" || !reply.Opened || !reply.Guessed {
+		t.Errorf("found %t, calls %v, reply %+v", found, launcher.calls, reply)
+	}
+	view = scanner.Scan(ctx, opts)
+	if after := byID(t, view, thread); view.NeedsYou != 0 || after.State != StateActive || after.SeenAt != c.UpdatedAt {
+		t.Errorf("a guessed switch reads through the selected reply: needs you %d, row %s", view.NeedsYou, asJSON(t, after))
+	}
+
 	if err := scanner.Mark(ToolCodex, thread, MarkCompleted); err != nil {
 		t.Fatal(err)
 	}
 	marksBefore := storedMarks(t, scanner.MarksPath).Marks[markKey(ToolCodex, thread)]
 	scanner.Now = func() time.Time { return time.UnixMilli(1762811660000) }
 
-	launcher := &fakeLauncher{focusOK: true}
-	reply, found := scanner.Reopen(context.Background(), ToolCodex, thread, ScanOptions{}, launcher)
-	if !found || strings.Join(launcher.calls, "; ") != "focus Ghostty /dev/ttys002" ||
-		!reply.Opened || !strings.Contains(asJSON(t, reply), `"guessed": true`) {
-		t.Errorf("found %t, calls %v, reply %+v", found, launcher.calls, reply)
+	if reply, found := scanner.Reopen(ctx, ToolCodex, thread, opts, &fakeLauncher{focusOK: true}); !found || !reply.Opened || !reply.Guessed {
+		t.Errorf("the completed thread still switches: found %t, reply %+v", found, reply)
 	}
 	marksAfter := storedMarks(t, scanner.MarksPath).Marks[markKey(ToolCodex, thread)]
 	if marksAfter.CompletedAt != marksBefore.CompletedAt || marksAfter.SeenAt != marksBefore.SeenAt {

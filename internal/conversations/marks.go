@@ -602,8 +602,9 @@ func (s *Scanner) Mark(tool Tool, id string, mark Mark) error {
 }
 
 type markUpdate struct {
-	key    string
-	change markChange
+	key        string
+	change     markChange
+	onlyUnread *Conversation
 }
 
 // changeMark saves a conversation's marks. A linked cloud change is saved in the same update.
@@ -614,9 +615,9 @@ func (s *Scanner) changeMark(tool Tool, id string, change, twinChange markChange
 	s.lock()
 	defer s.unlock()
 	key := markKey(tool, id)
-	updates := []markUpdate{{key, change}}
+	updates := []markUpdate{{key: key, change: change}}
 	if cloud := s.sharedClouds[key]; twinChange != nil && cloud != "" {
-		updates = append(updates, markUpdate{markKey(tool, cloud), twinChange})
+		updates = append(updates, markUpdate{key: markKey(tool, cloud), change: twinChange})
 	}
 	return s.changeMarks(updates)
 }
@@ -635,11 +636,22 @@ func (s *Scanner) changeMarks(updates []markUpdate) error {
 	if err != nil {
 		return err
 	}
+	changed := false
 	for _, update := range updates {
 		entry := file.Marks[update.key]
+		if c := update.onlyUnread; c != nil {
+			since := file.baseline(*c, entry, parseStamp(file.Since))
+			if entry.HiddenAt != "" || stateOf(*c, entry, since, now) != StateUnread {
+				continue
+			}
+		}
 		update.change(&entry, now)
 		s.attributeMark(&file, update.key, &entry)
 		file.Marks[update.key] = entry
+		changed = true
+	}
+	if !changed {
+		return nil
 	}
 	return writeMarks(s.MarksPath, file)
 }
@@ -656,7 +668,8 @@ func (s *Scanner) Rename(tool Tool, id, title string) error {
 
 // Reopen finds one conversation, opens it where it lives, marks it seen
 // and takes its completion back: opening it is seeing it, and picking
-// it up again. found is false when the scan no longer
+// it up again. Switching to a possible Codex tab reads only its latest
+// unread reply. found is false when the scan no longer
 // lists it. The open has already happened when the mark is saved, so a
 // mark that cannot be saved is said beside the reply, not instead of it.
 // Neither the lookup nor the mark waits for a running scan to end. A
@@ -790,19 +803,24 @@ func (s *Scanner) reopen(ctx context.Context, tool Tool, id, subagent string, op
 		out.reply.Message += fmt.Sprintf(" Type /subagents to switch to '%s'.", conversation.subagent)
 		out.reply.Reached = reachedParent
 	}
-	if !out.reply.Opened || out.reply.Guessed || s.MarksPath == "" {
+	if !out.reply.Opened || s.MarksPath == "" {
 		return out
 	}
-	// A shared row's cloud id gets the same marks, and so does the local
-	// row that holds a cloud row opened on its own, so each says the same
-	// once the other shows apart.
-	reopened := func(entry *markEntry, now time.Time) { entry.SeenAt, entry.CompletedAt = stamp(now), "" }
-	updates := []markUpdate{{markKey(tool, id), reopened}}
-	if conversation.Cloud != nil && conversation.ID == id {
-		updates = append(updates, markUpdate{markKey(tool, conversation.Cloud.ID), reopened})
-	}
-	if conversation.heldBy != "" {
-		updates = append(updates, markUpdate{markKey(tool, conversation.heldBy), reopened})
+	var updates []markUpdate
+	if out.reply.Guessed {
+		// Keep replies that arrive during the switch unread.
+		readReply := func(entry *markEntry, _ time.Time) { entry.SeenAt = conversation.UpdatedAt }
+		updates = []markUpdate{{key: markKey(tool, id), change: readReply, onlyUnread: &conversation}}
+	} else {
+		// Each side of a shared row gets the same marks in case they show apart later.
+		reopened := func(entry *markEntry, now time.Time) { entry.SeenAt, entry.CompletedAt = stamp(now), "" }
+		updates = []markUpdate{{key: markKey(tool, id), change: reopened}}
+		if conversation.Cloud != nil && conversation.ID == id {
+			updates = append(updates, markUpdate{key: markKey(tool, conversation.Cloud.ID), change: reopened})
+		}
+		if conversation.heldBy != "" {
+			updates = append(updates, markUpdate{key: markKey(tool, conversation.heldBy), change: reopened})
+		}
 	}
 	if err := s.changeMarks(updates); err != nil {
 		out.unmarked = err.Error()
