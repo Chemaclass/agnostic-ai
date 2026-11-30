@@ -74,6 +74,9 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 	}
 	// The file holds this checkout's absolute path, so it must never be
 	// committed, even when sync creates it before Claude Code ignores it.
+	if sess.IsCapturing() {
+		emit.PlanGitExclusion(AutoMemoryGitExclusion(dir))
+	}
 	if !dryRun && !sess.IsCapturing() {
 		if err := emit.ExcludeFromGit(AutoMemoryGitExclusion(dir)); err != nil {
 			return err

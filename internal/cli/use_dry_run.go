@@ -209,6 +209,11 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = append(p.sync, fmt.Sprintf("save the value you wrote in %s as %s", path, filepath.Clean(v.Backup)))
 	}
 	slices.SortStableFunc(p.sync, func(a, b string) int { return strings.Compare(planLinePath(a), planLinePath(b)) })
+	if project != "" {
+		// Writes the sync makes outside the project come last.
+		p.sync = append(p.sync, planGitExclusions(project, side.GitExclusions)...)
+		p.sync = append(p.sync, planPersonalMemorySeeds(project, cfg)...)
+	}
 	return notesErr
 }
 

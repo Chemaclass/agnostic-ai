@@ -168,6 +168,9 @@ func ExcludeFromGit(pattern string) error { return emit.ExcludeFromGit(pattern) 
 // (re-exported from the emit layer).
 func GitExcludePath() (string, bool) { return emit.GitExcludePath() }
 
+// GitExcludePathIn is GitExcludePath for the checkout holding dir.
+func GitExcludePathIn(dir string) (string, bool) { return emit.GitExcludePathIn(dir) }
+
 // WithGitExclusion returns info/exclude content holding pattern
 // (re-exported from the emit layer).
 func WithGitExclusion(data []byte, pattern string) ([]byte, bool) {

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,5 +27,68 @@ func TestUseDryRun_PlansTheBackupOfAReplacedHandValue(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "opencode.json.bak")); err != nil {
 		t.Errorf("the real run kept no backup: %v", err)
+	}
+}
+
+// Claude Code's personal settings name this checkout's memory folder, so
+// the sync keeps them out of Git through info/exclude, outside the
+// project's files; the plan says so, and the real run writes it (#4188).
+func TestUseDryRun_PlansTheInfoExcludeLine(t *testing.T) {
+	isolateGit(t)
+	dir, _ := useDryRunProject(t)
+	if out, err := exec.Command("git", "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: [memory]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	exclude := filepath.Join(dir, ".git", "info", "exclude")
+	before, _ := os.ReadFile(exclude)
+
+	out, err := useOutput(t, "use", "--dry-run", "claude")
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
+	}
+	line := "  would add **/.claude/settings.local.json to .git/info/exclude\n"
+	if !strings.Contains(out, line) {
+		t.Errorf("the plan misses %q:\n%s", line, out)
+	}
+	if after, _ := os.ReadFile(exclude); string(after) != string(before) {
+		t.Errorf("the dry run changed info/exclude:\n%s", after)
+	}
+	if out, err := useOutput(t, "use", "claude"); err != nil {
+		t.Fatalf("use: %v\n%s", err, out)
+	}
+	if after, _ := os.ReadFile(exclude); !strings.Contains(string(after), "**/.claude/settings.local.json\n") {
+		t.Errorf("the real run left info/exclude without the line:\n%s", after)
+	}
+}
+
+// In repo mode the sync seeds the empty personal store in the agnostic-ai
+// home from this checkout's folder; the plan names it, and the real run
+// copies the fact (#4188).
+func TestUseDryRun_PlansThePersonalMemorySeed(t *testing.T) {
+	isolateGit(t)
+	repoMemoryProject(t, true)
+	t.Setenv("HOME", t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: [memory]\ngitignore:\n  enabled: true\n")
+	writeStore(t, filepath.Join(".agnostic-ai", "local", "memory"), map[string]string{"tabs.md": tabsFact})
+	store := memoryPaths(t)["personal"]
+
+	out, err := useOutput(t, "use", "--dry-run", "gemini")
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
+	}
+	line := "  would seed personal memory in " + filepath.ToSlash(store) + " with 1 fact\n"
+	if !strings.Contains(out, line) {
+		t.Errorf("the plan misses %q:\n%s", line, out)
+	}
+	if _, err := os.Stat(filepath.Join(store, "tabs.md")); err == nil {
+		t.Error("the dry run seeded the store")
+	}
+	if out, err := useOutput(t, "use", "gemini"); err != nil {
+		t.Fatalf("use: %v\n%s", err, out)
+	}
+	if got := readFile(t, filepath.Join(store, "tabs.md")); got != tabsFact {
+		t.Errorf("the real run seeded %q", got)
 	}
 }

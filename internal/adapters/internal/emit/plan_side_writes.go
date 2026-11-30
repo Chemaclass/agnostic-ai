@@ -26,6 +26,8 @@ type ValueBackup struct {
 type SideWrites struct {
 	Moves        []LegacyMove
 	ValueBackups []ValueBackup
+	// GitExclusions are the info/exclude patterns a real sync adds.
+	GitExclusions []string
 }
 
 var sideWrites struct {
@@ -108,5 +110,15 @@ func (s *Session) planValueBackup(path string) {
 	defer sideWrites.mu.Unlock()
 	if !slices.ContainsFunc(sideWrites.plan.ValueBackups, func(v ValueBackup) bool { return v.Path == path }) {
 		sideWrites.plan.ValueBackups = append(sideWrites.plan.ValueBackups, entry)
+	}
+}
+
+// PlanGitExclusion notes, when a plan is collecting, the pattern a real
+// sync passes to ExcludeFromGit where capture skips the call.
+func PlanGitExclusion(pattern string) {
+	sideWrites.mu.Lock()
+	defer sideWrites.mu.Unlock()
+	if sideWrites.on && !slices.Contains(sideWrites.plan.GitExclusions, pattern) {
+		sideWrites.plan.GitExclusions = append(sideWrites.plan.GitExclusions, pattern)
 	}
 }
