@@ -299,24 +299,27 @@ func planMemoryImport(source, target, label string, pick memoryImportPick) (memo
 	return plan, err
 }
 
-func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImportPick, declined map[string]string, isImported func(string, string) bool) ([]memoryCopy, []string) {
+// readSourceFacts reads the source's fact files. unread maps each .md
+// file it could not read to the reason.
+func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImportPick, declined map[string]string, isImported func(string, string) bool) ([]memoryCopy, map[string]error) {
 	var facts []memoryCopy
-	var unread []string
+	unread := map[string]error{}
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || filepath.Ext(name) != ".md" || name == memoryIndexFile {
 			continue
 		}
-		reason := "not a regular file"
+		readErr := errors.New("not a regular file")
 		if e.Type().IsRegular() {
 			body, err := readMemoryFact(filepath.Join(p.source, name))
 			if err == nil {
 				facts = append(facts, memoryCopy{file: name, body: body})
 				continue
 			}
-			reason = err.Error()
+			readErr = err
 		}
-		unread = append(unread, name)
+		reason := readErr.Error()
+		unread[name] = readErr
 		switch sum, ok := declined[p.label+"/"+name]; {
 		case slices.Contains(pick.only, name) || isImported(name, name):
 		case pick.declinesFile(name):
@@ -333,7 +336,7 @@ func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImp
 	return facts, unread
 }
 
-func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread []string, pick memoryImportPick) ([]memoryCopy, error) {
+func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread map[string]error, pick memoryImportPick) ([]memoryCopy, error) {
 	index := sourceIndex(p.source)
 	lines := sourceIndexLines(index)
 	for i, f := range facts {
@@ -351,12 +354,20 @@ func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread []stri
 		facts = append(facts, fact)
 	}
 	for _, name := range pick.only {
-		if !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) {
-			return nil, errs.Coded(errs.CodeFlagConflict, "--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
+		if slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) {
+			continue
 		}
+		// A fact that is there but cannot be read is no flag mistake.
+		if err, ok := unread[name]; ok {
+			if _, isPath := errors.AsType[*fs.PathError](err); isPath {
+				return nil, fmt.Errorf("--only %s: %w", name, err)
+			}
+			return nil, fmt.Errorf("--only %s: %s: %w", name, filepath.Join(p.source, name), err)
+		}
+		return nil, errs.Coded(errs.CodeFlagConflict, "--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 	}
 	for _, name := range pick.skip {
-		if !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !slices.Contains(unread, name) {
+		if _, isUnread := unread[name]; !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !isUnread {
 			return nil, errs.Coded(errs.CodeFlagConflict, "--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 		}
 	}

@@ -381,3 +381,29 @@ func TestExplainFile_ReportsAPathItCannotInspect(t *testing.T) {
 		t.Errorf("symlink loop: err=%v\n%s", err, out)
 	}
 }
+
+// A --file path outside the project gets the flag error code on the
+// command line, with or without --context, and the served context view
+// keeps the plain error.
+func TestExplainFile_OutsideProjectIsAFlagErrorWithAndWithoutContext(t *testing.T) {
+	dir := setupFileContextFixture(t, "claude")
+	testutil.Chdir(t, dir)
+	silence(t)
+	for _, args := range [][]string{
+		{"--target", "claude", "--file", "../outside.go"},
+		{"--context", "--target", "claude", "--file", "../outside.go"},
+	} {
+		_, err := runExplainFile(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "outside the project") || errs.CodeOf(err) != errs.CodeFlagConflict {
+			t.Errorf("%v: err = %v, want the coded outside-project error", args, err)
+		}
+	}
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = explainContext(cfg, b, "claude", "../outside.go")
+	if err == nil || errs.CodeOf(err) != "" || !strings.Contains(err.Error(), "outside the project") {
+		t.Errorf("served context view: err = %v, want the plain error", err)
+	}
+}

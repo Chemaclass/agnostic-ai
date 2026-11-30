@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -737,6 +740,33 @@ func TestMemoryImport_RejectsAnOnlyNameTheSourceLacks(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "--only nope.md") {
 		t.Errorf("err = %v", err)
+	}
+	if errs.CodeOf(err) != errs.CodeFlagConflict {
+		t.Errorf("a name the source lacks is a flag mistake: %v", err)
+	}
+}
+
+// A fact the source has but cannot be read is no flag mistake: --only
+// names it rightly, and the read error says why it stopped.
+func TestMemoryImport_OnlyAnUnreadableFactReportsTheReadError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file permission a non-root user cannot pass")
+	}
+	native := importProject(t)
+	writeStore(t, native, map[string]string{"tabs.md": tabsFact})
+	locked := filepath.Join(native, "tabs.md")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o644) })
+
+	_, err := runRoot(t, "memory", "import", "--from", "claude", "--only", "tabs.md")
+
+	if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), locked) {
+		t.Errorf("err = %v, want the read error naming %s", err, locked)
+	}
+	if got := errs.CodeOf(err); got != "" {
+		t.Errorf("code = %q, want none: %v", got, err)
 	}
 }
 

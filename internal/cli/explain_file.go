@@ -102,10 +102,17 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 		return explainFileOutput{}, errs.Coded(errs.CodeFlagConflict, "explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
 	}
 	out, err := explainFileScope(input, target, cfg, b, projectRoot, false)
+	return out, codeOutsideProject(err)
+}
+
+// codeOutsideProject gives a --file path outside the project the flag
+// error code, for the command line. The served context view shows the
+// plain error.
+func codeOutsideProject(err error) error {
 	if _, ok := errors.AsType[outsideProjectError](err); ok {
-		return out, errs.Coded(errs.CodeFlagConflict, "%w", err)
+		return errs.Coded(errs.CodeFlagConflict, "%w", err)
 	}
-	return out, err
+	return err
 }
 
 // outsideProjectError is a --file path outside the project. The command

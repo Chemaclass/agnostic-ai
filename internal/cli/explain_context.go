@@ -256,7 +256,7 @@ func runExplainContext(cmd *cobra.Command, target, file string, jsonOut bool) er
 	defer holdStateFile(".")()
 	report, err := explainContext(cfg, b, target, file)
 	if err != nil {
-		return err
+		return codeOutsideProject(err)
 	}
 	if jsonOut {
 		enc := json.NewEncoder(cmd.OutOrStdout())
