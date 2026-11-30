@@ -114,6 +114,10 @@ func vscodeInputOnDisk(cfg *config.Config, state syncStateFile, path string, mat
 	}
 	content := string(data)
 	for _, prior := range swept {
+		// Sync removes a stale link itself, but keeps regular files below a linked directory.
+		if underSymlinkedDir(prior) {
+			continue
+		}
 		sum := state.OutputSums[prior]
 		if sum != "" && adapters.ContentSum(content) == sum {
 			return nil, nil
@@ -139,7 +143,7 @@ func vscodeInputOnDisk(cfg *config.Config, state syncStateFile, path string, mat
 func vscodeSweepCandidates(cfg *config.Config, state syncStateFile, match func(string) bool) []string {
 	var swept []string
 	for _, prior := range state.Outputs {
-		if cfg.IsUnmanaged(prior) || !match(prior) || underSymlinkedDir(prior) {
+		if cfg.IsUnmanaged(prior) || !match(prior) {
 			continue
 		}
 		if !slices.Contains(state.Orphans, prior) {

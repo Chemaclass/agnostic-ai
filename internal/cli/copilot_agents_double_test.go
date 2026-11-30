@@ -453,6 +453,12 @@ func TestExplainContext_SkipsLedgeredNativeSymlinkThatSyncRemoves(t *testing.T) 
 	budgetProject(t, "targets: [copilot,codex]\n")
 	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
 	runSyncOK(t)
+	if err := os.Rename(".github", "github-files"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("github-files", ".github"); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
 	if err := os.Remove(vscodeCopilotInstructions); err != nil {
 		t.Fatal(err)
 	}
