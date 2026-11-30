@@ -359,7 +359,7 @@ func TestUse_HelpSaysWhatItWrites(t *testing.T) {
 	if strings.HasPrefix(cmd.Short, "Start using") {
 		t.Errorf("Short reads as if use launches the tool: %q", cmd.Short)
 	}
-	for _, want := range []string{"agnostic-ai.yaml", "replac", ".gitignore", "no flags of its own"} {
+	for _, want := range []string{"agnostic-ai.yaml", "replac", ".gitignore", "--dry-run"} {
 		if !strings.Contains(cmd.Long, want) {
 			t.Errorf("Long lacks %q:\n%s", want, cmd.Long)
 		}

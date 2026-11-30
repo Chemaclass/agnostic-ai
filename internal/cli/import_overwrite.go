@@ -448,8 +448,17 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 	specDirs := importSpecDirs(".")
 	sums := readStateFile(".").SpecFileSums
 	return withHeldOutput(func() (bool, error) {
+		// A preview of `use` runs this guarded import in its copy, and
+		// its recorder gets the writes, as an import preview's would.
+		outer := importRecording
 		importRecording, importTxn = rec, txn
-		defer func() { importRecording, importTxn = nil, nil }()
+		defer func() {
+			importRecording, importTxn = outer, nil
+			if outer != nil {
+				outer.order = append(outer.order, rec.order...)
+				outer.writes = append(outer.writes, rec.writes...)
+			}
+		}()
 		stopOnSignal := txn.rollbackOnSignal()
 		defer stopOnSignal()
 		runErr := run()
