@@ -159,12 +159,15 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		return explainContextOutput{}, err
 	}
 	report := explainContextOutput{Version: "1", Command: "explain", Target: target, Note: contextEstimateNote, Contributions: []contextContribution{}}
+	startupRules := map[string]bool{}
 	for _, load := range loads {
 		if load.target == target {
 			report.Contributions = append(report.Contributions, load.context...)
+			for _, source := range load.inlinedRules {
+				startupRules[source] = true
+			}
 		}
 	}
-	startupRules := map[string]bool{}
 	for _, c := range report.Contributions {
 		if c.Load == "startup" {
 			startupRules[c.Source] = true

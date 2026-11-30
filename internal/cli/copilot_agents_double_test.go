@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -249,8 +251,42 @@ func TestLint_CountsRulesInlinedInTheCopilotRulesFileOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("explain --context: %v\n%s", err, out)
 	}
-	if strings.Contains(out, `"category": "always-on rule"`) {
-		t.Errorf("explain --context lists the inlined rule again:\n%s", out)
+	var report explainContextOutput
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("explain --context --json: %v\n%s", err, out)
+	}
+	if strings.Contains(out, `"category": "always-on rule"`) || report.OnDemand.Words != 0 {
+		t.Errorf("explain --context counts the inlined rule again, on demand %d words:\n%s", report.OnDemand.Words, out)
+	}
+}
+
+// Measuring what VS Code loads for Copilot must not run an external
+// adapter binary; with one configured, the rendered entry points are the
+// source.
+func TestExplainContext_DoesNotRunAnExternalAdapterForCopilot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	budgetProject(t, "targets: [copilot, codex, fakex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "ran")
+	script := filepath.Join(bin, "agnostic-ai-adapter-fakex")
+	writeFile(t, script, "#!/bin/sh\ncat >/dev/null\ntouch '"+marker+"'\nprintf '%s' '{\"protocol_version\":1,\"files\":[{\"path\":\"FAKEX.md\",\"content\":\"x\\n\"}]}'\n")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	runSyncOK(t)
+	if err := os.Remove(marker); err != nil {
+		t.Fatalf("sync did not run the fake adapter: %v", err)
+	}
+
+	if out, err := runCLI(t, "explain", "--context", "--target", "copilot"); err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("explain --context --target copilot ran the external adapter")
 	}
 }
 

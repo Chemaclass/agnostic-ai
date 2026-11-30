@@ -81,6 +81,9 @@ type sessionLoad struct {
 	fileLayers            []wordCount
 	parts                 []wordCount
 	context               []contextContribution
+	// inlinedRules are the sources of rules the measured file already
+	// holds: they load at startup, and their words count in the file.
+	inlinedRules []string
 }
 
 func (l sessionLoad) total() int {
@@ -165,8 +168,13 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 // winners, combined the way sync's VS Code note combines them. A
 // rendered file with the same bytes is kept for its layer attribution.
 // A collision stops sync before it writes, so no projection exists then,
-// and the rendered entry points are the nearest source.
+// and the rendered entry points are the nearest source. They are also the
+// source while an external target is configured: measuring must not run
+// its binary, and it could write either path.
 func projectedVSCodeFiles(cfg *config.Config, b spec.Bundle, files []entryPointFile, native, agents *entryPointFile) (*entryPointFile, *entryPointFile) {
+	if slices.ContainsFunc(cfg.Targets, func(t string) bool { _, builtin := adapters.Get(t); return !builtin }) {
+		return native, agents
+	}
 	restore := adapters.SetAsideNotes()
 	found, err := findRenderedCollisions(newTargetRenders(cfg, b), cfg, cfg.Targets, ".", readStateFile(".").Backups)
 	restore()
@@ -282,7 +290,13 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 		// rules it already holds count once, in the file.
 		rules := alwaysOnRules(cfg, b, t)
 		if ok && adapters.HasLegacyRulesFile(cfg, t) && samePath(f.Path, cfg.Outputs[t].RulesFile) {
-			rules = slices.DeleteFunc(rules, func(r spec.Entry) bool { return inlinesRule(f.Content, r) })
+			rules = slices.DeleteFunc(rules, func(r spec.Entry) bool {
+				if !inlinesRule(f.Content, r) {
+					return false
+				}
+				load.inlinedRules = append(load.inlinedRules, adapters.EntrySourcePath(r))
+				return true
+			})
 		}
 		ruleWords := 0
 		for _, r := range rules {
