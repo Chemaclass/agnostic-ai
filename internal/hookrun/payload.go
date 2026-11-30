@@ -217,6 +217,17 @@ type FlagError string
 
 func (e FlagError) Error() string { return string(e) }
 
+// InputError is a flag mistake one target shows: the input the run was
+// given builds no payload for that target's event. hook run names the
+// target in front of it.
+type InputError struct{ msg string }
+
+func (e InputError) Error() string { return e.msg }
+
+func inputErrorf(format string, args ...any) error {
+	return InputError{msg: fmt.Sprintf(format, args...)}
+}
+
 // checkInput rejects an input the event has no builder for. pre and post
 // are the target's tool events and prompt its prompt event, "" when it
 // has none.
@@ -224,13 +235,13 @@ func checkInput(target, event, pre, post, prompt string, in Input) error {
 	isTool := event == pre || event == post
 	switch {
 	case !isTool && event != "SessionStart" && event != subagentEvents[target] && (prompt == "" || event != prompt):
-		return fmt.Errorf("hook run builds no %s %s payload; pass --payload <file>", target, event)
+		return inputErrorf("hook run builds no %s %s payload; pass --payload <file>", target, event)
 	case !isTool && (in.Edit != "" || in.Bash != ""):
-		return fmt.Errorf("--edit and --bash build tool events, not %s", event)
+		return inputErrorf("--edit and --bash build tool events, not %s", event)
 	case in.Prompt != "" && prompt == "":
-		return fmt.Errorf("%s has no prompt event; --prompt does not apply", target)
+		return inputErrorf("%s has no prompt event; --prompt does not apply", target)
 	case in.Prompt != "" && event != prompt:
-		return fmt.Errorf("--prompt builds %s, not %s", prompt, event)
+		return inputErrorf("--prompt builds %s, not %s", prompt, event)
 	case isTool && in.Edit == "" && in.Bash == "":
 		return FlagError(event + " needs --edit <path>, --bash <command>, or --payload <file>")
 	case in.Edit != "" && in.Bash != "":

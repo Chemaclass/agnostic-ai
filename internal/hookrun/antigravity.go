@@ -75,7 +75,7 @@ func buildAntigravity(event, matcher, root string, in Input) (Payload, error) {
 		return Payload{}, err
 	}
 	if event == "SessionStart" {
-		return Payload{}, fmt.Errorf("hook run builds no antigravity %s payload; pass --payload <file>", event)
+		return Payload{}, inputErrorf("hook run builds no antigravity %s payload; pass --payload <file>", event)
 	}
 	doc := map[string]any{
 		"conversationId": SessionID, "workspacePaths": []string{root}, "transcriptPath": "",

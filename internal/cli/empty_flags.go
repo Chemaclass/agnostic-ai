@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/csv"
+	"errors"
+	"io"
 	"slices"
 	"strings"
 
@@ -102,10 +104,15 @@ func blankOccurrence(s string, commaList bool) bool {
 	if !commaList {
 		return false
 	}
-	fields, err := csv.NewReader(strings.NewReader(s)).Read()
+	r := csv.NewReader(strings.NewReader(s))
+	fields, err := r.Read()
 	if err != nil {
-		// pflag refuses the value itself.
-		return false
+		return true
+	}
+	// pflag keeps only the first line of a value, so a name on a later
+	// line would be dropped without a word.
+	if _, err := r.Read(); !errors.Is(err, io.EOF) {
+		return true
 	}
 	return slices.ContainsFunc(fields, func(field string) bool { return strings.TrimSpace(field) == "" })
 }

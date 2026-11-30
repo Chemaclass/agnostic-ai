@@ -125,7 +125,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 	switch event {
 	case "beforeShellExecution", "afterShellExecution":
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		doc["command"], doc["sandbox"] = in.Bash, false
 		if event == "beforeShellExecution" {
@@ -139,7 +139,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 			return Payload{}, Unbuilt{"Cursor documents no tool_input for its Write tool; pass --payload <file>"}
 		}
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		doc["tool_name"], doc["tool_use_id"], doc["cwd"] = "Shell", toolUseID, root
 		doc["tool_input"] = map[string]any{"command": in.Bash, "working_directory": root}
@@ -149,14 +149,14 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "Shell"
 	case "afterFileEdit":
 		if in.Edit == "" {
-			return Payload{}, fmt.Errorf("%s needs --edit <path> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --edit <path> or --payload <file>", event)
 		}
 		doc["file_path"] = absPath(root, in.Edit)
 		doc["edits"] = []any{map[string]any{"old_string": "", "new_string": ""}}
 		p.Trigger = "Write"
 	case "beforeSubmitPrompt":
 		if in.Prompt == "" {
-			return Payload{}, fmt.Errorf("%s needs --prompt <text> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		doc["prompt"], doc["attachments"] = in.Prompt, []any{}
 		p.Trigger = "prompt"
@@ -164,7 +164,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		doc["session_id"], doc["is_background_agent"], doc["composer_mode"] = SessionID, false, "agent"
 		p.Trigger = "session"
 	default:
-		return Payload{}, fmt.Errorf("hook run builds no cursor %s payload; pass --payload <file>", event)
+		return Payload{}, inputErrorf("hook run builds no cursor %s payload; pass --payload <file>", event)
 	}
 	if event != "sessionStart" {
 		fires, err := cursorMatches(matcher, cursorMatchValue(event, doc))

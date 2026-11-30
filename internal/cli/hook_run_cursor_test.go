@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -167,5 +168,35 @@ func TestHookRun_CursorNamesTheSpecOnABadField(t *testing.T) {
 	_, err := runHookRun(t, "protect-files", "--bash", "ls")
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(".agnostic-ai", "hooks", "protect-files.yaml")) {
 		t.Errorf("the error must name the hook spec: %v", err)
+	}
+}
+
+// An input a target's event cannot take is a flag mistake with the flag
+// error code and a fix line, named after the target: a Cursor shell hook
+// run with no --bash, and a Windsurf prompt hook run with no --prompt.
+func TestHookRun_TargetInputMistakeCarriesTheFlagErrorCode(t *testing.T) {
+	for _, tc := range []struct {
+		name, targets, hook string
+		args                []string
+		want                string
+	}{
+		{"cursor", "[claude, cursor]", "name: protect-files\nevent: beforeShellExecution\ncommand: 'true'\n", nil, "cursor: beforeShellExecution needs --bash"},
+		{"windsurf", "[windsurf]", "name: protect-files\nevent: UserPromptSubmit\ncommand: 'true'\n", nil, "windsurf: UserPromptSubmit needs --prompt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: "+tc.targets+"\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "protect-files.yaml"), tc.hook)
+			mustSync(t)
+
+			_, err := runHookRun(t, append([]string{"protect-files"}, tc.args...)...)
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %s naming %q", err, errs.CodeFlagConflict, tc.want)
+			}
+			if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+				t.Errorf("ErrorText has no fix line:\n%s", text)
+			}
+		})
 	}
 }

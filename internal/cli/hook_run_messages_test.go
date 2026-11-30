@@ -40,8 +40,8 @@ func TestHookRun_FlagErrorsNameNoTarget(t *testing.T) {
 			t.Errorf("%v: err = %v, want %q", args, err, want)
 		}
 	}
-	// An error that belongs to one target keeps its name.
-	if _, err := runHookRun(t, "guard", "--target", "codex", "--prompt", "hi"); err == nil || !strings.HasPrefix(err.Error(), "codex: ") {
+	// A flag mistake that belongs to one target keeps its name.
+	if _, err := runHookRun(t, "guard", "--target", "codex", "--prompt", "hi"); err == nil || !strings.HasPrefix(err.Error(), "[AAI-302] codex: ") {
 		t.Errorf("a target's own error must name it: %v", err)
 	}
 }

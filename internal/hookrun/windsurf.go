@@ -2,7 +2,6 @@ package hookrun
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -100,11 +99,11 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 	tool := slices.Contains(windsurfToolEvents, event)
 	switch {
 	case in.Edit != "" && in.Bash != "":
-		return Payload{}, errors.New("--edit and --bash are mutually exclusive")
+		return Payload{}, FlagError("--edit and --bash are mutually exclusive")
 	case !tool && (in.Edit != "" || in.Bash != ""):
-		return Payload{}, fmt.Errorf("--edit and --bash build tool events, not %s", event)
+		return Payload{}, inputErrorf("--edit and --bash build tool events, not %s", event)
 	case in.Prompt != "" && event != "UserPromptSubmit":
-		return Payload{}, fmt.Errorf("--prompt builds UserPromptSubmit, not %s", event)
+		return Payload{}, inputErrorf("--prompt builds UserPromptSubmit, not %s", event)
 	case in.Edit != "":
 		return Payload{}, Unbuilt{"Devin CLI documents no tool_input for its edit, write, or apply_patch tools; pass --payload <file>"}
 	}
@@ -116,7 +115,7 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 	switch event {
 	case "PreToolUse", "PostToolUse", "PermissionRequest":
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		p.Trigger = "exec"
 		var err error
@@ -129,7 +128,7 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 		}
 	case "UserPromptSubmit":
 		if in.Prompt == "" {
-			return Payload{}, fmt.Errorf("%s needs --prompt <text> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		p.Trigger = "prompt"
 		doc["prompt"] = in.Prompt
@@ -146,7 +145,7 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 	case "SessionEnd":
 		return Payload{}, Unbuilt{"Devin CLI documents no values for SessionEnd's reason; pass --payload <file>"}
 	default:
-		return Payload{}, fmt.Errorf("hook run builds no windsurf %s payload; pass --payload <file>", event)
+		return Payload{}, inputErrorf("hook run builds no windsurf %s payload; pass --payload <file>", event)
 	}
 	return marshal(p, doc)
 }

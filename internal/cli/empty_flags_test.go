@@ -43,7 +43,7 @@ func textFlagCases(root *cobra.Command) []emptyFlagCase {
 				case "stringSlice":
 					// pflag drops a blank occurrence and a blank comma
 					// element, so the value read afterwards looks fine.
-					for _, args := range [][]string{{flag + "=", flag + "=x"}, {flag + "=x", flag + "= "}, {flag + "=x,,y"}, {flag + "= ,x"}} {
+					for _, args := range [][]string{{flag + "=", flag + "=x"}, {flag + "=x", flag + "= "}, {flag + "=x,,y"}, {flag + "= ,x"}, {flag + "=x\ny,"}} {
 						cases = append(cases, emptyFlagCase{path: path, flag: f.Name, args: args})
 					}
 				case "stringArray":
@@ -162,6 +162,8 @@ func TestEmptyFlagValue_RevertExceptWithABlankOccurrenceRemovesNothing(t *testin
 		{"--except", "claude", "--except", ""},
 		{"--except", "claude,,cursor"},
 		{"--except", " ,claude"},
+		// pflag keeps only the first line, so codex would not be excluded.
+		{"--except", "claude\ncodex,"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			testutil.TempCwd(t)

@@ -127,7 +127,7 @@ func buildKiro(event, matcher, root string, in Input) (Payload, error) {
 	doc := map[string]any{"cwd": root, "session_id": SessionID}
 	if event == "Stop" {
 		if in.Edit != "" || in.Bash != "" || in.Prompt != "" {
-			return Payload{}, fmt.Errorf("--edit, --bash, and --prompt do not build %s", event)
+			return Payload{}, inputErrorf("--edit, --bash, and --prompt do not build %s", event)
 		}
 		doc["hook_event_name"], doc["assistant_response"] = "stop", ""
 		return marshal(Payload{Fires: true, Trigger: "stop"}, doc)

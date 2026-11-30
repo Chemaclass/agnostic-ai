@@ -308,6 +308,11 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
 			return runs, errs.Coded(errs.CodeFlagConflict, "%w", err)
 		}
+		// An input this target's event cannot take is a flag mistake
+		// too, named after the target.
+		if _, ok := errors.AsType[hookrun.InputError](err); ok {
+			return runs, errs.Coded(errs.CodeFlagConflict, "%w", adapters.TargetError(target, err))
+		}
 		if err != nil {
 			return runs, adapters.TargetError(target, err)
 		}

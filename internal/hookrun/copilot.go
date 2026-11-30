@@ -190,7 +190,7 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "session"
 	case "userPromptSubmitted":
 		if in.Prompt == "" {
-			return Payload{}, fmt.Errorf("%s needs --prompt <text> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		doc["prompt"] = in.Prompt
 		p.Trigger = "prompt"
@@ -199,7 +199,7 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 			return Payload{}, Unbuilt{"Copilot documents no toolArgs for edit, create, or apply_patch; pass --payload <file>"}
 		}
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		if event == "PostToolUse" {
 			return Payload{}, Unbuilt{"Copilot documents the Claude tool name on PreToolUse only, not the tool_name of PostToolUse; pass --payload <file>"}
