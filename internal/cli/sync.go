@@ -313,9 +313,11 @@ func exceptLeftNone(effective, except []string) error {
 
 // exceptLeftNoneEarly runs exceptLeftNone before the lock and the
 // .gitignore block are written, so a rejected selection changes nothing.
-// A config that does not load is left for the run to report.
+// Only a run that writes needs it: a read-only run checks after loading
+// the config it reads, which under --against is the one Git holds. A
+// config that does not load is left for the run to report.
 func exceptLeftNoneEarly(f syncFlags) error {
-	if len(f.except) == 0 {
+	if len(f.except) == 0 || !f.writes() {
 		return nil
 	}
 	base := f.targets
