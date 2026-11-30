@@ -278,6 +278,9 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	if run.effective, err = filterTargets(base, f.only, f.except); err != nil {
 		return err
 	}
+	if err := exceptLeftNone(run.effective, f.except); err != nil {
+		return err
+	}
 	// A preview of a tool use has not imported yet would pass while
 	// the next write would replace its native config.
 	if tree == nil {
@@ -289,6 +292,16 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		}
 	}
 	return run.dispatch()
+}
+
+// exceptLeftNone fails when --except removed every target. An empty
+// list means "the config targets" further down, so excluding everything
+// would otherwise sync everything.
+func exceptLeftNone(effective, except []string) error {
+	if len(except) == 0 || len(effective) > 0 {
+		return nil
+	}
+	return errs.Coded(errs.CodeFlagConflict, "--except leaves no target to sync: it excludes %s; drop one from --except", strings.Join(onceEach(except), ", "))
 }
 
 // validateSyncFlags rejects flag combinations sync cannot honor, in a

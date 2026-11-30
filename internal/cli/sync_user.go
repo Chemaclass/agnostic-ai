@@ -283,6 +283,9 @@ func resolveUserTargets(o userSyncOptions, source string, warn io.Writer) (targe
 	if err != nil {
 		return nil, nil, false, err
 	}
+	if err := exceptLeftNone(targets, o.except); err != nil {
+		return nil, nil, false, err
+	}
 	for _, target := range targets {
 		if err := unsupportedUserTarget("--scope user", target); err != nil {
 			return nil, nil, false, err

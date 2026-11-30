@@ -22,7 +22,7 @@ agnostic-ai sync --only claude,cursor
 |------|-------------|
 | `-t, --target <list>` | Comma-separated targets (default: all in config). |
 | `--only <list>` | Write only these targets. Unknown names error. |
-| `--except <list>` | Write all configured targets but these. Unknown names error. Not with `--only`. |
+| `--except <list>` | Write all configured targets but these. Unknown names error, and so does a list that excludes every target. Not with `--only`. |
 | `--all` | Write every configured target, skipping the [first-sync picker](#first-sync-target-picker). |
 | `--dry-run` | Print to stdout instead of writing. Files whose spec is gone show only with `--diff`. |
 | `--plan` | Print added and changed counts per target. Writes nothing. Exits 0, or 1 on drift with `--check`. Ignores `--format`. |
