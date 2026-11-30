@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 // briefReadLimit bounds what is read of a brief; Start says when the
@@ -66,6 +67,11 @@ Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) 
   agnostic-ai conversations start --tool codex --brief-file brief.md`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// The tool is checked before the brief is read, so a typo does
+			// not wait on standard input first.
+			if cmd.Flags().Changed("tool") && !conversations.StartsTool(conversations.Tool(tool)) {
+				return errs.Coded(errs.CodeFlagConflict, "unknown tool %q: use claude, codex or cursor", tool)
+			}
 			brief, err := readBrief(cmd.InOrStdin(), briefFile)
 			if err != nil {
 				return err

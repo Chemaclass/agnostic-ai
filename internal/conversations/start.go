@@ -90,6 +90,12 @@ type StartReply struct {
 	Message string
 }
 
+// StartsTool reports whether Start can open a conversation in tool.
+func StartsTool(tool Tool) bool {
+	_, known := startCommands[tool]
+	return known
+}
+
 // Start checks the brief, the parent and the tool, writes the brief,
 // and opens the tab. Nothing is written or opened when a check fails.
 // When the tab cannot be opened, the error holds the line that runs

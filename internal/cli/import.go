@@ -97,11 +97,11 @@ func newImportCmd() *cobra.Command {
 				}
 				return runImportUser(cmd, args, dryRun)
 			}
-			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
-				return err
-			}
 			if diff && !dryRun {
 				return errs.Coded(errs.CodeFlagConflict, "--diff requires --dry-run")
+			}
+			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
+				return err
 			}
 			// A name that cannot run, or a folder with no project, fails
 			// before a preview prints a plan or the lock writes

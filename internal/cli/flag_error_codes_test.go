@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // Every flag misuse carries the flag error code, so the message gets a
@@ -204,7 +205,7 @@ func TestHookPaths_UnreadableTargetFlagCarriesTheFlagErrorCode(t *testing.T) {
 type failingReader struct{ t *testing.T }
 
 func (r failingReader) Read([]byte) (int, error) {
-	r.t.Error("read stdin before checking --target")
+	r.t.Error("read stdin before checking the flags")
 	return 0, io.EOF
 }
 
@@ -272,6 +273,104 @@ func TestMailboxAnswer_ZeroNIsAFlagErrorWithoutASession(t *testing.T) {
 
 			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--n starts at 1") {
 				t.Errorf("err = %v, want %s with the --n guidance", err, errs.CodeFlagConflict)
+			}
+		})
+	}
+}
+
+// conversations start reads the brief from stdin. A --tool it cannot
+// start is a bad flag value, reported before any brief is read.
+func TestConversationsStart_UnknownToolFailsBeforeReadingTheBrief(t *testing.T) {
+	root := NewRootCmd("test")
+	root.SetIn(failingReader{t})
+	root.SetOut(&strings.Builder{})
+	root.SetErr(&strings.Builder{})
+	root.SetArgs([]string{"conversations", "start", "--tool", "typo"})
+
+	err := root.Execute()
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), `unknown tool "typo"`) {
+		t.Fatalf("err = %v, want %s naming the tool", err, errs.CodeFlagConflict)
+	}
+	if !strings.Contains(ErrorText(err), "\n  fix: ") {
+		t.Errorf("ErrorText has no fix line: %q", ErrorText(err))
+	}
+}
+
+// A command checks its own flags and arguments before it reads stdin,
+// a file or Git, so each mistake below names the flag and carries the
+// code wherever the command runs, even where a later check would fail.
+func TestFlagMistakesFailBeforeAnyIO(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(t *testing.T)
+		args  []string
+		want  string
+	}{
+		{
+			name: "hook guard name in a project",
+			setup: func(t *testing.T) {
+				t.Helper()
+				newProject(t)
+			},
+			args: []string{"hook", "guard", "typo"},
+			want: `unknown guard "typo"`,
+		},
+		{
+			name: "use --dry-run --quiet with an unknown tool",
+			setup: func(t *testing.T) {
+				t.Helper()
+				testutil.TempCwd(t)
+			},
+			args: []string{"use", "no-such-tool", "--dry-run", "--quiet"},
+			want: "--dry-run cannot be combined with --quiet",
+		},
+		{
+			name: "import --diff in the user source",
+			setup: func(t *testing.T) {
+				t.Helper()
+				t.Setenv(envUserRoot, testutil.TempCwd(t))
+			},
+			args: []string{"import", "claude", "--diff"},
+			want: "--diff requires --dry-run",
+		},
+		{
+			name: "init --preset inside another project",
+			setup: func(t *testing.T) {
+				t.Helper()
+				dir := newProject(t)
+				nested := filepath.Join(dir, "sub")
+				if err := os.MkdirAll(nested, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				t.Chdir(nested)
+			},
+			args: []string{"init", "--preset", "typo"},
+			want: `unknown preset "typo"`,
+		},
+		{
+			name: "import reconcile --map outside a project",
+			setup: func(t *testing.T) {
+				t.Helper()
+				testutil.TempCwd(t)
+			},
+			args: []string{"import", "reconcile", "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--map", "no-equals-sign"},
+			want: `invalid skill mapping "no-equals-sign"`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.setup(t)
+			root := NewRootCmd("test")
+			root.SetIn(failingReader{t})
+			root.SetOut(&strings.Builder{})
+			root.SetErr(&strings.Builder{})
+			root.SetArgs(tc.args)
+
+			err := root.Execute()
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %s containing %q", err, errs.CodeFlagConflict, tc.want)
 			}
 		})
 	}

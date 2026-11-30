@@ -100,6 +100,13 @@ func newInitCmd() *cobra.Command {
 			return cobra.MaximumNArgs(1)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// The flag is checked before the folders are, so a typo in
+			// --preset reads the same wherever init runs.
+			if preset != "" {
+				if err := validatePresetName(preset); err != nil {
+					return errs.Coded(errs.CodeFlagConflict, "%w", err)
+				}
+			}
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
@@ -114,11 +121,6 @@ func newInitCmd() *cobra.Command {
 			}
 			if err := validateInitBase(base); err != nil {
 				return err
-			}
-			if preset != "" {
-				if err := validatePresetName(preset); err != nil {
-					return errs.Coded(errs.CodeFlagConflict, "%w", err)
-				}
 			}
 			if err := checkScaffoldLinks(".", base, preset, demo, memory); err != nil {
 				return err

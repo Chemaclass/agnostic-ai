@@ -25,6 +25,12 @@ func runClineVSCodeTaskStart(cfg *config.Config, source spec.Entry, hooks []spec
 	if event != "TaskStart" {
 		return nil, errs.Coded(errs.CodeFlagConflict, "runtime vscode models only Cline TaskStart, got %q", event)
 	}
+	// The input is checked before the platform and the script, so a flag
+	// mistake reads the same in a checkout that has not synced yet.
+	payload, err := hookrun.BuildClineVSCodeTaskStart(root, in)
+	if err != nil {
+		return nil, fmt.Errorf("cline vscode TaskStart: %w", err)
+	}
 	run := hookTargetRun{Target: "cline", Event: event, Trigger: "task", Decision: notRun, Commands: []hookCommandRun{}, Notes: []string{}, Warnings: []string{}, Assumptions: []hookrun.Assumption{}}
 	finish := func() ([]hookTargetRun, error) {
 		show(run)
@@ -50,10 +56,6 @@ func runClineVSCodeTaskStart(cfg *config.Config, source spec.Entry, hooks []spec
 	if !stat.Mode().IsRegular() || stat.Mode().Perm()&0o111 == 0 {
 		run.Reason = "Cline VS Code discovers only an executable regular TaskStart file on this platform"
 		return finish()
-	}
-	payload, err := hookrun.BuildClineVSCodeTaskStart(root, in)
-	if err != nil {
-		return nil, fmt.Errorf("cline vscode TaskStart: %w", err)
 	}
 	handlers, err := adapters.HookHandlers(cfg, "cline", hook)
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
 
@@ -38,16 +39,23 @@ func newHookGuardCmd() *cobra.Command {
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: []string{"after-edit", "stop"},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			unknown := fmt.Errorf("unknown guard %q: want after-edit or stop", args[0])
+			// The name is checked before stdin is read, so a wrong one
+			// does not wait on the payload first.
+			if args[0] != "after-edit" && args[0] != "stop" {
+				unknown := fmt.Errorf("unknown guard %q: want after-edit or stop", args[0])
+				// A hook can start in a directory below the project root.
+				if guardProjectRoot() == "" {
+					// A user-level hook may name a guard a newer version
+					// adds, so outside a project a wrong name is said, not
+					// failed.
+					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), unknown)
+					return nil
+				}
+				return errs.Coded(errs.CodeFlagConflict, "%w", unknown)
+			}
 			raw, _ := io.ReadAll(cmd.InOrStdin())
-			// A hook can start in a directory below the project root.
 			root := guardProjectRoot()
 			if root == "" {
-				// A user-level hook may name a guard a newer version adds,
-				// so outside a project a wrong name is said, not failed.
-				if args[0] != "after-edit" && args[0] != "stop" {
-					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), unknown)
-				}
 				return nil
 			}
 			wd, err := os.Getwd()
@@ -62,7 +70,7 @@ func newHookGuardCmd() *cobra.Command {
 			case "stop":
 				return guardStop(raw)
 			}
-			return unknown
+			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&target, "target", "t", "", "Target whose payload stdin holds, for after-edit (default $"+adapters.HookTargetEnv+")")

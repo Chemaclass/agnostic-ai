@@ -107,21 +107,33 @@ func TestHookRun_ClineVSCodeCanonicalizesNativeEvent(t *testing.T) {
 }
 
 // --bash builds a tool event, not the VS Code TaskStart, so it is a flag
-// mistake there too: the code and fix line, with the runtime named.
+// mistake there too: the code and fix line, with the runtime named. The
+// check comes before script discovery, so an unsynced checkout reports
+// the same mistake instead of asking for a sync.
 func TestHookRun_VSCodeTaskStartInputMistakeCarriesTheFlagErrorCode(t *testing.T) {
-	skipWithoutPOSIXShell(t)
-	dir := testutil.TempCwd(t)
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n")
-	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "memory.yaml"), "name: memory\nevent: TaskStart\ntarget: cline\ncommand: 'true'\n")
-	syncProject(t)
+	for _, synced := range []bool{false, true} {
+		name := "unsynced"
+		if synced {
+			name = "synced"
+		}
+		t.Run(name, func(t *testing.T) {
+			skipWithoutPOSIXShell(t)
+			dir := testutil.TempCwd(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "memory.yaml"), "name: memory\nevent: TaskStart\ntarget: cline\ncommand: 'true'\n")
+			if synced {
+				syncProject(t)
+			}
 
-	_, err := runHookRun(t, "memory", "--target", "cline", "--runtime", "vscode", "--bash", "pwd")
+			_, err := runHookRun(t, "memory", "--target", "cline", "--runtime", "vscode", "--bash", "pwd")
 
-	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "cline vscode TaskStart: --edit and --bash build tool events, not TaskStart") {
-		t.Errorf("err = %v, want %s with the runtime named", err, errs.CodeFlagConflict)
-	}
-	if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
-		t.Errorf("ErrorText has no fix line:\n%s", text)
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "cline vscode TaskStart: --edit and --bash build tool events, not TaskStart") {
+				t.Errorf("err = %v, want %s with the runtime named", err, errs.CodeFlagConflict)
+			}
+			if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+				t.Errorf("ErrorText has no fix line:\n%s", text)
+			}
+		})
 	}
 }
 

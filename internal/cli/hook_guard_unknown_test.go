@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -29,9 +30,9 @@ func TestHookGuard_NamesAnUnknownGuardOutsideAProjectAndExitsZero(t *testing.T) 
 		}
 	}
 
-	// Inside a project the same name still fails, as on main.
+	// Inside a project the same name still fails, as a usage mistake.
 	guardProject(t)
-	if _, err := runHookGuard(t, "", "bogus"); err == nil || err.Error() != message {
+	if _, err := runHookGuard(t, "", "bogus"); errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), message) {
 		t.Errorf("in a project: err = %v", err)
 	}
 }

@@ -79,9 +79,27 @@ func newImportReconcileCmd() *cobra.Command {
 
 func planSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
 	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
+	// The --map values are checked before the config and Git are read,
+	// so a typo fails first and the same everywhere.
+	seen := map[string]bool{}
+	for _, mapping := range mappings {
+		old, canonical, ok := strings.Cut(mapping, "=")
+		if !ok || !reconciliationPath(old) || !reconciliationPath(canonical) || old == canonical || strings.HasPrefix(old, canonical+"/") || strings.HasPrefix(canonical, old+"/") {
+			return plan, errs.Coded(errs.CodeFlagConflict, "invalid skill mapping %q: use distinct project-relative directories, old=new", mapping)
+		}
+		if seen[old] {
+			return plan, errs.Coded(errs.CodeFlagConflict, "duplicate native source mapping %q", old)
+		}
+		seen[old] = true
+	}
 	cfg, err := config.Load(".")
 	if err != nil {
 		return plan, fmt.Errorf("load reconciliation config: %w", err)
+	}
+	for _, mapping := range mappings {
+		if _, canonical, _ := strings.Cut(mapping, "="); canonical != cfg.Sources.Skills {
+			return plan, errs.Coded(errs.CodeFlagConflict, "mapping %q: destination must be configured sources.skills %q", mapping, cfg.Sources.Skills)
+		}
 	}
 	for _, revision := range []struct {
 		input  string
@@ -101,21 +119,10 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 			return plan, fmt.Errorf("reconciliation requires %s to be an ancestor of %s: %w", pair[0], pair[1], err)
 		}
 	}
-	seen := map[string]bool{}
 	canonicalFiles := map[string]bool{}
 	owners := map[string]int{}
 	for _, mapping := range mappings {
-		old, canonical, ok := strings.Cut(mapping, "=")
-		if !ok || !reconciliationPath(old) || !reconciliationPath(canonical) || old == canonical || strings.HasPrefix(old, canonical+"/") || strings.HasPrefix(canonical, old+"/") {
-			return plan, errs.Coded(errs.CodeFlagConflict, "invalid skill mapping %q: use distinct project-relative directories, old=new", mapping)
-		}
-		if canonical != cfg.Sources.Skills {
-			return plan, errs.Coded(errs.CodeFlagConflict, "mapping %q: destination must be configured sources.skills %q", mapping, cfg.Sources.Skills)
-		}
-		if seen[old] {
-			return plan, errs.Coded(errs.CodeFlagConflict, "duplicate native source mapping %q", old)
-		}
-		seen[old] = true
+		old, canonical, _ := strings.Cut(mapping, "=")
 		status, err := reconciliationGit("status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+old, ":(literal)"+canonical)
 		if err != nil {
 			return plan, fmt.Errorf("check mapped trees: %w", err)
