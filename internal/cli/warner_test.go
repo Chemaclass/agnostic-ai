@@ -2,14 +2,18 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -206,5 +210,63 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), marker) {
 		t.Errorf("a warning after a held import did not reach stderr; child stderr:\n%s", stderr.String())
+	}
+}
+
+// view runs serve as a command of its own. When the first port is taken
+// between the probe and the bind, that failed serve run must not end the
+// quiet state of the view run around it: the retry prints only the
+// address, and the writer from before is back once view ends.
+func TestQuietFlag_ViewStaysQuietWhenTheFirstBindFails(t *testing.T) {
+	silence(t)
+	var buf bytes.Buffer
+	keepWarner(t, &buf)
+	prevVerbosity := verbosity
+	t.Cleanup(func() { verbosity = prevVerbosity })
+	verbosity = levelDefault
+	project := t.TempDir()
+	writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	ports := append([]string{held.Addr().String()}, freeLoopbackAddrs(t, 1)...)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	probes := 0
+	view := newViewCmdWithPorts(func(string) error { cancel(); return nil }, func(addr string, _ time.Duration) *viewServer {
+		if addr == ports[0] {
+			if probes++; probes > 1 {
+				return &viewServer{OK: true, Root: t.TempDir(), UI: true}
+			}
+		}
+		return nil
+	}, ports, time.Now)
+	root := NewRootCmd("test")
+	for _, c := range root.Commands() {
+		if c.Name() == "view" {
+			root.RemoveCommand(c)
+		}
+	}
+	root.AddCommand(view)
+	root.SetContext(ctx)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"view", "-q", "--dir", project})
+
+	if err := root.Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := "Serving agnostic-ai at http://" + ports[1] + "/\n"; out.String() != want {
+		t.Errorf("view -q printed %q, want only %q", out.String(), want)
+	}
+	if got := adapters.Warner(); got != io.Writer(&buf) {
+		t.Errorf("writer after view = %T, want the one from before", got)
+	}
+	if verbosity != levelDefault {
+		t.Errorf("verbosity after view = %d, want %d", verbosity, levelDefault)
 	}
 }
