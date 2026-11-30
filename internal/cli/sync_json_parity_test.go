@@ -367,3 +367,42 @@ func TestSyncJSON_AFailedTargetKeepsItsOutputsWithNoConfiguredTargets(t *testing
 		t.Errorf("ledger lost %s: %v", setup, readStateFile(".").Outputs)
 	}
 }
+
+// A failed output manifest write leaves the run partial, so the sweep
+// keeps the previous manifest on disk and in the ledger.
+func TestSyncJSON_AFailedManifestWriteKeepsThePreviousOne(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nsync:\n  output-manifest: true\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	manifest := filepath.FromSlash(outputManifestPath)
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(manifest, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(manifest, 0o644) })
+	writeFile(t, ".agnostic-ai/rules/tests.md", "---\ndescription: Tests\n---\nRun go test.\n")
+
+	result := runSyncJSONResult(t)
+
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "outputs.lock") }) {
+		t.Skipf("a read-only manifest did not fail the write here: %+v", result.Errors)
+	}
+	noDeletes(t, result)
+	after, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatalf("the failed write removed the manifest: %v", err)
+	}
+	if string(after) != string(before) {
+		t.Errorf("manifest changed:\n%s", after)
+	}
+	if !slices.Contains(readStateFile(".").Outputs, manifest) {
+		t.Errorf("ledger lost %s: %v", manifest, readStateFile(".").Outputs)
+	}
+}

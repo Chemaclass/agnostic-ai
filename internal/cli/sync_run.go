@@ -400,7 +400,7 @@ type passWrites struct {
 	merged    map[string]mergedOutput
 	gitignore []string
 	// complete is false when a target did not load, or under --json
-	// when a target or an entry point failed.
+	// when a target, an entry point or the output manifest failed.
 	complete            bool
 	emitted, unresolved []string
 	rows                []emitRow
@@ -465,8 +465,8 @@ func (w *passWrites) addWrites(target string, writes []adapters.WrittenFile) {
 // covers reports whether the pass wrote every output of the configured
 // targets, so the sweep may remove a prior output it did not write. A
 // failed write leaves the pass partial whatever the targets: a target
-// named only on the command line or an entry point after the failure
-// was never written and would read as an orphan.
+// named only on the command line, an entry point after the failure, or
+// the manifest was never written and would read as an orphan.
 func (w *passWrites) covers(configured []string) bool {
 	return w.complete && coversAllConfiguredTargets(w.emitted, configured)
 }
@@ -530,6 +530,7 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 		if err := w.fail(err); err != nil {
 			return err
 		}
+		w.complete = false
 	}
 	recordLedgerWrites(manifestWrites, &w.ledgerSession, w.written)
 	w.addWrites("", manifestWrites)
