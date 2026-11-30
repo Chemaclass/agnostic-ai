@@ -479,6 +479,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			return false, errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr)
 		}
 		recordErr := recordImportedSpecFiles(".", entries, specDirs)
+		importSummaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
@@ -633,6 +634,10 @@ func withHeldOutput(fn func() (keep bool, err error)) error {
 		_ = os.Remove(errOut.Name())
 	}
 	defer func() { releaseHeldOutput = nil }()
+	priorSummaries := importSummaries
+	summaries := &importSummaryHold{}
+	importSummaries = summaries
+	defer func() { importSummaries = priorSummaries }()
 	keep, runErr := func() (bool, error) {
 		defer restore()
 		return fn()
@@ -643,10 +648,12 @@ func withHeldOutput(fn func() (keep bool, err error)) error {
 			to   io.Writer
 		}{{out, stdout}, {errOut, stderr}} {
 			if _, err := held.from.Seek(0, io.SeekStart); err == nil {
-				_, _ = io.Copy(held.to, held.from)
+				if data, err := io.ReadAll(held.from); err == nil {
+					_, _ = held.to.Write(summaries.fill(data))
+				}
 			}
 		}
-		_, _ = log.Write(logBuf.Bytes())
+		_, _ = log.Write(summaries.fill(logBuf.Bytes()))
 	}
 	return runErr
 }

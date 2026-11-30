@@ -36,7 +36,7 @@ func TestImport_SummaryIsTheSameShapeForEverySource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"imported 1 rule, 1 agent, 1 skill, 1 MCP server\n", "imported 1 rule\n"} {
+	for _, want := range []string{"imported 1 rule, 1 agent, 1 skill, 1 MCP server, 1 instructions file\n", "imported 1 rule\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
