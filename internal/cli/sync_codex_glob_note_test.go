@@ -133,11 +133,54 @@ func TestSync_AmpRunNotesTheCodexGlobFallbackItWrites(t *testing.T) {
 				t.Errorf("codex glob note printed %d times, want once:\n%s%s", n, out, log)
 			}
 		})
-		t.Run(name+"/json", func(t *testing.T) {
-			setup(t)
-			if got := syncJSONMessagesWith(t, note, "sync", "-t", "amp", "--json"); len(got) != 1 {
-				t.Errorf("sync -t amp --json carried %d codex glob notes, want one: %q", len(got), got)
-			}
+		// The previews note what the write would.
+		for _, mode := range []string{"write", "--check", "--plan"} {
+			t.Run(name+"/json/"+mode, func(t *testing.T) {
+				setup(t)
+				args := []string{"sync", "-t", "amp", "--json"}
+				if mode != "write" {
+					args = append(args, mode)
+				}
+				if got := jsonMessagesWith(t, note, args...); len(got) != 1 {
+					t.Errorf("%v carried %d codex glob notes, want one: %q", args, len(got), got)
+				}
+			})
+		}
+	}
+}
+
+// Under prefer-spec the last owner of a contested file wins. An amp-only
+// run that writes codex's winning AGENTS.md notes the codex-only rule it
+// leaves there, from the bytes that land rather than amp's own.
+func TestSync_PreferSpecAmpRunNotesTheCodexRuleInTheWinningFile(t *testing.T) {
+	const note = `rule "no-console-log" is always loaded from AGENTS.md`
+	setup := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+		return partialIsolationProject(t, partialIsolationCase{
+			config: "version: 1\ntargets: [amp, codex]\nsync:\n  collision-policy: prefer-spec\noutputs:\n  amp:\n    rules-file: AGENTS.md\n  codex:\n    rules-file: AGENTS.md\n",
+			files: map[string]string{
+				".agnostic-ai/rules/no-console-log.md": "---\ndescription: No console log\nglobs: [\"**/*.ts\"]\ntargets: [codex]\n---\nNo console.log.\n",
+				".agnostic-ai/rules/style.md":          "---\ndescription: Style\n---\nKeep functions short.\n",
+			},
 		})
 	}
+	t.Run("text", func(t *testing.T) {
+		log := setup(t)
+		out, err := runCLI(t, "sync", "-t", "amp")
+		if err != nil {
+			t.Fatalf("sync -t amp: %v\n%s", err, out)
+		}
+		if got, err := os.ReadFile("AGENTS.md"); err != nil || !strings.Contains(string(got), "No console.log.") {
+			t.Fatalf("AGENTS.md lacks the codex rule (%v):\n%s", err, got)
+		}
+		if n := strings.Count(out+log.String(), note); n != 1 {
+			t.Errorf("codex glob note printed %d times, want once:\n%s%s", n, out, log)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		setup(t)
+		if got := syncJSONMessagesWith(t, note, "sync", "-t", "amp", "--json"); len(got) != 1 {
+			t.Errorf("sync -t amp --json carried %d codex glob notes, want one: %q", len(got), got)
+		}
+	})
 }

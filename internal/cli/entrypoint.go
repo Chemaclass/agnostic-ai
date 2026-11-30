@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,12 +65,6 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	files, err := renderEntryPointFiles(cfg, b, targets, body)
 	if err != nil {
 		return nil, err
-	}
-	noteCodexGlobFallbacksWritten(cfg, b, targets, files)
-	// The note is about the two files VS Code loads, so a run that writes
-	// either one reports it.
-	if (runWritesPath(cfg, targets, files, adapters.EntryPointPath(cfg, "copilot")) || runWritesPath(cfg, targets, files, "AGENTS.md")) && adapters.VSCodeReadsRootAgents(cfg) {
-		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 	for i, f := range files {
 		// A user-owned file is expected to be hand-authored. sess still
@@ -825,22 +820,54 @@ func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFi
 	return false
 }
 
-// noteCodexGlobFallbacksWritten notes, for a run without codex, each rule
-// codex cannot scope that the run writes into the file codex loads its
-// rules from. Codex's own emit notes them when it runs. files are the
-// instructions files the run writes, with their content.
-func noteCodexGlobFallbacksWritten(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
-	if slices.Contains(run, "codex") || !slices.Contains(cfg.Targets, "codex") {
-		return
-	}
-	destination := adapters.CodexRuleDestination(cfg)
-	if !runWritesPath(cfg, run, files, destination) {
-		return
-	}
-	for _, f := range files {
-		if samePath(f.Path, destination) {
-			adapters.NoteCodexGlobFallbacks(cfg, b, f.Content)
-			return
+// noteRunReaders records the notes about how other tools read the files a
+// run writes. files holds the final content of each path the run writes,
+// after collision and rules-file winners, so sync, --check and --plan all
+// note what the run leaves on disk.
+//
+// Codex: a run without codex that writes the file codex loads its rules
+// from notes each rule there codex cannot scope. Codex's own emit notes
+// them when it runs.
+//
+// VS Code: a run that writes either file VS Code chat loads notes that it
+// loads both.
+func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+	if !slices.Contains(run, "codex") && slices.Contains(cfg.Targets, "codex") {
+		destination := adapters.CodexRuleDestination(cfg)
+		if runWritesPath(cfg, run, files, destination) {
+			if i := slices.IndexFunc(files, func(f entryPointFile) bool { return samePath(f.Path, destination) }); i >= 0 {
+				adapters.NoteCodexGlobFallbacks(cfg, b, files[i].Content)
+			}
 		}
 	}
+	if (runWritesPath(cfg, run, files, adapters.EntryPointPath(cfg, "copilot")) || runWritesPath(cfg, run, files, "AGENTS.md")) && adapters.VSCodeReadsRootAgents(cfg) {
+		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
+	}
+}
+
+// runWrittenFiles returns the final content of each path a run writes:
+// its instructions files and its targets' adapter outputs, with each
+// winner in place of the bytes it replaces.
+func runWrittenFiles(run []string, runFiles []entryPointFile, written map[string]map[string]string, winners map[string]string) []entryPointFile {
+	final := map[string]string{}
+	for _, f := range runFiles {
+		final[filepath.Clean(f.Path)] = f.Content
+	}
+	for path, byTarget := range written {
+		for _, t := range run {
+			if content, ok := byTarget[t]; ok {
+				final[filepath.Clean(path)] = content
+			}
+		}
+	}
+	for path, content := range winners {
+		if _, ok := final[filepath.Clean(path)]; ok {
+			final[filepath.Clean(path)] = content
+		}
+	}
+	files := make([]entryPointFile, 0, len(final))
+	for _, path := range slices.Sorted(maps.Keys(final)) {
+		files = append(files, entryPointFile{Path: path, Content: final[path]})
+	}
+	return files
 }

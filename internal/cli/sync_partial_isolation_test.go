@@ -212,6 +212,19 @@ func syncJSONMessagesWith(t *testing.T, needle string, args ...string) []string 
 	if err != nil {
 		t.Fatalf("%v: %v\n%s", args, err, errOut)
 	}
+	return decodedMessagesWith(t, needle, out, args)
+}
+
+// jsonMessagesWith is syncJSONMessagesWith for a command that may exit
+// non-zero, such as sync --check on a project not yet synced.
+func jsonMessagesWith(t *testing.T, needle string, args ...string) []string {
+	t.Helper()
+	out, _, _ := runSplit(t, args...)
+	return decodedMessagesWith(t, needle, out, args)
+}
+
+func decodedMessagesWith(t *testing.T, needle, out string, args []string) []string {
+	t.Helper()
 	var drops syncJSONDrops
 	if err := json.Unmarshal([]byte(out), &drops); err != nil {
 		t.Fatalf("%v: stdout is not JSON: %v\n%s", args, err, out)

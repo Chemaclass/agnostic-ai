@@ -170,24 +170,13 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
-	replaced, err := replacedRulesFileWinners(cfg, b, shared, targets, func(path string) bool {
+	replaced, err := replacedRulesFileWinners(cfg, b, shared, func(path string) bool {
 		return runWritesPath(cfg, targets, runFiles, path) ||
 			slices.ContainsFunc(owners[path], func(t string) bool { return slices.Contains(targets, t) })
 	})
 	if err != nil {
 		return found, err
 	}
-	// A run target's adapter can write codex's rule destination itself,
-	// as its rules-file.
-	var adapterFiles []entryPointFile
-	for _, path := range slices.Sorted(maps.Keys(written)) {
-		for _, t := range targets {
-			if content, ok := written[path][t]; ok {
-				adapterFiles = append(adapterFiles, entryPointFile{Path: path, Content: content})
-			}
-		}
-	}
-	noteCodexGlobFallbacksWritten(cfg, b, targets, adapterFiles)
 	// When every target accepts prefer-spec the check reports nothing,
 	// the Devin note included.
 	if slices.ContainsFunc(cfg.Targets, func(t string) bool { return cfg.EffectiveCollisionPolicy(t) != "prefer-spec" }) {
@@ -246,6 +235,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if len(lines) == 0 {
 		noteCollisionWinners(writers, runPaths(resolved, owners, targets), lastOwner, written)
 		found.winners = withWinners(found.winners, replaced)
+		noteRunReaders(cfg, b, targets, runWrittenFiles(targets, runFiles, written, found.winners))
 		return found, nil
 	}
 	found.winners = nil
@@ -344,7 +334,7 @@ func collisionPolicyRank(policy string) int {
 // alone leaves the file as the full run wrote it, and a later sync finds
 // no change there and no hand edit to back up. Only those readers are
 // rendered, so another target's instructions file cannot stop the run.
-func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, run []string, runWrites func(path string) bool) (map[string]string, error) {
+func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, runWrites func(path string) bool) (map[string]string, error) {
 	var out map[string]string
 	var body *string
 	for _, s := range shared {
@@ -378,9 +368,6 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 					out = map[string]string{}
 				}
 				out[filepath.Clean(f.Path)] = f.Content
-				if runWrites(s.path) {
-					noteCodexGlobFallbacksWritten(cfg, b, run, []entryPointFile{f})
-				}
 			}
 		}
 	}
