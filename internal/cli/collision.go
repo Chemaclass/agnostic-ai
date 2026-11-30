@@ -170,8 +170,8 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
-	replaced, err := replacedRulesFileWinners(cfg, b, shared, func(path string) bool {
-		return slices.ContainsFunc(runFiles, func(f entryPointFile) bool { return samePath(f.Path, path) }) ||
+	replaced, err := replacedRulesFileWinners(cfg, b, shared, targets, func(path string) bool {
+		return runWritesPath(cfg, targets, runFiles, path) ||
 			slices.ContainsFunc(owners[path], func(t string) bool { return slices.Contains(targets, t) })
 	})
 	if err != nil {
@@ -333,7 +333,7 @@ func collisionPolicyRank(policy string) int {
 // alone leaves the file as the full run wrote it, and a later sync finds
 // no change there and no hand edit to back up. Only those readers are
 // rendered, so another target's instructions file cannot stop the run.
-func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, runWrites func(path string) bool) (map[string]string, error) {
+func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, run []string, runWrites func(path string) bool) (map[string]string, error) {
 	var out map[string]string
 	var body *string
 	for _, s := range shared {
@@ -359,7 +359,7 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 		if runWrites(s.path) && len(s.readers) > 0 {
 			// The render above already succeeded with these inputs, so an
 			// error here adds nothing.
-			_, _ = renderEntryPointFiles(cfg, b, slices.Clone(s.readers), *body)
+			_, _ = renderEntryPointFilesFor(cfg, b, slices.Clone(s.readers), *body, run)
 		}
 		for _, f := range files {
 			if samePath(f.Path, s.path) {

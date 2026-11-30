@@ -67,8 +67,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	}
 	// The note is about the two files VS Code loads, so a run that writes
 	// either one reports it.
-	writesRootAgents := slices.ContainsFunc(files, func(f entryPointFile) bool { return samePath(f.Path, "AGENTS.md") })
-	if (slices.Contains(targets, "copilot") || writesRootAgents) && adapters.VSCodeReadsRootAgents(cfg) {
+	if (slices.Contains(targets, "copilot") || runWritesPath(cfg, targets, files, "AGENTS.md")) && adapters.VSCodeReadsRootAgents(cfg) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 	for i, f := range files {
@@ -133,6 +132,13 @@ type entryPointFile struct {
 // block, so personal text has the last word and import can drop it.
 // Fences and imports resolve in it exactly as in the shared body.
 func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, body string) ([]entryPointFile, error) {
+	return renderEntryPointFilesFor(cfg, b, targets, body, targets)
+}
+
+// renderEntryPointFilesFor is renderEntryPointFiles for the instructions
+// files of targets, rendered within a run of run targets, so a note a
+// target in the run raises on its own is not raised twice.
+func renderEntryPointFilesFor(cfg *config.Config, b spec.Bundle, targets []string, body string, run []string) ([]entryPointFile, error) {
 	cfg = cfg.WithAdditionalTargets(targets...)
 	body = adapters.StripGeneratedAppendices(body)
 
@@ -207,7 +213,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 			// codex reads this file for every task, so a rule it cannot scope
 			// lands here for codex too. codex's own emit notes that when it
 			// runs; a run that writes the file without codex notes it here.
-			if slices.Contains(consumers[path], "codex") && !slices.Contains(targets, "codex") &&
+			if slices.Contains(consumers[path], "codex") && !slices.Contains(run, "codex") &&
 				samePath(path, adapters.EntryPointPath(cfg, "codex")) && !adapters.HasLegacyRulesFile(cfg, "codex") {
 				adapters.NoteCodexGlobFallbacks(cfg, b)
 			}
@@ -809,4 +815,22 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 		layers[0].Rendering = &instructionRendering{Text: text, Copied: copied}
 	}
 	return rendered
+}
+
+// runWritesPath reports whether a run of targets writes path: one of the
+// instructions files it renders (rendered), a run target's instructions
+// file, or a legacy rules-file a run target's adapter writes itself.
+func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFile, path string) bool {
+	if slices.ContainsFunc(rendered, func(f entryPointFile) bool { return samePath(f.Path, path) }) {
+		return true
+	}
+	for _, t := range targets {
+		if p := adapters.EntryPointPath(cfg, t); p != "" && samePath(p, path) {
+			return true
+		}
+		if adapters.HasLegacyRulesFile(cfg, t) && samePath(cfg.Outputs[t].RulesFile, path) {
+			return true
+		}
+	}
+	return false
 }

@@ -104,35 +104,40 @@ func TestSyncJSON_PartialRunLeavesOutTheCodexGlobNote(t *testing.T) {
 	}
 }
 
-// amp writes the shared AGENTS.md that codex loads for every task, so an
-// amp-only run that puts a rule codex cannot scope there notes it once.
+// amp writes the shared AGENTS.md that codex loads for every task, as its
+// instructions file or as its legacy rules-file, so an amp-only run that
+// puts a rule codex cannot scope there notes it once.
 func TestSync_AmpRunNotesTheCodexGlobFallbackItWrites(t *testing.T) {
 	const note = `rule "no-console-log" is always loaded from AGENTS.md`
-	setup := func(t *testing.T) *bytes.Buffer {
-		t.Helper()
-		log := partialIsolationProject(t, partialIsolationCase{
-			config: "version: 1\ntargets: [amp, codex]\n",
-			files:  map[string]string{".agnostic-ai/rules/no-console-log.md": "---\ndescription: No console log\nglobs: [\"**/*.ts\"]\n---\nNo console.log.\n"},
+	for name, config := range map[string]string{
+		"instructions file": "version: 1\ntargets: [amp, codex]\n",
+		"amp rules-file":    "version: 1\ntargets: [amp, codex]\noutputs:\n  amp:\n    rules-file: AGENTS.md\n",
+	} {
+		setup := func(t *testing.T) *bytes.Buffer {
+			t.Helper()
+			return partialIsolationProject(t, partialIsolationCase{
+				config: config,
+				files:  map[string]string{".agnostic-ai/rules/no-console-log.md": "---\ndescription: No console log\nglobs: [\"**/*.ts\"]\n---\nNo console.log.\n"},
+			})
+		}
+		t.Run(name+"/text", func(t *testing.T) {
+			log := setup(t)
+			out, err := runCLI(t, "sync", "-t", "amp")
+			if err != nil {
+				t.Fatalf("sync -t amp: %v\n%s", err, out)
+			}
+			if got, err := os.ReadFile("AGENTS.md"); err != nil || !strings.Contains(string(got), "No console.log.") {
+				t.Fatalf("AGENTS.md lacks the rule (%v):\n%s", err, got)
+			}
+			if n := strings.Count(out+log.String(), note); n != 1 {
+				t.Errorf("codex glob note printed %d times, want once:\n%s%s", n, out, log)
+			}
 		})
-		return log
+		t.Run(name+"/json", func(t *testing.T) {
+			setup(t)
+			if got := syncJSONMessagesWith(t, note, "sync", "-t", "amp", "--json"); len(got) != 1 {
+				t.Errorf("sync -t amp --json carried %d codex glob notes, want one: %q", len(got), got)
+			}
+		})
 	}
-	t.Run("text", func(t *testing.T) {
-		log := setup(t)
-		out, err := runCLI(t, "sync", "-t", "amp")
-		if err != nil {
-			t.Fatalf("sync -t amp: %v\n%s", err, out)
-		}
-		if got, err := os.ReadFile("AGENTS.md"); err != nil || !strings.Contains(string(got), "No console.log.") {
-			t.Fatalf("AGENTS.md lacks the rule (%v):\n%s", err, got)
-		}
-		if n := strings.Count(out+log.String(), note); n != 1 {
-			t.Errorf("codex glob note printed %d times, want once:\n%s%s", n, out, log)
-		}
-	})
-	t.Run("json", func(t *testing.T) {
-		setup(t)
-		if got := syncJSONMessagesWith(t, note, "sync", "-t", "amp", "--json"); len(got) != 1 {
-			t.Errorf("sync -t amp --json carried %d codex glob notes, want one: %q", len(got), got)
-		}
-	})
 }
