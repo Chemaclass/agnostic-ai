@@ -98,11 +98,37 @@ var codexGlobNotesOnly = &Notes{discard: true, codexGlob: true}
 // only rules inlined in it count. Codex's own emit records them when it
 // runs. Errors are left to that emit.
 func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config, content string) {
-	b.Rules = slices.DeleteFunc(slices.Clone(b.Rules), func(r spec.Entry) bool { return !inlinesRule(content, r) })
-	if len(b.Rules) == 0 {
+	var sections inlinedSections
+	rules := make([]spec.Entry, 0, len(b.Rules))
+	for _, r := range b.Rules {
+		if !codexGlobFallbackCandidate(r) {
+			continue
+		}
+		if sections == nil {
+			sections = indexInlinedSections(content)
+		}
+		if sections.has(r) {
+			rules = append(rules, r)
+		}
+	}
+	if len(rules) == 0 {
 		return
 	}
+	b.Rules = rules
 	_, _, _ = PrepareScopedDocumentsInto(codexGlobNotesOnly, b, cfg, "codex", nil)
+}
+
+// codexGlobFallbackCandidate reports whether r, as codex reads it, can
+// fall back to its instructions file: it has file selectors and is not
+// always applied. codexGlobDirectories decides; this only skips the rest.
+func codexGlobFallbackCandidate(r spec.Entry) bool {
+	meta, _ := resolveMetaOrdered(r.Meta, r.MetaKeys, "codex", DiscardNotes)
+	if always, _ := meta["alwaysApply"].(bool); always {
+		return false
+	}
+	_, globs := meta["globs"]
+	_, paths := meta["paths"]
+	return globs || paths
 }
 
 // CodexRuleDestination is the file codex loads its unscoped rules from:
@@ -111,13 +137,43 @@ func CodexRuleDestination(cfg *config.Config) string {
 	return OutputRulesFile(cfg, "codex", EntryPointPath(cfg, "codex"))
 }
 
-// inlinesRule reports whether content carries r as WriteInlineRule writes
-// it, in an instructions file's rules block or a merged rules-file: its
-// heading and, when r has a source, the provenance comment after it.
-func inlinesRule(content string, r spec.Entry) bool {
-	section := "\n### " + r.Name + "\n\n"
-	if path := EntrySourcePath(r); path != "" {
-		section += "<!-- source: " + filepath.ToSlash(path)
+// inlinedSections maps each "### <name>" line of a file that a blank line
+// follows to the lines after that blank line, as WriteInlineRule writes a
+// rule in an instructions file's rules block or a merged rules-file.
+type inlinedSections map[string][]string
+
+// indexInlinedSections reads content's sections in one pass.
+func indexInlinedSections(content string) inlinedSections {
+	sections := inlinedSections{}
+	for start := 0; start < len(content); {
+		end := strings.IndexByte(content[start:], '\n')
+		if end < 0 {
+			break
+		}
+		next := start + end + 1
+		if name, ok := strings.CutPrefix(content[start:next-1], "### "); ok && next < len(content) && content[next] == '\n' {
+			after := content[next+1:]
+			if i := strings.IndexByte(after, '\n'); i >= 0 {
+				after = after[:i]
+			}
+			sections[name] = append(sections[name], after)
+		}
+		start = next
 	}
-	return strings.Contains("\n"+content, section)
+	return sections
+}
+
+// has reports whether the file carries r: its heading and, when r has a
+// source, the provenance comment after it.
+func (s inlinedSections) has(r spec.Entry) bool {
+	after, ok := s[r.Name]
+	if !ok {
+		return false
+	}
+	path := EntrySourcePath(r)
+	if path == "" {
+		return true
+	}
+	marker := "<!-- source: " + filepath.ToSlash(path)
+	return slices.ContainsFunc(after, func(line string) bool { return strings.HasPrefix(line, marker) })
 }
