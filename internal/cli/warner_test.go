@@ -89,10 +89,10 @@ func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	wg.Wait()
 }
 
-// --quiet sets the warner to io.Discard; a helper inside the command
-// that sends warnings elsewhere for its own render must put io.Discard
-// back when it returns, not turn warnings on for the rest of the run.
-func TestQuietFlag_AHelperInsideAQuietCommandRestoresDiscard(t *testing.T) {
+// --quiet silences warnings; a helper inside the command that sends
+// warnings elsewhere for its own render must put the quiet writer back
+// when it returns, not turn warnings on for the rest of the run.
+func TestQuietFlag_AHelperInsideAQuietCommandRestoresTheQuietWriter(t *testing.T) {
 	silence(t)
 	keepWarner(t, &bytes.Buffer{})
 	prevVerbosity := verbosity
@@ -115,11 +115,11 @@ func TestQuietFlag_AHelperInsideAQuietCommandRestoresDiscard(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if during == io.Discard {
+	if during == quietWarner {
 		t.Fatal("the helper did not swap the writer")
 	}
-	if after != io.Discard {
-		t.Errorf("writer after the helper returned = %T, want io.Discard", after)
+	if after != quietWarner {
+		t.Errorf("writer after the helper returned = %T, want the quiet writer", after)
 	}
 }
 
@@ -153,21 +153,93 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	}
 }
 
+// keepQuietReplaced puts back the writer --quiet recorded after the test.
+func keepQuietReplaced(t *testing.T) {
+	t.Helper()
+	prev := quietReplaced
+	t.Cleanup(func() { quietReplaced = prev })
+}
+
+// probeWarningRoot is a fresh root with a probe command that writes
+// marker as a warning.
+func probeWarningRoot(marker string) *cobra.Command {
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(*cobra.Command, []string) error {
+			_, _ = fmt.Fprintln(adapters.Warner(), marker)
+			return nil
+		},
+	})
+	root.SetArgs([]string{"probe"})
+	return root
+}
+
+// A -q command leaves warnings silenced for the process, as serve and the
+// tests run commands. A later run without -q on a fresh root gets back
+// the writer that was there before the quiet one.
+func TestQuietFlag_ALaterRunWithoutItGetsTheEarlierWriterBack(t *testing.T) {
+	const marker = "later-run-marker-warning"
+	dir := testutil.TempCwd(t)
+	t.Setenv("HOME", filepath.Join(dir, "home"))
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\n---\nDeploy.\n")
+	silence(t)
+	keepQuietReplaced(t)
+	prevVerbosity := verbosity
+	t.Cleanup(func() { verbosity = prevVerbosity })
+	var buf bytes.Buffer
+	keepWarner(t, &buf)
+
+	for _, args := range [][]string{{"explain", "deploy", "-q"}, {"compare", "claude", "cline", "-q"}} {
+		if _, stderr, err := runSplit(t, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, stderr)
+		}
+		if err := probeWarningRoot(marker).Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(buf.String(), marker) {
+			t.Errorf("a run without -q after %v lost its warning; writer %T", args, adapters.Warner())
+		}
+		buf.Reset()
+	}
+}
+
+// A run without -q keeps an io.Discard a caller set on purpose, as a
+// test that silences parallel emission does.
+func TestQuietFlag_ARunWithoutItKeepsACallersDiscard(t *testing.T) {
+	silence(t)
+	keepWarner(t, io.Discard)
+
+	if err := probeWarningRoot("probe warning").Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := adapters.Warner(); got != io.Discard {
+		t.Errorf("writer after a run without -q = %T, want the caller's io.Discard", got)
+	}
+}
+
 // A sync serve runs in process without -q gets warnings back for its own
-// run, and a quiet server stays quiet after it.
+// run, and a quiet server stays quiet after it, for every such sync.
 func TestRunInProcess_KeepsAQuietServerQuiet(t *testing.T) {
 	silence(t)
 	dir := testutil.TempCwd(t)
 	t.Setenv("HOME", filepath.Join(dir, "home"))
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
-	keepWarner(t, io.Discard)
+	keepQuietReplaced(t)
+	keepWarner(t, &bytes.Buffer{})
+	applyQuietWarner(true) // as the pre-run of serve -q does
 	h := &settingsHandler{version: "test"}
 
-	if out, err := h.runInProcess(context.Background(), "validate"); err != nil {
-		t.Fatalf("validate: %v\n%s", err, out)
-	}
-
-	if got := adapters.Warner(); got != io.Discard {
-		t.Errorf("writer after an in-process run = %T, want the quiet server's io.Discard", got)
+	for range 2 {
+		if out, err := h.runInProcess(context.Background(), "validate"); err != nil {
+			t.Fatalf("validate: %v\n%s", err, out)
+		}
+		if got := adapters.Warner(); got != quietWarner {
+			t.Errorf("writer after an in-process run = %T, want the quiet server's writer", got)
+		}
 	}
 }
