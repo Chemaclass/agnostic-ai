@@ -429,9 +429,8 @@ func removeMatching(paths, exclude []string) []string {
 // gitPathsPerCall keeps each git invocation under the OS argument limit.
 const gitPathsPerCall = 500
 
-// gitTrackedAndIgnored returns the paths among candidates that git both
-// tracks and ignores, plus such files under a candidate directory: a
-// file the repo committed before it moved into a gitignore rule,
+// gitTrackedAndIgnored returns the exact candidates Git both tracks and
+// ignores. A repository can commit a file before it moves into a gitignore rule,
 // typically the managed block, so the ignore has no effect until the
 // index entry is removed (#1330). Outside a git work tree, or when git is
 // missing or slow, it returns nothing, the same convenience contract as
@@ -445,7 +444,7 @@ func gitTrackedAndIgnored(root string, candidates []string) []string {
 	want := make(map[string]struct{}, len(candidates))
 	tops := map[string]struct{}{}
 	for _, c := range candidates {
-		// git composes Unicode in the names it prints on macOS.
+		// Git composes Unicode in the names it prints on macOS.
 		c = norm.NFC.String(path.Clean(filepath.ToSlash(c)))
 		if c == "." || c == ".." || strings.HasPrefix(c, "../") || path.IsAbs(c) {
 			continue
@@ -466,22 +465,13 @@ func gitTrackedAndIgnored(root string, candidates []string) []string {
 			return nil
 		}
 		for _, p := range strings.Split(strings.TrimRight(got, "\x00"), "\x00") {
-			if p != "" && underCandidate(norm.NFC.String(p), want) {
+			if _, ok := want[norm.NFC.String(p)]; ok {
 				out = append(out, p)
 			}
 		}
 	}
 	slices.Sort(out)
 	return out
-}
-
-func underCandidate(p string, want map[string]struct{}) bool {
-	for d := p; d != "." && d != "/"; d = path.Dir(d) {
-		if _, ok := want[d]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 // gitRmCached removes paths from git's index without touching the

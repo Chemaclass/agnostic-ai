@@ -285,7 +285,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
-	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, opts.untrack, sweepErr)
+	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr)
 	if untrackSkipped {
 		keptf("%s %s\n", bang(), untrackSkippedNote)
 	}
@@ -479,15 +479,13 @@ const untrackSkippedNote = "--untrack skipped: this sync did not complete, so it
 
 // untrackAfter lists the outputs Git tracks and ignores, and with
 // untrack takes them out of the index, once the pass completed and the
-// sweep did not fail. Otherwise the ledger still holds outputs of earlier
-// syncs, and one may now be a folder of the user's files whose children
-// untrack would match. It then lists and untracks nothing, and skipped
-// says so when untrack was asked.
-func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []string, untrack bool, sweepErr error) (stillTracked, removed []string, skipped bool, err error) {
+// sweep did not fail. An incomplete pass can still carry old outputs in
+// the ledger, so it lists and untracks nothing.
+func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool, sweepErr error) (stillTracked, removed []string, skipped bool, err error) {
 	if !w.covers(cfg.Targets) || sweepErr != nil {
 		return nil, nil, untrack, nil
 	}
-	stillTracked, removed, err = untrackIgnored(root, cfg, outputs, untrack)
+	stillTracked, removed, err = untrackIgnored(root, cfg, outputs, links, untrack)
 	return stillTracked, removed, false, err
 }
 
@@ -915,8 +913,17 @@ func withIgnorePlan(reports []driftReport, ignores driftReport) []driftReport {
 // untrackIgnored lists the outputs Git both tracks and ignores. With
 // untrack, it removes them from the index, never the working tree, and
 // returns the ones still tracked and the ones it removed.
-func untrackIgnored(root string, cfg *config.Config, outputs []string, untrack bool) (stillTracked, removedFromIndex []string, err error) {
-	tracked := gitTrackedAndIgnored(root, trackedIgnoreCandidates(cfg, outputs))
+func untrackIgnored(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool) (stillTracked, removedFromIndex []string, err error) {
+	candidates := trackedIgnoreCandidates(cfg, outputs)
+	if len(links) > 0 {
+		candidates = slices.Clone(candidates)
+		for _, link := range links {
+			for _, file := range link.outputs {
+				candidates = append(candidates, filepath.Join(link.path, file))
+			}
+		}
+	}
+	tracked := gitTrackedAndIgnored(root, candidates)
 	if !untrack || len(tracked) == 0 {
 		return tracked, nil, nil
 	}
@@ -1262,7 +1269,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	for _, p := range unmanagedSkips(sessions) {
 		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "unmanaged"})
 	}
-	trackedIgnored, removedFromIndex, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, opts.untrack, sweepErr)
+	trackedIgnored, removedFromIndex, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr)
 	if untrackSkipped {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! %s\n", untrackSkippedNote)
 	}
