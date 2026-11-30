@@ -350,7 +350,7 @@ func TestScan_AnUnreadableMissingTimeStartsTheThirtyDays(t *testing.T) {
 	p := newPruning(t)
 	p.markBothAndRemove(t)
 	for _, broken := range []string{"", "yesterday"} {
-		update := markUpdate{markKey(ToolClaude, goneID), func(entry *markEntry, now time.Time) {
+		update := markUpdate{key: markKey(ToolClaude, goneID), change: func(entry *markEntry, now time.Time) {
 			entry.MissingSince, entry.LastMissAt = broken, stamp(now)
 		}}
 		if err := p.scanner.changeMarks([]markUpdate{update}); err != nil {
