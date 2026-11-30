@@ -185,6 +185,9 @@ func runImport(root, source string, cfg *config.Config) error {
 	if err := runImportSource(root, source, cfg); err != nil {
 		return err
 	}
+	if source != "all" {
+		endImportSummary(source, cfg)
+	}
 	if err := importInlinedEntryPointRules(root, source, cfg); err != nil {
 		return err
 	}

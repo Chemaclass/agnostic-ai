@@ -49,3 +49,47 @@ func TestImport_SummaryStaysEmptyWhenNothingWasFound(t *testing.T) {
 		t.Errorf("want the empty summary:\n%s", out)
 	}
 }
+
+// Every source ends with one summary line, also one whose importer does
+// not print it, so a run of several sources never looks complete while
+// one says nothing.
+func TestImport_EverySourceSaysWhenItHeldNothing(t *testing.T) {
+	for _, source := range importSourceNames {
+		t.Run(source, func(t *testing.T) {
+			testutil.TempCwd(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+			out, err := importOutput(t, "import", source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "nothing to import from " + source
+			switch source {
+			case "augment":
+				want += " (other Augment configuration is not imported)"
+			case "kilo":
+				want += " (other Kilo configuration is not imported)"
+			}
+			if !slices.Contains(strings.Split(out, "\n"), want) {
+				t.Errorf("want the line %q:\n%s", want, out)
+			}
+		})
+	}
+}
+
+// Grok writes its specs without a summary of its own; the run gives it
+// one from what it wrote.
+func TestImport_GrokSummaryCountsItsMCPServer(t *testing.T) {
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	writeFile(t, ".grok/config.toml", "[mcp_servers.local]\ncommand = \"server\"\n")
+	out, err := importOutput(t, "import", "grok", "zed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(out, "\n")
+	for _, want := range []string{"→ importing from grok", "imported 1 MCP server", "nothing to import from zed"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("want the line %q:\n%s", want, out)
+		}
+	}
+}

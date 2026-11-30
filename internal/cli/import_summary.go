@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -95,17 +96,34 @@ func printImportSummary(counts importKindCounts, note string) {
 		summaryf("%s", line)
 		return
 	}
-	// The first line of a source covers all it writes, so an importer
-	// that reports twice gets one line.
-	if slices.ContainsFunc(importSummaries.slots, func(s *importSummarySlot) bool { return s.source == importScopeTarget }) {
+	holdImportSummary(importScopeTarget, note, line, importHookConfig)
+}
+
+// holdImportSummary keeps a line for source in the held output, to be
+// set from what the run leaves (see importSummaryHold.settle). The first
+// line of a source covers all it writes, so an importer that reports
+// twice gets one line.
+func holdImportSummary(source, note, line string, cfg *config.Config) {
+	if slices.ContainsFunc(importSummaries.slots, func(s *importSummarySlot) bool { return s.source == source }) {
 		return
 	}
-	slot := &importSummarySlot{source: importScopeTarget, note: note, line: line}
-	if importHookConfig != nil {
-		slot.dirs = sourceDirsByKind(importHookConfig.Sources)
+	slot := &importSummarySlot{source: source, note: note, line: line}
+	if cfg != nil {
+		slot.dirs = sourceDirsByKind(cfg.Sources)
 	}
 	importSummaries.slots = append(importSummaries.slots, slot)
 	summaryf(importSummaryMark, len(importSummaries.slots)-1)
+}
+
+// endImportSummary gives source, which finished, its summary line when
+// its importer printed none, so every source of a run reports. Only a
+// held run can tell what the source wrote, so an unheld one prints no
+// such line.
+func endImportSummary(source string, cfg *config.Config) {
+	if importSandbox != "" || importSummaries == nil || importRecording == nil || importTxn == nil {
+		return
+	}
+	holdImportSummary(source, "", "", cfg)
 }
 
 // importSummaryMark stands in the held output for a summary line until
