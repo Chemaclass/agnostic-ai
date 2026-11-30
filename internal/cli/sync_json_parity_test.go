@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -404,5 +406,56 @@ func TestSyncJSON_AFailedManifestWriteKeepsThePreviousOne(t *testing.T) {
 	}
 	if !slices.Contains(readStateFile(".").Outputs, manifest) {
 		t.Errorf("ledger lost %s: %v", manifest, readStateFile(".").Outputs)
+	}
+}
+
+// A manifest write that fails after it truncated the file, as on a full
+// disk, leaves the previous bytes and the ledger's sum of them.
+func TestSyncJSON_APartialManifestWriteKeepsThePreviousBytes(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nsync:\n  output-manifest: true\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	manifest := filepath.FromSlash(outputManifestPath)
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := readStateFile(".").OutputSums[manifest]
+	if sum == "" {
+		t.Fatalf("fixture: ledger has no sum for %s", manifest)
+	}
+	previous := writeManifestFile
+	writeManifestFile = func(*adapters.Session, string) error {
+		if err := os.WriteFile(manifest, []byte("# trunc"), 0o644); err != nil {
+			return err
+		}
+		return errors.New("no space left on device")
+	}
+	t.Cleanup(func() { writeManifestFile = previous })
+	writeFile(t, ".agnostic-ai/rules/tests.md", "---\ndescription: Tests\n---\nRun go test.\n")
+
+	result := runSyncJSONResult(t)
+
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "no space left") }) {
+		t.Errorf("errors = %+v, want the failed manifest write", result.Errors)
+	}
+	if after, err := os.ReadFile(manifest); err != nil || string(after) != string(before) {
+		t.Errorf("manifest = %q, %v; want the previous bytes", after, err)
+	}
+	if got := readStateFile(".").OutputSums[manifest]; got != sum {
+		t.Errorf("ledger sum = %q, want %q", got, sum)
+	}
+	entries, err := os.ReadDir(".agnostic-ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Errorf("staged copy left behind: %s", e.Name())
+		}
 	}
 }
