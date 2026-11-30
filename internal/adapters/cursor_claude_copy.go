@@ -26,3 +26,17 @@ func CursorRunsClaudeCopy(cfg *config.Config, source spec.Entry) bool {
 	event, _ := hooks[0].Meta["event"].(string)
 	return cursor.RunsClaudeHookEvent(event) && len(claude.CommandHandlers(hooks[0])) > 0
 }
+
+// claudeHookCopyBySource answers CursorRunsClaudeCopy for a hook the
+// Cursor adapter holds, resolved for Cursor, by finding its source spec
+// in sources by path and name.
+func claudeHookCopyBySource(cfg *config.Config, sources []spec.Entry) func(spec.Entry) bool {
+	return func(h spec.Entry) bool {
+		for _, source := range sources {
+			if source.Path == h.Path && source.Name == h.Name {
+				return CursorRunsClaudeCopy(cfg, source)
+			}
+		}
+		return false
+	}
+}
