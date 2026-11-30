@@ -69,6 +69,7 @@ const TITLES: Record<string, string> = {
   LINT069: 'A field holds a list, a map or a number where tools read text.',
   LINT068: 'A folder has a name close to a spec folder, so its specs reach no tool.',
   LINT067: 'Shared memory is on, but its project list is missing, so tools load nothing.',
+  LINT070: 'A hook uses an event Cursor does not have, so sync leaves it out of Cursor\'s hooks file.',
   'lint-incomplete': 'The check stopped before it finished, so some findings may be missing.',
   'nested-claude-copy': 'Claude Code loads this text twice, from this file and from a rule.',
   'merged-claude-hooks': 'Claude Code runs these hook commands twice.',
