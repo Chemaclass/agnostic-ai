@@ -41,8 +41,11 @@ Load all specs and report parse errors. On success it prints `loaded 12 specs. o
 | Flag | Description |
 |------|-------------|
 | `--scope user` | Validate the specs in `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai`) and its `local/` overrides. Works outside a project. |
+| `--json` | Print `{version, command, findings}` on stdout, the [`lint --json`](#lint) format. Same exit code as the text output. Works with `--scope user`. Not with `--fix`. |
 
 {% <details summary="Details: what validate checks, and user scope"> %}
+Each `--json` finding has `code`, `severity`, `path`, `field`, and `message`. An issue is an `error` finding and a `note:` a `warn` finding, notes first, in the order the text output prints them. `code` is the lint code that reports the same problem, or empty. `field` names the spec field or config key, or is absent. stdout holds only the document; notes and the empty project hint stay on stderr too. An error before validation runs, such as a missing config, prints no JSON and exits 1 with the error on stderr, as other `--json` commands do.
+
 | Check | Reports |
 |-------|------------|
 | Unclosed frontmatter | A spec whose frontmatter opens with `---` and never closes, in the shared file or in a `local/` file that extends it. `lint` reports the same file as [LINT006](@/docs/cli-reference/lint-codes.md). |

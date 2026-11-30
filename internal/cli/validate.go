@@ -19,7 +19,7 @@ import (
 )
 
 func newValidateCmd() *cobra.Command {
-	var userLevel bool
+	var userLevel, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Args:  cobra.NoArgs,
@@ -34,22 +34,42 @@ func newValidateCmd() *cobra.Command {
   agnostic-ai validate
 
   # Validate the user specs before sync --scope user writes them
-  agnostic-ai validate --scope user`,
+  agnostic-ai validate --scope user
+
+  # List the files with issues in a script
+  agnostic-ai validate --json | jq -r '.findings[] | select(.severity == "error") | .path'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("fix") {
+				cmd.PrintErrln("Flag --fix has been deprecated, it never had an issue to repair, so it changes nothing; drop it")
+			}
+			if err := checkValidateJSONFlags(cmd, asJSON); err != nil {
+				return err
+			}
 			scope, err := loadCheckScope(userLevel)
 			if err != nil {
 				return err
 			}
 			b := scope.bundle
 			entries := b.All()
+			var notes []validationIssue
 			if !userLevel {
-				reportNotes(cmd, missingSourceNotes("."))
+				notes = append(notes, missingSourceNotes(".")...)
 				// A user or plugin skill is valid and invisible here.
-				reportNotes(cmd, agentSkillTypos(b))
+				notes = append(notes, agentSkillTypos(b)...)
 			}
-			_, notes := deadSpecIssues(scope)
+			_, deadNotes := deadSpecIssues(scope)
+			notes = append(notes, deadNotes...)
 			reportNotes(cmd, notes)
 			issues := scopeValidationIssues(scope)
+			if asJSON {
+				if len(entries) == 0 {
+					cmd.PrintErrln(scope.emptyHint())
+				}
+				if err := printValidateJSON(cmd, notes, issues); err != nil {
+					return err
+				}
+				return issuesError(issues)
+			}
 			reportLoaded(cmd, len(entries), len(issues) == 0)
 			reportIssues(cmd, issues)
 			if len(entries) == 0 {
@@ -58,11 +78,14 @@ func newValidateCmd() *cobra.Command {
 			return issuesError(issues)
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print issues and notes as JSON findings on stdout, in the lint --json format.")
 	addScopeFlag(cmd, &userLevel, "Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes")
 	// --fix never had an issue to repair. It stays accepted, so a script
-	// or a commit hook that passes it keeps running, and says so.
+	// or a commit hook that passes it keeps running, and says so. The
+	// notice is written to stderr here, as --global's is: cobra's own
+	// deprecation notice goes to stdout, into the result.
 	cmd.Flags().Bool("fix", false, "")
-	_ = cmd.Flags().MarkDeprecated("fix", "it never had an issue to repair, so it changes nothing; drop it")
+	_ = cmd.Flags().MarkHidden("fix")
 	return cmd
 }
 
@@ -124,7 +147,7 @@ func unparsedFrontmatterIssues(entries []spec.Entry) []validationIssue {
 		if f.Severity != lintError {
 			continue
 		}
-		out = append(out, validationIssue{Path: f.Path, Field: "frontmatter", Message: f.Message})
+		out = append(out, validationIssue{Path: f.Path, Field: "frontmatter", Message: f.Message, jsonCode: f.Code})
 	}
 	return out
 }
@@ -270,7 +293,11 @@ type validationIssue struct {
 	Path    string
 	Field   string
 	Message string
-	entry   spec.Entry
+	// jsonCode is the lint code --json prints when Code is empty. The
+	// text output and the web client do not show it, so their lines stay
+	// as they were.
+	jsonCode string
+	entry    spec.Entry
 }
 
 // lintHookEvents flags hook specs whose event, after each target's
