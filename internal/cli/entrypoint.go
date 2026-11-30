@@ -832,18 +832,30 @@ func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFi
 // VS Code: a run that writes either file VS Code chat loads notes that it
 // loads both, once both exist after the run. A run without Copilot leaves
 // the settings file alone, so the key's current value decides.
+//
+// Both read files, not settings: a configured path the run renders
+// nothing for, such as a rules-file with no rules, is not written.
 func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+	written := func(path string) int {
+		if path == "" {
+			return -1
+		}
+		return slices.IndexFunc(files, func(f entryPointFile) bool { return samePath(f.Path, path) })
+	}
 	if slices.Contains(cfg.Targets, "codex") {
-		destination := adapters.CodexRuleDestination(cfg)
-		if runWritesPath(cfg, run, files, destination) {
-			if i := slices.IndexFunc(files, func(f entryPointFile) bool { return samePath(f.Path, destination) }); i >= 0 {
-				adapters.NoteCodexGlobFallbacks(cfg, b, files[i].Content)
-			}
+		if i := written(adapters.CodexRuleDestination(cfg)); i >= 0 {
+			adapters.NoteCodexGlobFallbacks(cfg, b, files[i].Content)
 		}
 	}
+	existsAfter := func(path string) bool {
+		if written(path) >= 0 {
+			return true
+		}
+		_, err := os.Stat(path)
+		return err == nil
+	}
 	copilot := adapters.EntryPointPath(cfg, "copilot")
-	if (runWritesPath(cfg, run, files, copilot) || runWritesPath(cfg, run, files, "AGENTS.md")) &&
-		existsAfterRun(cfg, run, files, copilot) && existsAfterRun(cfg, run, files, "AGENTS.md") &&
+	if (written(copilot) >= 0 || written("AGENTS.md") >= 0) && existsAfter(copilot) && existsAfter("AGENTS.md") &&
 		vscodeReadsRootAgents(cfg, run) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
@@ -883,14 +895,4 @@ func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
 		return adapters.VSCodeReadsRootAgents(cfg)
 	}
 	return adapters.VSCodeReadsRootAgentsNow(cfg)
-}
-
-// existsAfterRun reports whether path exists once a run of targets ends:
-// the run writes it, or it is on disk.
-func existsAfterRun(cfg *config.Config, run []string, files []entryPointFile, path string) bool {
-	if runWritesPath(cfg, run, files, path) {
-		return true
-	}
-	_, err := os.Stat(path)
-	return err == nil
 }

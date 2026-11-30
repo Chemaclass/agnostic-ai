@@ -51,12 +51,6 @@ var vscodeNoteOverrideCases = []overrideNoteCase{
 	{name: "claude file elsewhere", outputs: "  claude:\n    file: CLAUDE_MAIN.md\n", want: 0},
 	{name: "codex file", outputs: "  codex:\n    file: CODEX.md\n", want: 0},
 	{name: "claude rules-file is AGENTS.md", outputs: "  claude:\n    rules-file: AGENTS.md\n", want: 1},
-	{
-		name:    "claude rules-file is copilot's",
-		outputs: "  claude:\n    rules-file: .github/copilot-instructions.md\n",
-		files:   map[string]string{".github/copilot-instructions.md": "# Copilot instructions\n"},
-		want:    1,
-	},
 	{name: "claude file is AGENTS.md, codex file elsewhere", outputs: "  claude:\n    file: AGENTS.md\n  codex:\n    file: CODEX.md\n", want: 1},
 }
 
@@ -74,7 +68,11 @@ func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 		},
 		{
 			name: "vscode", targets: "[claude, codex, copilot]", run: "claude", note: overrideVSCodeNote, presync: true,
-			files: map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
+			// A rule gives each legacy rules-file something to write.
+			files: map[string]string{
+				".vscode/settings.json":       "{\"chat.useAgentsMdFile\": true}\n",
+				".agnostic-ai/rules/style.md": "---\ndescription: Style\n---\nKeep functions short.\n",
+			},
 			cases: vscodeNoteOverrideCases,
 		},
 	}

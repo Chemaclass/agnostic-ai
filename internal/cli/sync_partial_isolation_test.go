@@ -286,6 +286,7 @@ func TestSync_CodexRunKeepsTheVSCodeNoteAboutTheAGENTSmdItWrites(t *testing.T) {
 			files: map[string]string{
 				".vscode/settings.json":           "{\"chat.useAgentsMdFile\": true}\n",
 				".github/copilot-instructions.md": "# Copilot instructions\n",
+				".agnostic-ai/rules/style.md":     "---\ndescription: Style\n---\nKeep functions short.\n",
 			},
 		},
 	} {
@@ -389,4 +390,38 @@ func TestSync_VSCodeNoteNeedsBothFilesAfterTheRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Claude's rules-file on Copilot's instructions file has nothing to write
+// without rules, so a fresh claude and codex run leaves that file absent
+// and VS Code loads AGENTS.md alone: no note.
+func TestSync_VSCodeNoteSkipsAnEmptyRulesFileItDoesNotWrite(t *testing.T) {
+	const note = "keeps chat.useAgentsMdFile on"
+	args := []string{"sync", "-t", "claude", "-t", "codex"}
+	setup := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+		return partialIsolationProject(t, partialIsolationCase{
+			config: "version: 1\ntargets: [claude, codex, copilot]\noutputs:\n  claude:\n    rules-file: .github/copilot-instructions.md\n",
+			files:  map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
+		})
+	}
+	t.Run("text", func(t *testing.T) {
+		log := setup(t)
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if _, err := os.Stat(".github/copilot-instructions.md"); !os.IsNotExist(err) {
+			t.Fatalf("the empty rules-file was written (%v)", err)
+		}
+		if n := strings.Count(out+log.String(), note); n != 0 {
+			t.Errorf("%v printed the VS Code note %d times, want none:\n%s%s", args, n, out, log)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		setup(t)
+		if got := syncJSONMessagesWith(t, note, append(slices.Clone(args), "--json")...); len(got) != 0 {
+			t.Errorf("%v --json carried %d VS Code notes, want none: %q", args, len(got), got)
+		}
+	})
 }
