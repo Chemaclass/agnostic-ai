@@ -143,3 +143,22 @@ func TestInlinedSections_MatchTheSectionSearch(t *testing.T) {
 		}
 	}
 }
+
+// Claude's rules-file writes a rule as a "## " section; only its source
+// comment tells it from any other second-level heading.
+func TestInlinedSections_FindClaudeRuleSections(t *testing.T) {
+	r := spec.Entry{Name: "a", Path: "rules/a.md"}
+	for content, want := range map[string]bool{
+		"## a\n\n<!-- source: rules/a.md -->\nA.\n": true,
+		"## a\n\n<!-- source: rules/b.md -->\n":     false,
+		"## a\n\nA.\n":                              false,
+		"## a\n<!-- source: rules/a.md -->\n":       false,
+	} {
+		if got := indexInlinedSections(content).has(r); got != want {
+			t.Errorf("%q has a = %t, want %t", content, got, want)
+		}
+	}
+	if indexInlinedSections("## a\n\nA.\n").has(spec.Entry{Name: "a"}) {
+		t.Error("a sourceless rule matched a bare second-level heading")
+	}
+}

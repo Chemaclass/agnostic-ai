@@ -170,9 +170,19 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
+	// Only a file the run renders or a run target's adapter writes counts:
+	// a configured path the target leaves empty, such as a rules-file with
+	// no rules, is not written.
 	replaced, err := replacedRulesFileWinners(cfg, b, shared, func(path string) bool {
-		return runWritesPath(cfg, targets, runFiles, path) ||
-			slices.ContainsFunc(owners[path], func(t string) bool { return slices.Contains(targets, t) })
+		if slices.ContainsFunc(runFiles, func(f entryPointFile) bool { return samePath(f.Path, path) }) {
+			return true
+		}
+		for p, ts := range owners {
+			if samePath(p, path) && slices.ContainsFunc(ts, func(t string) bool { return slices.Contains(targets, t) }) {
+				return true
+			}
+		}
+		return false
 	})
 	if err != nil {
 		return found, err

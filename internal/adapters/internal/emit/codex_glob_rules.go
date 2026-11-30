@@ -104,7 +104,7 @@ func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config, content string) {
 		if !codexGlobFallbackCandidate(r) {
 			continue
 		}
-		if sections == nil {
+		if sections.level3 == nil {
 			sections = indexInlinedSections(content)
 		}
 		if sections.has(r) {
@@ -137,43 +137,58 @@ func CodexRuleDestination(cfg *config.Config) string {
 	return OutputRulesFile(cfg, "codex", EntryPointPath(cfg, "codex"))
 }
 
-// inlinedSections maps each "### <name>" line of a file that a blank line
-// follows to the lines after that blank line, as WriteInlineRule writes a
-// rule in an instructions file's rules block or a merged rules-file.
-type inlinedSections map[string][]string
+// inlinedSections maps each rule heading of a file that a blank line
+// follows to the lines after that blank line. Every target that writes
+// rules into a file codex reads writes a rule as a heading, a blank line
+// and, when the rule has a source, a provenance comment:
+//   - "### <name>": WriteInlineRule and WriteSection, used by the
+//     instructions files' rules block and by the legacy rules-file of
+//     aider, amp, antigravity, augment, codex, copilot, gemini, goose,
+//     kimi, opencode, pi, qwen, vibe, warp and zed;
+//   - "## <name>": claude's legacy rules-file, whose comment names the
+//     rule's path.
+type inlinedSections struct {
+	level3, level2 map[string][]string
+}
 
 // indexInlinedSections reads content's sections in one pass.
 func indexInlinedSections(content string) inlinedSections {
-	sections := inlinedSections{}
+	s := inlinedSections{level3: map[string][]string{}, level2: map[string][]string{}}
 	for start := 0; start < len(content); {
 		end := strings.IndexByte(content[start:], '\n')
 		if end < 0 {
 			break
 		}
 		next := start + end + 1
-		if name, ok := strings.CutPrefix(content[start:next-1], "### "); ok && next < len(content) && content[next] == '\n' {
+		if next < len(content) && content[next] == '\n' {
+			line := content[start : next-1]
 			after := content[next+1:]
 			if i := strings.IndexByte(after, '\n'); i >= 0 {
 				after = after[:i]
 			}
-			sections[name] = append(sections[name], after)
+			if name, ok := strings.CutPrefix(line, "### "); ok {
+				s.level3[name] = append(s.level3[name], after)
+			} else if name, ok := strings.CutPrefix(line, "## "); ok {
+				s.level2[name] = append(s.level2[name], after)
+			}
 		}
 		start = next
 	}
-	return sections
+	return s
 }
 
-// has reports whether the file carries r: its heading and, when r has a
-// source, the provenance comment after it.
+// has reports whether the file carries r: a "### " heading with, when r
+// has a source, the provenance comment after it, or claude's "## "
+// heading with the comment naming r's path.
 func (s inlinedSections) has(r spec.Entry) bool {
-	after, ok := s[r.Name]
-	if !ok {
-		return false
+	commented := func(after []string, path string) bool {
+		marker := "<!-- source: " + filepath.ToSlash(path)
+		return slices.ContainsFunc(after, func(line string) bool { return strings.HasPrefix(line, marker) })
 	}
-	path := EntrySourcePath(r)
-	if path == "" {
-		return true
+	if after, ok := s.level3[r.Name]; ok {
+		if path := EntrySourcePath(r); path == "" || commented(after, path) {
+			return true
+		}
 	}
-	marker := "<!-- source: " + filepath.ToSlash(path)
-	return slices.ContainsFunc(after, func(line string) bool { return strings.HasPrefix(line, marker) })
+	return r.Path != "" && commented(s.level2[r.Name], r.Path)
 }

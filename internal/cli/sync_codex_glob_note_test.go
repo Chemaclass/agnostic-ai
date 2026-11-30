@@ -221,3 +221,36 @@ func TestSync_PreferSpecCodexRunNotesNoRuleTheWinningFileLacks(t *testing.T) {
 		}
 	})
 }
+
+// Under prefer-spec the last owner of a contested file wins. Claude's
+// rules-file writes each rule as a "## " section, and a claude run that
+// writes AGENTS.md that way notes the rule codex loads from there.
+func TestSync_PreferSpecClaudeRunNotesTheCodexRuleInItsRulesFile(t *testing.T) {
+	const note = `rule "no-console-log" is always loaded from AGENTS.md`
+	setup := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+		return partialIsolationProject(t, partialIsolationCase{
+			config: "version: 1\ntargets: [codex, claude]\nsync:\n  collision-policy: prefer-spec\noutputs:\n  claude:\n    rules-file: AGENTS.md\n  codex:\n    rules-file: AGENTS.md\n",
+			files:  map[string]string{".agnostic-ai/rules/no-console-log.md": "---\ndescription: No console log\nglobs: [\"**/*.ts\"]\n---\nNo console.log.\n"},
+		})
+	}
+	t.Run("text", func(t *testing.T) {
+		log := setup(t)
+		out, err := runCLI(t, "sync", "-t", "claude")
+		if err != nil {
+			t.Fatalf("sync -t claude: %v\n%s", err, out)
+		}
+		if got, err := os.ReadFile("AGENTS.md"); err != nil || !strings.Contains(string(got), "## no-console-log\n\n<!-- source: ") || !strings.Contains(string(got), "No console.log.") {
+			t.Fatalf("AGENTS.md lacks claude's rule section (%v):\n%s", err, got)
+		}
+		if n := strings.Count(out+log.String(), note); n != 1 {
+			t.Errorf("codex glob note printed %d times, want once:\n%s%s", n, out, log)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		setup(t)
+		if got := syncJSONMessagesWith(t, note, "sync", "-t", "claude", "--json"); len(got) != 1 {
+			t.Errorf("sync -t claude --json carried %d codex glob notes, want one: %q", len(got), got)
+		}
+	})
+}

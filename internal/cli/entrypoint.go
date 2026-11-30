@@ -799,27 +799,6 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 	return rendered
 }
 
-// runWritesPath reports whether a run of targets writes path: one of the
-// instructions files it renders (rendered), a run target's instructions
-// file, or a legacy rules-file a run target's adapter writes itself.
-func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFile, path string) bool {
-	if path == "" {
-		return false
-	}
-	if slices.ContainsFunc(rendered, func(f entryPointFile) bool { return samePath(f.Path, path) }) {
-		return true
-	}
-	for _, t := range targets {
-		if p := adapters.EntryPointPath(cfg, t); p != "" && samePath(p, path) {
-			return true
-		}
-		if adapters.HasLegacyRulesFile(cfg, t) && samePath(cfg.Outputs[t].RulesFile, path) {
-			return true
-		}
-	}
-	return false
-}
-
 // noteRunReaders records the notes about how other tools read the files a
 // run writes. files holds the final content of each path the run writes,
 // after collision and rules-file winners, so sync, --check and --plan all

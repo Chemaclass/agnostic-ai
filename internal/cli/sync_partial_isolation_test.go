@@ -467,3 +467,36 @@ func TestSync_VSCodeNoteChecksTheNativeCopilotFile(t *testing.T) {
 		})
 	}
 }
+
+// Claude's rules-file on AGENTS.md has nothing to write without rules,
+// so a claude run leaves AGENTS.md alone and notes nothing about the
+// review variables the codex and opencode instructions file would hold.
+func TestSync_ClaudeRunNotesNothingAboutAnEmptyRulesFile(t *testing.T) {
+	const note = "verbatim, because the tools that read the file"
+	setup := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+		return partialIsolationProject(t, partialIsolationCase{
+			config: "version: 1\ntargets: [claude, codex, opencode]\noutputs:\n  claude:\n    rules-file: AGENTS.md\n",
+			files:  map[string]string{".agnostic-ai/reviews/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n"},
+		})
+	}
+	t.Run("text", func(t *testing.T) {
+		log := setup(t)
+		out, err := runCLI(t, "sync", "-t", "claude")
+		if err != nil {
+			t.Fatalf("sync -t claude: %v\n%s", err, out)
+		}
+		if _, err := os.Stat("AGENTS.md"); !os.IsNotExist(err) {
+			t.Fatalf("sync -t claude wrote AGENTS.md (%v)", err)
+		}
+		if all := out + log.String(); strings.Contains(all, note) {
+			t.Errorf("sync -t claude printed a review variable note:\n%s", all)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		setup(t)
+		if got := syncJSONMessagesWith(t, note, "sync", "-t", "claude", "--json"); len(got) != 0 {
+			t.Errorf("sync -t claude --json carried review variable notes: %q", got)
+		}
+	})
+}
