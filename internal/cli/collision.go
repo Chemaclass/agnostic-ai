@@ -41,13 +41,11 @@ import (
 // overrides diverge), which would otherwise cause silent last-writer-wins
 // and perpetual drift in `sync --check`.
 func detectCollisions(cfg *config.Config, b spec.Bundle, targets []string) (winners map[string]string, err error) {
-	return detectRenderedCollisions(newTargetRenders(cfg, b), cfg, targets, ".", readStateFile(".").Backups)
-}
-
-// detectRenderedCollisions is detectCollisions over the run's renders,
-// for the project at root whose ledger records backups.
-func detectRenderedCollisions(renders *targetRenders, cfg *config.Config, targets []string, root string, backups map[string]string) (map[string]string, error) {
-	found, err := findRenderedCollisions(renders, cfg, targets, root, backups)
+	renders := newTargetRenders(cfg, b)
+	found, err := findRenderedCollisions(renders, cfg, targets, ".", readStateFile(".").Backups)
+	if err == nil {
+		found.notePlannedReaders(renders, cfg, targets)
+	}
 	return found.winners, err
 }
 
@@ -75,6 +73,12 @@ type renderedCollisions struct {
 	winners  map[string]string
 	shared   []sharedRulesFile
 	runFiles []entryPointFile
+	written  map[string]map[string]string
+}
+
+func (found renderedCollisions) notePlannedReaders(renders *targetRenders, cfg *config.Config, targets []string) {
+	files := runWrittenFiles(targets, found.runFiles, found.written, found.winners)
+	noteRunReaders(renders.sess.Notes(), cfg.WithAdditionalTargets(targets...), renders.b, targets, files)
 }
 
 func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets []string, root string, backups map[string]string) (found renderedCollisions, err error) {
@@ -243,7 +247,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if len(lines) == 0 {
 		noteCollisionWinners(notes, writers, runPaths(resolved, owners, targets), lastOwner, written)
 		found.winners = withWinners(found.winners, replaced)
-		noteRunReaders(notes, cfg, b, targets, runWrittenFiles(targets, runFiles, written, found.winners))
+		found.written = written
 		return found, nil
 	}
 	found.winners = nil
