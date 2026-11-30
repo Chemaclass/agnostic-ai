@@ -5,6 +5,8 @@ import (
 	"maps"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 const (
@@ -39,8 +41,9 @@ var codexGlobNoteOverrideCases = []overrideNoteCase{
 }
 
 // The VS Code note is about the two files VS Code chat loads, Copilot's
-// instructions file and the root AGENTS.md. A claude-only run notes it
-// once exactly when it writes either one.
+// instructions file and the root AGENTS.md. In a synced checkout, where
+// both exist, a claude-only run notes it once exactly when it writes
+// either one.
 var vscodeNoteOverrideCases = []overrideNoteCase{
 	{name: "no overrides", want: 0},
 	{name: "claude file is copilot's", outputs: "  claude:\n    file: .github/copilot-instructions.md\n", want: 1},
@@ -60,6 +63,7 @@ var vscodeNoteOverrideCases = []overrideNoteCase{
 func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 	notes := []struct {
 		name, targets, run, note string
+		presync                  bool
 		files                    map[string]string
 		cases                    []overrideNoteCase
 	}{
@@ -69,7 +73,7 @@ func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 			cases: codexGlobNoteOverrideCases,
 		},
 		{
-			name: "vscode", targets: "[claude, codex, copilot]", run: "claude", note: overrideVSCodeNote,
+			name: "vscode", targets: "[claude, codex, copilot]", run: "claude", note: overrideVSCodeNote, presync: true,
 			files: map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
 			cases: vscodeNoteOverrideCases,
 		},
@@ -84,11 +88,24 @@ func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 				}
 				files := maps.Clone(n.files)
 				maps.Copy(files, c.files)
-				return partialIsolationProject(t, partialIsolationCase{config: config, files: files})
+				log := partialIsolationProject(t, partialIsolationCase{config: config, files: files})
+				if n.presync {
+					if out, err := runCLI(t, "sync", "--backup"); err != nil {
+						t.Fatalf("sync: %v\n%s", err, out)
+					}
+					log.Reset()
+					adapters.ResetCoverageNotes()
+				}
+				return log
 			}
 			t.Run(n.name+"/"+c.name+"/text", func(t *testing.T) {
 				log := project(t)
-				out, err := runCLI(t, "sync", "-t", n.run)
+				args := []string{"sync", "-t", n.run}
+				if n.presync {
+					// Text folds a note the last sync printed into a count.
+					args = append(args, "-vv")
+				}
+				out, err := runCLI(t, args...)
 				if err != nil {
 					t.Fatalf("sync -t %s: %v\n%s", n.run, err, out)
 				}

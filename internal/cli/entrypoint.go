@@ -830,8 +830,8 @@ func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFi
 // codex run whose file another target wins notes only what lands.
 //
 // VS Code: a run that writes either file VS Code chat loads notes that it
-// loads both. A run without Copilot leaves the settings file alone, so
-// the key's current value decides.
+// loads both, once both exist after the run. A run without Copilot leaves
+// the settings file alone, so the key's current value decides.
 func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
 	if slices.Contains(cfg.Targets, "codex") {
 		destination := adapters.CodexRuleDestination(cfg)
@@ -841,7 +841,10 @@ func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []ent
 			}
 		}
 	}
-	if (runWritesPath(cfg, run, files, adapters.EntryPointPath(cfg, "copilot")) || runWritesPath(cfg, run, files, "AGENTS.md")) && vscodeReadsRootAgents(cfg, run) {
+	copilot := adapters.EntryPointPath(cfg, "copilot")
+	if (runWritesPath(cfg, run, files, copilot) || runWritesPath(cfg, run, files, "AGENTS.md")) &&
+		existsAfterRun(cfg, run, files, copilot) && existsAfterRun(cfg, run, files, "AGENTS.md") &&
+		vscodeReadsRootAgents(cfg, run) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 }
@@ -880,4 +883,14 @@ func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
 		return adapters.VSCodeReadsRootAgents(cfg)
 	}
 	return adapters.VSCodeReadsRootAgentsNow(cfg)
+}
+
+// existsAfterRun reports whether path exists once a run of targets ends:
+// the run writes it, or it is on disk.
+func existsAfterRun(cfg *config.Config, run []string, files []entryPointFile, path string) bool {
+	if runWritesPath(cfg, run, files, path) {
+		return true
+	}
+	_, err := os.Stat(path)
+	return err == nil
 }

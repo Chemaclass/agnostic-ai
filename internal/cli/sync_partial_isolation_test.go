@@ -274,7 +274,10 @@ func TestSync_CodexRunKeepsTheVSCodeNoteAboutTheAGENTSmdItWrites(t *testing.T) {
 		{
 			name:   "instructions file",
 			config: "version: 1\ntargets: [claude, codex, copilot]\n",
-			files:  map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
+			files: map[string]string{
+				".vscode/settings.json":           "{\"chat.useAgentsMdFile\": true}\n",
+				".github/copilot-instructions.md": "# Copilot instructions\n",
+			},
 		},
 		{
 			// codex's adapter writes AGENTS.md itself as its rules-file.
@@ -335,6 +338,54 @@ func TestSync_VSCodeNoteReadsTheUnsetKeyARunLeaves(t *testing.T) {
 			setup(t)
 			if got := syncJSONMessagesWith(t, note, append(slices.Clone(c.args), "--json")...); len(got) != c.want {
 				t.Errorf("%v --json carried %d VS Code notes, want %d: %q", c.args, len(got), c.want, got)
+			}
+		})
+	}
+}
+
+// VS Code loads both files only once both exist. A codex run in a fresh
+// checkout writes AGENTS.md alone, so it notes nothing; in a synced one,
+// Copilot's instructions file is already there, so it notes it once.
+func TestSync_VSCodeNoteNeedsBothFilesAfterTheRun(t *testing.T) {
+	const note = "keeps chat.useAgentsMdFile on"
+	for _, c := range []struct {
+		name   string
+		synced bool
+		want   int
+	}{
+		{"fresh", false, 0},
+		{"synced", true, 1},
+	} {
+		setup := func(t *testing.T) *bytes.Buffer {
+			t.Helper()
+			log := partialIsolationProject(t, partialIsolationCase{
+				config: "version: 1\ntargets: [codex, copilot]\n",
+				files:  map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
+			})
+			if c.synced {
+				if out, err := runCLI(t, "sync"); err != nil {
+					t.Fatalf("sync: %v\n%s", err, out)
+				}
+				log.Reset()
+				adapters.ResetCoverageNotes()
+			}
+			return log
+		}
+		t.Run(c.name+"/text", func(t *testing.T) {
+			log := setup(t)
+			// Text folds a note the last sync printed into a count.
+			out, err := runCLI(t, "sync", "-t", "codex", "-vv")
+			if err != nil {
+				t.Fatalf("sync -t codex: %v\n%s", err, out)
+			}
+			if n := strings.Count(out+log.String(), note); n != c.want {
+				t.Errorf("sync -t codex printed the VS Code note %d times, want %d:\n%s%s", n, c.want, out, log)
+			}
+		})
+		t.Run(c.name+"/json", func(t *testing.T) {
+			setup(t)
+			if got := syncJSONMessagesWith(t, note, "sync", "-t", "codex", "--json"); len(got) != c.want {
+				t.Errorf("sync -t codex --json carried %d VS Code notes, want %d: %q", len(got), c.want, got)
 			}
 		})
 	}
