@@ -82,11 +82,9 @@ func PathRuleSourceName(stem, nativeName string) (string, bool) {
 // patterns (`**`, `**/*`, `*`, or empty) also stays always-on: it
 // applies to every file, so writing it as a path-triggered rule would
 // only relocate an always-on rule out of AGENTS.md, not scope it.
-// agents_tree.go's RouteScope treats the same three patterns as "no
-// scope" for the same reason. This also absorbs a real round-trip: a
-// rule authored with `globs: "**/*"` and `alwaysApply: true` loses the
-// explicit `alwaysApply` key once it is re-synced through Claude Code
-// (whose own rule frontmatter carries only `paths`, dropping
+// This also absorbs a real round-trip: a rule authored with
+// `globs: "**/*"` and `alwaysApply: true` loses the explicit
+// `alwaysApply` key once it is re-synced through Claude Code (whose own rule frontmatter carries only `paths`, dropping
 // `alwaysApply` and translating a catch-all `globs` into a catch-all
 // `paths` on the way) and re-imported; without this check the
 // re-imported rule would flip from always-on to path-triggered on the

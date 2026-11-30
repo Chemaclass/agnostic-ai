@@ -1,7 +1,7 @@
 package spec
 
 // Bundle is a pre-bucketed view of loaded entries. Adapters consume this
-// directly to avoid repeated Filter calls.
+// directly instead of filtering a flat list by kind.
 type Bundle struct {
 	Agents       []Entry
 	Skills       []Entry

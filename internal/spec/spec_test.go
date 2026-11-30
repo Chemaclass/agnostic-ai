@@ -101,22 +101,7 @@ func TestParseMarkdownBytes_HeadingBlocksStayBodyAndCommentsStayFrontmatter(t *t
 	}
 }
 
-func TestFilter(t *testing.T) {
-	t.Parallel()
-	entries := []Entry{
-		{Kind: KindAgent, Name: "a"},
-		{Kind: KindRule, Name: "r"},
-		{Kind: KindAgent, Name: "b"},
-	}
-	if got := Filter(entries, KindAgent); len(got) != 2 {
-		t.Fatalf("expected 2 agents, got %d", len(got))
-	}
-	if got := Filter(entries, KindHook); len(got) != 0 {
-		t.Fatalf("expected 0 hooks, got %d", len(got))
-	}
-}
-
-func TestLoadAll_ParsesEachKind(t *testing.T) {
+func TestLoadBundle_ParsesEachKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
@@ -130,10 +115,11 @@ func TestLoadAll_ParsesEachKind(t *testing.T) {
 		"name: h1\nevent: PostToolUse\nmatcher: \"*\"\ncommand: \"echo\"\n")
 
 	cfg := defaultsForTest()
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries := b.All()
 
 	want := map[Kind]int{
 		KindAgent: 1,
@@ -141,38 +127,44 @@ func TestLoadAll_ParsesEachKind(t *testing.T) {
 		KindRule:  1,
 		KindHook:  1,
 	}
+	got := map[Kind]int{}
+	for _, e := range entries {
+		got[e.Kind]++
+	}
 	for kind, n := range want {
-		if got := len(Filter(entries, kind)); got != n {
-			t.Errorf("kind %s: expected %d, got %d", kind, n, got)
+		if got[kind] != n {
+			t.Errorf("kind %s: expected %d, got %d", kind, n, got[kind])
 		}
 	}
 }
 
-func TestLoadAll_NameFromFilenameIfMissing(t *testing.T) {
+func TestLoadBundle_NameFromFilenameIfMissing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "rules", "implicit-name.md"), "body without frontmatter")
 
 	cfg := defaultsForTest()
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries := b.All()
 	if len(entries) != 1 || entries[0].Name != "implicit-name" {
 		t.Fatalf("expected entry named implicit-name, got %+v", entries)
 	}
 }
 
-func TestLoadAll_SkillNameFromParentDirWhenFrontmatterMissing(t *testing.T) {
+func TestLoadBundle_SkillNameFromParentDirWhenFrontmatterMissing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "my-skill", "SKILL.md"), "skill body without frontmatter")
 
 	cfg := defaultsForTest()
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries := b.All()
 	if len(entries) != 1 {
 		t.Fatalf("expected 1 entry, got %d", len(entries))
 	}
@@ -187,7 +179,7 @@ func TestLoadAll_SkillNameFromParentDirWhenFrontmatterMissing(t *testing.T) {
 // A markdown asset that lives next to a folder-based skill's SKILL.md is a
 // bundled asset, not a skill of its own. It must not be promoted to a
 // top-level skill (#431).
-func TestLoadAll_MarkdownAssetInsideSkillNotPromoted(t *testing.T) {
+func TestLoadBundle_MarkdownAssetInsideSkillNotPromoted(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
@@ -195,12 +187,12 @@ func TestLoadAll_MarkdownAssetInsideSkillNotPromoted(t *testing.T) {
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "docs", "notes.md"), "nested markdown asset")
 
 	cfg := defaultsForTest()
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	skills := Filter(entries, KindSkill)
+	skills := b.Skills
 	if len(skills) != 1 {
 		names := make([]string, len(skills))
 		for i, s := range skills {
@@ -215,7 +207,7 @@ func TestLoadAll_MarkdownAssetInsideSkillNotPromoted(t *testing.T) {
 
 // Flat-file skills, including ones nested in a scope subdir, stay skills.
 // They have no SKILL.md ancestor, so the asset-detection must not eat them.
-func TestLoadAll_FlatFileSkillsSurviveAssetDetection(t *testing.T) {
+func TestLoadBundle_FlatFileSkillsSurviveAssetDetection(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha.md"), "flat skill")
@@ -224,13 +216,13 @@ func TestLoadAll_FlatFileSkillsSurviveAssetDetection(t *testing.T) {
 
 	cfg := defaultsForTest()
 	cfg.Sources.Skills = "skills"
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	got := map[string]bool{}
-	for _, s := range Filter(entries, KindSkill) {
+	for _, s := range b.Skills {
 		got[s.Name] = true
 	}
 	for _, name := range []string{"alpha", "loader", "beta"} {
@@ -245,7 +237,7 @@ func TestLoadAll_FlatFileSkillsSurviveAssetDetection(t *testing.T) {
 
 // A YAML file under the settings source dir loads as a settings spec
 // (#432), parsed like hooks and MCPs, with its fields kept in Meta.
-func TestLoadAll_ParsesSettingsKind(t *testing.T) {
+func TestLoadBundle_ParsesSettingsKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "settings", "defaults.yaml"),
@@ -253,11 +245,11 @@ func TestLoadAll_ParsesSettingsKind(t *testing.T) {
 
 	cfg := defaultsForTest()
 	cfg.Sources.Settings = "settings"
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings := Filter(entries, KindSettings)
+	settings := b.Settings
 	if len(settings) != 1 {
 		t.Fatalf("expected 1 settings spec, got %d", len(settings))
 	}
@@ -272,33 +264,34 @@ func TestLoadAll_ParsesSettingsKind(t *testing.T) {
 // A spec whose frontmatter name carries path separators or `..` is a path
 // traversal: the name becomes a filename/dir segment in every adapter, so
 // the loader rejects it instead of letting sync write outside the tree.
-func TestLoadAll_RejectsPathTraversalName(t *testing.T) {
+func TestLoadBundle_RejectsPathTraversalName(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{"../escape", "../../etc/passwd", "a/b", ".."} {
 		dir := t.TempDir()
 		testutil.WriteFile(t, filepath.Join(dir, "rules", "r.md"), "---\nname: "+bad+"\n---\nbody")
 		cfg := defaultsForTest()
-		if _, err := LoadAll(dir, cfg); err == nil {
+		if _, err := LoadBundle(dir, cfg); err == nil {
 			t.Errorf("name %q: expected load error, got nil", bad)
 		}
 	}
 }
 
-func TestLoadAll_AcceptsSafeNames(t *testing.T) {
+func TestLoadBundle_AcceptsSafeNames(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "rules", "ok.md"), "---\nname: code-style\n---\nbody")
 	cfg := defaultsForTest()
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatalf("safe name rejected: %v", err)
 	}
+	entries := b.All()
 	if len(entries) != 1 || entries[0].Name != "code-style" {
 		t.Errorf("expected 1 entry named code-style, got %+v", entries)
 	}
 }
 
-func TestLoadAll_AcceptsPackageStyleMCPName(t *testing.T) {
+func TestLoadBundle_AcceptsPackageStyleMCPName(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	want := "npm:@modelcontextprotocol/server-sequential.thinking"
@@ -306,11 +299,11 @@ func TestLoadAll_AcceptsPackageStyleMCPName(t *testing.T) {
 	cfg := defaultsForTest()
 	cfg.Sources.MCPs = "mcps"
 
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatalf("package-style MCP name rejected: %v", err)
 	}
-	mcps := Filter(entries, KindMCP)
+	mcps := b.MCPs
 	if len(mcps) != 1 || mcps[0].Name != want {
 		t.Errorf("expected 1 MCP named %q, got %+v", want, mcps)
 	}
@@ -364,20 +357,21 @@ func TestValidateMCPNames_RejectsCaseFoldedFilenameCollision(t *testing.T) {
 	}
 }
 
-func TestLoadAll_MissingDirsAreSkipped(t *testing.T) {
+func TestLoadBundle_MissingDirsAreSkipped(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	cfg := defaultsForTest()
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries := b.All()
 	if len(entries) != 0 {
 		t.Fatalf("expected 0 entries, got %d", len(entries))
 	}
 }
 
-func TestLoadAll_DerivesScopeFromLayout(t *testing.T) {
+func TestLoadBundle_DerivesScopeFromLayout(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "backend", "api"), 0o755); err != nil {
@@ -391,10 +385,11 @@ func TestLoadAll_DerivesScopeFromLayout(t *testing.T) {
 
 	cfg := defaultsForTest()
 	cfg.Sources.Skills = "skills"
-	entries, err := LoadAll(dir, cfg)
+	b, err := LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
+	entries := b.All()
 
 	want := map[string]string{
 		"root":   "",
@@ -734,20 +729,20 @@ func defaultsForTest() *config.Config {
 	}
 }
 
-func TestLoadAll_ListsTheFilesOfAFolderSkill(t *testing.T) {
+func TestLoadBundle_ListsTheFilesOfAFolderSkill(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "scripts", "run.sh"), "#!/bin/sh\n")
 	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "---\nname: beta\n---\nbeta body")
 
-	entries, err := LoadAll(dir, defaultsForTest())
+	b, err := LoadBundle(dir, defaultsForTest())
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	got := map[string][]string{}
-	for _, s := range Filter(entries, KindSkill) {
+	for _, s := range b.Skills {
 		if s.Assets == nil {
 			t.Fatalf("%s: assets not listed at load", s.Name)
 		}

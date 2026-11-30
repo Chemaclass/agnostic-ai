@@ -184,11 +184,11 @@ func TestImportFromContinue_MCPConnectionOptionsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{Sources: rootSources()}
-	entries, err := spec.LoadAll(dir, cfg)
+	b, err := spec.LoadBundle(dir, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := adapters.EmitWithProvenance(adapters.NewSession(), continueai.New(), spec.NewBundle(entries), cfg, false); err != nil {
+	if err := adapters.EmitWithProvenance(adapters.NewSession(), continueai.New(), b, cfg, false); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range servers {

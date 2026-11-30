@@ -259,27 +259,6 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// LoadAll is a convenience wrapper that returns a flat slice. Prefer
-// LoadBundle in new code.
-func LoadAll(root string, cfg *config.Config) ([]Entry, error) {
-	b, err := LoadBundle(root, cfg)
-	if err != nil {
-		return nil, err
-	}
-	return b.All(), nil
-}
-
-// Filter returns the subset of entries with the given kind.
-func Filter(entries []Entry, kind Kind) []Entry {
-	out := make([]Entry, 0, len(entries))
-	for _, e := range entries {
-		if e.Kind == kind {
-			out = append(out, e)
-		}
-	}
-	return out
-}
-
 // insideFolderSkill reports whether a markdown file at path lives within a
 // folder-based skill: an ancestor directory, up to and including root, that
 // holds a SKILL.md. Such files are bundled assets of that skill, not skills

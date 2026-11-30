@@ -1,7 +1,5 @@
 package errs
 
-import "sort"
-
 // Entry is a registry record describing one error code.
 type Entry struct {
 	Code  Code
@@ -92,15 +90,4 @@ var registry = map[Code]Entry{
 func Lookup(code Code) (Entry, bool) {
 	e, ok := registry[code]
 	return e, ok
-}
-
-// All returns every registered entry, sorted by code, for docs and the
-// `explain` listing.
-func All() []Entry {
-	out := make([]Entry, 0, len(registry))
-	for _, e := range registry {
-		out = append(out, e)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
-	return out
 }

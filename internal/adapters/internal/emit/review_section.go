@@ -53,14 +53,9 @@ func StripReviewSection(body string) string {
 	return stripMarkedBlock(body, ReviewsStartMarker, ReviewsEndMarker)
 }
 
-// ReviewSections returns the review section per scope, keyed by the
+// ReviewSectionsInto returns the review section per scope, keyed by the
 // scope ("" for the root), when the project syncs codex. requested adds
-// the targets a partial run names.
-func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
-	return ReviewSectionsInto(nil, b, cfg, requested...)
-}
-
-// ReviewSectionsInto is ReviewSections recording its notes into n.
+// the targets a partial run names. It records its notes into n.
 func ReviewSectionsInto(n *Notes, b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
 	if cfg == nil || !slices.Contains(cfg.Targets, reviewSectionTarget) && !slices.Contains(requested, reviewSectionTarget) {
 		return nil
