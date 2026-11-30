@@ -285,7 +285,10 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
-	trackedIgnored, untracked, untrackErr := untrackIgnored(root, cfg, w.untrackCandidates(ledger.outputs, cfg.Targets), opts.untrack)
+	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, opts.untrack, sweepErr)
+	if untrackSkipped {
+		keptf("%s %s\n", bang(), untrackSkippedNote)
+	}
 	w.report.untracked = untracked
 	if len(untracked) > 0 && verbosity < levelDefault {
 		keptf("  %s %s\n", bang(), untrackPullAdvice)
@@ -471,21 +474,21 @@ func (w *passWrites) covers(configured []string) bool {
 	return w.complete && coversAllConfiguredTargets(w.emitted, configured)
 }
 
-// untrackCandidates are the ledgered outputs untrack may list or take
-// out of the Git index. A partial pass keeps prior outputs it did not
-// write, and one may now be a folder of the user's files, whose children
-// untrack would match. So a partial pass offers only what it wrote.
-func (w *passWrites) untrackCandidates(outputs, configured []string) []string {
-	if w.covers(configured) {
-		return outputs
+// untrackSkippedNote says why --untrack untracked nothing.
+const untrackSkippedNote = "--untrack skipped: this sync did not complete, so it untracked nothing; run a full sync to untrack"
+
+// untrackAfter lists the outputs Git tracks and ignores, and with
+// untrack takes them out of the index, once the pass completed and the
+// sweep did not fail. Otherwise the ledger still holds outputs of earlier
+// syncs, and one may now be a folder of the user's files whose children
+// untrack would match. It then lists and untracks nothing, and skipped
+// says so when untrack was asked.
+func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []string, untrack bool, sweepErr error) (stillTracked, removed []string, skipped bool, err error) {
+	if !w.covers(cfg.Targets) || sweepErr != nil {
+		return nil, nil, untrack, nil
 	}
-	var out []string
-	for _, p := range outputs {
-		if _, ok := w.written[p]; ok {
-			out = append(out, p)
-		}
-	}
-	return out
+	stillTracked, removed, err = untrackIgnored(root, cfg, outputs, untrack)
+	return stillTracked, removed, false, err
 }
 
 // fail returns err to stop a text pass. A JSON pass records it and goes
@@ -1259,7 +1262,10 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	for _, p := range unmanagedSkips(sessions) {
 		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "unmanaged"})
 	}
-	trackedIgnored, removedFromIndex, untrackErr := untrackIgnored(root, cfg, w.untrackCandidates(ledger.outputs, cfg.Targets), opts.untrack)
+	trackedIgnored, removedFromIndex, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, opts.untrack, sweepErr)
+	if untrackSkipped {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "! %s\n", untrackSkippedNote)
+	}
 	for _, p := range removedFromIndex {
 		out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: p, Action: "untracked"})
 	}

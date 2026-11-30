@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"io/fs"
 	"maps"
@@ -483,6 +484,99 @@ func TestSyncJSON_UntrackLeavesFilesUnderAKeptPath(t *testing.T) {
 	}
 	if got := git(t, ".", "ls-files", "GEMINI.md/notes.md"); got != "GEMINI.md/notes.md" {
 		t.Errorf("sync --json --untrack took GEMINI.md/notes.md out of the index: %q", got)
+	}
+}
+
+// runSyncJSONWithStderr runs sync --json with args and returns the
+// decoded result and what the run printed to stderr.
+func runSyncJSONWithStderr(t *testing.T, args ...string) (jsonOutput, string) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(&stdout)
+	root.SetErr(&stderr)
+	root.SetArgs(append([]string{"sync", "--json"}, args...))
+	runErr := root.Execute()
+	var result jsonOutput
+	if err := json.Unmarshal(stdout.Bytes(), &result); err != nil {
+		t.Fatalf("invalid JSON: %v (run: %v)\n%s", err, runErr, stdout.String())
+	}
+	return result, stderr.String()
+}
+
+// A failed sweep keeps every earlier output in the ledger, here a former
+// output that is now a folder of the user's files. --untrack skips the
+// run and says so, and the committed file under that folder stays in the
+// index.
+func TestSyncJSON_UntrackSkipsAfterAFailedSweep(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: true\n")
+	for _, name := range []string{"style", "tests", "keep"} {
+		writeFile(t, ".agnostic-ai/rules/"+name+".md", "---\ndescription: "+name+"\n---\nA rule.\n")
+	}
+	runSyncOK(t)
+	for _, name := range []string{"style", "tests"} {
+		if err := os.Remove(".agnostic-ai/rules/" + name + ".md"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// An unreadable former output fails the sweep.
+	blocked := filepath.Join(".claude", "rules", "tests.md")
+	if err := os.Chmod(blocked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(blocked, 0o644) })
+	if _, err := os.ReadFile(blocked); err == nil {
+		t.Skip("filesystem permits reading a mode-000 file")
+	}
+	if err := os.Remove(filepath.Join(".claude", "rules", "style.md")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, ".claude/rules/style.md/notes.md", "my notes\n")
+	git(t, dir, "add", "-f", ".claude/rules/style.md/notes.md")
+	git(t, dir, "commit", "-q", "-m", "notes")
+
+	result, stderr := runSyncJSONWithStderr(t, "--untrack")
+
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "tests.md") }) {
+		t.Fatalf("errors = %+v, want the failed sweep of %s", result.Errors, blocked)
+	}
+	if got := git(t, ".", "ls-files", ".claude/rules/style.md/notes.md"); got != ".claude/rules/style.md/notes.md" {
+		t.Errorf("sync --json --untrack took the committed file out of the index: %q", got)
+	}
+	if !strings.Contains(stderr, untrackSkippedNote) {
+		t.Errorf("stderr does not say --untrack was skipped:\n%s", stderr)
+	}
+}
+
+// A complete pass untracks a generated file Git tracks and ignores, as
+// before.
+func TestSyncJSON_UntrackStillRunsOnACompletePass(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: true\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	git(t, dir, "add", "-f", ".claude/rules/style.md")
+	git(t, dir, "commit", "-q", "-m", "generated")
+
+	result, stderr := runSyncJSONWithStderr(t, "--untrack")
+
+	if !slices.ContainsFunc(result.Writes, func(r fileRecord) bool {
+		return r.Action == "untracked" && r.Path == ".claude/rules/style.md"
+	}) {
+		t.Errorf("writes = %+v, want .claude/rules/style.md untracked", result.Writes)
+	}
+	if got := git(t, ".", "ls-files", ".claude/rules/style.md"); got != "" {
+		t.Errorf("the generated file is still in the index: %q", got)
+	}
+	if strings.Contains(stderr, untrackSkippedNote) {
+		t.Errorf("a complete pass says --untrack was skipped:\n%s", stderr)
 	}
 }
 
