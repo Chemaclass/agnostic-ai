@@ -181,7 +181,7 @@ func TestView_RejectsInvalidSourcesBeforeOpeningBrowser(t *testing.T) {
 	}{
 		{name: "invalid project", cwd: invalid, want: "parse agnostic-ai.yaml"},
 		{name: "nested invalid project", cwd: nested, want: "parse agnostic-ai.yaml"},
-		{name: "missing directory", cwd: outside, args: []string{"--dir", filepath.Join(outside, "missing")}, want: "project directory"},
+		{name: "missing directory", cwd: outside, args: []string{"--dir", filepath.Join(outside, "missing")}, want: "no such directory"},
 		{name: "file directory", cwd: outside, args: []string{"--dir", file}, want: "not a directory"},
 		{name: "explicit unconfigured directory", cwd: outside, args: []string{"--dir", outside}, want: "no agnostic-ai.yaml"},
 		{name: "source-only directory needs config", cwd: outside, args: []string{"--dir", sourceOnly}, want: "no agnostic-ai.yaml"},

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -312,6 +313,33 @@ func TestServe_AddressErrorsArePlainAndSayTheAcceptedForm(t *testing.T) {
 			if err == nil || err.Error() != want {
 				t.Errorf("%q: error = %v, want %q", args, err, want)
 			}
+		}
+	}
+}
+
+func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	missing := filepath.Join(t.TempDir(), "gone")
+	file := filepath.Join(t.TempDir(), "file")
+	writeFile(t, file, "x")
+	odd := filepath.Join(t.TempDir(), "gone\x1b[2J")
+	for _, args := range [][]string{{"view", "--json"}, {"view", "--addr", "127.0.0.1:0"}, {"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
+		_, err := runCLI(t, append(args, "--dir", missing)...)
+		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %v, want %q", args, err, want)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
+		}
+		_, err = runCLI(t, append(args, "--dir", file)...)
+		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %v, want %q", args, err, want)
+		}
+		_, err = runCLI(t, append(args, "--dir", odd)...)
+		if want := "--dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %q, want %q", args, err, want)
 		}
 	}
 }

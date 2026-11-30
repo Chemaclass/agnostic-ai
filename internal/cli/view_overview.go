@@ -304,6 +304,11 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 	if userLevel {
 		return "", true, nil
 	}
+	if explicitDir {
+		if err := checkDirFlag(dir); err != nil {
+			return "", false, err
+		}
+	}
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return "", false, fmt.Errorf("resolve project directory %s: %w", dir, err)

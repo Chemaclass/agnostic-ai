@@ -40,18 +40,26 @@ func openAuthoritySource(dir string, userLevel bool) (*authoritySource, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve working directory: %w", err)
 	}
-	// A missing folder or a file is a mistyped --dir: name the flag once
-	// instead of the chdir error, which repeats the path.
-	if info, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return nil, &wordedError{err: err, msg: "--dir " + dir + ": no such directory"}
-	} else if err == nil && !info.IsDir() {
-		return nil, &wordedError{err: syscall.ENOTDIR, msg: "--dir " + dir + ": not a directory"}
+	if err := checkDirFlag(dir); err != nil {
+		return nil, err
 	}
 	if err := os.Chdir(dir); err != nil {
 		return nil, fmt.Errorf("enter %s: %w", dir, err)
 	}
 	src.close = func() { _ = os.Chdir(cwd) }
 	return src, nil
+}
+
+// checkDirFlag names a missing folder or a file given to --dir once,
+// instead of the chdir or stat error, which repeats the path. Any other
+// error is left to the caller's own use of dir.
+func checkDirFlag(dir string) error {
+	if info, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		return &wordedError{err: err, msg: "--dir " + printableArg(dir) + ": no such directory"}
+	} else if err == nil && !info.IsDir() {
+		return &wordedError{err: syscall.ENOTDIR, msg: "--dir " + printableArg(dir) + ": not a directory"}
+	}
+	return nil
 }
 
 // load reads the configuration and specs. The user configuration has
