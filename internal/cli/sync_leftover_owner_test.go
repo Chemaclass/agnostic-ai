@@ -296,3 +296,28 @@ func TestSyncState_KeepsTheRecordedWritersAcrossLedgerRewrites(t *testing.T) {
 		t.Errorf("partial sync lost or missed writers: %v", got)
 	}
 }
+
+// A partial sync of codex rewrites the skill Factory and Codex share. It
+// keeps Factory as a writer, so the skill's removal stays shared.
+func TestSyncPlan_KeepsASharedWriterAcrossAPartialSync(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [factory, codex]\n")
+	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Reviews code\n---\nReview.\n")
+	if out, err := runCLI(t, "sync", "-q"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "sync", "-q", "--only", "codex"); err != nil {
+		t.Fatalf("sync --only codex: %v\n%s", err, out)
+	}
+	if err := os.RemoveAll(".agnostic-ai/skills/review"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, "sync", "--plan")
+	if err != nil {
+		t.Fatalf("sync --plan: %v\n%s", err, out)
+	}
+	if strings.Contains(planRow(out, "codex"), "removed") || !strings.Contains(planRow(out, leftoverRowName), "removed: 1") {
+		t.Errorf("plan does not keep the shared skill on the %s row:\n%s", leftoverRowName, out)
+	}
+}

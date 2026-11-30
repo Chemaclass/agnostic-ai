@@ -51,15 +51,25 @@ func recordLedgerWriters(writes []adapters.WrittenFile, target string, writers m
 }
 
 // ledgerWriters returns the writers to store for ledger. A path a target
-// wrote this run takes this run's writers. Any other path (another
-// target's on a partial sync, or a kept orphan) carries its prior record,
-// so it is not lost. A path with neither has no entry.
-func ledgerWriters(ledger []string, writers, prior map[string][]string) map[string][]string {
+// wrote this run takes this run's writers. On a partial run, which
+// emitted only the targets in run, the prior writers outside run stay
+// too: the run cannot tell whether they still write the path. Any other
+// path (another target's on a partial sync, or a kept orphan) carries its
+// prior record, so it is not lost. A path with neither has no entry.
+func ledgerWriters(ledger []string, writers, prior map[string][]string, run []string, coversAll bool) map[string][]string {
 	out := map[string][]string{}
 	for _, p := range ledger {
 		targets, ok := writers[p]
-		if !ok {
+		switch {
+		case !ok:
 			targets = prior[p]
+		case !coversAll:
+			targets = slices.Clone(targets)
+			for _, t := range prior[p] {
+				if !slices.Contains(run, t) && !slices.Contains(targets, t) {
+					targets = append(targets, t)
+				}
+			}
 		}
 		if len(targets) > 0 {
 			targets = slices.Clone(targets)
@@ -199,7 +209,7 @@ func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session 
 	return syncLedger{
 		outputs: outputs,
 		sums:    ledgerSums(outputs, written, prev.OutputSums),
-		writers: ledgerWriters(outputs, writers, prev.OutputTargets),
+		writers: ledgerWriters(outputs, writers, prev.OutputTargets, emitted, coversAll),
 		orphans: finalizeLedger(orphans),
 		merged:  ledgerMerged(outputs, merged, written, prev, records),
 	}, kept, removed, stripped, err
