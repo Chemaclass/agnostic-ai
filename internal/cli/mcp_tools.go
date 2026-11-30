@@ -51,13 +51,18 @@ func newMCPToolsCmd() *cobra.Command {
   # The user-level configuration
   agnostic-ai mcp tools --scope user`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
 			if timeout <= 0 {
 				return errs.Coded(errs.CodeFlagConflict, "--timeout must be greater than 0")
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, entries, err := mcpToolsScope(dir, userLevel)
 			if err != nil {
 				return err

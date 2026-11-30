@@ -152,22 +152,30 @@ func Build(target, event, matcher, root string, in Input) (Payload, error) {
 
 func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	p := Payload{Body: body, Fires: true, Trigger: "--payload"}
+	var doc map[string]any
+	_ = json.Unmarshal(body, &doc)
 	if target == "goose" {
-		var ctx struct {
-			MatcherContext string `json:"matcher_context"`
+		// Session events carry no matcher_context, so only a wrong type
+		// is a mistake.
+		value, err := matchValue(doc, matcher, false, "matcher_context")
+		if err != nil {
+			return Payload{}, err
 		}
-		_ = json.Unmarshal(body, &ctx)
-		fires, err := gooseMatches(matcher, ctx.MatcherContext)
-		p.Fires, p.Trigger = fires, ctx.MatcherContext
+		fires, err := gooseMatches(matcher, value)
+		p.Fires, p.Trigger = fires, value
 		if p.Trigger == "" {
 			p.Trigger = "session"
 		}
 		return p, err
 	}
 	if target == "cursor" {
-		var doc map[string]any
-		_ = json.Unmarshal(body, &doc)
-		value := cursorMatchValue(event, doc)
+		value := cursorFixedMatchValues[event]
+		if field := cursorMatchField(event); field != "" {
+			var err error
+			if value, err = matchValue(doc, matcher, true, field); err != nil {
+				return Payload{}, err
+			}
+		}
 		if value == "" {
 			return p, nil
 		}
@@ -176,45 +184,96 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		return p, err
 	}
 	if target == "crush" {
-		p.Trigger = PayloadTool(body)
-		fires, err := crushMatches(matcher, p.Trigger)
-		p.Fires = fires
+		value, err := matchValue(doc, matcher, true, "tool_name")
+		if err != nil {
+			return Payload{}, err
+		}
+		p.Trigger = value
+		p.Fires, err = crushMatches(matcher, value)
 		return p, err
 	}
 	if target == "antigravity" {
-		return antigravityRawPayload(event, matcher, p)
+		return antigravityRawPayload(event, matcher, doc, p)
 	}
 	if target == "cline" {
 		return clineRawPayload(p), nil
 	}
 	if target == "kiro" {
-		return kiroRawPayload(event, matcher, p)
+		return kiroRawPayload(event, matcher, doc, p)
 	}
 	if target == "windsurf" {
-		return windsurfRawPayload(event, matcher, p)
+		return windsurfRawPayload(event, matcher, doc, p)
 	}
 	if target == "copilot" {
-		var doc map[string]any
-		_ = json.Unmarshal(body, &doc)
 		fires, value, err := copilotMatches(event, matcher, doc)
+		if err != nil {
+			return Payload{}, err
+		}
 		p.Fires = fires
 		if value != "" {
 			p.Trigger = value
 		}
-		return p, err
+		return p, nil
 	}
 	if !slices.Contains(claudeIfEvents, event) && event != "BeforeTool" && event != "AfterTool" && event != "PreToolUseResult" {
 		return p, nil
 	}
-	p.Trigger = PayloadTool(body)
+	tool, err := matchValue(doc, matcher, true, "tool_name")
+	if err != nil {
+		return Payload{}, err
+	}
+	p.Trigger = tool
 	match := toolMatcher(target)
-	var err error
 	if target == "codex" && p.Trigger == "apply_patch" {
 		_, p.Fires, err = firstMatch(match, matcher, []string{"apply_patch", "Edit", "Write"})
 	} else {
 		p.Fires, err = match(matcher, p.Trigger)
 	}
 	return p, err
+}
+
+// matchValue reads the string a matcher tests from a --payload, at the
+// field path names. A matcher that tests nothing ("" or "*") needs no
+// value. Otherwise a field of another type is an input mistake, and so
+// is a missing one when the event always carries it: without the value
+// the matcher could not be applied, and the hook would run unfiltered.
+func matchValue(doc map[string]any, matcher string, required bool, path ...string) (string, error) {
+	var raw any = doc
+	set := true
+	for _, key := range path {
+		obj, ok := raw.(map[string]any)
+		if !ok {
+			raw, set = nil, false
+			break
+		}
+		raw, set = obj[key]
+	}
+	value, isString := raw.(string)
+	if isString || matcher == "" || matcher == "*" || !set && !required {
+		return value, nil
+	}
+	name := strings.Join(path, ".")
+	if !set {
+		return "", inputErrorf("--payload has no %s for matcher %q to test", name, matcher)
+	}
+	return "", inputErrorf("--payload %s is %s, not the string matcher %q tests", name, jsonKind(raw), matcher)
+}
+
+// jsonKind names the JSON type of a decoded value.
+func jsonKind(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "a boolean"
+	case float64:
+		return "a number"
+	case []any:
+		return "a list"
+	case map[string]any:
+		return "an object"
+	}
+	return "a string"
 }
 
 // FlagError is an error about the flags of the run, which holds

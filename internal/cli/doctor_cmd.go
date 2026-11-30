@@ -111,8 +111,9 @@ func newDoctorCmd() *cobra.Command {
 		Short:   "Diagnose project and local setup problems, then suggest a next step.",
 		Long:    doctorLong,
 		Example: doctorExample,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.targets = onceEach(opts.targets)
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed(scopeFlagName) {
 				// Before --scope meant where specs live, it chose the
 				// checks here.
@@ -127,11 +128,15 @@ func newDoctorCmd() *cobra.Command {
 			if err := validateDoctorChecks(opts.checks); err != nil {
 				return err
 			}
-			if cmd.Flags().Changed(scopeFlagName) && verbosity >= levelDefault {
-				cmd.PrintErrf("warning: doctor --scope is deprecated; use --checks %s\n", opts.checks)
-			}
 			if opts.jsonOut && opts.fix {
 				return errs.Coded(errs.CodeFlagConflict, "--json is read-only and cannot be combined with --fix")
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.targets = onceEach(opts.targets)
+			if cmd.Flags().Changed(scopeFlagName) && verbosity >= levelDefault {
+				cmd.PrintErrf("warning: doctor --scope is deprecated; use --checks %s\n", opts.checks)
 			}
 			if opts.fix {
 				if err := readLedger(".").refuseNewer(); err != nil {

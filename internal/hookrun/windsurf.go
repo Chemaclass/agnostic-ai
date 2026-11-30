@@ -152,12 +152,14 @@ func buildWindsurf(event, matcher, _ string, in Input) (Payload, error) {
 
 // windsurfRawPayload matches a --payload tool call's tool_name; the
 // other events take no matcher.
-func windsurfRawPayload(event, matcher string, p Payload) (Payload, error) {
+func windsurfRawPayload(event, matcher string, doc map[string]any, p Payload) (Payload, error) {
 	if !slices.Contains(windsurfToolEvents, event) {
 		return p, windsurfEventMatcher(event, matcher)
 	}
-	p.Trigger = PayloadTool(p.Body)
 	var err error
+	if p.Trigger, err = matchValue(doc, matcher, true, "tool_name"); err != nil {
+		return Payload{}, err
+	}
 	p.Fires, err = windsurfMatches(matcher, p.Trigger)
 	return p, err
 }

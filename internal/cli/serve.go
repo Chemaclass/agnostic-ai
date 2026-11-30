@@ -72,7 +72,9 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
   # Also list Claude Code cloud sessions and Codex cloud threads
   agnostic-ai serve --scope user --cloud-sessions`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if apiOnly && (cmd.Flags().Changed("ui") || open) {
 				return errs.Coded(errs.CodeFlagConflict, "--api-only cannot be combined with --ui or --open")
 			}
@@ -94,9 +96,10 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 				return errs.Coded(errs.CodeFlagConflict, "--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
 			}
 			var err error
-			if uiDir, err = resolveServeUIDir(uiDir); err != nil {
-				return err
-			}
+			uiDir, err = resolveServeUIDir(uiDir)
+			return err
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			companion := takeCompanionSecret()
 			// Only a companion older than this agnostic-ai starts a server
 			// this way without a secret; its sends would all be refused.

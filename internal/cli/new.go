@@ -78,8 +78,10 @@ func newNewCmd() *cobra.Command {
 			}
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			kind, name := strings.ToLower(args[0]), args[1]
+		// The kind and the --scope and --dir flags are checked in
+		// PreRunE, before the guided upgrade can ask anything in RunE.
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			kind := strings.ToLower(args[0])
 			if !validKind(kind) {
 				if s := suggest.Name(kind, newSpecKinds); s != "" {
 					return fmt.Errorf("unknown kind %q (did you mean %s?); expected one of: %s", kind, s, strings.Join(newSpecKinds, ", "))
@@ -127,6 +129,10 @@ func newNewCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "--dir requires a project-relative subdirectory")
 				}
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			kind, name := strings.ToLower(args[0]), args[1]
 			if !slugRe.MatchString(name) {
 				return fmt.Errorf("invalid name %q; use lowercase letters, digits, and hyphens (e.g. no-console-log)", name)
 			}

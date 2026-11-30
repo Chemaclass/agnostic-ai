@@ -69,19 +69,26 @@ var cursorFixedMatchValues = map[string]string{
 // the subagent type for the subagent events, and a fixed name for the
 // rest. It is "" for an event Cursor names no matcher value for.
 func cursorMatchValue(event string, doc map[string]any) string {
-	var field string
-	switch event {
-	case "beforeShellExecution", "afterShellExecution":
-		field = "command"
-	case "preToolUse", "postToolUse", "postToolUseFailure":
-		field = "tool_name"
-	case "subagentStart", "subagentStop":
-		field = "subagent_type"
-	default:
+	field := cursorMatchField(event)
+	if field == "" {
 		return cursorFixedMatchValues[event]
 	}
 	value, _ := doc[field].(string)
 	return value
+}
+
+// cursorMatchField is the payload field a Cursor matcher tests for
+// event, "" for an event matched against a fixed name or nothing.
+func cursorMatchField(event string) string {
+	switch event {
+	case "beforeShellExecution", "afterShellExecution":
+		return "command"
+	case "preToolUse", "postToolUse", "postToolUseFailure":
+		return "tool_name"
+	case "subagentStart", "subagentStop":
+		return "subagent_type"
+	}
+	return ""
 }
 
 // FireAndForget reports whether target starts the hooks of event without

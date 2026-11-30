@@ -103,10 +103,12 @@ verify.command and any other error exit 1.
 
   # Record a run to compare with a later one
   agnostic-ai verify --evaluation smoke-v1 --record before.json`,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			return validateVerifyRecording(record, evaluation, overwrite)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if err := validateVerifyRecording(record, evaluation, overwrite); err != nil {
-				return err
-			}
 			cfg, b, err := loadProject(".")
 			if err != nil {
 				return err

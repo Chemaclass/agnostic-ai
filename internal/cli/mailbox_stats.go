@@ -30,14 +30,18 @@ The output holds no message text, paths or session IDs, and draws no conclusions
 		Example: `  agnostic-ai mailbox stats
   agnostic-ai mailbox stats --since 2026-11-01 --json`,
 		Args: cobra.NoArgs,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			if _, err := time.Parse(time.DateOnly, since); since != "" && err != nil {
+				return errs.Coded(errs.CodeFlagConflict, "--since takes a date such as 2026-11-01, not %q", since)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			var from time.Time
 			if since != "" {
-				parsed, err := time.Parse(time.DateOnly, since)
-				if err != nil {
-					return errs.Coded(errs.CodeFlagConflict, "--since takes a date such as 2026-11-01, not %q", since)
-				}
-				from = parsed
+				from, _ = time.Parse(time.DateOnly, since)
 			}
 			store, ok := mailboxStoreAt(conversations.DefaultMarksPath())
 			if !ok {

@@ -1,0 +1,105 @@
+package cli
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// offerGuidedUpgrade makes every run interactive with a newer release
+// out, so the guided upgrade asks before RunE, as on a person's
+// terminal. Installing fails the test.
+func offerGuidedUpgrade(t *testing.T) {
+	t.Helper()
+	eligible, deps, version := guidedUpgradeEligible, guidedUpgradeRunDeps, runningVersion
+	t.Cleanup(func() { guidedUpgradeEligible, guidedUpgradeRunDeps, runningVersion = eligible, deps, version })
+	runningVersion = "0.81.0"
+	guidedUpgradeEligible = func(c *cobra.Command, v string) bool { return automaticUpgradeAllowed(c, v, true) }
+	guidedUpgradeRunDeps = func() guidedUpgradeDeps {
+		return guidedUpgradeDeps{
+			check:   func(string) (upgradeOffer, error) { return upgradeOffer{Latest: "0.82.0"}, nil },
+			project: os.Getwd,
+			install: func(io.Writer, string, string) (string, error) {
+				t.Error("installed an upgrade")
+				return "", io.EOF
+			},
+		}
+	}
+}
+
+// Every flag check this branch added runs in PreRunE, so on a run the
+// guided upgrade would ask about, a flag mistake fails with the flag
+// error code before the prompt shows or stdin is read.
+func TestGuidedUpgrade_FlagMistakesFailBeforeThePrompt(t *testing.T) {
+	for _, args := range [][]string{
+		{"conversations", "start", "--tool", "typo"},
+		{"approvals", "log", "--since", "-1h"},
+		{"doctor", "--checks", "typo"},
+		{"doctor", "rtk", "--command", " "},
+		{"explain", "--inputs", "x"},
+		{"import", "claude", "--diff"},
+		{"import", "reconcile", "--base", "a", "--migrated", "b", "--upstream", "c", "--map", "nope"},
+		{"init", "--preset", "typo"},
+		{"mailbox", "accept", "th_1", "--n", "0"},
+		{"mailbox", "stats", "--since", "yesterday"},
+		{"mcp", "tools", "--timeout", "0s"},
+		{"memory", "import", "--from", "typo"},
+		{"new", "rule", "x", "--dir", "../out"},
+		{"revert", "--only", "claude", "--except", "codex"},
+		{"serve", "--addr", "nope"},
+		{"view", "--scope", "user", "--dir", "."},
+		{"why", "x", "--format", "yaml"},
+		{"graph", "--kind", "typo"},
+		{"verify", "--evaluation", "smoke"},
+		{"sync", "--jobs", "-1"},
+		{"companion", "update-app", "--app", "/Applications/Missing.app", "--version", "typo"},
+		{"companion", "install-command", "--app", "Agnostic.app"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			newProject(t)
+			offerGuidedUpgrade(t)
+			var out bytes.Buffer
+			root := NewRootCmd("test")
+			root.SetIn(failingReader{t})
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(args)
+
+			err := root.Execute()
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict {
+				t.Errorf("err = %v, want %s", err, errs.CodeFlagConflict)
+			}
+			if strings.Contains(out.String(), "Update available") {
+				t.Errorf("the guided upgrade asked before the flag check:\n%s", out.String())
+			}
+		})
+	}
+}
+
+// The seam reaches the prompt: a run with good flags is asked first.
+func TestGuidedUpgrade_AsksBeforeARunWithGoodFlags(t *testing.T) {
+	testutil.TempCwd(t)
+	t.Setenv(envUserRoot, filepath.Join(t.TempDir(), "home"))
+	offerGuidedUpgrade(t)
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetIn(strings.NewReader("n\n"))
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"approvals", "log"})
+
+	_ = root.Execute()
+
+	if !strings.Contains(out.String(), "Update available: 0.81.0 -> 0.82.0") {
+		t.Errorf("the guided upgrade did not ask:\n%s", out.String())
+	}
+}

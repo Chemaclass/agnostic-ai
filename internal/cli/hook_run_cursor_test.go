@@ -244,3 +244,21 @@ func TestHookRun_APromptOnASessionStartRunsNoHandler(t *testing.T) {
 		})
 	}
 }
+
+// A --payload whose command is a number cannot be tested by a Cursor
+// shell matcher, so the run stops with the flag error code and no
+// handler starts, rather than running the hook unfiltered.
+func TestHookRun_CursorMatcherOnANumericCommandIsAFlagError(t *testing.T) {
+	cursorProject(t, "name: protect-files\nevent: beforeShellExecution\nmatcher: ^git\ncommand: 'touch ran'\n")
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	writeFile(t, payload, `{"hook_event_name":"beforeShellExecution","command":42}`)
+
+	_, err := runHookRun(t, "protect-files", "--payload", payload)
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--payload command is a number") {
+		t.Errorf("err = %v, want %s naming the command field", err, errs.CodeFlagConflict)
+	}
+	if _, statErr := os.Stat("ran"); !os.IsNotExist(statErr) {
+		t.Errorf("a handler ran for a payload the matcher cannot test: %v", statErr)
+	}
+}

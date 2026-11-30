@@ -392,17 +392,25 @@ func newCompanionInstallCmd(tools companionTools) *cobra.Command {
   # Build from a checkout instead
   agnostic-ai companion install --source ~/code/agnostic-ai/companion`,
 		Args: cobra.NoArgs,
+		// The folder is checked before the build tools run, so a
+		// --source that names no checkout fails first, and before the
+		// guided upgrade can ask anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			if source == "" {
+				return nil
+			}
+			abs, err := filepath.Abs(source)
+			if err != nil {
+				return fmt.Errorf("--source: %w", err)
+			}
+			return checkCompanionSource(abs)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			build := companionBuild{goos: runtime.GOOS, version: cmd.Root().Version, revision: buildRevision(), module: buildModuleVersion()}
 			if source != "" {
 				abs, err := filepath.Abs(source)
 				if err != nil {
 					return fmt.Errorf("--source: %w", err)
-				}
-				// The folder is checked before the build tools run, so a
-				// --source that names no checkout fails first.
-				if err := checkCompanionSource(abs); err != nil {
-					return err
 				}
 				build.source = abs
 			}

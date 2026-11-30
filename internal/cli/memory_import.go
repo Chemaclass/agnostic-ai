@@ -59,7 +59,9 @@ func newMemoryImportCmd() *cobra.Command {
   # After switching memory.personal to repo
   agnostic-ai memory import --from checkout`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
 			if (from == "") == (path == "") {
 				return errs.Coded(errs.CodeFlagConflict, "pass one of --from or --path")
 			}
@@ -73,6 +75,9 @@ func newMemoryImportCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "%s is in both --only and --skip; pick one", name)
 				}
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := memoryCommandProject()
 			if err != nil {
 				return err

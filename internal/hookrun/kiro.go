@@ -146,11 +146,13 @@ func buildKiro(event, matcher, root string, in Input) (Payload, error) {
 }
 
 // kiroRawPayload applies matchers only to tool events.
-func kiroRawPayload(event, matcher string, p Payload) (Payload, error) {
+func kiroRawPayload(event, matcher string, doc map[string]any, p Payload) (Payload, error) {
 	var err error
 	switch event {
 	case "PreToolUse", "PostToolUse":
-		p.Trigger = PayloadTool(p.Body)
+		if p.Trigger, err = matchValue(doc, matcher, true, "tool_name"); err != nil {
+			return Payload{}, err
+		}
 		p.Fires, err = kiroToolMatches(matcher, p.Trigger)
 	case "UserPromptSubmit":
 		p.Fires = true

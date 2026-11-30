@@ -130,6 +130,14 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
   # Open the user-level configuration
   agnostic-ai view --scope user`,
 		Args: cobra.NoArgs,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			if userLevel && cmd.Flags().Changed("dir") {
+				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			open := browser
 			companion := userLevel && os.Getenv("AGNOSTIC_AI_COMPANION_VIEW") == "1"
@@ -142,9 +150,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 					_, err := fmt.Fprintln(out, url)
 					return err
 				}
-			}
-			if userLevel && cmd.Flags().Changed("dir") {
-				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
 			// --scope project is also the default value, so only a typed
 			// one rules out the user-level fallback.

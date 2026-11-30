@@ -57,10 +57,15 @@ func newRevertCmd() *cobra.Command {
 			}
 			return cobra.NoArgs(cmd, args)
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
 			if len(only) > 0 && len(except) > 0 {
 				return errs.Coded(errs.CodeFlagConflict, "--only and --except are mutually exclusive")
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}

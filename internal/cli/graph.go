@@ -65,17 +65,20 @@ func newGraphCmd() *cobra.Command {
   agnostic-ai graph --target claude
   agnostic-ai graph --spec no-console-log
   agnostic-ai graph --kind rule`,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			format, err := formatWithJSONFlag(cmd, format, jsonOut, graphFormatJSON)
-			if err != nil {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			// RunE reads the resolved format.
+			var err error
+			if format, err = formatWithJSONFlag(cmd, format, jsonOut, graphFormatJSON); err != nil {
 				return err
 			}
 			if err := validateGraphFormat(format); err != nil {
 				return err
 			}
-			if err := validateGraphKind(kindFilter); err != nil {
-				return err
-			}
+			return validateGraphKind(kindFilter)
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, bundle, err := loadProject(".")
 			if err != nil {
 				return err

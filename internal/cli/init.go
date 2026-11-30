@@ -99,14 +99,18 @@ func newInitCmd() *cobra.Command {
 			}
 			return cobra.MaximumNArgs(1)(cmd, args)
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			// The flag is checked before the folders are, so a typo in
-			// --preset reads the same wherever init runs.
+		// The flag is checked before the folders are, so a typo in
+		// --preset reads the same wherever init runs, and before the
+		// guided upgrade can ask anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
 			if preset != "" {
 				if err := validatePresetName(preset); err != nil {
 					return errs.Coded(errs.CodeFlagConflict, "%w", err)
 				}
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}

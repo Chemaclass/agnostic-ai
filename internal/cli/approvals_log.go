@@ -27,10 +27,15 @@ func newApprovalsLogCmd() *cobra.Command {
 		Example: `  agnostic-ai approvals log
   agnostic-ai approvals log --since 1h --json`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
 			if since < 0 {
 				return errs.Coded(errs.CodeFlagConflict, "--since must not be negative, got %s", sinceText(since))
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			source, err := userSourceRoot()
 			if err != nil {
 				return err

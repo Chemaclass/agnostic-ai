@@ -66,12 +66,15 @@ Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) 
   EOF
   agnostic-ai conversations start --tool codex --brief-file brief.md`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			// The tool is checked before the brief is read, so a typo does
-			// not wait on standard input first.
+		// The tool is checked before the brief is read, and before the
+		// guided upgrade can ask anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("tool") && !conversations.StartsTool(conversations.Tool(tool)) {
 				return errs.Coded(errs.CodeFlagConflict, "unknown tool %q: use claude, codex or cursor", tool)
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			brief, err := readBrief(cmd.InOrStdin(), briefFile)
 			if err != nil {
 				return err

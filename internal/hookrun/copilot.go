@@ -149,7 +149,10 @@ func jsRegexMismatch(pattern string) string {
 // event without a documented matcher fires for everything.
 func copilotMatches(event, matcher string, doc map[string]any) (bool, string, error) {
 	if event == "PreToolUse" || event == "PermissionRequest" {
-		name, _ := doc["tool_name"].(string)
+		name, err := matchValue(doc, matcher, true, "tool_name")
+		if err != nil {
+			return false, "", err
+		}
 		ok, err := copilotClaudeMatches(matcher, name)
 		return ok, name, err
 	}
@@ -161,7 +164,10 @@ func copilotMatches(event, matcher string, doc map[string]any) (bool, string, er
 	if field == "" {
 		return true, "", nil
 	}
-	value, _ := doc[field].(string)
+	value, err := matchValue(doc, matcher, true, field)
+	if err != nil {
+		return false, "", err
+	}
 	ok, err := copilotRegexMatches(matcher, value)
 	return ok, value, err
 }
