@@ -319,9 +319,9 @@ func TestEmit_MCP_NotesDroppedExperimentalEnvironment(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 
 	entries := []spec.Entry{{Kind: spec.KindMCP, Name: "fs", Meta: map[string]any{"command": "npx", "experimental_environment": "remote"}}}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {

@@ -1,0 +1,109 @@
+package cli
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"path/filepath"
+	"sync"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// keepWarner sets the warning writer to w for the test and puts the
+// previous one back afterwards.
+func keepWarner(t *testing.T, w io.Writer) {
+	t.Helper()
+	prev := adapters.Warner()
+	adapters.SetWarner(w)
+	t.Cleanup(func() { adapters.SetWarner(prev) })
+}
+
+func TestQuiet_RestoresTheEarlierWarner(t *testing.T) {
+	var buf bytes.Buffer
+	keepWarner(t, &buf)
+
+	quiet()()
+
+	if got := adapters.Warner(); got != io.Writer(&buf) {
+		t.Fatalf("warner after quiet()() = %T, want the earlier buffer", got)
+	}
+}
+
+func TestInstalledState_RestoresTheEarlierWarner(t *testing.T) {
+	silence(t)
+	testutil.Chdir(t, demoProject(t))
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	keepWarner(t, &buf)
+
+	if _, err := installedState("claude", cfg, b, "."); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := adapters.Warner(); got != io.Writer(&buf) {
+		t.Fatalf("warner after installedState = %T, want the earlier buffer", got)
+	}
+}
+
+// serve answers installed-state requests while other requests render,
+// and a render writes its warnings to the warner installedState swaps.
+// Run with -race.
+func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
+	silence(t)
+	testutil.Chdir(t, demoProject(t))
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepWarner(t, io.Discard)
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 3 {
+			if _, err := installedState("claude", cfg, b, "."); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for range 200 {
+			_, _ = fmt.Fprint(adapters.Warner(), "warning from a render\n")
+		}
+	}()
+	wg.Wait()
+}
+
+// --quiet sets the warner to io.Discard; a helper that silences
+// warnings for its own render must not turn them back on for the rest
+// of the command.
+func TestQuietFlag_StaysQuietAfterAHelperSilencedWarnings(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	t.Setenv("HOME", filepath.Join(dir, "home"))
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
+	silence(t)
+	keepWarner(t, &bytes.Buffer{})
+
+	for _, args := range [][]string{
+		{"explain", "deploy", "-q"},
+		{"graph", "-q"},
+		{"compare", "claude", "cline", "-q"},
+	} {
+		if _, stderr, err := runSplit(t, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, stderr)
+		}
+		if got := adapters.Warner(); got != io.Discard {
+			t.Errorf("%v: warner after the command = %T, want io.Discard so later warnings stay quiet", args, got)
+		}
+	}
+}

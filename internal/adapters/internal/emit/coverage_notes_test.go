@@ -11,9 +11,9 @@ import (
 func swapWarnerForNotes(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	buf := &bytes.Buffer{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 	return buf

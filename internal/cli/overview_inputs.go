@@ -112,8 +112,7 @@ func overviewUserLayerFindings() []overview.Finding {
 	if info, err := os.Stat(source); err != nil || !info.IsDir() {
 		return nil
 	}
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	defer adapters.DrainNotes()
 	configPath := userConfigPaths(source)[0]
 	display := func(path string) string { return userOverviewPath(source, path) }

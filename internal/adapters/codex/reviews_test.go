@@ -26,9 +26,9 @@ func TestEmit_NotesUnscopedReviewsOnlyWhenRulesFileOwnsAgentsMD(t *testing.T) {
 			emit.ResetCoverageNotes()
 			t.Cleanup(emit.ResetCoverageNotes)
 			buf := &strings.Builder{}
-			prev := emit.Warner
-			emit.Warner = buf
-			t.Cleanup(func() { emit.Warner = prev })
+			prev := emit.Warner()
+			emit.SetWarner(buf)
+			t.Cleanup(func() { emit.SetWarner(prev) })
 
 			cfg := &config.Config{Targets: []string{"codex"}, Outputs: map[string]config.Output{"codex": {RulesFile: tc.rulesFile}}}
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindReview, Name: "review", Body: "Check it."}})

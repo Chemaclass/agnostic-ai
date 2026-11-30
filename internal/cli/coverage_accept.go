@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"slices"
@@ -36,8 +35,7 @@ func applyCoverageAccept(cfg *config.Config, targets []string) ([]adapters.Accep
 // failure names them.
 func flushFailedCoverageNotes() {
 	if verbosity < levelDefault {
-		adapters.SetWarner(os.Stderr)
-		defer adapters.SetWarner(io.Discard)
+		defer swapWarner(os.Stderr)()
 	}
 	adapters.FlushCoverageNotes()
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
 )
@@ -192,6 +193,20 @@ func preferDoubleQuotes(n *yaml.Node) {
 	}
 }
 
-// Warner accepts capability warnings. Defaults to writing to os.Stderr.
-// Tests inject a buffer to assert messages.
-var Warner io.Writer = os.Stderr
+// warner holds the writer capability warnings go to. It is atomic
+// because serve renders in several goroutines while a request silences
+// warnings for its own render.
+var warner atomic.Pointer[io.Writer]
+
+// Warner returns the writer capability warnings go to. It defaults to
+// os.Stderr; tests swap in a buffer with SetWarner to assert messages.
+func Warner() io.Writer {
+	if w := warner.Load(); w != nil {
+		return *w
+	}
+	return os.Stderr
+}
+
+// SetWarner sends capability warnings to w. It is safe to call while
+// adapters emit in other goroutines.
+func SetWarner(w io.Writer) { warner.Store(&w) }

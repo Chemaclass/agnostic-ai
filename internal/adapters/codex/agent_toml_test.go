@@ -289,9 +289,9 @@ func TestEmit_NotesAgentSandboxModeHasNoEffect(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "reviewer", Body: "b", Meta: map[string]any{"readonly": true}},
@@ -324,9 +324,9 @@ func TestEmit_NotesAgentSessionSettingsHaveNoEffect(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "reviewer", Body: "b", Meta: map[string]any{"x-codex": map[string]any{
 			"approval_policy": "never", "model_provider": "custom", "mcp_servers": map[string]any{"fs": map[string]any{"command": "npx"}}, "service_tier": "fast",

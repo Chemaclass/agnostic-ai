@@ -17,9 +17,9 @@ func TestEmit_MCPUsesOnlyPositiveWholeTimeouts(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	var notes strings.Builder
-	previousWarner := emit.Warner
-	emit.Warner = &notes
-	t.Cleanup(func() { emit.Warner = previousWarner })
+	previousWarner := emit.Warner()
+	emit.SetWarner(&notes)
+	t.Cleanup(func() { emit.SetWarner(previousWarner) })
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "server", "timeout": 0, "oauth": false}},
 		{Kind: spec.KindMCP, Name: "remote", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "timeout": 45000, "oauth": false}},

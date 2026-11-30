@@ -163,10 +163,10 @@ func TestEmit_PreservedMemoryRootNoteUsesConfigAndPreview(t *testing.T) {
 func memoryNoteWarner(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var notes bytes.Buffer
-	prev := emit.Warner
-	emit.Warner = &notes
+	prev := emit.Warner()
+	emit.SetWarner(&notes)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	return &notes
 }
 

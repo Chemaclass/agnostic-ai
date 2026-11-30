@@ -96,9 +96,9 @@ func TestEmit_PermissionPoliciesNoteOtherToolRulesWithoutFailing(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	var notes strings.Builder
-	previous := emit.Warner
-	emit.Warner = &notes
-	t.Cleanup(func() { emit.Warner = previous })
+	previous := emit.Warner()
+	emit.SetWarner(&notes)
+	t.Cleanup(func() { emit.SetWarner(previous) })
 	cfg := permissionPolicyConfig(t, "on-unsupported: error\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\", \"WebFetch\"]\n")
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "security", Path: "settings/security.yaml", Meta: map[string]any{"permissions": map[string]any{"deny": []any{"Read(.env)", "mcp__github__delete_repo"}}}}})
 	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
@@ -162,9 +162,9 @@ func TestEmit_PermissionPoliciesNoteTheNativeSourceThatWins(t *testing.T) {
 			emit.ResetCoverageNotes()
 			t.Cleanup(emit.ResetCoverageNotes)
 			var notes strings.Builder
-			previous := emit.Warner
-			emit.Warner = &notes
-			t.Cleanup(func() { emit.Warner = previous })
+			previous := emit.Warner()
+			emit.SetWarner(&notes)
+			t.Cleanup(func() { emit.SetWarner(previous) })
 			if tc.file != "" {
 				if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, tc.file)), 0o755); err != nil {
 					t.Fatal(err)
@@ -193,9 +193,9 @@ func TestEmit_PermissionPoliciesCoverageHonorsWarnSilentAndDryRun(t *testing.T) 
 			emit.ResetCoverageNotes()
 			t.Cleanup(emit.ResetCoverageNotes)
 			var notes strings.Builder
-			previous := emit.Warner
-			emit.Warner = &notes
-			t.Cleanup(func() { emit.Warner = previous })
+			previous := emit.Warner()
+			emit.SetWarner(&notes)
+			t.Cleanup(func() { emit.SetWarner(previous) })
 			cfg := permissionPolicyConfig(t, "on-unsupported: "+mode+"\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git diff:*)\", \"Bash(git * log)\"]\n")
 			err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, true)
 			if (err != nil) != (mode == "error") {
@@ -276,9 +276,9 @@ func TestEmit_PermissionPoliciesSkipExactAllowListedBeforeCoveringWildcard(t *te
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	var notes strings.Builder
-	previous := emit.Warner
-	emit.Warner = &notes
-	t.Cleanup(func() { emit.Warner = previous })
+	previous := emit.Warner()
+	emit.SetWarner(&notes)
+	t.Cleanup(func() { emit.SetWarner(previous) })
 	cfg := permissionPolicyConfig(t, "outputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git status)\", \"Bash(git:*)\"]\n")
 	if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
 		t.Fatal(err)
@@ -303,9 +303,9 @@ func TestEmit_PermissionPoliciesSkipExactAllowRulesCodexWouldWiden(t *testing.T)
 			emit.ResetCoverageNotes()
 			t.Cleanup(emit.ResetCoverageNotes)
 			var notes strings.Builder
-			previous := emit.Warner
-			emit.Warner = &notes
-			t.Cleanup(func() { emit.Warner = previous })
+			previous := emit.Warner()
+			emit.SetWarner(&notes)
+			t.Cleanup(func() { emit.SetWarner(previous) })
 			cfg := permissionPolicyConfig(t, "on-unsupported: "+mode+"\noutputs:\n  codex:\n    exec-policies-from-permissions: true\n  claude:\n    settings:\n      permissions:\n        allow: [\"Bash(git push)\", \"Bash(git diff:*)\", \"Bash(go *)\", \"Bash(go test)\", \"Bash(npm run check)\", \"Bash(tar x)\"]\n        deny: [\"Bash(rm -rf)\", \"Bash(git push --force)\"]\n        ask: [\"Bash(npm run:*)\", \"Bash(tar)\"]\n")
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "security", Path: "settings/security.yaml", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Bash(make lint)"}}}}})
 			err := New().Emit(emit.NewSession(), b, cfg, false)

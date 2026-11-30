@@ -20,9 +20,9 @@ func TestSuppressKnownCoverageNotesKeepsNewNotesAndFixes(t *testing.T) {
 		t.Errorf("suppressed %d notes, want 1", n)
 	}
 	var out bytes.Buffer
-	prev := Warner
-	Warner = &out
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(&out)
+	t.Cleanup(func() { SetWarner(prev) })
 	FlushCoverageNotes()
 	if strings.Contains(out.String(), "`can`") || !strings.Contains(out.String(), "`argument-hint`") || !strings.Contains(out.String(), "fix:") {
 		t.Errorf("unexpected output: %s", out.String())

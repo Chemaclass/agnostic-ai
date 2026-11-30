@@ -11,9 +11,9 @@ import (
 func swapWarner(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	buf := &bytes.Buffer{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCapabilityWarnings()
 	t.Cleanup(ResetCapabilityWarnings)
 	return buf

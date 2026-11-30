@@ -51,7 +51,7 @@ func TestSetAsideNotes_DropsCaptureNotesAndRestoresTheRest(t *testing.T) {
 	restore := SetAsideNotes()
 	NoteCoverageGap("aider", spec.KindAgent, 1, "outputs.aider.rules-file")
 	NoteProject("capture text")
-	_, _ = Warner.Write([]byte("direct warning\n"))
+	_, _ = Warner().Write([]byte("direct warning\n"))
 	restore()
 
 	want := []Note{{Shape: NoteGap, Target: "aider", Kind: spec.KindAgent, Reason: "outputs.aider.rules-file"}}

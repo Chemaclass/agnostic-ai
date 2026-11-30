@@ -1094,13 +1094,13 @@ func (t *againstTree) recollect(reports []driftReport, targets []string, gitigno
 // quiet silences warnings, notes, and verbose lines until the returned
 // function restores them.
 func quiet() func() {
-	adapters.SetWarner(io.Discard)
+	restoreWarner := swapWarner(io.Discard)
 	prevVerbosity, prevWarn, prevSkipped := verbosity, requiresWarnOut, requiresSkipped
 	verbosity, requiresWarnOut, requiresSkipped = levelQuiet, io.Discard, true
 	prevDrift := driftQuiet
 	driftQuiet = true
 	return func() {
-		adapters.SetWarner(os.Stderr)
+		restoreWarner()
 		verbosity, requiresWarnOut, requiresSkipped = prevVerbosity, prevWarn, prevSkipped
 		driftQuiet = prevDrift
 	}

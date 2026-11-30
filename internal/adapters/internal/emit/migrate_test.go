@@ -87,9 +87,9 @@ func TestMigrateLegacyFile_RenamesWhenAgnosticGenerated(t *testing.T) {
 		t.Fatal(err)
 	}
 	var warner bytes.Buffer
-	prev := Warner
-	Warner = &warner
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(&warner)
+	t.Cleanup(func() { SetWarner(prev) })
 
 	sess.MigrateLegacyFile(&config.Config{}, "amp", "LEGACY.md", "NEW.md", false)
 
@@ -226,9 +226,9 @@ func TestMigrateLegacyPath_PreservesExistingBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	var warner bytes.Buffer
-	prev := Warner
-	Warner = &warner
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(&warner)
+	t.Cleanup(func() { SetWarner(prev) })
 
 	if err := sess.MigrateLegacyPath("amp", "LEGACY.md", "NEW.md", false); err != nil {
 		t.Fatal(err)
@@ -546,9 +546,9 @@ func TestMergeJSONFile_WarnsWhenCommentsDropped(t *testing.T) {
 		t.Fatal(err)
 	}
 	var warner bytes.Buffer
-	prev := Warner
-	Warner = &warner
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(&warner)
+	t.Cleanup(func() { SetWarner(prev) })
 
 	if err := sess.MergeJSONFile(path, map[string]any{"mcp": map[string]any{}}, false); err != nil {
 		t.Fatal(err)
@@ -568,9 +568,9 @@ func TestMergeJSONFile_SilentOnPlainJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	var warner bytes.Buffer
-	prev := Warner
-	Warner = &warner
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(&warner)
+	t.Cleanup(func() { SetWarner(prev) })
 
 	if err := sess.MergeJSONFile(path, map[string]any{"mcp": map[string]any{}}, false); err != nil {
 		t.Fatal(err)

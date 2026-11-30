@@ -26,9 +26,9 @@ func TestEmit_HookTrustNamesInactiveHookWithoutTrustingIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var notes bytes.Buffer
-	prev := emit.Warner
-	emit.Warner = &notes
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	prev := emit.Warner()
+	emit.SetWarner(&notes)
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	emit.ResetCoverageNotes()
 	entry := spec.Entry{Kind: spec.KindHook, Name: "env-guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "guard-env"}}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: "error"}, false); err != nil {
@@ -179,10 +179,10 @@ func TestEmit_HookTrustDryRunAndCapture(t *testing.T) {
 	t.Setenv("CODEX_HOME", t.TempDir())
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "command": "guard"}}
 	var notes bytes.Buffer
-	prev := emit.Warner
-	emit.Warner = &notes
+	prev := emit.Warner()
+	emit.SetWarner(&notes)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{OnUnsupported: "silent"}, true); err != nil {
 		t.Fatal(err)
 	}
@@ -230,10 +230,10 @@ func TestEmit_HookTrustDoesNotClaimAnUnmanagedFileWasInstalled(t *testing.T) {
 	testutil.TempCwd(t)
 	t.Setenv("CODEX_HOME", t.TempDir())
 	var notes bytes.Buffer
-	prev := emit.Warner
-	emit.Warner = &notes
+	prev := emit.Warner()
+	emit.SetWarner(&notes)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	sess := emit.NewSession()
 	sess.SetUnmanaged([]string{".codex/hooks.json"})
 	entry := spec.Entry{Kind: spec.KindHook, Meta: map[string]any{"event": "Stop", "command": "guard"}}
@@ -264,10 +264,10 @@ func TestEmit_HookTrustRecognizesUserTrustAndChangedCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	var notes bytes.Buffer
-	prev := emit.Warner
-	emit.Warner = &notes
+	prev := emit.Warner()
+	emit.SetWarner(&notes)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "guard-env"}}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)
@@ -313,10 +313,10 @@ func TestEmit_HookTrustKeepsTheUsersTrustedHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	var notes bytes.Buffer
-	prev := emit.Warner
-	emit.Warner = &notes
+	prev := emit.Warner()
+	emit.SetWarner(&notes)
 	emit.ResetCoverageNotes()
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	entry := spec.Entry{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "guard"}}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle([]spec.Entry{entry}), &config.Config{}, false); err != nil {
 		t.Fatal(err)

@@ -289,10 +289,10 @@ func TestEmit_SettingsReasoningEffort(t *testing.T) {
 		t.Run(level, func(t *testing.T) {
 			testutil.TempCwd(t)
 			var notes strings.Builder
-			previous := emit.Warner
-			emit.Warner = &notes
+			previous := emit.Warner()
+			emit.SetWarner(&notes)
 			emit.ResetCoverageNotes()
-			t.Cleanup(func() { emit.Warner = previous; emit.ResetCoverageNotes() })
+			t.Cleanup(func() { emit.SetWarner(previous); emit.ResetCoverageNotes() })
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{"model": "example-model", "effort": level}}})
 			if err := New().Emit(emit.NewSession(), b, &config.Config{}, false); err != nil {
 				t.Fatal(err)

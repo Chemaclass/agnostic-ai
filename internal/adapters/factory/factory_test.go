@@ -112,9 +112,9 @@ func TestEmit_Agent_EmptyBodySkipsFileAndNotesGap(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prevWarner := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prevWarner })
+	prevWarner := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prevWarner) })
 
 	entries := []spec.Entry{
 		{Kind: spec.KindAgent, Name: "empty", Meta: map[string]any{"description": "d"}, Body: ""},

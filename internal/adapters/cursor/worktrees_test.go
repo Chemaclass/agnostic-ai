@@ -139,9 +139,9 @@ func TestEmit_EnvironmentNotesDevCommands(t *testing.T) {
 	cwd := t.TempDir()
 	testutil.Chdir(t, cwd)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	b := spec.NewBundle([]spec.Entry{{

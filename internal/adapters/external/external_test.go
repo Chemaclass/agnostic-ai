@@ -119,9 +119,9 @@ func TestAdapter_Emit_AdapterErrorBubbles(t *testing.T) {
 
 func TestAdapter_Emit_WarningsRoutedToWarner(t *testing.T) {
 	var buf bytes.Buffer
-	old := emit.Warner
-	emit.Warner = &buf
-	t.Cleanup(func() { emit.Warner = old })
+	old := emit.Warner()
+	emit.SetWarner(&buf)
+	t.Cleanup(func() { emit.SetWarner(old) })
 
 	adapter := NewWithCommand("fake", helperCommand("warn"))
 	sess := emit.NewSession()

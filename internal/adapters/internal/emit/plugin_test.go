@@ -14,10 +14,11 @@ func TestWritePluginManifests_KeepsUnownedAcrossModes(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			testutil.TempCwd(t)
 			ResetCoverageNotes()
-			oldWarner, oldSum := Warner, PriorOutputSum
+			oldWarner, oldSum := Warner(), PriorOutputSum
 			var notes strings.Builder
-			Warner, PriorOutputSum = &notes, nil
-			t.Cleanup(func() { Warner, PriorOutputSum = oldWarner, oldSum; ResetCoverageNotes() })
+			SetWarner(&notes)
+			PriorOutputSum = nil
+			t.Cleanup(func() { SetWarner(oldWarner); PriorOutputSum = oldSum; ResetCoverageNotes() })
 			root := ".agents/plugins/team"
 			path := filepath.Join(root, "plugin.json")
 			if err := os.MkdirAll(root, 0o755); err != nil {

@@ -19,9 +19,9 @@ func TestEmit_ReviewsAreUnsupported(t *testing.T) {
 	emit.ResetCapabilityWarnings()
 	t.Cleanup(emit.ResetCapabilityWarnings)
 	var warnings bytes.Buffer
-	previous := emit.Warner
-	emit.Warner = &warnings
-	t.Cleanup(func() { emit.Warner = previous })
+	previous := emit.Warner()
+	emit.SetWarner(&warnings)
+	t.Cleanup(func() { emit.SetWarner(previous) })
 	b := spec.NewBundle([]spec.Entry{
 		{Kind: spec.KindReview, Name: "root", Body: "Check every change."},
 		{Kind: spec.KindReview, Name: "api", Meta: map[string]any{"scope": "api"}, Body: "Check API compatibility."},

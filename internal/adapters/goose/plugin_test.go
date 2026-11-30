@@ -91,10 +91,10 @@ func TestEmit_SkillsOutsidePluginTree_WritesNoManifest(t *testing.T) {
 func TestEmit_SkillsInPluginTree_KeepsUnownedManifest(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	emit.ResetCoverageNotes()
-	prev := emit.Warner
+	prev := emit.Warner()
 	var notes strings.Builder
-	emit.Warner = &notes
-	t.Cleanup(func() { emit.Warner = prev; emit.ResetCoverageNotes() })
+	emit.SetWarner(&notes)
+	t.Cleanup(func() { emit.SetWarner(prev); emit.ResetCoverageNotes() })
 	path := filepath.Join(dir, ".agents/plugins/agnostic-ai/plugin.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)

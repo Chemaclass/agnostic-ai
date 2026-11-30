@@ -594,7 +594,7 @@ func targetNoteKeysLocked() map[string]bool {
 // output, so every kind of note is covered and notes are still grouped
 // and fingerprinted by their real text.
 func printNoteLine(format string, args ...any) {
-	_, _ = fmt.Fprintln(Warner, escapeNoteLine(fmt.Sprintf(format, args...)))
+	_, _ = fmt.Fprintln(Warner(), escapeNoteLine(fmt.Sprintf(format, args...)))
 }
 
 // lineBreaker reports a character that ends or rewrites a terminal line:

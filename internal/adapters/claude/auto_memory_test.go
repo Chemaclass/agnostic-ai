@@ -607,9 +607,9 @@ func TestEmit_NamesTheFactsClaudeStopsReadingWhenTheBuiltinGoesAway(t *testing.T
 	}
 
 	var log strings.Builder
-	prev := emit.Warner
-	emit.Warner = &log
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(&log)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.FlushCoverageNotes()
 	if !strings.Contains(log.String(), "no longer reads the 2 fact(s) in "+filepath.ToSlash(store)) {
 		t.Errorf("notes:\n%s", log.String())

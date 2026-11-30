@@ -283,9 +283,9 @@ func TestEmit_NotesPermissionsPointAtExecPolicies(t *testing.T) {
 	testutil.TempCwd(t)
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 
 	entries := []spec.Entry{
 		{Kind: spec.KindSettings, Name: "base", Meta: map[string]any{"permissions": map[string]any{
@@ -347,9 +347,9 @@ func TestEmit_PermissionsNoteStopsOnceExecPoliciesAreConfigured(t *testing.T) {
 			emit.ResetCoverageNotes()
 			t.Cleanup(emit.ResetCoverageNotes)
 			buf := &strings.Builder{}
-			prev := emit.Warner
-			emit.Warner = buf
-			t.Cleanup(func() { emit.Warner = prev })
+			prev := emit.Warner()
+			emit.SetWarner(buf)
+			t.Cleanup(func() { emit.SetWarner(prev) })
 			for rel, body := range tc.files {
 				path := filepath.Join(dir, rel)
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -387,9 +387,9 @@ func TestEmit_SettingsCustomTargetKeysRaiseACoverageNote(t *testing.T) {
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	buf := &strings.Builder{}
-	prev := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 
 	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "defaults", Meta: map[string]any{
 		"x-codex": map[string]any{"hide_agent_reasoning": true},

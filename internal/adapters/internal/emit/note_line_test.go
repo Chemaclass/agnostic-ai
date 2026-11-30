@@ -12,9 +12,9 @@ import (
 // whichever kind of note it rides in.
 func TestNotes_ControlCharactersAreEscapedOnOutput(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 
@@ -41,9 +41,9 @@ func TestNotes_ControlCharactersAreEscapedOnOutput(t *testing.T) {
 // literal backslash-n are different notes and must both be printed.
 func TestNotes_EscapingDoesNotMergeDistinctNotes(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 
@@ -59,9 +59,9 @@ func TestNotes_EscapingDoesNotMergeDistinctNotes(t *testing.T) {
 // the notes do, so they escape it the same way.
 func TestNotes_SummaryAndAcceptedListAreEscaped(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 

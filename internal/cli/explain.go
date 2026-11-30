@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -264,8 +263,7 @@ func computeContributions(e spec.Entry, b spec.Bundle, cfg *config.Config) ([]co
 	// Silence per-adapter capability warnings while we render every
 	// adapter twice. Without this, hooks/MCPs would emit "X not
 	// supported" lines repeatedly even though they're informational.
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 	defer adapters.SkipNotes()()
 	defer holdStateFile(".")()
 

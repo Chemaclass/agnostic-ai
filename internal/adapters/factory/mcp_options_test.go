@@ -33,9 +33,9 @@ func TestEmit_MCPRejectsWebSocketTransport(t *testing.T) {
 		t.Fatalf("expected one coverage note for WebSocket transport")
 	}
 	buf := &strings.Builder{}
-	previous := emit.Warner
-	emit.Warner = buf
-	t.Cleanup(func() { emit.Warner = previous })
+	previous := emit.Warner()
+	emit.SetWarner(buf)
+	t.Cleanup(func() { emit.SetWarner(previous) })
 	emit.FlushCoverageNotes()
 	if !strings.Contains(buf.String(), "WebSocket transport is not supported") {
 		t.Errorf("coverage note does not explain the rejected transport: %s", buf.String())

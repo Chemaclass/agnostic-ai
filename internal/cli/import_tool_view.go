@@ -139,10 +139,10 @@ func (g *importViewGuard) settle(root string) error {
 	// tool file is tracked or ignored. They get the project's answers, so
 	// the preview keeps the specs the real run keeps.
 	defer importPreviewGit()()
-	adapters.SetWarner(io.Discard)
+	restoreWarner := swapWarner(io.Discard)
 	defer func() {
 		adapters.ResetCapabilityWarnings()
-		adapters.SetWarner(os.Stderr)
+		restoreWarner()
 	}()
 	state := readStateFile(root)
 	defer holdPriorState(root, state)()

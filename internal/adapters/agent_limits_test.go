@@ -80,9 +80,9 @@ func TestEmitAgents_PortableTurnLimitAndBackground(t *testing.T) {
 // the shared value applies instead of dropping it silently.
 func TestEmitAgents_InvalidTurnLimitOverrideNotes(t *testing.T) {
 	var buf strings.Builder
-	prev := emit.Warner
-	emit.Warner = &buf
-	t.Cleanup(func() { emit.Warner = prev })
+	prev := emit.Warner()
+	emit.SetWarner(&buf)
+	t.Cleanup(func() { emit.SetWarner(prev) })
 	emit.ResetCoverageNotes()
 	t.Cleanup(emit.ResetCoverageNotes)
 	a, _ := Get("gemini")

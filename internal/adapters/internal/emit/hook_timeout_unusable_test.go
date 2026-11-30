@@ -12,9 +12,9 @@ import (
 // one, also from the target's override, stays as written.
 func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 
@@ -53,9 +53,9 @@ func TestTargetHooksForEmit_LeavesOutATimeoutNoToolCanUse(t *testing.T) {
 
 func TestTargetHooks_DropsTheTimeoutWithoutANote(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 	out := TargetHooks("claude", []spec.Entry{{Kind: spec.KindHook, Name: "h", Meta: map[string]any{"event": "Stop", "command": "x", "timeout": -5}}})

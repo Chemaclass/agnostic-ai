@@ -16,9 +16,9 @@ import (
 // two objects a shape conflict (#976).
 func TestMergeSettingsCustomValue_MergesAnOrderedDocument(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	managed := NewOrderedJSON()
@@ -82,9 +82,9 @@ func TestMergeSettingsCustomValue_OrderedDocumentKeepsShellOperators(t *testing.
 // still says so.
 func TestMergeSettingsCustomValue_OrderedDocumentAgainstAListStillNotes(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	managed := NewOrderedJSON()
@@ -107,9 +107,9 @@ func TestMergeSettingsCustomValue_OrderedDocumentAgainstAListStillNotes(t *testi
 // said so. It still cannot be honored, but it is no longer silent.
 func TestSettingsCustomObject_NotesAWrongShapedValue(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	entry := settingsEntry("base", map[string]any{
@@ -130,9 +130,9 @@ func TestSettingsCustomObject_NotesAWrongShapedValue(t *testing.T) {
 
 func TestSettingsCustomList_NotesAWrongShapedValue(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	entry := settingsEntry("base", map[string]any{
@@ -155,9 +155,9 @@ func TestSettingsCustomList_NotesAWrongShapedValue(t *testing.T) {
 // commented-out hatch is not a mistake to report.
 func TestSettingsCustomAccessors_StayQuietWhenTheKeyIsAbsent(t *testing.T) {
 	var buf bytes.Buffer
-	restore := Warner
-	Warner = &buf
-	defer func() { Warner = restore }()
+	restore := Warner()
+	SetWarner(&buf)
+	defer func() { SetWarner(restore) }()
 	ResetCoverageNotes()
 
 	entries := []spec.Entry{

@@ -11,9 +11,9 @@ import (
 // no allowed-tools field" was false. The note must name the way through.
 func TestNoteDroppedSkillFields_CopilotAllowedToolsNamesTheOverride(t *testing.T) {
 	buf := &strings.Builder{}
-	prev := Warner
-	Warner = buf
-	t.Cleanup(func() { Warner = prev })
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 

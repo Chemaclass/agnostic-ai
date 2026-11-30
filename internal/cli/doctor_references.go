@@ -45,8 +45,7 @@ func collectReferenceFindings(targets []string) (findings []referenceFinding, do
 	if len(targets) == 0 {
 		targets = cfg.Targets
 	}
-	adapters.SetWarner(io.Discard)
-	defer adapters.SetWarner(os.Stderr)
+	defer swapWarner(io.Discard)()
 
 	sess := adapters.NewSession()
 	for _, t := range targets {
