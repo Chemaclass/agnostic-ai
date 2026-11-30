@@ -1,0 +1,184 @@
+package cli
+
+import (
+	"encoding/json"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// writeSyncParityFixture lays out a project that reaches every part of
+// the ledger both sync paths build: two targets, a skill they share, a
+// merged MCP settings file with a user key, a hand-written whole MCP file
+// that matches the render, and a rule with a mistyped key.
+func writeSyncParityFixture(t *testing.T) {
+	t.Helper()
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\nsync:\n  shared-skills: true\n")
+	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Reviews code\n---\nReview.\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\nglob: [\"**/*.go\"]\n---\nUse gofmt.\n")
+	writeFile(t, ".agnostic-ai/mcps/docs.yaml", "name: docs\ndescription: Docs server.\ncommand: docs-server\n")
+	writeFile(t, ".gemini/settings.json", "{\n  \"theme\": \"dark\"\n}\n")
+	writeFile(t, ".mcp.json", "{\n  \"mcpServers\": {\n    \"docs\": {\n      \"command\": \"docs-server\"\n    }\n  }\n}\n")
+}
+
+// runSyncParityCopy runs the fixture through two syncs with args in a
+// fresh directory: the first sync, then one after Claude's entry point
+// moves. It returns the state file with its timestamp removed and every
+// file on disk.
+func runSyncParityCopy(t *testing.T, args ...string) (map[string]any, map[string]string) {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	writeSyncParityFixture(t)
+	if out, err := runCLI(t, args...); err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\nsync:\n  shared-skills: true\noutputs:\n  claude:\n    file: .claude/CLAUDE.md\n")
+	if out, err := runCLI(t, args...); err != nil {
+		t.Fatalf("%v after the move: %v\n%s", args, err, out)
+	}
+	return syncParitySnapshot(t)
+}
+
+// syncParitySnapshot returns the state file without its timestamp and
+// every other file under the working directory, a link as its target.
+func syncParitySnapshot(t *testing.T) (map[string]any, map[string]string) {
+	t.Helper()
+	raw, err := os.ReadFile(stateFilePath("."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state map[string]any
+	if err := json.Unmarshal(raw, &state); err != nil {
+		t.Fatal(err)
+	}
+	delete(state, "synced_at")
+	files := map[string]string{}
+	err = filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path == stateFilePath(".") {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			files[filepath.ToSlash(path)] = "link to " + target
+			return err
+		}
+		data, err := os.ReadFile(path)
+		files[filepath.ToSlash(path)] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state, files
+}
+
+// reportSyncParity names each state field and file that differs.
+func reportSyncParity(t *testing.T, textState, jsonState map[string]any, textFiles, jsonFiles map[string]string) {
+	t.Helper()
+	keys := map[string]struct{}{}
+	for k := range textState {
+		keys[k] = struct{}{}
+	}
+	for k := range jsonState {
+		keys[k] = struct{}{}
+	}
+	for _, k := range sortedKeys(keys) {
+		a, _ := json.Marshal(textState[k])
+		b, _ := json.Marshal(jsonState[k])
+		if string(a) != string(b) {
+			t.Errorf("state %s differs:\n  sync:        %s\n  sync --json: %s", k, a, b)
+		}
+	}
+	paths := map[string]struct{}{}
+	for p := range textFiles {
+		paths[p] = struct{}{}
+	}
+	for p := range jsonFiles {
+		paths[p] = struct{}{}
+	}
+	for _, p := range sortedKeys(paths) {
+		if textFiles[p] != jsonFiles[p] {
+			t.Errorf("file %s differs:\n  sync:        %q\n  sync --json: %q", p, textFiles[p], jsonFiles[p])
+		}
+	}
+}
+
+// sync and sync --json build the ledger in two places. On the same
+// project they leave the same files and the same state. The one field
+// that differs on purpose is listed: --json prints no list of what each
+// tool reads, so it keeps the targets unlisted for the next plain sync.
+func TestSyncJSON_LeavesTheSameStateAsTextSync(t *testing.T) {
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	textState, textFiles := runSyncParityCopy(t, "sync")
+	jsonState, jsonFiles := runSyncParityCopy(t, "sync", "--json")
+	if !reflect.DeepEqual(jsonState["listed"], []any{}) {
+		t.Errorf("sync --json listed = %v, want none", jsonState["listed"])
+	}
+	delete(textState, "listed")
+	delete(jsonState, "listed")
+	reportSyncParity(t, textState, jsonState, textFiles, jsonFiles)
+
+	// The fixture reaches each part of the ledger it is meant to.
+	for _, want := range []string{".mcp.json.bak", ".claude/CLAUDE.md"} {
+		if _, ok := textFiles[want]; !ok {
+			t.Errorf("fixture wrote no %s: %v", want, slices.Sorted(maps.Keys(textFiles)))
+		}
+	}
+	if _, ok := textFiles["CLAUDE.md"]; ok {
+		t.Errorf("the moved entry point left CLAUDE.md behind")
+	}
+	if !strings.HasPrefix(textFiles[".gemini/skills/review"], "link to ") {
+		t.Errorf("the shared skill is not linked: %q", textFiles[".gemini/skills/review"])
+	}
+	merged, _ := textState["merged"].(map[string]any)
+	if _, ok := merged[".gemini/settings.json"]; !ok {
+		t.Errorf("ledger records no merged .gemini/settings.json: %v", textState["merged"])
+	}
+	if _, ok := textState["output_targets"]; !ok {
+		t.Errorf("ledger records no writers")
+	}
+}
+
+// A plain sync stops on a failed target and undoes what the run wrote
+// before the error, keeping the last ledger, where sync --json keeps
+// those writes and ledgers them
+// (TestSyncJSON_AFailedTargetReportsAndLedgersItsEarlierWrites).
+func TestSync_AFailedTargetRollsBackItsEarlierWrites(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [amp]\nsync:\n  collision-policy: prefer-spec\n")
+	writeFile(t, ".agnostic-ai/mcps/gh.yaml", "name: gh\ncommand: npx\n")
+	runSyncOK(t)
+	before, err := os.ReadFile(stateFilePath("."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill := ".agents/skills/review/SKILL.md"
+	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Review code.\n---\nReview.\n")
+	writeFile(t, ".amp/settings.json", "{")
+
+	if out, err := runCLI(t, "sync"); err == nil {
+		t.Fatalf("sync passed with a broken amp settings file:\n%s", out)
+	}
+
+	if _, err := os.Lstat(skill); !os.IsNotExist(err) {
+		t.Errorf("%s survived the rollback: %v", skill, err)
+	}
+	after, err := os.ReadFile(stateFilePath("."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Errorf("a failed sync rewrote the ledger:\n%s", after)
+	}
+}
