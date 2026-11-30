@@ -85,6 +85,89 @@ func TestUseDryRun_PlansAMergedSettingsChangeOverAHandEdit(t *testing.T) {
 	}
 }
 
+// sharedSkillsProject syncs Claude and Codex with one skill, with
+// sync.shared-skills set to shared, and returns the project folder.
+func sharedSkillsProject(t *testing.T, shared bool) string {
+	t.Helper()
+	dir, _ := useDryRunProject(t)
+	writeSharedSkillsConfig(t, shared)
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	writeFile(t, ".agnostic-ai/skills/rev/SKILL.md", "---\nname: rev\ndescription: Reviews a change.\n---\n\nReview it.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	return dir
+}
+
+func writeSharedSkillsConfig(t *testing.T, shared bool) {
+	t.Helper()
+	cfg := "version: 1\ntargets: [claude, codex]\ngitignore:\n  enabled: false\n"
+	if shared {
+		cfg += "sync:\n  shared-skills: true\n"
+	}
+	writeFile(t, "agnostic-ai.yaml", cfg)
+}
+
+// Turning sync.shared-skills on with every skill file current makes the
+// real sync swap Claude's skill folder for a link to the shared copy;
+// the plan lists the link (#4188).
+func TestUseDryRun_PlansASharedSkillLink(t *testing.T) {
+	dir := sharedSkillsProject(t, false)
+	writeSharedSkillsConfig(t, true)
+
+	out, err := useOutput(t, "use", "--dry-run", "claude")
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
+	}
+	link := filepath.Join(".claude", "skills", "rev")
+	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("the dry run changed %s: %v", link, err)
+	}
+	if _, err := useOutput(t, "use", "claude"); err != nil {
+		t.Fatalf("use: %v", err)
+	}
+	target, err := os.Readlink(filepath.Join(dir, link))
+	if err != nil {
+		t.Fatalf("the real run made no link at %s: %v", link, err)
+	}
+	want := "  would link " + filepath.ToSlash(link) + " to " + filepath.ToSlash(target) + "\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("the plan misses %q:\n%s", want, out)
+	}
+}
+
+// Turning sync.shared-skills off makes the real sync replace the link
+// with Claude's own copy; the plan lists that (#4188).
+func TestUseDryRun_PlansASharedSkillLinkRemoval(t *testing.T) {
+	dir := sharedSkillsProject(t, true)
+	link := filepath.Join(".claude", "skills", "rev")
+	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the shared sync made no link at %s: %v", link, err)
+	}
+	writeSharedSkillsConfig(t, false)
+
+	out, err := useOutput(t, "use", "--dry-run", "claude")
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
+	}
+	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the dry run changed %s: %v", link, err)
+	}
+	want := "  would replace the link " + filepath.ToSlash(link) + " with its own files\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("the plan misses %q:\n%s", want, out)
+	}
+	if _, err := useOutput(t, "use", "claude"); err != nil {
+		t.Fatalf("use: %v", err)
+	}
+	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || !info.IsDir() {
+		t.Errorf("the real run left %s as %v, %v; want a folder", link, info, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, link, "SKILL.md")); err != nil {
+		t.Errorf("the real run wrote no SKILL.md in %s: %v", link, err)
+	}
+}
+
 // Claude Code's personal settings name this checkout's memory folder, so
 // the sync keeps them out of Git through info/exclude, outside the
 // project's files; the plan says so, and the real run writes it (#4188).

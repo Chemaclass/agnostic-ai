@@ -192,6 +192,13 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		sess.SetCommittedSum(committedSumIn(project))
 	}
 	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
+	// File bytes can be current while sync.shared-skills still swaps a
+	// skill folder for a link, or a link back for a folder.
+	shared, err := planSharedSkills(cfg, renders, cfg.Targets)
+	if err != nil {
+		return err
+	}
+	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
 			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
@@ -220,9 +227,9 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 // planLinePath returns the path a sync plan line is about, the one the
 // plan sorts by: the file a backup line saves sorts with that file.
 func planLinePath(line string) string {
-	for _, prefix := range []string{"save the hand edit to ", "save the value you wrote in ", "replace the value you wrote in ", "keep ", "move "} {
+	for _, prefix := range []string{"save the hand edit to ", "save the value you wrote in ", "replace the value you wrote in ", "replace the link ", "link ", "keep ", "move "} {
 		if rest, ok := strings.CutPrefix(line, prefix); ok {
-			for _, sep := range []string{" as ", " to ", " without "} {
+			for _, sep := range []string{" as ", " to ", " without ", " with "} {
 				if path, _, ok := strings.Cut(rest, sep); ok {
 					return path
 				}
