@@ -44,7 +44,7 @@ func protectedPathsFor(a Adapter) (enforcement, reason string) {
 // typo. A target that takes settings but does not enforce protected
 // paths gets a coverage note; one that takes no settings already
 // reports the whole spec as unsupported.
-func checkProtectedPaths(a Adapter, settings []spec.Entry) error {
+func checkProtectedPaths(a Adapter, settings []spec.Entry, n *emit.Notes) error {
 	groups, err := spec.ProtectedPaths(settings)
 	if err != nil || len(groups) == 0 {
 		return err
@@ -54,7 +54,7 @@ func checkProtectedPaths(a Adapter, settings []spec.Entry) error {
 	}
 	enforcement, reason := protectedPathsFor(a)
 	if enforcement == "" {
-		emit.NoteFieldNoOp(a.Name(), spec.KindSettings, "protected", len(groups), reason)
+		n.FieldNoOp(a.Name(), spec.KindSettings, "protected", len(groups), reason)
 	}
 	return nil
 }

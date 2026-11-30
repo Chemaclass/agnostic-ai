@@ -25,7 +25,11 @@ func newValidateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Validate agnostic specs.",
 		Long: "Parses every spec and reports problems. Exit code 1 when any " +
-			"issue is reported, so a CI step can gate on it.",
+			"issue is reported, so a CI step can gate on it. A spec no enabled " +
+			"target reads is a note on stderr and does not fail the run, unless " +
+			"on-unsupported: error makes sync reject it; lint reports the same " +
+			"spec as the LINT004 warning. Under that policy a spec sync hands " +
+			"a target that does not support its kind is an issue too.",
 		Example: `  # Parse every spec, list any issues (exit 1 if any)
   agnostic-ai validate
 
@@ -43,7 +47,7 @@ func newValidateCmd() *cobra.Command {
 				// A user or plugin skill is valid and invisible here.
 				reportNotes(cmd, agentSkillTypos(b))
 			}
-			_, notes := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
+			_, notes := deadSpecIssues(scope)
 			reportNotes(cmd, notes)
 			issues := scopeValidationIssues(scope)
 			reportLoaded(cmd, len(entries), len(issues) == 0)
@@ -101,8 +105,9 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 	issues = append(issues, unparsedFrontmatterIssues(entries)...)
 	issues = append(issues, lintEntries(entries)...)
 	issues = append(issues, lintHookEvents(entries, scope.hookTargets)...)
-	orphans, _ := splitOrphanIgnores(lintOrphanKinds(b, scope.targets, scope.support))
-	issues = append(issues, orphans...)
+	// Here too, so the web client refuses what the command line does.
+	rejected, _ := deadSpecIssues(scope)
+	issues = append(issues, rejected...)
 	if !scope.userLevel {
 		issues = append(issues, agentSkillClashes(scope.cfg, b, scope.targets)...)
 		issues = append(issues, agentFileCredentialIssues(agentFileMCPs(b, scope.targets))...)
@@ -206,6 +211,10 @@ func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	}
 	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
 	for _, i := range issues {
+		if i.Code != "" {
+			cmd.Printf("    %s %s: %s\n", i.Code, i.Path, i.Message)
+			continue
+		}
 		cmd.Printf("    %s: %s\n", i.Path, i.Message)
 	}
 }
@@ -226,25 +235,38 @@ func shadowedSpecIssues(b spec.Bundle) []validationIssue {
 			continue
 		}
 		out = append(out, validationIssue{
+			Code:    "LINT003",
 			Path:    filepath.ToSlash(e.Path),
 			Field:   "name",
-			Message: fmt.Sprintf("duplicate %s name %q; %s wins and this spec reaches no tool", e.Kind, e.Name, filepath.ToSlash(e.ShadowedBy)),
+			Message: shadowedSpecMessage(e),
 			entry:   e,
 		})
 	}
 	return out
 }
 
+// shadowedSpecMessage is the one sentence lint (LINT003), validate and
+// sync print for a spec the loader dropped for a same-named peer.
+func shadowedSpecMessage(e spec.Entry) string {
+	return fmt.Sprintf("duplicate %s name %q; %s wins and this spec reaches no tool", e.Kind, e.Name, filepath.ToSlash(e.ShadowedBy))
+}
+
 // reportNotes prints findings that do not fail the run to stderr, so
 // stdout keeps only the entry count and the issues.
 func reportNotes(cmd *cobra.Command, notes []validationIssue) {
 	for _, n := range notes {
+		if n.Code != "" {
+			cmd.PrintErrf("note: %s %s: %s\n", n.Code, n.Path, n.Message)
+			continue
+		}
 		cmd.PrintErrf("note: %s: %s\n", n.Path, n.Message)
 	}
 }
 
 // validationIssue is one problem flagged by the linter.
 type validationIssue struct {
+	// Code is the lint code that reports the same problem, when one does.
+	Code    string
 	Path    string
 	Field   string
 	Message string
@@ -277,7 +299,7 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 		scoped := hookTargetsFor(e, targets)
 		allowed := unionEvents(scoped)
 		if len(allowed) == 0 {
-			continue // no hook-aware target enabled; the orphan-kind lint covers this
+			continue // no hook-aware target enabled; the dead-spec note covers this
 		}
 		if knownHookEventFor(e, scoped) {
 			continue
@@ -329,54 +351,98 @@ func supportedEventsHint(events []string) string {
 		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
-// lintOrphanKinds reports each spec kind whose specs no enabled
-// target consumes. Validation surfaces this once per kind, not per
-// spec, so the message stays scannable.
-func lintOrphanKinds(b spec.Bundle, targets []string, support kindSupport) []validationIssue {
-	type kindCount struct {
-		kind  spec.Kind
-		count int
-		path  string
+// deadSpecIssues sorts the specs a target does not read. One no enabled
+// target reads is LINT004, which lint reports too. sync skips such a
+// spec, so it is a note that does not fail validate. Under the project's
+// on-unsupported: error sync instead fails on any spec it hands a
+// built-in target that does not support its kind, read or not by
+// another, so each such spec is an issue: a project validate passes is
+// not one sync refuses for this. That holds for a built-in spec too.
+func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
+	rejections := syncRejections(scope)
+	deadKeys := map[kindName]bool{}
+	for _, e := range deadSpecs(scope.bundle.All(), scope.targets, scope.support) {
+		deadKeys[kindName{e.Kind, e.Name}] = true
 	}
-	counts := []kindCount{
-		{spec.KindHook, len(b.Hooks), firstPath(b.Hooks)},
-		{spec.KindMCP, len(b.MCPs), firstPath(b.MCPs)},
-		{spec.KindCommand, len(b.Commands), firstPath(b.Commands)},
-		{spec.KindSettings, len(b.Settings), firstPath(b.Settings)},
-		{spec.KindReview, len(b.Reviews), firstPath(b.Reviews)},
-		{spec.KindEnvironment, len(b.Environments), firstPath(b.Environments)},
-		{spec.KindIgnore, len(b.Ignores), firstPath(b.Ignores)},
-	}
-	enabled := setOf(targets...)
-	var out []validationIssue
-	for _, kc := range counts {
-		if kc.count == 0 {
+	for _, e := range scope.bundle.All() {
+		rejecting := rejections[kindName{e.Kind, e.Name}]
+		// A built-in spec is no file the user can act on, so it gets no
+		// note, but sync fails on it like any other.
+		builtin := e.Layer == layerNameBuiltin
+		if builtin && len(rejecting) == 0 {
 			continue
 		}
-		if anyTargetSupports(kc.kind, enabled, support) {
+		dead := !builtin && deadKeys[kindName{e.Kind, e.Name}]
+		issue := validationIssue{Path: e.Path, Field: string(e.Kind), entry: e}
+		if builtin {
+			// Its file is a temporary copy; name the built-in instead.
+			issue.Path = "builtin:" + builtinForEntry(e).Name
+		}
+		switch {
+		case dead:
+			issue.Code, issue.Message = "LINT004", deadSpecMessage(e, scope.support)
+		case len(rejecting) > 0:
+			issue.Message = fmt.Sprintf("%s does not support %s", commaList(rejecting), kindPlural(e.Kind))
+		default:
 			continue
 		}
-		supporters := sortedKeys(support[kc.kind])
-		out = append(out, validationIssue{
-			Path:    kc.path,
-			Field:   string(kc.kind),
-			Message: pluralize(kc.count, string(kc.kind)) + " configured but no enabled target supports " + kindPlural(kc.kind) + ". Enable one of: " + commaList(supporters),
-		})
-	}
-	return out
-}
-
-// splitOrphanIgnores moves an ignore kind no target reads out of the
-// failing issues: lint and sync accept it, so validate only notes it.
-func splitOrphanIgnores(orphans []validationIssue) (issues, notes []validationIssue) {
-	for _, o := range orphans {
-		if o.Field == string(spec.KindIgnore) {
-			notes = append(notes, o)
+		if len(rejecting) == 0 {
+			notes = append(notes, issue)
 			continue
 		}
-		issues = append(issues, o)
+		issue.Message += "; sync fails on it under on-unsupported: " + scope.cfg.OnUnsupported
+		issues = append(issues, issue)
 	}
 	return issues, notes
+}
+
+// syncHandsTo reports whether sync hands e to target: whether e survives
+// spec.Bundle.For, the per-target preparation sync runs before an adapter
+// sees the bundle. It drops a spec scoped away from target and a portable
+// hook target maps to no native event.
+func syncHandsTo(e spec.Entry, target string) bool {
+	return len(spec.NewBundle([]spec.Entry{e}).For(target).All()) > 0
+}
+
+// kindName names a spec by kind and name, unique within a bundle.
+type kindName struct {
+	kind spec.Kind
+	name string
+}
+
+// syncRejections maps each spec sync fails on to the built-in targets
+// that reject it, under the project's on-unsupported: error
+// (adapters.RejectsUnsupported). It asks about the bundle sync hands each
+// adapter (adapters.HandedBundle), after scoping, skill routing, scoped
+// rule documents, entry-point rules and agent-only MCP routing, so a spec
+// those steps keep from a target is not counted against it. A target
+// rejects a kind its row in the support table lacks; the table is pinned
+// to what each adapter rejects under that policy
+// (TestNativeCapabilities_MatchDeclaredAdapterSupport). The user scope
+// writes only what each tool takes and rejects nothing.
+func syncRejections(scope checkScope) map[kindName][]string {
+	if scope.userLevel || !adapters.RejectsUnsupported(scope.cfg) {
+		return nil
+	}
+	out := map[kindName][]string{}
+	for _, target := range scope.targets {
+		a, builtin := adapters.Get(target)
+		if !builtin {
+			continue
+		}
+		handed, err := adapters.HandedBundle(a, scope.bundle, scope.cfg)
+		if err != nil {
+			// sync fails on this target anyway; judge what it scoped.
+			handed = scope.bundle.For(target)
+		}
+		for _, e := range handed.All() {
+			if _, supports := scope.support[e.Kind][target]; !supports {
+				key := kindName{e.Kind, e.Name}
+				out[key] = append(out[key], target)
+			}
+		}
+	}
+	return out
 }
 
 // hookEventAlias returns the first enabled target that accepts event as
@@ -409,13 +475,6 @@ func anyTargetSupports(k spec.Kind, enabled map[string]struct{}, support kindSup
 	return false
 }
 
-func firstPath(entries []spec.Entry) string {
-	if len(entries) == 0 {
-		return ""
-	}
-	return entries[0].Path
-}
-
 func sortedKeys(m map[string]struct{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -434,13 +493,6 @@ func commaList(items []string) string {
 
 func quote(s string) string {
 	return "\"" + s + "\""
-}
-
-func pluralize(n int, kind string) string {
-	if n == 1 {
-		return "1 " + kind + " spec"
-	}
-	return fmt.Sprintf("%d %s specs", n, kind)
 }
 
 // kindPlural returns the plural noun for a kind, leaving kinds that

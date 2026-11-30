@@ -9,7 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func WithoutUnsupportedDelete(b spec.Bundle, target, mode string) (spec.Bundle, error) {
+func WithoutUnsupportedDelete(n *Notes, b spec.Bundle, target, mode string) (spec.Bundle, error) {
 	filter := func(entries []spec.Entry, field string) ([]spec.Entry, error) {
 		out := slices.Clone(entries)
 		for i, e := range out {
@@ -49,7 +49,7 @@ func WithoutUnsupportedDelete(b spec.Bundle, target, mode string) (spec.Bundle, 
 					return nil, fmt.Errorf("%s", message)
 				}
 				if mode != OnUnsupportedSilent {
-					NoteFieldNoOp(target, e.Kind, source+": delete", 1, "delete has no native tool or rule, so sync leaves it out of the list")
+					n.FieldNoOp(target, e.Kind, source+": delete", 1, "delete has no native tool or rule, so sync leaves it out of the list")
 				}
 				e.Meta = maps.Clone(e.Meta)
 				if field == "permissions" {

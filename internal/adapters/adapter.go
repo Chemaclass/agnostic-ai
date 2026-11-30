@@ -112,60 +112,10 @@ func SkillDirectoryWriters(cfg *config.Config) map[string][]string {
 // per-adapter code.
 func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	defer emit.ProvenanceFor(cfg, a.Name())()
-	if cfg != nil {
-		sess.SetUnmanaged(cfg.Sync.Unmanaged)
-		codexSkills := ""
-		if slices.Contains(cfg.Targets, "codex") {
-			codexSkills = emit.OutputSkillsDir(cfg, "codex", emit.CodexSkillsRoot)
-		}
-		sess.SetCodexSkillsDir(codexSkills)
-		sess.SetSkillsDirWriters(SkillDirectoryWriters(cfg))
-	}
-	if a.Name() == "copilot" {
-		b.Environments = copilot.SharedSetupStepsSources(b.Environments)
-	}
-	own, err := targetSkills(b.For(a.Name()), cfg, a.Name())
+	prepared, files, err := prepareEmit(sess, a, b, cfg)
 	if err != nil {
 		return err
 	}
-	mode := ""
-	if cfg != nil {
-		mode = cfg.OnUnsupported
-	}
-	own, err = emit.WithoutUnsupportedDelete(own, a.Name(), mode)
-	if err != nil {
-		return err
-	}
-	own = expandBundleVars(own, cfg, a.Name())
-	if slices.Contains(a.Capabilities(), spec.KindHook) {
-		own.Hooks = emit.TargetHooksForEmit(a.Name(), own.Hooks)
-	} else {
-		own.Hooks = emit.TargetHooks(a.Name(), own.Hooks)
-	}
-	if slices.Contains(a.Capabilities(), spec.KindHook) {
-		NotePortableHookGaps(a.Name(), b.Hooks)
-	}
-	if slices.Contains(a.Capabilities(), spec.KindMCP) {
-		own.MCPs = emit.RunnableMCPs(a.Name(), own.MCPs)
-	}
-	prepared, files, err := emit.PrepareScopedDocuments(own, cfg, a.Name(), ReviewSections(b, cfg, a.Name()))
-	if err != nil {
-		return err
-	}
-	prepared.Rules = withoutEntryPointRules(sess, cfg, b, a.Name(), prepared.Rules)
-	if err := checkProtectedPaths(a, prepared.Settings); err != nil {
-		return err
-	}
-	if slices.Contains(a.Capabilities(), spec.KindMCP) {
-		if err := spec.CheckMCPJSONValues(prepared.MCPs, a.Name()); err != nil {
-			return err
-		}
-		// An external adapter receives the spec's own `${NAME}` form.
-		if _, inTree := registry[a.Name()]; inTree {
-			prepared.MCPs = rewriteMCPRefs(a, prepared.MCPs)
-		}
-	}
-	prepared = withAgentMCPServers(a, prepared, cfg)
 	if err := a.Emit(sess, prepared, cfg, dryRun); err != nil {
 		return err
 	}
@@ -178,6 +128,78 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 		}
 	}
 	return nil
+}
+
+// HandedBundle is the bundle sync hands a.Emit for b, which is what the
+// adapter's unsupported-kind check sees. It runs the steps
+// EmitWithProvenance runs on a throwaway session, so validate can predict
+// that check without repeating its rules. Those steps record coverage
+// notes, which the next sync clears before it starts.
+func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, error) {
+	prepared, _, err := prepareEmit(emit.NewPredictingSession(), a, b, cfg)
+	return prepared, err
+}
+
+// prepareEmit runs every step between the spec bundle and a.Emit: per
+// target scoping (spec.Bundle.For), skill routing, variable expansion,
+// scoped rule documents, entry-point rules and agent-only MCP routing.
+// It returns the bundle for a.Emit and the scoped documents to write.
+func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, []CapturedFile, error) {
+	notes := sess.Notes()
+	if cfg != nil {
+		sess.SetUnmanaged(cfg.Sync.Unmanaged)
+		codexSkills := ""
+		if slices.Contains(cfg.Targets, "codex") {
+			codexSkills = emit.OutputSkillsDir(cfg, "codex", emit.CodexSkillsRoot)
+		}
+		sess.SetCodexSkillsDir(codexSkills)
+		sess.SetSkillsDirWriters(SkillDirectoryWriters(cfg))
+	}
+	if a.Name() == "copilot" {
+		b.Environments = copilot.SharedSetupStepsSources(b.Environments)
+	}
+	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes)
+	if err != nil {
+		return spec.Bundle{}, nil, err
+	}
+	mode := ""
+	if cfg != nil {
+		mode = cfg.OnUnsupported
+	}
+	own, err = emit.WithoutUnsupportedDelete(notes, own, a.Name(), mode)
+	if err != nil {
+		return spec.Bundle{}, nil, err
+	}
+	own = expandBundleVars(own, cfg, a.Name(), notes)
+	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
+		own.Hooks = emit.TargetHooksForEmit(a.Name(), own.Hooks)
+	} else {
+		own.Hooks = emit.TargetHooks(a.Name(), own.Hooks)
+	}
+	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
+		NotePortableHookGaps(a.Name(), b.Hooks)
+	}
+	if slices.Contains(a.Capabilities(), spec.KindMCP) {
+		own.MCPs = emit.RunnableMCPs(notes, a.Name(), own.MCPs)
+	}
+	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviewSections(notes, b, cfg, a.Name()))
+	if err != nil {
+		return spec.Bundle{}, nil, err
+	}
+	prepared.Rules = withoutEntryPointRules(sess, cfg, b, a.Name(), prepared.Rules)
+	if err := checkProtectedPaths(a, prepared.Settings, notes); err != nil {
+		return spec.Bundle{}, nil, err
+	}
+	if slices.Contains(a.Capabilities(), spec.KindMCP) {
+		if err := spec.CheckMCPJSONValues(prepared.MCPs, a.Name()); err != nil {
+			return spec.Bundle{}, nil, err
+		}
+		// An external adapter receives the spec's own `${NAME}` form.
+		if _, inTree := registry[a.Name()]; inTree {
+			prepared.MCPs = rewriteMCPRefs(a, prepared.MCPs)
+		}
+	}
+	return withAgentMCPServers(a, prepared, cfg, notes), files, nil
 }
 
 // NotePortableHookGaps notes the portable hooks that reach target but

@@ -57,6 +57,11 @@ func StripReviewSection(body string) string {
 // scope ("" for the root), when the project syncs codex. requested adds
 // the targets a partial run names.
 func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
+	return ReviewSectionsInto(nil, b, cfg, requested...)
+}
+
+// ReviewSectionsInto is ReviewSections recording its notes into n.
+func ReviewSectionsInto(n *Notes, b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
 	if cfg == nil || !slices.Contains(cfg.Targets, reviewSectionTarget) && !slices.Contains(requested, reviewSectionTarget) {
 		return nil
 	}
@@ -79,14 +84,14 @@ func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[
 	}
 	out := make(map[string]string, len(byScope))
 	for scope, reviews := range byScope {
-		out[scope] = RenderReviewSection(expandSharedReviews(cfg, scope, reviews))
+		out[scope] = RenderReviewSection(expandSharedReviews(n, cfg, scope, reviews))
 	}
 	return out
 }
 
 // expandSharedReviews expands the variables in reviews that every reader
 // of the AGENTS.md for scope resolves to one path, and notes the rest.
-func expandSharedReviews(cfg *config.Config, scope string, reviews []spec.Entry) []spec.Entry {
+func expandSharedReviews(n *Notes, cfg *config.Config, scope string, reviews []spec.Entry) []spec.Entry {
 	path := EntryPointPath(cfg, reviewSectionTarget)
 	readers := EntryPointReaders(cfg, reviewSectionTarget)
 	if scope != "" {
@@ -100,6 +105,6 @@ func expandSharedReviews(cfg *config.Config, scope string, reviews []spec.Entry)
 		bodies[i] = out[i].Body
 		out[i].Body, _ = ExpandVars(out[i].Body, vals)
 	}
-	NoteSharedVars(path, readers, spec.KindReview, bodies, vals, contested)
+	n.SharedVars(path, readers, spec.KindReview, bodies, vals, contested)
 	return out
 }

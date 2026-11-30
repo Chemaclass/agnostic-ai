@@ -47,8 +47,8 @@ Load all specs and report parse errors. On success it prints `loaded 12 specs. o
 |-------|------------|
 | Unclosed frontmatter | A spec whose frontmatter opens with `---` and never closes, in the shared file or in a `local/` file that extends it. `lint` reports the same file as [LINT006](@/docs/cli-reference/lint-codes.md). |
 | Hook events | A hook with neither `on:` nor `event:`, or an event no target the hook emits to supports, after its `x-<target>` event. The report lists the supported events, or the first 5 and how many more when the tools know more. Rerun with `-v` for all of them. |
-| Unused spec kinds | Hook, MCP, command, settings, review, or environment specs that no enabled target reads. The line names the targets that would. `new` names them too when it writes such a spec. Ignore specs no target reads print a `note:` on stderr and pass, as `lint` and `sync` do. |
-| Duplicate names | Two specs of one kind with the same `name` in one layer. Only the last one loaded reaches any tool, so validate fails and `sync` prints a warning naming both files. A project spec that overrides a pack, or a `local/` spec that extends a project spec, is not a duplicate. |
+| Specs no target reads | A spec of a kind no enabled target reads. Each one prints a `note:` on stderr with the text of [LINT004](@/docs/cli-reference/lint-codes.md), which names the targets that would read it, and validate passes, as `lint` and `sync` do. With [`on-unsupported: error`](@/docs/configuration-reference.md#on-unsupported) `sync` rejects such a spec, so validate lists it as an issue and exits 1; `lint` still warns. Under that policy validate also fails on a spec that another target reads when `sync` hands it to a target that does not support its kind, and names that target. `new` names those targets too when it writes such a spec. |
+| Duplicate names | Two specs of one kind with the same `name` in one layer. Only the last one loaded reaches any tool, so validate fails and `sync` prints a warning naming both files. `validate` and `lint` print the same sentence with the code [LINT003](@/docs/cli-reference/lint-codes.md). A project spec that overrides a pack, or a `local/` spec that extends a project spec, is not a duplicate. |
 | Case-only output clashes | On a filesystem where letter case does not count, such as macOS or Windows: outputs that differ only in letter case, such as the files of rules `b` and `B`, which land on one file. Validate fails with [AAI-102](@/docs/errors.md#aai-102-targets-emit-to-the-same-output-path) and names both paths, as `sync` would. To find them it renders every target, which makes validate slower on those filesystems. |
 | Declared sources | A `sources.<kind>` path in `agnostic-ai.yaml` with no directory. It prints a `note:` on stderr, loads the kind empty, and passes. |
 | Tool-specific instruction blocks | A `::target` or `::targets` name in `.agnostic-ai/AGNOSTIC_AI.md` that is neither a built-in target nor an external adapter listed in `targets`. Also a tool that reads no entry-point file (`cursor`, or any target with `outputs.<target>.rules-file`). |
@@ -61,7 +61,7 @@ Load all specs and report parse errors. On success it prints `loaded 12 specs. o
 
 ## lint
 
-Check spec quality after parsing. Exits 1 on errors. Each code is on [lint codes](@/docs/cli-reference/lint-codes.md); `agnostic-ai explain LINT011` prints one code's cause, fix, and config key.
+Check spec quality after parsing. [`validate`](#validate) checks that every spec parses and that hook events exist, which lint does not, so run both. Exits 1 on errors, and stderr then says how many findings failed the run, such as `lint failed on 1 error`. `--quiet` drops the `ok` line of a clean run and the `explain` hint, and keeps the findings and their count. Each code is on [lint codes](@/docs/cli-reference/lint-codes.md); `agnostic-ai explain LINT011` prints one code's cause, fix, and config key.
 
 ```bash
 agnostic-ai lint --strict
@@ -80,7 +80,7 @@ Fix the named source, rerun lint, then sync if generated output changes.
 {% <details summary="Details: --scope user, --json, and --files"> %}
 - `--scope user` also reports LINT010 and LINT014. Budgets come from the `lint` key in the home config. `$AGNOSTIC_AI_HOME` defaults to `~/.agnostic-ai`.
 - Each `--json` finding has `code`, `severity` (`error` or `warn`), `path`, and `message`, like the `lint` list in `doctor --json`.
-- `--files -` reads paths from stdin, one per line. A missing path, or no path, fails. Not with `--scope user`.
+- `--files -` reads paths from stdin, one per line. A missing path, or no path, fails. Not with `--scope user`. Checks that compare specs still load every spec.
 - The [spec guard hook](@/docs/spec-format/hook-reference.md#spec-guard) uses `--files` after each edit.
 {% </details> %}
 

@@ -11,7 +11,7 @@ import (
 // and records one note naming the ones left out. A spec with neither a
 // command nor a url used to reach some tools as an empty entry, such as
 // a bare `[mcp_servers.<name>]` table for Codex, and others not at all.
-func RunnableMCPs(target string, mcps []spec.Entry) []spec.Entry {
+func RunnableMCPs(n *Notes, target string, mcps []spec.Entry) []spec.Entry {
 	var out []spec.Entry
 	var left []string
 	for i, e := range mcps {
@@ -25,12 +25,12 @@ func RunnableMCPs(target string, mcps []spec.Entry) []spec.Entry {
 			out = append(make([]spec.Entry, 0, len(mcps)), mcps[:i]...)
 		}
 		left = append(left, strconv.Quote(e.Name))
-		NoteEntryOmitted(target, spec.KindMCP, e.Name)
+		n.EntryOmitted(target, spec.KindMCP, e.Name)
 	}
 	if len(left) == 0 {
 		return mcps
 	}
-	NoteFieldNoOp(target, spec.KindMCP, "command", len(left),
+	n.FieldNoOp(target, spec.KindMCP, "command", len(left),
 		"an MCP server needs a command or a url as text, with the arguments under args, so sync leaves out "+strings.Join(left, ", "))
 	return out
 }

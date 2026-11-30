@@ -42,7 +42,7 @@ const (
 // withAgentMCPServers keeps agent-only MCP specs out of the project MCP
 // file and writes the servers each agent names into its agent file
 // where the target's agent file takes definitions.
-func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config) spec.Bundle {
+func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config, n *emit.Notes) spec.Bundle {
 	target := a.Name()
 	shared, only := spec.SplitAgentOnly(b.MCPs)
 	b.MCPs = shared
@@ -50,7 +50,7 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config) spec.Bund
 		return b
 	}
 	for _, e := range only {
-		emit.NoteEntryOmitted(target, spec.KindMCP, e.Name)
+		n.EntryOmitted(target, spec.KindMCP, e.Name)
 	}
 	inliner, ok := a.(agentMCPInliner)
 	if ok && sharesGooseAgents(target, cfg) {
@@ -60,8 +60,8 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config) spec.Bund
 				withList++
 			}
 		}
-		emit.NoteFieldNoOp(target, spec.KindAgent, "mcpServers", withList, gooseSharedReason)
-		noteAgentOnlyGap(target, len(only), gooseSharedReason)
+		n.FieldNoOp(target, spec.KindAgent, "mcpServers", withList, gooseSharedReason)
+		noteAgentOnlyGap(n, target, len(only), gooseSharedReason)
 		return b
 	}
 	if !ok {
@@ -69,7 +69,7 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config) spec.Bund
 		if !found {
 			reason = agentOnlyGapReason
 		}
-		noteAgentOnlyGap(target, len(only), reason)
+		noteAgentOnlyGap(n, target, len(only), reason)
 		if namesOnlyTargets[target] {
 			b.Agents = withoutAgentOnlyNames(b.Agents, target, only)
 		}
@@ -127,8 +127,8 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config) spec.Bund
 			unused++
 		}
 	}
-	noteAgentOnlyGap(target, unused, agentOnlyUnusedNote)
-	emit.NoteFieldNoOp(target, spec.KindAgent, "mcpServers", unknown, "only a name with an MCP spec can be written as an inline server")
+	noteAgentOnlyGap(n, target, unused, agentOnlyUnusedNote)
+	n.FieldNoOp(target, spec.KindAgent, "mcpServers", unknown, "only a name with an MCP spec can be written as an inline server")
 	return b
 }
 
@@ -202,8 +202,8 @@ func withAgentServers(agent spec.Entry, target string, form emit.AgentMCPForm, s
 
 // noteAgentOnlyGap notes count agent-only servers that reach no agent
 // on target.
-func noteAgentOnlyGap(target string, count int, reason string) {
-	emit.NoteCoverageGap(target, spec.KindMCP, count, "agent-only, and "+reason)
+func noteAgentOnlyGap(n *emit.Notes, target string, count int, reason string) {
+	n.CoverageGap(target, spec.KindMCP, count, "agent-only, and "+reason)
 }
 
 // sharesGooseAgents reports whether OpenHands writes its agents to the

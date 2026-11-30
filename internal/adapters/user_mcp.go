@@ -66,8 +66,8 @@ func userMCPs(a Adapter, mcps []spec.Entry) []spec.Entry {
 	for _, e := range only {
 		emit.NoteEntryOmitted(a.Name(), spec.KindMCP, e.Name)
 	}
-	noteAgentOnlyGap(a.Name(), len(only), "sync --scope user writes no server into an agent file")
-	return rewriteMCPRefs(a, emit.RunnableMCPs(a.Name(), shared))
+	noteAgentOnlyGap(nil, a.Name(), len(only), "sync --scope user writes no server into an agent file")
+	return rewriteMCPRefs(a, emit.RunnableMCPs(nil, a.Name(), shared))
 }
 
 // EscapeMCPLiterals writes each `${NAME}` in a native server field

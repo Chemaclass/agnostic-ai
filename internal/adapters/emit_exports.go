@@ -368,3 +368,10 @@ func CommandFieldDroppers(field string) []string { return emit.CommandFieldDropp
 // CommandOverrideFilterers returns the targets that also drop such a
 // field when it is set under `x-<target>`.
 func CommandOverrideFilterers() []string { return emit.CommandOverrideFilterers() }
+
+// RejectsUnsupported reports whether sync fails, under cfg's
+// on-unsupported policy, on a spec kind a built-in target does not
+// support. validate asks it so the two agree.
+func RejectsUnsupported(cfg *config.Config) bool {
+	return cfg != nil && cfg.OnUnsupported == emit.OnUnsupportedError
+}

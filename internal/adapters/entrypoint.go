@@ -179,7 +179,7 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 	}
 	defer SkipNotes()()
 	// A bundle sync cannot prepare fails there with its own error first.
-	own, err := targetSkills(b.For(name), cfg, name)
+	own, err := targetSkills(b.For(name), cfg, name, nil)
 	if err != nil {
 		return nil
 	}
@@ -191,12 +191,12 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 }
 
 // targetSkills adds the agents and commands target writes as skills.
-func targetSkills(b spec.Bundle, cfg *config.Config, target string) (spec.Bundle, error) {
-	own, err := withAgentsAsSkills(FlatCommandNames(b, target), cfg, target)
+func targetSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) (spec.Bundle, error) {
+	own, err := withAgentsAsSkills(FlatCommandNames(b, target), cfg, target, n)
 	if err != nil {
 		return spec.Bundle{}, err
 	}
-	return withCommandsAsSkills(own, cfg, target), nil
+	return withCommandsAsSkills(own, cfg, target, n), nil
 }
 
 // GitignoreHintsFor returns the ignore-only paths the named target

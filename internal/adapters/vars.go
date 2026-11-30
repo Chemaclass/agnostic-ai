@@ -13,7 +13,7 @@ import (
 // expandBundleVars returns b with every entry body expanded for target.
 // Entries are copied, so the caller's bundle is untouched and each
 // target expands the same source spec to its own paths.
-func expandBundleVars(b spec.Bundle, cfg *config.Config, target string) spec.Bundle {
+func expandBundleVars(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) spec.Bundle {
 	vals := emit.VarsFor(cfg, target)
 	// Count entries per unresolved variable so the coverage note says
 	// how much of the project is affected, not just that it happened.
@@ -97,11 +97,11 @@ func expandBundleVars(b spec.Bundle, cfg *config.Config, target string) spec.Bun
 	b.Ignores = expand(b.Ignores, spec.KindIgnore)
 	b.MCPs = expand(b.MCPs, spec.KindMCP)
 	for name, count := range unresolved {
-		emit.NoteFieldNoOp(target, kindOf[name], "{{$"+name+"}}", count,
+		n.FieldNoOp(target, kindOf[name], "{{$"+name+"}}", count,
 			"this target has no surface for that path, so the variable is left verbatim rather than blanked")
 	}
 	for ref, count := range neutral {
-		emit.NoteFieldNoOp(target, ref.kind, "{{$"+ref.keyword+":<name>}}", count,
+		n.FieldNoOp(target, ref.kind, "{{$"+ref.keyword+":<name>}}", count,
 			emit.SharedRefReason)
 	}
 	return b

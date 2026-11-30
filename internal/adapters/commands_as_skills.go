@@ -149,7 +149,7 @@ func skillsDirShared(cfg *config.Config, target string) bool {
 // withCommandsAsSkills returns b with its commands moved into its skills
 // when target writes commands as skills. A skill of the same name keeps
 // its folder.
-func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string) spec.Bundle {
+func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) spec.Bundle {
 	if len(b.Commands) == 0 || !WritesCommandsAsSkills(cfg, target) {
 		return b
 	}
@@ -166,26 +166,26 @@ func withCommandsAsSkills(b spec.Bundle, cfg *config.Config, target string) spec
 	for _, c := range b.Commands {
 		if skills[strings.ToLower(c.Name)] {
 			clashes = append(clashes, c.Name)
-			emit.NoteEntryOmitted(target, spec.KindCommand, c.Name)
+			n.EntryOmitted(target, spec.KindCommand, c.Name)
 			continue
 		}
 		if handWrittenSkill(cfg, target, c.Name) {
 			handWritten = append(handWritten, c.Name)
-			emit.NoteEntryOmitted(target, spec.KindCommand, c.Name)
+			n.EntryOmitted(target, spec.KindCommand, c.Name)
 			continue
 		}
 		converted = append(converted, commandSkill(c, argumentHint, dropped))
 	}
 	for field, count := range dropped {
-		emit.NoteFieldNoOp(target, spec.KindCommand, field, count, "the command is written as a skill, which has no such field")
+		n.FieldNoOp(target, spec.KindCommand, field, count, "the command is written as a skill, which has no such field")
 	}
-	emit.NoteSurfaceGap(target, spec.KindCommand, len(clashes), "as a skill",
+	n.SurfaceGap(target, spec.KindCommand, len(clashes), "as a skill",
 		"the skill spec of the same name takes its folder: "+strings.Join(clashes, ", "))
-	emit.NoteSurfaceGap(target, spec.KindCommand, len(handWritten), "as a skill",
+	n.SurfaceGap(target, spec.KindCommand, len(handWritten), "as a skill",
 		"a skill sync did not write already has its folder: "+strings.Join(handWritten, ", "))
-	emit.NoteSurfaceGap(target, spec.KindCommand, len(converted), "as a command",
+	n.SurfaceGap(target, spec.KindCommand, len(converted), "as a command",
 		"written as a skill the user runs by name")
-	noteCommandSkillReaders(cfg, target, converted)
+	noteCommandSkillReaders(n, cfg, target, converted)
 	b.Skills = append(slices.Clone(b.Skills), converted...)
 	b.Commands = nil
 	return b
@@ -285,7 +285,7 @@ func commandSkill(c spec.Entry, argumentHint bool, dropped map[string]int) spec.
 // its own: one with native commands lists a command twice, and one
 // without can let its model start the command. Sync cannot hide that
 // copy. Copilot's own .github/skills copy wins over .agents/skills.
-func noteCommandSkillReaders(cfg *config.Config, target string, skills []spec.Entry) {
+func noteCommandSkillReaders(n *emit.Notes, cfg *config.Config, target string, skills []spec.Entry) {
 	if cfg == nil || len(skills) == 0 {
 		return
 	}
@@ -312,10 +312,10 @@ func noteCommandSkillReaders(cfg *config.Config, target string, skills []spec.En
 		}
 		where := t + " also reads " + filepath.ToSlash(dir) + ", so "
 		if len(twice) > 0 {
-			emit.NoteProject(where + "it lists " + strings.Join(twice, ", ") + " both as its own command and as the skill written there for " + target)
+			n.Project(where + "it lists " + strings.Join(twice, ", ") + " both as its own command and as the skill written there for " + target)
 		}
 		if len(startable) > 0 {
-			emit.NoteProject(where + "its model can start " + strings.Join(startable, ", ") + " on its own from the skill written there for " + target)
+			n.Project(where + "its model can start " + strings.Join(startable, ", ") + " on its own from the skill written there for " + target)
 		}
 	}
 }

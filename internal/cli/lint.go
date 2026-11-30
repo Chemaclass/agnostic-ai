@@ -11,6 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/external"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -57,29 +59,13 @@ func newLintCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "lint [--files <path>...]",
 		Short: "Run semantic lint checks on source specs beyond schema validation.",
-		Long: "Checks for empty specs, duplicate names, dead specs (kinds not " +
-			"supported by any enabled target), hooks whose event ignores their " +
-			"matcher, unterminated frontmatter, top-level keys written twice, and frontmatter keys that near-miss " +
-			"a key agnostic-ai owns (allowed_tools vs tools), and allowed Bash rules " +
-			"with a wildcard before the end of the command, spec bodies that name " +
-			"another spec by one target's native path, skill and command lines with " +
-			"Claude Code body syntax an enabled target reads as plain text, missing or conflicting " +
-			"Codex command prefixes for Bash permissions, coverage.accept entries " +
-			"that match no coverage note, MCP values JSON cannot hold, one tool's reference form in an MCP url or args, MCP env and headers values that are neither a reference nor marked !literal, invalid protected paths and protected " +
-			"paths that cover a file sync writes, Kiro agents whose resources omit the AGENTS.md that carries the rules, " +
-			"native hook events `migrate --only hooks` can rewrite as on: and match:, model tiers with no model for an enabled " +
-			"target, Claude model names that reach another vendor's target, shared memory problems " +
-			"(see `memory lint`), and warns when a " +
-			"target's always-loaded instructions pass the lint.instructions-words " +
-			"budget, the AGENTS.md chain Codex reads in a scope passes lint.codex-chain-bytes, " +
-			"or a skill or agent description passes lint.description-chars. " +
-			"With --scope user, it " +
-			"also flags rules sync --scope user rejects and settings values a target cannot take. --json prints " +
-			"the findings as JSON on stdout with the same exit status. --files reports only the " +
-			"findings on the named files, read one per line from stdin for `-`; checks across " +
-			"specs still load every spec. Exit code 1 on " +
-			"error-severity findings, or on warn-severity findings when --strict " +
-			"is set.",
+		Long: "Checks the quality of specs that already parse: empty and duplicate " +
+			"specs, specs no enabled target reads, values a target cannot take, and " +
+			"instructions over budget. Exit code 1 on an error finding, or on a warning " +
+			"with --strict. validate checks that every spec parses and that hook events " +
+			"exist, which lint does not, so run both. Each finding starts with a code: " +
+			"`agnostic-ai explain <code>` prints its cause and fix, and " +
+			"https://agnostic-ai.org/docs/cli-reference/lint-codes/ lists them all.",
 		Example: `  # Lint all specs
   agnostic-ai lint
 
@@ -133,7 +119,9 @@ func newLintCmd() *cobra.Command {
 					return printLintJSON(cmd, "lint", findings, strict)
 				}
 				if len(findings) == 0 {
-					cmd.Printf("ok — %d file%s clean\n", len(files), plural(len(files)))
+					if verbosity >= levelDefault {
+						cmd.Printf("ok — %d file%s clean\n", len(files), plural(len(files)))
+					}
 					return nil
 				}
 				printLintFindings(cmd, findings)
@@ -165,7 +153,9 @@ func newLintCmd() *cobra.Command {
 			}
 
 			if len(findings) == 0 {
-				cmd.Printf("ok — %d spec%s clean\n", len(entries), plural(len(entries)))
+				if verbosity >= levelDefault {
+					cmd.Printf("ok — %d spec%s clean\n", len(entries), plural(len(entries)))
+				}
 				return nil
 			}
 
@@ -181,6 +171,8 @@ func newLintCmd() *cobra.Command {
 	return cmd
 }
 
+// printLintFindings prints each finding and the count. --quiet drops the
+// explain hint, which is advice and not part of the result.
 func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 	for _, f := range findings {
 		cmd.Printf("%s\n", f)
@@ -188,7 +180,9 @@ func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 	errorCount, warnCount := countSeverity(findings, lintError), countSeverity(findings, lintWarn)
 	cmd.Printf("\n%d finding%s: %d error%s, %d warning%s\n",
 		len(findings), plural(len(findings)), errorCount, plural(errorCount), warnCount, plural(warnCount))
-	cmd.Printf("Run `agnostic-ai explain %s` for a code's cause and fix.\n", findings[0].Code)
+	if verbosity >= levelDefault {
+		cmd.Printf("Run `agnostic-ai explain %s` for a code's cause and fix.\n", findings[0].Code)
+	}
 }
 
 // lintFileArgs expands a `-` argument to the paths stdin lists, one per
@@ -232,9 +226,22 @@ func printLintJSON(cmd *cobra.Command, command string, findings []lintFinding, s
 }
 
 // lintExitErr fails on any error finding, and on a warning with strict.
+// Its text names the findings that failed the run, which the count
+// printed above it does not say.
 func lintExitErr(findings []lintFinding, strict bool) error {
-	if countSeverity(findings, lintError) > 0 || (strict && countSeverity(findings, lintWarn) > 0) {
-		return errors.New("lint failed")
+	errorCount, warnCount := countSeverity(findings, lintError), 0
+	if strict {
+		warnCount = countSeverity(findings, lintWarn)
+	}
+	errorText := fmt.Sprintf("%d error%s", errorCount, plural(errorCount))
+	warnText := fmt.Sprintf("%d warning%s (--strict)", warnCount, plural(warnCount))
+	switch {
+	case errorCount > 0 && warnCount > 0:
+		return errors.New("lint failed on " + errorText + " and " + warnText)
+	case errorCount > 0:
+		return errors.New("lint failed on " + errorText)
+	case warnCount > 0:
+		return errors.New("lint failed on " + warnText)
 	}
 	return nil
 }
@@ -433,15 +440,16 @@ func lintDuplicateNames(entries []spec.Entry) []lintFinding {
 		}
 		k := key{e.Kind, e.Name}
 		if prior, ok := seen[k]; ok {
-			out = append(out, lintFinding{
-				Code:     "LINT003",
-				Severity: lintError,
-				Path:     e.Path,
-				Message: fmt.Sprintf(
-					"duplicate %s name %q — also defined in %s; later spec shadows earlier one",
-					e.Kind, e.Name, prior,
-				),
-			})
+			message := fmt.Sprintf(
+				"duplicate %s name %q — also defined in %s; later spec shadows earlier one",
+				e.Kind, e.Name, prior,
+			)
+			// The loader dropped this one, so say which file won, in
+			// the words validate and sync use.
+			if e.ShadowedBy != "" {
+				message = shadowedSpecMessage(e)
+			}
+			out = append(out, lintFinding{Code: "LINT003", Severity: lintError, Path: e.Path, Message: message})
 		} else {
 			seen[k] = e.Path
 		}
@@ -450,29 +458,54 @@ func lintDuplicateNames(entries []spec.Entry) []lintFinding {
 }
 
 // lintDeadSpecs flags individual specs whose kind is not supported by any
-// enabled target (LINT004, warn). Unlike lintOrphanKinds in validate (which
-// reports once per kind), this reports per-spec so the user can act on each
-// file directly.
+// enabled target (LINT004, warn), one finding per spec so the user can act
+// on each file. validate reports the same specs (deadSpecIssues).
 func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) []lintFinding {
-	enabled := setOf(targets...)
 	var out []lintFinding
-	for _, e := range entries {
-		if anyTargetSupports(e.Kind, enabled, support) {
-			continue
-		}
-		supporters := sortedKeys(support[e.Kind])
-		msg := fmt.Sprintf(
-			"%s spec not consumed by any enabled target; targets that support %ss: %s",
-			e.Kind, e.Kind, commaList(supporters),
-		)
-		out = append(out, lintFinding{
-			Code:     "LINT004",
-			Severity: lintWarn,
-			Path:     e.Path,
-			Message:  msg,
-		})
+	for _, e := range deadSpecs(entries, targets, support) {
+		out = append(out, lintFinding{Code: "LINT004", Severity: lintWarn, Path: e.Path, Message: deadSpecMessage(e, support)})
 	}
 	return out
+}
+
+// deadSpecs returns the specs no enabled target reads. lint, validate and
+// the web client all ask it, so they cannot disagree. It asks about the
+// bundle sync hands each target (syncHandsTo), so a spec scoped away from
+// a target, or a portable hook it maps to no event, does not count as
+// read there. A built-in target reads what the support table says. An
+// external adapter declares nothing, so a spec it is handed is not known
+// to be unread and is left out, but only when its adapter resolves as
+// sync resolves it (adapters.Resolve): sync skips a target it cannot.
+func deadSpecs(entries []spec.Entry, targets []string, support kindSupport) []spec.Entry {
+	resolved := map[string]bool{}
+	for _, target := range targets {
+		if _, builtin := adapters.Get(target); !builtin {
+			_, err := adapters.Resolve(target)
+			resolved[target] = err == nil
+		}
+	}
+	var out []spec.Entry
+	for _, e := range entries {
+		read := slices.ContainsFunc(targets, func(target string) bool {
+			if !syncHandsTo(e, target) {
+				return false
+			}
+			if _, builtin := adapters.Get(target); !builtin {
+				return resolved[target] && external.Receives(e.Kind)
+			}
+			_, supports := support[e.Kind][target]
+			return supports
+		})
+		if !read {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func deadSpecMessage(e spec.Entry, support kindSupport) string {
+	return fmt.Sprintf("%s spec not consumed by any enabled target; targets that support %s: %s",
+		e.Kind, kindPlural(e.Kind), commaList(sortedKeys(support[e.Kind])))
 }
 
 // lintHookMatcherMisuse flags hook specs whose event does not consume a

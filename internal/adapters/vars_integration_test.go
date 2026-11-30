@@ -19,7 +19,7 @@ func TestExpandBundleVars_ResolvesPerTarget(t *testing.T) {
 		"trae":    "Put new skills in .trae/skills.",
 	} {
 		b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: "r", Body: body}})
-		got := expandBundleVars(b, &config.Config{}, target).Skills[0].Body
+		got := expandBundleVars(b, &config.Config{}, target, nil).Skills[0].Body
 		if got != want {
 			t.Errorf("%s: got %q, want %q", target, got, want)
 		}
@@ -34,7 +34,7 @@ func TestExpandBundleVars_HonorsOutputOverride(t *testing.T) {
 	}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: "r", Body: "see {{$SKILLS_DIR}}"}})
 
-	if got := expandBundleVars(b, cfg, "claude").Skills[0].Body; got != "see custom/skills" {
+	if got := expandBundleVars(b, cfg, "claude", nil).Skills[0].Body; got != "see custom/skills" {
 		t.Errorf("override ignored, got %q", got)
 	}
 }
@@ -45,12 +45,12 @@ func TestExpandBundleVars_DoesNotMutateSource(t *testing.T) {
 	body := "see {{$SKILLS_DIR}}"
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: "r", Body: body}})
 
-	expandBundleVars(b, &config.Config{}, "claude")
+	expandBundleVars(b, &config.Config{}, "claude", nil)
 
 	if b.Skills[0].Body != body {
 		t.Errorf("source bundle mutated: %q", b.Skills[0].Body)
 	}
-	if got := expandBundleVars(b, &config.Config{}, "codex").Skills[0].Body; !strings.Contains(got, ".agents/skills") {
+	if got := expandBundleVars(b, &config.Config{}, "codex", nil).Skills[0].Body; !strings.Contains(got, ".agents/skills") {
 		t.Errorf("second target expanded from a mutated source: %q", got)
 	}
 }
@@ -59,7 +59,7 @@ func TestExpandBundleVars_DoesNotMutateSource(t *testing.T) {
 func TestExpandBundleVars_UnsupportedTargetKeepsToken(t *testing.T) {
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindSkill, Name: "r", Body: "see {{$SKILLS_DIR}}"}})
 
-	if got := expandBundleVars(b, &config.Config{}, "jules").Skills[0].Body; got != "see {{$SKILLS_DIR}}" {
+	if got := expandBundleVars(b, &config.Config{}, "jules", nil).Skills[0].Body; got != "see {{$SKILLS_DIR}}" {
 		t.Errorf("expected the token verbatim, got %q", got)
 	}
 }
@@ -70,7 +70,7 @@ func TestRuleFile_ExpandsVariablesForItsTarget(t *testing.T) {
 	cfg := &config.Config{Targets: []string{"claude", "codex"}}
 	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "r", Body: "see {{$SKILLS_DIR}}"}})
 
-	out, _, err := emit.PrepareScopedRules(expandBundleVars(b, cfg, "claude"), cfg, "claude")
+	out, _, err := emit.PrepareScopedRules(expandBundleVars(b, cfg, "claude", nil), cfg, "claude")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -99,7 +99,7 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 	prepared := make(map[string]spec.Bundle, len(targets))
 	planned := make(map[string][]emit.CapturedFile, len(targets))
 	for _, target := range targets {
-		resolved[target] = expandBundleVars(b.For(target), cfg, target)
+		resolved[target] = expandBundleVars(b.For(target), cfg, target, nil)
 		p, files, err := emit.PrepareScopedDocuments(resolved[target], cfg, target, reviews)
 		if err != nil {
 			return err
@@ -172,6 +172,11 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 // ReviewSections returns the Codex code review section per review scope
 // ("" for the root). Nil unless the project, or this run, syncs codex.
 func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
+	return reviewSections(nil, b, cfg, requested...)
+}
+
+// reviewSections is ReviewSections recording its notes into n.
+func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
 	b = b.For("codex")
 	// The sections land in AGENTS.md, which other tools read too, so
 	// references take the neutral phrase rather than codex's.
@@ -179,7 +184,7 @@ func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[
 	for i := range b.Reviews {
 		b.Reviews[i].Body, _ = emit.ExpandRefs(b.Reviews[i].Body, nil)
 	}
-	return emit.ReviewSections(b, cfg, requested...)
+	return emit.ReviewSectionsInto(n, b, cfg, requested...)
 }
 
 // AppendReviewSection returns body with the review section appended.
@@ -213,7 +218,7 @@ func AgentsCompanionPaths(cfg *config.Config, b spec.Bundle, targets []string) (
 	if !slices.Contains(targets, "claude") {
 		return nil, nil
 	}
-	prepared, _, err := emit.PrepareScopedRules(expandBundleVars(b.For("claude"), cfg, "claude"), cfg, "claude")
+	prepared, _, err := emit.PrepareScopedRules(expandBundleVars(b.For("claude"), cfg, "claude", nil), cfg, "claude")
 	if err != nil {
 		return nil, err
 	}

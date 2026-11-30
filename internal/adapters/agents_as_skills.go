@@ -112,14 +112,14 @@ func agentsAsSkills(cfg *config.Config, target string) (bool, []string) {
 // withAgentsAsSkills returns b with its agents moved into its skills when
 // target writes agents as skills. A skill and an agent of one name would
 // write one folder, so that fails.
-func withAgentsAsSkills(b spec.Bundle, cfg *config.Config, target string) (spec.Bundle, error) {
+func withAgentsAsSkills(b spec.Bundle, cfg *config.Config, target string, n *emit.Notes) (spec.Bundle, error) {
 	if len(b.Agents) == 0 {
 		return b, nil
 	}
 	ok, conflicts := agentsAsSkills(cfg, target)
 	if !ok {
 		if len(conflicts) > 0 {
-			emit.NoteSurfaceGap(target, spec.KindAgent, len(b.Agents), "as skills",
+			n.SurfaceGap(target, spec.KindAgent, len(b.Agents), "as skills",
 				"outputs."+target+".agents: skill stays off: "+strings.Join(conflicts, ", ")+
 					" also reads that skills directory and has subagents")
 		}
@@ -139,9 +139,9 @@ func withAgentsAsSkills(b spec.Bundle, cfg *config.Config, target string) (spec.
 		converted = append(converted, agentSkill(a, dropped))
 	}
 	for field, count := range dropped {
-		emit.NoteFieldNoOp(target, spec.KindAgent, field, count, "the agent is written as a skill, which has no such field")
+		n.FieldNoOp(target, spec.KindAgent, field, count, "the agent is written as a skill, which has no such field")
 	}
-	emit.NoteSurfaceGap(target, spec.KindAgent, len(b.Agents), "as subagents",
+	n.SurfaceGap(target, spec.KindAgent, len(b.Agents), "as subagents",
 		"outputs."+target+".agents: skill writes each as an on-demand skill")
 	b.Skills = append(slices.Clone(b.Skills), converted...)
 	b.Agents = nil

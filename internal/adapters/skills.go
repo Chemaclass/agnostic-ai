@@ -52,7 +52,7 @@ func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string) (
 		}
 		normalized.Skills = append(normalized.Skills, native)
 	}
-	filtered, err := emit.WithoutUnsupportedDelete(normalized, target, mode)
+	filtered, err := emit.WithoutUnsupportedDelete(nil, normalized, target, mode)
 	if err != nil {
 		return nil, err
 	}

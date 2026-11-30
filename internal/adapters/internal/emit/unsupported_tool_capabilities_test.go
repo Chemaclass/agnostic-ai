@@ -12,7 +12,7 @@ func TestWithoutUnsupportedDelete_ClaudeNativePermissionsAreAdditive(t *testing.
 		"permissions": map[string]any{"allow": []any{"Delete"}},
 		"x-claude":    map[string]any{"permissions": map[string]any{"deny": []any{"Bash"}}},
 	}}})
-	_, err := WithoutUnsupportedDelete(b, "claude", OnUnsupportedError)
+	_, err := WithoutUnsupportedDelete(nil, b, "claude", OnUnsupportedError)
 	if err == nil || !strings.Contains(err.Error(), "permissions.allow capability delete") {
 		t.Errorf("error = %v, want unsupported delete", err)
 	}
@@ -23,7 +23,7 @@ func TestWithoutUnsupportedDelete_ClaudeWarnRemovesSyntheticTool(t *testing.T) {
 		"permissions": map[string]any{"allow": []any{"Read", "Delete"}},
 		"x-claude":    map[string]any{"permissions": map[string]any{"deny": []any{"Bash"}}},
 	}}})
-	got, err := WithoutUnsupportedDelete(b, "claude", OnUnsupportedSilent)
+	got, err := WithoutUnsupportedDelete(nil, b, "claude", OnUnsupportedSilent)
 	if err != nil {
 		t.Fatalf("filter: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestWithoutUnsupportedDelete_AuthoritativeNativeSettingsReplacePortable(t *
 				"permissions":    map[string]any{"allow": []any{"Delete"}},
 				"x-" + tc.target: map[string]any{tc.key: map[string]any{"deny": []any{"Bash"}}},
 			}}})
-			if _, err := WithoutUnsupportedDelete(b, tc.target, OnUnsupportedError); err != nil {
+			if _, err := WithoutUnsupportedDelete(nil, b, tc.target, OnUnsupportedError); err != nil {
 				t.Errorf("unused delete failed: %v", err)
 			}
 		})
