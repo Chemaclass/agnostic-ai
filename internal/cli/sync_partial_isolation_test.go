@@ -224,3 +224,31 @@ func syncJSONMessagesWith(t *testing.T, needle string, args ...string) []string 
 	}
 	return got
 }
+
+// claude's rules file is gemini's instructions file, so the collision
+// check renders it to pick the version a full run writes. That render
+// also covers claude's own AGENTS.md, which a gemini-only run never
+// writes, so no note about AGENTS.md may come from it.
+func TestSync_GeminiRunNotesNothingAboutTheRulesFileOwnersInstructions(t *testing.T) {
+	c := partialIsolationCase{
+		config: "version: 1\ntargets: [claude, gemini, codex, opencode]\noutputs:\n  claude:\n    rules-file: GEMINI.md\n    file: AGENTS.md\n",
+		files:  map[string]string{".agnostic-ai/reviews/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n"},
+	}
+	const note = "AGENTS.md: 1 review keeps"
+	t.Run("text", func(t *testing.T) {
+		log := partialIsolationProject(t, c)
+		out, err := runCLI(t, "sync", "-t", "gemini")
+		if err != nil {
+			t.Fatalf("sync -t gemini: %v\n%s", err, out)
+		}
+		if all := out + log.String(); strings.Contains(all, note) {
+			t.Errorf("sync -t gemini noted AGENTS.md, which it does not write:\n%s", all)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		partialIsolationProject(t, c)
+		if got := syncJSONMessagesWith(t, note, "sync", "-t", "gemini", "--json"); len(got) != 0 {
+			t.Errorf("sync -t gemini --json noted AGENTS.md: %q", got)
+		}
+	})
+}

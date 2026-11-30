@@ -347,15 +347,19 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 			}
 			body = &resolved
 		}
-		// A file the run does not write reports no notes.
-		restore := func() {}
-		if !runWrites(s.path) {
-			restore = adapters.SetAsideNotes()
-		}
+		// The render also covers the owner's own instructions file, so it
+		// keeps no notes. Only s.path's notes count, and only when the run
+		// writes it: its readers alone render that one file again for them.
+		restore := adapters.SetAsideNotes()
 		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body)
 		restore()
 		if err != nil {
 			return nil, err
+		}
+		if runWrites(s.path) && len(s.readers) > 0 {
+			// The render above already succeeded with these inputs, so an
+			// error here adds nothing.
+			_, _ = renderEntryPointFiles(cfg, b, slices.Clone(s.readers), *body)
 		}
 		for _, f := range files {
 			if samePath(f.Path, s.path) {
