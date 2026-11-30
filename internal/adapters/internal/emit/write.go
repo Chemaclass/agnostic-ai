@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
-	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
@@ -27,15 +26,6 @@ import (
 // content; unchanged files are skipped and not rewritten.
 func (s *Session) WriteFile(path, content string, dryRun bool) error {
 	return s.writeFileWithMode(path, normalizeTrailingNewline(content), filePerm, false, dryRun)
-}
-
-// WriteFileAtomic is WriteFile with the same checks, but it publishes
-// the bytes by renaming a file written beside the destination, or beside
-// the file an in-project link points at, so the link stays a link. A
-// write that fails partway leaves the previous bytes. The file keeps its
-// permission bits. Other outputs keep WriteFile's in-place write.
-func (s *Session) WriteFileAtomic(path, content string, dryRun bool) error {
-	return s.writeFileWith(path, normalizeTrailingNewline(content), filePerm, false, dryRun, false, true)
 }
 
 // WriteGeneratedFile refuses to replace different bytes without proof of ownership.
@@ -208,50 +198,11 @@ func writeFileAt(path, content string, mode os.FileMode, enforceMode bool) error
 	return nil
 }
 
-// publishFile writes content to path in place, or with atomic replaces
-// it whole.
-func publishFile(path, content string, mode os.FileMode, enforceMode, atomic bool) error {
-	if atomic {
-		return replaceFileAt(path, content, mode, enforceMode)
-	}
-	return writeFileAt(path, content, mode, enforceMode)
-}
-
-// replaceFileAt is writeFileAt through atomicfile.Write: a temp file
-// beside the destination, or beside the file a link at path resolves to,
-// renamed over it once written and closed. An existing file keeps its
-// permission bits; a new one gets mode.
-func replaceFileAt(path, content string, mode os.FileMode, enforceMode bool) error {
-	ownershipReads.RLock()
-	defer ownershipReads.RUnlock()
-	err := atomicfile.Write(path, []byte(content), mode)
-	if err != nil && parentGone(err) {
-		if mkErr := mkdirAll(filepath.Dir(path), dirPerm); mkErr != nil {
-			return err
-		}
-		err = atomicfile.Write(path, []byte(content), mode)
-	}
-	if err == nil && enforceMode {
-		return os.Chmod(path, mode)
-	}
-	// atomicfile names the path; the caller adds it again.
-	if inner := errors.Unwrap(err); inner != nil {
-		return inner
-	}
-	return err
-}
-
 func (s *Session) writeFileWithMode(path, content string, mode os.FileMode, enforceMode, dryRun bool) error {
 	return s.writeFile(path, content, mode, enforceMode, dryRun, false)
 }
 
 func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode, dryRun, generatedOnly bool) error {
-	return s.writeFileWith(path, content, mode, enforceMode, dryRun, generatedOnly, false)
-}
-
-// writeFileWith is writeFile. With atomic, it publishes the bytes with
-// replaceFileAt instead of writing them in place.
-func (s *Session) writeFileWith(path, content string, mode os.FileMode, enforceMode, dryRun, generatedOnly, atomic bool) error {
 	if s.skipUnmanaged(path) {
 		return nil
 	}
@@ -413,7 +364,7 @@ func (s *Session) writeFileWith(path, content string, mode os.FileMode, enforceM
 			}
 			s.noteBackup(path)
 		}
-		if err := publishFile(path, content, mode, enforceMode, atomic); err != nil {
+		if err := writeFileAt(path, content, mode, enforceMode); err != nil {
 			return fmt.Errorf("write %s: %w", path, err)
 		}
 		s.mu.Lock()
@@ -455,7 +406,7 @@ func (s *Session) writeFileWith(path, content string, mode os.FileMode, enforceM
 			s.noteBackup(path)
 		}
 	}
-	if err := publishFile(path, content, mode, enforceMode, atomic); err != nil {
+	if err := writeFileAt(path, content, mode, enforceMode); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if editBackup {

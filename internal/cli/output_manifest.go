@@ -66,7 +66,7 @@ func writeOutputManifest(sess *adapters.Session, cfg *config.Config, sums map[st
 		return nil, nil
 	}
 	sess.StartDetailedRecording()
-	err := sess.WriteFileAtomic(outputManifestPath, renderOutputManifest(sums), dryRun)
+	err := sess.WriteFile(outputManifestPath, renderOutputManifest(sums), dryRun)
 	return sess.StopDetailedRecording(), err
 }
 
