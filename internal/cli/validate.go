@@ -19,7 +19,7 @@ import (
 )
 
 func newValidateCmd() *cobra.Command {
-	var userLevel bool
+	var userLevel, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "validate",
 		Args:  cobra.NoArgs,
@@ -34,22 +34,39 @@ func newValidateCmd() *cobra.Command {
   agnostic-ai validate
 
   # Validate the user specs before sync --scope user writes them
-  agnostic-ai validate --scope user`,
+  agnostic-ai validate --scope user
+
+  # List the files with issues in a script
+  agnostic-ai validate --json | jq -r '.findings[] | select(.severity == "error") | .path'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkValidateJSONFlags(cmd, asJSON); err != nil {
+				return err
+			}
 			scope, err := loadCheckScope(userLevel)
 			if err != nil {
 				return err
 			}
 			b := scope.bundle
 			entries := b.All()
+			var notes []validationIssue
 			if !userLevel {
-				reportNotes(cmd, missingSourceNotes("."))
+				notes = append(notes, missingSourceNotes(".")...)
 				// A user or plugin skill is valid and invisible here.
-				reportNotes(cmd, agentSkillTypos(b))
+				notes = append(notes, agentSkillTypos(b)...)
 			}
-			_, notes := deadSpecIssues(scope)
+			_, deadNotes := deadSpecIssues(scope)
+			notes = append(notes, deadNotes...)
 			reportNotes(cmd, notes)
 			issues := scopeValidationIssues(scope)
+			if asJSON {
+				if len(entries) == 0 {
+					cmd.PrintErrln(scope.emptyHint())
+				}
+				if err := printValidateJSON(cmd, notes, issues); err != nil {
+					return err
+				}
+				return issuesError(issues)
+			}
 			reportLoaded(cmd, len(entries), len(issues) == 0)
 			reportIssues(cmd, issues)
 			if len(entries) == 0 {
@@ -58,6 +75,7 @@ func newValidateCmd() *cobra.Command {
 			return issuesError(issues)
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Print issues and notes as JSON findings on stdout, in the lint --json format.")
 	addScopeFlag(cmd, &userLevel, "Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes")
 	// --fix never had an issue to repair. It stays accepted, so a script
 	// or a commit hook that passes it keeps running, and says so.
