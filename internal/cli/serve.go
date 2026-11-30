@@ -238,8 +238,8 @@ func validateSwitchBack(addr string) error {
 	if addr == "" {
 		return nil
 	}
-	if err := validateServeAddr(addr); err != nil {
-		return fmt.Errorf("--switch-back: %w", err)
+	if err := validateAddrFlag("--switch-back", addr); err != nil {
+		return err
 	}
 	if _, port, _ := net.SplitHostPort(addr); strings.TrimLeft(port, "0") == "" {
 		return fmt.Errorf("--switch-back %s needs a port other than 0", addr)
@@ -537,21 +537,53 @@ func takenAddrServer(addr string) *viewServer {
 }
 
 func validateServeAddr(addr string) error {
-	host, _, err := net.SplitHostPort(addr)
+	return validateAddrFlag("--addr", addr)
+}
+
+// lookupServePort resolves a port service name. Tests replace it, since
+// what a name resolves to depends on the machine.
+var lookupServePort = net.LookupPort
+
+// validateAddrFlag checks a loopback host:port given to flag and words
+// what is wrong without Go's parser text.
+func validateAddrFlag(flag, addr string) error {
+	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return fmt.Errorf("listen address %s: %w", addr, err)
+		return errors.New(flag + " needs host:port, for example " + defaultServeAddr)
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("listen address %s must use an explicit loopback IP", addr)
+	// The listener takes what this takes, so this refuses only what it
+	// would refuse, without binding: an empty port and 0 ask for any
+	// free port, and a service name is looked up without the host.
+	// number is the port the listener would use. The example below is
+	// built from it, never from the typed text, which may hold a
+	// character a resolver ignores.
+	number := 0
+	if port != "" && strings.Trim(port, "0123456789") == "" {
+		n, err := strconv.ParseUint(port, 10, 64)
+		if err != nil || n > 65535 {
+			return fmt.Errorf("%s: port %s is out of range (1 to 65535)", flag, port)
+		}
+		number = int(n)
+	} else if port != "" {
+		n, err := lookupServePort("tcp", port)
+		if err != nil {
+			return fmt.Errorf("%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
+		}
+		number = n
 	}
-	// The listener resolves the port the same way, so this refuses only
-	// what it would refuse, without binding. The host is an IP literal:
-	// no name is looked up.
-	if _, err := net.ResolveTCPAddr("tcp", addr); err != nil {
-		return fmt.Errorf("listen address %s: %w", addr, err)
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		return fmt.Errorf("%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
 	}
 	return nil
+}
+
+// printableArg returns s as typed, or quoted when it holds a character
+// a terminal would act on instead of print.
+func printableArg(s string) string {
+	if strings.ContainsFunc(s, func(r rune) bool { return !strconv.IsPrint(r) }) {
+		return strconv.Quote(s)
+	}
+	return s
 }
 
 // Read bodies before serializing work that touches process-wide adapter state.

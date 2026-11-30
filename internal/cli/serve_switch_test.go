@@ -502,7 +502,7 @@ func TestSwitch_TriesTheServerThatStartedThisOneFirst(t *testing.T) {
 func TestServe_RejectsASwitchBackAddressOffLoopbackOrOnPortZero(t *testing.T) {
 	silence(t)
 	for addr, want := range map[string]string{
-		"0.0.0.0:5000": "--switch-back: listen address 0.0.0.0:5000 must use an explicit loopback IP",
+		"0.0.0.0:5000": "--switch-back 0.0.0.0:5000 must use a loopback IP, for example 127.0.0.1:5000",
 		"127.0.0.1:0":  "--switch-back 127.0.0.1:0 needs a port other than 0",
 		"[::1]:00":     "--switch-back [::1]:00 needs a port other than 0",
 	} {

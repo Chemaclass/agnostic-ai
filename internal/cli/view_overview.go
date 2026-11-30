@@ -304,11 +304,18 @@ func findViewSource(dir string, userLevel, explicitDir, wantProject bool) (strin
 	if userLevel {
 		return "", true, nil
 	}
+	// An empty --dir, as from an unset variable, resolves to the working
+	// directory, as it does for serve.
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return "", false, fmt.Errorf("resolve project directory %s: %w", dir, err)
 	}
 	info, err := os.Stat(root)
+	if explicitDir {
+		if err := dirFlagError(dir, info, err); err != nil {
+			return "", false, err
+		}
+	}
 	if err != nil {
 		return "", false, fmt.Errorf("project directory %s: %w", root, err)
 	}

@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -286,5 +288,130 @@ func TestServe_QuietPrintsOnlyTheAddress(t *testing.T) {
 		if len(got) != tc.lines || !strings.HasPrefix(got[0], "Serving agnostic-ai at http://127.0.0.1:") {
 			t.Errorf("%q: output = %q, want %d lines starting with the address", tc.flag, out.String(), tc.lines)
 		}
+	}
+}
+
+func TestServe_AddressErrorsArePlainAndSayTheAcceptedForm(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	for addr, want := range map[string]string{
+		"127.0.0.1":                   "--addr needs host:port, for example 127.0.0.1:4310",
+		"[::1":                        "--addr needs host:port, for example 127.0.0.1:4310",
+		"127.0.0.1:99999":             "--addr: port 99999 is out of range (1 to 65535)",
+		"[::1]:123456789012345678901": "--addr: port 123456789012345678901 is out of range (1 to 65535)",
+		"127.0.0.1:no-such-service":   "--addr: unknown port no-such-service; use a number from 1 to 65535",
+		"127.0.0.1:-1":                "--addr: unknown port -1; use a number from 1 to 65535",
+		"127.0.0.1:a\x07":             `--addr: unknown port "a\a"; use a number from 1 to 65535`,
+		"localhost:43177":             "--addr localhost:43177 must use a loopback IP, for example 127.0.0.1:43177",
+		":4310":                       "--addr :4310 must use a loopback IP, for example 127.0.0.1:4310",
+		"0.0.0.0:0":                   "--addr 0.0.0.0:0 must use a loopback IP, for example 127.0.0.1:0",
+		"local\x1bhost:1":             `--addr "local\x1bhost:1" must use a loopback IP, for example 127.0.0.1:1`,
+	} {
+		for _, args := range [][]string{{"serve", "--addr", addr}, {"view", "--json", "--addr", addr}} {
+			_, err := runCLI(t, args...)
+			if err == nil || err.Error() != want {
+				t.Errorf("%q: error = %v, want %q", args, err, want)
+			}
+		}
+	}
+}
+
+func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	missing := filepath.Join(t.TempDir(), "gone")
+	file := filepath.Join(t.TempDir(), "file")
+	writeFile(t, file, "x")
+	// A zero width space does not print and is legal in a file name on
+	// every platform; Windows refuses ESC with another error.
+	odd := filepath.Join(t.TempDir(), "gone\U0000200B")
+	for _, args := range [][]string{{"view", "--json"}, {"view", "--addr", "127.0.0.1:0"}, {"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
+		_, err := runCLI(t, append(args, "--dir", missing)...)
+		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %v, want %q", args, err, want)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
+		}
+		_, err = runCLI(t, append(args, "--dir", file)...)
+		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %v, want %q", args, err, want)
+		}
+		_, err = runCLI(t, append(args, "--dir", odd)...)
+		if want := "--dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
+			t.Errorf("%v: error = %q, want %q", args, err, want)
+		}
+	}
+}
+
+func TestPrintableArg_QuotesWhatATerminalWouldActOn(t *testing.T) {
+	for in, want := range map[string]string{
+		"/tmp/project":          "/tmp/project",
+		"/tmp/gone\x1b[2J":      `"/tmp/gone\x1b[2J"`,
+		"localhost:\n80":        `"localhost:\n80"`,
+		"/tmp/gone\U0000200B":   "\"/tmp/gone\\" + "u200b\"",
+		"/tmp/caf\U000000E9 et": "/tmp/caf\U000000E9 et",
+	} {
+		if got := printableArg(in); got != want {
+			t.Errorf("printableArg(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestDirFlag_EmptyValueReadsTheCurrentFolder(t *testing.T) {
+	silence(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	for _, args := range [][]string{{"view", "--json", "--dir="}, {"mcp", "tools", "--dir="}} {
+		if _, err := runCLI(t, args...); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	// serve starts and stops at once on a canceled context.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	root.SetErr(io.Discard)
+	root.SetContext(ctx)
+	root.SetArgs([]string{"serve", "--dir=", "--api-only", "--addr", "127.0.0.1:0"})
+	if err := root.Execute(); err != nil {
+		t.Errorf("serve --dir=: %v", err)
+	}
+}
+
+func TestServe_LoopbackExampleUsesTheResolvedPort(t *testing.T) {
+	// Some resolvers take a port name with a control character, such as
+	// a newline before 80, as port 80.
+	saved := lookupServePort
+	t.Cleanup(func() { lookupServePort = saved })
+	lookupServePort = func(_, service string) (int, error) {
+		if service == "\n80" || service == "web" {
+			return 80, nil
+		}
+		return 0, errors.New("unknown port")
+	}
+	for addr, want := range map[string]string{
+		"localhost:\n80":  `--addr "localhost:\n80" must use a loopback IP, for example 127.0.0.1:80`,
+		"localhost:web":   "--addr localhost:web must use a loopback IP, for example 127.0.0.1:80",
+		"localhost:":      "--addr localhost: must use a loopback IP, for example 127.0.0.1:0",
+		"localhost:00080": "--addr localhost:00080 must use a loopback IP, for example 127.0.0.1:80",
+	} {
+		if err := validateServeAddr(addr); err == nil || err.Error() != want {
+			t.Errorf("%q: error = %q, want %q", addr, err, want)
+		}
+	}
+}
+
+func TestServe_WordsASwitchBackAddressLikeAnAddr(t *testing.T) {
+	silence(t)
+	cmd := newServeCmd()
+	cmd.SetArgs([]string{"--addr", "127.0.0.1:0", "--switch-back", "127.0.0.1"})
+	if err := cmd.Execute(); err == nil || err.Error() != "--switch-back needs host:port, for example 127.0.0.1:4310" {
+		t.Errorf("error = %v", err)
 	}
 }
