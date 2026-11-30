@@ -485,8 +485,21 @@ func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []str
 	if !w.covers(cfg.Targets) || sweepErr != nil {
 		return nil, nil, untrack, nil
 	}
-	stillTracked, removed, err = untrackIgnored(root, cfg, outputs, links, untrack)
-	return stillTracked, removed, false, err
+	candidates := trackedIgnoreCandidates(cfg, outputs)
+	if len(links) > 0 {
+		candidates = slices.Clone(candidates)
+		for _, link := range links {
+			for _, file := range link.outputs {
+				candidates = append(candidates, filepath.Join(link.path, file))
+			}
+		}
+	}
+	stillTracked = gitTrackedAndIgnored(root, candidates)
+	if !untrack || len(stillTracked) == 0 {
+		return stillTracked, nil, false, nil
+	}
+	removed, err = gitRmCached(root, stillTracked)
+	return removeMatching(stillTracked, removed), removed, false, err
 }
 
 // fail returns err to stop a text pass. A JSON pass records it and goes
@@ -908,27 +921,6 @@ func withIgnorePlan(reports []driftReport, ignores driftReport) []driftReport {
 		}
 	}
 	return append(reports, ignores)
-}
-
-// untrackIgnored lists the outputs Git both tracks and ignores. With
-// untrack, it removes them from the index, never the working tree, and
-// returns the ones still tracked and the ones it removed.
-func untrackIgnored(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool) (stillTracked, removedFromIndex []string, err error) {
-	candidates := trackedIgnoreCandidates(cfg, outputs)
-	if len(links) > 0 {
-		candidates = slices.Clone(candidates)
-		for _, link := range links {
-			for _, file := range link.outputs {
-				candidates = append(candidates, filepath.Join(link.path, file))
-			}
-		}
-	}
-	tracked := gitTrackedAndIgnored(root, candidates)
-	if !untrack || len(tracked) == 0 {
-		return tracked, nil, nil
-	}
-	removedFromIndex, err = gitRmCached(root, tracked)
-	return removeMatching(tracked, removedFromIndex), removedFromIndex, err
 }
 
 // unlistedTargets returns the targets whose first sync has not shown
