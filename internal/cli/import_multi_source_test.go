@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // AGENTS.md is read by codex later in the same run, so the claude step
@@ -63,5 +65,25 @@ func TestImport_HelpDoesNotSayLastWins(t *testing.T) {
 	}
 	if strings.Contains(out, "last-wins") {
 		t.Errorf("help still says multi-source import is last-wins:\n%s", out)
+	}
+}
+
+// use imports several sources in one run too, so codex merging AGENTS.md
+// after claude settles the warning there as well.
+func TestUse_NoUncapturedWarningForAFileALaterSourceReads(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "CLAUDE.md", "# Project\n\nUse tabs.\n")
+	writeFile(t, "AGENTS.md", "# Other\n\nUse spaces.\n")
+	writeFile(t, ".codex/config.toml", "model = \"gpt-5\"\n")
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "use", "gemini"); err != nil {
+		t.Fatalf("use gemini: %v\n%s", err, out)
+	}
+	if strings.Contains(log.String(), "unique content not captured") {
+		t.Errorf("warned about a file the same run merges:\n%s", log.String())
+	}
+	if main := readFile(t, ".agnostic-ai/AGNOSTIC_AI.md"); !strings.Contains(main, "Use tabs.") || !strings.Contains(main, "Use spaces.") {
+		t.Errorf("both files must be merged: %q", main)
 	}
 }
