@@ -207,7 +207,7 @@ accepted for compatibility.`,
 			if cmd.Flags().Changed("version") {
 				v, err := normalizeReleaseVersion(targetVersion)
 				if err != nil {
-					return err
+					return errs.Coded(errs.CodeFlagConflict, "%w", err)
 				}
 				want = v
 			}

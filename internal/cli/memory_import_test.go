@@ -765,13 +765,21 @@ func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) 
 	t.Cleanup(func() { _ = os.Chmod(index, 0o644) })
 
 	for _, flag := range []string{"--only", "--skip"} {
-		_, err := runRoot(t, "memory", "import", "--from", "claude", flag, "claude-index-notes.md", "--dry-run")
+		for _, name := range []string{"claude-index-notes.md", "claude-index-notes-2.md"} {
+			_, err := runRoot(t, "memory", "import", "--from", "claude", flag, name, "--dry-run")
 
-		if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), index) {
-			t.Errorf("%s: err = %v, want the read error naming %s", flag, err, index)
+			if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), index) {
+				t.Errorf("%s %s: err = %v, want the read error naming %s", flag, name, err, index)
+			}
+			if got := errs.CodeOf(err); got != "" {
+				t.Errorf("%s %s: code = %q, want none: %v", flag, name, got, err)
+			}
 		}
-		if got := errs.CodeOf(err); got != "" {
-			t.Errorf("%s: code = %q, want none: %v", flag, got, err)
+		// A name the notes fact can never take is a flag mistake, whether
+		// or not the index reads.
+		_, err := runRoot(t, "memory", "import", "--from", "claude", flag, "typo.md", "--dry-run")
+		if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+			t.Errorf("%s typo.md: code = %q, want %s: %v", flag, got, errs.CodeFlagConflict, err)
 		}
 	}
 }

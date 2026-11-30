@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -142,6 +143,8 @@ func TestUpgradeVersion_RejectsATagThatIsNotAReleaseVersion(t *testing.T) {
 		_, _, runs, err := runUpgradeVersion(t, "2.0.0", "--version", tag)
 		if err == nil {
 			t.Errorf("tag %q was accepted, want a release-version error", tag)
+		} else if code := errs.CodeOf(err); code != errs.CodeFlagConflict {
+			t.Errorf("tag %q: code = %q, want %q: %v", tag, code, errs.CodeFlagConflict, err)
 		}
 		if runs != 0 {
 			t.Errorf("tag %q reached the installer", tag)

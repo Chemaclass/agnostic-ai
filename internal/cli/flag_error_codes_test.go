@@ -86,6 +86,7 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"packs", "add", "./pack", "--name", "a/b"},
 		{"init", "--preset", "zzz"},
 		{"packs", "add", ".git"},
+		{"project", "--", "hook", "memory", "--target"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := newProject(t)

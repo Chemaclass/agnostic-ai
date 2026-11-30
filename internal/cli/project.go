@@ -303,7 +303,7 @@ func projectCommandRoot(args []string) (string, error) {
 	if len(args) >= 2 && args[0] == "hook" && args[1] == "memory" {
 		hook := newHookMemoryCmd()
 		if err := hook.ParseFlags(args[2:]); err != nil {
-			return "", fmt.Errorf("project memory arguments: %w", err)
+			return "", errs.Coded(errs.CodeFlagConflict, "project memory arguments: %w", err)
 		}
 		target, err := hook.Flags().GetString("target")
 		if err != nil {
