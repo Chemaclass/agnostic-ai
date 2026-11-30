@@ -464,3 +464,44 @@ func TestHookRun_IfRuleFieldOfAnotherTypeIsAFlagError(t *testing.T) {
 		}
 	}
 }
+
+func TestHookRun_CodexCompactionMatchesPayloadTrigger(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	for _, event := range []string{"PreCompact", "PostCompact"} {
+		for _, tc := range []struct {
+			name, matcher, payload string
+			runs, invalid          bool
+		}{
+			{"manual trigger", "manual", `{"trigger":"manual"}`, true, false},
+			{"automatic trigger", "manual", `{"trigger":"auto"}`, false, false},
+			{"missing trigger", "manual", `{}`, false, true},
+			{"non-string trigger", "manual", `{"trigger":42}`, false, true},
+			{"wildcard without trigger", "*", `{}`, true, false},
+		} {
+			t.Run(event+"/"+tc.name, func(t *testing.T) {
+				dir := hookRunProject(t, "name: guard\nevent: "+event+"\nmatcher: '"+tc.matcher+"'\ncommand: 'touch ran'\n")
+				payload := filepath.Join(dir, "compact.json")
+				writeFile(t, payload, tc.payload)
+				args := []string{"guard", "--payload", payload}
+				// For bad input, also queue Claude's handler before checking Codex.
+				if !tc.invalid {
+					args = append(args, "--target", "codex")
+				}
+				out, err := runHookRun(t, args...)
+				if tc.invalid {
+					if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "trigger") {
+						t.Errorf("err = %v, want %s naming trigger", err, errs.CodeFlagConflict)
+					}
+				} else if err != nil {
+					t.Errorf("hook run: %v\n%s", err, out)
+				} else if !tc.runs && !strings.Contains(out, "does not match auto") {
+					t.Errorf("missing reason the handler was skipped: %s", out)
+				}
+				_, err = os.Stat(filepath.Join(dir, "ran"))
+				if (tc.runs && err != nil) || (!tc.runs && !os.IsNotExist(err)) {
+					t.Errorf("handler marker: %v, should run = %t", err, tc.runs)
+				}
+			})
+		}
+	}
+}

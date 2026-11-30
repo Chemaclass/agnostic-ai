@@ -63,6 +63,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 - [Set up your project](https://agnostic-ai.org/docs/getting-started/) and see what to commit and which commands to run after editing.
 - [Import an existing setup](https://agnostic-ai.org/docs/migration/) before the first sync.
 - [Choose what to share](https://agnostic-ai.org/docs/why-agnostic-ai/#what-to-add-and-when). Share rules, skills, agents, hooks, MCP servers, settings, and memory.
+- [Test a hook](https://agnostic-ai.org/docs/cli-reference/hook-diagnostics/#codex-sample-events) with `agnostic-ai hook run`. For Codex compaction hooks, set the payload’s `trigger` to `manual` or `auto`.
 - [See what each tool reads](https://agnostic-ai.org/docs/targets/).
 - [Share dependency setup for cloud agents](https://agnostic-ai.org/docs/spec-format/environments/#cloud-sessions) from one environment spec.
 - [Check cloud environment setup](https://agnostic-ai.org/docs/cli-reference/doctor/#doctor-environment) with `agnostic-ai doctor environment`.

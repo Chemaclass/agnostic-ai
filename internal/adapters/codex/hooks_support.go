@@ -35,7 +35,8 @@ var toolMatchers = []string{"Bash", "apply_patch", "Edit", "Write"}
 
 // sourceMatchers are the values Codex documents per non-tool event. An
 // event absent here and from matcherFreeEvents takes no matcher on
-// Codex, so a hook naming one does not run as written.
+// Codex, so a hook naming one does not run as written. PreCompact and
+// PostCompact match the payload's trigger field (learn.chatgpt.com/docs/hooks#precompact).
 var sourceMatchers = map[string][]string{
 	"SessionStart": {"startup", "resume", "clear", "compact", "fork"},
 	"PreCompact":   {"manual", "auto"},
