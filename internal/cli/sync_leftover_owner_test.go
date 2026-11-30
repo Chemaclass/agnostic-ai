@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"regexp"
@@ -370,5 +371,24 @@ func TestSyncPlan_KeepsASharedEntryPointOnItsOwnRow(t *testing.T) {
 	}
 	if !strings.Contains(planRow(out, leftoverRowName), "removed: 1") {
 		t.Errorf("plan has no %s row for the shared instructions file:\n%s", leftoverRowName, out)
+	}
+}
+
+// The writers follow the ledger's other path fields: an older spelling
+// of a path joins its clean one, and an entry outside the project goes.
+func TestSyncState_RespellsAndFiltersTheRecordedWriters(t *testing.T) {
+	root := t.TempDir()
+	s := syncStateFile{OutputTargets: map[string][]string{
+		"./AGENTS.md": {"codex"},
+		"AGENTS.md":   {"claude"},
+		"../x.md":     {"claude"},
+	}}
+	prev := ledgerWarnOut
+	ledgerWarnOut = io.Discard
+	t.Cleanup(func() { ledgerWarnOut = prev })
+	s.dropEscapingEntries(root, ".sync-state")
+	s.mergeSpellings(root, func(p string) string { return strings.TrimPrefix(p, "./") })
+	if want := map[string][]string{"AGENTS.md": {"claude", "codex"}}; !maps.EqualFunc(s.OutputTargets, want, slices.Equal) {
+		t.Errorf("writers = %v, want %v", s.OutputTargets, want)
 	}
 }

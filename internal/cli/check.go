@@ -511,8 +511,12 @@ func collectEntryPointDrift(cfg *config.Config, b spec.Bundle, targets []string)
 	return collectEntryPointDriftIn(cfg, b, targets, readStateFile("."))
 }
 
+// entryPointReportTarget names the drift report of the entry points,
+// which every target that reads one shares.
+const entryPointReportTarget = "agnostic-ai"
+
 func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []string, state syncStateFile) (driftReport, error) {
-	rep := driftReport{Target: "agnostic-ai"}
+	rep := driftReport{Target: entryPointReportTarget}
 	sums := state.OutputSums
 
 	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
