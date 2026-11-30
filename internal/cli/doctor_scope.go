@@ -1,10 +1,9 @@
 package cli
 
 import (
-	"fmt"
-
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 type doctorTrustCheck struct {
@@ -14,7 +13,7 @@ type doctorTrustCheck struct {
 
 func validateDoctorChecks(checks string) error {
 	if checks != "all" && checks != "project" {
-		return fmt.Errorf("unknown doctor --checks %q: use all or project", checks)
+		return errs.Coded(errs.CodeFlagConflict, "unknown doctor --checks %q: use all or project", checks)
 	}
 	return nil
 }

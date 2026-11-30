@@ -19,8 +19,8 @@ Start with the [GitHub Copilot setup](@/docs/targets/copilot.md).
 
 `.github/copilot-instructions.md` holds the whole `AGNOSTIC_AI.md` body, even when another target writes a root `AGENTS.md`. Copilot Chat on GitHub.com, Visual Studio, and JetBrains, and code review in the IDEs, read that file and not `AGENTS.md` ([support by surface](https://docs.github.com/en/copilot/reference/custom-instructions-support)).
 
-- VS Code chat, the cloud agent, and GitHub.com code review can also read `AGENTS.md`, so the shared body can load twice. Sync sets `chat.useAgentsMdFile: false` in `.vscode/settings.json` for VS Code's local agent in a trusted workspace. This also disables nested `AGENTS.md`; native `.instructions.md` files carry those rules instead.
-- Your explicit setting wins. A true value gets a double-load note. Removing Copilot or the last `AGENTS.md` writer removes the generated setting. Cloud and code-review surfaces have no such switch. See [support by surface](https://docs.github.com/en/copilot/reference/custom-instructions-support).
+- VS Code chat, the cloud agent, and GitHub.com code review can also read `AGENTS.md`, so the shared body can load twice. When sync writes Copilot's native instructions file, it sets `chat.useAgentsMdFile: false` in `.vscode/settings.json` for VS Code's local agent in a trusted workspace. This also disables nested `AGENTS.md`; native `.instructions.md` files carry those rules instead.
+- Your explicit setting wins. A true value gets a double-load note. Sync removes its setting if you move Copilot instructions with `outputs.copilot.file`, remove Copilot, or remove the last `AGENTS.md` writer. Cloud and code-review surfaces have no such switch. See [support by surface](https://docs.github.com/en/copilot/reference/custom-instructions-support).
 
 ### Rules
 

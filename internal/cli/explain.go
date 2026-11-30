@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -107,36 +106,57 @@ func newExplainCmd() *cobra.Command {
   # Rank startup sources separately from on-demand bodies
   agnostic-ai explain --context --target codex --json`,
 		Args: cobra.MaximumNArgs(1),
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(_ *cobra.Command, args []string) error {
+			switch {
+			case layers:
+				if len(args) != 1 || userLevel || file != "" || target != "" || inputs || context {
+					return errs.Coded(errs.CodeFlagConflict, "--layers requires one spec and cannot be combined with --scope user, --file, --target, --inputs, or --context")
+				}
+				if code := canonicalCode(args[0]); errs.IsCode(code) || isLintCode(code) {
+					return errs.Coded(errs.CodeFlagConflict, "--layers requires a spec path or builtin reference, not an error or lint code")
+				}
+			case context:
+				if len(args) > 0 || userLevel || inputs || target == "" {
+					return errs.Coded(errs.CodeFlagConflict, "--context requires --target and cannot be combined with a spec, --scope user, or --inputs")
+				}
+				// The context view reports a missing, unreadable or folder
+				// path in a note, so only the path rules can fail here.
+				if file != "" {
+					_, _, err := explainFilePath(file, target, ".", true)
+					return codeFileFlagError(err)
+				}
+			case inputs:
+				if len(args) > 0 || file != "" || target != "" || userLevel {
+					return errs.Coded(errs.CodeFlagConflict, "--inputs takes no spec and cannot be combined with --file, --target, or --scope user")
+				}
+			default:
+				if err := validateExplainInput(args, file, target); err != nil {
+					return err
+				}
+				if userLevel && file != "" {
+					return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --file")
+				}
+				if file != "" {
+					_, _, err := explainFilePath(file, target, ".", false)
+					return codeFileFlagError(err)
+				}
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
 				args[0] = canonicalCode(args[0])
 			}
 			if layers {
-				if len(args) != 1 || userLevel || file != "" || target != "" || inputs || context {
-					return errs.Coded(errs.CodeFlagConflict, "--layers requires one spec and cannot be combined with --scope user, --file, --target, --inputs, or --context")
-				}
-				if errs.IsCode(args[0]) || isLintCode(args[0]) {
-					return errs.Coded(errs.CodeFlagConflict, "--layers requires a spec path or builtin reference, not an error or lint code")
-				}
 				return runExplainLayers(cmd, args[0], jsonOut)
 			}
 			if context {
-				if len(args) > 0 || userLevel || inputs || target == "" {
-					return errs.Coded(errs.CodeFlagConflict, "--context requires --target and cannot be combined with a spec, --scope user, or --inputs")
-				}
 				return runExplainContext(cmd, target, file, jsonOut)
 			}
 			if inputs {
-				if len(args) > 0 || file != "" || target != "" || userLevel {
-					return errs.Coded(errs.CodeFlagConflict, "--inputs takes no spec and cannot be combined with --file, --target, or --scope user")
-				}
 				return runExplainInputs(cmd, jsonOut)
-			}
-			if err := validateExplainInput(args, file, target); err != nil {
-				return err
-			}
-			if userLevel && file != "" {
-				return errors.New("--scope user cannot be combined with --file")
 			}
 			if file != "" {
 				return runExplainForFile(cmd, file, target, jsonOut)

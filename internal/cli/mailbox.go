@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -170,7 +171,7 @@ func mailboxThreadArg(cmd *cobra.Command, flag string, args []string) (string, e
 	switch {
 	case len(args) == 1 && flag != "" && flag != args[0]:
 		// Neither value is printed: one of them may be a token passed by mistake.
-		return "", errors.New("the argument and --thread name different threads: pass one of them")
+		return "", errs.Coded(errs.CodeFlagConflict, "the argument and --thread name different threads: pass one of them")
 	case len(args) == 1:
 		return args[0], nil
 	case flag != "" || cmd.Flags().Changed("thread"):

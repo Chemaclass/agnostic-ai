@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -70,14 +71,20 @@ func newWhyCmd() *cobra.Command {
   # Machine-readable
   agnostic-ai why .claude/rules/no-console-log.md --format json`,
 		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			format, err := formatWithJSONFlag(cmd, format, jsonOut, "json")
-			if err != nil {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			// RunE reads the resolved format.
+			var err error
+			if format, err = formatWithJSONFlag(cmd, format, jsonOut, "json"); err != nil {
 				return err
 			}
 			if format != "" && format != "text" && format != "json" {
-				return fmt.Errorf("--format: expected 'text' or 'json', got %q", format)
+				return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", "text", "json", format)
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
 			readLedger(".").warnNewer()
 			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {

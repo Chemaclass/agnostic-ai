@@ -16,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -37,15 +38,15 @@ type verifyTargetResult struct {
 func validateVerifyRecording(path, evaluation string, overwrite bool) error {
 	if path == "" {
 		if evaluation != "" || overwrite {
-			return errors.New("--evaluation and --overwrite require --record")
+			return errs.Coded(errs.CodeFlagConflict, "--evaluation and --overwrite require --record")
 		}
 		return nil
 	}
 	if strings.TrimSpace(evaluation) == "" {
-		return errors.New("--record requires --evaluation with a suite and dataset revision")
+		return errs.Coded(errs.CodeFlagConflict, "--record requires --evaluation with a suite and dataset revision")
 	}
 	if preview.RedactText(evaluation) != evaluation {
-		return errors.New("--evaluation must be an identifier without credentials")
+		return errs.Coded(errs.CodeFlagConflict, "--evaluation must be an identifier without credentials")
 	}
 	info, err := os.Lstat(path)
 	if err == nil {

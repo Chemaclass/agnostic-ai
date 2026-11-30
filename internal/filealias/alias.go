@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 )
 
 type Cache struct {
@@ -77,4 +78,51 @@ func (c *Cache) sameEntry(path, output string) (bool, error) {
 	}
 	// Two recorded spellings are separate directory entries even when hard-linked.
 	return !foundPath || !foundOutput, nil
+}
+
+// CaseInsensitive reports whether the filesystem holding root finds an
+// entry under a name that differs only in letter case. It probes an entry
+// of root, or failing that, root and its parents.
+func CaseInsensitive(root string) bool {
+	if entries, err := os.ReadDir(root); err == nil {
+		for _, e := range entries {
+			if found, ok := findsOtherCase(root, e.Name()); ok {
+				return found
+			}
+		}
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	for dir := abs; filepath.Dir(dir) != dir; dir = filepath.Dir(dir) {
+		if found, ok := findsOtherCase(filepath.Dir(dir), filepath.Base(dir)); ok {
+			return found
+		}
+	}
+	return false
+}
+
+// findsOtherCase reports whether dir finds name with its letter case
+// swapped, and false for ok when name has no letter to swap.
+func findsOtherCase(dir, name string) (found, ok bool) {
+	swapped := swapCase(name)
+	if swapped == name {
+		return false, false
+	}
+	a, err := os.Lstat(filepath.Join(dir, name))
+	if err != nil {
+		return false, !os.IsNotExist(err)
+	}
+	b, err := os.Lstat(filepath.Join(dir, swapped))
+	return err == nil && os.SameFile(a, b), true
+}
+
+func swapCase(s string) string {
+	return strings.Map(func(r rune) rune {
+		if u := unicode.ToUpper(r); u != r {
+			return u
+		}
+		return unicode.ToLower(r)
+	}, s)
 }

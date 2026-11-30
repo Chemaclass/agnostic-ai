@@ -307,7 +307,7 @@ func TestGraph_UnknownFormatErrors(t *testing.T) {
 	root := NewRootCmd("test")
 	root.SetArgs([]string{"graph", "--format", "yaml"})
 	err := root.Execute()
-	if err == nil || !strings.Contains(err.Error(), "unknown --format") {
+	if err == nil || !strings.Contains(err.Error(), `--format: expected "text", "mermaid", "dot", or "json", got "yaml"`) {
 		t.Fatalf("expected unknown-format error, got %v", err)
 	}
 }

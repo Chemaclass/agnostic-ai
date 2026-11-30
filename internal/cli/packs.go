@@ -19,6 +19,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -117,6 +118,17 @@ installed reinstalls it.`,
   # Install from a local directory, under another name
   agnostic-ai packs add ./path/to/pack --name team-rules`,
 		Args: cobra.ExactArgs(1),
+		// An explicit --name is checked in PreRunE, before the guided
+		// upgrade can ask anything in RunE. A name derived from the
+		// source is checked in runPacksAdd.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("name") {
+				if err := validatePackName(name); err != nil {
+					return errs.Coded(errs.CodeFlagConflict, "%w", err)
+				}
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
@@ -238,6 +250,9 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 		return fmt.Errorf("packs add: cannot derive a pack name from %q; pass --name", source)
 	}
 	if err := validatePackName(name); err != nil {
+		if nameOverride != "" {
+			return errs.Coded(errs.CodeFlagConflict, "%w", err)
+		}
 		return err
 	}
 	if !isLocalSource(src) {

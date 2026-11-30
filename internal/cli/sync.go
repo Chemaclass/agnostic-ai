@@ -76,6 +76,13 @@ func newSyncCmd() *cobra.Command {
 
   # After moving generated files into the managed .gitignore block, stop tracking them
   agnostic-ai sync --untrack`,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			checked := f
+			checked.formatSet = cmd.Flags().Changed("format")
+			return validateSyncFlags(checked)
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSyncCommand(cmd, f)
 		},

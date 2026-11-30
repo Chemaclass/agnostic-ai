@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
@@ -104,15 +106,25 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 		Long:    long + " Name the thread as the argument; --thread <id> works too. --n is the message number that mailbox show prints.",
 		Example: "  agnostic-ai mailbox " + action + " th_20261121_7f3a9c10 --n 2",
 		Args:    cobra.MaximumNArgs(1),
+		// A flag mistake needs no session, so it is checked first, and
+		// before the guided upgrade can ask anything in RunE.
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			thread, err := mailboxThreadArg(cmd, thread, args)
+			if err != nil {
+				return err
+			}
+			if n < 1 {
+				refused := &mailbox.Refusal{Guard: "format", Reason: "--n starts at 1.", Next: "Pass the number of the handoff message that agnostic-ai mailbox show prints."}
+				return errs.Coded(errs.CodeFlagConflict, "%w", mailboxWording{verb: verb, thread: thread}.refusal(refused))
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			thread, err := mailboxThreadArg(cmd, thread, args)
 			if err != nil {
 				return err
 			}
 			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
-				if n < 1 {
-					return &mailbox.Refusal{Guard: "format", Reason: "--n starts at 1.", Next: "Pass the number of the handoff message that agnostic-ai mailbox show prints."}
-				}
 				if err := agent.store.AnswerHandoffFromAgent(ctx, agent.me, thread, n, action); err != nil {
 					return err
 				}

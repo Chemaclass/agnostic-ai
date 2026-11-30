@@ -93,11 +93,29 @@ func newInitCmd() *cobra.Command {
 			if cmd.Flags().Changed("gitignore") {
 				for _, a := range args {
 					if _, err := parseSwitch(a); err == nil {
-						return fmt.Errorf("%q after --gitignore is ambiguous: pass the value as --gitignore=on or --gitignore=off, or the folder as ./%s", a, a)
+						return errs.Coded(errs.CodeFlagConflict, "%q after --gitignore is ambiguous: pass the value as --gitignore=on or --gitignore=off, or the folder as ./%s", a, a)
 					}
 				}
 			}
 			return cobra.MaximumNArgs(1)(cmd, args)
+		},
+		// The flag is checked before the folders are, so a typo in
+		// --preset reads the same wherever init runs, and before the
+		// guided upgrade can ask anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			if preset != "" {
+				if err := validatePresetName(preset); err != nil {
+					return errs.Coded(errs.CodeFlagConflict, "%w", err)
+				}
+			}
+			// Checked up front like the preset: the import runs after the
+			// scaffold, and a typo there left a project the corrected
+			// run then refused as already existing.
+			if fromCLI != "" && fromCLI != "all" && !isKnownImportSource(fromCLI) {
+				return errs.Coded(errs.CodeImportFileUnknown,
+					"unknown source: %q (supported: %s, all)", fromCLI, importSources())
+			}
+			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
@@ -115,20 +133,8 @@ func newInitCmd() *cobra.Command {
 			if err := validateInitBase(base); err != nil {
 				return err
 			}
-			if preset != "" {
-				if err := validatePresetName(preset); err != nil {
-					return err
-				}
-			}
 			if err := checkScaffoldLinks(".", base, preset, demo, memory); err != nil {
 				return err
-			}
-			// Checked up front like the preset: the import runs after the
-			// scaffold, and a typo there left a project the corrected
-			// run then refused as already existing.
-			if fromCLI != "" && fromCLI != "all" && !isKnownImportSource(fromCLI) {
-				return errs.Coded(errs.CodeImportFileUnknown,
-					"unknown source: %q (supported: %s, all)", fromCLI, importSources())
 			}
 			var piped []string
 			pipedRead := false

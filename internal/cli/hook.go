@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
 
@@ -44,7 +46,13 @@ func newHookPathsCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if withAction && asJSON {
-				return errors.New("--action and --json are mutually exclusive")
+				return errs.Coded(errs.CodeFlagConflict, "--action and --json are mutually exclusive")
+			}
+			fromFlag := cmd.Flags().Changed("target")
+			// Check the target first: reading stdin waits on an open pipe
+			// or terminal, and the target alone already decides the error.
+			if fromFlag && !slices.Contains(hookpaths.Targets(), target) {
+				return errs.Coded(errs.CodeFlagConflict, "--target %w", fmt.Errorf("%s: %w", target, hookpaths.ErrUnsupportedTarget))
 			}
 			raw, err := io.ReadAll(cmd.InOrStdin())
 			if err != nil {
@@ -61,6 +69,9 @@ func newHookPathsCmd() *cobra.Command {
 			}
 			payload, err := hookpaths.Read(target, raw)
 			if err != nil {
+				if fromFlag && errors.Is(err, hookpaths.ErrUnsupportedTarget) {
+					return errs.Coded(errs.CodeFlagConflict, "--target %w", err)
+				}
 				return err
 			}
 			root, err := os.Getwd()

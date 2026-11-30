@@ -58,7 +58,7 @@ var entryPointPaths = map[string]string{
 	"qwen":        "QWEN.md",
 	"aider":       "CONVENTIONS.md",
 	"zed":         ".rules",
-	"copilot":     ".github/copilot-instructions.md",
+	"copilot":     CopilotInstructionsFile,
 	"antigravity": ".agents/AGENTS.md",
 }
 

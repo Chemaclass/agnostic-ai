@@ -184,6 +184,9 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			agentsFile = &files[i]
 		}
 		for _, t := range f.Readers {
+			if t == "copilot" && !adapters.IsCopilotInstructionsFile(f.Path) && !samePath(f.Path, "AGENTS.md") {
+				continue
+			}
 			// Trae reads AGENTS.md only once its switch is on.
 			if t == "trae" && f.Path == "AGENTS.md" && !adapters.TraeReadsEntryPoint(cfg) {
 				continue
@@ -211,8 +214,13 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			}
 		}
 		if t == "copilot" && agentsFile != nil && adapters.VSCodeReadsRootAgents(cfg) {
-			load.add("AGENTS.md", wordsIn(agentsFile.Content))
-			load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+			if _, ok := fileOf[t]; !ok {
+				load.path = agentsFile.Path
+				load.setFile(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+			} else if !samePath(fileOf[t].Path, agentsFile.Path) {
+				load.add("AGENTS.md", wordsIn(agentsFile.Content))
+				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+			}
 		}
 		// Cursor reads the project-root AGENTS.md that another tool writes.
 		if t == "cursor" && agentsFile != nil && fileOf[t].Path != agentsFile.Path {

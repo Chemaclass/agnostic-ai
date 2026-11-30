@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -63,40 +65,48 @@ func newHookRunCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			only = onceEach(only)
+			// An empty --prompt is still a prompt the builders must see.
+			in.PromptSet = cmd.Flags().Changed("prompt")
 			if hookRuntime != "" && hookRuntime != "vscode" {
-				return fmt.Errorf("--runtime: expected vscode, got %q", hookRuntime)
+				return errs.Coded(errs.CodeFlagConflict, "--runtime: expected vscode, got %q", hookRuntime)
 			}
 			if hookRuntime == "vscode" && (len(only) != 1 || only[0] != "cline") {
-				return errors.New("runtime vscode requires --target cline")
+				return errs.Coded(errs.CodeFlagConflict, "runtime vscode requires --target cline")
 			}
 			if expect != "" && expect != string(hookrun.Allow) && expect != string(hookrun.Block) {
-				return fmt.Errorf("--expect: expected allow or block, got %q", expect)
+				return errs.Coded(errs.CodeFlagConflict, "--expect: expected allow or block, got %q", expect)
 			}
 			format, err := formatWithJSONFlag(cmd, format, jsonOut, "json")
 			if err != nil {
 				return err
 			}
 			if format != "text" && format != "json" {
-				return fmt.Errorf("--format: expected text or json, got %q", format)
+				return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", "text", "json", format)
 			}
 			if payloadFile != "" {
-				if in.Edit != "" || in.Bash != "" || in.Prompt != "" {
-					return errors.New("--payload replaces --edit, --bash, and --prompt")
+				// Changed, not the value: --prompt "" is a prompt too.
+				if cmd.Flags().Changed("edit") || cmd.Flags().Changed("bash") || cmd.Flags().Changed("prompt") {
+					return errs.Coded(errs.CodeFlagConflict, "--payload replaces --edit, --bash, and --prompt")
 				}
 				raw, err := os.ReadFile(payloadFile)
-				if err != nil {
+				switch {
+				case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.EISDIR):
+					// A --payload that names no file is a flag mistake;
+					// a file it cannot read keeps its cause.
+					return errs.Coded(errs.CodeFlagConflict, "read --payload: %w", err)
+				case err != nil:
 					return fmt.Errorf("read --payload: %w", err)
 				}
 				var event map[string]json.RawMessage
 				if err := json.Unmarshal(raw, &event); err != nil || event == nil {
-					return fmt.Errorf("parse %s: want a JSON object", payloadFile)
+					return errs.Coded(errs.CodeFlagConflict, "parse %s: want a JSON object", payloadFile)
 				}
 				in.Raw = raw
 			}
 			// Some targets build their payload apart from the shared
 			// input check, so the conflict is caught here for all.
 			if in.Edit != "" && in.Bash != "" {
-				return errors.New("--edit and --bash are mutually exclusive")
+				return errs.Coded(errs.CodeFlagConflict, "--edit and --bash are mutually exclusive")
 			}
 			cfg, b, err := loadProject(".", outputFor(cmd))
 			if err != nil {
@@ -116,7 +126,7 @@ func newHookRunCmd() *cobra.Command {
 					}
 				}
 				if !slices.Contains(targets, t) {
-					return fmt.Errorf("hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
+					return errs.Coded(errs.CodeFlagConflict, "hook %s does not reach %s; it reaches %s", hook.Name, t, strings.Join(targets, ", "))
 				}
 			}
 			if len(only) > 0 {
@@ -136,6 +146,7 @@ func newHookRunCmd() *cobra.Command {
 			} else {
 				runs, err = runHookTargets(cfg, hook, b.Hooks, targets, root, in, show)
 			}
+			err = codeHookRunFlagError(err)
 			if err != nil {
 				if format == "json" {
 					runs = countHookRuns(runs, hookrun.Decision(expect), includeAssumed)
@@ -257,10 +268,34 @@ type hookCommandRun struct {
 // runHookTargets runs hook on each target. hooks is every hook spec in
 // the project, which a target that joins specs in one file needs.
 func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, targets []string, root string, in hookrun.Input, show func(hookTargetRun)) ([]hookTargetRun, error) {
-	var runs []hookTargetRun
-	add := func(r hookTargetRun) {
-		show(r)
-		runs = append(runs, r)
+	// Every target's payload is built and checked before any handler
+	// starts, so an input one target refuses runs nothing on the others.
+	type prepared struct {
+		run  hookTargetRun
+		exec func(*hookTargetRun)
+	}
+	var queue []prepared
+	add := func(r hookTargetRun) { queue = append(queue, prepared{run: r}) }
+	// fail reports every target checked so far, in order, and the error
+	// that stopped the run before any handler started. Each is reported
+	// as not run, so none is counted: one that was ready to run, or that
+	// a matcher or `if` skipped, gives the setup failure as its reason,
+	// after the skip reason it had.
+	fail := func(err error) ([]hookTargetRun, error) {
+		runs := make([]hookTargetRun, 0, len(queue))
+		for _, p := range queue {
+			if p.run.Decision != notRun {
+				reason := "not run: " + err.Error()
+				if p.run.Reason != "" {
+					reason = p.run.Reason + "; " + reason
+				}
+				p.run.Decision, p.run.Reason = notRun, reason
+				p.run.Commands, p.run.Assumptions = []hookCommandRun{}, []hookrun.Assumption{}
+			}
+			show(p.run)
+			runs = append(runs, p.run)
+		}
+		return runs, err
 	}
 	for _, target := range targets {
 		run := hookTargetRun{Target: target, Decision: notRun, Commands: []hookCommandRun{}, Notes: []string{}, Warnings: []string{}, Assumptions: []hookrun.Assumption{}}
@@ -289,7 +324,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		}
 		handlers, err := adapters.HookHandlers(cfg, target, hook, hooks...)
 		if err != nil {
-			return runs, adapters.TargetError(target, err)
+			return fail(adapters.TargetError(target, err))
 		}
 		if len(handlers) == 0 {
 			run.Reason = "no command handler; hook run runs command hooks only"
@@ -303,12 +338,13 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			add(run)
 			continue
 		}
-		// A flag mistake is no one target's fault.
+		// A flag mistake is no one target's fault; codeHookRunFlagError
+		// codes it.
 		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
-			return runs, err
+			return fail(err)
 		}
 		if err != nil {
-			return runs, adapters.TargetError(target, err)
+			return fail(adapters.TargetError(target, err))
 		}
 		run.Event, run.Trigger, run.Decision = event, payload.Trigger, hookrun.Allow
 		run.Warnings = append(run.Warnings, hookFileWarnings(cfg, target, hook.Name, event, adapters.HookNativeMatcher(target, event, matcher), root, handlers)...)
@@ -334,7 +370,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 				continue
 			}
 			if err != nil {
-				return runs, adapters.TargetError(target, err)
+				return fail(adapters.TargetError(target, err))
 			}
 			if !matches {
 				run.Reason = fmt.Sprintf("if %q does not match this %s call", rule, payload.Trigger)
@@ -342,8 +378,16 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 				continue
 			}
 		}
-		run.runCommands(hookCall{cfg: cfg, target: target, event: event, root: root, payload: payload, meta: hook.Meta}, hook, hooks, matcher, handlers)
-		add(run)
+		call := hookCall{cfg: cfg, target: target, event: event, root: root, payload: payload, meta: hook.Meta}
+		queue = append(queue, prepared{run: run, exec: func(r *hookTargetRun) { r.runCommands(call, hook, hooks, matcher, handlers) }})
+	}
+	runs := make([]hookTargetRun, 0, len(queue))
+	for _, p := range queue {
+		if p.exec != nil {
+			p.exec(&p.run)
+		}
+		show(p.run)
+		runs = append(runs, p.run)
 	}
 	return runs, nil
 }
@@ -958,4 +1002,19 @@ func judgeHookRuns(name string, runs []hookTargetRun, expect hookrun.Decision) e
 		}
 	}
 	return nil
+}
+
+// codeHookRunFlagError gives a flag mistake a hook run met, on any
+// runtime, the flag error code: a FlagError, or an InputError that names
+// the target or runtime it came from. Any other error stays as it is.
+func codeHookRunFlagError(err error) error {
+	if err == nil || errs.CodeOf(err) != "" {
+		return err
+	}
+	_, isFlag := errors.AsType[hookrun.FlagError](err)
+	_, isInput := errors.AsType[hookrun.InputError](err)
+	if isFlag || isInput {
+		return errs.Coded(errs.CodeFlagConflict, "%w", err)
+	}
+	return err
 }

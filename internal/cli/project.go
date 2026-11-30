@@ -109,11 +109,15 @@ this. The exit code of the binary is passed through.`,
   # Run another command with the project binary
   agnostic-ai project -- hook memory --target codex`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 && (check || bootstrap || args[0] == "project") {
-				return errors.New("project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project")
+			const argsMisuse = "project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project"
+			if len(args) > 0 && (check || bootstrap) {
+				return errs.Coded(errs.CodeFlagConflict, argsMisuse)
+			}
+			if len(args) > 0 && args[0] == "project" {
+				return errors.New(argsMisuse)
 			}
 			if against != "" && !check {
-				return errors.New("project: --against requires --check")
+				return errs.Coded(errs.CodeFlagConflict, "project: --against requires --check")
 			}
 			return runProject(cmd, args, check, bootstrap, against)
 		},
@@ -299,7 +303,7 @@ func projectCommandRoot(args []string) (string, error) {
 	if len(args) >= 2 && args[0] == "hook" && args[1] == "memory" {
 		hook := newHookMemoryCmd()
 		if err := hook.ParseFlags(args[2:]); err != nil {
-			return "", fmt.Errorf("project memory arguments: %w", err)
+			return "", errs.Coded(errs.CodeFlagConflict, "project memory arguments: %w", err)
 		}
 		target, err := hook.Flags().GetString("target")
 		if err != nil {

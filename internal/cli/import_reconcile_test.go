@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -558,4 +559,20 @@ func TestImportReconcile_RevisionFailuresKeepTheirCause(t *testing.T) {
 			t.Errorf("err = %v", err)
 		}
 	})
+}
+
+// A --map value that is malformed, points outside the configured skills
+// tree or repeats a native tree is a flag mistake and carries its code.
+func TestImportReconcile_BadMappingIsAFlagError(t *testing.T) {
+	for _, mapping := range []string{"broken", "other=wrong", "native=.agnostic-ai/skills"} {
+		t.Run(mapping, func(t *testing.T) {
+			reconciledSkillRepo(t)
+
+			_, err := runReconcile(t, "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--map", mapping)
+
+			if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+				t.Errorf("code = %q, want %s: %v", got, errs.CodeFlagConflict, err)
+			}
+		})
+	}
 }

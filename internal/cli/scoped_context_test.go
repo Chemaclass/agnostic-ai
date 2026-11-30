@@ -235,7 +235,7 @@ func TestNew_DirRules(t *testing.T) {
 		want string
 	}{
 		{[]string{"new", "agent", "a", "--dir", "services"}, "--dir is supported only for rules"},
-		{[]string{"new", "rule", "a", "--dir", ""}, "--dir requires a project-relative subdirectory"},
+		{[]string{"new", "rule", "a", "--dir", ""}, "--dir needs a value"},
 		{[]string{"new", "rule", "a", "--dir", "x", "--scope", "y/z"}, "--scope y/z"},
 	} {
 		if _, _, err := runSplit(t, tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {

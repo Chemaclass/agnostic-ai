@@ -233,14 +233,14 @@ func TestDirFlag_NamesAMissingFolderInOneMessage(t *testing.T) {
 	writeFile(t, file, "x")
 	for _, args := range [][]string{{"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
 		_, err := runCLI(t, append(args, "--dir", missing)...)
-		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + missing + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
 		}
 		_, err = runCLI(t, append(args, "--dir", file)...)
-		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + file + ": not a directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 	}
@@ -311,8 +311,11 @@ func TestServe_AddressErrorsArePlainAndSayTheAcceptedForm(t *testing.T) {
 	} {
 		for _, args := range [][]string{{"serve", "--addr", addr}, {"view", "--json", "--addr", addr}} {
 			_, err := runCLI(t, args...)
-			if err == nil || err.Error() != want {
+			if err == nil || err.Error() != "[AAI-302] "+want {
 				t.Errorf("%q: error = %v, want %q", args, err, want)
+			}
+			if err != nil && !strings.Contains(ErrorText(err), "\n  fix: ") {
+				t.Errorf("%q: no fix line in %q", args, ErrorText(err))
 			}
 		}
 	}
@@ -330,18 +333,18 @@ func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
 	odd := filepath.Join(t.TempDir(), "gone\U0000200B")
 	for _, args := range [][]string{{"view", "--json"}, {"view", "--addr", "127.0.0.1:0"}, {"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
 		_, err := runCLI(t, append(args, "--dir", missing)...)
-		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + missing + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 		if !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%v: error %v does not wrap the missing file error", args, err)
 		}
 		_, err = runCLI(t, append(args, "--dir", file)...)
-		if want := "--dir " + file + ": not a directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + file + ": not a directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %v, want %q", args, err, want)
 		}
 		_, err = runCLI(t, append(args, "--dir", odd)...)
-		if want := "--dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
+		if want := "[AAI-302] --dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %q, want %q", args, err, want)
 		}
 	}
@@ -401,7 +404,7 @@ func TestServe_LoopbackExampleUsesTheResolvedPort(t *testing.T) {
 		"localhost:":      "--addr localhost: must use a loopback IP, for example 127.0.0.1:0",
 		"localhost:00080": "--addr localhost:00080 must use a loopback IP, for example 127.0.0.1:80",
 	} {
-		if err := validateServeAddr(addr); err == nil || err.Error() != want {
+		if err := validateServeAddr(addr); err == nil || err.Error() != "[AAI-302] "+want {
 			t.Errorf("%q: error = %q, want %q", addr, err, want)
 		}
 	}
@@ -411,7 +414,11 @@ func TestServe_WordsASwitchBackAddressLikeAnAddr(t *testing.T) {
 	silence(t)
 	cmd := newServeCmd()
 	cmd.SetArgs([]string{"--addr", "127.0.0.1:0", "--switch-back", "127.0.0.1"})
-	if err := cmd.Execute(); err == nil || err.Error() != "--switch-back needs host:port, for example 127.0.0.1:4310" {
+	err := cmd.Execute()
+	if err == nil || err.Error() != "[AAI-302] --switch-back needs host:port, for example 127.0.0.1:4310" {
 		t.Errorf("error = %v", err)
+	}
+	if err != nil && (errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(ErrorText(err), "\n  fix: ")) {
+		t.Errorf("want the flag error code and a fix line: %q", ErrorText(err))
 	}
 }

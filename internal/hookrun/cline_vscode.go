@@ -2,7 +2,6 @@ package hookrun
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,10 +16,10 @@ func BuildClineVSCodeTaskStart(root string, in Input) (Payload, error) {
 		return Payload{Body: in.Raw, Fires: true, Trigger: "task"}, nil
 	}
 	if in.Edit != "" || in.Bash != "" {
-		return Payload{}, errors.New("--edit and --bash build tool events, not TaskStart")
+		return Payload{}, inputErrorf("--edit and --bash build tool events, not TaskStart")
 	}
-	if in.Prompt != "" {
-		return Payload{}, errors.New("--prompt builds UserPromptSubmit, not TaskStart")
+	if in.HasPrompt() {
+		return Payload{}, inputErrorf("--prompt builds UserPromptSubmit, not TaskStart")
 	}
 	return clineMarshal(Payload{Fires: true, Trigger: "task"}, map[string]any{
 		"clineVersion": "", "hookName": "TaskStart", "timestamp": strconv.FormatInt(time.Now().UnixMilli(), 10),

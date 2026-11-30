@@ -496,9 +496,9 @@ func TestNew_UnknownKindWinsOverDir(t *testing.T) {
 func TestNew_BadDirErrorNamesTheDirFlag(t *testing.T) {
 	testutil.Chdir(t, setupEmptyProject(t))
 	for _, tc := range []struct{ value, want string }{
-		{"../x", `--dir "../x": parent traversal is not allowed`},
-		{"/abs", `--dir "/abs": use a project-relative directory`},
-		{"./", `--dir "./": omit --dir for project-wide rules`},
+		{"../x", `[AAI-302] --dir "../x": parent traversal is not allowed`},
+		{"/abs", `[AAI-302] --dir "/abs": use a project-relative directory`},
+		{"./", `[AAI-302] --dir "./": omit --dir for project-wide rules`},
 	} {
 		_, _, err := runSplit(t, "new", "rule", "x", "--dir", tc.value)
 		if err == nil || err.Error() != tc.want {

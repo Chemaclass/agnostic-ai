@@ -75,7 +75,8 @@ func TestGuidedUpgrade_SyncPlanRunsWithoutUpgradeSideEffects(t *testing.T) {
 			if input.reads != 0 {
 				t.Errorf("upgrade prompt read stdin %d times", input.reads)
 			}
-			if !originalRan || len(args) == 1 && !strings.Contains(out.String(), "added:") {
+			// A flag mistake fails in PreRunE, before RunE runs at all.
+			if len(args) == 1 && (!originalRan || !strings.Contains(out.String(), "added:")) {
 				t.Errorf("original plan did not run: %s", out.String())
 			}
 			after, err := os.ReadFile("agnostic-ai.yaml")

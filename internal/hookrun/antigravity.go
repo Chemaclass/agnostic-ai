@@ -75,7 +75,7 @@ func buildAntigravity(event, matcher, root string, in Input) (Payload, error) {
 		return Payload{}, err
 	}
 	if event == "SessionStart" {
-		return Payload{}, fmt.Errorf("hook run builds no antigravity %s payload; pass --payload <file>", event)
+		return Payload{}, inputErrorf("hook run builds no antigravity %s payload; pass --payload <file>", event)
 	}
 	doc := map[string]any{
 		"conversationId": SessionID, "workspacePaths": []string{root}, "transcriptPath": "",
@@ -118,18 +118,15 @@ func buildAntigravity(event, matcher, root string, in Input) (Payload, error) {
 
 // antigravityRawPayload matches a --payload tool call's toolCall.name;
 // the other events ignore the matcher.
-func antigravityRawPayload(event, matcher string, p Payload) (Payload, error) {
+func antigravityRawPayload(event, matcher string, doc map[string]any, p Payload) (Payload, error) {
 	if event != "PreToolUse" && event != "PostToolUse" {
 		return p, nil
 	}
-	var call struct {
-		ToolCall struct {
-			Name string `json:"name"`
-		} `json:"toolCall"`
+	name, err := matchValue(doc, anyEmptyOrStar, matcher, true, "toolCall", "name")
+	if err != nil {
+		return Payload{}, err
 	}
-	_ = json.Unmarshal(p.Body, &call)
-	p.Trigger = call.ToolCall.Name
-	var err error
+	p.Trigger = name
 	p.Fires, err = antigravityMatches(matcher, p.Trigger)
 	return p, err
 }

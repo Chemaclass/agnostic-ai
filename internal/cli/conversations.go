@@ -5,14 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 // briefReadLimit bounds what is read of a brief; Start says when the
@@ -65,6 +68,14 @@ Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) 
   EOF
   agnostic-ai conversations start --tool codex --brief-file brief.md`,
 		Args: cobra.NoArgs,
+		// The tool is checked before the brief is read, and before the
+		// guided upgrade can ask anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("tool") && !conversations.StartsTool(conversations.Tool(tool)) {
+				return errs.Coded(errs.CodeFlagConflict, "unknown tool %q: use claude, codex or cursor", tool)
+			}
+			return checkBriefFileFlag(briefFile)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			brief, err := readBrief(cmd.InOrStdin(), briefFile)
 			if err != nil {
@@ -91,6 +102,23 @@ Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) 
 	cmd.Flags().StringVar(&tool, "tool", "", "Tool for the new conversation: claude, codex or cursor (default: the tool this runs in)")
 	cmd.Flags().StringVar(&briefFile, "brief-file", "", "Read the brief from this file instead of standard input")
 	return cmd
+}
+
+// checkBriefFileFlag refuses a --brief-file that is missing, a folder,
+// or a path through a file, as a flag mistake. Any other error, such as
+// a permission error, is left to readBrief, which keeps its cause.
+func checkBriefFileFlag(path string) error {
+	if path == "" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return errs.Coded(errs.CodeFlagConflict, "could not read the brief: --brief-file %s does not exist", path)
+	case err == nil && info.IsDir():
+		return errs.Coded(errs.CodeFlagConflict, "could not read the brief: --brief-file %s is a folder", path)
+	}
+	return nil
 }
 
 // readBrief reads the brief from path, or from in when path is empty.
