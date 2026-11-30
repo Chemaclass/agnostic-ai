@@ -803,10 +803,8 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 	return rendered
 }
 
-// noteRunReaders records the notes about how other tools read the files a
-// run writes. files holds the final content of each path the run writes,
-// after collision and rules-file winners, so sync, --check and --plan all
-// note what the run leaves on disk.
+// noteRunReaders predicts what other tools read from the planned files
+// after collision and rules-file winners have been applied.
 //
 // Codex: a run that writes the file codex loads its rules from notes each
 // rule there codex cannot scope. Codex's own emit keeps no such note, so a
@@ -840,8 +838,12 @@ func noteRunReaders(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, ru
 	}
 	if (written(vscodeCopilotInstructions) >= 0 || written("AGENTS.md") >= 0) &&
 		existsAfter(vscodeCopilotInstructions) && existsAfter("AGENTS.md") && vscodeReadsRootAgents(cfg, run) {
-		notes.Project("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both " + vscodeCopilotInstructions + " and AGENTS.md; set it to false to load the instructions once")
+		noteVSCodeReadsBoth(notes)
 	}
+}
+
+func noteVSCodeReadsBoth(notes *adapters.Notes) {
+	notes.Project("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both " + vscodeCopilotInstructions + " and AGENTS.md; set it to false to load the instructions once")
 }
 
 // vscodeCopilotInstructions is the Copilot instructions file VS Code chat

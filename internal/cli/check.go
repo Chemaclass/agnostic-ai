@@ -300,6 +300,7 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	if err != nil {
 		return nil, err
 	}
+	found.notePlannedReaders(renders, readerCfg, targets)
 	winners := found.winners
 	sess := adapters.NewSession(out.notes)
 	sess.SetCollisionWinners(winners)

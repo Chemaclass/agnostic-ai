@@ -297,6 +297,8 @@ A tool that lacks the input a flag needs is not run, and the other tools still r
 
 {% <details summary="Events for Codex"> %}
 `--edit` calls `apply_patch` with an `*** Add File:` or `*** Update File:` patch in `tool_input.command`, and `Edit` and `Write` match it.
+
+For `PreCompact` and `PostCompact`, pass `--payload <file>` with `"trigger": "manual"` or `"trigger": "auto"`. A selective matcher needs a string `trigger`. If it is missing or has another type, `hook run` reports `AAI-302` before running handlers.
 {% </details> %}
 
 ### Gemini sample events

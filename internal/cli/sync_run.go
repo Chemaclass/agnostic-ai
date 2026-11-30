@@ -61,13 +61,16 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 	if err := keepHandWrittenMCPFiles(renders, cfg, targets, prior.state.Outputs, opts.backup, opts.keepEdits); err != nil {
 		return nil, nil, err
 	}
-	winners, err := detectRenderedCollisions(renders, cfg, targets, root, prior.state.Backups)
+	found, err := findRenderedCollisions(renders, cfg, targets, root, prior.state.Backups)
 	if err != nil {
 		return nil, nil, err
 	}
+	if opts.dryRun {
+		found.notePlannedReaders(renders, cfg, targets)
+	}
 	noteUnmanagedDoubleStar(cfg, root, opts.output.orDefault())
 	noteUnreadSpecFolders(root, cfg, opts.output.orDefault())
-	return targets, winners, noteUnreadOverlays(root, opts.output.orDefault())
+	return targets, found.winners, noteUnreadOverlays(root, opts.output.orDefault())
 }
 
 // syncRunOptions are the flags one sync pass runs with.
@@ -214,6 +217,9 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	applied := shared.apply(mainSess, opts.dryRun, out)
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), opts.dryRun)
+	if !opts.dryRun {
+		w.noteWrittenReaders(cfg.WithAdditionalTargets(effectiveTargets...), b)
+	}
 	// No session writes after the sweep, so one read of the backups serves
 	// the ignore files and the ledger.
 	var backups map[string]string
@@ -453,6 +459,37 @@ func (w *passWrites) addEmits(emits []targetEmit, dryRun bool) {
 			created, updated, skipped := classifyDetailedWrites(e.writes)
 			w.rows = append(w.rows, emitRow{target: e.target, created: created, updated: updated, skipped: skipped, dur: e.dur})
 		}
+	}
+}
+
+// touched reports whether this run wrote, matched or kept path.
+func (w *passWrites) touched(path string) bool {
+	if _, ok := w.written[path]; ok {
+		return true
+	}
+	for written := range w.written {
+		if samePath(written, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// noteWrittenReaders runs after the sweep, when kept edits, stale files
+// and workspace settings have their final contents.
+func (w *passWrites) noteWrittenReaders(cfg *config.Config, b spec.Bundle) {
+	if len(b.Rules) > 0 && slices.Contains(cfg.Targets, "codex") {
+		path := adapters.CodexRuleDestination(cfg)
+		if w.touched(path) {
+			if content, err := os.ReadFile(path); err == nil {
+				text := strings.ReplaceAll(string(content), "\r\n", "\n")
+				adapters.NoteCodexGlobFallbacks(w.output.notes, cfg, b, text)
+			}
+		}
+	}
+	if (w.touched("AGENTS.md") || w.touched(vscodeCopilotInstructions)) &&
+		fileExists("AGENTS.md") && fileExists(vscodeCopilotInstructions) && adapters.VSCodeReadsRootAgentsNow(cfg) {
+		noteVSCodeReadsBoth(w.output.notes)
 	}
 }
 
@@ -1231,6 +1268,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	mainSess.StartTransaction()
 	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), false)
+	w.noteWrittenReaders(cfg.WithAdditionalTargets(effectiveTargets...), b)
 	backups := syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	for _, l := range applied {
 		if l.changed {

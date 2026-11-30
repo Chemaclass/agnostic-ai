@@ -46,7 +46,7 @@ agnostic-ai sync
 agnostic-ai sync --check
 ```
 
-If you selected Claude Code and Codex, `AGENTS.md` contains your note and `CLAUDE.md` points to it. Edit `.agnostic-ai/AGNOSTIC_AI.md` and sync again to update both. Sync replaces generated files and saves hand edits in `.bak` files. Use `agnostic-ai revert` to restore them.
+If you selected Claude Code and Codex, `AGENTS.md` contains your note and `CLAUDE.md` points to it. Edit `.agnostic-ai/AGNOSTIC_AI.md` and sync again to update both. Sync replaces generated files and saves hand edits in `.bak` files. Use `agnostic-ai revert` to restore them, or `agnostic-ai sync --keep-edits` to leave edited outputs in place.
 
 Run `agnostic-ai upgrade` to update a global npm install in the prefix where it lives. See the [installation guide](https://agnostic-ai.org/docs/installation/) for Homebrew, the install script, Windows, and Go.
 
@@ -63,6 +63,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 - [Set up your project](https://agnostic-ai.org/docs/getting-started/) and see what to commit and which commands to run after editing.
 - [Import an existing setup](https://agnostic-ai.org/docs/migration/) before the first sync.
 - [Choose what to share](https://agnostic-ai.org/docs/why-agnostic-ai/#what-to-add-and-when). Share rules, skills, agents, hooks, MCP servers, settings, and memory.
+- [Test a hook](https://agnostic-ai.org/docs/cli-reference/hook-diagnostics/#codex-sample-events) with `agnostic-ai hook run`. For Codex compaction hooks, set the payload’s `trigger` to `manual` or `auto`.
 - [See what each tool reads](https://agnostic-ai.org/docs/targets/).
 - [Share dependency setup for cloud agents](https://agnostic-ai.org/docs/spec-format/environments/#cloud-sessions) from one environment spec.
 - [Check cloud environment setup](https://agnostic-ai.org/docs/cli-reference/doctor/#doctor-environment) with `agnostic-ai doctor environment`.
