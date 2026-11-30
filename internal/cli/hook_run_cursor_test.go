@@ -216,3 +216,31 @@ func TestHookRun_CursorPromptHookTakesAnEmptyPrompt(t *testing.T) {
 		t.Errorf("the handler did not run:\n%s", out)
 	}
 }
+
+// A session start takes no prompt. Every target refuses --prompt "" for
+// it, Cursor too, and since every payload is checked before any handler
+// starts, Cursor's handler does not run when Claude refuses the input.
+func TestHookRun_APromptOnASessionStartRunsNoHandler(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	for _, args := range [][]string{
+		{"start", "--prompt", ""},
+		{"start", "--prompt", "", "--target", "cursor"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			marker := filepath.Join(dir, "ran")
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cursor, claude]\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "start.yaml"), "name: start\nevent: SessionStart\nx-cursor:\n  event: sessionStart\ncommand: touch "+marker+"\n")
+			mustSync(t)
+
+			_, err := runHookRun(t, args...)
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--prompt") {
+				t.Errorf("err = %v, want %s naming --prompt", err, errs.CodeFlagConflict)
+			}
+			if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+				t.Errorf("a handler ran although the input was refused: %v", statErr)
+			}
+		})
+	}
+}

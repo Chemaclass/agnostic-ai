@@ -177,12 +177,18 @@ func buildGoose(event, matcher, root string, in Input) (Payload, error) {
 	p := Payload{}
 	switch {
 	case slices.Contains(gooseShellEvents, event):
+		if err := rejectUnused(event, in, inputKinds{bash: true}); err != nil {
+			return Payload{}, err
+		}
 		if in.Bash == "" {
 			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		p.Trigger = in.Bash
 		doc["tool_name"], doc["tool_input"], doc["working_dir"] = "shell", map[string]any{"command": in.Bash}, root
 	case slices.Contains(gooseFileEvents, event):
+		if err := rejectUnused(event, in, inputKinds{edit: true}); err != nil {
+			return Payload{}, err
+		}
 		if in.Edit == "" {
 			return Payload{}, inputErrorf("%s needs --edit <path> or --payload <file>", event)
 		}

@@ -259,3 +259,20 @@ func TestPathFlags_KeepTheNotADirectoryCause(t *testing.T) {
 		})
 	}
 }
+
+// --n 0 on mailbox accept and decline is a flag mistake, refused before
+// the session lookup, so it shows even outside a mailbox session.
+func TestMailboxAnswer_ZeroNIsAFlagErrorWithoutASession(t *testing.T) {
+	for _, action := range []string{"accept", "decline"} {
+		t.Run(action, func(t *testing.T) {
+			dir := newProject(t)
+			t.Setenv("HOME", filepath.Join(dir, "home"))
+
+			_, _, err := runSplit(t, "mailbox", action, "th_20261121_7f3a9c10", "--n", "0")
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--n starts at 1") {
+				t.Errorf("err = %v, want %s with the --n guidance", err, errs.CodeFlagConflict)
+			}
+		})
+	}
+}

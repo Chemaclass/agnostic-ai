@@ -54,7 +54,7 @@ func TestHookRun_JSONKeepsItsShapeWhenATargetCannotBeSetUp(t *testing.T) {
 	}
 }
 
-func TestHookRun_JSONCountsTheTargetsBeforeASetupError(t *testing.T) {
+func TestHookRun_JSONRunsNoTargetBeforeASetupError(t *testing.T) {
 	skipWithoutPOSIXShell(t)
 	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: 'Bash(git'\ncommand: 'echo no >&2; exit 2'\n")
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, claude]\n")
@@ -77,7 +77,9 @@ func TestHookRun_JSONCountsTheTargetsBeforeASetupError(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &report); err != nil {
 		t.Fatalf("stdout must be one JSON object: %v\n%s", err, stdout.String())
 	}
-	if len(report.Targets) != 1 || report.Targets[0].Target != "codex" || !report.Targets[0].Counted {
-		t.Errorf("codex ran before claude failed, so it must be kept and counted: %+v", report)
+	// Every payload is checked before any handler starts, so codex does
+	// not run once claude cannot be set up.
+	if len(report.Targets) != 0 || !strings.HasPrefix(report.Error, "claude:") {
+		t.Errorf("no target may run when claude cannot be set up: %+v", report)
 	}
 }

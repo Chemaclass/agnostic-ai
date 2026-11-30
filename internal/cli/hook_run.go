@@ -268,10 +268,25 @@ type hookCommandRun struct {
 // runHookTargets runs hook on each target. hooks is every hook spec in
 // the project, which a target that joins specs in one file needs.
 func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, targets []string, root string, in hookrun.Input, show func(hookTargetRun)) ([]hookTargetRun, error) {
-	var runs []hookTargetRun
-	add := func(r hookTargetRun) {
-		show(r)
-		runs = append(runs, r)
+	// Every target's payload is built and checked before any handler
+	// starts, so an input one target refuses runs nothing on the others.
+	type prepared struct {
+		run  hookTargetRun
+		exec func(*hookTargetRun)
+	}
+	var queue []prepared
+	add := func(r hookTargetRun) { queue = append(queue, prepared{run: r}) }
+	// fail reports the targets checked so far that run nothing anyway,
+	// and the error that stopped the run before any handler started.
+	fail := func(err error) ([]hookTargetRun, error) {
+		var runs []hookTargetRun
+		for _, p := range queue {
+			if p.exec == nil {
+				show(p.run)
+				runs = append(runs, p.run)
+			}
+		}
+		return runs, err
 	}
 	for _, target := range targets {
 		run := hookTargetRun{Target: target, Decision: notRun, Commands: []hookCommandRun{}, Notes: []string{}, Warnings: []string{}, Assumptions: []hookrun.Assumption{}}
@@ -300,7 +315,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		}
 		handlers, err := adapters.HookHandlers(cfg, target, hook, hooks...)
 		if err != nil {
-			return runs, adapters.TargetError(target, err)
+			return fail(adapters.TargetError(target, err))
 		}
 		if len(handlers) == 0 {
 			run.Reason = "no command handler; hook run runs command hooks only"
@@ -317,10 +332,10 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 		// A flag mistake is no one target's fault; codeHookRunFlagError
 		// codes it.
 		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
-			return runs, err
+			return fail(err)
 		}
 		if err != nil {
-			return runs, adapters.TargetError(target, err)
+			return fail(adapters.TargetError(target, err))
 		}
 		run.Event, run.Trigger, run.Decision = event, payload.Trigger, hookrun.Allow
 		run.Warnings = append(run.Warnings, hookFileWarnings(cfg, target, hook.Name, event, adapters.HookNativeMatcher(target, event, matcher), root, handlers)...)
@@ -346,7 +361,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 				continue
 			}
 			if err != nil {
-				return runs, adapters.TargetError(target, err)
+				return fail(adapters.TargetError(target, err))
 			}
 			if !matches {
 				run.Reason = fmt.Sprintf("if %q does not match this %s call", rule, payload.Trigger)
@@ -354,8 +369,16 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 				continue
 			}
 		}
-		run.runCommands(hookCall{cfg: cfg, target: target, event: event, root: root, payload: payload, meta: hook.Meta}, hook, hooks, matcher, handlers)
-		add(run)
+		call := hookCall{cfg: cfg, target: target, event: event, root: root, payload: payload, meta: hook.Meta}
+		queue = append(queue, prepared{run: run, exec: func(r *hookTargetRun) { r.runCommands(call, hook, hooks, matcher, handlers) }})
+	}
+	runs := make([]hookTargetRun, 0, len(queue))
+	for _, p := range queue {
+		if p.exec != nil {
+			p.exec(&p.run)
+		}
+		show(p.run)
+		runs = append(runs, p.run)
 	}
 	return runs, nil
 }

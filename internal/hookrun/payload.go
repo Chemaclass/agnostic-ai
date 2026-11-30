@@ -234,6 +234,25 @@ func inputErrorf(format string, args ...any) error {
 	return InputError{msg: fmt.Sprintf(format, args...)}
 }
 
+// inputKinds says which of --edit, --bash and --prompt an event builds
+// from.
+type inputKinds struct{ edit, bash, prompt bool }
+
+// rejectUnused refuses an input the event does not take, so every
+// target treats a stray --edit, --bash or --prompt the same way rather
+// than some ignoring it.
+func rejectUnused(event string, in Input, takes inputKinds) error {
+	switch {
+	case in.Edit != "" && !takes.edit:
+		return inputErrorf("--edit does not build %s", event)
+	case in.Bash != "" && !takes.bash:
+		return inputErrorf("--bash does not build %s", event)
+	case in.HasPrompt() && !takes.prompt:
+		return inputErrorf("--prompt does not build %s", event)
+	}
+	return nil
+}
+
 // checkInput rejects an input the event has no builder for. pre and post
 // are the target's tool events and prompt its prompt event, "" when it
 // has none.

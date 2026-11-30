@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
@@ -109,10 +111,12 @@ func newMailboxAnswerCmd(action string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// A flag mistake needs no session, so it is checked first.
+			if n < 1 {
+				refused := &mailbox.Refusal{Guard: "format", Reason: "--n starts at 1.", Next: "Pass the number of the handoff message that agnostic-ai mailbox show prints."}
+				return errs.Coded(errs.CodeFlagConflict, "%w", mailboxWording{verb: verb, thread: thread}.refusal(refused))
+			}
 			return runListedMailboxAgent(cmd, mailboxWording{verb: verb, thread: thread}, func(ctx context.Context, agent mailboxAgent) error {
-				if n < 1 {
-					return &mailbox.Refusal{Guard: "format", Reason: "--n starts at 1.", Next: "Pass the number of the handoff message that agnostic-ai mailbox show prints."}
-				}
 				if err := agent.store.AnswerHandoffFromAgent(ctx, agent.me, thread, n, action); err != nil {
 					return err
 				}

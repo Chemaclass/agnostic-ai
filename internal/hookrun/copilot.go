@@ -166,6 +166,21 @@ func copilotMatches(event, matcher string, doc map[string]any) (bool, string, er
 	return ok, value, err
 }
 
+// copilotTakes says which of --edit, --bash and --prompt event, in its
+// camelCase name, builds from. An event hook run builds no payload for
+// takes all, so its own reason names it.
+func copilotTakes(event string) inputKinds {
+	switch event {
+	case "sessionStart":
+		return inputKinds{false, false, false}
+	case "userPromptSubmitted":
+		return inputKinds{false, false, true}
+	case "preToolUse", "postToolUse":
+		return inputKinds{true, true, false}
+	}
+	return inputKinds{true, true, true}
+}
+
 // buildCopilot writes the camelCase payload for a camelCase event and
 // the VS Code compatible one for a PascalCase event.
 func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
@@ -184,6 +199,9 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 		return camel
 	}
 	p := Payload{Fires: true}
+	if err := rejectUnused(event, in, copilotTakes(copilotEvent(event))); err != nil {
+		return Payload{}, err
+	}
 	switch copilotEvent(event) {
 	case "sessionStart":
 		doc["source"] = "startup"

@@ -113,6 +113,25 @@ func cursorMatches(matcher, value string) (bool, error) {
 	return re.MatchString(value), nil
 }
 
+// cursorTakes says which of --edit, --bash and --prompt event builds
+// from. An event hook run builds no payload for takes all, so its own
+// error names it.
+func cursorTakes(event string) inputKinds {
+	switch event {
+	case "beforeShellExecution", "afterShellExecution":
+		return inputKinds{false, true, false}
+	case "preToolUse", "postToolUse":
+		return inputKinds{true, true, false}
+	case "afterFileEdit":
+		return inputKinds{true, false, false}
+	case "beforeSubmitPrompt":
+		return inputKinds{false, false, true}
+	case "sessionStart":
+		return inputKinds{false, false, false}
+	}
+	return inputKinds{true, true, true}
+}
+
 // buildCursor writes Cursor's payload: the common fields every hook
 // gets, plus the event's own. The Write tool's input is undocumented, so
 // --edit builds only afterFileEdit.
@@ -122,6 +141,9 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		"cursor_version": "", "workspace_roots": []string{root}, "user_email": nil, "transcript_path": nil,
 	}
 	p := Payload{}
+	if err := rejectUnused(event, in, cursorTakes(event)); err != nil {
+		return Payload{}, err
+	}
 	switch event {
 	case "beforeShellExecution", "afterShellExecution":
 		if in.Bash == "" {
