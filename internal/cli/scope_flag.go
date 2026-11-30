@@ -2,7 +2,6 @@ package cli
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -176,7 +175,7 @@ func checkScopeFlag(command string, state *scopeFlag, explicit bool) error {
 		return errs.Coded(errs.CodeFlagConflict, "--global means --scope %s and cannot be combined with --scope %s", specScopeUser, state.scope)
 	}
 	if !state.accepted(state.scope) {
-		return fmt.Errorf("%s does not support --scope %s; use %s", command, state.scope, scopeList(state.accepts))
+		return errs.Coded(errs.CodeFlagConflict, "%s does not support --scope %s; use %s", command, state.scope, scopeList(state.accepts))
 	}
 	return nil
 }
@@ -208,9 +207,9 @@ func addProjectOnlyScopeFlag(cmd *cobra.Command, userInstead string) {
 		}
 		switch state.scope {
 		case specScopeUser:
-			return fmt.Errorf("%s works on a project and does not support --scope %s; %s", cmd.CommandPath(), specScopeUser, userInstead)
+			return errs.Coded(errs.CodeFlagConflict, "%s works on a project and does not support --scope %s; %s", cmd.CommandPath(), specScopeUser, userInstead)
 		case specScopeLocal:
-			return fmt.Errorf("%s works on a whole project and does not support --scope %s; `agnostic-ai list --scope %s` shows your personal specs", cmd.CommandPath(), specScopeLocal, specScopeLocal)
+			return errs.Coded(errs.CodeFlagConflict, "%s works on a whole project and does not support --scope %s; `agnostic-ai list --scope %s` shows your personal specs", cmd.CommandPath(), specScopeLocal, specScopeLocal)
 		}
 		return nil
 	})

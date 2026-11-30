@@ -69,19 +69,26 @@ var cursorFixedMatchValues = map[string]string{
 // the subagent type for the subagent events, and a fixed name for the
 // rest. It is "" for an event Cursor names no matcher value for.
 func cursorMatchValue(event string, doc map[string]any) string {
-	var field string
-	switch event {
-	case "beforeShellExecution", "afterShellExecution":
-		field = "command"
-	case "preToolUse", "postToolUse", "postToolUseFailure":
-		field = "tool_name"
-	case "subagentStart", "subagentStop":
-		field = "subagent_type"
-	default:
+	field := cursorMatchField(event)
+	if field == "" {
 		return cursorFixedMatchValues[event]
 	}
 	value, _ := doc[field].(string)
 	return value
+}
+
+// cursorMatchField is the payload field a Cursor matcher tests for
+// event, "" for an event matched against a fixed name or nothing.
+func cursorMatchField(event string) string {
+	switch event {
+	case "beforeShellExecution", "afterShellExecution":
+		return "command"
+	case "preToolUse", "postToolUse", "postToolUseFailure":
+		return "tool_name"
+	case "subagentStart", "subagentStop":
+		return "subagent_type"
+	}
+	return ""
 }
 
 // FireAndForget reports whether target starts the hooks of event without
@@ -113,6 +120,25 @@ func cursorMatches(matcher, value string) (bool, error) {
 	return re.MatchString(value), nil
 }
 
+// cursorTakes says which of --edit, --bash and --prompt event builds
+// from. An event hook run builds no payload for takes all, so its own
+// error names it.
+func cursorTakes(event string) inputKinds {
+	switch event {
+	case "beforeShellExecution", "afterShellExecution":
+		return inputKinds{false, true, false}
+	case "preToolUse", "postToolUse":
+		return inputKinds{true, true, false}
+	case "afterFileEdit":
+		return inputKinds{true, false, false}
+	case "beforeSubmitPrompt":
+		return inputKinds{false, false, true}
+	case "sessionStart":
+		return inputKinds{false, false, false}
+	}
+	return inputKinds{true, true, true}
+}
+
 // buildCursor writes Cursor's payload: the common fields every hook
 // gets, plus the event's own. The Write tool's input is undocumented, so
 // --edit builds only afterFileEdit.
@@ -122,10 +148,13 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		"cursor_version": "", "workspace_roots": []string{root}, "user_email": nil, "transcript_path": nil,
 	}
 	p := Payload{}
+	if err := rejectUnused(event, in, cursorTakes(event)); err != nil {
+		return Payload{}, err
+	}
 	switch event {
 	case "beforeShellExecution", "afterShellExecution":
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		doc["command"], doc["sandbox"] = in.Bash, false
 		if event == "beforeShellExecution" {
@@ -139,7 +168,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 			return Payload{}, Unbuilt{"Cursor documents no tool_input for its Write tool; pass --payload <file>"}
 		}
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		doc["tool_name"], doc["tool_use_id"], doc["cwd"] = "Shell", toolUseID, root
 		doc["tool_input"] = map[string]any{"command": in.Bash, "working_directory": root}
@@ -149,14 +178,14 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		p.Trigger = "Shell"
 	case "afterFileEdit":
 		if in.Edit == "" {
-			return Payload{}, fmt.Errorf("%s needs --edit <path> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --edit <path> or --payload <file>", event)
 		}
 		doc["file_path"] = absPath(root, in.Edit)
 		doc["edits"] = []any{map[string]any{"old_string": "", "new_string": ""}}
 		p.Trigger = "Write"
 	case "beforeSubmitPrompt":
-		if in.Prompt == "" {
-			return Payload{}, fmt.Errorf("%s needs --prompt <text> or --payload <file>", event)
+		if !in.HasPrompt() {
+			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		doc["prompt"], doc["attachments"] = in.Prompt, []any{}
 		p.Trigger = "prompt"
@@ -164,7 +193,7 @@ func buildCursor(event, matcher, root string, in Input) (Payload, error) {
 		doc["session_id"], doc["is_background_agent"], doc["composer_mode"] = SessionID, false, "agent"
 		p.Trigger = "session"
 	default:
-		return Payload{}, fmt.Errorf("hook run builds no cursor %s payload; pass --payload <file>", event)
+		return Payload{}, inputErrorf("hook run builds no cursor %s payload; pass --payload <file>", event)
 	}
 	if event != "sessionStart" {
 		fires, err := cursorMatches(matcher, cursorMatchValue(event, doc))

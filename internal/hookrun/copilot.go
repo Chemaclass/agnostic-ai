@@ -85,7 +85,9 @@ func copilotClaudeMatches(matcher, claudeName string) (bool, error) {
 	}
 	if copilotClaudeAlternation.MatchString(matcher) {
 		for _, token := range strings.Split(matcher, "|") {
-			if token == claudeName || copilotClaudeNames[token] == claudeName || token == "Task" && claudeName == "Agent" {
+			// A token with no Claude name must not equal an empty one.
+			mapped, known := copilotClaudeNames[token]
+			if token == claudeName || known && mapped == claudeName || token == "Task" && claudeName == "Agent" {
 				return true, nil
 			}
 		}
@@ -149,7 +151,10 @@ func jsRegexMismatch(pattern string) string {
 // event without a documented matcher fires for everything.
 func copilotMatches(event, matcher string, doc map[string]any) (bool, string, error) {
 	if event == "PreToolUse" || event == "PermissionRequest" {
-		name, _ := doc["tool_name"].(string)
+		name, err := matchValue(doc, anyCopilot, matcher, true, "tool_name")
+		if err != nil {
+			return false, "", err
+		}
 		ok, err := copilotClaudeMatches(matcher, name)
 		return ok, name, err
 	}
@@ -161,9 +166,27 @@ func copilotMatches(event, matcher string, doc map[string]any) (bool, string, er
 	if field == "" {
 		return true, "", nil
 	}
-	value, _ := doc[field].(string)
+	value, err := matchValue(doc, anyEmpty, matcher, true, field)
+	if err != nil {
+		return false, "", err
+	}
 	ok, err := copilotRegexMatches(matcher, value)
 	return ok, value, err
+}
+
+// copilotTakes says which of --edit, --bash and --prompt event, in its
+// camelCase name, builds from. An event hook run builds no payload for
+// takes all, so its own reason names it.
+func copilotTakes(event string) inputKinds {
+	switch event {
+	case "sessionStart":
+		return inputKinds{false, false, false}
+	case "userPromptSubmitted":
+		return inputKinds{false, false, true}
+	case "preToolUse", "postToolUse":
+		return inputKinds{true, true, false}
+	}
+	return inputKinds{true, true, true}
 }
 
 // buildCopilot writes the camelCase payload for a camelCase event and
@@ -184,13 +207,16 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 		return camel
 	}
 	p := Payload{Fires: true}
+	if err := rejectUnused(event, in, copilotTakes(copilotEvent(event))); err != nil {
+		return Payload{}, err
+	}
 	switch copilotEvent(event) {
 	case "sessionStart":
 		doc["source"] = "startup"
 		p.Trigger = "session"
 	case "userPromptSubmitted":
-		if in.Prompt == "" {
-			return Payload{}, fmt.Errorf("%s needs --prompt <text> or --payload <file>", event)
+		if !in.HasPrompt() {
+			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		doc["prompt"] = in.Prompt
 		p.Trigger = "prompt"
@@ -199,7 +225,7 @@ func buildCopilot(event, matcher, root string, in Input) (Payload, error) {
 			return Payload{}, Unbuilt{"Copilot documents no toolArgs for edit, create, or apply_patch; pass --payload <file>"}
 		}
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		if event == "PostToolUse" {
 			return Payload{}, Unbuilt{"Copilot documents the Claude tool name on PreToolUse only, not the tool_name of PostToolUse; pass --payload <file>"}

@@ -81,9 +81,9 @@ var sourceMarkerRE = regexp.MustCompile(`(?m)^[ \t]*<!--\s*source:\s*(\S+)(?:\s+
 func validateExplainInput(args []string, file, target string) error {
 	switch {
 	case file != "" && len(args) > 0:
-		return errors.New("--file cannot be combined with a spec or error code argument")
+		return errs.Coded(errs.CodeFlagConflict, "--file cannot be combined with a spec or error code argument")
 	case file != "" && target == "":
-		return fmt.Errorf("--file requires --target (supported: %s)", strings.Join(fileContextTargets, ", "))
+		return errs.Coded(errs.CodeFlagConflict, "--file requires --target (supported: %s)", strings.Join(fileContextTargets, ", "))
 	case file == "" && target != "":
 		return errs.Coded(errs.CodeFlagConflict, "--target needs --file or --context")
 	case file == "" && len(args) == 0:
@@ -96,48 +96,46 @@ func validateExplainInput(args []string, file, target string) error {
 // project file for target, using the output sync would plan. It writes
 // nothing: every emission runs in capture mode.
 func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string) (explainFileOutput, error) {
-	return explainFileScope(input, target, cfg, b, projectRoot, false)
+	out, err := explainFileScope(input, target, cfg, b, projectRoot, false)
+	return out, codeFileFlagError(err)
 }
+
+// codeFileFlagError gives a --file path outside the project, or a
+// --target that file context does not cover, the flag error code for
+// the command line. The served context view shows the plain error.
+func codeFileFlagError(err error) error {
+	_, outside := errors.AsType[outsideProjectError](err)
+	_, unsupported := errors.AsType[unsupportedFileTargetError](err)
+	if outside || unsupported {
+		return errs.Coded(errs.CodeFlagConflict, "%w", err)
+	}
+	return err
+}
+
+// unsupportedFileTargetError is a --target whose instructions file
+// context cannot report.
+type unsupportedFileTargetError struct{ target string }
+
+func (e unsupportedFileTargetError) Error() string {
+	return fmt.Sprintf("explain --file: target %q is unsupported (supported: %s)", e.target, strings.Join(fileContextTargets, ", "))
+}
+
+// outsideProjectError is a --file path outside the project. The command
+// line gives it the flag error code; the context view shows it as is.
+type outsideProjectError struct{ input string }
+
+func (e outsideProjectError) Error() string { return e.input + ": file is outside the project" }
 
 // explainFileScope is explainFile for the context report, which passes
 // notesOnly: there a directory or an unreadable path is noted like a missing file, since
 // its callers read an error as a rejected file and target.
 func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string, notesOnly bool) (explainFileOutput, error) {
-	if !slices.Contains(fileContextTargets, target) {
-		return explainFileOutput{}, fmt.Errorf("explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
-	}
-	if !slices.Contains(cfg.Targets, target) {
-		return explainFileOutput{}, notATargetError(target, cfg.Targets)
-	}
-	_, rel, err := normalizeInputPath(input, projectRoot)
+	rel, fileNote, err := explainFilePath(input, target, projectRoot, notesOnly)
 	if err != nil {
 		return explainFileOutput{}, err
 	}
-	rel = filepath.ToSlash(rel)
-	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-		return explainFileOutput{}, fmt.Errorf("%s: file is outside the project", input)
-	}
-	// A planned file is a fair question, so a missing path still gets an
-	// answer. A directory matches no file pattern and would mislead.
-	var fileNote string
-	info, statErr := statInProject(projectRoot, rel)
-	switch {
-	case errors.Is(statErr, os.ErrNotExist):
-		fileNote = rel + " does not exist; matching is by path only"
-	case statErr != nil:
-		// os.Stat names the path itself, so keep only its cause.
-		if pathErr, ok := errors.AsType[*fs.PathError](statErr); ok {
-			statErr = pathErr.Err
-		}
-		if !notesOnly {
-			return explainFileOutput{}, fmt.Errorf("%s: %w", input, statErr)
-		}
-		// The context view reports by path, as it did before the check.
-		fileNote = fmt.Sprintf("%s cannot be read (%v); matching is by path only", rel, statErr)
-	case info.IsDir() && notesOnly:
-		fileNote = rel + " is a directory, not a file"
-	case info.IsDir():
-		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
+	if !slices.Contains(cfg.Targets, target) {
+		return explainFileOutput{}, notATargetError(target, cfg.Targets)
 	}
 
 	defer swapWarner(io.Discard)()
@@ -468,6 +466,47 @@ func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) er
 		_, _ = fmt.Fprintf(out, "      %s\n", detail)
 	}
 	return nil
+}
+
+// explainFilePath checks what --file and --target say without the
+// project config: a target the report cannot model, a path outside the
+// project, and a folder are mistakes. It returns the project-relative
+// path and a note when the file is not on disk, so a planned file still
+// gets an answer.
+func explainFilePath(input, target, projectRoot string, notesOnly bool) (rel, fileNote string, err error) {
+	if !slices.Contains(fileContextTargets, target) {
+		return "", "", unsupportedFileTargetError{target: target}
+	}
+	_, rel, err = normalizeInputPath(input, projectRoot)
+	if err != nil {
+		return "", "", err
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
+		return "", "", outsideProjectError{input: input}
+	}
+	// A planned file is a fair question, so a missing path still gets an
+	// answer. A directory matches no file pattern and would mislead.
+	info, statErr := statInProject(projectRoot, rel)
+	switch {
+	case errors.Is(statErr, os.ErrNotExist):
+		fileNote = rel + " does not exist; matching is by path only"
+	case statErr != nil:
+		// os.Stat names the path itself, so keep only its cause.
+		if pathErr, ok := errors.AsType[*fs.PathError](statErr); ok {
+			statErr = pathErr.Err
+		}
+		if !notesOnly {
+			return "", "", fmt.Errorf("%s: %w", input, statErr)
+		}
+		// The context view reports by path, as it did before the check.
+		fileNote = fmt.Sprintf("%s cannot be read (%v); matching is by path only", rel, statErr)
+	case info.IsDir() && notesOnly:
+		fileNote = rel + " is a directory, not a file"
+	case info.IsDir():
+		return "", "", errs.Coded(errs.CodeFlagConflict, "%s: is a directory; --file takes a file", input)
+	}
+	return rel, fileNote, nil
 }
 
 // statInProject stats rel through a root opened at projectRoot, so a

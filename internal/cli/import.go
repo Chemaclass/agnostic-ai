@@ -87,21 +87,25 @@ func newImportCmd() *cobra.Command {
 			}
 			return cobra.MinimumNArgs(1)(cmd, args)
 		},
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			switch {
+			case userLevel && diff:
+				return errs.Coded(errs.CodeFlagConflict, "--scope user does not support --diff")
+			case userLevel && overwrite:
+				return errs.Coded(errs.CodeFlagConflict, "--scope user does not support --overwrite")
+			case !userLevel && diff && !dryRun:
+				return errs.Coded(errs.CodeFlagConflict, "--diff requires --dry-run")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if userLevel {
-				if diff {
-					return errs.Coded(errs.CodeFlagConflict, "--scope user does not support --diff")
-				}
-				if overwrite {
-					return errs.Coded(errs.CodeFlagConflict, "--scope user does not support --overwrite")
-				}
 				return runImportUser(cmd, args, dryRun)
 			}
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
-			}
-			if diff && !dryRun {
-				return errs.Coded(errs.CodeFlagConflict, "--diff requires --dry-run")
 			}
 			// A name that cannot run, or a folder with no project, fails
 			// before a preview prints a plan or the lock writes

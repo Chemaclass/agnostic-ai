@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -65,10 +66,28 @@ func NewRootCmd(version string) *cobra.Command {
 		vf.Shorthand = ""
 	}
 
+	// A flag cobra cannot parse, such as an unknown flag, a flag with no
+	// value or a value of the wrong type, gets the flag error code. The
+	// message stays cobra's. A command with its own handler keeps it.
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		return errs.Coded(errs.CodeFlagConflict, "%w", err)
+	})
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		v, _ := cmd.Flags().GetCount("verbose")
 		if quiet && v > 0 {
-			return errors.New("--quiet and --verbose are mutually exclusive")
+			return errs.Coded(errs.CodeFlagConflict, "--quiet and --verbose are mutually exclusive")
+		}
+		if err := checkEmptyFlags(cmd); err != nil {
+			return err
+		}
+		// Cobra checks required flags and flag groups after this hook,
+		// with plain errors. Checking them here first gives a missing or
+		// conflicting flag the flag error code; the message stays cobra's.
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return errs.Coded(errs.CodeFlagConflict, "%w", err)
+		}
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return errs.Coded(errs.CodeFlagConflict, "%w", err)
 		}
 		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}
 		gitquery.Reset()
@@ -139,6 +158,7 @@ func NewRootCmd(version string) *cobra.Command {
 	setUsage(root)
 	signRootHelp(root)
 	profileEachRun(root, &profilePath)
+	checkBlankListOccurrences(root)
 	guidedUpgradeEachRun(root)
 	return root
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -38,7 +39,7 @@ func resolveNewPlace(scope, kind, name string) (newPlace, error) {
 			return newPlace{}, err
 		}
 		if path == "" {
-			return newPlace{}, fmt.Errorf("--scope %s has no %s specs; it takes: %s", specScopeUser, kind, strings.Join(userScopeKinds(), ", "))
+			return newPlace{}, errs.Coded(errs.CodeFlagConflict, "--scope %s has no %s specs; it takes: %s", specScopeUser, kind, strings.Join(userScopeKinds(), ", "))
 		}
 		return newPlace{scope: scope, path: path}, nil
 	}

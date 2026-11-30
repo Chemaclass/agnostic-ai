@@ -236,10 +236,16 @@ func newMigrateCmd() *cobra.Command {
 			}
 			return cobra.NoArgs(cmd, args)
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if list && dryRun {
 				return errs.Coded(errs.CodeFlagConflict, "--list cannot be combined with --dry-run")
 			}
+			_, err := selectMigrations(cmd.Flags().Changed("only"), only)
+			return err
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
 			scope, err := resolveMigrationScope(userLevel)
 			if err != nil {
 				return err
@@ -336,7 +342,7 @@ func selectMigrations(set bool, only []string) ([]specMigration, error) {
 	}
 	for _, g := range only {
 		if !slices.Contains(groups, g) {
-			return nil, fmt.Errorf("--only: no migration group %q; groups: %s", g, strings.Join(slices.Compact(slices.Sorted(slices.Values(groups))), ", "))
+			return nil, errs.Coded(errs.CodeFlagConflict, "--only: no migration group %q; groups: %s", g, strings.Join(slices.Compact(slices.Sorted(slices.Values(groups))), ", "))
 		}
 	}
 	for _, m := range specMigrations {

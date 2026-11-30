@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
@@ -64,17 +65,20 @@ func newGraphCmd() *cobra.Command {
   agnostic-ai graph --target claude
   agnostic-ai graph --spec no-console-log
   agnostic-ai graph --kind rule`,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			format, err := formatWithJSONFlag(cmd, format, jsonOut, graphFormatJSON)
-			if err != nil {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			// RunE reads the resolved format.
+			var err error
+			if format, err = formatWithJSONFlag(cmd, format, jsonOut, graphFormatJSON); err != nil {
 				return err
 			}
 			if err := validateGraphFormat(format); err != nil {
 				return err
 			}
-			if err := validateGraphKind(kindFilter); err != nil {
-				return err
-			}
+			return validateGraphKind(kindFilter)
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, bundle, err := loadProject(".")
 			if err != nil {
 				return err
@@ -116,7 +120,7 @@ func validateGraphFormat(f string) error {
 	case graphFormatText, graphFormatMermaid, graphFormatDOT, graphFormatJSON:
 		return nil
 	}
-	return fmt.Errorf("unknown --format %q (want text, mermaid, dot, or json)", f)
+	return errs.Coded(errs.CodeFlagConflict, "--format: expected %q, %q, %q, or %q, got %q", "text", "mermaid", "dot", "json", f)
 }
 
 func validateGraphKind(kind string) error {
@@ -131,9 +135,9 @@ func validateGraphKind(kind string) error {
 		return nil
 	}
 	if s := suggest.Name(kind, kinds); s != "" {
-		return fmt.Errorf("unknown --kind %q (did you mean %s?); expected one of: %s", kind, s, strings.Join(kinds, ", "))
+		return errs.Coded(errs.CodeFlagConflict, "unknown --kind %q (did you mean %s?); expected one of: %s", kind, s, strings.Join(kinds, ", "))
 	}
-	return fmt.Errorf("unknown --kind %q; expected one of: %s", kind, strings.Join(kinds, ", "))
+	return errs.Coded(errs.CodeFlagConflict, "unknown --kind %q; expected one of: %s", kind, strings.Join(kinds, ", "))
 }
 
 // validateGraphSpec rejects a --spec name that no loaded spec has, so a
@@ -151,9 +155,9 @@ func validateGraphSpec(name string, b spec.Bundle) error {
 		names = append(names, e.Name)
 	}
 	if s := suggest.Name(name, names); s != "" {
-		return fmt.Errorf("unknown --spec %q (did you mean %s?)", name, s)
+		return errs.Coded(errs.CodeFlagConflict, "unknown --spec %q (did you mean %s?)", name, s)
 	}
-	return fmt.Errorf("unknown --spec %q; run `agnostic-ai list` to see the spec names", name)
+	return errs.Coded(errs.CodeFlagConflict, "unknown --spec %q; run `agnostic-ai list` to see the spec names", name)
 }
 
 // graphFilter narrows the graph to one spec, target, or kind. An empty

@@ -20,6 +20,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func newDoctorRTKCmd() *cobra.Command {
@@ -32,10 +33,15 @@ func newDoctorRTKCmd() *cobra.Command {
 			"Compares simple declared Bash rules in planned project settings, or native project settings when no settings file is planned, plus local and user Claude settings. " +
 			"Managed settings, plugins, session flags, and live approval outcomes remain unknown. No permissions are changed.",
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
 			if strings.TrimSpace(command) == "" || len(command) > 8192 {
-				return errors.New("--command must contain between 1 and 8192 bytes")
+				return errs.Coded(errs.CodeFlagConflict, "--command must contain between 1 and 8192 bytes")
 			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			report, err := collectRTKReport(command)
 			if err != nil {
 				return err

@@ -72,7 +72,9 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
   # Also list Claude Code cloud sessions and Codex cloud threads
   agnostic-ai serve --scope user --cloud-sessions`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if apiOnly && (cmd.Flags().Changed("ui") || open) {
 				return errs.Coded(errs.CodeFlagConflict, "--api-only cannot be combined with --ui or --open")
 			}
@@ -91,12 +93,16 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			// A project server lists the conversations started in the
 			// project, and a cloud session names no folder.
 			if cloudSessions && !userLevel {
-				return errors.New("--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
+				return errs.Coded(errs.CodeFlagConflict, "--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
 			}
-			var err error
-			if uiDir, err = resolveServeUIDir(uiDir); err != nil {
+			if err := checkProjectDirFlag(cmd, dir); err != nil {
 				return err
 			}
+			var err error
+			uiDir, err = resolveServeUIDir(uiDir)
+			return err
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			companion := takeCompanionSecret()
 			// Only a companion older than this agnostic-ai starts a server
 			// this way without a secret; its sends would all be refused.
@@ -242,7 +248,7 @@ func validateSwitchBack(addr string) error {
 		return err
 	}
 	if _, port, _ := net.SplitHostPort(addr); strings.TrimLeft(port, "0") == "" {
-		return fmt.Errorf("--switch-back %s needs a port other than 0", addr)
+		return errs.Coded(errs.CodeFlagConflict, "--switch-back %s needs a port other than 0", addr)
 	}
 	return nil
 }
@@ -253,7 +259,7 @@ func normalizeAllowedOrigins(origins []string) error {
 	for i, origin := range origins {
 		parsed, err := authority.ParseOrigin(origin)
 		if err != nil {
-			return fmt.Errorf("--allow-origin: %w", err)
+			return errs.Coded(errs.CodeFlagConflict, "--allow-origin: %w", err)
 		}
 		origins[i] = parsed
 	}
@@ -270,8 +276,15 @@ func resolveServeUIDir(dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve --ui %s: %w", dir, err)
 	}
-	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("--ui %s is not a directory", dir)
+	info, err := os.Stat(abs)
+	msg := "--ui " + dir + " is not a directory"
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return "", flagPathError(err, msg)
+	case err != nil:
+		return "", fmt.Errorf("--ui %s: %w", dir, err)
+	case !info.IsDir():
+		return "", flagPathError(syscall.ENOTDIR, msg)
 	}
 	return abs, nil
 }
@@ -549,7 +562,7 @@ var lookupServePort = net.LookupPort
 func validateAddrFlag(flag, addr string) error {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return errors.New(flag + " needs host:port, for example " + defaultServeAddr)
+		return errs.Coded(errs.CodeFlagConflict, "%s needs host:port, for example %s", flag, defaultServeAddr)
 	}
 	// The listener takes what this takes, so this refuses only what it
 	// would refuse, without binding: an empty port and 0 ask for any
@@ -561,18 +574,18 @@ func validateAddrFlag(flag, addr string) error {
 	if port != "" && strings.Trim(port, "0123456789") == "" {
 		n, err := strconv.ParseUint(port, 10, 64)
 		if err != nil || n > 65535 {
-			return fmt.Errorf("%s: port %s is out of range (1 to 65535)", flag, port)
+			return errs.Coded(errs.CodeFlagConflict, "%s: port %s is out of range (1 to 65535)", flag, port)
 		}
 		number = int(n)
 	} else if port != "" {
 		n, err := lookupServePort("tcp", port)
 		if err != nil {
-			return fmt.Errorf("%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
+			return errs.Coded(errs.CodeFlagConflict, "%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
 		}
 		number = n
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
+		return errs.Coded(errs.CodeFlagConflict, "%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
 	}
 	return nil
 }

@@ -38,11 +38,21 @@ type guidedUpgradeDeps struct {
 // exact arguments to newer ones, so never rename or remove them.
 var guidedRequiresArgs = []string{"upgrade", "--requires", "--guided"}
 
+// guidedUpgradeEligible and guidedUpgradeRunDeps are what the RunE
+// wrapper asks before a command runs; tests replace them.
+var (
+	guidedUpgradeEligible = automaticUpgradeEligible
+	guidedUpgradeRunDeps  = defaultGuidedUpgradeDeps
+)
+
+// guidedUpgradeEachRun offers the guided upgrade at the start of every
+// RunE. A command's flag checks run in PreRunE, before this, so a flag
+// mistake fails before anything is asked or installed.
 func guidedUpgradeEachRun(cmd *cobra.Command) {
 	if run := cmd.RunE; run != nil {
 		cmd.RunE = func(c *cobra.Command, args []string) error {
-			if automaticUpgradeEligible(c, runningVersion) {
-				handled, err := runGuidedUpgrade(c, runningVersion, defaultGuidedUpgradeDeps())
+			if guidedUpgradeEligible(c, runningVersion) {
+				handled, err := runGuidedUpgrade(c, runningVersion, guidedUpgradeRunDeps())
 				if handled || err != nil {
 					return err
 				}

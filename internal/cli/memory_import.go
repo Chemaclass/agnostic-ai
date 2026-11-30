@@ -12,11 +12,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 // Values `memory import --from` accepts.
@@ -57,15 +59,29 @@ func newMemoryImportCmd() *cobra.Command {
   # After switching memory.personal to repo
   agnostic-ai memory import --from checkout`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
 			if (from == "") == (path == "") {
-				return errors.New("pass one of --from or --path")
+				return errs.Coded(errs.CodeFlagConflict, "pass one of --from or --path")
+			}
+			// The store name is checked before the project is looked for,
+			// so a typo reads the same inside a project and outside one.
+			if from != "" && !slices.Contains(memoryImportSources, from) {
+				return errs.Coded(errs.CodeFlagConflict, "--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
 			}
 			for _, name := range pick.skip {
 				if slices.Contains(pick.only, name) {
-					return fmt.Errorf("%s is in both --only and --skip; pick one", name)
+					return errs.Coded(errs.CodeFlagConflict, "%s is in both --only and --skip; pick one", name)
 				}
 			}
+			if path != "" {
+				_, err := checkMemoryPathFlag(path)
+				return err
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := memoryCommandProject()
 			if err != nil {
 				return err
@@ -114,16 +130,30 @@ func newMemoryImportCmd() *cobra.Command {
 	return cmd
 }
 
+// checkMemoryPathFlag returns the absolute folder --path names. A path
+// that is missing or no folder is a flag mistake; a folder it cannot
+// read keeps its cause.
+func checkMemoryPathFlag(path string) (string, error) {
+	dir, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case err == nil && !info.IsDir(), errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return "", errs.Coded(errs.CodeFlagConflict, "no memory store at %s", filepath.ToSlash(dir))
+	case err != nil:
+		return "", fmt.Errorf("--path: %w", err)
+	}
+	return dir, nil
+}
+
 // memoryImportSource returns the folder `memory import` copies from.
 func memoryImportSource(root, from, path string) (string, error) {
 	var dir string
 	switch from {
 	case "":
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", path, err)
-		}
-		dir = abs
+		return checkMemoryPathFlag(path)
 	case memorySourceClaude:
 		native, ok, err := adapters.NativeMemoryDir(memorySourceClaude, root)
 		if err != nil {
@@ -142,9 +172,10 @@ func memoryImportSource(root, from, path string) (string, error) {
 		}
 		dir = repo
 	default:
-		return "", fmt.Errorf("--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
+		return "", errs.Coded(errs.CodeFlagConflict, "--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
 	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
 		hint := ""
 		if from == memorySourceClaude {
 			hint = "; Claude Code keeps its auto memory there unless a setting moves it, so pass --path <folder> to copy from another one"
@@ -298,24 +329,27 @@ func planMemoryImport(source, target, label string, pick memoryImportPick) (memo
 	return plan, err
 }
 
-func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImportPick, declined map[string]string, isImported func(string, string) bool) ([]memoryCopy, []string) {
+// readSourceFacts reads the source's fact files. unread maps each .md
+// file it could not read to the reason.
+func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImportPick, declined map[string]string, isImported func(string, string) bool) ([]memoryCopy, map[string]error) {
 	var facts []memoryCopy
-	var unread []string
+	unread := map[string]error{}
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() || filepath.Ext(name) != ".md" || name == memoryIndexFile {
 			continue
 		}
-		reason := "not a regular file"
+		readErr := errors.New("not a regular file")
 		if e.Type().IsRegular() {
 			body, err := readMemoryFact(filepath.Join(p.source, name))
 			if err == nil {
 				facts = append(facts, memoryCopy{file: name, body: body})
 				continue
 			}
-			reason = err.Error()
+			readErr = err
 		}
-		unread = append(unread, name)
+		reason := readErr.Error()
+		unread[name] = readErr
 		switch sum, ok := declined[p.label+"/"+name]; {
 		case slices.Contains(pick.only, name) || isImported(name, name):
 		case pick.declinesFile(name):
@@ -332,8 +366,8 @@ func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImp
 	return facts, unread
 }
 
-func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread []string, pick memoryImportPick) ([]memoryCopy, error) {
-	index := sourceIndex(p.source)
+func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread map[string]error, pick memoryImportPick) ([]memoryCopy, error) {
+	index, indexErr := readSourceIndex(p.source)
 	lines := sourceIndexLines(index)
 	for i, f := range facts {
 		if line, ok := lines[f.file]; ok {
@@ -350,13 +384,25 @@ func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread []stri
 		facts = append(facts, fact)
 	}
 	for _, name := range pick.only {
-		if !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) {
-			return nil, fmt.Errorf("--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
+		if slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) {
+			continue
 		}
+		// A fact that is there but cannot be read is no flag mistake, and
+		// neither is the notes fact of an index that cannot be read.
+		if err, ok := unread[name]; ok {
+			return nil, fmt.Errorf("--only %s: %w", name, withPath(filepath.Join(p.source, name), err))
+		}
+		if indexErr != nil && isIndexNotesName(p.label, name) {
+			return nil, fmt.Errorf("--only %s: %w", name, indexErr)
+		}
+		return nil, errs.Coded(errs.CodeFlagConflict, "--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 	}
 	for _, name := range pick.skip {
-		if !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !slices.Contains(unread, name) {
-			return nil, fmt.Errorf("--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
+		if _, isUnread := unread[name]; !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !isUnread {
+			if indexErr != nil && isIndexNotesName(p.label, name) {
+				return nil, fmt.Errorf("--skip %s: %w", name, indexErr)
+			}
+			return nil, errs.Coded(errs.CodeFlagConflict, "--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 		}
 	}
 	return facts, nil
@@ -476,11 +522,30 @@ func memorySecretLine(text string) int {
 // sourceIndex returns the lines of the index in dir, or nil when it is
 // missing or not a regular file.
 func sourceIndex(dir string) []string {
-	body, err := readMemoryFact(filepath.Join(dir, memoryIndexFile))
-	if err != nil {
-		return nil
+	index, _ := readSourceIndex(dir)
+	return index
+}
+
+// readSourceIndex is sourceIndex with the reason an index that is there
+// could not be read. A source without an index has no error.
+func readSourceIndex(dir string) ([]string, error) {
+	path := filepath.Join(dir, memoryIndexFile)
+	body, err := readMemoryFact(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return strings.Split(strings.TrimRight(string(normalizeNewlines(body)), "\n"), "\n")
+	if err != nil {
+		return nil, withPath(path, err)
+	}
+	return strings.Split(strings.TrimRight(string(normalizeNewlines(body)), "\n"), "\n"), nil
+}
+
+// withPath returns err naming path once: a path error already names it.
+func withPath(path string, err error) error {
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		return err
+	}
+	return fmt.Errorf("%s: %w", path, err)
 }
 
 // sourceIndexLines returns, for each fact file the index links,
@@ -525,14 +590,46 @@ var memoryNotesLabels = map[string]string{
 	memorySourceRepo:     "the repository's personal memory",
 }
 
-// memoryNotesFact keeps the notes of a source index as one fact, since
-// the target index holds only links.
-func memoryNotesFact(label string, notes []string) memoryCopy {
+// isIndexNotesName reports whether name could be the notes fact of the
+// source index this import reads: the name memoryNotesFact gives it for
+// label, or one uniqueMemoryNotesFact numbers after it (-2, -3, ...).
+// Only such a name can be missing because the index could not be read;
+// any other missing name is a flag mistake.
+func isIndexNotesName(label, name string) bool {
+	base, _ := memoryNotesName(label)
+	rest, ok := strings.CutPrefix(name, base)
+	if !ok {
+		return false
+	}
+	rest, ok = strings.CutSuffix(rest, ".md")
+	if !ok {
+		return false
+	}
+	if rest == "" {
+		return true
+	}
+	// uniqueMemoryNotesFact numbers from -2: the plain name is the first.
+	n, ok := strings.CutPrefix(rest, "-")
+	if !ok || n == "" || n[0] == '0' || n == "1" {
+		return false
+	}
+	return strings.Trim(n, "0123456789") == ""
+}
+
+// memoryNotesName returns the name of the notes fact for label and the
+// phrase its description uses for the source.
+func memoryNotesName(label string) (name, what string) {
 	what, ok := memoryNotesLabels[label]
 	if !ok {
 		label, what = "imported", "the imported memory"
 	}
-	name := label + "-index-notes"
+	return label + "-index-notes", what
+}
+
+// memoryNotesFact keeps the notes of a source index as one fact, since
+// the target index holds only links.
+func memoryNotesFact(label string, notes []string) memoryCopy {
+	name, what := memoryNotesName(label)
 	description := "Notes kept in the MEMORY.md of " + what
 	body := "---\nname: " + name + "\ndescription: " + description + "\nmetadata:\n  type: reference\n---\n\n" + strings.Join(notes, "\n") + "\n"
 	file := name + ".md"

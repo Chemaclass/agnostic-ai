@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -368,5 +371,96 @@ func TestHookRunsAsync_PerTarget(t *testing.T) {
 				t.Errorf("= %v, %v; want %v, %v", gotAsync, gotFire, tc.async, tc.fireAndForget)
 			}
 		})
+	}
+}
+
+// A raw SessionStart payload is tested against the matcher: another
+// source skips the handler, and a malformed one is a flag mistake.
+func TestHookRun_RawSessionStartPayloadIsMatchedOnItsSource(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	dir := hookRunProject(t, "name: guard\nevent: SessionStart\nmatcher: compact\ntarget: claude\ncommand: 'touch ran'\n")
+	for body, wantErr := range map[string]bool{`{"source":"startup"}`: false, `{"source":1}`: true, `{}`: true} {
+		payload := filepath.Join(dir, "session.json")
+		writeFile(t, payload, body)
+
+		out, err := runHookRun(t, "guard", "--payload", payload)
+
+		if wantErr && errs.CodeOf(err) != errs.CodeFlagConflict {
+			t.Errorf("%s: err = %v, want %s\n%s", body, err, errs.CodeFlagConflict, out)
+		}
+		if !wantErr && (err != nil || !strings.Contains(out, "does not match")) {
+			t.Errorf("%s: err = %v, want the handler skipped\n%s", body, err, out)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(statErr) {
+			t.Fatalf("%s: the handler ran: %v", body, statErr)
+		}
+	}
+}
+
+// Trae tests a Notification matcher against notification_type, so a
+// raw idle_prompt payload skips a permission_prompt hook.
+func TestHookRun_TraeNotificationMatcherSkipsAnotherType(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	dir := hookRunProject(t, "name: guard\nevent: Notification\nmatcher: permission_prompt\ncommand: 'touch ran'\n")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [trae]\n")
+	payload := filepath.Join(dir, "notification.json")
+	writeFile(t, payload, `{"hook_event_name":"Notification","notification_type":"idle_prompt"}`)
+
+	out, err := runHookRun(t, "guard", "--payload", payload)
+
+	if err != nil || !strings.Contains(out, "does not match idle_prompt") {
+		t.Errorf("err = %v, want the hook skipped on idle_prompt\n%s", err, out)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(statErr) {
+		t.Errorf("the handler ran on another notification type: %v", statErr)
+	}
+}
+
+// An if rule that tests a field the payload leaves out or sends as
+// another type is a flag mistake, and no target is counted.
+func TestHookRun_IfRuleFieldOfAnotherTypeIsAFlagError(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	for _, tc := range []struct{ targets, rule, body string }{
+		{"[claude, qoder, codex]", "Bash(git:*)", `{"tool_name":"Bash","tool_input":{"command":1}}`},
+		{"[claude, codex]", "Edit(src/**)", `{"tool_name":"Write","tool_input":{}}`},
+		{"[qoder, codex]", "Bash(git*)", `{"tool_name":"Bash","tool_input":{}}`},
+		{"[qoder, codex]", "Edit(*.ts)", `{"tool_name":"Edit","tool_input":{"file_path":["a.ts"]}}`},
+		{"[claude, codex]", "Bash", `{}`},
+		{"[claude, codex]", "Bash", `{"tool_name":null}`},
+		{"[qoder, codex]", "Bash", `{}`},
+		{"[qoder, codex]", "Bash", `{"tool_name":null}`},
+	} {
+		dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nif: '"+tc.rule+"'\ncommand: 'touch ran'\n")
+		writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: "+tc.targets+"\n")
+		payload := filepath.Join(dir, "call.json")
+		writeFile(t, payload, tc.body)
+
+		var stdout bytes.Buffer
+		root := NewRootCmd("test")
+		root.SetOut(&stdout)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"hook", "run", "guard", "--payload", payload, "--format", "json"})
+		err := root.Execute()
+
+		if errs.CodeOf(err) != errs.CodeFlagConflict {
+			t.Errorf("%s on %s: err = %v, want %s", tc.rule, tc.body, err, errs.CodeFlagConflict)
+		}
+		var report struct {
+			Targets []struct {
+				Target  string `json:"target"`
+				Counted bool   `json:"counted"`
+			} `json:"targets"`
+		}
+		if jsonErr := json.Unmarshal(stdout.Bytes(), &report); jsonErr != nil {
+			t.Fatalf("%s: stdout must be one JSON object: %v\n%s", tc.rule, jsonErr, stdout.String())
+		}
+		for _, r := range report.Targets {
+			if r.Counted {
+				t.Errorf("%s on %s: %s was counted", tc.rule, tc.body, r.Target)
+			}
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(statErr) {
+			t.Errorf("%s on %s: a handler ran: %v", tc.rule, tc.body, statErr)
+		}
 	}
 }

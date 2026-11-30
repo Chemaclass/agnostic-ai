@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -485,5 +486,38 @@ func TestVerify_VerifierWithoutExitStatusMapsToExitOne(t *testing.T) {
 	}
 	if len(results) != 1 || results[0].Outcome != "execution_error" || results[0].ExitCode != nil {
 		t.Errorf("results = %+v", results)
+	}
+}
+
+// An explicit --record "" would run the verifiers and record nothing; it
+// is a flag mistake, refused before the verifier starts.
+func TestVerify_EmptyRecordIsAFlagErrorBeforeTheVerifierRuns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	dir := testutil.TempCwd(t)
+	silence(t)
+	marker := filepath.Join(dir, "verifier-ran")
+	verifierPath := filepath.Join(dir, "verify.sh")
+	writeFile(t, verifierPath, "#!/bin/sh\ntouch \"$1\"\n")
+	if err := os.Chmod(verifierPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), fmt.Sprintf("version: 1\ntargets: [claude]\nverify:\n  command: [%q, %q]\n", verifierPath, marker))
+	sync := NewRootCmd("test")
+	sync.SetArgs([]string{"sync"})
+	if err := sync.Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	root := NewRootCmd("test")
+	root.SetArgs([]string{"verify", "--record", ""})
+	err := root.Execute()
+
+	if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+		t.Errorf("code = %q, want %s: %v", got, errs.CodeFlagConflict, err)
+	}
+	if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		t.Errorf("the verifier ran for an empty --record: %v", statErr)
 	}
 }

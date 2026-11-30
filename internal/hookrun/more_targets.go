@@ -2,7 +2,6 @@ package hookrun
 
 import (
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -178,14 +177,20 @@ func buildGoose(event, matcher, root string, in Input) (Payload, error) {
 	p := Payload{}
 	switch {
 	case slices.Contains(gooseShellEvents, event):
+		if err := rejectUnused(event, in, inputKinds{bash: true}); err != nil {
+			return Payload{}, err
+		}
 		if in.Bash == "" {
-			return Payload{}, fmt.Errorf("%s needs --bash <command> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --bash <command> or --payload <file>", event)
 		}
 		p.Trigger = in.Bash
 		doc["tool_name"], doc["tool_input"], doc["working_dir"] = "shell", map[string]any{"command": in.Bash}, root
 	case slices.Contains(gooseFileEvents, event):
+		if err := rejectUnused(event, in, inputKinds{edit: true}); err != nil {
+			return Payload{}, err
+		}
 		if in.Edit == "" {
-			return Payload{}, fmt.Errorf("%s needs --edit <path> or --payload <file>", event)
+			return Payload{}, inputErrorf("%s needs --edit <path> or --payload <file>", event)
 		}
 		p.Trigger = absPath(root, in.Edit)
 		doc["working_dir"] = root
@@ -231,6 +236,12 @@ func buildGoose(event, matcher, root string, in Input) (Payload, error) {
 	return marshal(p, doc)
 }
 
+// gooseToolEvent reports whether a Goose event is a tool event, whose
+// payload always carries a matcher_context.
+func gooseToolEvent(event string) bool {
+	return slices.Contains(gooseShellEvents, event) || slices.Contains(gooseFileEvents, event) || event == "PreToolUse" || event == "PostToolUse"
+}
+
 func gooseMatches(matcher, value string) (bool, error) {
 	if matcher == "" {
 		return true, nil
@@ -260,8 +271,8 @@ func buildAugment(event, matcher, root string, in Input) (Payload, error) {
 	case "SessionStart", "SessionEnd":
 		return marshal(p, doc)
 	case "PromptSubmit":
-		if in.Prompt == "" {
-			return Payload{}, fmt.Errorf("%s needs --prompt <text> or --payload <file>", event)
+		if !in.HasPrompt() {
+			return Payload{}, inputErrorf("%s needs --prompt <text> or --payload <file>", event)
 		}
 		p.Trigger = "prompt"
 		doc["user_prompt"] = in.Prompt
@@ -337,9 +348,9 @@ func checkAugmentInput(event string, in Input) error {
 	}
 	switch {
 	case in.Edit != "" || in.Bash != "":
-		return fmt.Errorf("--edit and --bash build tool events, not %s", event)
-	case in.Prompt != "":
-		return fmt.Errorf("--prompt builds PromptSubmit, not %s", event)
+		return inputErrorf("--edit and --bash build tool events, not %s", event)
+	case in.HasPrompt():
+		return inputErrorf("--prompt builds PromptSubmit, not %s", event)
 	}
 	return nil
 }

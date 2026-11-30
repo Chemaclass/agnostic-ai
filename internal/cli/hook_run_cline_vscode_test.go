@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -102,5 +103,74 @@ func TestHookRun_ClineVSCodeCanonicalizesNativeEvent(t *testing.T) {
 	}
 	if !strings.Contains(out, `"adds_context": true`) || !strings.Contains(out, `"event": "TaskStart"`) {
 		t.Errorf("canonical TaskStart lost its context channel: %s", out)
+	}
+}
+
+// --bash builds a tool event, not the VS Code TaskStart, so it is a flag
+// mistake there too: the code and fix line, with the runtime named. The
+// check comes before script discovery, so an unsynced checkout reports
+// the same mistake instead of asking for a sync.
+func TestHookRun_VSCodeTaskStartInputMistakeCarriesTheFlagErrorCode(t *testing.T) {
+	for _, synced := range []bool{false, true} {
+		name := "unsynced"
+		if synced {
+			name = "synced"
+		}
+		t.Run(name, func(t *testing.T) {
+			skipWithoutPOSIXShell(t)
+			dir := testutil.TempCwd(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "memory.yaml"), "name: memory\nevent: TaskStart\ntarget: cline\ncommand: 'true'\n")
+			if synced {
+				syncProject(t)
+			}
+
+			_, err := runHookRun(t, "memory", "--target", "cline", "--runtime", "vscode", "--bash", "pwd")
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "cline vscode TaskStart: --edit and --bash build tool events, not TaskStart") {
+				t.Errorf("err = %v, want %s with the runtime named", err, errs.CodeFlagConflict)
+			}
+			if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+				t.Errorf("ErrorText has no fix line:\n%s", text)
+			}
+		})
+	}
+}
+
+// --prompt "" is a prompt, which the VS Code TaskStart does not take, so
+// it fails before the script runs.
+func TestHookRun_VSCodeTaskStartRejectsAnEmptyPromptBeforeRunning(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	dir := testutil.TempCwd(t)
+	marker := filepath.Join(dir, "ran")
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "memory.yaml"), "name: memory\nevent: TaskStart\ntarget: cline\ncommand: touch "+marker+"\n")
+	syncProject(t)
+
+	_, err := runHookRun(t, "memory", "--target", "cline", "--runtime", "vscode", "--prompt", "")
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--prompt") {
+		t.Errorf("err = %v, want %s naming --prompt", err, errs.CodeFlagConflict)
+	}
+	if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		t.Errorf("the TaskStart script ran for an empty --prompt: %v", statErr)
+	}
+}
+
+// --runtime vscode models only TaskStart; another Cline event is a flag
+// mistake with the code and fix line.
+func TestHookRun_VSCodeRuntimeOnAnotherEventIsAFlagError(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "guard.yaml"), "name: guard\nevent: UserPromptSubmit\ntarget: cline\ncommand: 'true'\n")
+	syncProject(t)
+
+	_, err := runHookRun(t, "guard", "--target", "cline", "--runtime", "vscode", "--prompt", "hi")
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "runtime vscode models only Cline TaskStart") {
+		t.Errorf("err = %v, want %s", err, errs.CodeFlagConflict)
+	}
+	if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+		t.Errorf("ErrorText has no fix line:\n%s", text)
 	}
 }

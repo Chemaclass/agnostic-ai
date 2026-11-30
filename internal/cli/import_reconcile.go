@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
@@ -40,6 +41,11 @@ func newImportReconcileCmd() *cobra.Command {
 		Long:    "Compare committed skill trees before and after a migration. --base is the original native tree, --migrated is the first canonical tree, --upstream holds later native changes, and HEAD holds current canonical changes. Map native skill directories to the configured skills source. Reports file additions, removals, updates, and conflicts, including assets. Does not apply or stage changes. Dirty mapped trees must be committed first.",
 		Example: "  agnostic-ai import reconcile --base before --migrated migration --upstream main --map .cursor/skills=.agnostic-ai/skills",
 		Args:    cobra.NoArgs,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			return checkReconcileMappings(mappings)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			plan, err := planSkillReconciliation(base, migrated, upstream, mappings)
 			if err != nil {
@@ -76,11 +82,38 @@ func newImportReconcileCmd() *cobra.Command {
 	return cmd
 }
 
+// checkReconcileMappings refuses a --map value that is no pair of
+// distinct project-relative directories, or that repeats a native one.
+func checkReconcileMappings(mappings []string) error {
+	seen := map[string]bool{}
+	for _, mapping := range mappings {
+		old, canonical, ok := strings.Cut(mapping, "=")
+		if !ok || !reconciliationPath(old) || !reconciliationPath(canonical) || old == canonical || strings.HasPrefix(old, canonical+"/") || strings.HasPrefix(canonical, old+"/") {
+			return errs.Coded(errs.CodeFlagConflict, "invalid skill mapping %q: use distinct project-relative directories, old=new", mapping)
+		}
+		if seen[old] {
+			return errs.Coded(errs.CodeFlagConflict, "duplicate native source mapping %q", old)
+		}
+		seen[old] = true
+	}
+	return nil
+}
+
 func planSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
 	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
+	// The --map values are checked before the config and Git are read,
+	// so a typo fails first and the same everywhere.
+	if err := checkReconcileMappings(mappings); err != nil {
+		return plan, err
+	}
 	cfg, err := config.Load(".")
 	if err != nil {
 		return plan, fmt.Errorf("load reconciliation config: %w", err)
+	}
+	for _, mapping := range mappings {
+		if _, canonical, _ := strings.Cut(mapping, "="); canonical != cfg.Sources.Skills {
+			return plan, errs.Coded(errs.CodeFlagConflict, "mapping %q: destination must be configured sources.skills %q", mapping, cfg.Sources.Skills)
+		}
 	}
 	for _, revision := range []struct {
 		input  string
@@ -100,21 +133,10 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 			return plan, fmt.Errorf("reconciliation requires %s to be an ancestor of %s: %w", pair[0], pair[1], err)
 		}
 	}
-	seen := map[string]bool{}
 	canonicalFiles := map[string]bool{}
 	owners := map[string]int{}
 	for _, mapping := range mappings {
-		old, canonical, ok := strings.Cut(mapping, "=")
-		if !ok || !reconciliationPath(old) || !reconciliationPath(canonical) || old == canonical || strings.HasPrefix(old, canonical+"/") || strings.HasPrefix(canonical, old+"/") {
-			return plan, fmt.Errorf("invalid skill mapping %q: use distinct project-relative directories, old=new", mapping)
-		}
-		if canonical != cfg.Sources.Skills {
-			return plan, fmt.Errorf("mapping %q: destination must be configured sources.skills %q", mapping, cfg.Sources.Skills)
-		}
-		if seen[old] {
-			return plan, fmt.Errorf("duplicate native source mapping %q", old)
-		}
-		seen[old] = true
+		old, canonical, _ := strings.Cut(mapping, "=")
 		status, err := reconciliationGit("status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ":(literal)"+old, ":(literal)"+canonical)
 		if err != nil {
 			return plan, fmt.Errorf("check mapped trees: %w", err)

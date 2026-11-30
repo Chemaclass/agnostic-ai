@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -167,5 +168,132 @@ func TestHookRun_CursorNamesTheSpecOnABadField(t *testing.T) {
 	_, err := runHookRun(t, "protect-files", "--bash", "ls")
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(".agnostic-ai", "hooks", "protect-files.yaml")) {
 		t.Errorf("the error must name the hook spec: %v", err)
+	}
+}
+
+// An input a target's event cannot take is a flag mistake with the flag
+// error code and a fix line, named after the target: a Cursor shell hook
+// run with no --bash, and a Windsurf prompt hook run with no --prompt.
+func TestHookRun_TargetInputMistakeCarriesTheFlagErrorCode(t *testing.T) {
+	for _, tc := range []struct {
+		name, targets, hook string
+		args                []string
+		want                string
+	}{
+		{"cursor", "[claude, cursor]", "name: protect-files\nevent: beforeShellExecution\ncommand: 'true'\n", nil, "cursor: beforeShellExecution needs --bash"},
+		{"windsurf", "[windsurf]", "name: protect-files\nevent: UserPromptSubmit\ncommand: 'true'\n", nil, "windsurf: UserPromptSubmit needs --prompt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: "+tc.targets+"\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "protect-files.yaml"), tc.hook)
+			mustSync(t)
+
+			_, err := runHookRun(t, append([]string{"protect-files"}, tc.args...)...)
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want %s naming %q", err, errs.CodeFlagConflict, tc.want)
+			}
+			if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+				t.Errorf("ErrorText has no fix line:\n%s", text)
+			}
+		})
+	}
+}
+
+// --prompt "" is a prompt: Cursor's beforeSubmitPrompt runs its handler
+// with it rather than asking for --prompt.
+func TestHookRun_CursorPromptHookTakesAnEmptyPrompt(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	cursorProject(t, "name: protect-files\nevent: beforeSubmitPrompt\ncommand: .agnostic-ai/scripts/protect-files.sh\n")
+
+	out, err := runHookRun(t, "protect-files", "--target", "cursor", "--prompt", "")
+
+	if err != nil {
+		t.Fatalf("an empty prompt did not reach the handler: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "cursor: allow") {
+		t.Errorf("the handler did not run:\n%s", out)
+	}
+}
+
+// A session start takes no prompt. Every target refuses --prompt "" for
+// it, Cursor too, and since every payload is checked before any handler
+// starts, Cursor's handler does not run when Claude refuses the input.
+func TestHookRun_APromptOnASessionStartRunsNoHandler(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	for _, args := range [][]string{
+		{"start", "--prompt", ""},
+		{"start", "--prompt", "", "--target", "cursor"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			marker := filepath.Join(dir, "ran")
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cursor, claude]\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "start.yaml"), "name: start\nevent: SessionStart\nx-cursor:\n  event: sessionStart\ncommand: touch "+marker+"\n")
+			mustSync(t)
+
+			_, err := runHookRun(t, args...)
+
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--prompt") {
+				t.Errorf("err = %v, want %s naming --prompt", err, errs.CodeFlagConflict)
+			}
+			if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+				t.Errorf("a handler ran although the input was refused: %v", statErr)
+			}
+		})
+	}
+}
+
+// A --payload whose command is a number cannot be tested by a Cursor
+// shell matcher, so the run stops with the flag error code and no
+// handler starts, rather than running the hook unfiltered.
+func TestHookRun_CursorMatcherOnANumericCommandIsAFlagError(t *testing.T) {
+	cursorProject(t, "name: protect-files\nevent: beforeShellExecution\nmatcher: ^git\ncommand: 'touch ran'\n")
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	writeFile(t, payload, `{"hook_event_name":"beforeShellExecution","command":42}`)
+
+	_, err := runHookRun(t, "protect-files", "--payload", payload)
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--payload command is a number") {
+		t.Errorf("err = %v, want %s naming the command field", err, errs.CodeFlagConflict)
+	}
+	if _, statErr := os.Stat("ran"); !os.IsNotExist(statErr) {
+		t.Errorf("a handler ran for a payload the matcher cannot test: %v", statErr)
+	}
+}
+
+// An empty command is still tested by the matcher, so ^git does not
+// fire on it and the handler does not run.
+func TestHookRun_CursorMatcherOnAnEmptyCommandDoesNotFire(t *testing.T) {
+	cursorProject(t, "name: protect-files\nevent: beforeShellExecution\nmatcher: ^git\ncommand: 'touch ran'\n")
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	writeFile(t, payload, `{"hook_event_name":"beforeShellExecution","command":""}`)
+
+	out, err := runHookRun(t, "protect-files", "--payload", payload)
+
+	if err != nil || !strings.Contains(out, `matcher "^git" does not match`) {
+		t.Errorf("want the matcher to miss: %v\n%s", err, out)
+	}
+	if _, statErr := os.Stat("ran"); !os.IsNotExist(statErr) {
+		t.Errorf("a handler ran for an empty command ^git does not match: %v", statErr)
+	}
+}
+
+// A selective matcher needs the field it tests, even one that would
+// match an empty value, so a payload without the command is a flag
+// mistake and no handler runs.
+func TestHookRun_CursorSelectiveMatcherWithoutTheCommandIsAFlagError(t *testing.T) {
+	cursorProject(t, "name: protect-files\nevent: beforeShellExecution\nmatcher: ^[^;]*$\ncommand: 'touch ran'\n")
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	writeFile(t, payload, `{}`)
+
+	_, err := runHookRun(t, "protect-files", "--payload", payload)
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "command") {
+		t.Errorf("err = %v, want %s naming the command field", err, errs.CodeFlagConflict)
+	}
+	if _, statErr := os.Stat("ran"); !os.IsNotExist(statErr) {
+		t.Errorf("a handler ran without the command its matcher tests: %v", statErr)
 	}
 }

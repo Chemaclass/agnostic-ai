@@ -29,8 +29,14 @@ type Input struct {
 	Edit   string
 	Bash   string
 	Prompt string
-	Raw    []byte
+	// PromptSet says --prompt was passed, so an empty prompt is still
+	// a prompt.
+	PromptSet bool
+	Raw       []byte
 }
+
+// HasPrompt reports whether the run supplies a prompt, empty or not.
+func (in Input) HasPrompt() bool { return in.PromptSet || in.Prompt != "" }
 
 // Payload is one target's event JSON. Fires is false when the hook's
 // matcher does not match what the event reports, so the target would
@@ -146,63 +152,95 @@ func Build(target, event, matcher, root string, in Input) (Payload, error) {
 
 func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	p := Payload{Body: body, Fires: true, Trigger: "--payload"}
+	var doc map[string]any
+	_ = json.Unmarshal(body, &doc)
 	if target == "goose" {
-		var ctx struct {
-			MatcherContext string `json:"matcher_context"`
+		// The tool events always carry matcher_context; session and
+		// prompt events may leave it out.
+		value, err := matchValue(doc, anyEmpty, matcher, gooseToolEvent(event), "matcher_context")
+		if err != nil {
+			return Payload{}, err
 		}
-		_ = json.Unmarshal(body, &ctx)
-		fires, err := gooseMatches(matcher, ctx.MatcherContext)
-		p.Fires, p.Trigger = fires, ctx.MatcherContext
+		fires, err := gooseMatches(matcher, value)
+		p.Fires, p.Trigger = fires, value
 		if p.Trigger == "" {
 			p.Trigger = "session"
 		}
 		return p, err
 	}
 	if target == "cursor" {
-		var doc map[string]any
-		_ = json.Unmarshal(body, &doc)
-		value := cursorMatchValue(event, doc)
-		if value == "" {
+		value := cursorFixedMatchValues[event]
+		// An event with a matcher field is always tested, an empty
+		// value too, so `^git` never fires on an empty command.
+		if field := cursorMatchField(event); field != "" {
+			var err error
+			if value, err = matchValue(doc, anyEmptyOrStar, matcher, true, field); err != nil {
+				return Payload{}, err
+			}
+		} else if value == "" {
 			return p, nil
 		}
 		fires, err := cursorMatches(matcher, value)
-		p.Fires, p.Trigger = fires, value
-		return p, err
-	}
-	if target == "crush" {
-		p.Trigger = PayloadTool(body)
-		fires, err := crushMatches(matcher, p.Trigger)
-		p.Fires = fires
-		return p, err
-	}
-	if target == "antigravity" {
-		return antigravityRawPayload(event, matcher, p)
-	}
-	if target == "cline" {
-		return clineRawPayload(p), nil
-	}
-	if target == "kiro" {
-		return kiroRawPayload(event, matcher, p)
-	}
-	if target == "windsurf" {
-		return windsurfRawPayload(event, matcher, p)
-	}
-	if target == "copilot" {
-		var doc map[string]any
-		_ = json.Unmarshal(body, &doc)
-		fires, value, err := copilotMatches(event, matcher, doc)
 		p.Fires = fires
 		if value != "" {
 			p.Trigger = value
 		}
 		return p, err
 	}
+	if target == "crush" {
+		value, err := matchValue(doc, anyEmpty, matcher, true, "tool_name")
+		if err != nil {
+			return Payload{}, err
+		}
+		p.Trigger = value
+		p.Fires, err = crushMatches(matcher, value)
+		return p, err
+	}
+	if target == "antigravity" {
+		return antigravityRawPayload(event, matcher, doc, p)
+	}
+	if target == "cline" {
+		return clineRawPayload(p), nil
+	}
+	if target == "kiro" {
+		return kiroRawPayload(event, matcher, doc, p)
+	}
+	if target == "windsurf" {
+		return windsurfRawPayload(event, matcher, doc, p)
+	}
+	if target == "copilot" {
+		fires, value, err := copilotMatches(event, matcher, doc)
+		if err != nil {
+			return Payload{}, err
+		}
+		p.Fires = fires
+		if value != "" {
+			p.Trigger = value
+		}
+		return p, nil
+	}
+	if field, match := eventMatchField(target, event); field != "" {
+		unread, trimmed := toolMatcherAny(target, matcher)
+		value, err := matchValue(doc, unread, trimmed, true, field)
+		if err != nil {
+			return Payload{}, err
+		}
+		if value != "" {
+			p.Trigger = value
+		}
+		p.Fires, err = match(matcher, value)
+		return p, err
+	}
 	if !slices.Contains(claudeIfEvents, event) && event != "BeforeTool" && event != "AfterTool" && event != "PreToolUseResult" {
 		return p, nil
 	}
-	p.Trigger = PayloadTool(body)
 	match := toolMatcher(target)
-	var err error
+	unread, trimmed := toolMatcherAny(target, matcher)
+	tool, err := matchValue(doc, unread, trimmed, true, "tool_name")
+	if err != nil {
+		return Payload{}, err
+	}
+	p.Trigger = tool
 	if target == "codex" && p.Trigger == "apply_patch" {
 		_, p.Fires, err = firstMatch(match, matcher, []string{"apply_patch", "Edit", "Write"})
 	} else {
@@ -211,11 +249,148 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	return p, err
 }
 
+// matchValue reads the string a matcher tests from a --payload, at the
+// field path names. A matcher in unread, the ones the target's own match
+// function fires on without reading the value, needs no value. Any
+// other matcher needs the field as a string: a field of another type is
+// an input mistake, and so is a missing one when the event always
+// carries it, since without the value the hook would run unfiltered.
+func matchValue(doc map[string]any, unread []string, matcher string, required bool, path ...string) (string, error) {
+	var raw any = doc
+	set := true
+	for _, key := range path {
+		obj, ok := raw.(map[string]any)
+		if !ok {
+			raw, set = nil, false
+			break
+		}
+		raw, set = obj[key]
+	}
+	value, isString := raw.(string)
+	if isString || !set && !required || slices.Contains(unread, matcher) {
+		return value, nil
+	}
+	name := strings.Join(path, ".")
+	if !set {
+		return "", inputErrorf("--payload has no %s for matcher %q to test", name, matcher)
+	}
+	return "", inputErrorf("--payload %s is %s, not the string matcher %q tests", name, jsonKind(raw), matcher)
+}
+
+// The matchers each match function fires on before it reads the value,
+// read from those functions: matches, cursorMatches, antigravityMatches,
+// kiroToolMatches and openHandsMatches take "" and "*";
+// copilotClaudeMatches takes "**" too; gooseMatches, crushMatches,
+// windsurfMatches and copilotRegexMatches take only "". gemini and
+// augment trim the matcher first, so toolMatcherAny trims it there.
+var (
+	anyEmpty       = []string{""}
+	anyEmptyOrStar = []string{"", "*"}
+	anyCopilot     = []string{"", "*", "**"}
+)
+
+// sourceTargets are the targets whose SessionStart matcher tests the
+// payload's source, as Build tries it against their documented sources.
+var sourceTargets = []string{"claude", "codebuddy", "codex", "gemini", "factory", "qoder"}
+
+// eventMatchField names the field a non-tool event's matcher tests in a
+// raw payload, and the target's match function for it:
+//   - SessionStart's source, on sourceTargets.
+//   - Claude's SubagentStart agent_type, and Codex's on SubagentStart
+//     and SubagentStop: "Codex matches SubagentStart and SubagentStop on
+//     agent_type" (adapters/codex/hooks_support.go).
+//   - Trae's Notification notification_type: "Notification matches a
+//     notification_type (`idle_prompt`, `permission_prompt`, ...)"
+//     (adapters/trae/hooks.go), with Trae's unanchored regex.
+//
+// Each fires on "" and "*" unread, gemini's and trae's after trimming,
+// as toolMatcherAny says.
+func eventMatchField(target, event string) (string, matchFunc) {
+	switch {
+	case event == "SessionStart" && slices.Contains(sourceTargets, target):
+		return "source", sourceMatcher(target)
+	case event != "" && event == subagentEvents[target],
+		target == "codex" && (event == "SubagentStart" || event == "SubagentStop"):
+		return "agent_type", matches
+	case target == "trae" && event == "Notification":
+		return "notification_type", unanchoredMatches
+	}
+	return "", nil
+}
+
+// toolMatcherAny is the list of toolMatcher(target), for matcher.
+func toolMatcherAny(target, matcher string) ([]string, string) {
+	if target == "gemini" || target == "trae" || target == "augment" {
+		return anyEmptyOrStar, strings.TrimSpace(matcher)
+	}
+	return anyEmptyOrStar, matcher
+}
+
+// jsonKind names the JSON type of a decoded value.
+func jsonKind(v any) string {
+	switch v.(type) {
+	case nil:
+		return "null"
+	case bool:
+		return "a boolean"
+	case float64:
+		return "a number"
+	case []any:
+		return "a list"
+	case map[string]any:
+		return "an object"
+	}
+	return "a string"
+}
+
 // FlagError is an error about the flags of the run, which holds
 // whatever the target.
 type FlagError string
 
 func (e FlagError) Error() string { return string(e) }
+
+// InputError is a flag mistake one target shows: the input the run was
+// given builds no payload for that target's event. hook run names the
+// target in front of it. A payload field that does not decode is one
+// too, and keeps its cause.
+type InputError struct {
+	msg   string
+	cause error
+}
+
+func (e InputError) Error() string { return e.msg }
+
+func (e InputError) Unwrap() error { return e.cause }
+
+func inputErrorf(format string, args ...any) error {
+	return InputError{msg: fmt.Sprintf(format, args...)}
+}
+
+// payloadDecodeError marks a payload an evaluator cannot decode as an
+// input mistake, keeping the JSON cause. A broken rule stays a plain
+// error.
+func payloadDecodeError(what string, err error) error {
+	return InputError{msg: fmt.Sprintf("read the payload for %s: %v", what, err), cause: err}
+}
+
+// inputKinds says which of --edit, --bash and --prompt an event builds
+// from.
+type inputKinds struct{ edit, bash, prompt bool }
+
+// rejectUnused refuses an input the event does not take, so every
+// target treats a stray --edit, --bash or --prompt the same way rather
+// than some ignoring it.
+func rejectUnused(event string, in Input, takes inputKinds) error {
+	switch {
+	case in.Edit != "" && !takes.edit:
+		return inputErrorf("--edit does not build %s", event)
+	case in.Bash != "" && !takes.bash:
+		return inputErrorf("--bash does not build %s", event)
+	case in.HasPrompt() && !takes.prompt:
+		return inputErrorf("--prompt does not build %s", event)
+	}
+	return nil
+}
 
 // checkInput rejects an input the event has no builder for. pre and post
 // are the target's tool events and prompt its prompt event, "" when it
@@ -224,13 +399,13 @@ func checkInput(target, event, pre, post, prompt string, in Input) error {
 	isTool := event == pre || event == post
 	switch {
 	case !isTool && event != "SessionStart" && event != subagentEvents[target] && (prompt == "" || event != prompt):
-		return fmt.Errorf("hook run builds no %s %s payload; pass --payload <file>", target, event)
+		return inputErrorf("hook run builds no %s %s payload; pass --payload <file>", target, event)
 	case !isTool && (in.Edit != "" || in.Bash != ""):
-		return fmt.Errorf("--edit and --bash build tool events, not %s", event)
-	case in.Prompt != "" && prompt == "":
-		return fmt.Errorf("%s has no prompt event; --prompt does not apply", target)
-	case in.Prompt != "" && event != prompt:
-		return fmt.Errorf("--prompt builds %s, not %s", prompt, event)
+		return inputErrorf("--edit and --bash build tool events, not %s", event)
+	case in.HasPrompt() && prompt == "":
+		return inputErrorf("%s has no prompt event; --prompt does not apply", target)
+	case in.HasPrompt() && event != prompt:
+		return inputErrorf("--prompt builds %s, not %s", prompt, event)
 	case isTool && in.Edit == "" && in.Bash == "":
 		return FlagError(event + " needs --edit <path>, --bash <command>, or --payload <file>")
 	case in.Edit != "" && in.Bash != "":

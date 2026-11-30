@@ -130,6 +130,17 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
   # Open the user-level configuration
   agnostic-ai view --scope user`,
 		Args: cobra.NoArgs,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
+			if userLevel && cmd.Flags().Changed("dir") {
+				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
+			}
+			if err := checkProjectDirFlag(cmd, dir); err != nil {
+				return err
+			}
+			return validateServeAddr(addr)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			open := browser
 			companion := userLevel && os.Getenv("AGNOSTIC_AI_COMPANION_VIEW") == "1"
@@ -142,9 +153,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 					_, err := fmt.Fprintln(out, url)
 					return err
 				}
-			}
-			if userLevel && cmd.Flags().Changed("dir") {
-				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
 			// --scope project is also the default value, so only a typed
 			// one rules out the user-level fallback.
@@ -167,11 +175,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 				if err != nil {
 					return named(err)
 				}
-				// --json starts no server, but a wrong --addr fails as it
-				// does without --json, after the same source checks.
-				if err := validateServeAddr(addr); err != nil {
-					return err
-				}
 				return writeIndentedJSON(cmd, overview.Build(in))
 			}
 			src, err := openAuthoritySource(root, useUser)
@@ -182,9 +185,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			src.close()
 			if err != nil {
 				return named(err)
-			}
-			if err := validateServeAddr(addr); err != nil {
-				return err
 			}
 			wantRoot := root
 			if useUser {

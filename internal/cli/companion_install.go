@@ -8,8 +8,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 // companionBuild is one build of the companion for this machine.
@@ -416,8 +420,8 @@ func buildCompanion(ctx context.Context, out io.Writer, live bool, tools compani
 		return "", errors.New("this agnostic-ai does not record the commit it was built from, so it cannot fetch the companion's source; pass --source with the companion folder of an agnostic-ai checkout")
 	}
 	if build.source != "" {
-		if _, err := os.Stat(filepath.Join(build.source, "go.mod")); err != nil {
-			return "", fmt.Errorf("--source %s is not the companion folder of an agnostic-ai checkout: %w", build.source, err)
+		if err := checkCompanionSource(build.source); err != nil {
+			return "", err
 		}
 	}
 	_, _ = fmt.Fprintln(out, "→ Fetching and compiling. The first build takes a few minutes.")
@@ -539,4 +543,42 @@ func recordCompanionCommand(dir string) error {
 		return fmt.Errorf("record the agnostic-ai binary: %w", err)
 	}
 	return nil
+}
+
+// checkCompanionSource refuses a --source folder that is not the
+// companion module: the build installs whatever module it finds, so
+// another Go module there would replace the companion. A folder with no
+// go.mod, or one naming another module, is a flag mistake; one that
+// cannot be read keeps its cause.
+func checkCompanionSource(dir string) error {
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return errs.Coded(errs.CodeFlagConflict, "--source %s is not the companion folder of an agnostic-ai checkout: %w", dir, err)
+	case err != nil:
+		return fmt.Errorf("--source %s: %w", dir, err)
+	}
+	if module := goModulePath(data); module != companionModule {
+		return errs.Coded(errs.CodeFlagConflict, "--source %s holds module %q, not the companion module %q; pass the companion folder of an agnostic-ai checkout", dir, module, companionModule)
+	}
+	return nil
+}
+
+// goModulePath returns the path the module directive of a go.mod names,
+// or "" when it has none.
+func goModulePath(data []byte) string {
+	for _, line := range strings.Split(string(data), "\n") {
+		if i := strings.Index(line, "//"); i >= 0 {
+			line = line[:i]
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 2 || fields[0] != "module" {
+			continue
+		}
+		if path, err := strconv.Unquote(fields[1]); err == nil {
+			return path
+		}
+		return fields[1]
+	}
+	return ""
 }

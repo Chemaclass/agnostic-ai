@@ -54,6 +54,11 @@ func newUseCmd() *cobra.Command {
 		Args:      cobra.MinimumNArgs(1),
 		ValidArgs: adapters.Names(),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if dryRun {
+				if err := refuseDryRunFlags(); err != nil {
+					return err
+				}
+			}
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
@@ -65,9 +70,6 @@ func newUseCmd() *cobra.Command {
 				return err
 			}
 			if dryRun {
-				if err := refuseDryRunFlags(); err != nil {
-					return err
-				}
 				return previewUse(cmd, tools)
 			}
 			lock, err := acquireLedgerLock(".", "use")

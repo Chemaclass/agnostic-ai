@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -737,6 +740,151 @@ func TestMemoryImport_RejectsAnOnlyNameTheSourceLacks(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), "--only nope.md") {
 		t.Errorf("err = %v", err)
+	}
+	if errs.CodeOf(err) != errs.CodeFlagConflict {
+		t.Errorf("a name the source lacks is a flag mistake: %v", err)
+	}
+}
+
+// The notes fact comes from the source's MEMORY.md. When that index is
+// there but cannot be read, --only or --skip naming the notes fact gets
+// the read error, not a flag error saying the fact does not exist.
+func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file permission a non-root user cannot pass")
+	}
+	native := importProject(t)
+	writeStore(t, native, map[string]string{"MEMORY.md": "Prefer small pull requests.\n", "tabs.md": tabsFact})
+	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--only", "claude-index-notes.md", "--dry-run"); err != nil {
+		t.Fatalf("selecting the notes fact of a readable index: %v\n%s", err, out)
+	}
+	index := filepath.Join(native, "MEMORY.md")
+	if err := os.Chmod(index, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(index, 0o644) })
+
+	for _, flag := range []string{"--only", "--skip"} {
+		for _, name := range []string{"claude-index-notes.md", "claude-index-notes-2.md", "claude-index-notes-12.md"} {
+			_, err := runRoot(t, "memory", "import", "--from", "claude", flag, name, "--dry-run")
+
+			if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), index) {
+				t.Errorf("%s %s: err = %v, want the read error naming %s", flag, name, err, index)
+			}
+			if got := errs.CodeOf(err); got != "" {
+				t.Errorf("%s %s: code = %q, want none: %v", flag, name, got, err)
+			}
+		}
+		// A name the notes fact can never take is a flag mistake, whether
+		// or not the index reads.
+		// Numbering starts at -2, so -1 is never the notes fact either.
+		for _, name := range []string{"typo.md", "claude-index-notes-1.md"} {
+			_, err := runRoot(t, "memory", "import", "--from", "claude", flag, name, "--dry-run")
+			if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+				t.Errorf("%s %s: code = %q, want %s: %v", flag, name, got, errs.CodeFlagConflict, err)
+			}
+		}
+	}
+}
+
+// An empty --only or --skip parses to no names at all, which would let
+// every fact through; it is a flag mistake and copies nothing.
+func TestMemoryImport_EmptySelectorIsAFlagErrorAndCopiesNothing(t *testing.T) {
+	for _, flag := range []string{"--only", "--skip"} {
+		t.Run(flag, func(t *testing.T) {
+			importProject(t)
+			other := filepath.Join(t.TempDir(), "facts")
+			writeStore(t, other, map[string]string{"MEMORY.md": "- [CI](ci-ubuntu.md): CI\n", "ci-ubuntu.md": ciFact})
+
+			_, err := runRoot(t, "memory", "import", "--path", other, flag, "")
+
+			if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+				t.Errorf("code = %q, want %s: %v", got, errs.CodeFlagConflict, err)
+			}
+			if _, statErr := os.Stat(filepath.Join(personalStore, "ci-ubuntu.md")); !errors.Is(statErr, fs.ErrNotExist) {
+				t.Errorf("an empty %s copied a fact: %v", flag, statErr)
+			}
+		})
+	}
+}
+
+// A --path that is missing or names a file is a flag mistake; a folder
+// that cannot be read keeps its cause and no code.
+func TestMemoryImport_PathThatIsNoFolderIsAFlagError(t *testing.T) {
+	importProject(t)
+	file := filepath.Join(t.TempDir(), "agnostic-ai.yaml")
+	writeFile(t, file, "version: 1\n")
+	for _, path := range []string{file, filepath.Join(file, "child"), filepath.Join(t.TempDir(), "missing")} {
+		_, err := runRoot(t, "memory", "import", "--path", path)
+		if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+			t.Errorf("--path %s: code = %q, want %s: %v", path, got, errs.CodeFlagConflict, err)
+		}
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		return
+	}
+	parent := t.TempDir()
+	store := filepath.Join(parent, "store")
+	writeStore(t, store, map[string]string{"tabs.md": tabsFact})
+	if err := os.Chmod(parent, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+	_, err := runRoot(t, "memory", "import", "--path", store)
+	if !errors.Is(err, fs.ErrPermission) || errs.CodeOf(err) != "" {
+		t.Errorf("--path behind a denied folder: err = %v, want the uncoded permission error", err)
+	}
+}
+
+// Under --path the notes fact is imported-index-notes.md, so a notes name
+// another source would use is a flag mistake even when the index cannot
+// be read, while the notes name of this source reports the read error.
+func TestMemoryImport_PathNotesNameOfAnotherSourceIsAFlagError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file permission a non-root user cannot pass")
+	}
+	importProject(t)
+	other := filepath.Join(t.TempDir(), "gemini-memory")
+	writeStore(t, other, map[string]string{"MEMORY.md": "Prefer small pull requests.\n", "tabs.md": tabsFact})
+	index := filepath.Join(other, "MEMORY.md")
+	if err := os.Chmod(index, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(index, 0o644) })
+
+	for _, flag := range []string{"--only", "--skip"} {
+		_, err := runRoot(t, "memory", "import", "--path", other, flag, "claude-index-notes.md", "--dry-run")
+		if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+			t.Errorf("%s claude-index-notes.md: code = %q, want %s: %v", flag, got, errs.CodeFlagConflict, err)
+		}
+		_, err = runRoot(t, "memory", "import", "--path", other, flag, "imported-index-notes-3.md", "--dry-run")
+		if err == nil || !errors.Is(err, fs.ErrPermission) || errs.CodeOf(err) != "" {
+			t.Errorf("%s imported-index-notes-3.md: err = %v, want the uncoded read error of %s", flag, err, index)
+		}
+	}
+}
+
+// A fact the source has but cannot be read is no flag mistake: --only
+// names it rightly, and the read error says why it stopped.
+func TestMemoryImport_OnlyAnUnreadableFactReportsTheReadError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file permission a non-root user cannot pass")
+	}
+	native := importProject(t)
+	writeStore(t, native, map[string]string{"tabs.md": tabsFact})
+	locked := filepath.Join(native, "tabs.md")
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o644) })
+
+	_, err := runRoot(t, "memory", "import", "--from", "claude", "--only", "tabs.md")
+
+	if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), locked) {
+		t.Errorf("err = %v, want the read error naming %s", err, locked)
+	}
+	if got := errs.CodeOf(err); got != "" {
+		t.Errorf("code = %q, want none: %v", got, err)
 	}
 }
 

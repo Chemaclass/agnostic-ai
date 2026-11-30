@@ -18,6 +18,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -37,7 +38,7 @@ func newHookWorktreeRefreshCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(repo) == "" || strings.TrimSpace(worktree) == "" {
-				return errors.New("worktree refresh requires nonempty --repo and --worktree")
+				return errs.Coded(errs.CodeFlagConflict, "worktree refresh requires nonempty --repo and --worktree")
 			}
 			return refreshHookWorktree(cmd, repo, worktree)
 		},

@@ -19,6 +19,8 @@ import (
 	"unicode"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func companionAppForCommand(path string) (string, bool) {
@@ -32,8 +34,8 @@ func companionAppForCommand(path string) (string, bool) {
 }
 
 func resolvedCompanionApp(app string) (string, error) {
-	if !filepath.IsAbs(app) || filepath.Ext(app) != ".app" {
-		return "", fmt.Errorf("%s: expected an absolute app path", app)
+	if err := checkCompanionAppFlag(app); err != nil {
+		return "", err
 	}
 	resolved, err := filepath.EvalSymlinks(app)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -43,6 +45,27 @@ func resolvedCompanionApp(app string) (string, error) {
 		return "", fmt.Errorf("%s: %w", app, err)
 	}
 	return resolved, nil
+}
+
+// checkCompanionAppFlag refuses an --app value that is no absolute .app
+// path, before anything is looked up.
+func checkCompanionAppFlag(app string) error {
+	if !filepath.IsAbs(app) || filepath.Ext(app) != ".app" {
+		return errs.Coded(errs.CodeFlagConflict, "%s: expected an absolute app path", app)
+	}
+	return nil
+}
+
+// checkCompanionUpdateFlags refuses an --app or --version update-app
+// cannot take, before anything is looked up.
+func checkCompanionUpdateFlags(app, version string) error {
+	if err := checkCompanionAppFlag(app); err != nil {
+		return err
+	}
+	if _, ok := stableReleaseVersion(version); !ok {
+		return errs.Coded(errs.CodeFlagConflict, "update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", missingCompanionApp{path: app}.shown(), version)
+	}
+	return nil
 }
 
 // missingCompanionApp is an app path with nothing at it.
@@ -242,25 +265,17 @@ func sameCompanionSigner(ctx context.Context, installed, built string) error {
 }
 
 func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) error {
-	resolved, err := resolvedCompanionApp(app)
-	// A missing app is reported after the version check, so a bad version is named first.
-	missing, isMissing := errors.AsType[missingCompanionApp](err)
-	if err != nil && !isMissing {
+	// Both flags are checked before the app is looked at, so a bad
+	// version is named whether or not the app is there.
+	if err := checkCompanionUpdateFlags(app, version); err != nil {
 		return err
 	}
-	if isMissing {
-		app = missing.shown()
-	} else {
-		app = resolved
+	version, _ = stableReleaseVersion(version)
+	resolved, err := resolvedCompanionApp(app)
+	if err != nil {
+		return err
 	}
-	release, ok := stableReleaseVersion(version)
-	if !ok {
-		return fmt.Errorf("update %s: version %q is not a stable release; use X.Y.Z, such as 1.4.0", app, version)
-	}
-	if isMissing {
-		return missing
-	}
-	version = release
+	app = resolved
 	unlock, err := lockCompanionFolder(filepath.Dir(app))
 	if err != nil {
 		return err
@@ -442,7 +457,9 @@ macOS only. The disk image app runs it to install its command line tool.
 It links the agnostic-ai inside the app into /usr/local/bin when PATH has
 that folder, and into ~/.local/bin otherwise or when that link fails.
 It changes nothing when another agnostic-ai is already on PATH, or when
-the folder already holds a file of that name.`, Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+the folder already holds a file of that name.`, Example: `  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"`, Args: cobra.NoArgs, PreRunE: func(*cobra.Command, []string) error {
+		return checkCompanionAppFlag(installApp)
+	}, RunE: func(cmd *cobra.Command, _ []string) error {
 		if runtime.GOOS != "darwin" {
 			return fmt.Errorf("install command from %s: supported on macOS only", installApp)
 		}
@@ -465,6 +482,11 @@ replaces the app, and starts it again.
 macOS only. The disk image app runs it to update itself.`,
 		Example: `  agnostic-ai companion update-app --app "/Applications/Agnostic Companion.app" --version 1.4.0`,
 		Args:    cobra.NoArgs,
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(*cobra.Command, []string) error {
+			return checkCompanionUpdateFlags(updateApp, version)
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if runtime.GOOS != "darwin" {
 				return fmt.Errorf("update %s: supported on macOS only", updateApp)
