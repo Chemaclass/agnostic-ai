@@ -115,6 +115,10 @@ func SetWarner(w io.Writer) { emit.SetWarner(w) }
 // silences them can put it back.
 func Warner() io.Writer { return emit.Warner() }
 
+// DefaultWarner returns the writer capability warnings go to at program
+// start.
+func DefaultWarner() io.Writer { return emit.DefaultWarner() }
+
 // ResetCapabilityWarnings clears buffered capability warnings without
 // printing. Used by tests and by `sync --watch` before each new pass.
 func ResetCapabilityWarnings() { emit.ResetCapabilityWarnings() }

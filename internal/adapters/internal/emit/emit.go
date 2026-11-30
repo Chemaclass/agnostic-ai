@@ -202,7 +202,17 @@ var warner atomic.Pointer[io.Writer]
 // the first lookup instead could pick up a stream a caller swapped in
 // for a while, such as the temp file an import holds its output in, and
 // keep it after that file is closed.
-func init() { SetWarner(os.Stderr) }
+func init() {
+	defaultWarner = os.Stderr
+	SetWarner(defaultWarner)
+}
+
+// defaultWarner is the writer warnings start with; it never changes
+// after init.
+var defaultWarner io.Writer
+
+// DefaultWarner returns the writer warnings go to at program start.
+func DefaultWarner() io.Writer { return defaultWarner }
 
 // Warner returns the writer capability warnings go to. Tests swap in a
 // buffer with SetWarner to assert messages.

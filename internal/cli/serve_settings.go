@@ -19,6 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -795,6 +796,10 @@ func (h *settingsHandler) logChange(source, by, call, detail string) {
 func (h *settingsHandler) runInProcess(ctx context.Context, args ...string) ([]byte, error) {
 	prevVerbosity, prevWarnOut, prevWarned := verbosity, requiresWarnOut, requiresWarned
 	defer func() { verbosity, requiresWarnOut, requiresWarned = prevVerbosity, prevWarnOut, prevWarned }()
+	// A run without -q puts back warnings a quiet server silenced; the
+	// server stays quiet after it.
+	prevWarner := adapters.Warner()
+	defer adapters.SetWarner(prevWarner)
 	var out, errOut bytes.Buffer
 	root := NewRootCmd(h.version)
 	root.SetContext(ctx)
