@@ -304,7 +304,7 @@ func agentsForClaudeImport(cfg *config.Config, b spec.Bundle, consumers map[stri
 		if t == "claude" || adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) || adapters.EntryPointPath(cfg, t) != "AGENTS.md" {
 			continue
 		}
-		files, err := renderEntryPointFiles(cfg, b, []string{t}, body, adapters.NewPredictingSession().Notes())
+		files, err := renderEntryPointFiles(cfg, b, []string{t}, body, adapters.DiscardNotes)
 		if err != nil {
 			return entryPointFile{}, false
 		}

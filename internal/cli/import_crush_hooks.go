@@ -135,7 +135,7 @@ func matchingCrushHook(path, event string, hook crushHookEntry) bool {
 	if reason != "" {
 		return false
 	}
-	declared := writtenHookKeys(adapters.TargetHook("crush", native).Meta)
+	declared := writtenHookKeys(adapters.DiscardNotes.TargetHook("crush", native).Meta)
 	for _, prior := range renderedCrushHooks(native)[event] {
 		if prior.Name == strings.TrimSpace(hook.Name) && prior.Timeout == hook.Timeout &&
 			prior.Matcher == hook.Matcher && (adapters.StripHookTargetExport(prior.Command, "crush") == hook.Command ||
@@ -162,8 +162,8 @@ func crushHookOwnershipKeys(native spec.Entry, keys []string) []string {
 }
 
 func renderedCrushHooks(native spec.Entry) map[string][]crushHookEntry {
-	notes := adapters.NewPredictingSession().Notes()
-	body, err := crush.HookDoc(adapters.TargetHook("crush", native), notes)
+	notes := adapters.DiscardNotes
+	body, err := crush.HookDoc(adapters.DiscardNotes.TargetHook("crush", native), notes)
 	if err != nil {
 		return nil
 	}

@@ -79,7 +79,7 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 // --scope user, following the same surfaces buildUserWrites writes.
 func userContributions(home, source, target string, entry spec.Entry, b spec.Bundle) ([]contribution, error) {
 	g := userTargets[target]
-	notes := adapters.NewPredictingSession().Notes()
+	notes := adapters.DiscardNotes
 	if err := g.rootError(target); err != nil {
 		return nil, err
 	}

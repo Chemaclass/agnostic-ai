@@ -451,7 +451,7 @@ func matchesRenderedView(root, srcName, source, body string) bool {
 }
 
 func renderedViewIs(cfg *config.Config, bundle spec.Bundle, srcName, source, body string) bool {
-	files, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, source, adapters.NewPredictingSession().Notes())
+	files, err := renderEntryPointFiles(cfg, bundle, cfg.Targets, source, adapters.DiscardNotes)
 	if err != nil {
 		return false
 	}
