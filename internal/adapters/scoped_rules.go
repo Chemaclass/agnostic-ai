@@ -154,7 +154,12 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 		// writes them and the ownership check below never sees them.
 		sess.SetUnmanaged(cfg.Sync.Unmanaged)
 		sess.StartCapture()
-		if err := a.Emit(sess, spec.Bundle{Rules: scoped}, cfg, false); err != nil {
+		// A validation emit: each target in the run reports its own notes
+		// and warnings when sync emits it.
+		restore := SetAsideNotes()
+		err := a.Emit(sess, spec.Bundle{Rules: scoped}, cfg, false)
+		restore()
+		if err != nil {
 			sess.StopCapture()
 			return err
 		}
@@ -183,6 +188,38 @@ func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[
 
 // reviewSections is ReviewSections recording its notes into n.
 func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested []string, routes ...func(string, ...spec.Entry)) map[string]string {
+	b = codexReviews(b)
+	if len(routes) > 0 && slices.Contains(requested, "codex") {
+		return emit.ReviewSectionsWithDestinations(n, b, cfg, requested, routes[0])
+	}
+	return emit.ReviewSectionsInto(n, b, cfg, requested...)
+}
+
+// noteReviewSections records into n the notes of the review sections
+// for scopes alone.
+func noteReviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, scopes []string, requested ...string) {
+	emit.NoteReviewSections(n, codexReviews(b), cfg, scopes, requested...)
+}
+
+// writtenReviewScopes lists the review scopes whose AGENTS.md is among
+// files, the scope documents one target writes.
+func writtenReviewScopes(reviews map[string]string, files []emit.CapturedFile) []string {
+	var scopes []string
+	for scope := range reviews {
+		if scope == "" {
+			continue
+		}
+		doc := filepath.Join(scope, "AGENTS.md")
+		if slices.ContainsFunc(files, func(f emit.CapturedFile) bool { return filepath.Clean(f.Path) == doc }) {
+			scopes = append(scopes, scope)
+		}
+	}
+	return scopes
+}
+
+// codexReviews is b as codex sees it, with references in its reviews
+// expanded.
+func codexReviews(b spec.Bundle) spec.Bundle {
 	b = b.For("codex")
 	// The sections land in AGENTS.md, which other tools read too, so
 	// references take the neutral phrase rather than codex's.
@@ -190,10 +227,7 @@ func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested 
 	for i := range b.Reviews {
 		b.Reviews[i].Body, _ = emit.ExpandRefs(b.Reviews[i].Body, nil)
 	}
-	if len(routes) > 0 && slices.Contains(requested, "codex") {
-		return emit.ReviewSectionsWithDestinations(n, b, cfg, requested, routes[0])
-	}
-	return emit.ReviewSectionsInto(n, b, cfg, requested...)
+	return b
 }
 
 // AppendReviewSection returns body with the review section appended.

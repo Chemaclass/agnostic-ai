@@ -63,6 +63,34 @@ func ReviewSectionsInto(n *Notes, b spec.Bundle, cfg *config.Config, requested .
 // ReviewSectionsWithDestinations also reports the review destinations the
 // Codex target writes.
 func ReviewSectionsWithDestinations(n *Notes, b spec.Bundle, cfg *config.Config, requested []string, record func(string, ...spec.Entry)) map[string]string {
+	byScope := reviewsByScope(b, cfg, requested)
+	if len(byScope) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(byScope))
+	for scope, reviews := range byScope {
+		out[scope] = RenderReviewSection(expandSharedReviews(n, cfg, scope, reviews, record))
+	}
+	return out
+}
+
+// NoteReviewSections records into n the notes ReviewSectionsInto raises
+// for the given scopes alone, for a writer that plans every section but
+// writes only some.
+func NoteReviewSections(n *Notes, b spec.Bundle, cfg *config.Config, scopes []string, requested ...string) {
+	if !n.Records() {
+		return
+	}
+	for scope, reviews := range reviewsByScope(b, cfg, requested) {
+		if slices.Contains(scopes, scope) {
+			expandSharedReviews(n, cfg, scope, reviews, nil)
+		}
+	}
+}
+
+// reviewsByScope groups the Codex reviews by the scope whose AGENTS.md
+// carries them, nil unless the project, or this run, syncs codex.
+func reviewsByScope(b spec.Bundle, cfg *config.Config, requested []string) map[string][]spec.Entry {
 	if cfg == nil || !slices.Contains(cfg.Targets, reviewSectionTarget) && !slices.Contains(requested, reviewSectionTarget) {
 		return nil
 	}
@@ -80,14 +108,7 @@ func ReviewSectionsWithDestinations(n *Notes, b spec.Bundle, cfg *config.Config,
 		}
 		byScope[scope] = append(byScope[scope], r)
 	}
-	if len(byScope) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(byScope))
-	for scope, reviews := range byScope {
-		out[scope] = RenderReviewSection(expandSharedReviews(n, cfg, scope, reviews, record))
-	}
-	return out
+	return byScope
 }
 
 // expandSharedReviews expands the variables in reviews that every reader

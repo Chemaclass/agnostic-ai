@@ -85,7 +85,11 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		return found, err
 	}
 	readers := append(append([]string(nil), cfg.Targets...), targets...)
+	// Every reader's instructions file is rendered to find collisions, but
+	// only the run's own files, rendered below, report their notes.
+	restore := adapters.SetAsideNotes()
 	entryFiles, err := renderEntryPointFiles(cfg, b, readers, "")
+	restore()
 	if err != nil {
 		return found, err
 	}
@@ -120,7 +124,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		if err != nil {
 			continue
 		}
-		render := renders.capture(adapter, cfg)
+		render := captureForRun(renders, adapter, cfg, slices.Contains(targets, t))
 		if err := render.err; err != nil {
 			// The target's own emit reports the error, after the others write.
 			if preferSpec && (cfg.EffectiveCollisionPolicy(t) == "prefer-spec" || !slices.Contains(targets, t)) {

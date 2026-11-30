@@ -51,6 +51,17 @@ func (r *targetRenders) captureQuiet(adapter adapters.Adapter, cfg *config.Confi
 	return r.render(adapter, cfg, true)
 }
 
+// captureForRun is capture for a target the run writes. A target outside
+// the run, rendered only so its bytes take part in collision checks,
+// keeps its notes and warnings out of the run's report.
+func captureForRun(r *targetRenders, adapter adapters.Adapter, cfg *config.Config, inRun bool) targetRender {
+	if inRun {
+		return r.capture(adapter, cfg)
+	}
+	defer adapters.SetAsideNotes()()
+	return r.captureQuiet(adapter, cfg)
+}
+
 func (r *targetRenders) render(adapter adapters.Adapter, cfg *config.Config, quiet bool) targetRender {
 	if !r.runConfig(cfg) {
 		return captureRender(adapters.NewSession(), adapter, r.b, cfg, quiet)
