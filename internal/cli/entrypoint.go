@@ -96,6 +96,8 @@ type entryPointFile struct {
 	// tiers, and the local layer alone, with no rules, review, or
 	// overview block.
 	plain bool
+	// fromDisk marks existing instructions measured without a source render.
+	fromDisk bool
 }
 
 // renderEntryPointFiles returns every target entry-point file sync

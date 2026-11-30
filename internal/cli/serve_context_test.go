@@ -98,3 +98,36 @@ func TestServeContext_CountsScopedRulesForTheGivenFile(t *testing.T) {
 	}
 	getContextView(t, srv.URL+contextViewPath+"?target=copilot&file=src/main.go", http.StatusBadRequest)
 }
+
+func TestServeContext_AttributesDiskInstructionsToTheirFiles(t *testing.T) {
+	dir := budgetProject(t, "targets: [copilot]\noutputs: {copilot: {file: COPILOT.md}}\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	native := "Instructions written here.\n"
+	agents := "More local instructions.\n"
+	writeFile(t, vscodeCopilotInstructions, native)
+	writeFile(t, "AGENTS.md", agents)
+	srv := httptest.NewServer(newContextHandler(dir, false))
+	defer srv.Close()
+	view := getContextView(t, srv.URL+contextViewPath+"?target=copilot", http.StatusOK)
+	if view.Report == nil {
+		t.Fatal("missing API report")
+	}
+	for _, report := range []explainContextOutput{contextJSON(t, "copilot"), *view.Report} {
+		wantTotal := contextSize{Words: wordsIn(native) + wordsIn(agents), Bytes: len(native) + len(agents)}
+		if report.Startup != wantTotal {
+			t.Errorf("startup = %+v, want %+v", report.Startup, wantTotal)
+		}
+		seen := map[string]contextSize{}
+		for _, c := range report.Contributions {
+			if c.Category == "instructions on disk" {
+				seen[c.Source] = c.contextSize
+			}
+		}
+		for path, body := range map[string]string{vscodeCopilotInstructions: native, "AGENTS.md": agents} {
+			want := contextSize{Words: wordsIn(body), Bytes: len(body)}
+			if got := seen[path]; got != want {
+				t.Errorf("disk contribution for %s = %+v, want %+v; contributions: %+v", path, got, want, report.Contributions)
+			}
+		}
+	}
+}

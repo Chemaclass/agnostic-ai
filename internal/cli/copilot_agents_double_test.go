@@ -431,3 +431,61 @@ func TestLint_CountsNativeFileWrittenByAnotherToolsRule(t *testing.T) {
 		t.Errorf("lint missed planned VS Code input. Before %q after %q", before, after)
 	}
 }
+
+func TestLint_CountsLastNativeFileFromAnActiveExternalTarget(t *testing.T) {
+	budgetProject(t, "targets: [copilot, fakex]\noutputs: {copilot: {file: COPILOT.md}}\nlint: {instructions-words: 2}\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	writingAdapterOnPath(t, "fakex", vscodeCopilotInstructions)
+	runSyncOK(t)
+	if content := readFile(t, vscodeCopilotInstructions); content != "from the adapter\n" {
+		t.Fatalf("unexpected external output %q", content)
+	}
+	if line := copilotBudgetLine(t); !strings.Contains(line, vscodeCopilotInstructions) {
+		t.Errorf("lint omitted the external target's last output: %q", line)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot]\noutputs: {copilot: {file: COPILOT.md}}\nlint: {instructions-words: 2}\n")
+	if line := copilotBudgetLine(t); line != "" {
+		t.Errorf("lint counted the removed target's stale output: %q", line)
+	}
+}
+
+func TestExplainContext_SkipsLedgeredNativeSymlinkThatSyncRemoves(t *testing.T) {
+	budgetProject(t, "targets: [copilot,codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	runSyncOK(t)
+	if err := os.Remove(vscodeCopilotInstructions); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "instructions.md")
+	writeFile(t, outside, words(120))
+	if err := os.Symlink(outside, vscodeCopilotInstructions); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot,codex]\noutputs: {copilot: {file: COPILOT.md}}\n")
+	before := contextJSON(t, "copilot")
+	runSyncOK(t)
+	if _, err := os.Lstat(vscodeCopilotInstructions); !os.IsNotExist(err) {
+		t.Fatalf("sync left the stale symlink: %v", err)
+	}
+	after := contextJSON(t, "copilot")
+	if before.Startup != after.Startup {
+		t.Errorf("estimate before sync = %+v, after = %+v", before.Startup, after.Startup)
+	}
+}
+
+func TestExplainContext_RefusesNativeFileInOutsideParent(t *testing.T) {
+	budgetProject(t, "targets: [copilot,codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	runSyncOK(t)
+	outside := filepath.Join(t.TempDir(), "instructions")
+	if err := os.Rename(".github", outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, ".github"); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot,codex]\noutputs: {copilot: {file: COPILOT.md}}\n")
+	if _, _, err := runSplit(t, "explain", "--context", "--target", "copilot"); err == nil || !strings.Contains(err.Error(), "outside the project") {
+		t.Errorf("expected a refusal for the linked parent, got %v", err)
+	}
+}

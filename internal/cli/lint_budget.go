@@ -92,12 +92,12 @@ func (l sessionLoad) total() int {
 	return n
 }
 
-func (l *sessionLoad) setFile(label, text string, layers []instructionLayer) {
-	l.file, l.fileWords, l.fileBytes = label, wordsIn(text), len(text)
-	for _, layer := range layers {
+func (l *sessionLoad) setFile(f entryPointFile) {
+	l.file, l.fileWords, l.fileBytes = f.Path, wordsIn(f.Content), len(f.Content)
+	for _, layer := range f.Layers {
 		l.fileLayers = append(l.fileLayers, wordCount{layer.Name, wordsIn(layer.Text)})
 	}
-	l.addFileContext(label, text, layers)
+	l.addFileContext(f)
 }
 
 func (l *sessionLoad) add(name string, words int) {
@@ -220,25 +220,25 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 		f, ok := fileOf[t]
 		if ok {
 			load.path = f.Path
-			load.setFile(f.Path, f.Content, f.Layers)
+			load.setFile(f)
 			// `@AGENTS.md` in the entry point loads that file whole too.
 			if agentsFile != nil && f.Path != agentsFile.Path && adapters.SupportsFileImports(t) && importsAgents(f.Content) {
 				load.add("AGENTS.md import", wordsIn(agentsFile.Content))
-				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+				load.addFileContext(*agentsFile)
 			}
 		}
 		if t == "copilot" && vscode.agents != nil && f.Path != vscode.agents.Path {
 			load.add("AGENTS.md", wordsIn(vscode.agents.Content))
-			load.addFileContext(vscode.agents.Path, vscode.agents.Content, vscode.agents.Layers)
+			load.addFileContext(*vscode.agents)
 		}
 		// Cursor reads the project-root AGENTS.md that another tool writes.
 		if t == "cursor" && agentsFile != nil && fileOf[t].Path != agentsFile.Path {
 			if _, ok := fileOf[t]; !ok {
 				load.path = agentsFile.Path
-				load.setFile(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+				load.setFile(*agentsFile)
 			} else {
 				load.add("AGENTS.md", wordsIn(agentsFile.Content))
-				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+				load.addFileContext(*agentsFile)
 			}
 		}
 		// When the measured file is the target's own rules-file, the
@@ -281,7 +281,7 @@ func userSessionLoads(source string, targets []string, tiers map[string]config.M
 		g := userTargets[t]
 		switch {
 		case g.instructions != "":
-			load.setFile("instructions", instructions, layers)
+			load.setFile(entryPointFile{Path: "instructions", Content: instructions, Layers: layers})
 		case g.rules != "":
 			var words int
 			for _, r := range b.Rules {
