@@ -107,3 +107,21 @@ func TestQuietFlag_StaysQuietAfterAHelperSilencedWarnings(t *testing.T) {
 		}
 	}
 }
+
+// An import holds its output in a temp file by pointing os.Stderr at
+// it. A helper that silences warnings inside it must not hand that file
+// back as the warning writer, since the import closes it and the sync
+// that follows would lose every warning.
+func TestWithHeldOutput_WarningsReachAnOpenStreamAfterward(t *testing.T) {
+	err := withHeldOutput(func() (bool, error) {
+		swapWarner(io.Discard)()
+		return false, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := adapters.Warner().Write(nil); err != nil {
+		t.Fatalf("warning writer after a held import: %v", err)
+	}
+}

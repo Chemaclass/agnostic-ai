@@ -198,14 +198,15 @@ func preferDoubleQuotes(n *yaml.Node) {
 // warnings for its own render.
 var warner atomic.Pointer[io.Writer]
 
-// Warner returns the writer capability warnings go to. It defaults to
-// os.Stderr; tests swap in a buffer with SetWarner to assert messages.
-func Warner() io.Writer {
-	if w := warner.Load(); w != nil {
-		return *w
-	}
-	return os.Stderr
-}
+// The default is the os.Stderr of program start. Reading os.Stderr at
+// the first lookup instead could pick up a stream a caller swapped in
+// for a while, such as the temp file an import holds its output in, and
+// keep it after that file is closed.
+func init() { SetWarner(os.Stderr) }
+
+// Warner returns the writer capability warnings go to. Tests swap in a
+// buffer with SetWarner to assert messages.
+func Warner() io.Writer { return *warner.Load() }
 
 // SetWarner sends capability warnings to w. It is safe to call while
 // adapters emit in other goroutines.
