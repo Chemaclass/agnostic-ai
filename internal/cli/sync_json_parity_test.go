@@ -148,6 +148,56 @@ func TestSyncJSON_LeavesTheSameStateAsTextSync(t *testing.T) {
 	}
 }
 
+// sync --json goes on when an entry point fails to write. The entry
+// points it wrote or skipped before the failure stay on disk and in the
+// ledger with their readers, and the sweep keeps the prior outputs: the
+// failure is no proof that any of them is stale.
+func TestSyncJSON_AFailedEntryPointKeepsTheEarlierOnes(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	before := readStateFile(".")
+	if err := os.Remove("GEMINI.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "GEMINI.md/blocker", "not a file\n")
+
+	out, _ := runCLI(t, "sync", "--json")
+
+	var result jsonOutput
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "GEMINI.md") }) {
+		t.Errorf("errors = %+v, want the GEMINI.md write failure", result.Errors)
+	}
+	for _, w := range result.Writes {
+		if w.Action == "delete" {
+			t.Errorf("a failed entry point write deleted %s", w.Path)
+		}
+	}
+	if _, err := os.Stat("CLAUDE.md"); err != nil {
+		t.Errorf("CLAUDE.md: %v", err)
+	}
+	if !slices.ContainsFunc(result.Skipped, func(r fileRecord) bool { return r.Path == "CLAUDE.md" }) &&
+		!slices.ContainsFunc(result.Writes, func(r fileRecord) bool { return r.Path == "CLAUDE.md" }) {
+		t.Errorf("the report leaves out CLAUDE.md:\n%s", out)
+	}
+	state := readStateFile(".")
+	for _, p := range before.Outputs {
+		if !slices.Contains(state.Outputs, p) {
+			t.Errorf("ledger lost %s: %v", p, state.Outputs)
+		}
+	}
+	if got := state.OutputTargets["CLAUDE.md"]; !slices.Equal(got, []string{"claude"}) {
+		t.Errorf("CLAUDE.md writers = %v, want [claude]", got)
+	}
+}
+
 // A plain sync stops on a failed target and undoes what the run wrote
 // before the error, keeping the last ledger, where sync --json keeps
 // those writes and ledgers them
