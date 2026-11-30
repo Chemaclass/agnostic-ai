@@ -236,6 +236,12 @@ func buildGoose(event, matcher, root string, in Input) (Payload, error) {
 	return marshal(p, doc)
 }
 
+// gooseToolEvent reports whether a Goose event is a tool event, whose
+// payload always carries a matcher_context.
+func gooseToolEvent(event string) bool {
+	return slices.Contains(gooseShellEvents, event) || slices.Contains(gooseFileEvents, event) || event == "PreToolUse" || event == "PostToolUse"
+}
+
 func gooseMatches(matcher, value string) (bool, error) {
 	if matcher == "" {
 		return true, nil

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/spf13/cobra"
+
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -49,6 +51,16 @@ func openAuthoritySource(dir string, userLevel bool) (*authoritySource, error) {
 	}
 	src.close = func() { _ = os.Chdir(cwd) }
 	return src, nil
+}
+
+// checkProjectDirFlag checks an explicit nonempty --dir in PreRunE, so
+// a missing folder fails before the guided upgrade can ask anything.
+// An empty one means the working directory.
+func checkProjectDirFlag(cmd *cobra.Command, dir string) error {
+	if !cmd.Flags().Changed("dir") || dir == "" {
+		return nil
+	}
+	return checkDirFlag(dir)
 }
 
 // checkDirFlag names a missing folder or a file given to --dir once,

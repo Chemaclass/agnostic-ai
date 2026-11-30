@@ -90,3 +90,39 @@ func TestBuild_RawPayloadEmptyMatchValueIsStillTested(t *testing.T) {
 		})
 	}
 }
+
+// Goose tool events always carry matcher_context, so a payload without
+// one is an input mistake there; a session event builds without it.
+func TestBuild_GooseNeedsMatcherContextOnToolEventsOnly(t *testing.T) {
+	for _, event := range []string{"BeforeShellExecution", "AfterShellExecution", "BeforeReadFile", "AfterFileEdit", "PreToolUse", "PostToolUse"} {
+		_, err := rawPayload("goose", event, "^git", []byte(`{}`))
+		var input InputError
+		if !errors.As(err, &input) || !strings.Contains(err.Error(), "matcher_context") {
+			t.Errorf("%s: err = %v, want an input error naming matcher_context", event, err)
+		}
+	}
+	for _, event := range []string{"SessionStart", "UserPromptSubmit"} {
+		if _, err := rawPayload("goose", event, "^git", []byte(`{}`)); err != nil {
+			t.Errorf("%s: %v", event, err)
+		}
+	}
+}
+
+// Each target's own rule says which matcher tests nothing: Copilot's
+// Claude-format matcher takes ** for every tool, so a payload without
+// tool_name still builds and fires, while its camelCase regex matcher
+// reads ** as a pattern that does not compile.
+func TestBuild_UnconditionalMatcherFollowsTheTargetsRule(t *testing.T) {
+	for _, event := range []string{"PreToolUse", "PermissionRequest"} {
+		p, err := rawPayload("copilot", event, "**", []byte(`{}`))
+		if err != nil || !p.Fires {
+			t.Errorf("copilot %s **: fires %t, err %v; want a fire", event, p.Fires, err)
+		}
+	}
+	if _, err := rawPayload("copilot", "preToolUse", "**", []byte(`{}`)); err == nil {
+		t.Error("copilot preToolUse ** with no toolName: want an error, the regex matcher cannot compile **")
+	}
+	if _, err := rawPayload("crush", "PreToolUse", "*", []byte(`{}`)); err == nil {
+		t.Error("crush * with no tool_name: want an error, Crush reads * as a regex")
+	}
+}

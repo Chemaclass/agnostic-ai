@@ -122,7 +122,7 @@ func antigravityRawPayload(event, matcher string, doc map[string]any, p Payload)
 	if event != "PreToolUse" && event != "PostToolUse" {
 		return p, nil
 	}
-	name, err := matchValue(doc, matcher, true, "toolCall", "name")
+	name, err := matchValue(doc, antigravityMatches, matcher, true, "toolCall", "name")
 	if err != nil {
 		return Payload{}, err
 	}

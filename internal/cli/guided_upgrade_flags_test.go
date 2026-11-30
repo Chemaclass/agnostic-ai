@@ -69,6 +69,9 @@ func TestGuidedUpgrade_FlagMistakesFailBeforeThePrompt(t *testing.T) {
 		{"packs", "add", "./pack", "--name", "../bad"},
 		{"migrate", "--only", "typo"},
 		{"view", "--addr", "nope"},
+		{"serve", "--dir", "missing"},
+		{"view", "--dir", "missing"},
+		{"mcp", "tools", "--dir", "missing"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			newProject(t)

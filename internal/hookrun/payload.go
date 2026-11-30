@@ -155,9 +155,9 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	var doc map[string]any
 	_ = json.Unmarshal(body, &doc)
 	if target == "goose" {
-		// Session events carry no matcher_context, so only a wrong type
-		// is a mistake.
-		value, err := matchValue(doc, matcher, false, "matcher_context")
+		// The tool events always carry matcher_context; session and
+		// prompt events may leave it out.
+		value, err := matchValue(doc, gooseMatches, matcher, gooseToolEvent(event), "matcher_context")
 		if err != nil {
 			return Payload{}, err
 		}
@@ -174,7 +174,7 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		// value too, so `^git` never fires on an empty command.
 		if field := cursorMatchField(event); field != "" {
 			var err error
-			if value, err = matchValue(doc, matcher, true, field); err != nil {
+			if value, err = matchValue(doc, cursorMatches, matcher, true, field); err != nil {
 				return Payload{}, err
 			}
 		} else if value == "" {
@@ -188,7 +188,7 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		return p, err
 	}
 	if target == "crush" {
-		value, err := matchValue(doc, matcher, true, "tool_name")
+		value, err := matchValue(doc, crushMatches, matcher, true, "tool_name")
 		if err != nil {
 			return Payload{}, err
 		}
@@ -222,12 +222,12 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	if !slices.Contains(claudeIfEvents, event) && event != "BeforeTool" && event != "AfterTool" && event != "PreToolUseResult" {
 		return p, nil
 	}
-	tool, err := matchValue(doc, matcher, true, "tool_name")
+	match := toolMatcher(target)
+	tool, err := matchValue(doc, match, matcher, true, "tool_name")
 	if err != nil {
 		return Payload{}, err
 	}
 	p.Trigger = tool
-	match := toolMatcher(target)
 	if target == "codex" && p.Trigger == "apply_patch" {
 		_, p.Fires, err = firstMatch(match, matcher, []string{"apply_patch", "Edit", "Write"})
 	} else {
@@ -237,11 +237,12 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 }
 
 // matchValue reads the string a matcher tests from a --payload, at the
-// field path names. A matcher that tests nothing ("" or "*") needs no
-// value. Otherwise a field of another type is an input mistake, and so
-// is a missing one when the event always carries it: without the value
-// the matcher could not be applied, and the hook would run unfiltered.
-func matchValue(doc map[string]any, matcher string, required bool, path ...string) (string, error) {
+// field path names. A matcher that tests nothing by the target's own
+// rule, match, needs no value. Otherwise a field of another type is an
+// input mistake, and so is a missing one when the event always carries
+// it: without the value the matcher could not be applied, and the hook
+// would run unfiltered.
+func matchValue(doc map[string]any, match matchFunc, matcher string, required bool, path ...string) (string, error) {
 	var raw any = doc
 	set := true
 	for _, key := range path {
@@ -253,7 +254,7 @@ func matchValue(doc map[string]any, matcher string, required bool, path ...strin
 		raw, set = obj[key]
 	}
 	value, isString := raw.(string)
-	if isString || matcher == "" || matcher == "*" || !set && !required {
+	if isString || !set && !required || testsNothing(match, matcher) {
 		return value, nil
 	}
 	name := strings.Join(path, ".")
@@ -261,6 +262,17 @@ func matchValue(doc map[string]any, matcher string, required bool, path ...strin
 		return "", inputErrorf("--payload has no %s for matcher %q to test", name, matcher)
 	}
 	return "", inputErrorf("--payload %s is %s, not the string matcher %q tests", name, jsonKind(raw), matcher)
+}
+
+// testsNothing reports whether match fires matcher on any value: on an
+// empty one and on one no tool name holds.
+func testsNothing(match matchFunc, matcher string) bool {
+	for _, value := range []string{"", "\x00"} {
+		if fires, err := match(matcher, value); err != nil || !fires {
+			return false
+		}
+	}
+	return true
 }
 
 // jsonKind names the JSON type of a decoded value.

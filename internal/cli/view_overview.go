@@ -136,6 +136,9 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
+			if err := checkProjectDirFlag(cmd, dir); err != nil {
+				return err
+			}
 			return validateServeAddr(addr)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {

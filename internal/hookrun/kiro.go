@@ -150,7 +150,7 @@ func kiroRawPayload(event, matcher string, doc map[string]any, p Payload) (Paylo
 	var err error
 	switch event {
 	case "PreToolUse", "PostToolUse":
-		if p.Trigger, err = matchValue(doc, matcher, true, "tool_name"); err != nil {
+		if p.Trigger, err = matchValue(doc, kiroToolMatches, matcher, true, "tool_name"); err != nil {
 			return Payload{}, err
 		}
 		p.Fires, err = kiroToolMatches(matcher, p.Trigger)

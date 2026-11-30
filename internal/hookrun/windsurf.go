@@ -157,7 +157,7 @@ func windsurfRawPayload(event, matcher string, doc map[string]any, p Payload) (P
 		return p, windsurfEventMatcher(event, matcher)
 	}
 	var err error
-	if p.Trigger, err = matchValue(doc, matcher, true, "tool_name"); err != nil {
+	if p.Trigger, err = matchValue(doc, windsurfMatches, matcher, true, "tool_name"); err != nil {
 		return Payload{}, err
 	}
 	p.Fires, err = windsurfMatches(matcher, p.Trigger)

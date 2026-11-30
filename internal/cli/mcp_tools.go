@@ -60,7 +60,7 @@ func newMCPToolsCmd() *cobra.Command {
 			if timeout <= 0 {
 				return errs.Coded(errs.CodeFlagConflict, "--timeout must be greater than 0")
 			}
-			return nil
+			return checkProjectDirFlag(cmd, dir)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, entries, err := mcpToolsScope(dir, userLevel)

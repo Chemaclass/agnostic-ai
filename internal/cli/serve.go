@@ -95,6 +95,9 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if cloudSessions && !userLevel {
 				return errs.Coded(errs.CodeFlagConflict, "--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
 			}
+			if err := checkProjectDirFlag(cmd, dir); err != nil {
+				return err
+			}
 			var err error
 			uiDir, err = resolveServeUIDir(uiDir)
 			return err
