@@ -39,6 +39,9 @@ func newValidateCmd() *cobra.Command {
   # List the files with issues in a script
   agnostic-ai validate --json | jq -r '.findings[] | select(.severity == "error") | .path'`,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("fix") {
+				cmd.PrintErrln("Flag --fix has been deprecated, it never had an issue to repair, so it changes nothing; drop it")
+			}
 			if err := checkValidateJSONFlags(cmd, asJSON); err != nil {
 				return err
 			}
@@ -78,9 +81,11 @@ func newValidateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print issues and notes as JSON findings on stdout, in the lint --json format.")
 	addScopeFlag(cmd, &userLevel, "Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes")
 	// --fix never had an issue to repair. It stays accepted, so a script
-	// or a commit hook that passes it keeps running, and says so.
+	// or a commit hook that passes it keeps running, and says so. The
+	// notice is written to stderr here, as --global's is: cobra's own
+	// deprecation notice goes to stdout, into the result.
 	cmd.Flags().Bool("fix", false, "")
-	_ = cmd.Flags().MarkDeprecated("fix", "it never had an issue to repair, so it changes nothing; drop it")
+	_ = cmd.Flags().MarkHidden("fix")
 	return cmd
 }
 

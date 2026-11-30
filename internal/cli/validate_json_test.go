@@ -152,15 +152,43 @@ func TestValidateJSON_ConfigErrorLeavesStdoutEmpty(t *testing.T) {
 	}
 }
 
-// --fix is deprecated and cobra prints its notice on stdout, which would
-// break the document, so the pair is a flag conflict.
+// --fix changes nothing, so beside --json it is a flag conflict, and
+// stdout stays empty: the deprecation notice goes to stderr.
 func TestValidateJSON_RejectsFix(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
 	testutil.Chdir(t, dir)
 
-	_, _, err := runSplit(t, "validate", "--json", "--fix")
+	stdout, stderr, err := runSplit(t, "validate", "--json", "--fix")
 	if errs.CodeOf(err) != errs.CodeFlagConflict {
-		t.Fatalf("err = %v, want %s", err, errs.CodeFlagConflict)
+		t.Errorf("err = %v, want %s", err, errs.CodeFlagConflict)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q, want nothing", stdout)
+	}
+	if !strings.Contains(stderr, fixDeprecatedNotice) {
+		t.Errorf("stderr lacks the --fix notice:\n%s", stderr)
 	}
 }
+
+// cobra printed the --fix notice on stdout, mixed into the result.
+func TestValidate_FixNoticeGoesToStderr(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	testutil.Chdir(t, dir)
+
+	stdout, stderr, err := runSplit(t, "validate", "--fix")
+	if err != nil {
+		t.Fatalf("validate --fix must keep running for scripts that pass it: %v", err)
+	}
+	if stdout != "loaded 0 specs. ok.\n" {
+		t.Errorf("stdout = %q, want only the verdict line", stdout)
+	}
+	if !strings.Contains(stderr, fixDeprecatedNotice) {
+		t.Errorf("stderr lacks the --fix notice:\n%s", stderr)
+	}
+}
+
+// fixDeprecatedNotice is the line validate --fix prints, worded as cobra
+// printed it.
+const fixDeprecatedNotice = "Flag --fix has been deprecated, it never had an issue to repair, so it changes nothing; drop it\n"

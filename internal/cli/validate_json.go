@@ -28,8 +28,8 @@ type validateJSONOutput struct {
 	Findings []validateFinding `json:"findings"`
 }
 
-// checkValidateJSONFlags refuses --fix beside --json: cobra prints the
-// --fix deprecation notice on stdout, which would break the document.
+// checkValidateJSONFlags refuses --fix beside --json: it changes
+// nothing, and a script that asks for JSON is new, so no caller breaks.
 func checkValidateJSONFlags(cmd *cobra.Command, asJSON bool) error {
 	if asJSON && cmd.Flags().Changed("fix") {
 		return errs.Coded(errs.CodeFlagConflict, "--json cannot be combined with --fix")
