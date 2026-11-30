@@ -8,139 +8,187 @@ Releases before v0.90.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archiv
 
 ### Highlights
 
-- Cloud handoffs carry the next agent’s task, required permissions and test command. A receiver missing a required reviewer reports the gap (#4179).
-- Agents keep comma-separated tool restrictions, and Gemini CLI refuses an agent if none of its allowed tools translate (#4167, #4170).
-- The approvals gate catches writes through dangling links and ambiguous `sed` scripts, and folder rules cover their contents (#4096).
-- Failed single-tool imports roll back their writes, and `revert --force` preserves restored shared skills (#4106, #4111).
-- GitHub Copilot skills can pre-approve matching tools, and sync reports scoped patterns it cannot translate (#4125, #4141, #4172).
+- `use --dry-run` previews target changes, imports, generated files and backups before you add a tool (#4188, #4267).
+- An incomplete sync leaves the Git index intact, and a failed `sync --json` keeps previously generated entry points (#4276, #4282).
+- Scripts can read validation errors and warnings as JSON with `validate --json` (#4192, #4261).
+- Cloud handoffs carry the task, required permissions and test command, and flag a missing reviewer (#4179).
+- Agents accept comma-separated tool lists, and Gemini CLI refuses an agent when none of its allowed tools can be mapped (#4167, #4170).
 
 ### General
 
-#### Agents and commands
+#### Setup and configuration
 
-- A cloud handoff can use a differently named agent when its role and enforced permissions match the task (#4179).
-- Adapters that translate agent tool names now read `tools: Read, Grep` the same way as a YAML list (#4167).
-- Sync names targets that omit a nonempty agent `disallowedTools` list (#4174, #4175).
-- Sync reports omitted command fields for populated `model`, `argument-hint` and `allowed-tools` values (#4177, #4180).
-- `lint` and `sync` accept a command's `allowed-tools` when a configured or explicitly selected target writes it (#4176).
+- `init` refuses unsafe paths and unknown tools before writing, and preserves config files and links created during setup (#4143, #4146, #4186).
+- `init` accepts mixed-case targets and quotes paths containing `#`. `new --dry-run --quiet` shows the spec preview (#4186, #4187).
+- Local overrides preserve YAML anchors, merge keys and literal strings such as `010` and `1.10` (#4145, #4149).
+- Config errors identify invalid sync modes, empty targets and misspelled tool names under `outputs` (#4119, #4181).
+- YAML specs must contain one mapping. Markdown frontmatter is recognized after a byte order mark or leading blank line (#4097, #4099, #4113).
 
-#### Approvals and privacy
+#### Adding tools and importing settings
 
-- The approvals gate asks before ambiguous `sed -n` writes and checks where a dangling link under a linked directory would write (#4096).
-- A rule such as `Edit(secrets/)` matches files in that directory for approvals and hook conditions (#4096).
-- Web previews and `explain` hide passwords in wrapped commands and curl credentials, and previews redact fenced JSON or withhold duplicate keys (#4097).
+- `use --dry-run` previews config edits, imports, generated files and backups in a temporary project and reports any step that would fail (#4188).
+- `use` confirms a target after import succeeds and avoids backing up an unchanged MCP server list it just imported (#4188).
+- `import --dry-run` lists files it would create or change, counts unchanged files and identifies edits that need `--overwrite` (#4189).
+- Import counts changed specs by kind and suggests other tools with new or edited native files (#4189).
+- A failed single-tool import rolls back its writes. `import all` keeps results from tools that succeeded (#4111).
 
-#### Project setup and config
+#### Sync and recovery
 
-- `init` leaves existing projects untouched and preserves a config file or link created while initialization is running (#4143, #4146).
-- Local config overrides preserve YAML anchors, merge keys and text values such as `010` and `1.10` from the project config (#4145, #4149).
-- Invalid sync modes, empty target names and misspelled tool names under `outputs` now produce config errors (#4119, #4181).
-- YAML spec files must contain one mapping, and Markdown specs keep frontmatter after a byte order mark or leading blank line (#4097, #4099, #4113).
+- `sync --json` retains earlier files and their ledger entries when an entry point or manifest fails to write (#4276).
+- `sync --untrack` requires a complete sync and removes only generated files from the Git index (#4276, #4282).
+- `revert --force` preserves restored shared skills. `cleanup` keeps backups in source folders and removes stale output backups (#4106, #4223).
+- `cleanup` and `doctor --fix` wait for active syncs. `revert` checks its arguments before modifying files (#4106, #4226).
+- `migrate` preserves Windows line endings across rewrites, and its dry run names the keys that would lose a stored credential (#4120, #4144, #4238).
 
-#### Import, migration and recovery
+#### Target selection and drift
 
-- A failed single-tool import rolls back its writes, while `import all` keeps results from tools that succeeded (#4111).
-- `migrate` preserves Windows line endings and applies multiple rewrites of the same file in one run (#4120, #4144).
-- `revert --force` keeps restored shared skills, and `cleanup` preserves backups in the source folder (#4106).
-- `cleanup` and `doctor --fix` wait for an active sync or revert before modifying files (#4106).
+- Repeated targets count once. `sync --except` refuses an empty selection, and partial syncs report notes only for the selected tools (#4183, #4190, #4283).
+- User-scope drift checks group files by cause and suggest a sync command with the same target filters (#4190).
+- `sync --plan`, `sync --check` and `doctor` identify which target last wrote a removed file when its owner is known (#4190, #4268).
+- `status` includes shared instructions in drift counts. Use `status --json` for scripts that depend on column spacing (#4191).
+- Strict coverage checks skip notes for entries that sync writes only to user-owned paths (#4278).
 
-#### Generated files
+#### Agents, permissions and privacy
 
-- Cursor, GitHub Copilot and Trae quote descriptions that would otherwise produce invalid YAML in their generated Markdown (#4103).
-- Sync preserves local dates and times when updating TOML files (#4100).
+- Cloud handoffs accept a differently named agent when its role and enforced permissions fit the task (#4179).
+- Agent `tools: Read, Grep` works like a YAML list. Sync names targets that omit an agent’s `disallowedTools` (#4167, #4174, #4175).
+- Sync reports omitted command fields. Lint accepts `allowed-tools` when a selected target writes it (#4176, #4177, #4180).
+- The approval gate applies folder rules to their contents, checks dangling link targets and asks before ambiguous `sed -n` writes (#4096).
+- Web previews and `explain` redact credentials in wrapped commands, curl arguments and fenced JSON (#4097).
 
-#### Hooks and MCP servers
+#### Generated files and hooks
 
-- Hooks and MCP servers keep unquoted numeric and boolean arguments and environment values as text (#4104, #4107).
-- Sync copies hook scripts with quoted paths or shell operators, and launch commands handle escaped dollars and backticks in double quotes (#4104).
-- Hooks that return decisions through stdout run in the foreground, and sync reports invalid timeouts before omitting them (#4150, #4153).
-- Sync skips MCP servers missing both a command and URL, and reports list-form commands on targets other than Mistral Vibe (#4161, #4164).
+- Cursor, GitHub Copilot and Trae quote Markdown descriptions that would break YAML. TOML updates preserve local dates and times (#4100, #4103).
+- Hooks and MCP servers preserve numeric and boolean arguments as text. Hook scripts accept quoted paths and shell operators (#4104, #4107).
+- Decision hooks run in the foreground, sync flags invalid timeouts, and MCP entries without a command or URL are skipped (#4150, #4153, #4161, #4164).
+- `hook guard after-edit` resolves relative paths from the hook's working folder, and `hook run` rejects conflicting inputs before running a hook (#4245).
+- `mcp tools` lists the servers it can reach, reports how many failed, and exits 1 if any attempted server failed (#4200, #4246).
 
-#### Validation and diagnostics
+#### Validation and lint
 
-- LINT007 suggests keys for the spec's own kind, and LINT068 warns about misspelled spec folders such as `rule/` (#4116, #4152).
-- Lint names invalid field types in descriptions, agent models and tool lists, MCP commands and URLs, and hook commands (#4165, #4166).
-- Invalid rule scopes are reported on the rule itself, and equivalent `paths` and `globs` in different orders pass lint (#4113, #4114).
-- LINT017 points to the config file containing the entry, including local overrides, so `lint --files` finds it (#4113).
-- Sync notes escape line breaks in names and paths, and adapter errors name the tool once (#4148, #4163).
+- **Deprecated:** `validate --fix` makes no changes and prints its notice on stderr (#4192, #4253).
+- `validate --json` uses the same findings format as `lint --json`. Validation and the web editor follow sync’s target coverage policy (#4192, #4259).
+- Lint suggests valid keys, flags misspelled spec folders and identifies fields with the wrong type (#4116, #4152, #4165, #4166).
+- Lint points to the rule or config behind scope and path findings, including local overrides (#4113, #4114).
+- Sync escapes line breaks in names and paths, and each adapter error names the tool once (#4148, #4163).
 
 #### CLI and local server
 
-- CLI counts use the correct singular and plural forms, help descriptions use consistent punctuation, and `init` aligns its next steps (#4093, #4095).
-- `doctor` says when a project has no per-tool hook scripts to compare (#4102).
-- The local API returns a JSON 413 for bodies over 1 MB and rejects trailing text on `POST /api/global/create` (#4115).
+- Invalid flags report `AAI-302` and a suggested fix. Project-dependent flags are checked before a guided upgrade prompt (#4189, #4190, #4288, #4293).
+- Unknown hook, memory, handoff, mailbox, conversations and MCP subcommands exit 1, even with `--help` (#4213, #4214, #4215, #4216, #4217, #4230).
+- `serve` catches missing project configs and busy ports at startup, and `view --scope project` requires a project config (#4202, #4203, #4249, #4250, #4257).
+- Quiet servers report dashboard sync results. The local API rejects oversized bodies and trailing JSON on `POST /api/global/create` (#4115, #4284).
+- Command summaries use singular and plural counts consistently, and `init` shows the next steps once (#4093, #4095, #4186).
+
+#### Tracing specs and outputs
+
+- `why` lists each reader of a shared root file, distinguishes missing and blocked outputs, and suggests generated paths with matching filenames (#4196).
+- `explain` accepts short error codes and unique short spec names, lists ambiguous matches and flags missing files (#4184, #4198).
+- `render` names the winning file for a shadowed spec, and `list --help` explains how to identify local overrides and versioned built-ins (#4243, #4221).
+- `compare` distinguishes excluded and unknown fields and treats equivalent MCP transports as a match. Read `differences` in JSON for a stable count (#4235).
+- `graph` distinguishes same-name specs by kind, shows specs with no output and links each spec to its own files in DOT and Mermaid diagrams (#4234).
+
+#### Doctor and verification
+
+- `doctor` lists failing checks under “Next step”, limits MCP checks to selected targets and identifies projects with no hook scripts to compare (#4102, #4231).
+- `doctor -q` shows only problems and the next step. Use `doctor -v` or `--json` for the full list of affected files (#4252).
+- `doctor --json` lists MCP commands and whether they are on `PATH`, unset server environment variables and unmanaged config files (#4252).
+- `verify --record` checks the result path before running any verifier, and `verify compare` counts regressions and missing targets (#4201, #4233).
+- Editors can launch `lsp --stdio` from a project subfolder and see diagnostics on the affected line (#4218, #4237).
+
+#### Packs and project commands
+
+- `packs add` rejects URLs with credentials and links outside local packs. Local scripts keep their executable permissions (#4236).
+- Git hooks run in nested project folders and refuse paths linked outside the checkout. Run `install-hook --force` to update an existing hook (#4256).
+- `project` passes through command exit codes and verbosity flags, and shell completion offers valid values for `project --against` (#4210, #4222, #4229).
+
+#### Sessions and memory
+
+- `handoff list` shows shorter paths and commit IDs, and `--json` returns the full paths and commits (#4214, #4241).
+- `mailbox done`, `accept` and `decline` take a thread ID as an argument, and refusals explain how to retry the requested action (#4248).
+- Memory commands use the nearest project or memory folder inside the current Git checkout, including when run from a subfolder (#4247).
+- `approvals log --since` distinguishes an empty log from one that has only older decisions (#4232).
+- `conversations start --help` shows the 4,096-byte limit for a session brief (#4240).
 
 ### By tool
 
-#### Web interface
+#### GitHub Copilot
 
-- Path rule previews and file counts respect wildcard prefixes, named folders and case-insensitive patterns (#4098).
-- Conversations retries a failed list request, shows full search titles on hover and displays one empty-state message (#4090, #4105).
-- Filtering Lifecycle or following a finding keeps an open Add hook draft intact (#4112).
-- Keyboard focus stays visible on tabs and page links, returns after approval confirmation, and Context size controls are easier to select (#4090, #4108).
-- Conversation deletion reports freed space with consistent units, and a built-in affecting one file uses the singular (#4105).
+- Skills in dedicated folders can pre-approve matching tools. Sync reports skipped patterns and import preserves native grants (#4125, #4141, #4172).
+- Lint and context estimates count the instructions VS Code reads after sync, including hand-written files, and count inlined rules once (#4290).
+- Sync reports that VS Code reads both instructions files only when both remain after cleanup (#4277, #4292).
+- A custom Copilot instructions path preserves VS Code’s setting for reading `AGENTS.md` (#4286).
 
 #### Claude Code
 
-- Project and user hooks honor `x-claude` handler fields, including `if`, `once`, `async`, `asyncRewake` and `shell`, in sync and `hook run` (#4150).
-- Sync identifies MCP servers, skills and commands that use names Claude Code reserves (#4139, #4147).
-- `validate` accepts `PreSkillShellCommand`, and sync warns about prompt handlers Claude Code cannot run for that event (#4136).
-- `import claude` quotes descriptions that would break YAML, and LINT009 checks `Bash(...)` rules under `x-claude.permissions` (#4109, #4113).
+- Sync and `hook run` honor native project and user hook fields under `x-claude`, including `if`, `once`, `async` and `shell` (#4150).
+- Sync identifies reserved names for MCP servers, skills and commands (#4139, #4147).
+- Validation accepts `PreSkillShellCommand` and sync warns when Claude Code cannot run a prompt handler for that event (#4136).
+- Imported descriptions stay valid YAML, and lint checks `Bash(...)` rules in native permissions (#4109, #4113).
+
+#### Companion
+
+- `companion install --source` refuses a checkout whose Go module is not Companion (#4288).
+- Switching to the only matching Codex tab marks its reply as read in Companion (#4274).
+- Idle Claude Code chats that have only run `/clear` appear under **Active** (#4280).
+- Companion reports when a release is current or its update check failed, and quiet upgrades still show warnings and failures (#4207, #4219, #4228, #4251).
+
+#### Web interface
+
+- Conversations retries failed list requests and shows full search titles on hover (#4090, #4105).
+- Hook drafts survive filtering and navigation. Keyboard focus returns after approval, and context size controls are easier to select (#4090, #4108, #4112).
+- Rule previews and file counts respect path globs, folder names and case-insensitive matches (#4098).
+
+#### Codex
+
+- Hooks sharing a command keep their blocking behavior. Hooks without a matcher run for every tool (#4118).
+- After `sync --keep-edits`, Codex rule notes reflect the instructions file on disk (#4277, #4292).
+- `hook run --payload` matches `PreCompact` and `PostCompact` hooks against the compaction trigger (#4287, #4291).
+
+#### Cursor
+
+- Import preserves rule scopes and descriptions containing unquoted globs or punctuation (#4109).
+- Sync skips unsupported Cursor hook events, lint flags them, and `hook run --expect` accounts for hooks Cursor can run through Claude Code (#4215, #4266).
 
 #### OpenCode
 
-- Portable agents load as subagents, and import preserves aliased agent fields and the native default for profiles that omit `mode` (#4154, #4160).
-- `import opencode` reads MCP servers from `opencode.json` with comments or trailing commas (#4110).
-
-#### Ellipsis
-
-- Sync and import use `mcp` for environment MCP servers and connected integrations, and still accept `mcp_servers` on input (#4137).
-- Import preserves an environment file containing an MCP server that sync cannot write back (#4142).
-
-#### Qoder
-
-- `import qoder` preserves a server's gateway URL under `x-qoder.qoder_url` across sync (#4138).
-- `validate` accepts the `PreModelSwitch` and `PostModelSwitch` hook events (#4136).
-
-#### GitHub Copilot
-
-- Skills map whole-tool grants in dedicated folders, report skipped patterns and import native grants under `x-copilot.allowed-tools` (#4125, #4141, #4172).
+- Portable agents load as subagents, and import preserves aliased fields and the native default for profiles without a mode (#4154, #4160).
+- MCP import accepts comments and trailing commas in `opencode.json` (#4110).
 
 #### Gemini CLI
 
 - Sync refuses an agent when none of its allowed tools map to Gemini. Set `x-gemini.tools` to the intended native names (#4170).
 
-#### Codex
+#### Ellipsis
 
-- Hooks sharing a command preserve blocking behavior and hooks without a matcher still run for every tool (#4118).
+- Sync and import use `mcp`, accept the older `mcp_servers` key, and preserve environment files with servers sync cannot write back (#4137, #4142).
 
-#### Cursor
+#### Qoder
 
-- `import cursor` preserves rule scopes and descriptions even when unquoted globs or punctuation would normally break YAML (#4109).
+- MCP gateway URLs survive import and sync under `x-qoder.qoder_url`. Validation accepts `PreModelSwitch` and `PostModelSwitch` (#4136, #4138).
 
 #### Junie
 
-- Sync preserves native names with spaces and reports duplicate names, and import keeps aliased agent metadata (#4155, #4160).
+- Sync preserves native names with spaces and reports duplicates. Import keeps aliased agent metadata (#4155, #4160).
 
 #### Factory
 
-- Sync warns when a droid name contains characters outside lowercase letters, digits, hyphens and underscores (#4140).
+- Sync warns about droid names containing characters outside lowercase letters, digits, hyphens and underscores (#4140).
 
 #### Qwen Code
 
-- Decision hooks run in the foreground even when a nested handler under `x-qwen.hooks` sets `async: true` (#4151).
+- Decision hooks run in the foreground even when a nested `x-qwen.hooks` handler sets `async: true` (#4151).
 
 #### Kiro
 
-- `validate` accepts the `SubagentStop` hook event (#4136).
+- Validation accepts the `SubagentStop` hook event (#4136).
 
 ### Site
 
-- The Updates page groups older releases by month and shows three highlights per release, and the docs index groups guides by topic (#4082, #4083).
-- Docs search finds flags and dotted keys, the target filter accepts spaces, and missing pages link back to the site (#4117).
-- Phone layouts, keyboard scrolling, dark-theme search and collapsible sections are easier to use, and `llms-full.txt` drops stray template tags (#4088).
-- Tool guides identify Cursor's additional agent folder, the VS Code Local harness removal date and Mistral Vibe's approval policy key (#4133, #4134, #4135).
-- The handoff and setup guides explain Factory's Windows shell requirement and show how to check generated Jules instructions locally (#4156, #4157, #4159).
+- The Updates page groups releases by month and shows three highlights per release. The docs index groups guides by topic (#4082, #4083).
+- Docs search finds flags and dotted keys. Phone layouts, keyboard navigation and dark-theme search are easier to use (#4088, #4117).
+- Tool guides cover Cursor’s additional agent folder, the VS Code Local harness removal date and Mistral Vibe’s approval policy key (#4133, #4134, #4135).
+- Setup and handoff guides cover Factory’s Windows shell requirement and local checks for generated Jules instructions (#4156, #4157, #4159).
 
 ## v0.100.0 - 2026-11-28
 
