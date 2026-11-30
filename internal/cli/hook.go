@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
 
@@ -44,7 +44,7 @@ func newHookPathsCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if withAction && asJSON {
-				return errors.New("--action and --json are mutually exclusive")
+				return errs.Coded(errs.CodeFlagConflict, "--action and --json are mutually exclusive")
 			}
 			raw, err := io.ReadAll(cmd.InOrStdin())
 			if err != nil {

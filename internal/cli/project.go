@@ -110,10 +110,10 @@ this. The exit code of the binary is passed through.`,
   agnostic-ai project -- hook memory --target codex`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 0 && (check || bootstrap || args[0] == "project") {
-				return errors.New("project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project")
+				return errs.Coded(errs.CodeFlagConflict, "project: command arguments cannot be combined with --check or --bootstrap, or recursively invoke project")
 			}
 			if against != "" && !check {
-				return errors.New("project: --against requires --check")
+				return errs.Coded(errs.CodeFlagConflict, "project: --against requires --check")
 			}
 			return runProject(cmd, args, check, bootstrap, against)
 		},

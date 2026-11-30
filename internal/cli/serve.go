@@ -91,7 +91,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			// A project server lists the conversations started in the
 			// project, and a cloud session names no folder.
 			if cloudSessions && !userLevel {
-				return errors.New("--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
+				return errs.Coded(errs.CodeFlagConflict, "--cloud-sessions needs --scope user: cloud sessions belong to no project folder")
 			}
 			var err error
 			if uiDir, err = resolveServeUIDir(uiDir); err != nil {
@@ -242,7 +242,7 @@ func validateSwitchBack(addr string) error {
 		return err
 	}
 	if _, port, _ := net.SplitHostPort(addr); strings.TrimLeft(port, "0") == "" {
-		return fmt.Errorf("--switch-back %s needs a port other than 0", addr)
+		return errs.Coded(errs.CodeFlagConflict, "--switch-back %s needs a port other than 0", addr)
 	}
 	return nil
 }
@@ -253,7 +253,7 @@ func normalizeAllowedOrigins(origins []string) error {
 	for i, origin := range origins {
 		parsed, err := authority.ParseOrigin(origin)
 		if err != nil {
-			return fmt.Errorf("--allow-origin: %w", err)
+			return errs.Coded(errs.CodeFlagConflict, "--allow-origin: %w", err)
 		}
 		origins[i] = parsed
 	}

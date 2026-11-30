@@ -81,9 +81,9 @@ var sourceMarkerRE = regexp.MustCompile(`(?m)^[ \t]*<!--\s*source:\s*(\S+)(?:\s+
 func validateExplainInput(args []string, file, target string) error {
 	switch {
 	case file != "" && len(args) > 0:
-		return errors.New("--file cannot be combined with a spec or error code argument")
+		return errs.Coded(errs.CodeFlagConflict, "--file cannot be combined with a spec or error code argument")
 	case file != "" && target == "":
-		return fmt.Errorf("--file requires --target (supported: %s)", strings.Join(fileContextTargets, ", "))
+		return errs.Coded(errs.CodeFlagConflict, "--file requires --target (supported: %s)", strings.Join(fileContextTargets, ", "))
 	case file == "" && target != "":
 		return errs.Coded(errs.CodeFlagConflict, "--target needs --file or --context")
 	case file == "" && len(args) == 0:

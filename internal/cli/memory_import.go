@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 // Values `memory import --from` accepts.
@@ -59,11 +60,11 @@ func newMemoryImportCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if (from == "") == (path == "") {
-				return errors.New("pass one of --from or --path")
+				return errs.Coded(errs.CodeFlagConflict, "pass one of --from or --path")
 			}
 			for _, name := range pick.skip {
 				if slices.Contains(pick.only, name) {
-					return fmt.Errorf("%s is in both --only and --skip; pick one", name)
+					return errs.Coded(errs.CodeFlagConflict, "%s is in both --only and --skip; pick one", name)
 				}
 			}
 			root, err := memoryCommandProject()
@@ -142,7 +143,7 @@ func memoryImportSource(root, from, path string) (string, error) {
 		}
 		dir = repo
 	default:
-		return "", fmt.Errorf("--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
+		return "", errs.Coded(errs.CodeFlagConflict, "--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
 	}
 	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
 		hint := ""
@@ -351,12 +352,12 @@ func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread []stri
 	}
 	for _, name := range pick.only {
 		if !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) {
-			return nil, fmt.Errorf("--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
+			return nil, errs.Coded(errs.CodeFlagConflict, "--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 		}
 	}
 	for _, name := range pick.skip {
 		if !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !slices.Contains(unread, name) {
-			return nil, fmt.Errorf("--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
+			return nil, errs.Coded(errs.CodeFlagConflict, "--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 		}
 	}
 	return facts, nil

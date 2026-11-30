@@ -34,7 +34,7 @@ func TestHookRun_FlagErrorsNameNoTarget(t *testing.T) {
 
 	for want, args := range map[string][]string{
 		"PreToolUse needs --edit <path>, --bash <command>, or --payload <file>": {"guard"},
-		"--edit and --bash are mutually exclusive":                              {"guard", "--bash", "ls", "--edit", "x"},
+		"[AAI-302] --edit and --bash are mutually exclusive":                    {"guard", "--bash", "ls", "--edit", "x"},
 	} {
 		if _, err := runHookRun(t, args...); err == nil || err.Error() != want {
 			t.Errorf("%v: err = %v, want %q", args, err, want)
@@ -96,7 +96,7 @@ func TestHookRun_EditWithBashIsRejectedBeforeACursorHookRuns(t *testing.T) {
 		{"protect-files", "--bash", "ls", "--edit", "x", "--json"},
 	} {
 		out, err := runHookRun(t, args...)
-		if err == nil || err.Error() != "--edit and --bash are mutually exclusive" {
+		if err == nil || err.Error() != "[AAI-302] --edit and --bash are mutually exclusive" {
 			t.Errorf("%v: err = %v\n%s", args, err, out)
 		}
 	}

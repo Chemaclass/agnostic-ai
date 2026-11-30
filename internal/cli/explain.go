@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -136,7 +135,7 @@ func newExplainCmd() *cobra.Command {
 				return err
 			}
 			if userLevel && file != "" {
-				return errors.New("--scope user cannot be combined with --file")
+				return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --file")
 			}
 			if file != "" {
 				return runExplainForFile(cmd, file, target, jsonOut)

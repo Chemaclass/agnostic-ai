@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -34,7 +35,7 @@ The output holds no message text, paths or session IDs, and draws no conclusions
 			if since != "" {
 				parsed, err := time.Parse(time.DateOnly, since)
 				if err != nil {
-					return fmt.Errorf("--since takes a date such as 2026-11-01, not %q", since)
+					return errs.Coded(errs.CodeFlagConflict, "--since takes a date such as 2026-11-01, not %q", since)
 				}
 				from = parsed
 			}

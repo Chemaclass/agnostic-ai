@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -64,24 +65,24 @@ func newHookRunCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			only = onceEach(only)
 			if hookRuntime != "" && hookRuntime != "vscode" {
-				return fmt.Errorf("--runtime: expected vscode, got %q", hookRuntime)
+				return errs.Coded(errs.CodeFlagConflict, "--runtime: expected vscode, got %q", hookRuntime)
 			}
 			if hookRuntime == "vscode" && (len(only) != 1 || only[0] != "cline") {
-				return errors.New("runtime vscode requires --target cline")
+				return errs.Coded(errs.CodeFlagConflict, "runtime vscode requires --target cline")
 			}
 			if expect != "" && expect != string(hookrun.Allow) && expect != string(hookrun.Block) {
-				return fmt.Errorf("--expect: expected allow or block, got %q", expect)
+				return errs.Coded(errs.CodeFlagConflict, "--expect: expected allow or block, got %q", expect)
 			}
 			format, err := formatWithJSONFlag(cmd, format, jsonOut, "json")
 			if err != nil {
 				return err
 			}
 			if format != "text" && format != "json" {
-				return fmt.Errorf("--format: expected text or json, got %q", format)
+				return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", "text", "json", format)
 			}
 			if payloadFile != "" {
 				if in.Edit != "" || in.Bash != "" || in.Prompt != "" {
-					return errors.New("--payload replaces --edit, --bash, and --prompt")
+					return errs.Coded(errs.CodeFlagConflict, "--payload replaces --edit, --bash, and --prompt")
 				}
 				raw, err := os.ReadFile(payloadFile)
 				if err != nil {
@@ -96,7 +97,7 @@ func newHookRunCmd() *cobra.Command {
 			// Some targets build their payload apart from the shared
 			// input check, so the conflict is caught here for all.
 			if in.Edit != "" && in.Bash != "" {
-				return errors.New("--edit and --bash are mutually exclusive")
+				return errs.Coded(errs.CodeFlagConflict, "--edit and --bash are mutually exclusive")
 			}
 			cfg, b, err := loadProject(".")
 			if err != nil {

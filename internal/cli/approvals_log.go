@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func newApprovalsLogCmd() *cobra.Command {
@@ -28,7 +29,7 @@ func newApprovalsLogCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if since < 0 {
-				return fmt.Errorf("--since must not be negative, got %s", sinceText(since))
+				return errs.Coded(errs.CodeFlagConflict, "--since must not be negative, got %s", sinceText(since))
 			}
 			source, err := userSourceRoot()
 			if err != nil {

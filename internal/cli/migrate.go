@@ -336,7 +336,7 @@ func selectMigrations(set bool, only []string) ([]specMigration, error) {
 	}
 	for _, g := range only {
 		if !slices.Contains(groups, g) {
-			return nil, fmt.Errorf("--only: no migration group %q; groups: %s", g, strings.Join(slices.Compact(slices.Sorted(slices.Values(groups))), ", "))
+			return nil, errs.Coded(errs.CodeFlagConflict, "--only: no migration group %q; groups: %s", g, strings.Join(slices.Compact(slices.Sorted(slices.Values(groups))), ", "))
 		}
 	}
 	for _, m := range specMigrations {

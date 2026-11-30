@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -117,15 +116,15 @@ func newNewCmd() *cobra.Command {
 			}
 			if dirSet {
 				if kind != "rule" {
-					return errors.New("--dir is supported only for rules")
+					return errs.Coded(errs.CodeFlagConflict, "--dir is supported only for rules")
 				}
 				normalized, err := spec.NormalizeScope(dir)
 				if err != nil {
-					return fmt.Errorf("--dir %q: %s", dir, dirErrorReason(err))
+					return errs.Coded(errs.CodeFlagConflict, "--dir %q: %s", dir, dirErrorReason(err))
 				}
 				dir = normalized
 				if dir == "" {
-					return errors.New("--dir requires a project-relative subdirectory")
+					return errs.Coded(errs.CodeFlagConflict, "--dir requires a project-relative subdirectory")
 				}
 			}
 			if !slugRe.MatchString(name) {

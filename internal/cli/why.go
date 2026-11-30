@@ -18,6 +18,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -77,7 +78,7 @@ func newWhyCmd() *cobra.Command {
 				return err
 			}
 			if format != "" && format != "text" && format != "json" {
-				return fmt.Errorf("--format: expected 'text' or 'json', got %q", format)
+				return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", "text", "json", format)
 			}
 			readLedger(".").warnNewer()
 			cfg, bundle, err := loadProject(".")

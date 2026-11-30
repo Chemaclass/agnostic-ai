@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
@@ -32,7 +33,7 @@ func newHookWorktreeRemoveCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(repo) == "" || strings.TrimSpace(allowedRoot) == "" {
-				return errors.New("worktree removal requires nonempty --repo and --allowed-root")
+				return errs.Coded(errs.CodeFlagConflict, "worktree removal requires nonempty --repo and --allowed-root")
 			}
 			var payload struct {
 				Event string `json:"hook_event_name"`
