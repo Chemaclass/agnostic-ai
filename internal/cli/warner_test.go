@@ -213,6 +213,32 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	}
 }
 
+// Cobra keeps parsed flags on a command. A root run again must not stay
+// quiet, and -v after a quiet run must not clash with the old --quiet.
+func TestQuietFlag_AReusedRootStartsEachRunWithoutTheLastFlags(t *testing.T) {
+	silence(t)
+	var buf bytes.Buffer
+	keepWarner(t, &buf)
+	var seen io.Writer
+	root := probeRoot(t, &seen, false)
+
+	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
+		t.Fatal(err)
+	}
+	if buf.Len() > 0 {
+		t.Fatalf("the quiet run printed a warning: %q", buf.String())
+	}
+	if _, err := Execute(root, []string{"probe"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "probe warning") {
+		t.Errorf("the run after a quiet one on the same root lost its warning; writer %T", seen)
+	}
+	if _, err := Execute(root, []string{"probe", "-v"}); err != nil {
+		t.Errorf("-v after a quiet run on the same root: %v", err)
+	}
+}
+
 // view runs serve as a command of its own. When the first port is taken
 // between the probe and the bind, that failed serve run must not end the
 // quiet state of the view run around it: the retry prints only the
