@@ -202,18 +202,15 @@ func noteReviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, scopes
 }
 
 // writtenReviewScopes lists the review scopes whose AGENTS.md is among
-// files, the scope documents one target writes, and that sess writes:
-// a path under sync.unmanaged is skipped there, so it counts as unwritten.
-func writtenReviewScopes(sess *Session, reviews map[string]string, files []emit.CapturedFile) []string {
+// files, the scope documents one target writes.
+func writtenReviewScopes(reviews map[string]string, files []emit.CapturedFile) []string {
 	var scopes []string
 	for scope := range reviews {
 		if scope == "" {
 			continue
 		}
 		doc := filepath.Join(scope, "AGENTS.md")
-		if slices.ContainsFunc(files, func(f emit.CapturedFile) bool {
-			return filepath.Clean(f.Path) == doc && (sess == nil || !sess.IsUnmanaged(f.Path))
-		}) {
+		if slices.ContainsFunc(files, func(f emit.CapturedFile) bool { return filepath.Clean(f.Path) == doc }) {
 			scopes = append(scopes, scope)
 		}
 	}

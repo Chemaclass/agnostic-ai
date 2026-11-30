@@ -199,7 +199,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
-	noteReviewSections(notes, b, cfg, writtenReviewScopes(sess, reviews, files), a.Name())
+	noteReviewSections(notes, b, cfg, writtenReviewScopes(reviews, files), a.Name())
 	prepared.Rules = withoutEntryPointRules(sess, cfg, b, a.Name(), prepared.Rules)
 	if err := checkProtectedPaths(a, prepared.Settings, notes); err != nil {
 		return spec.Bundle{}, nil, err
