@@ -21,7 +21,9 @@ func copilotBudgetLine(t *testing.T) string {
 	t.Helper()
 	out, _ := runCLI(t, "lint")
 	for _, line := range findingLines(out, "LINT011") {
-		if strings.Contains(line, "copilot loads") {
+		_, message, _ := strings.Cut(line, ": ")
+		targets, _, _ := strings.Cut(message, " load")
+		if slices.Contains(strings.Split(targets, ", "), "copilot") {
 			return line
 		}
 	}
@@ -101,6 +103,49 @@ func TestSync_RemovingTheAGENTSMdTargetReleasesTheVSCodeSetting(t *testing.T) {
 	if strings.Contains(got, "chat.useAgentsMdFile") || !strings.Contains(got, "editor.tabSize") {
 		t.Errorf("want only the user's key left:\n%s", got)
 	}
+}
+
+func TestSync_LeavesVSCodeSettingUnsetWithCopilotInstructionsOverride(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n")
+	const instructions = "Keep project context."
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", instructions+"\n")
+
+	runSyncOK(t)
+	for _, path := range []string{"AGENTS.md", "COPILOT.md"} {
+		if got := readFile(t, path); !strings.Contains(got, instructions) {
+			t.Errorf("%s lacks the project instructions:\n%s", path, got)
+		}
+	}
+	if raw, err := os.ReadFile(vscodeSettings); !os.IsNotExist(err) {
+		t.Errorf("expected %s to remain absent, got %s and %v", vscodeSettings, raw, err)
+	}
+}
+
+func TestLintBudget_CountsOnlyRootAGENTSMdWithCopilotInstructionsOverride(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(80)+"\n")
+	if line := copilotBudgetLine(t); line != "" {
+		t.Errorf("80 words in AGENTS.md should fit the budget:\n%s", line)
+	}
+
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(120)+"\n")
+	if line := copilotBudgetLine(t); !strings.Contains(line, "AGENTS.md") || strings.Contains(line, "COPILOT.md") {
+		t.Errorf("copilot's budget should name only AGENTS.md:\n%s", line)
+	}
+}
+
+func TestSync_ReleasesVSCodeSettingAfterCopilotInstructionsOverride(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "Keep project context.\n")
+	writeFile(t, vscodeSettings, userSettings)
+	runSyncOK(t)
+	if got := readFile(t, vscodeSettings); !strings.Contains(got, agentsMdOff) {
+		t.Fatalf("%s lacks the sync-owned %s:\n%s", vscodeSettings, agentsMdOff, got)
+	}
+
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n")
+	runSyncOK(t)
+	assertOnlyUserSettings(t, vscodeSettings)
 }
 
 // A legacy rules file at Copilot's entry point is still read next to

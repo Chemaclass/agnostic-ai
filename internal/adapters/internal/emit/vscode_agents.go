@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -35,10 +36,12 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 }
 
 // SyncSetsVSCodeAgentsMd reports whether sync turns VS Code's AGENTS.md
-// reading off: Copilot shares the root AGENTS.md, and the key is unset
-// or holds the false an earlier sync wrote. A value the user set wins.
+// reading off when Copilot's native instructions share the root AGENTS.md
+// body and the key is unset or still holds the false an earlier sync wrote.
 func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
-	if !CopilotSharesRootAgents(cfg) || cfg.IsUnmanaged(VSCodeSettingsFile) {
+	if !CopilotSharesRootAgents(cfg) ||
+		filepath.Clean(EntryPointPath(cfg, "copilot")) != filepath.FromSlash(entryPointPaths["copilot"]) ||
+		cfg.IsUnmanaged(VSCodeSettingsFile) {
 		return false
 	}
 	raw, found := vscodeAgentsMdValue()
