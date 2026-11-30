@@ -61,8 +61,8 @@ func checkCoverageNotes(cfg *config.Config, targets []string, outputs ...runOutp
 	return drops, err
 }
 
-func resetDrops(outputs ...runOutput) {
-	notes := selectOutput(outputs).notes
+func resetDrops(out runOutput) {
+	notes := out.notes
 	notes.ResetCoverageNotes()
 	notes.ResetCapabilityWarnings()
 }

@@ -114,8 +114,7 @@ func plannedSkillLinks(cfg *config.Config, b spec.Bundle, targets []string) (map
 	if !cfg.Sync.SharedSkills {
 		return links, nil
 	}
-	shared, err := planSharedSkills(cfg, newTargetRenders(cfg, b), targets)
-	resetDrops()
+	shared, err := planSharedSkills(cfg, newTargetRenders(cfg, b, adapters.DiscardNotes), targets)
 	if err != nil {
 		return nil, err
 	}

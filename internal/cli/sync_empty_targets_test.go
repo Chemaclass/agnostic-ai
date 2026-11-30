@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -374,5 +375,20 @@ func TestSyncCheck_EmptyTargetsReportsUnreadableLedger(t *testing.T) {
 	out, err := runCLI(t, "sync", "--check")
 	if err == nil || !strings.Contains(err.Error(), filepath.FromSlash(emptyTargetsStatePath)) {
 		t.Errorf("check did not report unreadable ledger: %v\n%s", err, out)
+	}
+}
+
+func TestSync_EmptyTargetPreviewPreservesOtherRunsNotes(t *testing.T) {
+	testutil.TempCwd(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\nsync: {shared-skills: true}\n")
+	notes := adapters.DefaultNotes()
+	notes.Project("unrelated run")
+	t.Cleanup(notes.ResetCoverageNotes)
+	if _, _, err := runSplit(t, "sync", "--dry-run", "--allow-empty-targets"); err != nil {
+		t.Fatal(err)
+	}
+	if notes.PendingCoverageNotesCount() == 0 {
+		t.Error("preview cleared another run's note")
 	}
 }

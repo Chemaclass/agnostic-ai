@@ -118,7 +118,7 @@ func newRevertCmd() *cobra.Command {
 			if jsonOut {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
-			records, failures := collectRevert(cfg, b, opts)
+			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
 			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, len(failures) > 0, outputFor(cmd))
 			if len(failures) > 0 {
 				return failures[0].err
@@ -186,7 +186,7 @@ type revertFailure struct {
 // their companions and, for an unfiltered revert, the recorded backups
 // of outputs sync removed. It returns one record per path handled, in
 // the order handled. A shared path is reverted once.
-func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]revertRecord, []revertFailure) {
+func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions, notes *adapters.Notes) ([]revertRecord, []revertFailure) {
 	var records []revertRecord
 	var failures []revertFailure
 	seen := map[string]bool{}
@@ -213,7 +213,7 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 		return true
 	}
 
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(notes)
 	for _, t := range opts.targets {
 		inTarget := func(err error) error { return adapters.TargetError(t, err) }
 		adapter, err := adapters.Resolve(t)
@@ -642,7 +642,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 // file restored, removed, preserved, or skipped per target.
 func runRevertJSON(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, opts revertOptions) error {
 	opts.keepGoing = true
-	records, failures := collectRevert(cfg, b, opts)
+	records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
 
 	out := jsonOutput{Version: "1", Command: "revert", DryRun: opts.dryRun}
 	for _, rec := range records {

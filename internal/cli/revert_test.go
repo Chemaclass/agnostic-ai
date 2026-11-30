@@ -814,3 +814,22 @@ func TestPrintRevert_AStoppedWalkDoesNotSayNothingToRevert(t *testing.T) {
 		t.Errorf("closing line of a stopped revert:\n%s", got)
 	}
 }
+
+func TestRevert_QuietKeepsAdapterWarningsOutOfSharedWriter(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	testutil.TempCwd(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	warningAdapterOnPath(t, "acme")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [acme]\n")
+	var shared bytes.Buffer
+	keepWarner(t, &shared)
+	_, stderr, err := runSplit(t, "revert", "--dry-run", "-q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stderr+shared.String(), "heads up") {
+		t.Errorf("quiet revert emitted adapter warning: stderr=%q shared=%q", stderr, shared.String())
+	}
+}

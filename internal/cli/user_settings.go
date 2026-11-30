@@ -104,7 +104,7 @@ func userSettingsFor(target string, g userTarget, settings []spec.Entry, collect
 			protected++
 		}
 		one := []spec.Entry{entry}
-		if adapters.SettingsModel(one, target) != "" {
+		if adapters.DiscardNotes.SettingsModel(one, target) != "" {
 			models++
 		}
 		if adapters.SettingsEffort(one, target) != nil {
@@ -125,7 +125,7 @@ func userSettingsFor(target string, g userTarget, settings []spec.Entry, collect
 		return nil
 	}
 	out := append(slices.Clip(permissions), personal...)
-	if model := adapters.SettingsModel(settings, target); model != "" {
+	if model := firstUserPlanNotes(collectors).SettingsModel(settings, target); model != "" {
 		if f.model == "" {
 			adapters.NoteSettingsFieldNoOp(target, "model", models, cmp.Or(f.allowedReason, "its user settings file has no default model key"), collectors...)
 		} else {
@@ -349,7 +349,7 @@ func lastSettingsSource(settings []spec.Entry, field, target string) string {
 	var source string
 	for _, entry := range settings {
 		one := []spec.Entry{entry}
-		if (field == "model" && adapters.SettingsModel(one, target) != "") ||
+		if (field == "model" && adapters.DiscardNotes.SettingsModel(one, target) != "") ||
 			(field == "effort" && adapters.SettingsEffort(one, target) != nil) {
 			source = entry.Path
 		}

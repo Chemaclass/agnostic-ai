@@ -880,7 +880,7 @@ func planIgnoreFiles(root string, cfg *config.Config, b spec.Bundle, targets []s
 			recorded = append(recorded, p)
 		}
 	}
-	renders := newTargetRenders(cfg, b)
+	renders := newTargetRenders(cfg, b, adapters.DiscardNotes)
 	shared, err := planSharedSkills(cfg, renders, targets)
 	if err != nil {
 		return plan, err
