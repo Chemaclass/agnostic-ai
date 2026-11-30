@@ -459,3 +459,45 @@ func TestSyncJSON_APartialManifestWriteKeepsThePreviousBytes(t *testing.T) {
 		}
 	}
 }
+
+// A dry run previews the merged files the real run strips. A target that
+// does not load leaves the real run partial, so it strips none, even when
+// the target is not a configured one: the preview must agree. -t resolves
+// its names before the run, so the pass is built here directly.
+func TestSyncDryRun_AnUnloadedTargetPreviewsNoMergedCleanup(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\n")
+	writeFile(t, ".agnostic-ai/mcps/docs.yaml", "name: docs\ndescription: Docs server.\ncommand: docs-server\n")
+	writeFile(t, ".gemini/settings.json", "{\n  \"theme\": \"dark\"\n}\n")
+	runSyncOK(t)
+	if _, ok := readStateFile(".").Merged[filepath.Join(".gemini", "settings.json")]; !ok {
+		t.Fatalf("fixture: ledger records no merged .gemini/settings.json")
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	cfg, b, err := loadProject(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := func(complete bool) string {
+		w := newPassWrites(nil)
+		w.emitted = []string{"claude"}
+		w.complete = complete
+		sess := adapters.NewSession()
+		sess.SetProjectRoot(".")
+		return captureStdout(t, func() {
+			if err := w.writeEntryPoints(sess, cfg, b, []string{"claude", "fakex"}, readStateFile("."), syncRunOptions{dryRun: true}, true); err != nil {
+				t.Errorf("writeEntryPoints: %v", err)
+			}
+		})
+	}
+	const rewrite = "--- .gemini/settings.json ---"
+	if got := preview(true); !strings.Contains(got, rewrite) {
+		t.Fatalf("fixture: a complete pass previews no cleanup:\n%s", got)
+	}
+	if got := preview(false); strings.Contains(got, rewrite) {
+		t.Errorf("a partial pass previews a cleanup the real run does not make:\n%s", got)
+	}
+}

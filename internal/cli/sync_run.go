@@ -512,9 +512,9 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 		w.gitignore = append(w.gitignore, sess.StopRecording()...)
 	}
 	if opts.dryRun {
-		// Like the sweep, release merged files only when every configured
-		// target emitted; otherwise another target may still own them.
-		if coversAllConfiguredTargets(w.emitted, cfg.Targets) {
+		// Like the sweep (see covers), release merged files only when the
+		// pass is complete; otherwise another target may still own them.
+		if w.covers(cfg.Targets) {
 			return printMergedRewrites(prev, w.gitignore, opts.keepEdits, cfg.Sync.Unmanaged)
 		}
 		return nil
