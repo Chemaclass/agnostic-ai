@@ -540,6 +540,10 @@ func validateServeAddr(addr string) error {
 	return validateAddrFlag("--addr", addr)
 }
 
+// lookupServePort resolves a port service name. Tests replace it, since
+// what a name resolves to depends on the machine.
+var lookupServePort = net.LookupPort
+
 // validateAddrFlag checks a loopback host:port given to flag and words
 // what is wrong without Go's parser text.
 func validateAddrFlag(flag, addr string) error {
@@ -550,17 +554,25 @@ func validateAddrFlag(flag, addr string) error {
 	// The listener takes what this takes, so this refuses only what it
 	// would refuse, without binding: an empty port and 0 ask for any
 	// free port, and a service name is looked up without the host.
+	// number is the port the listener would use. The example below is
+	// built from it, never from the typed text, which may hold a
+	// character a resolver ignores.
+	number := 0
 	if port != "" && strings.Trim(port, "0123456789") == "" {
-		if n, err := strconv.ParseUint(port, 10, 64); err != nil || n > 65535 {
+		n, err := strconv.ParseUint(port, 10, 64)
+		if err != nil || n > 65535 {
 			return fmt.Errorf("%s: port %s is out of range (1 to 65535)", flag, port)
 		}
+		number = int(n)
 	} else if port != "" {
-		if _, err := net.LookupPort("tcp", port); err != nil {
+		n, err := lookupServePort("tcp", port)
+		if err != nil {
 			return fmt.Errorf("%s: unknown port %s; use a number from 1 to 65535", flag, printableArg(port))
 		}
+		number = n
 	}
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return fmt.Errorf("%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", port))
+		return fmt.Errorf("%s %s must use a loopback IP, for example %s", flag, printableArg(addr), net.JoinHostPort("127.0.0.1", strconv.Itoa(number)))
 	}
 	return nil
 }

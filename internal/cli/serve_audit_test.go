@@ -368,6 +368,29 @@ func TestDirFlag_EmptyValueReadsTheCurrentFolder(t *testing.T) {
 	}
 }
 
+func TestServe_LoopbackExampleUsesTheResolvedPort(t *testing.T) {
+	// Some resolvers take a port name with a control character, such as
+	// a newline before 80, as port 80.
+	saved := lookupServePort
+	t.Cleanup(func() { lookupServePort = saved })
+	lookupServePort = func(_, service string) (int, error) {
+		if service == "\n80" || service == "web" {
+			return 80, nil
+		}
+		return 0, errors.New("unknown port")
+	}
+	for addr, want := range map[string]string{
+		"localhost:\n80":  `--addr "localhost:\n80" must use a loopback IP, for example 127.0.0.1:80`,
+		"localhost:web":   "--addr localhost:web must use a loopback IP, for example 127.0.0.1:80",
+		"localhost:":      "--addr localhost: must use a loopback IP, for example 127.0.0.1:0",
+		"localhost:00080": "--addr localhost:00080 must use a loopback IP, for example 127.0.0.1:80",
+	} {
+		if err := validateServeAddr(addr); err == nil || err.Error() != want {
+			t.Errorf("%q: error = %q, want %q", addr, err, want)
+		}
+	}
+}
+
 func TestServe_WordsASwitchBackAddressLikeAnAddr(t *testing.T) {
 	silence(t)
 	cmd := newServeCmd()
