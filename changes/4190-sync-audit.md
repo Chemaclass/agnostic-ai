@@ -7,3 +7,4 @@
 - `sync --scope user --check --format github` prints one `::error file=...` annotation per drifted file. Before, it printed the plain report (#4190).
 - `sync --scope user` counts what it changed: `Synced user configuration to 2 targets. 4 created.`, then `All files up to date.` on a run that changed nothing. `-v` lists each changed file. With no user specs it prints the `no user specs found` hint on stderr (#4190).
 - `sync` rejects flags that did nothing, with an `[AAI-302]` error, as `--scope user` already did: `--format github` without `--check`, `--watch-poll` without `--watch` (also with `--check`), `--plan` with `--dry-run`, and `--watch` with `--plan`, which planned once and never watched (#4190).
+- A bad `sync --format`, `--gitignore`, or `--against` value prints the `[AAI-302]` code and a `fix:` line, as a bad `--jobs` value does. The message text is unchanged (#4190).

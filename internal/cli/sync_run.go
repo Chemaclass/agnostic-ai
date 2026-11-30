@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -1300,7 +1301,7 @@ func validateGitignoreFlag(flag string) error {
 		return nil
 	}
 	if _, err := parseSwitch(flag); err != nil {
-		return fmt.Errorf("--gitignore: %w", err)
+		return errs.Coded(errs.CodeFlagConflict, "--gitignore: %v", err)
 	}
 	return nil
 }
