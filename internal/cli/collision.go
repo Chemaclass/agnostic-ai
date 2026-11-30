@@ -55,7 +55,6 @@ func detectRenderedCollisions(renders *targetRenders, cfg *config.Config, target
 // write it, as the sync collision check sees them. A target that does not
 // resolve or render is left out; its own sync reports why.
 func renderedOwners(cfg *config.Config, renders *targetRenders, targets []string) map[string][]string {
-	defer adapters.SetAsideNotes()()
 	owners := map[string][]string{}
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
@@ -80,12 +79,13 @@ type renderedCollisions struct {
 
 func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets []string, root string, backups map[string]string) (found renderedCollisions, err error) {
 	b := renders.b
+	notes := renders.sess.Notes()
 	cfg = cfg.WithAdditionalTargets(targets...)
 	if err := adapters.ValidateScopedRules(cfg, b, targets); err != nil {
 		return found, err
 	}
 	readers := append(append([]string(nil), cfg.Targets...), targets...)
-	entryFiles, err := renderEntryPointFiles(cfg, b, readers, "")
+	entryFiles, err := renderEntryPointFiles(cfg, b, readers, "", notes)
 	if err != nil {
 		return found, err
 	}
@@ -142,7 +142,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 			written[f.Path][t] = f.Content
 		}
 	}
-	runFiles, err := renderEntryPointFiles(cfg, b, targets, "")
+	runFiles, err := renderEntryPointFiles(cfg, b, targets, "", notes)
 	if err != nil {
 		return found, err
 	}
@@ -154,7 +154,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	for _, s := range shared {
 		for path, ts := range overwritten {
 			if filepath.Clean(path) == filepath.Clean(s.path) && slices.Contains(ts, s.owner) {
-				adapters.NoteProject(s.noEffect())
+				notes.Project(s.noEffect())
 				overwritten[path] = slices.DeleteFunc(slices.Clone(ts), func(t string) bool { return t == s.owner })
 			}
 		}
@@ -162,14 +162,14 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
-	replaced, err := replacedRulesFileWinners(cfg, b, shared)
+	replaced, err := replacedRulesFileWinners(cfg, b, shared, notes)
 	if err != nil {
 		return found, err
 	}
 	// When every target accepts prefer-spec the check reports nothing,
 	// the Devin note included.
 	if slices.ContainsFunc(cfg.Targets, func(t string) bool { return cfg.EffectiveCollisionPolicy(t) != "prefer-spec" }) {
-		warnSharedAgentsTreeReaders(runOwners(owners, targets), targets)
+		warnSharedAgentsTreeReaders(runOwners(owners, targets), targets, notes)
 	}
 
 	resolved := map[string]map[string]bool{}
@@ -222,7 +222,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
-		noteCollisionWinners(writers, resolved, lastOwner, written)
+		noteCollisionWinners(notes, writers, resolved, lastOwner, written)
 		found.winners = withWinners(found.winners, replaced)
 		return found, nil
 	}
@@ -322,7 +322,7 @@ func collisionPolicyRank(policy string) int {
 // alone leaves the file as the full run wrote it, and a later sync finds
 // no change there and no hand edit to back up. Only those readers are
 // rendered, so another target's instructions file cannot stop the run.
-func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile) (map[string]string, error) {
+func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, notes *adapters.Notes) (map[string]string, error) {
 	var out map[string]string
 	var body *string
 	for _, s := range shared {
@@ -336,7 +336,7 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 			}
 			body = &resolved
 		}
-		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body)
+		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body, notes)
 		if err != nil {
 			return nil, err
 		}
@@ -366,7 +366,7 @@ func withWinners(winners, more map[string]string) map[string]string {
 // noteCollisionWinners names, per winning target, the contested paths it won
 // and the targets whose different version it overrode, so a reorder of
 // `targets:` is the visible way to change the outcome.
-func noteCollisionWinners(order []string, contents map[string]map[string]bool, lastOwner map[string]string, written map[string]map[string]string) {
+func noteCollisionWinners(notes *adapters.Notes, order []string, contents map[string]map[string]bool, lastOwner map[string]string, written map[string]map[string]string) {
 	type won struct {
 		paths      []string
 		overridden map[string]bool
@@ -411,7 +411,7 @@ func noteCollisionWinners(order []string, contents map[string]map[string]bool, l
 		if len(w.paths) > 1 {
 			noun = "shared files use"
 		}
-		adapters.NoteProject(fmt.Sprintf("prefer-spec: %d %s %s's version over %s (%s); reorder targets to change it",
+		notes.Project(fmt.Sprintf("prefer-spec: %d %s %s's version over %s (%s); reorder targets to change it",
 			len(w.paths), noun, winner, strings.Join(losers, ", "), list))
 	}
 }
@@ -423,7 +423,11 @@ const maxCollisionExamples = 3
 const sharedAgentsTree = ".agents/agents/"
 
 // Devin discovers shared profiles even when target filtering omits its native copy.
-func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string) {
+func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string, collectors ...*adapters.Notes) {
+	var notes *adapters.Notes
+	if len(collectors) > 0 {
+		notes = collectors[0]
+	}
 	if !slices.Contains(targets, "windsurf") {
 		return
 	}
@@ -453,7 +457,7 @@ func warnSharedAgentsTreeReaders(owners map[string][]string, targets []string) {
 	if files == 1 {
 		verb = "is"
 	}
-	adapters.NoteProject(fmt.Sprintf("%d agent file%s in %s written by %s %s also read by Devin; shared profiles may lack allowed-tools restrictions (check discovered profiles for duplicate names)",
+	notes.Project(fmt.Sprintf("%d agent file%s in %s written by %s %s also read by Devin; shared profiles may lack allowed-tools restrictions (check discovered profiles for duplicate names)",
 		files, plural(files), sharedAgentsTree, strings.Join(names, ", "), verb))
 }
 

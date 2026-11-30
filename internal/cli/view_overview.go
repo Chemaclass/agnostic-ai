@@ -163,7 +163,7 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 				return missingConfigInViewDir(err, dir, root)
 			}
 			if asJSON {
-				in, err := loadOverviewInputs(root, useUser)
+				in, err := loadOverviewInputs(root, useUser, outputFor(cmd))
 				if err != nil {
 					return named(err)
 				}
@@ -174,7 +174,7 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 				}
 				return writeIndentedJSON(cmd, overview.Build(in))
 			}
-			src, err := openAuthoritySource(root, useUser)
+			src, err := openAuthoritySource(root, useUser, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -406,14 +406,14 @@ func missingConfigInViewDir(err error, dir, root string) error {
 	return &fixedError{err: named, fix: fmt.Sprintf("%s is inside the agnostic-ai project at %s; pass --dir %s.", dir, project, project)}
 }
 
-func loadOverviewInputs(dir string, userLevel bool) (overview.Inputs, error) {
+func loadOverviewInputs(dir string, userLevel bool, outputs ...runOutput) (overview.Inputs, error) {
 	if userLevel {
-		return userOverviewInputs()
+		return userOverviewInputsWith(true, outputs...)
 	}
 	src, err := openAuthoritySource(dir, false)
 	if err != nil {
 		return overview.Inputs{}, err
 	}
 	defer src.close()
-	return overviewInputs(".")
+	return overviewInputsWith(".", true, outputs...)
 }

@@ -43,7 +43,7 @@ func newRenderCmd() *cobra.Command {
 			return fmt.Errorf("render takes one spec path, got %d, %s", len(args), example)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, bundle, err := loadProject(".")
+			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -74,7 +74,7 @@ func newRenderCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				captured, err := captureEmit(adapter, singleEntryBundle(flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]), cfg)
+				captured, err := captureEmit(adapter, singleEntryBundle(flatCommandsAmong(bundle, []spec.Entry{entry}, t)[0]), cfg, outputFor(cmd).notes)
 				if err != nil {
 					return adapters.TargetError(t, err)
 				}
@@ -301,8 +301,11 @@ func singleEntryBundle(e spec.Entry) spec.Bundle {
 // in memory instead of writing to disk. dryRun is false because dryRun
 // prints to stdout, which would defeat the purpose of capturing. Every
 // caller reads the written files only, so legacy tree sweeps are skipped.
-func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config) ([]adapters.CapturedFile, error) {
-	sess := adapters.NewSession()
+func captureEmit(a adapters.Adapter, b spec.Bundle, cfg *config.Config, notes ...*adapters.Notes) ([]adapters.CapturedFile, error) {
+	sess := adapters.NewPredictingSession()
+	if len(notes) > 0 {
+		sess = adapters.NewSession(notes[0])
+	}
 	sess.StartWritesOnlyCapture()
 	err := emitAdapter(sess, a, b, cfg, false)
 	captured := sess.StopCapture()

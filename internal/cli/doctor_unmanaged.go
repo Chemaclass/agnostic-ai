@@ -158,7 +158,7 @@ func noteImportedOnceDuplicates(root, target string, cfg *config.Config) {
 			if err != nil {
 				rel = m
 			}
-			summaryf("  ! delete %s after the next sync: sync writes it to %s, and %s loads both\n", filepath.ToSlash(rel), dest, c.tool)
+			importRunOutput().summaryf("  ! delete %s after the next sync: sync writes it to %s, and %s loads both\n", filepath.ToSlash(rel), dest, c.tool)
 		}
 	}
 }

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -43,8 +42,6 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 	if err != nil {
 		return err
 	}
-	defer swapWarner(io.Discard)()
-	defer adapters.ResetCoverageNotes()
 	contributions := []contribution{}
 	for _, target := range slices.Sorted(slices.Values(scope.targets)) {
 		found, err := userContributions(home, scope.source, target, entry, scope.bundle)
@@ -82,6 +79,7 @@ func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
 // --scope user, following the same surfaces buildUserWrites writes.
 func userContributions(home, source, target string, entry spec.Entry, b spec.Bundle) ([]contribution, error) {
 	g := userTargets[target]
+	notes := adapters.NewPredictingSession().Notes()
 	if err := g.rootError(target); err != nil {
 		return nil, err
 	}
@@ -91,7 +89,7 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 		if g.agents == "" {
 			return nil, nil
 		}
-		files, err := adapters.RenderAgents(target, []spec.Entry{entry}, g.agentsPath(home))
+		files, err := adapters.RenderAgents(target, []spec.Entry{entry}, g.agentsPath(home), notes)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +118,7 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 					seen[path] = true
 				}
 				return nil
-			})
+			}, notes)
 			return out, err
 		}
 		hook, _ := entry.NativeHook(target)
@@ -137,13 +135,13 @@ func userContributions(home, source, target string, entry spec.Entry, b spec.Bun
 		if g.settings.path == "" {
 			return nil, nil
 		}
-		for _, s := range userSettingsFor(target, g, b.Settings) {
+		for _, s := range userSettingsFor(target, g, b.Settings, notes) {
 			if s.source == entry.Path {
 				out = append(out, contribution{Target: target, Path: g.path(home, g.settings.path), Section: s.key, Mode: "key"})
 			}
 		}
 		if g.settings.permissionLists {
-			rules, err := userPermissionRules(target, []spec.Entry{entry}, "silent")
+			rules, err := userPermissionRules(target, []spec.Entry{entry}, "silent", notes)
 			if err != nil {
 				return nil, err
 			}

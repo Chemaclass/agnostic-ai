@@ -443,3 +443,46 @@ func TestExplain_ConfiguredAdapterErrorHasOneTargetPrefix(t *testing.T) {
 		t.Errorf("want %q, got %q", want, err)
 	}
 }
+
+func TestExecute_ReusedRootUsesEachRunsOutputFlags(t *testing.T) {
+	testutil.Chdir(t, setupExplainFixture(t))
+	silence(t)
+	root := NewRootCmd("test")
+	var out bytes.Buffer
+	root.SetOut(&out)
+	for _, run := range []struct {
+		name  string
+		flags []string
+		want  string
+	}{
+		{"quiet", []string{"-q"}, ""},
+		{"default after quiet", nil, "targets not enabled; pass -v to list them"},
+		{"verbose after quiet", []string{"-v"}, "would emit if enabled:"},
+		{"default after verbose", nil, "targets not enabled; pass -v to list them"},
+		{"conflicting flags", []string{"-q", "-v"}, "mutually exclusive"},
+		{"default after conflict", nil, "targets not enabled; pass -v to list them"},
+	} {
+		t.Run(run.name, func(t *testing.T) {
+			out.Reset()
+			_, err := Execute(root, append([]string{"explain", "rules/no-console-log.md"}, run.flags...))
+			if run.name == "conflicting flags" {
+				if err == nil || !strings.Contains(err.Error(), run.want) {
+					t.Errorf("expected an output flag conflict, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if run.want == "" {
+				if strings.Contains(out.String(), "not enabled") || strings.Contains(out.String(), "would emit") {
+					t.Errorf("quiet run showed extra targets: %s", &out)
+				}
+				return
+			}
+			if !strings.Contains(out.String(), run.want) {
+				t.Errorf("output lacks %q: %s", run.want, &out)
+			}
+		})
+	}
+}

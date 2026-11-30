@@ -108,7 +108,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			}
 			stuckShellAfter := servedShellThreshold(cmd.ErrOrStderr())
 			launch, _ := os.Getwd()
-			src, err := openAuthoritySource(dir, userLevel)
+			src, err := openAuthoritySource(dir, userLevel, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -157,7 +157,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			out := cmd.OutOrStdout()
 			_, _ = fmt.Fprintf(out, "Serving agnostic-ai at %s\n", url)
 			// --quiet keeps the address: a caller that asked for port 0 reads it.
-			if verbosity >= levelDefault {
+			if outputFor(cmd).verbosity >= levelDefault {
 				_, _ = fmt.Fprintf(out, "API: %sapi/views/authority (schema at %sapi/views/authority/schema)\n", url, url)
 				if apiOnly {
 					_, _ = fmt.Fprintln(out, "API-only mode; no web interface is served.")
@@ -207,7 +207,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 					defer stopLive()
 				}
 			}
-			return serveUntilInterrupted(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			return serveUntilInterrupted(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
 		},
 	}
 	cmd.Flags().StringSliceVar(&allowedOrigins, "allow-origin", nil, "Additional exact browser origin allowed to call the API.")
@@ -279,6 +279,7 @@ func resolveServeUIDir(dir string) (string, error) {
 // serveMuxOptions are the parts of a served configuration that only
 // serve itself turns on.
 type serveMuxOptions struct {
+	output runOutput
 	// compareInstalled compares the generated files with disk in the
 	// overview.
 	compareInstalled bool
@@ -309,9 +310,9 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 	conversationsHandler.companion = muxOpts.companion
 	opts.ScanningSince = conversationsHandler.scanner.ScanningSince
 	mux.Handle("/", authority.NewHandler(load, opts))
-	views := newOverviewHandler(".", muxOpts.compareInstalled)
+	views := newOverviewHandler(".", muxOpts.compareInstalled, muxOpts.output.orDefault())
 	if opts.UserLevel {
-		views = newUserOverviewHandler(muxOpts.compareInstalled)
+		views = newUserOverviewHandler(muxOpts.compareInstalled, muxOpts.output.orDefault())
 	}
 	mux.Handle(overview.OverviewPath, views)
 	editRoot := "."
@@ -319,6 +320,7 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 		editRoot = opts.Root
 	}
 	edits := newEditHandler(editRoot, opts.UserLevel)
+	edits.output = muxOpts.output
 	mux.Handle(editBuiltinPath, edits)
 	mux.Handle(editTargetsPath, edits)
 	mux.Handle(editValuePath, edits)
@@ -330,7 +332,7 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 	changes := newBuiltinChangeHandler(opts.Root, opts.UserLevel)
 	mux.Handle(builtinStatusPath, changes)
 	mux.Handle(builtinStatusPath+"/", changes)
-	mux.Handle(contextViewPath, newContextHandler(".", opts.UserLevel))
+	mux.Handle(contextViewPath, newContextHandler(".", opts.UserLevel, muxOpts.output.orDefault()))
 	if muxOpts.cloudSessions {
 		conversationsHandler.scanner.Cloud = conversations.NewClaudeCloud()
 		conversationsHandler.scanner.CodexCloud = conversations.NewCodexCloud()
@@ -352,7 +354,7 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 	mux.Handle(settingsViewPath, settings)
 	mux.Handle(settingsWritePath, settings)
 	mux.Handle(settingsSyncPath, settings)
-	mux.Handle(sourceViewPath, newSourceHandler(opts.UserLevel))
+	mux.Handle(sourceViewPath, newSourceHandler(opts.UserLevel, muxOpts.output.orDefault()))
 	var peer *switchPeer
 	if switches != nil {
 		peer = switches.peer

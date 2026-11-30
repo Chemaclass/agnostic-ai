@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -139,11 +138,6 @@ func (g *importViewGuard) settle(root string) error {
 	// tool file is tracked or ignored. They get the project's answers, so
 	// the preview keeps the specs the real run keeps.
 	defer importPreviewGit()()
-	restoreWarner := swapWarner(io.Discard)
-	defer func() {
-		adapters.ResetCapabilityWarnings()
-		restoreWarner()
-	}()
 	state := readStateFile(root)
 	defer holdPriorState(root, state)()
 	v := &importToolView{cfg: cfg, after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
@@ -855,7 +849,7 @@ func (v *importToolView) renderNothing(a adapters.Adapter) (map[string]string, e
 }
 
 func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]string, error) {
-	captured, err := captureAdapterFiles(adapters.NewSession(), a, b, v.cfg)
+	captured, err := captureAdapterFiles(adapters.NewPredictingSession(), a, b, v.cfg)
 	if err != nil {
 		return nil, err
 	}

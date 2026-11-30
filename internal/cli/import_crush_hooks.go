@@ -162,8 +162,8 @@ func crushHookOwnershipKeys(native spec.Entry, keys []string) []string {
 }
 
 func renderedCrushHooks(native spec.Entry) map[string][]crushHookEntry {
-	defer adapters.SetAsideNotes()()
-	body, err := crush.HookDoc(adapters.TargetHook("crush", native))
+	notes := adapters.NewPredictingSession().Notes()
+	body, err := crush.HookDoc(adapters.TargetHook("crush", native), notes)
 	if err != nil {
 		return nil
 	}

@@ -52,13 +52,13 @@ func printImportNextSteps(root string, justImported ...string) {
 		return
 	}
 	importNextStepsPrinted = true
-	summaryf("\n")
+	importRunOutput().summaryf("\n")
 	if importReportsNoChange && importSandbox == "" && importTxn != nil && !importTxn.changed() {
-		summaryf("no spec changed, so sync has nothing new to write\n")
+		importRunOutput().summaryf("no spec changed, so sync has nothing new to write\n")
 	} else {
-		summaryf("next steps:\n")
-		summaryf("  agnostic-ai sync --plan    # preview what changes\n")
-		summaryf("  agnostic-ai sync           # write to configured targets\n")
+		importRunOutput().summaryf("next steps:\n")
+		importRunOutput().summaryf("  agnostic-ai sync --plan    # preview what changes\n")
+		importRunOutput().summaryf("  agnostic-ai sync           # write to configured targets\n")
 	}
 
 	detected, _ := detectImportSources(root)
@@ -73,7 +73,7 @@ func printImportNextSteps(root string, justImported ...string) {
 	if len(hints) == 0 {
 		return
 	}
-	summaryf("\n")
+	importRunOutput().summaryf("\n")
 	shown := hints
 	extra := 0
 	if len(hints) > 3 {
@@ -81,10 +81,10 @@ func printImportNextSteps(root string, justImported ...string) {
 		extra = len(hints) - 3
 	}
 	for _, h := range shown {
-		summaryf("  also detected %s: run 'agnostic-ai import %s' to import it\n", h, h)
+		importRunOutput().summaryf("  also detected %s: run 'agnostic-ai import %s' to import it\n", h, h)
 	}
 	if extra > 0 {
-		summaryf("  (and %d more detected targets)\n", extra)
+		importRunOutput().summaryf("  (and %d more detected targets)\n", extra)
 	}
 }
 

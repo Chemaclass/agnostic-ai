@@ -74,7 +74,7 @@ func TestErrorRecovery_AppliesTheExistingRequiresFix(t *testing.T) {
 	captureLogOut(t)
 	cmd, out := recoveryTestCommand("1\n")
 	deps := recoveryTestDeps(t)
-	deps.apply = runUpgradeRequires
+	deps.apply = func() error { return runUpgradeRequires() }
 	cfg, err := config.Load(".")
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestErrorRecovery_UIFixUsesTheExplicitProjectDirectory(t *testing.T) {
 		t.Fatalf("ui --dir error = %v, want AAI-005", original)
 	}
 	deps := recoveryTestDeps(t)
-	deps.apply = runUpgradeRequires
+	deps.apply = func() error { return runUpgradeRequires() }
 	handled, err := runProjectErrorRecovery(cmd, original, deps)
 	if !handled || err != nil {
 		t.Fatalf("project recovery = (%v, %v), want successful fix", handled, err)

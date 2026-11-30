@@ -127,7 +127,7 @@ func newDoctorCmd() *cobra.Command {
 			if err := validateDoctorChecks(opts.checks); err != nil {
 				return err
 			}
-			if cmd.Flags().Changed(scopeFlagName) && verbosity >= levelDefault {
+			if cmd.Flags().Changed(scopeFlagName) && outputFor(cmd).verbosity >= levelDefault {
 				cmd.PrintErrf("warning: doctor --scope is deprecated; use --checks %s\n", opts.checks)
 			}
 			if opts.jsonOut && opts.fix {
@@ -148,7 +148,7 @@ func newDoctorCmd() *cobra.Command {
 			}
 			// Advice, not a finding: it changes no exit code, and
 			// --checks project leaves personal files alone.
-			if opts.checks != "project" && verbosity >= levelDefault {
+			if opts.checks != "project" && outputFor(cmd).verbosity >= levelDefault {
 				if paths := personalPaths("."); len(paths) > 0 {
 					if warning := localIgnoreWarning(".", paths...); warning != "" {
 						cmd.PrintErrf("warning: %s\n", warning)
@@ -185,7 +185,7 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 	if err := resolveRequestedTargets(targets); err != nil {
 		return err
 	}
-	reports, err := collectDrift(targets)
+	reports, err := collectDriftWithLedger(targets, nil, "", readLedger("."), outputFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -195,7 +195,7 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 			return err
 		}
 	}
-	scope, err := loadCheckScope(false)
+	scope, err := loadCheckScope(false, outputFor(cmd))
 	if err != nil {
 		return err
 	}
@@ -203,7 +203,7 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 	if err != nil {
 		return err
 	}
-	handWritten := guardRenders(readLedger("."), scope.cfg, scope.bundle, targets, doctorHandWrittenGuard(scope.cfg, scope.bundle, opts))
+	handWritten := guardRenders(readLedger("."), scope.cfg, scope.bundle, targets, doctorHandWrittenGuard(scope.cfg, scope.bundle, opts), outputFor(cmd))
 	lint, accepted, err := lintScopeReport(scope)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	configOK := doctorConfigOK()
 
 	// 1. Installed CLIs: an inventory, not a check, so --quiet skips it.
-	quiet := verbosity < levelDefault
+	quiet := outputFor(cmd).verbosity < levelDefault
 	if !quiet {
 		reportInstalledCLIs(cmd)
 	}
@@ -276,7 +276,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	}
 	// The Config line below stands in for the stderr warning about a
 	// requires this build cannot check, so the load does not print it.
-	scope, err := loadProjectCheckScope(io.Discard)
+	scope, err := loadProjectCheckScope(io.Discard, outputFor(cmd))
 	if err != nil {
 		configSection.findingf("  ✗ %v\n", err)
 		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
@@ -285,7 +285,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	cfg := scope.cfg
 	configPath, _, _ := config.ResolveConfigPath(".")
 	// A check that could not run is said so here, --quiet included.
-	line, requiresUnchecked := uncheckedRequirement(cfg.Requires)
+	line, requiresUnchecked := uncheckedRequirement(cfg.Requires, outputFor(cmd))
 	if requiresUnchecked {
 		configSection.findingf("  ! %s: %s\n", filepath.Base(configPath), line)
 	}
@@ -335,7 +335,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	reportUserNameClashes(cmd, scope.bundle, cfg)
 	// Stop on sync's hand-written file guards before the first --fix write.
 	if opts.fix {
-		if err := guardRenders(readLedger("."), cfg, scope.bundle, opts.targets, doctorHandWrittenGuard(cfg, scope.bundle, opts)); err != nil {
+		if err := guardRenders(readLedger("."), cfg, scope.bundle, opts.targets, doctorHandWrittenGuard(cfg, scope.bundle, opts), outputFor(cmd)); err != nil {
 			return err
 		}
 	}
@@ -473,11 +473,11 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	// A removed copy can itself be a spec, when rules are sourced
 	// from the project tree, so load the project again after one.
 	if removedCopies > 0 {
-		if _, bundle, err = loadProject("."); err != nil {
+		if _, bundle, err = loadProject(".", outputFor(cmd)); err != nil {
 			return doctorDrift{}, err
 		}
 	}
-	reports, handWritten, err := collectDoctorDrift(cfg, bundle, opts)
+	reports, handWritten, err := collectDoctorDrift(cfg, bundle, opts, outputFor(cmd))
 	if err != nil {
 		return doctorDrift{}, err
 	}
@@ -495,7 +495,8 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 	// An unsynced clone has every file missing: name the first few, so
 	// the next step stays on screen. -v and --json keep the full lists.
 	limit := doctorDriftListCap
-	if verbosity >= levelVerbose {
+	out := outputFor(cmd)
+	if out.verbosity >= levelVerbose {
 		limit = 0
 	}
 	// Drift fails doctor, so --quiet still names the files. With --fix
@@ -506,10 +507,9 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 				section.open()
 			}
 		}
-		defer func(previous int) { verbosity = previous }(verbosity)
-		verbosity = levelDefault
+		out.verbosity = levelDefault
 	}
-	hasDrift := printDriftCapped(displayReports, limit)
+	hasDrift := printDriftCapped(displayReports, limit, out)
 	// A target that did not resolve was warned about and skipped,
 	// so its files were never compared.
 	if !hasDrift && len(copies) == 0 && allTargetsResolve(opts.targets, cfg.Targets) {
@@ -529,14 +529,14 @@ func reportDoctorDrift(cmd *cobra.Command, opts doctorOptions, cfg *config.Confi
 // collectDoctorDrift collects the drift and runs sync's hand-written
 // file guards on it. It returns their stop apart, so doctor reports it
 // and doctor --fix stops on it as sync does.
-func collectDoctorDrift(cfg *config.Config, bundle spec.Bundle, opts doctorOptions) ([]driftReport, error, error) {
+func collectDoctorDrift(cfg *config.Config, bundle spec.Bundle, opts doctorOptions, outputs ...runOutput) ([]driftReport, error, error) {
 	check := doctorHandWrittenGuard(cfg, bundle, opts)
 	var handWritten error
 	guard := func(renders *targetRenders, readerCfg *config.Config) error {
 		handWritten = check(renders, readerCfg)
 		return nil
 	}
-	reports, err := collectGuardedDrift(readLedger("."), cfg, bundle, opts.targets, nil, "", guard)
+	reports, err := collectGuardedDrift(readLedger("."), cfg, bundle, opts.targets, nil, "", guard, outputs...)
 	return reports, handWritten, err
 }
 
@@ -613,15 +613,15 @@ func finishDoctorText(cmd *cobra.Command, opts doctorOptions, cfg *config.Config
 			return err
 		}
 		defer func() { _ = lock.Close() }()
-		fixed, err := fixDrift(reports, opts.backup)
+		fixed, err := fixDrift(reports, opts.backup, outputFor(cmd))
 		if err != nil {
 			return err
 		}
-		removedOrphans, err := offerOrphanRemoval(cfg, reports, opts.backup, orphanRemovalPrompt(cmd))
+		removedOrphans, err := offerOrphanRemoval(cfg, reports, opts.backup, orphanRemovalPrompt(cmd), outputFor(cmd))
 		if err != nil {
 			return err
 		}
-		summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, plural(fixed+f.drift.removedCopies+removedOrphans))
+		outputFor(cmd).summaryf("→ reconciled %d file%s\n", fixed+f.drift.removedCopies+removedOrphans, plural(fixed+f.drift.removedCopies+removedOrphans))
 		hookTrust, _ = doctorTrustForScope(cfg, opts.targets, opts.checks)
 		reportCodexHookTrust(cmd, hookTrust)
 		if n := orphanedCount(reports); n > 0 {

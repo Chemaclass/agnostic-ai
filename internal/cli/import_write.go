@@ -55,6 +55,7 @@ type importPlannedWrite struct {
 // run, attributed to the source that made it.
 // order lists the sources in the sequence they ran.
 type importRecorder struct {
+	output   runOutput
 	order    []string
 	writes   []importPlannedWrite
 	specDirs []string
@@ -282,6 +283,7 @@ func inImportSandbox(path string) bool {
 // run that would replace an existing spec can be undone whole. It costs
 // one read per written file, never a walk of the project.
 type importTransaction struct {
+	output runOutput
 	// Each physical file is saved once, including writes through aliases.
 	files map[string]*savedImportFile
 	infos map[string]os.FileInfo
@@ -298,6 +300,16 @@ type importTransaction struct {
 // importTxn is the active transaction, or nil outside a guarded import.
 // Sequential use only, like importSandbox.
 var importTxn *importTransaction
+
+func importRunOutput() runOutput {
+	if importTxn != nil {
+		return importTxn.output.orDefault()
+	}
+	if importRecording != nil {
+		return importRecording.output.orDefault()
+	}
+	return defaultOutput()
+}
 
 func (t *importTransaction) saveFile(path string) error {
 	path = filepath.Clean(path)

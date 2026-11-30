@@ -30,10 +30,14 @@ type syncDrops struct {
 
 // pendingSyncDrops returns the buffered capability warnings and coverage
 // notes, ordered by target, without clearing them.
-func pendingSyncDrops() syncDrops {
+func pendingSyncDrops(collectors ...*adapters.Notes) syncDrops {
+	notes := adapters.DefaultNotes()
+	if len(collectors) > 0 {
+		notes = collectors[0]
+	}
 	return syncDrops{
-		Warnings: dropRecords(adapters.PendingCapabilityWarnings()),
-		Notes:    dropRecords(adapters.PendingCoverageNotes()),
+		Warnings: dropRecords(notes.PendingCapabilityWarnings()),
+		Notes:    dropRecords(notes.PendingCoverageNotes()),
 	}
 }
 
@@ -156,7 +160,7 @@ func reportCheckDrift(cmd *cobra.Command, reports []driftReport, format string, 
 	case checkFormatGitHub:
 		drift = printDriftGitHub(cmd, reports)
 	default:
-		drift = printDrift(reports)
+		drift = printDrift(reports, outputFor(cmd))
 	}
 	if diff {
 		printDriftDiffs(cmd, reports)

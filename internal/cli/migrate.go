@@ -257,7 +257,7 @@ func newMigrateCmd() *cobra.Command {
 				printMigrationList(out, selected, pending)
 				return nil
 			}
-			quiet := verbosity < levelDefault
+			quiet := outputFor(cmd).verbosity < levelDefault
 			if len(pending) == 0 {
 				if !quiet {
 					_, _ = fmt.Fprintln(out, "no migrations apply")

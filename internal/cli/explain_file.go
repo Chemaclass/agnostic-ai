@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -140,7 +139,6 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 		return explainFileOutput{}, fmt.Errorf("%s: is a directory; --file takes a file", input)
 	}
 
-	defer swapWarner(io.Discard)()
 	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
 		return explainFileOutput{}, err
 	}
@@ -253,14 +251,14 @@ func plannedInstructionDocs(cfg *config.Config, b spec.Bundle, accept func(strin
 		d.Writers = append(d.Writers, writer)
 	}
 
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	sess.StartCapture()
 	body, err := resolveAgnosticBody(sess, false)
 	sess.StopCapture()
 	if err != nil {
 		return nil, err
 	}
-	entryPoints, err := renderEntryPointFiles(cfg, b, cfg.Targets, body)
+	entryPoints, err := renderEntryPointFiles(cfg, b, cfg.Targets, body, sess.Notes())
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +424,7 @@ func classifyGlobs(globs, rel string) fileContextItem {
 }
 
 func runExplainForFile(cmd *cobra.Command, file, target string, jsonOut bool) error {
-	cfg, bundle, err := loadProject(".")
+	cfg, bundle, err := loadProject(".", outputFor(cmd))
 	if err != nil {
 		return err
 	}

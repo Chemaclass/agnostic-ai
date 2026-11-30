@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"io"
 	"strings"
 	"testing"
 
@@ -62,12 +64,14 @@ func TestSync_HookEventWarningSurvivesQuiet(t *testing.T) {
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
 	writeFile(t, ".agnostic-ai/hooks/noevent.yaml", "command: echo hi\n")
 
-	stderr := captureStderr(t, func() {
-		if out, err := runCLI(t, "sync", "--quiet"); err != nil {
-			t.Errorf("sync: %v\n%s", err, out)
-		}
-	})
-	if !strings.Contains(stderr, ".agnostic-ai/hooks/noevent.yaml: hook spec is missing required 'event:' field\n") {
-		t.Errorf("stderr under --quiet lost the warning:\n%s", stderr)
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	var stderr bytes.Buffer
+	root.SetErr(&stderr)
+	if _, err := Execute(root, []string{"sync", "--quiet"}); err != nil {
+		t.Fatalf("sync: %v\n%s", err, &stderr)
+	}
+	if !strings.Contains(stderr.String(), ".agnostic-ai/hooks/noevent.yaml: hook spec is missing required 'event:' field\n") {
+		t.Errorf("stderr under --quiet lost the warning:\n%s", &stderr)
 	}
 }

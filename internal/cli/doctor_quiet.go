@@ -15,7 +15,7 @@ type doctorSection struct {
 }
 
 func newDoctorSection(cmd *cobra.Command, title string) *doctorSection {
-	s := &doctorSection{cmd: cmd, title: title, quiet: verbosity < levelDefault}
+	s := &doctorSection{cmd: cmd, title: title, quiet: outputFor(cmd).verbosity < levelDefault}
 	if !s.quiet {
 		s.open()
 	}

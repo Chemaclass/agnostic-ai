@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -33,10 +34,10 @@ type targetRender struct {
 	quiet bool
 }
 
-func newTargetRenders(cfg *config.Config, b spec.Bundle) *targetRenders {
+func newTargetRenders(cfg *config.Config, b spec.Bundle, collectors ...*adapters.Notes) *targetRenders {
 	base := *cfg
 	base.Targets = nil
-	return &targetRenders{base: base, b: b, sess: adapters.NewSession(), renders: map[string]targetRender{}}
+	return &targetRenders{base: base, b: b, sess: adapters.NewSession(collectors...), renders: map[string]targetRender{}}
 }
 
 // capture returns the adapter's render under cfg and leaves its notes in
@@ -53,15 +54,27 @@ func (r *targetRenders) captureQuiet(adapter adapters.Adapter, cfg *config.Confi
 
 func (r *targetRenders) render(adapter adapters.Adapter, cfg *config.Config, quiet bool) targetRender {
 	if !r.runConfig(cfg) {
-		return captureRender(adapters.NewSession(), adapter, r.b, cfg, quiet)
+		return captureRender(r.captureSession(quiet), adapter, r.b, cfg, quiet)
 	}
 	key := adapter.Name() + "\x00" + strings.Join(cfg.Targets, "\x00")
 	if got, ok := r.renders[key]; ok && (quiet || !got.quiet) {
 		return got
 	}
-	got := captureRender(r.sess, adapter, r.b, cfg, quiet)
+	sess := r.sess
+	if quiet {
+		sess = r.captureSession(true)
+	}
+	got := captureRender(sess, adapter, r.b, cfg, quiet)
 	r.renders[key] = got
 	return got
+}
+
+func (r *targetRenders) captureSession(quiet bool) *adapters.Session {
+	notes := r.sess.Notes()
+	if quiet {
+		notes = adapters.NewNotes(io.Discard)
+	}
+	return adapters.NewSession(notes)
 }
 
 // runConfig reports whether cfg matches the run's config apart from its

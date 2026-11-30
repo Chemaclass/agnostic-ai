@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -266,26 +268,16 @@ func TestSyncCheck_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 
 func TestSync_QuietGateFailureStillNamesTheNotes(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotes)
-	stderr, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	prev := os.Stderr
-	os.Stderr = stderr
-	// Windows cannot remove the temp dir while the file is still open.
-	t.Cleanup(func() {
-		os.Stderr = prev
-		_ = stderr.Close()
-	})
-
-	_, runErr := runCLI(t, "-q", "sync")
-
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	var stderr bytes.Buffer
+	root.SetErr(&stderr)
+	_, runErr := Execute(root, []string{"-q", "sync"})
 	if runErr == nil {
 		t.Fatal("an unaccepted note must fail coverage.fail-on-notes under -q")
 	}
-	got, _ := os.ReadFile(stderr.Name())
-	if !strings.Contains(string(got), codexToolsNote) {
-		t.Errorf("sync -q should still print the failing note on stderr:\n%s", got)
+	if !strings.Contains(stderr.String(), codexToolsNote) {
+		t.Errorf("sync -q should still print the failing note on stderr:\n%s", &stderr)
 	}
 }
 

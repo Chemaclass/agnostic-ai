@@ -781,16 +781,16 @@ func checkoutPaths(toplevel string, env []string, dir string, paths []string) er
 // content. Its warnings, notes, and verbose lines stay quiet: the checked
 // state's render already reported what applies.
 func plannedOutputs() (map[string]string, error) {
-	defer quiet()()
-	cfg, b, err := loadProject(".")
+	out := quietOutput(defaultOutput())
+	cfg, b, err := loadProject(".", out)
 	if err != nil {
 		return nil, err
 	}
-	sess := adapters.NewSession()
-	out := map[string]string{}
+	sess := adapters.NewSession(out.notes)
+	filesByPath := map[string]string{}
 	add := func(files []adapters.CapturedFile) {
 		for _, f := range files {
-			out[filepath.ToSlash(f.Path)] = f.Content
+			filesByPath[filepath.ToSlash(f.Path)] = f.Content
 		}
 	}
 	for _, t := range cfg.Targets {
@@ -804,7 +804,7 @@ func plannedOutputs() (map[string]string, error) {
 		}
 		add(files)
 	}
-	ep, err := collectEntryPointDrift(cfg, b, cfg.Targets)
+	ep, err := collectEntryPointDrift(cfg, b, cfg.Targets, out)
 	if err != nil {
 		return nil, err
 	}
@@ -812,7 +812,7 @@ func plannedOutputs() (map[string]string, error) {
 	add(ep.Missing)
 	add(ep.Stale)
 	add(ep.Edited)
-	return out, nil
+	return filesByPath, nil
 }
 
 // leave restores the working directory and git environment, and removes
@@ -1081,27 +1081,20 @@ func configuredSources(cfg *config.Config) []string {
 // recollect collects the drift again when exportMissing checks out an
 // output the first pass found missing. The first pass already printed its
 // warnings, so the second runs quietly and replaces the pending ones.
-func (t *againstTree) recollect(reports []driftReport, targets []string, gitignoreFlag string) ([]driftReport, error) {
+func (t *againstTree) recollect(reports []driftReport, targets []string, gitignoreFlag string, out *runOutput) ([]driftReport, error) {
 	late, err := t.exportMissing(reports)
 	if err != nil || !late {
 		return reports, err
 	}
-	defer quiet()()
-	resetDrops()
-	return collectDriftWithLedger(targets, nil, gitignoreFlag, readLedger("."))
+	quiet := quietOutput(*out)
+	out.notes = quiet.notes
+	return collectDriftWithLedger(targets, nil, gitignoreFlag, readLedger("."), quiet)
 }
 
-// quiet silences warnings, notes, and verbose lines until the returned
-// function restores them.
-func quiet() func() {
-	restoreWarner := swapWarner(io.Discard)
-	prevVerbosity, prevWarn, prevSkipped := verbosity, requiresWarnOut, requiresSkipped
-	verbosity, requiresWarnOut, requiresSkipped = levelQuiet, io.Discard, true
-	prevDrift := driftQuiet
-	driftQuiet = true
-	return func() {
-		restoreWarner()
-		verbosity, requiresWarnOut, requiresSkipped = prevVerbosity, prevWarn, prevSkipped
-		driftQuiet = prevDrift
-	}
+func quietOutput(out runOutput) runOutput {
+	out.verbosity = levelQuiet
+	out.skipRequires = true
+	out.driftQuiet = true
+	out.notes = adapters.NewNotes(io.Discard)
+	return out
 }

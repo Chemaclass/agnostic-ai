@@ -53,7 +53,7 @@ func importClaudeHooks(root, dstDir string) (int, error) {
 			// written, so leaving out one handler would make sync add the
 			// others a second time.
 			if field := claudeGroupCredentialField(g); field != "" {
-				keptf("warning: claude: left out the %s hooks matching %q in %s: a hook's %s holds a credential; sync leaves them in that file as written but does not manage them; to manage them, add them under .agnostic-ai/local/hooks\n", event, g.Matcher, filepath.Join(claudeDir, "settings.json"), field)
+				importRunOutput().keptf("warning: claude: left out the %s hooks matching %q in %s: a hook's %s holds a credential; sync leaves them in that file as written but does not manage them; to manage them, add them under .agnostic-ai/local/hooks\n", event, g.Matcher, filepath.Join(claudeDir, "settings.json"), field)
 				continue
 			}
 			var groups []*claudeCommandGroup

@@ -265,17 +265,16 @@ func TestUse_AQuietRunIsNotAnnouncedByALaterRun(t *testing.T) {
 	if listed := readStateFile(".").Listed; !slices.Contains(listed, "gemini") || !slices.Contains(listed, "codex") {
 		t.Errorf("listed = %v, want codex and gemini", listed)
 	}
-	log := captureLog(t)
-
-	if out, err := runCLI(t, "use", "codex"); err != nil {
+	out, err := runCLI(t, "use", "codex")
+	if err != nil {
 		t.Fatalf("use codex again: %v\n%s", err, out)
 	}
 
-	if strings.Contains(log.String(), "gemini now reads") {
-		t.Errorf("a later run listed the tool the quiet run added:\n%s", log.String())
+	if strings.Contains(out, "gemini now reads") {
+		t.Errorf("a later run listed the tool the quiet run added:\n%s", out)
 	}
-	if !strings.Contains(log.String(), "codex already in use") {
-		t.Errorf("the later run lost its own line:\n%s", log.String())
+	if !strings.Contains(out, "codex already in use") {
+		t.Errorf("the later run lost its own line:\n%s", out)
 	}
 }
 
@@ -285,14 +284,13 @@ func TestUse_AQuietStartIsNotAnnouncedByALaterRun(t *testing.T) {
 	if out, err := runCLI(t, "use", "codex", "--quiet"); err != nil {
 		t.Fatalf("use codex --quiet: %v\n%s", err, out)
 	}
-	log := captureLog(t)
-
-	if out, err := runCLI(t, "use", "codex"); err != nil {
+	out, err := runCLI(t, "use", "codex")
+	if err != nil {
 		t.Fatalf("use codex again: %v\n%s", err, out)
 	}
 
-	if strings.Contains(log.String(), "now reads") {
-		t.Errorf("a later run listed the tools the quiet run set up:\n%s", log.String())
+	if strings.Contains(out, "now reads") {
+		t.Errorf("a later run listed the tools the quiet run set up:\n%s", out)
 	}
 }
 
@@ -304,14 +302,13 @@ func TestSync_AQuietSyncStillLeavesTheListForTheNextOne(t *testing.T) {
 	if out, err := runCLI(t, "sync", "--quiet"); err != nil {
 		t.Fatalf("sync --quiet: %v\n%s", err, out)
 	}
-	log := captureLog(t)
-
-	if out, err := runCLI(t, "sync"); err != nil {
+	out, err := runCLI(t, "sync")
+	if err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(log.String(), "codex now reads") {
-		t.Errorf("the sync after a quiet one must list codex:\n%s", log.String())
+	if !strings.Contains(out, "codex now reads") {
+		t.Errorf("the sync after a quiet one must list codex:\n%s", out)
 	}
 }
 
@@ -378,16 +375,15 @@ func TestUse_AQuietRunKeepsTheListAnEarlierQuietSyncLeft(t *testing.T) {
 	if out, err := runCLI(t, "use", "gemini", "--quiet"); err != nil {
 		t.Fatalf("use gemini --quiet: %v\n%s", err, out)
 	}
-	log := captureLog(t)
-
-	if out, err := runCLI(t, "sync"); err != nil {
+	out, err := runCLI(t, "sync")
+	if err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 
-	if !strings.Contains(log.String(), "codex now reads") {
-		t.Errorf("the sync must list codex, which no run has shown:\n%s", log.String())
+	if !strings.Contains(out, "codex now reads") {
+		t.Errorf("the sync must list codex, which no run has shown:\n%s", out)
 	}
-	if strings.Contains(log.String(), "gemini now reads") {
-		t.Errorf("the sync listed the tool a quiet use added:\n%s", log.String())
+	if strings.Contains(out, "gemini now reads") {
+		t.Errorf("the sync listed the tool a quiet use added:\n%s", out)
 	}
 }

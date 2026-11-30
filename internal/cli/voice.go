@@ -36,7 +36,7 @@ func voiceIssues(settings []spec.Entry) []validationIssue {
 
 // userVoiceSetting resolves the voice members of the settings specs
 // for target into native keys, later specs winning member by member.
-func userVoiceSetting(target string, f userSettingsFile, settings []spec.Entry) []userSetting {
+func userVoiceSetting(target string, f userSettingsFile, settings []spec.Entry, collectors ...*adapters.Notes) []userSetting {
 	byMember := map[string]userSetting{}
 	var order []string
 	present := false
@@ -77,7 +77,7 @@ func userVoiceSetting(target string, f userSettingsFile, settings []spec.Entry) 
 		return nil
 	}
 	if f.voice == nil {
-		adapters.NoteSettingsFieldNoOp(target, voiceField, 1, voiceTargetNoOpReason(target))
+		adapters.NoteSettingsFieldNoOp(target, voiceField, 1, voiceTargetNoOpReason(target), collectors...)
 		return nil
 	}
 	var out []userSetting
@@ -86,7 +86,7 @@ func userVoiceSetting(target string, f userSettingsFile, settings []spec.Entry) 
 		if member == "language" && f.voice.languageValid != nil {
 			language, ok := s.value.(string)
 			if !ok || !f.voice.languageValid(language) {
-				adapters.NoteSettingsFieldNoOp(target, s.field, 1, f.voice.notes[member])
+				adapters.NoteSettingsFieldNoOp(target, s.field, 1, f.voice.notes[member], collectors...)
 				continue
 			}
 		}
@@ -95,7 +95,7 @@ func userVoiceSetting(target string, f userSettingsFile, settings []spec.Entry) 
 			if reason == "" {
 				reason = "no native key for this voice member"
 			}
-			adapters.NoteSettingsFieldNoOp(target, s.field, 1, reason)
+			adapters.NoteSettingsFieldNoOp(target, s.field, 1, reason, collectors...)
 			continue
 		}
 		out = append(out, s)

@@ -56,8 +56,8 @@ type importPreview struct {
 }
 
 // previewImport prints the plan of `import --dry-run --diff` for args.
-func previewImport(args []string, overwrite bool) error {
-	return reportImportPlan(args, nil, overwrite, true)
+func previewImport(args []string, overwrite bool, outputs ...runOutput) error {
+	return reportImportPlan(args, nil, overwrite, true, outputs...)
 }
 
 // dryRunImport prints the plan of `import --dry-run` for args: one line
@@ -65,8 +65,8 @@ func previewImport(args []string, overwrite bool) error {
 // stages write it, ending with a count. Equivalent in shape to
 // `sync --plan`. prepare, when set, runs in the copy before the import,
 // as the scaffold of `init --from` does.
-func dryRunImport(args []string, prepare func() error, overwrite bool) error {
-	return reportImportPlan(args, prepare, overwrite, false)
+func dryRunImport(args []string, prepare func() error, overwrite bool, outputs ...runOutput) error {
+	return reportImportPlan(args, prepare, overwrite, false, outputs...)
 }
 
 // reportImportPlan computes the plan of an import once and prints it in
@@ -77,8 +77,8 @@ func dryRunImport(args []string, prepare func() error, overwrite bool) error {
 // several still prints what the others planned, then returns the error,
 // as a real multi-source import does. Existing specs the import would replace
 // fail the preview as they fail a real run without overwrite.
-func reportImportPlan(args []string, prepare func() error, overwrite, diff bool) error {
-	preview, err := planImport(args, prepare)
+func reportImportPlan(args []string, prepare func() error, overwrite, diff bool, outputs ...runOutput) error {
+	preview, err := planImport(args, prepare, outputs...)
 	preview.overwrite = overwrite
 	if prepare == nil {
 		// The command that writes this plan. `init --from` previews through
@@ -186,10 +186,10 @@ func planImportPreview(args []string) (importPreview, error) {
 // The importers print as they do in a real run, which reads as a
 // finished import, so their output is held and only the lines a plan
 // needs are printed (see withPlanOutput).
-func planImport(args []string, prepare func() error) (importPreview, error) {
+func planImport(args []string, prepare func() error, outputs ...runOutput) (importPreview, error) {
 	var preview importPreview
 	run := func() error {
-		return withPlanOutput(func() error { return importArgs(args) })
+		return withPlanOutput(selectOutput(outputs), func() error { return importArgs(args) })
 	}
 	rec, err := runImportInCopy(run, prepare, func(project, shadow string, rec *importRecorder) error {
 		var err error
@@ -208,22 +208,24 @@ func planImport(args []string, prepare func() error) (importPreview, error) {
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
 // Warnings and notes stay. Output it cannot hold prints as it comes.
-func withPlanOutput(fn func() error) error {
+func withPlanOutput(output runOutput, fn func() error) error {
+	importRecording.output = output
 	held, err := os.CreateTemp("", "agnostic-ai-import-plan-")
 	if err != nil {
 		return fn()
 	}
 	defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
-	stdout, log := os.Stdout, logOut
+	stdout, log := os.Stdout, output.out
 	var logBuf bytes.Buffer
 	os.Stdout = held
 	if log == io.Writer(stdout) {
-		logOut = held
+		output.out = held
 	} else {
-		logOut = &logBuf
+		output.out = &logBuf
 	}
+	importRecording.output = output
 	runErr := func() error {
-		defer func() { os.Stdout, logOut = stdout, log }()
+		defer func() { os.Stdout = stdout }()
 		return fn()
 	}()
 	if _, err := held.Seek(0, io.SeekStart); err == nil {

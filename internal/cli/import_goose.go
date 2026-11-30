@@ -146,7 +146,7 @@ func importGoosePlugins(root string, src config.Sources) (skills, hooks int, err
 			continue
 		}
 		if !gooseEnabled(layers, e.Name()) {
-			keptf("skipping disabled Goose plugin %s\n", e.Name())
+			importRunOutput().keptf("skipping disabled Goose plugin %s\n", e.Name())
 			continue
 		}
 		plugin := filepath.Join(dir, e.Name())
@@ -219,7 +219,7 @@ func importGooseHooks(src, dstDir, warnRoot string) (int, error) {
 			bySettings := map[settings][]groupedHookEntry{}
 			for _, h := range g.Hooks {
 				if warnRoot != "" && usesPluginRoot(h.Command) && writtenGooseCommand(event, g.Matcher, h) {
-					keptf("Goose hook %q uses PLUGIN_ROOT: copy the plugin's scripts into %s or the command cannot run\n", h.Command, warnRoot)
+					importRunOutput().keptf("Goose hook %q uses PLUGIN_ROOT: copy the plugin's scripts into %s or the command cannot run\n", h.Command, warnRoot)
 				}
 				k := settings{h.Timeout, h.OnFailure}
 				if _, seen := bySettings[k]; !seen {

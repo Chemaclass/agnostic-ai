@@ -158,7 +158,7 @@ func newCompareCmd() *cobra.Command {
 			if err := checkCompareTargets(args); err != nil {
 				return err
 			}
-			cfg, bundle, err := loadProject(".")
+			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -213,8 +213,6 @@ func compareTargets(cfg *config.Config, b spec.Bundle, targets []string) (compar
 func compareEntriesAcross(cfg *config.Config, b spec.Bundle, targets []string) (compareOutput, error) {
 	view := *cfg
 	view.OnUnsupported = "warn"
-	defer swapWarner(io.Discard)()
-	adapters.DrainNotes()
 
 	out := compareOutput{
 		Version: "1", Command: "compare", Targets: targets,
@@ -378,10 +376,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		return results, nil, nil
 	}
 	adapter, _ := adapters.Get(target)
-	if e.Kind == spec.KindMCP {
-		adapters.ResetCoverageNotes()
-	}
-	base, notes, err := captureEntry(adapter, cfg, target, e)
+	base, notes, omitted, err := captureEntry(adapter, cfg, target, e)
 	if err != nil {
 		if e.Kind == spec.KindMCP {
 			return nil, nil, compareMCPError{path: src, err: err}
@@ -389,7 +384,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		return nil, nil, err
 	}
 	if e.Kind == spec.KindMCP {
-		return classifyMCPEntry(cfg, e, fields, target, adapter, base, notes)
+		return classifyMCPEntry(cfg, e, fields, target, adapter, base, notes, omitted)
 	}
 	if e.Kind == spec.KindHook {
 		if _, reason := e.NativeHook(target); reason != "" {
@@ -431,7 +426,7 @@ func classifyEntry(cfg *config.Config, e spec.Entry, fields []string, target str
 		if e.Kind == spec.KindHook && f == "command" {
 			projection = compareHookCommandVariant(e, target)
 		}
-		variant, _, err := captureEntry(adapter, cfg, target, projection)
+		variant, _, _, err := captureEntry(adapter, cfg, target, projection)
 		if err != nil {
 			r.Status = statusUnknown
 			r.Reason = "cannot emit the spec without this field: " + err.Error()
@@ -488,17 +483,17 @@ func noOutputResult(notes []adapters.Note, kind spec.Kind, target string) compar
 
 // captureEntry emits e alone the way `render` does, adapter output plus
 // any entry-point rule block, and returns the notes raised meanwhile.
-func captureEntry(a adapters.Adapter, cfg *config.Config, target string, e spec.Entry) ([]adapters.CapturedFile, []adapters.Note, error) {
+func captureEntry(a adapters.Adapter, cfg *config.Config, target string, e spec.Entry) ([]adapters.CapturedFile, []adapters.Note, bool, error) {
 	single := singleEntryBundle(e)
-	files, err := captureEmit(a, single, cfg)
-	notes := adapters.DrainNotes()
+	notes := adapters.NewNotes(io.Discard)
+	files, err := captureEmit(a, single, cfg, notes)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	if extra, ok := entryPointRuleFile(cfg, target, e, single); ok {
 		files = append(files, extra)
 	}
-	return files, notes, nil
+	return files, notes.DrainNotes(), notes.OmittedEntry(target, e.Kind, e.Name), nil
 }
 
 // withoutField returns a copy of e with field removed, both at the top

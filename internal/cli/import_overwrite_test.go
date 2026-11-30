@@ -904,7 +904,7 @@ func TestUse_RefusesToWriteOverAStateFileThatDoesNotParse(t *testing.T) {
 func TestWithHeldOutput_ReleaseRestoresStderrAndRemovesHeldFiles(t *testing.T) {
 	stderr := os.Stderr
 	var held []string
-	_ = withHeldOutput(func() (bool, error) {
+	_ = withHeldOutput(defaultOutput(), func(runOutput) (bool, error) {
 		held = []string{os.Stdout.Name(), os.Stderr.Name()}
 		releaseHeldOutput()
 		return false, nil

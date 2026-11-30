@@ -50,7 +50,7 @@ func readProjectEntryFile(root, path string) ([]byte, error) {
 	}
 	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
 		importAllSkippedEntryFiles[path] = true
-		summaryf("  ! skipped %s: not a file inside the project; import that tool by name to follow the link\n", path)
+		importRunOutput().summaryf("  ! skipped %s: not a file inside the project; import that tool by name to follow the link\n", path)
 	}
 	return nil, fs.ErrNotExist
 }

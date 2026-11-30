@@ -190,7 +190,7 @@ func (c skillFolderClaims) claim(root, entry, src, dst, scope string) bool {
 		at = filepath.ToSlash(rel)
 	}
 	if kept, ok := c[real]; ok {
-		summaryf("  ! skipped %s: kept %s, which is the same skill folder\n", at, kept.at)
+		importRunOutput().summaryf("  ! skipped %s: kept %s, which is the same skill folder\n", at, kept.at)
 		if kept.scope == "" && scope != "" && !slices.Contains(kept.workspaces, scope) {
 			kept.workspaces = append(kept.workspaces, scope)
 		}
@@ -217,7 +217,7 @@ func (c skillFolderClaims) recordWorkspaces() error {
 		text := string(data)
 		updated, err := withWorkspaces(text, k.workspaces)
 		if err != nil {
-			summaryf("  ! could not record workspaces in %s: %v\n", path, err)
+			importRunOutput().summaryf("  ! could not record workspaces in %s: %v\n", path, err)
 			continue
 		}
 		if updated == text {
@@ -451,7 +451,7 @@ func copiedFromOutside(root, abs string) bool {
 // leaves the project. A linked folder without a SKILL.md is no skill.
 func noteOutsideSkill(link, target string) {
 	if fileExists(filepath.Join(target, "SKILL.md")) {
-		summaryf("  ! skipped %s: the skill folder links outside the project\n", link)
+		importRunOutput().summaryf("  ! skipped %s: the skill folder links outside the project\n", link)
 	}
 }
 

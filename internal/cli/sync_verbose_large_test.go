@@ -2,8 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -22,18 +20,11 @@ func TestSyncVerbose_LargeRepeatIsCompactAndStableAcrossJobs(t *testing.T) {
 		writeParallelFixture(t, dir, "")
 		testutil.Chdir(t, dir)
 		var log, warnings strings.Builder
-		prevOut, prevVerbosity := logOut, verbosity
-		logOut = &log
-		adapters.SetWarner(&warnings)
-		defer func() {
-			logOut, verbosity = prevOut, prevVerbosity
-			adapters.SetWarner(os.Stderr)
-		}()
 		sync := func(verbose bool) {
 			t.Helper()
 			root := NewRootCmd("test")
-			root.SetOut(io.Discard)
-			root.SetErr(io.Discard)
+			root.SetOut(&log)
+			root.SetErr(&warnings)
 			args := []string{"sync", "--gitignore", "on", "--jobs", strconv.Itoa(jobs)}
 			if verbose {
 				args = append(args, "-v")

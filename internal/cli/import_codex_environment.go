@@ -55,7 +55,7 @@ func importCodexEnvironment(root string, src config.Sources) (int, error) {
 	}
 
 	leave := func(reason string) (int, error) {
-		summaryf("  ! left %s as written: %s, which an environment spec cannot hold, so sync would drop it\n",
+		importRunOutput().summaryf("  ! left %s as written: %s, which an environment spec cannot hold, so sync would drop it\n",
 			filepath.ToSlash(codexEnvironmentFile), reason)
 		return 0, nil
 	}
@@ -108,7 +108,7 @@ func importCodexEnvironment(root string, src config.Sources) (int, error) {
 	dstDir := importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, codexEnvironmentSpecName+".yaml")
 	if fileExists(out) {
-		summaryf("  ! skipped %s: %s already exists; move its scripts and actions there by hand\n",
+		importRunOutput().summaryf("  ! skipped %s: %s already exists; move its scripts and actions there by hand\n",
 			filepath.ToSlash(codexEnvironmentFile), filepath.ToSlash(src.Environments)+"/"+codexEnvironmentSpecName+".yaml")
 		return 0, nil
 	}

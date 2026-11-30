@@ -123,17 +123,17 @@ func newImportCmd() *cobra.Command {
 				}
 			}
 			if diff {
-				return previewImport(args, overwrite)
+				return previewImport(args, overwrite, outputFor(cmd))
 			}
 			if dryRun {
-				return dryRunImport(args, nil, overwrite)
+				return dryRunImport(args, nil, overwrite, outputFor(cmd))
 			}
 			lock, err := acquireLedgerLock(".", "import")
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			return runImportArgs(args, overwrite)
+			return runImportArgs(args, overwrite, outputFor(cmd))
 		},
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Report which spec files would be written without touching disk.")
@@ -147,12 +147,12 @@ func newImportCmd() *cobra.Command {
 // runImportArgs imports every named source in order, and stops when that
 // replaces an existing spec with different content, unless overwrite is
 // set (see runGuardedImport).
-func runImportArgs(args []string, overwrite bool) error {
+func runImportArgs(args []string, overwrite bool, outputs ...runOutput) error {
 	importReportsNoChange = true
 	defer func() { importReportsNoChange = false }()
 	return runGuardedImport(overwrite, func([]string) string { return importOverwriteRemedy(args) }, func() error {
 		return importArgs(args)
-	})
+	}, outputs...)
 }
 
 // importArgs loads the project config from the working directory and

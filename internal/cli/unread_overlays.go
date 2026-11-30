@@ -178,13 +178,13 @@ func unreadOverlayMessage(dir, rel string) string {
 }
 
 // noteUnreadOverlays prints one sync note per overlay file no target reads.
-func noteUnreadOverlays(root string) error {
+func noteUnreadOverlays(root string, outputs ...runOutput) error {
 	unread, err := unreadOverlays(root)
 	if err != nil {
 		return err
 	}
 	for _, u := range unread {
-		adapters.NoteProject(u.Path + ": " + u.Message)
+		selectOutput(outputs).notes.Project(u.Path + ": " + u.Message)
 	}
 	return nil
 }

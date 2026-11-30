@@ -55,7 +55,6 @@ func newHookGuardCmd() *cobra.Command {
 				return nil
 			}
 			defer func() { _ = os.Chdir(wd) }()
-			defer swapWarner(io.Discard)()
 			switch args[0] {
 			case "after-edit":
 				return guardAfterEdit(raw, target, wd)

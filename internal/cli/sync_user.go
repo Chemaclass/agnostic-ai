@@ -101,7 +101,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	}
 	source := userSourceHome(home)
 	warn := cmd.ErrOrStderr()
-	if verbosity < levelDefault || o.check {
+	if outputFor(cmd).verbosity < levelDefault || o.check {
 		warn = io.Discard
 	}
 	// -t bypasses the home config, so one that does not parse only
@@ -110,7 +110,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if len(o.targets) > 0 {
 		skipBroken = warn
 	}
-	if err := requireUserVersion(source, skipBroken); err != nil {
+	if err := requireUserVersion(source, skipBroken, outputFor(cmd)); err != nil {
 		return err
 	}
 	targets, configured, explicit, err := resolveUserTargets(o, source, warn)
@@ -173,11 +173,9 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if foreign := foreignUserPath(old, home); foreign != "" {
 		return fmt.Errorf("%s: recorded under another home, since %s is outside %s; sync under the HOME that recorded it, or remove the state file and the files it lists", statePath, foreign, home)
 	}
-	adapters.ResetCoverageNotes()
-	defer swapWarner(diagnostics)()
-	defer adapters.ResetCoverageNotes()
+	notes := adapters.NewNotes(diagnostics)
 	if slices.Contains(targets, "claude") && slices.Contains(configured, "cursor") {
-		claude.NoteCursorDropsArgs(bundle.HooksFor("claude"), "~/.claude/settings.json")
+		claude.NoteCursorDropsArgs(bundle.HooksFor("claude"), "~/.claude/settings.json", notes)
 	}
 	// requireUserVersion already warned about a broken config under -t.
 	onUnsupported, err := loadUserOnUnsupported(source)
@@ -188,13 +186,13 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if len(o.targets) == 0 {
 		dropped = droppedUserTargets(old, configured)
 	}
-	plan, err := runUserPlan(home, source, targets, configured, dropped, instructions, bundle, old, agentFailure(explicit, warn), warn, onUnsupported, runtime.GOOS)
+	plan, err := runUserPlan(home, source, targets, configured, dropped, instructions, bundle, old, agentFailure(explicit, warn), warn, onUnsupported, runtime.GOOS, notes)
 	if err != nil {
 		return err
 	}
 	writes, next := plan.writes, plan.next
-	drops := syncDrops{Warnings: append(userAgentWarnings, userMCPWarnings...), Notes: dropRecords(adapters.PendingCoverageNotes())}
-	adapters.FlushCoverageNotes()
+	drops := syncDrops{Warnings: append(userAgentWarnings, userMCPWarnings...), Notes: dropRecords(notes.PendingCoverageNotes())}
+	notes.FlushCoverageNotes()
 	if err := checkUnselectedUserAgents(writes, old, targets); err != nil {
 		return err
 	}
@@ -526,7 +524,7 @@ func (r userRun) summary(applied []userFileRecord) error {
 			continue
 		}
 		counts[rec.Action]++
-		if verbosity >= levelVerbose {
+		if outputFor(r.cmd).verbosity >= levelVerbose {
 			mark := map[string]string{"create": "+", "update": "~", "delete": "-"}[rec.Action]
 			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, homeRelative(filepath.FromSlash(rec.Path))); err != nil {
 				return fmt.Errorf("write sync summary: %w", err)
@@ -682,8 +680,8 @@ func userSkillOverlays(home, dir string, skill spec.Entry) (map[string]string, e
 	return overlays, nil
 }
 
-func addUserSkill(dst string, skill spec.Entry, target string, shared bool, overlays map[string]string, add func(string, []byte, fs.FileMode) error) error {
-	rendered, err := adapters.RenderSkillMarkdown(target, skill, shared)
+func addUserSkill(dst string, skill spec.Entry, target string, shared bool, overlays map[string]string, add func(string, []byte, fs.FileMode) error, collectors ...*adapters.Notes) error {
+	rendered, err := adapters.RenderSkillMarkdown(target, skill, shared, collectors...)
 	if err != nil {
 		return err
 	}

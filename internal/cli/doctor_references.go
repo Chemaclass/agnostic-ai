@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,9 +44,8 @@ func collectReferenceFindings(targets []string) (findings []referenceFinding, do
 	if len(targets) == 0 {
 		targets = cfg.Targets
 	}
-	defer swapWarner(io.Discard)()
 
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

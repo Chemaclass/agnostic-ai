@@ -122,6 +122,11 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	defer func() { _ = lock.Close() }()
 	var added, imported []string
 	err = withDiscardedStatus(func() error {
+		ctx := cmd.Context()
+		output := outputFor(cmd)
+		output.out = io.Discard
+		cmd.SetContext(withRunOutput(ctx, output))
+		defer cmd.SetContext(ctx)
 		var err error
 		added, imported, err = useTools(cmd, tools)
 		return err
@@ -389,9 +394,9 @@ func withDiscardedStatus(fn func() error) error {
 		return fn()
 	}
 	defer func() { _ = devnull.Close() }()
-	stdout, log := os.Stdout, logOut
-	os.Stdout, logOut = devnull, io.Discard
-	defer func() { os.Stdout, logOut = stdout, log }()
+	stdout := os.Stdout
+	os.Stdout = devnull
+	defer func() { os.Stdout = stdout }()
 	return fn()
 }
 
@@ -473,8 +478,8 @@ func (t previewTree) changes(after previewTree) []string {
 }
 
 // refuseDryRunFlags stops flags a dry run cannot honor.
-func refuseDryRunFlags() error {
-	if verbosity < levelDefault {
+func refuseDryRunFlags(outputs ...runOutput) error {
+	if selectOutput(outputs).verbosity < levelDefault {
 		return errs.Coded(errs.CodeFlagConflict, "--dry-run cannot be combined with --quiet: the plan is the output")
 	}
 	return nil

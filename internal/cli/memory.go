@@ -846,7 +846,7 @@ func newMemoryIndexCmd() *cobra.Command {
 			shown := memoryShownPath(root)
 			// status prints one routine line per index, which --quiet drops.
 			status := func(index, state string) {
-				if verbosity != levelQuiet {
+				if outputFor(cmd).verbosity != levelQuiet {
 					cmd.Printf("%s: %s\n", filepath.ToSlash(shown(index)), state)
 				}
 			}
@@ -881,7 +881,7 @@ func newMemoryIndexCmd() *cobra.Command {
 				}
 				status(c.indexPath(), fmt.Sprintf("rebuilt, %d fact%s", len(c.topics), plural(len(c.topics))))
 			}
-			if !found && verbosity != levelQuiet {
+			if !found && outputFor(cmd).verbosity != levelQuiet {
 				cmd.Println(memoryNoStoreNotice(stores, shown))
 			}
 			return nil
@@ -944,7 +944,7 @@ func newMemoryListCmd() *cobra.Command {
 					_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.scope, typ, f.name)
 				}
 			}
-			if rows == 0 && verbosity != levelQuiet {
+			if rows == 0 && outputFor(cmd).verbosity != levelQuiet {
 				notice := "No facts."
 				if !found {
 					notice = memoryNoStoreNotice(stores, memoryShownPath(root))

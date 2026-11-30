@@ -469,9 +469,10 @@ func TestNew_RenderHintQuotesConfiguredSettingsPath(t *testing.T) {
 func TestNew_DryRunPrintsThePreviewUnderQuiet(t *testing.T) {
 	dir := setupEmptyProject(t)
 	testutil.Chdir(t, dir)
-	out := captureSummary(t)
+	var out bytes.Buffer
 
 	root := NewRootCmd("test")
+	root.SetOut(&out)
 	root.SetArgs([]string{"new", "rule", "x", "--dry-run", "--quiet"})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)

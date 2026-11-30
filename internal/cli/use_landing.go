@@ -1,13 +1,11 @@
 package cli
 
 import (
-	"io"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -19,8 +17,6 @@ import (
 func landingLocation(cfg *config.Config, b spec.Bundle, target string, entries []spec.Entry, folderForOne bool) string {
 	view := *cfg
 	view.OnUnsupported = "silent"
-	defer swapWarner(io.Discard)()
-	defer adapters.SkipNotes()()
 
 	var paths []string
 	for _, e := range entries[:min(len(entries), 3)] {

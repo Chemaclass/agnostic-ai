@@ -442,12 +442,13 @@ func importOverwriteRemedy(args []string) string {
 // passes for a whole one; a run of several sources keeps what the ones
 // that worked wrote. A finished run records the sums of the spec
 // files it wrote.
-func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func() error) error {
+func runGuardedImport(overwrite bool, remedy func(sources []string) string, run func() error, outputs ...runOutput) error {
 	rec := &importRecorder{}
 	txn := &importTransaction{files: map[string]*savedImportFile{}}
 	specDirs := importSpecDirs(".")
 	sums := readStateFile(".").SpecFileSums
-	return withHeldOutput(func() (bool, error) {
+	return withHeldOutput(selectOutput(outputs), func(out runOutput) (bool, error) {
+		txn.output = out
 		// A preview of `use` runs this guarded import in its copy, and
 		// its recorder gets the writes, as an import preview's would.
 		outer := importRecording
@@ -637,28 +638,28 @@ var releaseHeldOutput func()
 // withHeldOutput runs fn with standard output, standard error, and the
 // summary log held back, then prints them when fn says to keep them.
 // Output it cannot hold prints as it comes.
-func withHeldOutput(fn func() (keep bool, err error)) error {
+func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error)) error {
 	out, err := os.CreateTemp("", "agnostic-ai-import-out-")
 	if err != nil {
-		_, err := fn()
+		_, err := fn(output)
 		return err
 	}
 	defer func() { _ = out.Close(); _ = os.Remove(out.Name()) }()
 	errOut, err := os.CreateTemp("", "agnostic-ai-import-err-")
 	if err != nil {
-		_, err := fn()
+		_, err := fn(output)
 		return err
 	}
 	defer func() { _ = errOut.Close(); _ = os.Remove(errOut.Name()) }()
-	stdout, stderr, log := os.Stdout, os.Stderr, logOut
+	stdout, stderr, log := os.Stdout, os.Stderr, output.out
 	var logBuf bytes.Buffer
 	os.Stdout, os.Stderr = out, errOut
 	if log == io.Writer(stdout) {
-		logOut = out
+		output.out = out
 	} else {
-		logOut = &logBuf
+		output.out = &logBuf
 	}
-	restore := func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log }
+	restore := func() { os.Stdout, os.Stderr = stdout, stderr }
 	// A signal exits without running the defers, so the handler restores
 	// the streams and removes the held files through this.
 	releaseHeldOutput = func() {
@@ -675,7 +676,7 @@ func withHeldOutput(fn func() (keep bool, err error)) error {
 	defer func() { importSummaries = priorSummaries }()
 	keep, runErr := func() (bool, error) {
 		defer restore()
-		return fn()
+		return fn(output)
 	}()
 	if keep {
 		for _, held := range []struct {

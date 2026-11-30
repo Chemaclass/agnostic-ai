@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,8 +33,6 @@ func installedState(target string, cfg *config.Config, b spec.Bundle, root strin
 	defer installedMu.Unlock()
 	var state authority.InstalledState
 	err := inDir(root, func() error {
-		defer swapWarner(io.Discard)()
-		defer adapters.SkipNotes()()
 		defer holdStateFile(".")()
 		captured, err := captureEmit(adapter, b, cfg)
 		if err != nil {

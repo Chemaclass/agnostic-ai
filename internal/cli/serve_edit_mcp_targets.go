@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"reflect"
 	"slices"
 
@@ -14,12 +15,12 @@ func mcpPreviewTargets(cfg *config.Config, userLevel bool, data []byte) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	defer adapters.SetAsideNotes()()
 	targets := []string{}
 	for _, target := range cfg.Targets {
 		if !slices.Contains(adapters.Names(), target) {
 			continue
 		}
+		notes := adapters.NewNotes(io.Discard)
 		var reaches bool
 		if userLevel {
 			g, ok := userTargets[target]
@@ -29,14 +30,14 @@ func mcpPreviewTargets(cfg *config.Config, userLevel bool, data []byte) ([]strin
 			entries := []spec.Entry{entry}
 			switch g.mcp.format {
 			case "toml-array":
-				records, err := adapters.UserMCPArrayRecords(target, entries)
+				records, err := adapters.UserMCPArrayRecords(target, entries, notes)
 				reaches = err == nil && slices.ContainsFunc(records, func(r map[string]any) bool { return r["name"] == entry.Name })
 			case "toml":
-				tables, ok := adapters.UserMCPServerTables(target, entries)
+				tables, ok := adapters.UserMCPServerTables(target, entries, notes)
 				_, reaches = tables[entry.Name]
 				reaches = reaches && ok
 			default:
-				servers, ok, err := adapters.CheckedUserMCPServers(target, entries)
+				servers, ok, err := adapters.CheckedUserMCPServers(target, entries, notes)
 				_, reaches = servers[entry.Name]
 				reaches = reaches && ok && err == nil
 			}
@@ -49,7 +50,7 @@ func mcpPreviewTargets(cfg *config.Config, userLevel bool, data []byte) ([]strin
 				continue
 			}
 			render := func(bundle spec.Bundle) ([]adapters.CapturedFile, error) {
-				sess := adapters.NewSession()
+				sess := adapters.NewSession(notes)
 				sess.StartWritesOnlyCapture()
 				err := emitAdapter(sess, adapter, bundle, cfg, false)
 				return sess.StopCapture(), err
@@ -59,7 +60,7 @@ func mcpPreviewTargets(cfg *config.Config, userLevel bool, data []byte) ([]strin
 				continue
 			}
 			after, err := render(spec.Bundle{MCPs: []spec.Entry{entry}})
-			reaches = err == nil && !adapters.OmittedEntry(target, spec.KindMCP, entry.Name) && !reflect.DeepEqual(before, after)
+			reaches = err == nil && !notes.OmittedEntry(target, spec.KindMCP, entry.Name) && !reflect.DeepEqual(before, after)
 		}
 		if reaches {
 			targets = append(targets, target)

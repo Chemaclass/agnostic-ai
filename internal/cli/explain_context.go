@@ -247,7 +247,7 @@ func contextLoadRank(load string) int {
 }
 
 func runExplainContext(cmd *cobra.Command, target, file string, jsonOut bool) error {
-	cfg, b, err := loadProject(".")
+	cfg, b, err := loadProject(".", outputFor(cmd))
 	if err != nil {
 		return err
 	}

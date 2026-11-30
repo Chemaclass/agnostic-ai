@@ -66,7 +66,7 @@ type ellipsisEnvironmentImport struct {
 // imports nothing, since its specs are the source.
 func importEllipsisEnvironment(root string, src config.Sources, cfg *config.Config, plan ellipsisEnvironmentPlan) error {
 	if plan.leave != "" {
-		summaryf("%s", plan.leave)
+		importRunOutput().summaryf("%s", plan.leave)
 		return nil
 	}
 	if plan.imported == nil {
@@ -100,7 +100,7 @@ func importEllipsisEnvironment(root string, src config.Sources, cfg *config.Conf
 		}
 	}
 	if name, _ := imported.block["name"].(string); name != "" && !pathIsConfigured(cfg) && path.Base(rel) != name+".yaml" {
-		summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
+		importRunOutput().summaryf("  ! sync writes this environment to %s/%s.yaml; delete %s after import, or set outputs.ellipsis.environment-file to it, so Ellipsis does not see two files named %s\n",
 			ellipsisEnvironmentDir, name, rel, name)
 	}
 	// The review import above already ended with a summary, so this one

@@ -27,14 +27,14 @@ func keepWarner(t *testing.T, w io.Writer) {
 	t.Cleanup(func() { adapters.SetWarner(prev) })
 }
 
-func TestQuiet_RestoresTheEarlierWarner(t *testing.T) {
+func TestQuietOutput_LeavesTheDefaultWriter(t *testing.T) {
 	var buf bytes.Buffer
 	keepWarner(t, &buf)
 
-	quiet()()
-
-	if got := adapters.Warner(); got != io.Writer(&buf) {
-		t.Fatalf("warner after quiet()() = %T, want the earlier buffer", got)
+	out := quietOutput(defaultOutput())
+	out.notes.Warnf("quiet warning\n")
+	if buf.Len() != 0 || adapters.Warner() != io.Writer(&buf) {
+		t.Errorf("quiet output changed the default writer, output %q", &buf)
 	}
 }
 
@@ -89,37 +89,22 @@ func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	wg.Wait()
 }
 
-// --quiet silences warnings; a helper inside the command that sends
-// warnings elsewhere for its own render must put the quiet writer back
-// when it returns, not turn warnings on for the rest of the run.
-func TestQuietFlag_AHelperInsideAQuietCommandRestoresTheQuietWriter(t *testing.T) {
-	silence(t)
-	keepWarner(t, &bytes.Buffer{})
-	prevVerbosity := verbosity
-	t.Cleanup(func() { verbosity = prevVerbosity })
-	var during, after io.Writer
+func TestQuietFlag_KeepsTheCommandQuietAfterAPreview(t *testing.T) {
+	var normal, preview bytes.Buffer
+	keepWarner(t, &normal)
 	root := NewRootCmd("test")
 	root.AddCommand(&cobra.Command{
 		Use: "probe",
-		RunE: func(*cobra.Command, []string) error {
-			restore := swapWarner(&bytes.Buffer{})
-			during = adapters.Warner()
-			restore()
-			after = adapters.Warner()
-			return nil
+		Run: func(cmd *cobra.Command, _ []string) {
+			adapters.NewNotes(&preview).Warnf("preview warning\n")
+			outputFor(cmd).notes.Warnf("quiet warning\n")
 		},
 	})
-	root.SetArgs([]string{"probe", "-q"})
-
-	if err := root.Execute(); err != nil {
+	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
 		t.Fatal(err)
 	}
-
-	if _, ok := during.(*quietWriter); ok {
-		t.Fatal("the helper did not swap the writer")
-	}
-	if _, ok := after.(*quietWriter); !ok {
-		t.Errorf("writer after the helper returned = %T, want the quiet writer", after)
+	if normal.Len() != 0 || preview.String() != "preview warning\n" {
+		t.Errorf("warning went to the wrong writer. Default %q, preview %q", &normal, &preview)
 	}
 }
 
@@ -131,8 +116,8 @@ func TestQuietFlag_AHelperInsideAQuietCommandRestoresTheQuietWriter(t *testing.T
 func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	const marker = "held-import-marker-warning"
 	if os.Getenv("AGNOSTIC_AI_TEST_HELD_WARNER") == "1" {
-		err := withHeldOutput(func() (bool, error) {
-			swapWarner(io.Discard)()
+		err := withHeldOutput(defaultOutput(), func(out runOutput) (bool, error) {
+			quietOutput(out).notes.Warnf("quiet warning\n")
 			return false, nil
 		})
 		if err != nil {
@@ -158,30 +143,23 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 func probeWarningRoot(marker string) *cobra.Command {
 	root := NewRootCmd("test")
 	root.SetOut(io.Discard)
-	root.SetErr(io.Discard)
 	root.AddCommand(&cobra.Command{
 		Use: "probe",
-		RunE: func(*cobra.Command, []string) error {
-			_, _ = fmt.Fprintln(adapters.Warner(), marker)
-			return nil
+		Run: func(cmd *cobra.Command, _ []string) {
+			outputFor(cmd).notes.Warnf("%s\n", marker)
 		},
 	})
 	root.SetArgs([]string{"probe"})
 	return root
 }
 
-// A -q command leaves warnings silenced for the process, as serve and the
-// tests run commands. A later run without -q on a fresh root gets back
-// the writer that was there before the quiet one.
 func TestQuietFlag_ALaterRunWithoutItGetsTheEarlierWriterBack(t *testing.T) {
 	const marker = "later-run-marker-warning"
 	dir := testutil.TempCwd(t)
-	t.Setenv("HOME", filepath.Join(dir, "home"))
+	t.Setenv(envUserRoot, t.TempDir())
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\n---\nDeploy.\n")
 	silence(t)
-	prevVerbosity := verbosity
-	t.Cleanup(func() { verbosity = prevVerbosity })
 	var buf bytes.Buffer
 	keepWarner(t, &buf)
 
@@ -214,45 +192,58 @@ func TestQuietFlag_ARunWithoutItKeepsACallersDiscard(t *testing.T) {
 	}
 }
 
-// A sync serve runs in process without -q gets warnings back for its own
-// run, and a quiet server stays quiet after it, for every such sync.
-func TestRunInProcess_KeepsAQuietServerQuiet(t *testing.T) {
-	silence(t)
+func TestRunInProcess_KeepsTheCallingCommandQuiet(t *testing.T) {
 	dir := testutil.TempCwd(t)
-	t.Setenv("HOME", filepath.Join(dir, "home"))
+	t.Setenv(envUserRoot, t.TempDir())
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
-	keepWarner(t, &bytes.Buffer{})
-	applyQuietWarner(true) // as the pre-run of serve -q does
-	quiet := adapters.Warner()
-	h := &settingsHandler{version: "test"}
-
-	for range 2 {
-		if out, err := h.runInProcess(context.Background(), "validate"); err != nil {
-			t.Fatalf("validate: %v\n%s", err, out)
-		}
-		if got := adapters.Warner(); got != quiet {
-			t.Errorf("writer after an in-process run = %T, want the quiet server's writer", got)
-		}
+	var normal bytes.Buffer
+	keepWarner(t, &normal)
+	root := NewRootCmd("test")
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			h := &settingsHandler{version: "test"}
+			for range 2 {
+				if body, err := h.runInProcess(context.Background(), "validate"); err != nil {
+					t.Errorf("validate: %v\n%s", err, body)
+					return err
+				}
+				outputFor(cmd).notes.Warnf("quiet warning\n")
+			}
+			return nil
+		},
+	})
+	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
+		t.Fatal(err)
+	}
+	if normal.Len() != 0 || adapters.Warner() != io.Writer(&normal) {
+		t.Errorf("nested runs changed the default writer, output %q", &normal)
 	}
 }
 
-// A helper inside a quiet run swaps in its own buffer, and a second quiet
-// run starts while that buffer is in place. Once the helper puts the
-// first quiet writer back, a run without -q gets the writer from before
-// the first quiet run, not the helper's buffer.
-func TestQuietFlag_ANestedQuietRunKeepsEachDestination(t *testing.T) {
-	silence(t)
-	var before, helper bytes.Buffer
-	keepWarner(t, &before)
-
-	applyQuietWarner(true)
-	restore := swapWarner(&helper)
-	applyQuietWarner(true)
-	restore()
-	applyQuietWarner(false)
-	_, _ = fmt.Fprint(adapters.Warner(), "next warning")
-
-	if !strings.Contains(before.String(), "next warning") || helper.Len() > 0 {
-		t.Errorf("the next warning went to %T: before %q, helper %q", adapters.Warner(), before.String(), helper.String())
+func TestQuietFlag_ANestedRunKeepsItsDestination(t *testing.T) {
+	var normal, nested bytes.Buffer
+	keepWarner(t, &normal)
+	root := NewRootCmd("test")
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			child := probeWarningRoot("nested warning")
+			child.SetErr(&nested)
+			if _, err := Execute(child, []string{"probe"}); err != nil {
+				return err
+			}
+			outputFor(cmd).notes.Warnf("quiet warning\n")
+			return nil
+		},
+	})
+	if _, err := Execute(root, []string{"probe", "-q"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := probeWarningRoot("next warning").Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if normal.String() != "next warning\n" || nested.String() != "nested warning\n" {
+		t.Errorf("warning went to the wrong writer. Default %q, nested %q", &normal, &nested)
 	}
 }

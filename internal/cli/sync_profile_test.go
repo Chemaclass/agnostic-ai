@@ -92,12 +92,9 @@ func TestSync_VerboseShowsPerTargetTiming(t *testing.T) {
 	testutil.Chdir(t, dir)
 	silence(t)
 
-	prev := logOut
-	buf := &bytes.Buffer{}
-	logOut = buf
-	t.Cleanup(func() { logOut = prev })
-
+	var buf bytes.Buffer
 	root := NewRootCmd("test")
+	root.SetOut(&buf)
 	root.SetArgs([]string{"-v", "sync", "-t", "claude"})
 	if err := root.Execute(); err != nil {
 		t.Fatalf("sync -v: %v", err)

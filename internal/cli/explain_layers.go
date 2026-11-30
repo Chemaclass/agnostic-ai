@@ -29,7 +29,7 @@ func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 		b, h, err := spec.LoadLayeredWithHistory(layers)
 		history = h
 		return b, err
-	})
+	}, outputFor(cmd))
 	if err != nil {
 		return err
 	}

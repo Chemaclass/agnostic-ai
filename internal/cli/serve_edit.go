@@ -38,6 +38,7 @@ const (
 // file when the edit introduced a problem. root is the project root, or
 // the user source root with user set.
 type editHandler struct {
+	output    runOutput
 	root      string
 	userLevel bool
 	mu        sync.Mutex
@@ -477,7 +478,7 @@ func (h *editHandler) settingsEdit(where editAudience, shown, key string, value 
 	if voiceEditField(key) && !h.userLevel {
 		return "", nil, errors.New("voice is editable in the user-level view only")
 	}
-	scope, err := loadCheckScope(h.userLevel)
+	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
 	if err != nil {
 		return "", nil, err
 	}
@@ -530,7 +531,7 @@ func (h *editHandler) validationProblems() ([]string, error) {
 	if h.validate != nil {
 		return h.validate()
 	}
-	scope, err := loadCheckScope(h.userLevel)
+	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
 	if err != nil {
 		return nil, err
 	}

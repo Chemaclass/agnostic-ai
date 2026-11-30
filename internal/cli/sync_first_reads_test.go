@@ -181,13 +181,12 @@ func TestSync_AQuietOrJSONFirstSyncLeavesTheListForLater(t *testing.T) {
 			if out, err := runCLI(t, args...); err != nil {
 				t.Fatalf("%v: %v\n%s", args, err, out)
 			}
-			log := captureLog(t)
-
-			if out, err := runCLI(t, "sync"); err != nil {
+			out, err := runCLI(t, "sync")
+			if err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
-			if !strings.Contains(log.String(), "codex now reads") {
-				t.Errorf("the later sync did not list codex:\n%s", log.String())
+			if !strings.Contains(out, "codex now reads") {
+				t.Errorf("the later sync did not list codex:\n%s", out)
 			}
 		})
 	}

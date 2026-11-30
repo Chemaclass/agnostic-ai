@@ -33,11 +33,6 @@ func candidateOr(candidate, build string) string {
 	return build
 }
 
-// requiresSkipped turns the check off while a past commit's specs are
-// rendered only to list their outputs: that commit's requires names the
-// release it was written for, which may not be the running one.
-var requiresSkipped bool
-
 // runningExecutable locates the binary, so an unmet requires can name
 // the install command of the package manager that put it there.
 var runningExecutable = os.Executable
@@ -47,14 +42,6 @@ var runningExecutable = os.Executable
 // which stamps vX.Y.Z+dirty; that binary is still release X.Y.Z. A
 // pseudo-version carries a pre-release part, so it does not match.
 var taggedBuildRE = regexp.MustCompile(`^(v\d+\.\d+\.\d+)\+[0-9A-Za-z.-]+$`)
-
-// requiresWarnOut and requiresWarned keep the warning for a build the
-// check cannot place to once per config per run; the root command
-// resets them.
-var (
-	requiresWarnOut io.Writer = os.Stderr
-	requiresWarned            = map[string]bool{}
-)
 
 func buildVersion(info *debug.BuildInfo, ok bool) string {
 	if !ok {
@@ -70,7 +57,7 @@ func buildVersion(info *debug.BuildInfo, ok bool) string {
 // requires in local/agnostic-ai.yaml replaces the shared one and a null
 // clears it. With skipBroken set, a config that does not parse warns
 // there and is skipped instead of stopping the run.
-func requireUserVersion(source string, skipBroken io.Writer) error {
+func requireUserVersion(source string, skipBroken io.Writer, outputs ...runOutput) error {
 	var requires, path string
 	for _, p := range userConfigPaths(source) {
 		doc, err := readUserConfig(p)
@@ -95,7 +82,7 @@ func requireUserVersion(source string, skipBroken io.Writer) error {
 			return errs.Coded(errs.CodeConfigDecode, "%s: requires: %w", p, err)
 		}
 	}
-	return requireVersionInScope(path, requires, true)
+	return requireVersionInScope(path, requires, true, outputs...)
 }
 
 // servedRequiresOf reads servedRequires on each call, so the page sees
@@ -138,16 +125,16 @@ func servedRequires(root string, userLevel bool) (requires string, met *bool) {
 // requires, which source sets. A build that is not a release has
 // no place in the order, so it warns and runs: contributors build from
 // source.
-func requireVersion(source, requires string) error {
-	return requireVersionInScope(source, requires, false)
+func requireVersion(source, requires string, outputs ...runOutput) error {
+	return requireVersionInScope(source, requires, false, outputs...)
 }
 
 // uncheckedRequirement says, for a build that is no release, that it
 // cannot check requires. It is the fact behind the warning
 // requireVersionInScope prints, for a caller with a layout of its own.
-func uncheckedRequirement(requires string) (string, bool) {
+func uncheckedRequirement(requires string, outputs ...runOutput) (string, bool) {
 	req, err := config.ParseRequirement(requires)
-	if requires == "" || err != nil || requiresSkipped {
+	if requires == "" || err != nil || selectOutput(outputs).skipRequires {
 		return "", false
 	}
 	if _, release := req.Allows(runningVersion); release {
@@ -160,14 +147,15 @@ func uncheckedRequirement(requires string) (string, bool) {
 	return fmt.Sprintf("requires %s not checked: %s is not a release build", req, running), true
 }
 
-func requireVersionInScope(source, requires string, userLevel bool) error {
-	return requireVersionWarning(requiresWarnOut, source, requires, userLevel)
+func requireVersionInScope(source, requires string, userLevel bool, outputs ...runOutput) error {
+	out := selectOutput(outputs)
+	return requireVersionWarning(out.err, source, requires, userLevel, out)
 }
 
 // requireVersionWarning is requireVersionInScope with the warning for a
 // build it cannot place written to warn, for a caller that reports the
 // unchecked requirement itself.
-func requireVersionWarning(warn io.Writer, source, requires string, userLevel bool) error {
+func requireVersionWarning(warn io.Writer, source, requires string, userLevel bool, outputs ...runOutput) error {
 	if requires == "" {
 		return nil
 	}
@@ -175,17 +163,20 @@ func requireVersionWarning(warn io.Writer, source, requires string, userLevel bo
 	if err != nil {
 		return errs.Coded(errs.CodeConfigDecode, "%s: requires: %w", source, err)
 	}
-	if requiresSkipped {
+	out := selectOutput(outputs)
+	if out.skipRequires {
 		return nil
 	}
 	allowed, release := req.Allows(runningVersion)
 	running := strings.TrimPrefix(runningVersion, "v")
 	if !release {
 		key := source + "\x00" + requires
-		if verbosity < levelDefault || requiresWarned[key] {
+		if out.verbosity < levelDefault {
 			return nil
 		}
-		requiresWarned[key] = true
+		if _, warned := out.requiresWarned.LoadOrStore(key, struct{}{}); warned {
+			return nil
+		}
 		if running == "" {
 			running = "(unknown)"
 		}

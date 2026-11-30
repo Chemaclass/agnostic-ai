@@ -100,7 +100,7 @@ func warnUnsupportedUserMCP(warn io.Writer, targets []string, mcps []spec.Entry)
 // whole server record per name, with the ownership rules of settings
 // keys: an equal hand-written server is adopted, a different one is a
 // conflict, and a recorded server the specs dropped is removed.
-func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps []spec.Entry, previous map[string]any) (userSettingsMerge, error) {
+func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps []spec.Entry, previous map[string]any, collectors ...*adapters.Notes) (userSettingsMerge, error) {
 	if target == "codebuddy" {
 		if err := codebuddy.ValidateMCP((spec.Bundle{MCPs: mcps}).For(target).MCPs); err != nil {
 			return userSettingsMerge{}, err
@@ -113,9 +113,9 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 	if f.format == "toml" {
 		if target == "codex" {
 			shared, _ := spec.SplitAgentOnly((spec.Bundle{MCPs: mcps}).For(target).MCPs)
-			codex.NoteDroppedMCPFields(shared)
+			codex.NoteDroppedMCPFields(shared, collectors...)
 		}
-		tables, _ := adapters.UserMCPServerTables(target, mcps)
+		tables, _ := adapters.UserMCPServerTables(target, mcps, collectors...)
 		if target == "grok" {
 			data := base
 			if data == nil {
@@ -145,7 +145,7 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 		}
 		return mergeUserMCPTables(path, target, f.key, base, tables, sources, previous)
 	}
-	servers, _, err := adapters.CheckedUserMCPServers(target, mcps)
+	servers, _, err := adapters.CheckedUserMCPServers(target, mcps, collectors...)
 	if err != nil {
 		return userSettingsMerge{}, fmt.Errorf("render %s user MCP servers: %w", target, err)
 	}
@@ -197,7 +197,7 @@ func mergeUserMCP(path string, f userMCPFile, base []byte, target string, mcps [
 	var want []userSetting
 	for _, name := range slices.Sorted(maps.Keys(servers)) {
 		if strings.Contains(name, ".") {
-			adapters.NoteSettingsFieldNoOp(target, "mcp "+name, 1, "a server name with a dot cannot be a key of the user MCP map here; rename the spec")
+			adapters.NoteSettingsFieldNoOp(target, "mcp "+name, 1, "a server name with a dot cannot be a key of the user MCP map here; rename the spec", collectors...)
 			continue
 		}
 		value := servers[name]

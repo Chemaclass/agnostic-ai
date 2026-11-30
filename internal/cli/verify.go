@@ -107,7 +107,7 @@ verify.command and any other error exit 1.
 			if err := validateVerifyRecording(record, evaluation, overwrite); err != nil {
 				return err
 			}
-			cfg, b, err := loadProject(".")
+			cfg, b, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -131,7 +131,7 @@ verify.command and any other error exit 1.
 				return false
 			})
 			entryPointTargets := configuredEntryPointConsumers(cfg, effective)
-			reports, err := collectDriftWithLedger(effective, entryPointTargets, "", readLedger("."))
+			reports, err := collectDriftWithLedger(effective, entryPointTargets, "", readLedger("."), outputFor(cmd))
 			if err != nil {
 				return err
 			}

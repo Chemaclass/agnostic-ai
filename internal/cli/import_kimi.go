@@ -305,7 +305,7 @@ func normalizeKimiMarkdown(kind string, data []byte, fallback string) ([]byte, e
 	} else {
 		for _, key := range []string{"model", "effort", "maxTurns"} {
 			if _, ok := custom[key]; ok {
-				summaryf("  ! Kimi agent %s ignores native field %s\n", name, key)
+				importRunOutput().summaryf("  ! Kimi agent %s ignores native field %s\n", name, key)
 				delete(custom, key)
 			}
 		}
