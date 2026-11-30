@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -30,10 +33,34 @@ type scopeFlag struct {
 	local  *bool
 	scope  string
 	legacy bool
-	// projectOnly marks a command that accepts project alone, so an
-	// unknown value is not answered with scopes the command refuses.
-	projectOnly bool
+	// accepts lists the scopes the command runs at, in the order help
+	// names them. The parse error, the refusal of a scope the command
+	// cannot take, and completion are all built from it.
+	accepts []string
 }
+
+// accepted reports whether the command runs at scope.
+func (f *scopeFlag) accepted(scope string) bool { return slices.Contains(f.accepts, scope) }
+
+// scopeList words scopes as an English list: "project", "project or
+// user", "project, local, or user".
+func scopeList(scopes []string) string {
+	switch len(scopes) {
+	case 0:
+		return ""
+	case 1:
+		return scopes[0]
+	case 2:
+		return scopes[0] + " or " + scopes[1]
+	}
+	return strings.Join(scopes[:len(scopes)-1], ", ") + ", or " + scopes[len(scopes)-1]
+}
+
+// scopeValueError is the parse error of a --scope value no command
+// knows. scopeFlagError gives it the flag error code.
+type scopeValueError struct{ accepts []string }
+
+func (e *scopeValueError) Error() string { return "must be " + scopeList(e.accepts) }
 
 func (f *scopeFlag) apply() {
 	*f.user = f.legacy || f.scope == specScopeUser
@@ -49,11 +76,10 @@ func (v scopeValue) Type() string   { return "string" }
 func (v scopeValue) Set(s string) error {
 	switch s {
 	case specScopeUser, specScopeProject, specScopeLocal:
+		// A known scope the command does not take is refused before the
+		// arguments are checked, with what to run instead.
 	default:
-		if v.flag.projectOnly {
-			return fmt.Errorf("must be %s", specScopeProject)
-		}
-		return fmt.Errorf("must be %s, %s, or %s", specScopeUser, specScopeProject, specScopeLocal)
+		return &scopeValueError{accepts: v.flag.accepts}
 	}
 	v.flag.scope = s
 	v.flag.apply()
@@ -79,13 +105,15 @@ func (v legacyGlobalValue) Set(s string) error {
 // means --scope user. It sets *user while the flags are parsed. userHelp
 // says what the command does at user level.
 func addScopeFlag(cmd *cobra.Command, user *bool, userHelp string) {
-	registerScopeFlag(cmd, &scopeFlag{user: user, scope: specScopeProject}, "Where the specs live: project or user. user: "+userHelp)
+	state := &scopeFlag{user: user, scope: specScopeProject, accepts: []string{specScopeProject, specScopeUser}}
+	registerScopeFlag(cmd, state, "Where the specs live: "+scopeList(state.accepts)+". user: "+userHelp)
 }
 
 // addScopeFlagWithLocal is addScopeFlag for a command that also runs at
 // local scope, the personal layer of a project. It sets *local for it.
 func addScopeFlagWithLocal(cmd *cobra.Command, user, local *bool, help string) {
-	registerScopeFlag(cmd, &scopeFlag{user: user, local: local, scope: specScopeProject}, "Where the specs live: project, local, or user. "+help)
+	state := &scopeFlag{user: user, local: local, scope: specScopeProject, accepts: []string{specScopeProject, specScopeLocal, specScopeUser}}
+	registerScopeFlag(cmd, state, "Where the specs live: "+scopeList(state.accepts)+". "+help)
 }
 
 func registerScopeFlag(cmd *cobra.Command, state *scopeFlag, help string) {
@@ -96,16 +124,10 @@ func registerScopeFlag(cmd *cobra.Command, state *scopeFlag, help string) {
 	// Not MarkDeprecated: cobra prints that notice on stdout, where it
 	// would corrupt --json output.
 	_ = flags.MarkHidden(legacyGlobalFlagName)
-	_ = cmd.RegisterFlagCompletionFunc(scopeFlagName, func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-		// local is offered only where the command runs at it.
-		if state.local != nil {
-			return []string{specScopeProject, specScopeLocal, specScopeUser}, cobra.ShellCompDirectiveNoFileComp
-		}
-		return []string{specScopeUser, specScopeProject}, cobra.ShellCompDirectiveNoFileComp
-	})
+	registerScopeCompletionAndErrors(cmd, state)
 
 	checkScopeBeforeArgs(cmd, func(cmd *cobra.Command) error {
-		return checkScopeFlag(cmd.CommandPath(), state.scope, flags.Changed(scopeFlagName), state.legacy, state.local != nil)
+		return checkScopeFlag(cmd.CommandPath(), state, flags.Changed(scopeFlagName))
 	})
 	before := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
@@ -123,15 +145,38 @@ func registerScopeFlag(cmd *cobra.Command, state *scopeFlag, help string) {
 	}
 }
 
+// registerScopeCompletionAndErrors offers the scopes the command takes
+// for completion, and gives a --scope value no command knows the flag
+// error code, so it prints the code and its fix line as other bad flag
+// values do. Every other flag error goes to the error handler cmd would
+// use without the flag.
+func registerScopeCompletionAndErrors(cmd *cobra.Command, state *scopeFlag) {
+	_ = cmd.RegisterFlagCompletionFunc(scopeFlagName, func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
+		return slices.Clone(state.accepts), cobra.ShellCompDirectiveNoFileComp
+	})
+	owner := cmd
+	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
+		if _, ok := errors.AsType[*scopeValueError](err); ok {
+			return errs.Coded(errs.CodeFlagConflict, "%w", err)
+		}
+		// The handler of owner's parent, read when the error happens:
+		// the command tree is not built yet at registration. A child of
+		// owner that inherits this handler still lands above owner.
+		if owner.HasParent() {
+			return owner.Parent().FlagErrorFunc()(c, err)
+		}
+		return err
+	})
+}
+
 // checkScopeFlag rejects a scope the command cannot run at. command
-// names it in the error. explicit says --scope was passed; legacy says
-// --global was; local says the command runs at local scope.
-func checkScopeFlag(command, scope string, explicit, legacy, local bool) error {
-	if legacy && explicit && scope != specScopeUser {
-		return errs.Coded(errs.CodeFlagConflict, "--global means --scope %s and cannot be combined with --scope %s", specScopeUser, scope)
+// names it in the error. explicit says --scope was passed.
+func checkScopeFlag(command string, state *scopeFlag, explicit bool) error {
+	if state.legacy && explicit && state.scope != specScopeUser {
+		return errs.Coded(errs.CodeFlagConflict, "--global means --scope %s and cannot be combined with --scope %s", specScopeUser, state.scope)
 	}
-	if scope == specScopeLocal && !local {
-		return fmt.Errorf("%s does not support --scope %s; use %s or %s", command, specScopeLocal, specScopeProject, specScopeUser)
+	if !state.accepted(state.scope) {
+		return fmt.Errorf("%s does not support --scope %s; use %s", command, state.scope, scopeList(state.accepts))
 	}
 	return nil
 }
@@ -153,13 +198,14 @@ func userScopeSet(cmd *cobra.Command) bool {
 // when the flag asks for it.
 func addProjectOnlyScopeFlag(cmd *cobra.Command, userInstead string) {
 	var user bool
-	state := &scopeFlag{user: &user, scope: specScopeProject, projectOnly: true}
+	state := &scopeFlag{user: &user, scope: specScopeProject, accepts: []string{specScopeProject}}
 	flags := cmd.Flags()
 	flags.Var(scopeValue{state}, scopeFlagName, "Where the specs live. This command reads a project: only project is accepted.")
-	_ = cmd.RegisterFlagCompletionFunc(scopeFlagName, func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-		return []string{specScopeProject}, cobra.ShellCompDirectiveNoFileComp
-	})
+	registerScopeCompletionAndErrors(cmd, state)
 	checkScopeBeforeArgs(cmd, func(cmd *cobra.Command) error {
+		if state.accepted(state.scope) {
+			return nil
+		}
 		switch state.scope {
 		case specScopeUser:
 			return fmt.Errorf("%s works on a project and does not support --scope %s; %s", cmd.CommandPath(), specScopeUser, userInstead)

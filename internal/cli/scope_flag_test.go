@@ -88,7 +88,7 @@ func TestScopeFlag_RejectsBadValues(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{"unknown value", []string{"--scope", "bogus"}, []string{"user", "project", "local", `"bogus"`}},
+		{"unknown value", []string{"--scope", "bogus"}, []string{"[AAI-302]", "must be project or user", `"bogus"`}},
 		{"global with project", []string{"--global", "--scope", "project"}, []string{"--global", "--scope project"}},
 		{"global with local", []string{"--global", "--scope", "local"}, []string{"--global", "--scope local"}},
 		{"local is not supported yet", []string{"--scope", "local"}, []string{"probe", "--scope local"}},
