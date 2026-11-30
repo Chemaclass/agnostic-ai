@@ -21,14 +21,29 @@ import (
 // the working directory's repository. A store outside any repository
 // needs nothing.
 func guardStoreFromGit(store string) error {
-	var err error
+	pattern, recheck, err := storeGitExclusion(store, "")
+	if err != nil || pattern == "" {
+		return err
+	}
+	if err := adapters.ExcludeFromGit(pattern); err != nil {
+		return err
+	}
+	return recheck()
+}
+
+// storeGitExclusion is the decision guardStoreFromGit acts on, made
+// without writing: the info/exclude pattern the store needs, or "" for
+// none, and a check that Git no longer tracks the store once the
+// pattern is in place. here is the folder whose repository may take the
+// pattern, or "" for the working directory.
+func storeGitExclusion(store, here string) (pattern string, recheck func() error, err error) {
 	store, err = effectiveMemoryPath(store)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	repo := existingAncestor(store)
 	if out, err := exec.Command("git", "-C", repo, "ls-files", "--", store).Output(); err == nil && len(bytes.TrimSpace(out)) > 0 {
-		return fmt.Errorf("%s holds files Git tracks, so imported facts would reach a commit; untrack them with `git rm -r --cached %s`", filepath.ToSlash(store), filepath.ToSlash(store))
+		return "", nil, fmt.Errorf("%s holds files Git tracks, so imported facts would reach a commit; untrack them with `git rm -r --cached %s`", filepath.ToSlash(store), filepath.ToSlash(store))
 	}
 	// Import writes facts, the index, its record, its lock, and temporary
 	// files; a rule that ignores only Markdown leaves the rest committable.
@@ -42,27 +57,31 @@ func guardStoreFromGit(store string) error {
 		return false
 	}
 	if !trackable() {
-		return nil
+		return "", nil, nil
 	}
 	top, err := exec.Command("git", "-C", repo, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
-		return fmt.Errorf("%s: %w", repo, err)
+		return "", nil, fmt.Errorf("%s: %w", repo, err)
 	}
-	here, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
-	if err != nil || canonicalDir(strings.TrimSpace(string(here))) != canonicalDir(strings.TrimSpace(string(top))) {
-		return fmt.Errorf("%s: the Git repository in %s would track it; ignore the folder there first", filepath.ToSlash(store), strings.TrimSpace(string(top)))
+	args := []string{"rev-parse", "--show-toplevel"}
+	if here != "" {
+		args = append([]string{"-C", here}, args...)
+	}
+	cur, err := exec.Command("git", args...).Output()
+	if err != nil || canonicalDir(strings.TrimSpace(string(cur))) != canonicalDir(strings.TrimSpace(string(top))) {
+		return "", nil, fmt.Errorf("%s: the Git repository in %s would track it; ignore the folder there first", filepath.ToSlash(store), strings.TrimSpace(string(top)))
 	}
 	rel, err := filepath.Rel(canonicalDir(strings.TrimSpace(string(top))), canonicalDir(store))
 	if err != nil {
-		return fmt.Errorf("%s: %w", store, err)
+		return "", nil, fmt.Errorf("%s: %w", store, err)
 	}
-	if err := adapters.ExcludeFromGit("/" + filepath.ToSlash(rel) + "/"); err != nil {
-		return err
+	recheck = func() error {
+		if trackable() {
+			return fmt.Errorf("%s: Git would still track it; ignore the folder in .gitignore", filepath.ToSlash(store))
+		}
+		return nil
 	}
-	if trackable() {
-		return fmt.Errorf("%s: Git would still track it; ignore the folder in .gitignore", filepath.ToSlash(store))
-	}
-	return nil
+	return "/" + filepath.ToSlash(rel) + "/", recheck, nil
 }
 
 // Resolve existing parents too, since a new store may live below a symlink.

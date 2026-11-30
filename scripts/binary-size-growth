@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# sync: records which target wrote each ledgered file and counts each removed file on that target in the plan and the check. macOS measures 32768 bytes; Linux measures about 8192 more.
-40960
+# use --dry-run: the preview run of use in a project copy, its config, import and sync plan report, the emitter's backup, legacy move and info/exclude plans, the personal memory seed and shared skill link plans. macOS measures 73728 bytes; Linux measures about 8192 more.
+81920

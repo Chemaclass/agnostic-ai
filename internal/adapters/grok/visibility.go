@@ -119,7 +119,8 @@ func lexicalVisibilityPath(path, root, prefix string) (string, error) {
 }
 
 func resolveVisibilityPath(path string) (string, error) {
-	abs, err := filepath.Abs(path)
+	// Git names the project's worktree, even from a preview copy.
+	abs, err := emit.ProjectAbs(path)
 	if err != nil {
 		return "", err
 	}

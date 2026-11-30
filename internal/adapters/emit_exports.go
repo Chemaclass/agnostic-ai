@@ -85,6 +85,20 @@ type Session = emit.Session
 // share capture or recording buffers.
 func NewSession() *Session { return emit.NewSession() }
 
+// RenderInProject mirrors emit.RenderInProject: renders in the preview
+// copy shadow name absolute paths by their place in project.
+func RenderInProject(shadow, project string) (restore func()) {
+	return emit.RenderInProject(shadow, project)
+}
+
+// SideWrites mirrors emit.SideWrites: the writes a real sync makes that
+// capture skips, such as a legacy file moved to a backup.
+type SideWrites = emit.SideWrites
+
+// PlanSideWrites mirrors emit.PlanSideWrites: it collects the side writes
+// the capture passes find until the returned func runs.
+func PlanSideWrites() (stop func() SideWrites) { return emit.PlanSideWrites() }
+
 // ContentSum mirrors emit.ContentSum: the fingerprint the sync ledger
 // records for every output.
 func ContentSum(content string) string { return emit.ContentSum(content) }

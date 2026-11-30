@@ -101,7 +101,8 @@ func HookTrustFindings(path string, body []byte) ([]HookTrustFinding, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("%s: %w", configPath, err)
 	}
-	absolute, err := filepath.Abs(path)
+	// Codex keys trust by the project's path, even from a preview copy.
+	absolute, err := emit.ProjectAbs(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

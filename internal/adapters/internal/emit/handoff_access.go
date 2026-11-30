@@ -46,7 +46,7 @@ func sharedHandoffCandidate(cfg *config.Config) (string, string) {
 		return "", ""
 	}
 	root, project, ok := MainCheckout()
-	current, err := os.Getwd()
+	current, err := ProjectAbs(".")
 	if !ok || err != nil || SamePath(current, project) {
 		return "", ""
 	}
@@ -142,7 +142,7 @@ func handoffConfigTracked(path string) (tracked, known bool) {
 		return false, false
 	}
 	root := strings.TrimSpace(top)
-	abs, err := filepath.Abs(path)
+	abs, err := ProjectAbs(path)
 	if err != nil {
 		return false, false
 	}

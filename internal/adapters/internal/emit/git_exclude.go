@@ -45,6 +45,11 @@ func GitExcludePath() (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	return GitExcludePathIn(dir)
+}
+
+// GitExcludePathIn is GitExcludePath for the checkout holding dir.
+func GitExcludePathIn(dir string) (string, bool) {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 			_, common, ok := config.GitDirs(dir)

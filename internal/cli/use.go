@@ -26,7 +26,8 @@ import (
 )
 
 func newUseCmd() *cobra.Command {
-	return &cobra.Command{
+	var dryRun bool
+	cmd := &cobra.Command{
 		Use:   "use <tool>...",
 		Short: "Set a project up for an AI tool: add it to targets, import its config, sync.",
 		Long: "Adds each named tool to targets in agnostic-ai.yaml, imports that tool's own existing " +
@@ -39,12 +40,17 @@ func newUseCmd() *cobra.Command {
 			"held; files under sync.unmanaged are left alone. A new project also gets a managed " +
 			".gitignore block. Without a terminal that block ignores the generated files; set " +
 			"gitignore.enabled: false in agnostic-ai.yaml to commit them.\n\n" +
-			"use has no flags of its own. Tools: " + strings.Join(adapters.Names(), ", ") + ".",
+			"With --dry-run, use runs in a copy of the project and prints what it would do: the " +
+			"change to agnostic-ai.yaml, the import plan, and the sync plan. It writes nothing. " +
+			"Tools: " + strings.Join(adapters.Names(), ", ") + ".",
 		Example: `  # Switching to Codex this month
   agnostic-ai use codex
 
   # A team on several tools
-  agnostic-ai use claude codex cursor`,
+  agnostic-ai use claude codex cursor
+
+  # See what use would write, without writing anything
+  agnostic-ai use claude --dry-run`,
 		Args:      cobra.MinimumNArgs(1),
 		ValidArgs: adapters.Names(),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -57,6 +63,12 @@ func newUseCmd() *cobra.Command {
 			}
 			if err := stopOnMissingPacks("."); err != nil {
 				return err
+			}
+			if dryRun {
+				if err := refuseDryRunFlags(); err != nil {
+					return err
+				}
+				return previewUse(cmd, tools)
 			}
 			lock, err := acquireLedgerLock(".", "use")
 			if err != nil {
@@ -110,6 +122,9 @@ func newUseCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
+		"Print the config change, import plan, and sync plan without writing anything")
+	return cmd
 }
 
 // knownTools checks each name against the built-in targets, with a
@@ -358,7 +373,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 			targets = append(targets, t)
 		}
 	}
-	gitignoreOn, err := promptGitignoreEnable(cmd.InOrStdin())
+	gitignoreOn, err := useGitignorePrompt(cmd.InOrStdin())
 	if err != nil {
 		return nil, err
 	}
@@ -424,14 +439,25 @@ func leaveOut(cfg *config.Config, failed []string, err error) error {
 		if rerr := os.Remove(config.ConfigFileName); rerr != nil {
 			return errors.Join(err, rerr)
 		}
-		return fmt.Errorf("%w\nremoved %s; fix this and run agnostic-ai use again", err, config.ConfigFileName)
+		return &useRollbackNote{err: err, note: fmt.Sprintf("removed %s; fix this and run agnostic-ai use again", config.ConfigFileName)}
 	}
 	if rerr := config.PersistTargets(".", kept); rerr != nil {
 		return errors.Join(err, rerr)
 	}
 	names := strings.Join(failed, " ")
-	return fmt.Errorf("%w\nleft %s out of targets; fix this and run agnostic-ai use %s", err, strings.Join(failed, ", "), names)
+	return &useRollbackNote{err: err, note: fmt.Sprintf("left %s out of targets; fix this and run agnostic-ai use %s", strings.Join(failed, ", "), names)}
 }
+
+// useRollbackNote is the error of a failed run with the line that says
+// what the run undid. A dry run, which undid nothing, drops the line.
+type useRollbackNote struct {
+	err  error
+	note string
+}
+
+func (e *useRollbackNote) Error() string { return e.err.Error() + "\n" + e.note }
+
+func (e *useRollbackNote) Unwrap() error { return e.err }
 
 func intersect(a, b []string) []string {
 	var out []string

@@ -263,37 +263,122 @@ func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, d
 	}
 	pruned := map[string]bool{}
 	for _, p := range prior {
-		// Recorded file values cannot become shared skill-folder links.
-		if previous.OutputSums[p] != "" || len(previous.Merged[p].Keys) > 0 {
-			continue
-		}
-		fi, err := os.Lstat(p)
-		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
-			continue
-		}
-		// Native file links belong to their adapters, not shared skill folders.
-		if target, err := os.Stat(p); err == nil && !target.IsDir() {
-			continue
-		}
-		if config.MatchUnmanagedDir(st.unmanaged, p) {
+		switch st.reconcileAction(p, previous, keep) {
+		case linkMaterialize:
 			if err := materializeLink(p); err != nil {
 				return sess, fmt.Errorf("shared-skills: %w", err)
 			}
-			continue
-		}
-		if canonical, ok := keep[p]; ok {
-			rel, relErr := filepath.Rel(filepath.Dir(p), canonical)
-			if cur, readErr := os.Readlink(p); relErr == nil && readErr == nil && cur == rel {
-				continue
+		case linkRemove:
+			if ok, err := sess.RemoveLink(p, false); err == nil && ok {
+				pruneAncestorDirs(p, pruned)
 			}
-		} else if !st.coversAll && !st.capturedDiffersUnder(p) {
-			continue
-		}
-		if ok, err := sess.RemoveLink(p, false); err == nil && ok {
-			pruneAncestorDirs(p, pruned)
 		}
 	}
 	return sess, nil
+}
+
+// linkAction is what reconcile does with one prior output.
+type linkAction int
+
+const (
+	linkKeep linkAction = iota
+	// linkMaterialize replaces the link with a copy of its files.
+	linkMaterialize
+	// linkRemove removes the link, so the target writes its own files.
+	linkRemove
+)
+
+// reconcileAction decides, without writing, what reconcile does with the
+// prior output p, given the links this run keeps.
+func (st *sharedSkillsState) reconcileAction(p string, previous syncStateFile, keep map[string]string) linkAction {
+	// Recorded file values cannot become shared skill-folder links.
+	if previous.OutputSums[p] != "" || len(previous.Merged[p].Keys) > 0 {
+		return linkKeep
+	}
+	fi, err := os.Lstat(p)
+	if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return linkKeep
+	}
+	// Native file links belong to their adapters, not shared skill folders.
+	if target, err := os.Stat(p); err == nil && !target.IsDir() {
+		return linkKeep
+	}
+	if config.MatchUnmanagedDir(st.unmanaged, p) {
+		return linkMaterialize
+	}
+	if canonical, ok := keep[p]; ok {
+		rel, relErr := filepath.Rel(filepath.Dir(p), canonical)
+		if cur, readErr := os.Readlink(p); relErr == nil && readErr == nil && cur == rel {
+			return linkKeep
+		}
+	} else if !st.coversAll && !st.capturedDiffersUnder(p) {
+		return linkKeep
+	}
+	return linkRemove
+}
+
+// planLinkChanges lists, without writing, the link changes a real sync
+// makes: what reconcile does before emission and the links apply makes
+// after it, each decided by the same checks. Apply's byte check is left
+// to the write, as a dry run leaves it, since the files are not written.
+func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateFile) []string {
+	keep := map[string]string{}
+	for _, l := range st.links {
+		keep[l.path] = l.canonical
+	}
+	var lines []string
+	for _, p := range prior {
+		switch st.reconcileAction(p, previous, keep) {
+		case linkMaterialize:
+			lines = append(lines, fmt.Sprintf("replace the link %s with a copy of the files it holds", p))
+		case linkRemove:
+			lines = append(lines, fmt.Sprintf("replace the link %s with its own files", p))
+		}
+	}
+	// Where a link cannot be made, apply keeps the copies.
+	if !skillLinksWork() {
+		return lines
+	}
+	for _, l := range st.links {
+		if rel, pending, err := st.pendingLink(l, false); err == nil && pending {
+			lines = append(lines, fmt.Sprintf("link %s to %s", l.path, rel))
+		}
+	}
+	return lines
+}
+
+// linkSkillFolder makes the link apply swaps in for a skill folder. On a
+// system without symlink rights, such as Windows without the privilege,
+// it fails and apply keeps the copies.
+var linkSkillFolder = os.Symlink
+
+// skillLinksWork reports whether linkSkillFolder can make a link, by
+// making one in a fresh temporary folder and removing it, so a plan
+// learns what apply would find without writing in the project.
+func skillLinksWork() bool {
+	dir, err := os.MkdirTemp("", "agnostic-ai-link-probe-")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // fresh MkdirTemp dir, holds only the probe
+	return linkSkillFolder("target", filepath.Join(dir, "link")) == nil
+}
+
+// pendingLink reports whether apply makes the link l, and the relative
+// target it gets. checkBytes also requires the folder's files to hold
+// the rendered bytes, which only holds once emission wrote them.
+func (st *sharedSkillsState) pendingLink(l skillLink, checkBytes bool) (rel string, pending bool, err error) {
+	rel, err = filepath.Rel(filepath.Dir(l.path), l.canonical)
+	if err != nil {
+		return "", false, err
+	}
+	if cur, err := os.Readlink(l.path); err == nil && cur == rel {
+		return rel, false, nil
+	}
+	// A file this run does not render (hand-authored, or edited since)
+	// keeps the folder a real copy. Dry-run wrote nothing, so it can
+	// only check which paths the run renders, not their bytes.
+	return rel, st.folderIsRendered(l.path, checkBytes), nil
 }
 
 // materializeLink replaces the symlink at p with a real directory holding
@@ -403,19 +488,15 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool) []skillL
 	}
 	created := 0
 	for _, l := range st.links {
-		rel, err := filepath.Rel(filepath.Dir(l.path), l.canonical)
+		rel, pending, err := st.pendingLink(l, !dryRun)
 		if err != nil {
 			warn(err)
 			continue
 		}
-		if cur, err := os.Readlink(l.path); err == nil && cur == rel {
-			applied = append(applied, l)
-			continue
-		}
-		// A file this run does not render (hand-authored, or edited since)
-		// keeps the folder a real copy. Dry-run wrote nothing, so it can
-		// only check which paths the run renders, not their bytes.
-		if !st.folderIsRendered(l.path, !dryRun) {
+		if !pending {
+			if cur, err := os.Readlink(l.path); err == nil && cur == rel {
+				applied = append(applied, l)
+			}
 			continue
 		}
 		if dryRun {
@@ -432,7 +513,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool) []skillL
 			// name is user-owned and makes os.Symlink fail below.
 			_ = os.Remove(tmp)
 		}
-		if err := os.Symlink(rel, tmp); err != nil {
+		if err := linkSkillFolder(rel, tmp); err != nil {
 			warn(err)
 			continue
 		}

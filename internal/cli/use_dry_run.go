@@ -1,0 +1,481 @@
+package cli
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
+)
+
+// usePreview is what a dry run of `use` found in the preview copy.
+type usePreview struct {
+	// created is true when the run creates the config.
+	created bool
+	// added are the tools the run adds to targets; targets is the list
+	// the config holds after the run.
+	added, targets []string
+	// configFile is the name of the config file the run writes.
+	configFile string
+	// imported reports whether the run imported any tool's config.
+	imported bool
+	// config are the files the run writes besides the import's, such as
+	// the scaffold of a new project, in the shape "<verb> <path>".
+	config  []string
+	imports importPreview
+	// sync are the files the sync would create, change or remove, in the
+	// shape "<verb> <path>".
+	sync []string
+}
+
+// useGitignorePrompt asks whether a new project ignores the generated
+// files. A dry run asks before it enters the preview copy and answers
+// the run there with that choice.
+var useGitignorePrompt = promptGitignoreEnable
+
+// previewUse prints what `use tools` would do and writes nothing. It runs
+// the real flow, useTools then the sync plan, in a copy of the project
+// (see runImportInCopy), so the plan is what the real run computes:
+// the config change, the import plan as `import --dry-run` prints it,
+// and the sync plan, the files `sync --dry-run` would write.
+func previewUse(cmd *cobra.Command, tools []string) error {
+	out := os.Stdout
+	command := "agnostic-ai use " + strings.Join(tools, " ")
+	// A new project asks its one question here, where the prompt shows.
+	if _, _, err := config.ResolveConfigPath("."); errors.Is(err, os.ErrNotExist) || errs.CodeOf(err) == errs.CodeConfigMissing {
+		// The copy lives elsewhere, so the project's parents are asked
+		// here, as the real run asks them.
+		if err := refuseNestedProject("use"); err != nil {
+			return err
+		}
+		answer, err := useGitignorePrompt(cmd.InOrStdin())
+		if err != nil {
+			return err
+		}
+		prompt := useGitignorePrompt
+		useGitignorePrompt = func(io.Reader) (bool, error) { return answer, nil }
+		defer func() { useGitignorePrompt = prompt }()
+	}
+	var p usePreview
+	ran := false
+	_, err := runImportInCopy(func() error {
+		err := p.run(cmd, tools)
+		ran = err == nil
+		return err
+	}, nil, func(project, shadow string, rec *importRecorder) error {
+		if !ran {
+			return nil
+		}
+		var err error
+		p.imports, err = buildImportPreview(project, shadow, rec)
+		return err
+	})
+	if err != nil {
+		// The real run would stop. What it undoes on the way out is not
+		// part of a run that never started.
+		if note, ok := errors.AsType[*useRollbackNote](err); ok {
+			err = note.err
+		}
+		if _, werr := fmt.Fprintf(out, "dry-run: %s would fail; nothing was written\n", command); werr != nil {
+			return errors.Join(err, fmt.Errorf("write dry-run output: %w", werr))
+		}
+		return err
+	}
+	if err := p.print(out, command); err != nil {
+		return fmt.Errorf("write dry-run output: %w", err)
+	}
+	return nil
+}
+
+// run is the dry run inside the preview copy: the real config change and
+// import, then the plan of the sync that follows them.
+func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
+	_, _, cfgErr := config.ResolveConfigPath(".")
+	p.created = cfgErr != nil
+	before, err := snapshotPreviewTree(".")
+	if err != nil {
+		return err
+	}
+	// The real run takes the lock first, which checks the root .gitignore
+	// and adds the fixed runtime entries to it.
+	lock, err := acquireLedgerLock(".", "use")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	var added, imported []string
+	err = withDiscardedStatus(func() error {
+		var err error
+		added, imported, err = useTools(cmd, tools)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	p.added, p.imported = added, len(imported) > 0
+	after, err := snapshotPreviewTree(".")
+	if err != nil {
+		return err
+	}
+	// The config file has its own line.
+	configFile := config.ConfigFileName
+	if path, _, err := config.ResolveConfigPath("."); err == nil {
+		configFile = filepath.Base(path)
+	}
+	p.configFile = configFile
+	p.config = slices.DeleteFunc(before.changes(after), func(line string) bool {
+		_, path, _ := strings.Cut(line, " ")
+		return path == configFile
+	})
+	cfg, b, err := loadPreviewProject()
+	if err != nil {
+		return err
+	}
+	p.targets = cfg.Targets
+	// The copy has no .git; Git questions about it answer for the project.
+	project := ""
+	for _, c := range importSourceCopies {
+		if c.project {
+			project = c.original
+			gitquery.Reset()
+			defer gitquery.UseCopy(c.shadow, c.original)()
+			// Absolute paths a render writes name the project, not the copy.
+			defer adapters.RenderInProject(c.shadow, c.original)()
+			defer gitquery.Reset()
+			break
+		}
+	}
+	ledger := readLedger(".")
+	// A real sync makes writes capture skips, such as moving a generated
+	// file at a legacy path to a backup. The emitter notes each one it
+	// would make.
+	stopSideWrites := adapters.PlanSideWrites()
+	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{})
+	side := stopSideWrites()
+	if err != nil {
+		return err
+	}
+	if resolveGitignore(cfg, "") {
+		ignoreCfg := *cfg
+		ignoreCfg.Gitignore.Enabled = true
+		ignores, err := planIgnoreFiles(".", &ignoreCfg, b, nil, reports, ledger)
+		if err != nil {
+			return err
+		}
+		reports = withIgnorePlan(reports, ignores)
+	}
+	// What the sync does with a hand edit is asked of a session set up
+	// as the real pass sets up its own, so the emitter's checks decide.
+	renders := newTargetRenders(cfg, b)
+	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.state.Outputs)
+	edits := editGuardFor(false, ledger.state).backingUpMCPFiles(unledgered).
+		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported))
+	sess := newMainSession(cfg, false, edits)
+	if project != "" {
+		// The copy has no .git, so the version Git holds comes from the
+		// project.
+		sess.SetCommittedSum(committedSumIn(project))
+	}
+	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
+	// File bytes can be current while sync.shared-skills still swaps a
+	// skill folder for a link, or a link back for a folder.
+	shared, err := planSharedSkills(cfg, renders, cfg.Targets)
+	if err != nil {
+		return err
+	}
+	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state)...)
+	for _, m := range side.Moves {
+		if m.Backup == "" {
+			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
+		}
+		from := filepath.FromSlash(filepath.ToSlash(filepath.Clean(m.Path)))
+		p.sync = slices.DeleteFunc(p.sync, func(line string) bool { return line == "remove "+from })
+		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
+	}
+	for _, v := range side.ValueBackups {
+		path := filepath.Clean(v.Path)
+		if v.Backup == "" {
+			p.sync = append(p.sync, fmt.Sprintf("replace the value you wrote in %s without a backup: %s.bak already exists", path, path))
+			continue
+		}
+		p.sync = append(p.sync, fmt.Sprintf("save the value you wrote in %s as %s", path, filepath.Clean(v.Backup)))
+	}
+	slices.SortStableFunc(p.sync, func(a, b string) int { return strings.Compare(planLinePath(a), planLinePath(b)) })
+	if project != "" {
+		// Writes the sync makes outside the project come last.
+		p.sync = append(p.sync, planGitExclusions(project, side.GitExclusions)...)
+		p.sync = append(p.sync, planPersonalMemorySeeds(project, cfg)...)
+	}
+	return notesErr
+}
+
+// planLinePath returns the path a sync plan line is about, the one the
+// plan sorts by: the file a backup line saves sorts with that file.
+func planLinePath(line string) string {
+	for _, prefix := range []string{"save the hand edit to ", "save the value you wrote in ", "replace the value you wrote in ", "replace the link ", "link ", "keep ", "move "} {
+		if rest, ok := strings.CutPrefix(line, prefix); ok {
+			for _, sep := range []string{" as ", " to ", " without ", " with "} {
+				if path, _, ok := strings.Cut(rest, sep); ok {
+					return path
+				}
+			}
+		}
+	}
+	_, path, _ := strings.Cut(line, " ")
+	return path
+}
+
+// loadPreviewProject loads the project in the preview copy, the way the
+// sync loads it, with each absolute source folder read from its copy:
+// the import wrote there, and the real sync reads what it wrote.
+func loadPreviewProject() (*config.Config, spec.Bundle, error) {
+	cfg, _, err := loadValidConfig(".")
+	if err != nil {
+		return nil, spec.Bundle{}, err
+	}
+	mapped := *cfg
+	for _, field := range []*string{
+		&mapped.Sources.Agents, &mapped.Sources.Skills, &mapped.Sources.Rules, &mapped.Sources.Hooks,
+		&mapped.Sources.MCPs, &mapped.Sources.Commands, &mapped.Sources.Settings, &mapped.Sources.Reviews,
+		&mapped.Sources.Environments, &mapped.Sources.Ignore,
+	} {
+		if filepath.IsAbs(*field) {
+			*field = importPreviewSourcePath(*field)
+		}
+	}
+	layers, err := resolveLayers(".", &mapped)
+	if err != nil {
+		return nil, spec.Bundle{}, err
+	}
+	b, err := loadSpecLayers(layers)
+	if err != nil {
+		return nil, spec.Bundle{}, err
+	}
+	b.ApplyModelTiers(mapped.Models)
+	return &mapped, b, nil
+}
+
+// print writes the plan: the config change, the import plan, the sync
+// plan, then the command that writes it.
+func (p *usePreview) print(w io.Writer, command string) error {
+	var buf bytes.Buffer
+	switch {
+	case p.created:
+		fmt.Fprintf(&buf, "would create %s with targets: %s\n", p.configFile, strings.Join(p.targets, ", "))
+	case len(p.added) > 0:
+		fmt.Fprintf(&buf, "would add %s to targets in %s\n", strings.Join(p.added, ", "), p.configFile)
+	default:
+		fmt.Fprintf(&buf, "would leave targets in %s as they are\n", p.configFile)
+	}
+	written := map[string]bool{}
+	for _, e := range p.imports.entries {
+		written[e.path] = true
+	}
+	for _, line := range p.config {
+		if _, path, _ := strings.Cut(line, " "); !written[filepath.ToSlash(path)] {
+			fmt.Fprintf(&buf, "  would %s\n", line)
+		}
+	}
+	if p.imported {
+		fmt.Fprintln(&buf, "import plan:")
+		printImportPlan(&buf, p.imports)
+	} else {
+		fmt.Fprintln(&buf, "import plan: no tool config to import")
+	}
+	fmt.Fprintln(&buf, "sync plan:")
+	for _, line := range p.sync {
+		fmt.Fprintf(&buf, "  would %s\n", line)
+	}
+	fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), plural(len(p.targets)))
+	fmt.Fprintf(&buf, "nothing was written; run %s to write this plan\n", command)
+	_, err := w.Write(buf.Bytes())
+	return err
+}
+
+// syncPlanLines lists each path the sync plan creates, changes or
+// removes once, sorted, as "<verb> <path>". plan says what the write of
+// a changed file does with a hand edit there: a changed file the sync
+// saves first is followed by that copy's line, and one it leaves as it
+// is, since its backup holds an earlier edit, is listed as kept.
+func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
+	verbs := map[string]string{}
+	backups := map[string]string{}
+	set := func(path, verb string) string {
+		path = filepath.ToSlash(filepath.Clean(path))
+		if _, seen := verbs[path]; !seen {
+			verbs[path] = verb
+		}
+		return path
+	}
+	for _, r := range foldSharedDrift(reports) {
+		for _, f := range r.Missing {
+			set(f.Path, "create")
+		}
+		for _, f := range r.changed() {
+			path := set(f.Path, "change")
+			// A merged write keeps the keys the user wrote, so the write
+			// makes no whole-file backup; a value it replaces is planned
+			// with the other side writes.
+			if verbs[path] != "change" || backups[path] != "" || f.Merged {
+				continue
+			}
+			switch backup, kept := plan(f.Path, f.Content); {
+			case kept:
+				verbs[path] = "keep"
+			case backup != "":
+				backups[path] = filepath.Clean(backup)
+			}
+		}
+		if !r.Unledgered {
+			for _, path := range r.Leftover {
+				set(path, "remove")
+			}
+		}
+	}
+	paths := slices.Sorted(maps.Keys(verbs))
+	lines := make([]string, 0, len(paths))
+	for _, path := range paths {
+		native := filepath.FromSlash(path)
+		switch verb := verbs[path]; {
+		case verb == "keep":
+			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s.bak holds an earlier one", native, native))
+		case backups[path] != "":
+			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[path]))
+		default:
+			lines = append(lines, verb+" "+native)
+		}
+	}
+	return lines
+}
+
+// committedSumIn is committedSum for a file of the preview copy, asked
+// of the project's Git.
+func committedSumIn(project string) func(string) string {
+	return func(path string) string {
+		if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+			return ""
+		}
+		blob, ok := runGitWithin(project, 10*time.Second, "show", "HEAD:./"+filepath.ToSlash(path))
+		if !ok {
+			return ""
+		}
+		return adapters.ContentSum(blob)
+	}
+}
+
+// withDiscardedStatus runs fn with standard output and the summary log
+// dropped: the flow prints what it did, and in a preview it did nothing.
+// Standard error, where warnings go, stays.
+func withDiscardedStatus(fn func() error) error {
+	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		return fn()
+	}
+	defer func() { _ = devnull.Close() }()
+	stdout, log := os.Stdout, logOut
+	os.Stdout, logOut = devnull, io.Discard
+	defer func() { os.Stdout, logOut = stdout, log }()
+	return fn()
+}
+
+// previewTree maps each file of a preview copy, slash-separated and
+// relative to its root, to a sum of its content.
+type previewTree map[string][sha256.Size]byte
+
+// previewBookkeeping are the files the run keeps for itself, which a
+// plan does not list.
+var previewBookkeeping = []string{
+	filepath.ToSlash(stateFilePath("")),
+	filepath.ToSlash(filepath.Join(defaultBaseDir, projectLockName)),
+}
+
+// snapshotPreviewTree sums every file under root. A link is summed by
+// its target, so a changed link counts as a change.
+func snapshotPreviewTree(root string) (previewTree, error) {
+	tree := previewTree{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		var data []byte
+		if d.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			if err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+			data = []byte("link:" + target)
+		} else if d.Type().IsRegular() {
+			if data, err = os.ReadFile(path); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+		} else {
+			return nil
+		}
+		tree[filepath.ToSlash(rel)] = sha256.Sum256(data)
+		return nil
+	})
+	return tree, err
+}
+
+// changes lists, sorted, the files after creates, changes or removes
+// against t, as "<verb> <path>", leaving out the run's bookkeeping.
+func (t previewTree) changes(after previewTree) []string {
+	var lines []string
+	add := func(verb, path string) {
+		if !slices.Contains(previewBookkeeping, path) {
+			lines = append(lines, verb+" "+filepath.FromSlash(path))
+		}
+	}
+	for path, sum := range after {
+		prior, ok := t[path]
+		switch {
+		case !ok:
+			add("create", path)
+		case prior != sum:
+			add("change", path)
+		}
+	}
+	for path := range t {
+		if _, ok := after[path]; !ok {
+			add("remove", path)
+		}
+	}
+	sort.Slice(lines, func(i, j int) bool {
+		_, a, _ := strings.Cut(lines[i], " ")
+		_, b, _ := strings.Cut(lines[j], " ")
+		return a < b
+	})
+	return lines
+}
+
+// refuseDryRunFlags stops flags a dry run cannot honor.
+func refuseDryRunFlags() error {
+	if verbosity < levelDefault {
+		return errs.Coded(errs.CodeFlagConflict, "--dry-run cannot be combined with --quiet: the plan is the output")
+	}
+	return nil
+}

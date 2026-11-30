@@ -65,6 +65,27 @@ The names column starts after the longest location, and a kind with one file in 
 
 The sync writes each tool's native files from `.agnostic-ai/`. An MCP file such as `.mcp.json` that `use` imported in the same run is written again without a backup when it holds the same servers. A file the import read in another form, and a generated file edited by hand before the run, are kept as `<file>.bak` and reported.
 
+To see what `use` would do first, add `--dry-run`. It runs the same steps in a temporary copy of the project and prints the change to `agnostic-ai.yaml`, the import plan in the shape `import --dry-run` prints, and the files the sync would create, change, or remove. It also names the `.bak` copy the sync keeps of a hand edit, a hand edit it leaves in place because its `.bak` holds an earlier one, a generated file at an old path that it moves to a backup, the `.bak` copy it keeps of a JSON file before a spec replaces a value you wrote there, and a skill folder that `sync.shared-skills` turns into a link, or a link it turns back into a folder. Outside the project it lists only two kinds of write: a line it would add to `.git/info/exclude`, and the facts it would seed into an empty personal memory folder from the other one. A seed from Claude Code's own memory folder, and the empty personal memory folder repo mode creates, are not listed. It writes nothing: not the config, specs, ledger, lock file, or `.gitignore`, and nothing in your home folder.
+
+```
+$ agnostic-ai use codex --dry-run
+would create agnostic-ai.yaml with targets: claude, codex
+  would create .gitignore
+import plan:
+  would write .agnostic-ai/AGNOSTIC_AI.md
+  would write .agnostic-ai/mcps/fs.yaml
+dry-run: 2 files would be written
+sync plan:
+  would create .codex/config.toml
+  would change .mcp.json
+  would create AGENTS.md
+  would change CLAUDE.md
+✓ would sync 2 targets
+nothing was written; run agnostic-ai use codex to write this plan
+```
+
+A `use` that would fail prints `dry-run: agnostic-ai use <tool> would fail; nothing was written`, then the error, and exits 1. `--dry-run` with `--quiet` is refused, since the plan is the whole output. In a new project the dry run asks the `.gitignore` question, as the real run does, because the answer changes the plan.
+
 A tool already in `targets` changes nothing, and an interrupted run finishes on the next try. A mistyped name suggests the closest one, and any other unknown name lists the tools `use` takes. With `--quiet`, `use` prints no list, and later runs do not print it for the tools that run added either. To remove a tool, edit `targets` by hand.
 
 {% <details summary="When use refuses or stops"> %}
