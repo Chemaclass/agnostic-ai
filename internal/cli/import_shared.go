@@ -4,9 +4,12 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 // importNextStepsOff hides the post-import guidance while a command such
@@ -86,40 +89,90 @@ func printImportNextSteps(root string, justImported ...string) {
 // sourcesInSpecs names the detected tools whose files hold nothing left
 // to migrate, going by the ledger of the project at root: an earlier
 // import read a spec from the tool's files, or a sync rendered specs for
-// the tool and every file under its marker paths is one sync wrote. A
-// tool with a file of its own next to the synced ones stays a hint. A
-// tool file edited after its import is not noticed here; importing that
-// tool by name still reads it.
+// the tool, and every file under its marker paths still holds what the
+// last sync wrote there or what the last import of the tool found. A
+// file edited or added since keeps the tool a hint. A ledger from before
+// import recorded the files it found trusts an imported tool's own
+// files, as it did then.
 func sourcesInSpecs(root string) map[string]bool {
 	state := readStateFile(root)
-	known := map[string]bool{}
+	byImport := map[string]bool{}
 	synced := map[string]bool{}
 	for _, rec := range state.SpecFileSums {
 		for _, tool := range rec.holders() {
 			if rec.By == specSumByImport {
-				known[tool] = true
+				byImport[tool] = true
 			} else {
 				synced[tool] = true
 			}
 		}
 	}
-	for tool := range synced {
-		if !known[tool] && holdsOnlySyncedFiles(root, tool, state.OutputSums) {
-			known[tool] = true
+	known := map[string]bool{}
+	for _, tool := range slices.Concat(slices.Collect(maps.Keys(byImport)), slices.Collect(maps.Keys(synced))) {
+		if _, done := known[tool]; done {
+			continue
 		}
+		imports, recorded := state.ImportedFiles[tool]
+		trustOwn := byImport[tool] && !recorded
+		known[tool] = holdsNothingNew(root, tool, state.OutputSums, imports, trustOwn)
 	}
 	return known
 }
 
-// markerWalkLimit bounds the files holdsOnlySyncedFiles reads the names
-// of, so a tool folder that holds a large tree is not walked whole.
+// markerWalkLimit bounds the files holdsNothingNew and importedToolFiles
+// read, so a tool folder that holds a large tree is not walked whole.
 const markerWalkLimit = 2000
 
-// holdsOnlySyncedFiles reports whether every file under the marker paths
-// of tool is in outputs, the files the last sync recorded. A folder too
-// large to check counts as holding a file of its own.
-func holdsOnlySyncedFiles(root, tool string, outputs map[string]string) bool {
+// holdsNothingNew reports whether every file under the marker paths of
+// tool holds the bytes the last sync wrote there (outputs) or the bytes
+// the last import of the tool found (imports). With trustOwn, a file
+// sync never wrote counts as read. A folder too large to check counts as
+// holding something new.
+func holdsNothingNew(root, tool string, outputs, imports map[string]string, trustOwn bool) bool {
+	nothingNew := true
+	complete := walkToolFiles(root, tool, func(rel string, data func() ([]byte, error)) bool {
+		synced, isOutput := outputs[rel]
+		found, isImported := imports[rel]
+		if !isOutput && !isImported {
+			nothingNew = trustOwn
+			return nothingNew
+		}
+		content, err := data()
+		if err != nil {
+			nothingNew = false
+			return false
+		}
+		nothingNew = isOutput && adapters.MatchesSum(content, synced) || isImported && sha256Hex(content) == found
+		return nothingNew
+	})
+	return complete && nothingNew
+}
+
+// importedToolFiles returns the sum of every file under the marker paths
+// of tool, by its slash path from root, or false when the folders are
+// too large to read whole or a file cannot be read.
+func importedToolFiles(root, tool string) (map[string]string, bool) {
+	files := map[string]string{}
+	ok := true
+	complete := walkToolFiles(root, tool, func(rel string, data func() ([]byte, error)) bool {
+		content, err := data()
+		if err != nil {
+			ok = false
+			return false
+		}
+		files[rel] = sha256Hex(content)
+		return true
+	})
+	return files, complete && ok
+}
+
+// walkToolFiles calls visit with the slash path from root of each file
+// under the marker paths of tool, and a reader of its bytes, until visit
+// returns false. It reports false when it stopped early: visit said so,
+// a folder could not be read, or it passed markerWalkLimit files.
+func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte, error)) bool) bool {
 	seen := 0
+	stopped := false
 	for _, marker := range targetMarkers[tool] {
 		err := filepath.WalkDir(filepath.Join(root, marker), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
@@ -131,19 +184,20 @@ func holdsOnlySyncedFiles(root, tool string, outputs map[string]string) bool {
 			if d.IsDir() {
 				return nil
 			}
+			if seen++; seen > markerWalkLimit {
+				return fs.ErrExist
+			}
 			rel, err := filepath.Rel(root, path)
 			if err != nil {
 				return err
 			}
-			if _, ok := outputs[filepath.ToSlash(rel)]; !ok {
-				return fs.ErrExist
-			}
-			if seen++; seen > markerWalkLimit {
-				return fs.ErrExist
+			if !visit(filepath.ToSlash(rel), func() ([]byte, error) { return os.ReadFile(path) }) {
+				stopped = true
+				return fs.SkipAll
 			}
 			return nil
 		})
-		if err != nil {
+		if err != nil || stopped {
 			return false
 		}
 	}

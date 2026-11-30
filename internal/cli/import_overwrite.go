@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -478,7 +479,13 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			txn.finished = true
 			return false, errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr)
 		}
-		recordErr := recordImportedSpecFiles(".", entries, specDirs)
+		// A run with a failed source keeps the old file records: the
+		// failed tool's files were not read.
+		var tools []string
+		if runErr == nil {
+			tools = rec.order
+		}
+		recordErr := recordImportedSpecFiles(".", entries, specDirs, tools)
 		importSummaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
@@ -537,8 +544,9 @@ func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, 
 // run wrote, as written by import of its sources, so a later import of
 // them may replace it while nothing else has touched it. A file whose
 // record already holds its bytes keeps that record, with the sources
-// added to the tools that hold them.
-func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string) error {
+// added to the tools that hold them. It also records the files of each
+// of tools as the import found them (see importedToolFiles).
+func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, tools []string) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
 	state, err := readStateFileStrict(root)
@@ -588,6 +596,22 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 		}
 		state.SpecFileSums[key] = rec
 		changed = true
+	}
+	for _, tool := range tools {
+		files, ok := importedToolFiles(root, tool)
+		switch {
+		case !ok:
+			if _, had := state.ImportedFiles[tool]; had {
+				delete(state.ImportedFiles, tool)
+				changed = true
+			}
+		case !maps.Equal(files, state.ImportedFiles[tool]):
+			if state.ImportedFiles == nil {
+				state.ImportedFiles = map[string]map[string]string{}
+			}
+			state.ImportedFiles[tool] = files
+			changed = true
+		}
 	}
 	if !changed {
 		return nil

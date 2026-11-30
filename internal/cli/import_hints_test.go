@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,5 +60,55 @@ func TestImport_HintsLeaveOutSourcesAlreadyInTheSpecs(t *testing.T) {
 	}
 	if !strings.Contains(out, "also detected gemini") {
 		t.Errorf("a hand-written file next to synced ones must be suggested:\n%s", out)
+	}
+}
+
+// A tool file edited by hand after sync wrote it, or after an import read
+// it, holds something no spec has yet, so the tool is a hint again.
+func TestImport_HintComesBackForAToolFileEditedSince(t *testing.T) {
+	const hint = "  also detected cursor: run 'agnostic-ai import cursor' to import it"
+	hinted := func(out string) bool { return slices.Contains(strings.Split(out, "\n"), hint) }
+	nativeImportProject(t, "claude, cursor")
+	if _, err := importOutput(t, "import", "claude", "cursor"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := importOutput(t, "sync"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := importOutput(t, "import", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hinted(out) {
+		t.Fatalf("cursor holds only what sync wrote:\n%s", out)
+	}
+
+	writeFile(t, ".cursor/rules/y.mdc", readFile(t, ".cursor/rules/y.mdc")+"Edited by hand.\n")
+	out, err = importOutput(t, "import", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hinted(out) {
+		t.Errorf("a cursor file edited after sync must bring the hint back:\n%s", out)
+	}
+
+	if _, err := importOutput(t, "import", "cursor"); err != nil {
+		t.Fatal(err)
+	}
+	out, err = importOutput(t, "import", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hinted(out) {
+		t.Errorf("the import read the edit, so cursor has nothing left:\n%s", out)
+	}
+
+	writeFile(t, ".cursor/rules/z.mdc", "---\ndescription: rule z\nalwaysApply: true\n---\nRule z body.\n")
+	out, err = importOutput(t, "import", "claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hinted(out) {
+		t.Errorf("a cursor file added after its import must bring the hint back:\n%s", out)
 	}
 }
