@@ -262,3 +262,20 @@ func TestHookRun_CursorMatcherOnANumericCommandIsAFlagError(t *testing.T) {
 		t.Errorf("a handler ran for a payload the matcher cannot test: %v", statErr)
 	}
 }
+
+// An empty command is still tested by the matcher, so ^git does not
+// fire on it and the handler does not run.
+func TestHookRun_CursorMatcherOnAnEmptyCommandDoesNotFire(t *testing.T) {
+	cursorProject(t, "name: protect-files\nevent: beforeShellExecution\nmatcher: ^git\ncommand: 'touch ran'\n")
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	writeFile(t, payload, `{"hook_event_name":"beforeShellExecution","command":""}`)
+
+	out, err := runHookRun(t, "protect-files", "--payload", payload)
+
+	if err != nil || !strings.Contains(out, `matcher "^git" does not match`) {
+		t.Errorf("want the matcher to miss: %v\n%s", err, out)
+	}
+	if _, statErr := os.Stat("ran"); !os.IsNotExist(statErr) {
+		t.Errorf("a handler ran for an empty command ^git does not match: %v", statErr)
+	}
+}

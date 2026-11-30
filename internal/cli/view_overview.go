@@ -136,7 +136,7 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			if userLevel && cmd.Flags().Changed("dir") {
 				return errs.Coded(errs.CodeFlagConflict, "--scope user and --dir cannot be combined")
 			}
-			return nil
+			return validateServeAddr(addr)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			open := browser
@@ -172,11 +172,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 				if err != nil {
 					return named(err)
 				}
-				// --json starts no server, but a wrong --addr fails as it
-				// does without --json, after the same source checks.
-				if err := validateServeAddr(addr); err != nil {
-					return err
-				}
 				return writeIndentedJSON(cmd, overview.Build(in))
 			}
 			src, err := openAuthoritySource(root, useUser)
@@ -187,9 +182,6 @@ func newViewCmdWithPorts(browser func(string) error, probe func(string, time.Dur
 			src.close()
 			if err != nil {
 				return named(err)
-			}
-			if err := validateServeAddr(addr); err != nil {
-				return err
 			}
 			wantRoot := root
 			if useUser {

@@ -85,7 +85,9 @@ func copilotClaudeMatches(matcher, claudeName string) (bool, error) {
 	}
 	if copilotClaudeAlternation.MatchString(matcher) {
 		for _, token := range strings.Split(matcher, "|") {
-			if token == claudeName || copilotClaudeNames[token] == claudeName || token == "Task" && claudeName == "Agent" {
+			// A token with no Claude name must not equal an empty one.
+			mapped, known := copilotClaudeNames[token]
+			if token == claudeName || known && mapped == claudeName || token == "Task" && claudeName == "Agent" {
 				return true, nil
 			}
 		}

@@ -19,6 +19,10 @@ import (
 // terminal. Installing fails the test.
 func offerGuidedUpgrade(t *testing.T) {
 	t.Helper()
+	// automaticUpgradeAllowed reads these; a CI runner sets CI.
+	for _, name := range []string{"CI", envNoUpdateCheck, envUpgradeInProgress, "AGNOSTIC_AI_TARGET"} {
+		t.Setenv(name, "")
+	}
 	eligible, deps, version := guidedUpgradeEligible, guidedUpgradeRunDeps, runningVersion
 	t.Cleanup(func() { guidedUpgradeEligible, guidedUpgradeRunDeps, runningVersion = eligible, deps, version })
 	runningVersion = "0.81.0"
@@ -62,6 +66,9 @@ func TestGuidedUpgrade_FlagMistakesFailBeforeThePrompt(t *testing.T) {
 		{"sync", "--jobs", "-1"},
 		{"companion", "update-app", "--app", "/Applications/Missing.app", "--version", "typo"},
 		{"companion", "install-command", "--app", "Agnostic.app"},
+		{"packs", "add", "./pack", "--name", "../bad"},
+		{"migrate", "--only", "typo"},
+		{"view", "--addr", "nope"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			newProject(t)

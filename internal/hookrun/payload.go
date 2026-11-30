@@ -170,17 +170,21 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	}
 	if target == "cursor" {
 		value := cursorFixedMatchValues[event]
+		// An event with a matcher field is always tested, an empty
+		// value too, so `^git` never fires on an empty command.
 		if field := cursorMatchField(event); field != "" {
 			var err error
 			if value, err = matchValue(doc, matcher, true, field); err != nil {
 				return Payload{}, err
 			}
-		}
-		if value == "" {
+		} else if value == "" {
 			return p, nil
 		}
 		fires, err := cursorMatches(matcher, value)
-		p.Fires, p.Trigger = fires, value
+		p.Fires = fires
+		if value != "" {
+			p.Trigger = value
+		}
 		return p, err
 	}
 	if target == "crush" {

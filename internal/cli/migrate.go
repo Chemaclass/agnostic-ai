@@ -236,10 +236,16 @@ func newMigrateCmd() *cobra.Command {
 			}
 			return cobra.NoArgs(cmd, args)
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
+		// Flag checks run in PreRunE, before the guided upgrade can ask
+		// anything in RunE.
+		PreRunE: func(cmd *cobra.Command, _ []string) error {
 			if list && dryRun {
 				return errs.Coded(errs.CodeFlagConflict, "--list cannot be combined with --dry-run")
 			}
+			_, err := selectMigrations(cmd.Flags().Changed("only"), only)
+			return err
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
 			scope, err := resolveMigrationScope(userLevel)
 			if err != nil {
 				return err

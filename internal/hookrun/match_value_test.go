@@ -55,3 +55,38 @@ func TestBuild_RawPayloadWithoutAMatchFieldStillBuilds(t *testing.T) {
 		}
 	}
 }
+
+// An empty matched value is still tested: a matcher that names
+// something does not fire on it, and one that tests nothing does.
+func TestBuild_RawPayloadEmptyMatchValueIsStillTested(t *testing.T) {
+	for _, tc := range []struct {
+		target, event, matcher, body string
+	}{
+		{"cursor", "beforeShellExecution", "^git", `{"command":""}`},
+		{"cursor", "preToolUse", "^Shell$", `{"tool_name":""}`},
+		{"claude", "PreToolUse", "Bash", `{"tool_name":""}`},
+		{"crush", "PreToolUse", "^bash$", `{"tool_name":""}`},
+		{"kiro", "PreToolUse", "shell", `{"tool_name":""}`},
+		{"windsurf", "PreToolUse", "Bash", `{"tool_name":""}`},
+		{"antigravity", "PreToolUse", "run_command", `{"toolCall":{"name":""}}`},
+		{"copilot", "PreToolUse", "Bash", `{"tool_name":""}`},
+		{"copilot", "preToolUse", "bash", `{"toolName":""}`},
+		{"goose", "PreToolUse", "^shell$", `{"matcher_context":""}`},
+	} {
+		t.Run(tc.target+" "+tc.event, func(t *testing.T) {
+			p, err := rawPayload(tc.target, tc.event, tc.matcher, []byte(tc.body))
+			if err != nil || p.Fires {
+				t.Errorf("matcher %q on an empty value: fires %t, err %v; want no fire", tc.matcher, p.Fires, err)
+			}
+			for _, open := range []string{"", "*"} {
+				// `*` is a regex error, not "any", for these targets.
+				if open == "*" && (tc.target == "goose" || tc.target == "crush" || tc.target == "windsurf" || tc.event == "preToolUse" && tc.target == "copilot") {
+					continue
+				}
+				if p, err := rawPayload(tc.target, tc.event, open, []byte(tc.body)); err != nil || !p.Fires {
+					t.Errorf("matcher %q on an empty value: fires %t, err %v; want a fire", open, p.Fires, err)
+				}
+			}
+		})
+	}
+}
