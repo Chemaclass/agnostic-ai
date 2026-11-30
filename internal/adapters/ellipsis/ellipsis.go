@@ -82,6 +82,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if f == nil {
 			continue
 		}
+		sess.RecordEntryDestination(f.path, f.entries...)
 		if err := sess.WriteFile(f.path, f.content, dryRun); err != nil {
 			return err
 		}
@@ -111,7 +112,7 @@ func planReview(b spec.Bundle, cfg *config.Config, environmentName string) (*pla
 	if err != nil {
 		return nil, err
 	}
-	return &plannedFile{path: path, content: emit.WithHeader(doc, emit.FormatYAML)}, nil
+	return &plannedFile{path: path, content: emit.WithHeader(doc, emit.FormatYAML), entries: b.Reviews}, nil
 }
 
 // keepDeployed returns the generated file already on disk as it is, so the

@@ -170,6 +170,17 @@ func TestSync_FailOnNotesCountsARuleWithAManagedDestinationOnce(t *testing.T) {
 	}
 }
 
+func TestSync_FailOnNotesIgnoresUserOwnedEllipsisReview(t *testing.T) {
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [ellipsis]\nsync:\n  unmanaged: [.ellipsis/code-review.yaml]\n"+failOnNotes)
+	writeFile(t, filepath.Join(".agnostic-ai", "reviews", "place.md"), "---\nname: place\n---\nUse {{$RULES_DIR}}.\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "settings", "ellipsis.yaml"), "x-ellipsis:\n  reviewer:\n    name: project-review\n    claude_code:\n      model: claude-opus-5-5\n")
+
+	if out, err := runCLI(t, "sync"); err != nil || strings.Contains(out, "{{$RULES_DIR}}") {
+		t.Errorf("strict sync reported a note about the user-owned review: %v\n%s", err, out)
+	}
+}
+
 func TestSync_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotes)
 	notes := captureNotes(t)
