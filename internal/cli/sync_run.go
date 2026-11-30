@@ -502,10 +502,10 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 			return err
 		}
 		// The entry points written or skipped before the failure stay on
-		// disk, so the ledger keeps them. With no file list their readers
-		// are unknown, and the ledger carries the prior ones.
+		// disk, so the ledger keeps them with their readers.
 		w.entryFailed = true
 		recordLedgerWrites(entryWrites, &w.ledgerSession, w.written)
+		recordEntryPointWriters(entryWrites, entryFiles, w.writers)
 		w.addWrites("", entryWrites)
 		return w.fail(err)
 	}

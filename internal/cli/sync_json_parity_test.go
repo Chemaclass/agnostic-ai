@@ -244,6 +244,41 @@ func TestSyncJSON_AFailedEntryPointKeepsTheOthersWithNoConfiguredTargets(t *test
 	}
 }
 
+// An entry point written before a failed one keeps its readers in the
+// ledger, so a later move of Claude's file is counted on claude.
+func TestSyncJSON_AFailedEntryPointRecordsTheReadersOfTheEarlierOnes(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\noutputs:\n  claude:\n    file: .claude/CLAUDE.md\n")
+	if err := os.Remove("GEMINI.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "GEMINI.md/blocker", "not a file\n")
+
+	out, _ := runCLI(t, "sync", "--json")
+
+	var result jsonOutput
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "GEMINI.md") }) {
+		t.Fatalf("errors = %+v, want the GEMINI.md write failure", result.Errors)
+	}
+	moved := filepath.Join(".claude", "CLAUDE.md")
+	state := readStateFile(".")
+	if !slices.Contains(state.Outputs, moved) {
+		t.Fatalf("ledger misses %s: %v", moved, state.Outputs)
+	}
+	if got := state.OutputTargets[moved]; !slices.Equal(got, []string{"claude"}) {
+		t.Errorf("%s writers = %v, want [claude]", moved, got)
+	}
+}
+
 // A plain sync stops on a failed target and undoes what the run wrote
 // before the error, keeping the last ledger, where sync --json keeps
 // those writes and ledgers them
