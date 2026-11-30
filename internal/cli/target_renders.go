@@ -29,8 +29,7 @@ type targetRender struct {
 	files    []adapters.CapturedFile
 	removals []adapters.CapturedRemoval
 	err      error
-	// quiet marks a render made while notes were set aside, which left
-	// its capability warnings and coverage notes out of the buffers.
+	// quiet marks a render whose notes stayed out of the run's report.
 	quiet bool
 }
 
@@ -46,10 +45,19 @@ func (r *targetRenders) capture(adapter adapters.Adapter, cfg *config.Config) ta
 	return r.render(adapter, cfg, false)
 }
 
-// captureQuiet is capture for a caller that set the notes aside, so a
-// render it makes may stay out of the buffers.
+// captureQuiet captures without adding notes to the run's collector.
 func (r *targetRenders) captureQuiet(adapter adapters.Adapter, cfg *config.Config) targetRender {
 	return r.render(adapter, cfg, true)
+}
+
+// captureForRun is capture for a target the run writes. A target outside
+// the run, rendered only so its bytes take part in collision checks,
+// keeps its notes and warnings out of the run's report.
+func captureForRun(r *targetRenders, adapter adapters.Adapter, cfg *config.Config, inRun bool) targetRender {
+	if inRun {
+		return r.capture(adapter, cfg)
+	}
+	return r.captureQuiet(adapter, cfg)
 }
 
 func (r *targetRenders) render(adapter adapters.Adapter, cfg *config.Config, quiet bool) targetRender {

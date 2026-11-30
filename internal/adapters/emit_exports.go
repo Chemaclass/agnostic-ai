@@ -89,6 +89,8 @@ func NewPredictingSession() *Session { return emit.NewPredictingSession() }
 
 type Notes = emit.Notes
 
+var DiscardNotes = emit.DiscardNotes
+
 func NewNotes(w io.Writer) *Notes { return emit.NewNotes(w) }
 
 func DefaultNotes() *Notes { return emit.DefaultNotes() }

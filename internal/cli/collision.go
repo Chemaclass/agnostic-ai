@@ -85,7 +85,9 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		return found, err
 	}
 	readers := append(append([]string(nil), cfg.Targets...), targets...)
-	entryFiles, err := renderEntryPointFiles(cfg, b, readers, "", notes)
+	// Every reader's instructions file is rendered to find collisions, but
+	// only the run's own files, rendered below, report their notes.
+	entryFiles, err := renderEntryPointFiles(cfg, b, readers, "", adapters.DiscardNotes)
 	if err != nil {
 		return found, err
 	}
@@ -120,7 +122,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		if err != nil {
 			continue
 		}
-		render := renders.capture(adapter, cfg)
+		render := captureForRun(renders, adapter, cfg, slices.Contains(targets, t))
 		if err := render.err; err != nil {
 			// The target's own emit reports the error, after the others write.
 			if preferSpec && (cfg.EffectiveCollisionPolicy(t) == "prefer-spec" || !slices.Contains(targets, t)) {
@@ -154,7 +156,11 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	for _, s := range shared {
 		for path, ts := range overwritten {
 			if filepath.Clean(path) == filepath.Clean(s.path) && slices.Contains(ts, s.owner) {
-				notes.Project(s.noEffect())
+				// The note is about the owner's setting, so only a run that
+				// writes the owner reports it.
+				if slices.Contains(targets, s.owner) {
+					notes.Project(s.noEffect())
+				}
 				overwritten[path] = slices.DeleteFunc(slices.Clone(ts), func(t string) bool { return t == s.owner })
 			}
 		}
@@ -162,7 +168,20 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err := entryPointOverwrites(cfg, runFiles, overwritten); err != nil {
 		return found, err
 	}
-	replaced, err := replacedRulesFileWinners(cfg, b, shared, notes)
+	// Only a file the run renders or a run target's adapter writes counts:
+	// a configured path the target leaves empty, such as a rules-file with
+	// no rules, is not written.
+	replaced, err := replacedRulesFileWinners(notes, cfg, b, shared, func(path string) bool {
+		if slices.ContainsFunc(runFiles, func(f entryPointFile) bool { return samePath(f.Path, path) }) {
+			return true
+		}
+		for p, ts := range owners {
+			if samePath(p, path) && slices.ContainsFunc(ts, func(t string) bool { return slices.Contains(targets, t) }) {
+				return true
+			}
+		}
+		return false
+	})
 	if err != nil {
 		return found, err
 	}
@@ -222,8 +241,9 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 		lines = append(lines, line)
 	}
 	if len(lines) == 0 {
-		noteCollisionWinners(notes, writers, resolved, lastOwner, written)
+		noteCollisionWinners(notes, writers, runPaths(resolved, owners, targets), lastOwner, written)
 		found.winners = withWinners(found.winners, replaced)
+		noteRunReaders(notes, cfg, b, targets, runWrittenFiles(targets, runFiles, written, found.winners))
 		return found, nil
 	}
 	found.winners = nil
@@ -322,7 +342,7 @@ func collisionPolicyRank(policy string) int {
 // alone leaves the file as the full run wrote it, and a later sync finds
 // no change there and no hand edit to back up. Only those readers are
 // rendered, so another target's instructions file cannot stop the run.
-func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, notes *adapters.Notes) (map[string]string, error) {
+func replacedRulesFileWinners(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, shared []sharedRulesFile, runWrites func(path string) bool) (map[string]string, error) {
 	var out map[string]string
 	var body *string
 	for _, s := range shared {
@@ -336,9 +356,17 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 			}
 			body = &resolved
 		}
-		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body, notes)
+		// The render also covers the owner's own instructions file, so it
+		// keeps no notes. Only s.path's notes count, and only when the run
+		// writes it: its readers alone render that one file again for them.
+		files, err := renderEntryPointFiles(cfg, b, append(slices.Clone(s.readers), s.owner), *body, adapters.DiscardNotes)
 		if err != nil {
 			return nil, err
+		}
+		if runWrites(s.path) && len(s.readers) > 0 {
+			// The render above already succeeded with these inputs, so an
+			// error here adds nothing.
+			_, _ = renderEntryPointFiles(cfg, b, slices.Clone(s.readers), *body, notes)
 		}
 		for _, f := range files {
 			if samePath(f.Path, s.path) {
@@ -414,6 +442,19 @@ func noteCollisionWinners(notes *adapters.Notes, order []string, contents map[st
 		notes.Project(fmt.Sprintf("prefer-spec: %d %s %s's version over %s (%s); reorder targets to change it",
 			len(w.paths), noun, winner, strings.Join(losers, ", "), list))
 	}
+}
+
+// runPaths keeps the resolved paths at least one target in the run
+// writes. Every configured writer still takes part in picking the winner,
+// but a run reports only the winners of files it writes.
+func runPaths(resolved map[string]map[string]bool, owners map[string][]string, targets []string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	for path, variants := range resolved {
+		if slices.ContainsFunc(owners[path], func(t string) bool { return slices.Contains(targets, t) }) {
+			out[path] = variants
+		}
+	}
+	return out
 }
 
 // maxCollisionExamples caps the paths a prefer-spec note lists per winner.

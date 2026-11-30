@@ -136,8 +136,8 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 // HandedBundle is the bundle sync hands a.Emit for b, which is what the
 // adapter's unsupported-kind check sees. It runs the steps
 // EmitWithProvenance runs on a throwaway session, so validate can predict
-// that check without repeating its rules. Those steps record coverage
-// notes, which the next sync clears before it starts.
+// that check without repeating its rules. The session drops the notes
+// those steps raise, so a prediction leaves nothing for a sync to print.
 func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, error) {
 	prepared, _, err := prepareEmit(emit.NewPredictingSession(), a, b, cfg)
 	return prepared, err
@@ -191,11 +191,15 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if slices.Contains(a.Capabilities(), spec.KindMCP) {
 		own.MCPs = emit.RunnableMCPs(notes, a.Name(), own.MCPs)
 	}
-	reviews := reviewSections(notes, b, cfg, []string{a.Name()}, sess.RecordEntryDestination)
+	// Every section is planned, the root one included, but a target
+	// reports notes only for the scoped AGENTS.md files it writes. The
+	// root section's notes come with the instructions file that holds it.
+	reviews := reviewSections(emit.DiscardNotes, b, cfg, []string{a.Name()}, sess.RecordEntryDestination)
 	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviews, sess.RecordEntryDestination)
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
+	noteReviewSections(notes, b, cfg, writtenReviewScopes(reviews, files), a.Name())
 	prepared.Rules = withoutEntryPointRules(sess, cfg, b, a.Name(), prepared.Rules)
 	if err := checkProtectedPaths(a, prepared.Settings, notes); err != nil {
 		return spec.Bundle{}, nil, err
