@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,5 +209,225 @@ func TestSync_TurnsOffVSCodeAGENTSMdWithALegacyRulesFile(t *testing.T) {
 	runSyncOK(t)
 	if got := readFile(t, vscodeSettings); !strings.Contains(got, agentsMdOff) {
 		t.Errorf("%s lacks %s:\n%s", vscodeSettings, agentsMdOff, got)
+	}
+}
+
+func TestLint_CountsANativeCopilotFileAnotherTargetsRulesFileWrites(t *testing.T) {
+	budgetProject(t, "targets: [copilot, claude, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n  claude:\n    rules-file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(40)+"\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\ntarget: claude\n---\n"+words(60)+"\n")
+	runSyncOK(t)
+
+	line := copilotBudgetLine(t)
+	if !strings.Contains(line, ".github/copilot-instructions.md") || !strings.Contains(line, "AGENTS.md ") || strings.Contains(line, "COPILOT.md") {
+		t.Errorf("copilot's line should count the native rules-file and AGENTS.md:\n%s", line)
+	}
+	out, err := runCLI(t, "explain", "--context", "--target", "copilot", "--json")
+	if err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, `"source": ".github/copilot-instructions.md"`) || strings.Contains(out, "COPILOT.md") {
+		t.Errorf("explain --context should attribute the native rules-file:\n%s", out)
+	}
+}
+
+func TestLint_CountsRulesInlinedInTheCopilotRulesFileOnce(t *testing.T) {
+	budgetProject(t, "targets: [copilot]\noutputs:\n  copilot:\n    rules-file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(10)+"\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\n"+words(60)+"\n")
+	runSyncOK(t)
+
+	if line := copilotBudgetLine(t); line != "" {
+		t.Errorf("the rule counted twice:\n%s", line)
+	}
+	out, err := runCLI(t, "explain", "--context", "--target", "copilot", "--json")
+	if err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	var report explainContextOutput
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("explain --context --json: %v\n%s", err, out)
+	}
+	if strings.Contains(out, `"category": "always-on rule"`) || report.OnDemand.Words != 0 {
+		t.Errorf("explain --context counts the inlined rule again, on demand %d words:\n%s", report.OnDemand.Words, out)
+	}
+}
+
+func TestExplainContext_DoesNotRunAnExternalAdapterForCopilot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	budgetProject(t, "targets: [copilot, claude, codex, fakex]\noutputs:\n  copilot:\n    file: COPILOT.md\n  claude:\n    rules-file: .github/copilot-instructions.md\nlint:\n  instructions-words: 10\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+	bin := t.TempDir()
+	marker := filepath.Join(bin, "ran")
+	script := filepath.Join(bin, "agnostic-ai-adapter-fakex")
+	writeFile(t, script, "#!/bin/sh\ncat >/dev/null\ntouch '"+marker+"'\nprintf '%s' '{\"protocol_version\":1,\"files\":[{\"path\":\"FAKEX.md\",\"content\":\"x\\n\"}]}'\n")
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	runSyncOK(t)
+	if err := os.Remove(marker); err != nil {
+		t.Fatalf("sync did not run the fake adapter: %v", err)
+	}
+
+	if out, err := runCLI(t, "explain", "--context", "--target", "copilot"); err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("explain --context --target copilot ran the external adapter")
+	}
+}
+
+func TestSync_BackslashCopilotFileIsNotTheNativePathOffWindows(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a backslash separates paths on Windows")
+	}
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: '.github\\copilot-instructions.md'\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+
+	runSyncOK(t)
+	if _, err := os.Stat(`.github\copilot-instructions.md`); err != nil {
+		t.Errorf("sync did not write the literal root file: %v", err)
+	}
+	if _, err := os.Stat(vscodeSettings); err == nil {
+		t.Errorf("%s written:\n%s", vscodeSettings, readFile(t, vscodeSettings))
+	}
+}
+
+func TestLintAndPlan_SeeTheReleasedVSCodeSettingBeforeTheNextSync(t *testing.T) {
+	moved := "version: 1\ntargets: [copilot, claude, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n  claude:\n    file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n"
+	for name, userFalse := range map[string]bool{"sync owned": false, "user owned": true} {
+		t.Run(name, func(t *testing.T) {
+			budgetProject(t, "targets: [copilot, claude, codex]\nlint:\n  instructions-words: 100\n")
+			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(80)+"\n")
+			if userFalse {
+				writeFile(t, vscodeSettings, "{\n  "+agentsMdOff+"\n}\n")
+			}
+			runSyncOK(t)
+			if got := readFile(t, vscodeSettings); !strings.Contains(got, agentsMdOff) {
+				t.Fatalf("%s lacks %s:\n%s", vscodeSettings, agentsMdOff, got)
+			}
+
+			writeFile(t, "agnostic-ai.yaml", moved)
+			line := copilotBudgetLine(t)
+			countsAgents := strings.Contains(line, ".github/copilot-instructions.md") && strings.Contains(line, "AGENTS.md ")
+			if countsAgents == userFalse {
+				t.Errorf("lint before the second sync, AGENTS.md counted = %v, want %v:\n%s", countsAgents, !userFalse, line)
+			}
+			if noted := hasNote(syncNotes(t, "--dry-run"), copilotBothNote); noted == userFalse {
+				t.Errorf("sync --dry-run double-load note = %v, want %v", noted, !userFalse)
+			}
+
+			runSyncOK(t)
+			// Sync created the file for its key, so releasing the key removes it.
+			after, _ := os.ReadFile(vscodeSettings)
+			if kept := strings.Contains(string(after), agentsMdOff); kept != userFalse {
+				t.Errorf("after the second sync, false kept = %v, want %v", kept, userFalse)
+			}
+		})
+	}
+}
+
+func TestLint_CountsHandwrittenNativeCopilotFile(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(5))
+	writeFile(t, vscodeCopilotInstructions, words(120))
+	if line := copilotBudgetLine(t); !strings.Contains(line, vscodeCopilotInstructions) {
+		t.Errorf("budget omitted native file: %q", line)
+	}
+}
+
+func TestLint_OmitsNativeCopilotFileScheduledForRemoval(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(120))
+	runSyncOK(t)
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(5))
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\nlint:\n  instructions-words: 100\n")
+	if line := copilotBudgetLine(t); line != "" {
+		t.Errorf("budget included file that sync removes: %q", line)
+	}
+}
+
+func TestLint_CountsBothNativeFilesWhenUserEnablesRootAgentsForCaseAlias(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .GitHub/copilot-instructions.md\nlint:\n  instructions-words: 100\n")
+	if !caseInsensitiveFS(".") {
+		t.Skip("requires a case-insensitive filesystem")
+	}
+	writeFile(t, vscodeSettings, `{"chat.useAgentsMdFile":true}`)
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(80))
+	if line := copilotBudgetLine(t); !strings.Contains(line, "AGENTS.md ") || !strings.Contains(line, "copilot-instructions.md") {
+		t.Errorf("budget omitted a VS Code input: %q", line)
+	}
+}
+
+func TestLint_CountsEditedNativeFileWithExistingBackup(t *testing.T) {
+	budgetProject(t, "targets: [copilot,codex]\nlint: {instructions-words: 100}\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	runSyncOK(t)
+	before := readFile(t, vscodeCopilotInstructions)
+	writeFile(t, vscodeCopilotInstructions, before+"\n"+words(120))
+	writeFile(t, vscodeCopilotInstructions+".bak", "my previous backup")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [copilot,codex]\noutputs: {copilot: {file: COPILOT.md}}\nlint: {instructions-words: 100}\n")
+	line := copilotBudgetLine(t)
+	runSyncOK(t)
+	if data, err := os.ReadFile(vscodeCopilotInstructions); err != nil || !strings.Contains(string(data), words(120)) {
+		t.Fatalf("expected file to survive: %v", err)
+	}
+	if line == "" {
+		t.Error("lint underestimated retained hand edit")
+	}
+}
+
+func TestExplainContext_SkipsDisabledRootAgents(t *testing.T) {
+	budgetProject(t, "targets: [copilot]\nlint: {instructions-words: 100}\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(120))
+	writeFile(t, vscodeSettings, `{"chat.useAgentsMdFile":false}`)
+	if err := os.Symlink(t.TempDir(), "AGENTS.md"); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	out, err := runCLI(t, "explain", "--context", "--target", "copilot")
+	if err != nil {
+		t.Errorf("%v: %s", err, out)
+	}
+}
+
+func TestLint_CountsRulesWithNestedHeadingsOnce(t *testing.T) {
+	budgetProject(t, "targets: [copilot]\noutputs: {copilot: {rules-file: .github/copilot-instructions.md}}\nlint: {instructions-words: 100}\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	writeFile(t, ".agnostic-ai/rules/doc.md", "---\ndescription: Check style\n---\nRead this.\n\n## Details\n"+words(57)+"\n")
+	runSyncOK(t)
+	if line := copilotBudgetLine(t); line != "" {
+		t.Errorf("counted nested rule twice: %s", line)
+	}
+}
+
+func TestLint_CountsRootAgentsAliasBeforeFirstSync(t *testing.T) {
+	budgetProject(t, "targets: [copilot,codex]\noutputs: {copilot: {file: COPILOT.md}, codex: {file: agents.md}}\nlint: {instructions-words: 100}\n")
+	if !caseInsensitiveFS(".") {
+		t.Skip("case sensitive volume")
+	}
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(120))
+	before := copilotBudgetLine(t)
+	runSyncOK(t)
+	after := copilotBudgetLine(t)
+	if before == "" && after != "" {
+		t.Errorf("lint before sync missed projected file: after %s", after)
+	}
+}
+
+func TestLint_CountsNativeFileWrittenByAnotherToolsRule(t *testing.T) {
+	budgetProject(t, "targets: [copilot, claude]\noutputs: {copilot: {file: COPILOT.md}, claude: {rules-dir: .github}}\nlint: {instructions-words: 100}\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "short")
+	writeFile(t, ".agnostic-ai/rules/copilot-instructions.md", "---\ndescription: Check style\ntarget: claude\n---\n"+words(120)+"\n")
+	before := copilotBudgetLine(t)
+	runSyncOK(t)
+	if data, err := os.ReadFile(vscodeCopilotInstructions); err != nil || !strings.Contains(string(data), words(120)) {
+		t.Fatalf("expected file to be written: %v", err)
+	}
+	after := copilotBudgetLine(t)
+	if before == "" || after == "" {
+		t.Errorf("lint missed planned VS Code input. Before %q after %q", before, after)
 	}
 }

@@ -72,6 +72,7 @@ func renderedOwners(cfg *config.Config, renders *targetRenders, targets []string
 // renderedCollisions is what findRenderedCollisions saw: the winners, the
 // shared rules-files, and the instructions files the run writes.
 type renderedCollisions struct {
+	written  map[string]map[string]string
 	winners  map[string]string
 	shared   []sharedRulesFile
 	runFiles []entryPointFile
@@ -117,6 +118,7 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	last := map[string]string{}
 	lastOwner := map[string]string{}
 	written := map[string]map[string]string{}
+	found.written = written
 	for _, t := range writers {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

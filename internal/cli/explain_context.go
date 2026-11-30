@@ -43,7 +43,7 @@ type explainContextOutput struct {
 }
 
 const contextEstimateNote = "Estimates from generated instruction layers and spec text, using lint's word accounting, not model tokens or live context. " +
-	"On-demand bodies are excluded from startup totals. Runtime context, user-owned files, external imports, and host truncation are unknown."
+	"On-demand bodies are excluded from startup totals. Runtime context, external imports, and host truncation are unknown."
 
 func measuredContext(category, load, source, text string) contextContribution {
 	return contextContribution{Source: filepath.ToSlash(source), Category: category, Load: load, contextSize: contextSize{Words: wordsIn(text), Bytes: len(text)}, text: text}
@@ -159,12 +159,15 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		return explainContextOutput{}, err
 	}
 	report := explainContextOutput{Version: "1", Command: "explain", Target: target, Note: contextEstimateNote, Contributions: []contextContribution{}}
+	startupRules := map[string]bool{}
 	for _, load := range loads {
 		if load.target == target {
 			report.Contributions = append(report.Contributions, load.context...)
+			for _, source := range load.inlinedRules {
+				startupRules[source] = true
+			}
 		}
 	}
-	startupRules := map[string]bool{}
 	for _, c := range report.Contributions {
 		if c.Load == "startup" {
 			startupRules[c.Source] = true

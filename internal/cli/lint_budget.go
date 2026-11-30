@@ -81,6 +81,7 @@ type sessionLoad struct {
 	fileLayers            []wordCount
 	parts                 []wordCount
 	context               []contextContribution
+	inlinedRules          []string
 }
 
 func (l sessionLoad) total() int {
@@ -162,7 +163,7 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 // projectSessionLoads measures each configured target from the
 // entry-point files sync writes, so the count is the file's own.
 func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle) ([]sessionLoad, error) {
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	sess.StartCapture()
 	body, err := resolveAgnosticBody(sess, false)
 	sess.StopCapture()
@@ -184,9 +185,6 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			agentsFile = &files[i]
 		}
 		for _, t := range f.Readers {
-			if t == "copilot" && !adapters.IsCopilotInstructionsFile(f.Path) && !samePath(f.Path, "AGENTS.md") {
-				continue
-			}
 			// Trae reads AGENTS.md only once its switch is on.
 			if t == "trae" && f.Path == "AGENTS.md" && !adapters.TraeReadsEntryPoint(cfg) {
 				continue
@@ -198,13 +196,29 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			}
 		}
 	}
+	var vscode vscodeBudgetFiles
+	if slices.Contains(cfg.Targets, "copilot") {
+		vscode, err = projectedVSCodeFiles(cfg, b, files)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case vscode.native != nil:
+			fileOf["copilot"] = *vscode.native
+		case vscode.agents != nil:
+			fileOf["copilot"] = *vscode.agents
+		default:
+			delete(fileOf, "copilot")
+		}
+	}
 	loads := make([]sessionLoad, 0, len(cfg.Targets))
 	for _, t := range cfg.Targets {
 		load := sessionLoad{target: t, path: adapters.AgnosticEntryPointPath}
 		if t == "trae" {
 			load.path = trae.RulesDir(cfg)
 		}
-		if f, ok := fileOf[t]; ok {
+		f, ok := fileOf[t]
+		if ok {
 			load.path = f.Path
 			load.setFile(f.Path, f.Content, f.Layers)
 			// `@AGENTS.md` in the entry point loads that file whole too.
@@ -213,14 +227,9 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 			}
 		}
-		if t == "copilot" && agentsFile != nil && adapters.VSCodeReadsRootAgents(cfg) {
-			if _, ok := fileOf[t]; !ok {
-				load.path = agentsFile.Path
-				load.setFile(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
-			} else if !samePath(fileOf[t].Path, agentsFile.Path) {
-				load.add("AGENTS.md", wordsIn(agentsFile.Content))
-				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
-			}
+		if t == "copilot" && vscode.agents != nil && f.Path != vscode.agents.Path {
+			load.add("AGENTS.md", wordsIn(vscode.agents.Content))
+			load.addFileContext(vscode.agents.Path, vscode.agents.Content, vscode.agents.Layers)
 		}
 		// Cursor reads the project-root AGENTS.md that another tool writes.
 		if t == "cursor" && agentsFile != nil && fileOf[t].Path != agentsFile.Path {
@@ -232,10 +241,21 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 			}
 		}
-		load.add("always-on rule files", alwaysOnRuleWords(cfg, b, t))
-		for _, r := range alwaysOnRules(cfg, b, t) {
+		// When the measured file is the target's own rules-file, the
+		// rules it already holds count once, in the file.
+		rules := alwaysOnRules(cfg, b, t)
+		if t == "copilot" && vscode.inlinesCopilotRules {
+			for _, r := range rules {
+				load.inlinedRules = append(load.inlinedRules, adapters.EntrySourcePath(r))
+			}
+			rules = nil
+		}
+		ruleWords := 0
+		for _, r := range rules {
+			ruleWords += wordsIn(r.Body)
 			load.context = append(load.context, measuredContext("always-on rule", "startup", adapters.EntrySourcePath(r), r.Body))
 		}
+		load.add("always-on rule files", ruleWords)
 		addDescriptions(&load, support, b.For(t))
 		loads = append(loads, load)
 	}
