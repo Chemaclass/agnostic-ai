@@ -88,7 +88,7 @@ func PendingCoverageNotes() []DropRecord {
 	texts := slices.Clone(coverageNoteState.pendingText)
 	slices.Sort(texts)
 	for _, text := range texts {
-		add("text\x00"+text, DropRecord{Target: projectNoteTarget, Message: text})
+		add("text\x00"+text, textDropRecordLocked(text))
 	}
 	return out
 }

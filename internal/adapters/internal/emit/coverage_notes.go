@@ -80,6 +80,10 @@ var coverageNoteState struct {
 	// one target's emission, e.g. two targets' outputs overlapping in a
 	// tree a third vendor reads. Already a full sentence; no grouping.
 	pendingText []string
+	// textOwners names the target, kind and count of a text note that
+	// is about one target's specs, keyed by its text. Text notes with no
+	// entry belong to the project.
+	textOwners map[string]DropRecord
 	// environmentFields holds, per target, the environment fields its
 	// specs set, so a field one target ignores and another reads is not
 	// reported as having no effect.
@@ -268,6 +272,32 @@ func NoteProject(text string) {
 	coverageNoteState.mu.Lock()
 	coverageNoteState.pendingText = append(coverageNoteState.pendingText, text)
 	coverageNoteState.mu.Unlock()
+}
+
+// NoteTargetText records a note about count specs of kind on target
+// whose sentence fits none of the shapes above. text is the full
+// sentence after the `note: ` prefix; it prints as a project note does,
+// and its record names target, kind and count.
+func NoteTargetText(target string, kind spec.Kind, count int, text string) {
+	if text == "" || notesSkipped.Load() {
+		return
+	}
+	coverageNoteState.mu.Lock()
+	if coverageNoteState.textOwners == nil {
+		coverageNoteState.textOwners = map[string]DropRecord{}
+	}
+	coverageNoteState.textOwners[text] = DropRecord{Target: target, Kind: kind, Count: count, Message: text}
+	coverageNoteState.pendingText = append(coverageNoteState.pendingText, text)
+	coverageNoteState.mu.Unlock()
+}
+
+// textDropRecordLocked is the record of a text note: its owner when one was
+// recorded, else the project. Caller holds coverageNoteState.mu.
+func textDropRecordLocked(text string) DropRecord {
+	if r, ok := coverageNoteState.textOwners[text]; ok {
+		return r
+	}
+	return DropRecord{Target: projectNoteTarget, Message: text}
 }
 
 // FlushCoverageNotes prints one line per buffered coverage gap (whole

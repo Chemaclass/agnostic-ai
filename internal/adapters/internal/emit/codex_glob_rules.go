@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -68,6 +69,12 @@ func reportCodexGlobFallback(cfg *config.Config, target string, r spec.Entry, re
 		return nil
 	}
 	destination := OutputRulesFile(cfg, "codex", EntryPointPath(cfg, "codex"))
+	// The selector error carries its own advice; the note gives one.
+	for _, sep := range []string{"; use ", ": use "} {
+		if i := strings.Index(reason, sep); i >= 0 {
+			reason = reason[:i]
+		}
+	}
 	message := fmt.Sprintf("%s: codex: rule %q is always loaded from %s (%s); use whole-subtree globs such as src/api/** or set outputs.codex.nested-glob-rules: false", r.Path, r.Name, destination, reason)
 	switch cfg.OnUnsupported {
 	case OnUnsupportedError:
@@ -75,7 +82,7 @@ func reportCodexGlobFallback(cfg *config.Config, target string, r spec.Entry, re
 	case OnUnsupportedSilent:
 		return nil
 	default:
-		NoteProject(message)
+		NoteTargetText("codex", spec.KindRule, 1, message)
 		return nil
 	}
 }

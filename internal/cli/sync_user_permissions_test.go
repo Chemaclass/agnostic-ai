@@ -121,8 +121,8 @@ func TestSyncUser_PermissionRulesCheckReportsDrift(t *testing.T) {
 	writeFile(t, rules, "permissions:\n  allow: [Read]\n")
 
 	// A spec rule the file lacks.
-	if _, _, err := runUserAgentTest("--only", "claude", "--check"); err == nil || !strings.Contains(err.Error(), path) {
-		t.Errorf("a missing spec rule must drift: %v", err)
+	if out, _, err := runUserAgentTest("--only", "claude", "--check"); err == nil || !strings.Contains(out, "      - "+homeRelative(path)+"\n") {
+		t.Errorf("a missing spec rule must drift: %v\n%s", err, out)
 	}
 	out, _, err := runUserAgentTest("--only", "claude", "--plan")
 	if err != nil || !strings.Contains(out, `add "Read" to permissions.allow`) {

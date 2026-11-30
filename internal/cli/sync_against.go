@@ -37,7 +37,7 @@ func validateAgainst(ref string, check, plan, watch, userLevel bool) error {
 		return nil
 	}
 	if ref != againstIndex && ref != againstHEAD {
-		return fmt.Errorf("--against: expected %q or %q, got %q", againstIndex, againstHEAD, ref)
+		return errs.Coded(errs.CodeFlagConflict, "--against: expected %q or %q, got %q", againstIndex, againstHEAD, ref)
 	}
 	if !check {
 		return errs.Coded(errs.CodeFlagConflict, "--against requires --check")

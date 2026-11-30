@@ -143,7 +143,7 @@ func setupFixture(t *testing.T) string {
 func silence(t *testing.T) {
 	t.Helper()
 	stdout, stderr := os.Stdout, os.Stderr
-	devnull, _ := os.Open(os.DevNull)
+	devnull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	os.Stdout = devnull
 	os.Stderr = devnull
 	t.Cleanup(func() {

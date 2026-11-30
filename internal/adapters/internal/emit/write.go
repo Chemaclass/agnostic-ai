@@ -261,7 +261,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return nil
 	}
 	if dryRun {
-		fmt.Printf("--- %s ---\n%s\n", path, preview.Display(path, content).Text)
+		s.dryRunPrintf("--- %s ---\n%s\n", path, preview.Display(path, content).Text)
 		return nil
 	}
 	if generatedOnly && !detailing {

@@ -2,6 +2,7 @@ package emit
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,8 +94,11 @@ type Session struct {
 	// planned holds the content this session wrote, captured, or
 	// previewed for each path an adapter watches, so an adapter can read
 	// its own output back. Only watched paths are kept, which bounds it.
-	planned     map[string]*string
-	backup      bool
+	planned map[string]*string
+	backup  bool
+	// dryRunOut receives what a dry run prints, in place of stdout, so
+	// targets emitted in parallel can print in target order.
+	dryRunOut   io.Writer
 	recording   bool
 	recorded    []string
 	detailing   bool
@@ -581,6 +585,24 @@ func (s *Session) SetBackup(b bool) {
 	s.mu.Lock()
 	s.backup = b
 	s.mu.Unlock()
+}
+
+// SetDryRunOutput sends what a dry run prints to w instead of stdout.
+func (s *Session) SetDryRunOutput(w io.Writer) {
+	s.mu.Lock()
+	s.dryRunOut = w
+	s.mu.Unlock()
+}
+
+// dryRunPrintf prints one dry-run line to the session's output.
+func (s *Session) dryRunPrintf(format string, a ...any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.dryRunOut == nil {
+		fmt.Printf(format, a...)
+		return
+	}
+	_, _ = fmt.Fprintf(s.dryRunOut, format, a...)
 }
 
 // StartCapture redirects subsequent WriteFile calls to an in-memory buffer

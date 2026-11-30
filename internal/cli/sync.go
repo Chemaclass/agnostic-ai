@@ -89,7 +89,7 @@ func newSyncCmd() *cobra.Command {
 	cmd.Flags().StringVar(&f.format, "format", checkFormatHuman, "With --check, drift report format: 'human' or 'github' (GitHub Actions ::error annotations)")
 	cmd.Flags().StringVar(&f.against, "against", "", "With --check, compare what Git holds instead of the working tree: 'index' (staged, for pre-commit hooks) or 'HEAD' (the last commit, for CI). Only outputs Git tracks are compared.")
 	cmd.Flags().BoolVar(&f.plan, "plan", false, "Show per-target added/changed counts without writing; with --diff, then a unified diff per changed file")
-	cmd.Flags().BoolVar(&f.backup, "backup", false, "Copy each existing target file to <path>.bak before overwriting (consumed by `agnostic-ai revert`; clear leftover .bak with `agnostic-ai cleanup --backups`)")
+	cmd.Flags().BoolVar(&f.backup, "backup", false, "Copy each existing target file to <path>.bak before overwriting (consumed by 'agnostic-ai revert'; clear leftover .bak with 'agnostic-ai cleanup --backups')")
 	cmd.Flags().BoolVar(&f.keepEdits, "keep-edits", false, "Leave each output edited since the last sync in place and list it, writing the rest (for post-checkout and post-merge hooks)")
 	cmd.Flags().BoolVar(&f.untrack, "untrack", false, "Remove a generated path from git's index when it is also gitignored (git rm --cached, working tree untouched). Not with --check, --plan, --dry-run, --watch, or --scope user.")
 	cmd.Flags().BoolVar(&f.allowEmptyTargets, "allow-empty-targets", false, "With an empty targets list, remove every file sync generated instead of keeping them; with --dry-run, name each file it would remove. Not with --check, --plan, --watch, or --scope user.")
@@ -166,6 +166,9 @@ type syncFlags struct {
 	allowEmptyTargets                                      bool
 	gitignoreFlag, format, against                         string
 	jobs                                                   int
+	// formatSet marks a --format the command line gave, even one equal
+	// to the default.
+	formatSet bool
 }
 
 // writes reports whether the run may write files, so it takes the lock.
@@ -184,13 +187,17 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		logOut = io.Discard
 		defer func() { logOut = previousOut }()
 	}
+	f.formatSet = cmd.Flags().Changed("format")
 	if err := validateSyncFlags(f); err != nil {
 		return err
 	}
 	if f.userLevel {
-		return runUserSync(cmd, userSyncOptions{targets: f.targets, only: f.only, except: f.except, dryRun: f.dryRun, check: f.check, backup: f.backup, plan: f.plan, watch: f.watch, watchPoll: f.watchPoll, jsonOut: f.jsonOut, allTargets: f.allTargets, diff: f.diff, format: f.format, gitignore: f.gitignoreFlag, jobs: f.jobs})
+		return runUserSync(cmd, userSyncOptions{targets: f.targets, only: f.only, except: f.except, dryRun: f.dryRun, check: f.check, backup: f.backup, plan: f.plan, watch: f.watch, watchPoll: f.watchPoll, jsonOut: f.jsonOut, allTargets: f.allTargets, diff: f.diff, format: f.format, formatSet: f.formatSet, gitignore: f.gitignoreFlag, jobs: f.jobs})
 	}
 	if err := refuseUserSource(".", userHomeSyncRemedy); err != nil {
+		return err
+	}
+	if err := exceptLeftNoneEarly(f); err != nil {
 		return err
 	}
 
@@ -278,6 +285,9 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	if run.effective, err = filterTargets(base, f.only, f.except); err != nil {
 		return err
 	}
+	if err := exceptLeftNone(run.effective, f.except); err != nil {
+		return err
+	}
 	// A preview of a tool use has not imported yet would pass while
 	// the next write would replace its native config.
 	if tree == nil {
@@ -289,6 +299,40 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		}
 	}
 	return run.dispatch()
+}
+
+// exceptLeftNone fails when --except removed every target. An empty
+// list means "the config targets" further down, so excluding everything
+// would otherwise sync everything.
+func exceptLeftNone(effective, except []string) error {
+	if len(except) == 0 || len(effective) > 0 {
+		return nil
+	}
+	return errs.Coded(errs.CodeFlagConflict, "--except leaves no target to sync: it excludes %s; drop one from --except", strings.Join(onceEach(except), ", "))
+}
+
+// exceptLeftNoneEarly runs exceptLeftNone before the lock and the
+// .gitignore block are written, so a rejected selection changes nothing.
+// Only a run that writes needs it: a read-only run checks after loading
+// the config it reads, which under --against is the one Git holds. A
+// config that does not load is left for the run to report.
+func exceptLeftNoneEarly(f syncFlags) error {
+	if len(f.except) == 0 || !f.writes() {
+		return nil
+	}
+	base := f.targets
+	if len(base) == 0 {
+		cfg, _, err := config.LoadWithSources(".")
+		if err != nil || noTargetsKept(cfg) {
+			return nil
+		}
+		base = cfg.Targets
+	}
+	effective, err := filterTargets(base, nil, f.except)
+	if err != nil {
+		return nil
+	}
+	return exceptLeftNone(effective, f.except)
 }
 
 // validateSyncFlags rejects flag combinations sync cannot honor, in a
@@ -318,6 +362,20 @@ func validateSyncFlags(f syncFlags) error {
 	}
 	if err := validateCheckFormat(f.format); err != nil {
 		return err
+	}
+	// Each flag below did nothing in these combinations, so the run
+	// looked like it honored them.
+	if (f.formatSet || f.format != checkFormatHuman) && !f.check {
+		return errs.Coded(errs.CodeFlagConflict, "--format requires --check")
+	}
+	if f.watchPoll && !f.watch {
+		return errs.Coded(errs.CodeFlagConflict, "--watch-poll requires --watch")
+	}
+	if f.plan && f.dryRun {
+		return errs.Coded(errs.CodeFlagConflict, "--plan cannot be combined with --dry-run")
+	}
+	if f.watch && f.plan {
+		return errs.Coded(errs.CodeFlagConflict, "--watch and --plan are incompatible")
 	}
 	if len(f.only) > 0 && len(f.except) > 0 {
 		return errs.Coded(errs.CodeFlagConflict, "--only and --except are mutually exclusive")
@@ -452,9 +510,6 @@ func (r syncRun) dispatch() error {
 	}
 	if f.check {
 		return r.checkDrift()
-	}
-	if f.watchPoll && !f.watch {
-		return errors.New("--watch-poll requires --watch")
 	}
 	if f.watch {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

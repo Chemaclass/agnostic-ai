@@ -114,8 +114,10 @@ func TestSyncUserCheck_MissingStateDriftsBesideAChangedFile(t *testing.T) {
 	statePath := filepath.ToSlash(filepath.Join(source, "state", "global.json"))
 
 	out, _, err := runUserAgentTest("--target", "claude", "--check", "--diff")
-	if nativeState := filepath.Join(source, "state", "global.json"); err == nil || !strings.Contains(err.Error(), nativeState) {
-		t.Fatalf("check error = %v, want drift naming %s", err, nativeState)
+	// The state is sync's own record, so the drift list leaves it out
+	// and --diff names it (#4190).
+	if err == nil {
+		t.Fatal("check passed beside a changed tool file")
 	}
 	if !strings.Contains(out, "would create ownership state "+statePath) {
 		t.Errorf("diff does not show the ownership state:\n%s", out)

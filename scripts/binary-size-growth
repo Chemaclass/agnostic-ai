@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# One summary line held until the run ends for every source, one plan report, the reconcile revision checks and the ledger record behind the import hints.
-65536
+# sync: groups user --check drift, counts user sync changes, orders dry-run output, and rejects flags that do nothing. macOS measures 45056 bytes; Linux measures about 8192 more.
+53248

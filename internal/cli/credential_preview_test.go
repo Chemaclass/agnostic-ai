@@ -70,7 +70,7 @@ func TestCredentialPreview_UserDiffHidesSecretOnlyChange(t *testing.T) {
 	var out bytes.Buffer
 	cmd := &cobra.Command{}
 	cmd.SetOut(&out)
-	err := checkUserWrites(cmd, []userWrite{{path: p, data: next}}, nil, "", userState{}, true)
+	err := checkUserWrites(cmd, []userWrite{{path: p, data: next}}, nil, "", userState{}, true, userCheckReport{fix: "agnostic-ai sync --scope user"})
 	if err == nil {
 		t.Error("secret-only drift must fail")
 	}

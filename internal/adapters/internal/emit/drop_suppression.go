@@ -101,7 +101,7 @@ func SuppressKnownCoverageNotes(known map[string]bool) int {
 			continue
 		}
 		seen[identity] = true
-		if !isKnown(DropRecord{Target: projectNoteTarget, Message: text}) {
+		if !isKnown(textDropRecordLocked(text)) {
 			texts = append(texts, text)
 		}
 	}

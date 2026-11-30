@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
 
@@ -134,7 +135,7 @@ func validateCheckFormat(format string) error {
 	case checkFormatHuman, checkFormatGitHub:
 		return nil
 	}
-	return fmt.Errorf("--format: expected %q or %q, got %q", checkFormatHuman, checkFormatGitHub, format)
+	return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", checkFormatHuman, checkFormatGitHub, format)
 }
 
 // errDriftDetected is the failure a drifting `sync --check` returns. It names

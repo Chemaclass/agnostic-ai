@@ -133,7 +133,7 @@ func TestPrintToolReads_NamesShareAColumnWithALongLocation(t *testing.T) {
 	}
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"}, true)
+	printToolReads(&out, cfg, b, []string{"cursor"})
 
 	names := map[string]string{"rules": "x, y", "agent": "reviewer"}
 	column := -1
@@ -168,28 +168,10 @@ func TestPrintToolReads_OneSpecShowsItsFolder(t *testing.T) {
 	}
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"}, true)
+	printToolReads(&out, cfg, b, []string{"cursor"})
 
 	if strings.Contains(out.String(), ".cursor/agents/reviewer.md") || !strings.Contains(out.String(), ".cursor/agents/ ") {
 		t.Errorf("the agent row must show the folder .cursor/agents/:\n%s", out.String())
-	}
-}
-
-// sync on its own prints the table as before.
-func TestPrintToolReads_SyncKeepsItsLayout(t *testing.T) {
-	longLocationProject(t)
-	cfg, b, err := loadProject(".")
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	var out strings.Builder
-
-	printToolReads(&out, cfg, b, []string{"cursor"}, false)
-
-	for _, want := range []string{"AGENTS.md, services/billing/internal/AGENTS.md x, y\n", "    1 agent          .cursor/agents/reviewer.md reviewer\n"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("sync layout lacks %q:\n%s", want, out.String())
-		}
 	}
 }
 

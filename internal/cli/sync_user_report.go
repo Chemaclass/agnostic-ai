@@ -2,13 +2,18 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // userFileRecord is a fileRecord with the key-level edits a user
@@ -104,35 +109,64 @@ func printUserPlan(cmd *cobra.Command, records []userFileRecord) error {
 	return nil
 }
 
-// refuseUserOverwrites stops a sync that would overwrite what the user
-// changed: a key conflict, a hand edit, or a file's comments.
-func refuseUserOverwrites(writes []userWrite, removals []string, old userState, source string) error {
-	var conflicts []string
+// userOverwriteBlocks are what stops a user sync without --backup: the
+// writes with a key set outside agnostic-ai (conflicts, by path), the
+// files edited since the last user-level sync, and the rewrites that drop
+// a file's comments. editErr is a failure to tell the hand edits.
+type userOverwriteBlocks struct {
+	conflicts map[string][]string
+	edited    []string
+	commented []string
+	editErr   error
+	// order keeps the conflicting paths in write order.
+	order []string
+}
+
+// findUserOverwriteBlocks lists what refuseUserOverwrites stops on, so a
+// check can name the same files.
+func findUserOverwriteBlocks(writes []userWrite, removals []string, old userState) userOverwriteBlocks {
+	b := userOverwriteBlocks{conflicts: map[string][]string{}}
 	for _, w := range writes {
-		for _, c := range w.conflicts {
-			conflicts = append(conflicts, w.path+": "+c)
+		if len(w.conflicts) > 0 {
+			b.order = append(b.order, w.path)
+			b.conflicts[w.path] = append(b.conflicts[w.path], w.conflicts...)
+		}
+		if w.dropsComments {
+			b.commented = append(b.commented, w.path)
+		}
+	}
+	b.edited, b.editErr = handEditedUserFiles(writes, removals, old)
+	return b
+}
+
+// err is the error that stops the sync, or nil: key conflicts first, then
+// hand edits, then dropped comments.
+func (b userOverwriteBlocks) err(source string) error {
+	var conflicts []string
+	for _, path := range b.order {
+		for _, c := range b.conflicts[path] {
+			conflicts = append(conflicts, path+": "+c)
 		}
 	}
 	if len(conflicts) > 0 {
 		return fmt.Errorf("%s; or rerun with --backup to overwrite and keep a .bak copy", strings.Join(conflicts, "; "))
 	}
-	edited, err := handEditedUserFiles(writes, removals, old)
-	if err != nil {
-		return err
+	if b.editErr != nil {
+		return b.editErr
 	}
-	if len(edited) > 0 {
-		return fmt.Errorf("edited since the last user-level sync: %s; move the edit into %s, or rerun with --backup to overwrite and keep a .bak copy", strings.Join(edited, ", "), source)
+	if len(b.edited) > 0 {
+		return fmt.Errorf("edited since the last user-level sync: %s; move the edit into %s, or rerun with --backup to overwrite and keep a .bak copy", strings.Join(b.edited, ", "), source)
 	}
-	var commented []string
-	for _, w := range writes {
-		if w.dropsComments {
-			commented = append(commented, w.path)
-		}
-	}
-	if len(commented) > 0 {
-		return fmt.Errorf("rewriting %s would drop its comments; rerun with --backup to rewrite and keep a .bak copy", strings.Join(commented, ", "))
+	if len(b.commented) > 0 {
+		return fmt.Errorf("rewriting %s would drop its comments; rerun with --backup to rewrite and keep a .bak copy", strings.Join(b.commented, ", "))
 	}
 	return nil
+}
+
+// refuseUserOverwrites stops a sync that would overwrite what the user
+// changed: a key conflict, a hand edit, or a file's comments.
+func refuseUserOverwrites(writes []userWrite, removals []string, old userState, source string) error {
+	return findUserOverwriteBlocks(writes, removals, old).err(source)
 }
 
 // printUserAdoptions names each file and settings key a dry run would
@@ -158,15 +192,158 @@ func settingsAdoptions(writes []userWrite) []string {
 	return out
 }
 
+// userCheckReport is how a user --check reports drift: what stops a
+// plain sync (blocks), the source folder edits move into, the --format,
+// and fix, the sync command that settles the rest for the targets the
+// check covered.
+type userCheckReport struct {
+	blocks              userOverwriteBlocks
+	source, format, fix string
+}
+
+// userSyncCommand is the user sync that writes the targets o selects, so
+// a check of one tool never suggests a write of every tool.
+func userSyncCommand(o userSyncOptions) string {
+	command := "agnostic-ai sync --scope user"
+	if len(o.targets) > 0 {
+		command += " -t " + strings.Join(o.targets, ",")
+	}
+	if len(o.only) > 0 {
+		command += " --only " + strings.Join(o.only, ",")
+	}
+	if len(o.except) > 0 {
+		command += " --except " + strings.Join(o.except, ",")
+	}
+	return command
+}
+
 // checkUserWrites fails when a planned write differs from disk or a
-// sync would remove a file, naming each one.
-func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, statePath string, next userState, diff bool) error {
+// sync would remove a file. It lists each one on its own line, grouped
+// by what settles it, as project --check does. The ownership state is
+// sync's own record, not a tool file, so it is never listed.
+func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, statePath string, next userState, diff bool, report userCheckReport) error {
+	if report.blocks.editErr != nil {
+		return report.blocks.editErr
+	}
+	edited, source, format, fix := report.blocks.edited, report.source, report.format, report.fix
 	drifted, err := userDrift(cmd, writes, removals, statePath, next, diff)
 	if err != nil {
 		return err
 	}
-	if len(drifted) > 0 {
-		return fmt.Errorf("user configuration drift: %s", strings.Join(drifted, ", "))
+	// handGone are hand-edited files a sync would remove, conflicted
+	// files hold a key set outside agnostic-ai, and commented ones lose
+	// their comments: plain sync stops on each, so each gets the advice
+	// refuseUserOverwrites gives.
+	var missing, stale, hand, handGone, leftover, conflicted, commented []string
+	for _, path := range drifted {
+		switch {
+		case path == statePath:
+		case len(report.blocks.conflicts[path]) > 0:
+			conflicted = append(conflicted, path)
+		case slices.Contains(report.blocks.commented, path):
+			commented = append(commented, path)
+		case slices.Contains(removals, path) && slices.Contains(edited, path):
+			handGone = append(handGone, path)
+		case slices.Contains(removals, path):
+			leftover = append(leftover, path)
+		case slices.Contains(edited, path):
+			hand = append(hand, path)
+		default:
+			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+				missing = append(missing, path)
+			} else {
+				stale = append(stale, path)
+			}
+		}
+	}
+	blocked := len(conflicted) + len(commented) + len(hand) + len(handGone)
+	n := blocked + len(missing) + len(stale) + len(leftover)
+	if n == 0 {
+		return nil
+	}
+	out := cmd.OutOrStdout()
+	if format == checkFormatGitHub {
+		if err := printUserDriftGitHub(out, userDriftGroups{missing, stale, hand, handGone, leftover, conflicted, commented, report.blocks.conflicts}, source, fix); err != nil {
+			return err
+		}
+		return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
+	}
+	lines := []string{term.Cross(out) + " user configuration: drift"}
+	group := func(paths []string, why string, detail func(string) string) {
+		if len(paths) == 0 {
+			return
+		}
+		lines = append(lines, fmt.Sprintf("    %d file%s %s:", len(paths), plural(len(paths)), why))
+		for _, p := range paths {
+			line := "      - " + homeRelative(p)
+			if detail != nil {
+				line += ": " + detail(p)
+			}
+			lines = append(lines, line)
+		}
+	}
+	// Once a file stops the run, plain sync settles nothing until it is
+	// dealt with, so the blocked files come first.
+	once := ""
+	if blocked > 0 {
+		once = ", once nothing above stops sync"
+	}
+	group(conflicted, "with a value set outside agnostic-ai (sync stops on it; rerun with --backup to overwrite and keep a .bak copy)", func(p string) string {
+		return strings.Join(report.blocks.conflicts[p], "; ")
+	})
+	group(commented, "whose rewrite would drop its comments (sync stops on it; rerun with --backup to rewrite and keep a .bak copy)", nil)
+	group(hand, "edited since the last user-level sync (move the edit into "+homeRelative(source)+", or sync with --backup to keep a .bak copy)", nil)
+	group(handGone, "edited since the last user-level sync, pending removal (move the edit into "+homeRelative(source)+" to keep it, or sync with --backup to remove it and keep a .bak copy)", nil)
+	group(missing, "missing (run `"+fix+"` to create"+once+")", nil)
+	group(stale, "out of date (run `"+fix+"` to update"+once+")", nil)
+	group(leftover, "no longer generated (run `"+fix+"` to remove"+once+")", nil)
+	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
+		return fmt.Errorf("write user-level check: %w", err)
+	}
+	hint := "to reconcile, run: " + fix
+	if blocked > 0 {
+		hint = "to reconcile, settle each file above that stops sync, then run: " + fix
+	}
+	if blocked < n {
+		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), hint); err != nil {
+			return fmt.Errorf("write user-level check: %w", err)
+		}
+	}
+	return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
+}
+
+// printUserDriftGitHub prints one GitHub Actions error annotation per
+// drifted user file, as project --check --format github does.
+// userDriftGroups are the drifted user files, grouped by what settles
+// them.
+type userDriftGroups struct {
+	missing, stale, hand, handGone, leftover, conflicted, commented []string
+	conflicts                                                       map[string][]string
+}
+
+func printUserDriftGitHub(out io.Writer, g userDriftGroups, source, fix string) error {
+	var lines []string
+	add := func(paths []string, why string) {
+		for _, p := range paths {
+			p = filepath.ToSlash(p)
+			lines = append(lines, fmt.Sprintf("::error file=%s::%s %s", githubProp(p), githubData(p), githubData(why)))
+		}
+	}
+	once := ""
+	if len(g.conflicted)+len(g.commented)+len(g.hand)+len(g.handGone) > 0 {
+		once = ", once nothing else stops sync"
+	}
+	for _, p := range g.conflicted {
+		add([]string{p}, "is blocked: "+strings.Join(g.conflicts[p], "; ")+"; or run "+fix+" --backup to overwrite and keep a .bak copy")
+	}
+	add(g.commented, "would lose its comments when rewritten, so sync stops on it; run "+fix+" --backup to rewrite and keep a .bak copy")
+	add(g.missing, "is missing; run "+fix+" to generate it"+once)
+	add(g.stale, "drifted from specs; run "+fix+" to reconcile"+once)
+	add(g.hand, "was edited since the last user-level sync; move the edit into "+filepath.ToSlash(source)+", then run "+fix)
+	add(g.handGone, "was edited since the last user-level sync and is no longer generated; move the edit into "+filepath.ToSlash(source)+" to keep it, or run "+fix+" --backup to remove it and keep a .bak copy")
+	add(g.leftover, "is no longer generated; run "+fix+" to remove it"+once)
+	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
+		return fmt.Errorf("write user-level check: %w", err)
 	}
 	return nil
 }

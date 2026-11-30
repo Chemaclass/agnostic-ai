@@ -22,13 +22,13 @@ agnostic-ai sync --only claude,cursor
 |------|-------------|
 | `-t, --target <list>` | Comma-separated targets (default: all in config). |
 | `--only <list>` | Write only these targets. Unknown names error. |
-| `--except <list>` | Write all configured targets but these. Unknown names error. Not with `--only`. |
+| `--except <list>` | Write all configured targets but these. Unknown names error, and so does a list that excludes every target. Not with `--only`. |
 | `--all` | Write every configured target, skipping the [first-sync picker](#first-sync-target-picker). |
 | `--dry-run` | Print to stdout instead of writing. Files whose spec is gone show only with `--diff`. |
-| `--plan` | Print added and changed counts per target. Writes nothing. Exits 0, or 1 on drift with `--check`. Ignores `--format`. |
+| `--plan` | Print added and changed counts per target. Writes nothing. Exits 0, or 1 on drift with `--check`. Ignores `--format`. Not with `--dry-run` or `--watch`. |
 | `--check` | Exit non-zero if files on disk differ from what sync would write. Writes nothing. |
 | `--diff` | With `--check`, `--plan`, or `--dry-run`, print a diff per changed file. Errors alone, and with `--watch` or `--keep-edits`. |
-| `--watch` | Stay running and [re-write on changes](#watch-mode). Not with `--check`. |
+| `--watch` | Stay running and [re-write on changes](#watch-mode). Not with `--check` or `--plan`. |
 | `--json` | Print [JSON](#json-output). Not with `--watch` or `--diff`. |
 
 {% <details summary="More flags: --against, --format, --backup, --keep-edits, --untrack, --jobs and others"> %}
@@ -36,13 +36,13 @@ agnostic-ai sync --only claude,cursor
 | Flag | Description |
 |------|-------------|
 | `--against <index\|HEAD>` | With `--check`, compare the staged (`index`) or last committed (`HEAD`) specs with the outputs Git holds there. See [what `--against` compares](#against-details) and [git hooks](@/docs/git-hooks.md#check-staged-files). Not with `--plan`, `--watch`, or `--scope user`. |
-| `--format <human\|github>` | With `--check`: a `human` table (default) or `github` Actions annotations. `--json` wins. |
+| `--format <human\|github>` | Requires `--check`: a `human` table (default) or `github` Actions annotations. `--json` wins. |
 | `--backup` | Copy each existing output to `<path>.bak` before overwriting, with the file's permissions. Pair with `revert`. |
 | `--keep-edits` | Write every output except those edited since the last sync, printing `~ kept <path>` for each (stderr under `--quiet`). With no sync record, "edited" means a tracked output that differs from `HEAD`. Exits 0. For [git hooks](@/docs/git-hooks.md#regenerate-on-checkout). Not with `--check`, `--plan`, `--watch`, or `--scope user`. |
 | `--allow-empty-targets` | With an empty `targets` list, remove every file sync generated. Not with `--check`, `--plan`, `--watch`, or `--scope user`. |
 | `--untrack` | Run `git rm --cached` on generated paths git tracks and ignores. The working copy stays. Not with `--check`, `--plan`, `--dry-run`, `--watch`, or `--scope user`. |
 | `--gitignore <on\|off>` | Override `gitignore.enabled` for this run. |
-| `--watch-poll` | With `--watch`, poll every 200 ms. For network mounts and container volumes. |
+| `--watch-poll` | Requires `--watch`. Polls every 200 ms. For network mounts and container volumes. |
 | `--jobs <n>` | Write targets in [parallel](#parallel-emission): `0` (default) is one per CPU, `1` is serial. |
 | `--scope user` | Install user-level specs from `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai/`) into each tool's user config. See [user configuration](@/docs/global-configuration.md). |
 
@@ -79,10 +79,13 @@ agnostic-ai sync --only claude,cursor
 
 - `sync --scope user` works outside a project. It never loads project config or packs.
 - It loads overrides from `local/` in the source root, and `targets` and `on-unsupported` from an optional `agnostic-ai.yaml` there.
+- With no `targets` there and no `-t` or `--only`, it writes every supported tool and says so on stderr, naming that file.
 - A tool you remove from `targets` loses the skills and agents sync wrote for it on the next run without `--target`. Its instructions file, hooks, settings, and MCP servers stay.
 - Accepted: `--target`, `--only`, `--except`, `--dry-run`, `--check`, `--backup`, `--plan`, `--json`, and `--diff` with `--dry-run`, `--check`, or `--plan`.
 - Rejected: `--watch`, `--gitignore`, `--jobs`, and `--plan` with `--dry-run`.
 - `--plan` lists each file a sync would create, update, or delete, with key-level settings and MCP edits. `--json` adds a `keys` list per settings or MCP file.
+- A run ends with `Synced user configuration to 2 targets. 4 created.`, or `All files up to date.` when nothing changed. `-v` lists each file created (`+`), updated (`~`), or removed (`-`). With no user specs it names the folder to add them to.
+- `--check` lists each drifted file on its own line, grouped as missing, out of date, edited since the last user-level sync, and no longer generated. A file that stops sync, such as a settings key set outside agnostic-ai, comes first with how to settle it. `--format github` prints one annotation per file instead.
 - Files per tool: [user-level output](@/docs/global-configuration-reference.md#global-output), [MCP servers](@/docs/global-configuration-reference.md#global-mcp-servers), [model, effort, and permissions](@/docs/global-configuration-reference.md#global-default-model-and-effort).
 
 </details>
@@ -101,6 +104,7 @@ With nothing to do, `sync` prints `✓ 26 targets up to date · 49ms`. After an 
 
 - Each list shows three paths (`-vv` lists all). A `config` spec means `agnostic-ai.yaml` changed.
 - The `!` line (absent outside a git repository) lists changed files git tracks or does not ignore.
+- A target's first sync lists what each tool now reads, as [`use`](@/docs/cli-reference/start.md#use) does. The names start in one column for every tool, and a tool with nothing to list is left out.
 
 ### Hand edits
 

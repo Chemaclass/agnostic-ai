@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -80,9 +81,6 @@ type syncRunOptions struct {
 	// in this run. An MCP file one of them read that the pass writes
 	// again with the same servers is no hand edit.
 	imported []string
-	// alignedReads prints the "now reads" table in the layout `use`
-	// asks for. A sync run on its own keeps the layout it had.
-	alignedReads bool
 }
 
 // runSyncPass is one sync pass. With keepEdits, an output edited since the
@@ -315,7 +313,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		logOut = originalLog
 	}
 	if verbosity >= levelDefault && (!opts.quietWhenClean || w.report.filesChanged() > 0 || len(toList) > 0) {
-		w.render(cfg, b, toList, time.Since(start), opts.alignedReads)
+		w.render(cfg, b, toList, time.Since(start))
 	}
 	if verbosity == levelVerbose {
 		_, _ = fmt.Fprint(logOut, earlyMessages.String())
@@ -365,6 +363,19 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 	// likely typo of a project skill only warns.
 	for _, is := range agentSkillTypos(ownSpecs(b)) {
 		summaryf("%s %s: %s\n", bang(), is.Path, is.Message)
+	}
+	// validate rejects these hooks, yet the write pass emits them: a
+	// made-up event lands in every tool file and a hook with no event in
+	// none. A warning, not routine status, so it survives --quiet. A
+	// hook for none of this run's targets reaches no file here.
+	var hooks []spec.Entry
+	for _, e := range own {
+		if e.Kind == spec.KindHook && slices.ContainsFunc(targets, e.EmitsTo) {
+			hooks = append(hooks, e)
+		}
+	}
+	for _, is := range lintHookEvents(hooks, targets) {
+		keptf("%s %s: %s\n", bang(), filepath.ToSlash(is.Path), is.Message)
 	}
 	for _, f := range lintMalformedGlobs(unscoped) {
 		summaryf("%s %s: %s (%s); the rule loads in every session\n", bang(), filepath.ToSlash(f.Path), f.Message, f.Code)
@@ -459,9 +470,8 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 }
 
 // render prints the pass report, the per-target rows under -v, and, on a
-// target's first sync, what each tool now reads, in the layout
-// alignedReads picks (see printToolReads).
-func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, took time.Duration, alignedReads bool) {
+// target's first sync, what each tool now reads.
+func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, took time.Duration) {
 	if verbosity == levelVerbose {
 		w.report.renderCompact(logOut, len(w.emitted), took)
 	} else {
@@ -473,7 +483,7 @@ func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, 
 	// The first sync is where the setup pays off, so it shows what
 	// each tool now reads from the one source.
 	if len(toList) > 0 {
-		printToolReads(logOut, cfg, b, toList, alignedReads)
+		printToolReads(logOut, cfg, b, toList)
 	}
 }
 
@@ -1294,7 +1304,7 @@ func validateGitignoreFlag(flag string) error {
 		return nil
 	}
 	if _, err := parseSwitch(flag); err != nil {
-		return fmt.Errorf("--gitignore: %w", err)
+		return errs.Coded(errs.CodeFlagConflict, "--gitignore: %v", err)
 	}
 	return nil
 }
