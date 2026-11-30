@@ -106,3 +106,20 @@ func TestLint_QuietProtectedPathPreviewKeepsAdapterWarningLocal(t *testing.T) {
 		t.Errorf("quiet lint reported an adapter preview warning: %q", all)
 	}
 }
+
+func TestLint_ProtectedPathPreviewKeepsReviewNotesLocal(t *testing.T) {
+	dir := budgetProject(t, "targets: [codex, opencode]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/settings/protected.yaml"), "protected:\n  paths: [AGENTS.md]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/reviews/paths.md"), "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n")
+	legacy := adapters.DefaultNotes()
+	legacy.ResetCoverageNotes()
+	t.Cleanup(legacy.ResetCoverageNotes)
+
+	out, err := runCLI(t, "lint")
+	if err != nil || len(findingLines(out, "LINT022")) == 0 {
+		t.Fatalf("lint did not check the protected entry point: %v\n%s", err, out)
+	}
+	if count := legacy.PendingCoverageNotesCount(); count != 0 {
+		t.Errorf("entry-point preview recorded %d notes in the shared collector", count)
+	}
+}
