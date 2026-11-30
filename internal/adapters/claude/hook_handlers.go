@@ -2,6 +2,7 @@ package claude
 
 import (
 	"path/filepath"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -69,6 +70,19 @@ func hookHandlers(h spec.Entry) []claudehooks.CommandEntry {
 // CommandHandlers returns the command handlers sync writes for h.
 func CommandHandlers(h spec.Entry) []claudehooks.CommandEntry {
 	if kind, _ := h.Meta["type"].(string); kind != "" && kind != "command" {
+		return nil
+	}
+	return hookHandlers(h)
+}
+
+// HandlersOfType returns the handlers sync writes for h when its type,
+// command by default, is one of kinds, and none otherwise.
+func HandlersOfType(h spec.Entry, kinds ...string) []claudehooks.CommandEntry {
+	kind, _ := h.Meta["type"].(string)
+	if kind == "" {
+		kind = "command"
+	}
+	if !slices.Contains(kinds, kind) {
 		return nil
 	}
 	return hookHandlers(h)

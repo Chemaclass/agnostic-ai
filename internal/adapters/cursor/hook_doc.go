@@ -14,7 +14,7 @@ func HooksFilePath(cfg *config.Config) string {
 // HookDoc renders the hooks file sync writes for h alone, or nil when h
 // produces no handler.
 func HookDoc(h spec.Entry) ([]byte, error) {
-	byEvent := buildHooks([]spec.Entry{h})
+	byEvent := buildHooks([]spec.Entry{h}, false)
 	if len(byEvent) == 0 {
 		return nil, nil
 	}

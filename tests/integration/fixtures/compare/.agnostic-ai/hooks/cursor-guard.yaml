@@ -1,0 +1,4 @@
+name: cursor-guard
+target: cursor
+event: beforeShellExecution
+command: ./scripts/guard.sh

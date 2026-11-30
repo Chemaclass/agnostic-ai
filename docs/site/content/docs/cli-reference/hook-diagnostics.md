@@ -42,7 +42,7 @@ When the matcher does not match the tool or source, that tool reports `allow` an
 
 ### Skip unsupported events {#missing-event-replies}
 
-A tool without the hook's event, such as Codex for `Notification`, is not run. Sync writes a hook's `event:` to `.cursor/hooks.json` as written, so on Cursor the line carries a `note` that the file holds the hook under a name Cursor does not list. The note does not fail the run.
+A tool without the hook's event, such as Codex for `Notification`, is not run. Sync leaves a hook out of `.cursor/hooks.json` when Cursor has no event of that name, such as `PreToolUse`. The Cursor line then carries a `note` that says so, and a second one when Cursor runs the Claude Code copy from `.claude/settings.json` instead. `hook run` does not run that copy. With no Claude Code copy, because `claude` is not a target or the hook excludes it, such a Cursor line fails `--expect`; add `target-exclude: cursor` or a portable `on:` event.
 
 ### Use the configured timeout {#timeout-replies}
 

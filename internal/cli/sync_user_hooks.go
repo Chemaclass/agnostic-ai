@@ -64,7 +64,9 @@ func mergeUserHooksData(path, format string, target userHookTarget, entries []sp
 	}
 	// Nothing managed, nothing previously managed, no file: leave the
 	// user's home directory untouched rather than seeding an empty one.
-	if f.absent && len(entries) == 0 && len(previous) == 0 {
+	// A session target hook kept for another tool's copy still counts.
+	keep := target.mode == hookTargetSessionEnv && target.keepTarget
+	if f.absent && len(entries) == 0 && len(previous) == 0 && !keep {
 		return nil, nil
 	}
 	f.target, f.next, f.warn = target, next, warn
@@ -426,6 +428,7 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 		}
 		told = told || p.spec
 	}
+	told = told || f.target.mode == hookTargetSessionEnv && f.target.keepTarget
 	if f.target.mode == hookTargetSessionEnv && told {
 		item := map[string]any{"command": cursor.HookTargetCommand}
 		if err := place(cursor.HookTargetEvent, item, item); err != nil {
@@ -830,6 +833,9 @@ type userHookTarget struct {
 	// specHooks counts the leading entries that come from hook specs;
 	// the rest, such as Cursor's context bridge, are sync's own.
 	specHooks int
+	// keepTarget places the session target hook even with no spec hook,
+	// as Cursor runs the Claude Code copy of a hook it leaves out.
+	keepTarget bool
 	// record, when set, receives each spec hook's record as the file
 	// gets it, for the Apply confirm.
 	record func(entry spec.Entry, item any)

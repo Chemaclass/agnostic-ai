@@ -90,6 +90,7 @@ func lspLint(root string, searchAbove bool) (map[string][]lsp.Diagnostic, error)
 	}
 	b.ApplyModelTiers(cfg.Models)
 	findings := collectLintFindings(cfg.Targets, projectKindSupport(cfg), b)
+	findings = append(findings, lintCursorHookEvents(cfg, b.Hooks, cfg.Targets)...)
 	findings = append(findings, lintModels(cfg.Models, filepath.Join(root, config.ConfigFileName), cfg.Targets, targetsSupportingKind, b)...)
 	findings = append(findings, lintTargetRefusals(cfg, cfg.Targets, b, filepath.Join(root, config.ConfigFileName))...)
 	findings = withoutBuiltinFindings(findings, b)

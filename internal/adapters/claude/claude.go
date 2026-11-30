@@ -176,7 +176,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	hooksForSettings := append(GuardCursorCopies(cfg, hooks), setupHooks...)
+	hooksForSettings := append(GuardCursorCopies(cfg, hooks, sess.CursorHookCopy), setupHooks...)
 	if err := writeSettings(sess, append(hooksForSettings, cloudHooks...), b.Settings, b.MCPs, dir, cfg, dryRun); err != nil {
 		return err
 	}

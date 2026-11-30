@@ -305,6 +305,7 @@ func lintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 		findings = append(findings, lintProjectApprovals(".")...)
 	}
 	findings = append(findings, lintGeminiHookVariables(scope.cfg, scope.targets, scope.bundle)...)
+	findings = append(findings, lintCursorHookEvents(scope.cfg, scope.bundle.Hooks, scope.targets)...)
 	findings = append(findings, lintCodexMCPEnvironment(scope.targets, scope.bundle)...)
 	findings = append(findings, lintMCPTimeoutSeconds(scope.targets, scope.bundle)...)
 	configPath := config.ConfigFileName

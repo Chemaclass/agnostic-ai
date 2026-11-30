@@ -59,6 +59,7 @@ package cursor
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -248,7 +249,12 @@ type hooksDoc struct {
 // emitted `command:` paths resolve.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
-	byEvent := buildHooks(hooks)
+	if err := ReportDroppedHookEvents(cfg.OnUnsupported, path, hooks); err != nil {
+		return err
+	}
+	byEvent := buildHooks(hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
+		return DroppedHookEvent(h) != "" && sess.ClaudeHookCopy(h)
+	}))
 	if len(byEvent) == 0 {
 		// Releasing the file takes out only sync's entries. Cursor needs
 		// `version` beside any hook the user wrote, so it stays theirs.
@@ -280,19 +286,24 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 }
 
 // buildHooks groups hook specs by their `event` frontmatter into Cursor's
-// `hooks.<event> = [{command, matcher?}, ...]` shape. Cursor passes the
-// event name through verbatim (no cross-tool translation), so a cursor
-// hook spec sets `event:` to a Cursor lifecycle name (e.g.
-// `beforeShellExecution`, `afterFileEdit`). `matcher` is omitted when
+// `hooks.<event> = [{command, matcher?}, ...]` shape. Cursor reads only
+// its own lifecycle names there (e.g. `beforeShellExecution`,
+// `afterFileEdit`), so a hook on any other event, such as Claude Code's
+// PreToolUse, is left out, and ReportDroppedHookEvents says so.
+// `matcher` is omitted when
 // absent. A `command:` list yields one entry per element. The optional
 // Cursor entry fields `timeout` (seconds), `loop_limit`, and
 // `failClosed` pass through from the same-named spec Meta keys.
-func buildHooks(hooks []spec.Entry) map[string]any {
+//
+// keepTarget writes the sessionStart hook that names the target even
+// when no command survives, because Cursor runs the Claude Code copy of
+// a hook left out here and that copy reads the variable.
+func buildHooks(hooks []spec.Entry, keepTarget bool) map[string]any {
 	byEvent := map[string][]map[string]any{}
 	commands := 0
 	for _, h := range hooks {
 		event, _ := h.Meta["event"].(string)
-		if event == "" {
+		if !HasHookEvent(event) {
 			continue
 		}
 		if kind, _ := h.Meta["type"].(string); kind == "prompt" {
@@ -333,7 +344,7 @@ func buildHooks(hooks []spec.Entry) map[string]any {
 			byEvent[event] = append(byEvent[event], entry)
 		}
 	}
-	if commands > 0 {
+	if commands > 0 || keepTarget {
 		byEvent[HookTargetEvent] = append([]map[string]any{{"command": HookTargetCommand}}, byEvent[HookTargetEvent]...)
 	}
 	out := map[string]any{}

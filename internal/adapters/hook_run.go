@@ -32,7 +32,11 @@ import (
 
 // HookHandlers returns the command handlers sync writes for h on target,
 // for the targets hookrun builds payloads for.
-func HookHandlers(cfg *config.Config, target string, h spec.Entry) ([]hookrun.Handler, error) {
+//
+// sources, when given, are the project's hook specs: the Claude Code
+// copy of a portable hook exits under Cursor only when Cursor's hooks
+// file holds its own copy, which needs the spec h came from.
+func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...spec.Entry) ([]hookrun.Handler, error) {
 	h = emit.TargetHook(target, h)
 	var out []hookrun.Handler
 	switch target {
@@ -41,7 +45,7 @@ func HookHandlers(cfg *config.Config, target string, h spec.Entry) ([]hookrun.Ha
 			out = append(out, hookrun.Handler{Command: c.Command, Timeout: time.Duration(c.Timeout) * time.Second})
 		}
 	case "claude":
-		for _, c := range claude.CommandHandlers(claude.GuardCursorCopies(cfg, []spec.Entry{h})[0]) {
+		for _, c := range claude.CommandHandlers(claude.GuardCursorCopies(cfg, []spec.Entry{h}, CursorWritesCheck(cfg, sources))[0]) {
 			out = append(out, hookrun.Handler{Command: c.Command, Args: c.Args, Shell: c.Shell, If: c.If, Timeout: time.Duration(c.Timeout) * time.Second, FailClosed: c.OnFailure == "block"})
 		}
 	case "codex":
@@ -277,4 +281,13 @@ func HookPluginRoot(cfg *config.Config, target string) string {
 		return goose.PluginRoot(cfg)
 	}
 	return ""
+}
+
+// CursorWritesCheck is the Cursor copy check GuardCursorCopies takes, or
+// nil when no sources are known.
+func CursorWritesCheck(cfg *config.Config, sources []spec.Entry) func(spec.Entry) bool {
+	if len(sources) == 0 {
+		return nil
+	}
+	return cursorHookCopyBySource(cfg, sources)
 }

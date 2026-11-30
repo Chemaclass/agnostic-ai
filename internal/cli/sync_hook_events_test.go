@@ -37,7 +37,6 @@ func TestSync_WarnsOnHooksValidateRejects(t *testing.T) {
 	}
 	for _, want := range []string{
 		"    1 hook           .claude/settings.json  bad",
-		"    1 hook           .cursor/hooks.json     bad",
 		"    1 hook           .codex/hooks.json      bad",
 	} {
 		found := false
@@ -49,6 +48,10 @@ func TestSync_WarnsOnHooksValidateRejects(t *testing.T) {
 		if !found {
 			t.Errorf("no line %q:\n%s", want, log.String())
 		}
+	}
+	// Cursor has no Bogus event, so sync leaves the hook out of its file.
+	if strings.Contains(log.String(), ".cursor/hooks.json") {
+		t.Errorf("cursor listed as reading a hook it never gets:\n%s", log.String())
 	}
 }
 

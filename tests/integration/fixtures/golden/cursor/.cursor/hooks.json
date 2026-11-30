@@ -1,12 +1,6 @@
 {
   "version": 1,
   "hooks": {
-    "PostToolUse": [
-      {
-        "command": "echo edited",
-        "matcher": "Edit"
-      }
-    ],
     "beforeShellExecution": [
       {
         "command": ".cursor/hooks/shared-guard.sh"

@@ -38,7 +38,7 @@ func mergedClaudeHookSpecs(cfg *config.Config, b spec.Bundle) []string {
 		h = adapters.TargetHook("claude", h)
 		event, _ := h.Meta["event"].(string)
 		matcher, _ := h.Meta["matcher"].(string)
-		handlers := claude.CommandHandlers(claude.GuardCursorCopies(cfg, []spec.Entry{h})[0])
+		handlers := claude.CommandHandlers(claude.GuardCursorCopies(cfg, []spec.Entry{h}, adapters.CursorWritesCheck(cfg, b.Hooks))[0])
 		if len(handlers) < 2 {
 			continue
 		}
