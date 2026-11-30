@@ -149,9 +149,15 @@ func TestUseDryRun_PlansTheLegacyAntigravityMove(t *testing.T) {
 
 	out := assertDryRunMatchesRealRun(t, dir, "gemini")
 
-	if !strings.Contains(out, "  would move .agent/AGENTS.md to .agent/AGENTS.md.bak.1\n") {
-		t.Errorf("the plan misses the legacy move:\n%s", out)
-	}
+	assertLines(t, out, []string{
+		"would add gemini to targets in agnostic-ai.yaml",
+		"import plan: no tool config to import",
+		"sync plan:",
+		"  would move .agent/AGENTS.md to .agent/AGENTS.md.bak.1",
+		"  would create GEMINI.md",
+		"\U00002713 would sync 3 targets",
+		"nothing was written; run agnostic-ai use gemini to write this plan",
+	})
 	if _, err := os.Stat(filepath.Join(dir, ".agent/AGENTS.md.bak.1")); err != nil {
 		t.Errorf("the real run did not make the numbered backup: %v", err)
 	}

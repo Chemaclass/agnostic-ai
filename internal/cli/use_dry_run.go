@@ -199,7 +199,24 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = slices.DeleteFunc(p.sync, func(line string) bool { return line == "remove "+from })
 		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
 	}
+	slices.SortStableFunc(p.sync, func(a, b string) int { return strings.Compare(planLinePath(a), planLinePath(b)) })
 	return notesErr
+}
+
+// planLinePath returns the path a sync plan line is about, the one the
+// plan sorts by: the file a backup line saves sorts with that file.
+func planLinePath(line string) string {
+	for _, prefix := range []string{"save the hand edit to ", "keep ", "move "} {
+		if rest, ok := strings.CutPrefix(line, prefix); ok {
+			for _, sep := range []string{" as ", " to "} {
+				if path, _, ok := strings.Cut(rest, sep); ok {
+					return path
+				}
+			}
+		}
+	}
+	_, path, _ := strings.Cut(line, " ")
+	return path
 }
 
 // loadPreviewProject loads the project in the preview copy, the way the
