@@ -829,8 +829,9 @@ func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFi
 // rule there codex cannot scope. Codex's own emit keeps no such note, so a
 // codex run whose file another target wins notes only what lands.
 //
-// VS Code: a run that writes either file VS Code chat loads notes that it
-// loads both, once both exist after the run. A run without Copilot leaves
+// VS Code: a run that writes either file VS Code chat loads, its native
+// Copilot instructions file or AGENTS.md, notes that it loads both, once
+// both exist after the run. A run without Copilot leaves
 // the settings file alone, so the key's current value decides.
 //
 // Both read files, not settings: a configured path the run renders
@@ -854,12 +855,15 @@ func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []ent
 		_, err := os.Stat(path)
 		return err == nil
 	}
-	copilot := adapters.EntryPointPath(cfg, "copilot")
-	if (written(copilot) >= 0 || written("AGENTS.md") >= 0) && existsAfter(copilot) && existsAfter("AGENTS.md") &&
-		vscodeReadsRootAgents(cfg, run) {
-		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
+	if (written(vscodeCopilotInstructions) >= 0 || written("AGENTS.md") >= 0) &&
+		existsAfter(vscodeCopilotInstructions) && existsAfter("AGENTS.md") && vscodeReadsRootAgents(cfg, run) {
+		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both " + vscodeCopilotInstructions + " and AGENTS.md; set it to false to load the instructions once")
 	}
 }
+
+// vscodeCopilotInstructions is the Copilot instructions file VS Code chat
+// loads. It reads only this path, whatever outputs.copilot.file says.
+const vscodeCopilotInstructions = ".github/copilot-instructions.md"
 
 // runWrittenFiles returns the final content of each path a run writes:
 // its instructions files and its targets' adapter outputs, with each

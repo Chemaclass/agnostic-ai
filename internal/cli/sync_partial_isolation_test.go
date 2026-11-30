@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -424,4 +425,45 @@ func TestSync_VSCodeNoteSkipsAnEmptyRulesFileItDoesNotWrite(t *testing.T) {
 			t.Errorf("%v --json carried %d VS Code notes, want none: %q", args, len(got), got)
 		}
 	})
+}
+
+// VS Code reads only .github/copilot-instructions.md, whatever
+// outputs.copilot.file says. A codex run notes that VS Code loads both
+// files only when that native file exists, not Copilot's override.
+func TestSync_VSCodeNoteChecksTheNativeCopilotFile(t *testing.T) {
+	const note = "keeps chat.useAgentsMdFile on"
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  int
+	}{
+		{"override only", map[string]string{"COPILOT.md": "# Copilot instructions\n"}, 0},
+		{"native file", map[string]string{"COPILOT.md": "# Copilot instructions\n", ".github/copilot-instructions.md": "# Copilot instructions\n"}, 1},
+	} {
+		setup := func(t *testing.T) *bytes.Buffer {
+			t.Helper()
+			files := maps.Clone(c.files)
+			files[".vscode/settings.json"] = "{\"chat.useAgentsMdFile\": true}\n"
+			return partialIsolationProject(t, partialIsolationCase{
+				config: "version: 1\ntargets: [codex, copilot]\noutputs:\n  copilot:\n    file: COPILOT.md\n",
+				files:  files,
+			})
+		}
+		t.Run(c.name+"/text", func(t *testing.T) {
+			log := setup(t)
+			out, err := runCLI(t, "sync", "-t", "codex")
+			if err != nil {
+				t.Fatalf("sync -t codex: %v\n%s", err, out)
+			}
+			if n := strings.Count(out+log.String(), note); n != c.want {
+				t.Errorf("sync -t codex printed the VS Code note %d times, want %d:\n%s%s", n, c.want, out, log)
+			}
+		})
+		t.Run(c.name+"/json", func(t *testing.T) {
+			setup(t)
+			if got := syncJSONMessagesWith(t, note, "sync", "-t", "codex", "--json"); len(got) != c.want {
+				t.Errorf("sync -t codex --json carried %d VS Code notes, want %d: %q", len(got), c.want, got)
+			}
+		})
+	}
 }
