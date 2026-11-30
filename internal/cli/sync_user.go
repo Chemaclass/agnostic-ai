@@ -219,6 +219,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 		cmd: cmd, o: o, warn: warn, source: source, statePath: statePath,
 		writes: writes, removals: removals, existing: existingPaths(removals), adopted: adopted, trees: trees,
 		old: old, next: next, drops: drops, targets: len(targets), jsonWritten: &jsonWritten,
+		empty: len(bundle.All()) == 0 && len(bytes.TrimSpace(instructions)) == 0 && len(removals) == 0,
 	}
 	if pin, ok := cmd.Context().Value(userSyncPinKey{}).(*userSyncPin); ok {
 		pin.commands = plan.syncCommands()
@@ -353,6 +354,8 @@ type userRun struct {
 	old, next          userState
 	drops              syncDrops
 	targets            int
+	// empty is set when the user source holds nothing to write.
+	empty bool
 	// jsonWritten tells runUserSync the JSON carried its held warnings.
 	jsonWritten *bool
 }
@@ -476,10 +479,8 @@ func (r userRun) apply() error {
 			return err
 		}
 	}
-	var applied []userFileRecord
-	if r.o.jsonOut {
-		applied = userFileRecords(r.writes, r.existing, r.statePath, r.next, false)
-	}
+	// Read before the writes, so the summary can say what changed.
+	applied := userFileRecords(r.writes, r.existing, r.statePath, r.next, false)
 	linked, err := applyUserChanges(r.writes, r.removals, r.o.backup, r.next.removalGuards)
 	if err != nil {
 		return err
@@ -504,7 +505,45 @@ func (r userRun) apply() error {
 			return fmt.Errorf("write adoption note: %w", err)
 		}
 	}
-	if _, err := fmt.Fprintf(r.cmd.OutOrStdout(), "Synced user configuration to %d target%s.\n", r.targets, plural(r.targets)); err != nil {
+	return r.summary(applied)
+}
+
+// summary names each changed file under -v and counts them, or says
+// nothing changed. The ownership state is sync's own record, not a tool
+// file, so it is not counted. With no user spec at all it prints the
+// hint list --scope user prints.
+func (r userRun) summary(applied []userFileRecord) error {
+	out := r.cmd.OutOrStdout()
+	counts := map[string]int{}
+	for _, rec := range applied {
+		if filepath.FromSlash(rec.Path) == r.statePath {
+			continue
+		}
+		counts[rec.Action]++
+		if verbosity >= levelVerbose {
+			mark := map[string]string{"create": "+", "update": "~", "delete": "-"}[rec.Action]
+			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, homeRelative(filepath.FromSlash(rec.Path))); err != nil {
+				return fmt.Errorf("write sync summary: %w", err)
+			}
+		}
+	}
+	var parts []string
+	for _, c := range []struct{ action, label string }{{"create", "created"}, {"update", "updated"}, {"delete", "removed"}} {
+		if n := counts[c.action]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, c.label))
+		}
+	}
+	changed := "All files up to date."
+	if len(parts) > 0 {
+		changed = strings.Join(parts, ", ") + "."
+	}
+	if _, err := fmt.Fprintf(out, "Synced user configuration to %d target%s. %s\n", r.targets, plural(r.targets), changed); err != nil {
+		return fmt.Errorf("write sync summary: %w", err)
+	}
+	if !r.empty {
+		return nil
+	}
+	if _, err := fmt.Fprintln(r.warn, checkScope{userLevel: true, source: r.source}.emptyHint()); err != nil {
 		return fmt.Errorf("write sync summary: %w", err)
 	}
 	return nil

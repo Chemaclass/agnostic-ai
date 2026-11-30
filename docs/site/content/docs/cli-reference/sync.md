@@ -83,6 +83,8 @@ agnostic-ai sync --only claude,cursor
 - Accepted: `--target`, `--only`, `--except`, `--dry-run`, `--check`, `--backup`, `--plan`, `--json`, and `--diff` with `--dry-run`, `--check`, or `--plan`.
 - Rejected: `--watch`, `--gitignore`, `--jobs`, and `--plan` with `--dry-run`.
 - `--plan` lists each file a sync would create, update, or delete, with key-level settings and MCP edits. `--json` adds a `keys` list per settings or MCP file.
+- A run ends with `Synced user configuration to 2 targets. 4 created.`, or `All files up to date.` when nothing changed. `-v` lists each file created (`+`), updated (`~`), or removed (`-`). With no user specs it names the folder to add them to.
+- `--check` lists each drifted file on its own line, grouped as missing, out of date, edited since the last user-level sync, and no longer generated. `--format github` prints one annotation per file instead.
 - Files per tool: [user-level output](@/docs/global-configuration-reference.md#global-output), [MCP servers](@/docs/global-configuration-reference.md#global-mcp-servers), [model, effort, and permissions](@/docs/global-configuration-reference.md#global-default-model-and-effort).
 
 </details>
