@@ -159,6 +159,37 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 	return append(findings, lintDescriptionBudget(scope.bundle, budgets.DescriptionCharBudget())...), nil
 }
 
+// projectedVSCodeFiles returns the two files VS Code chat loads for
+// Copilot, the native instructions file and AGENTS.md, as a full sync
+// leaves them: adapter outputs and rendered entry points, after collision
+// winners, combined the way sync's VS Code note combines them. A
+// rendered file with the same bytes is kept for its layer attribution.
+// A collision stops sync before it writes, so no projection exists then,
+// and the rendered entry points are the nearest source.
+func projectedVSCodeFiles(cfg *config.Config, b spec.Bundle, files []entryPointFile, native, agents *entryPointFile) (*entryPointFile, *entryPointFile) {
+	restore := adapters.SetAsideNotes()
+	found, err := findRenderedCollisions(newTargetRenders(cfg, b), cfg, cfg.Targets, ".", readStateFile(".").Backups)
+	restore()
+	if err != nil {
+		return native, agents
+	}
+	final := runWrittenFiles(cfg.Targets, files, found.written, found.winners)
+	pick := func(match func(string) bool, rendered *entryPointFile) *entryPointFile {
+		for _, f := range final {
+			if cfg.IsUnmanaged(f.Path) || !match(f.Path) {
+				continue
+			}
+			if rendered != nil && rendered.Content == f.Content {
+				return rendered
+			}
+			return &f
+		}
+		return nil
+	}
+	isAgents := func(p string) bool { return filepath.Clean(p) == "AGENTS.md" }
+	return pick(adapters.IsVSCodeCopilotInstructions, native), pick(isAgents, agents)
+}
+
 // projectSessionLoads measures each configured target from the
 // entry-point files sync writes, so the count is the file's own.
 func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle) ([]sessionLoad, error) {
@@ -200,6 +231,10 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			}
 		}
 	}
+	vscodeAgentsFile := agentsFile
+	if slices.Contains(cfg.Targets, "copilot") {
+		vscodeFile, vscodeAgentsFile = projectedVSCodeFiles(cfg, b, files, vscodeFile, agentsFile)
+	}
 	loads := make([]sessionLoad, 0, len(cfg.Targets))
 	for _, t := range cfg.Targets {
 		load := sessionLoad{target: t, path: adapters.AgnosticEntryPointPath}
@@ -215,9 +250,9 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 			if ok {
 				f = *vscodeFile
 			}
-			vscodeAgents = agentsFile != nil && adapters.VSCodeAgentsMdOnAfter(cfg, true)
+			vscodeAgents = vscodeAgentsFile != nil && adapters.VSCodeAgentsMdOnAfter(cfg, true)
 			if !ok && vscodeAgents {
-				f, ok, vscodeAgents = *agentsFile, true, false
+				f, ok, vscodeAgents = *vscodeAgentsFile, true, false
 			}
 		}
 		if ok {
@@ -229,9 +264,9 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 			}
 		}
-		if vscodeAgents && f.Path != agentsFile.Path {
-			load.add("AGENTS.md", wordsIn(agentsFile.Content))
-			load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
+		if vscodeAgents && f.Path != vscodeAgentsFile.Path {
+			load.add("AGENTS.md", wordsIn(vscodeAgentsFile.Content))
+			load.addFileContext(vscodeAgentsFile.Path, vscodeAgentsFile.Content, vscodeAgentsFile.Layers)
 		}
 		// Cursor reads the project-root AGENTS.md that another tool writes.
 		if t == "cursor" && agentsFile != nil && fileOf[t].Path != agentsFile.Path {

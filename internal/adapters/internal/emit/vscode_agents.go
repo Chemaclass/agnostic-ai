@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -35,9 +38,54 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 
 // IsVSCodeCopilotInstructions reports whether sync writes p at the file
 // VS Code chat loads. It cleans p as the writer does: a backslash
-// separates on Windows and is part of the name elsewhere.
+// separates on Windows and is part of the name elsewhere. A case-only
+// spelling is that file when the project's volume folds case.
 func IsVSCodeCopilotInstructions(p string) bool {
-	return filepath.Clean(p) == filepath.FromSlash(VSCodeCopilotInstructions)
+	if sameVSCodeCopilotPath(p, false) {
+		return true
+	}
+	return sameVSCodeCopilotPath(p, true) && projectFoldsCase()
+}
+
+// sameVSCodeCopilotPath compares p with the native path, ignoring case
+// when foldsCase is set.
+func sameVSCodeCopilotPath(p string, foldsCase bool) bool {
+	clean, native := filepath.Clean(p), filepath.FromSlash(VSCodeCopilotInstructions)
+	return clean == native || foldsCase && strings.EqualFold(clean, native)
+}
+
+// projectFoldsCase reports whether the volume holding the working
+// directory, the project root, ignores case. It stats the directory under
+// a case-swapped spelling of its nearest path component with letters and
+// compares the two with os.SameFile, so it writes nothing. A path with no
+// letters falls back to the platform default: macOS and Windows fold case.
+func projectFoldsCase() bool {
+	dir, err := os.Getwd()
+	if err != nil {
+		return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+	}
+	for d := dir; ; d = filepath.Dir(d) {
+		base := filepath.Base(d)
+		swapped := swapCase(base)
+		if swapped != base {
+			rest := strings.TrimPrefix(dir, d)
+			orig, errOrig := os.Stat(dir)
+			alt, errAlt := os.Stat(filepath.Join(filepath.Dir(d), swapped) + rest)
+			return errOrig == nil && errAlt == nil && os.SameFile(orig, alt)
+		}
+		if filepath.Dir(d) == d {
+			return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+		}
+	}
+}
+
+func swapCase(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsUpper(r) {
+			return unicode.ToLower(r)
+		}
+		return unicode.ToUpper(r)
+	}, s)
 }
 
 // CopilotBesideRootAgents reports whether Copilot is selected next to

@@ -213,6 +213,43 @@ func TestSync_BackslashCopilotFileIsNotTheNativePathOffWindows(t *testing.T) {
 	}
 }
 
+// Claude's rules-file at the native path is the file VS Code chat loads
+// once Copilot moves, so Copilot's budget counts its bytes (#4279).
+func TestLint_CountsANativeCopilotFileAnotherTargetsRulesFileWrites(t *testing.T) {
+	budgetProject(t, "targets: [copilot, claude, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n  claude:\n    rules-file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(40)+"\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\ntarget: claude\n---\n"+words(60)+"\n")
+	runSyncOK(t)
+
+	line := copilotBudgetLine(t)
+	if !strings.Contains(line, ".github/copilot-instructions.md") || !strings.Contains(line, "AGENTS.md ") || strings.Contains(line, "COPILOT.md") {
+		t.Errorf("copilot's line should count the native rules-file and AGENTS.md:\n%s", line)
+	}
+	out, err := runCLI(t, "explain", "--context", "--target", "copilot", "--json")
+	if err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, `"source": ".github/copilot-instructions.md"`) || strings.Contains(out, "COPILOT.md") {
+		t.Errorf("explain --context should attribute the native rules-file:\n%s", out)
+	}
+}
+
+// A case-only spelling of the native path is the same file on a
+// case-insensitive volume, so sync treats it as native there only.
+func TestSync_CaseOnlyCopilotFileFollowsTheFilesystem(t *testing.T) {
+	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .github/Copilot-Instructions.md\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+	writeFile(t, "case-probe", "")
+	_, err := os.Stat("CASE-PROBE")
+	foldsCase := err == nil
+
+	runSyncOK(t)
+	got, _ := os.ReadFile(vscodeSettings)
+	if set := strings.Contains(string(got), agentsMdOff); set != foldsCase {
+		t.Errorf("key set = %v, want %v on a volume that folds case = %v:\n%s", set, foldsCase, foldsCase, got)
+	}
+}
+
 // With Copilot moved and no native file, VS Code chat loads only
 // AGENTS.md, so Copilot's budget counts that and never COPILOT.md.
 func TestLint_CountsOnlyAGENTSMdWithACopilotFileOverrideAndNoNativeFile(t *testing.T) {
