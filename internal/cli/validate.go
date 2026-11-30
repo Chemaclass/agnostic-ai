@@ -28,7 +28,8 @@ func newValidateCmd() *cobra.Command {
 			"issue is reported, so a CI step can gate on it. A spec no enabled " +
 			"target reads is a note on stderr and does not fail the run, unless " +
 			"on-unsupported: error makes sync reject it; lint reports the same " +
-			"spec as the LINT004 warning.",
+			"spec as the LINT004 warning. Under that policy a spec sync hands " +
+			"a target that does not support its kind is an issue too.",
 		Example: `  # Parse every spec, list any issues (exit 1 if any)
   agnostic-ai validate
 
@@ -350,18 +351,30 @@ func supportedEventsHint(events []string) string {
 		commaList(events[:hookEventsShown]), len(events)-hookEventsShown, hookEventsFullList)
 }
 
-// deadSpecIssues sorts each spec no enabled target reads, which lint
-// reports as LINT004. sync skips such a spec, so it is a note that does
-// not fail validate, unless the project's on-unsupported policy makes
-// sync reject it: then it is an issue, so a project validate passes is
+// deadSpecIssues sorts the specs a target does not read. One no enabled
+// target reads is LINT004, which lint reports too. sync skips such a
+// spec, so it is a note that does not fail validate. Under the project's
+// on-unsupported: error sync instead fails on any spec it hands a
+// built-in target that does not support its kind, read or not by
+// another, so each such spec is an issue: a project validate passes is
 // not one sync refuses for this.
 func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
-	for _, e := range deadSpecs(scope.bundle.All(), scope.targets, scope.support) {
+	for _, e := range scope.bundle.All() {
 		if e.Layer == layerNameBuiltin {
 			continue
 		}
-		issue := validationIssue{Code: "LINT004", Path: e.Path, Field: string(e.Kind), Message: deadSpecMessage(e, scope.support), entry: e}
-		if !syncRejectsDeadSpec(scope, e) {
+		dead := len(deadSpecs([]spec.Entry{e}, scope.targets, scope.support)) > 0
+		rejecting := syncRejectingTargets(scope, e)
+		issue := validationIssue{Path: e.Path, Field: string(e.Kind), entry: e}
+		switch {
+		case dead:
+			issue.Code, issue.Message = "LINT004", deadSpecMessage(e, scope.support)
+		case len(rejecting) > 0:
+			issue.Message = fmt.Sprintf("%s does not support %s", commaList(rejecting), kindPlural(e.Kind))
+		default:
+			continue
+		}
+		if len(rejecting) == 0 {
 			notes = append(notes, issue)
 			continue
 		}
@@ -371,18 +384,26 @@ func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
 	return issues, notes
 }
 
-// syncRejectsDeadSpec reports whether sync fails on a spec no enabled
-// target reads. A built-in adapter the spec emits to does, under the
-// project's on-unsupported: error (adapters.RejectsUnsupported). The
-// user scope writes only what each tool takes and rejects nothing.
-func syncRejectsDeadSpec(scope checkScope, e spec.Entry) bool {
+// syncRejectingTargets names the built-in targets that make sync fail on
+// e: each one e emits to whose adapter does not support its kind, under
+// the project's on-unsupported: error (adapters.RejectsUnsupported). The
+// support table is pinned to what each adapter rejects under that policy
+// (TestNativeCapabilities_MatchDeclaredAdapterSupport). The user scope
+// writes only what each tool takes and rejects nothing.
+func syncRejectingTargets(scope checkScope, e spec.Entry) []string {
 	if scope.userLevel || !adapters.RejectsUnsupported(scope.cfg) {
-		return false
+		return nil
 	}
-	return slices.ContainsFunc(scope.targets, func(target string) bool {
-		_, builtin := adapters.Get(target)
-		return builtin && e.EmitsTo(target)
-	})
+	var out []string
+	for _, target := range scope.targets {
+		if _, builtin := adapters.Get(target); !builtin || !e.EmitsTo(target) {
+			continue
+		}
+		if _, supports := scope.support[e.Kind][target]; !supports {
+			out = append(out, target)
+		}
+	}
+	return out
 }
 
 // hookEventAlias returns the first enabled target that accepts event as

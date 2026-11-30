@@ -190,3 +190,44 @@ func TestValidate_PassesOnASpecItsOwnTargetsKeepFromSync(t *testing.T) {
 		t.Errorf("sync should pass: %v", syncErr)
 	}
 }
+
+// Under on-unsupported: error sync fails on a spec it hands cline, which
+// reads no MCP server, although claude reads it. validate must fail too.
+func TestValidate_FailsOnASpecOneTargetRejectsUnderOnUnsupportedError(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\non-unsupported: error\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "files.yaml"), "command: npx\n")
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	out, notes, err := runSplit(t, "validate")
+	if err == nil {
+		t.Errorf("validate passed a spec sync rejects")
+	}
+	want := "loaded 1 spec.\n1 issue found:\n    " + filepath.Join(".agnostic-ai", "mcps", "files.yaml") +
+		": cline does not support mcps; sync fails on it under on-unsupported: error\n"
+	if out != want || notes != "" {
+		t.Errorf("validate stdout = %q, stderr = %q, want stdout %q", out, notes, want)
+	}
+	if _, syncErr := runCLI(t, "sync"); errs.CodeOf(syncErr) != errs.CodeUnsupportedKind {
+		t.Errorf("sync should reject the same spec, got %v", syncErr)
+	}
+}
+
+// Under the default policy sync skips the spec for cline and passes, and
+// so does validate, with no note: claude reads the spec.
+func TestValidate_PassesOnASpecOneTargetSkipsUnderTheDefaultPolicy(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", "files.yaml"), "command: npx\n")
+	testutil.Chdir(t, dir)
+	silence(t)
+
+	out, notes, err := runSplit(t, "validate")
+	if err != nil || out != "loaded 1 spec. ok.\n" || notes != "" {
+		t.Errorf("validate err = %v, stdout = %q, stderr = %q", err, out, notes)
+	}
+	if _, syncErr := runCLI(t, "sync"); syncErr != nil {
+		t.Errorf("sync should pass: %v", syncErr)
+	}
+}
