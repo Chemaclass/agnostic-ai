@@ -52,6 +52,7 @@ agnostic-ai sync --only claude,cursor
 <summary>Flag details: --plan, --diff, --backup, --allow-empty-targets</summary>
 
 - `--plan --diff` prints a diff per changed file after the plan and names each file it would remove.
+- `--plan` counts a file sync would remove on the row of the target that writes in its folder, such as `[claude]  added: 0  changed: 0  removed: 1`. A file no single target claims, such as one in a folder two targets share or one of a target you removed, is counted under `[no longer generated]`. `--check` and `doctor` list each file under the same name.
 - With the managed `.gitignore` block on, `--plan` counts `.gitignore` and `.worktreeinclude` under `[agnostic-ai]` when sync would create or change them. They never fail `--plan --check`.
 - `--dry-run --diff` also names each generated file a full sync removes because its spec is gone.
 - A shared settings file that keeps your own keys shows as a diff, not a removal. `--check`, `--plan`, and plain `--dry-run` report it as changed.
@@ -329,7 +330,7 @@ Use `sync -v` or `-vv` for timing, or write a CPU profile with `--profile`.
 
 - A write over or removal of a hand edit names its copy in `"backup"`.
 - `--plan --json` and `--dry-run --json` write nothing and exit 0. A leftover they would remove is `"delete"`. Kept files are `"orphan"` or `"leftover"`.
-- `--dry-run --json` also lists unchanged outputs as `"skip"`. Count `writes` by `target` for the `--plan` numbers.
+- `--dry-run --json` also lists unchanged outputs as `"skip"`. Count `writes` by `target` for the `--plan` numbers, except a `"delete"` with target `ledger`, which `--plan` counts on the target that wrote the file.
 - `sync --scope user --json` carries `warnings` and `notes` too, or sends them to stderr when a run fails before printing JSON.
 
 {% </details> %}
