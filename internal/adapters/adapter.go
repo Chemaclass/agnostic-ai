@@ -136,8 +136,8 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 // HandedBundle is the bundle sync hands a.Emit for b, which is what the
 // adapter's unsupported-kind check sees. It runs the steps
 // EmitWithProvenance runs on a throwaway session, so validate can predict
-// that check without repeating its rules. Those steps record coverage
-// notes, which the next sync clears before it starts.
+// that check without repeating its rules. The session drops the notes
+// those steps raise, so a prediction leaves nothing for a sync to print.
 func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, error) {
 	prepared, _, err := prepareEmit(emit.NewPredictingSession(), a, b, cfg)
 	return prepared, err

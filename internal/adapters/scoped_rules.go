@@ -97,18 +97,16 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 	}
 	slices.Sort(targets)
 	cfg = cfg.WithAdditionalTargets(targets...)
-	reviews := ReviewSections(b, cfg, requested...)
+	// Validation only: sync records each requested target's notes when it
+	// emits it, so a target outside the run adds none here.
+	reviews := reviewSections(emit.DiscardNotes, b, cfg, requested)
 	shared := map[string]emit.CapturedFile{}
 	resolved := make(map[string]spec.Bundle, len(targets))
 	prepared := make(map[string]spec.Bundle, len(targets))
 	planned := make(map[string][]emit.CapturedFile, len(targets))
-	var variableNotes *emit.Notes
-	if len(cfg.Sync.Unmanaged) > 0 {
-		variableNotes = emit.DiscardNotes
-	}
 	for _, target := range targets {
-		resolved[target] = expandBundleVars(b.For(target), cfg, target, variableNotes)
-		p, files, err := emit.PrepareScopedDocuments(resolved[target], cfg, target, reviews)
+		resolved[target] = expandBundleVars(b.For(target), cfg, target, emit.DiscardNotes)
+		p, files, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, resolved[target], cfg, target, reviews)
 		if err != nil {
 			return err
 		}
@@ -229,7 +227,7 @@ func AgentsCompanionPaths(cfg *config.Config, b spec.Bundle, targets []string) (
 	if !slices.Contains(targets, "claude") {
 		return nil, nil
 	}
-	prepared, _, err := emit.PrepareScopedRules(expandBundleVars(b.For("claude"), cfg, "claude", nil), cfg, "claude")
+	prepared, _, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, expandBundleVars(b.For("claude"), cfg, "claude", emit.DiscardNotes), cfg, "claude", nil)
 	if err != nil {
 		return nil, err
 	}

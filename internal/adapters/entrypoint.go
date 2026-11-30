@@ -177,13 +177,12 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 	if !ok {
 		return nil
 	}
-	defer SkipNotes()()
 	// A bundle sync cannot prepare fails there with its own error first.
-	own, err := targetSkills(b.For(name), cfg, name, nil)
+	own, err := targetSkills(b.For(name), cfg, name, emit.DiscardNotes)
 	if err != nil {
 		return nil
 	}
-	own, _, err = emit.PrepareScopedDocuments(own, cfg, name, nil)
+	own, _, err = emit.PrepareScopedDocumentsInto(emit.DiscardNotes, own, cfg, name, nil)
 	if err != nil {
 		return nil
 	}
