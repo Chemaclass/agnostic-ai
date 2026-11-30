@@ -205,7 +205,8 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		return notesErr
 	}
 
-	w := collectEmits(emits, opts.dryRun)
+	w := newPassWrites(nil)
+	w.addEmits(emits, opts.dryRun)
 	if err := w.writeEntryPoints(mainSess, cfg, b, effectiveTargets, prev, opts, recordWrites); err != nil {
 		return err
 	}
@@ -387,8 +388,9 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 	}
 }
 
-// passWrites gathers what the targets and entry points of one text pass
-// wrote, for the report, the ledger, and the ignore files.
+// passWrites gathers what the targets and entry points of one pass
+// wrote, for the report, the ledger, and the ignore files. Text and JSON
+// sync both build their ledger through it.
 type passWrites struct {
 	report        syncReport
 	ledgerSession []string
@@ -397,24 +399,41 @@ type passWrites struct {
 	written   map[string]string
 	merged    map[string]mergedOutput
 	gitignore []string
-	// complete is false when a target did not load.
+	// complete is false when a target did not load, or under --json
+	// when a target failed.
 	complete            bool
 	emitted, unresolved []string
 	rows                []emitRow
+	// json, when set, takes the file records of a `sync --json` pass in
+	// place of the report. A failure there is recorded and the pass goes
+	// on; a text pass stops on it.
+	json *jsonOutput
 }
 
-// collectEmits records each target's writes. A target that did not load
-// is named on stderr and left out of the emitted targets.
-func collectEmits(emits []targetEmit, dryRun bool) passWrites {
-	w := passWrites{written: map[string]string{}, writers: map[string][]string{}, merged: map[string]mergedOutput{}, complete: true}
+// newPassWrites returns an empty pass, reporting to out when it is set.
+func newPassWrites(out *jsonOutput) passWrites {
+	return passWrites{written: map[string]string{}, writers: map[string][]string{}, merged: map[string]mergedOutput{}, complete: true, json: out}
+}
+
+// addEmits records each target's writes. A text pass names a target that
+// did not load on stderr and leaves it out of the emitted targets. A JSON
+// pass records every failed target as an error and leaves it out of the
+// emitted targets, so the sweep keeps its earlier outputs, but the writes
+// it made before the error stay on disk and are ledgered like any other.
+func (w *passWrites) addEmits(emits []targetEmit, dryRun bool) {
 	for _, e := range emits {
-		if e.err != nil && !e.resolved {
+		switch {
+		case e.err != nil && w.json != nil:
+			w.json.Errors = append(w.json.Errors, errorRecord{Target: e.target, Message: e.err.Error()})
+			w.complete = false
+		case e.err != nil && !e.resolved:
 			fmt.Fprintf(os.Stderr, "! %v\n", e.err)
 			w.complete = false
 			w.unresolved = append(w.unresolved, e.target)
 			continue
+		default:
+			w.emitted = append(w.emitted, e.target)
 		}
-		w.emitted = append(w.emitted, e.target)
 		w.gitignore = append(w.gitignore, e.recorded...)
 		if dryRun {
 			continue
@@ -422,18 +441,41 @@ func collectEmits(emits []targetEmit, dryRun bool) passWrites {
 		recordLedgerWrites(e.writes, &w.ledgerSession, w.written)
 		recordLedgerWriters(e.writes, e.target, w.writers)
 		recordMergedWrites(e.writes, w.merged)
-		w.report.addWrites(e.target, e.writes)
-		if verbosity >= levelVerbose {
+		w.addWrites(e.target, e.writes)
+		if w.json == nil && verbosity >= levelVerbose {
 			created, updated, skipped := classifyDetailedWrites(e.writes)
 			w.rows = append(w.rows, emitRow{target: e.target, created: created, updated: updated, skipped: skipped, dur: e.dur})
 		}
 	}
-	return w
+}
+
+// addWrites reports writes in the text report, or as file records of a
+// JSON pass. The target "" is agnostic-ai's own files.
+func (w *passWrites) addWrites(target string, writes []adapters.WrittenFile) {
+	if w.json == nil {
+		w.report.addWrites(target, writes)
+		return
+	}
+	if target == "" {
+		target = "agnostic-ai"
+	}
+	appendFileRecords(w.json, target, writes)
+}
+
+// fail returns err to stop a text pass. A JSON pass records it and goes
+// on, so fail returns nil there.
+func (w *passWrites) fail(err error) error {
+	if w.json == nil {
+		return err
+	}
+	w.json.Errors = append(w.json.Errors, errorRecord{Target: "agnostic-ai", Message: err.Error()})
+	return nil
 }
 
 // writeEntryPoints writes the entry points serially through sess, after
 // every target, so their ordering, dedupe, and gitignore capture stay
-// stable regardless of --jobs, then the output manifest.
+// stable regardless of --jobs, then the output manifest. A JSON pass that
+// fails to write the entry points skips the manifest.
 func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, prev syncStateFile, opts syncRunOptions, record bool) error {
 	if record {
 		sess.StartRecording()
@@ -443,9 +485,9 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 	if err != nil {
 		sess.StopDetailedRecording()
 		if record {
-			sess.StopRecording()
+			w.gitignore = append(w.gitignore, sess.StopRecording()...)
 		}
-		return err
+		return w.fail(err)
 	}
 	entryWrites := sess.StopDetailedRecording()
 	if record {
@@ -461,14 +503,18 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 	}
 	recordLedgerWrites(entryWrites, &w.ledgerSession, w.written)
 	recordEntryPointWriters(entryWrites, entryFiles, w.writers)
-	w.report.addWrites("", entryWrites)
-	creditEntryPointReaders(cfg, &w.report, w.rows, w.emitted, entryWrites, entryFiles)
+	w.addWrites("", entryWrites)
+	if w.json == nil {
+		creditEntryPointReaders(cfg, &w.report, w.rows, w.emitted, entryWrites, entryFiles)
+	}
 	manifestWrites, err := writeOutputManifest(sess, cfg, w.written, w.complete && coversAllConfiguredTargets(targets, cfg.Targets), false)
 	if err != nil {
-		return err
+		if err := w.fail(err); err != nil {
+			return err
+		}
 	}
 	recordLedgerWrites(manifestWrites, &w.ledgerSession, w.written)
-	w.report.addWrites("", manifestWrites)
+	w.addWrites("", manifestWrites)
 	w.ledgerSession = withAgnosticEntryPoint(w.ledgerSession)
 	return nil
 }
@@ -1098,11 +1144,6 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	}
 
 	out := jsonOutput{Version: "1", Command: "sync"}
-	var ledgerSession []string
-	ledgerWritten := map[string]string{}
-	writtenBy := map[string][]string{}
-	ledgerMergedWrites := map[string]mergedOutput{}
-	var gitignoreEntries []string
 
 	// Emit every target concurrently; failFast is off so all per-target
 	// errors ride along in the results and are reported in target order.
@@ -1123,52 +1164,18 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 		return notesErr
 	}
-	// A failed target stays on disk with the writes it made before the
-	// error, so they are reported and ledgered like any other. The sweep
-	// must not treat it as emitted: its earlier outputs would read as
-	// orphans and go.
-	var emitted []string
-	for _, e := range emits {
-		if e.err != nil {
-			out.Errors = append(out.Errors, errorRecord{Target: e.target, Message: e.err.Error()})
-		} else {
-			emitted = append(emitted, e.target)
-		}
-		gitignoreEntries = append(gitignoreEntries, e.recorded...)
-		recordLedgerWrites(e.writes, &ledgerSession, ledgerWritten)
-		recordLedgerWriters(e.writes, e.target, writtenBy)
-		recordMergedWrites(e.writes, ledgerMergedWrites)
-		appendFileRecords(&out, e.target, e.writes)
-	}
-
-	if gitignoreOn {
-		mainSess.StartRecording()
-	}
-	mainSess.StartDetailedRecording()
-	if entryFiles, err := writeEntryPointFiles(mainSess, cfg, b, effectiveTargets, false); err != nil {
-		mainSess.StopDetailedRecording()
-		out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: err.Error()})
-	} else {
-		entryWrites := mainSess.StopDetailedRecording()
-		recordLedgerWrites(entryWrites, &ledgerSession, ledgerWritten)
-		recordEntryPointWriters(entryWrites, entryFiles, writtenBy)
-		appendFileRecords(&out, "agnostic-ai", entryWrites)
-		manifestWrites, err := writeOutputManifest(mainSess, cfg, ledgerWritten, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets), false)
-		if err != nil {
-			out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: err.Error()})
-		}
-		recordLedgerWrites(manifestWrites, &ledgerSession, ledgerWritten)
-		appendFileRecords(&out, "agnostic-ai", manifestWrites)
-		ledgerSession = withAgnosticEntryPoint(ledgerSession)
-	}
-	if gitignoreOn {
-		gitignoreEntries = append(gitignoreEntries, mainSess.StopRecording()...)
+	// A failed target and a failed entry point write are recorded in out
+	// and the pass goes on (see addEmits).
+	w := newPassWrites(&out)
+	w.addEmits(emits, false)
+	if err := w.writeEntryPoints(mainSess, cfg, b, effectiveTargets, prev, opts, gitignoreOn); err != nil {
+		return err
 	}
 
 	applied := shared.apply(mainSess, false)
-	ledgerSession = adjustLedgerForLinks(ledgerSession, applied)
+	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	mainSess.StartTransaction()
-	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, ledgerSession, ledgerWritten, writtenBy, ledgerMergedWrites, emitted, cfg.Targets, false)
+	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, cfg.Targets, false)
 	backups := syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	for _, l := range applied {
 		if l.changed {
@@ -1178,7 +1185,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, gitignoreEntries, applied, ledger, sweepErr, emitted, prior.missing(), backups)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, prior.missing(), backups)
 		if err != nil {
 			restore := ignores.prior
 			if ignores.step == ignoreWorktree {
@@ -1205,7 +1212,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	for _, p := range kept {
 		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "orphan"})
 	}
-	unledgered := keepUnledgered(cfg, prev, prior.workdir(root).missing(), &ledger, ledgerWritten, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets))
+	unledgered := keepUnledgered(cfg, prev, prior.workdir(root).missing(), &ledger, w.written, len(out.Errors) == 0 && coversAllConfiguredTargets(effectiveTargets, cfg.Targets))
 	for _, p := range unledgered.Leftover {
 		out.Skipped = append(out.Skipped, fileRecord{Target: unledgered.Target, Path: filepath.ToSlash(p), Action: "leftover"})
 	}
