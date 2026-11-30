@@ -332,6 +332,20 @@ func validateSyncFlags(f syncFlags) error {
 	if err := validateCheckFormat(f.format); err != nil {
 		return err
 	}
+	// Each flag below did nothing in these combinations, so the run
+	// looked like it honored them.
+	if f.format != checkFormatHuman && !f.check {
+		return errs.Coded(errs.CodeFlagConflict, "--format requires --check")
+	}
+	if f.watchPoll && !f.watch {
+		return errs.Coded(errs.CodeFlagConflict, "--watch-poll requires --watch")
+	}
+	if f.plan && f.dryRun {
+		return errs.Coded(errs.CodeFlagConflict, "--plan cannot be combined with --dry-run")
+	}
+	if f.watch && f.plan {
+		return errs.Coded(errs.CodeFlagConflict, "--watch and --plan are incompatible")
+	}
 	if len(f.only) > 0 && len(f.except) > 0 {
 		return errs.Coded(errs.CodeFlagConflict, "--only and --except are mutually exclusive")
 	}
@@ -465,9 +479,6 @@ func (r syncRun) dispatch() error {
 	}
 	if f.check {
 		return r.checkDrift()
-	}
-	if f.watchPoll && !f.watch {
-		return errors.New("--watch-poll requires --watch")
 	}
 	if f.watch {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

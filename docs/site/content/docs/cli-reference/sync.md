@@ -25,10 +25,10 @@ agnostic-ai sync --only claude,cursor
 | `--except <list>` | Write all configured targets but these. Unknown names error, and so does a list that excludes every target. Not with `--only`. |
 | `--all` | Write every configured target, skipping the [first-sync picker](#first-sync-target-picker). |
 | `--dry-run` | Print to stdout instead of writing. Files whose spec is gone show only with `--diff`. |
-| `--plan` | Print added and changed counts per target. Writes nothing. Exits 0, or 1 on drift with `--check`. Ignores `--format`. |
+| `--plan` | Print added and changed counts per target. Writes nothing. Exits 0, or 1 on drift with `--check`. Ignores `--format`. Not with `--dry-run` or `--watch`. |
 | `--check` | Exit non-zero if files on disk differ from what sync would write. Writes nothing. |
 | `--diff` | With `--check`, `--plan`, or `--dry-run`, print a diff per changed file. Errors alone, and with `--watch` or `--keep-edits`. |
-| `--watch` | Stay running and [re-write on changes](#watch-mode). Not with `--check`. |
+| `--watch` | Stay running and [re-write on changes](#watch-mode). Not with `--check` or `--plan`. |
 | `--json` | Print [JSON](#json-output). Not with `--watch` or `--diff`. |
 
 {% <details summary="More flags: --against, --format, --backup, --keep-edits, --untrack, --jobs and others"> %}
@@ -36,13 +36,13 @@ agnostic-ai sync --only claude,cursor
 | Flag | Description |
 |------|-------------|
 | `--against <index\|HEAD>` | With `--check`, compare the staged (`index`) or last committed (`HEAD`) specs with the outputs Git holds there. See [what `--against` compares](#against-details) and [git hooks](@/docs/git-hooks.md#check-staged-files). Not with `--plan`, `--watch`, or `--scope user`. |
-| `--format <human\|github>` | With `--check`: a `human` table (default) or `github` Actions annotations. `--json` wins. |
+| `--format <human\|github>` | Requires `--check`: a `human` table (default) or `github` Actions annotations. `--json` wins. |
 | `--backup` | Copy each existing output to `<path>.bak` before overwriting, with the file's permissions. Pair with `revert`. |
 | `--keep-edits` | Write every output except those edited since the last sync, printing `~ kept <path>` for each (stderr under `--quiet`). With no sync record, "edited" means a tracked output that differs from `HEAD`. Exits 0. For [git hooks](@/docs/git-hooks.md#regenerate-on-checkout). Not with `--check`, `--plan`, `--watch`, or `--scope user`. |
 | `--allow-empty-targets` | With an empty `targets` list, remove every file sync generated. Not with `--check`, `--plan`, `--watch`, or `--scope user`. |
 | `--untrack` | Run `git rm --cached` on generated paths git tracks and ignores. The working copy stays. Not with `--check`, `--plan`, `--dry-run`, `--watch`, or `--scope user`. |
 | `--gitignore <on\|off>` | Override `gitignore.enabled` for this run. |
-| `--watch-poll` | With `--watch`, poll every 200 ms. For network mounts and container volumes. |
+| `--watch-poll` | Requires `--watch`. Polls every 200 ms. For network mounts and container volumes. |
 | `--jobs <n>` | Write targets in [parallel](#parallel-emission): `0` (default) is one per CPU, `1` is serial. |
 | `--scope user` | Install user-level specs from `$AGNOSTIC_AI_HOME` (default `~/.agnostic-ai/`) into each tool's user config. See [user configuration](@/docs/global-configuration.md). |
 
