@@ -97,3 +97,23 @@ func TestSync_PartialAndDryRunKeepAnotherTargetsAliasRecord(t *testing.T) {
 		t.Errorf("the next full sync must note the moved alias:\n%s", out)
 	}
 }
+
+// prefer-spec renders every configured target to pick collision winners,
+// so a claude-only sync resolves codex aliases too. It must not note a
+// move for codex, which it does not write; the next codex sync does.
+func TestSync_PreferSpecPartialRunLeavesAnotherTargetsAliasMove(t *testing.T) {
+	dir := budgetProject(t, "targets: [claude, codex]\nsync:\n  collision-policy: prefer-spec\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "team.yaml"), "model: {claude: sonnet, codex: sol}\n")
+	syncOutput(t)
+	seedModelAlias(t, dir, "codex", "sol", "gpt-6-sol")
+
+	if out := syncOutput(t, "--target", "claude"); strings.Contains(out, "codex: sol now resolves") {
+		t.Errorf("a claude-only sync noted a codex alias move:\n%s", out)
+	}
+	if got := readStateFile(dir).ModelAliases["codex"]["sol"]; got != "gpt-6-sol" {
+		t.Errorf("record = %q after a claude-only sync, want gpt-6-sol", got)
+	}
+	if out := syncOutput(t, "--target", "codex"); !strings.Contains(out, "codex: sol now resolves to gpt-6.1-sol (was gpt-6-sol)") {
+		t.Errorf("the next codex sync must note the moved alias:\n%s", out)
+	}
+}

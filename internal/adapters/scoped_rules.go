@@ -97,18 +97,16 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 	}
 	slices.Sort(targets)
 	cfg = cfg.WithAdditionalTargets(targets...)
-	reviews := ReviewSections(b, cfg, requested...)
+	// Validation only: sync records each requested target's notes when it
+	// emits it, so a target outside the run adds none here.
+	reviews := reviewSections(emit.DiscardNotes, b, cfg, requested)
 	shared := map[string]emit.CapturedFile{}
 	resolved := make(map[string]spec.Bundle, len(targets))
 	prepared := make(map[string]spec.Bundle, len(targets))
 	planned := make(map[string][]emit.CapturedFile, len(targets))
-	var variableNotes *emit.Notes
-	if len(cfg.Sync.Unmanaged) > 0 {
-		variableNotes = emit.DiscardNotes
-	}
 	for _, target := range targets {
-		resolved[target] = expandBundleVars(b.For(target), cfg, target, variableNotes)
-		p, files, err := emit.PrepareScopedDocuments(resolved[target], cfg, target, reviews)
+		resolved[target] = expandBundleVars(b.For(target), cfg, target, emit.DiscardNotes)
+		p, files, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, resolved[target], cfg, target, reviews)
 		if err != nil {
 			return err
 		}
@@ -156,7 +154,12 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 		// writes them and the ownership check below never sees them.
 		sess.SetUnmanaged(cfg.Sync.Unmanaged)
 		sess.StartCapture()
-		if err := a.Emit(sess, spec.Bundle{Rules: scoped}, cfg, false); err != nil {
+		// A validation emit: each target in the run reports its own notes
+		// and warnings when sync emits it.
+		restore := SetAsideNotes()
+		err := a.Emit(sess, spec.Bundle{Rules: scoped}, cfg, false)
+		restore()
+		if err != nil {
 			sess.StopCapture()
 			return err
 		}
@@ -185,6 +188,38 @@ func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[
 
 // reviewSections is ReviewSections recording its notes into n.
 func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested []string, routes ...func(string, ...spec.Entry)) map[string]string {
+	b = codexReviews(b)
+	if len(routes) > 0 && slices.Contains(requested, "codex") {
+		return emit.ReviewSectionsWithDestinations(n, b, cfg, requested, routes[0])
+	}
+	return emit.ReviewSectionsInto(n, b, cfg, requested...)
+}
+
+// noteReviewSections records into n the notes of the review sections
+// for scopes alone.
+func noteReviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, scopes []string, requested ...string) {
+	emit.NoteReviewSections(n, codexReviews(b), cfg, scopes, requested...)
+}
+
+// writtenReviewScopes lists the review scopes whose AGENTS.md is among
+// files, the scope documents one target writes.
+func writtenReviewScopes(reviews map[string]string, files []emit.CapturedFile) []string {
+	var scopes []string
+	for scope := range reviews {
+		if scope == "" {
+			continue
+		}
+		doc := filepath.Join(scope, "AGENTS.md")
+		if slices.ContainsFunc(files, func(f emit.CapturedFile) bool { return filepath.Clean(f.Path) == doc }) {
+			scopes = append(scopes, scope)
+		}
+	}
+	return scopes
+}
+
+// codexReviews is b as codex sees it, with references in its reviews
+// expanded.
+func codexReviews(b spec.Bundle) spec.Bundle {
 	b = b.For("codex")
 	// The sections land in AGENTS.md, which other tools read too, so
 	// references take the neutral phrase rather than codex's.
@@ -192,10 +227,7 @@ func reviewSections(n *emit.Notes, b spec.Bundle, cfg *config.Config, requested 
 	for i := range b.Reviews {
 		b.Reviews[i].Body, _ = emit.ExpandRefs(b.Reviews[i].Body, nil)
 	}
-	if len(routes) > 0 && slices.Contains(requested, "codex") {
-		return emit.ReviewSectionsWithDestinations(n, b, cfg, requested, routes[0])
-	}
-	return emit.ReviewSectionsInto(n, b, cfg, requested...)
+	return b
 }
 
 // AppendReviewSection returns body with the review section appended.
@@ -220,7 +252,14 @@ func RootReviewSection(cfg *config.Config, b spec.Bundle, target string) string 
 		LegacyRulesFileOwnsEntryPoint(cfg, "codex") || LegacyRulesFileOwnsEntryPoint(cfg, target) {
 		return ""
 	}
-	return ReviewSections(b, cfg, target)[""]
+	return RootReviewSectionFor(b, cfg, target)
+}
+
+// RootReviewSectionFor returns the review section of the root AGENTS.md,
+// or "" when none, noting only what the root section raises. requested
+// adds the targets a partial run names.
+func RootReviewSectionFor(b spec.Bundle, cfg *config.Config, requested ...string) string {
+	return emit.RootReviewSectionInto(nil, codexReviews(b), cfg, requested...)
 }
 
 // AgentsCompanionPaths returns the nested CLAUDE.md companions sync
@@ -229,7 +268,7 @@ func AgentsCompanionPaths(cfg *config.Config, b spec.Bundle, targets []string) (
 	if !slices.Contains(targets, "claude") {
 		return nil, nil
 	}
-	prepared, _, err := emit.PrepareScopedRules(expandBundleVars(b.For("claude"), cfg, "claude", nil), cfg, "claude")
+	prepared, _, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, expandBundleVars(b.For("claude"), cfg, "claude", emit.DiscardNotes), cfg, "claude", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -244,3 +283,14 @@ func companionPaths(cfg *config.Config, rules []spec.Entry) []string {
 	}
 	return paths
 }
+
+// NoteCodexGlobFallbacks records the notes for rules codex loads from
+// content, the file a run writes at CodexRuleDestination without emitting
+// codex, because their globs fit no directory.
+func NoteCodexGlobFallbacks(cfg *config.Config, b spec.Bundle, content string) {
+	emit.NoteCodexGlobFallbacks(b.For("codex"), cfg, content)
+}
+
+// CodexRuleDestination is the file codex loads its unscoped rules from:
+// its rules-file when set, otherwise its instructions file.
+func CodexRuleDestination(cfg *config.Config) string { return emit.CodexRuleDestination(cfg) }

@@ -7,7 +7,13 @@ import "github.com/chemaclass/agnostic-ai/internal/spec"
 // package buffers that sync flushes. DiscardNotes drops all of them, so
 // a read-only prediction, such as the bundle validate asks about, writes
 // no global a running sync could flush.
-type Notes struct{ discard bool }
+type Notes struct {
+	discard bool
+	// codexGlob keeps codex's glob fallback notes, which no other sink
+	// records: sync reads them from the bytes a run writes, not from
+	// codex's preparation, so a file another target wins notes nothing.
+	codexGlob bool
+}
 
 // DiscardNotes is the Notes of a session that only predicts.
 var DiscardNotes = &Notes{discard: true}
@@ -62,4 +68,12 @@ func (s *Session) NotesForPath(path string) *Notes {
 		return DiscardNotes
 	}
 	return s.Notes()
+}
+
+// CodexGlobFallback records codex's glob fallback note text when n keeps
+// such notes.
+func (n *Notes) CodexGlobFallback(text string) {
+	if n != nil && n.codexGlob {
+		NoteTargetText("codex", spec.KindRule, 1, text)
+	}
 }

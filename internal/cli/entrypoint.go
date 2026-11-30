@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -64,9 +65,6 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	files, err := renderEntryPointFiles(cfg, b, targets, body)
 	if err != nil {
 		return nil, err
-	}
-	if adapters.VSCodeReadsRootAgents(cfg) {
-		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 	for i, f := range files {
 		// A user-owned file is expected to be hand-authored. sess still
@@ -210,7 +208,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		}
 		plain = plain && content == unchanged
 		if slices.Contains(consumers[path], "codex") {
-			if section := adapters.ReviewSections(b, cfg, targets...)[""]; section != "" {
+			if section := adapters.RootReviewSectionFor(b, cfg, targets...); section != "" {
 				plain = false
 				content = adapters.AppendReviewSection(content, section)
 				layers = append(layers, instructionLayer{Name: "reviews", Text: section, Sources: reviewInstructionSources(cfg, b, targets...)})
@@ -473,7 +471,7 @@ func ruleInstructionSources(b spec.Bundle) []instructionSource {
 func reviewInstructionSources(cfg *config.Config, b spec.Bundle, targets ...string) []instructionSource {
 	var sources []instructionSource
 	for _, r := range b.For("codex").Reviews {
-		section := adapters.ReviewSections(spec.Bundle{Reviews: []spec.Entry{r}}, cfg, targets...)[""]
+		section := adapters.RootReviewSectionFor(spec.Bundle{Reviews: []spec.Entry{r}}, cfg, targets...)
 		if section == "" {
 			continue
 		}
@@ -799,4 +797,85 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 		layers[0].Rendering = &instructionRendering{Text: text, Copied: copied}
 	}
 	return rendered
+}
+
+// noteRunReaders records the notes about how other tools read the files a
+// run writes. files holds the final content of each path the run writes,
+// after collision and rules-file winners, so sync, --check and --plan all
+// note what the run leaves on disk.
+//
+// Codex: a run that writes the file codex loads its rules from notes each
+// rule there codex cannot scope. Codex's own emit keeps no such note, so a
+// codex run whose file another target wins notes only what lands.
+//
+// VS Code: a run that writes either file VS Code chat loads, its native
+// Copilot instructions file or AGENTS.md, notes that it loads both, once
+// both exist after the run. A run without Copilot leaves
+// the settings file alone, so the key's current value decides.
+//
+// Both read files, not settings: a configured path the run renders
+// nothing for, such as a rules-file with no rules, is not written.
+func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+	written := func(path string) int {
+		if path == "" {
+			return -1
+		}
+		return slices.IndexFunc(files, func(f entryPointFile) bool { return samePath(f.Path, path) })
+	}
+	if slices.Contains(cfg.Targets, "codex") {
+		if i := written(adapters.CodexRuleDestination(cfg)); i >= 0 {
+			adapters.NoteCodexGlobFallbacks(cfg, b, files[i].Content)
+		}
+	}
+	existsAfter := func(path string) bool {
+		if written(path) >= 0 {
+			return true
+		}
+		_, err := os.Stat(path)
+		return err == nil
+	}
+	if (written(vscodeCopilotInstructions) >= 0 || written("AGENTS.md") >= 0) &&
+		existsAfter(vscodeCopilotInstructions) && existsAfter("AGENTS.md") && vscodeReadsRootAgents(cfg, run) {
+		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both " + vscodeCopilotInstructions + " and AGENTS.md; set it to false to load the instructions once")
+	}
+}
+
+// vscodeCopilotInstructions is the Copilot instructions file VS Code chat
+// loads. It reads only this path, whatever outputs.copilot.file says.
+const vscodeCopilotInstructions = ".github/copilot-instructions.md"
+
+// runWrittenFiles returns the final content of each path a run writes:
+// its instructions files and its targets' adapter outputs, with each
+// winner in place of the bytes it replaces.
+func runWrittenFiles(run []string, runFiles []entryPointFile, written map[string]map[string]string, winners map[string]string) []entryPointFile {
+	final := map[string]string{}
+	for _, f := range runFiles {
+		final[filepath.Clean(f.Path)] = f.Content
+	}
+	for path, byTarget := range written {
+		for _, t := range run {
+			if content, ok := byTarget[t]; ok {
+				final[filepath.Clean(path)] = content
+			}
+		}
+	}
+	for path, content := range winners {
+		if _, ok := final[filepath.Clean(path)]; ok {
+			final[filepath.Clean(path)] = content
+		}
+	}
+	files := make([]entryPointFile, 0, len(final))
+	for _, path := range slices.Sorted(maps.Keys(final)) {
+		files = append(files, entryPointFile{Path: path, Content: final[path]})
+	}
+	return files
+}
+
+// vscodeReadsRootAgents reports whether VS Code chat loads the root
+// AGENTS.md after a run of targets. Only a run with Copilot sets the key.
+func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
+	if slices.Contains(run, "copilot") {
+		return adapters.VSCodeReadsRootAgents(cfg)
+	}
+	return adapters.VSCodeReadsRootAgentsNow(cfg)
 }

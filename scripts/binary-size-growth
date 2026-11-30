@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Track the files each spec writes so strict coverage skips entries whose outputs are all unmanaged.
-57344
+# Partial sync notes: renders outside the run set their notes aside and notes check the final bytes the run writes, under any output override. macOS measures 24576 bytes; Linux measures about 8192 more.
+32768

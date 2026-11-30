@@ -138,7 +138,7 @@ func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, tar
 		}
 		if scope == "" {
 			directories, reason := codexGlobDirectories(cfg, target, r)
-			if err := reportCodexGlobFallback(cfg, target, r, reason); err != nil {
+			if err := reportCodexGlobFallback(n, cfg, target, r, reason); err != nil {
 				return out, nil, err
 			}
 			if len(directories) > 0 {
