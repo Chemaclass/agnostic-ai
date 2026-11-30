@@ -73,3 +73,31 @@ func TestSyncJSON_CodexGlobNoteNamesCodexAndTheRule(t *testing.T) {
 	}
 	t.Errorf("no codex glob note in:\n%s", out)
 }
+
+// Scope validation prepared the rule for codex even when the run left
+// codex out, so a claude-only sync reported where codex loads it.
+func TestSync_PartialRunLeavesOutTheCodexGlobNote(t *testing.T) {
+	codexGlobNoteProject(t)
+	silence(t)
+	var log bytes.Buffer
+	adapters.SetWarner(&log)
+	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
+
+	out, err := runCLI(t, "sync", "-t", "claude")
+	if err != nil {
+		t.Fatalf("sync -t claude: %v\n%s", err, out)
+	}
+	if all := out + log.String(); strings.Contains(all, "is always loaded from") {
+		t.Errorf("sync -t claude printed the codex glob note:\n%s", all)
+	}
+}
+
+func TestSyncJSON_PartialRunLeavesOutTheCodexGlobNote(t *testing.T) {
+	codexGlobNoteProject(t)
+	silence(t)
+
+	out, _ := runRoot(t, "sync", "-t", "claude", "--json")
+	if strings.Contains(out, "is always loaded from") {
+		t.Errorf("sync -t claude --json carried the codex glob note:\n%s", out)
+	}
+}

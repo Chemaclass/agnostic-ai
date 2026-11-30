@@ -63,3 +63,10 @@ func (s *Session) NotesForPath(path string) *Notes {
 	}
 	return s.Notes()
 }
+
+// TargetText is NoteTargetText into n.
+func (n *Notes) TargetText(target string, kind spec.Kind, count int, text string) {
+	if n.Records() {
+		NoteTargetText(target, kind, count, text)
+	}
+}
