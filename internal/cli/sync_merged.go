@@ -363,6 +363,7 @@ func releaseMergedRecords(state *syncStateFile, records map[string]*mergedOutput
 			state.Outputs = removeMatching(state.Outputs, []string{path})
 			state.Orphans = removeMatching(state.Orphans, []string{path})
 			delete(state.OutputSums, path)
+			delete(state.OutputTargets, path)
 			delete(state.Merged, path)
 			continue
 		}

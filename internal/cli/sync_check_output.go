@@ -49,7 +49,7 @@ func dropRecords(records []adapters.DropRecord) []dropRecord {
 // would change: how many files are missing (added) or stale (changed).
 func printSyncPlan(cmd *cobra.Command, reports []driftReport) {
 	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
-	for _, r := range reports {
+	for _, r := range leftoversByOwner(reports) {
 		if !r.hasDrift() {
 			_, _ = fmt.Fprintf(w, "[%s]\tno changes\n", r.Target)
 			continue

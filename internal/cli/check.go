@@ -65,6 +65,9 @@ type driftReport struct {
 	// converts the files on checkout.
 	lineEndings    map[string]bool
 	releasedMerged map[string]bool
+	// owners maps a file of the ledger report to the target that wrote
+	// it, when one can be told (leftoverOwners), for printing.
+	owners map[string]string
 }
 
 // leftoverFix names the command that removes the report's Leftover. Sync
@@ -395,10 +398,14 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	// Another target's files are not in emitted, so only a check that
 	// covers every configured target can tell what sync stopped writing.
 	// The ledger does not record which target wrote a file, so leftovers
-	// get a report of their own.
+	// get a report of their own, and the printers count each one on the
+	// target the ledger records as its writer (leftoverOwners).
 	if resolvedAll {
 		for _, rep := range leftoverReportsIn(cfg, emitted, ledger) {
 			if rep.hasDrift() {
+				if rep.Target == ledgerReport {
+					rep.owners = leftoverOwners(cfg, state, rep.Leftover)
+				}
 				reports = append(reports, rep)
 			}
 		}
@@ -504,8 +511,12 @@ func collectEntryPointDrift(cfg *config.Config, b spec.Bundle, targets []string)
 	return collectEntryPointDriftIn(cfg, b, targets, readStateFile("."))
 }
 
+// entryPointReportTarget names the drift report of the entry points,
+// which every target that reads one shares.
+const entryPointReportTarget = "agnostic-ai"
+
 func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []string, state syncStateFile) (driftReport, error) {
-	rep := driftReport{Target: "agnostic-ai"}
+	rep := driftReport{Target: entryPointReportTarget}
 	sums := state.OutputSums
 
 	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
@@ -700,7 +711,7 @@ func printDriftCapped(reports []driftReport, limit int) bool {
 		}
 	}
 	any := false
-	for _, r := range foldSharedDrift(reports) {
+	for _, r := range foldSharedDrift(leftoversByOwner(reports)) {
 		if !r.hasDrift() {
 			verbosef("%s %s: in sync\n", tick(), r.Target)
 			continue

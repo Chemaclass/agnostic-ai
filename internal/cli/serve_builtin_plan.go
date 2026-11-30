@@ -83,6 +83,9 @@ type builtinPlanner struct {
 	modes        map[string]os.FileMode
 	merged       map[string]mergedOutput
 	outputs      []string
+	// writers maps each planned output to the targets that write it, as
+	// sync records them (recordLedgerWriters).
+	writers map[string][]string
 }
 
 func planProjectChangeLocked(root string, change projectChange, where editAudience, guard *gitexclude.Guard) (*builtinChangePlan, error) {
@@ -299,13 +302,19 @@ func (p *builtinPlanner) collectOutputs() error {
 	p.sums = map[string]string{}
 	p.modes = map[string]os.FileMode{}
 	p.merged = map[string]mergedOutput{}
+	p.writers = map[string][]string{}
 	for _, report := range p.reports {
+		var writes []adapters.WrittenFile
 		for _, files := range [][]adapters.CapturedFile{report.Current, report.Missing, report.Stale, report.Edited} {
 			for _, file := range files {
 				if err := p.addRendered(file); err != nil {
 					return err
 				}
+				writes = append(writes, adapters.WrittenFile{Path: file.Path, Action: "skip", Sum: p.sums[file.Path]})
 			}
+		}
+		if err := p.recordWriters(report.Target, writes); err != nil {
+			return err
 		}
 		for _, path := range report.Leftover {
 			if err := p.addLeftover(path); err != nil {
@@ -317,6 +326,25 @@ func (p *builtinPlanner) collectOutputs() error {
 		p.outputs = append(p.outputs, adapters.AgnosticEntryPointPath)
 	}
 	p.outputs = finalizeLedger(p.outputs)
+	return nil
+}
+
+// recordWriters records the writers of one report's files as sync would:
+// a target's own files are its writes, and each entry point is written
+// for the targets that read it.
+func (p *builtinPlanner) recordWriters(target string, writes []adapters.WrittenFile) error {
+	if slices.Contains(p.cfg.Targets, target) {
+		recordLedgerWriters(writes, target, p.writers)
+		return nil
+	}
+	if target != entryPointReportTarget || len(writes) == 0 {
+		return nil
+	}
+	files, err := renderEntryPointFiles(p.cfg, p.bundle, p.cfg.Targets, "")
+	if err != nil {
+		return err
+	}
+	recordEntryPointWriters(writes, files, p.writers)
 	return nil
 }
 
@@ -446,6 +474,7 @@ func (p *builtinPlanner) planState() error {
 	next.SyncedAt = time.Now().UTC()
 	next.Outputs = p.outputs
 	next.OutputSums = ledgerSums(p.outputs, p.sums, previous.OutputSums)
+	next.OutputTargets = ledgerWriters(p.outputs, p.writers, previous.OutputTargets, cfg.Targets, true)
 	next.Merged = ledgerMerged(p.outputs, p.merged, p.sums, previous, nil)
 	next.SpecSums, next.SpecTargets = baselineSums.sums, baselineSums.targets
 	next.SpecFileSums = syncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))

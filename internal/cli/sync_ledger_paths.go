@@ -40,6 +40,7 @@ func (s *syncStateFile) dropEscapingEntries(projectRoot, statePath string) {
 	s.Orphans = filter(s.Orphans)
 	s.Unledgered = filter(s.Unledgered)
 	maps.DeleteFunc(s.OutputSums, func(p, _ string) bool { return !keep(p) })
+	maps.DeleteFunc(s.OutputTargets, func(p string, _ []string) bool { return !keep(p) })
 	maps.DeleteFunc(s.Backups, func(p, _ string) bool { return !keep(p) })
 	maps.DeleteFunc(s.Merged, func(p string, _ mergedOutput) bool { return !keep(p) })
 	if len(dropped) == 0 {
@@ -74,6 +75,15 @@ func (s *syncStateFile) mergeSpellings(projectRoot string, clean func(string) st
 		return matchingSum(projectRoot, file, sums)
 	})
 	s.Merged = respelled(s.Merged, clean, unionMerged)
+	s.OutputTargets = respelled(s.OutputTargets, clean, unionWriters)
+}
+
+// unionWriters keeps every target the spellings of one file name as its
+// writer, sorted.
+func unionWriters(_ string, records [][]string) []string {
+	out := slices.Concat(records...)
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func respelledList(paths []string, clean func(string) string) []string {

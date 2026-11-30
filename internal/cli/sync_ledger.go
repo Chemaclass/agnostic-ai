@@ -34,6 +34,72 @@ func recordLedgerWrites(writes []adapters.WrittenFile, session *[]string, writte
 	}
 }
 
+// recordLedgerWriters adds target to the writers of every path writes
+// ledgers (recordLedgerWrites), so the next plan and check can count a
+// removal on the target that wrote it. A shared file gets every target
+// whose emit wrote it.
+func recordLedgerWriters(writes []adapters.WrittenFile, target string, writers map[string][]string) {
+	for _, w := range writes {
+		switch w.Action {
+		case "create", "update", "skip", "edited":
+			if w.Sum == unledgeredMCPSum || slices.Contains(writers[w.Path], target) {
+				continue
+			}
+			writers[w.Path] = append(writers[w.Path], target)
+		}
+	}
+}
+
+// recordEntryPointWriters records, for each entry point writes ledgers,
+// the targets that read it as its writers: the entry point pass writes
+// each file once for all of them.
+func recordEntryPointWriters(writes []adapters.WrittenFile, files []entryPointFile, writers map[string][]string) {
+	for _, f := range files {
+		i := slices.IndexFunc(writes, func(w adapters.WrittenFile) bool {
+			return filepath.Clean(w.Path) == filepath.Clean(f.Path)
+		})
+		if i < 0 {
+			continue
+		}
+		for _, target := range f.Readers {
+			recordLedgerWriters(writes[i:i+1], target, writers)
+		}
+	}
+}
+
+// ledgerWriters returns the writers to store for ledger. A path a target
+// wrote this run takes this run's writers. On a partial run, which
+// emitted only the targets in run, the prior writers outside run stay
+// too: the run cannot tell whether they still write the path. Any other
+// path (another target's on a partial sync, or a kept orphan) carries its
+// prior record, so it is not lost. A path with neither has no entry.
+func ledgerWriters(ledger []string, writers, prior map[string][]string, run []string, coversAll bool) map[string][]string {
+	out := map[string][]string{}
+	for _, p := range ledger {
+		targets, ok := writers[p]
+		switch {
+		case !ok:
+			targets = prior[p]
+		case !coversAll:
+			targets = slices.Clone(targets)
+			for _, t := range prior[p] {
+				if !slices.Contains(run, t) && !slices.Contains(targets, t) {
+					targets = append(targets, t)
+				}
+			}
+		}
+		if len(targets) > 0 {
+			targets = slices.Clone(targets)
+			slices.Sort(targets)
+			out[p] = targets
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // ledgerSums returns the content sums to store for ledger. A path written
 // this run takes its fresh sum. A path not written this run (another
 // target's on a partial sync, or a kept orphan) carries its prior sum so
@@ -130,7 +196,7 @@ func reconcilePartialLedger(ledger, priorOutputs []string, coversAll bool) []str
 // A dry run records no writes, so the current output set is unknown and
 // every prior output would look orphaned. It sweeps nothing and returns
 // an empty ledger, which callers never persist on a dry run.
-func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, merged map[string]mergedOutput, emitted, configured []string, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
+func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, writers map[string][]string, merged map[string]mergedOutput, emitted, configured []string, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
 	if dryRun {
 		return syncLedger{}, nil, nil, nil, nil
 	}
@@ -160,6 +226,7 @@ func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session 
 	return syncLedger{
 		outputs: outputs,
 		sums:    ledgerSums(outputs, written, prev.OutputSums),
+		writers: ledgerWriters(outputs, writers, prev.OutputTargets, emitted, coversAll),
 		orphans: finalizeLedger(orphans),
 		merged:  ledgerMerged(outputs, merged, written, prev, records),
 	}, kept, removed, stripped, err
