@@ -231,6 +231,28 @@ func TestGuidedUpgrade_ReconcileChecksRevisionAncestryBeforeThePrompt(t *testing
 	}
 }
 
+func TestGuidedUpgrade_ReconcileChecksMigrationTreeBeforeThePrompt(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	writeFile(t, "native/example/SKILL.md", "Example skill.")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "before migration")
+	offerGuidedUpgrade(t)
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetIn(failingReader{t})
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs([]string{"import", "reconcile", "--base", "HEAD", "--migrated", "HEAD", "--upstream", "HEAD", "--map", "native=.agnostic-ai/skills"})
+	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "no canonical counterpart") {
+		t.Errorf("expected incomplete migration error, got %v", err)
+	}
+	if strings.Contains(out.String(), "Update available") {
+		t.Errorf("unexpected upgrade offer:\n%s", out.String())
+	}
+}
+
 // The seam reaches the prompt: a run with good flags is asked first.
 func TestGuidedUpgrade_AsksBeforeARunWithGoodFlags(t *testing.T) {
 	testutil.TempCwd(t)

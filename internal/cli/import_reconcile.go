@@ -45,18 +45,11 @@ func newImportReconcileCmd() *cobra.Command {
 		// Flag checks run in PreRunE, before the guided upgrade can ask
 		// anything in RunE.
 		PreRunE: func(*cobra.Command, []string) error {
-			if err := checkReconcileMappings(mappings); err != nil {
-				return err
-			}
 			var err error
-			plan, err = prepareSkillReconciliation(base, migrated, upstream, mappings)
+			plan, err = planSkillReconciliation(base, migrated, upstream, mappings)
 			return err
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			plan, err := planSkillReconciliation(plan, mappings)
-			if err != nil {
-				return err
-			}
 			if asJSON {
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(plan); err != nil {
 					return fmt.Errorf("write reconciliation plan: %w", err)
@@ -105,8 +98,11 @@ func checkReconcileMappings(mappings []string) error {
 	return nil
 }
 
-func prepareSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
+func planSkillReconciliation(base, migrated, upstream string, mappings []string) (reconciliationPlan, error) {
 	plan := reconciliationPlan{Entries: []reconciliationEntry{}}
+	if err := checkReconcileMappings(mappings); err != nil {
+		return plan, err
+	}
 	cfg, err := config.Load(".")
 	if err != nil {
 		return plan, fmt.Errorf("load reconciliation config: %w", err)
@@ -134,10 +130,6 @@ func prepareSkillReconciliation(base, migrated, upstream string, mappings []stri
 			return plan, fmt.Errorf("reconciliation requires %s to be an ancestor of %s: %w", pair[0], pair[1], err)
 		}
 	}
-	return plan, nil
-}
-
-func planSkillReconciliation(plan reconciliationPlan, mappings []string) (reconciliationPlan, error) {
 	canonicalFiles := map[string]bool{}
 	owners := map[string]int{}
 	for _, mapping := range mappings {
