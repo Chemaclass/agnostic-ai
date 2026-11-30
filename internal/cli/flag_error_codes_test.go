@@ -1,11 +1,16 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/hookpaths"
 )
 
 // Every flag misuse carries the flag error code, so the message gets a
@@ -99,6 +104,7 @@ func TestFlagErrorCode_LeavesCommandAndArgumentErrorsAlone(t *testing.T) {
 		{"no-such-command"},
 		{"why"},
 		{"why", "a", "b"},
+		{"project", "--", "project"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := newProject(t)
@@ -137,5 +143,51 @@ func TestFormatFlag_BadValueWordingMatchesSync(t *testing.T) {
 				t.Errorf("error = %v, want it to contain %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// hook paths reads a payload from stdin. A --target it cannot read is a
+// bad flag value, even before any payload arrives.
+func TestHookPaths_UnreadableTargetFlagCarriesTheFlagErrorCode(t *testing.T) {
+	root := NewRootCmd("test")
+	root.SetIn(strings.NewReader(""))
+	root.SetOut(&strings.Builder{})
+	root.SetErr(&strings.Builder{})
+	root.SetArgs([]string{"hook", "paths", "--target", "bogus"})
+
+	err := root.Execute()
+
+	if err == nil || !errors.Is(err, hookpaths.ErrUnsupportedTarget) {
+		t.Fatalf("err = %v, want it to wrap ErrUnsupportedTarget", err)
+	}
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(ErrorText(err), "\n  fix: ") {
+		t.Errorf("want the flag error code and a fix line: %q", ErrorText(err))
+	}
+}
+
+// A --ui folder serve cannot look at, because a parent folder denies
+// access, is no flag mistake: the error keeps its cause and no code.
+func TestServe_UIFolderBehindADeniedParentIsNoFlagError(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder permission a non-root user cannot pass")
+	}
+	dir := newProject(t)
+	t.Setenv("HOME", filepath.Join(dir, "home"))
+	locked := filepath.Join(dir, "locked")
+	if err := os.MkdirAll(filepath.Join(locked, "ui"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+
+	_, _, err := runSplit(t, "serve", "--ui", filepath.Join("locked", "ui"))
+
+	if err == nil || !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err = %v, want a permission error", err)
+	}
+	if got := errs.CodeOf(err); got != "" {
+		t.Errorf("code = %q, want none: %v", got, err)
 	}
 }

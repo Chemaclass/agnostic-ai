@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -50,6 +51,7 @@ func newHookPathsCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("read stdin: %w", err)
 			}
+			fromFlag := target != ""
 			if target == "" {
 				target = os.Getenv(adapters.HookTargetEnv)
 			}
@@ -61,6 +63,9 @@ func newHookPathsCmd() *cobra.Command {
 			}
 			payload, err := hookpaths.Read(target, raw)
 			if err != nil {
+				if fromFlag && errors.Is(err, hookpaths.ErrUnsupportedTarget) {
+					return errs.Coded(errs.CodeFlagConflict, "--target %w", err)
+				}
 				return err
 			}
 			root, err := os.Getwd()

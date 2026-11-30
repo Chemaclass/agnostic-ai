@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -325,6 +326,9 @@ func TestExplainFile_InputModeErrors(t *testing.T) {
 			_, err := runExplainFile(t, c.args...)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("want error containing %q, got %v", c.want, err)
+			}
+			if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(ErrorText(err), "\n  fix: ") {
+				t.Errorf("want the flag error code and a fix line: %q", ErrorText(err))
 			}
 		})
 	}

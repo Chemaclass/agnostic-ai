@@ -101,8 +101,18 @@ func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projec
 	if !slices.Contains(fileContextTargets, target) {
 		return explainFileOutput{}, errs.Coded(errs.CodeFlagConflict, "explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
 	}
-	return explainFileScope(input, target, cfg, b, projectRoot, false)
+	out, err := explainFileScope(input, target, cfg, b, projectRoot, false)
+	if _, ok := errors.AsType[outsideProjectError](err); ok {
+		return out, errs.Coded(errs.CodeFlagConflict, "%w", err)
+	}
+	return out, err
 }
+
+// outsideProjectError is a --file path outside the project. The command
+// line gives it the flag error code; the context view shows it as is.
+type outsideProjectError struct{ input string }
+
+func (e outsideProjectError) Error() string { return e.input + ": file is outside the project" }
 
 // explainFileScope is explainFile for the context report, which passes
 // notesOnly: there a directory or an unreadable path is noted like a missing file, since
@@ -120,7 +130,7 @@ func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, p
 	}
 	rel = filepath.ToSlash(rel)
 	if rel == ".." || strings.HasPrefix(rel, "../") || filepath.IsAbs(rel) {
-		return explainFileOutput{}, fmt.Errorf("%s: file is outside the project", input)
+		return explainFileOutput{}, outsideProjectError{input: input}
 	}
 	// A planned file is a fair question, so a missing path still gets an
 	// answer. A directory matches no file pattern and would mislead.
