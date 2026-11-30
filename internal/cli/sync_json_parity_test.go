@@ -313,3 +313,57 @@ func TestSync_AFailedTargetRollsBackItsEarlierWrites(t *testing.T) {
 		t.Errorf("a failed sync rewrote the ledger:\n%s", after)
 	}
 }
+
+// runSyncJSONResult runs sync --json with args and decodes its output.
+func runSyncJSONResult(t *testing.T, args ...string) jsonOutput {
+	t.Helper()
+	out, runErr := runCLI(t, append([]string{"sync", "--json"}, args...)...)
+	var result jsonOutput
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatalf("invalid JSON: %v (run: %v)\n%s", err, runErr, out)
+	}
+	return result
+}
+
+// noDeletes names each file a JSON run reports as deleted.
+func noDeletes(t *testing.T, result jsonOutput) {
+	t.Helper()
+	for _, w := range result.Writes {
+		if w.Action == "delete" {
+			t.Errorf("a failed write deleted %s", w.Path)
+		}
+	}
+}
+
+// A failed target leaves the run partial even when no target is
+// configured and the command line names it, so the sweep keeps the
+// Amp setup script the target never reached.
+func TestSyncJSON_AFailedTargetKeepsItsOutputsWithNoConfiguredTargets(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [amp]\nsync:\n  collision-policy: prefer-spec\n")
+	writeFile(t, ".agnostic-ai/environments/dev.yaml", "name: dev\ninstall: npm ci\n")
+	writeFile(t, ".agnostic-ai/mcps/gh.yaml", "name: gh\ncommand: npx\n")
+	runSyncOK(t)
+	setup := filepath.Join(".agents", "setup")
+	if !slices.Contains(readStateFile(".").Outputs, setup) {
+		t.Fatalf("fixture: ledger misses %s: %v", setup, readStateFile(".").Outputs)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: []\nsync:\n  collision-policy: prefer-spec\n")
+	writeFile(t, ".amp/settings.json", "{")
+
+	result := runSyncJSONResult(t, "--allow-empty-targets", "-t", "amp")
+
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return e.Target == "amp" }) {
+		t.Fatalf("errors = %+v, want the amp failure", result.Errors)
+	}
+	noDeletes(t, result)
+	if _, err := os.Stat(setup); err != nil {
+		t.Errorf("%s: %v", setup, err)
+	}
+	if !slices.Contains(readStateFile(".").Outputs, setup) {
+		t.Errorf("ledger lost %s: %v", setup, readStateFile(".").Outputs)
+	}
+}

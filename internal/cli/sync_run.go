@@ -400,12 +400,10 @@ type passWrites struct {
 	merged    map[string]mergedOutput
 	gitignore []string
 	// complete is false when a target did not load, or under --json
-	// when a target failed.
+	// when a target or an entry point failed.
 	complete            bool
 	emitted, unresolved []string
 	rows                []emitRow
-	// entryFailed is set when a JSON pass failed to write an entry point.
-	entryFailed bool
 	// json, when set, takes the file records of a `sync --json` pass in
 	// place of the report. A failure there is recorded and the pass goes
 	// on; a text pass stops on it.
@@ -466,11 +464,11 @@ func (w *passWrites) addWrites(target string, writes []adapters.WrittenFile) {
 
 // covers reports whether the pass wrote every output of the configured
 // targets, so the sweep may remove a prior output it did not write. A
-// failed entry point write leaves the pass partial whatever the targets:
-// the entry points after it were never written and would read as
-// orphans.
+// failed write leaves the pass partial whatever the targets: a target
+// named only on the command line or an entry point after the failure
+// was never written and would read as an orphan.
 func (w *passWrites) covers(configured []string) bool {
-	return !w.entryFailed && coversAllConfiguredTargets(w.emitted, configured)
+	return w.complete && coversAllConfiguredTargets(w.emitted, configured)
 }
 
 // fail returns err to stop a text pass. A JSON pass records it and goes
@@ -503,7 +501,7 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 		}
 		// The entry points written or skipped before the failure stay on
 		// disk, so the ledger keeps them with their readers.
-		w.entryFailed = true
+		w.complete = false
 		recordLedgerWrites(entryWrites, &w.ledgerSession, w.written)
 		recordEntryPointWriters(entryWrites, entryFiles, w.writers)
 		w.addWrites("", entryWrites)
