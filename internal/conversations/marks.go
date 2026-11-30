@@ -278,7 +278,7 @@ func stateOf(c Conversation, entry markEntry, since, now time.Time) State {
 		return StateCompleted
 	case knownClosed(c):
 		return StateDormant
-	case !attendedAt.IsZero() && written.After(attendedAt):
+	case !c.clearOnly && !attendedAt.IsZero() && written.After(attendedAt):
 		return StateUnread
 	case c.Live || (!c.liveRead && (openUntilArchived[c.App] || now.Sub(written) < activeSpan)):
 		return StateActive
@@ -305,7 +305,7 @@ func seenSince(entry markEntry, since time.Time) time.Time {
 // saw the conversation, whatever its state.
 func unseen(c Conversation, entry markEntry, since time.Time) bool {
 	seenAt := seenSince(entry, since)
-	return !seenAt.IsZero() && lastWritten(c).After(seenAt)
+	return !c.clearOnly && !seenAt.IsZero() && lastWritten(c).After(seenAt)
 }
 
 // unreadMarker: an unseen write on an active row, which does not count

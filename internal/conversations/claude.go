@@ -53,6 +53,7 @@ type claudeMeta struct {
 	firstEntrypoint  string
 	started, updated string
 	sidechain        bool
+	clearOnly        bool
 	// pending is the tool call at the end of the transcript that has no
 	// result yet, for a session that waits for an approval.
 	pending *toolCall
@@ -67,6 +68,7 @@ type claudeCacheEntry struct {
 // claudeLine holds the fields of a session line the list needs.
 type claudeLine struct {
 	Type        string `json:"type"`
+	Subtype     string `json:"subtype"`
 	AITitle     string `json:"aiTitle"`
 	CustomTitle string `json:"customTitle"`
 	LastPrompt  string `json:"lastPrompt"`
@@ -93,6 +95,31 @@ type claudeLine struct {
 // background task's report or a peer's message is not.
 func (line claudeLine) fromPerson() bool {
 	return !line.IsMeta && (line.Origin == nil || line.Origin.Kind == "human")
+}
+
+func claudeClearCommand(text, prompt string) bool {
+	return prompt == "/clear" && strings.HasPrefix(strings.TrimSpace(withoutInjected(text)), "<command-name>/clear</command-name>")
+}
+
+func (line claudeLine) clearBookkeeping() (quiet, localCommand bool) {
+	if line.IsSidechain {
+		return true, false
+	}
+	if line.Message == nil {
+		return true, line.Type == "system" && line.Subtype == "local_command"
+	}
+	switch line.Type {
+	case "assistant":
+		return line.Message.Model == "<synthetic>" && !line.IsAPIError, false
+	case "user":
+		text, typed := claudeContentText(line.Message.Content)
+		prompt := typedText(text)
+		trimmed := strings.TrimSpace(text)
+		return typed && (prompt == "" || claudeClearCommand(text, prompt)),
+			strings.HasPrefix(trimmed, "<local-command-caveat>") || strings.HasPrefix(trimmed, "<local-command-stdout>")
+	default:
+		return true, false
+	}
 }
 
 // claudeReplies follows the lines of a session's end for the agent's
@@ -327,6 +354,7 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 		s.fill(&c, texts{title: meta.title, firstPrompt: meta.firstPrompt, lastPrompt: meta.lastPrompt, reply: meta.reply, question: meta.question})
 		session, isLive := live[id]
 		c.Live = isLive
+		c.clearOnly = meta.clearOnly
 		c.Activity = session.activity
 		if canStopShells() && (session.status == "shell" || session.status == "busy") && opts.shellAfter() > 0 {
 			c.shellSession = &session.process
@@ -429,7 +457,7 @@ func (s *Scanner) claudeMeta(file string) (claudeMeta, bool) {
 	if err != nil {
 		return claudeMeta{}, false
 	}
-	meta, replyKnown := parseClaudeSession(head, tail)
+	meta, replyKnown := parseClaudeSession(head, tail, info.Size() <= 2*claudeWindow)
 	if !replyKnown {
 		if lines, ok := lookBack(file, info.Size()); ok {
 			var replies claudeReplies
@@ -543,7 +571,7 @@ func holdsEvery(raw []byte, tokens [][]byte) bool {
 
 // parseClaudeSession reads a session's head and tail. replyKnown is
 // false when the tail held neither a prompt nor an agent message.
-func parseClaudeSession(head, tail []byte) (meta claudeMeta, replyKnown bool) {
+func parseClaudeSession(head, tail []byte, whole bool) (meta claudeMeta, replyKnown bool) {
 	var replies claudeReplies
 	var headCustom, headAI, tailCustom, tailAI string
 	eachClaudeLine(head, func(line claudeLine) {
@@ -559,8 +587,12 @@ func parseClaudeSession(head, tail []byte) (meta claudeMeta, replyKnown bool) {
 		setLast(&headCustom, line.CustomTitle)
 		setLast(&headAI, line.AITitle)
 		if meta.firstPrompt == "" && line.Type == "user" && line.fromPerson() && line.Message != nil {
-			if text, typed := claudeContentText(line.Message.Content); typed && typedText(text) != "" {
-				meta.firstPrompt = text
+			if text, typed := claudeContentText(line.Message.Content); typed {
+				if prompt := typedText(text); prompt != "" {
+					meta.firstPrompt = text
+					// A bounded read can omit real activity between the windows.
+					meta.clearOnly = whole && claudeClearCommand(text, prompt)
+				}
 			}
 		}
 	})
@@ -568,8 +600,14 @@ func parseClaudeSession(head, tail []byte) (meta claudeMeta, replyKnown bool) {
 	// branch is the latest one. The time is the last message from the
 	// person or the agent, so bookkeeping lines do not reorder the list.
 	var tailCwd, tailBranch, tailEntry, lastMessage, lastAny string
+	var localCommand bool
 	eachClaudeLine(tail, func(line claudeLine) {
 		replies.visit(line)
+		if meta.clearOnly {
+			quiet, local := line.clearBookkeeping()
+			meta.clearOnly = quiet
+			localCommand = localCommand || local
+		}
 		setLast(&tailCustom, line.CustomTitle)
 		setLast(&tailAI, line.AITitle)
 		setLast(&meta.lastPrompt, line.LastPrompt)
@@ -590,6 +628,7 @@ func parseClaudeSession(head, tail []byte) (meta claudeMeta, replyKnown bool) {
 	meta.updated = firstNonEmpty(lastMessage, lastAny)
 	meta.reply, meta.question = agentSaid(replies.message, replies.message, replies.asked)
 	meta.pending = replies.waitingCall()
+	meta.clearOnly = meta.clearOnly && localCommand
 	return meta, replies.known
 }
 

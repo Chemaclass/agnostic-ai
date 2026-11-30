@@ -201,6 +201,8 @@ A row shows the title, the agent's latest reply in one line, and a meta line. A 
 | Waiting for you | The tool says it waits, but not for what. |
 | New reply | Something was written since you last looked. "Hidden because it may hold a password or key" is added when the reply is left out. |
 
+An idle Claude Code chat created by `/clear` starts under **Active**. Later commands, replies, and waits follow the usual grouping.
+
 The [approvals chip](@/docs/cli-reference/companion.md#approvals) shows **Auto-approve on** (yolo) or **Reviewers answer** (review). Hover for details or choose **Ask me**. In ⋯, use [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews changes to your tools’ settings.
 
 Hover a row, shell line or approval pill, or select a row with the arrow keys, for a tooltip. It never covers the row, and closes on a key, scroll or click.

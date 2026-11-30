@@ -302,6 +302,8 @@ type Conversation struct {
 	// untyped is a thread opened and never written in: no title, prompt
 	// or reply. The list leaves it out unless the person named it.
 	untyped bool
+	// clearOnly is a Claude Code reset recorded without a subsequent turn.
+	clearOnly bool
 	// liveRead: the scan asked whether a process holds this row and got
 	// an answer, so a row that is not Live is closed, not unknown.
 	liveRead bool
