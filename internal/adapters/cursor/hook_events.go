@@ -55,19 +55,27 @@ const ClaudeCopyNote = "Cursor runs the Claude Code copy from .claude/settings.j
 // writes, and for one with no handler.
 func DroppedHookEvent(h spec.Entry) string {
 	event, _ := h.Meta["event"].(string)
-	if event == "" || HasHookEvent(event) {
-		return ""
-	}
-	if kind, _ := h.Meta["type"].(string); kind == "prompt" {
-		if prompt, _ := h.Meta["prompt"].(string); prompt == "" {
-			return ""
-		}
-		return event
-	}
-	if len(emit.HookCommands(h.Meta["command"])) == 0 {
+	if event == "" || HasHookEvent(event) || !hasHandler(h) {
 		return ""
 	}
 	return event
+}
+
+// WritesHook reports whether sync writes a handler for h, a hook already
+// resolved for Cursor, to Cursor's hooks file.
+func WritesHook(h spec.Entry) bool {
+	event, _ := h.Meta["event"].(string)
+	return HasHookEvent(event) && hasHandler(h)
+}
+
+// hasHandler reports whether buildHooks gives h an entry: a prompt hook
+// with a prompt, or any other hook with a command.
+func hasHandler(h spec.Entry) bool {
+	if kind, _ := h.Meta["type"].(string); kind == "prompt" {
+		prompt, _ := h.Meta["prompt"].(string)
+		return prompt != ""
+	}
+	return len(emit.HookCommands(h.Meta["command"])) > 0
 }
 
 // ReportDroppedHookEvents reports each hook sync leaves out of

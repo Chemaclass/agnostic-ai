@@ -161,6 +161,9 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if a.Name() == "cursor" {
 		sess.SetClaudeHookCopy(claudeHookCopyBySource(cfg, b.Hooks))
 	}
+	if a.Name() == "claude" {
+		sess.SetCursorHookCopy(cursorHookCopyBySource(cfg, b.Hooks))
+	}
 	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes)
 	if err != nil {
 		return spec.Bundle{}, nil, err

@@ -11,13 +11,15 @@ import (
 
 // GuardCursorCopies returns hooks with each command of a portable hook
 // that reaches Cursor too prefixed by a check that exits 0 under Cursor,
-// when cfg syncs cursor. Cursor runs `.claude/settings.json` hooks beside
+// when cfg syncs cursor and cursorWrites reports that Cursor's hooks
+// file holds its own copy. A nil cursorWrites trusts the portable event.
+// Without Cursor's copy, the Claude Code one is the one Cursor runs. Cursor runs `.claude/settings.json` hooks beside
 // its own (third-party hooks, on by default), so the hook would run
 // twice there; with the check it runs once, as Cursor's own copy. Claude
 // Code's settings env sets claude, and an unset variable runs the hook,
 // so Claude Code never skips it. An exec-form or PowerShell handler has
 // no POSIX shell to read the check, so it keeps running twice.
-func GuardCursorCopies(cfg *config.Config, hooks []spec.Entry) []spec.Entry {
+func GuardCursorCopies(cfg *config.Config, hooks []spec.Entry, cursorWrites func(spec.Entry) bool) []spec.Entry {
 	if cfg == nil || !slices.Contains(cfg.Targets, "cursor") {
 		return hooks
 	}
@@ -26,6 +28,9 @@ func GuardCursorCopies(cfg *config.Config, hooks []spec.Entry) []spec.Entry {
 		kind, _ := h.Meta["type"].(string)
 		shell, _ := h.Meta["shell"].(string)
 		if !h.ReachesPortably("cursor") || kind != "" && kind != "command" || shell == "powershell" || len(emit.StringSlice(h.Meta["args"])) > 0 {
+			continue
+		}
+		if cursorWrites != nil && !cursorWrites(h) {
 			continue
 		}
 		var guarded []any

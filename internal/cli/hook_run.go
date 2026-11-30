@@ -287,7 +287,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			add(run)
 			continue
 		}
-		handlers, err := adapters.HookHandlers(cfg, target, hook)
+		handlers, err := adapters.HookHandlers(cfg, target, hook, hooks...)
 		if err != nil {
 			return runs, adapters.TargetError(target, err)
 		}

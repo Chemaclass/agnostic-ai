@@ -40,3 +40,27 @@ func claudeHookCopyBySource(cfg *config.Config, sources []spec.Entry) func(spec.
 		return false
 	}
 }
+
+// CursorWritesHook reports whether Cursor's hooks file holds its own
+// copy of the hook spec source, resolved for Cursor the way sync does.
+func CursorWritesHook(cfg *config.Config, source spec.Entry) bool {
+	if cfg == nil || !slices.Contains(cfg.Targets, "cursor") {
+		return false
+	}
+	hooks := emit.TargetHooks("cursor", spec.Bundle{Hooks: []spec.Entry{source}}.HooksFor("cursor"))
+	return len(hooks) > 0 && cursor.WritesHook(hooks[0])
+}
+
+// cursorHookCopyBySource answers CursorWritesHook for a hook resolved for
+// Claude Code by finding its source spec in sources. A hook with no
+// source there is trusted to reach Cursor as its portable event says.
+func cursorHookCopyBySource(cfg *config.Config, sources []spec.Entry) func(spec.Entry) bool {
+	return func(h spec.Entry) bool {
+		for _, source := range sources {
+			if source.Path == h.Path && source.Name == h.Name {
+				return CursorWritesHook(cfg, source)
+			}
+		}
+		return true
+	}
+}

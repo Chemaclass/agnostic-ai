@@ -123,6 +123,9 @@ type Session struct {
 	// claudeHookCopy reports whether Cursor runs the Claude Code copy of
 	// a hook, atomic for the same reason as unmanaged.
 	claudeHookCopy atomic.Pointer[func(spec.Entry) bool]
+	// cursorHookCopy reports whether Cursor's hooks file holds its own
+	// copy of a hook, atomic for the same reason as unmanaged.
+	cursorHookCopy atomic.Pointer[func(spec.Entry) bool]
 	// skillsDirWriters maps each skills dir to the enabled targets that
 	// write it, atomic for the same reason as unmanaged.
 	skillsDirWriters atomic.Pointer[map[string][]string]
@@ -300,6 +303,20 @@ func (s *Session) SetClaudeHookCopy(runs func(spec.Entry) bool) {
 func (s *Session) ClaudeHookCopy(h spec.Entry) bool {
 	runs := s.claudeHookCopy.Load()
 	return runs != nil && *runs != nil && (*runs)(h)
+}
+
+// SetCursorHookCopy installs the check that reports whether Cursor's
+// hooks file holds its own copy of a hook. The registry supplies it to
+// the Claude Code adapter, which cannot import the Cursor one.
+func (s *Session) SetCursorHookCopy(writes func(spec.Entry) bool) {
+	s.cursorHookCopy.Store(&writes)
+}
+
+// CursorHookCopy reports whether Cursor's hooks file holds its own copy
+// of h. With no check installed it trusts the portable event.
+func (s *Session) CursorHookCopy(h spec.Entry) bool {
+	writes := s.cursorHookCopy.Load()
+	return writes == nil || *writes == nil || (*writes)(h)
 }
 
 // SetSkillsDirWriters records which enabled targets write each skills dir.
