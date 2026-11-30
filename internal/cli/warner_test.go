@@ -2,14 +2,16 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -86,28 +88,73 @@ func TestInstalledState_BesideARenderIsRaceFree(t *testing.T) {
 	wg.Wait()
 }
 
-// --quiet sets the warner to io.Discard; a helper that silences
-// warnings for its own render must not turn them back on for the rest
-// of the command.
-func TestQuietFlag_StaysQuietAfterAHelperSilencedWarnings(t *testing.T) {
-	dir := testutil.TempCwd(t)
-	t.Setenv("HOME", filepath.Join(dir, "home"))
-	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
-	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
-	silence(t)
-	keepWarner(t, &bytes.Buffer{})
+// probeRoot is the root command with a probe subcommand that silences
+// warnings for a render of its own, as the helpers do, then writes a
+// warning. seen records the writer the warning went to.
+func probeRoot(t *testing.T, seen *io.Writer, fail bool) *cobra.Command {
+	t.Helper()
+	prev := verbosity
+	t.Cleanup(func() { verbosity = prev })
+	root := NewRootCmd("test")
+	root.AddCommand(&cobra.Command{
+		Use: "probe",
+		RunE: func(*cobra.Command, []string) error {
+			swapWarner(io.Discard)()
+			*seen = adapters.Warner()
+			_, _ = fmt.Fprint(adapters.Warner(), "probe warning\n")
+			if fail {
+				return errors.New("probe failed")
+			}
+			return nil
+		},
+	})
+	return root
+}
 
-	for _, args := range [][]string{
-		{"explain", "deploy", "-q"},
-		{"graph", "-q"},
-		{"compare", "claude", "cline", "-q"},
-	} {
-		if _, stderr, err := runSplit(t, args...); err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, stderr)
+// --quiet silences warnings for its own command only. A helper inside it
+// must not turn them back on, and once the command ends, on success or
+// on error, the writer from before is back.
+func TestQuietFlag_SilencesWarningsForItsOwnCommandOnly(t *testing.T) {
+	silence(t)
+	for _, fail := range []bool{false, true} {
+		var buf bytes.Buffer
+		keepWarner(t, &buf)
+		var seen io.Writer
+
+		_, err := Execute(probeRoot(t, &seen, fail), []string{"probe", "-q"})
+
+		if fail != (err != nil) {
+			t.Fatalf("fail=%v: err = %v", fail, err)
 		}
-		if got := adapters.Warner(); got != io.Discard {
-			t.Errorf("%v: warner after the command = %T, want io.Discard so later warnings stay quiet", args, got)
+		if seen != io.Discard || buf.Len() > 0 {
+			t.Errorf("fail=%v: a quiet command wrote a warning after a helper returned: writer %T, %q", fail, seen, buf.String())
 		}
+		if got := adapters.Warner(); got != io.Writer(&buf) {
+			t.Errorf("fail=%v: writer after a quiet command = %T, want the one from before", fail, got)
+		}
+	}
+}
+
+// A command without --quiet that runs after a quiet one in the same
+// process, as serve and the tests run them, prints its warnings, even
+// when the quiet run did not go through Execute.
+func TestQuietFlag_NextCommandWithoutItPrintsWarnings(t *testing.T) {
+	silence(t)
+	var buf bytes.Buffer
+	keepWarner(t, &buf)
+	var seen io.Writer
+	quiet := probeRoot(t, &seen, false)
+	quiet.SetArgs([]string{"probe", "-q"})
+	if err := quiet.Execute(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Execute(probeRoot(t, &seen, false), []string{"probe"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(buf.String(), "probe warning") {
+		t.Errorf("the command after a quiet one lost its warning; writer %T, got %q", seen, buf.String())
 	}
 }
 
