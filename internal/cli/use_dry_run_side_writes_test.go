@@ -136,6 +136,27 @@ func TestUseDryRun_PlansASharedSkillLink(t *testing.T) {
 	}
 }
 
+// Where no link can be made, such as on Windows without symlink rights,
+// the real sync keeps each target's copy; the plan lists no link and
+// matches the real run (#4188).
+func TestUseDryRun_PlansCopiesWhereNoLinkCanBeMade(t *testing.T) {
+	dir := sharedSkillsProject(t, false)
+	writeSharedSkillsConfig(t, true)
+	prev := linkSkillFolder
+	linkSkillFolder = func(string, string) error { return os.ErrPermission }
+	t.Cleanup(func() { linkSkillFolder = prev })
+
+	out := assertDryRunMatchesRealRun(t, dir, "claude")
+
+	if strings.Contains(out, "would link ") {
+		t.Errorf("the plan lists a link no run can make:\n%s", out)
+	}
+	link := filepath.Join(dir, ".claude", "skills", "rev")
+	if info, err := os.Lstat(link); err != nil || !info.IsDir() {
+		t.Errorf("the real run left %s as %v, %v; want a folder", link, info, err)
+	}
+}
+
 // Turning sync.shared-skills off makes the real sync replace the link
 // with Claude's own copy; the plan lists that (#4188).
 func TestUseDryRun_PlansASharedSkillLinkRemoval(t *testing.T) {

@@ -335,12 +335,33 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 			lines = append(lines, fmt.Sprintf("replace the link %s with its own files", p))
 		}
 	}
+	// Where a link cannot be made, apply keeps the copies.
+	if !skillLinksWork() {
+		return lines
+	}
 	for _, l := range st.links {
 		if rel, pending, err := st.pendingLink(l, false); err == nil && pending {
 			lines = append(lines, fmt.Sprintf("link %s to %s", l.path, rel))
 		}
 	}
 	return lines
+}
+
+// linkSkillFolder makes the link apply swaps in for a skill folder. On a
+// system without symlink rights, such as Windows without the privilege,
+// it fails and apply keeps the copies.
+var linkSkillFolder = os.Symlink
+
+// skillLinksWork reports whether linkSkillFolder can make a link, by
+// making one in a fresh temporary folder and removing it, so a plan
+// learns what apply would find without writing in the project.
+func skillLinksWork() bool {
+	dir, err := os.MkdirTemp("", "agnostic-ai-link-probe-")
+	if err != nil {
+		return false
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // fresh MkdirTemp dir, holds only the probe
+	return linkSkillFolder("target", filepath.Join(dir, "link")) == nil
 }
 
 // pendingLink reports whether apply makes the link l, and the relative
@@ -492,7 +513,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool) []skillL
 			// name is user-owned and makes os.Symlink fail below.
 			_ = os.Remove(tmp)
 		}
-		if err := os.Symlink(rel, tmp); err != nil {
+		if err := linkSkillFolder(rel, tmp); err != nil {
 			warn(err)
 			continue
 		}
