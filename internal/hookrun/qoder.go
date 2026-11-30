@@ -224,6 +224,10 @@ func QoderPolicyChange(event string, body []byte) bool {
 	return event == "ConfigChange" && json.Unmarshal(body, &change) == nil && change.Source == "policy_settings"
 }
 
+// qoderPrimaryArgTools are the tools whose primary argument Qoder
+// documents: "Bash's `command`, file tools' `file_path`".
+var qoderPrimaryArgTools = []string{"Bash", "Read", "Write", "Edit"}
+
 // IfRuns reports whether target runs a handler whose `if` is rule for
 // the event in body: Qoder by its own rules, Claude Code by its
 // permission rules.
@@ -270,11 +274,18 @@ func QoderIfRuns(rule string, body []byte) (bool, error) {
 	if call.ToolName == "Bash" {
 		field = "command"
 	}
-	arg, ok := call.ToolInput[field].(string)
-	if !ok {
-		return false, Unbuilt{fmt.Sprintf("Qoder documents no primary argument for %s, which if %q tests", call.ToolName, rule)}
+	// Bash's command and the file tools' file_path are documented, so a
+	// call that leaves one out or sends another type is an input
+	// mistake. Another tool's primary argument is not documented.
+	_, set := call.ToolInput[field]
+	if set || slices.Contains(qoderPrimaryArgTools, call.ToolName) {
+		arg, err := ifInput(call.ToolInput, rule, field)
+		if err != nil {
+			return false, err
+		}
+		return globMatch(pattern, arg), nil
 	}
-	return globMatch(pattern, arg), nil
+	return false, Unbuilt{fmt.Sprintf("Qoder documents no primary argument for %s, which if %q tests", call.ToolName, rule)}
 }
 
 // qoderAssumptions follows the shell rules above: exec form and

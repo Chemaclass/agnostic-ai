@@ -79,6 +79,8 @@ func TestGuidedUpgrade_FlagMistakesFailBeforeThePrompt(t *testing.T) {
 		{"explain", "--file", "README.md", "--target", "gemini"},
 		{"explain", "--file", "../outside.md", "--target", "claude"},
 		{"explain", "--file", ".", "--target", "claude"},
+		{"explain", "--context", "--target", "claude", "--file", "../outside.md"},
+		{"lint", "--files"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			newProject(t)

@@ -121,6 +121,12 @@ func newExplainCmd() *cobra.Command {
 				if len(args) > 0 || userLevel || inputs || target == "" {
 					return errs.Coded(errs.CodeFlagConflict, "--context requires --target and cannot be combined with a spec, --scope user, or --inputs")
 				}
+				// The context view reports a missing, unreadable or folder
+				// path in a note, so only the path rules can fail here.
+				if file != "" {
+					_, _, err := explainFilePath(file, target, ".", true)
+					return codeFileFlagError(err)
+				}
 			case inputs:
 				if len(args) > 0 || file != "" || target != "" || userLevel {
 					return errs.Coded(errs.CodeFlagConflict, "--inputs takes no spec and cannot be combined with --file, --target, or --scope user")

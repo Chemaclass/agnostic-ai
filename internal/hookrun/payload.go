@@ -294,15 +294,26 @@ var (
 var sourceTargets = []string{"claude", "codebuddy", "codex", "gemini", "factory", "qoder"}
 
 // eventMatchField names the field a non-tool event's matcher tests in a
-// raw payload, and the target's match function for it: SessionStart's
-// source, and the subagent type on a subagent-start event. Both fire on
-// "" and "*" unread, gemini's after trimming, as toolMatcherAny says.
+// raw payload, and the target's match function for it:
+//   - SessionStart's source, on sourceTargets.
+//   - Claude's SubagentStart agent_type, and Codex's on SubagentStart
+//     and SubagentStop: "Codex matches SubagentStart and SubagentStop on
+//     agent_type" (adapters/codex/hooks_support.go).
+//   - Trae's Notification notification_type: "Notification matches a
+//     notification_type (`idle_prompt`, `permission_prompt`, ...)"
+//     (adapters/trae/hooks.go), with Trae's unanchored regex.
+//
+// Each fires on "" and "*" unread, gemini's and trae's after trimming,
+// as toolMatcherAny says.
 func eventMatchField(target, event string) (string, matchFunc) {
 	switch {
 	case event == "SessionStart" && slices.Contains(sourceTargets, target):
 		return "source", sourceMatcher(target)
-	case event != "" && event == subagentEvents[target]:
+	case event != "" && event == subagentEvents[target],
+		target == "codex" && (event == "SubagentStart" || event == "SubagentStop"):
 		return "agent_type", matches
+	case target == "trae" && event == "Notification":
+		return "notification_type", unanchoredMatches
 	}
 	return "", nil
 }

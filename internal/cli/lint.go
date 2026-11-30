@@ -87,7 +87,12 @@ func newLintCmd() *cobra.Command {
 			if onlyFiles && userLevel {
 				return errs.Coded(errs.CodeFlagConflict, "--files cannot be combined with --scope user")
 			}
-			return nil
+			// Checked here, before the guided upgrade can ask anything in
+			// RunE. Paths read from stdin are checked once they are read.
+			if onlyFiles && len(args) == 0 {
+				return errs.Coded(errs.CodeFlagConflict, "--files needs at least one path; pass - to read them from stdin")
+			}
+			return checkLintFiles(slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "-" }))
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if onlyFiles {
@@ -98,10 +103,8 @@ func newLintCmd() *cobra.Command {
 				if len(files) == 0 {
 					return errs.Coded(errs.CodeFlagConflict, "--files needs at least one path; pass - to read them from stdin")
 				}
-				for _, f := range files {
-					if _, err := os.Stat(f); err != nil {
-						return fmt.Errorf("--files: %w", err)
-					}
+				if err := checkLintFiles(files); err != nil {
+					return err
 				}
 				findings, err := lintFindingsForFiles(files)
 				if err != nil {
@@ -187,6 +190,16 @@ func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 
 // lintFileArgs expands a `-` argument to the paths stdin lists, one per
 // line, so a hook can pipe `hook paths` in without word splitting.
+// checkLintFiles refuses a --files path that cannot be read.
+func checkLintFiles(files []string) error {
+	for _, f := range files {
+		if _, err := os.Stat(f); err != nil {
+			return fmt.Errorf("--files: %w", err)
+		}
+	}
+	return nil
+}
+
 func lintFileArgs(stdin io.Reader, args []string) ([]string, error) {
 	var files []string
 	for _, a := range args {

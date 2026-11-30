@@ -60,16 +60,38 @@ func ClaudeIfRuns(rule, event string, body []byte, root string) (bool, error) {
 	}
 	switch {
 	case call.ToolName == "Bash":
-		command, _ := call.ToolInput["command"].(string)
+		command, err := ifInput(call.ToolInput, rule, "command")
+		if err != nil {
+			return false, err
+		}
 		return bashRuleRuns(spec, command), nil
 	case tool == "Edit" || tool == "Read":
-		file, _ := call.ToolInput["file_path"].(string)
-		if file == "" {
-			file, _ = call.ToolInput["notebook_path"].(string)
+		file, err := ifInput(call.ToolInput, rule, "file_path", "notebook_path")
+		if err != nil {
+			return false, err
 		}
 		return file != "" && pathRuleMatches(spec, file, root), nil
 	}
 	return false, nil
+}
+
+// ifInput reads the string an `if` rule tests from tool_input: the
+// first of names the payload sets. Without it the rule could not be
+// applied, so a missing field or one of another type is an input
+// mistake rather than a call the rule skips.
+func ifInput(input map[string]any, rule string, names ...string) (string, error) {
+	for _, name := range names {
+		raw, set := input[name]
+		if !set {
+			continue
+		}
+		value, ok := raw.(string)
+		if !ok {
+			return "", inputErrorf("--payload tool_input.%s is %s, not the string if %q tests", name, jsonKind(raw), rule)
+		}
+		return value, nil
+	}
+	return "", inputErrorf("--payload has no tool_input.%s for if %q to test", names[0], rule)
 }
 
 var paramName = regexp.MustCompile(`^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$`)

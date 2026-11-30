@@ -179,3 +179,23 @@ func isInputError(err error) bool {
 	_, ok := errors.AsType[InputError](err)
 	return ok
 }
+
+// Trae's Notification matcher tests notification_type, and Codex's
+// subagent events test agent_type, in a raw payload too.
+func TestBuild_RawPayloadTestsEachDocumentedEventField(t *testing.T) {
+	for _, tc := range []struct{ target, event, matcher, field, miss, hit string }{
+		{"trae", "Notification", "permission_prompt", "notification_type", "idle_prompt", "permission_prompt"},
+		{"codex", "SubagentStart", "reviewer", "agent_type", "Explore", "reviewer"},
+		{"codex", "SubagentStop", "reviewer", "agent_type", "Explore", "reviewer"},
+	} {
+		if p, err := rawPayload(tc.target, tc.event, tc.matcher, []byte(`{"`+tc.field+`":"`+tc.miss+`"}`)); err != nil || p.Fires {
+			t.Errorf("%s %s on %s: fires %t, err %v, want skipped", tc.target, tc.event, tc.miss, p.Fires, err)
+		}
+		if p, err := rawPayload(tc.target, tc.event, tc.matcher, []byte(`{"`+tc.field+`":"`+tc.hit+`"}`)); err != nil || !p.Fires {
+			t.Errorf("%s %s on %s: fires %t, err %v, want fired", tc.target, tc.event, tc.hit, p.Fires, err)
+		}
+		if _, err := rawPayload(tc.target, tc.event, tc.matcher, []byte(`{"`+tc.field+`":true}`)); !isInputError(err) {
+			t.Errorf("%s %s with a boolean %s: err = %v, want an input error", tc.target, tc.event, tc.field, err)
+		}
+	}
+}
