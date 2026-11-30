@@ -36,7 +36,7 @@ func (Adapter) Name() string { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-    if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+    if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
         return err
     }
     return sess.MergedDocument(b, emit.MergedOpts{

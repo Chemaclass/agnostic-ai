@@ -5,7 +5,7 @@ globs: "internal/adapters/**/*.go"
 alwaysApply: false
 ---
 
-Built-in target adapters are stateless: no fields, `New()`, `Name()` and `Emit(sess, bundle, cfg, dryRun)`. Declare native kinds in `caps` and call `emit.ReportUnsupported(caps, b, cfg.OnUnsupported)` before writing.
+Built-in target adapters are stateless: no fields, `New()`, `Name()` and `Emit(sess, bundle, cfg, dryRun)`. Declare native kinds in `caps` and call `emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess)` before writing.
 
 - One concern per file. Shared helpers: `internal/adapters/internal/`; output writers: `emit/`.
 - Resolve output paths through an `emit.Output*` helper so `outputs.<target>.<field>` can override them.
