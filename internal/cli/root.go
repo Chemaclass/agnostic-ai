@@ -72,7 +72,14 @@ func NewRootCmd(version string) *cobra.Command {
 		}
 		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}
 		gitquery.Reset()
-		beginRun(quiet, v)
+		switch {
+		case quiet:
+			verbosity = levelQuiet
+			silenceWarningsForQuiet()
+		default:
+			verbosity = v
+			endQuietWarnings()
+		}
 		return nil
 	}
 

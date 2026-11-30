@@ -16,6 +16,7 @@ func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
 		return cmd, err
 	}
 	root.SetArgs(args)
+	defer endQuietWarnings()
 	return root.ExecuteC()
 }
 

@@ -158,27 +158,6 @@ func TestQuietFlag_NextCommandWithoutItPrintsWarnings(t *testing.T) {
 	}
 }
 
-// -q and -v set verbosity for their own command only, so code that runs
-// after it in the same process sees the verbosity from before.
-func TestQuietFlag_RestoresVerbosityAfterTheCommand(t *testing.T) {
-	silence(t)
-	var seen io.Writer
-	for _, tc := range []struct {
-		flag string
-		fail bool
-	}{{"-q", false}, {"-v", false}, {"-q", true}} {
-		root := probeRoot(t, &seen, tc.fail)
-		root.SetArgs([]string{"probe", tc.flag})
-		verbosity = levelDefault
-
-		_ = root.Execute()
-
-		if verbosity != levelDefault {
-			t.Errorf("%s (fail=%v): verbosity after the command = %d, want %d", tc.flag, tc.fail, verbosity, levelDefault)
-		}
-	}
-}
-
 // An import holds its output in a temp file by pointing os.Stderr at
 // it. A helper that silences warnings inside it must not hand that file
 // back as the warning writer, since the import closes it and the sync

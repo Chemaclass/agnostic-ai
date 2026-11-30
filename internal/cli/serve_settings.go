@@ -796,9 +796,11 @@ func (h *settingsHandler) logChange(source, by, call, detail string) {
 func (h *settingsHandler) runInProcess(ctx context.Context, args ...string) ([]byte, error) {
 	prevVerbosity, prevWarnOut, prevWarned := verbosity, requiresWarnOut, requiresWarned
 	defer func() { verbosity, requiresWarnOut, requiresWarned = prevVerbosity, prevWarnOut, prevWarned }()
-	// The run leaves the server's warning writer as it found it.
-	prevWarner := adapters.Warner()
-	defer adapters.SetWarner(prevWarner)
+	// The run keeps the server's warning writer, even one a quiet server
+	// silenced, and leaves it as it found it.
+	prevWarner, prevQuiet := adapters.Warner(), quietRestore
+	quietRestore = nil
+	defer func() { adapters.SetWarner(prevWarner); quietRestore = prevQuiet }()
 	var out, errOut bytes.Buffer
 	root := NewRootCmd(h.version)
 	root.SetContext(ctx)
