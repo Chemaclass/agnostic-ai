@@ -1,3 +1,3 @@
 ### General
 
-- `sync -t <tool>` prints notes only about the tools in the run and the files it writes. Before, it could also print notes about configured tools the run left out, such as an aider note from `sync -t claude`.
+- `sync -t <tool>` no longer prints notes that come only from rendering tools outside the run. Before, a partial sync could print notes about configured tools it left out, such as an aider note from `sync -t claude`.
