@@ -110,7 +110,7 @@ var lintCodes = map[string]lintCode{
 	"LINT004": {
 		Severity: lintWarn,
 		Title:    "Spec no enabled target reads",
-		Cause:    "No target in `targets` supports this spec's kind, so sync writes it nowhere. The finding lists the targets that do support it.",
+		Cause:    "No target in `targets` supports this spec's kind, so sync writes it nowhere. The finding lists the targets that do support it. A spec handed to an enabled external adapter is not reported: such an adapter declares no kinds.",
 		Fix:      "Enable one of the listed targets in agnostic-ai.yaml, or delete the spec.",
 	},
 	"LINT005": {

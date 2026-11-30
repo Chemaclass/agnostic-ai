@@ -11,6 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/external"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/pi"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
@@ -467,14 +469,27 @@ func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) 
 }
 
 // deadSpecs returns the specs whose kind no enabled target reads. lint,
-// validate and the web client all ask it, so they cannot disagree.
+// validate and the web client all ask it, so they cannot disagree. The
+// support table knows the built-in targets only. An external adapter
+// declares nothing, so a spec handed to an enabled one is not known to
+// be unread and is left out.
 func deadSpecs(entries []spec.Entry, targets []string, support kindSupport) []spec.Entry {
 	enabled := setOf(targets...)
+	var externals []string
+	for _, target := range targets {
+		if _, builtin := adapters.Get(target); !builtin {
+			externals = append(externals, target)
+		}
+	}
 	var out []spec.Entry
 	for _, e := range entries {
-		if !anyTargetSupports(e.Kind, enabled, support) {
-			out = append(out, e)
+		if anyTargetSupports(e.Kind, enabled, support) {
+			continue
 		}
+		if external.Receives(e.Kind) && slices.ContainsFunc(externals, e.EmitsTo) {
+			continue
+		}
+		out = append(out, e)
 	}
 	return out
 }

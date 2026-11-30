@@ -15,6 +15,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -165,6 +166,15 @@ func (a *Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dr
 		}
 	}
 	return nil
+}
+
+// Receives reports whether an external adapter is handed specs of kind.
+// It asks buildInput, so it cannot drift from what Emit sends. Protocol
+// v1 has no capability discovery: whether the adapter then writes the
+// kind is unknown.
+func Receives(kind spec.Kind) bool {
+	probe := spec.NewBundle([]spec.Entry{{Kind: kind, Name: "probe"}})
+	return !reflect.DeepEqual(buildInput("", probe, &config.Config{}, true).Specs, SpecsEnvelope{})
 }
 
 func buildInput(target string, b spec.Bundle, cfg *config.Config, dryRun bool) Input {

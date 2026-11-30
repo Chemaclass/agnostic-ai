@@ -240,3 +240,13 @@ func TestEntriesToWire_CarriesTheInheritedAssetDir(t *testing.T) {
 		t.Errorf("flat entry asset dir = %q, want empty", wire[2].AssetDir)
 	}
 }
+
+// The protocol envelope has no bucket for commands; every other kind is
+// sent, so no caller may say an external adapter does not read it.
+func TestReceives_EveryKindButCommands(t *testing.T) {
+	for _, kind := range spec.AllKinds {
+		if got, want := Receives(kind), kind != spec.KindCommand; got != want {
+			t.Errorf("Receives(%s) = %v, want %v", kind, got, want)
+		}
+	}
+}
