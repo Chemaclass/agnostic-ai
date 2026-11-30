@@ -19,7 +19,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -794,11 +793,11 @@ func (h *settingsHandler) logChange(source, by, call, detail string) {
 // The root command's pre-run sets package state, which this server keeps
 // using, so it is put back after.
 func (h *settingsHandler) runInProcess(ctx context.Context, args ...string) ([]byte, error) {
-	prevVerbosity, prevWarnOut, prevWarned := verbosity, requiresWarnOut, requiresWarned
-	defer func() { verbosity, requiresWarnOut, requiresWarned = prevVerbosity, prevWarnOut, prevWarned }()
-	// The run leaves the server's warning writer as it found it.
-	prevWarner := adapters.Warner()
-	defer adapters.SetWarner(prevWarner)
+	// The run's -q and -v end with it (see beginRun), even when the
+	// server stops first, so only the warning target of requires is
+	// put back here.
+	prevWarnOut, prevWarned := requiresWarnOut, requiresWarned
+	defer func() { requiresWarnOut, requiresWarned = prevWarnOut, prevWarned }()
 	var out, errOut bytes.Buffer
 	root := NewRootCmd(h.version)
 	root.SetContext(ctx)

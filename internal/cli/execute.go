@@ -26,12 +26,41 @@ func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
 // with the --quiet of the run before. They are reset here, not when the
 // run ends, so code after the run still reads its flags.
 func resetRunFlags(root *cobra.Command) {
-	for _, name := range []string{"quiet", "verbose"} {
-		if f := root.PersistentFlags().Lookup(name); f != nil {
+	for _, f := range runFlags(root) {
+		_ = f.Value.Set(f.DefValue)
+		f.Changed = false
+	}
+}
+
+// markRunFlagsSeen runs when an execution ends. It keeps the values of
+// --quiet and --verbose, which code after the run still reads, and
+// clears their parsed mark, so the next run of the same root can tell a
+// value left over from one it parsed itself.
+func markRunFlagsSeen(root *cobra.Command) {
+	for _, f := range runFlags(root) {
+		f.Changed = false
+	}
+}
+
+// dropStaleRunFlags resets --quiet and --verbose that the current run
+// did not set, so a root run again directly, without Execute, does not
+// keep the flags of the run before.
+func dropStaleRunFlags(root *cobra.Command) {
+	for _, f := range runFlags(root) {
+		if !f.Changed {
 			_ = f.Value.Set(f.DefValue)
-			f.Changed = false
 		}
 	}
+}
+
+func runFlags(root *cobra.Command) []*pflag.Flag {
+	var out []*pflag.Flag
+	for _, name := range []string{"quiet", "verbose"} {
+		if f := root.PersistentFlags().Lookup(name); f != nil {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // unknownGroupSubcommand resolves args without parsing a flag, so the
