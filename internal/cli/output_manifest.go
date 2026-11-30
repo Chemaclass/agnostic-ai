@@ -1,9 +1,6 @@
 package cli
 
 import (
-	"errors"
-	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,79 +66,8 @@ func writeOutputManifest(sess *adapters.Session, cfg *config.Config, sums map[st
 		return nil, nil
 	}
 	sess.StartDetailedRecording()
-	err := writeManifestKeepingPrior(sess, renderOutputManifest(sums))
+	err := sess.WriteFile(outputManifestPath, renderOutputManifest(sums), dryRun)
 	return sess.StopDetailedRecording(), err
-}
-
-// writeManifestFile writes the manifest through sess, with the session's
-// edit and ownership checks. A test swaps it to fail a write partway.
-var writeManifestFile = func(sess *adapters.Session, content string) error {
-	return sess.WriteFile(outputManifestPath, content, false)
-}
-
-// writeManifestKeepingPrior writes the manifest and, when the write
-// fails, puts back the bytes it held before. The session writes in
-// place, so a write that fails after truncating the file would leave it
-// short. A copy staged beside it first is renamed back over it, which
-// needs no more disk space.
-func writeManifestKeepingPrior(sess *adapters.Session, content string) error {
-	restore, err := stageManifestCopy(filepath.FromSlash(outputManifestPath))
-	if err != nil {
-		return err
-	}
-	werr := writeManifestFile(sess, content)
-	return errors.Join(werr, restore(werr != nil))
-}
-
-// stageManifestCopy copies the manifest at path to a file beside it and
-// returns the function that, after the write, renames the copy back when
-// the write failed and removes it otherwise. A link or another kind of
-// file is left to the session's checks.
-func stageManifestCopy(path string) (func(failed bool) error, error) {
-	info, err := os.Lstat(path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		// A failed first write leaves no partial manifest behind.
-		return func(failed bool) error {
-			if info, err := os.Lstat(path); !failed || err != nil || !info.Mode().IsRegular() {
-				return nil
-			}
-			if err := os.Remove(path); err != nil {
-				return fmt.Errorf("%s: %w", path, err)
-			}
-			return nil
-		}, nil
-	case err != nil:
-		return nil, fmt.Errorf("%s: %w", path, err)
-	case !info.Mode().IsRegular():
-		return func(bool) error { return nil }, nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	_, werr := tmp.Write(data)
-	if err := errors.Join(werr, tmp.Chmod(info.Mode().Perm()), tmp.Sync(), tmp.Close()); err != nil {
-		_ = os.Remove(tmp.Name())
-		return nil, fmt.Errorf("%s: %w", tmp.Name(), err)
-	}
-	return func(failed bool) error {
-		if !failed {
-			if err := os.Remove(tmp.Name()); err != nil {
-				return fmt.Errorf("%s: %w", tmp.Name(), err)
-			}
-			return nil
-		}
-		if err := os.Rename(tmp.Name(), path); err != nil {
-			_ = os.Remove(tmp.Name())
-			return fmt.Errorf("restore %s: %w", path, err)
-		}
-		return nil
-	}, nil
 }
 
 // checkOutputManifest compares the manifest on disk with the one a full
