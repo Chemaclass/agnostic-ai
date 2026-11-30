@@ -357,15 +357,22 @@ func supportedEventsHint(events []string) string {
 // on-unsupported: error sync instead fails on any spec it hands a
 // built-in target that does not support its kind, read or not by
 // another, so each such spec is an issue: a project validate passes is
-// not one sync refuses for this.
+// not one sync refuses for this. That holds for a built-in spec too.
 func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
 	for _, e := range scope.bundle.All() {
-		if e.Layer == layerNameBuiltin {
+		rejecting := syncRejectingTargets(scope, e)
+		// A built-in spec is no file the user can act on, so it gets no
+		// note, but sync fails on it like any other.
+		builtin := e.Layer == layerNameBuiltin
+		if builtin && len(rejecting) == 0 {
 			continue
 		}
-		dead := len(deadSpecs([]spec.Entry{e}, scope.targets, scope.support)) > 0
-		rejecting := syncRejectingTargets(scope, e)
+		dead := !builtin && len(deadSpecs([]spec.Entry{e}, scope.targets, scope.support)) > 0
 		issue := validationIssue{Path: e.Path, Field: string(e.Kind), entry: e}
+		if builtin {
+			// Its file is a temporary copy; name the built-in instead.
+			issue.Path = "builtin:" + builtinForEntry(e).Name
+		}
 		switch {
 		case dead:
 			issue.Code, issue.Message = "LINT004", deadSpecMessage(e, scope.support)
