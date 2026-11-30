@@ -652,12 +652,18 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 	}
 	defer func() { _ = errOut.Close(); _ = os.Remove(errOut.Name()) }()
 	stdout, stderr, log := os.Stdout, os.Stderr, output.out
-	var logBuf bytes.Buffer
+	diagnostics := output.err
+	var logBuf, diagnosticsBuf bytes.Buffer
 	os.Stdout, os.Stderr = out, errOut
 	if log == io.Writer(stdout) {
 		output.out = out
 	} else {
 		output.out = &logBuf
+	}
+	if diagnostics == io.Writer(stderr) {
+		output.err = errOut
+	} else {
+		output.err = &diagnosticsBuf
 	}
 	restore := func() { os.Stdout, os.Stderr = stdout, stderr }
 	// A signal exits without running the defers, so the handler restores
@@ -690,6 +696,7 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 			}
 		}
 		_, _ = log.Write(summaries.fill(logBuf.Bytes()))
+		_, _ = diagnostics.Write(summaries.fill(diagnosticsBuf.Bytes()))
 	}
 	return runErr
 }

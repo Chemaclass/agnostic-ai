@@ -192,7 +192,7 @@ func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mod
 		root = func() string { return gitHookRoot }
 	}
 	for _, hook := range hooks {
-		metadata := []map[string]any{ResolveMeta(hook.Meta, target)}
+		metadata := []map[string]any{DiscardNotes.ResolveMeta(hook.Meta, target)}
 		if (target == "gemini" || target == "qwen") && !userLevel {
 			native, _ := hook.Meta["x-"+target].(map[string]any)
 			if raw, exists := native["hooks"]; exists {
@@ -272,7 +272,7 @@ func hookRootMeta(target string, metadata []map[string]any) map[string]any {
 	if len(metadata) == 0 {
 		return nil
 	}
-	return ResolveMeta(metadata[0], target)
+	return DiscardNotes.ResolveMeta(metadata[0], target)
 }
 
 func RewriteHookRoot(command, target string, metadata ...map[string]any) string {

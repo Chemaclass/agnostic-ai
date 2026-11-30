@@ -150,7 +150,6 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return path == configFile
 	})
 	out := outputFor(cmd)
-	out.notes = adapters.NewNotes(io.Discard)
 	cfg, b, err := loadPreviewProject(out)
 	if err != nil {
 		return err

@@ -36,11 +36,14 @@ func applyCoverageAccept(cfg *config.Config, targets []string, outputs ...runOut
 // failure names them.
 func flushFailedCoverageNotes(outputs ...runOutput) {
 	out := selectOutput(outputs)
-	if out.notes != adapters.DefaultNotes() || out.verbosity < levelDefault {
+	switch {
+	case out.verbosity < levelDefault:
 		out.notes.FlushCoverageNotesTo(out.err)
-		return
+	case out.warn != nil:
+		out.notes.FlushCoverageNotesTo(out.warn)
+	default:
+		out.notes.FlushCoverageNotes()
 	}
-	out.notes.FlushCoverageNotes()
 }
 
 // checkCoverageNotes applies coverage.fail-on-notes to the notes a

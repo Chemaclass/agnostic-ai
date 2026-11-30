@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -276,6 +277,24 @@ func TestSync_QuietGateFailureStillNamesTheNotes(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), codexToolsNote) {
 		t.Errorf("sync -q should still print the failing note on stderr:\n%s", &stderr)
+	}
+}
+
+func TestSync_FailOnNotesRespectsConfiguredWriter(t *testing.T) {
+	setupCoverageAcceptProject(t, failOnNotes)
+	previous := adapters.Warner()
+	adapters.SetWarner(io.Discard)
+	t.Cleanup(func() { adapters.SetWarner(previous) })
+
+	stderr := captureStderr(t, func() {
+		root := NewRootCmd("test")
+		root.SetOut(io.Discard)
+		if _, err := Execute(root, []string{"sync"}); err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") {
+			t.Errorf("expected a coverage failure, got %v", err)
+		}
+	})
+	if strings.Contains(stderr, codexToolsNote) {
+		t.Errorf("sync printed a note despite the configured discard writer: %q", stderr)
 	}
 }
 

@@ -21,8 +21,8 @@ func PluginRoot(cfg *config.Config) string {
 
 // HookDoc renders the hooks file sync writes for h alone, or nil when h
 // produces no handler.
-func HookDoc(cfg *config.Config, h spec.Entry) ([]byte, error) {
-	doc := buildHooks([]spec.Entry{h}, filepath.ToSlash(filepath.Dir(HooksFilePath(cfg))))
+func HookDoc(cfg *config.Config, h spec.Entry, notes *emit.Notes) ([]byte, error) {
+	doc := buildHooksInto(notes, []spec.Entry{h}, filepath.ToSlash(filepath.Dir(HooksFilePath(cfg))))
 	if doc == nil {
 		return nil, nil
 	}

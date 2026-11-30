@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,53 @@ func TestExecute_StatusReportsRequiresThroughItsOwnWriter(t *testing.T) {
 	}
 	if stderr.Len() != 0 {
 		t.Errorf("quiet status emitted a diagnostic: %s", &stderr)
+	}
+}
+
+func TestStatus_ReportsAdapterWarnings(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	testutil.TempCwd(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	warningAdapterOnPath(t, "acme")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [acme]\n")
+
+	_, warnings, err := runSplit(t, "status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warnings, "! acme: heads up") {
+		t.Errorf("status omitted the adapter warning: %q", warnings)
+	}
+
+	_, warnings, err = runSplit(t, "status", "-q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if warnings != "" {
+		t.Errorf("quiet status reported warnings: %q", warnings)
+	}
+}
+
+func TestUseDryRun_ReportsAdapterWarnings(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	useDryRunProject(t)
+	warningAdapterOnPath(t, "acme")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [acme]\n")
+
+	var warnings string
+	var err error
+	captureStdout(t, func() {
+		_, warnings, err = runSplit(t, "use", "gemini", "--dry-run")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(warnings, "! acme: heads up") {
+		t.Errorf("use --dry-run omitted the adapter warning: %q", warnings)
 	}
 }
 

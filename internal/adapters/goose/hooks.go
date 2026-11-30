@@ -87,10 +87,6 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	return filepath.ToSlash(filepath.Dir(filepath.Dir(hooksPath))), nil
 }
 
-func buildHooks(hooks []spec.Entry, scriptDirs ...string) *hooksDoc {
-	return buildHooksInto(nil, hooks, scriptDirs...)
-}
-
 func buildHooksInto(notes *emit.Notes, hooks []spec.Entry, scriptDirs ...string) *hooksDoc {
 	scriptsDir := emit.HookScriptsDir(target)
 	if len(scriptDirs) > 0 {

@@ -37,7 +37,11 @@ import (
 // copy of a portable hook exits under Cursor only when Cursor's hooks
 // file holds its own copy, which needs the spec h came from.
 func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...spec.Entry) ([]hookrun.Handler, error) {
-	h = emit.TargetHook(target, h)
+	return hookHandlers(nil, cfg, target, h, sources...)
+}
+
+func hookHandlers(notes *emit.Notes, cfg *config.Config, target string, h spec.Entry, sources ...spec.Entry) ([]hookrun.Handler, error) {
+	h = notes.TargetHook(target, h)
 	var out []hookrun.Handler
 	switch target {
 	case "codebuddy":
@@ -68,7 +72,7 @@ func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...sp
 		}
 		return handlers, nil
 	case "crush":
-		doc, err := crush.HookDoc(h)
+		doc, err := crush.HookDoc(h, notes)
 		if err != nil {
 			return nil, err
 		}
@@ -78,7 +82,7 @@ func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...sp
 		}
 		return handlers, nil
 	case "copilot":
-		doc, err := copilot.HookDoc(h)
+		doc, err := copilot.HookDoc(h, notes)
 		if err != nil {
 			return nil, err
 		}
@@ -89,7 +93,7 @@ func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...sp
 		}
 		return handlers, nil
 	case "qoder":
-		doc, err := qoder.HookDoc(h)
+		doc, err := qoder.HookDoc(h, notes)
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +123,7 @@ func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...sp
 		}
 		return handlers, nil
 	default:
-		doc, err := hookDoc(cfg, target, h)
+		doc, err := hookDoc(notes, cfg, target, h)
 		if err != nil {
 			return nil, err
 		}
@@ -133,18 +137,16 @@ func HookHandlers(cfg *config.Config, target string, h spec.Entry, sources ...sp
 // prepends and with exec-form args folded in. It returns false for a
 // target with no renderer here, and for Cline, whose handler is the
 // event script. A disabled hook counts: sync still writes it, and only
-// hook run leaves it out. The coverage notes the render raises are set
-// aside.
+// hook run leaves it out.
 func SyncedHookCommands(cfg *config.Config, target string, h spec.Entry) ([]string, bool) {
 	if !hookrun.Supported(target) || target == "cline" {
 		return nil, false
 	}
-	defer SetAsideNotes()()
 	if _, ok := h.Meta["disabled"]; ok {
 		h.Meta = maps.Clone(h.Meta)
 		delete(h.Meta, "disabled")
 	}
-	handlers, err := HookHandlers(cfg, target, h)
+	handlers, err := hookHandlers(emit.DiscardNotes, cfg, target, h)
 	if err != nil {
 		return nil, false
 	}
@@ -170,22 +172,22 @@ var exportsHookTarget = map[string]bool{"codex": true, "crush": true, "goose": t
 // whose file shares the `hooks` block shape, or Factory's and Devin
 // CLI's, which key the same groups by event at the top level, or
 // Antigravity's, which keys them by hook definition name.
-func hookDoc(cfg *config.Config, target string, h spec.Entry) ([]byte, error) {
+func hookDoc(notes *emit.Notes, cfg *config.Config, target string, h spec.Entry) ([]byte, error) {
 	switch target {
 	case "trae":
-		return trae.HookDoc(h)
+		return trae.HookDoc(h, notes)
 	case "openhands":
-		return openhands.HookDoc(h)
+		return openhands.HookDoc(h, notes)
 	case "goose":
-		return goose.HookDoc(cfg, h)
+		return goose.HookDoc(cfg, h, notes)
 	case "augment":
-		return augment.HookDoc(h)
+		return augment.HookDoc(h, notes)
 	case "factory":
-		return factory.HookDoc(h)
+		return factory.HookDoc(h, notes)
 	case "antigravity":
-		return antigravity.HookDoc(h)
+		return antigravity.HookDoc(h, notes)
 	case "windsurf":
-		return windsurf.HookDoc(h)
+		return windsurf.HookDoc(h, notes)
 	}
 	return nil, nil
 }

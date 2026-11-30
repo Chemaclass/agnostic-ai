@@ -21,7 +21,7 @@ const (
 
 type runOutput struct {
 	verbosity                                   int
-	out, err                                    io.Writer
+	out, err, warn                              io.Writer
 	notes                                       *adapters.Notes
 	requiresWarned                              *sync.Map
 	skipRequires, driftQuiet, hideRepeatedDrops bool
@@ -50,10 +50,11 @@ func newRunOutput(cmd *cobra.Command, level int, standardOut, standardErr io.Wri
 	if configured := adapters.Warner(); err == standardErr && configured != initialWarner {
 		warn = adapters.SharedWarner(configured)
 	}
+	noteWriter := warn
 	if level < levelDefault {
-		warn = io.Discard
+		noteWriter = io.Discard
 	}
-	return runOutput{verbosity: level, out: out, err: err, notes: adapters.NewNotes(warn), requiresWarned: &sync.Map{}}
+	return runOutput{verbosity: level, out: out, err: err, warn: warn, notes: adapters.NewNotes(noteWriter), requiresWarned: &sync.Map{}}
 }
 
 func outputFor(cmd *cobra.Command) runOutput {

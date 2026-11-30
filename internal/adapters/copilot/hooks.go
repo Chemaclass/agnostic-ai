@@ -243,8 +243,6 @@ func UnwrapPortableCommand(command, cwd string) (options []string, inner string,
 // semantics for free; one authored in Copilot's own camelCase form
 // answers to the native regex rule on whatever camelMatcherSubject
 // names for its event.
-func buildHooks(hooks []spec.Entry) *hooksDoc { return buildHooksAt(nil, hooks) }
-
 func buildHooksAt(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) *hooksDoc {
 	byEvent := map[string][]hookEntry{}
 	var eventOrder []string

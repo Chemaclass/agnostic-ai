@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -119,7 +118,9 @@ func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, outpu
 		return 0, nil, nil
 	}
 	out := selectOutput(outputs)
-	out.notes = adapters.NewNotes(io.Discard)
+	if out.notes == adapters.DefaultNotes() {
+		out.notes = adapters.NewNotes(adapters.SharedWarner(adapters.Warner()))
+	}
 	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil, out)
 	if err != nil {
 		return 0, nil, err

@@ -131,6 +131,31 @@ func TestImport_OverwriteReplacesTheSpec(t *testing.T) {
 	}
 }
 
+func TestImport_QuietWarningsFollowTheOverwriteOutcome(t *testing.T) {
+	importOverwriteProject(t)
+	writeFile(t, ".claude/settings.json", `{"permissions":{"allow":[
+  "Bash(curl -H 'Authorization: Bearer abc123def456ghi' https://api.example.com)",
+  "Read(src/**)"
+]}}`)
+	const warning = "left out a permissions.allow rule"
+
+	_, stderr, err := runSplit(t, "import", "claude", "-q")
+	if errs.CodeOf(err) != errs.CodeImportWouldReplace {
+		t.Fatalf("import did not stop before overwriting the skill: %v", err)
+	}
+	if strings.Contains(stderr, warning) {
+		t.Errorf("rolled-back import reported a warning from a discarded write: %q", stderr)
+	}
+
+	_, stderr, err = runSplit(t, "import", "claude", "-q", "--overwrite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr, warning) {
+		t.Errorf("completed quiet import omitted the warning: %q", stderr)
+	}
+}
+
 // Only files there before the run count: a spec one source writes and a
 // later source replaces is today's last-wins import.
 func TestImport_SourcesInOneRunStillReplaceEachOther(t *testing.T) {
