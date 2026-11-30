@@ -92,65 +92,69 @@ func leftoverOwners(cfg *config.Config, reports []driftReport, paths []string) m
 	return owners
 }
 
-// withPathFlag returns a copy of flags with path set, or flags itself when
-// on is false, so the map of the report it came from stays as it was.
-func withPathFlag(flags map[string]bool, path string, on bool) map[string]bool {
-	if !on {
-		return flags
-	}
-	out := maps.Clone(flags)
-	if out == nil {
-		out = map[string]bool{}
-	}
-	out[path] = true
-	return out
-}
-
 func slashPath(p string) string {
 	return strings.TrimPrefix(path.Clean(filepath.ToSlash(p)), "./")
 }
 
 // leftoversByOwner returns reports for printing, with each file of the
 // ledger report counted on the target that wrote it (leftoverOwners), and
-// the rest under leftoverRowName. JSON and --fix keep the reports as built.
+// the rest under leftoverRowName. JSON and --fix keep the reports as built:
+// a report gets copies of its lists before its first change.
 func leftoversByOwner(reports []driftReport) []driftReport {
 	out := slices.Clone(reports)
+	copied := map[int]bool{}
+	// dest returns the report owner's files move to, with its lists and
+	// path notes copied the first time, or nil for no owner.
+	dest := func(owners map[string]string, p string) *driftReport {
+		owner, ok := owners[p]
+		if !ok {
+			return nil
+		}
+		j := slices.IndexFunc(out, func(r driftReport) bool { return r.Target == owner })
+		if j < 0 {
+			return nil
+		}
+		if !copied[j] {
+			copied[j] = true
+			r := &out[j]
+			r.Leftover, r.Stale, r.Orphaned = slices.Clone(r.Leftover), slices.Clone(r.Stale), slices.Clone(r.Orphaned)
+			r.releasedMerged, r.lineEndings = maps.Clone(r.releasedMerged), maps.Clone(r.lineEndings)
+		}
+		return &out[j]
+	}
 	for i := range out {
 		if out[i].Target != ledgerReport || out[i].Unledgered {
 			continue
 		}
-		rest := out[i]
+		src := out[i]
+		rest := src
 		rest.Target = leftoverRowName
-		owned := func(p string) int {
-			owner, ok := rest.owners[p]
-			if !ok {
-				return -1
-			}
-			return slices.IndexFunc(out, func(r driftReport) bool { return r.Target == owner })
-		}
-		rest.Leftover = nil
-		for _, p := range out[i].Leftover {
-			if j := owned(p); j >= 0 {
-				out[j].Leftover = append(slices.Clip(out[j].Leftover), p)
+		rest.Leftover, rest.Stale, rest.Orphaned = nil, nil, nil
+		for _, p := range src.Leftover {
+			if d := dest(src.owners, p); d != nil {
+				d.Leftover = append(d.Leftover, p)
 				continue
 			}
 			rest.Leftover = append(rest.Leftover, p)
 		}
-		rest.Stale = nil
-		for _, f := range out[i].Stale {
-			if j := owned(f.Path); j >= 0 {
-				out[j].Stale = append(slices.Clip(out[j].Stale), f)
-				// The notes printed beside the path move with it.
-				out[j].releasedMerged = withPathFlag(out[j].releasedMerged, f.Path, rest.releasedMerged[f.Path])
-				out[j].lineEndings = withPathFlag(out[j].lineEndings, f.Path, rest.lineEndings[f.Path])
+		for _, f := range src.Stale {
+			d := dest(src.owners, f.Path)
+			if d == nil {
+				rest.Stale = append(rest.Stale, f)
 				continue
 			}
-			rest.Stale = append(rest.Stale, f)
+			d.Stale = append(d.Stale, f)
+			// The notes printed beside the path move with it.
+			if src.releasedMerged[f.Path] {
+				d.releasedMerged = setPathFlag(d.releasedMerged, f.Path)
+			}
+			if src.lineEndings[f.Path] {
+				d.lineEndings = setPathFlag(d.lineEndings, f.Path)
+			}
 		}
-		rest.Orphaned = nil
-		for _, p := range out[i].Orphaned {
-			if j := owned(p); j >= 0 {
-				out[j].Orphaned = append(slices.Clip(out[j].Orphaned), p)
+		for _, p := range src.Orphaned {
+			if d := dest(src.owners, p); d != nil {
+				d.Orphaned = append(d.Orphaned, p)
 				continue
 			}
 			rest.Orphaned = append(rest.Orphaned, p)
@@ -160,4 +164,14 @@ func leftoversByOwner(reports []driftReport) []driftReport {
 	return slices.DeleteFunc(out, func(r driftReport) bool {
 		return r.Target == leftoverRowName && !r.hasDrift()
 	})
+}
+
+// setPathFlag sets path in flags, a map the caller owns, making it when
+// nil.
+func setPathFlag(flags map[string]bool, path string) map[string]bool {
+	if flags == nil {
+		flags = map[string]bool{}
+	}
+	flags[path] = true
+	return flags
 }

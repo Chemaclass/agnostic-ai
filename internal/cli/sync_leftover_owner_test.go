@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"regexp"
@@ -103,5 +104,37 @@ func TestLeftoversByOwner_KeepsUnclaimedFilesUnderAPlainName(t *testing.T) {
 	}
 	if len(reports[0].Leftover) != 0 {
 		t.Errorf("leftoversByOwner changed the reports it was given: %v", reports[0].Leftover)
+	}
+}
+
+// Grouping copies what it changes, so the reports JSON and --fix use keep
+// every file where it was.
+func TestLeftoversByOwner_LeavesTheInputReportsUnchanged(t *testing.T) {
+	reports := []driftReport{
+		{Target: "claude", Leftover: make([]string, 1, 8), Stale: make([]adapters.CapturedFile, 1, 8), Orphaned: make([]string, 1, 8)},
+		{
+			Target:         ledgerReport,
+			Leftover:       []string{"a", "b"},
+			Stale:          []adapters.CapturedFile{{Path: "c"}},
+			Orphaned:       []string{"d"},
+			releasedMerged: map[string]bool{"c": true},
+			owners:         map[string]string{"a": "claude", "b": "claude", "c": "claude", "d": "claude"},
+		},
+	}
+	reports[0].Leftover[0], reports[0].Stale[0].Path, reports[0].Orphaned[0] = "x", "y", "z"
+	snapshot := func() string {
+		r := reports[0]
+		return fmt.Sprintf("%#v %v %v %v", reports, r.Leftover[:cap(r.Leftover)], r.Stale[:cap(r.Stale)], r.Orphaned[:cap(r.Orphaned)])
+	}
+	before := snapshot()
+	got := leftoversByOwner(reports)
+	if after := snapshot(); after != before {
+		t.Errorf("input changed:\nbefore %s\nafter  %s", before, after)
+	}
+	if !slices.Equal(got[0].Leftover, []string{"x", "a", "b"}) || len(got[0].Stale) != 2 || !slices.Equal(got[0].Orphaned, []string{"z", "d"}) || !got[0].releasedMerged["c"] {
+		t.Errorf("claude row = %+v", got[0])
+	}
+	if len(got) != 1 {
+		t.Errorf("an emptied ledger row stayed: %+v", got)
 	}
 }
