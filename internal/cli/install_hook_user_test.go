@@ -448,3 +448,24 @@ func TestInstallHookUser_UpgradeKeepsTheIndentOfEveryInsertedLine(t *testing.T) 
 		}
 	}
 }
+
+func TestInstallHookUser_MissingUserSourceNamesTheNextStep(t *testing.T) {
+	isolateGit(t)
+	missing := filepath.Join(t.TempDir(), "nope")
+	t.Setenv(envUserRoot, missing)
+	testutil.Chdir(t, t.TempDir())
+
+	_, err := runInstallHook("--scope", "user")
+	if err == nil {
+		t.Fatal("want an error for a missing user source")
+	}
+	got := err.Error()
+	if strings.Contains(got, "stat ") || strings.Count(got, missing) != 1 {
+		t.Errorf("want the path once and no raw stat error, got %q", got)
+	}
+	for _, want := range []string{"no user source at " + missing, "git init", "install-hook --scope user"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("error missing %q, got %q", want, got)
+		}
+	}
+}

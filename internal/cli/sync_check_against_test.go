@@ -779,3 +779,53 @@ func TestSyncCheckAgainstIndex_MatchesFullCheckWithAFencedImportLine(t *testing.
 		t.Errorf("sync --check --against index should match sync --check: %v\n%s%s", err, stdout, stderr)
 	}
 }
+
+// A folder name may start with a space. The check must enter that
+// folder of the staged tree, not a sibling with the trimmed name.
+func TestSyncCheckAgainstIndex_ChecksAProjectFolderWhoseNameStartsWithASpace(t *testing.T) {
+	isolateGit(t)
+	root := t.TempDir()
+	git(t, root, "init", "-q")
+	silence(t)
+	projects := map[string]string{}
+	for _, folder := range []string{" app", "app"} {
+		dir := filepath.Join(root, folder)
+		if err := os.MkdirAll(filepath.Join(dir, ".agnostic-ai", "rules"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte(againstConfig("instructions")), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		editRuleSpec(t, dir, "rule body")
+		testutil.Chdir(t, dir)
+		if err := runSyncArgs(t); err != nil {
+			t.Fatalf("sync in %q: %v", folder, err)
+		}
+		projects[folder] = dir
+	}
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "base")
+	for folder, dir := range projects {
+		testutil.Chdir(t, dir)
+		if _, _, err := checkAgainst(t, "index"); err != nil {
+			t.Fatalf("a synced index should pass in %q: %v", folder, err)
+		}
+	}
+
+	// Drift only in " app": its spec is staged without the output.
+	editRuleSpec(t, projects[" app"], "Staged rule.\n")
+	git(t, root, "add", "-A")
+
+	testutil.Chdir(t, projects[" app"])
+	stdout, _, err := checkAgainst(t, "index")
+	if err == nil {
+		t.Fatalf("the check passed with drift staged in %q:\n%s", " app", stdout)
+	}
+	if !strings.Contains(stdout, ".claude/rules/r1.md") {
+		t.Errorf("the report should name the rule output, got:\n%s", stdout)
+	}
+	testutil.Chdir(t, projects["app"])
+	if _, _, err := checkAgainst(t, "index"); err != nil {
+		t.Errorf("the clean sibling should pass: %v", err)
+	}
+}

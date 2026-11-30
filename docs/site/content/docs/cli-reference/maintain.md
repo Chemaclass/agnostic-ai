@@ -331,13 +331,20 @@ agnostic-ai install-hook --post-checkout --force    # writes them even when a ho
 ```
 
 {% <details summary="Details: existing hooks and each option"> %}
-- An existing hook keeps its content, and the checks go at its end.
+- Run it in the folder that holds `agnostic-ai.yaml`. The hooks run in that folder, also when it sits below the root of the git repository. From a folder inside a project at the root, they run at the root.
+- With no config in the working folder or at the repository root, it stops and writes nothing, since that pre-commit hook would refuse every commit. `--post-checkout` still installs there and warns: those hooks do nothing until a config exists.
+- A hook already installed for another folder of the same repository is left alone, since every worktree shares the hooks. The command prints the line to change, and `--force` changes it for you.
+- An existing hook keeps its content, and the checks go at its end. The hook file is executable afterwards.
+- A hook, or a hooks folder, that is a link leading out of the repository is left untouched. The command prints the lines to add by hand.
+- It checks every hook before it writes the first, so a refusal leaves all of them as they were.
+- `-q` prints nothing on success. Warnings and refusals still print.
 - A hook that would stop before them is left alone, and the command prints the lines to add by hand. That means its first line does not select `sh` or `bash`, or it has an `exec` or an unindented `exit`.
-- `--shared` writes `.githooks/<hook>` at the root of the main working tree, even from a linked worktree. It stops if `core.hooksPath` already points elsewhere.
+- `--shared` writes `.githooks/<hook>` at the root of the main working tree, even from a linked worktree. It stops if `core.hooksPath` already points elsewhere. It lists the hooks in `.git/hooks` that git no longer runs, one per line, and the command that moves the ones `install-hook` wrote.
 - `--scope user` is for the user specs folder, which must be the root of its own git repository. The hook runs `lint --scope user --strict`, `validate --scope user`, and `sync --scope user --check` (skipped in a linked worktree). With an `agnostic-ai` on `PATH` from before `--scope`, the hook passes `--global` instead.
 - `--scope user` is not allowed with `--shared` or `--post-checkout`. It stops when `core.hooksPath` points elsewhere or the hook already runs the project `sync --check`.
-- `--post-checkout` installs `post-checkout`, `post-merge` and `post-rewrite`. They run `agnostic-ai project` from the worktree root after a branch or worktree checkout (not a single file), a merge (pull included) or a rebase (not an amend). See [regenerate on checkout](@/docs/git-hooks.md#regenerate-on-checkout).
-- With `lefthook.yml`, `.husky/` or `.pre-commit-config.yaml` at the worktree root, it writes no hook and prints the lines to add to that tool's config, since the tool replaces or skips hooks in `.git/hooks`. `--force` writes the plain hooks anyway. See [hook managers](@/docs/git-hooks.md#hook-managers).
+- `--post-checkout` installs `post-checkout`, `post-merge` and `post-rewrite`. They run `agnostic-ai project` in the project folder after a branch or worktree checkout (not a single file), a merge (pull included) or a rebase (not an amend). See [regenerate on checkout](@/docs/git-hooks.md#regenerate-on-checkout).
+- With `lefthook.yml`, `.husky/` or `.pre-commit-config.yaml` at the worktree root, it writes no hook and prints the lines to add to that tool's config, since the tool replaces or skips hooks in `.git/hooks`. `--force` writes the plain hooks anyway. For a project below the worktree root, the printed lines run in its folder. See [hook managers](@/docs/git-hooks.md#hook-managers).
+- To undo an install, open each hook and delete the lines that start at its `# agnostic-ai install-hook` comment, or delete the file when it holds nothing else. After `--shared`, also run `git config --unset core.hooksPath`.
 {% </details> %}
 
 ## completion

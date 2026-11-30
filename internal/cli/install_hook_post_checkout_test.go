@@ -341,3 +341,61 @@ func TestInstallHookPostMerge_SkipsMissingBinaryOrConfig(t *testing.T) {
 		t.Errorf("post-merge did not sync from root: %s", calls)
 	}
 }
+
+// The CLI still loads agnostic.config.yaml, so the sync hooks run for it.
+func TestInstallHookPostMerge_RunsForTheLegacyConfigName(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	writeFile(t, "agnostic.config.yaml", "version: 1\ntargets: [claude]\n")
+	if _, err := runInstallHook("--post-checkout"); err != nil {
+		t.Fatal(err)
+	}
+	bin, log := fakeAgnosticAI(t)
+
+	for _, hook := range [][]string{{"post-merge", "0"}, {"post-checkout", "a", "b", "1"}, {"post-rewrite", "rebase"}} {
+		cmd := exec.Command("sh", append([]string{filepath.Join(dir, ".git", "hooks", hook[0])}, hook[1:]...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s", hook[0], err, out)
+		}
+	}
+	calls, _ := os.ReadFile(log)
+	if got := strings.Count(string(calls), "project cwd="); got != 3 {
+		t.Errorf("want project called once per hook, got %d calls: %s", got, calls)
+	}
+}
+
+// A hook an older version wrote tests one config name. Installing again
+// updates that line and keeps the rest of the hook.
+func TestInstallHookPostCheckout_UpgradesTheConfigTestOfAnInstalledHook(t *testing.T) {
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	writeFile(t, "agnostic.config.yaml", "version: 1\ntargets: [claude]\n")
+	for _, block := range syncHookBlocks {
+		old := "#!/bin/sh\necho mine\n\n" + strings.Replace(block.text(), projectSyncHookConfig+"\n"+projectHookEnter, projectHookEnter+"\n"+projectSyncHookConfigV1, 1)
+		if strings.Contains(old, "agnostic.config.yaml") {
+			t.Fatalf("fixture for %s still tests the legacy name", block.file)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ".git", "hooks", block.file), []byte(old), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	out, err := runInstallHook("--post-checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out, "updated") != 3 {
+		t.Errorf("want three updated hooks, got %q", out)
+	}
+	for _, block := range syncHookBlocks {
+		got := readHook(t, filepath.Join(dir, ".git", "hooks", block.file))
+		if got != "#!/bin/sh\necho mine\n\n"+block.text() {
+			t.Errorf("%s not upgraded in place:\n%s", block.file, got)
+		}
+	}
+	if out, err := runInstallHook("--post-checkout"); err != nil || strings.Contains(out, "updated") {
+		t.Errorf("rerun changed the hooks again: %v %q", err, out)
+	}
+}

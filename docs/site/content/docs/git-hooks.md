@@ -151,7 +151,7 @@ Git hooks run only when Git changes the tree. A session started in a clone made 
 <summary>What the installed hooks do</summary>
 
 - They prefer the local binary.
-- They run `agnostic-ai project` from the worktree root. It keeps manual edits and installs nothing.
+- They run `agnostic-ai project` in the project folder, which is the worktree root unless `install-hook` ran in a project below it. It keeps manual edits and installs nothing.
 - `post-checkout` skips a single-file checkout, and `post-rewrite` skips `git commit --amend`.
 - They skip a checkout without `agnostic-ai.yaml`.
 - They print a recovery command when the binary is missing.

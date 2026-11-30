@@ -104,7 +104,7 @@ func enterAgainstTree(ref string) (_ *againstTree, err error) {
 	}
 	t := &againstTree{
 		origin: origin, scratch: scratch, root: root,
-		toplevel: toplevel, prefix: strings.TrimSpace(prefix), ref: ref,
+		toplevel: toplevel, prefix: strings.TrimSuffix(prefix, "\n"), ref: ref,
 		exportEnv: env, exported: map[string]bool{}, blobs: map[string]string{}, modes: map[string]string{},
 	}
 	t.project = filepath.Join(root, filepath.FromSlash(t.prefix))

@@ -1,16 +1,21 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -28,10 +33,33 @@ type hookBlock struct {
 	// upgrades maps a check line an older version wrote to the line that
 	// replaces it, so installing again updates an existing hook.
 	upgrades map[string]string
+	// blockUpgrades is upgrades for the lines of the block only, from
+	// the sentinel to the block's last line. The whole-file upgrades are
+	// the ones released before: a hook older than the sentinel needs
+	// them. A line upgrade added since must not reach the user's lines.
+	blockUpgrades map[string]string
+	// reorders maps several lines an older version wrote, in order, to
+	// the lines that replace them. Only the lines from the sentinel on
+	// are searched.
+	reorders map[string]string
+	// rootLine is the line that names the project folder the hook runs
+	// in, set by forProject. Empty leaves an installed hook's own line.
+	rootLine string
+	// prefix is the folder forProject was given.
+	prefix string
+	// retarget lets an install point a hook installed for another folder
+	// at rootLine. Only --force sets it.
+	retarget bool
 }
 
 func (b hookBlock) text() string {
 	return b.sentinel + "\n" + b.checks + "\n"
+}
+
+// syncs reports a hook --post-checkout writes, which runs a sync where
+// the pre-commit hooks run checks.
+func (b hookBlock) syncs() bool {
+	return b.file != "pre-commit"
 }
 
 func (b hookBlock) installedIn(content string) bool {
@@ -101,8 +129,28 @@ command -v agnostic-ai >/dev/null 2>&1 || exit 0
 [ -f "$root/agnostic-ai.yaml" ] || exit 0
 cd "$root" && agnostic-ai sync -q`
 
-const projectHookResolver = `root="$(git rev-parse --show-toplevel)" || exit 1
-cd "$root" || exit 1
+// projectHookRootLine names the worktree root as the project folder.
+// forProject swaps it for a project kept in a folder below the root.
+const projectHookRootLine = `root="$(git rev-parse --show-toplevel)" || exit 1`
+
+const projectHookResolver = projectHookRootLine + "\n" + projectHookEnter
+
+const projectHookCd = `cd "$root" || exit 1`
+
+// A project below the worktree root is entered by name, and a later
+// branch may replace that folder with a link to another checkout. The
+// hook would then check, or sync, a project outside this worktree. So
+// the hook of such a project compares physical paths after the cd: the
+// sync hooks end quietly, and the pre-commit check fails. A project at
+// the root needs none of this, and its hook keeps the plain cd.
+const (
+	projectHookGuardedCd  = `agnostic_ai_top="$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" && cd "$root" || exit 1`
+	projectHookCheckGuard = `case "$(pwd -P)/" in "$agnostic_ai_top"/*) ;; *) echo "agnostic-ai: $root leads outside this worktree, so nothing was checked" >&2; exit 1 ;; esac`
+	projectHookSyncGuard  = `case "$(pwd -P)/" in "$agnostic_ai_top"/*) ;; *) exit 0 ;; esac`
+)
+
+// projectHookEnter changes into the project folder and picks the binary.
+const projectHookEnter = projectHookCd + `
 agnostic_ai_bin=agnostic-ai
 if [ -x "$root/node_modules/.bin/agnostic-ai" ]; then
 	agnostic_ai_bin="$root/node_modules/.bin/agnostic-ai"
@@ -143,24 +191,54 @@ const projectHookCapability = projectHookMissing + "\n" + projectHookProbe
 
 const projectPreCommitHookChecks = projectHookResolver + "\n" + projectHookCapability + "\n\"$agnostic_ai_bin\" project --check --against index || exit 1"
 
-const projectSyncHookChecks = projectHookResolver + `
-[ -f "$root/agnostic-ai.yaml" ] || exit 0
-` + projectHookCapability + "\n\"$agnostic_ai_bin\" project"
+// projectSyncHookConfigV1 skipped a project whose config has the legacy
+// name, which the CLI still loads.
+const projectSyncHookConfigV1 = `[ -f "$root/agnostic-ai.yaml" ] || exit 0`
+
+const projectSyncHookConfig = `[ -f "$root/agnostic-ai.yaml" ] || [ -f "$root/agnostic.config.yaml" ] || exit 0`
+
+// The config test comes before the cd: a checkout of a branch without
+// the project folder must end quietly. Git has already switched by the
+// time a sync hook runs, so a failed cd would only report a checkout
+// that worked as failed. Only the pre-commit hook may stop on it.
+const projectSyncHookChecks = projectHookRootLine + "\n" + projectSyncHookConfig + "\n" + projectHookEnter + "\n" + projectHookCapability + "\n\"$agnostic_ai_bin\" project"
+
+// syncHookReorders moves the config test of an installed sync hook
+// before its cd. It runs after the line upgrades, on the block only.
+var syncHookReorders = map[string]string{
+	projectHookEnter + "\n" + projectSyncHookConfig: projectSyncHookConfig + "\n" + projectHookEnter,
+}
+
+// syncHookUpgrades are the lines an installed sync hook replaces on the
+// next install, wherever they are in the file.
+var syncHookUpgrades = map[string]string{
+	projectHookMissingV1: projectHookMissing,
+}
+
+// syncHookBlockUpgrades are the lines replaced inside the block only. A
+// user may keep the same guard in their own part of the hook.
+var syncHookBlockUpgrades = map[string]string{
+	projectSyncHookConfigV1: projectSyncHookConfig,
+}
 
 var postCheckoutHook = hookBlock{
-	file:         "post-checkout",
-	sentinel:     "# agnostic-ai install-hook --post-checkout",
-	checks:       `[ "$3" = "1" ] || exit 0` + "\n" + projectSyncHookChecks,
-	legacyChecks: `[ "$3" = "1" ] || exit 0` + "\n" + legacyProjectSyncHookChecks,
-	upgrades:     map[string]string{projectHookMissingV1: projectHookMissing},
+	file:          "post-checkout",
+	sentinel:      "# agnostic-ai install-hook --post-checkout",
+	checks:        `[ "$3" = "1" ] || exit 0` + "\n" + projectSyncHookChecks,
+	legacyChecks:  `[ "$3" = "1" ] || exit 0` + "\n" + legacyProjectSyncHookChecks,
+	upgrades:      syncHookUpgrades,
+	blockUpgrades: syncHookBlockUpgrades,
+	reorders:      syncHookReorders,
 }
 
 var postMergeHook = hookBlock{
-	file:         "post-merge",
-	sentinel:     "# agnostic-ai install-hook --post-checkout (post-merge)",
-	checks:       projectSyncHookChecks,
-	legacyChecks: legacyProjectSyncHookChecks,
-	upgrades:     map[string]string{projectHookMissingV1: projectHookMissing},
+	file:          "post-merge",
+	sentinel:      "# agnostic-ai install-hook --post-checkout (post-merge)",
+	checks:        projectSyncHookChecks,
+	legacyChecks:  legacyProjectSyncHookChecks,
+	upgrades:      syncHookUpgrades,
+	blockUpgrades: syncHookBlockUpgrades,
+	reorders:      syncHookReorders,
 }
 
 // postRewriteHook syncs after a rebase, pull --rebase included, which
@@ -170,26 +248,327 @@ var postRewriteHook = hookBlock{
 	file:     "post-rewrite",
 	sentinel: "# agnostic-ai install-hook --post-checkout (post-rewrite)",
 	checks:   `[ "$1" = "rebase" ] || exit 0` + "\n" + projectSyncHookChecks,
+	// This hook never had whole-file upgrades, so both stay in the block.
+	blockUpgrades: map[string]string{
+		projectHookMissingV1:    projectHookMissing,
+		projectSyncHookConfigV1: projectSyncHookConfig,
+	},
+	reorders: syncHookReorders,
 }
 
 // syncHookBlocks are the hooks --post-checkout writes.
 var syncHookBlocks = []hookBlock{postCheckoutHook, postMergeHook, postRewriteHook}
+
+// hookRootLine is the line that sets the project folder to prefix, a
+// folder below the worktree root as `git rev-parse --show-prefix`
+// prints it, or to the root itself when prefix is empty.
+func hookRootLine(prefix string) string {
+	prefix = strings.TrimSuffix(prefix, "/")
+	if prefix == "" {
+		return projectHookRootLine
+	}
+	quoted := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`").Replace(prefix)
+	return `root="$(git rev-parse --show-toplevel)/` + quoted + `" || exit 1`
+}
+
+// isHookRootLine reports a line hookRootLine wrote, for any folder.
+func isHookRootLine(line string) bool {
+	return strings.HasPrefix(line, `root="$(git rev-parse --show-toplevel)`) && strings.HasSuffix(line, `" || exit 1`)
+}
+
+// forProject returns b for the project in prefix. A git hook starts at
+// the worktree root, so a project kept below it needs its folder named.
+func (b hookBlock) forProject(prefix string, retarget bool) hookBlock {
+	b.rootLine = hookRootLine(prefix)
+	b.prefix = prefix
+	b.retarget = retarget
+	enter := func(text string) string { return text }
+	if b.rootLine != projectHookRootLine {
+		guard := projectHookGuardedCd + "\n" + projectHookCheckGuard
+		if b.syncs() {
+			guard = projectHookGuardedCd + "\n" + projectHookSyncGuard
+		}
+		enter = func(text string) string { return strings.Replace(text, projectHookCd, guard, 1) }
+		// A block that still has the plain cd gets the guard: one
+		// --force moved here from the root, or one from before the guard.
+		blockUpgrades := map[string]string{projectHookCd: guard}
+		maps.Copy(blockUpgrades, b.blockUpgrades)
+		b.blockUpgrades = blockUpgrades
+		// The reorders run after the line upgrades, so they see the guard.
+		reorders := make(map[string]string, len(b.reorders))
+		for old, next := range b.reorders {
+			reorders[enter(old)] = enter(next)
+		}
+		b.reorders = reorders
+	}
+	b.checks = enter(strings.Replace(b.checks, projectHookRootLine, b.rootLine, 1))
+	upgrades := make(map[string]string, len(b.upgrades))
+	for old, next := range b.upgrades {
+		upgrades[old] = enter(strings.Replace(next, projectHookRootLine, b.rootLine, 1))
+	}
+	b.upgrades = upgrades
+	return b
+}
+
+// otherProjectRefusal refuses to point an installed hook at another
+// folder: it would silently stop checking the project it was installed
+// for. The hooks folder is shared by every worktree of the repository,
+// so a root with no config in this worktree does not make the hook
+// stale: another worktree may hold its project there. Only --force
+// moves it.
+func (b hookBlock) otherProjectRefusal(path, existing string) error {
+	if b.rootLine == "" || b.retarget {
+		return nil
+	}
+	lines := strings.Split(existing, "\n")
+	at := b.managedRootLine(lines)
+	if at < 0 {
+		if stray := b.strayRootLine(lines); stray != "" {
+			// The line is not where it is written, so the block was
+			// edited. It is fine only when it already names this folder.
+			if stray == b.rootLine {
+				return nil
+			}
+			return b.unlocatedRefusal(path)
+		}
+		// A block with no such line at all is from before the line
+		// existed, and runs at the worktree root.
+		if b.rootLine == projectHookRootLine {
+			return nil
+		}
+		return fmt.Errorf("%s is installed for the root of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or replace its lines by hand with:\n\n%s", path, b.text())
+	}
+	current := strings.TrimSpace(lines[at])
+	if current == b.rootLine {
+		return nil
+	}
+	return fmt.Errorf("%s is installed for another project folder of this repository, and one hook runs in one folder. Every worktree of the repository shares it, so check that none still needs it there. Then run the same command with --force to point it at this project, or change its line\n\n%s\n\nto\n\n%s", path, current, b.rootLine)
+}
+
+// blockSpan returns the first and last index in lines of the block b
+// owns: from its sentinel to the first later line that is the block's
+// own last line, or to the end of the file when that line is missing.
+// ok is false for a hook with no sentinel.
+func (b hookBlock) blockSpan(lines []string) (first, last int, ok bool) {
+	final := b.checks[strings.LastIndex(b.checks, "\n")+1:]
+	for i, line := range lines {
+		if strings.TrimSpace(line) != b.sentinel {
+			continue
+		}
+		for j := i + 1; j < len(lines); j++ {
+			if strings.TrimSpace(lines[j]) == final {
+				return i, j, true
+			}
+		}
+		return i, len(lines) - 1, true
+	}
+	return 0, 0, false
+}
+
+// reorder applies b.reorders to the part of content from b's sentinel
+// on, and leaves the lines before it alone.
+func (b hookBlock) reorder(content string) string {
+	at := strings.Index(content, b.sentinel+"\n")
+	if at < 0 {
+		return content
+	}
+	own := content[at:]
+	for old, next := range b.reorders {
+		own = strings.Replace(own, old, next, 1)
+	}
+	return content[:at] + own
+}
+
+// managedRootLine returns the index in lines of the line that names the
+// project folder inside the block b owns, or -1 when the block has
+// none. It is the line that sits where b's own text has it, counted
+// from the sentinel. A line with the same text anywhere else in the
+// hook is the user's own and is never read or changed.
+func (b hookBlock) managedRootLine(lines []string) int {
+	offset := -1
+	for i, line := range strings.Split(b.checks, "\n") {
+		if isHookRootLine(line) {
+			offset = i
+			break
+		}
+	}
+	if offset < 0 {
+		return -1
+	}
+	for i, line := range lines {
+		if strings.TrimSpace(line) != b.sentinel {
+			continue
+		}
+		if at := i + 1 + offset; at < len(lines) && isHookRootLine(strings.TrimSpace(lines[at])) {
+			return at
+		}
+		return -1
+	}
+	return -1
+}
+
+// unlocatedRefusal is the error for a hook whose block cannot be pointed
+// at b's folder, because the line to change is not where it is written.
+func (b hookBlock) unlocatedRefusal(path string) error {
+	return fmt.Errorf("%s holds lines from an older install-hook, or lines edited by hand, and the line naming their folder is not where install-hook writes it; replace them by hand with:\n\n%s", path, b.text())
+}
+
+// strayRootLine returns the first line after b's sentinel that names a
+// project folder, for a block that has none where managedRootLine looks.
+// A comment or a blank line added under the sentinel moves the line, and
+// the block then still changes into the folder it names. It returns ""
+// when no line after the sentinel names a folder, which is the layout of
+// the blocks written before the line existed, and of a hook with no
+// sentinel at all.
+func (b hookBlock) strayRootLine(lines []string) string {
+	for i, line := range lines {
+		if strings.TrimSpace(line) != b.sentinel {
+			continue
+		}
+		for _, later := range lines[i+1:] {
+			if trimmed := strings.TrimSpace(later); isHookRootLine(trimmed) {
+				return trimmed
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
+// pointsAtProject reports whether the block b owns in content runs in
+// the folder b names. A block with no folder line anywhere runs at the
+// root. One whose line is not where install-hook writes it counts only
+// when that line names b's folder.
+func (b hookBlock) pointsAtProject(content string) bool {
+	lines := strings.Split(content, "\n")
+	at := b.managedRootLine(lines)
+	if at >= 0 {
+		return strings.TrimSpace(lines[at]) == b.rootLine
+	}
+	if stray := b.strayRootLine(lines); stray != "" {
+		return stray == b.rootLine
+	}
+	return b.rootLine == projectHookRootLine
+}
+
+// hookProject is the project a run of install-hook is for.
+type hookProject struct {
+	// top is the worktree root, empty outside a git work tree.
+	top string
+	// prefix is the project's folder below top, as `git rev-parse
+	// --show-prefix` prints it. It is empty for a project at top.
+	prefix string
+	// found says a config is in the working folder or at top.
+	found bool
+}
+
+// folder is the project's folder below the worktree root, or empty.
+func (p hookProject) folder() string {
+	if !p.found {
+		return ""
+	}
+	return strings.TrimSuffix(p.prefix, "/")
+}
+
+// resolveHookProject finds the project the command runs in: the working
+// folder dir when it holds a config, or else the worktree root, which
+// is where a hook starts and what a command run from a folder inside
+// the project means.
+func resolveHookProject(dir string) (hookProject, error) {
+	top, err := gitRevParse(dir, "--show-toplevel")
+	if err != nil {
+		// The install itself reports a folder outside a git work tree.
+		return hookProject{}, nil
+	}
+	project := hookProject{top: top}
+	if _, _, err := config.ResolveConfigPath(dir); err == nil {
+		if project.prefix, err = gitShowPrefix(dir); err != nil {
+			return hookProject{}, err
+		}
+		if strings.ContainsAny(project.prefix, "\r\n") {
+			return hookProject{}, fmt.Errorf("the project folder %q has a line break in its name, which a hook cannot name; rename it", project.prefix)
+		}
+		project.found = true
+		return project, nil
+	}
+	_, _, rootErr := config.ResolveConfigPath(top)
+	project.found = rootErr == nil
+	return project, nil
+}
+
+// gitShowPrefix returns dir's folder below the worktree root, as git
+// prints it. It drops only the line ending: gitRevParse trims all
+// white space, which would turn a folder named " app" into its
+// sibling "app".
+func gitShowPrefix(dir string) (string, error) {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-prefix").Output()
+	if err != nil {
+		return "", fmt.Errorf("git rev-parse --show-prefix in %s: %w", dir, err)
+	}
+	return strings.TrimSuffix(string(out), "\n"), nil
+}
+
+// hookBlocksForProject points blocks at project. With no config, a
+// pre-commit hook would stop every commit, so that is an error. The
+// sync hooks skip a root with no config, so they install with a warning,
+// pointed at the root.
+func hookBlocksForProject(project hookProject, blocks []hookBlock, sync, retarget bool, warn io.Writer) ([]hookBlock, error) {
+	if project.top == "" {
+		return blocks, nil
+	}
+	if !project.found {
+		if !sync {
+			return nil, errs.Coded(errs.CodeConfigMissing, "no %s in this folder or at the repository root %s, so the pre-commit hook would stop every commit", config.ConfigFileName, project.top)
+		}
+		if _, err := fmt.Fprintf(warn, "warning: no %s at the repository root %s; the hooks do nothing until one is there\n", config.ConfigFileName, project.top); err != nil {
+			return nil, err
+		}
+		// The hooks still get their target, the root: without one, the
+		// check for a hook installed for another folder would pass.
+	}
+	out := make([]hookBlock, len(blocks))
+	for i, block := range blocks {
+		out[i] = block.forProject(project.prefix, retarget)
+	}
+	return out, nil
+}
 
 func newInstallHookCmd() *cobra.Command {
 	var shared, userLevel, postCheckout, force bool
 	cmd := &cobra.Command{
 		Use:   "install-hook",
 		Short: "Install a pre-commit check or checkout and merge sync hooks.",
-		Long: "Writes .git/hooks/pre-commit (or appends to an existing file). " +
-			"With --shared, writes to .githooks/pre-commit and sets core.hooksPath so " +
-			"the hook is committed alongside the project. With --scope user, run in the " +
-			"user source kept in git, writes a hook that runs lint --strict, " +
-			"validate, and sync --check at user scope. With --post-checkout, writes " +
-			"post-checkout and post-merge in .git/hooks (or .githooks with --shared) instead: " +
-			"they run `agnostic-ai project` with the local binary from the worktree root after a branch or " +
-			"worktree checkout or a merge, including a pull, to restore the tool files. It also writes post-rewrite, " +
-			"which does the same after a rebase. When the project uses lefthook, husky or pre-commit, it writes no " +
-			"hook and prints the lines to add to that tool's config instead; --force writes the hooks anyway.",
+		Long: `Install a git hook that checks the generated files before each commit.
+
+With no flag it writes .git/hooks/pre-commit, or adds its lines at the end of
+an existing hook. The hook runs agnostic-ai project --check --against index,
+so a commit stops when a regenerated file is not staged.
+
+Run it in the folder that holds agnostic-ai.yaml. The hooks run in that
+folder, also when it sits below the root of the git repository.
+
+--shared writes .githooks/pre-commit instead and sets core.hooksPath, so the
+hook is committed with the project and runs for the whole team.
+
+--scope user, run in the user source kept in git, writes a hook that runs
+lint --strict, validate and sync --check at user scope.
+
+--post-checkout writes post-checkout, post-merge and post-rewrite instead, in
+.git/hooks or, with --shared, in .githooks. They run agnostic-ai project with
+the local binary after a branch or worktree checkout, a merge (a pull
+included) or a rebase, to restore the tool files. They keep your edits and
+never install dependencies.
+
+When the project uses lefthook, husky or pre-commit, it writes no hook and
+prints the lines to add to that tool's config. --force writes the hooks
+anyway.
+
+A hook already installed for another folder of the repository is left as it
+is, since every worktree shares the hooks. --force points it at this project.
+
+To undo an install, open each hook and delete the lines that start at its
+"# agnostic-ai install-hook" comment, or delete the file when it holds nothing
+else. After --shared, also run git config --unset core.hooksPath.`,
 		Example: `  # Install into .git/hooks/pre-commit (local only)
   agnostic-ai install-hook
 
@@ -207,6 +586,7 @@ func newInstallHookCmd() *cobra.Command {
 
   # Write the hooks even though the project uses lefthook
   agnostic-ai install-hook --post-checkout --force`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if userLevel {
 				// The flag groups below only see the deprecated --global.
@@ -218,27 +598,41 @@ func newInstallHookCmd() *cobra.Command {
 			if err := refuseUserSource(".", userHomeHookRemedy); err != nil {
 				return err
 			}
+			project, err := resolveHookProject(".")
+			if err != nil {
+				return err
+			}
 			if !force {
-				printed, err := printHookManagerSnippet(".", postCheckout, cmd.OutOrStdout())
+				printed, err := printHookManagerSnippet(".", postCheckout, project.folder(), cmd.OutOrStdout())
 				if err != nil || printed {
 					return err
 				}
 			}
+			blocks := []hookBlock{projectHook}
 			if postCheckout {
-				for _, block := range syncHookBlocks {
-					if err := installHook(".", block, shared, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
-						return err
-					}
-				}
-				return nil
+				blocks = syncHookBlocks
 			}
-			return installPreCommitHook(".", shared, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			blocks, err = hookBlocksForProject(project, blocks, postCheckout, force, cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			for _, block := range blocks {
+				if err := checkHookInstall(".", block, shared); err != nil {
+					return err
+				}
+			}
+			for _, block := range blocks {
+				if err := installHook(".", block, shared, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&shared, "shared", false, "Write .githooks/<hook> and set core.hooksPath so the hook is shared with the team.")
+	cmd.Flags().BoolVar(&shared, "shared", false, "Write .githooks/<hook> and set core.hooksPath, so the team shares it.")
 	addScopeFlag(cmd, &userLevel, "Write the pre-commit hook of the user source in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai), which must be the root of a git repository.")
-	cmd.Flags().BoolVar(&postCheckout, "post-checkout", false, "Write post-checkout, post-merge and post-rewrite hooks that run `agnostic-ai project` after a checkout, pull or rebase, preserving edits and never installing dependencies.")
-	cmd.Flags().BoolVar(&force, "force", false, "Write the git hooks even when the project uses lefthook, husky or pre-commit, which can replace or skip them.")
+	cmd.Flags().BoolVar(&postCheckout, "post-checkout", false, "Write hooks that run agnostic-ai project after a checkout, pull or rebase.")
+	cmd.Flags().BoolVar(&force, "force", false, "Write the hooks despite a hook manager, and repoint one installed elsewhere.")
 	cmd.MarkFlagsMutuallyExclusive("shared", "global")
 	cmd.MarkFlagsMutuallyExclusive("global", "post-checkout")
 	return cmd
@@ -253,6 +647,9 @@ func installUserPreCommitHook(dir string, out io.Writer) error {
 		return err
 	}
 	home, err := os.Stat(source)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("no user source at %s; create it and run `git init` there first, then run install-hook --scope user in it", source)
+	}
 	if err != nil {
 		return fmt.Errorf("user source %s: %w", source, err)
 	}
@@ -278,7 +675,7 @@ func installUserPreCommitHook(dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	reportHook(out, hookPath, written, "")
+	reportHook(out, userLevelHook, hookPath, written, "")
 	return nil
 }
 
@@ -393,6 +790,79 @@ func mainWorktreeToplevel(dir string) (string, error) {
 	return filepath.Dir(commonDir), nil
 }
 
+// sharedHooksTop returns the main worktree's root, where --shared keeps
+// its hooks folder, and the current core.hooksPath. It refuses when
+// that setting already names another folder.
+func sharedHooksTop(dir string, block hookBlock) (top, value string, err error) {
+	if top, err = mainWorktreeToplevel(dir); err != nil {
+		return "", "", err
+	}
+	value, origin := gitHooksPathSetting(top)
+	if value != "" && value != sharedHooksPath {
+		return "", "", fmt.Errorf("core.hooksPath is already %s (set in %s), and --shared would replace it; add these lines to the %s hook there by hand, or unset core.hooksPath:\n\n%s", value, origin, block.file, block.text())
+	}
+	return top, value, nil
+}
+
+// activeHookRefusal refuses a --shared install of block when a hook git
+// runs today is install-hook's own and runs in another folder. Moving
+// core.hooksPath stops every hook in the folder git uses now, not only
+// the one of block's name, so each of install-hook's hooks there is
+// read: the project it checks or syncs would lose that without a word,
+// as a retargeted hook would. A hook that is absent or not
+// install-hook's is left to the warning, and --force goes ahead. When
+// git already runs the shared folder nothing stops, and planHook reads
+// the one hook the install changes.
+func activeHookRefusal(top string, block hookBlock) error {
+	if block.rootLine == "" {
+		return nil
+	}
+	gitPath, err := gitRevParse(top, "--git-path", "hooks")
+	if err != nil {
+		return err
+	}
+	active := absFrom(top, gitPath)
+	if sameHooksDir(active, filepath.Join(top, sharedHooksPath)) {
+		return nil
+	}
+	for _, base := range append([]hookBlock{projectHook}, syncHookBlocks...) {
+		managed := base.forProject(block.prefix, block.retarget)
+		path := filepath.Join(active, managed.file)
+		content, err := os.ReadFile(path)
+		if err != nil || !managed.installedIn(string(content)) {
+			continue
+		}
+		if err := managed.otherProjectRefusal(path, string(content)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkHookInstall runs every check of an install of block and writes
+// nothing, so a command that installs several hooks refuses before it
+// has written the first.
+func checkHookInstall(dir string, block hookBlock, shared bool) error {
+	var hooksDir string
+	if shared {
+		top, _, err := sharedHooksTop(dir, block)
+		if err != nil {
+			return err
+		}
+		if err := activeHookRefusal(top, block); err != nil {
+			return err
+		}
+		hooksDir = filepath.Join(top, sharedHooksPath)
+	} else {
+		var err error
+		if hooksDir, err = gitHooksDir(dir, block); err != nil {
+			return err
+		}
+	}
+	_, _, err := planHook(hooksDir, block)
+	return err
+}
+
 // installSharedHook writes .githooks/<block.file> at the main worktree's
 // root and sets core.hooksPath so the hook lives in the repo and runs
 // for every collaborator. Always the main worktree's root, never the
@@ -401,13 +871,12 @@ func mainWorktreeToplevel(dir string) (string, error) {
 // a linked worktree would leave every other worktree, main included,
 // pointed at a hooks directory with nothing in it (#1330 review).
 func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
-	top, err := mainWorktreeToplevel(dir)
+	top, value, err := sharedHooksTop(dir, block)
 	if err != nil {
 		return err
 	}
-	value, origin := gitHooksPathSetting(top)
-	if value != "" && value != sharedHooksPath {
-		return fmt.Errorf("core.hooksPath is already %s (set in %s), and --shared would replace it; add these lines to the %s hook there by hand, or unset core.hooksPath:\n\n%s", value, origin, block.file, block.text())
+	if err := activeHookRefusal(top, block); err != nil {
+		return err
 	}
 	var stopped []string
 	if value == "" {
@@ -422,11 +891,68 @@ func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
 	if err := exec.Command("git", "-C", top, "config", "core.hooksPath", sharedHooksPath).Run(); err != nil {
 		return fmt.Errorf("git config core.hooksPath: %w", err)
 	}
-	reportHook(out, filepath.Join(top, sharedHooksPath, block.file), written, " (core.hooksPath → "+sharedHooksPath+")")
+	reportHook(out, block, hookDisplayPath(dir, filepath.Join(top, sharedHooksPath, block.file)), written, " (core.hooksPath → "+sharedHooksPath+")")
 	if len(stopped) > 0 {
-		_, _ = fmt.Fprintf(warn, "warning: git no longer runs these hooks, since core.hooksPath is now %s: %s\n", sharedHooksPath, strings.Join(stopped, ", "))
+		_, _ = fmt.Fprint(warn, stoppedHooksWarning(dir, top, block, stopped))
 	}
 	return nil
+}
+
+// hookDisplayPath spells path from dir, the way a local install prints
+// the hooks under dir's own .git: relative for the working folder ".",
+// and absolute for an absolute dir.
+func hookDisplayPath(dir, path string) string {
+	from, err := filepath.Abs(dir)
+	if err != nil {
+		return path
+	}
+	// Git prints the real path, and the working folder may be a link to it.
+	if from, err = filepath.EvalSymlinks(from); err != nil {
+		return path
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return path
+	}
+	rel, err := filepath.Rel(from, filepath.Join(parent, filepath.Base(path)))
+	if err != nil {
+		return path
+	}
+	return filepath.Join(dir, rel)
+}
+
+// stoppedHooksWarning lists the hooks, one per line, that git stopped
+// running when core.hooksPath moved to the shared folder, and what to
+// do about them. It names an install-hook command only for hooks that
+// hold install-hook's own lines and that this run does not move.
+func stoppedHooksWarning(dir, top string, block hookBlock, stopped []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "warning: git no longer runs these hooks from %s, since core.hooksPath is now %s:\n", hookDisplayPath(dir, filepath.Dir(stopped[0])), sharedHooksPath)
+	var preCommit, sync bool
+	for _, path := range stopped {
+		name := filepath.Base(path)
+		fmt.Fprintf(&b, "  %s\n", name)
+		content, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		if name == projectHook.file && projectHook.installedIn(string(content)) {
+			preCommit = true
+		}
+		for _, syncBlock := range syncHookBlocks {
+			if name == syncBlock.file && syncBlock.installedIn(string(content)) {
+				sync = true
+			}
+		}
+	}
+	fmt.Fprintf(&b, "copy the ones you still need into %s\n", hookDisplayPath(dir, filepath.Join(top, sharedHooksPath)))
+	if preCommit && block.syncs() {
+		b.WriteString("to move the pre-commit check there, run agnostic-ai install-hook --shared\n")
+	}
+	if sync && !block.syncs() {
+		b.WriteString("to move the sync hooks there, run agnostic-ai install-hook --post-checkout --shared\n")
+	}
+	return b.String()
 }
 
 // activeHooks lists the hooks in the repository's hooks directory that
@@ -464,7 +990,7 @@ func installLocalHook(root string, block hookBlock, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	reportHook(out, filepath.Join(hooksDir, block.file), written, "")
+	reportHook(out, block, filepath.Join(hooksDir, block.file), written, "")
 	return nil
 }
 
@@ -477,11 +1003,21 @@ const (
 	hookUpdated
 )
 
-func reportHook(out io.Writer, path string, written hookWrite, suffix string) {
+// reportHook prints what an install did to one hook. It is routine
+// status, so --quiet drops it; warnings and refusals print elsewhere.
+func reportHook(out io.Writer, block hookBlock, path string, written hookWrite, suffix string) {
+	if verbosity < levelDefault {
+		return
+	}
 	switch written {
 	case hookAppended:
 		_, _ = fmt.Fprintf(out, "✓ appended the checks to %s, after its existing content%s\n", path, suffix)
 	case hookUnchanged:
+		if block.syncs() {
+			// A sync hook runs no check.
+			_, _ = fmt.Fprintf(out, "✓ %s already installed%s\n", path, suffix)
+			return
+		}
 		_, _ = fmt.Fprintf(out, "✓ %s already runs the checks%s\n", path, suffix)
 	case hookUpdated:
 		_, _ = fmt.Fprintf(out, "✓ updated the checks in %s%s\n", path, suffix)
@@ -493,43 +1029,134 @@ func reportHook(out io.Writer, path string, written hookWrite, suffix string) {
 // writeHookAt ensures dir exists and writes block into its hook file
 // (block.file): a new sh script when there is none, nothing when the
 // hook already holds block, and otherwise block appended to the hook.
+// Every refusal comes from planHook, before anything is written. The
+// hook is executable afterwards, or the error says it is not.
 func writeHookAt(dir string, block hookBlock) (hookWrite, error) {
+	written, content, err := planHook(dir, block)
+	if err != nil {
+		return 0, err
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0, fmt.Errorf("mkdir %s: %w", dir, err)
 	}
 	path := filepath.Join(dir, block.file)
+	if written != hookUnchanged {
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			return 0, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	return written, makeHookExecutable(path)
+}
+
+// makeHookExecutable adds the execute bit to the hook at path for
+// everyone who can read it. Git skips a hook that is not executable,
+// and writing to a file that exists keeps its mode. planHook has
+// already refused a path that leads out of the repository.
+func makeHookExecutable(path string) error {
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	mode := info.Mode().Perm()
+	if mode&0o100 != 0 {
+		return nil
+	}
+	if err := os.Chmod(path, mode|0o100|(mode&0o444)>>2); err != nil {
+		return fmt.Errorf("%s holds the lines but is not executable, so git skips it; run `chmod +x` on it: %w", path, err)
+	}
+	return nil
+}
+
+// checkHookLinks refuses the hook at path, in the hooks folder dir, when
+// a link along it leads out of the repository. The repository is the
+// folder holding dir, which is its Git folder or, for --shared, its main
+// worktree. A hook in .git/hooks may also be a link to a script kept in
+// the worktree beside that .git, a common way to track a hook.
+func checkHookLinks(dir, path string) error {
+	holder := filepath.Dir(dir)
+	err := config.CheckProjectLinks(holder, path, "write", false)
+	var refusal *config.LinkRefusal
+	if !errors.As(err, &refusal) || !config.GitDirName(filepath.Base(holder)) {
+		return err
+	}
+	if config.CheckProjectLinks(filepath.Dir(holder), path, "write", false) == nil {
+		return nil
+	}
+	return err
+}
+
+// planHook reads the hook file of block in the hooks folder dir and
+// returns what an install does to it and the content to write. It
+// writes nothing, so a caller can check every hook before it changes
+// one. It refuses, first, a hook or a hooks folder that is a link
+// leading out of the folder holding dir, which is the repository's Git
+// folder or its main worktree: writing there would change a file that
+// is not this repository's.
+func planHook(dir string, block hookBlock) (hookWrite, string, error) {
+	path := filepath.Join(dir, block.file)
+	if err := checkHookLinks(dir, path); err != nil {
+		return 0, "", fmt.Errorf("%w; add these lines by hand to the file git runs:\n\n%s", err, block.text())
+	}
 	existing, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return 0, fmt.Errorf("read %s: %w", path, err)
+		return 0, "", fmt.Errorf("read %s: %w", path, err)
 	}
 	if strings.TrimSpace(string(existing)) == "" {
-		return hookCreated, os.WriteFile(path, []byte("#!/bin/sh\n"+block.text()), 0o755)
+		return hookCreated, "#!/bin/sh\n" + block.text(), nil
 	}
 	if block.installedIn(string(existing)) {
+		if err := block.otherProjectRefusal(path, string(existing)); err != nil {
+			return 0, "", err
+		}
 		if block.legacyChecks != "" && strings.Contains(string(existing), block.legacyChecks) {
 			content := strings.Replace(string(existing), block.legacyChecks, block.checks, 1)
-			return hookUpdated, os.WriteFile(path, []byte(content), 0o755)
+			if block.rootLine != "" && !block.pointsAtProject(content) {
+				return 0, "", block.unlocatedRefusal(path)
+			}
+			return hookUpdated, content, nil
 		}
 		lines := strings.Split(string(existing), "\n")
 		updated := false
+		rootAt := -1
+		if block.rootLine != "" {
+			rootAt = block.managedRootLine(lines)
+		}
+		first, last, spanned := block.blockSpan(lines)
 		for i, line := range lines {
-			if next, ok := block.upgrades[strings.TrimSpace(line)]; ok {
+			next, ok := block.upgrades[strings.TrimSpace(line)]
+			if !ok && spanned && i > first && i <= last {
+				next, ok = block.blockUpgrades[strings.TrimSpace(line)]
+			}
+			if ok {
 				// next may be several lines: each keeps the old line's indent.
 				indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
 				lines[i] = strings.Replace(line, strings.TrimSpace(line), strings.ReplaceAll(next, "\n", "\n"+indent), 1)
 				updated = true
+			} else if trimmed := strings.TrimSpace(line); i == rootAt && trimmed != block.rootLine {
+				// otherProjectRefusal let it through: --force.
+				lines[i] = strings.Replace(line, trimmed, block.rootLine, 1)
+				updated = true
 			}
 		}
-		if !updated {
-			return hookUnchanged, nil
+		content := strings.Join(lines, "\n")
+		if reordered := block.reorder(content); reordered != content {
+			content, updated = reordered, true
 		}
-		return hookUpdated, os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o755)
+		if block.rootLine != "" && !block.pointsAtProject(content) {
+			return 0, "", block.unlocatedRefusal(path)
+		}
+		if !updated {
+			return hookUnchanged, "", nil
+		}
+		return hookUpdated, content, nil
 	}
 	if reason := appendBlocker(string(existing)); reason != "" {
-		return 0, fmt.Errorf("%s %s, so checks appended to it would never run; add these lines by hand where they run:\n\n%s", path, reason, block.text())
+		return 0, "", fmt.Errorf("%s %s, so checks appended to it would never run; add these lines by hand where they run:\n\n%s", path, reason, block.text())
 	}
-	content := strings.TrimRight(string(existing), "\n") + "\n\n" + block.text()
-	return hookAppended, os.WriteFile(path, []byte(content), 0o755)
+	return hookAppended, strings.TrimRight(string(existing), "\n") + "\n\n" + block.text(), nil
 }
 
 // appendBlocker says why lines appended to an existing hook would never
