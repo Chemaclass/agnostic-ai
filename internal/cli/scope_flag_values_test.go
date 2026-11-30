@@ -63,11 +63,18 @@ func TestScopeFlag_EveryCommandNamesExactlyTheScopesItAccepts(t *testing.T) {
 		if f == nil {
 			return
 		}
-		if _, ok := f.Value.(scopeValue); !ok {
+		// new keeps a string flag of its own, so it is named here. doctor's
+		// --scope is the older spelling of --checks (all or project), not
+		// where specs live, so it is not this flag.
+		if _, ok := f.Value.(scopeValue); !ok && cmd.Name() != "new" {
 			return
 		}
 		seen++
 		path := strings.Fields(cmd.CommandPath())[1:]
+		// new takes its scope after a kind and a name.
+		if cmd.Name() == "new" {
+			path = append(path, "agent", "reviewer")
+		}
 		t.Run(strings.Join(path, " "), func(t *testing.T) {
 			// What the command accepts, as completion offers it.
 			out, _, err := runSplit(t, append(append([]string{cobra.ShellCompNoDescRequestCmd}, path...), "--scope", "")...)
@@ -105,5 +112,23 @@ func TestScopeFlag_EveryCommandNamesExactlyTheScopesItAccepts(t *testing.T) {
 	walk(NewRootCmd("test"))
 	if seen < 10 {
 		t.Errorf("found %d commands with --scope, want the full set", seen)
+	}
+}
+
+// new keeps its own --scope flag, since a value that reads as a rule
+// directory is the older spelling of --dir. A bad value still carries
+// the flag error code, the scopes new accepts, and the fix line.
+func TestNew_BadScopeCarriesTheFlagCodeAndItsScopes(t *testing.T) {
+	testutil.Chdir(t, setupEmptyProject(t))
+	silence(t)
+	_, _, err := runSplit(t, "new", "agent", "reviewer", "--scope", "bogus")
+	if errs.CodeOf(err) != errs.CodeFlagConflict {
+		t.Fatalf("code = %q, want %q (err %v)", errs.CodeOf(err), errs.CodeFlagConflict, err)
+	}
+	if !strings.Contains(err.Error(), "--scope must be project, local, or user") || !strings.Contains(err.Error(), `"bogus"`) {
+		t.Errorf("error = %q, want new's three scopes and the value named", err)
+	}
+	if !strings.Contains(ErrorText(err), "\n  fix: ") {
+		t.Errorf("error text has no fix line:\n%s", ErrorText(err))
 	}
 }

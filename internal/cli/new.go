@@ -101,7 +101,7 @@ func newNewCmd() *cobra.Command {
 						if kind == string(spec.KindRule) {
 							hint = ". For a rule's directory use --dir"
 						}
-						return fmt.Errorf("--scope must be %s, %s, or %s; got %q%s", specScopeProject, specScopeLocal, specScopeUser, scope, hint)
+						return errs.Coded(errs.CodeFlagConflict, "--scope must be %s; got %q%s", scopeList(newScopes), scope, hint)
 					}
 					if dirSet {
 						return errs.Coded(errs.CodeFlagConflict, "--scope %s is the older spelling of --dir and cannot be combined with it", scope)
@@ -176,12 +176,16 @@ func newNewCmd() *cobra.Command {
 	// Any other value is the older spelling of --dir.
 	cmd.Flags().StringVar(&scope, scopeFlagName, specScopeProject, "Where the spec lives: project, shared with the team; local, yours in this project and ignored by Git; or user, yours in every project ($AGNOSTIC_AI_HOME, default ~/.agnostic-ai).")
 	_ = cmd.RegisterFlagCompletionFunc(scopeFlagName, func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-		return []string{specScopeProject, specScopeLocal, specScopeUser}, cobra.ShellCompDirectiveNoFileComp
+		return slices.Clone(newScopes), cobra.ShellCompDirectiveNoFileComp
 	})
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
 		"Print the spec that would be scaffolded (path plus rendered frontmatter and body) without writing it.")
 	return cmd
 }
+
+// newScopes are the scopes new writes a spec at. Its bad value error and
+// completion are built from them.
+var newScopes = []string{specScopeProject, specScopeLocal, specScopeUser}
 
 // dirErrorReason returns why spec.NormalizeScope refused a --dir value,
 // without its `invalid scope "<value>": ` lead. On this command --scope
