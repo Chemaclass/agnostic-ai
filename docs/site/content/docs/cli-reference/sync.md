@@ -111,7 +111,7 @@ With nothing to do, `sync` prints `✓ 26 targets up to date · 49ms`. After an 
 
 `sync` saves an output you edited by hand as `<path>.bak` before it overwrites or removes the file. For an overwrite it prints `! overwrote a hand edit to <path> (saved as <path>.bak)` (stderr under `--quiet`).
 
-`agnostic-ai revert` puts the edit back. To keep it, move it into `.agnostic-ai/`, or run `sync --keep-edits`.
+`agnostic-ai revert` puts the edit back. To keep it, move it into `.agnostic-ai/`, or run `sync --keep-edits`. After a sync, notes about what Codex and VS Code read reflect the instructions files left on disk, including edits you kept.
 
 <details>
 <summary>Hand edit details</summary>
