@@ -71,7 +71,7 @@ type renderFailure struct {
 // fails to render is reported and skipped, so one broken target does
 // not hide what the others write.
 func syncWrittenPaths(scope checkScope) ([]string, []renderFailure) {
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	seen := map[string]bool{}
 	add := func(path string) {
 		seen[filepath.ToSlash(filepath.Clean(path))] = true
