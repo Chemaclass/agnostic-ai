@@ -15,23 +15,8 @@ func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
 	if cmd, err := unknownGroupSubcommand(root, args); err != nil {
 		return cmd, err
 	}
-	resetRunFlags(root)
 	root.SetArgs(args)
 	return root.ExecuteC()
-}
-
-// resetRunFlags puts --quiet and --verbose back to their defaults before
-// a run. Cobra keeps parsed flag values on the command, so a root run a
-// second time would otherwise still be quiet, and -v would then clash
-// with the --quiet of the run before. They are reset here, not when the
-// run ends, so code after the run still reads its flags.
-func resetRunFlags(root *cobra.Command) {
-	for _, name := range []string{"quiet", "verbose"} {
-		if f := root.PersistentFlags().Lookup(name); f != nil {
-			_ = f.Value.Set(f.DefValue)
-			f.Changed = false
-		}
-	}
 }
 
 // unknownGroupSubcommand resolves args without parsing a flag, so the
