@@ -359,8 +359,9 @@ func supportedEventsHint(events []string) string {
 // another, so each such spec is an issue: a project validate passes is
 // not one sync refuses for this. That holds for a built-in spec too.
 func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
+	rejections := syncRejections(scope)
 	for _, e := range scope.bundle.All() {
-		rejecting := syncRejectingTargets(scope, e)
+		rejecting := rejections[kindName{e.Kind, e.Name}]
 		// A built-in spec is no file the user can act on, so it gets no
 		// note, but sync fails on it like any other.
 		builtin := e.Layer == layerNameBuiltin
@@ -399,23 +400,42 @@ func syncHandsTo(e spec.Entry, target string) bool {
 	return len(spec.NewBundle([]spec.Entry{e}).For(target).All()) > 0
 }
 
-// syncRejectingTargets names the built-in targets that make sync fail on
-// e: each one sync hands e to whose adapter does not support its kind, under
-// the project's on-unsupported: error (adapters.RejectsUnsupported). The
-// support table is pinned to what each adapter rejects under that policy
+// kindName names a spec by kind and name, unique within a bundle.
+type kindName struct {
+	kind spec.Kind
+	name string
+}
+
+// syncRejections maps each spec sync fails on to the built-in targets
+// that reject it, under the project's on-unsupported: error
+// (adapters.RejectsUnsupported). It asks about the bundle sync hands each
+// adapter (adapters.HandedBundle), after scoping, skill routing, scoped
+// rule documents, entry-point rules and agent-only MCP routing, so a spec
+// those steps keep from a target is not counted against it. A target
+// rejects a kind its row in the support table lacks; the table is pinned
+// to what each adapter rejects under that policy
 // (TestNativeCapabilities_MatchDeclaredAdapterSupport). The user scope
 // writes only what each tool takes and rejects nothing.
-func syncRejectingTargets(scope checkScope, e spec.Entry) []string {
+func syncRejections(scope checkScope) map[kindName][]string {
 	if scope.userLevel || !adapters.RejectsUnsupported(scope.cfg) {
 		return nil
 	}
-	var out []string
+	out := map[kindName][]string{}
 	for _, target := range scope.targets {
-		if _, builtin := adapters.Get(target); !builtin || !syncHandsTo(e, target) {
+		a, builtin := adapters.Get(target)
+		if !builtin {
 			continue
 		}
-		if _, supports := scope.support[e.Kind][target]; !supports {
-			out = append(out, target)
+		handed, err := adapters.HandedBundle(a, scope.bundle, scope.cfg)
+		if err != nil {
+			// sync fails on this target anyway; judge what it scoped.
+			handed = scope.bundle.For(target)
+		}
+		for _, e := range handed.All() {
+			if _, supports := scope.support[e.Kind][target]; !supports {
+				key := kindName{e.Kind, e.Name}
+				out[key] = append(out[key], target)
+			}
 		}
 	}
 	return out

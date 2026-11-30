@@ -262,3 +262,21 @@ func TestValidate_AgreesWithSyncOnABuiltinSpecJulesCannotTake(t *testing.T) {
 		})
 	}
 }
+
+// sync routes an agent-only MCP server into the agent files that name it
+// and out of every project MCP bundle, cline's included, so under the
+// error policy cline never rejects it. validate must pass as sync does.
+func TestValidate_PassesOnAnAgentOnlyServerSyncKeepsFromCline(t *testing.T) {
+	silence(t)
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, cline]\nbuiltins: []\non-unsupported: error\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "mcps", "files.yaml"), "command: npx\nagent-only: true\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "agents", "helper.md"), "---\nname: helper\ndescription: Helps with files.\nmcpServers: [files]\n---\nYou help.\n")
+	out, notes, err := runSplit(t, "validate")
+	if err != nil || out != "loaded 2 specs. ok.\n" || notes != "" {
+		t.Errorf("validate err = %v, stdout = %q, stderr = %q", err, out, notes)
+	}
+	if _, syncErr := runCLI(t, "sync"); syncErr != nil {
+		t.Errorf("sync should pass: %v", syncErr)
+	}
+}
