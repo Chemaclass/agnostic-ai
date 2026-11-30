@@ -182,6 +182,7 @@ func (s *Scanner) followTwins(rows []Conversation, whole bool) []Conversation {
 		c.Cloud.liveWritten = s.twins[markKey(c.Tool, c.ID)].written
 		if lastWritten(*c.Cloud.row).After(lastWritten(*c)) {
 			c.UpdatedAt = c.Cloud.row.UpdatedAt
+			c.clearOnly = false
 		}
 	}
 	return rows
