@@ -14,6 +14,9 @@ import (
 
 const maxLinkHops = 40
 
+// writeTemp writes the staged bytes. A test swaps it to fail partway.
+var writeTemp = (*os.File).Write
+
 // Write replaces path with data. A symlink at path keeps pointing at the
 // file it resolves to. The file keeps its mode, or gets defaultMode when new.
 // A file without owner write permission is not replaced.
@@ -42,7 +45,7 @@ func replace(target string, data []byte, mode fs.FileMode, chmod bool) error {
 	if err != nil {
 		return err
 	}
-	_, werr := tmp.Write(data)
+	_, werr := writeTemp(tmp, data)
 	var cerr error
 	if chmod {
 		cerr = tmp.Chmod(mode)

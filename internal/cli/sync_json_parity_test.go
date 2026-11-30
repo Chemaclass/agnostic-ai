@@ -449,3 +449,88 @@ func TestSyncDryRun_AnUnloadedTargetPreviewsNoMergedCleanup(t *testing.T) {
 		t.Errorf("a partial pass previews a cleanup the real run does not make:\n%s", got)
 	}
 }
+
+// syncManifestFixture syncs claude with the output manifest on, then adds
+// a rule so the next sync rewrites the manifest.
+func syncManifestFixture(t *testing.T) {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\nsync:\n  output-manifest: true\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+}
+
+// Sync replaces the manifest whole instead of truncating and rewriting
+// it, so a write that fails partway, as on a full disk, leaves the
+// previous bytes. A hard link to the old file shows which one happened.
+func TestSync_ReplacesTheManifestWithoutRewritingItInPlace(t *testing.T) {
+	syncManifestFixture(t)
+	manifest := filepath.FromSlash(outputManifestPath)
+	before, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(manifest, "held.lock"); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	writeFile(t, ".agnostic-ai/rules/tests.md", "---\ndescription: Tests\n---\nRun go test.\n")
+
+	runSyncOK(t)
+
+	after, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) == string(before) {
+		t.Fatalf("fixture: the manifest did not change:\n%s", after)
+	}
+	if held, _ := os.ReadFile("held.lock"); string(held) != string(before) {
+		t.Errorf("the manifest was rewritten in place:\n%s", held)
+	}
+	if sum, _ := ledgerEntry(readStateFile(".").OutputSums, outputManifestPath); sum != adapters.ContentSum(string(after)) {
+		t.Errorf("ledger sum %q does not match the manifest on disk", sum)
+	}
+}
+
+// A manifest linked to another file in the project stays a link, and the
+// file it points at takes the new bytes.
+func TestSync_ReplacesALinkedManifestThroughItsLink(t *testing.T) {
+	syncManifestFixture(t)
+	manifest := filepath.FromSlash(outputManifestPath)
+	real := filepath.Join(".agnostic-ai", "real.lock")
+	if err := os.Rename(manifest, real); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real.lock", manifest); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	writeFile(t, ".agnostic-ai/rules/tests.md", "---\ndescription: Tests\n---\nRun go test.\n")
+
+	runSyncOK(t)
+
+	if info, err := os.Lstat(manifest); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the manifest is no longer a link: %v", err)
+	}
+	if got, _ := os.ReadFile(real); !strings.Contains(string(got), "tests.md") {
+		t.Errorf("the linked file did not take the new manifest:\n%s", got)
+	}
+}
+
+// inLedger reports whether paths holds p, written with slashes, in either
+// spelling: the ledger keeps each path as the adapter emitted it.
+func inLedger(paths []string, p string) bool {
+	return slices.Contains(paths, p) || slices.Contains(paths, filepath.FromSlash(p))
+}
+
+// ledgerEntry returns the value m keeps for p, written with slashes, in
+// either spelling.
+func ledgerEntry[V any](m map[string]V, p string) (V, bool) {
+	if v, ok := m[p]; ok {
+		return v, true
+	}
+	v, ok := m[filepath.FromSlash(p)]
+	return v, ok
+}
