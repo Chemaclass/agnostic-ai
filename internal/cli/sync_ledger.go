@@ -34,6 +34,45 @@ func recordLedgerWrites(writes []adapters.WrittenFile, session *[]string, writte
 	}
 }
 
+// recordLedgerWriters adds target to the writers of every path writes
+// ledgers (recordLedgerWrites), so the next plan and check can count a
+// removal on the target that wrote it. A shared file gets every target
+// whose emit wrote it.
+func recordLedgerWriters(writes []adapters.WrittenFile, target string, writers map[string][]string) {
+	for _, w := range writes {
+		switch w.Action {
+		case "create", "update", "skip", "edited":
+			if w.Sum == unledgeredMCPSum || slices.Contains(writers[w.Path], target) {
+				continue
+			}
+			writers[w.Path] = append(writers[w.Path], target)
+		}
+	}
+}
+
+// ledgerWriters returns the writers to store for ledger. A path a target
+// wrote this run takes this run's writers. Any other path (another
+// target's on a partial sync, or a kept orphan) carries its prior record,
+// so it is not lost. A path with neither has no entry.
+func ledgerWriters(ledger []string, writers, prior map[string][]string) map[string][]string {
+	out := map[string][]string{}
+	for _, p := range ledger {
+		targets, ok := writers[p]
+		if !ok {
+			targets = prior[p]
+		}
+		if len(targets) > 0 {
+			targets = slices.Clone(targets)
+			slices.Sort(targets)
+			out[p] = targets
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // ledgerSums returns the content sums to store for ledger. A path written
 // this run takes its fresh sum. A path not written this run (another
 // target's on a partial sync, or a kept orphan) carries its prior sum so
@@ -130,7 +169,7 @@ func reconcilePartialLedger(ledger, priorOutputs []string, coversAll bool) []str
 // A dry run records no writes, so the current output set is unknown and
 // every prior output would look orphaned. It sweeps nothing and returns
 // an empty ledger, which callers never persist on a dry run.
-func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, merged map[string]mergedOutput, emitted, configured []string, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
+func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session []string, written map[string]string, writers map[string][]string, merged map[string]mergedOutput, emitted, configured []string, dryRun bool) (ledger syncLedger, kept, removed, stripped []string, err error) {
 	if dryRun {
 		return syncLedger{}, nil, nil, nil, nil
 	}
@@ -160,6 +199,7 @@ func sweepAndFinalizeLedger(sess *adapters.Session, prev syncStateFile, session 
 	return syncLedger{
 		outputs: outputs,
 		sums:    ledgerSums(outputs, written, prev.OutputSums),
+		writers: ledgerWriters(outputs, writers, prev.OutputTargets),
 		orphans: finalizeLedger(orphans),
 		merged:  ledgerMerged(outputs, merged, written, prev, records),
 	}, kept, removed, stripped, err

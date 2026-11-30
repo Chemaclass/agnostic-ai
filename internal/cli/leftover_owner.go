@@ -2,12 +2,8 @@ package cli
 
 import (
 	"maps"
-	"path"
-	"path/filepath"
 	"slices"
-	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -16,84 +12,18 @@ import (
 // docs explain it; "ledger" is an internal word.
 const leftoverRowName = "no longer generated"
 
-// leftoverOwners maps each path to the one configured target that writes
-// where it sits. The ledger does not record which target wrote a file, so
-// the owner comes from where each target writes: the folders of the files
-// its render holds now, and the folders and files its adapter declares. A
-// path inside a tool folder (a top-level dot folder) belongs to the target
-// that holds its deepest folder, when only one does. A root file belongs to
-// the one target that declares it. A path no target holds, one several
-// hold, and a scope document such as a nested AGENTS.md get no owner.
-func leftoverOwners(cfg *config.Config, reports []driftReport, paths []string) map[string]string {
-	if len(paths) == 0 {
-		return nil
-	}
-	dirs := map[string][]string{}
-	files := map[string][]string{}
-	hold := func(set map[string][]string, key, target string) {
-		if !slices.Contains(set[key], target) {
-			set[key] = append(set[key], target)
-		}
-	}
-	holdAncestors := func(p, target string) {
-		for dir := path.Dir(p); dir != "." && dir != "/"; dir = path.Dir(dir) {
-			hold(dirs, dir, target)
-		}
-	}
-	var scopeDocs []string
-	for _, r := range reports {
-		if !slices.Contains(cfg.Targets, r.Target) {
-			continue
-		}
-		for _, list := range [][]adapters.CapturedFile{r.Current, r.Missing, r.Stale, r.Edited} {
-			for _, f := range list {
-				holdAncestors(slashPath(f.Path), r.Target)
-			}
-		}
-	}
-	for _, t := range cfg.Targets {
-		for _, a := range adapters.NativeArtifactsFor(t, cfg) {
-			loc := slashPath(a.Location)
-			if strings.HasSuffix(filepath.ToSlash(a.Location), "/") {
-				hold(dirs, loc, t)
-				holdAncestors(loc, t)
-				continue
-			}
-			hold(files, loc, t)
-			holdAncestors(loc, t)
-		}
-		for _, doc := range adapters.ScopedDocuments(cfg, t) {
-			scopeDocs = append(scopeDocs, path.Base(slashPath(doc)))
-		}
-	}
+// leftoverOwners maps each path to the target that wrote it, as the last
+// sync recorded (syncStateFile.OutputTargets), when that is exactly one
+// target still configured. A shared file, one whose writer left targets,
+// and one a ledger from before the record lists get no owner.
+func leftoverOwners(cfg *config.Config, state syncStateFile, paths []string) map[string]string {
 	owners := map[string]string{}
 	for _, p := range paths {
-		key := slashPath(p)
-		if slices.Contains(scopeDocs, path.Base(key)) {
-			continue
-		}
-		if owner := files[key]; len(owner) == 1 {
-			owners[p] = owner[0]
-			continue
-		}
-		top, _, nested := strings.Cut(key, "/")
-		if !nested || !strings.HasPrefix(top, ".") {
-			continue
-		}
-		for dir := path.Dir(key); dir != "." && dir != "/"; dir = path.Dir(dir) {
-			if held := dirs[dir]; len(held) > 0 {
-				if len(held) == 1 {
-					owners[p] = held[0]
-				}
-				break
-			}
+		if writers := state.OutputTargets[p]; len(writers) == 1 && slices.Contains(cfg.Targets, writers[0]) {
+			owners[p] = writers[0]
 		}
 	}
 	return owners
-}
-
-func slashPath(p string) string {
-	return strings.TrimPrefix(path.Clean(filepath.ToSlash(p)), "./")
 }
 
 // leftoversByOwner returns reports for printing, with each file of the

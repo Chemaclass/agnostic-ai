@@ -76,20 +76,20 @@ func TestSyncCheck_NamesTheTargetThatWroteEachRemovedFile(t *testing.T) {
 	}
 }
 
-// A path two targets write beside, one no configured target writes near,
-// and a scope document get no owner, so they stay on a row of their own
-// under a plain name.
+// A removal is counted on its recorded writer only when that is one
+// target still configured. A shared file, one whose writer left targets,
+// and one with no record stay on a row of their own under a plain name.
 func TestLeftoversByOwner_KeepsUnclaimedFilesUnderAPlainName(t *testing.T) {
-	cfg := &config.Config{Targets: []string{"claude", "codex", "cursor"}}
-	skill := adapters.CapturedFile{Path: ".agents/skills/review/SKILL.md"}
-	reports := []driftReport{
-		{Target: "claude", Current: []adapters.CapturedFile{{Path: ".claude/skills/review/SKILL.md"}}},
-		{Target: "codex", Current: []adapters.CapturedFile{skill}},
-		{Target: "cursor", Current: []adapters.CapturedFile{skill}},
-	}
-	leftover := []string{".agents/skills/old/SKILL.md", ".windsurf/rules/old.md", "services/api/AGENTS.md", ".claude/agents/old.md"}
+	cfg := &config.Config{Targets: []string{"claude", "codex", "factory"}}
+	state := syncStateFile{OutputTargets: map[string][]string{
+		".claude/agents/old.md":       {"claude"},
+		".agents/skills/old/SKILL.md": {"codex", "factory"},
+		".windsurf/rules/old.md":      {"windsurf"},
+	}}
+	reports := []driftReport{{Target: "claude"}, {Target: "codex"}, {Target: "factory"}}
+	leftover := []string{".agents/skills/old/SKILL.md", ".windsurf/rules/old.md", "AGENTS.md", ".claude/agents/old.md"}
 	ledger := driftReport{Target: ledgerReport, Leftover: leftover}
-	ledger.owners = leftoverOwners(cfg, reports, leftover)
+	ledger.owners = leftoverOwners(cfg, state, leftover)
 	got := leftoversByOwner(append(slices.Clone(reports), ledger))
 
 	if want := map[string]string{".claude/agents/old.md": "claude"}; !maps.Equal(ledger.owners, want) {
@@ -104,6 +104,48 @@ func TestLeftoversByOwner_KeepsUnclaimedFilesUnderAPlainName(t *testing.T) {
 	}
 	if len(reports[0].Leftover) != 0 {
 		t.Errorf("leftoversByOwner changed the reports it was given: %v", reports[0].Leftover)
+	}
+}
+
+// planAfterDroppingSkill syncs config with one skill, deletes the skill
+// spec, and returns the plan.
+func planAfterDroppingSkill(t *testing.T, config string) string {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", config)
+	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Reviews code\n---\nReview.\n")
+	if out, err := runCLI(t, "sync", "-q"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if err := os.RemoveAll(".agnostic-ai/skills/review"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, "sync", "--plan")
+	if err != nil {
+		t.Fatalf("sync --plan: %v\n%s", err, out)
+	}
+	return out
+}
+
+// Factory and Codex both wrote the one .agents/skills/ file, so its
+// removal is neither target's alone.
+func TestSyncPlan_KeepsASharedFolderRemovalOffEitherTarget(t *testing.T) {
+	out := planAfterDroppingSkill(t, "version: 1\ntargets: [factory, codex]\n")
+	if !regexp.MustCompile(`(?m)^\[no longer generated\]\s+added: 0\s+changed: 0\s+removed: 1$`).MatchString(out) {
+		t.Errorf("plan does not keep the shared skill on its own row:\n%s", out)
+	}
+	if regexp.MustCompile(`(?m)^\[(codex|factory)\].*removed`).MatchString(out) {
+		t.Errorf("plan counts the shared skill on one target:\n%s", out)
+	}
+}
+
+// A file in a configured folder outside any dot folder is counted on the
+// target that wrote it.
+func TestSyncPlan_CountsARemovalInAConfiguredFolderOnItsTarget(t *testing.T) {
+	out := planAfterDroppingSkill(t, "version: 1\ntargets: [claude]\noutputs:\n  claude:\n    skills-dir: custom/skills\n")
+	if !regexp.MustCompile(`(?m)^\[claude\]\s+added: 0\s+changed: 0\s+removed: 1$`).MatchString(out) {
+		t.Errorf("plan does not count custom/skills on claude:\n%s", out)
 	}
 }
 
@@ -136,5 +178,121 @@ func TestLeftoversByOwner_LeavesTheInputReportsUnchanged(t *testing.T) {
 	}
 	if len(got) != 1 {
 		t.Errorf("an emptied ledger row stayed: %+v", got)
+	}
+}
+
+// planRow returns the plan line of row, or "" when the plan has none.
+func planRow(out, row string) string {
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.HasPrefix(line, "["+row+"]") {
+			return line
+		}
+	}
+	return ""
+}
+
+// Factory wrote the skill. Codex writes the same folder but never wrote
+// this file, so Factory's removal is not counted on codex.
+func TestSyncPlan_KeepsARemovedTargetsFileOffTheTargetThatReplacedIt(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [factory]\n")
+	writeFile(t, ".agnostic-ai/skills/review/SKILL.md", "---\nname: review\ndescription: Reviews code\n---\nReview.\n")
+	if out, err := runCLI(t, "sync", "-q"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	if err := os.RemoveAll(".agnostic-ai/skills/review"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, "sync", "--plan")
+	if err != nil {
+		t.Fatalf("sync --plan: %v\n%s", err, out)
+	}
+	if strings.Contains(planRow(out, "codex"), "removed") {
+		t.Errorf("plan counts factory's skill on codex:\n%s", out)
+	}
+	if !strings.Contains(planRow(out, leftoverRowName), "removed:") {
+		t.Errorf("plan has no %s row for factory's skill:\n%s", leftoverRowName, out)
+	}
+}
+
+// Copilot wrote the opt-in root .mcp.json, which claude also writes by
+// default. The removal is copilot's.
+func TestSyncPlan_CountsACopilotRootMCPRemovalOnCopilot(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, copilot]\noutputs:\n  copilot:\n    root-mcp-file: .mcp.json\n")
+	writeFile(t, ".agnostic-ai/mcps/only.yaml", "name: only\ndescription: Copilot only.\ncommand: example-server\ntarget: copilot\n")
+	if out, err := runCLI(t, "sync", "-q"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if err := os.Remove(".agnostic-ai/mcps/only.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, "sync", "--plan")
+	if err != nil {
+		t.Fatalf("sync --plan: %v\n%s", err, out)
+	}
+	if strings.Contains(planRow(out, "claude"), "removed") {
+		t.Errorf("plan counts copilot's root MCP file on claude:\n%s", out)
+	}
+	if !strings.Contains(planRow(out, "copilot"), "removed:") {
+		t.Errorf("plan does not count the root MCP file on copilot:\n%s", out)
+	}
+}
+
+// A ledger from before writers were recorded names no writer, so the
+// plan says the files are no longer generated without naming a target.
+func TestSyncPlan_KeepsRemovalsWithNoRecordedWriterOnTheirOwnRow(t *testing.T) {
+	syncThenDropAgent(t)
+	state := readStateFile(".")
+	state.OutputTargets = nil
+	if err := replaceStateFile(".", state); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runCLI(t, "sync", "--plan")
+	if err != nil {
+		t.Fatalf("sync --plan: %v\n%s", err, out)
+	}
+	if !regexp.MustCompile(`removed: 3$`).MatchString(planRow(out, leftoverRowName)) {
+		t.Errorf("plan does not keep the three files on the %s row:\n%s", leftoverRowName, out)
+	}
+	for _, target := range []string{"claude", "cursor", "codex"} {
+		if strings.Contains(planRow(out, target), "removed") {
+			t.Errorf("plan names %s with no recorded writer:\n%s", target, out)
+		}
+	}
+}
+
+// The writers survive the commands that rewrite the ledger: an import,
+// and a partial sync that carries the other targets' records forward
+// (reconcilePartialLedger).
+func TestSyncState_KeepsTheRecordedWritersAcrossLedgerRewrites(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex]\n")
+	writeFile(t, ".agnostic-ai/agents/helper.md", "---\nname: helper\ndescription: Helps\n---\nHelp.\n")
+	// The JSON sync records writers as the text one does.
+	if out, err := runCLI(t, "sync", "--json"); err != nil {
+		t.Fatalf("sync --json: %v\n%s", err, out)
+	}
+	want := readStateFile(".").OutputTargets
+	if !slices.Equal(want[".claude/agents/helper.md"], []string{"claude"}) || !slices.Equal(want[".codex/agents/helper.toml"], []string{"codex"}) {
+		t.Fatalf("sync recorded writers %v", want)
+	}
+	writeFile(t, ".claude/agents/mine.md", "---\nname: mine\ndescription: Mine\n---\nMine.\n")
+	if out, err := runCLI(t, "import", "claude"); err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if got := readStateFile(".").OutputTargets; !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("import changed the writers:\n got %v\nwant %v", got, want)
+	}
+	if out, err := runCLI(t, "sync", "-q", "--only", "claude"); err != nil {
+		t.Fatalf("sync --only claude: %v\n%s", err, out)
+	}
+	got := readStateFile(".").OutputTargets
+	if !slices.Equal(got[".codex/agents/helper.toml"], []string{"codex"}) || !slices.Equal(got[".claude/agents/mine.md"], []string{"claude"}) {
+		t.Errorf("partial sync lost or missed writers: %v", got)
 	}
 }

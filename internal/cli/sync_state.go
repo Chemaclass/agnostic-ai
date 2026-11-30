@@ -69,6 +69,11 @@ type syncStateFile struct {
 	// lack the sum of a file with the header; check reads such a file
 	// as out of date.
 	OutputSums map[string]string `json:"output_sums,omitempty"`
+	// OutputTargets maps each ledgered path to the targets whose emit
+	// wrote it, sorted; a shared file names every one. The plan and the
+	// check count a removal on its writer when that is one target still
+	// configured. A path with no entry predates the record.
+	OutputTargets map[string][]string `json:"output_targets,omitempty"`
 	// Orphans lists ledgered paths the last sync no longer emits but
 	// could not remove (edited since, or no recorded sum). They stay in
 	// Outputs so the next sync retries them, and `sync --check` and
@@ -124,6 +129,7 @@ var showRepeatedDrops = true
 type syncLedger struct {
 	outputs []string
 	sums    map[string]string
+	writers map[string][]string
 	orphans []string
 	// unledgered lists the leftovers no ledger proves sync wrote.
 	unledgered []string
@@ -371,6 +377,7 @@ func writeStateFile(projectRoot string, filesChanged int, warningsDigest, notesD
 		NoteRecords:    ledger.noteRecords,
 		Outputs:        ledger.outputs,
 		OutputSums:     ledger.sums,
+		OutputTargets:  ledger.writers,
 		Orphans:        ledger.orphans,
 		Unledgered:     ledger.unledgered,
 		Merged:         ledger.merged,

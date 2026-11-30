@@ -399,12 +399,12 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 	// covers every configured target can tell what sync stopped writing.
 	// The ledger does not record which target wrote a file, so leftovers
 	// get a report of their own, and the printers count each one on the
-	// target that writes where it sits (leftoverOwners).
+	// target the ledger records as its writer (leftoverOwners).
 	if resolvedAll {
 		for _, rep := range leftoverReportsIn(cfg, emitted, ledger) {
 			if rep.hasDrift() {
 				if rep.Target == ledgerReport {
-					rep.owners = leftoverOwners(cfg, reports, rep.Leftover)
+					rep.owners = leftoverOwners(cfg, state, rep.Leftover)
 				}
 				reports = append(reports, rep)
 			}

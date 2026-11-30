@@ -211,7 +211,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	applied := shared.apply(mainSess, opts.dryRun)
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
-	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.merged, w.emitted, cfg.Targets, opts.dryRun)
+	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, cfg.Targets, opts.dryRun)
 	// No session writes after the sweep, so one read of the backups serves
 	// the ignore files and the ledger.
 	var backups map[string]string
@@ -392,9 +392,11 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 type passWrites struct {
 	report        syncReport
 	ledgerSession []string
-	written       map[string]string
-	merged        map[string]mergedOutput
-	gitignore     []string
+	// writers maps each path a target wrote to the targets that wrote it.
+	writers   map[string][]string
+	written   map[string]string
+	merged    map[string]mergedOutput
+	gitignore []string
 	// complete is false when a target did not load.
 	complete            bool
 	emitted, unresolved []string
@@ -404,7 +406,7 @@ type passWrites struct {
 // collectEmits records each target's writes. A target that did not load
 // is named on stderr and left out of the emitted targets.
 func collectEmits(emits []targetEmit, dryRun bool) passWrites {
-	w := passWrites{written: map[string]string{}, merged: map[string]mergedOutput{}, complete: true}
+	w := passWrites{written: map[string]string{}, writers: map[string][]string{}, merged: map[string]mergedOutput{}, complete: true}
 	for _, e := range emits {
 		if e.err != nil && !e.resolved {
 			fmt.Fprintf(os.Stderr, "! %v\n", e.err)
@@ -418,6 +420,7 @@ func collectEmits(emits []targetEmit, dryRun bool) passWrites {
 			continue
 		}
 		recordLedgerWrites(e.writes, &w.ledgerSession, w.written)
+		recordLedgerWriters(e.writes, e.target, w.writers)
 		recordMergedWrites(e.writes, w.merged)
 		w.report.addWrites(e.target, e.writes)
 		if verbosity >= levelVerbose {
@@ -1096,6 +1099,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	out := jsonOutput{Version: "1", Command: "sync"}
 	var ledgerSession []string
 	ledgerWritten := map[string]string{}
+	writtenBy := map[string][]string{}
 	ledgerMergedWrites := map[string]mergedOutput{}
 	var gitignoreEntries []string
 
@@ -1131,6 +1135,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 		gitignoreEntries = append(gitignoreEntries, e.recorded...)
 		recordLedgerWrites(e.writes, &ledgerSession, ledgerWritten)
+		recordLedgerWriters(e.writes, e.target, writtenBy)
 		recordMergedWrites(e.writes, ledgerMergedWrites)
 		appendFileRecords(&out, e.target, e.writes)
 	}
@@ -1161,7 +1166,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	applied := shared.apply(mainSess, false)
 	ledgerSession = adjustLedgerForLinks(ledgerSession, applied)
 	mainSess.StartTransaction()
-	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, ledgerSession, ledgerWritten, ledgerMergedWrites, emitted, cfg.Targets, false)
+	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, ledgerSession, ledgerWritten, writtenBy, ledgerMergedWrites, emitted, cfg.Targets, false)
 	backups := syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	for _, l := range applied {
 		if l.changed {
