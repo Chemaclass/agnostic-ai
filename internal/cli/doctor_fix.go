@@ -36,7 +36,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 	fixedMerged := map[string]mergedOutput{}
 	defer func() {
 		if err := errors.Join(recordOutputSums(".", fixed), recordBackups(".", syncBackups(prior.Backups, append(sess.Backups(), merged.Backups()...))), recordMergedFixes(".", fixedMerged, fixed), recordMergedRelease(".", releasedMerged)); err != nil {
-			fmt.Fprintf(out.err, "! state file: %v\n", err)
+			_, _ = fmt.Fprintf(out.err, "! state file: %v\n", err)
 		}
 	}()
 	written := 0
@@ -140,7 +140,7 @@ func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, er
 	}
 	if blocked := sessionPaths([]*adapters.Session{sess}, (*adapters.Session).BackupBlockedEdits); len(blocked) > 0 {
 		for _, p := range blocked {
-			fmt.Fprintf(out.err, "%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.bang(), p, p)
+			_, _ = fmt.Fprintf(out.err, "%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.bang(), p, p)
 		}
 		return written, fmt.Errorf("kept %d hand-edited file%s whose .bak already exists", len(blocked), plural(len(blocked)))
 	}

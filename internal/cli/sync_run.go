@@ -166,9 +166,9 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		mainSess.StartTransaction()
 		defer func() {
 			if retErr != nil && !writesCompleted {
-				fmt.Fprintf(out.err, "! sync failed; rolling back partial writes\n")
+				_, _ = fmt.Fprintf(out.err, "! sync failed; rolling back partial writes\n")
 				if rbErr := errors.Join(rollbackSessions(sessions), restoreFiles(ignoreFiles)); rbErr != nil {
-					fmt.Fprintf(out.err, "! rollback: %v\n", rbErr)
+					_, _ = fmt.Fprintf(out.err, "! rollback: %v\n", rbErr)
 				}
 			} else {
 				commitSessions(sessions)
@@ -252,7 +252,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		}
 	}
 	if sweepErr != nil {
-		fmt.Fprintf(out.err, "! orphan sweep: %v\n", sweepErr)
+		_, _ = fmt.Fprintf(out.err, "! orphan sweep: %v\n", sweepErr)
 	}
 	if len(w.unresolved) > 0 && !opts.dryRun {
 		printKept("  ~ skipped removing stale files: %s did not load; a sync that loads every target removes them\n", strings.Join(w.unresolved, ", "))
@@ -434,7 +434,7 @@ func (w *passWrites) addEmits(emits []targetEmit, dryRun bool) {
 			w.json.Errors = append(w.json.Errors, errorRecord{Target: e.target, Message: e.err.Error()})
 			w.complete = false
 		case e.err != nil && !e.resolved:
-			fmt.Fprintf(w.output.err, "! %v\n", e.err)
+			_, _ = fmt.Fprintf(w.output.err, "! %v\n", e.err)
 			w.complete = false
 			w.unresolved = append(w.unresolved, e.target)
 			continue
@@ -1211,7 +1211,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	if notesErr != nil {
 		flushFailedCoverageNotes(runner)
 		if rbErr := rollbackSessions(append([]*adapters.Session{reconciled}, sessions...)); rbErr != nil {
-			fmt.Fprintf(runner.err, "! rollback: %v\n", rbErr)
+			_, _ = fmt.Fprintf(runner.err, "! rollback: %v\n", rbErr)
 		}
 		out.addError(notesErr)
 		drops.jsonOutput = out.forOutput()

@@ -125,8 +125,8 @@ func servedRequires(root string, userLevel bool) (requires string, met *bool) {
 // requires, which source sets. A build that is not a release has
 // no place in the order, so it warns and runs: contributors build from
 // source.
-func requireVersion(source, requires string, outputs ...runOutput) error {
-	return requireVersionInScope(source, requires, false, outputs...)
+func requireVersion(source, requires string) error {
+	return requireVersionInScope(source, requires, false)
 }
 
 // uncheckedRequirement says, for a build that is no release, that it

@@ -197,7 +197,7 @@ func orphanedCount(reports []driftReport) int {
 
 func (out runOutput) driftWarnf(format string, args ...any) {
 	if !out.driftQuiet {
-		fmt.Fprintf(out.err, format, args...)
+		_, _ = fmt.Fprintf(out.err, format, args...)
 	}
 }
 
