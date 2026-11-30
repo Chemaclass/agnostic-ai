@@ -299,6 +299,7 @@ var sourceTargets = []string{"claude", "codebuddy", "codex", "gemini", "factory"
 //   - Claude's SubagentStart agent_type, and Codex's on SubagentStart
 //     and SubagentStop: "Codex matches SubagentStart and SubagentStop on
 //     agent_type" (adapters/codex/hooks_support.go).
+//   - Codex's PreCompact and PostCompact trigger.
 //   - Trae's Notification notification_type: "Notification matches a
 //     notification_type (`idle_prompt`, `permission_prompt`, ...)"
 //     (adapters/trae/hooks.go), with Trae's unanchored regex.
@@ -312,6 +313,8 @@ func eventMatchField(target, event string) (string, matchFunc) {
 	case event != "" && event == subagentEvents[target],
 		target == "codex" && (event == "SubagentStart" || event == "SubagentStop"):
 		return "agent_type", matches
+	case target == "codex" && (event == "PreCompact" || event == "PostCompact"):
+		return "trigger", matches
 	case target == "trae" && event == "Notification":
 		return "notification_type", unanchoredMatches
 	}
