@@ -16,7 +16,7 @@ type agentMCPInliner interface {
 	AgentMCPForm() emit.AgentMCPForm
 	// AgentMCPServers renders mcps as the agent file's inline server
 	// definitions, keyed by server name.
-	AgentMCPServers(mcps []spec.Entry) map[string]any
+	AgentMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any
 }
 
 // agentOnlyGapReasons explains, per target without inline agent
@@ -118,7 +118,7 @@ func withAgentMCPServers(a Adapter, b spec.Bundle, cfg *config.Config, n *emit.N
 		if missing {
 			unknown++
 		}
-		agents[i] = withAgentServers(agent, target, form, inliner.AgentMCPServers(inline), ownOnly)
+		agents[i] = withAgentServers(agent, target, form, inliner.AgentMCPServers(inline, n), ownOnly)
 	}
 	b.Agents = agents
 	unused := 0

@@ -61,7 +61,7 @@ const modelNoKeyReason = "no model key in Amp's settings schema; Amp picks model
 // its tool vocabulary is unpublished, so each portable field raises its
 // own coverage note instead of a guess; see noteSettingsGaps.
 func emitSettingsFile(sess *emit.Session, mcps, settings []spec.Entry, path string, dryRun bool) error {
-	noteSettingsGaps(settings)
+	noteSettingsGaps(settings, sess.Notes())
 	keys := map[string]any{}
 	if servers := buildMCPMap(mcps); len(servers) > 0 {
 		keys[ampMCPKey] = servers
@@ -71,7 +71,7 @@ func emitSettingsFile(sess *emit.Session, mcps, settings []spec.Entry, path stri
 	// `x-amp` block for the fields this project does not model, so
 	// that is the one route to a server field; a settings spec setting
 	// the same key would be a second, half-merged one (#949, #966).
-	emit.MergeSettingsCustomKeys(keys, settings, target, ampMCPKey)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target, ampMCPKey)
 	if len(keys) == 0 {
 		return nil
 	}
@@ -84,10 +84,11 @@ func emitSettingsFile(sess *emit.Session, mcps, settings []spec.Entry, path stri
 // They are different failure modes and collapsing them would hide the
 // only one that is temporary: `deny` has a surface waiting for a tool
 // vocabulary, while `allow`, `ask`, and `model` have no surface at all.
-func noteSettingsGaps(settings []spec.Entry) {
+func noteSettingsGaps(settings []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	allow, deny, ask, model := 0, 0, 0, 0
 	for _, entry := range settings {
-		if emit.SettingsModel([]spec.Entry{entry}, target) != "" {
+		if notes.SettingsModel([]spec.Entry{entry}, target) != "" {
 			model++
 		}
 		permissions, _ := entry.Meta["permissions"].(map[string]any)
@@ -101,8 +102,8 @@ func noteSettingsGaps(settings []spec.Entry) {
 			ask++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions.allow", allow, allowNoKeyReason)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions.deny", deny, denyNoVocabularyReason)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions.ask", ask, askNoTierReason)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "model", model, modelNoKeyReason)
+	notes.FieldNoOp(target, spec.KindSettings, "permissions.allow", allow, allowNoKeyReason)
+	notes.FieldNoOp(target, spec.KindSettings, "permissions.deny", deny, denyNoVocabularyReason)
+	notes.FieldNoOp(target, spec.KindSettings, "permissions.ask", ask, askNoTierReason)
+	notes.FieldNoOp(target, spec.KindSettings, "model", model, modelNoKeyReason)
 }

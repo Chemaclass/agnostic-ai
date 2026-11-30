@@ -48,7 +48,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 						translated = append(translated, name)
 					default:
 						sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
-							emit.NoteAgentToolsNoOp(target, agents, "unsupported tool "+name+" omitted; remaining allowlist stays restrictive")
+							sess.Notes().NoteAgentToolsNoOp(target, agents, "unsupported tool "+name+" omitted; remaining allowlist stays restrictive")
 						})
 					}
 				}
@@ -58,7 +58,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		for _, key := range []string{"model", "effort", "maxTurns"} {
 			if _, ok := m[key]; ok {
 				sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
-					emit.NoteFieldNoOp(target, spec.KindAgent, key, len(agents), "Kimi Code agent frontmatter does not read this field")
+					sess.Notes().FieldNoOp(target, spec.KindAgent, key, len(agents), "Kimi Code agent frontmatter does not read this field")
 				})
 			}
 			delete(out, key)

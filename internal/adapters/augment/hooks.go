@@ -89,7 +89,8 @@ type hookGroup struct {
 // Code's tool names buffers a coverage note (see claudeToolNames).
 //
 // Returns nil when no hook spec produces an entry.
-func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
+func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
+	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher string }
 	byKey := map[matcherKey][]claudehooks.CommandEntry{}
 	var keyOrder []matcherKey
@@ -102,11 +103,11 @@ func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
 			continue
 		case event == "UserPromptSubmit":
 			promptHooks++
-			emit.NoteEntryOmitted(target, spec.KindHook, h.Name)
+			notes.EntryOmitted(target, spec.KindHook, h.Name)
 			continue
 		case !knownHookEvent(event):
 			otherEvents++
-			emit.NoteEntryOmitted(target, spec.KindHook, h.Name)
+			notes.EntryOmitted(target, spec.KindHook, h.Name)
 			continue
 		}
 		commands := emit.HookCommands(h.Meta["command"])
@@ -138,12 +139,12 @@ func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
 			})
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"Auggie 1.x names its tools bash, read, edit, write, grep, find, web-fetch, ... and matches case-insensitively, so Bash, Read, Edit, Write, and Grep match there but Glob, WebFetch, and WebSearch match nothing; Auggie 0.x (launch-process, view, str-replace-editor, save-file, ...) matches case-sensitively, so none of them match; use Augment's own tool names, `.*`, or a regex over them")
-	emit.NoteCoverageGap(target, spec.KindHook, promptHooks, UserPromptSubmitHint)
-	emit.NoteCoverageGap(target, spec.KindHook, otherEvents,
+	notes.CoverageGap(target, spec.KindHook, promptHooks, UserPromptSubmitHint)
+	notes.CoverageGap(target, spec.KindHook, otherEvents,
 		"Auggie has no such hook event; use PreToolUse, PostToolUse, Stop, SessionStart, SessionEnd, PromptSubmit, or Notification")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", droppedMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", droppedMatchers,
 		"Stop, SessionStart, SessionEnd, PromptSubmit, and Notification take no matcher in Augment, so it is left out")
 	if len(keyOrder) == 0 {
 		return nil
@@ -176,7 +177,9 @@ func SessionOnlyEvent(event string) bool { return sessionOnlyEvents[event] }
 // NoteUserHookGaps raises the coverage note the project hooks block
 // raises for a Claude-style matcher, for hooks sync --scope user writes to
 // ~/.augment/settings.json.
-func NoteUserHookGaps(hooks []spec.Entry) { buildHooksBlock(hooks) }
+func NoteUserHookGaps(hooks []spec.Entry, collectors ...*emit.Notes) {
+	buildHooksBlock(hooks, collectors...)
+}
 
 // HookTimeout converts a spec's timeout in seconds to the milliseconds
 // Augment reads.
@@ -189,8 +192,9 @@ func HookTimeout(meta map[string]any) (any, bool) {
 
 // UserMCPServers renders mcps as the `mcpServers` map of
 // ~/.augment/settings.json, the same builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	mcps = emit.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.augment/settings.json, which has no per-server disable key")
-	mcps = emit.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
-	return emit.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap)
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.augment/settings.json, which has no per-server disable key")
+	mcps = notes.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
+	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap)
 }

@@ -59,7 +59,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			}
 			if len(omitted) > 0 {
 				sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
-					emit.NoteAgentToolsNoOp(target, agents, "unsupported names "+strings.Join(omitted, ", ")+" are omitted; native enabled_tools keeps the supported restriction")
+					sess.Notes().NoteAgentToolsNoOp(target, agents, "unsupported names "+strings.Join(omitted, ", ")+" are omitted; native enabled_tools keeps the supported restriction")
 				})
 			}
 			doc["enabled_tools"] = list

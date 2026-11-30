@@ -52,7 +52,8 @@ var environmentFieldsWithoutEffect = []struct{ field, reason string }{
 // planEnvironment renders the environment file when x-ellipsis.environment
 // selects one. It returns the file, the environment name the review file
 // must reference ("" when no file is written or deployed).
-func planEnvironment(b spec.Bundle, cfg *config.Config) (*plannedFile, string, error) {
+func planEnvironment(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes) (*plannedFile, string, error) {
+	notes := emit.FirstNotes(collectors)
 	mode := ""
 	if cfg != nil {
 		mode = cfg.OnUnsupported
@@ -68,7 +69,7 @@ func planEnvironment(b spec.Bundle, cfg *config.Config) (*plannedFile, string, e
 	}
 	var file *plannedFile
 	if len(problems) == 0 {
-		file, problems = buildEnvironment(env, b, cfg, mode)
+		file, problems = buildEnvironment(env, b, cfg, mode, notes)
 	}
 	if len(problems) > 0 {
 		// A selection that is set but broken must not take the deployed
@@ -82,7 +83,7 @@ func planEnvironment(b spec.Bundle, cfg *config.Config) (*plannedFile, string, e
 				return nil, "", err
 			}
 		}
-		return kept, linked, reportProblems(problems, mode, "environment file")
+		return kept, linked, reportProblems(problems, mode, "environment file", notes)
 	}
 	return file, env.name, nil
 }
@@ -148,19 +149,20 @@ func readDeployedEnvironment(p string) (*plannedFile, string) {
 }
 
 // buildEnvironment renders the file, or returns the problems that stop it.
-func buildEnvironment(env *environmentConfig, b spec.Bundle, cfg *config.Config, mode string) (*plannedFile, []string) {
-	noteEnvironmentNoOps(b.Environments)
+func buildEnvironment(env *environmentConfig, b spec.Bundle, cfg *config.Config, mode string, collectors ...*emit.Notes) (*plannedFile, []string) {
+	notes := emit.FirstNotes(collectors)
+	noteEnvironmentNoOps(b.Environments, notes)
 	portable := mergeEnvironments(b.Environments)
 	problems := hookConflicts(env, portable)
 	filePath := emit.OutputEnvironmentFile(cfg, target, path.Join(environmentDir, env.name+".yaml"))
 	if problem := environmentPathProblem(filePath); problem != "" {
 		problems = append(problems, problem)
 	}
-	servers, omitted := buildServers(b.MCPs, env.repoName)
+	servers, omitted := buildServers(b.MCPs, env.repoName, notes)
 	if len(problems) > 0 {
 		return nil, problems
 	}
-	if err := reportOmitted(omitted, mode); err != nil {
+	if err := reportOmitted(omitted, mode, notes); err != nil {
 		return nil, []string{err.Error()}
 	}
 	doc, err := renderEnvironment(env, portable, servers)
@@ -231,9 +233,10 @@ func inCheckout(repo, script string) string {
 }
 
 // noteEnvironmentNoOps notes each environment field Ellipsis has no place for.
-func noteEnvironmentNoOps(envs []spec.Entry) {
+func noteEnvironmentNoOps(envs []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	for _, f := range environmentFieldsWithoutEffect {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, f.field, emit.EnvironmentsWithField(target, envs, f.field), f.reason)
+		notes.FieldNoOp(target, spec.KindEnvironment, f.field, emit.EnvironmentsWithField(target, envs, f.field), f.reason)
 	}
 	counts := map[string]int{}
 	for _, e := range envs {
@@ -244,7 +247,7 @@ func noteEnvironmentNoOps(envs []spec.Entry) {
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(counts)) {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, k, counts[k], "Ellipsis has no file key for it")
+		notes.FieldNoOp(target, spec.KindEnvironment, k, counts[k], "Ellipsis has no file key for it")
 	}
 }
 

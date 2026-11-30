@@ -69,10 +69,11 @@ func MCPType(meta map[string]any) (string, error) {
 	}
 	return kind, nil
 }
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
 	out, err := mcpServers(mcps)
 	if err != nil {
-		emit.NoteProject(err.Error())
+		notes.Project(err.Error())
 		return map[string]any{}
 	}
 	return out

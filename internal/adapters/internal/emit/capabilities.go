@@ -80,12 +80,13 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 	if len(sessions) > 0 {
 		sess = sessions[0]
 	}
+	notes := sess.Notes()
 	for _, entry := range b.Settings {
 		if _, present := entry.Meta["session-retention-days"]; present && entry.EmitsTo(c.Target) {
-			NoteFieldNoOp(c.Target, spec.KindSettings, "session-retention-days", 1, "session retention is personal; only sync --scope user writes it")
+			notes.FieldNoOp(c.Target, spec.KindSettings, "session-retention-days", 1, "session retention is personal; only sync --scope user writes it")
 		}
 		if _, present := entry.Meta["voice"]; present && entry.EmitsTo(c.Target) {
-			NoteFieldNoOp(c.Target, spec.KindSettings, "voice", 1, "voice is personal; only sync --scope user writes it")
+			notes.FieldNoOp(c.Target, spec.KindSettings, "voice", 1, "voice is personal; only sync --scope user writes it")
 		}
 	}
 	if mode == "" {
@@ -104,65 +105,65 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 		case OnUnsupportedSilent:
 			continue
 		default: // warn
-			capabilityWarnState.mu.Lock()
-			capabilityWarnState.pending = append(capabilityWarnState.pending, pendingWarn{
-				target: c.Target, kind: k, count: count,
-			})
-			capabilityWarnState.mu.Unlock()
+			notes.recordUnsupported(c.Target, k, count)
 		}
 	}
 	if c.supports(spec.KindHook) {
-		if err := ReportHookProjectRoot(c.Target, b.HooksFor(c.Target), mode, false); err != nil {
+		if err := notes.ReportHookProjectRoot(c.Target, b.HooksFor(c.Target), mode, false); err != nil {
 			return err
 		}
 	}
 	if c.supports(spec.KindSettings) && !slices.Contains(c.SettingsFields, "effort") {
-		noteDroppedSettingsEffort(c.Target, b.Settings)
+		notes.noteDroppedSettingsEffort(c.Target, b.Settings)
 	}
 	if c.supports(spec.KindSkill) {
 		sess.ReportEntryNotes(b.Skills, func(skills []spec.Entry) {
-			NoteDroppedSkillFields(c.Target, skills, c.SkillFields)
+			notes.NoteDroppedSkillFields(c.Target, skills, c.SkillFields)
 		})
 		if err := sess.reportEntryCoverage(b.Skills, mode, func(skills []spec.Entry) error {
-			return ReportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode)
+			return notes.ReportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode)
 		}); err != nil {
 			return err
 		}
 	}
 	if c.supports(spec.KindCommand) {
 		sess.ReportEntryNotes(b.Commands, func(commands []spec.Entry) {
-			noteDroppedCommandFields(c.Target, commands)
+			notes.noteDroppedCommandFields(c.Target, commands)
 		})
 		if err := sess.reportEntryCoverage(b.Commands, mode, func(commands []spec.Entry) error {
-			return ReportClaudeBodySyntax(c.Target, spec.KindCommand, commands, mode)
+			return notes.ReportClaudeBodySyntax(c.Target, spec.KindCommand, commands, mode)
 		}); err != nil {
 			return err
 		}
 	}
 	if c.supports(spec.KindAgent) {
 		sess.ReportEntryNotes(b.Agents, func(agents []spec.Entry) {
-			NoteDroppedAgentFields(c, agents)
+			notes.NoteDroppedAgentFields(c, agents)
 		})
 	}
 	return sess.reportEntryCoverage(b.Agents, mode, func(agents []spec.Entry) error {
 		b.Agents = agents
-		return noteForeignClaudeModels(c, b, mode)
+		return notes.noteForeignClaudeModels(c, b, mode)
 	})
 }
 
 // NoteDroppedAgentFields raises the notes for agent fields the target's
 // agent file cannot hold, as project and user-level sync both write
 // agents.
+func (notes *Notes) NoteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
+	notes.noteDroppedAgentFields(c, agents)
+	notes.NoteDroppedAgentReadonly(c.Target, agents)
+}
+
 func NoteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
-	noteDroppedAgentFields(c, agents)
-	NoteDroppedAgentReadonly(c.Target, agents)
+	(*Notes)(nil).NoteDroppedAgentFields(c, agents)
 }
 
 // noteDroppedAgentFields raises one field no-op note per tracked agent
 // field the target neither writes nor reports itself. A field set only
 // under `x-<target>` passes through with the rest of that block, so it is
 // not dropped.
-func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
+func (notes *Notes) noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 	for _, t := range trackedAgentFields {
 		if slices.Contains(c.AgentFields, t.field) {
 			continue
@@ -178,7 +179,7 @@ func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 					continue
 				}
 			}
-			v := ResolveMeta(a.Meta, c.Target)[t.field]
+			v := notes.ResolveMeta(a.Meta, c.Target)[t.field]
 			if t.field == "disallowedTools" && !hasToolName(v) {
 				continue
 			}
@@ -190,8 +191,12 @@ func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 		if r, ok := c.AgentFieldReasons[t.field]; ok {
 			reason = r
 		}
-		NoteFieldNoOp(c.Target, spec.KindAgent, t.field, dropped, reason)
+		notes.FieldNoOp(c.Target, spec.KindAgent, t.field, dropped, reason)
 	}
+}
+
+func noteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
+	(*Notes)(nil).noteDroppedAgentFields(c, agents)
 }
 
 func hasToolName(value any) bool {
@@ -202,7 +207,7 @@ func hasToolName(value any) bool {
 	return slices.ContainsFunc(names, func(name string) bool { return strings.TrimSpace(name) != "" })
 }
 
-func NoteDroppedAgentReadonly(target string, agents []spec.Entry) {
+func (notes *Notes) NoteDroppedAgentReadonly(target string, agents []spec.Entry) {
 	if target == "claude" || target == "codex" || target == "cursor" || target == "factory" || target == "qwen" {
 		return
 	}
@@ -211,21 +216,25 @@ func NoteDroppedAgentReadonly(target string, agents []spec.Entry) {
 		if _, portable := agent.Meta["readonly"]; !portable {
 			continue
 		}
-		if _, set := ResolveMeta(agent.Meta, target)["readonly"].(bool); set {
+		if _, set := notes.ResolveMeta(agent.Meta, target)["readonly"].(bool); set {
 			dropped++
 		}
 	}
-	NoteFieldNoOp(target, spec.KindAgent, "readonly", dropped, "the agent file has no read-only mode")
+	notes.FieldNoOp(target, spec.KindAgent, "readonly", dropped, "the agent file has no read-only mode")
 }
 
-func noteDroppedSettingsEffort(target string, settings []spec.Entry) {
+func NoteDroppedAgentReadonly(target string, agents []spec.Entry) {
+	(*Notes)(nil).NoteDroppedAgentReadonly(target, agents)
+}
+
+func (notes *Notes) noteDroppedSettingsEffort(target string, settings []spec.Entry) {
 	dropped := 0
 	for _, entry := range settings {
-		if SettingsEffort([]spec.Entry{entry}, target) != nil {
+		if notes.SettingsEffort([]spec.Entry{entry}, target) != nil {
 			dropped++
 		}
 	}
-	NoteFieldNoOp(target, spec.KindSettings, "effort", dropped, "the settings file has no repository effort key")
+	notes.FieldNoOp(target, spec.KindSettings, "effort", dropped, "the settings file has no repository effort key")
 }
 
 type pendingWarn struct {
@@ -234,19 +243,30 @@ type pendingWarn struct {
 	count  int
 }
 
-var capabilityWarnState struct {
+type warningBuffer struct {
 	mu      sync.Mutex
 	pending []pendingWarn
+}
+
+func (notes *Notes) recordUnsupported(target string, kind spec.Kind, count int) {
+	if !notes.Records() {
+		return
+	}
+	warnings := &notes.buffer().warnings
+	warnings.mu.Lock()
+	defer warnings.mu.Unlock()
+	warnings.pending = append(warnings.pending, pendingWarn{target: target, kind: kind, count: count})
 }
 
 const capabilityWarningFix = "remove targets you do not use from `targets:` in agnostic-ai.yaml, or set `on-unsupported: silent` to hide these"
 
 // FlushCapabilityWarnings prints one line per (kind, count) group across
 // all buffered targets and clears the buffer. Safe to call when empty.
-func FlushCapabilityWarnings() {
-	capabilityWarnState.mu.Lock()
-	defer capabilityWarnState.mu.Unlock()
-	if len(capabilityWarnState.pending) == 0 {
+func (collector *Notes) FlushCapabilityWarnings() {
+	warnings := &collector.buffer().warnings
+	warnings.mu.Lock()
+	defer warnings.mu.Unlock()
+	if len(warnings.pending) == 0 {
 		return
 	}
 	type key struct {
@@ -256,7 +276,7 @@ func FlushCapabilityWarnings() {
 	order := []key{}
 	groups := map[key][]string{}
 	seen := map[string]bool{} // target+kind dedup within one flush
-	for _, p := range capabilityWarnState.pending {
+	for _, p := range warnings.pending {
 		dedupKey := p.target + "\x00" + string(p.kind)
 		if seen[dedupKey] {
 			continue
@@ -268,36 +288,49 @@ func FlushCapabilityWarnings() {
 		}
 		groups[k] = append(groups[k], p.target)
 	}
-	bang := term.Bang(Warner())
+	collector.buffer().writeMu.Lock()
+	defer collector.buffer().writeMu.Unlock()
+	w := collector.warner()
+	bang := term.Bang(w)
 	for _, k := range order {
 		targets := groups[k]
-		_, _ = fmt.Fprintf(Warner(), "  %s %d %s unsupported by %s\n",
+		_, _ = fmt.Fprintf(w, "  %s %d %s unsupported by %s\n",
 			bang, k.n, pluralizeKind(k.k, k.n), strings.Join(targets, ", "))
 	}
-	_, _ = fmt.Fprintln(Warner(), "    fix: "+capabilityWarningFix)
-	capabilityWarnState.pending = nil
+	_, _ = fmt.Fprintln(w, "    fix: "+capabilityWarningFix)
+	warnings.pending = nil
+}
+
+func FlushCapabilityWarnings() {
+	(*Notes)(nil).FlushCapabilityWarnings()
 }
 
 // ResetCapabilityWarnings clears buffered warnings without printing.
 // Used by tests and by `sync --watch` between runs.
+func (collector *Notes) ResetCapabilityWarnings() {
+	warnings := &collector.buffer().warnings
+	warnings.mu.Lock()
+	warnings.pending = nil
+	warnings.mu.Unlock()
+}
+
 func ResetCapabilityWarnings() {
-	capabilityWarnState.mu.Lock()
-	capabilityWarnState.pending = nil
-	capabilityWarnState.mu.Unlock()
+	(*Notes)(nil).ResetCapabilityWarnings()
 }
 
 // CapabilityWarningsDigest returns a stable hex digest of the currently
 // buffered warnings, suitable for comparing across sync runs to suppress
 // unchanged repeats. Returns "" when no warnings are pending.
-func CapabilityWarningsDigest() string {
-	capabilityWarnState.mu.Lock()
-	defer capabilityWarnState.mu.Unlock()
-	if len(capabilityWarnState.pending) == 0 {
+func (collector *Notes) CapabilityWarningsDigest() string {
+	warnings := &collector.buffer().warnings
+	warnings.mu.Lock()
+	defer warnings.mu.Unlock()
+	if len(warnings.pending) == 0 {
 		return ""
 	}
 	seen := map[string]bool{}
-	keys := make([]string, 0, len(capabilityWarnState.pending))
-	for _, p := range capabilityWarnState.pending {
+	keys := make([]string, 0, len(warnings.pending))
+	for _, p := range warnings.pending {
 		k := fmt.Sprintf("%s\x00%s\x00%d", p.target, p.kind, p.count)
 		if seen[k] {
 			continue
@@ -310,17 +343,26 @@ func CapabilityWarningsDigest() string {
 	return hex.EncodeToString(sum[:])
 }
 
+func CapabilityWarningsDigest() string {
+	return (*Notes)(nil).CapabilityWarningsDigest()
+}
+
 // PendingCapabilityWarningsCount returns how many distinct (target, kind)
 // pairs are currently buffered. Used to decide whether to print a short
 // suppression notice when sticky-suppressing repeats.
-func PendingCapabilityWarningsCount() int {
-	capabilityWarnState.mu.Lock()
-	defer capabilityWarnState.mu.Unlock()
+func (collector *Notes) PendingCapabilityWarningsCount() int {
+	warnings := &collector.buffer().warnings
+	warnings.mu.Lock()
+	defer warnings.mu.Unlock()
 	seen := map[string]bool{}
-	for _, p := range capabilityWarnState.pending {
+	for _, p := range warnings.pending {
 		seen[p.target+"\x00"+string(p.kind)] = true
 	}
 	return len(seen)
+}
+
+func PendingCapabilityWarningsCount() int {
+	return (*Notes)(nil).PendingCapabilityWarningsCount()
 }
 
 func countKind(b spec.Bundle, k spec.Kind) int {

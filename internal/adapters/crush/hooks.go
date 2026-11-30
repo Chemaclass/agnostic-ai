@@ -43,7 +43,8 @@ var crushClaudeToolNames = map[string]bool{
 	"Glob": true, "Grep": true, "WebFetch": true, "WebSearch": true,
 }
 
-func buildHooksBlock(hooks []spec.Entry) (map[string]any, error) {
+func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	byEvent := map[string]any{}
 	var otherEvents, claudeMatchers int
 
@@ -101,9 +102,9 @@ func buildHooksBlock(hooks []spec.Entry) (map[string]any, error) {
 		}
 	}
 
-	emit.NoteCoverageGap(target, spec.KindHook, otherEvents,
+	notes.CoverageGap(target, spec.KindHook, otherEvents,
 		"Crush does not support this hook event; use a released lifecycle event")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"Crush's own tool names are lowercase (bash, edit, write, mcp_<server>_<tool>), not Claude's; a Claude-style matcher parses but matches nothing")
 
 	if len(byEvent) == 0 {

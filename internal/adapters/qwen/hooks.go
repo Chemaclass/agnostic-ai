@@ -8,18 +8,19 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func buildHooks(hooks []spec.Entry) map[string]any {
+func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
 	byEvent := map[string][]map[string]any{}
 	for _, h := range hooks {
 		meta := emit.ResolveMeta(h.Meta, target)
 		event, _ := meta["event"].(string)
 		if !slices.Contains(HookEvents(), event) {
 			if event != "" {
-				emit.NoteFieldNoOp(target, spec.KindHook, "event", 1, "unknown Qwen hook event "+event)
+				notes.FieldNoOp(target, spec.KindHook, "event", 1, "unknown Qwen hook event "+event)
 			}
 			continue
 		}
-		handlers := hookHandlers(h)
+		handlers := hookHandlers(h, notes)
 		if event == "" || len(handlers) == 0 {
 			continue
 		}
@@ -46,10 +47,11 @@ func buildHooks(hooks []spec.Entry) map[string]any {
 	return out
 }
 
-func hookHandlers(h spec.Entry) []map[string]any {
+func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {
+	notes := emit.FirstNotes(collectors)
 	native, _ := h.Meta["x-qwen"].(map[string]any)
 	if raw, exists := native["hooks"]; exists {
-		return nativeHookHandlers(h, raw)
+		return nativeHookHandlers(h, raw, notes)
 	}
 	meta := emit.ResolveMeta(h.Meta, target)
 	if kind, _ := meta["type"].(string); kind != "" && kind != "command" {
@@ -68,7 +70,7 @@ func hookHandlers(h spec.Entry) []map[string]any {
 				}
 			}
 		default:
-			emit.NoteFieldNoOp(target, spec.KindHook, "type", 1, "unsupported hook handler "+kind)
+			notes.FieldNoOp(target, spec.KindHook, "type", 1, "unsupported hook handler "+kind)
 			return nil
 		}
 		return []map[string]any{handler}
@@ -96,7 +98,8 @@ func hookHandlers(h spec.Entry) []map[string]any {
 	return handlers
 }
 
-func nativeHookHandlers(h spec.Entry, raw any) []map[string]any {
+func nativeHookHandlers(h spec.Entry, raw any, collectors ...*emit.Notes) []map[string]any {
+	notes := emit.FirstNotes(collectors)
 	var handlers []map[string]any
 	entries, _ := raw.([]any)
 	if typed, ok := raw.([]map[string]any); ok {
@@ -127,7 +130,7 @@ func nativeHookHandlers(h spec.Entry, raw any) []map[string]any {
 		case "http", "prompt":
 			handlers = append(handlers, maps.Clone(meta))
 		default:
-			emit.NoteFieldNoOp(target, spec.KindHook, "type", 1, "unsupported native hook handler "+kind)
+			notes.FieldNoOp(target, spec.KindHook, "type", 1, "unsupported native hook handler "+kind)
 		}
 	}
 	return handlers

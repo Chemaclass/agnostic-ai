@@ -13,10 +13,11 @@ var pluginComponents = map[string]bool{
 	"mcp.json": true, "mcp_config.json": true, "hooks.json": true,
 }
 
-func notePluginMCPFilename(path string) {
+func notePluginMCPFilename(path string, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	root := emit.PluginRootOf(path, pluginComponents)
 	if root != "" && filepath.Base(path) == "mcp.json" {
-		emit.NoteProject(fmt.Sprintf("antigravity: Antigravity documents plugin MCP in mcp_config.json; set outputs.antigravity.mcp-file to %s/mcp_config.json", root))
+		notes.Project(fmt.Sprintf("antigravity: Antigravity documents plugin MCP in mcp_config.json; set outputs.antigravity.mcp-file to %s/mcp_config.json", root))
 	}
 }
 

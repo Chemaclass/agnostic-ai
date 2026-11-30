@@ -283,7 +283,7 @@ func noteEditHookPayload(sess *emit.Session, hooks []spec.Entry, mode string) er
 	case emit.OnUnsupportedSilent:
 		return nil
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "tool_input.file_path", len(paths), editPayloadReason)
+	sess.Notes().FieldNoOp(target, spec.KindHook, "tool_input.file_path", len(paths), editPayloadReason)
 	return nil
 }
 

@@ -33,7 +33,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	if err := validateBundle(b); err != nil {
+	if err := validateBundle(b, sess.Notes()); err != nil {
 		return err
 	}
 	opts := rulesOpts(cfg)
@@ -71,7 +71,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	return emitConfig(sess, nil, b.Settings, settingsPath, dryRun)
 }
-func validateBundle(b spec.Bundle) error {
+func validateBundle(b spec.Bundle, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	for _, group := range []struct {
 		kind    spec.Kind
 		entries []spec.Entry
@@ -93,7 +94,7 @@ func validateBundle(b spec.Bundle) error {
 		}
 	}
 	for _, e := range b.Hooks {
-		if _, err := HookFile(e); err != nil {
+		if _, err := HookFileInto(notes, e); err != nil {
 			return err
 		}
 	}
@@ -109,7 +110,7 @@ func validateBundle(b spec.Bundle) error {
 	}
 
 	for _, e := range b.MCPs {
-		if _, err := mcpEntry(e); err != nil {
+		if _, err := mcpEntry(e, notes); err != nil {
 			return err
 		}
 	}

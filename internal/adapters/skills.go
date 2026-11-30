@@ -33,7 +33,7 @@ type ManualOnlySkillReader interface {
 	SkillInvocationPolicySet(skill spec.Entry) bool
 }
 
-func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string) ([]spec.Entry, error) {
+func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string, collectors ...*Notes) ([]spec.Entry, error) {
 	normalized := spec.Bundle{}
 	adapter, _ := Get(target)
 	validator, _ := adapter.(skillValidator)
@@ -52,7 +52,7 @@ func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string) (
 		}
 		normalized.Skills = append(normalized.Skills, native)
 	}
-	filtered, err := emit.WithoutUnsupportedDelete(nil, normalized, target, mode)
+	filtered, err := emit.WithoutUnsupportedDelete(emit.FirstNotes(collectors), normalized, target, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,8 @@ func PrepareSkillCapabilities(target string, skills []spec.Entry, mode string) (
 }
 
 // RenderSkillMarkdown keeps shared user directories free of target-specific metadata.
-func RenderSkillMarkdown(target string, skill spec.Entry, shared bool) (string, error) {
+func RenderSkillMarkdown(target string, skill spec.Entry, shared bool, collectors ...*Notes) (string, error) {
+	notes := emit.FirstNotes(collectors)
 	var content string
 	if shared {
 		content = emit.SkillMarkdown(skill, "")
@@ -75,16 +76,21 @@ func RenderSkillMarkdown(target string, skill spec.Entry, shared bool) (string, 
 			}
 		}
 		skill.Body = skill.BodyFor(target)
-		if renderer, ok := adapter.(SkillRenderer); ok {
+		if renderer, ok := adapter.(interface {
+			SkillMarkdownInto(*emit.Notes, spec.Entry) string
+		}); ok {
+			content = renderer.SkillMarkdownInto(notes, skill)
+		} else if renderer, ok := adapter.(SkillRenderer); ok {
 			content = renderer.SkillMarkdown(skill)
 		} else {
-			content = emit.SkillMarkdown(skill, target)
+			content = notes.SkillMarkdown(skill, target)
 		}
 	}
 	return strings.TrimRight(emit.WithHeader(content, emit.FormatMarkdown), "\n") + "\n", nil
 }
 
-func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool) {
+func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool, collectors ...*Notes) {
+	notes := emit.FirstNotes(collectors)
 	coverage := emit.SkillFieldCoverage{Handled: []string{"disable-model-invocation"}, Shared: shared}
 	if shared {
 		coverage.Markdown = func(skill spec.Entry) string { return emit.SkillMarkdown(skill, "") }
@@ -94,16 +100,20 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, shared bool) {
 		}); ok {
 			coverage.AllowedTools = translator.SkillAllowedTools
 		}
-		if renderer, ok := adapter.(SkillRenderer); ok {
+		if renderer, ok := adapter.(interface {
+			SkillMarkdownInto(*emit.Notes, spec.Entry) string
+		}); ok {
+			coverage.Markdown = func(skill spec.Entry) string { return renderer.SkillMarkdownInto(notes, skill) }
+		} else if renderer, ok := adapter.(SkillRenderer); ok {
 			coverage.Markdown = renderer.SkillMarkdown
 		}
 	}
-	emit.NoteDroppedSkillFields(target, (spec.Bundle{Skills: skills}).For(target).Skills, coverage)
+	notes.NoteDroppedSkillFields(target, (spec.Bundle{Skills: skills}).For(target).Skills, coverage)
 }
 
 // ReportUserSkillSyntax checks syntax against the resolved user skill destination.
-func ReportUserSkillSyntax(target string, skills []spec.Entry, mode, home, dir string) error {
-	return emit.ReportUserSkillSyntax(target, (spec.Bundle{Skills: skills}).For(target).Skills, mode, home, dir)
+func ReportUserSkillSyntax(target string, skills []spec.Entry, mode, home, dir string, collectors ...*Notes) error {
+	return emit.FirstNotes(collectors).ReportUserSkillSyntax(target, (spec.Bundle{Skills: skills}).For(target).Skills, mode, home, dir)
 }
 
 // RenderSkillSidecars returns target's extra per-skill files, keyed by
@@ -120,7 +130,8 @@ func RenderSkillSidecars(target string, skill spec.Entry) (map[string]string, er
 }
 
 // Losing a manual-only flag makes a user-level skill model-invocable.
-func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool) error {
+func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool, collectors ...*Notes) error {
+	notes := emit.FirstNotes(collectors)
 	adapter, err := Resolve(target)
 	if err != nil {
 		return err
@@ -135,7 +146,7 @@ func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool) e
 		if hasReader && reader.SkillInvocationPolicySet(skill) {
 			continue
 		}
-		rendered, err := RenderSkillMarkdown(target, skill, shared)
+		rendered, err := RenderSkillMarkdown(target, skill, shared, notes)
 		if err != nil {
 			return err
 		}
@@ -153,8 +164,8 @@ func NoteManualOnlySkillDrops(target string, skills []spec.Entry, shared bool) e
 			}
 		}
 	}
-	emit.NoteSkillFieldNoOp(target, "disable-model-invocation", dropped, "its user-level copy stays model-invocable", shared)
-	emit.NoteSkillFieldNoOp(target, "disable-model-invocation", omitted, "the skill file has no disable-model-invocation field", shared)
+	notes.NoteSkillFieldNoOp(target, "disable-model-invocation", dropped, "its user-level copy stays model-invocable", shared)
+	notes.NoteSkillFieldNoOp(target, "disable-model-invocation", omitted, "the skill file has no disable-model-invocation field", shared)
 	return nil
 }
 

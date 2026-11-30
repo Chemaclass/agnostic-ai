@@ -95,7 +95,7 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 // emitHooks writes `.trae/hooks.json` (override via
 // outputs.trae.hooks-file). No-op when no hook spec produces an entry.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks)
+	doc := buildHooks(hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -112,7 +112,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // command is supported"), `command`, and `timeout` (seconds, default
 // 30). The shared CommandEntry struct carries several more; none of
 // them is documented here, so nothing sets them and they stay absent.
-func buildHooks(hooks []spec.Entry) *hooksDoc {
+func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher string }
 	byKey := map[matcherKey][]claudehooks.CommandEntry{}
 	loopLimits := map[matcherKey]int{}
@@ -151,9 +152,9 @@ func buildHooks(hooks []spec.Entry) *hooksDoc {
 			})
 		}
 	}
-	emit.NoteSurfaceGap(target, spec.KindHook, windowsFolds, "Windows",
+	notes.SurfaceGap(target, spec.KindHook, windowsFolds, "Windows",
 		"Trae runs a hook in PowerShell there, which does not read POSIX-quoted args the same way when the command needs quotes or an arg is empty or holds a quote")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", foreignMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", foreignMatchers,
 		"Trae's hook tool names are not its subagent tool names: the terminal tool is RunCommand, not Bash, and there is no TodoWrite, so a Claude-style matcher parses as a valid regex and then matches nothing; use Read/Write/Edit/Glob/Grep/LS/RunCommand/WebSearch/WebFetch/AskUserQuestion/Skill, an mcp__<server>__<tool> name, `*`, or a regex")
 	if len(keyOrder) == 0 {
 		return nil

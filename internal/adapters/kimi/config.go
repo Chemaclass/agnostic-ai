@@ -19,23 +19,23 @@ func emitConfig(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bo
 func emitConfigForPlatform(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool, platform string) error {
 	path := emit.OutputConfFile(cfg, target, "")
 	if path == "" {
-		emit.NoteFieldNoOp(target, spec.KindSettings, "project config", len(b.Settings), "set outputs.kimi.conf-file to a selected data-root config.toml")
-		emit.NoteFieldNoOp(target, spec.KindHook, "project config", len(b.HooksFor(target)), "hooks require user-level sync or an explicit conf-file profile")
+		sess.Notes().FieldNoOp(target, spec.KindSettings, "project config", len(b.Settings), "set outputs.kimi.conf-file to a selected data-root config.toml")
+		sess.Notes().FieldNoOp(target, spec.KindHook, "project config", len(b.HooksFor(target)), "hooks require user-level sync or an explicit conf-file profile")
 		return nil
 	}
 	if filepath.Base(path) != "config.toml" {
 		return fmt.Errorf("kimi: conf-file %s must name config.toml in a selected KIMI_CODE_HOME directory", path)
 	}
 	doc := map[string]any{}
-	if m := emit.SettingsModel(b.Settings, target); m != "" {
+	if m := sess.Notes().SettingsModel(b.Settings, target); m != "" {
 		doc["default_model"] = m
 	}
-	if effort := emit.SettingsEffort(b.Settings, target); effort != nil {
+	if effort := sess.Notes().SettingsEffort(b.Settings, target); effort != nil {
 		doc["thinking"] = map[string]any{"effort": effort}
 	}
-	emit.MergeSettingsCustomKeys(doc, b.Settings, target)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings), "only native x-kimi.permission is supported in an explicit profile")
-	records, err := (Adapter{}).UserHookRecordsForPlatform(b.HooksFor(target), emit.HookScriptsDir(target), platform)
+	sess.Notes().MergeSettingsCustomKeys(doc, b.Settings, target)
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings), "only native x-kimi.permission is supported in an explicit profile")
+	records, err := (Adapter{}).UserHookRecordsForPlatform(b.HooksFor(target), emit.HookScriptsDir(target), platform, sess.Notes())
 	if err != nil {
 		return err
 	}

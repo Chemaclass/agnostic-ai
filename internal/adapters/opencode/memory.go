@@ -36,7 +36,7 @@ func memoryDirectoryRules(sess *emit.Session, cfg *config.Config, path string, d
 	if err != nil {
 		return nil, err
 	}
-	if !emit.PersonalMemoryGrantable(target, dir, "OpenCode will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "OpenCode will ask before it writes memory there") {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {
@@ -88,7 +88,7 @@ func mergeExternalDirectories(sess *emit.Session, keys map[string]any, settings 
 		})
 		var carried []string
 		if _, object := value.(map[string]any); object || len(patterns) > 0 || len(kept) > 0 {
-			rules, err := specRules(value, settings)
+			rules, err := specRules(value, settings, sess.Notes())
 			if err != nil {
 				return false, err
 			}
@@ -221,7 +221,7 @@ func existingAction(sess *emit.Session, path string, dryRun bool) (string, bool)
 // specRules returns the external_directory value settings produced as an
 // ordered pattern object: a pattern map in the order the last spec that
 // sets it writes it, or a bare action as the catch-all pattern.
-func specRules(value any, settings []spec.Entry) (*emit.OrderedJSON, error) {
+func specRules(value any, settings []spec.Entry, collectors ...*emit.Notes) (*emit.OrderedJSON, error) {
 	switch v := value.(type) {
 	case string:
 		rules := emit.NewOrderedJSON()
@@ -229,7 +229,7 @@ func specRules(value any, settings []spec.Entry) (*emit.OrderedJSON, error) {
 	case map[string]any:
 		var order []string
 		for _, entry := range settings {
-			if _, ok := nativePermission(entry)[externalDirectoryKey]; ok {
+			if _, ok := nativePermission(entry, collectors...)[externalDirectoryKey]; ok {
 				order = entry.KeyOrder("x-"+target, permissionKey, externalDirectoryKey)
 			}
 		}

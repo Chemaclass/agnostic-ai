@@ -152,7 +152,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 func emitWorkflows(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	dir := emit.OutputWorkflowsDir(cfg, target, "")
 	if dir == "" {
-		emit.NoteCoverageGap(target, spec.KindAgent, len(b.Agents),
+		sess.Notes().CoverageGap(target, spec.KindAgent, len(b.Agents),
 			"outputs.warp.workflows-dir")
 		return nil
 	}

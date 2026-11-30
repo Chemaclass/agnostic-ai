@@ -197,8 +197,8 @@ func (Adapter) SettingsEffortLevels() []string { return nil }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	settings := []spec.Entry{e}
-	effort, _ := emit.SettingsEffort(settings, target).(string)
-	return e.Kind != spec.KindSettings || emit.SettingsModel(settings, target) != "" || effort != "" || len(emit.SettingsCustomKeys(settings, target)) > 0
+	effort, _ := emit.DiscardNotes.SettingsEffort(settings, target).(string)
+	return e.Kind != spec.KindSettings || emit.DiscardNotes.SettingsModel(settings, target) != "" || effort != "" || len(emit.SettingsCustomKeys(settings, target)) > 0
 }
 
 // mcpDisabledNoOpReason and mcpDescriptionNoOpReason explain, in the
@@ -274,14 +274,14 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.WriteIgnoreFile(b.Ignores, target, emit.OutputIgnoreFile(cfg, target, defaultIgnoreFile), dryRun); err != nil {
 		return err
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions",
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions",
 		emit.SpecsWithPermissions(b.Settings), permissionsUserTierOnlyReason)
 	if err := emitProjectConfig(sess, b.Settings, dryRun); err != nil {
 		return err
 	}
-	mcps := emit.StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
-	mcps = emit.StripMCPDescription(target, mcps, mcpDescriptionNoOpReason)
-	noteMCPTimeoutsAboveLimit(mcps)
+	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
+	mcps = sess.Notes().StripMCPDescription(target, mcps, mcpDescriptionNoOpReason)
+	noteMCPTimeoutsAboveLimit(mcps, sess.Notes())
 	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,
 		emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithJunieMCPTimeout())
 }
@@ -404,13 +404,13 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 // No file is written when neither source contributes.
 func emitProjectConfig(sess *emit.Session, settings []spec.Entry, dryRun bool) error {
 	keys := map[string]any{}
-	if model := emit.SettingsModel(settings, target); model != "" {
+	if model := sess.Notes().SettingsModel(settings, target); model != "" {
 		keys["model"] = model
 	}
-	if effort := emit.SettingsEffortLevel(settings, target, (Adapter{}).SettingsEffortLevels()); effort != "" {
+	if effort := sess.Notes().SettingsEffortLevel(settings, target, (Adapter{}).SettingsEffortLevels()); effort != "" {
 		keys["effort"] = effort
 	}
-	emit.MergeSettingsCustomKeys(keys, settings, target)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target)
 	if len(keys) == 0 {
 		return nil
 	}

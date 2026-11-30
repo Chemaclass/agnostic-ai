@@ -11,7 +11,8 @@ import (
 
 var mcpKeys = []string{"command", "args", "env", "cwd", "url", "type", "headers", "headers_helper", "bearer_token_env_var", "bearer_token_file", "oauth_client_id", "oauth_client_secret_env_var", "oauth_scopes", "startup_timeout_sec", "tool_timeout_sec", "tool_timeouts", "enabled", "expose_image_base64", "oauth", "setup"}
 
-func mcpEntry(e spec.Entry) (map[string]any, error) {
+func mcpEntry(e spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	meta := emit.ResolveMeta(e.Meta, target)
 	out := selected(meta, mcpKeys)
 	if helper, exists := out["headers_helper"]; exists {
@@ -33,15 +34,16 @@ func mcpEntry(e spec.Entry) (map[string]any, error) {
 	}
 	for _, field := range []string{"description", "timeout"} {
 		if meta[field] != nil {
-			emit.NoteFieldNoOp(target, spec.KindMCP, field, 1, "use x-grok native fields; Grok has no portable "+field+" key")
+			notes.FieldNoOp(target, spec.KindMCP, field, 1, "use x-grok native fields; Grok has no portable "+field+" key")
 		}
 	}
 	return out, nil
 }
-func (Adapter) UserMCPServerTables(mcps []spec.Entry) map[string]string {
+func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string {
+	notes := emit.FirstNotes(collectors)
 	out := map[string]string{}
 	for _, e := range mcps {
-		meta, err := mcpEntry(e)
+		meta, err := mcpEntry(e, notes)
 		if err != nil {
 			continue
 		}
@@ -62,10 +64,10 @@ func emitConfig(sess *emit.Session, mcps, settings []spec.Entry, path string, dr
 	permissions := emit.SettingsPermissions(settings)
 	for _, e := range settings {
 		if e.Meta["model"] != nil {
-			emit.NoteFieldNoOp(target, spec.KindSettings, "model", 1, "Grok reads model settings only from the user config; use sync --scope user")
+			sess.Notes().FieldNoOp(target, spec.KindSettings, "model", 1, "Grok reads model settings only from the user config; use sync --scope user")
 		}
 		if p, _ := e.Meta["permissions"].(map[string]any); p["default-mode"] != nil {
-			emit.NoteFieldNoOp(target, spec.KindSettings, "permissions.default-mode", 1, "Grok project config reads permission lists only")
+			sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions.default-mode", 1, "Grok project config reads permission lists only")
 		}
 	}
 	custom := emit.SettingsCustomKeys(settings, target)
@@ -97,7 +99,7 @@ func emitConfig(sess *emit.Session, mcps, settings []spec.Entry, path string, dr
 		}
 	}
 	for _, e := range mcps {
-		entry, err := mcpEntry(e)
+		entry, err := mcpEntry(e, sess.Notes())
 		if err != nil {
 			return err
 		}

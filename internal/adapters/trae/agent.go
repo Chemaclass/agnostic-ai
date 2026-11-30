@@ -44,7 +44,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(droppedModel, func(agents []spec.Entry) {
-		emit.NoteFieldNoOp(target, spec.KindAgent, "model", len(agents), "Trae accepts only its own built-in model IDs; scope the value with model: {trae: <id>} or x-trae.model to reach the file")
+		sess.Notes().FieldNoOp(target, spec.KindAgent, "model", len(agents), "Trae accepts only its own built-in model IDs; scope the value with model: {trae: <id>} or x-trae.model to reach the file")
 	})
 	return nil
 }

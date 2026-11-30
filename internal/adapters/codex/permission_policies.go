@@ -120,7 +120,8 @@ func nativeExecPoliciesSource(cfg *config.Config) string {
 	return strings.Join(sources, " and ")
 }
 
-func resolveExecPolicies(settings []spec.Entry, cfg *config.Config) ([]config.CodexExecPolicy, bool, error) {
+func resolveExecPolicies(settings []spec.Entry, cfg *config.Config, collectors ...*emit.Notes) ([]config.CodexExecPolicy, bool, error) {
+	notes := emit.FirstNotes(collectors)
 	policies, err := loadExecPolicies(cfg)
 	if err != nil {
 		return nil, false, err
@@ -129,7 +130,7 @@ func resolveExecPolicies(settings []spec.Entry, cfg *config.Config) ([]config.Co
 		return policies, false, nil
 	}
 	if source := nativeExecPoliciesSource(cfg); source != "" {
-		emit.NoteProject(fmt.Sprintf("codex: exec policies come from %s, so outputs.codex.exec-policies-from-permissions has no effect", source))
+		notes.Project(fmt.Sprintf("codex: exec policies come from %s, so outputs.codex.exec-policies-from-permissions has no effect", source))
 		return policies, false, nil
 	}
 	var exactAllows []permissionRule
@@ -147,7 +148,7 @@ func resolveExecPolicies(settings []spec.Entry, cfg *config.Config) ([]config.Co
 				return nil, true, unsupported
 			case emit.OnUnsupportedSilent:
 			default:
-				emit.NoteFieldNoOp(target, spec.KindSettings, "permissions."+rule.list, 1, unsupported.Error())
+				notes.FieldNoOp(target, spec.KindSettings, "permissions."+rule.list, 1, unsupported.Error())
 			}
 			continue
 		}
@@ -177,7 +178,7 @@ func resolveExecPolicies(settings []spec.Entry, cfg *config.Config) ([]config.Co
 			return nil, true, unsupported
 		case emit.OnUnsupportedSilent:
 		default:
-			emit.NoteProject("codex: " + unsupported.Error())
+			notes.Project("codex: " + unsupported.Error())
 		}
 	}
 	policies = slices.DeleteFunc(policies, func(p config.CodexExecPolicy) bool {

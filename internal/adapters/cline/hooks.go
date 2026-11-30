@@ -93,9 +93,9 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	}
 	dir := emit.OutputHooksDir(cfg, target, defaultHooksDir)
 	// Only the default folder is one the VS Code extension reads too.
-	files := renderHookFiles(hooks, "", filepath.ToSlash(filepath.Clean(dir)) == defaultHooksDir)
+	files := renderHookFiles(hooks, "", filepath.ToSlash(filepath.Clean(dir)) == defaultHooksDir, sess.Notes())
 	if runtime.GOOS == "windows" {
-		files = append(files, renderWindowsHookFiles(hooks)...)
+		files = append(files, renderWindowsHookFiles(hooks, sess.Notes())...)
 	}
 	for _, file := range files {
 		if strings.HasSuffix(file.Path, ".ps1") {
@@ -117,7 +117,8 @@ func UserHookFiles(hooks []spec.Entry, scriptsDir string) []emit.HookScript {
 	return renderHookFiles(UserSDKHooks(hooks), scriptsDir, false)
 }
 
-func UserSDKHooks(hooks []spec.Entry) []spec.Entry {
+func UserSDKHooks(hooks []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
+	notes := emit.FirstNotes(collectors)
 	filtered := make([]spec.Entry, 0, len(hooks))
 	omitted := 0
 	for _, hook := range hooks {
@@ -127,11 +128,12 @@ func UserSDKHooks(hooks []spec.Entry) []spec.Entry {
 		}
 		filtered = append(filtered, hook)
 	}
-	emit.NoteSurfaceGap(target, spec.KindHook, omitted, "global SDK hooks", "VS Code-only hooks require project sync; the SDK does not consume TaskStart context by default")
+	notes.SurfaceGap(target, spec.KindHook, omitted, "global SDK hooks", "VS Code-only hooks require project sync; the SDK does not consume TaskStart context by default")
 	return filtered
 }
 
-func renderHookFiles(hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool) []emit.HookScript {
+func renderHookFiles(hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bool, collectors ...*emit.Notes) []emit.HookScript {
+	notes := emit.FirstNotes(collectors)
 	commands := map[string][]hookCommand{}
 	var order []string
 	var unmapped, matchers, timeouts, inert, cliOnly int
@@ -177,15 +179,15 @@ func renderHookFiles(hooks []spec.Entry, userScriptsDir string, noteVSCodeGap bo
 		}
 	}
 
-	emit.NoteCoverageGap(target, spec.KindHook, unmapped,
+	notes.CoverageGap(target, spec.KindHook, unmapped,
 		"Cline reads a hook by file name, and only "+strings.Join(clineHookEvents, ", ")+" are names it looks for")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", matchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", matchers,
 		"a Cline hook file is per event with no matcher, so the script runs on every occurrence and has to filter itself")
-	emit.NoteFieldNoOp(target, spec.KindHook, "timeout", timeouts,
+	notes.FieldNoOp(target, spec.KindHook, "timeout", timeouts,
 		"Cline times hook subprocesses out on its own runtime setting, with nothing per hook file to set")
-	emit.NoteSurfaceGap(target, spec.KindHook, inert, "the Cline hook runtime",
+	notes.SurfaceGap(target, spec.KindHook, inert, "the Cline hook runtime",
 		"PreCompact is a file name Cline lists but maps to no runtime event today, so the script is discovered and never run")
-	emit.NoteSurfaceGap(target, spec.KindHook, cliOnly, "the Cline VS Code extension",
+	notes.SurfaceGap(target, spec.KindHook, cliOnly, "the Cline VS Code extension",
 		"TaskResume, TaskError and SessionShutdown run in the Cline CLI only; the VS Code extension does not run them")
 
 	var files []emit.HookScript

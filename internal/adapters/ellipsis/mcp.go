@@ -43,8 +43,9 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 // a problem and left out, never weakened. Ellipsis reads `${NAME}` in
 // `headers` and `env` only, and sync has already rewritten each reference
 // to that form or left the server out.
-func buildServers(mcps []spec.Entry, repo string) ([]*yaml.Node, []serverProblem) {
-	mcps = emit.DropMCPDisabled(target, mcps, disabledReason)
+func buildServers(mcps []spec.Entry, repo string, collectors ...*emit.Notes) ([]*yaml.Node, []serverProblem) {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, disabledReason)
 	slices.SortFunc(mcps, func(a, b spec.Entry) int { return strings.Compare(a.Name, b.Name) })
 	var servers []*yaml.Node
 	var problems []serverProblem
@@ -57,7 +58,7 @@ func buildServers(mcps []spec.Entry, repo string) ([]*yaml.Node, []serverProblem
 		}
 		if why != "" {
 			problems = append(problems, serverProblem{e.Name, why})
-			emit.NoteEntryOmitted(target, spec.KindMCP, e.Name)
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		servers = append(servers, node)
@@ -71,9 +72,9 @@ func buildServers(mcps []spec.Entry, repo string) ([]*yaml.Node, []serverProblem
 			roots++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindMCP, "description", descriptions, "an Ellipsis server entry has no description key")
-	emit.NoteFieldNoOp(target, spec.KindMCP, "timeout", timeouts, "an Ellipsis server entry has no timeout key")
-	emit.NoteFieldNoOp(target, spec.KindMCP, "roots", roots, "an Ellipsis server entry has no roots key")
+	notes.FieldNoOp(target, spec.KindMCP, "description", descriptions, "an Ellipsis server entry has no description key")
+	notes.FieldNoOp(target, spec.KindMCP, "timeout", timeouts, "an Ellipsis server entry has no timeout key")
+	notes.FieldNoOp(target, spec.KindMCP, "roots", roots, "an Ellipsis server entry has no roots key")
 	return servers, problems
 }
 
@@ -249,14 +250,15 @@ func looksLikeLocalPath(value string) bool {
 // reportOmitted says which servers were left out. Under
 // `on-unsupported: error` the first one stops the sync, since the file
 // would not match the specs.
-func reportOmitted(omitted []serverProblem, mode string) error {
+func reportOmitted(omitted []serverProblem, mode string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	for _, p := range omitted {
 		switch mode {
 		case emit.OnUnsupportedSilent:
 		case emit.OnUnsupportedError:
 			return fmt.Errorf("ellipsis: MCP server %q cannot be written to the environment file: %s", p.name, p.why)
 		default:
-			emit.NoteProject(fmt.Sprintf("ellipsis: MCP server %q left out of the environment file: %s", p.name, p.why))
+			notes.Project(fmt.Sprintf("ellipsis: MCP server %q left out of the environment file: %s", p.name, p.why))
 		}
 	}
 	return nil

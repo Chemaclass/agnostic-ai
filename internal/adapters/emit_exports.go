@@ -83,7 +83,15 @@ type Session = emit.Session
 // NewSession returns a fresh emission Session with every mode off. Each
 // sync run constructs its own so two runs in the same process never
 // share capture or recording buffers.
-func NewSession() *Session { return emit.NewSession() }
+func NewSession(notes ...*Notes) *Session { return emit.NewSession(notes...) }
+
+func NewPredictingSession() *Session { return emit.NewPredictingSession() }
+
+type Notes = emit.Notes
+
+func NewNotes(w io.Writer) *Notes { return emit.NewNotes(w) }
+
+func DefaultNotes() *Notes { return emit.DefaultNotes() }
 
 // RenderInProject mirrors emit.RenderInProject: renders in the preview
 // copy shadow name absolute paths by their place in project.
@@ -114,6 +122,8 @@ func SetWarner(w io.Writer) { emit.SetWarner(w) }
 // Warner returns the writer capability warnings go to, so a caller that
 // silences them can put it back.
 func Warner() io.Writer { return emit.Warner() }
+
+func SharedWarner(w io.Writer) io.Writer { return emit.SharedWarner(w) }
 
 // ResetCapabilityWarnings clears buffered capability warnings without
 // printing. Used by tests and by `sync --watch` before each new pass.
@@ -157,8 +167,8 @@ func RewriteUserHookRoot(command, target string, metadata ...map[string]any) str
 	return emit.RewriteUserHookRoot(command, target, metadata...)
 }
 
-func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
-	return emit.ReportHookProjectRoot(target, hooks, mode, userLevel)
+func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool, collectors ...*Notes) error {
+	return emit.FirstNotes(collectors).ReportHookProjectRoot(target, hooks, mode, userLevel)
 }
 
 // FlushCapabilityWarnings prints any buffered capability warnings,

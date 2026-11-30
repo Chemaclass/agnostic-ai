@@ -136,7 +136,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	// Agents have no per-agent surface in current Zed; only the legacy
 	// merged document carries their bodies.
 	if emit.OutputRulesFile(cfg, target, "") == "" {
-		emit.NoteCoverageGap(target, spec.KindAgent, len(b.Agents), "outputs.zed.rules-file")
+		sess.Notes().CoverageGap(target, spec.KindAgent, len(b.Agents), "outputs.zed.rules-file")
 	}
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{
 		Title:              "Project rules",
@@ -160,7 +160,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // not an enumerated field list).
 func emitTasks(sess *emit.Session, hooks []spec.Entry, path string, dryRun bool) error {
 	if path == "" {
-		emit.NoteCoverageGap(target, spec.KindHook, len(hooks), "outputs.zed.tasks-file")
+		sess.Notes().CoverageGap(target, spec.KindHook, len(hooks), "outputs.zed.tasks-file")
 		return nil
 	}
 	if len(hooks) == 0 {

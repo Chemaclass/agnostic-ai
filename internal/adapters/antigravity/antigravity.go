@@ -252,7 +252,9 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}); err != nil {
 		return err
 	}
-	sess.ReportEntryNotes(b.Rules, noteInvalidTriggerOverrides)
+	sess.ReportEntryNotes(b.Rules, func(entries []spec.Entry) {
+		noteInvalidTriggerOverrides(entries, sess.Notes())
+	})
 	if rulesDir != legacyRulesDir {
 		if err := sess.RemoveGeneratedTree(legacyRulesDir, dryRun); err != nil {
 			return err
@@ -278,7 +280,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitMCP(sess, b.MCPs, mcpFile, dryRun); err != nil {
 		return err
 	}
-	notePluginMCPFilename(mcpFile)
+	notePluginMCPFilename(mcpFile, sess.Notes())
 
 	if err := emitHooks(sess, b.Hooks, cfg, dryRun); err != nil {
 		return err

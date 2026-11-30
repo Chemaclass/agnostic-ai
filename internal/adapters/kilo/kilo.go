@@ -261,8 +261,8 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 		return true
 	}
 	settings := emit.WithoutForeignClaudeModels(caps, spec.Bundle{Settings: []spec.Entry{e}}).Settings
-	permissions, _ := settingsPermission(settings)
-	return emit.SettingsModel(settings, target) != "" || len(permissions) > 0 || len(emit.SettingsCustomKeys(settings, target, permissionKey)) > 0
+	permissions, _ := settingsPermission(settings, emit.DiscardNotes)
+	return emit.DiscardNotes.SettingsModel(settings, target) != "" || len(permissions) > 0 || len(emit.SettingsCustomKeys(settings, target, permissionKey)) > 0
 }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
@@ -312,7 +312,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	memory = withoutOutOfRootIndexes(memory)
+	memory = withoutOutOfRootIndexes(memory, sess.Notes())
 	sess.WatchPlannedFile(path)
 	if err := emitKiloJSONC(sess, b, rulesDir, skillsDir, memory, path, dryRun); err != nil {
 		return err
@@ -393,7 +393,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project []f
 		}
 	}
 	sess.ReportEntryNotes(unmapped, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, agentToolsUntranslatedReason)
+		sess.Notes().NoteAgentToolsNoOp(target, agents, agentToolsUntranslatedReason)
 	})
 	return nil
 }
@@ -505,18 +505,18 @@ func emitKiloJSONC(sess *emit.Session, b spec.Bundle, rulesDir, skillsDir string
 		keys["instructions"] = list
 		memoryOnly, memoryCleaned = true, stale
 	}
-	if servers := buildMCPMap(b.MCPs); len(servers) > 0 {
+	if servers := buildMCPMap(b.MCPs, sess.Notes()); len(servers) > 0 {
 		keys["mcp"] = servers
 	}
 	paths, addedPaths := skillsPaths(sess, b.Skills, skillsDir, path, dryRun)
 	if len(paths) > 0 {
 		keys["skills"] = map[string]any{"paths": paths}
 	}
-	if model := emit.SettingsModel(b.Settings, target); model != "" {
+	if model := sess.Notes().SettingsModel(b.Settings, target); model != "" {
 		keys["model"] = model
 	}
-	permission, dropped := settingsPermission(b.Settings)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionUntranslatedReason)
+	permission, dropped := settingsPermission(b.Settings, sess.Notes())
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionUntranslatedReason)
 	if len(permission) > 0 {
 		keys[permissionKey] = permission
 	}
@@ -527,7 +527,7 @@ func emitKiloJSONC(sess *emit.Session, b spec.Bundle, rulesDir, skillsDir string
 	// key wins over a translated rule for the same tool while a
 	// sibling spec's rules for other tools stay. The general
 	// key-by-key merge cannot express that (#949, #966).
-	emit.MergeSettingsCustomKeys(keys, b.Settings, target, permissionKey)
+	sess.Notes().MergeSettingsCustomKeys(keys, b.Settings, target, permissionKey)
 	if len(keys) == 0 {
 		return nil
 	}
@@ -616,8 +616,10 @@ func ruleInstructions(rules []spec.Entry, rulesDir string) []string {
 	return out
 }
 
-func buildMCPMap(mcps []spec.Entry) map[string]any {
-	return emit.MCPServersBy(mcps, buildMCPEntry)
+func buildMCPMap(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	return emit.MCPServersBy(mcps, func(e spec.Entry) map[string]any {
+		return buildMCPEntry(e, collectors...)
+	})
 }
 
 // buildMCPEntry renders one kilo.jsonc `mcp` entry. Stdio specs
@@ -634,7 +636,7 @@ func buildMCPMap(mcps []spec.Entry) map[string]any {
 // timeout, so the vendor concept exists under that name. Kilo Code's
 // own default (enabled) needs no explicit key, matching the codex
 // adapter's identical convention for its `enabled` field.
-func buildMCPEntry(e spec.Entry) map[string]any {
+func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 	e.Meta = emit.ResolveMeta(e.Meta, target)
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
@@ -677,7 +679,7 @@ func buildMCPEntry(e spec.Entry) map[string]any {
 		if timeout, whole := emit.WholeNumber(raw); whole && timeout > 0 && int64(timeout) < 1<<53 {
 			out["timeout"] = timeout
 		} else {
-			emit.NoteProject("kilo: MCP " + e.Name + " timeout must be a whole number of milliseconds from 1 to 9007199254740991, so sync leaves it out and Kilo uses its default")
+			emit.FirstNotes(collectors).Project("kilo: MCP " + e.Name + " timeout must be a whole number of milliseconds from 1 to 9007199254740991, so sync leaves it out and Kilo uses its default")
 		}
 	}
 
@@ -702,14 +704,15 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 // says so. Kilo reads no file outside the project root from a project
 // kilo.jsonc and drops it without a trace, so writing the entry would
 // only imply personal memory loads.
-func withoutOutOfRootIndexes(list []string) []string {
+func withoutOutOfRootIndexes(list []string, collectors ...*emit.Notes) []string {
+	notes := emit.FirstNotes(collectors)
 	out := make([]string, 0, len(list))
 	for _, index := range list {
 		if !filepath.IsAbs(index) {
 			out = append(out, index)
 			continue
 		}
-		emit.NoteProject("kilo: " + index + " is not written to " + defaultMCPFile + ", since Kilo ignores project instruction files outside the project root; add it to instructions in ~/.config/kilo/kilo.jsonc to load personal memory")
+		notes.Project("kilo: " + index + " is not written to " + defaultMCPFile + ", since Kilo ignores project instruction files outside the project root; add it to instructions in ~/.config/kilo/kilo.jsonc to load personal memory")
 	}
 	return out
 }

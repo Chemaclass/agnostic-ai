@@ -39,7 +39,7 @@ func TrackedCommandFields() []string {
 // the adapter omits. A field set under `x-<target>`
 // passes through with the rest of that block, so it is not counted,
 // unless the target filters that block. A null override sets nothing.
-func noteDroppedCommandFields(target string, commands []spec.Entry) {
+func (notes *Notes) noteDroppedCommandFields(target string, commands []spec.Entry) {
 	for _, field := range TrackedCommandFields() {
 		if !slices.Contains(commandFieldDroppers[field], target) {
 			continue
@@ -59,6 +59,10 @@ func noteDroppedCommandFields(target string, commands []spec.Entry) {
 			}
 			dropped++
 		}
-		NoteFieldNoOp(target, spec.KindCommand, field, dropped, "sync omits this field from the command file")
+		notes.FieldNoOp(target, spec.KindCommand, field, dropped, "sync omits this field from the command file")
 	}
+}
+
+func noteDroppedCommandFields(target string, commands []spec.Entry) {
+	(*Notes)(nil).noteDroppedCommandFields(target, commands)
 }

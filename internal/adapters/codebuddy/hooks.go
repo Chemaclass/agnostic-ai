@@ -49,7 +49,8 @@ func PromptHandler(h spec.Entry) map[string]any {
 }
 
 // ValidateHooks checks hooks for project settings, which take command and prompt handlers.
-func ValidateHooks(hooks []spec.Entry) error {
+func ValidateHooks(hooks []spec.Entry, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	if err := validateHooks(hooks, true); err != nil {
 		return err
 	}
@@ -59,7 +60,7 @@ func ValidateHooks(hooks []spec.Entry) error {
 			count++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "model", count, "CodeBuddy prompt hooks have no model field")
+	notes.FieldNoOp(target, spec.KindHook, "model", count, "CodeBuddy prompt hooks have no model field")
 	return nil
 }
 

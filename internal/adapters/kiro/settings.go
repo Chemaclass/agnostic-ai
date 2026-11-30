@@ -29,14 +29,14 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 		return true
 	}
 	settings := emit.WithoutForeignClaudeModels(caps, spec.Bundle{Settings: []spec.Entry{e}}).Settings
-	return emit.SettingsModel(settings, target) != ""
+	return emit.DiscardNotes.SettingsModel(settings, target) != ""
 }
 
 // emitSettings merges the settings model into chat.defaultModel in
 // .kiro/settings/cli.json, a flat dotted-key file. Every other key stays.
 func emitSettings(sess *emit.Session, settings []spec.Entry, dryRun bool) error {
-	emit.NoteFieldNoOp(target, spec.KindSettings, emit.XPrefix+target, specsWithXKiro(settings), xKiroSettingsNoOpReason)
-	model := emit.SettingsModel(settings, target)
+	sess.Notes().FieldNoOp(target, spec.KindSettings, emit.XPrefix+target, specsWithXKiro(settings), xKiroSettingsNoOpReason)
+	model := sess.Notes().SettingsModel(settings, target)
 	if model == "" {
 		return nil
 	}

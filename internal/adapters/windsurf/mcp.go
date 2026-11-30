@@ -12,7 +12,7 @@ import (
 // every entry renders empty. See the package doc for the confirmed
 // schema.
 func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
-	doc, err := buildMCPDocument(mcps)
+	doc, err := buildMCPDocument(mcps, sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -26,7 +26,8 @@ func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) er
 // Local's project-scoped MCP config file expects. Entries missing
 // their transport's required field render empty and are skipped, so a
 // spec with nothing to run or connect to never produces a dead entry.
-func buildMCPDocument(mcps []spec.Entry) (string, error) {
+func buildMCPDocument(mcps []spec.Entry, collectors ...*emit.Notes) (string, error) {
+	notes := emit.FirstNotes(collectors)
 	servers := map[string]map[string]any{}
 	dropped := 0
 	for _, e := range mcps {
@@ -36,7 +37,7 @@ func buildMCPDocument(mcps []spec.Entry) (string, error) {
 		transport, _ := e.Meta["type"].(string)
 		if transport == "ws" {
 			dropped++
-			emit.NoteEntryOmitted(target, spec.KindMCP, e.Name)
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		entry := buildMCPServer(e)
@@ -45,7 +46,7 @@ func buildMCPDocument(mcps []spec.Entry) (string, error) {
 		}
 		servers[e.Name] = entry
 	}
-	emit.NoteCoverageGap(target, spec.KindMCP, dropped,
+	notes.CoverageGap(target, spec.KindMCP, dropped,
 		"WebSocket transport is not supported; Devin documents only http and legacy sse for URL servers")
 	if len(servers) == 0 {
 		return "", nil

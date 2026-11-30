@@ -39,8 +39,9 @@ func agentTOML(a spec.Entry) string {
 
 // agentTOMLWithSkips is agentTOML plus the `x-codex` key paths it could
 // not encode as TOML.
-func agentTOMLWithSkips(a spec.Entry) (string, tomlSkips) {
-	meta := emit.ResolveMeta(a.Meta, target)
+func agentTOMLWithSkips(a spec.Entry, collectors ...*emit.Notes) (string, tomlSkips) {
+	notes := emit.FirstNotes(collectors)
+	meta := notes.ResolveMeta(a.Meta, target)
 
 	description := stringOr(meta, "description", a.Name)
 	instructions := strings.TrimSpace(a.Body)
@@ -71,7 +72,7 @@ func agentTOMLWithSkips(a spec.Entry) (string, tomlSkips) {
 	if v, ok := codexReasoningEffort(meta); ok {
 		emit.WriteTOMLString(&sb, "model_reasoning_effort", v)
 	}
-	if v := agentSandboxMode(a); v != "" {
+	if v := agentSandboxMode(a, notes); v != "" {
 		emit.WriteTOMLString(&sb, "sandbox_mode", v)
 	}
 	emit.WriteTOMLMultiline(&sb, "developer_instructions", instructions)
@@ -85,8 +86,9 @@ func agentTOMLWithSkips(a spec.Entry) (string, tomlSkips) {
 
 // agentSandboxMode is the sandbox_mode an agent file carries: an
 // explicit x-codex value, or read-only from `readonly: true`.
-func agentSandboxMode(a spec.Entry) string {
-	meta := emit.ResolveMeta(a.Meta, target)
+func agentSandboxMode(a spec.Entry, collectors ...*emit.Notes) string {
+	notes := emit.FirstNotes(collectors)
+	meta := notes.ResolveMeta(a.Meta, target)
 	sandboxMode := stringOr(meta, "sandbox_mode", "")
 	custom, _ := a.Meta["x-codex"].(map[string]any)
 	if _, explicit := custom["sandbox_mode"]; !explicit && sandboxMode == "" && meta["readonly"] == true {
@@ -354,23 +356,23 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	inertSessionSettings := map[string]int{}
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".toml")
-		body, skips := agentTOMLWithSkips(a)
+		body, skips := agentTOMLWithSkips(a, sess.Notes())
 		if err := sess.WriteEntryFile(path, emit.WithHeader(body, emit.FormatTOML), dryRun, a); err != nil {
 			return err
 		}
 		if sess.IsUnmanaged(path) {
 			continue
 		}
-		if value, supported := codexReasoningEffort(emit.ResolveMeta(a.Meta, target)); value != "" && !supported {
+		if value, supported := codexReasoningEffort(sess.Notes().ResolveMeta(a.Meta, target)); value != "" && !supported {
 			unsupportedEfforts++
 		}
 		if len(skips) > 0 {
-			emit.NoteProject(fmt.Sprintf("codex agent %s: left out x-codex values TOML cannot hold (%s)", a.Name, strings.Join(skips, ", ")))
+			sess.Notes().Project(fmt.Sprintf("codex agent %s: left out x-codex values TOML cannot hold (%s)", a.Name, strings.Join(skips, ", ")))
 		}
 		if len(emit.ToolNames(a.Meta["tools"])) > 0 {
 			droppedAgentTools = append(droppedAgentTools, a)
 		}
-		if agentSandboxMode(a) != "" {
+		if agentSandboxMode(a, sess.Notes()) != "" {
 			inertSandboxModes++
 		}
 		custom, _ := a.Meta["x-codex"].(map[string]any)
@@ -380,16 +382,16 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			}
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "effort", unsupportedEfforts,
+	sess.Notes().FieldNoOp(target, spec.KindAgent, "effort", unsupportedEfforts,
 		"model_reasoning_effort takes a string; Qoder's integer budget has no string form, set x-codex.model_reasoning_effort to a string value")
 	// The key stays for Codex releases before rust-v0.155.0, which still honor it.
-	emit.NoteFieldNoOp(target, spec.KindAgent, "sandbox_mode", inertSandboxModes,
+	sess.Notes().FieldNoOp(target, spec.KindAgent, "sandbox_mode", inertSandboxModes,
 		"`readonly: true` also writes it; since openai/codex#39299 an agent keeps the parent session's sandbox, so set sandbox_mode in config.toml instead")
 	for _, key := range inertAgentSessionKeys {
-		emit.NoteFieldNoOp(target, spec.KindAgent, key, inertSessionSettings[key],
+		sess.Notes().FieldNoOp(target, spec.KindAgent, key, inertSessionSettings[key],
 			"an agent keeps the parent session's setting; configure it in the parent session instead")
 	}
-	emit.NoteAgentToolsNoOp(target, droppedAgentTools,
+	sess.Notes().NoteAgentToolsNoOp(target, droppedAgentTools,
 		"Codex uses tools as a configuration table, not a Claude-style allowlist; set x-codex.tools for Codex-native tool settings")
 	return nil
 }

@@ -35,7 +35,7 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 // NoteEntryPointVars notes the path variables that the rules block in
 // target's entry point keeps verbatim because the tools reading that
 // file do not resolve them to one path.
-func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string) {
+func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string, collectors ...*Notes) {
 	path := emit.EntryPointPath(cfg, target)
 	if cfg.IsUnmanaged(path) {
 		return
@@ -46,7 +46,7 @@ func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string) {
 	for i, r := range rules {
 		bodies[i] = r.Body
 	}
-	emit.NoteSharedVars(path, emit.EntryPointReaders(cfg, target), spec.KindRule, bodies, vals, contested)
+	emit.FirstNotes(collectors).SharedVars(path, emit.EntryPointReaders(cfg, target), spec.KindRule, bodies, vals, contested)
 }
 
 // ScopedDocuments lists the files target writes inside a scope directory,

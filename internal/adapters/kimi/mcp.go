@@ -21,7 +21,8 @@ func resolveMCPMeta(meta map[string]any) map[string]any {
 	return m
 }
 
-func (Adapter) PrepareMCPReferences(mcps []spec.Entry) []spec.Entry {
+func (Adapter) PrepareMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
+	notes := emit.FirstNotes(collectors)
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
 		m := resolveMCPMeta(e.Meta)
@@ -76,8 +77,8 @@ func (Adapter) PrepareMCPReferences(mcps []spec.Entry) []spec.Entry {
 			check(m[key])
 		}
 		if incomplete {
-			emit.NoteFieldNoOp(target, spec.KindMCP, "environment references", 1, "server "+e.Name+" requires unsupported interpolation; use bearerTokenEnvVar or literal escapes")
-			emit.NoteEntryOmitted(target, spec.KindMCP, e.Name)
+			notes.FieldNoOp(target, spec.KindMCP, "environment references", 1, "server "+e.Name+" requires unsupported interpolation; use bearerTokenEnvVar or literal escapes")
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		// CheckedUserMCPServers resolves again and must still see x-kimi as the source.
@@ -89,8 +90,9 @@ func (Adapter) PrepareMCPReferences(mcps []spec.Entry) []spec.Entry {
 	}
 	return out
 }
-func (Adapter) RewriteMCPReferences(mcps []spec.Entry) []spec.Entry {
-	out := emit.RewriteMCPEnvRefs(target, (Adapter{}).MCPLaunchView(), (Adapter{}).PrepareMCPReferences(mcps))
+func (Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
+	notes := emit.FirstNotes(collectors)
+	out := notes.RewriteMCPEnvRefs(target, (Adapter{}).MCPLaunchView(), (Adapter{}).PrepareMCPReferences(mcps, notes))
 	for i := range out {
 		for _, key := range []string{"command", "cwd"} {
 			if s, ok := out[i].Meta[key].(string); ok {
@@ -100,7 +102,7 @@ func (Adapter) RewriteMCPReferences(mcps []spec.Entry) []spec.Entry {
 	}
 	return out
 }
-func (Adapter) CheckedUserMCPServers(mcps []spec.Entry) (map[string]any, error) {
+func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
 	out := map[string]any{}
 	for _, e := range mcps {
 		m := resolveMCPMeta(e.Meta)

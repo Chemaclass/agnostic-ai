@@ -31,7 +31,8 @@ var agentHookEvents = map[string]bool{
 // own `.qoder/agents/<name>.md`, but a value outside its documented set
 // reaches a file the tool parses and then ignores, which is the quiet
 // half of a safety boundary (target-audit 2026-09-18, #825, #826).
-func noteAgentPolicyGaps(agents []spec.Entry) {
+func noteAgentPolicyGaps(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	modes, events := 0, 0
 	for _, agent := range agents {
 		resolved := emit.ResolveMeta(agent.Meta, target)
@@ -42,9 +43,9 @@ func noteAgentPolicyGaps(agents []spec.Entry) {
 			events++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "permissionMode", modes,
+	notes.FieldNoOp(target, spec.KindAgent, "permissionMode", modes,
 		"Qoder documents `default`, `acceptEdits`, `bypassPermissions`, `dontAsk`, `auto`, and `plan`; another value parses and then inherits the parent session mode")
-	emit.NoteFieldNoOp(target, spec.KindAgent, "hooks", events,
+	notes.FieldNoOp(target, spec.KindAgent, "hooks", events,
 		"a subagent runs a narrower event set than the project hook file: PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStart, SubagentStop, Notification")
 }
 

@@ -205,7 +205,7 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 		return strings.TrimSpace(e.Body) != ""
 	case spec.KindSettings:
 		b := emit.WithoutForeignClaudeModels(caps, spec.Bundle{Settings: []spec.Entry{e}})
-		keys, _ := settingsKeys(b.Settings)
+		keys, _ := settingsKeys(b.Settings, emit.DiscardNotes)
 		return len(keys) > 0
 	default:
 		return true
@@ -233,7 +233,9 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
-	sess.ReportEntryNotes(b.Skills, noteDroppedManualOnly)
+	sess.ReportEntryNotes(b.Skills, func(entries []spec.Entry) {
+		noteDroppedManualOnly(entries, sess.Notes())
+	})
 	for _, skill := range b.Skills {
 		skillDir := skillsDir
 		if skill.Scope != "" {
@@ -262,7 +264,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	// Factory's schema documents a working `disabled` key (unlike
 	// Claude Code, Cursor, and Copilot), so the shared builder's
 	// existing `disabled` output is correct here as-is; no strip.
-	return sess.WriteMCPFile(factoryMCPs(b.MCPs), emit.MCPSchemaServersMap, emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithFactoryMCPExtras())
+	return sess.WriteMCPFile(factoryMCPs(b.MCPs, sess.Notes()), emit.MCPSchemaServersMap, emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithFactoryMCPExtras())
 }
 
 func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun bool) error {
@@ -286,8 +288,8 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 	return nil
 }
 
-func factoryMCPs(entries []spec.Entry) []spec.Entry {
-	return emit.DropMCPWebSocket(target, entries,
+func factoryMCPs(entries []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
+	return emit.FirstNotes(collectors).DropMCPWebSocket(target, entries,
 		"WebSocket transport is not supported; Factory documents only stdio, http, and sse")
 }
 
@@ -301,8 +303,12 @@ func factoryMCPs(entries []spec.Entry) []spec.Entry {
 // (see tools.go), and a portable tools list superseded by `readonly:
 // true` folds into its own note (see droidMarkdown).
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	sess.ReportEntryNotes(agents, noteUnsupportedEffort)
-	sess.ReportEntryNotes(agents, noteInvalidDroidNames)
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteUnsupportedEffort(entries, sess.Notes())
+	})
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteInvalidDroidNames(entries, sess.Notes())
+	})
 	var emptyBody int
 	var droppedTools, readonlyOverrodeTools []spec.Entry
 	for _, a := range agents {
@@ -322,13 +328,13 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			return err
 		}
 	}
-	emit.NoteCoverageGap(target, spec.KindAgent, emptyBody,
+	sess.Notes().CoverageGap(target, spec.KindAgent, emptyBody,
 		"empty spec body; Droid CLI requires a non-empty system prompt")
 	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "name(s) outside Factory's tool-ID table (Read, LS, Grep, Glob, Create, Edit, ApplyPatch, Execute, WebSearch, FetchUrl) fail Droid CLI's load-time validation and are dropped; set x-factory.tools for a category name or an MCP tool ID")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "name(s) outside Factory's tool-ID table (Read, LS, Grep, Glob, Create, Edit, ApplyPatch, Execute, WebSearch, FetchUrl) fail Droid CLI's load-time validation and are dropped; set x-factory.tools for a category name or an MCP tool ID")
 	})
 	sess.ReportEntryNotes(readonlyOverrodeTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "readonly: true replaces the portable tools list with the tools: read-only category; set x-factory.tools to keep a custom list instead")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "readonly: true replaces the portable tools list with the tools: read-only category; set x-factory.tools to keep a custom list instead")
 	})
 	return nil
 }
@@ -340,7 +346,8 @@ var droidName = regexp.MustCompile(`^[a-z0-9_-]+$`)
 // noteInvalidDroidNames reports agents whose name Droid CLI's load-time
 // validator rejects. The file is still written under the spec name: a
 // renamed droid would no longer match what other specs call it.
-func noteInvalidDroidNames(agents []spec.Entry) {
+func noteInvalidDroidNames(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var invalid []string
 	for _, a := range agents {
 		if strings.TrimSpace(a.Body) != "" && !droidName.MatchString(a.Name) {
@@ -353,7 +360,7 @@ func noteInvalidDroidNames(agents []spec.Entry) {
 	// The names are part of the text, so a sync that trades one invalid
 	// droid for another prints the note again.
 	slices.Sort(invalid)
-	emit.NoteProject("factory: Droid CLI accepts only lowercase letters, digits, - and _ in a droid name and reports any other as invalid when it loads; rename " + strings.Join(invalid, ", "))
+	notes.Project("factory: Droid CLI accepts only lowercase letters, digits, - and _ in a droid name and reports any other as invalid when it loads; rename " + strings.Join(invalid, ", "))
 }
 
 // droidMarkdown renders a single droid definition: `name`,

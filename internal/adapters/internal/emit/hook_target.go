@@ -162,11 +162,15 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 
 // TargetHooksForEmit is TargetHooks for the adapter about to write the
 // hooks: it also records one note when a timeout was left out.
-func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+func (notes *Notes) TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
 	out, dropped := targetHooks(target, hooks)
-	NoteFieldNoOp(target, spec.KindHook, "timeout", dropped,
+	notes.FieldNoOp(target, spec.KindHook, "timeout", dropped,
 		"a hook timeout is a number of seconds, zero or more, so sync leaves this one out and the tool uses its default")
 	return out
+}
+
+func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+	return (*Notes)(nil).TargetHooksForEmit(target, hooks)
 }
 
 func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {

@@ -31,7 +31,8 @@ func HookEvents() []string {
 func (Adapter) UserHookRecords(hooks []spec.Entry, scriptsDir string) ([]map[string]any, error) {
 	return (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, runtime.GOOS)
 }
-func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string) ([]map[string]any, error) {
+func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string, collectors ...*emit.Notes) ([]map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	var out []map[string]any
 	seen := map[string]bool{}
 	for _, h := range hooks {
@@ -52,7 +53,7 @@ func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platfo
 		}
 		allowsStrict, supported := hookAllowsStrict[event]
 		if !supported {
-			emit.NoteFieldNoOp(target, spec.KindHook, "event", 1, "use native events ("+strings.Join(HookEvents(), ", ")+"). Portable exit decisions differ")
+			notes.FieldNoOp(target, spec.KindHook, "event", 1, "use native events ("+strings.Join(HookEvents(), ", ")+"). Portable exit decisions differ")
 			continue
 		}
 		if seen[h.Name] {

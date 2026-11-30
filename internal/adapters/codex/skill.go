@@ -28,7 +28,7 @@ import (
 func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) error {
 	folder := filepath.Join(skillsDir, s.Name)
 	path := filepath.Join(folder, "SKILL.md")
-	if err := sess.WriteEntryFile(path, emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
+	if err := sess.WriteEntryFile(path, emit.WithHeader(skillMarkdown(s, sess.Notes()), emit.FormatMarkdown), dryRun, s); err != nil {
 		return err
 	}
 
@@ -65,12 +65,16 @@ func skillSidecars(s spec.Entry) (map[string]string, error) {
 
 // skillMarkdown renders SKILL.md through the shared renderer, excluding
 // the keys routed to agents/openai.yaml so nothing is emitted twice.
-func skillMarkdown(s spec.Entry) string {
-	return emit.SkillMarkdown(s, target, emit.OpenAIYAMLKeys...)
+func skillMarkdown(s spec.Entry, collectors ...*emit.Notes) string {
+	return emit.FirstNotes(collectors).SkillMarkdown(s, target, emit.OpenAIYAMLKeys...)
 }
 
 func (Adapter) SkillMarkdown(skill spec.Entry) string {
 	return skillMarkdown(skill)
+}
+
+func (Adapter) SkillMarkdownInto(notes *emit.Notes, skill spec.Entry) string {
+	return skillMarkdown(skill, notes)
 }
 
 func (Adapter) SkillSidecars(skill spec.Entry) (map[string]string, error) {

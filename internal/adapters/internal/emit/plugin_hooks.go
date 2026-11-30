@@ -178,17 +178,17 @@ func EmitPluginHooks(sess *Session, host PluginHookHost, hooks []spec.Entry, dir
 		}
 	}
 
-	NoteCoverageGap(host.Target, spec.KindHook, unmapped,
+	sess.Notes().CoverageGap(host.Target, spec.KindHook, unmapped,
 		host.Tool+" names its own events (tool.execute.before, tool.execute.after, session.idle, file.edited, ...); an event outside that vocabulary has no plugin hook to attach to")
-	NoteCoverageGap(host.Target, spec.KindHook, mutationOnly,
+	sess.Notes().CoverageGap(host.Target, spec.KindHook, mutationOnly,
 		"shell.env and experimental.session.compacting exist to rewrite output.env, output.context, or output.prompt, which a command-running hook spec cannot express")
-	NoteFieldNoOp(host.Target, spec.KindHook, "timeout", timeouts,
+	sess.Notes().FieldNoOp(host.Target, spec.KindHook, "timeout", timeouts,
 		host.Tool+" plugin hooks are awaited with no deadline; wrap the command in timeout(1) to bound it")
-	NoteFieldNoOp(host.Target, spec.KindHook, "matcher", busMatchers,
+	sess.Notes().FieldNoOp(host.Target, spec.KindHook, "matcher", busMatchers,
 		host.Tool+"'s event hook payload carries no tool name, so only tool.execute.before and tool.execute.after can filter on one")
-	NoteFieldNoOp(host.Target, spec.KindHook, "matcher", badMatchers,
+	sess.Notes().FieldNoOp(host.Target, spec.KindHook, "matcher", badMatchers,
 		"the value is not a regular expression JavaScript reads the same way (RE2-only syntax such as (?i) or \\A), and new RegExp() would throw or match something else")
-	NoteFieldNoOp(host.Target, spec.KindHook, "matcher", claudeMatchers,
+	sess.Notes().FieldNoOp(host.Target, spec.KindHook, "matcher", claudeMatchers,
 		host.Tool+"'s own tool names are lowercase (bash, read, write, edit); a Claude-style matcher compiles but matches nothing")
 	return nil
 }

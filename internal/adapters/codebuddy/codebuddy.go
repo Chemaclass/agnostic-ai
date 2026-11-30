@@ -28,7 +28,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := (Adapter{}).ValidateSkillTools(b.Skills); err != nil {
 		return err
 	}
-	if err := (Adapter{}).ReportAgentWidening(b.Agents, cfg.OnUnsupported); err != nil {
+	if err := (Adapter{}).ReportAgentWidening(b.Agents, cfg.OnUnsupported, sess.Notes()); err != nil {
 		return err
 	}
 	rules, err := emitNativeInstructions(sess, b.Rules, cfg, dryRun)
@@ -64,7 +64,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	path := emit.OutputRootMCPFile(cfg, target)
 	if path == "" {
 		if len(b.MCPs) > 0 {
-			return emit.ReportWidening(target, "MCP servers", "set outputs.codebuddy.root-mcp-file: .mcp.json to emit project servers", cfg.OnUnsupported)
+			return sess.Notes().ReportWidening(target, "MCP servers", "set outputs.codebuddy.root-mcp-file: .mcp.json to emit project servers", cfg.OnUnsupported)
 		}
 		return nil
 	}

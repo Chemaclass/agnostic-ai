@@ -21,7 +21,7 @@ import (
 const mcpDisabledNoOpReason = "no file-based way to pre-disable a project-scoped MCP server; project-scoped servers never auto-spawn, so toggle the server on from the MCP servers page when you want it"
 
 func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
-	mcps = emit.StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
+	mcps = sess.Notes().StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
 	doc, err := buildMCPDocument(mcps)
 	if err != nil {
 		return err
@@ -48,8 +48,9 @@ func buildMCPDocument(mcps []spec.Entry) (string, error) {
 	return string(raw) + "\n", nil
 }
 
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	mcps = emit.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.warp/.mcp.json, where user-level servers auto-spawn by default")
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of ~/.warp/.mcp.json, where user-level servers auto-spawn by default")
 	return buildMCPServers(mcps)
 }
 

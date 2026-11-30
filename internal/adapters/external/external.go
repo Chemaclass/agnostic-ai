@@ -155,7 +155,7 @@ func (a *Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dr
 		return fmt.Errorf("%s: protocol_version %d not supported (host expects %d)", a.name, out.ProtocolVersion, ProtocolVersion)
 	}
 	for _, w := range out.Warnings {
-		_, _ = fmt.Fprintf(emit.Warner(), "! %s: %s\n", a.name, w)
+		sess.Notes().Warnf("! %s: %s\n", a.name, w)
 	}
 	if len(out.Errors) > 0 {
 		return fmt.Errorf("%s: %s", a.name, strings.Join(out.Errors, "; "))

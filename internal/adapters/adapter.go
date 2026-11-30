@@ -123,7 +123,7 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 		return err
 	}
 	if slices.Contains(a.Capabilities(), spec.KindEnvironment) {
-		emit.RecordEnvironmentFields(a.Name(), prepared.Environments)
+		sess.Notes().RecordEnvironmentFields(a.Name(), prepared.Environments)
 	}
 	for _, f := range files {
 		if err := sess.WriteFile(f.Path, f.Content, dryRun); err != nil {
@@ -181,12 +181,12 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	}
 	own = expandBundleVarsForEmit(own, cfg, a.Name(), notes, sess)
 	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
-		own.Hooks = emit.TargetHooksForEmit(a.Name(), own.Hooks)
+		own.Hooks = sess.Notes().TargetHooksForEmit(a.Name(), own.Hooks)
 	} else {
 		own.Hooks = emit.TargetHooks(a.Name(), own.Hooks)
 	}
 	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
-		NotePortableHookGaps(a.Name(), b.Hooks)
+		NotePortableHookGaps(a.Name(), b.Hooks, notes)
 	}
 	if slices.Contains(a.Capabilities(), spec.KindMCP) {
 		own.MCPs = emit.RunnableMCPs(notes, a.Name(), own.MCPs)
@@ -206,7 +206,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 		}
 		// An external adapter receives the spec's own `${NAME}` form.
 		if _, inTree := registry[a.Name()]; inTree {
-			prepared.MCPs = rewriteMCPRefs(a, prepared.MCPs)
+			prepared.MCPs = rewriteMCPRefs(a, prepared.MCPs, notes)
 		}
 	}
 	return withAgentMCPServers(a, prepared, cfg, notes), files, nil
@@ -214,7 +214,8 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 
 // NotePortableHookGaps notes the portable hooks that reach target but
 // have no exact native form there, one note per reason.
-func NotePortableHookGaps(target string, hooks []spec.Entry) {
+func NotePortableHookGaps(target string, hooks []spec.Entry, collectors ...*Notes) {
+	notes := emit.FirstNotes(collectors)
 	counts := map[string]int{}
 	var reasons []string
 	for _, h := range hooks {
@@ -229,7 +230,7 @@ func NotePortableHookGaps(target string, hooks []spec.Entry) {
 		}
 	}
 	for _, reason := range reasons {
-		emit.NoteCoverageGap(target, spec.KindHook, counts[reason], reason)
+		notes.CoverageGap(target, spec.KindHook, counts[reason], reason)
 	}
 }
 

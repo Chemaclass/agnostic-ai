@@ -31,11 +31,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	doc, servers, err := prepareConfig(b, cfg)
+	doc, servers, err := prepareConfig(b, cfg, sess.Notes())
 	if err != nil {
 		return err
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings), "use native x-vibe.tools permission tables")
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings), "use native x-vibe.tools permission tables")
 	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, ".vibe/agents"), dryRun); err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, path, scriptsDir string, 
 	for i := range hooks {
 		hooks[i].Meta = emit.ResolveMeta(hooks[i].Meta, target)
 	}
-	records, err := (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, platform)
+	records, err := (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, platform, sess.Notes())
 	if err != nil {
 		return err
 	}

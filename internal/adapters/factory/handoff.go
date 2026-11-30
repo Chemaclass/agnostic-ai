@@ -40,7 +40,7 @@ func emitHandoffAccess(sess *emit.Session, cfg *config.Config, dryRun bool) erro
 	}
 	existing, ok := existingAllowWrite(path)
 	if !ok {
-		emit.NoteProject(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %q to sandbox.filesystem.allowWrite, keeping its other entries", target, path, handoff))
+		sess.Notes().Project(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %q to sandbox.filesystem.allowWrite, keeping its other entries", target, path, handoff))
 		return nil
 	}
 	planned := emit.WithoutUserItems(path, allowWritePath, existing, []any{handoff})

@@ -77,7 +77,7 @@ func MCPAtName(name string) (string, bool) {
 	return "@" + server, true
 }
 
-func ReportWidening(target, path, line, mode string) error {
+func (notes *Notes) ReportWidening(target, path, line, mode string) error {
 	message := fmt.Sprintf("%s: %s: %s", target, path, line)
 	switch mode {
 	case OnUnsupportedError:
@@ -86,12 +86,16 @@ func ReportWidening(target, path, line, mode string) error {
 	case OnUnsupportedSilent:
 		return nil
 	default:
-		NoteProject(message)
+		notes.Project(message)
 		return nil
 	}
 }
 
-func NoteAgentToolsNoOp(target string, agents []spec.Entry, reason string) {
+func ReportWidening(target, path, line, mode string) error {
+	return (*Notes)(nil).ReportWidening(target, path, line, mode)
+}
+
+func (notes *Notes) NoteAgentToolsNoOp(target string, agents []spec.Entry, reason string) {
 	counts := map[string]int{}
 	for _, agent := range agents {
 		field := "tools"
@@ -101,8 +105,12 @@ func NoteAgentToolsNoOp(target string, agents []spec.Entry, reason string) {
 		counts[field]++
 	}
 	for _, field := range []string{"tools", "can"} {
-		NoteFieldNoOp(target, spec.KindAgent, field, counts[field], reason)
+		notes.FieldNoOp(target, spec.KindAgent, field, counts[field], reason)
 	}
+}
+
+func NoteAgentToolsNoOp(target string, agents []spec.Entry, reason string) {
+	(*Notes)(nil).NoteAgentToolsNoOp(target, agents, reason)
 }
 
 type CapabilityTranslation struct {

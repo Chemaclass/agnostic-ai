@@ -46,6 +46,6 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // rules reach Jules through the shared AGENTS.md entry-point that
 // `sync` writes centrally, and Jules has no other native file surface
 // for agents or skills to fall back to.
-func (Adapter) Emit(_ *emit.Session, b spec.Bundle, cfg *config.Config, _ bool) error {
-	return emit.ReportUnsupported(caps, b, cfg.OnUnsupported)
+func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, _ bool) error {
+	return emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess)
 }

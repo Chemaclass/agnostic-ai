@@ -19,11 +19,11 @@ var ampServiceName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 // written: it runs after activation and every wake with thread credentials, so
 // neither dependency setup nor a supervised service has equivalent semantics.
 func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, dryRun bool) error {
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "setup", emit.EnvironmentsWithSetup(target, envs),
+	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "setup", emit.EnvironmentsWithSetup(target, envs),
 		"Amp has no worktree setup step; put commands every orb needs in install")
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "cleanup", emit.EnvironmentsWithField(target, envs, "cleanup"),
+	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "cleanup", emit.EnvironmentsWithField(target, envs, "cleanup"),
 		"Amp has no worktree cleanup step")
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "dev-commands", emit.EnvironmentsWithField(target, envs, "dev-commands"),
+	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "dev-commands", emit.EnvironmentsWithField(target, envs, "dev-commands"),
 		"Amp runs long-lived processes from terminals, as services")
 	install, terminals, err := resolveEnvironment(envs)
 	if err != nil {

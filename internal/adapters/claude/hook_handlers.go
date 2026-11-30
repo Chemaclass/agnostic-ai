@@ -12,7 +12,8 @@ import (
 
 // Claude's non-command handlers share filters and timeout fields, but
 // never inherit command-only options such as args, shell, or async.
-func hookHandlers(h spec.Entry) []claudehooks.CommandEntry {
+func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []claudehooks.CommandEntry {
+	notes := emit.FirstNotes(collectors)
 	meta := h.Meta
 	kind, _ := meta["type"].(string)
 	if kind == "" {
@@ -61,7 +62,7 @@ func hookHandlers(h spec.Entry) []claudehooks.CommandEntry {
 		base.Model, _ = meta["model"].(string)
 		base.ContinueOnBlock = emit.HookBoolMeta(meta, "continueOnBlock")
 	default:
-		emit.NoteFieldNoOp(target, spec.KindHook, "type", 1, "supported hook handlers are command, http, mcp_tool, and prompt")
+		notes.FieldNoOp(target, spec.KindHook, "type", 1, "supported hook handlers are command, http, mcp_tool, and prompt")
 		return nil
 	}
 	return []claudehooks.CommandEntry{base}
@@ -94,7 +95,8 @@ func SettingsFilePath(cfg *config.Config) string {
 }
 
 // NoteFailClosedNoOps reports ignored failClosed options on hooks that reach Claude settings.
-func NoteFailClosedNoOps(hooks []spec.Entry) {
+func NoteFailClosedNoOps(hooks []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	count := 0
 	for _, h := range hooks {
 		if !emit.HookBoolMeta(h.Meta, "failClosed") {
@@ -110,7 +112,7 @@ func NoteFailClosedNoOps(hooks []spec.Entry) {
 			count++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "failClosed", count,
+	notes.FieldNoOp(target, spec.KindHook, "failClosed", count,
 		"Claude Code ignores onFailure for Stop, SubagentStop, TaskCompleted, TeammateIdle, and async or asyncRewake command hooks; use a synchronous PreToolUse or UserPromptSubmit hook for a failure gate")
 }
 

@@ -183,7 +183,7 @@ func rewriteHookProjectRoot(command, target string, projectRoot func() string, a
 }
 
 // ReportHookProjectRoot names references the target cannot safely expand.
-func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
+func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
 	if mode == OnUnsupportedSilent || target == "claude" {
 		return nil
 	}
@@ -204,7 +204,7 @@ func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userL
 				refs, reason := hookRootReferences(windows)
 				translated := func() bool { return target == "codex" && !userLevel && reason == "" && root() != "" }
 				if (len(refs) > 0 || reason != "") && !translated() {
-					if err := reportHookRoot(target, hook, mode, "commandWindows", "Windows root references require a target-specific project root"); err != nil {
+					if err := notes.reportHookRoot(target, hook, mode, "commandWindows", "Windows root references require a target-specific project root"); err != nil {
 						return err
 					}
 				}
@@ -236,7 +236,7 @@ func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userL
 				default:
 					continue
 				}
-				if err := reportHookRoot(target, hook, mode, "command", reason); err != nil {
+				if err := notes.reportHookRoot(target, hook, mode, "command", reason); err != nil {
 					return err
 				}
 				break
@@ -246,12 +246,16 @@ func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userL
 	return nil
 }
 
+func ReportHookProjectRoot(target string, hooks []spec.Entry, mode string, userLevel bool) error {
+	return (*Notes)(nil).ReportHookProjectRoot(target, hooks, mode, userLevel)
+}
+
 func hookPOSIXShell(meta map[string]any) bool {
 	shell, _ := meta["shell"].(string)
 	return shell == "" || shell == "bash" || shell == "sh" || shell == "zsh"
 }
 
-func reportHookRoot(target string, hook spec.Entry, mode, field, reason string) error {
+func (notes *Notes) reportHookRoot(target string, hook spec.Entry, mode, field, reason string) error {
 	location := hook.Path
 	if location == "" {
 		location = hook.Name
@@ -260,7 +264,7 @@ func reportHookRoot(target string, hook spec.Entry, mode, field, reason string) 
 	if mode == OnUnsupportedError {
 		return fmt.Errorf("%s", message)
 	}
-	NoteFieldNoOp(target, spec.KindHook, claudeProjectDir, 1, message)
+	notes.FieldNoOp(target, spec.KindHook, claudeProjectDir, 1, message)
 	return nil
 }
 

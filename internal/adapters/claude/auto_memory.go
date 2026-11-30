@@ -55,7 +55,7 @@ func emitAutoMemoryDirectory(sess *emit.Session, dir string, cfg *config.Config,
 		return sess.MergeJSONFileNested(path, keys, []string{"permissions"}, dryRun)
 	}
 	if !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
-		noteDroppedAutoMemory(path)
+		noteDroppedAutoMemory(path, sess.Notes())
 		return flush()
 	}
 	owned := emit.ClaimsKey(path, autoMemoryDirectoryKey)
@@ -350,7 +350,8 @@ func mainWorktreeRedirectsAutoMemory(root, dir string) bool {
 // noteDroppedAutoMemory names, on the sync that drops the key with the
 // memory built-in, the facts Claude Code stops reading from the store the
 // key named. A later sync no longer claims the key and stays quiet.
-func noteDroppedAutoMemory(path string) {
+func noteDroppedAutoMemory(path string, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	if !emit.ClaimsKey(path, autoMemoryDirectoryKey) {
 		return
 	}
@@ -367,5 +368,5 @@ func noteDroppedAutoMemory(path string) {
 	if store == "" || err != nil || len(facts) == 0 {
 		return
 	}
-	emit.NoteProject(fmt.Sprintf("claude: with the memory built-in off, Claude Code no longer reads the %d fact(s) in %s; add memory to builtins to load them again", len(facts), store))
+	notes.Project(fmt.Sprintf("claude: with the memory built-in off, Claude Code no longer reads the %d fact(s) in %s; add memory to builtins to load them again", len(facts), store))
 }

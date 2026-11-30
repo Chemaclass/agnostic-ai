@@ -41,10 +41,10 @@ func ModelAliasIn(meta map[string]any, target string) string {
 
 // resolvedAliases records each alias a render resolved, by target, so a
 // sync can tell when an upgrade moved one.
-var resolvedAliases = struct {
+type aliasBuffer struct {
 	mu       sync.Mutex
 	byTarget map[string]map[string]string
-}{}
+}
 
 // resolveModelAlias swaps an alias under out["model"] for target's id.
 func resolveModelAlias(out map[string]any, target string, n *Notes) {
@@ -52,32 +52,38 @@ func resolveModelAlias(out map[string]any, target string, n *Notes) {
 		if model, ok := ModelAlias(target, alias); ok {
 			out["model"] = model
 			if n.Records() {
-				recordResolvedAlias(target, alias, model)
+				n.recordResolvedAlias(target, alias, model)
 			}
 		}
 	}
 }
 
-func recordResolvedAlias(target, alias, model string) {
-	resolvedAliases.mu.Lock()
-	defer resolvedAliases.mu.Unlock()
-	if resolvedAliases.byTarget == nil {
-		resolvedAliases.byTarget = map[string]map[string]string{}
+func (collector *Notes) recordResolvedAlias(target, alias, model string) {
+	aliases := &collector.buffer().aliases
+	aliases.mu.Lock()
+	defer aliases.mu.Unlock()
+	if aliases.byTarget == nil {
+		aliases.byTarget = map[string]map[string]string{}
 	}
-	if resolvedAliases.byTarget[target] == nil {
-		resolvedAliases.byTarget[target] = map[string]string{}
+	if aliases.byTarget[target] == nil {
+		aliases.byTarget[target] = map[string]string{}
 	}
-	resolvedAliases.byTarget[target][alias] = model
+	aliases.byTarget[target][alias] = model
 }
 
 // TakeResolvedAliases returns the aliases resolved since the last call,
 // by target, and clears the record.
-func TakeResolvedAliases() map[string]map[string]string {
-	resolvedAliases.mu.Lock()
-	defer resolvedAliases.mu.Unlock()
-	taken := resolvedAliases.byTarget
-	resolvedAliases.byTarget = nil
+func (collector *Notes) TakeResolvedAliases() map[string]map[string]string {
+	aliases := &collector.buffer().aliases
+	aliases.mu.Lock()
+	defer aliases.mu.Unlock()
+	taken := aliases.byTarget
+	aliases.byTarget = nil
 	return taken
+}
+
+func TakeResolvedAliases() map[string]map[string]string {
+	return (*Notes)(nil).TakeResolvedAliases()
 }
 
 func literalTargetModel(meta map[string]any, target string) bool {

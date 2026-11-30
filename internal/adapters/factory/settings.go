@@ -104,27 +104,28 @@ var reasoningEffortLevels = []string{"none", "dynamic", "off", "minimal", "low",
 func (Adapter) SettingsEffortLevels() []string { return reasoningEffortLevels }
 
 func emitSettings(sess *emit.Session, settings []spec.Entry, path string, dryRun bool) error {
-	keys, dropped := settingsKeys(settings)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionsNonShellReason)
+	keys, dropped := settingsKeys(settings, sess.Notes())
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionsNonShellReason)
 	if len(keys) == 0 {
 		return nil
 	}
 	return sess.MergeJSONFile(path, keys, dryRun)
 }
 
-func settingsKeys(settings []spec.Entry) (map[string]any, int) {
+func settingsKeys(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
+	notes := emit.FirstNotes(collectors)
 	keys := map[string]any{}
-	if model := emit.SettingsModel(settings, target); model != "" {
+	if model := notes.SettingsModel(settings, target); model != "" {
 		keys["model"] = model
 	}
-	if level := emit.SettingsEffortLevel(settings, target, reasoningEffortLevels); level != "" {
+	if level := notes.SettingsEffortLevel(settings, target, reasoningEffortLevels); level != "" {
 		keys["reasoningEffort"] = level
 	}
 	lists, dropped := buildCommandLists(settings)
 	for key, patterns := range lists {
 		keys[key] = patterns
 	}
-	emit.MergeSettingsCustomKeys(keys, settings, target)
+	notes.MergeSettingsCustomKeys(keys, settings, target)
 	return keys, dropped
 }
 

@@ -24,7 +24,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	servers, err := buildMCPServers(b.MCPs)
+	servers, err := buildMCPServers(b.MCPs, sess.Notes())
 	if err != nil {
 		return err
 	}

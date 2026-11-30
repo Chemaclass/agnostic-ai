@@ -60,14 +60,14 @@ func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings 
 		return err
 	}
 	keys := map[string]any{}
-	mcps = emit.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
+	mcps = sess.Notes().DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
 	if servers := buildMCPMap(mcps); len(servers) > 0 {
 		keys[qoderMCPKey] = servers
 	}
-	if block := buildHooksBlock(hooks); block != nil {
+	if block := buildHooksBlock(hooks, sess.Notes()); block != nil {
 		keys[qoderHooksKey] = block
 	}
-	if model := emit.SettingsModel(settings, target); model != "" {
+	if model := sess.Notes().SettingsModel(settings, target); model != "" {
 		keys["model"] = map[string]any{"name": model}
 	}
 	if permissions := emit.SettingsPermissions(settings); permissions != nil {
@@ -84,8 +84,8 @@ func emitSettings(sess *emit.Session, cfg *config.Config, mcps, hooks, settings 
 	// name instead. A server definition is one record: merging inside
 	// one put the hatch's `command` beside the spec's `args`, and a
 	// `url` beside a `command` (#974).
-	emit.MergeSettingsCustomKeys(keys, settings, target, qoderMCPKey)
-	emit.MergeSettingsCustomRecordMap(keys, settings, target, qoderMCPKey)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target, qoderMCPKey)
+	sess.Notes().MergeSettingsCustomRecordMap(keys, settings, target, qoderMCPKey)
 	grantOnly, err := mergeAdditionalDirectories(sess, keys, cfg, path, dryRun)
 	if err != nil {
 		return err
@@ -220,8 +220,9 @@ func buildMCPServer(e spec.Entry) map[string]any {
 
 // UserMCPServers renders mcps as the `mcpServers` map of the user
 // settings file, with the builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	return buildMCPMap(emit.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason))
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	return buildMCPMap(notes.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason))
 }
 
 // mcpBuiltKeys are the server keys the MCP builder writes itself, so an

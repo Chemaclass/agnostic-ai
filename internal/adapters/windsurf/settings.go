@@ -37,9 +37,9 @@ const rulesUntranslatedReason = "rule(s) outside Devin's Read/Write/Exec/Fetch/m
 // accepts in a project config, plus any sibling inside `permissions`
 // itself that a newer CLI writes there. Only `permissions` is ever set.
 func emitConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry, path string, dryRun bool) error {
-	emit.NoteFieldNoOp(target, spec.KindSettings, "model", specsWithModel(settings), modelUserOnlyReason)
-	permissions, dropped := devinPermissions(settings)
-	emit.NoteFieldNoOp(target, spec.KindSettings, permissionsKey, dropped, rulesUntranslatedReason)
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "model", specsWithModel(settings), modelUserOnlyReason)
+	permissions, dropped := devinPermissions(settings, sess.Notes())
+	sess.Notes().FieldNoOp(target, spec.KindSettings, permissionsKey, dropped, rulesUntranslatedReason)
 	keys := map[string]any{}
 	if permissions != nil {
 		keys[permissionsKey] = permissions
@@ -51,7 +51,7 @@ func emitConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry, p
 	// per spec and per list, taking an author's rules as Devin's own
 	// vocabulary for that spec while a sibling spec still translates.
 	// The general key-by-key merge cannot express that (#949, #966).
-	emit.MergeSettingsCustomKeys(keys, settings, target, permissionsKey)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target, permissionsKey)
 	writeRules, err := memoryWriteRules(sess, cfg, path, dryRun)
 	if err != nil {
 		return err
@@ -90,14 +90,15 @@ func specsWithModel(settings []spec.Entry) int {
 // collapse onto the same rule. It also reports how many specs carried
 // at least one rule with no faithful Devin spelling, so the caller can
 // fold them into one coverage note per sync.
-func devinPermissions(settings []spec.Entry) (map[string]any, int) {
+func devinPermissions(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
+	notes := emit.FirstNotes(collectors)
 	dropped := map[int]bool{}
 	out := map[string]any{}
 	for _, list := range permissionLists {
 		seen := map[string]bool{}
 		var values []string
 		for i, entry := range settings {
-			rules, native := entryRules(entry, list)
+			rules, native := entryRules(entry, list, notes)
 			for _, rule := range rules {
 				mapped := rule
 				if !native {
@@ -130,8 +131,9 @@ func devinPermissions(settings []spec.Entry) (map[string]any, int) {
 // object wins outright over the portable one, the same deal
 // `x-windsurf.allowed-tools` gets on an agent: an author writing under
 // the windsurf namespace is presumed to know Devin's spelling.
-func entryRules(entry spec.Entry, list string) (rules []string, native bool) {
-	if custom, ok := emit.SettingsCustomObject(entry, target, permissionsKey); ok {
+func entryRules(entry spec.Entry, list string, collectors ...*emit.Notes) (rules []string, native bool) {
+	notes := emit.FirstNotes(collectors)
+	if custom, ok := notes.SettingsCustomObject(entry, target, permissionsKey); ok {
 		return emit.StringSlice(custom[list]), true
 	}
 	permissions, _ := entry.Meta[permissionsKey].(map[string]any)

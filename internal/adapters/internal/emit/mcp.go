@@ -43,6 +43,7 @@ const (
 type MCPOption func(*mcpOptions)
 
 type mcpOptions struct {
+	notes            *Notes
 	cursorExtras     bool
 	claudeExtras     bool
 	junieTimeout     bool
@@ -143,7 +144,7 @@ func (s *Session) WriteMCPFile(mcps []spec.Entry, schema MCPSchema, path string,
 	if len(mcps) == 0 {
 		return nil
 	}
-	doc, err := MCPDocument(mcps, schema, opts...)
+	doc, err := s.Notes().MCPDocument(mcps, schema, opts...)
 	if err != nil {
 		return err
 	}
@@ -159,7 +160,11 @@ func (s *Session) WriteMCPFile(mcps []spec.Entry, schema MCPSchema, path string,
 // command, args, env, url, headers, description, disabled, roots.
 // Empty entries are skipped.
 func MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string, error) {
-	var o mcpOptions
+	return (*Notes)(nil).MCPDocument(mcps, schema, opts...)
+}
+
+func (notes *Notes) MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string, error) {
+	o := mcpOptions{notes: notes}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -190,7 +195,11 @@ func MCPDocument(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) (string
 // nil when mcps is empty or every entry renders empty, so the caller can
 // skip setting the key entirely instead of writing an empty map.
 func BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) map[string]any {
-	var o mcpOptions
+	return (*Notes)(nil).BuildMCPServersMap(mcps, schema, opts...)
+}
+
+func (notes *Notes) BuildMCPServersMap(mcps []spec.Entry, schema MCPSchema, opts ...MCPOption) map[string]any {
+	o := mcpOptions{notes: notes}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -470,7 +479,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		}
 	}
 	if o.vscodeExtras && (transport == "stdio" || transport == "http" || transport == "sse") {
-		if dev := buildVSCodeMCPDev(vscodeMeta, transport == "stdio"); len(dev) > 0 {
+		if dev := o.notes.buildVSCodeMCPDev(vscodeMeta, transport == "stdio"); len(dev) > 0 {
 			out["dev"] = dev
 		}
 	}
@@ -667,7 +676,7 @@ func buildVSCodeMCPSandbox(meta map[string]any) map[string]any {
 // ("Development mode") documents watch and debug as the object's only
 // two properties, and the linked MCP Dev Guide's Node.js and Python
 // examples are the source for debug's own two fields. See #692.
-func buildVSCodeMCPDev(meta map[string]any, stdio bool) map[string]any {
+func (notes *Notes) buildVSCodeMCPDev(meta map[string]any, stdio bool) map[string]any {
 	raw, ok := meta["dev"].(map[string]any)
 	if !ok {
 		return nil
@@ -688,7 +697,7 @@ func buildVSCodeMCPDev(meta map[string]any, stdio bool) map[string]any {
 			out["debug"] = debug
 		}
 	} else if _, present := raw["debug"]; present {
-		NoteFieldNoOp("copilot", spec.KindMCP, "dev.debug", 1, "VS Code supports MCP debugging only for stdio servers; dev.watch still applies to remote servers")
+		notes.FieldNoOp("copilot", spec.KindMCP, "dev.debug", 1, "VS Code supports MCP debugging only for stdio servers; dev.watch still applies to remote servers")
 	}
 	if len(out) == 0 {
 		return nil
@@ -748,7 +757,11 @@ func scopeList(m map[string]any, key string) ([]string, bool) {
 // flushed note, e.g. "no file-based way to pre-disable a project-scoped
 // MCP server".
 func StripMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
-	return stripMCPField(target, mcps, "disabled", reason, func(v any) bool {
+	return (*Notes)(nil).StripMCPDisabled(target, mcps, reason)
+}
+
+func (notes *Notes) StripMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
+	return notes.stripMCPField(target, mcps, "disabled", reason, func(v any) bool {
 		disabled, _ := v.(bool)
 		return disabled
 	})
@@ -764,7 +777,11 @@ func StripMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.En
 // rather than leaving a vendor-unknown key in a file the tool parses
 // against its own field list.
 func StripMCPDescription(target string, mcps []spec.Entry, reason string) []spec.Entry {
-	return stripMCPField(target, mcps, "description", reason, func(v any) bool {
+	return (*Notes)(nil).StripMCPDescription(target, mcps, reason)
+}
+
+func (notes *Notes) StripMCPDescription(target string, mcps []spec.Entry, reason string) []spec.Entry {
+	return notes.stripMCPField(target, mcps, "description", reason, func(v any) bool {
 		desc, _ := v.(string)
 		return desc != ""
 	})
@@ -772,7 +789,7 @@ func StripMCPDescription(target string, mcps []spec.Entry, reason string) []spec
 
 // stripMCPField drops field from every entry whose value for it
 // satisfies set, and buffers one NoteFieldNoOp counting them.
-func stripMCPField(target string, mcps []spec.Entry, field, reason string, set func(any) bool) []spec.Entry {
+func (notes *Notes) stripMCPField(target string, mcps []spec.Entry, field, reason string, set func(any) bool) []spec.Entry {
 	out := make([]spec.Entry, len(mcps))
 	count := 0
 	for i, e := range mcps {
@@ -790,7 +807,7 @@ func stripMCPField(target string, mcps []spec.Entry, field, reason string, set f
 		e.Meta = meta
 		out[i] = e
 	}
-	NoteFieldNoOp(target, spec.KindMCP, field, count, reason)
+	notes.FieldNoOp(target, spec.KindMCP, field, count, reason)
 	return out
 }
 
@@ -808,17 +825,21 @@ func stripMCPField(target string, mcps []spec.Entry, field, reason string, set f
 // "WebSocket transport is not supported; Factory documents only stdio,
 // http, and sse".
 func DropMCPWebSocket(target string, mcps []spec.Entry, reason string) []spec.Entry {
+	return (*Notes)(nil).DropMCPWebSocket(target, mcps, reason)
+}
+
+func (notes *Notes) DropMCPWebSocket(target string, mcps []spec.Entry, reason string) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	dropped := 0
 	for _, e := range mcps {
 		if transport, _ := e.Meta["type"].(string); transport == "ws" {
 			dropped++
-			NoteEntryOmitted(target, spec.KindMCP, e.Name)
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		out = append(out, e)
 	}
-	NoteCoverageGap(target, spec.KindMCP, dropped, reason)
+	notes.CoverageGap(target, spec.KindMCP, dropped, reason)
 	return out
 }
 
@@ -917,14 +938,18 @@ func mapField(m map[string]any, key string) map[string]string {
 // file where a listed server is live everywhere, such as a user MCP
 // file with no per-server disable key. It notes how many it dropped.
 func DropMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
+	return (*Notes)(nil).DropMCPDisabled(target, mcps, reason)
+}
+
+func (notes *Notes) DropMCPDisabled(target string, mcps []spec.Entry, reason string) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
 		if disabled, _ := e.Meta["disabled"].(bool); disabled {
-			NoteEntryOmitted(target, spec.KindMCP, e.Name)
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		out = append(out, e)
 	}
-	NoteFieldNoOp(target, spec.KindMCP, "disabled", len(mcps)-len(out), reason)
+	notes.FieldNoOp(target, spec.KindMCP, "disabled", len(mcps)-len(out), reason)
 	return out
 }

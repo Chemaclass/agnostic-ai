@@ -50,14 +50,15 @@ func addWritableRoots(raw string, add []string) (string, bool) {
 // noteOverlayGrants warns about each root of the overlay that sync grants
 // by itself: it names one machine, and a project that shares the overlay
 // should not carry it.
-func noteOverlayGrants(overlay string, grants []string) {
+func noteOverlayGrants(overlay string, grants []string, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var doc writableRootsDoc
 	if _, err := toml.Decode(overlay, &doc); err != nil {
 		return
 	}
 	for _, root := range doc.Sandbox.WritableRoots {
 		if slices.Contains(slashed(grants), filepath.ToSlash(root)) {
-			emit.NoteProject(fmt.Sprintf("codex: %s lists %q, which sync grants by itself and which names one machine; remove it from that overlay", configOverlayPath, filepath.ToSlash(root)))
+			notes.Project(fmt.Sprintf("codex: %s lists %q, which sync grants by itself and which names one machine; remove it from that overlay", configOverlayPath, filepath.ToSlash(root)))
 		}
 	}
 }

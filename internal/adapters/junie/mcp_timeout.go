@@ -16,12 +16,13 @@ const maxMCPTimeoutMs = 3600000
 
 // noteMCPTimeoutsAboveLimit writes each value as given, since Junie logs its
 // own warning, and tells the user Junie will use 60 seconds instead.
-func noteMCPTimeoutsAboveLimit(mcps []spec.Entry) {
+func noteMCPTimeoutsAboveLimit(mcps []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	for _, m := range mcps {
 		ms, ok := emit.IntField(emit.ResolveMeta(m.Meta, target), "timeout")
 		if !ok || ms <= maxMCPTimeoutMs {
 			continue
 		}
-		emit.NoteProject(fmt.Sprintf("%s: MCP %s timeout %d ms is above Junie's limit of %d ms, so Junie ignores it and uses 60 seconds", target, m.Name, ms, maxMCPTimeoutMs))
+		notes.Project(fmt.Sprintf("%s: MCP %s timeout %d ms is above Junie's limit of %d ms, so Junie ignores it and uses 60 seconds", target, m.Name, ms, maxMCPTimeoutMs))
 	}
 }

@@ -80,7 +80,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			droppedTools = append(droppedTools, a)
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, droppedTools,
+	sess.Notes().NoteAgentToolsNoOp(target, droppedTools,
 		"Cursor subagents have no tools field (name, description, model, readonly, is_background); use readonly: true for a coarse restriction")
 	return nil
 }

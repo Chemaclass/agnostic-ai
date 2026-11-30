@@ -182,7 +182,6 @@
 package windsurf
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -261,7 +260,7 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 		return true
 	}
 	settings := []spec.Entry{e}
-	permissions, _ := devinPermissions(settings)
+	permissions, _ := devinPermissions(settings, emit.DiscardNotes)
 	return len(permissions) > 0 || len(emit.SettingsCustomKeys(settings, target, permissionsKey)) > 0
 }
 
@@ -289,7 +288,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	if err := reportPermissionWidening(b.Settings, cfg.OnUnsupported); err != nil {
+	if err := reportPermissionWidening(b.Settings, cfg.OnUnsupported, sess.Notes()); err != nil {
 		return err
 	}
 
@@ -462,7 +461,7 @@ func warnWorkflowsDirRemoved(sess *emit.Session, cfg *config.Config) {
 	if dir == "" {
 		return
 	}
-	_, _ = fmt.Fprintf(emit.Warner(),
+	sess.Notes().Warnf(
 		"%s: outputs.windsurf.workflows-dir (%s) is set, but Devin Desktop removed Cascade in v3.9.19, the only agent that read Workflows; Devin Local does not support them. Nothing is written there anymore. Migrate to skills instead (Devin: Open Cascade Migration Wizard), or remove outputs.windsurf.workflows-dir to silence this.\n",
 		target, dir)
 }

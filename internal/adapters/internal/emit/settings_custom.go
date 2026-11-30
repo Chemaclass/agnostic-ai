@@ -77,33 +77,41 @@ func copySettingsValue(v any) any {
 // bad outcome, not the fallback. An author who wrote a permission
 // policy the tool could not read got the translated policy instead and
 // heard nothing about it (#976).
-func SettingsCustomObject(entry spec.Entry, target, key string) (map[string]any, bool) {
+func (notes *Notes) SettingsCustomObject(entry spec.Entry, target, key string) (map[string]any, bool) {
 	raw, held := settingsCustomValue(entry, target, key)
 	if !held {
 		return nil, false
 	}
 	value, ok := raw.(map[string]any)
 	if !ok {
-		noteSettingsCustomShape(target, key, raw, "an object")
+		notes.noteSettingsCustomShape(target, key, raw, "an object")
 		return nil, false
 	}
 	return value, true
 }
 
+func SettingsCustomObject(entry spec.Entry, target, key string) (map[string]any, bool) {
+	return (*Notes)(nil).SettingsCustomObject(entry, target, key)
+}
+
 // SettingsCustomList returns the array at `x-<target>.<key>` on one
 // settings spec. The list counterpart to SettingsCustomObject, with
 // the same treatment of a value of the wrong shape.
-func SettingsCustomList(entry spec.Entry, target, key string) []any {
+func (notes *Notes) SettingsCustomList(entry spec.Entry, target, key string) []any {
 	raw, held := settingsCustomValue(entry, target, key)
 	if !held {
 		return nil
 	}
 	value, ok := raw.([]any)
 	if !ok {
-		noteSettingsCustomShape(target, key, raw, "a list")
+		notes.noteSettingsCustomShape(target, key, raw, "a list")
 		return nil
 	}
 	return value
+}
+
+func SettingsCustomList(entry spec.Entry, target, key string) []any {
+	return (*Notes)(nil).SettingsCustomList(entry, target, key)
 }
 
 // settingsCustomValue returns the raw value at `x-<target>.<key>` and
@@ -126,8 +134,8 @@ func settingsCustomValue(entry spec.Entry, target, key string) (any, bool) {
 // and could not use. The field reads `x-<target>.<key>`, not `<key>`:
 // the translated half of that key is what reaches the file, and the
 // half with no effect is the author's.
-func noteSettingsCustomShape(target, key string, value any, want string) {
-	NoteFieldNoOp(target, spec.KindSettings, fmt.Sprintf("x-%s.%s", target, key), 1, fmt.Sprintf(
+func (notes *Notes) noteSettingsCustomShape(target, key string, value any, want string) {
+	notes.FieldNoOp(target, spec.KindSettings, fmt.Sprintf("x-%s.%s", target, key), 1, fmt.Sprintf(
 		"the value is %s, and this key takes %s, so the hatch is skipped and the translated value is written in its place",
 		settingsValueShape(value), want))
 }
@@ -167,10 +175,14 @@ func settingsValueShape(v any) string {
 // against a list) keeps the hatch value, the precedence `ResolveMeta`
 // gives a frontmatter override, and raises a coverage note so the
 // replacement is never silent.
-func MergeSettingsCustomKeys(keys map[string]any, settings []spec.Entry, target string, exclude ...string) {
+func (notes *Notes) MergeSettingsCustomKeys(keys map[string]any, settings []spec.Entry, target string, exclude ...string) {
 	for key, value := range SettingsCustomKeys(settings, target, exclude...) {
-		keys[key] = MergeSettingsCustomValue(target, key, keys[key], value)
+		keys[key] = notes.MergeSettingsCustomValue(target, key, keys[key], value)
 	}
+}
+
+func MergeSettingsCustomKeys(keys map[string]any, settings []spec.Entry, target string, exclude ...string) {
+	(*Notes)(nil).MergeSettingsCustomKeys(keys, settings, target, exclude...)
 }
 
 // MergeSettingsCustomValue merges one `x-<target>` value onto the
@@ -178,7 +190,7 @@ func MergeSettingsCustomKeys(keys map[string]any, settings []spec.Entry, target 
 // MergeSettingsCustomKeys documents, and notes a shape conflict.
 // Exported for the adapters that write through an ordered JSON
 // document instead of a plain map.
-func MergeSettingsCustomValue(target, key string, managed, custom any) any {
+func (notes *Notes) MergeSettingsCustomValue(target, key string, managed, custom any) any {
 	if managed == nil {
 		return custom
 	}
@@ -187,9 +199,13 @@ func MergeSettingsCustomValue(target, key string, managed, custom any) any {
 		// The field reads "translated <key>", not "<key>": the key
 		// itself does reach the file, carrying the hatch value. What
 		// has no effect is the half this tool produced for it.
-		NoteFieldNoOp(target, spec.KindSettings, "translated "+key, 1, settingsCustomConflictReason(target, key))
+		notes.FieldNoOp(target, spec.KindSettings, "translated "+key, 1, settingsCustomConflictReason(target, key))
 	}
 	return merged
+}
+
+func MergeSettingsCustomValue(target, key string, managed, custom any) any {
+	return (*Notes)(nil).MergeSettingsCustomValue(target, key, managed, custom)
 }
 
 // MergeSettingsCustomRecordMap merges the `x-<target>.<key>` map onto the
@@ -209,7 +225,7 @@ func MergeSettingsCustomValue(target, key string, managed, custom any) any {
 // boundary is one level down. An adapter excludes the key from
 // MergeSettingsCustomKeys and calls this instead, the way the four
 // hand-wired permission hatches already do for their own key.
-func MergeSettingsCustomRecordMap(keys map[string]any, settings []spec.Entry, target, key string) {
+func (notes *Notes) MergeSettingsCustomRecordMap(keys map[string]any, settings []spec.Entry, target, key string) {
 	custom, ok := SettingsCustomKeys(settings, target)[key]
 	if !ok {
 		return
@@ -222,7 +238,7 @@ func MergeSettingsCustomRecordMap(keys map[string]any, settings []spec.Entry, ta
 	managedMap, managedIsMap := managed.(map[string]any)
 	customMap, customIsMap := custom.(map[string]any)
 	if !managedIsMap || !customIsMap {
-		NoteFieldNoOp(target, spec.KindSettings, "translated "+key, 1, settingsCustomConflictReason(target, key))
+		notes.FieldNoOp(target, spec.KindSettings, "translated "+key, 1, settingsCustomConflictReason(target, key))
 		keys[key] = custom
 		return
 	}
@@ -230,6 +246,10 @@ func MergeSettingsCustomRecordMap(keys map[string]any, settings []spec.Entry, ta
 	maps.Copy(out, managedMap)
 	maps.Copy(out, customMap)
 	keys[key] = out
+}
+
+func MergeSettingsCustomRecordMap(keys map[string]any, settings []spec.Entry, target, key string) {
+	(*Notes)(nil).MergeSettingsCustomRecordMap(keys, settings, target, key)
 }
 
 // settingsCustomConflictReason names the hatch key, since the note's

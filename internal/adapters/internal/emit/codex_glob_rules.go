@@ -64,7 +64,7 @@ func codexGlobDirectories(cfg *config.Config, target string, r spec.Entry) ([]st
 	return dirs, ""
 }
 
-func reportCodexGlobFallback(cfg *config.Config, target string, r spec.Entry, reason string) error {
+func reportCodexGlobFallback(notes *Notes, cfg *config.Config, target string, r spec.Entry, reason string) error {
 	if target != "codex" || reason == "" {
 		return nil
 	}
@@ -83,7 +83,7 @@ func reportCodexGlobFallback(cfg *config.Config, target string, r spec.Entry, re
 		return nil
 	default:
 		if !cfg.IsUnmanaged(destination) {
-			NoteTargetText("codex", spec.KindRule, 1, message)
+			notes.NoteTargetText("codex", spec.KindRule, 1, message)
 		}
 		return nil
 	}

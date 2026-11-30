@@ -56,7 +56,8 @@ const permissionUnmappableReason = "rule(s) outside OpenCode's permission vocabu
 // So each tool's patterns are written allow first, then ask, then deny,
 // each group in alphabetical order (`*` first, as the vendor
 // recommends). A deny or ask then wins over any allow it overlaps.
-func buildPermissions(settings []spec.Entry) (map[string]any, int) {
+func buildPermissions(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
+	notes := emit.FirstNotes(collectors)
 	// tool -> pattern -> action, before collapsing single catch-alls
 	// back to the bare string form.
 	rules := map[string]map[string]string{}
@@ -97,7 +98,7 @@ func buildPermissions(settings []spec.Entry) (map[string]any, int) {
 	// wiping a sibling spec's rules for the others. Same deal
 	// `x-opencode.permission` already gets on an agent.
 	for _, entry := range settings {
-		maps.Copy(out, nativePermission(entry))
+		maps.Copy(out, nativePermission(entry, notes))
 	}
 
 	if len(out) == 0 {
@@ -127,8 +128,9 @@ func byAction(patterns map[string]string) *emit.OrderedJSON {
 
 // nativePermission returns one settings spec's `x-opencode.permission`
 // map, or nil when it has none.
-func nativePermission(entry spec.Entry) map[string]any {
-	native, _ := emit.SettingsCustomObject(entry, target, permissionKey)
+func nativePermission(entry spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	native, _ := notes.SettingsCustomObject(entry, target, permissionKey)
 	return native
 }
 

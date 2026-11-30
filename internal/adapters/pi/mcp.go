@@ -8,7 +8,8 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func mcpServer(entry spec.Entry) (map[string]any, error) {
+func mcpServer(entry spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	if entry.Name == "" || strings.IndexFunc(entry.Name, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '_' && r != '-'
 	}) >= 0 {
@@ -43,7 +44,7 @@ func mcpServer(entry spec.Entry) (map[string]any, error) {
 			out[key] = value
 		}
 	}
-	if seconds, ok := emit.MCPTimeoutSeconds(target, entry, true); ok {
+	if seconds, ok := notes.MCPTimeoutSeconds(target, entry, true); ok {
 		out["timeout"] = seconds
 	}
 	if value, present := meta["toolExposure"]; present {
@@ -89,11 +90,12 @@ func mcpServer(entry spec.Entry) (map[string]any, error) {
 	return out, nil
 }
 
-func buildMCPServers(entries []spec.Entry) (map[string]any, error) {
+func buildMCPServers(entries []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	servers := map[string]any{}
 	names := map[string]string{}
 	for _, entry := range entries {
-		server, err := mcpServer(entry)
+		server, err := mcpServer(entry, notes)
 		if err != nil {
 			return nil, err
 		}
@@ -107,8 +109,9 @@ func buildMCPServers(entries []spec.Entry) (map[string]any, error) {
 	return servers, nil
 }
 
-func (Adapter) CheckedUserMCPServers(entries []spec.Entry) (map[string]any, error) {
-	servers, err := buildMCPServers(entries)
+func (Adapter) CheckedUserMCPServers(entries []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
+	servers, err := buildMCPServers(entries, notes)
 	if err != nil {
 		return nil, err
 	}

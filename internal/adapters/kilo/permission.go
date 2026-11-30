@@ -103,12 +103,13 @@ func permissionRule(rule string) (tool, pattern string, ok bool) {
 // alphabetical order (`*` first, as Kilo asks: "Put broad fallbacks
 // first and exceptions after them"). A deny or ask then wins over any
 // allow it overlaps, as it does in Claude Code.
-func settingsPermission(settings []spec.Entry) (map[string]any, int) {
+func settingsPermission(settings []spec.Entry, collectors ...*emit.Notes) (map[string]any, int) {
+	notes := emit.FirstNotes(collectors)
 	dropped := map[int]bool{}
 	out := map[string]any{}
 	for _, list := range []string{"allow", "ask", "deny"} {
 		for i, entry := range settings {
-			rules, native := entryRules(entry, list)
+			rules, native := entryRules(entry, list, notes)
 			if native {
 				continue
 			}
@@ -136,7 +137,7 @@ func settingsPermission(settings []spec.Entry) (map[string]any, int) {
 	// other tools. Same deal `x-kilo.permission` already gets on an
 	// agent: that author is presumed to know Kilo's own spelling.
 	for _, entry := range settings {
-		native, _ := emit.SettingsCustomObject(entry, target, permissionKey)
+		native, _ := notes.SettingsCustomObject(entry, target, permissionKey)
 		maps.Copy(out, native)
 	}
 	if len(out) == 0 {
@@ -166,8 +167,9 @@ func byAction(patterns map[string]any) *emit.OrderedJSON {
 
 // entryRules returns one settings spec's rules for list, and whether
 // they already hold Kilo's own vocabulary under `x-kilo.permission`.
-func entryRules(entry spec.Entry, list string) (rules []string, native bool) {
-	if _, ok := emit.SettingsCustomObject(entry, target, permissionKey); ok {
+func entryRules(entry spec.Entry, list string, collectors ...*emit.Notes) (rules []string, native bool) {
+	notes := emit.FirstNotes(collectors)
+	if _, ok := notes.SettingsCustomObject(entry, target, permissionKey); ok {
 		return nil, true
 	}
 	permissions, _ := entry.Meta["permissions"].(map[string]any)

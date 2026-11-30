@@ -37,7 +37,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(unmappedTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob set have no documented Devin tool name; set x-windsurf.allowed-tools directly for those")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob set have no documented Devin tool name; set x-windsurf.allowed-tools directly for those")
 	})
 	return nil
 }

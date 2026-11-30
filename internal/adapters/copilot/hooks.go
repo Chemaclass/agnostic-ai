@@ -183,7 +183,11 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 
 // HookEntries renders the native flat handlers used by project and user files.
 func HookEntries(hooks []spec.Entry, scriptsDir ...string) (map[string][]any, error) {
-	doc := buildHooksAt(hooks, scriptsDir...)
+	return HookEntriesInto(nil, hooks, scriptsDir...)
+}
+
+func HookEntriesInto(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) (map[string][]any, error) {
+	doc := buildHooksAt(notes, hooks, scriptsDir...)
 	if doc == nil {
 		return map[string][]any{}, nil
 	}
@@ -201,7 +205,7 @@ func HookEntries(hooks []spec.Entry, scriptsDir ...string) (map[string][]any, er
 }
 
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks)
+	doc := buildHooksAt(sess.Notes(), hooks)
 	if doc == nil {
 		return nil
 	}
@@ -239,9 +243,9 @@ func UnwrapPortableCommand(command, cwd string) (options []string, inner string,
 // semantics for free; one authored in Copilot's own camelCase form
 // answers to the native regex rule on whatever camelMatcherSubject
 // names for its event.
-func buildHooks(hooks []spec.Entry) *hooksDoc { return buildHooksAt(hooks) }
+func buildHooks(hooks []spec.Entry) *hooksDoc { return buildHooksAt(nil, hooks) }
 
-func buildHooksAt(hooks []spec.Entry, scriptsDir ...string) *hooksDoc {
+func buildHooksAt(notes *emit.Notes, hooks []spec.Entry, scriptsDir ...string) *hooksDoc {
 	byEvent := map[string][]hookEntry{}
 	var eventOrder []string
 	var camelMatcherTraps, nonToolMatchers, unsupportedMatchers, invalidMatchers, execForm, promptWrongEvent, windowsUnused int
@@ -349,19 +353,19 @@ func buildHooksAt(hooks []spec.Entry, scriptsDir ...string) *hooksDoc {
 			eventOrder = append(eventOrder, event)
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", camelMatcherTraps,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", camelMatcherTraps,
 		"a PascalCase event (e.g. PreToolUse) applies Claude's own matcher semantics and tool names, but Copilot's native camelCase preToolUse, postToolUse, and permissionRequest test the matcher as a plain, case-sensitive regex against Copilot's own lowercase tool names, so a Claude-style matcher parses and then matches nothing there; use Copilot's own tool name, switch the event to its PascalCase form, or use a regex")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", nonToolMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", nonToolMatchers,
 		"Copilot tests a subagentStart matcher against the subagent's name, a notification matcher against notification_type, and a preCompact matcher against trigger (manual or auto), so a tool name there matches nothing")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", unsupportedMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", unsupportedMatchers,
 		"Copilot documents a matcher only on notification, permissionRequest, postToolUse, preCompact, preToolUse, and subagentStart")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", invalidMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", invalidMatchers,
 		"Copilot skips a hook whose matcher is not a valid regular expression, so the hook never fires")
-	emit.NoteSurfaceGap(target, spec.KindHook, execForm, "Copilot cloud agent",
+	notes.SurfaceGap(target, spec.KindHook, execForm, "Copilot cloud agent",
 		"`args` writes the exec form, which runs the executable directly with no shell and is Copilot CLI only; a cloud agent job reads the same .github/hooks file and honors `bash` or `command` entries only, so unset `args` for a hook that must run there")
-	emit.NoteFieldNoOp(target, spec.KindHook, "commandWindows", windowsUnused,
+	notes.FieldNoOp(target, spec.KindHook, "commandWindows", windowsUnused,
 		"Copilot gets a separate `powershell` command only for a hook with one plain command; a portable `on:` hook, `args`, or a command list keeps one `command` that Copilot runs in both shells")
-	emit.NoteFieldNoOp(target, spec.KindHook, "prompt", promptWrongEvent,
+	notes.FieldNoOp(target, spec.KindHook, "prompt", promptWrongEvent,
 		"Copilot supports prompt handlers only on sessionStart")
 	if len(eventOrder) == 0 {
 		return nil

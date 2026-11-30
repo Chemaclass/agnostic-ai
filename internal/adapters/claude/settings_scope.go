@@ -148,12 +148,13 @@ func projectIgnoredSettings(entries []spec.Entry, custom map[string]any) []proje
 	return out
 }
 
-func noteProjectSettingsScope(entries []spec.Entry, custom map[string]any) {
+func noteProjectSettingsScope(entries []spec.Entry, custom map[string]any, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	for _, s := range projectIgnoredSettings(entries, custom) {
-		emit.NoteFieldNoOp(target, spec.KindSettings, s.field, s.count, s.reason)
+		notes.FieldNoOp(target, spec.KindSettings, s.field, s.count, s.reason)
 	}
 	if _, ok := custom["autoContinueAtUsageLimit"]; ok {
-		emit.NoteProject("claude: x-claude.autoContinueAtUsageLimit in project settings turns automatic continuation off if user settings, --settings, and managed settings leave it unset, even when the project value is true; to enable it, set it in a home settings spec and run `sync --scope user`")
+		notes.Project("claude: x-claude.autoContinueAtUsageLimit in project settings turns automatic continuation off if user settings, --settings, and managed settings leave it unset, even when the project value is true; to enable it, set it in a home settings spec and run `sync --scope user`")
 	}
 }
 

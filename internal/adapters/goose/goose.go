@@ -139,18 +139,21 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	if err := sess.WriteSharedAgentFiles(agents, target, dir, dryRun); err != nil {
 		return err
 	}
-	sess.ReportEntryNotes(agents, noteDroppedAgentTools)
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteDroppedAgentTools(entries, sess.Notes())
+	})
 	return nil
 }
 
-func noteDroppedAgentTools(agents []spec.Entry) {
+func noteDroppedAgentTools(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var dropped []spec.Entry
 	for _, agent := range agents {
 		if emit.SharedAgentToolsDropped(agent, target) {
 			dropped = append(dropped, agent)
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, dropped,
+	notes.NoteAgentToolsNoOp(target, dropped,
 		"Goose does not document a tools field for project agents")
 }
 

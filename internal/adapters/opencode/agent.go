@@ -91,7 +91,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, unmapped, agentToolsUntranslatedReason)
+	sess.Notes().NoteAgentToolsNoOp(target, unmapped, agentToolsUntranslatedReason)
 	return nil
 }
 

@@ -14,13 +14,14 @@ func DropRecordFingerprint(record DropRecord) string {
 }
 
 // SuppressKnownCapabilityWarnings removes known warnings and returns their distinct count.
-func SuppressKnownCapabilityWarnings(known map[string]bool) int {
-	capabilityWarnState.mu.Lock()
-	defer capabilityWarnState.mu.Unlock()
+func (collector *Notes) SuppressKnownCapabilityWarnings(known map[string]bool) int {
+	warnings := &collector.buffer().warnings
+	warnings.mu.Lock()
+	defer warnings.mu.Unlock()
 	removed := map[string]bool{}
 	seen := map[string]bool{}
-	kept := capabilityWarnState.pending[:0]
-	for _, p := range capabilityWarnState.pending {
+	kept := warnings.pending[:0]
+	for _, p := range warnings.pending {
 		identity := p.target + "\x00" + string(p.kind)
 		if seen[identity] {
 			continue
@@ -34,17 +35,22 @@ func SuppressKnownCapabilityWarnings(known map[string]bool) int {
 			kept = append(kept, p)
 		}
 	}
-	capabilityWarnState.pending = kept
+	warnings.pending = kept
 	return len(removed)
 }
 
+func SuppressKnownCapabilityWarnings(known map[string]bool) int {
+	return (*Notes)(nil).SuppressKnownCapabilityWarnings(known)
+}
+
 // SuppressKnownCoverageNotes removes known notes while retaining omitted-entry tracking.
-func SuppressKnownCoverageNotes(known map[string]bool) int {
-	coverageNoteState.mu.Lock()
-	defer coverageNoteState.mu.Unlock()
-	pruneFieldNotesLocked()
+func (collector *Notes) SuppressKnownCoverageNotes(known map[string]bool) int {
+	coverage := &collector.buffer().coverage
+	coverage.mu.Lock()
+	defer coverage.mu.Unlock()
+	coverage.pruneFieldNotesLocked()
 	// Pruning must use all target notes before selecting which ones to print.
-	coverageNoteState.environmentFields = nil
+	coverage.environmentFields = nil
 	removed := map[string]bool{}
 	isKnown := func(r DropRecord) bool {
 		key := DropRecordFingerprint(r)
@@ -55,8 +61,8 @@ func SuppressKnownCoverageNotes(known map[string]bool) int {
 		return false
 	}
 	seen := map[string]bool{}
-	gaps := coverageNoteState.pending[:0]
-	for _, p := range coverageNoteState.pending {
+	gaps := coverage.pending[:0]
+	for _, p := range coverage.pending {
 		identity := "gap\x00" + p.target + "\x00" + string(p.kind) + "\x00" + p.via
 		if seen[identity] {
 			continue
@@ -67,9 +73,9 @@ func SuppressKnownCoverageNotes(known map[string]bool) int {
 			gaps = append(gaps, p)
 		}
 	}
-	coverageNoteState.pending = gaps
-	fields := coverageNoteState.pendingField[:0]
-	for _, p := range coverageNoteState.pendingField {
+	coverage.pending = gaps
+	fields := coverage.pendingField[:0]
+	for _, p := range coverage.pendingField {
 		identity := "field\x00" + p.target + "\x00" + string(p.kind) + "\x00" + p.field + "\x00" + p.reason
 		if seen[identity] {
 			continue
@@ -80,9 +86,9 @@ func SuppressKnownCoverageNotes(known map[string]bool) int {
 			fields = append(fields, p)
 		}
 	}
-	coverageNoteState.pendingField = fields
-	surfaces := coverageNoteState.pendingSurface[:0]
-	for _, p := range coverageNoteState.pendingSurface {
+	coverage.pendingField = fields
+	surfaces := coverage.pendingSurface[:0]
+	for _, p := range coverage.pendingSurface {
 		identity := "surface\x00" + p.target + "\x00" + string(p.kind) + "\x00" + p.surface + "\x00" + p.reason
 		if seen[identity] {
 			continue
@@ -93,18 +99,22 @@ func SuppressKnownCoverageNotes(known map[string]bool) int {
 			surfaces = append(surfaces, p)
 		}
 	}
-	coverageNoteState.pendingSurface = surfaces
-	texts := coverageNoteState.pendingText[:0]
-	for _, text := range coverageNoteState.pendingText {
+	coverage.pendingSurface = surfaces
+	texts := coverage.pendingText[:0]
+	for _, text := range coverage.pendingText {
 		identity := "text\x00" + text
 		if seen[identity] {
 			continue
 		}
 		seen[identity] = true
-		if !isKnown(textDropRecordLocked(text)) {
+		if !isKnown(coverage.textDropRecordLocked(text)) {
 			texts = append(texts, text)
 		}
 	}
-	coverageNoteState.pendingText = texts
+	coverage.pendingText = texts
 	return len(removed)
+}
+
+func SuppressKnownCoverageNotes(known map[string]bool) int {
+	return (*Notes)(nil).SuppressKnownCoverageNotes(known)
 }

@@ -45,7 +45,8 @@ var hookIfEvents = map[string]bool{
 
 // NoteHookEventNoOps reports hooks on a known event that cannot run
 // their handler type or `if` filter. The hook is still written.
-func NoteHookEventNoOps(hooks []spec.Entry) {
+func NoteHookEventNoOps(hooks []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var prompt, skillPrompt, http, mcpTool, ifs int
 	for _, h := range hooks {
 		event, _ := h.Meta["event"].(string)
@@ -75,17 +76,17 @@ func NoteHookEventNoOps(hooks []spec.Entry) {
 			ifs++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "type", prompt,
+	notes.FieldNoOp(target, spec.KindHook, "type", prompt,
 		"Claude Code runs prompt hooks only on tool, permission, prompt, Stop, SubagentStop, Task, and TeammateIdle events; use a command hook instead")
 	// "If you configure a prompt or agent hook on this event, Claude Code
 	// can't run it and blocks" the command, so this is not a no-op.
 	if skillPrompt > 0 {
-		emit.NoteProject("claude: " + strconv.Itoa(skillPrompt) + " prompt hook(s) on PreSkillShellCommand cannot run there, and Claude Code blocks every injected command they match; use a command hook instead")
+		notes.Project("claude: " + strconv.Itoa(skillPrompt) + " prompt hook(s) on PreSkillShellCommand cannot run there, and Claude Code blocks every injected command they match; use a command hook instead")
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "type", http,
+	notes.FieldNoOp(target, spec.KindHook, "type", http,
 		"Claude Code runs http hooks on every event except SessionStart and Setup; use a command hook there")
-	emit.NoteFieldNoOp(target, spec.KindHook, "type", mcpTool,
+	notes.FieldNoOp(target, spec.KindHook, "type", mcpTool,
 		"Claude Code always skips mcp_tool hooks on Setup; use a command hook there")
-	emit.NoteFieldNoOp(target, spec.KindHook, "if", ifs,
+	notes.FieldNoOp(target, spec.KindHook, "if", ifs,
 		"Claude Code evaluates `if` only on PreToolUse, PostToolUse, PostToolUseFailure, PermissionRequest, PermissionDenied, and PreSkillShellCommand, and never runs a hook that sets it on another event; remove `if` or move the hook to a tool event")
 }

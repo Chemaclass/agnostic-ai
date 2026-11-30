@@ -17,14 +17,14 @@ func HookEvents() []string {
 func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config.Config, dryRun bool) error {
 	path := emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))
 	scripts := emit.OutputSubDir(cfg, target, "hooks", ".codebuddy/hooks")
-	if err := ValidateHooks(hooks); err != nil {
+	if err := ValidateHooks(hooks, sess.Notes()); err != nil {
 		return err
 	}
 	keys := map[string]any{}
-	if v := emit.SettingsModel(settings, target); v != "" {
+	if v := sess.Notes().SettingsModel(settings, target); v != "" {
 		keys["model"] = v
 	}
-	if v := emit.SettingsEffortLevel(settings, target, (Adapter{}).SettingsEffortLevels()); v != "" {
+	if v := sess.Notes().SettingsEffortLevel(settings, target, (Adapter{}).SettingsEffortLevels()); v != "" {
 		keys["reasoningEffort"] = v
 	}
 	permissions := emit.SettingsPermissions(settings)
@@ -47,7 +47,7 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 	if len(permissions) > 0 {
 		keys["permissions"] = permissions
 	}
-	emit.MergeSettingsCustomKeys(keys, settings, target)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target)
 	if _, ok := keys["autoMode"]; ok {
 		return errors.New("codebuddy: project settings cannot provide autoMode; keep this policy in user settings")
 	}
@@ -88,7 +88,7 @@ func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config
 		events[event] = append(groups, group)
 	}
 	if len(events) > 0 {
-		keys["hooks"] = emit.MergeSettingsCustomValue(target, "hooks", keys["hooks"], events)
+		keys["hooks"] = sess.Notes().MergeSettingsCustomValue(target, "hooks", keys["hooks"], events)
 	}
 	if raw, ok := keys["hooks"].(map[string]any); ok {
 		nested := map[string]any{}
@@ -144,7 +144,7 @@ func mergeManagedList(sess *emit.Session, path, parent, event string, groups []a
 			kept = append(kept, g)
 		}
 	}
-	merged := emit.MergeSettingsCustomValue(target, "hooks", kept, groups)
+	merged := sess.Notes().MergeSettingsCustomValue(target, "hooks", kept, groups)
 	owned := []string{}
 	for _, g := range groups {
 		raw, _ := json.Marshal(g)

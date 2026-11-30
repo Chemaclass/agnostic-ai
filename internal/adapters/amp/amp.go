@@ -93,8 +93,6 @@
 package amp
 
 import (
-	"fmt"
-
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -156,7 +154,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	if emit.OutputRulesFile(cfg, target, "") == "" {
-		emit.NoteCoverageGap(target, spec.KindAgent, len(b.Agents), "outputs.amp.rules-file")
+		sess.Notes().CoverageGap(target, spec.KindAgent, len(b.Agents), "outputs.amp.rules-file")
 	}
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 	if err := sess.WriteSkillFolders(b.Skills, target, skillsDir, dryRun); err != nil {
@@ -186,7 +184,7 @@ func warnCommandsDirRemoved(sess *emit.Session, cfg *config.Config) {
 	if dir == "" {
 		return
 	}
-	_, _ = fmt.Fprintf(emit.Warner(),
+	sess.Notes().Warnf(
 		"%s: outputs.amp.commands-dir (%s) is set, but Amp removed custom commands on 2026-01-29 and its migration steps end with \"Delete the original command file\". Nothing is written there anymore. Remove outputs.amp.commands-dir to silence this.\n",
 		target, dir)
 }

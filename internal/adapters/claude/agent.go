@@ -59,8 +59,8 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 		meta, keys := agentMeta(agent)
 		if emptyToolList(meta) {
-			emit.NoteCoverageGap(target, spec.KindAgent, 1, fmt.Sprintf("agent %s has an empty tool list, such as `can: []` or `can: [delete]`, and Claude Code refuses to launch it; list a tool it may use, or set `target:` to keep it off Claude Code", agent.Name))
-			emit.NoteEntryOmitted(target, spec.KindAgent, agent.Name)
+			sess.Notes().CoverageGap(target, spec.KindAgent, 1, fmt.Sprintf("agent %s has an empty tool list, such as `can: []` or `can: [delete]`, and Claude Code refuses to launch it; list a tool it may use, or set `target:` to keep it off Claude Code", agent.Name))
+			sess.Notes().EntryOmitted(target, spec.KindAgent, agent.Name)
 			continue
 		}
 		meta, keys, fallback := agentIdentity(meta, keys, agent.Name)
@@ -80,7 +80,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		if n == 1 {
 			subject = "1 agent has"
 		}
-		emit.NoteProject(fmt.Sprintf("%s: %s no description, so sync wrote each name as the description (%s); Claude Code skips an agent without one, so write when to use it",
+		sess.Notes().Project(fmt.Sprintf("%s: %s no description, so sync wrote each name as the description (%s); Claude Code skips an agent without one, so write when to use it",
 			target, subject, strings.Join(undescribed, ", ")))
 	}
 	for _, r := range all {
