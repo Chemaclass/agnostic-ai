@@ -445,6 +445,8 @@ func ApplyImportModeWithSpans(body, mode string) (string, []ImportSpan, error) {
 	return emit.ApplyImportModeWithSpans(body, mode)
 }
 
+const CopilotInstructionsFile = emit.CopilotInstructionsFile
+
 // VSCodeReadsRootAgents re-exports emit.VSCodeReadsRootAgents.
 func VSCodeReadsRootAgents(cfg *config.Config) bool { return emit.VSCodeReadsRootAgents(cfg) }
 

@@ -10,6 +10,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
+// CopilotInstructionsFile is the native file VS Code reads automatically.
+const CopilotInstructionsFile = ".github/copilot-instructions.md"
+
 // VSCodeSettingsFile is VS Code's workspace settings file.
 const VSCodeSettingsFile = ".vscode/settings.json"
 
@@ -40,7 +43,7 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 // body and the key is unset or still holds the false an earlier sync wrote.
 func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
 	if !CopilotSharesRootAgents(cfg) ||
-		filepath.Clean(EntryPointPath(cfg, "copilot")) != filepath.FromSlash(entryPointPaths["copilot"]) ||
+		filepath.Clean(EntryPointPath(cfg, "copilot")) != filepath.FromSlash(CopilotInstructionsFile) ||
 		cfg.IsUnmanaged(VSCodeSettingsFile) {
 		return false
 	}

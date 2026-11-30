@@ -842,7 +842,7 @@ func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []ent
 
 // vscodeCopilotInstructions is the Copilot instructions file VS Code chat
 // loads. It reads only this path, whatever outputs.copilot.file says.
-const vscodeCopilotInstructions = ".github/copilot-instructions.md"
+const vscodeCopilotInstructions = adapters.CopilotInstructionsFile
 
 // runWrittenFiles returns the final content of each path a run writes:
 // its instructions files and its targets' adapter outputs, with each
