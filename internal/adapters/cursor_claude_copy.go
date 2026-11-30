@@ -72,7 +72,10 @@ func cursorHookCopyBySource(cfg *config.Config, sources []spec.Entry) func(spec.
 // as cfg resolves it, is one Cursor loads: `.claude/settings.json` or
 // `.claude/settings.local.json` under the project root, or under the
 // home directory for user scope, which keeps the default directory
-// (cursor.com/docs/reference/third-party-hooks).
+// (cursor.com/docs/reference/third-party-hooks). A file listed in
+// sync.unmanaged, matched the way sync matches it, counts as no copy:
+// sync never writes the hook there, and it does not read the file to
+// see whether the user did.
 func cursorLoadsClaudeSettings(cfg *config.Config) bool {
 	path := filepath.Clean(claude.SettingsFilePath(cfg))
 	if filepath.IsAbs(path) {
@@ -85,5 +88,8 @@ func cursorLoadsClaudeSettings(cfg *config.Config) bool {
 		}
 	}
 	path = filepath.ToSlash(path)
+	if config.MatchUnmanaged(cfg.Sync.Unmanaged, path) {
+		return false
+	}
 	return path == ".claude/settings.json" || path == ".claude/settings.local.json"
 }
