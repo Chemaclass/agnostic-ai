@@ -22,8 +22,7 @@ func TestSync_DryRunPrintsTheSameOrderEveryRun(t *testing.T) {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
 	dryRun := func(jobs string) string {
-		var out string
-		out = captureStdout(t, func() {
+		out := captureStdout(t, func() {
 			if o, err := runCLI(t, "sync", "--dry-run", "--jobs", jobs); err != nil {
 				t.Errorf("sync --dry-run: %v\n%s", err, o)
 			}
