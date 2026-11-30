@@ -75,7 +75,11 @@ const (
 // Warnings are buffered so a sync over many adapters can group them by
 // kind in a single line. Call FlushCapabilityWarnings at the end of a
 // sync run to render the buffered output and clear state.
-func ReportUnsupported(c Capabilities, b spec.Bundle, mode string) error {
+func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*Session) error {
+	var sess *Session
+	if len(sessions) > 0 {
+		sess = sessions[0]
+	}
 	for _, entry := range b.Settings {
 		if _, present := entry.Meta["session-retention-days"]; present && entry.EmitsTo(c.Target) {
 			NoteFieldNoOp(c.Target, spec.KindSettings, "session-retention-days", 1, "session retention is personal; only sync --scope user writes it")
@@ -116,21 +120,34 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string) error {
 		noteDroppedSettingsEffort(c.Target, b.Settings)
 	}
 	if c.supports(spec.KindSkill) {
-		NoteDroppedSkillFields(c.Target, b.Skills, c.SkillFields)
-		if err := ReportClaudeBodySyntax(c.Target, spec.KindSkill, b.Skills, mode); err != nil {
+		sess.ReportEntryNotes(b.Skills, func(skills []spec.Entry) {
+			NoteDroppedSkillFields(c.Target, skills, c.SkillFields)
+		})
+		if err := sess.reportEntryCoverage(b.Skills, mode, func(skills []spec.Entry) error {
+			return ReportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode)
+		}); err != nil {
 			return err
 		}
 	}
 	if c.supports(spec.KindCommand) {
-		noteDroppedCommandFields(c.Target, b.Commands)
-		if err := ReportClaudeBodySyntax(c.Target, spec.KindCommand, b.Commands, mode); err != nil {
+		sess.ReportEntryNotes(b.Commands, func(commands []spec.Entry) {
+			noteDroppedCommandFields(c.Target, commands)
+		})
+		if err := sess.reportEntryCoverage(b.Commands, mode, func(commands []spec.Entry) error {
+			return ReportClaudeBodySyntax(c.Target, spec.KindCommand, commands, mode)
+		}); err != nil {
 			return err
 		}
 	}
 	if c.supports(spec.KindAgent) {
-		NoteDroppedAgentFields(c, b.Agents)
+		sess.ReportEntryNotes(b.Agents, func(agents []spec.Entry) {
+			NoteDroppedAgentFields(c, agents)
+		})
 	}
-	return noteForeignClaudeModels(c, b, mode)
+	return sess.reportEntryCoverage(b.Agents, mode, func(agents []spec.Entry) error {
+		b.Agents = agents
+		return noteForeignClaudeModels(c, b, mode)
+	})
 }
 
 // NoteDroppedAgentFields raises the notes for agent fields the target's

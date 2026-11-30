@@ -57,6 +57,12 @@ func StripReviewSection(body string) string {
 // scope ("" for the root), when the project syncs codex. requested adds
 // the targets a partial run names. It records its notes into n.
 func ReviewSectionsInto(n *Notes, b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
+	return ReviewSectionsWithDestinations(n, b, cfg, requested, nil)
+}
+
+// ReviewSectionsWithDestinations also reports the review destinations the
+// Codex target writes.
+func ReviewSectionsWithDestinations(n *Notes, b spec.Bundle, cfg *config.Config, requested []string, record func(string, ...spec.Entry)) map[string]string {
 	if cfg == nil || !slices.Contains(cfg.Targets, reviewSectionTarget) && !slices.Contains(requested, reviewSectionTarget) {
 		return nil
 	}
@@ -79,19 +85,24 @@ func ReviewSectionsInto(n *Notes, b spec.Bundle, cfg *config.Config, requested .
 	}
 	out := make(map[string]string, len(byScope))
 	for scope, reviews := range byScope {
-		out[scope] = RenderReviewSection(expandSharedReviews(n, cfg, scope, reviews))
+		out[scope] = RenderReviewSection(expandSharedReviews(n, cfg, scope, reviews, record))
 	}
 	return out
 }
 
 // expandSharedReviews expands the variables in reviews that every reader
 // of the AGENTS.md for scope resolves to one path, and notes the rest.
-func expandSharedReviews(n *Notes, cfg *config.Config, scope string, reviews []spec.Entry) []spec.Entry {
+func expandSharedReviews(n *Notes, cfg *config.Config, scope string, reviews []spec.Entry, record func(string, ...spec.Entry)) []spec.Entry {
 	path := EntryPointPath(cfg, reviewSectionTarget)
 	readers := EntryPointReaders(cfg, reviewSectionTarget)
+	writes := path != "" && path != AgnosticEntryPointPath && !LegacyRulesFileOwnsEntryPoint(cfg, reviewSectionTarget)
 	if scope != "" {
 		path = filepath.Join(scope, "AGENTS.md")
 		readers = ScopeDocumentReaders(cfg, reviewSectionTarget, "AGENTS.md")
+		writes = !HasLegacyRulesFile(cfg, reviewSectionTarget)
+	}
+	if record != nil && writes {
+		record(path, reviews...)
 	}
 	vals, contested := SharedVars(cfg, readers)
 	bodies := make([]string, len(reviews))
@@ -100,6 +111,8 @@ func expandSharedReviews(n *Notes, cfg *config.Config, scope string, reviews []s
 		bodies[i] = out[i].Body
 		out[i].Body, _ = ExpandVars(out[i].Body, vals)
 	}
-	n.SharedVars(path, readers, spec.KindReview, bodies, vals, contested)
+	if !cfg.IsUnmanaged(path) {
+		n.SharedVars(path, readers, spec.KindReview, bodies, vals, contested)
+	}
 	return out
 }

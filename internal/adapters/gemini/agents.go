@@ -54,25 +54,29 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		return err
 	}
 	var unmappedTools []spec.Entry
-	renamedMCP := 0
+	var renamedMCP []spec.Entry
 	for _, a := range agents {
-		md, hasUnmapped, renamed := agentMarkdown(a)
+		path := filepath.Join(dir, a.Name+".md")
+		md, hasUnmapped, renamed := agentMarkdown(a, sess.NotesForPath(path))
 		if hasUnmapped {
 			unmappedTools = append(unmappedTools, a)
 		}
 		if renamed {
-			renamedMCP++
+			renamedMCP = append(renamedMCP, a)
 		}
-		path := filepath.Join(dir, a.Name+".md")
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, unmappedTools,
-		"value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Gemini tool name; set x-gemini.tools directly for those, or drop the field to inherit every tool from the parent session")
-	if renamedMCP > 0 {
-		emit.NoteProject(fmt.Sprintf("gemini: x-gemini.mcpServers on %d agent spec(s) is written as mcp_servers, the only per-agent MCP key Gemini's agent loader accepts; rename it in the spec", renamedMCP))
-	}
+	sess.ReportEntryNotes(unmappedTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Gemini tool name; set x-gemini.tools directly for those, or drop the field to inherit every tool from the parent session")
+	})
+	sess.ReportEntryNotes(renamedMCP, func(agents []spec.Entry) {
+		if len(agents) > 0 {
+			emit.NoteProject(fmt.Sprintf("gemini: x-gemini.mcpServers on %d agent spec(s) is written as mcp_servers, the only per-agent MCP key Gemini's agent loader accepts; rename it in the spec", len(agents)))
+		}
+	})
 	return nil
 }
 
@@ -93,7 +97,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 // vocabulary as unmapped. portableAgentTools guards that case explicitly,
 // so an explicit override always wins outright instead of merging
 // alongside a translated value.
-func agentMarkdown(a spec.Entry) (body string, hasUnmappedTools, renamedMCP bool) {
+func agentMarkdown(a spec.Entry, notes *emit.Notes) (body string, hasUnmappedTools, renamedMCP bool) {
 	resolved := emit.ResolveMeta(a.Meta, target)
 	desc, _ := resolved["description"].(string)
 	if desc == "" {
@@ -118,7 +122,7 @@ func agentMarkdown(a spec.Entry) (body string, hasUnmappedTools, renamedMCP bool
 		keys = append(keys, "temperature")
 	}
 	delete(resolved, "max_turns")
-	if turns, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "max_turns", TopLevelNative: true}).Value(a, target); ok {
+	if turns, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "max_turns", TopLevelNative: true}).ValueInto(notes, a, target); ok {
 		resolved["max_turns"] = turns
 	}
 	for _, k := range []string{"max_turns", "timeout_mins"} {

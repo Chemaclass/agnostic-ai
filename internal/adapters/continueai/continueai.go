@@ -106,7 +106,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // as local profiles (core/config/ConfigHandler.ts); its docs do not
 // describe a workspace folder.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := sess.RulesDirectory(b, emit.RulesDirOpts{
@@ -139,6 +139,7 @@ func emitAssistants(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 			return err
 		}
 		path := filepath.Join(dir, a.Name+".yaml")
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(doc, emit.FormatYAML), dryRun); err != nil {
 			return err
 		}

@@ -32,12 +32,14 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			unmappedTools = append(unmappedTools, a)
 		}
 		path := filepath.Join(dir, a.Name+".md")
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, unmappedTools,
-		"value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob set have no documented Devin tool name; set x-windsurf.allowed-tools directly for those")
+	sess.ReportEntryNotes(unmappedTools, func(agents []spec.Entry) {
+		emit.NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob set have no documented Devin tool name; set x-windsurf.allowed-tools directly for those")
+	})
 	return nil
 }
 

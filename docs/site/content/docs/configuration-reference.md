@@ -261,6 +261,7 @@ Default `false`. When `true`, every form of `sync` fails on each coverage note t
 
 - Sync prints the notes, even under `-q`.
 - Sync rolls back the writes.
+- Notes tied to an output count an entry once when at least one destination is managed. For user-owned paths, see [`sync.unmanaged`](@/docs/sync-settings.md#syncunmanaged).
 
 ### `coverage.accept` {#coverageaccept}
 

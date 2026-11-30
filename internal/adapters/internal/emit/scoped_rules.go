@@ -73,8 +73,8 @@ func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, re
 }
 
 // PrepareScopedDocumentsInto is PrepareScopedDocuments recording its
-// notes into n.
-func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string) (spec.Bundle, []CapturedFile, error) {
+// notes into n and reporting rule destinations when requested.
+func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
 	out := b
 	out.Rules = nil
 	grouped := map[string][]spec.Entry{}
@@ -239,7 +239,7 @@ func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, tar
 		out.Rules[i].Body, _ = ExpandVars(out.Rules[i].Body, vals)
 		out.Rules[i].Body, _ = ExpandRefs(out.Rules[i].Body, RefForms[target])
 	}
-	noteSharedDocumentRefs(n, target, grouped)
+	noteSharedDocumentRefs(n, cfg, target, grouped)
 	sections, err := scopedReviewSections(cfg, target, reviews, grouped)
 	if err != nil {
 		return out, nil, err
@@ -254,8 +254,18 @@ func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, tar
 		}
 	}
 	slices.Sort(paths)
+	trackDestinations := len(routes) > 0 && cfg != nil && len(cfg.Sync.Unmanaged) > 0
+	if trackDestinations && InlinesRulesIntoEntryPoint(target) && !HasLegacyRulesFile(cfg, target) {
+		path := EntryPointPath(cfg, target)
+		if path != "" && path != AgnosticEntryPointPath {
+			routes[0](path, EntryPointRules(b, target, cfg).Rules...)
+		}
+	}
 	files := make([]CapturedFile, 0, len(paths))
 	for _, p := range paths {
+		if trackDestinations {
+			routes[0](p, grouped[p]...)
+		}
 		noteScopedDocumentVars(n, cfg, target, p, grouped[p])
 		files = append(files, CapturedFile{Path: p, Content: scopedDocument(cfg, target, p, grouped[p], sections[p])})
 	}
@@ -709,13 +719,16 @@ func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, sc
 // neutral phrase because they land in a scope document, for a target
 // that otherwise renders its own form. A target with no forms is noted
 // where its bundle is expanded.
-func noteSharedDocumentRefs(n *Notes, target string, grouped map[string][]spec.Entry) {
+func noteSharedDocumentRefs(n *Notes, cfg *config.Config, target string, grouped map[string][]spec.Entry) {
 	if len(RefForms[target]) == 0 {
 		return
 	}
 	counts := map[string]int{}
 	seen := map[string]bool{}
-	for _, rules := range grouped {
+	for path, rules := range grouped {
+		if cfg.IsUnmanaged(path) {
+			continue
+		}
 		for _, r := range rules {
 			if seen[r.Name] {
 				continue
@@ -738,6 +751,9 @@ func noteSharedDocumentRefs(n *Notes, target string, grouped map[string][]spec.E
 // noteScopedDocumentVars notes the path variables the scope document at
 // path keeps verbatim in rules, because its readers disagree on them.
 func noteScopedDocumentVars(n *Notes, cfg *config.Config, target, path string, rules []spec.Entry) {
+	if cfg.IsUnmanaged(path) {
+		return
+	}
 	readers := ScopeDocumentReaders(cfg, target, scopeDocumentName(target, path))
 	vals, contested := SharedVars(cfg, readers)
 	bodies := make([]string, len(rules))

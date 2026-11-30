@@ -124,7 +124,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 	coverage := caps
 	coverage.SkillFields = userOnly.Coverage(sess, skillsDir, caps.SkillFields)
-	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := (Adapter{}).RefuseSpecs(b, cfg); err != nil {

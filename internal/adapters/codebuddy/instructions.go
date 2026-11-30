@@ -83,6 +83,7 @@ func emitNativeInstructions(sess *emit.Session, rules []spec.Entry, cfg *config.
 		if _, exists := files[path]; exists {
 			return nil, fmt.Errorf("%s: codebuddy: multiple instruction specs write %s", r.Path, path)
 		}
+		sess.RecordEntryDestination(path, r)
 		files[path] = emit.WithHeader(markdown(ruleMeta(r), r.Body), emit.FormatMarkdown)
 	}
 	for _, path := range slices.Sorted(maps.Keys(files)) {

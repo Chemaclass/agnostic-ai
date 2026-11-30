@@ -103,7 +103,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // entry-point (with rule bodies inlined) is written centrally by
 // `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	agentsDir := emit.OutputAgentsDir(cfg, target, defaultAgentsDir)
@@ -139,7 +139,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	if err := sess.WriteSharedAgentFiles(agents, target, dir, dryRun); err != nil {
 		return err
 	}
-	noteDroppedAgentTools(agents)
+	sess.ReportEntryNotes(agents, noteDroppedAgentTools)
 	return nil
 }
 

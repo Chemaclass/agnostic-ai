@@ -66,7 +66,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // problem is reported, never guessed, and no file is written when either
 // one fails under `on-unsupported: error`.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	noteIgnoredSettings(b.Settings)

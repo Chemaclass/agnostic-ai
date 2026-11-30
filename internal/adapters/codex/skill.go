@@ -27,8 +27,9 @@ import (
 // bundled copy with x-codex or the manual-only policy.
 func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) error {
 	folder := filepath.Join(skillsDir, s.Name)
-
-	if err := sess.WriteFile(filepath.Join(folder, "SKILL.md"), emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun); err != nil {
+	path := filepath.Join(folder, "SKILL.md")
+	sess.RecordEntryDestination(path, s)
+	if err := sess.WriteFile(path, emit.WithHeader(skillMarkdown(s), emit.FormatMarkdown), dryRun); err != nil {
 		return err
 	}
 

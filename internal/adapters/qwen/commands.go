@@ -24,7 +24,9 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 		var keys []string
 		emit.MergeCustomTargetMeta(front, &keys, c.Meta, target, "description")
 		body := emit.WithHeader(emit.Frontmatter(front)+"\n"+strings.TrimSpace(c.Body)+"\n", emit.FormatMarkdown)
-		if err := sess.WriteFile(filepath.Join(dir, strings.ReplaceAll(c.Name, ":", string(filepath.Separator))+".md"), body, dryRun); err != nil {
+		path := filepath.Join(dir, strings.ReplaceAll(c.Name, ":", string(filepath.Separator))+".md")
+		sess.RecordEntryDestination(path, c)
+		if err := sess.WriteFile(path, body, dryRun); err != nil {
 			return err
 		}
 	}

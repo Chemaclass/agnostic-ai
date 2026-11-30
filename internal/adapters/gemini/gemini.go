@@ -186,7 +186,7 @@ func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels 
 // project-root GEMINI.md is written by `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	coverage := capabilities(cfg)
-	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(coverage, b)
@@ -480,6 +480,7 @@ func writeCommandTOML(sess *emit.Session, dir, name string, e spec.Entry, dryRun
 			return err
 		}
 	}
+	sess.RecordEntryDestination(path, e)
 	return sess.WriteFile(path, emit.HeaderBlock(emit.FormatTOML)+commandTOML(e), dryRun)
 }
 

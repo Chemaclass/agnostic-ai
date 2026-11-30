@@ -22,19 +22,21 @@ import (
 // note; a user-tier session writes supported levels through
 // AgentEffortLevels and notes only the rest.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	droppedEffort := 0
+	var droppedEffort []spec.Entry
 	for _, a := range agents {
 		body, dropped := agentMarkdown(a)
 		if dropped && (!sess.UserTier() || !supportedEffort(a)) {
-			droppedEffort++
+			droppedEffort = append(droppedEffort, a)
 		}
 		path := agentPath(dir, a.Name)
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(body, emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "effort", droppedEffort,
-		"portable agent effort is not mapped to a profile field; for Copilot CLI use x-copilot.reasoningEffort, or set a per-agent effortLevel of low, medium, high, or xhigh under subagents.agents in ~/.copilot/settings.json")
+	sess.ReportEntryNotes(droppedEffort, func(agents []spec.Entry) {
+		emit.NoteFieldNoOp(target, spec.KindAgent, "effort", len(agents), "portable agent effort is not mapped to a profile field; for Copilot CLI use x-copilot.reasoningEffort, or set a per-agent effortLevel of low, medium, high, or xhigh under subagents.agents in ~/.copilot/settings.json")
+	})
 	return nil
 }
 

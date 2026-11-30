@@ -215,7 +215,7 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 // directories is replaced first, and only when a rule spec already
 // carries its content (see replaceClinerulesFile).
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := replaceClinerulesFile(sess, b, cfg, dryRun); err != nil {
@@ -230,8 +230,10 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}, dryRun); err != nil {
 		return err
 	}
-	emit.NoteFieldNoOp(target, spec.KindRule, "alwaysApply", unscopableRules(b.Rules),
-		"Cline's only conditional is `paths`; a rule with no globs and no scope stays always-active")
+	sess.ReportEntryNotes(b.Rules, func(rules []spec.Entry) {
+		emit.NoteFieldNoOp(target, spec.KindRule, "alwaysApply", unscopableRules(rules),
+			"Cline's only conditional is `paths`; a rule with no globs and no scope stays always-active")
+	})
 	// Sweep managed leftovers at the other rules layout unless the user
 	// explicitly opted to emit there. Both layouts are read, so leaving
 	// a stale managed copy behind would load the rules twice.
@@ -272,6 +274,7 @@ func emitAgentFiles(sess *emit.Session, agents []spec.Entry, dir string, dryRun 
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+agentExt)
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(agentFile(a), emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
@@ -319,16 +322,20 @@ func emitWorkflows(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun
 	if dir == "" {
 		return nil
 	}
-	if filepath.ToSlash(filepath.Clean(dir)) == cliOnlyWorkflowsDir {
-		emit.NoteSurfaceGap(target, spec.KindAgent, len(b.Agents), "the Cline VS Code extension",
-			"it resolves workflows at `"+recommendedWorkflowsDir+"` only; set `outputs.cline.workflows-dir` there to reach both hosts")
-	}
+	cliOnly := filepath.ToSlash(filepath.Clean(dir)) == cliOnlyWorkflowsDir
+	cliOnlyWorkflows := 0
 	for _, a := range b.Agents {
 		path := filepath.Join(dir, a.Name+".md")
+		if cliOnly && !sess.IsUnmanaged(path) {
+			cliOnlyWorkflows++
+		}
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(renderWorkflow(a), emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
 	}
+	emit.NoteSurfaceGap(target, spec.KindAgent, cliOnlyWorkflows, "the Cline VS Code extension",
+		"it resolves workflows at `"+recommendedWorkflowsDir+"` only; set `outputs.cline.workflows-dir` there to reach both hosts")
 	return nil
 }
 

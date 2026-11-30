@@ -56,7 +56,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	coverage := caps
 	coverage.SkillFields.Markdown = renderSkill
-	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, defaultAgentsDir), dryRun); err != nil {

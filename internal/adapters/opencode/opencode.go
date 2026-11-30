@@ -137,7 +137,7 @@ func (Adapter) RefuseSpecs(b spec.Bundle, _ *config.Config) error {
 // pre-#623 sync left behind.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	coverage := capabilities(cfg)
-	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(coverage, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := validateMCPOwners(b.MCPs, b.Settings); err != nil {
@@ -394,6 +394,7 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 	for _, c := range commands {
 		path := filepath.Join(dir, c.Name+".md")
 		body := emit.WithHeader(commandFile(c), emit.FormatMarkdown)
+		sess.RecordEntryDestination(path, c)
 		if err := sess.WriteFile(path, body, dryRun); err != nil {
 			return err
 		}
@@ -413,6 +414,7 @@ func emitSkillCommands(sess *emit.Session, skills []spec.Entry, dir, skillsDir s
 		}
 		s.Body = emit.RelinkBundledAssets(s, s.Body, dir, filepath.Join(scoped, s.Name))
 		body := emit.WithHeader(commandFile(s), emit.FormatMarkdown)
+		sess.RecordEntryDestination(path, s)
 		if err := sess.WriteFile(path, body, dryRun); err != nil {
 			return err
 		}

@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // codexReasoningEffort maps the portable `effort` field onto Codex's own
@@ -39,19 +38,4 @@ func codexReasoningEffort(resolved map[string]any) (string, bool) {
 		return strconv.Itoa(budget), false
 	}
 	return "", false
-}
-
-// noteUnsupportedCodexEffort reports a portable `effort` Codex cannot
-// carry as `model_reasoning_effort`: only an integer budget, which has
-// no string form in Codex's schema. See codexReasoningEffort.
-func noteUnsupportedCodexEffort(agents []spec.Entry) {
-	unsupported := 0
-	for _, agent := range agents {
-		value, ok := codexReasoningEffort(emit.ResolveMeta(agent.Meta, target))
-		if value != "" && !ok {
-			unsupported++
-		}
-	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "effort", unsupported,
-		"model_reasoning_effort takes a string; Qoder's integer budget has no string form, set x-codex.model_reasoning_effort to a string value")
 }

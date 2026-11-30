@@ -44,6 +44,7 @@ var agentNameRule = emit.NameRule{
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	type resolved struct {
 		entry spec.Entry
+		path  string
 		meta  map[string]any
 		keys  []string
 	}
@@ -51,7 +52,11 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	var named []spec.Entry
 	var undescribed []string
 	for _, agent := range agents {
-		agent = emit.WithValidAgentLimits(agent, target, emit.AgentMaxTurns, emit.AgentBackground)
+		path := filepath.Join(dir, agent.Name+".md")
+		managed := !sess.IsUnmanaged(path)
+		if managed {
+			agent = emit.WithValidAgentLimits(agent, target, emit.AgentMaxTurns, emit.AgentBackground)
+		}
 		meta, keys := agentMeta(agent)
 		if emptyToolList(meta) {
 			emit.NoteCoverageGap(target, spec.KindAgent, 1, fmt.Sprintf("agent %s has an empty tool list, such as `can: []` or `can: [delete]`, and Claude Code refuses to launch it; list a tool it may use, or set `target:` to keep it off Claude Code", agent.Name))
@@ -59,10 +64,10 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			continue
 		}
 		meta, keys, fallback := agentIdentity(meta, keys, agent.Name)
-		if fallback {
+		if managed && fallback {
 			undescribed = append(undescribed, agent.Name)
 		}
-		all = append(all, resolved{agent, meta, keys})
+		all = append(all, resolved{agent, path, meta, keys})
 		e := agent
 		e.Name = meta["name"].(string)
 		named = append(named, e)
@@ -80,7 +85,8 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	for _, r := range all {
 		body := emit.WithHeader(emit.DocumentStyled(r.meta, r.keys, r.entry.MetaStyles, r.entry.Body, target), emit.FormatMarkdown)
-		if err := sess.WriteFile(filepath.Join(dir, r.entry.Name+".md"), body, dryRun); err != nil {
+		sess.RecordEntryDestination(r.path, r.entry)
+		if err := sess.WriteFile(r.path, body, dryRun); err != nil {
 			return err
 		}
 	}

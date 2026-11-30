@@ -82,7 +82,9 @@ func reportCodexGlobFallback(cfg *config.Config, target string, r spec.Entry, re
 	case OnUnsupportedSilent:
 		return nil
 	default:
-		NoteTargetText("codex", spec.KindRule, 1, message)
+		if !cfg.IsUnmanaged(destination) {
+			NoteTargetText("codex", spec.KindRule, 1, message)
+		}
 		return nil
 	}
 }

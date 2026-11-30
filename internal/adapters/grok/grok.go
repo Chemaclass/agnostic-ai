@@ -30,7 +30,7 @@ func (Adapter) RefuseSpecs(b spec.Bundle, cfg *config.Config) error {
 }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	if err := validateBundle(b); err != nil {

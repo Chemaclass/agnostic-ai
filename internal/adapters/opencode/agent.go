@@ -78,14 +78,16 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 	var unmapped []spec.Entry
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
-		md, hadUnmapped, err := agentMarkdown(a, project)
+		managed := !sess.IsUnmanaged(path)
+		md, hadUnmapped, err := agentMarkdown(a, project, managed)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		if hadUnmapped {
+		if managed && hadUnmapped {
 			unmapped = append(unmapped, a)
 		}
 		body := emit.WithHeader(md, emit.FormatMarkdown)
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, body, dryRun); err != nil {
 			return err
 		}
@@ -99,7 +101,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 // A `tools` list becomes the `permission` map; an `x-opencode.permission`
 // map wins for the keys it names, and a scalar one wins outright.
 // V2-only fields select ordered native permissions instead of the legacy map.
-func agentMarkdown(e spec.Entry, project *agentProject) (body string, unmapped bool, err error) {
+func agentMarkdown(e spec.Entry, project *agentProject, managed bool) (body string, unmapped bool, err error) {
 	meta := emit.ResolveMeta(e.Meta, target)
 	front := emit.PickKeys(meta, agentFrontmatterKeys)
 	custom, _ := e.Meta["x-"+target].(map[string]any)
@@ -137,9 +139,11 @@ func agentMarkdown(e spec.Entry, project *agentProject) (body string, unmapped b
 		front[permissionKey] = agentPermissionYAML{value: front[permissionKey], entry: e, path: path, generated: generated}
 	}
 	keys := append([]string{}, agentFrontmatterKeys...)
-	if steps, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "steps"}).Value(e, target); ok {
-		front["steps"] = steps
-		keys = append(keys, "steps")
+	if managed {
+		if steps, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "steps"}).Value(e, target); ok {
+			front["steps"] = steps
+			keys = append(keys, "steps")
+		}
 	}
 	emit.MergeCustomTargetMeta(front, &keys, e.Meta, target, append(slices.Clone(agentFrontmatterKeys), "steps", "maxTurns")...)
 	if err := agentV2Temperature(front); err != nil {

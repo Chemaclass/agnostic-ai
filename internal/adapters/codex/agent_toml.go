@@ -348,15 +348,22 @@ var inertAgentSessionKeys = []string{"approval_policy", "model_provider", "mcp_s
 
 // EmitAgents writes native Codex agent definitions to dir.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	noteUnsupportedCodexEffort(agents)
 	var droppedAgentTools []spec.Entry
+	unsupportedEfforts := 0
 	inertSandboxModes := 0
 	inertSessionSettings := map[string]int{}
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".toml")
 		body, skips := agentTOMLWithSkips(a)
+		sess.RecordEntryDestination(path, a)
 		if err := sess.WriteFile(path, emit.WithHeader(body, emit.FormatTOML), dryRun); err != nil {
 			return err
+		}
+		if sess.IsUnmanaged(path) {
+			continue
+		}
+		if value, supported := codexReasoningEffort(emit.ResolveMeta(a.Meta, target)); value != "" && !supported {
+			unsupportedEfforts++
 		}
 		if len(skips) > 0 {
 			emit.NoteProject(fmt.Sprintf("codex agent %s: left out x-codex values TOML cannot hold (%s)", a.Name, strings.Join(skips, ", ")))
@@ -374,6 +381,8 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			}
 		}
 	}
+	emit.NoteFieldNoOp(target, spec.KindAgent, "effort", unsupportedEfforts,
+		"model_reasoning_effort takes a string; Qoder's integer budget has no string form, set x-codex.model_reasoning_effort to a string value")
 	// The key stays for Codex releases before rust-v0.155.0, which still honor it.
 	emit.NoteFieldNoOp(target, spec.KindAgent, "sandbox_mode", inertSandboxModes,
 		"`readonly: true` also writes it; since openai/codex#39299 an agent keeps the parent session's sandbox, so set sandbox_mode in config.toml instead")

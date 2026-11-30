@@ -106,6 +106,70 @@ func TestSync_FailOnNotesIgnoresAcceptedNote(t *testing.T) {
 	}
 }
 
+func TestSync_FailOnNotesIgnoresUserOwnedDestinations(t *testing.T) {
+	for _, tc := range []struct {
+		name, targets, source, body, unmanaged, extraMeta string
+	}{
+		{"scoped Codex rule", "codex", "rules/svc/place.md", "Use {{$RULES_DIR}}.", "svc/AGENTS.md", ""},
+		{"scoped OpenCode rule", "opencode", "rules/svc/place.md", "Use {{$RULES_DIR}}.", "svc/AGENTS.md", ""},
+		{"root rule", "codex", "rules/place.md", "Use {{$RULES_DIR}}.", "AGENTS.md", ""},
+		{"root review", "codex, opencode", "reviews/place.md", "Use {{$AGENTS_DIR}}.", "AGENTS.md", ""},
+		{"scoped review", "codex, opencode", "reviews/svc/place.md", "Use {{$AGENTS_DIR}}.", "svc/AGENTS.md", ""},
+		{"native Qwen path rule", "qwen", "rules/place.md", "Ask {{$AGENT:reviewer}}.", ".qwen/rules/place.md", "paths: ['svc/**']\n"},
+		{"native Antigravity rule trigger", "antigravity", "rules/place.md", "Keep it here.", ".agents/rules/place.md", "x-antigravity: {trigger: unknown}\n"},
+		{"native Cline rule fallback", "cline", "rules/place.md", "Keep it here.", ".clinerules/place.md", "alwaysApply: false\n"},
+		{"native skill", "codex", "skills/place/SKILL.md", "Use {{$RULES_DIR}}.", ".agents/skills/place/", ""},
+		{"native skill arguments", "codex", "skills/place/SKILL.md", "Use $ARGUMENTS.", ".agents/skills/place/", ""},
+		{"native agent", "codex", "agents/place.md", "Use {{$RULES_DIR}}.", ".codex/agents/", ""},
+		{"native agent field", "codex", "agents/place.md", "Read the change.", ".codex/agents/", "tools: [Read, Grep]\n"},
+		{"native agent model", "codex", "agents/place.md", "Read the change.", ".codex/agents/", "model: sonnet\n"},
+		{"native Junie limit fallback", "junie", "agents/place.md", "Read the change.", ".junie/agents/", "x-junie: {maxTurns: invalid}\n"},
+		{"native command field", "cursor", "commands/place.md", "Read the change.", ".cursor/commands/", "allowed-tools: [Read]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+tc.targets+"]\nsync:\n  unmanaged: ["+tc.unmanaged+"]\n"+failOnNotes)
+			if strings.HasPrefix(tc.unmanaged, "svc/") {
+				writeFile(t, filepath.Join(dir, "svc", "AGENTS.md"), "Local instructions.\n")
+			}
+			meta := "name: place\ndescription: Shows where to put a change.\n" + tc.extraMeta
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", filepath.FromSlash(tc.source)), "---\n"+meta+"---\n"+tc.body+"\n")
+			testutil.Chdir(t, dir)
+			silence(t)
+			captureLogOut(t)
+			notes := captureNotes(t)
+
+			if err := runSyncOnce(".", nil, false, false, "off", 1); err != nil {
+				t.Errorf("strict sync rejected a user-owned destination: %v\n%s", err, notes)
+			}
+			for _, message := range []string{"has no effect", "verbatim", "so sync wrote"} {
+				if strings.Contains(notes.String(), message) {
+					t.Errorf("a note describes a user-owned destination:\n%s", notes)
+				}
+			}
+		})
+	}
+}
+
+func TestSync_FailOnNotesCountsARuleWithAManagedDestinationOnce(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\nsync:\n  unmanaged: [svc/AGENTS.md]\n"+failOnNotes)
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "place.md"), "---\nname: place\nscope: svc\npaths: [other/**]\n---\nUse {{$RULES_DIR}}.\n")
+	testutil.Chdir(t, dir)
+	silence(t)
+	captureLogOut(t)
+	notes := captureNotes(t)
+
+	err := runSyncOnce(".", nil, false, false, "off", 1)
+	if err == nil || !strings.Contains(err.Error(), "1 coverage note not accepted") {
+		t.Errorf("strict sync should reject the rule with a managed destination: %v", err)
+	}
+	const want = "`{{$RULES_DIR}}` on 1 rule has no effect on codex"
+	if strings.Count(notes.String(), want) != 1 {
+		t.Errorf("want one note for the rule, got:\n%s", notes)
+	}
+}
+
 func TestSync_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotes)
 	notes := captureNotes(t)

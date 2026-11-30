@@ -154,7 +154,7 @@ func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels 
 // `.cursor/commands/`, plus an `.cursor/mcp.json` when MCP entries
 // exist.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported); err != nil {
+	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(caps, b)
@@ -213,6 +213,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	commandsDir := emit.OutputCommandsDir(cfg, target, defaultCommandsDir)
 	for _, c := range b.Commands {
 		path := commandsDir + "/" + c.Name + ".md"
+		sess.RecordEntryDestination(path, c)
 		if err := sess.WriteFile(path, emit.WithHeader(command(c), emit.FormatMarkdown), dryRun); err != nil {
 			return err
 		}
@@ -423,12 +424,15 @@ func emitReviews(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun b
 			sb.WriteString(strings.TrimRight(r.Body, "\n"))
 		}
 		content := emit.WithHeader(sb.String()+"\n", emit.FormatMarkdown)
-		n := utf8.RuneCountInString(content)
-		written[scope] = n
-		if n > reviewCharLimit {
-			over += len(byScope[scope])
-		}
 		path := filepath.Join(scope, ".cursor", base)
+		if !sess.IsUnmanaged(path) {
+			n := utf8.RuneCountInString(content)
+			written[scope] = n
+			if n > reviewCharLimit {
+				over += len(byScope[scope])
+			}
+		}
+		sess.RecordEntryDestination(path, byScope[scope]...)
 		if err := sess.WriteFile(path, content, dryRun); err != nil {
 			return err
 		}
