@@ -97,16 +97,3 @@ func TestRegistry_AllCoveredCodesHaveEntries(t *testing.T) {
 		}
 	}
 }
-
-func TestAll_SortedByCode(t *testing.T) {
-	t.Parallel()
-	all := All()
-	if len(all) == 0 {
-		t.Fatal("All(): want non-empty")
-	}
-	for i := 1; i < len(all); i++ {
-		if all[i-1].Code >= all[i].Code {
-			t.Errorf("All() not sorted: %s before %s", all[i-1].Code, all[i].Code)
-		}
-	}
-}

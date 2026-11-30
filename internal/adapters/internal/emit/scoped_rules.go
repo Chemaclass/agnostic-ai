@@ -66,7 +66,7 @@ func PrepareScopedRules(b spec.Bundle, cfg *config.Config, target string) (spec.
 }
 
 // PrepareScopedDocuments is PrepareScopedRules that also writes each
-// scope's review section, from ReviewSections, into that scope's
+// scope's review section, from ReviewSectionsInto, into that scope's
 // AGENTS.md, creating the file when no rule lands there.
 func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, reviews map[string]string) (spec.Bundle, []CapturedFile, error) {
 	return PrepareScopedDocumentsInto(nil, b, cfg, target, reviews)
@@ -625,7 +625,7 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 
 // CheckScopeReaders validates known cross-tool instruction discovery collisions.
 // It considers configured readers even during a partial sync.
-// reviews are the ReviewSections every AGENTS.md reader writes.
+// reviews are the ReviewSectionsInto sections every AGENTS.md reader writes.
 func CheckScopeReaders(bundles map[string]spec.Bundle, files map[string]CapturedFile, targets []string, reviews map[string]string, configs ...*config.Config) error {
 	var cfg *config.Config
 	if len(configs) > 0 {

@@ -4,7 +4,7 @@
 
 Measure writing, comparing, and rendering output before and after changing frequently run code.
 
-Most benchmarks are in `internal/cli/bench_test.go`, where they can call unexported sync functions. Find `BenchmarkImportWalks` in `internal/cli/import_bench_test.go` and `BenchmarkCompareToDisk` in `internal/adapters/internal/emit`. Test projects use only Go's `testing` package.
+Most benchmarks are in `internal/cli/bench_test.go`, where they can call unexported sync functions. Find `BenchmarkImportWalks` in `internal/cli/import_bench_test.go`. Test projects use only Go's `testing` package.
 
 ## Run
 
@@ -124,7 +124,6 @@ make test-shell
 | `BenchmarkImportWalks` | Import in a project of 1,000 and 8,000 directories: the OpenCode skill import and `import` over codex, cursor, warp, opencode, and factory in one run, against one bare directory walk. `walks/op` counts the whole-project walks one run made. |
 | `BenchmarkLint` | The full project `lint` report, the source-spec checks `doctor` also runs. |
 | `BenchmarkValidate` | Every issue `validate` reports (`validate`), and the cost of rendering every target, which its case-only collision check adds where letter case does not count (`render`). |
-| `BenchmarkCompareToDisk` | Compare rendered output with files: the current full read versus checking size first with `CompareToDisk`, across scenarios and file sizes. |
 | `BenchmarkAgentPermission` | Build one Kilo agent permission map: compiling each wildcard pattern on every comparison versus the per-pattern cache, cold and warm, and a matcher with no regular expression, across narrow and wide tool lists with and without project rules. |
 | `BenchmarkFrontmatter` | Render one frontmatter block: encoding each value alone versus encoding the whole map once with `FrontmatterStyled`, and plain `yaml.Marshal`, for agent, skill, and styled metadata. |
 | `BenchmarkRewriteHookRoot` | Rewrite one hook command below a Git root: finding the root before reading the command versus finding it only when needed with `RewriteHookRoot`, and a root found once, for commands with no reference, a native variable, and a Git root. |

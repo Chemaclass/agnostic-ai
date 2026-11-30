@@ -68,8 +68,7 @@ func pathsFrontmatter(e spec.Entry) string {
 
 // rulePaths returns the glob patterns a rule narrows to, or nil when it
 // is always-on or has nothing to narrow with. Explicit globs win over
-// the source-layout scope, which is the same precedence emit.RouteScope
-// applies.
+// the source-layout scope.
 func rulePaths(e spec.Entry) []string {
 	m := emit.ResolveMeta(e.Meta, target)
 	if emit.RuleAlwaysApplies(m) {
