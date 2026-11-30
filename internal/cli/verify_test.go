@@ -521,3 +521,35 @@ func TestVerify_EmptyRecordIsAFlagErrorBeforeTheVerifierRuns(t *testing.T) {
 		t.Errorf("the verifier ran for an empty --record: %v", statErr)
 	}
 }
+
+func TestVerify_FingerprintRenderKeepsWarningsWithinTheCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("adapter fixture requires a POSIX shell")
+	}
+	testutil.TempCwd(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	warningAdapterOnPath(t, "acme")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [acme]\nverify: {command: [true]}\n")
+	if _, _, err := runSplit(t, "sync", "--gitignore=off"); err != nil {
+		t.Fatal(err)
+	}
+
+	var shared bytes.Buffer
+	keepWarner(t, &shared)
+	const warning = "! acme: heads up"
+	_, stderr, err := runSplit(t, "verify", "-q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stderr, warning) || shared.Len() != 0 {
+		t.Errorf("quiet verify wrote diagnostics: stderr=%q, shared=%q", stderr, &shared)
+	}
+	shared.Reset()
+	_, stderr, err = runSplit(t, "verify")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(stderr, warning) != 1 || shared.Len() != 0 {
+		t.Errorf("verify should warn once on the command writer: stderr=%q, shared=%q", stderr, &shared)
+	}
+}

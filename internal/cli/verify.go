@@ -347,7 +347,8 @@ func discoverCLIIdentity(target string) *verifyCLIIdentity {
 }
 
 func captureVerifyFiles(cfg *config.Config, b spec.Bundle, target string, adapter adapters.Adapter) ([]adapters.CapturedFile, error) {
-	sess := adapters.NewSession()
+	// The drift check already reported adapter warnings for this target.
+	sess := adapters.NewPredictingSession()
 	files, err := captureAdapterFiles(sess, adapter, b, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("verify %s: %w", target, err)
