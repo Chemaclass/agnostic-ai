@@ -17,26 +17,32 @@ import "sort"
 // It reorders only: it does not dedupe or clear. The digests already sort
 // internally, so this changes only the human-facing flush and per-target
 // summary output, never the sticky-suppression fingerprints.
-func OrderBufferedDropsByTarget(order []string) {
+func (collector *Notes) OrderBufferedDropsByTarget(order []string) {
+	coverage := &collector.buffer().coverage
+	warnings := &collector.buffer().warnings
 	rank := targetRanker(order)
 
-	capabilityWarnState.mu.Lock()
-	sort.SliceStable(capabilityWarnState.pending, func(i, j int) bool {
-		return rank(capabilityWarnState.pending[i].target) < rank(capabilityWarnState.pending[j].target)
+	warnings.mu.Lock()
+	sort.SliceStable(warnings.pending, func(i, j int) bool {
+		return rank(warnings.pending[i].target) < rank(warnings.pending[j].target)
 	})
-	capabilityWarnState.mu.Unlock()
+	warnings.mu.Unlock()
 
-	coverageNoteState.mu.Lock()
-	sort.SliceStable(coverageNoteState.pending, func(i, j int) bool {
-		return rank(coverageNoteState.pending[i].target) < rank(coverageNoteState.pending[j].target)
+	coverage.mu.Lock()
+	sort.SliceStable(coverage.pending, func(i, j int) bool {
+		return rank(coverage.pending[i].target) < rank(coverage.pending[j].target)
 	})
-	sort.SliceStable(coverageNoteState.pendingField, func(i, j int) bool {
-		return rank(coverageNoteState.pendingField[i].target) < rank(coverageNoteState.pendingField[j].target)
+	sort.SliceStable(coverage.pendingField, func(i, j int) bool {
+		return rank(coverage.pendingField[i].target) < rank(coverage.pendingField[j].target)
 	})
-	sort.SliceStable(coverageNoteState.pendingSurface, func(i, j int) bool {
-		return rank(coverageNoteState.pendingSurface[i].target) < rank(coverageNoteState.pendingSurface[j].target)
+	sort.SliceStable(coverage.pendingSurface, func(i, j int) bool {
+		return rank(coverage.pendingSurface[i].target) < rank(coverage.pendingSurface[j].target)
 	})
-	coverageNoteState.mu.Unlock()
+	coverage.mu.Unlock()
+}
+
+func OrderBufferedDropsByTarget(order []string) {
+	(*Notes)(nil).OrderBufferedDropsByTarget(order)
 }
 
 // targetRanker returns a function mapping a target name to its index in

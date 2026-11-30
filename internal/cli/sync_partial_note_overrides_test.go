@@ -1,12 +1,9 @@
 package cli
 
 import (
-	"bytes"
 	"maps"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 const (
@@ -78,7 +75,7 @@ func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 	}
 	for _, n := range notes {
 		for _, c := range n.cases {
-			project := func(t *testing.T) *bytes.Buffer {
+			project := func(t *testing.T) {
 				t.Helper()
 				config := "version: 1\ntargets: " + n.targets + "\n"
 				if c.outputs != "" {
@@ -86,18 +83,15 @@ func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 				}
 				files := maps.Clone(n.files)
 				maps.Copy(files, c.files)
-				log := partialIsolationProject(t, partialIsolationCase{config: config, files: files})
+				partialIsolationProject(t, partialIsolationCase{config: config, files: files})
 				if n.presync {
 					if out, err := runCLI(t, "sync", "--backup"); err != nil {
 						t.Fatalf("sync: %v\n%s", err, out)
 					}
-					log.Reset()
-					adapters.ResetCoverageNotes()
 				}
-				return log
 			}
 			t.Run(n.name+"/"+c.name+"/text", func(t *testing.T) {
-				log := project(t)
+				project(t)
 				args := []string{"sync", "-t", n.run}
 				if n.presync {
 					// Text folds a note the last sync printed into a count.
@@ -107,8 +101,8 @@ func TestSync_PartialRunNotesFollowOutputOverrides(t *testing.T) {
 				if err != nil {
 					t.Fatalf("sync -t %s: %v\n%s", n.run, err, out)
 				}
-				if got := strings.Count(out+log.String(), n.note); got != c.want {
-					t.Errorf("sync -t %s printed the %s note %d times, want %d:\n%s", n.run, n.name, got, c.want, out+log.String())
+				if got := strings.Count(out, n.note); got != c.want {
+					t.Errorf("sync -t %s printed the %s note %d times, want %d:\n%s", n.run, n.name, got, c.want, out)
 				}
 			})
 			t.Run(n.name+"/"+c.name+"/json", func(t *testing.T) {

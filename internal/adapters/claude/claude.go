@@ -130,7 +130,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 
-	if err := reportWidenedTools(b.Agents, cfg.OnUnsupported); err != nil {
+	if err := reportWidenedTools(b.Agents, cfg.OnUnsupported, sess.Notes()); err != nil {
 		return err
 	}
 	agentsDir := emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", defaultAgentsDir))
@@ -166,7 +166,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 	hooks := b.HooksFor(target)
 	if slices.Contains(cfg.Targets, "cursor") {
-		NoteCursorDropsArgs(hooks, ".claude/settings.json")
+		NoteCursorDropsArgs(hooks, ".claude/settings.json", sess.Notes())
 	}
 	setupHooks, err := emitWorktreeSetup(sess, b.Environments, dir, dryRun)
 	if err != nil {
@@ -193,7 +193,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 
 	mcps := withoutMCPDisabled(b.MCPs)
-	noteReservedNames(b.Skills, b.Commands, mcps)
+	noteReservedNames(b.Skills, b.Commands, mcps, sess.Notes())
 	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,
 		emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithClaudeMCPExtras())
 }
@@ -309,15 +309,15 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if err != nil {
 		return err
 	}
-	specSettings := buildSpecSettings(settings)
+	specSettings := buildSpecSettings(settings, sess.Notes())
 	configSettings := buildConfigSettings(cfg)
-	retired := retiredConfigKeys(cfg)
+	retired := retiredConfigKeys(cfg, sess.Notes())
 	custom := emit.SettingsCustomKeys(settings, target)
-	noteProjectSettingsScope(settings, custom)
+	noteProjectSettingsScope(settings, custom, sess.Notes())
 	hasSpec := len(specSettings) > 0
 	hasConfig := len(configSettings) > 0
 	hasHooks := len(hooks) > 0
-	noteRetiredOverlayKeys(overlay, retired)
+	noteRetiredOverlayKeys(overlay, retired, sess.Notes())
 	retiredOnDisk, err := settingsFileHasKey(path, retired)
 	if err != nil {
 		return err
@@ -411,14 +411,14 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	case overlay == nil:
 		// Merging into the file on disk: keep the hook entries sync did
 		// not write, and claim only its own (#1858).
-		hookClaims, err := mergeHooksInto(doc, path, hooks)
+		hookClaims, err := mergeHooksInto(doc, path, hooks, sess.Notes())
 		if err != nil {
 			return err
 		}
 		claimed = append(claimed, hookClaims...)
 	case hasHooks:
 		order := loadCapturedHookOrder()
-		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(hooks, order.Events)); err != nil {
+		if err := doc.SetAt(order.Index(doc.Keys()), "hooks", hookSettingsJSONWithOrder(hooks, order.Events, sess.Notes())); err != nil {
 			return fmt.Errorf("claude settings: marshal hooks: %w", err)
 		}
 	default:
@@ -841,7 +841,8 @@ func ruleMetaWithPaths(meta map[string]any, keys []string) (map[string]any, []st
 // first-seen order.
 //
 // Returns nil when no hooks emit.
-func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string) *emit.OrderedJSON {
+func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collectors ...*emit.Notes) *emit.OrderedJSON {
+	notes := emit.FirstNotes(collectors)
 	doc := emit.NewOrderedJSON()
 	type matcherKey struct{ event, matcher string }
 	byKey := map[matcherKey][]claudehooks.CommandEntry{}
@@ -854,7 +855,7 @@ func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string) *emit.Ord
 		if event == "" {
 			continue
 		}
-		handlers := hookHandlers(h)
+		handlers := hookHandlers(h, notes)
 		if len(handlers) == 0 {
 			continue
 		}
@@ -868,9 +869,9 @@ func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string) *emit.Ord
 		}
 		byKey[k] = append(byKey[k], handlers...)
 	}
-	NoteFailClosedNoOps(emittedHooks)
-	NoteHookEventNoOps(emittedHooks)
-	emit.NoteFieldNoOp(target, spec.KindHook, "once", onceNoOp,
+	NoteFailClosedNoOps(emittedHooks, notes)
+	NoteHookEventNoOps(emittedHooks, notes)
+	notes.FieldNoOp(target, spec.KindHook, "once", onceNoOp,
 		"Claude Code only honors once for hooks declared in skill frontmatter; a settings.json or agent-frontmatter hook keeps running every time")
 	byEvent := map[string][]claudehooks.Group{}
 	eventOrder := []string{}
@@ -991,9 +992,10 @@ func hookIntMeta(meta map[string]any, key string) int {
 
 // UserMCPServers renders mcps as the top-level `mcpServers` map of
 // ~/.claude.json, with the builder the project .mcp.json uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	mcps = emit.DropMCPDisabled(target, mcps, userMCPDisabledReason)
-	return emit.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithClaudeMCPExtras())
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
+	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithClaudeMCPExtras())
 }
 
 // userMCPDisabledReason explains a dropped `disabled: true` under sync
@@ -1003,11 +1005,12 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.claude.json, 
 // mergeHooksInto sets doc's `hooks` to the entries on disk sync did not
 // write plus the ones hooks plan, per event, and returns the claims on
 // sync's own entries. A new event lands in the captured import order.
-func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry) ([]emit.MergedKey, error) {
+func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, collectors ...*emit.Notes) ([]emit.MergedKey, error) {
+	notes := emit.FirstNotes(collectors)
 	order := loadCapturedHookOrder()
 	var planned map[string][]any
 	var plannedOrder []string
-	if rendered := hookSettingsJSONWithOrder(hooks, order.Events); rendered != nil {
+	if rendered := hookSettingsJSONWithOrder(hooks, order.Events, notes); rendered != nil {
 		raw, err := emit.MarshalJSONCompact(rendered)
 		if err != nil {
 			return nil, fmt.Errorf("claude settings: marshal hooks: %w", err)

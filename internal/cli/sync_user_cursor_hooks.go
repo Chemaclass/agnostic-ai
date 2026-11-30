@@ -17,7 +17,7 @@ import (
 // the session target hook stays.
 func (p *userPlan) withoutDroppedCursorHooks(hooks []spec.Entry, file string) (kept []spec.Entry, keep bool, err error) {
 	shown := "~/" + strings.TrimPrefix(file, userPathHome)
-	if err := cursor.ReportDroppedHookEvents(p.onUnsupported, shown, hooks); err != nil {
+	if err := cursor.ReportDroppedHookEvents(p.onUnsupported, shown, hooks, p.notes); err != nil {
 		return nil, false, err
 	}
 	cfg := &config.Config{Targets: p.configured}

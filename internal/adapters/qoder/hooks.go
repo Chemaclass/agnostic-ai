@@ -104,7 +104,8 @@ var hookLifecycle = []string{
 // Qoder honors `once` only for session-scoped (Subagent frontmatter) hooks, so it gets the same note.
 //
 // Returns nil when no hook spec produces an entry.
-func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
+func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
+	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher string }
 	byKey := map[matcherKey][]hookEntry{}
 	var keyOrder []matcherKey
@@ -118,7 +119,7 @@ func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
 		}
 		hookType, _ := h.Meta["type"].(string)
 		if hookType != "" && hookType != "command" {
-			entry := nonCommandHook(h, hookType)
+			entry := nonCommandHook(h, hookType, notes)
 			if entry == nil {
 				continue
 			}
@@ -177,9 +178,9 @@ func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
 			}, Env: map[string]string{emit.HookTargetEnv: target}})
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "shell", execFormShell,
+	notes.FieldNoOp(target, spec.KindHook, "shell", execFormShell,
 		"Qoder ignores shell once args is set: exec form runs the binary directly, with no shell")
-	emit.NoteFieldNoOp(target, spec.KindHook, "once", onceNoOp,
+	notes.FieldNoOp(target, spec.KindHook, "once", onceNoOp,
 		"Qoder only honors once for session-scoped hooks, such as those in Subagent frontmatter; a settings.json hook keeps running every time")
 	if len(keyOrder) == 0 {
 		return nil
@@ -206,7 +207,8 @@ func buildHooksBlock(hooks []spec.Entry) *emit.OrderedJSON {
 }
 
 // nonCommandHook selects only the fields documented for each handler type.
-func nonCommandHook(h spec.Entry, hookType string) *hookEntry {
+func nonCommandHook(h spec.Entry, hookType string, collectors ...*emit.Notes) *hookEntry {
+	notes := emit.FirstNotes(collectors)
 	entry := &hookEntry{CommandEntry: claudehooks.CommandEntry{Type: hookType}}
 	switch hookType {
 	case "http":
@@ -226,7 +228,7 @@ func nonCommandHook(h spec.Entry, hookType string) *hookEntry {
 		}
 		entry.Model, _ = h.Meta["model"].(string)
 	default:
-		emit.NoteFieldNoOp(target, spec.KindHook, "type", 1,
+		notes.FieldNoOp(target, spec.KindHook, "type", 1,
 			"unsupported hook type "+hookType+"; supported types are command, http, and prompt")
 		return nil
 	}

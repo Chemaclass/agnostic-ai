@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 func TestLint_WarnsWhenAProtectedPathCoversAFileSyncWrites(t *testing.T) {
@@ -79,5 +83,43 @@ func TestLint_ReportsAnInvalidProtectedBlock(t *testing.T) {
 	out, err := runCLI(t, "lint")
 	if err == nil || len(findingLines(out, "LINT023")) != 1 {
 		t.Errorf("want one LINT023 error: %v\n%s", err, out)
+	}
+}
+
+func TestLint_QuietProtectedPathPreviewKeepsAdapterWarningLocal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture requires a POSIX shell")
+	}
+	dir := budgetProject(t, "targets: [acme]\n")
+	warningAdapterOnPath(t, "acme")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/settings/protected.yaml"), "protected:\n  paths: [acme.md]\n")
+	var legacy bytes.Buffer
+	previous := adapters.Warner()
+	adapters.SetWarner(&legacy)
+	t.Cleanup(func() { adapters.SetWarner(previous) })
+
+	_, stderr, err := runSplit(t, "lint", "-q")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all := stderr + legacy.String(); strings.Contains(all, "! acme: heads up") {
+		t.Errorf("quiet lint reported an adapter preview warning: %q", all)
+	}
+}
+
+func TestLint_ProtectedPathPreviewKeepsReviewNotesLocal(t *testing.T) {
+	dir := budgetProject(t, "targets: [codex, opencode]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/settings/protected.yaml"), "protected:\n  paths: [AGENTS.md]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/reviews/paths.md"), "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n")
+	legacy := adapters.DefaultNotes()
+	legacy.ResetCoverageNotes()
+	t.Cleanup(legacy.ResetCoverageNotes)
+
+	out, err := runCLI(t, "lint")
+	if err != nil || len(findingLines(out, "LINT022")) == 0 {
+		t.Fatalf("lint did not check the protected entry point: %v\n%s", err, out)
+	}
+	if count := legacy.PendingCoverageNotesCount(); count != 0 {
+		t.Errorf("entry-point preview recorded %d notes in the shared collector", count)
 	}
 }

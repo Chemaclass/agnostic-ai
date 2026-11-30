@@ -83,8 +83,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		// Aider agents and skills reach the target only through the
 		// legacy merged document. Without rules-file set they stay
 		// source-dir only.
-		emit.NoteCoverageGap(target, spec.KindAgent, len(b.Agents), "outputs.aider.rules-file")
-		emit.NoteCoverageGap(target, spec.KindSkill, len(b.Skills), "outputs.aider.rules-file")
+		sess.Notes().CoverageGap(target, spec.KindAgent, len(b.Agents), "outputs.aider.rules-file")
+		sess.Notes().CoverageGap(target, spec.KindSkill, len(b.Skills), "outputs.aider.rules-file")
 	}
 	if err := sess.WriteIgnoreFile(b.Ignores, target, emit.OutputIgnoreFile(cfg, target, defaultIgnoreFile), dryRun); err != nil {
 		return err

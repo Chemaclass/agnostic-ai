@@ -309,10 +309,10 @@ func resolveKiroHookName(e kiroHookEntry, commands []string, used map[string]boo
 	}
 	if used[fileName] {
 		if used[fallback] {
-			summaryf("  ! skipping the kiro hook %q: an earlier file declares the same hook\n", e.name)
+			importRunOutput().summaryf("  ! skipping the kiro hook %q: an earlier file declares the same hook\n", e.name)
 			return "", "", false
 		}
-		summaryf("  ! two kiro hook files declare the hook %q; importing the second as %q\n", e.name, fallback)
+		importRunOutput().summaryf("  ! two kiro hook files declare the hook %q; importing the second as %q\n", e.name, fallback)
 		specName, fileName = fallback, fallback
 	}
 	used[fileName] = true
@@ -350,5 +350,5 @@ func stringField(m map[string]any, key string) string {
 }
 
 func warnKiroHookSkipped(path, label, reason string) {
-	summaryf("  ! skipping kiro hook %q in %s: %s\n", label, path, reason)
+	importRunOutput().summaryf("  ! skipping kiro hook %q in %s: %s\n", label, path, reason)
 }

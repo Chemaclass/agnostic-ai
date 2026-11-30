@@ -75,6 +75,10 @@ func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, re
 // PrepareScopedDocumentsInto is PrepareScopedDocuments recording its
 // notes into n and reporting rule destinations when requested.
 func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
+	return prepareScopedDocuments(n, DiscardNotes, b, cfg, target, reviews, routes...)
+}
+
+func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
 	out := b
 	out.Rules = nil
 	grouped := map[string][]spec.Entry{}
@@ -138,7 +142,7 @@ func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, tar
 		}
 		if scope == "" {
 			directories, reason := codexGlobDirectories(cfg, target, r)
-			if err := reportCodexGlobFallback(n, cfg, target, r, reason); err != nil {
+			if err := reportCodexGlobFallback(codexGlobNotes, cfg, target, r, reason); err != nil {
 				return out, nil, err
 			}
 			if len(directories) > 0 {

@@ -38,11 +38,12 @@ func (Adapter) SettingsEffortLevels() []string { return effortLevels }
 // mergeSettingsDefaults writes the portable model and effort as Auggie
 // 1.x's defaultModel and defaultThinkingLevel. Auggie 0.x drops both
 // unknown keys and still loads the rest of the file.
-func mergeSettingsDefaults(keys map[string]any, settings []spec.Entry) {
-	if model := emit.SettingsModel(settings, target); model != "" {
+func mergeSettingsDefaults(keys map[string]any, settings []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
+	if model := notes.SettingsModel(settings, target); model != "" {
 		keys["defaultModel"] = model
 	}
-	if level := emit.SettingsEffortLevel(settings, target, effortLevels); level != "" {
+	if level := notes.SettingsEffortLevel(settings, target, effortLevels); level != "" {
 		keys["defaultThinkingLevel"] = level
 	}
 }
@@ -71,10 +72,11 @@ func hasSettingsDefaults(settings []spec.Entry) bool {
 // vendor is explicit that the bare-string form is malformed: "A rule
 // with a bare-string permission is malformed and is dropped"
 // (docs.augmentcode.com/cli/permissions).
-func buildToolPermissions(settings []spec.Entry) ([]any, int) {
+func buildToolPermissions(settings []spec.Entry, collectors ...*emit.Notes) ([]any, int) {
+	notes := emit.FirstNotes(collectors)
 	var rules []any
 	for _, entry := range settings {
-		rules = append(rules, nativeRules(entry)...)
+		rules = append(rules, nativeRules(entry, notes)...)
 	}
 	dropped := map[int]bool{}
 	seen := map[string]bool{}
@@ -101,8 +103,9 @@ func buildToolPermissions(settings []spec.Entry) ([]any, int) {
 // nativeRules returns one settings spec's x-augment.toolPermissions
 // entries: rules an author wrote in Augment's own shape, passed through
 // untouched, the same deal x-augment.tools gets on an agent.
-func nativeRules(entry spec.Entry) []any {
-	return emit.SettingsCustomList(entry, target, toolPermissionsKey)
+func nativeRules(entry spec.Entry, collectors ...*emit.Notes) []any {
+	notes := emit.FirstNotes(collectors)
+	return notes.SettingsCustomList(entry, target, toolPermissionsKey)
 }
 
 // augmentRule translates one agnostic-ai permission rule into an
@@ -170,6 +173,7 @@ func mcpToolName(rule string) (string, bool) {
 
 // noteSettingsGaps records the settings specs whose rules have no
 // Augment matcher.
-func noteSettingsGaps(droppedRules int) {
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", droppedRules, rulesUnmappableReason)
+func noteSettingsGaps(droppedRules int, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
+	notes.FieldNoOp(target, spec.KindSettings, "permissions", droppedRules, rulesUnmappableReason)
 }

@@ -48,7 +48,7 @@ var errSourceNotFound = editError{Error: "path is not a file of the loaded confi
 // newSourceHandler serves the content of one file a row of the page
 // lists, read on every request. Any other path answers 404, as does a
 // listed file whose symlinks lead outside the configuration's folders.
-func newSourceHandler(userLevel bool) http.Handler {
+func newSourceHandler(userLevel bool, outputs ...runOutput) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !allowGetOnly(w, r) {
 			return
@@ -67,7 +67,7 @@ func newSourceHandler(userLevel bool) http.Handler {
 			writeEditJSON(w, http.StatusNotFound, errSourceNotFound)
 			return
 		}
-		files, roots, err := sourceFiles(userLevel)
+		files, roots, err := sourceFiles(userLevel, outputs...)
 		if err != nil {
 			writeEditJSON(w, http.StatusInternalServerError, editError{Error: preview.RedactText(err.Error())})
 			return
@@ -91,11 +91,11 @@ func newSourceHandler(userLevel bool) http.Handler {
 // rows may show, with the folders those files must resolve into: each
 // layer's source folder of a kind the rows list, and the folder of each
 // instructions file.
-func sourceFiles(userLevel bool) (map[string]string, []string, error) {
+func sourceFiles(userLevel bool, outputs ...runOutput) (map[string]string, []string, error) {
 	var in overview.Inputs
 	var layers []spec.Layer
 	if userLevel {
-		scope, err := loadCheckScope(true)
+		scope, err := loadCheckScope(true, outputs...)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -104,7 +104,7 @@ func sourceFiles(userLevel bool) (map[string]string, []string, error) {
 			return nil, nil, err
 		}
 	} else {
-		cfg, b, err := loadProject(".")
+		cfg, b, err := loadProject(".", outputs...)
 		if err != nil {
 			return nil, nil, err
 		}

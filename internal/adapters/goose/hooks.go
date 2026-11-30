@@ -67,7 +67,7 @@ func (d hooksDoc) MarshalJSON() ([]byte, error) {
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) (string, error) {
 	hooksPath := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	scriptsDir := filepath.ToSlash(filepath.Dir(hooksPath))
-	doc := buildHooks(hooks, scriptsDir)
+	doc := buildHooksInto(sess.Notes(), hooks, scriptsDir)
 	if doc == nil {
 		return "", nil
 	}
@@ -87,19 +87,19 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	return filepath.ToSlash(filepath.Dir(filepath.Dir(hooksPath))), nil
 }
 
-func buildHooks(hooks []spec.Entry, scriptDirs ...string) *hooksDoc {
+func buildHooksInto(notes *emit.Notes, hooks []spec.Entry, scriptDirs ...string) *hooksDoc {
 	scriptsDir := emit.HookScriptsDir(target)
 	if len(scriptDirs) > 0 {
 		scriptsDir = scriptDirs[0]
 	}
-	return buildHooksWith(hooks, func(command string, meta map[string]any) string {
+	return buildHooksWith(notes, hooks, func(command string, meta map[string]any) string {
 		return emit.RewriteNeutralHookPath(emit.RewriteHookRoot(command, target, meta), scriptsDir, len(emit.HookArgs(target, meta)) > 0)
 	}, func(path string) string {
 		return emit.RewriteNeutralHookPath(emit.RewriteHookRoot(path, target), scriptsDir)
 	})
 }
 
-func buildHooksWith(hooks []spec.Entry, rewrite func(string, map[string]any) string, rewriteBare func(string) string) *hooksDoc {
+func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string, rewriteBare func(string) string) *hooksDoc {
 	type groupKey struct{ event, matcher string }
 	byKey := map[groupKey][]hookAction{}
 	var order []groupKey
@@ -136,9 +136,9 @@ func buildHooksWith(hooks []spec.Entry, rewrite func(string, map[string]any) str
 			})
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "x-goose.on_failure", invalidOnFailure,
+	notes.FieldNoOp(target, spec.KindHook, "x-goose.on_failure", invalidOnFailure,
 		"Goose accepts only allow or block")
-	emit.NoteFieldNoOp(target, spec.KindHook, "x-goose.on_failure", misplacedOnFailure,
+	notes.FieldNoOp(target, spec.KindHook, "x-goose.on_failure", misplacedOnFailure,
 		"Goose reads the failure policy only on PreToolUse")
 	if len(order) == 0 {
 		return nil

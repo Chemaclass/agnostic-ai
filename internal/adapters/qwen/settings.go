@@ -20,10 +20,10 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun 
 	hooksPath := emit.OutputHooksFile(cfg, target, path)
 	files := map[string]map[string]any{path: {}}
 	model := map[string]any{}
-	if name := emit.SettingsModel(b.Settings, target); name != "" {
+	if name := sess.Notes().SettingsModel(b.Settings, target); name != "" {
 		model["name"] = name
 	}
-	if effort := emit.SettingsEffortLevel(b.Settings, target, (Adapter{}).SettingsEffortLevels()); effort != "" {
+	if effort := sess.Notes().SettingsEffortLevel(b.Settings, target, (Adapter{}).SettingsEffortLevels()); effort != "" {
 		model["reasoningEffort"] = effort
 	}
 	if len(model) > 0 {
@@ -32,23 +32,23 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun 
 	if permissions := emit.SettingsPermissions(b.Settings); permissions != nil {
 		files[path]["permissions"] = permissions
 	}
-	emit.MergeSettingsCustomKeys(files[path], b.Settings, target, "mcpServers", "hooks")
+	sess.Notes().MergeSettingsCustomKeys(files[path], b.Settings, target, "mcpServers", "hooks")
 	if files[mcpPath] == nil {
 		files[mcpPath] = map[string]any{}
 	}
-	if servers := buildMCPServers(b.MCPs); len(servers) > 0 {
+	if servers := buildMCPServers(b.MCPs, sess.Notes()); len(servers) > 0 {
 		files[mcpPath]["mcpServers"] = servers
 	}
-	emit.MergeSettingsCustomRecordMap(files[mcpPath], b.Settings, target, "mcpServers")
+	sess.Notes().MergeSettingsCustomRecordMap(files[mcpPath], b.Settings, target, "mcpServers")
 	hooks := b.HooksFor(target)
 	if files[hooksPath] == nil {
 		files[hooksPath] = map[string]any{}
 	}
-	if block := buildHooks(hooks); len(block) > 0 {
+	if block := buildHooks(hooks, sess.Notes()); len(block) > 0 {
 		files[hooksPath]["hooks"] = block
 	}
 	if native, ok := emit.SettingsCustomKeys(b.Settings, target)["hooks"]; ok {
-		files[hooksPath]["hooks"] = emit.MergeSettingsCustomValue(target, "hooks", files[hooksPath]["hooks"], native)
+		files[hooksPath]["hooks"] = sess.Notes().MergeSettingsCustomValue(target, "hooks", files[hooksPath]["hooks"], native)
 	}
 	for out, keys := range files {
 		if out == hooksPath {

@@ -50,7 +50,7 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 			return err
 		}
 	}
-	emit.NoteCoverageGap(target, spec.KindCommand, reserved,
+	sess.Notes().CoverageGap(target, spec.KindCommand, reserved,
 		"Kilo reserves the name goal for its own session-goals feature: it ignores a command file using it, warns, and offers it as /goal:command; rename the spec to run it as a plain command")
 	return nil
 }

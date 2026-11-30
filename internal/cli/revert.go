@@ -69,7 +69,7 @@ func newRevertCmd() *cobra.Command {
 			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
 				return err
 			}
-			cfg, b, err := loadProject(".")
+			cfg, b, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -118,8 +118,8 @@ func newRevertCmd() *cobra.Command {
 			if jsonOut {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
-			records, failures := collectRevert(cfg, b, opts)
-			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, len(failures) > 0)
+			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
+			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, len(failures) > 0, outputFor(cmd))
 			if len(failures) > 0 {
 				return failures[0].err
 			}
@@ -186,7 +186,7 @@ type revertFailure struct {
 // their companions and, for an unfiltered revert, the recorded backups
 // of outputs sync removed. It returns one record per path handled, in
 // the order handled. A shared path is reverted once.
-func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]revertRecord, []revertFailure) {
+func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions, notes *adapters.Notes) ([]revertRecord, []revertFailure) {
 	var records []revertRecord
 	var failures []revertFailure
 	seen := map[string]bool{}
@@ -213,7 +213,7 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions) ([]rev
 		return true
 	}
 
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(notes)
 	for _, t := range opts.targets {
 		inTarget := func(err error) error { return adapters.TargetError(t, err) }
 		adapter, err := adapters.Resolve(t)
@@ -308,7 +308,8 @@ func removeEmptiedFolders(path string) {
 // its files under -v, and its counts. A closing line sums the run, so a
 // revert that found nothing says so. stopped marks a walk an error ended
 // early, whose counts are partial.
-func printRevert(groups []string, records []revertRecord, dryRun, stopped bool) {
+func printRevert(groups []string, records []revertRecord, dryRun, stopped bool, outputs ...runOutput) {
+	out := selectOutput(outputs)
 	var total revertTally
 	for _, g := range groups {
 		var tally revertTally
@@ -326,14 +327,14 @@ func printRevert(groups []string, records []revertRecord, dryRun, stopped bool) 
 				tally.add(rec.action)
 			}
 		}
-		if tally == (revertTally{}) && (verbosity < levelVerbose || len(files) == 0) {
+		if tally == (revertTally{}) && (out.verbosity < levelVerbose || len(files) == 0) {
 			continue
 		}
-		summaryf("\U00002190 revert %s\n", g)
+		out.summaryf("\U00002190 revert %s\n", g)
 		for _, line := range files {
-			verbosef("%s", line)
+			out.verbosef("%s", line)
 		}
-		tally.report(dryRun)
+		tally.report(dryRun, out)
 		total.restored += tally.restored
 		total.removed += tally.removed
 		total.preserved += tally.preserved
@@ -341,10 +342,10 @@ func printRevert(groups []string, records []revertRecord, dryRun, stopped bool) 
 	}
 	if stopped {
 		// The walk ended at the error, so the counts cover only part of it.
-		summaryf("%s\n", total.stoppedLine())
+		out.summaryf("%s\n", total.stoppedLine())
 		return
 	}
-	summaryf("%s\n", total.closingLine(dryRun))
+	out.summaryf("%s\n", total.closingLine(dryRun))
 }
 
 // stoppedLine closes a revert that an error ended early.
@@ -529,22 +530,23 @@ func (t *revertTally) addRestore(action string) {
 	}
 }
 
-func (t revertTally) report(dryRun bool) {
+func (t revertTally) report(dryRun bool, outputs ...runOutput) {
+	out := selectOutput(outputs)
 	verb := ""
 	if dryRun {
 		verb = "would be "
 	}
 	if t.restored > 0 {
-		summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
+		out.summaryf("    %d file%s %srestored from .bak\n", t.restored, plural(t.restored), verb)
 	}
 	if t.removed > 0 {
-		summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
+		out.summaryf("    %d file%s %sremoved\n", t.removed, plural(t.removed), verb)
 	}
 	if t.preserved > 0 {
-		summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
+		out.summaryf("    %d file%s preserved (no .bak; pass --force to delete)\n", t.preserved, plural(t.preserved))
 	}
 	if t.kept > 0 {
-		summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
+		out.summaryf("    %d file%s kept in the source tree\n", t.kept, plural(t.kept))
 	}
 }
 
@@ -640,7 +642,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 // file restored, removed, preserved, or skipped per target.
 func runRevertJSON(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, opts revertOptions) error {
 	opts.keepGoing = true
-	records, failures := collectRevert(cfg, b, opts)
+	records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
 
 	out := jsonOutput{Version: "1", Command: "revert", DryRun: opts.dryRun}
 	for _, rec := range records {

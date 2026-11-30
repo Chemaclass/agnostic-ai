@@ -33,7 +33,7 @@ func noteOversizedRules(sess *emit.Session, rules []spec.Entry, entryDir func(sp
 		}
 	}
 	sess.ReportEntryNotes(oversized, func(rules []spec.Entry) {
-		emit.NoteSurfaceGap(target, spec.KindRule, len(rules), ruleTooLongSurface, ruleTooLongReason)
+		sess.Notes().SurfaceGap(target, spec.KindRule, len(rules), ruleTooLongSurface, ruleTooLongReason)
 	})
 	return nil
 }
@@ -87,7 +87,8 @@ const invalidTriggerOverrideReason = "the rule's native antigravity trigger is e
 // noteInvalidTriggerOverrides buffers one coverage note per rule whose
 // `x-antigravity.trigger` override (see ruleTrigger) could not be
 // honored, so it rendered as `manual` instead.
-func noteInvalidTriggerOverrides(rules []spec.Entry) {
+func noteInvalidTriggerOverrides(rules []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	invalid := 0
 	for _, r := range rules {
 		m := emit.ResolveMeta(r.Meta, target)
@@ -95,7 +96,7 @@ func noteInvalidTriggerOverrides(rules []spec.Entry) {
 			invalid++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindRule, "trigger", invalid, invalidTriggerOverrideReason)
+	notes.FieldNoOp(target, spec.KindRule, "trigger", invalid, invalidTriggerOverrideReason)
 }
 
 // AlwaysOnRule reports whether Antigravity injects r on every turn: the

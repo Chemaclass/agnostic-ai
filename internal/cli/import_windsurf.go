@@ -348,7 +348,7 @@ func noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) e
 			if err != nil {
 				return fmt.Errorf("resolve %s: %w", path, err)
 			}
-			summaryf("  ! delete %s after the next sync: sync writes it to %s, and Devin loads both folders\n",
+			importRunOutput().summaryf("  ! delete %s after the next sync: sync writes it to %s, and Devin loads both folders\n",
 				filepath.ToSlash(rel), filepath.ToSlash(dest)+"/")
 			return nil
 		})

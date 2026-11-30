@@ -174,11 +174,11 @@ func TestSyncCheck_ReportsAStrippedSettingsFileAsStale(t *testing.T) {
 	if got := checkJSONAction(t, ".claude/settings.json"); got != "stale" {
 		t.Errorf("--check --json action = %q, want stale", got)
 	}
-	logs := captureLogOut(t)
-	if _, err := runSyncStdout(t, "sync", "--check"); err == nil {
+	got, err := runSyncStdout(t, "sync", "--check")
+	if err == nil {
 		t.Error("--check exits non-zero on drift")
 	}
-	if got := logs.String(); !strings.Contains(got, "out of date") || strings.Contains(got, "no longer generated") {
+	if !strings.Contains(got, "out of date") || strings.Contains(got, "no longer generated") {
 		t.Errorf("--check lists the stripped file as out of date:\n%s", got)
 	}
 }

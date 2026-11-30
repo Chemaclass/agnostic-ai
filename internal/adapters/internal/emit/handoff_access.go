@@ -228,7 +228,7 @@ func (s *Session) PreserveHandoffConfig(cfg *config.Config, path, target string)
 	if handoffConfigPathWritable(path, target) {
 		return false, nil
 	}
-	NoteProject(fmt.Sprintf("%s: %s stays as configured; its handoff permissions are not writable", target, filepath.ToSlash(path)))
+	s.Notes().Project(fmt.Sprintf("%s: %s stays as configured; its handoff permissions are not writable", target, filepath.ToSlash(path)))
 	if len(claims) == 0 && sum == "" {
 		return true, nil
 	}
@@ -375,13 +375,13 @@ func (s *Session) HandoffAccess(cfg *config.Config, path, target, key string, dr
 	dir := SharedHandoffWriteRoot(cfg)
 	if dir == "" {
 		if _, candidate := sharedHandoffCandidate(cfg); candidate != "" {
-			NoteProject(fmt.Sprintf("%s: shared handoff store %s is unavailable or not private; use an ignored checkout store", target, filepath.ToSlash(candidate)))
+			s.Notes().Project(fmt.Sprintf("%s: shared handoff store %s is unavailable or not private; use an ignored checkout store", target, filepath.ToSlash(candidate)))
 		}
 		return "", handoffGrantsOfTheUser(path, target, ""), nil
 	}
 	slash := filepath.ToSlash(dir)
 	if unsafe := patternCharacters(target); unsafe != "" && strings.ContainsAny(dir, unsafe) {
-		NoteProject(fmt.Sprintf("%s: shared handoff store %s contains pattern characters (%s) and cannot be granted safely; use an ignored checkout store", target, slash, unsafe))
+		s.Notes().Project(fmt.Sprintf("%s: shared handoff store %s contains pattern characters (%s) and cannot be granted safely; use an ignored checkout store", target, slash, unsafe))
 		return "", handoffGrantsOfTheUser(path, target, ""), nil
 	}
 	if !s.HandoffConfigWritable(cfg, path, target) {
@@ -393,15 +393,15 @@ func (s *Session) HandoffAccess(cfg *config.Config, path, target, key string, dr
 			return "", kept, nil
 		}
 		if tracked, _ := handoffConfigTracked(path); tracked {
-			NoteProject(fmt.Sprintf("%s: %s is tracked by Git, so sync leaves its handoff permission alone; run `git rm --cached %s` so sync can manage it, since the store path is local to this machine", target, filepath.ToSlash(path), filepath.ToSlash(path)))
+			s.Notes().Project(fmt.Sprintf("%s: %s is tracked by Git, so sync leaves its handoff permission alone; run `git rm --cached %s` so sync can manage it, since the store path is local to this machine", target, filepath.ToSlash(path), filepath.ToSlash(path)))
 			return "", kept, nil
 		}
-		NoteProject(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %s to %s, keeping its other entries", target, filepath.ToSlash(path), handoffNativeEntry(target, slash), key))
+		s.Notes().Project(fmt.Sprintf("%s: %s stays as configured; to save shared handoffs, add %s to %s, keeping its other entries", target, filepath.ToSlash(path), handoffNativeEntry(target, slash), key))
 		return "", kept, nil
 	}
 	if err := s.CreateHandoffStore(dir, dryRun); err != nil {
 		if errors.Is(err, fs.ErrPermission) || errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.EROFS) {
-			NoteProject(fmt.Sprintf("%s: shared handoff store is unavailable (%v); use an ignored checkout store", target, err))
+			s.Notes().Project(fmt.Sprintf("%s: shared handoff store is unavailable (%v); use an ignored checkout store", target, err))
 			return "", handoffGrantsOfTheUser(path, target, ""), nil
 		}
 		return "", nil, err

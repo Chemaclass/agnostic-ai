@@ -37,7 +37,8 @@ func reservedSkillNames(e spec.Entry) []string {
 // Each note lists the specs by name. Sync hides a note whose text has not
 // changed since the last run, so a count alone would hide a second spec
 // that takes the place of a fixed one.
-func noteReservedNames(skills, commands, mcps []spec.Entry) {
+func noteReservedNames(skills, commands, mcps []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var namespace, computerUse, servers []string
 	for _, e := range append(append([]spec.Entry(nil), skills...), commands...) {
 		names := reservedSkillNames(e)
@@ -61,7 +62,7 @@ func noteReservedNames(skills, commands, mcps []spec.Entry) {
 	note := func(specs []string, text string) {
 		if len(specs) > 0 {
 			slices.Sort(specs)
-			emit.NoteProject("claude: " + text + ": " + strings.Join(specs, ", "))
+			notes.Project("claude: " + text + ": " + strings.Join(specs, ", "))
 		}
 	}
 	note(namespace, "Claude Code reserves the name anthropic-skills and does not load a skill or command that uses it; rename")
@@ -69,6 +70,6 @@ func noteReservedNames(skills, commands, mcps []spec.Entry) {
 	// A field note, so it still counts toward coverage.fail-on-notes and
 	// matches a coverage.accept rule for the MCP `name` field.
 	slices.Sort(servers)
-	emit.NoteFieldNoOp(target, spec.KindMCP, "name", len(servers),
+	notes.FieldNoOp(target, spec.KindMCP, "name", len(servers),
 		"Claude Code reserves the names of its built-in servers and skips a server that uses one; rename "+strings.Join(servers, ", "))
 }

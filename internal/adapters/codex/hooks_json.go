@@ -60,9 +60,9 @@ func emitHooksJSON(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, d
 		return nil
 	}
 	if dryRun {
-		NoteHookTrust(path, body)
+		NoteHookTrust(path, body, sess.Notes())
 	} else if merged, err := os.ReadFile(path); err == nil {
-		NoteHookTrust(path, merged)
+		NoteHookTrust(path, merged, sess.Notes())
 	}
 	return nil
 }

@@ -14,8 +14,9 @@ import (
 // removes the leftovers the next sync would sweep. Files in sync are left
 // untouched. The sums of the files it writes go into the ledger, as a
 // sync records them. Returns the number of files written or removed.
-func fixDrift(reports []driftReport, backup bool) (int, error) {
-	sess := adapters.NewSession()
+func fixDrift(reports []driftReport, backup bool, outputs ...runOutput) (int, error) {
+	out := selectOutput(outputs)
+	sess := adapters.NewSession(out.notes)
 	if backup {
 		sess.SetBackup(true)
 		defer sess.SetBackup(false)
@@ -25,7 +26,7 @@ func fixDrift(reports []driftReport, backup bool) (int, error) {
 	// them up; they go through a session without the guard.
 	prior := readStateFile(".")
 	editGuardFor(false, prior).apply(sess)
-	merged := adapters.NewSession()
+	merged := adapters.NewSession(out.notes)
 	if backup {
 		merged.SetBackup(true)
 		defer merged.SetBackup(false)
@@ -35,7 +36,7 @@ func fixDrift(reports []driftReport, backup bool) (int, error) {
 	fixedMerged := map[string]mergedOutput{}
 	defer func() {
 		if err := errors.Join(recordOutputSums(".", fixed), recordBackups(".", syncBackups(prior.Backups, append(sess.Backups(), merged.Backups()...))), recordMergedFixes(".", fixedMerged, fixed), recordMergedRelease(".", releasedMerged)); err != nil {
-			fmt.Fprintf(os.Stderr, "! state file: %v\n", err)
+			_, _ = fmt.Fprintf(out.err, "! state file: %v\n", err)
 		}
 	}()
 	written := 0
@@ -132,14 +133,14 @@ func fixDrift(reports []driftReport, backup bool) (int, error) {
 		}
 	}
 	for _, p := range sessionPaths([]*adapters.Session{sess}, (*adapters.Session).RemovedEdits) {
-		summaryf("%s removed a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", bang(), p, p)
+		out.summaryf("%s removed a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", out.bang(), p, p)
 	}
 	for _, p := range sessionPaths([]*adapters.Session{sess}, (*adapters.Session).OverwroteEdits) {
-		summaryf("%s overwrote a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", bang(), p, p)
+		out.summaryf("%s overwrote a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", out.bang(), p, p)
 	}
 	if blocked := sessionPaths([]*adapters.Session{sess}, (*adapters.Session).BackupBlockedEdits); len(blocked) > 0 {
 		for _, p := range blocked {
-			fmt.Fprintf(os.Stderr, "%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", bang(), p, p)
+			_, _ = fmt.Fprintf(out.err, "%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.bang(), p, p)
 		}
 		return written, fmt.Errorf("kept %d hand-edited file%s whose .bak already exists", len(blocked), plural(len(blocked)))
 	}

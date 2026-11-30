@@ -106,12 +106,12 @@ func newLintCmd() *cobra.Command {
 				if err := checkLintFiles(files); err != nil {
 					return err
 				}
-				findings, err := lintFindingsForFiles(files)
+				findings, err := lintFindingsForFiles(files, outputFor(cmd))
 				if err != nil {
 					return err
 				}
 				if neutralCapabilities {
-					scope, loadErr := loadCheckScope(false)
+					scope, loadErr := loadCheckScope(false, outputFor(cmd))
 					if loadErr != nil {
 						return loadErr
 					}
@@ -122,7 +122,7 @@ func newLintCmd() *cobra.Command {
 					return printLintJSON(cmd, "lint", findings, strict)
 				}
 				if len(findings) == 0 {
-					if verbosity >= levelDefault {
+					if outputFor(cmd).verbosity >= levelDefault {
 						cmd.Printf("ok — %d file%s clean\n", len(files), plural(len(files)))
 					}
 					return nil
@@ -130,7 +130,7 @@ func newLintCmd() *cobra.Command {
 				printLintFindings(cmd, findings)
 				return lintExitErr(findings, strict)
 			}
-			scope, err := loadCheckScope(userLevel)
+			scope, err := loadCheckScope(userLevel, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -156,7 +156,7 @@ func newLintCmd() *cobra.Command {
 			}
 
 			if len(findings) == 0 {
-				if verbosity >= levelDefault {
+				if outputFor(cmd).verbosity >= levelDefault {
 					cmd.Printf("ok — %d spec%s clean\n", len(entries), plural(len(entries)))
 				}
 				return nil
@@ -183,7 +183,7 @@ func printLintFindings(cmd *cobra.Command, findings []lintFinding) {
 	errorCount, warnCount := countSeverity(findings, lintError), countSeverity(findings, lintWarn)
 	cmd.Printf("\n%d finding%s: %d error%s, %d warning%s\n",
 		len(findings), plural(len(findings)), errorCount, plural(errorCount), warnCount, plural(warnCount))
-	if verbosity >= levelDefault {
+	if outputFor(cmd).verbosity >= levelDefault {
 		cmd.Printf("Run `agnostic-ai explain %s` for a code's cause and fix.\n", findings[0].Code)
 	}
 }

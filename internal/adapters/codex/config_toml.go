@@ -28,9 +28,10 @@ import (
 // Hooks no longer render here. They land in `.codex/hooks.json` (see
 // emitHooksJSON) which natively supports per-hook `timeout` and
 // `statusMessage` metadata that the TOML schema discarded.
-func renderConfigTOML(settings, mcps []spec.Entry, cfg *config.CodexConfig, writableRoots []string, overlayBody string, overlayKeys map[string]bool) string {
-	portableModel := emit.SettingsModel(settings, target)
-	portableEffort := emit.SettingsEffortLevel(settings, target, nil)
+func renderConfigTOML(settings, mcps []spec.Entry, cfg *config.CodexConfig, writableRoots []string, overlayBody string, overlayKeys map[string]bool, collectors ...*emit.Notes) string {
+	notes := emit.FirstNotes(collectors)
+	portableModel := notes.SettingsModel(settings, target)
+	portableEffort := notes.SettingsEffortLevel(settings, target, nil)
 	effectiveCfg := &config.CodexConfig{Model: portableModel, ModelReasoningEffort: portableEffort}
 	if cfg != nil {
 		copy := *cfg
@@ -71,7 +72,7 @@ func renderConfigTOML(settings, mcps []spec.Entry, cfg *config.CodexConfig, writ
 		emit.WriteTOMLStringArray(&sb, "writable_roots", writableRoots)
 		sb.WriteString("\n")
 	}
-	writeMCPServers(&sb, mcps)
+	writeMCPServers(&sb, mcps, notes)
 	return sb.String()
 }
 
@@ -175,7 +176,8 @@ const (
 
 // NoteDroppedMCPFields buffers one note per spec field that no Codex MCP
 // table carries, for the project and the user config alike.
-func NoteDroppedMCPFields(mcps []spec.Entry) {
+func NoteDroppedMCPFields(mcps []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	descriptions, roots := 0, 0
 	for _, m := range mcps {
 		if m.Name == "" {
@@ -188,11 +190,12 @@ func NoteDroppedMCPFields(mcps []spec.Entry) {
 			roots++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindMCP, "description", descriptions, mcpDescriptionNoOpReason)
-	emit.NoteFieldNoOp(target, spec.KindMCP, "roots", roots, mcpRootsNoOpReason)
+	notes.FieldNoOp(target, spec.KindMCP, "description", descriptions, mcpDescriptionNoOpReason)
+	notes.FieldNoOp(target, spec.KindMCP, "roots", roots, mcpRootsNoOpReason)
 }
 
-func writeMCPServers(sb *strings.Builder, mcps []spec.Entry) {
+func writeMCPServers(sb *strings.Builder, mcps []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	// Sort by name for deterministic output.
 	sorted := append([]spec.Entry(nil), mcps...)
 	slices.SortFunc(sorted, func(a, b spec.Entry) int { return strings.Compare(a.Name, b.Name) })
@@ -201,11 +204,11 @@ func writeMCPServers(sb *strings.Builder, mcps []spec.Entry) {
 			continue
 		}
 		if _, dropped := mcpEnvironmentID(m.Meta); dropped != "" {
-			emit.NoteProject(fmt.Sprintf("codex mcp %s: experimental_environment: %s has no effect, since Codex now reads environment_id, the ID of a configured executor; set environment_id or remove the key", m.Name, dropped))
+			notes.Project(fmt.Sprintf("codex mcp %s: experimental_environment: %s has no effect, since Codex now reads environment_id, the ID of a configured executor; set environment_id or remove the key", m.Name, dropped))
 		}
 		writeMCPServerTable(sb, m)
 	}
-	NoteDroppedMCPFields(mcps)
+	NoteDroppedMCPFields(mcps, notes)
 }
 
 // mcpEnvironmentID returns the `environment_id` to write for an MCP
@@ -478,7 +481,7 @@ func writeMCPSharedFields(sb *strings.Builder, meta map[string]any) {
 // UserMCPServerTables renders each MCP server as its `[mcp_servers.<name>]`
 // table text, subtables included, keyed by server name, the same text the
 // project config.toml carries.
-func (Adapter) UserMCPServerTables(mcps []spec.Entry) map[string]string {
+func (Adapter) UserMCPServerTables(mcps []spec.Entry, collectors ...*emit.Notes) map[string]string {
 	out := map[string]string{}
 	for _, m := range mcps {
 		if m.Name == "" {
@@ -491,7 +494,8 @@ func (Adapter) UserMCPServerTables(mcps []spec.Entry) map[string]string {
 	return out
 }
 
-func notePreservedMemoryRoot(cfg *config.Config, path string) error {
+func notePreservedMemoryRoot(cfg *config.Config, path string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	if !cfg.RepoPersonalMemory() || !slices.Contains(cfg.Builtins, emit.MemoryBuiltin) {
 		return nil
 	}
@@ -522,6 +526,6 @@ func notePreservedMemoryRoot(cfg *config.Config, path string) error {
 			}
 		}
 	}
-	emit.NoteProject(fmt.Sprintf("codex: %s stays as you wrote it; to let Codex save personal memory, add %q to sandbox_workspace_write.writable_roots, keeping its other entries", filepath.ToSlash(path), filepath.ToSlash(dir)))
+	notes.Project(fmt.Sprintf("codex: %s stays as you wrote it; to let Codex save personal memory, add %q to sandbox_workspace_write.writable_roots, keeping its other entries", filepath.ToSlash(path), filepath.ToSlash(dir)))
 	return nil
 }

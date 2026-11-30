@@ -62,12 +62,12 @@ func (l *hookOwners) ownerFiltered(target, event, matcher, key, commandRegex str
 			}
 			// Sync reads the event and matcher after the `x-<target>`
 			// override on every target.
-			meta := adapters.TargetHook(target, native).Meta
+			meta := adapters.DiscardNotes.TargetHook(target, native).Meta
 			var keys []string
 			if commandHook(native.Meta) {
 				keys = syncedHookKeys(l.cfg, target, native)
 			} else {
-				keys = append(writtenHookKeys(native.Meta), writtenHookKeys(adapters.ResolveMeta(native.Meta, target))...)
+				keys = append(writtenHookKeys(native.Meta), writtenHookKeys(adapters.DiscardNotes.ResolveMeta(native.Meta, target))...)
 			}
 			if target == "crush" {
 				keys = crushHookOwnershipKeys(native, keys)
@@ -76,7 +76,7 @@ func (l *hookOwners) ownerFiltered(target, event, matcher, key, commandRegex str
 				id := hookIdentity(hookEventKey(meta), k)
 				filter := ""
 				if target == "factory" {
-					filter, _ = adapters.ResolveMeta(native.Meta, target)["commandRegex"].(string)
+					filter, _ = adapters.DiscardNotes.ResolveMeta(native.Meta, target)["commandRegex"].(string)
 				}
 				index[id] = append(index[id], hookOwnerMatcher{matcher: hookMatcher(meta), name: e.Name, commandRegex: filter})
 			}
@@ -151,7 +151,7 @@ func writtenHookKeys(meta map[string]any) []string {
 func syncedHookKeys(cfg *config.Config, target string, h spec.Entry) []string {
 	commands, ok := adapters.SyncedHookCommands(cfg, target, h)
 	if !ok {
-		meta := adapters.ResolveMeta(h.Meta, target)
+		meta := adapters.DiscardNotes.ResolveMeta(h.Meta, target)
 		args := stringSliceFromAny(meta["args"])
 		for _, c := range hookCommands(meta) {
 			commands = append(commands, adapters.ExecFormCommand(adapters.RewriteHookPath(c, target, meta), args))
@@ -235,7 +235,7 @@ func hookCommandsInEveryView(meta map[string]any) []string {
 	commands := hookCommands(meta)
 	for k := range meta {
 		if target, ok := strings.CutPrefix(k, "x-"); ok {
-			commands = append(commands, hookCommands(adapters.ResolveMeta(meta, target))...)
+			commands = append(commands, hookCommands(adapters.DiscardNotes.ResolveMeta(meta, target))...)
 		}
 	}
 	return commands
@@ -291,7 +291,7 @@ func (g *localImportGuard) ownsHookDoc(data []byte) bool {
 	if reason != "" {
 		return false
 	}
-	meta := adapters.ResolveMeta(native.Meta, target)
+	meta := adapters.DiscardNotes.ResolveMeta(native.Meta, target)
 	event, matcher := hookEventKey(meta), hookMatcher(meta)
 	if event == "" {
 		return false

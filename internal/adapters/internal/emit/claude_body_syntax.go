@@ -49,22 +49,30 @@ func ExpandsClaudeSyntax(target string, kind spec.Kind, syntax spec.ClaudeSyntax
 // on the first such line, silent reports nothing. Argument placeholders
 // in a command written as a skill only get the note, since its preamble
 // carries the arguments.
+func (notes *Notes) ReportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string) error {
+	return notes.reportClaudeBodySyntax(target, kind, entries, mode, false)
+}
+
 func ReportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string) error {
-	return reportClaudeBodySyntax(target, kind, entries, mode, false)
+	return (*Notes)(nil).ReportClaudeBodySyntax(target, kind, entries, mode)
 }
 
 // ReportUserSkillSyntax accounts for Kilo inline shell placeholders at trusted user paths.
-func ReportUserSkillSyntax(target string, entries []spec.Entry, mode, home, dir string) error {
+func (notes *Notes) ReportUserSkillSyntax(target string, entries []spec.Entry, mode, home, dir string) error {
 	trusted := false
 	if target == "kilo" && filepath.IsAbs(home) && filepath.IsAbs(dir) {
 		for _, root := range []string{".kilo", ".agents", ".claude"} {
 			trusted = trusted || filepath.Clean(dir) == filepath.Join(home, root, "skills")
 		}
 	}
-	return reportClaudeBodySyntax(target, spec.KindSkill, entries, mode, trusted)
+	return notes.reportClaudeBodySyntax(target, spec.KindSkill, entries, mode, trusted)
 }
 
-func reportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string, inlineShell bool) error {
+func ReportUserSkillSyntax(target string, entries []spec.Entry, mode, home, dir string) error {
+	return (*Notes)(nil).ReportUserSkillSyntax(target, entries, mode, home, dir)
+}
+
+func (notes *Notes) reportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string, inlineShell bool) error {
 	if mode == OnUnsupportedSilent {
 		return nil
 	}
@@ -92,7 +100,7 @@ func reportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry,
 			return fmt.Errorf("%s: %s reads %s in a %s as plain text; put the line in a ::target claude fence",
 				failAt, target, syntax, kind)
 		}
-		NoteFieldNoOp(target, kind, string(syntax), count,
+		notes.FieldNoOp(target, kind, string(syntax), count,
 			fmt.Sprintf("%s at %s; put the line in a ::target claude fence", claudeSyntaxEffect(syntax), strings.Join(locations, ", ")))
 	}
 	return nil

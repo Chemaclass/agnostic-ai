@@ -1132,7 +1132,7 @@ func codexMCPOAuthDoc(o codexMCPOAuth) map[string]any {
 
 func writeCodexMCPs(servers map[string]codexMCPEntry, dstDir string) (int, error) {
 	for _, note := range droppedCodexEnvironmentNotes(servers) {
-		keptf("note: %s\n", note)
+		importRunOutput().keptf("note: %s\n", note)
 	}
 	return writeMCPYAMLs("codex", codexMCPDocs(servers), dstDir)
 }

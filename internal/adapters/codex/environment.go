@@ -55,8 +55,8 @@ func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 	if len(envs) == 0 {
 		return nil
 	}
-	noteEnvironmentNoOps(envs)
-	doc := mergeEnvironments(envs)
+	noteEnvironmentNoOps(envs, sess.Notes())
+	doc := mergeEnvironments(envs, sess.Notes())
 	var sb strings.Builder
 	sb.WriteString("version = 1\n")
 	emit.WriteTOMLString(&sb, "name", doc.name)
@@ -74,7 +74,7 @@ func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 		command := actionCommand(m["command"])
 		if name == "" || command == "" {
 			if url, _ := m["url"].(string); name != "" && url != "" {
-				emit.NoteProject(fmt.Sprintf("codex: dev command %q has a url and no command, so it is not written as an action; a Codex action needs a command", name))
+				sess.Notes().Project(fmt.Sprintf("codex: dev command %q has a url and no command, so it is not written as an action; a Codex action needs a command", name))
 			}
 			continue
 		}
@@ -97,10 +97,11 @@ func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 	return sess.WriteFile(path, emit.WithHeader(sb.String(), emit.FormatTOML), dryRun)
 }
 
-func mergeEnvironments(envs []spec.Entry) environmentDoc {
+func mergeEnvironments(envs []spec.Entry, collectors ...*emit.Notes) environmentDoc {
+	notes := emit.FirstNotes(collectors)
 	var doc environmentDoc
 	for _, e := range envs {
-		m := emit.ResolveMeta(e.Meta, target)
+		m := notes.ResolveMeta(e.Meta, target)
 		name := e.Name
 		if s, ok := m["name"].(string); ok && s != "" {
 			name = s
@@ -188,25 +189,26 @@ func commandInDir(cwd, command string) string {
 }
 
 // noteEnvironmentNoOps notes each environment field Codex has no place for.
-func noteEnvironmentNoOps(envs []spec.Entry) {
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "install", emit.EnvironmentsWithField(target, envs, "install"),
+func noteEnvironmentNoOps(envs []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
+	notes.FieldNoOp(target, spec.KindEnvironment, "install", emit.EnvironmentsWithField(target, envs, "install"),
 		"Codex has no install step; put the commands in setup")
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "terminals", emit.EnvironmentsWithField(target, envs, "terminals"),
+	notes.FieldNoOp(target, spec.KindEnvironment, "terminals", emit.EnvironmentsWithField(target, envs, "terminals"),
 		"Codex has no terminal list; use dev-commands for actions")
 
 	counts := map[string]int{}
 	for _, e := range envs {
-		for k := range emit.ResolveMeta(e.Meta, target) {
+		for k := range notes.ResolveMeta(e.Meta, target) {
 			if !environmentSpecKeys[k] {
 				counts[k]++
 			}
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(counts)) {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, k, counts[k], "Codex has no file for it")
+		notes.FieldNoOp(target, spec.KindEnvironment, k, counts[k], "Codex has no file for it")
 	}
 
-	doc := mergeEnvironments(envs)
+	doc := mergeEnvironments(envs, notes)
 	for _, f := range actionFieldsWithoutEffect {
 		n := 0
 		for _, c := range doc.devCommands {
@@ -214,6 +216,6 @@ func noteEnvironmentNoOps(envs []spec.Entry) {
 				n++
 			}
 		}
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, "dev-commands."+f.field, n, f.reason)
+		notes.FieldNoOp(target, spec.KindEnvironment, "dev-commands."+f.field, n, f.reason)
 	}
 }

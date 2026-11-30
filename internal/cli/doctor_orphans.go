@@ -45,7 +45,8 @@ func confirmOrphanRemoval(cmd *cobra.Command, reader *bufio.Reader, path string)
 	return strings.EqualFold(answer, "y") || strings.EqualFold(answer, "yes"), nil
 }
 
-func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, confirm func(string) (bool, error)) (int, error) {
+func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, confirm func(string) (bool, error), outputs ...runOutput) (int, error) {
+	out := selectOutput(outputs)
 	state := readStateFile(".")
 	recorded, merged := state.Orphans, state.Merged
 	if orphanedCount(reports) == 0 {
@@ -60,8 +61,8 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 		return 0, err
 	}
 	bundle.ApplyModelTiers(cfg.Models)
-	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle), reports)
-	sess := adapters.NewSession()
+	generated, unloaded, renderErr := orphanGeneratedPaths(cfg, newTargetRenders(cfg, bundle, out.notes), reports)
+	sess := adapters.NewSession(out.notes)
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 	sess.SetBackup(backup)
 	removed, refused := 0, 0
@@ -174,7 +175,7 @@ func offerOrphanRemoval(cfg *config.Config, reports []driftReport, backup bool, 
 		reports[i].Orphaned = remaining
 	}
 	if refused > 0 {
-		reportRefusedOrphans(refused, unloaded, renderErr)
+		reportRefusedOrphans(refused, unloaded, renderErr, out)
 	}
 	return removed, nil
 }
@@ -194,7 +195,7 @@ func checkBackupDestination(backupPath string) error {
 
 // reportRefusedOrphans says why refused orphaned files stayed: sync could
 // not work out what the configuration generates.
-func reportRefusedOrphans(refused int, unloaded []string, renderErr error) {
+func reportRefusedOrphans(refused int, unloaded []string, renderErr error, out runOutput) {
 	var causes, fixes []string
 	if len(unloaded) > 0 {
 		causes = append(causes, "target"+plural(len(unloaded))+" "+strings.Join(unloaded, ", ")+" could not be loaded")
@@ -205,5 +206,5 @@ func reportRefusedOrphans(refused int, unloaded []string, renderErr error) {
 		causes = append(causes, "entry points could not be rendered")
 		fixes = append(fixes, "fix the render error")
 	}
-	keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
+	out.keptf("  ~ kept %d orphaned file%s: %s, so what they generate is unknown (%s, then run `agnostic-ai doctor --fix` again)\n", refused, plural(refused), strings.Join(causes, " and "), strings.Join(fixes, " and "))
 }

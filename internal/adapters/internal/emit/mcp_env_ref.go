@@ -176,18 +176,22 @@ func (f mcpEnvRefField) setValues(block, values map[string]any) {
 // changes the command. Neither
 // the slice nor its Meta maps are mutated.
 func RewriteMCPEnvRefs(target string, view MCPLaunchView, mcps []spec.Entry) []spec.Entry {
+	return (*Notes)(nil).RewriteMCPEnvRefs(target, view, mcps)
+}
+
+func (notes *Notes) RewriteMCPEnvRefs(target string, view MCPLaunchView, mcps []spec.Entry) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
 		if field, token, why, ok := unwritableLaunchRef(target, view, e.Meta); ok {
-			NoteFieldNoOp(target, spec.KindMCP, field, 1,
+			notes.FieldNoOp(target, spec.KindMCP, field, 1,
 				fmt.Sprintf("server %s reads %s in `%s`: %s, so sync leaves the server out instead of writing the reference as text. Write %s to pass the text through", e.Name, token.Display(), field, why, escapedDisplay(token)))
-			NoteEntryOmitted(target, spec.KindMCP, e.Name)
+			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		if hasMCPEnvRef(e.Meta) || hasMCPEnvRef(xBlock(e.Meta, target)) {
-			meta := rewriteMCPEnvRefBlock(target, e.Name, e.Meta)
+			meta := notes.rewriteMCPEnvRefBlock(target, e.Name, e.Meta)
 			if x := xBlock(e.Meta, target); x != nil {
-				meta[XPrefix+target] = rewriteMCPEnvRefBlock(target, e.Name, x)
+				meta[XPrefix+target] = notes.rewriteMCPEnvRefBlock(target, e.Name, x)
 			}
 			e.Meta = meta
 		}
@@ -461,10 +465,10 @@ func hasMCPEnvRef(block map[string]any) bool {
 	return false
 }
 
-func rewriteMCPEnvRefBlock(target, server string, block map[string]any) map[string]any {
+func (notes *Notes) rewriteMCPEnvRefBlock(target, server string, block map[string]any) map[string]any {
 	out := maps.Clone(block)
 	if target == "codex" {
-		forwardCodexMCPEnvRefs(server, out)
+		notes.forwardCodexMCPEnvRefs(server, out)
 		return out
 	}
 	forms := mcpEnvRefTargets[target]
@@ -481,7 +485,7 @@ func rewriteMCPEnvRefBlock(target, server string, block map[string]any) map[stri
 				continue
 			}
 			if token, why, ok := forms.unwritable(f.syntax, s); ok {
-				noteMCPEnvRefDropped(target, server, f.name, key, token, why)
+				notes.noteMCPEnvRefDropped(target, server, f.name, key, token, why)
 				continue
 			}
 			rewritten[key] = f.syntax.Write(s)
@@ -525,7 +529,7 @@ func unforwardable(value string) spec.EnvRefToken {
 // any other header of exactly `${NAME}` joins `env_http_headers`.
 // developers.openai.com/codex/config-reference documents no inline
 // expansion, so every other reference is left out.
-func forwardCodexMCPEnvRefs(server string, block map[string]any) {
+func (notes *Notes) forwardCodexMCPEnvRefs(server string, block map[string]any) {
 	if env, ok := block["env"].(map[string]any); ok {
 		kept := map[string]any{}
 		forwarded, _ := block["env_vars"].([]any)
@@ -543,10 +547,10 @@ func forwardCodexMCPEnvRefs(server string, block map[string]any) {
 					forwarded = append(forwarded, name)
 				}
 			case whole:
-				NoteFieldNoOp("codex", spec.KindMCP, "env."+key, 1,
+				notes.FieldNoOp("codex", spec.KindMCP, "env."+key, 1,
 					fmt.Sprintf("server %s: `env_vars` cannot rename a variable, so sync leaves `env.%s` out of .codex/config.toml. Name the variable after the key (%s) to forward it", server, key, spec.EnvRef(key)))
 			default:
-				noteMCPEnvRefDropped("codex", server, "env", key, unforwardable(s), "Codex forwards only a whole `${NAME}`, as `env_vars`")
+				notes.noteMCPEnvRefDropped("codex", server, "env", key, unforwardable(s), "Codex forwards only a whole `${NAME}`, as `env_vars`")
 			}
 		}
 		setOrDelete(block, "env", kept)
@@ -579,7 +583,7 @@ func forwardCodexMCPEnvRefs(server string, block map[string]any) {
 				}
 				continue
 			}
-			noteMCPEnvRefDropped("codex", server, "headers", key, unforwardable(s), "Codex reads a header from the environment only as a whole value or as `Authorization: Bearer ${NAME}`")
+			notes.noteMCPEnvRefDropped("codex", server, "headers", key, unforwardable(s), "Codex reads a header from the environment only as a whole value or as `Authorization: Bearer ${NAME}`")
 		}
 		setOrDelete(block, "headers", kept)
 		setOrDelete(block, "env_http_headers", envHeaders)
@@ -610,12 +614,12 @@ func setOrDelete(block map[string]any, key string, values map[string]any) {
 	block[key] = values
 }
 
-func noteMCPEnvRefDropped(target, server, field, key string, token spec.EnvRefToken, why string) {
+func (notes *Notes) noteMCPEnvRefDropped(target, server, field, key string, token spec.EnvRefToken, why string) {
 	hint := ""
 	if token.Known() {
 		hint = ". Write " + escapedDisplay(token) + " to pass the text through"
 	}
-	NoteFieldNoOp(target, spec.KindMCP, field+"."+key, 1,
+	notes.FieldNoOp(target, spec.KindMCP, field+"."+key, 1,
 		fmt.Sprintf("server %s reads %s: %s, so sync leaves the key out instead of writing the reference as text%s", server, token.Display(), why, hint))
 }
 

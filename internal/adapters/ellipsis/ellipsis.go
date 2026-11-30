@@ -69,12 +69,12 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	noteIgnoredSettings(b.Settings)
-	environment, environmentName, err := planEnvironment(b, cfg)
+	noteIgnoredSettings(b.Settings, sess.Notes())
+	environment, environmentName, err := planEnvironment(b, cfg, sess.Notes())
 	if err != nil {
 		return err
 	}
-	review, err := planReview(b, cfg, environmentName)
+	review, err := planReview(b, cfg, environmentName, sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -91,7 +91,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 // planReview renders the review file. environmentName is the environment
 // the review runs in, or "" when none is selected.
-func planReview(b spec.Bundle, cfg *config.Config, environmentName string) (*plannedFile, error) {
+func planReview(b spec.Bundle, cfg *config.Config, environmentName string, collectors ...*emit.Notes) (*plannedFile, error) {
+	notes := emit.FirstNotes(collectors)
 	prompt := reviewPrompt(b.Reviews)
 	if prompt == "" {
 		return nil, nil
@@ -105,7 +106,7 @@ func planReview(b spec.Bundle, cfg *config.Config, environmentName string) (*pla
 		if _, set := emit.SettingsCustomKeys(b.Settings, target)["reviewer"]; set {
 			kept = keepDeployed(path)
 		}
-		return kept, reportProblems(problems, cfg.OnUnsupported, "code-review file")
+		return kept, reportProblems(problems, cfg.OnUnsupported, "code-review file", notes)
 	}
 	doc, err := render(file, prompt)
 	if err != nil {
@@ -127,7 +128,8 @@ func keepDeployed(path string) *plannedFile {
 
 // reportProblems turns what stops the file into a note, or an error under
 // `on-unsupported: error`. Silent mode skips it like every other note.
-func reportProblems(problems []string, mode, what string) error {
+func reportProblems(problems []string, mode, what string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	switch mode {
 	case emit.OnUnsupportedSilent:
 		return nil
@@ -135,17 +137,18 @@ func reportProblems(problems []string, mode, what string) error {
 		return fmt.Errorf("ellipsis: no %s written: %s", what, strings.Join(problems, "; "))
 	}
 	for _, p := range problems {
-		emit.NoteProject(fmt.Sprintf("ellipsis: no %s written: %s", what, p))
+		notes.Project(fmt.Sprintf("ellipsis: no %s written: %s", what, p))
 	}
 	return nil
 }
 
 // noteIgnoredSettings reports the portable settings fields a review file
 // has no key for. Reviewer model and GitHub access live under x-ellipsis.
-func noteIgnoredSettings(settings []spec.Entry) {
+func noteIgnoredSettings(settings []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var models, permissions, protected int
 	for _, entry := range settings {
-		if emit.SettingsModel([]spec.Entry{entry}, target) != "" {
+		if notes.SettingsModel([]spec.Entry{entry}, target) != "" {
 			models++
 		}
 		if emit.SettingsPermissions([]spec.Entry{entry}) != nil {
@@ -155,7 +158,7 @@ func noteIgnoredSettings(settings []spec.Entry) {
 			protected++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "model", models, "the reviewer's model is x-ellipsis.reviewer.<engine>.model; no portable model reaches it")
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", permissions, "a review file has no command permissions; GitHub access is x-ellipsis.reviewer.permissions")
-	emit.NoteFieldNoOp(target, spec.KindSettings, "protected", protected, "a review file cannot block edits")
+	notes.FieldNoOp(target, spec.KindSettings, "model", models, "the reviewer's model is x-ellipsis.reviewer.<engine>.model; no portable model reaches it")
+	notes.FieldNoOp(target, spec.KindSettings, "permissions", permissions, "a review file has no command permissions; GitHub access is x-ellipsis.reviewer.permissions")
+	notes.FieldNoOp(target, spec.KindSettings, "protected", protected, "a review file cannot block edits")
 }

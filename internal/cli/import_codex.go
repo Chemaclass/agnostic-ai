@@ -130,19 +130,19 @@ func importFromCodexWithOpts(root string, src config.Sources, opts importCodexOp
 	}
 	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindReview: reviews, spec.KindEnvironment: environments}, "")
 	if overlaySeeded {
-		summaryf("  → %s seeded from %s (carries model/sandbox/history/etc. across re-syncs)\n",
+		importRunOutput().summaryf("  → %s seeded from %s (carries model/sandbox/history/etc. across re-syncs)\n",
 			codexOverlayRelPath(), codexConfigTOML)
 	}
 	if effortPromoted {
-		summaryf("  → %s seeded with model_reasoning_effort from %s (sync writes it for every target)\n",
+		importRunOutput().summaryf("  → %s seeded with model_reasoning_effort from %s (sync writes it for every target)\n",
 			filepath.Join(src.Settings, codexSettingsSpec), codexConfigTOML)
 	}
 	if execPoliciesSeeded {
-		summaryf("  → %s seeded from %s (sync re-emits prefix_rule entries)\n",
+		importRunOutput().summaryf("  → %s seeded from %s (sync re-emits prefix_rule entries)\n",
 			filepath.Join(agnosticOverlayDir, codexExecPoliciesOverlayFile), codexExecPoliciesFile)
 	}
 	for _, h := range helpers {
-		summaryf("  → %s seeded from .codex/%s\n",
+		importRunOutput().summaryf("  → %s seeded from .codex/%s\n",
 			filepath.Join(agnosticOverlayDir, "codex", h), h)
 	}
 	return nil
@@ -496,7 +496,7 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 			// so it holds nothing the spec lacks.
 			return nil
 		}
-		summaryf("  ! skipped %s: already exists (likely from a prior import); review %s for unique content to merge by hand\n", path, filepath.ToSlash(source))
+		importRunOutput().summaryf("  ! skipped %s: already exists (likely from a prior import); review %s for unique content to merge by hand\n", path, filepath.ToSlash(source))
 		return nil
 	}
 

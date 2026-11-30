@@ -69,11 +69,11 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(unmappedTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Gemini tool name; set x-gemini.tools directly for those, or drop the field to inherit every tool from the parent session")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Gemini tool name; set x-gemini.tools directly for those, or drop the field to inherit every tool from the parent session")
 	})
 	sess.ReportEntryNotes(renamedMCP, func(agents []spec.Entry) {
 		if len(agents) > 0 {
-			emit.NoteProject(fmt.Sprintf("gemini: x-gemini.mcpServers on %d agent spec(s) is written as mcp_servers, the only per-agent MCP key Gemini's agent loader accepts; rename it in the spec", len(agents)))
+			sess.Notes().Project(fmt.Sprintf("gemini: x-gemini.mcpServers on %d agent spec(s) is written as mcp_servers, the only per-agent MCP key Gemini's agent loader accepts; rename it in the spec", len(agents)))
 		}
 	})
 	return nil

@@ -251,11 +251,11 @@ func folderFingerprint(files map[string]string) string {
 // returned even with an error, and is nil under dryRun, so a sync that
 // fails later can put the links back once the trees written in their
 // place are rolled back.
-func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, dryRun bool) (*adapters.Session, error) {
+func (st *sharedSkillsState) reconcile(prior []string, previous syncStateFile, dryRun bool, collectors ...*adapters.Notes) (*adapters.Session, error) {
 	if dryRun {
 		return nil, nil
 	}
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(collectors...)
 	sess.SetProjectRoot(".")
 	sess.StartTransaction()
 	keep := map[string]string{}
@@ -478,7 +478,8 @@ func (st *sharedSkillsState) capturedDiffersUnder(p string) bool {
 // untouched. Each swap goes through sess, so a transaction there puts
 // the folder back before the target sessions undo what they wrote in it.
 // Returns the links now in place.
-func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool) []skillLink {
+func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool, outputs ...runOutput) []skillLink {
+	out := selectOutput(outputs)
 	var applied []skillLink
 	warned := false
 	warn := func(err error) {
@@ -501,7 +502,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool) []skillL
 			continue
 		}
 		if dryRun {
-			summaryf("  would link %s -> %s\n", l.path, rel)
+			out.summaryf("  would link %s -> %s\n", l.path, rel)
 			continue
 		}
 		if err := config.CheckProjectLinks(".", l.path, "write", false); err != nil {
@@ -528,7 +529,7 @@ func (st *sharedSkillsState) apply(sess *adapters.Session, dryRun bool) []skillL
 		created++
 	}
 	if !dryRun && created > 0 {
-		summaryf("  linked %d shared skill folder%s\n", created, plural(created))
+		out.summaryf("  linked %d shared skill folder%s\n", created, plural(created))
 	}
 	return applied
 }

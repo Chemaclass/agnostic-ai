@@ -93,7 +93,7 @@ func printImportSummary(counts importKindCounts, note string) {
 	// counts everything it read.
 	line := importSummaryLine(counts, 0, importScopeTarget, note)
 	if importSummaries == nil || importRecording == nil || importTxn == nil {
-		summaryf("%s", line)
+		importRunOutput().summaryf("%s", line)
 		return
 	}
 	holdImportSummary(importScopeTarget, note, line, importHookConfig)
@@ -112,7 +112,7 @@ func holdImportSummary(source, note, line string, cfg *config.Config) {
 		slot.dirs = sourceDirsByKind(cfg.Sources)
 	}
 	importSummaries.slots = append(importSummaries.slots, slot)
-	summaryf(importSummaryMark, len(importSummaries.slots)-1)
+	importRunOutput().summaryf(importSummaryMark, len(importSummaries.slots)-1)
 }
 
 // endImportSummary gives source, which finished, its summary line when

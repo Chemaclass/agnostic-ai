@@ -75,9 +75,9 @@ func mcpTransportUnstated(e spec.Entry, targets []string) bool {
 	return true
 }
 
-func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target string, adapter adapters.Adapter, base []adapters.CapturedFile, notes []adapters.Note) (map[string]compareResult, []compareNote, error) {
+func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target string, adapter adapters.Adapter, base []adapters.CapturedFile, notes []adapters.Note, omitted bool) (map[string]compareResult, []compareNote, error) {
 	results := make(map[string]compareResult, len(fields))
-	if len(base) == 0 || adapters.OmittedEntry(target, spec.KindMCP, e.Name) {
+	if len(base) == 0 || omitted {
 		result := noMCPOutputResult(notes, target)
 		for _, field := range fields {
 			results[field] = result
@@ -99,7 +99,6 @@ func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target 
 		value := mcpCompareValue(e, field, target)
 		if field == "type" {
 			absent, err := captureEmit(adapter, spec.Bundle{}, cfg)
-			adapters.DrainNotes()
 			if err != nil {
 				r.Status, r.Reason = statusUnknown, "the adapter cannot isolate this server's transport"
 				results[field] = r
@@ -134,7 +133,7 @@ func classifyMCPEntry(cfg *config.Config, e spec.Entry, fields []string, target 
 			continue
 		}
 		projection := mcpFieldVariant(e, field, target, base)
-		variant, _, err := captureEntry(adapter, cfg, target, projection)
+		variant, _, _, err := captureEntry(adapter, cfg, target, projection)
 		if err != nil {
 			r.Status, r.Reason = statusUnknown, "the adapter cannot emit a valid comparison for this field"
 			results[field] = r

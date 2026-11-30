@@ -15,8 +15,8 @@ func HooksFilePath(cfg *config.Config) string {
 
 // HookDoc renders the hooks file sync writes for h alone, or nil when h
 // produces no handler.
-func HookDoc(h spec.Entry) ([]byte, error) {
-	doc := buildHooks([]spec.Entry{h})
+func HookDoc(h spec.Entry, notes *emit.Notes) ([]byte, error) {
+	doc := buildHooks([]spec.Entry{h}, notes)
 	if doc == nil {
 		return nil, nil
 	}

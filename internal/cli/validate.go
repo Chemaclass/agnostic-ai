@@ -45,7 +45,7 @@ func newValidateCmd() *cobra.Command {
 			if err := checkValidateJSONFlags(cmd, asJSON); err != nil {
 				return err
 			}
-			scope, err := loadCheckScope(userLevel)
+			scope, err := loadCheckScope(userLevel, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -60,7 +60,7 @@ func newValidateCmd() *cobra.Command {
 			_, deadNotes := deadSpecIssues(scope)
 			notes = append(notes, deadNotes...)
 			reportNotes(cmd, notes)
-			issues := scopeValidationIssues(scope)
+			issues := scopeValidationIssues(scope, outputFor(cmd))
 			if asJSON {
 				if len(entries) == 0 {
 					cmd.PrintErrln(scope.emptyHint())
@@ -91,7 +91,7 @@ func newValidateCmd() *cobra.Command {
 
 // scopeValidationIssues is every issue validate reports for scope: the
 // scope-wide checks, then, when it holds specs, the per-entry ones.
-func scopeValidationIssues(scope checkScope) []validationIssue {
+func scopeValidationIssues(scope checkScope, outputs ...runOutput) []validationIssue {
 	b := scope.bundle
 	entries := b.All()
 	var scopeIssues []validationIssue
@@ -127,7 +127,7 @@ func scopeValidationIssues(scope checkScope) []validationIssue {
 	// same spec the command line does.
 	issues = append(issues, unparsedFrontmatterIssues(entries)...)
 	issues = append(issues, lintEntries(entries)...)
-	issues = append(issues, lintHookEvents(entries, scope.hookTargets)...)
+	issues = append(issues, lintHookEvents(entries, scope.hookTargets, outputs...)...)
 	// Here too, so the web client refuses what the command line does.
 	rejected, _ := deadSpecIssues(scope)
 	issues = append(issues, rejected...)
@@ -216,7 +216,7 @@ func issuesError(issues []validationIssue) error {
 // reportLoaded prints how many specs validate read, and the verdict when
 // none has an issue, so a clean run is one line. --quiet drops the line.
 func reportLoaded(cmd *cobra.Command, specs int, clean bool) {
-	if verbosity < levelDefault {
+	if outputFor(cmd).verbosity < levelDefault {
 		return
 	}
 	verdict := ""
@@ -304,7 +304,7 @@ type validationIssue struct {
 // `x-<target>` override, no target the hook emits to knows. One target
 // knowing it is enough, as sync writes it there and notes the others
 // (e.g. claude's `Notification` is fine beside codex).
-func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
+func lintHookEvents(entries []spec.Entry, targets []string, outputs ...runOutput) []validationIssue {
 	var out []validationIssue
 	for _, e := range entries {
 		if e.Kind != spec.KindHook {
@@ -351,7 +351,7 @@ func lintHookEvents(entries []spec.Entry, targets []string) []validationIssue {
 		out = append(out, validationIssue{
 			Path:    e.Path,
 			Field:   "event",
-			Message: "unknown hook event " + quote(event) + " for targets " + commaList(scoped) + "; supported events: " + supportedEventsHint(sortedKeys(allowed)),
+			Message: "unknown hook event " + quote(event) + " for targets " + commaList(scoped) + "; supported events: " + supportedEventsHint(sortedKeys(allowed), outputs...),
 		})
 	}
 	return out
@@ -370,8 +370,8 @@ const hookEventsFullList = "rerun with -v for the full list"
 // supportedEventsHint lists events. When there are more than fit one
 // readable line it names the first few and how to see the rest, which
 // --verbose prints in full.
-func supportedEventsHint(events []string) string {
-	if len(events) <= hookEventsShown || verbosity >= levelVerbose {
+func supportedEventsHint(events []string, outputs ...runOutput) string {
+	if len(events) <= hookEventsShown || selectOutput(outputs).verbosity >= levelVerbose {
 		return commaList(events)
 	}
 	return fmt.Sprintf("%s, +%d more (%s); or use on: for a portable event",

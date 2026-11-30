@@ -49,7 +49,7 @@ func (p claudeHookPin) apply(doc map[string]any, root, path string) {
 			if rel, err := filepath.Rel(root, path); err == nil {
 				path = rel
 			}
-			summaryf("  → %s keeps target: claude (%s)\n", filepath.ToSlash(path), reason)
+			importRunOutput().summaryf("  → %s keeps target: claude (%s)\n", filepath.ToSlash(path), reason)
 			return
 		}
 	}

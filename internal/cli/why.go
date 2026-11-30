@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -87,7 +86,7 @@ func newWhyCmd() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			readLedger(".").warnNewer()
-			cfg, bundle, err := loadProject(".")
+			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -123,7 +122,6 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 
 	// Silence per-adapter capability warnings during the multi-adapter
 	// capture sweep below.
-	defer swapWarner(io.Discard)()
 
 	if err := adapters.ValidateScopedRules(cfg, b, cfg.Targets); err != nil {
 		return whyOutput{}, err

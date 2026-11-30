@@ -42,9 +42,10 @@ func (Adapter) TranslateAgentCapability(rule string) ([]string, bool) {
 	return nativePermissionName(agentRule(rule))
 }
 
-func reportPermissionWidening(settings []spec.Entry, mode string) error {
+func reportPermissionWidening(settings []spec.Entry, mode string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	for _, entry := range settings {
-		if _, overridden := nativePermission(entry)["edit"]; overridden {
+		if _, overridden := nativePermission(entry, notes)["edit"]; overridden {
 			return nil
 		}
 	}
@@ -64,7 +65,7 @@ func reportPermissionWidening(settings []spec.Entry, mode string) error {
 					continue
 				}
 				line := fmt.Sprintf("permissions.%s rule %s becomes OpenCode's edit permission, which also covers edit and patch", list, rule)
-				if err := emit.ReportWidening(target, entry.Path, line, mode); err != nil {
+				if err := notes.ReportWidening(target, entry.Path, line, mode); err != nil {
 					return err
 				}
 			}

@@ -128,7 +128,7 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 				if rel, inside := pathBelow(root, dstPath); inside {
 					shown = rel
 				}
-				keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
+				importRunOutput().keptf("note: %s keeps its scoped %s; Claude Code gets the plain tools. To widen it for every tool, edit the spec\n", shown, scopedToolsKey(meta))
 			}
 		}
 		if err := importMkdirAll(filepath.Dir(dstPath), 0o755); err != nil {

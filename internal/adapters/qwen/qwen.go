@@ -85,10 +85,10 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 		return true
 	}
 	keys := map[string]any{}
-	emit.MergeSettingsCustomKeys(keys, []spec.Entry{e}, target, "mcpServers")
-	emit.MergeSettingsCustomRecordMap(keys, []spec.Entry{e}, target, "mcpServers")
-	return emit.SettingsModel([]spec.Entry{e}, target) != "" ||
-		emit.SettingsEffortLevel([]spec.Entry{e}, target, (Adapter{}).SettingsEffortLevels()) != "" ||
+	emit.DiscardNotes.MergeSettingsCustomKeys(keys, []spec.Entry{e}, target, "mcpServers")
+	emit.DiscardNotes.MergeSettingsCustomRecordMap(keys, []spec.Entry{e}, target, "mcpServers")
+	return emit.DiscardNotes.SettingsModel([]spec.Entry{e}, target) != "" ||
+		emit.DiscardNotes.SettingsEffortLevel([]spec.Entry{e}, target, (Adapter{}).SettingsEffortLevels()) != "" ||
 		emit.SettingsPermissions([]spec.Entry{e}) != nil || len(keys) > 0
 }
 

@@ -20,7 +20,8 @@ import (
 // empty map when no spec contributes a value, so the caller can layer it
 // unconditionally. Claude-specific `outputs.claude.settings` config is
 // layered on top by the caller and therefore overrides these values.
-func buildSpecSettings(entries []spec.Entry) map[string]any {
+func buildSpecSettings(entries []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
 	out := map[string]any{}
 	var permLayers []map[string]any
 	for _, e := range entries {
@@ -29,13 +30,13 @@ func buildSpecSettings(entries []spec.Entry) map[string]any {
 		}
 	}
 	permLayers = append(permLayers, protectedPermissions(entries))
-	if model := emit.SettingsModel(entries, target); model != "" {
+	if model := notes.SettingsModel(entries, target); model != "" {
 		out["model"] = model
 	}
 	if perms := mergePermissions(permLayers...); perms != nil {
 		out["permissions"] = perms
 	}
-	if level := emit.SettingsEffortLevel(entries, target, projectEffortLevels); level != "" {
+	if level := notes.SettingsEffortLevel(entries, target, projectEffortLevels); level != "" {
 		out["effortLevel"] = level
 	}
 	return out

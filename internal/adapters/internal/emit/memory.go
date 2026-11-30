@@ -412,13 +412,17 @@ func StripMemoryBlock(body string) string {
 // target's config, such as a write grant or an OpenCode instructions
 // entry. A path with a pattern character would match more or less than
 // the folder, so it is left out and a note names consequence.
-func PersonalMemoryGrantable(target, dir, consequence string) bool {
+func (notes *Notes) PersonalMemoryGrantable(target, dir, consequence string) bool {
 	unsafe := patternCharacters(target)
 	if unsafe == "" || !strings.ContainsAny(dir, unsafe) {
 		return true
 	}
-	NoteProject(fmt.Sprintf("%s: personal memory folder %s contains pattern characters (%s), so sync writes no write grant for it; %s. Move AGNOSTIC_AI_HOME or set memory.personal: checkout", target, filepath.ToSlash(dir), unsafe, consequence))
+	notes.Project(fmt.Sprintf("%s: personal memory folder %s contains pattern characters (%s), so sync writes no write grant for it; %s. Move AGNOSTIC_AI_HOME or set memory.personal: checkout", target, filepath.ToSlash(dir), unsafe, consequence))
 	return false
+}
+
+func PersonalMemoryGrantable(target, dir, consequence string) bool {
+	return (*Notes)(nil).PersonalMemoryGrantable(target, dir, consequence)
 }
 
 // patternCharacters lists the characters that would turn a path into a

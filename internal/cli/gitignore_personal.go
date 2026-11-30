@@ -416,7 +416,7 @@ func lockProjectGitExclude(root string) (*gitexclude.Guard, error) {
 // Outside a work tree there is nothing to ignore. A linked worktree's
 // patterns would hide those paths in every checkout, so its personal
 // outputs stay untracked, sync says so, and the set goes to its state.
-func writePersonalExcludes(root string, patterns []string) error {
+func writePersonalExcludes(root string, patterns []string, outputs ...runOutput) error {
 	ex, ok := personalExcludeFile(root)
 	if !ok {
 		return nil
@@ -438,7 +438,8 @@ func writePersonalExcludes(root string, patterns []string) error {
 		}
 	}
 	if len(names) > 0 {
-		summaryf("%s untracked in this linked worktree: %s. Its info/exclude is shared with every checkout, so sync ignores personal outputs only in the main checkout.\n", bang(), strings.Join(names, ", "))
+		out := selectOutput(outputs)
+		out.summaryf("%s untracked in this linked worktree: %s. Its info/exclude is shared with every checkout, so sync ignores personal outputs only in the main checkout.\n", out.bang(), strings.Join(names, ", "))
 	}
 	if err := write(ex.state, patterns); err != nil {
 		return err

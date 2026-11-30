@@ -129,14 +129,14 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // empty.
 func emitCrushJSON(sess *emit.Session, mcps, hooks []spec.Entry, path string, dryRun bool) error {
 	keys := map[string]any{}
-	servers, err := buildMCPMap(mcps)
+	servers, err := buildMCPMap(mcps, sess.Notes())
 	if err != nil {
 		return err
 	}
 	if len(servers) > 0 {
 		keys["mcp"] = servers
 	}
-	hooksBlock, err := buildHooksBlock(hooks)
+	hooksBlock, err := buildHooksBlock(hooks, sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -153,13 +153,14 @@ func emitCrushJSON(sess *emit.Session, mcps, hooks []spec.Entry, path string, dr
 	return sess.MergeJSONFile(path, keys, dryRun)
 }
 
-func buildMCPMap(mcps []spec.Entry) (map[string]any, error) {
+func buildMCPMap(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	out := map[string]any{}
 	for _, e := range mcps {
 		if e.Name == "" {
 			continue
 		}
-		entry := buildMCPEntry(e)
+		entry := buildMCPEntry(e, notes)
 		if len(entry) == 0 {
 			continue
 		}
@@ -190,7 +191,8 @@ func buildMCPMap(mcps []spec.Entry) (map[string]any, error) {
 // namespaced passthrough would produce a config Crush rejects outright
 // rather than one it ignores. Skill frontmatter has no such constraint,
 // which is why the shared skill renderer still takes the generic merge.
-func buildMCPEntry(e spec.Entry) map[string]any {
+func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
 	transport, _ := e.Meta["type"].(string)
 	if transport == "" {
 		transport = "stdio"
@@ -274,7 +276,7 @@ func buildMCPEntry(e spec.Entry) map[string]any {
 	if disabledTools := emit.StringSlice(e.Meta["disabled_tools"]); len(disabledTools) > 0 {
 		out["disabled_tools"] = disabledTools
 	}
-	if seconds, ok := emit.MCPTimeoutSeconds(target, e, false); ok {
+	if seconds, ok := notes.MCPTimeoutSeconds(target, e, false); ok {
 		out["timeout"] = seconds
 	}
 

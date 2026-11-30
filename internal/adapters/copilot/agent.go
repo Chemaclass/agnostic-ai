@@ -34,7 +34,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(droppedEffort, func(agents []spec.Entry) {
-		emit.NoteFieldNoOp(target, spec.KindAgent, "effort", len(agents), "portable agent effort is not mapped to a profile field; for Copilot CLI use x-copilot.reasoningEffort, or set a per-agent effortLevel of low, medium, high, or xhigh under subagents.agents in ~/.copilot/settings.json")
+		sess.Notes().FieldNoOp(target, spec.KindAgent, "effort", len(agents), "portable agent effort is not mapped to a profile field; for Copilot CLI use x-copilot.reasoningEffort, or set a per-agent effortLevel of low, medium, high, or xhigh under subagents.agents in ~/.copilot/settings.json")
 	})
 	return nil
 }

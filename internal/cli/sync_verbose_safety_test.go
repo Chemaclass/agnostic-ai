@@ -15,26 +15,23 @@ func TestSyncVerbose_ShowsNewDiagnosticsAfterJSONSync(t *testing.T) {
 	skill := filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md")
 	writeFile(t, skill, "---\nname: deploy\nargument-hint: '[version]'\n---\nDeploy.\n")
 	silence(t)
-	captureLog(t)
-	notes := captureNotes(t)
 	if _, err := runCLI(t, "sync", "-v"); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, skill, "---\nname: deploy\nargument-hint: '[version]'\ndisable-model-invocation: true\n---\nDeploy.\n")
-	notes.Reset()
-	out := runSyncJSONDrops(t)
+	plan := runSyncJSONDrops(t)
 	found := false
-	for _, note := range out.Notes {
+	for _, note := range plan.Notes {
 		found = found || strings.Contains(note.Message, "`disable-model-invocation`")
 	}
 	if !found {
-		t.Fatalf("JSON sync did not report the new diagnostic: %+v", out.Notes)
+		t.Fatalf("JSON sync did not report the new diagnostic: %+v", plan.Notes)
 	}
-	notes.Reset()
-	if _, err := runCLI(t, "sync", "-v"); err != nil {
+	got, err := runCLI(t, "sync", "-v")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := notes.String(); !strings.Contains(got, "`disable-model-invocation`") || strings.Contains(got, "`argument-hint`") {
+	if !strings.Contains(got, "`disable-model-invocation`") || strings.Contains(got, "`argument-hint`") {
 		t.Errorf("human sync should report only the unseen note after JSON sync:\n%s", got)
 	}
 }
@@ -44,11 +41,11 @@ func TestSyncVerbose_ReportsKeptHandEditWhenBackupExists(t *testing.T) {
 	edited := readFile(t, handEditSkill) + "my local tweak\n"
 	writeFile(t, handEditSkill, edited)
 	writeFile(t, handEditSkill+".bak", "earlier edit\n")
-	log := captureLog(t)
-	if _, err := runCLI(t, "sync", "-v"); err != nil {
+	out, err := runCLI(t, "sync", "-v")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := log.String(); !strings.Contains(got, "kept a hand edit to "+handEditSkill) || !strings.Contains(got, "already holds an earlier one") {
+	if got := out; !strings.Contains(got, "kept a hand edit to "+handEditSkill) || !strings.Contains(got, "already holds an earlier one") {
 		t.Errorf("compact output omitted the backup warning:\n%s", got)
 	}
 	if got := readFile(t, handEditSkill); got != edited {
@@ -64,18 +61,17 @@ func TestSyncVerboseFull_ListsEveryChangedPathAndAcceptedNote(t *testing.T) {
 		writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", fmt.Sprintf("rule%d.md", i)), fmt.Sprintf("---\nname: rule%d\n---\nRule.\n", i))
 	}
 	silence(t)
-	log := captureLog(t)
-	notes := captureNotes(t)
-	if _, err := runCLI(t, "sync", "-vv"); err != nil {
+	out, err := runCLI(t, "sync", "-vv")
+	if err != nil {
 		t.Fatal(err)
 	}
 	for i := range 5 {
 		path := fmt.Sprintf(".claude/rules/rule%d.md", i)
-		if !strings.Contains(log.String(), path) {
-			t.Errorf("full output omitted %s:\n%s", path, log.String())
+		if !strings.Contains(out, path) {
+			t.Errorf("full output omitted %s:\n%s", path, out)
 		}
 	}
-	if got := notes.String(); !strings.Contains(got, "accepted: "+codexToolsNote) || !strings.Contains(got, "reason: Codex limits come from sandbox_mode.") {
+	if got := out; !strings.Contains(got, "accepted: "+codexToolsNote) || !strings.Contains(got, "reason: Codex limits come from sandbox_mode.") {
 		t.Errorf("full output omitted the accepted note and reason:\n%s", got)
 	}
 }

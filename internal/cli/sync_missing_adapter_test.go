@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"maps"
 	"os"
 	"path/filepath"
@@ -46,13 +45,7 @@ func TestSync_MissingExternalAdapterKeepsItsOutputs(t *testing.T) {
 
 	t.Setenv("PATH", originalPath)
 	writeFile(t, ".agnostic-ai/rules/r.md", "---\nname: r\ndescription: A rule.\n---\nBe kinder.\n")
-	var logged bytes.Buffer
-	prev := logOut
-	logOut = &logged
-	defer func() { logOut = prev }()
-	var out string
-	var err error
-	stderr := captureStderr(t, func() { out, err = runCLI(t, "sync") })
+	out, stderr, err := runSplit(t, "sync")
 	if err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
@@ -63,15 +56,14 @@ func TestSync_MissingExternalAdapterKeepsItsOutputs(t *testing.T) {
 	if !strings.Contains(stderr, "AAI-301") || !strings.Contains(stderr, "fakex") {
 		t.Errorf("want the AAI-301 warning naming fakex, got stderr:\n%s", stderr)
 	}
-	report := logged.String() + out
-	if strings.Contains(report, "FAKEX.md") || strings.Contains(report, "removed") {
-		t.Errorf("report lists the kept output as removed:\n%s", report)
+	if strings.Contains(out, "FAKEX.md") || strings.Contains(out, "removed") {
+		t.Errorf("report lists the kept output as removed:\n%s", out)
 	}
-	if !strings.Contains(stderr+report, "skipped removing stale files: fakex did not load") {
-		t.Errorf("sync did not say it skipped the stale file cleanup:\n%s%s", stderr, report)
+	if !strings.Contains(stderr+out, "skipped removing stale files: fakex did not load") {
+		t.Errorf("sync did not say it skipped the stale file cleanup:\n%s%s", stderr, out)
 	}
-	if !strings.Contains(report, "synced 1 target ") {
-		t.Errorf("summary should count only the target that emitted:\n%s", report)
+	if !strings.Contains(out, "synced 1 target ") {
+		t.Errorf("summary should count only the target that emitted:\n%s", out)
 	}
 	state := readStateFile(".")
 	if !slices.Contains(state.Outputs, "FAKEX.md") {

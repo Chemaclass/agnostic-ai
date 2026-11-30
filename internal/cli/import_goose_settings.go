@@ -36,7 +36,7 @@ func gooseSettingsLayers(root string) []goosePluginSettings {
 		}
 		var s goosePluginSettings
 		if err != nil || json.Unmarshal(data, &s) != nil {
-			keptf("skipping unreadable Goose settings %s\n", p)
+			importRunOutput().keptf("skipping unreadable Goose settings %s\n", p)
 			continue
 		}
 		layers = append(layers, s)

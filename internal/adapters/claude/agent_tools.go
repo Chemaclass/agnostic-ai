@@ -106,11 +106,12 @@ func (Adapter) CapabilityWidening(names []string) []string {
 
 // reportWidenedTools prints, or fails on under on-unsupported: error,
 // each scoped agent capability Claude Code reads as the whole tool.
-func reportWidenedTools(agents []spec.Entry, mode string) error {
+func reportWidenedTools(agents []spec.Entry, mode string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	for _, a := range agents {
 		_, lines := widenedAgentTools(a)
 		for _, line := range lines {
-			if err := emit.ReportWidening(target, a.Path, line, mode); err != nil {
+			if err := notes.ReportWidening(target, a.Path, line, mode); err != nil {
 				return err
 			}
 		}
@@ -140,8 +141,8 @@ func WidenedAgentTools(a spec.Entry) ([]string, bool) {
 
 // ReportAgentWidening reports each scoped agent capability for user-level
 // sync, under the home's on-unsupported mode.
-func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string) error {
-	return reportWidenedTools(agents, mode)
+func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string, collectors ...*emit.Notes) error {
+	return reportWidenedTools(agents, mode, collectors...)
 }
 
 // TranslateAgentCapability names the tool Claude Code grants an agent for

@@ -24,7 +24,7 @@ import (
 // matches at least one file in the working tree.
 func reportUnmatchedGlobs(cmd *cobra.Command, root string) (int, error) {
 	section := newDoctorSection(cmd, "Glob coverage:")
-	_, b, err := loadProject(root)
+	_, b, err := loadProject(root, outputFor(cmd))
 	if err != nil {
 		return 0, err
 	}

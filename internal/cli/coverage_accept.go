@@ -2,8 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"maps"
-	"os"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -18,13 +18,14 @@ import (
 // applyCoverageAccept takes the notes coverage.accept matches out of the
 // buffers and returns them. With coverage.fail-on-notes it also returns
 // an error when a note that names a target is still buffered.
-func applyCoverageAccept(cfg *config.Config, targets []string) ([]adapters.AcceptedNote, error) {
-	adapters.OrderBufferedDropsByTarget(targets)
-	accepted, _ := adapters.AcceptCoverageNotes(cfg.Coverage.Accept)
+func applyCoverageAccept(cfg *config.Config, targets []string, outputs ...runOutput) ([]adapters.AcceptedNote, error) {
+	notes := selectOutput(outputs).notes
+	notes.OrderBufferedDropsByTarget(targets)
+	accepted, _ := notes.AcceptCoverageNotes(cfg.Coverage.Accept)
 	if !cfg.Coverage.FailOnNotes {
 		return accepted, nil
 	}
-	if n := adapters.PendingTargetCoverageNotesCount(); n > 0 {
+	if n := notes.PendingTargetCoverageNotesCount(); n > 0 {
 		return accepted, fmt.Errorf("coverage.fail-on-notes: %d coverage note%s not accepted; fix the spec, or list the note under coverage.accept in agnostic-ai.yaml with a reason", n, plural(n))
 	}
 	return accepted, nil
@@ -33,30 +34,37 @@ func applyCoverageAccept(cfg *config.Config, targets []string) ([]adapters.Accep
 // flushFailedCoverageNotes prints the notes that failed
 // coverage.fail-on-notes. Under -q they still go to stderr, so the
 // failure names them.
-func flushFailedCoverageNotes() {
-	if verbosity < levelDefault {
-		defer swapWarner(os.Stderr)()
+func flushFailedCoverageNotes(outputs ...runOutput) {
+	out := selectOutput(outputs)
+	switch {
+	case out.verbosity < levelDefault:
+		out.notes.FlushCoverageNotesTo(out.err)
+	case out.warn != nil:
+		out.notes.FlushCoverageNotesTo(out.warn)
+	default:
+		out.notes.FlushCoverageNotes()
 	}
-	adapters.FlushCoverageNotes()
 }
 
 // checkCoverageNotes applies coverage.fail-on-notes to the notes a
 // capture-only run (check, plan, dry-run JSON) buffered, and returns the
 // warnings and notes left for its JSON output. On failure it prints the
 // notes, which those runs otherwise leave out.
-func checkCoverageNotes(cfg *config.Config, targets []string) (syncDrops, error) {
-	_, err := applyCoverageAccept(cfg, targets)
-	drops := pendingSyncDrops()
+func checkCoverageNotes(cfg *config.Config, targets []string, outputs ...runOutput) (syncDrops, error) {
+	out := selectOutput(outputs)
+	_, err := applyCoverageAccept(cfg, targets, out)
+	drops := pendingSyncDrops(out.notes)
 	if err != nil {
-		flushFailedCoverageNotes()
+		flushFailedCoverageNotes(out)
 	}
-	resetDrops()
+	resetDrops(out)
 	return drops, err
 }
 
-func resetDrops() {
-	adapters.ResetCoverageNotes()
-	adapters.ResetCapabilityWarnings()
+func resetDrops(out runOutput) {
+	notes := out.notes
+	notes.ResetCoverageNotes()
+	notes.ResetCapabilityWarnings()
 }
 
 // validateCoverageTargets rejects a coverage.accept target that is neither
@@ -98,11 +106,10 @@ func matchCoverageAccept(cfg *config.Config, b spec.Bundle, targets []string) co
 	if len(cfg.Coverage.Accept) == 0 {
 		return m
 	}
-	restore := adapters.SetAsideNotes()
-	defer restore()
+	notes := adapters.NewNotes(io.Discard)
 	view := *cfg
 	view.OnUnsupported = "warn"
-	sess := adapters.NewSession()
+	sess := adapters.NewSession(notes)
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err == nil {
@@ -115,8 +122,8 @@ func matchCoverageAccept(cfg *config.Config, b spec.Bundle, targets []string) co
 			m.failed[t] = err
 		}
 	}
-	adapters.OrderBufferedDropsByTarget(targets)
-	accepted, unmatched := adapters.AcceptCoverageNotes(cfg.Coverage.Accept)
+	notes.OrderBufferedDropsByTarget(targets)
+	accepted, unmatched := notes.AcceptCoverageNotes(cfg.Coverage.Accept)
 	m.accepted = len(accepted)
 	for _, a := range unmatched {
 		a.Target = slices.DeleteFunc(a.Target, func(t string) bool { return m.failed[t] != nil || !slices.Contains(targets, t) })

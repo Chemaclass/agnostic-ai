@@ -170,7 +170,7 @@ func newExplainCmd() *cobra.Command {
 			if userLevel {
 				return runExplainUser(cmd, args[0], jsonOut)
 			}
-			cfg, bundle, err := loadProject(".")
+			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -212,7 +212,7 @@ func newExplainCmd() *cobra.Command {
 			}
 			printExplainModels(out, entry.ModelTier, explainModels(entry, configured))
 			printExplainCapabilities(out, explainCapabilities(entry, cfg, bundle.Settings...))
-			printWouldEmitIfEnabled(out, extra)
+			printWouldEmitIfEnabled(out, extra, outputFor(cmd))
 			printExplainSkillOverrides(out, overrides)
 			return nil
 		},
@@ -230,12 +230,13 @@ func newExplainCmd() *cobra.Command {
 // printWouldEmitIfEnabled reports the targets outside the config that
 // would also take the spec. The rows are listed under -v only: by
 // default they outnumber the answer several times over.
-func printWouldEmitIfEnabled(out io.Writer, extra []contribution) {
-	if len(extra) == 0 || verbosity < levelDefault {
+func printWouldEmitIfEnabled(out io.Writer, extra []contribution, outputs ...runOutput) {
+	level := selectOutput(outputs).verbosity
+	if len(extra) == 0 || level < levelDefault {
 		return
 	}
 	_, _ = fmt.Fprintln(out, "")
-	if verbosity == levelDefault {
+	if level == levelDefault {
 		targets := map[string]struct{}{}
 		for _, c := range extra {
 			targets[c.Target] = struct{}{}
@@ -280,11 +281,6 @@ func computeContributions(e spec.Entry, b spec.Bundle, cfg *config.Config) ([]co
 	view := *cfg
 	view.OnUnsupported = "silent"
 	cfg = &view
-	// Silence per-adapter capability warnings while we render every
-	// adapter twice. Without this, hooks/MCPs would emit "X not
-	// supported" lines repeatedly even though they're informational.
-	defer swapWarner(io.Discard)()
-	defer adapters.SkipNotes()()
 	defer holdStateFile(".")()
 
 	withoutSpec := bundleWithout(b, e)

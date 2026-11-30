@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -76,6 +77,7 @@ type builtinPlanner struct {
 	edited       []byte
 	planned      map[string][]byte
 	reports      []driftReport
+	output       runOutput
 	outputBefore builtinProjectSnapshot
 	plan         *builtinChangePlan
 	desired      map[string][]byte
@@ -89,8 +91,8 @@ type builtinPlanner struct {
 }
 
 func planProjectChangeLocked(root string, change projectChange, where editAudience, guard *gitexclude.Guard) (*builtinChangePlan, error) {
-	defer adapters.SetAsideNotes()()
-	p := &builtinPlanner{root: root, change: change, where: where, guard: guard}
+	out := runOutput{verbosity: levelQuiet, out: io.Discard, err: io.Discard, notes: adapters.NewNotes(io.Discard)}
+	p := &builtinPlanner{root: root, change: change, where: where, guard: guard, output: out}
 	for _, step := range []func() error{
 		p.loadBaseline,
 		p.editSource,
@@ -170,10 +172,10 @@ func (p *builtinPlanner) snapshotInputs(cfg *config.Config) error {
 	if !slices.Equal(inputRoots, freshInputs) {
 		return errors.New("source references changed while preparing preview; preview again")
 	}
-	if p.cfg, p.bundle, err = loadProject("."); err != nil {
+	if p.cfg, p.bundle, err = loadProject(".", p.output); err != nil {
 		return err
 	}
-	if p.baseline, err = collectLoadedDrift(p.cfg, p.bundle, p.cfg.Targets, ""); err != nil {
+	if p.baseline, err = collectLoadedDrift(p.cfg, p.bundle, p.cfg.Targets, "", p.output); err != nil {
 		return err
 	}
 	return validateBuiltinOutputs(p.root, p.baseline, p.previous)
@@ -250,9 +252,9 @@ func (p *builtinPlanner) renderOutputs() error {
 	if issues := scopeValidationIssues(scope); len(issues) > 0 {
 		return fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
 	}
-	adapters.ResetCapabilityWarnings()
-	adapters.ResetCoverageNotes()
-	if p.reports, err = collectLoadedDrift(cfg, p.bundle, cfg.Targets, ""); err != nil {
+	p.output.notes.ResetCapabilityWarnings()
+	p.output.notes.ResetCoverageNotes()
+	if p.reports, err = collectLoadedDrift(cfg, p.bundle, cfg.Targets, "", p.output); err != nil {
 		return err
 	}
 	if err := validateBuiltinMemory(p.root, cfg, p.reports); err != nil {
@@ -270,13 +272,13 @@ func (p *builtinPlanner) renderOutputs() error {
 			for _, files := range [][]adapters.CapturedFile{report.Current, report.Missing, report.Stale, report.Edited} {
 				for _, file := range files {
 					if file.Path == hooksPath {
-						codex.NoteHookTrust(hooksPath, []byte(file.Content))
+						codex.NoteHookTrust(hooksPath, []byte(file.Content), p.output.notes)
 					}
 				}
 			}
 		}
 	}
-	if _, err := applyCoverageAccept(cfg, cfg.Targets); err != nil {
+	if _, err := applyCoverageAccept(cfg, cfg.Targets, p.output); err != nil {
 		return err
 	}
 	p.startView()
@@ -292,7 +294,7 @@ func (p *builtinPlanner) startView() {
 	if slices.ContainsFunc(p.baseline, func(r driftReport) bool { return r.hasDrift() }) {
 		p.plan.view.Findings = append(p.plan.view.Findings, "This preview also applies pending source changes.")
 	}
-	for _, drop := range append(adapters.PendingCapabilityWarnings(), adapters.PendingCoverageNotes()...) {
+	for _, drop := range append(p.output.notes.PendingCapabilityWarnings(), p.output.notes.PendingCoverageNotes()...) {
 		p.plan.view.Findings = append(p.plan.view.Findings, preview.RedactText(drop.Target+": "+drop.Message))
 	}
 }
@@ -479,11 +481,11 @@ func (p *builtinPlanner) planState() error {
 	next.SpecSums, next.SpecTargets = baselineSums.sums, baselineSums.targets
 	next.SpecFileSums = syncedSpecFileSumsFrom(".", previous.SpecFileSums, p.bundle, cfg.Targets, cfg, plannedRead(p.planned))
 	next.Orphans, next.Unledgered = nil, nil
-	adapters.OrderBufferedDropsByTarget(cfg.Targets)
-	next.WarningsDigest = adapters.CapabilityWarningsDigest()
-	next.NotesDigest = adapters.CoverageNotesDigest()
-	next.WarningRecords = dropFingerprints(adapters.PendingCapabilityWarnings())
-	next.NoteRecords = dropFingerprints(adapters.PendingCoverageNotes())
+	p.output.notes.OrderBufferedDropsByTarget(cfg.Targets)
+	next.WarningsDigest = p.output.notes.CapabilityWarningsDigest()
+	next.NotesDigest = p.output.notes.CoverageNotesDigest()
+	next.WarningRecords = dropFingerprints(p.output.notes.PendingCapabilityWarnings())
+	next.NoteRecords = dropFingerprints(p.output.notes.PendingCoverageNotes())
 	for path, data := range p.desired {
 		snap, err := snapshotEditFile(filepath.Join(p.root, path))
 		if err != nil {

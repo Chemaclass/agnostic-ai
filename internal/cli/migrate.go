@@ -41,6 +41,7 @@ type specMigration struct {
 // migrationScope is the spec tree a migration reads and writes: the
 // project at root, or the user source at root that sync --scope user reads.
 type migrationScope struct {
+	output    runOutput
 	root      string
 	userLevel bool
 	// project, when set, holds the project at root once loaded, so the
@@ -62,8 +63,8 @@ type loadedProject struct {
 }
 
 // projectMigrationScope is the project at root, loaded on first use.
-func projectMigrationScope(root string) migrationScope {
-	return migrationScope{root: root, project: &loadedProject{}}
+func projectMigrationScope(root string, outputs ...runOutput) migrationScope {
+	return migrationScope{root: root, project: &loadedProject{}, output: selectOutput(outputs)}
 }
 
 // loadedMigrationScope is the project at root, already loaded as cfg and b.
@@ -78,9 +79,9 @@ func loadedMigrationScope(root string, cfg *config.Config, b spec.Bundle) migrat
 func (s migrationScope) loadProject() (*config.Config, spec.Bundle, error) {
 	p := s.project
 	if p == nil {
-		return loadProject(s.root)
+		return loadProject(s.root, s.output.orDefault())
 	}
-	p.once.Do(func() { p.cfg, p.bundle, p.err = loadProject(s.root) })
+	p.once.Do(func() { p.cfg, p.bundle, p.err = loadProject(s.root, s.output.orDefault()) })
 	return p.cfg, p.bundle, p.err
 }
 
@@ -246,7 +247,7 @@ func newMigrateCmd() *cobra.Command {
 			return err
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			scope, err := resolveMigrationScope(userLevel)
+			scope, err := resolveMigrationScope(userLevel, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -263,7 +264,7 @@ func newMigrateCmd() *cobra.Command {
 				printMigrationList(out, selected, pending)
 				return nil
 			}
-			quiet := verbosity < levelDefault
+			quiet := outputFor(cmd).verbosity < levelDefault
 			if len(pending) == 0 {
 				if !quiet {
 					_, _ = fmt.Fprintln(out, "no migrations apply")
@@ -311,13 +312,13 @@ func newMigrateCmd() *cobra.Command {
 
 // resolveMigrationScope is the user source with --scope user, else the
 // project in the working directory.
-func resolveMigrationScope(userLevel bool) (migrationScope, error) {
+func resolveMigrationScope(userLevel bool, outputs ...runOutput) (migrationScope, error) {
 	if userLevel {
 		source, err := userSourceRoot()
 		if err != nil {
 			return migrationScope{}, err
 		}
-		return migrationScope{root: source, userLevel: true}, nil
+		return migrationScope{root: source, userLevel: true, output: selectOutput(outputs)}, nil
 	}
 	if err := refuseUserSource(".", userHomeMigrateRemedy); err != nil {
 		return migrationScope{}, err
@@ -325,7 +326,7 @@ func resolveMigrationScope(userLevel bool) (migrationScope, error) {
 	if _, _, err := config.ResolveConfigPath("."); err != nil {
 		return migrationScope{}, err
 	}
-	return projectMigrationScope("."), nil
+	return projectMigrationScope(".", outputs...), nil
 }
 
 func selectMigrations(set bool, only []string) ([]specMigration, error) {
@@ -371,7 +372,7 @@ func (s migrationScope) loadSpecs() (spec.Bundle, []spec.Layer, error) {
 // loadUserSpecs loads the user layers as sync --scope user reads them,
 // after the home config's requires holds.
 func (s migrationScope) loadUserSpecs() (spec.Bundle, []spec.Layer, error) {
-	if err := requireUserVersion(s.root, nil); err != nil {
+	if err := requireUserVersion(s.root, nil, s.output.orDefault()); err != nil {
 		return spec.Bundle{}, nil, err
 	}
 	names, err := loadUserBuiltins(s.root, nil)

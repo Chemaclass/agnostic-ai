@@ -58,7 +58,7 @@ func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (i
 	// Sync rebuilds launch.json from the spec alone, so anything the spec
 	// cannot express would be dropped. Import all or nothing.
 	leave := func(reason string) (int, error) {
-		summaryf("  ! left %s as written: %s, which a dev-commands spec cannot hold, so sync would drop it\n",
+		importRunOutput().summaryf("  ! left %s as written: %s, which a dev-commands spec cannot hold, so sync would drop it\n",
 			filepath.ToSlash(claudeLaunchFile), reason)
 		return 0, nil
 	}
@@ -119,7 +119,7 @@ func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (i
 	dstDir := importSourcePath(root, src.Environments)
 	out := filepath.Join(dstDir, claudeLaunchSpecName+".yaml")
 	if fileExists(out) {
-		summaryf("  ! skipped %s: %s already exists; move its dev-commands there by hand\n",
+		importRunOutput().summaryf("  ! skipped %s: %s already exists; move its dev-commands there by hand\n",
 			filepath.ToSlash(claudeLaunchFile), filepath.ToSlash(src.Environments)+"/"+claudeLaunchSpecName+".yaml")
 		return 0, nil
 	}

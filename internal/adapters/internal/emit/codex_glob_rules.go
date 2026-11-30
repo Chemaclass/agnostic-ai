@@ -64,7 +64,7 @@ func codexGlobDirectories(cfg *config.Config, target string, r spec.Entry) ([]st
 	return dirs, ""
 }
 
-func reportCodexGlobFallback(n *Notes, cfg *config.Config, target string, r spec.Entry, reason string) error {
+func reportCodexGlobFallback(notes *Notes, cfg *config.Config, target string, r spec.Entry, reason string) error {
 	if target != "codex" || reason == "" {
 		return nil
 	}
@@ -83,21 +83,19 @@ func reportCodexGlobFallback(n *Notes, cfg *config.Config, target string, r spec
 		return nil
 	default:
 		if !cfg.IsUnmanaged(destination) {
-			n.CodexGlobFallback(message)
+			notes.NoteTargetText("codex", spec.KindRule, 1, message)
 		}
 		return nil
 	}
 }
 
-// codexGlobNotesOnly keeps the Codex glob fallback notes alone.
-var codexGlobNotesOnly = &Notes{discard: true, codexGlob: true}
-
-// NoteCodexGlobFallbacks records the note for each rule in b that codex
-// loads from content because its globs fit no directory. content is the
-// file a run writes at CodexRuleDestination without emitting codex, and
-// only rules inlined in it count. Codex's own emit records them when it
-// runs. Errors are left to that emit.
-func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config, content string) {
+// NoteCodexGlobFallbacks records notes for rules Codex loads from the
+// run's final file at CodexRuleDestination because their globs fit no
+// directory. Preparation handles errors separately.
+func NoteCodexGlobFallbacks(notes *Notes, b spec.Bundle, cfg *config.Config, content string) {
+	if cfg == nil || notes.skipsCoverage() || cfg.OnUnsupported == OnUnsupportedSilent || cfg.OnUnsupported == OnUnsupportedError {
+		return
+	}
 	var sections inlinedSections
 	rules := make([]spec.Entry, 0, len(b.Rules))
 	for _, r := range b.Rules {
@@ -115,7 +113,7 @@ func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config, content string) {
 		return
 	}
 	b.Rules = rules
-	_, _, _ = PrepareScopedDocumentsInto(codexGlobNotesOnly, b, cfg, "codex", nil)
+	_, _, _ = prepareScopedDocuments(DiscardNotes, notes, b, cfg, "codex", nil)
 }
 
 // codexGlobFallbackCandidate reports whether r, as codex reads it, can

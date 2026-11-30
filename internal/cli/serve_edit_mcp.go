@@ -118,7 +118,7 @@ func writeMCPError(w http.ResponseWriter, err error) {
 }
 
 func (h *editHandler) mcpPreview(req mcpSpecRequest, where editAudience) (mcpSpecPreview, string, error) {
-	scope, err := loadCheckScope(h.userLevel)
+	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
 	if err != nil {
 		return mcpSpecPreview{}, "", err
 	}

@@ -77,8 +77,9 @@ func TestSyncVerbose_LayeredProjectShowsResultBeforeDiagnostics(t *testing.T) {
 	testutil.Chdir(t, dir)
 	writeFile(t, "agnostic-ai.local.yaml", "version: 1\n")
 	silence(t)
-	log := captureLog(t)
+	var log strings.Builder
 	root := NewRootCmd("test")
+	root.SetOut(&log)
 	root.SetArgs([]string{"sync", "-v", "-t", "claude"})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)

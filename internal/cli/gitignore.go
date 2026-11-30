@@ -410,7 +410,6 @@ func withBackups(outputs []string, committed map[string]struct{}) []string {
 // each adapter's files and its entry point. A target that does not
 // resolve or render is skipped, so it never fails the sync.
 func renderedOutputs(cfg *config.Config, renders *targetRenders, targets []string) []string {
-	defer adapters.SetAsideNotes()()
 	var out []string
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
@@ -517,14 +516,13 @@ func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string) (map[
 	if len(cfg.Gitignore.Commit) == 0 {
 		return nil, nil
 	}
-	defer adapters.SetAsideNotes()()
 	committed := map[string]struct{}{}
 	add := func(p string) {
 		if n := normalizeGitignorePath(p); n != "" && !filepath.IsAbs(p) {
 			committed[n] = struct{}{}
 		}
 	}
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	for _, t := range targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

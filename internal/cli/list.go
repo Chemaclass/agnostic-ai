@@ -50,10 +50,10 @@ path of a spec read from a file, the name and version of a built-in.`,
 			// list reads no home targets, so a home config that does not
 			// parse only warns.
 			warn := cmd.ErrOrStderr()
-			if verbosity < levelDefault {
+			if outputFor(cmd).verbosity < levelDefault {
 				warn = io.Discard
 			}
-			scope, err := loadSpecScope(userLevel, warn)
+			scope, err := loadSpecScope(userLevel, warn, outputFor(cmd))
 			if err != nil {
 				return err
 			}

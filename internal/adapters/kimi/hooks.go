@@ -17,7 +17,8 @@ func HookEvents() []string {
 func (Adapter) UserHookRecords(hooks []spec.Entry, scriptsDir string) ([]map[string]any, error) {
 	return (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, runtime.GOOS)
 }
-func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string) ([]map[string]any, error) {
+func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platform string, collectors ...*emit.Notes) ([]map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	out := make([]map[string]any, 0, len(hooks))
 	for _, h := range hooks {
 		m := emit.ResolveMeta(h.Meta, target)
@@ -31,7 +32,7 @@ func (Adapter) UserHookRecordsForPlatform(hooks []spec.Entry, scriptsDir, platfo
 		}
 		event, _ := m["event"].(string)
 		if !slices.Contains(HookEvents(), event) {
-			emit.NoteFieldNoOp(target, spec.KindHook, "event", 1, "unsupported Kimi Code event "+event)
+			notes.FieldNoOp(target, spec.KindHook, "event", 1, "unsupported Kimi Code event "+event)
 			continue
 		}
 		command, _ := m["command"].(string)

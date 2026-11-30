@@ -14,7 +14,7 @@ import (
 // it is rounded up so a short limit never becomes 0, which such targets
 // read as their default. A value the target cannot read writes no key
 // and prints a note.
-func MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool) {
+func (notes *Notes) MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool) {
 	if custom, ok := e.Meta[XPrefix+target].(map[string]any); ok {
 		if raw, set := custom["timeout"]; set {
 			if seconds, isFloat := raw.(float64); fractional && isFloat && seconds > 0 {
@@ -22,7 +22,7 @@ func MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool)
 			}
 			seconds, whole := WholeNumber(raw)
 			if !whole || seconds <= 0 {
-				NoteProject(fmt.Sprintf("%s: MCP %s x-%s.timeout %v is not a positive number of seconds %s reads, so no timeout is written", target, e.Name, target, raw, target))
+				notes.Project(fmt.Sprintf("%s: MCP %s x-%s.timeout %v is not a positive number of seconds %s reads, so no timeout is written", target, e.Name, target, raw, target))
 				return 0, false
 			}
 			return seconds, true
@@ -33,12 +33,12 @@ func MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool)
 		return 0, false
 	}
 	if text, isText := raw.(string); isText {
-		NoteProject(fmt.Sprintf("%s: MCP %s timeout %q is text, not a number of milliseconds, so no timeout is written", target, e.Name, text))
+		notes.Project(fmt.Sprintf("%s: MCP %s timeout %q is text, not a number of milliseconds, so no timeout is written", target, e.Name, text))
 		return 0, false
 	}
 	ms, whole := WholeNumber(raw)
 	if !whole {
-		NoteProject(fmt.Sprintf("%s: MCP %s timeout %v is not a whole number of milliseconds, so no timeout is written", target, e.Name, raw))
+		notes.Project(fmt.Sprintf("%s: MCP %s timeout %v is not a whole number of milliseconds, so no timeout is written", target, e.Name, raw))
 		return 0, false
 	}
 	if ms <= 0 {
@@ -46,15 +46,19 @@ func MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool)
 	}
 	if fractional && ms%1000 != 0 {
 		if ms < 1000 {
-			NoteProject(fmt.Sprintf("%s: MCP %s timeout %d ms is written as %g s; if it holds seconds, multiply it by 1000", target, e.Name, ms, float64(ms)/1000))
+			notes.Project(fmt.Sprintf("%s: MCP %s timeout %d ms is written as %g s; if it holds seconds, multiply it by 1000", target, e.Name, ms, float64(ms)/1000))
 		}
 		return float64(ms) / 1000, true
 	}
 	seconds := (ms + 999) / 1000
 	if seconds*1000 != ms {
-		NoteProject(fmt.Sprintf("%s: MCP %s timeout %d ms is written as %d s, since %s reads whole seconds", target, e.Name, ms, seconds, target))
+		notes.Project(fmt.Sprintf("%s: MCP %s timeout %d ms is written as %d s, since %s reads whole seconds", target, e.Name, ms, seconds, target))
 	}
 	return seconds, true
+}
+
+func MCPTimeoutSeconds(target string, e spec.Entry, fractional bool) (any, bool) {
+	return (*Notes)(nil).MCPTimeoutSeconds(target, e, fractional)
 }
 
 // WholeNumber reads a decoded number that has no fraction, such as 30

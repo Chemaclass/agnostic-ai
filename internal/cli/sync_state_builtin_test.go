@@ -54,9 +54,9 @@ func stateWithoutTimestamp(t *testing.T, dir string) string {
 
 func syncOK(t *testing.T, args ...string) string {
 	t.Helper()
-	out, err := runBuiltinCLI(t, append([]string{"sync", "--gitignore=off"}, args...)...)
+	out, stderr, err := runSplit(t, append([]string{"sync", "--gitignore=off"}, args...)...)
 	if err != nil {
-		t.Fatalf("sync %v: %v\n%s", args, err, out)
+		t.Fatalf("sync %v: %v\n%s%s", args, err, out, stderr)
 	}
 	return out
 }
@@ -122,9 +122,7 @@ func TestSyncSummary_NamesOnlySpecsAConfiguredTargetEmits(t *testing.T) {
 	if err := os.WriteFile(stateFilePath(dir), mustJSON(t, state), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	buf := captureLogOut(t)
-	syncOK(t, "-vv")
-	out := buf.String()
+	out := syncOK(t, "-vv")
 	if !strings.Contains(out, "~ rule shared-memory-policy") {
 		t.Errorf("summary misses the claude rule change:\n%s", out)
 	}
@@ -161,9 +159,8 @@ func TestSyncSummary_NamesAgentEditOnTargetThatWritesAgentsAsSkills(t *testing.T
 	writeFile(t, agent, "---\nname: helper\ndescription: Helps\n---\nOne.\n")
 	syncOK(t)
 	writeFile(t, agent, "---\nname: helper\ndescription: Helps\n---\nTwo.\n")
-	buf := captureLogOut(t)
-	syncOK(t, "-vv")
-	if out := buf.String(); !strings.Contains(out, "~ agent helper") {
+	out := syncOK(t, "-vv")
+	if !strings.Contains(out, "~ agent helper") {
 		t.Errorf("summary misses the agent edit:\n%s", out)
 	}
 }
@@ -173,9 +170,8 @@ func TestSyncSummary_OneOffTargetOutsideConfigAddsNothingEveryRun(t *testing.T) 
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "style.md"), "---\nname: style\n---\nBe brief.\n")
 	syncOK(t)
 	for i := range 2 {
-		buf := captureLogOut(t)
-		syncOK(t, "--target", "gemini", "-vv")
-		if out := buf.String(); strings.Contains(out, "+ rule gemini-memory-tiers") || strings.Contains(out, "+ rule style") {
+		out := syncOK(t, "--target", "gemini", "-vv")
+		if strings.Contains(out, "+ rule gemini-memory-tiers") || strings.Contains(out, "+ rule style") {
 			t.Errorf("run %d names specs the stored baseline cannot hold:\n%s", i+1, out)
 		}
 	}
@@ -187,9 +183,8 @@ func TestSyncSummary_NamesRuleMovedToUnconfiguredTool(t *testing.T) {
 	writeFile(t, rule, "---\nname: style\n---\nBe brief.\n")
 	syncOK(t)
 	writeFile(t, rule, "---\nname: style\ntargets: [gemini]\n---\nBe brief.\n")
-	buf := captureLogOut(t)
-	syncOK(t, "-vv")
-	if out := buf.String(); !strings.Contains(out, "~ rule style") {
+	out := syncOK(t, "-vv")
+	if !strings.Contains(out, "~ rule style") {
 		t.Errorf("summary misses the retargeted rule:\n%s", out)
 	}
 }
@@ -199,9 +194,7 @@ func TestSyncSummary_AddedTargetNamesConfigNotEverySpec(t *testing.T) {
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "style.md"), "---\nname: style\n---\nBe brief.\n")
 	syncOK(t)
 	writeFile(t, filepath.Join(dir, config.ConfigFileName), "version: 1\ntargets: [claude, cursor]\nbuiltins: [memory]\n")
-	buf := captureLogOut(t)
-	syncOK(t, "-vv")
-	out := buf.String()
+	out := syncOK(t, "-vv")
 	if !strings.Contains(out, "~ config") {
 		t.Errorf("summary misses the config change:\n%s", out)
 	}

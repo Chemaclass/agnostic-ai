@@ -19,7 +19,7 @@ const mcpDisabledNoOpReason = "no confirmed file-based way to pre-disable a proj
 // every entry renders empty. See the package doc for the confirmed
 // schema and the fields this adapter deliberately does not emit.
 func emitMCP(sess *emit.Session, mcps []spec.Entry, path string, dryRun bool) error {
-	mcps = emit.StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
+	mcps = sess.Notes().StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
 	doc, err := buildMCPDocument(mcps)
 	if err != nil {
 		return err

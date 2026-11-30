@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"path/filepath"
 	"reflect"
@@ -82,13 +83,12 @@ func withoutPermission(settings []spec.Entry, entry spec.Entry, field string) []
 
 func capturePermissions(cfg *config.Config, settings []spec.Entry, target string) (permissionCapture, error) {
 	adapter, _ := adapters.Get(target)
-	adapters.ResetCoverageNotes()
-	files, err := captureEmit(adapter, spec.Bundle{Settings: settings}, cfg)
-	notes := adapters.DrainNotes()
+	notes := adapters.NewNotes(io.Discard)
+	files, err := captureEmit(adapter, spec.Bundle{Settings: settings}, cfg, notes)
 	if err != nil {
 		return permissionCapture{}, fmt.Errorf("compare settings permissions: %w", err)
 	}
-	return permissionCapture{files: files, notes: notes}, nil
+	return permissionCapture{files: files, notes: notes.DrainNotes()}, nil
 }
 
 func classifyPermissions(cfg *config.Config, settings []spec.Entry, e spec.Entry, fields []string, target string, cache map[string]permissionCapture) (map[string]compareResult, error) {

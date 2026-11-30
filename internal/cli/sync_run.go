@@ -20,16 +20,17 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int) error {
+func runSyncOnce(root string, targets []string, dryRun, backup bool, gitignoreFlag string, jobs int, outputs ...runOutput) error {
 	gitquery.Reset()
-	return runSyncPass(root, targets, syncRunOptions{dryRun: dryRun, backup: backup, gitignoreFlag: gitignoreFlag, jobs: jobs})
+	return runSyncPass(root, targets, syncRunOptions{output: selectOutput(outputs), dryRun: dryRun, backup: backup, gitignoreFlag: gitignoreFlag, jobs: jobs})
 }
 
 // resetSyncBuffers clears what an earlier pass left in the adapter buffers.
-func resetSyncBuffers() {
-	adapters.ResetCapabilityWarnings()
-	adapters.ResetCoverageNotes()
-	adapters.TakeResolvedAliases()
+func resetSyncBuffers(outputs ...runOutput) {
+	notes := selectOutput(outputs).notes
+	notes.ResetCapabilityWarnings()
+	notes.ResetCoverageNotes()
+	notes.TakeResolvedAliases()
 	adapters.TakeMemorySeeds()
 }
 
@@ -39,7 +40,7 @@ func resetSyncBuffers() {
 func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *config.Config, renders *targetRenders, targets []string, opts syncRunOptions) ([]string, map[string]string, error) {
 	b := renders.b
 	if !opts.dryRun {
-		preparePersonalMemorySync(root, cfg)
+		preparePersonalMemorySync(root, cfg, opts.output.orDefault())
 	}
 	if len(targets) == 0 {
 		targets = cfg.Targets
@@ -47,7 +48,7 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 	if err := stopOnSpecTypos(b, append(slices.Clone(cfg.Targets), targets...)); err != nil {
 		return nil, nil, err
 	}
-	warnBareCapabilitiesTo(out, cfg, b, targets)
+	warnBareCapabilitiesTo(out, cfg, b, targets, opts.output.orDefault())
 	if err := stopOnPendingImports(prior.state, cfg); err != nil {
 		return nil, nil, err
 	}
@@ -64,13 +65,14 @@ func prepareSyncTargets(out io.Writer, root string, prior ledgerSnapshot, cfg *c
 	if err != nil {
 		return nil, nil, err
 	}
-	noteUnmanagedDoubleStar(cfg, root)
-	noteUnreadSpecFolders(root, cfg)
-	return targets, winners, noteUnreadOverlays(root)
+	noteUnmanagedDoubleStar(cfg, root, opts.output.orDefault())
+	noteUnreadSpecFolders(root, cfg, opts.output.orDefault())
+	return targets, winners, noteUnreadOverlays(root, opts.output.orDefault())
 }
 
 // syncRunOptions are the flags one sync pass runs with.
 type syncRunOptions struct {
+	output                             runOutput
 	dryRun, backup, keepEdits, untrack bool
 	gitignoreFlag                      string
 	jobs                               int
@@ -117,17 +119,16 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		return err
 	}
 	start := time.Now()
-	originalLog := logOut
+	out := opts.output.orDefault()
+	opts.output = out
+	originalLog := out.out
 	var earlyMessages strings.Builder
-	if verbosity == levelVerbose && !opts.dryRun {
-		logOut = &earlyMessages
-		defer func() {
-			logOut = originalLog
-			_, _ = fmt.Fprint(originalLog, earlyMessages.String())
-		}()
+	if out.verbosity == levelVerbose && !opts.dryRun {
+		out.out = &earlyMessages
+		defer func() { _, _ = fmt.Fprint(originalLog, earlyMessages.String()) }()
 	}
-	resetSyncBuffers()
-	cfg, b, err := project.orLoad(root)
+	resetSyncBuffers(out)
+	cfg, b, err := project.orLoad(root, out)
 	if err != nil {
 		return err
 	}
@@ -135,12 +136,12 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	prev := prior.state
 	release := holdPriorState(root, prev)
 	defer release()
-	renders := newTargetRenders(cfg, b)
-	effectiveTargets, winners, err := prepareSyncTargets(logOut, root, prior, cfg, renders, targets, opts)
+	renders := newTargetRenders(cfg, b, out.notes)
+	effectiveTargets, winners, err := prepareSyncTargets(out.out, root, prior, cfg, renders, targets, opts)
 	if err != nil {
 		return err
 	}
-	warnOwnSpecs(cfg, b, effectiveTargets)
+	warnOwnSpecs(cfg, b, effectiveTargets, out)
 	shared, err := planSharedSkills(cfg, renders, effectiveTargets)
 	if err != nil {
 		return err
@@ -153,7 +154,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	// Each concurrent target owns its own session; sessions collects every
 	// session with a rollback log in write order, so the deferred rollback
 	// undoes the latest phase first.
-	mainSess := newMainSession(cfg, opts.backup, edits)
+	mainSess := newMainSession(cfg, opts.backup, edits, out)
 	var sessions []*adapters.Session
 	// No session logs the ignore files, so the rollback restores them.
 	var ignoreFiles []priorFile
@@ -165,9 +166,9 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		mainSess.StartTransaction()
 		defer func() {
 			if retErr != nil && !writesCompleted {
-				fmt.Fprintf(os.Stderr, "! sync failed; rolling back partial writes\n")
+				_, _ = fmt.Fprintf(out.err, "! sync failed; rolling back partial writes\n")
 				if rbErr := errors.Join(rollbackSessions(sessions), restoreFiles(ignoreFiles)); rbErr != nil {
-					fmt.Fprintf(os.Stderr, "! rollback: %v\n", rbErr)
+					_, _ = fmt.Fprintf(out.err, "! rollback: %v\n", rbErr)
 				}
 			} else {
 				commitSessions(sessions)
@@ -176,7 +177,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	gitignoreOn := !opts.dryRun && resolveGitignore(cfg, opts.gitignoreFlag)
 
-	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, opts.dryRun)
+	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, opts.dryRun, out.notes)
 	sessions = append(sessions, reconciled) // written first (link removals), rolled back last
 	if err != nil {
 		return err
@@ -188,7 +189,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	// A dry run records its writes too, so it can tell which merged
 	// files the sweep it skips would release.
 	recordWrites := gitignoreOn || opts.dryRun
-	emits, targetSessions, emitErr := emitTargetsConcurrent(effectiveTargets, b, cfg, opts.dryRun, opts.backup, recordWrites, true, opts.jobs, edits, winners)
+	emits, targetSessions, emitErr := emitTargetsConcurrent(effectiveTargets, b, cfg, opts.dryRun, opts.backup, recordWrites, true, opts.jobs, edits, winners, out.notes)
 	for _, s := range targetSessions {
 		if s != nil {
 			sessions = append(sessions, s)
@@ -199,18 +200,18 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		return emitErr
 	}
 	normalizeSharedWriteAttribution(emits)
-	accepted, notesErr := applyCoverageAccept(cfg, effectiveTargets)
+	accepted, notesErr := applyCoverageAccept(cfg, effectiveTargets, out)
 	if notesErr != nil {
-		flushFailedCoverageNotes()
+		flushFailedCoverageNotes(out)
 		return notesErr
 	}
 
-	w := newPassWrites(nil)
+	w := newPassWrites(nil, out)
 	w.addEmits(emits, opts.dryRun)
 	if err := w.writeEntryPoints(mainSess, cfg, b, effectiveTargets, prev, opts, recordWrites); err != nil {
 		return err
 	}
-	applied := shared.apply(mainSess, opts.dryRun)
+	applied := shared.apply(mainSess, opts.dryRun, out)
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), opts.dryRun)
 	// No session writes after the sweep, so one read of the backups serves
@@ -220,7 +221,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		backups = syncBackups(prev.Backups, sessionPaths(sessions, (*adapters.Session).Backups))
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, out)
 		ignoreFiles = ignores.prior
 		if err != nil {
 			return err
@@ -229,29 +230,29 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 
 	if !opts.dryRun {
-		runMemorySeeds()
+		runMemorySeeds(out)
 	}
 
 	// Concurrent emission appends capability warnings / coverage notes in
 	// completion order; re-sort them to the target sequence so the flushed
 	// output below is byte-identical regardless of --jobs.
-	adapters.OrderBufferedDropsByTarget(effectiveTargets)
-	drops := newPassDrops(cfg, prev, accepted)
+	out.notes.OrderBufferedDropsByTarget(effectiveTargets)
+	drops := newPassDrops(cfg, prev, accepted, out)
 	drops.quietUnchanged = opts.quietWhenClean
-	if verbosity != levelVerbose {
-		drops.flush()
+	if out.verbosity != levelVerbose {
+		drops.flush(out)
 	}
-	holdKept := verbosity == levelVerbose && !opts.dryRun
+	holdKept := out.verbosity == levelVerbose && !opts.dryRun
 	var deferredMessages strings.Builder
 	printKept := func(format string, args ...any) {
 		if holdKept {
 			_, _ = fmt.Fprintf(&deferredMessages, format, args...)
 		} else {
-			keptf(format, args...)
+			out.keptf(format, args...)
 		}
 	}
 	if sweepErr != nil {
-		fmt.Fprintf(os.Stderr, "! orphan sweep: %v\n", sweepErr)
+		_, _ = fmt.Fprintf(out.err, "! orphan sweep: %v\n", sweepErr)
 	}
 	if len(w.unresolved) > 0 && !opts.dryRun {
 		printKept("  ~ skipped removing stale files: %s did not load; a sync that loads every target removes them\n", strings.Join(w.unresolved, ", "))
@@ -261,13 +262,13 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	if !opts.dryRun {
 		printUnledgered(printKept, keepUnledgered(cfg, prev, prior.workdir(root).missing(), &ledger, w.written, allTargets))
 	}
-	printSessionEdits(printKept, sessions, cfg, effectiveTargets, holdKept)
+	printSessionEdits(printKept, sessions, cfg, effectiveTargets, holdKept, out)
 	if opts.dryRun {
-		if verbosity == levelVerbose {
-			drops.flush()
+		if out.verbosity == levelVerbose {
+			drops.flush(out)
 		}
 		if !opts.quietWhenClean {
-			summaryf("%s would sync %d target%s · %s\n", tick(), len(w.emitted), plural(len(w.emitted)), shortDuration(time.Since(start)))
+			out.summaryf("%s would sync %d target%s · %s\n", out.tick(), len(w.emitted), plural(len(w.emitted)), shortDuration(time.Since(start)))
 		}
 		return nil
 	}
@@ -287,25 +288,25 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	ledger.importedFiles = prev.ImportedFiles
 	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr)
 	if untrackSkipped {
-		keptf("%s %s\n", bang(), untrackSkippedNote)
+		out.keptf("%s %s\n", out.bang(), untrackSkippedNote)
 	}
 	w.report.untracked = untracked
-	if len(untracked) > 0 && verbosity < levelDefault {
-		keptf("  %s %s\n", bang(), untrackPullAdvice)
+	if len(untracked) > 0 && out.verbosity < levelDefault {
+		out.keptf("  %s %s\n", out.bang(), untrackPullAdvice)
 	}
 	if untrackErr != nil {
 		untrackErr = fmt.Errorf("untrack: %w", untrackErr)
 	}
 	w.report.trackedIgnored = trackedIgnored
-	if verbosity >= levelDefault {
+	if out.verbosity >= levelDefault {
 		w.report.pending = removeMatching(gitPending(root, w.report.changedPaths()), w.report.trackedIgnored)
 	}
-	recordModelAliases(&ledger, prev.ModelAliases, w.emitted, printKept)
+	recordModelAliases(&ledger, prev.ModelAliases, w.emitted, printKept, out)
 	ledger.backups = backups
 	digest, notesDigest := drops.record(&ledger, w.emitted, !allTargets)
 	toList := unlistedTargets(prev, intersect(effectiveTargets, w.emitted))
 	ledger.listed = carriedListed(prev)
-	if verbosity >= levelDefault && len(toList) > 0 {
+	if out.verbosity >= levelDefault && len(toList) > 0 {
 		ledger.listed = append(slices.Clone(ledger.listed), toList...)
 	}
 	release()
@@ -313,28 +314,29 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	if stateErr != nil {
 		stateErr = fmt.Errorf("sync wrote files but could not record them: %w", stateErr)
 	}
-	if verbosity == levelVerbose {
-		logOut = originalLog
+	if out.verbosity == levelVerbose {
+		out.out = originalLog
 	}
-	if verbosity >= levelDefault && (!opts.quietWhenClean || w.report.filesChanged() > 0 || len(toList) > 0) {
-		w.render(cfg, b, toList, time.Since(start))
+	if out.verbosity >= levelDefault && (!opts.quietWhenClean || w.report.filesChanged() > 0 || len(toList) > 0) {
+		w.render(cfg, b, toList, time.Since(start), out)
 	}
-	if verbosity == levelVerbose {
-		_, _ = fmt.Fprint(logOut, earlyMessages.String())
+	if out.verbosity == levelVerbose {
+		_, _ = fmt.Fprint(out.out, earlyMessages.String())
 		earlyMessages.Reset()
-		_, _ = fmt.Fprint(logOut, deferredMessages.String())
-		drops.flush()
+		_, _ = fmt.Fprint(out.out, deferredMessages.String())
+		drops.flush(out)
 	}
 	return errors.Join(untrackErr, stateErr)
 }
 
 // orLoad returns the project's config and bundle, and loads the project
 // under root when the caller has not.
-func (p *projectLoad) orLoad(root string) (*config.Config, spec.Bundle, error) {
+func (p *projectLoad) orLoad(root string, outputs ...runOutput) (*config.Config, spec.Bundle, error) {
+	out := selectOutput(outputs)
 	if p == nil {
-		return loadProject(root)
+		return loadProject(root, out)
 	}
-	_, _ = fmt.Fprint(logOut, p.log)
+	_, _ = fmt.Fprint(out.out, p.log)
 	cfg, b := p.view()
 	return cfg, b, nil
 }
@@ -342,7 +344,8 @@ func (p *projectLoad) orLoad(root string) (*config.Config, spec.Bundle, error) {
 // warnOwnSpecs warns about mistakes in the project's own specs that still
 // parse and emit. Pack specs are not the user's to edit; lint still
 // reports them.
-func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
+func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string, outputs ...runOutput) {
+	out := selectOutput(outputs)
 	// A mistyped key parses and emits, so without this line nothing in a
 	// sync says the rule or agent lost its setting.
 	var own []spec.Entry
@@ -353,7 +356,7 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 	}
 	// A source key may be read by a configured tool or one selected for this run.
 	for _, f := range lintNearMissKeys(own, cfg.WithAdditionalTargets(targets...).Targets) {
-		summaryf("%s %s: %s\n", bang(), filepath.ToSlash(f.Path), f.Message)
+		out.summaryf("%s %s: %s\n", out.bang(), filepath.ToSlash(f.Path), f.Message)
 	}
 	// Targets read a malformed globs as none, so the rule loads in every
 	// session. A scoped rule already fails its scope check instead.
@@ -366,7 +369,7 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 	// An agent may name a user or plugin skill sync cannot see, so a
 	// likely typo of a project skill only warns.
 	for _, is := range agentSkillTypos(ownSpecs(b)) {
-		summaryf("%s %s: %s\n", bang(), is.Path, is.Message)
+		out.summaryf("%s %s: %s\n", out.bang(), is.Path, is.Message)
 	}
 	// validate rejects these hooks, yet the write pass emits them: a
 	// made-up event lands in every tool file and a hook with no event in
@@ -378,15 +381,15 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 			hooks = append(hooks, e)
 		}
 	}
-	for _, is := range lintHookEvents(hooks, targets) {
-		keptf("%s %s: %s\n", bang(), filepath.ToSlash(is.Path), is.Message)
+	for _, is := range lintHookEvents(hooks, targets, out) {
+		out.keptf("%s %s: %s\n", out.bang(), filepath.ToSlash(is.Path), is.Message)
 	}
 	for _, f := range lintMalformedGlobs(unscoped) {
-		summaryf("%s %s: %s (%s); the rule loads in every session\n", bang(), filepath.ToSlash(f.Path), f.Message, f.Code)
+		out.summaryf("%s %s: %s (%s); the rule loads in every session\n", out.bang(), filepath.ToSlash(f.Path), f.Message, f.Code)
 	}
 	for _, c := range userNameClashes(b, targets) {
 		if c.silencedBy(cfg.Sync) == "" {
-			summaryf("%s %s\n", bang(), c)
+			out.summaryf("%s %s\n", out.bang(), c)
 		}
 	}
 }
@@ -410,12 +413,13 @@ type passWrites struct {
 	// json, when set, takes the file records of a `sync --json` pass in
 	// place of the report. A failure there is recorded and the pass goes
 	// on; a text pass stops on it.
-	json *jsonOutput
+	json   *jsonOutput
+	output runOutput
 }
 
 // newPassWrites returns an empty pass, reporting to out when it is set.
-func newPassWrites(out *jsonOutput) passWrites {
-	return passWrites{written: map[string]string{}, writers: map[string][]string{}, merged: map[string]mergedOutput{}, complete: true, json: out}
+func newPassWrites(out *jsonOutput, outputs ...runOutput) passWrites {
+	return passWrites{written: map[string]string{}, writers: map[string][]string{}, merged: map[string]mergedOutput{}, complete: true, json: out, output: selectOutput(outputs)}
 }
 
 // addEmits records each target's writes. A text pass names a target that
@@ -430,7 +434,7 @@ func (w *passWrites) addEmits(emits []targetEmit, dryRun bool) {
 			w.json.Errors = append(w.json.Errors, errorRecord{Target: e.target, Message: e.err.Error()})
 			w.complete = false
 		case e.err != nil && !e.resolved:
-			fmt.Fprintf(os.Stderr, "! %v\n", e.err)
+			_, _ = fmt.Fprintf(w.output.err, "! %v\n", e.err)
 			w.complete = false
 			w.unresolved = append(w.unresolved, e.target)
 			continue
@@ -445,7 +449,7 @@ func (w *passWrites) addEmits(emits []targetEmit, dryRun bool) {
 		recordLedgerWriters(e.writes, e.target, w.writers)
 		recordMergedWrites(e.writes, w.merged)
 		w.addWrites(e.target, e.writes)
-		if w.json == nil && verbosity >= levelVerbose {
+		if w.json == nil && w.output.verbosity >= levelVerbose {
 			created, updated, skipped := classifyDetailedWrites(e.writes)
 			w.rows = append(w.rows, emitRow{target: e.target, created: created, updated: updated, skipped: skipped, dur: e.dur})
 		}
@@ -521,7 +525,7 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 		sess.StartRecording()
 	}
 	sess.StartDetailedRecording()
-	entryFiles, err := writeEntryPointFiles(sess, cfg, b, targets, opts.dryRun)
+	entryFiles, err := writeEntryPointFiles(sess, cfg, b, targets, opts.dryRun, opts.output.orDefault())
 	if err != nil {
 		entryWrites := sess.StopDetailedRecording()
 		if record {
@@ -571,19 +575,20 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 
 // render prints the pass report, the per-target rows under -v, and, on a
 // target's first sync, what each tool now reads.
-func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, took time.Duration) {
-	if verbosity == levelVerbose {
-		w.report.renderCompact(logOut, len(w.emitted), took)
+func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, took time.Duration, outputs ...runOutput) {
+	out := selectOutput(outputs)
+	if out.verbosity == levelVerbose {
+		w.report.renderCompact(out.out, len(w.emitted), took)
 	} else {
-		w.report.render(logOut, len(w.emitted), took, verbosity > levelVerbose)
+		w.report.render(out.out, len(w.emitted), took, out.verbosity > levelVerbose)
 	}
-	if verbosity >= levelVerbose && len(w.rows) > 0 {
-		renderTargetRows(logOut, w.rows, verbosity > levelVerbose)
+	if out.verbosity >= levelVerbose && len(w.rows) > 0 {
+		renderTargetRows(out.out, w.rows, out.verbosity > levelVerbose)
 	}
 	// The first sync is where the setup pays off, so it shows what
 	// each tool now reads from the one source.
 	if len(toList) > 0 {
-		printToolReads(logOut, cfg, b, toList)
+		printToolReads(out.out, cfg, b, toList, out.notes)
 	}
 }
 
@@ -616,24 +621,25 @@ func printUnledgered(printKept func(string, ...any), unledgered driftReport) {
 // overwrote, or could not back up, then the unmanaged paths they skipped.
 // It runs after the sweep, so refused orphan removals are reported too.
 // holdSkips sends the skips through printKept with the other held lines.
-func printSessionEdits(printKept func(string, ...any), sessions []*adapters.Session, cfg *config.Config, targets []string, holdSkips bool) {
+func printSessionEdits(printKept func(string, ...any), sessions []*adapters.Session, cfg *config.Config, targets []string, holdSkips bool, outputs ...runOutput) {
+	out := selectOutput(outputs)
 	for _, p := range sessionPaths(sessions, (*adapters.Session).KeptEdits) {
 		printKept("  ~ kept %s (edited since the last sync; move the edit into .agnostic-ai/, then run `agnostic-ai sync`)\n", p)
 	}
 	for _, p := range sessionPaths(sessions, (*adapters.Session).RemovedEdits) {
-		printKept("%s removed a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", bang(), p, p)
+		printKept("%s removed a hand edit to %s (saved as %s.bak); move the edit into .agnostic-ai/\n", out.bang(), p, p)
 	}
 	for _, p := range sessionPaths(sessions, (*adapters.Session).OverwroteEdits) {
-		printKept("%s overwrote a hand edit to %s (saved as %s.bak); %s\n", bang(), p, p, overwrittenEditAdvice(cfg, targets, p))
+		printKept("%s overwrote a hand edit to %s (saved as %s.bak); %s\n", out.bang(), p, p, overwrittenEditAdvice(cfg, targets, p))
 	}
 	for _, p := range sessionPaths(sessions, (*adapters.Session).BackupBlockedEdits) {
-		printKept("%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", bang(), p, p)
+		printKept("%s kept a hand edit to %s: %s.bak already holds an earlier one; move both into .agnostic-ai/, then delete the .bak\n", out.bang(), p, p)
 	}
 	for _, p := range unmanagedSkips(sessions) {
 		if holdSkips {
 			printKept("  ~ skip (unmanaged) %s\n", p)
 		} else {
-			summaryf("  ~ skip (unmanaged) %s\n", p)
+			out.summaryf("  ~ skip (unmanaged) %s\n", p)
 		}
 	}
 }
@@ -641,9 +647,10 @@ func printSessionEdits(printKept func(string, ...any), sessions []*adapters.Sess
 // recordModelAliases records the model aliases this run resolved. --quiet
 // prints no notes, so it records only new aliases and leaves a moved one
 // for the next sync that does to report.
-func recordModelAliases(ledger *syncLedger, prev map[string]map[string]string, emitted []string, printKept func(string, ...any)) {
-	resolved := adapters.TakeResolvedAliases()
-	if verbosity < levelDefault {
+func recordModelAliases(ledger *syncLedger, prev map[string]map[string]string, emitted []string, printKept func(string, ...any), outputs ...runOutput) {
+	out := selectOutput(outputs)
+	resolved := out.notes.TakeResolvedAliases()
+	if out.verbosity < levelDefault {
 		ledger.modelAliases = addedModelAliases(prev, resolved, emitted)
 		return
 	}
@@ -665,58 +672,65 @@ type passDrops struct {
 	// quietUnchanged drops the count of unchanged drops, which a watch's
 	// reconcile pass would repeat from the pass before it.
 	quietUnchanged bool
+	output         runOutput
 }
 
-func newPassDrops(cfg *config.Config, prev syncStateFile, accepted []adapters.AcceptedNote) passDrops {
+func newPassDrops(cfg *config.Config, prev syncStateFile, accepted []adapters.AcceptedNote, outputs ...runOutput) passDrops {
+	out := selectOutput(outputs)
 	d := passDrops{
+		output:         out,
 		cfg:            cfg,
 		prev:           prev,
 		accepted:       accepted,
-		digest:         adapters.CapabilityWarningsDigest(),
-		notesDigest:    adapters.CoverageNotesDigest(),
-		warningRecords: dropFingerprints(adapters.PendingCapabilityWarnings()),
-		noteRecords:    dropFingerprints(adapters.PendingCoverageNotes()),
+		digest:         out.notes.CapabilityWarningsDigest(),
+		notesDigest:    out.notes.CoverageNotesDigest(),
+		warningRecords: dropFingerprints(out.notes.PendingCapabilityWarnings()),
+		noteRecords:    dropFingerprints(out.notes.PendingCoverageNotes()),
 	}
-	reshow := verbosity > levelVerbose && showRepeatedDrops
-	d.warningsUnchanged = !reshow && d.digest != "" && d.digest == prev.WarningsDigest && (verbosity != levelVerbose || len(prev.WarningRecords) == 0)
-	d.notesUnchanged = !reshow && d.notesDigest != "" && d.notesDigest == prev.NotesDigest && (verbosity != levelVerbose || len(prev.NoteRecords) == 0)
+	reshow := out.verbosity > levelVerbose && !out.hideRepeatedDrops
+	d.warningsUnchanged = !reshow && d.digest != "" && d.digest == prev.WarningsDigest && (out.verbosity != levelVerbose || len(prev.WarningRecords) == 0)
+	d.notesUnchanged = !reshow && d.notesDigest != "" && d.notesDigest == prev.NotesDigest && (out.verbosity != levelVerbose || len(prev.NoteRecords) == 0)
 	return d
 }
 
 // flush prints the buffered drops, folding the ones the last sync already
 // printed into one count line.
-func (d passDrops) flush() {
+func (d passDrops) flush(outputs ...runOutput) {
+	out := d.output.orDefault()
+	if len(outputs) > 0 {
+		out = outputs[0]
+	}
 	var hidden []string
-	if verbosity == levelVerbose && !d.warningsUnchanged && len(d.prev.WarningRecords) > 0 {
-		if n := adapters.SuppressKnownCapabilityWarnings(fingerprintSet(d.prev.WarningRecords)); n > 0 {
+	if out.verbosity == levelVerbose && !d.warningsUnchanged && len(d.prev.WarningRecords) > 0 {
+		if n := out.notes.SuppressKnownCapabilityWarnings(fingerprintSet(d.prev.WarningRecords)); n > 0 {
 			hidden = append(hidden, fmt.Sprintf("%d capability warning%s", n, plural(n)))
 		}
 	}
-	if verbosity == levelVerbose && !d.notesUnchanged && len(d.prev.NoteRecords) > 0 {
-		if n := adapters.SuppressKnownCoverageNotes(fingerprintSet(d.prev.NoteRecords)); n > 0 {
+	if out.verbosity == levelVerbose && !d.notesUnchanged && len(d.prev.NoteRecords) > 0 {
+		if n := out.notes.SuppressKnownCoverageNotes(fingerprintSet(d.prev.NoteRecords)); n > 0 {
 			hidden = append(hidden, fmt.Sprintf("%d coverage note%s", n, plural(n)))
 		}
 	}
 	if d.warningsUnchanged {
-		n := adapters.PendingCapabilityWarningsCount()
+		n := out.notes.PendingCapabilityWarningsCount()
 		hidden = append(hidden, fmt.Sprintf("%d capability warning%s", n, plural(n)))
-		adapters.ResetCapabilityWarnings()
+		out.notes.ResetCapabilityWarnings()
 	}
 	if d.notesUnchanged {
-		n := adapters.PendingCoverageNotesCount()
+		n := out.notes.PendingCoverageNotesCount()
 		hidden = append(hidden, fmt.Sprintf("%d coverage note%s", n, plural(n)))
-		adapters.DiscardCoverageNotes()
+		out.notes.DiscardCoverageNotes()
 	}
-	if d.cfg.Sync.DroppedSummary && verbosity >= levelDefault {
-		adapters.RenderDroppedSummary(logOut)
+	if d.cfg.Sync.DroppedSummary && out.verbosity >= levelDefault {
+		out.notes.RenderDroppedSummary(out.out)
 	}
-	adapters.FlushCapabilityWarnings()
-	adapters.FlushCoverageNotes()
+	out.notes.FlushCapabilityWarnings()
+	out.notes.FlushCoverageNotes()
 	if len(hidden) > 0 && !d.quietUnchanged {
-		summaryf("  (%s unchanged since last sync; -vv shows them)\n", strings.Join(hidden, " and "))
+		out.summaryf("  (%s unchanged since last sync; -vv shows them)\n", strings.Join(hidden, " and "))
 	}
-	if verbosity > levelVerbose {
-		adapters.PrintAcceptedNotes(d.accepted)
+	if out.verbosity > levelVerbose {
+		out.notes.PrintAcceptedNotes(d.accepted)
 	}
 }
 
@@ -724,12 +738,13 @@ func (d passDrops) flush() {
 // the state file stores. A partial run keeps the records of the targets
 // it left out; --quiet printed nothing, so it keeps the last sync's.
 func (d passDrops) record(ledger *syncLedger, emitted []string, partial bool) (digest, notesDigest string) {
+	out := d.output.orDefault()
 	ledger.warningRecords, ledger.noteRecords = d.warningRecords, d.noteRecords
 	if partial {
 		ledger.warningRecords = mergePartialDropRecords(d.prev.WarningRecords, d.warningRecords, emitted)
 		ledger.noteRecords = mergePartialDropRecords(d.prev.NoteRecords, d.noteRecords, emitted)
 	}
-	if verbosity < levelDefault {
+	if out.verbosity < levelDefault {
 		ledger.warningRecords, ledger.noteRecords = d.prev.WarningRecords, d.prev.NoteRecords
 		return d.prev.WarningsDigest, d.prev.NotesDigest
 	}
@@ -738,8 +753,8 @@ func (d passDrops) record(ledger *syncLedger, emitted []string, partial bool) (d
 
 // newMainSession returns the session that drives the serial writes after
 // the targets emit: entry points, shared-skill links, and the orphan sweep.
-func newMainSession(cfg *config.Config, backup bool, edits editGuard) *adapters.Session {
-	sess := adapters.NewSession()
+func newMainSession(cfg *config.Config, backup bool, edits editGuard, outputs ...runOutput) *adapters.Session {
+	sess := adapters.NewSession(selectOutput(outputs).notes)
 	sess.SetProjectRoot(".")
 	sess.SetUnmanaged(cfg.Sync.Unmanaged)
 	if backup {
@@ -784,7 +799,7 @@ type syncIgnores struct {
 // targets and entry points wrote; the links and the outputs the sweep
 // kept join it. complete says the run wrote every output (see
 // sweepAndFinalizeLedger); otherwise every ledgered output stays ignored.
-func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string) (syncIgnores, error) {
+func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, recorded []string, links []skillLink, ledger syncLedger, sweepErr error, emitted []string, complete, noLedger bool, backups map[string]string, outputs ...runOutput) (syncIgnores, error) {
 	entries := recorded
 	for _, l := range links {
 		entries = append(entries, l.path)
@@ -813,7 +828,7 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 		return w, fmt.Errorf("gitignore: %w", err)
 	}
 	w.step = ignoreExcludes
-	if err := writePersonalExcludes(root, withLeftoverBackups(personal, block, backups)); err != nil {
+	if err := writePersonalExcludes(root, withLeftoverBackups(personal, block, backups), outputs...); err != nil {
 		return w, fmt.Errorf("git exclude: %w", err)
 	}
 	if changed {
@@ -827,19 +842,19 @@ func writeSyncIgnores(root string, cfg *config.Config, b spec.Bundle, targets, r
 		w.changed = append(w.changed, worktreeIncludeFile)
 	}
 	if slices.Contains(emitted, "claude") {
-		noteIgnoredClaudeCloudInstall(root, cfg, recorded)
+		noteIgnoredClaudeCloudInstall(root, cfg, recorded, outputs...)
 	}
 	return w, nil
 }
 
-func noteIgnoredClaudeCloudInstall(root string, cfg *config.Config, recorded []string) {
+func noteIgnoredClaudeCloudInstall(root string, cfg *config.Config, recorded []string, outputs ...runOutput) {
 	script := claude.CloudInstallPath(cfg)
 	if !slices.ContainsFunc(recorded, func(path string) bool { return filepath.Clean(path) == script }) {
 		return
 	}
 	settings := filepath.Join(filepath.Dir(filepath.Dir(script)), "settings.json")
 	if gitquery.Ignored(root, filepath.ToSlash(script)) || gitquery.Ignored(root, filepath.ToSlash(settings)) {
-		adapters.NoteProject("Claude Code cloud install needs its script and hook in Git. Set gitignore.commit: [claude:environments, claude:hooks] and commit the generated files.")
+		selectOutput(outputs).notes.Project("Claude Code cloud install needs its script and hook in Git. Set gitignore.commit: [claude:environments, claude:hooks] and commit the generated files.")
 	}
 }
 
@@ -865,7 +880,7 @@ func planIgnoreFiles(root string, cfg *config.Config, b spec.Bundle, targets []s
 			recorded = append(recorded, p)
 		}
 	}
-	renders := newTargetRenders(cfg, b)
+	renders := newTargetRenders(cfg, b, adapters.DiscardNotes)
 	shared, err := planSharedSkills(cfg, renders, targets)
 	if err != nil {
 		return plan, err
@@ -1155,15 +1170,16 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	if err := prior.refuseNewer(); err != nil {
 		return err
 	}
-	resetSyncBuffers()
-	defer resetSyncBuffers()
+	runner := opts.output.orDefault()
+	resetSyncBuffers(runner)
+	defer resetSyncBuffers(runner)
 	cfg, b := project.view()
 	cfg.Gitignore.Enabled = resolveGitignore(cfg, opts.gitignoreFlag)
 	prev := prior.state
 	release := holdPriorState(root, prev)
 	defer release()
-	renders := newTargetRenders(cfg, b)
-	effectiveTargets, winners, err := prepareSyncTargets(cmd.ErrOrStderr(), root, prior, cfg, renders, targets, syncRunOptions{backup: opts.backup, keepEdits: opts.keepEdits})
+	renders := newTargetRenders(cfg, b, runner.notes)
+	effectiveTargets, winners, err := prepareSyncTargets(cmd.ErrOrStderr(), root, prior, cfg, renders, targets, syncRunOptions{output: runner, backup: opts.backup, keepEdits: opts.keepEdits})
 	if err != nil {
 		return err
 	}
@@ -1175,9 +1191,9 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	edits := editGuardFor(opts.keepEdits, prev).backingUpMCPFiles(unledgeredMCPFiles(renders, cfg, effectiveTargets, prev.Outputs))
 
 	// JSON retains partial target output except when coverage acceptance rejects the run.
-	mainSess := newMainSession(cfg, opts.backup, edits)
+	mainSess := newMainSession(cfg, opts.backup, edits, runner)
 	gitignoreOn := resolveGitignore(cfg, opts.gitignoreFlag)
-	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, false)
+	reconciled, err := shared.reconcile(prev.Outputs, prior.workdir(root).state, false, runner.notes)
 	if err != nil {
 		return err
 	}
@@ -1186,15 +1202,15 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 
 	// Emit every target concurrently; failFast is off so all per-target
 	// errors ride along in the results and are reported in target order.
-	emits, sessions, _ := emitTargetsConcurrent(effectiveTargets, b, cfg, false, opts.backup, gitignoreOn, false, opts.jobs, edits, winners)
+	emits, sessions, _ := emitTargetsConcurrent(effectiveTargets, b, cfg, false, opts.backup, gitignoreOn, false, opts.jobs, edits, winners, runner.notes)
 	sessions = append(sessions, mainSess)
 	normalizeSharedWriteAttribution(emits)
-	_, notesErr := applyCoverageAccept(cfg, effectiveTargets)
-	drops := syncJSONOutput{syncDrops: pendingSyncDrops()}
+	_, notesErr := applyCoverageAccept(cfg, effectiveTargets, runner)
+	drops := syncJSONOutput{syncDrops: pendingSyncDrops(runner.notes)}
 	if notesErr != nil {
-		flushFailedCoverageNotes()
+		flushFailedCoverageNotes(runner)
 		if rbErr := rollbackSessions(append([]*adapters.Session{reconciled}, sessions...)); rbErr != nil {
-			fmt.Fprintf(os.Stderr, "! rollback: %v\n", rbErr)
+			_, _ = fmt.Fprintf(runner.err, "! rollback: %v\n", rbErr)
 		}
 		out.addError(notesErr)
 		drops.jsonOutput = out.forOutput()
@@ -1205,13 +1221,13 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	}
 	// A failed target and a failed entry point write are recorded in out
 	// and the pass goes on (see addEmits).
-	w := newPassWrites(&out)
+	w := newPassWrites(&out, runner)
 	w.addEmits(emits, false)
 	if err := w.writeEntryPoints(mainSess, cfg, b, effectiveTargets, prev, opts, gitignoreOn); err != nil {
 		return err
 	}
 
-	applied := shared.apply(mainSess, false)
+	applied := shared.apply(mainSess, false, runner)
 	w.ledgerSession = adjustLedgerForLinks(w.ledgerSession, applied)
 	mainSess.StartTransaction()
 	ledger, kept, removed, stripped, sweepErr := sweepAndFinalizeLedger(mainSess, prev, w.ledgerSession, w.written, w.writers, w.merged, w.emitted, w.covers(cfg.Targets), false)
@@ -1224,7 +1240,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 	}
 	if gitignoreOn {
-		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups)
+		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, runner)
 		if err != nil {
 			restore := ignores.prior
 			if ignores.step == ignoreWorktree {
@@ -1234,7 +1250,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		}
 	}
 	mainSess.Commit()
-	runMemorySeeds()
+	runMemorySeeds(runner)
 	if sweepErr != nil {
 		out.Errors = append(out.Errors, errorRecord{Target: "agnostic-ai", Message: sweepErr.Error()})
 	}
@@ -1299,7 +1315,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		stateErr = fmt.Errorf("sync wrote files but could not record them: %w", stateErr)
 		out.addError(stateErr)
 	}
-	drops.syncDrops = pendingSyncDrops()
+	drops.syncDrops = pendingSyncDrops(runner.notes)
 	drops.jsonOutput = out.forOutput()
 	return errors.Join(writeIndentedJSON(cmd, drops), stateErr)
 }

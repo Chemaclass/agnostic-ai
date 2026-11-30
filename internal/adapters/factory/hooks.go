@@ -103,7 +103,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	var planned any
 	var order []string
-	if doc := buildHooks(hooks); doc != nil {
+	if doc := buildHooks(hooks, sess.Notes()); doc != nil {
 		order = doc.order
 		body, err := emit.MarshalJSONCompact(doc)
 		if err != nil {
@@ -135,7 +135,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // vendor's field table documents no other value, the same "always
 // command" choice qoder.go's buildHooksBlock already makes for the
 // identical reason.
-func buildHooks(hooks []spec.Entry) *hooksDoc {
+func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher, commandRegex string }
 	byKey := map[matcherKey][]hookEntry{}
 	var keyOrder []matcherKey
@@ -178,9 +179,9 @@ func buildHooks(hooks []spec.Entry) *hooksDoc {
 			})
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "failClosed", ignoredFailClosed,
+	notes.FieldNoOp(target, spec.KindHook, "failClosed", ignoredFailClosed,
 		"Factory's onFailure block has no effect on Stop, SubagentStop, Notification, SessionStart, or SessionEnd; use PreToolUse, PostToolUse, UserPromptSubmit, or PreCompact for a failure gate")
-	emit.NoteFieldNoOp(target, spec.KindHook, "x-factory.preserveRiskLevel", ignoredPreserveRisk,
+	notes.FieldNoOp(target, spec.KindHook, "x-factory.preserveRiskLevel", ignoredPreserveRisk,
 		"Factory reads preserveRiskLevel on PreToolUse only, where a hook rewrites an Execute command")
 	if len(keyOrder) == 0 {
 		return nil

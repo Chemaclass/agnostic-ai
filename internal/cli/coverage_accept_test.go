@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -232,7 +235,6 @@ func TestSyncJSON_FailOnNotesPassesWhenAccepted(t *testing.T) {
 
 func TestSyncCheck_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotesAcceptingTools)
-	notes := captureNotes(t)
 	syncProject(t)
 	if out, err := runCLI(t, "sync", "--check"); err != nil {
 		t.Fatalf("an in-sync project with every note accepted should pass --check: %v\n%s", err, out)
@@ -240,17 +242,16 @@ func TestSyncCheck_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n"+failOnNotes)
 
 	for _, args := range [][]string{{"sync", "--check"}, {"sync", "--check", "--json"}} {
-		notes.Reset()
-		out, err := runCLI(t, args...)
+		out, stderr, err := runSplit(t, args...)
 		if err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") {
 			t.Errorf("%v must fail on an unaccepted note, got %v\n%s", args, err, out)
 		}
-		if !strings.Contains(notes.String(), codexToolsNote) {
-			t.Errorf("%v should print the failing note:\n%s", args, notes)
+		if !strings.Contains(stderr, codexToolsNote) {
+			t.Errorf("%v should print the failing note:\n%s", args, stderr)
 		}
 	}
 	for _, args := range [][]string{{"sync", "--check", "--json"}, {"sync", "--plan", "--json"}, {"sync", "--dry-run", "--json"}} {
-		out, _ := runCLI(t, args...)
+		out, _, _ := runSplit(t, args...)
 		var report struct {
 			Errors []errorRecord `json:"errors"`
 		}
@@ -266,26 +267,34 @@ func TestSyncCheck_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 
 func TestSync_QuietGateFailureStillNamesTheNotes(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotes)
-	stderr, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	prev := os.Stderr
-	os.Stderr = stderr
-	// Windows cannot remove the temp dir while the file is still open.
-	t.Cleanup(func() {
-		os.Stderr = prev
-		_ = stderr.Close()
-	})
-
-	_, runErr := runCLI(t, "-q", "sync")
-
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	var stderr bytes.Buffer
+	root.SetErr(&stderr)
+	_, runErr := Execute(root, []string{"-q", "sync"})
 	if runErr == nil {
 		t.Fatal("an unaccepted note must fail coverage.fail-on-notes under -q")
 	}
-	got, _ := os.ReadFile(stderr.Name())
-	if !strings.Contains(string(got), codexToolsNote) {
-		t.Errorf("sync -q should still print the failing note on stderr:\n%s", got)
+	if !strings.Contains(stderr.String(), codexToolsNote) {
+		t.Errorf("sync -q should still print the failing note on stderr:\n%s", &stderr)
+	}
+}
+
+func TestSync_FailOnNotesRespectsConfiguredWriter(t *testing.T) {
+	setupCoverageAcceptProject(t, failOnNotes)
+	previous := adapters.Warner()
+	adapters.SetWarner(io.Discard)
+	t.Cleanup(func() { adapters.SetWarner(previous) })
+
+	stderr := captureStderr(t, func() {
+		root := NewRootCmd("test")
+		root.SetOut(io.Discard)
+		if _, err := Execute(root, []string{"sync"}); err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") {
+			t.Errorf("expected a coverage failure, got %v", err)
+		}
+	})
+	if strings.Contains(stderr, codexToolsNote) {
+		t.Errorf("sync printed a note despite the configured discard writer: %q", stderr)
 	}
 }
 

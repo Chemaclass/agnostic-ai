@@ -138,7 +138,7 @@ installed reinstalls it.`,
 			if _, _, err := config.ResolveConfigPath("."); err != nil {
 				return err
 			}
-			return runPacksAdd(".", args[0], name, cmd.OutOrStdout())
+			return runPacksAdd(".", args[0], name, outputFor(cmd).statusWriter())
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Override the install directory name (default: derived from source)")
@@ -169,7 +169,7 @@ generated for your tools.`,
 					return err
 				}
 			}
-			return runPacksRemove(".", args[0], cmd.OutOrStdout())
+			return runPacksRemove(".", args[0], outputFor(cmd).statusWriter())
 		},
 	}
 }
@@ -220,7 +220,7 @@ pack is copied again as it is now.`,
 			if len(args) == 1 {
 				only = args[0]
 			}
-			return runPacksUpdate(".", only, latest, cmd.OutOrStdout())
+			return runPacksUpdate(".", only, latest, outputFor(cmd).statusWriter())
 		},
 	}
 	cmd.Flags().BoolVar(&latest, "latest", false, "Move each pack to the newest commit of its recorded tag or branch and record it; it does not switch to a newer tag")

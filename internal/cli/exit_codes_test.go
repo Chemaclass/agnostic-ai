@@ -1,13 +1,14 @@
 package cli
 
 import (
-	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -15,12 +16,18 @@ import (
 // combined output plus the error the process would exit on.
 func runCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf safeBuffer
 	root := NewRootCmd("test")
-	root.SetOut(&buf)
-	root.SetErr(&buf)
-	root.SetArgs(args)
-	err := root.Execute()
+	var out, errOut io.Writer = &buf, &buf
+	if logOut != initialLogOut {
+		out = io.MultiWriter(out, logOut)
+	}
+	if warn := adapters.Warner(); warn != initialWarner {
+		errOut = io.MultiWriter(errOut, warn)
+	}
+	root.SetOut(out)
+	root.SetErr(errOut)
+	_, err := Execute(root, args)
 	return buf.String(), err
 }
 

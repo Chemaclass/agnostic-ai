@@ -284,7 +284,7 @@ func (h *editHandler) protectedPlan(req protectedEditRequest, where editAudience
 // returns a nil block when no project spec sits under the file or the
 // spec has no block.
 func (h *editHandler) projectProtectBlock(file string) (*protectedBlock, string, error) {
-	scope, err := loadCheckScope(h.userLevel)
+	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
 	if err != nil {
 		return nil, "", err
 	}

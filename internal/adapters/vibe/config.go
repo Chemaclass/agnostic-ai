@@ -30,15 +30,16 @@ func writeDocument(sess *emit.Session, path string, doc map[string]any, has bool
 	}
 	return sess.WriteFile(path, emit.WithHeader(body, emit.FormatTOML), dryRun)
 }
-func prepareConfig(b spec.Bundle, cfg *config.Config) (map[string]any, []map[string]any, error) {
+func prepareConfig(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes) (map[string]any, []map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	doc := map[string]any{}
 	for _, s := range b.Settings {
-		if m := emit.SettingsModel([]spec.Entry{s}, target); m != "" {
+		if m := notes.SettingsModel([]spec.Entry{s}, target); m != "" {
 			doc["active_model"] = m
 		}
-		emit.MergeSettingsCustomKeys(doc, []spec.Entry{s}, target)
+		notes.MergeSettingsCustomKeys(doc, []spec.Entry{s}, target)
 	}
-	servers, err := (Adapter{}).UserMCPArrayRecords(b.MCPs)
+	servers, err := (Adapter{}).UserMCPArrayRecords(b.MCPs, notes)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -64,7 +65,8 @@ func emitConfig(sess *emit.Session, doc map[string]any, servers []map[string]any
 	return writeDocument(sess, mcp, map[string]any{"mcp_servers": servers}, len(servers) > 0, dryRun)
 }
 
-func (Adapter) UserMCPArrayRecords(mcps []spec.Entry) ([]map[string]any, error) {
+func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, collectors ...*emit.Notes) ([]map[string]any, error) {
+	notes := emit.FirstNotes(collectors)
 	var records []map[string]any
 	for _, e := range mcps {
 		m := emit.ResolveMeta(e.Meta, target)
@@ -91,7 +93,7 @@ func (Adapter) UserMCPArrayRecords(mcps []spec.Entry) ([]map[string]any, error) 
 				d["auth"] = map[string]any{"type": "static", "headers": headers}
 			}
 		default:
-			emit.NoteFieldNoOp(target, spec.KindMCP, "type", 1, "Vibe supports stdio and streamable HTTP, not "+transport)
+			notes.FieldNoOp(target, spec.KindMCP, "type", 1, "Vibe supports stdio and streamable HTTP, not "+transport)
 			continue
 		}
 		for _, k := range []string{"disabled", "disabled_tools", "startup_timeout_sec", "tool_timeout_sec"} {
@@ -100,7 +102,7 @@ func (Adapter) UserMCPArrayRecords(mcps []spec.Entry) ([]map[string]any, error) 
 			}
 		}
 		if _, ok := m["description"]; ok {
-			emit.NoteFieldNoOp(target, spec.KindMCP, "description", 1, "Vibe has no server description field")
+			notes.FieldNoOp(target, spec.KindMCP, "description", 1, "Vibe has no server description field")
 		}
 		maps.Copy(d, native(e.Meta))
 		d["name"] = e.Name

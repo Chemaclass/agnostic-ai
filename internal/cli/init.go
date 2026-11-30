@@ -183,7 +183,7 @@ func newInitCmd() *cobra.Command {
 				}
 				targets = picked
 				if len(targets) == 0 {
-					targets = fallbackInitTargets(cmd.ErrOrStderr(), defaults, kind)
+					targets = fallbackInitTargets(cmd.ErrOrStderr(), defaults, kind, outputFor(cmd))
 				}
 			}
 			gitignoreEnabled, gitignoreDefaulted, err := resolveGitignoreChoice(cmd, all, bool(gitignore))
@@ -197,6 +197,7 @@ func newInitCmd() *cobra.Command {
 				}
 			}
 			opts := scaffoldOptions{
+				output:           outputFor(cmd),
 				Root:             ".",
 				Base:             base,
 				Targets:          targets,
@@ -218,15 +219,15 @@ func newInitCmd() *cobra.Command {
 			if err := scaffold(opts); err != nil {
 				return err
 			}
-			if gitignoreDefaulted && !dryRun && verbosity >= levelDefault {
+			if gitignoreDefaulted && !dryRun && outputFor(cmd).verbosity >= levelDefault {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), gitignoreDefaultNote)
 			}
-			if gitignoreEnabled && !dryRun && verbosity >= levelDefault {
+			if gitignoreEnabled && !dryRun && outputFor(cmd).verbosity >= levelDefault {
 				for _, note := range ignoredOutputNotes(targets) {
 					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
 				}
 			}
-			if release, stable := stableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !dryRun && verbosity >= levelDefault {
+			if release, stable := stableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !dryRun && outputFor(cmd).verbosity >= levelDefault {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
 			}
 			if fromCLI == "" {
@@ -234,7 +235,7 @@ func newInitCmd() *cobra.Command {
 			}
 			if dryRun {
 				opts.DryRun = false
-				return dryRunImport([]string{fromCLI}, func() error { return scaffoldSilently(opts) }, false)
+				return dryRunImport([]string{fromCLI}, func() error { return scaffoldSilently(opts) }, false, outputFor(cmd))
 			}
 			cfg, err := config.Load(".")
 			if err != nil {
@@ -252,13 +253,13 @@ func newInitCmd() *cobra.Command {
 			importNextStepsPrinted = false
 			if err := runGuardedImport(false, func([]string) string {
 				return importOverwriteRemedy([]string{fromCLI})
-			}, run); err != nil {
+			}, run, outputFor(cmd)); err != nil {
 				return err
 			}
 			// The scaffold left its next steps to the import. An import
 			// that found no tool config prints none, so print them here:
 			// a successful init always ends with one block.
-			if !importNextStepsPrinted {
+			if !importNextStepsPrinted && outputFor(cmd).verbosity >= levelDefault {
 				printImportNextSteps(".")
 			}
 			return nil
@@ -332,8 +333,8 @@ func initDefaultTargets(root string) (targets []string, kind string) {
 // line names the choice so a CI log shows what was enabled and how to
 // change it. A root AGENTS.md adds a hint to enable codex, which owns
 // that file.
-func fallbackInitTargets(stderr io.Writer, targets []string, kind string) []string {
-	if verbosity < levelDefault {
+func fallbackInitTargets(stderr io.Writer, targets []string, kind string, outputs ...runOutput) []string {
+	if selectOutput(outputs).verbosity < levelDefault {
 		return targets // --quiet: errors only
 	}
 	noun := "targets"

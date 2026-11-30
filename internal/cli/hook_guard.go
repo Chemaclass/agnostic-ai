@@ -62,12 +62,13 @@ func newHookGuardCmd() *cobra.Command {
 				return nil
 			}
 			defer func() { _ = os.Chdir(wd) }()
-			defer swapWarner(io.Discard)()
+			out := outputFor(cmd)
+			out.notes = adapters.NewNotes(io.Discard)
 			switch args[0] {
 			case "after-edit":
-				return guardAfterEdit(raw, target, wd)
+				return guardAfterEdit(raw, target, wd, out)
 			case "stop":
-				return guardStop(raw)
+				return guardStop(raw, out)
 			}
 			return nil
 		},
@@ -79,7 +80,7 @@ func newHookGuardCmd() *cobra.Command {
 // guardAfterEdit reports the error findings lint raises on the specs an
 // edit touched. start is the directory the hook started in, which a
 // payload without a `cwd` may name its relative paths from.
-func guardAfterEdit(raw []byte, target, start string) error {
+func guardAfterEdit(raw []byte, target, start string, out runOutput) error {
 	if target == "" {
 		target = os.Getenv(adapters.HookTargetEnv)
 	}
@@ -116,7 +117,7 @@ func guardAfterEdit(raw []byte, target, start string) error {
 	if err != nil || len(specPaths(cfg, edited)) == 0 {
 		return nil
 	}
-	findings, err := lintFindingsForFiles(edited)
+	findings, err := lintFindingsForFiles(edited, out)
 	if err != nil {
 		return &guardReport{"agnostic-ai could not load the specs after this edit: " + err.Error()}
 	}
@@ -146,7 +147,7 @@ func writtenPathsExist(changes []hookpaths.Change) bool {
 // guardStop reports drift between the specs and the files sync writes.
 // A stop the agent is already continuing from a stop hook passes, so the
 // notice cannot loop.
-func guardStop(raw []byte) error {
+func guardStop(raw []byte, out runOutput) error {
 	var payload struct {
 		StopHookActive bool `json:"stop_hook_active"`
 	}
@@ -157,7 +158,7 @@ func guardStop(raw []byte) error {
 	if err != nil {
 		return nil
 	}
-	reports, err := collectDrift(cfg.Targets)
+	reports, err := collectDriftWithLedger(cfg.Targets, nil, "", readLedger("."), out)
 	if err != nil || !slices.ContainsFunc(reports, driftReport.specsChanged) {
 		return nil
 	}
@@ -192,8 +193,8 @@ func guardProjectRoot() string {
 
 // lintFindingsForFiles runs every project lint check and keeps the
 // findings on files. Cross-spec checks still see the whole spec set.
-func lintFindingsForFiles(files []string) ([]lintFinding, error) {
-	scope, err := loadCheckScope(false)
+func lintFindingsForFiles(files []string, output runOutput) ([]lintFinding, error) {
+	scope, err := loadCheckScope(false, output)
 	if err != nil {
 		return nil, err
 	}

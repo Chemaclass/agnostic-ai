@@ -105,6 +105,7 @@ func isDefaultBase(base string) bool {
 // dozen tests) self-document via named fields rather than a positional
 // list of bools.
 type scaffoldOptions struct {
+	output runOutput
 	// Root is the project directory that receives agnostic-ai.yaml and
 	// the .gitignore lines. Almost always ".".
 	Root string
@@ -245,6 +246,7 @@ func scaffoldDryRun(opts scaffoldOptions, cfgPath string) error {
 // scaffoldWrite materializes the scaffold on disk and prints the
 // post-scaffold guidance.
 func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
+	out := opts.output.orDefault()
 	// The local override is written only when it is missing, so the
 	// memory line names it only when this run created it.
 	localOverride := filepath.Join(opts.Root, config.LocalOverrideFileName)
@@ -255,22 +257,22 @@ func scaffoldWrite(opts scaffoldOptions, cfgPath string) error {
 	}
 	if opts.MemoryEnabled {
 		if !hadLocalOverride && fileExists(localOverride) {
-			summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
+			out.summaryf("enabled shared memory (personal memory: repo mode, set in %s)\n", config.LocalOverrideFileName)
 		} else {
-			summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
+			out.summaryf("enabled shared memory (builtins in %s)\n", config.ConfigFileName)
 		}
 	}
 	if opts.Demo {
-		summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
+		out.summaryf("seeded example specs, one per source folder plus the memory-curator skill. delete or edit to taste.\n")
 	}
 	if opts.Preset != "" {
-		summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
+		out.summaryf("seeded preset %q. review and tune the rules to match your house style.\n", opts.Preset)
 	}
 	if opts.ImportFollows {
-		printInitialized(opts.Base, opts.Targets)
+		printInitialized(opts.Base, opts.Targets, opts.output.orDefault())
 		return nil
 	}
-	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "")
+	printNextSteps(opts.Root, opts.Base, opts.Targets, opts.Demo || opts.Preset != "", opts.output.orDefault())
 	return nil
 }
 
@@ -554,10 +556,11 @@ func listPresetFiles(baseDir, preset string) error {
 // CLI configs under root are surfaced as concrete `import` follow-ups.
 // A closing tip points at `completion` so first-time users discover
 // shell tab-completion (never auto-installed; instructions only).
-func printNextSteps(root, base string, targets []string, seeded bool) {
-	printInitialized(base, targets)
-	summaryf("\n")
-	summaryf("next steps:\n")
+func printNextSteps(root, base string, targets []string, seeded bool, outputs ...runOutput) {
+	out := selectOutput(outputs)
+	printInitialized(base, targets, out)
+	out.summaryf("\n")
+	out.summaryf("next steps:\n")
 	// Each step is a command and what it does; the notes share a column.
 	var steps [][2]string
 	if regularFileInside(root, filepath.Join(root, agnosticMainFile)) && !isUserSourceDir(filepath.Join(root, defaultBaseDir)) {
@@ -578,28 +581,29 @@ func printNextSteps(root, base string, targets []string, seeded bool) {
 		width = max(width, len(step[0]))
 	}
 	for _, step := range steps {
-		summaryf("  %-*s   # %s\n", width, step[0], step[1])
+		out.summaryf("  %-*s   # %s\n", width, step[0], step[1])
 	}
 	if detected, _ := detectImportSources(root); len(detected) > 0 {
-		summaryf("\n")
-		summaryf("detected existing config:\n")
+		out.summaryf("\n")
+		out.summaryf("detected existing config:\n")
 		for i, d := range detected {
 			if i >= 3 {
-				summaryf("  (and %d more)\n", len(detected)-3)
+				out.summaryf("  (and %d more)\n", len(detected)-3)
 				break
 			}
-			summaryf("  agnostic-ai import %s\n", d)
+			out.summaryf("  agnostic-ai import %s\n", d)
 		}
 	}
-	summaryf("\n")
-	summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
+	out.summaryf("\n")
+	out.summaryf("tip: enable shell tab-completion with `agnostic-ai completion <shell>` (bash, zsh, fish, powershell).\n")
 }
 
 // printInitialized confirms the scaffold and names the enabled targets.
-func printInitialized(base string, targets []string) {
-	summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
+func printInitialized(base string, targets []string, outputs ...runOutput) {
+	out := selectOutput(outputs)
+	out.summaryf("✓ initialized agnostic-ai project at %s\n", baseLabel(base))
 	if len(targets) > 0 {
-		summaryf("  enabled: %s\n", strings.Join(targets, ", "))
+		out.summaryf("  enabled: %s\n", strings.Join(targets, ", "))
 	}
 }
 

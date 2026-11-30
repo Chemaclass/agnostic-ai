@@ -121,10 +121,6 @@ type syncStateFile struct {
 	PendingImports []string `json:"pending_imports,omitempty"`
 }
 
-// showRepeatedDrops lets -vv print capability warnings and coverage notes
-// that match the previous sync. Watch mode clears it after its first pass.
-var showRepeatedDrops = true
-
 // syncLedger is the output footprint one sync persists to the state file.
 type syncLedger struct {
 	outputs []string

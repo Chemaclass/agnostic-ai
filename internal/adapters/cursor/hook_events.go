@@ -88,7 +88,8 @@ func hasHandler(h spec.Entry) bool {
 // ReportDroppedHookEvents reports each hook sync leaves out of
 // hooksFile for its event, under the on-unsupported policy mode. Project
 // and user sync both call it.
-func ReportDroppedHookEvents(mode, hooksFile string, hooks []spec.Entry) error {
+func ReportDroppedHookEvents(mode, hooksFile string, hooks []spec.Entry, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	for _, h := range hooks {
 		event := DroppedHookEvent(h)
 		if event == "" {
@@ -105,8 +106,8 @@ func ReportDroppedHookEvents(mode, hooksFile string, hooks []spec.Entry) error {
 		case emit.OnUnsupportedSilent:
 			continue
 		default:
-			emit.NoteCoverageGap(target, spec.KindHook, 1, fmt.Sprintf("%s: Cursor has no %s event, so sync leaves hook %q out of %s; use on: with a portable event, or set x-cursor.event", location, event, h.Name, hooksFile))
-			emit.NoteEntryOmitted(target, spec.KindHook, h.Name)
+			notes.CoverageGap(target, spec.KindHook, 1, fmt.Sprintf("%s: Cursor has no %s event, so sync leaves hook %q out of %s; use on: with a portable event, or set x-cursor.event", location, event, h.Name, hooksFile))
+			notes.EntryOmitted(target, spec.KindHook, h.Name)
 		}
 	}
 	return nil

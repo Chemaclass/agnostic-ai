@@ -172,9 +172,9 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	}
 	settings := []spec.Entry{e}
 	keys := map[string]any{}
-	emit.MergeSettingsCustomKeys(keys, settings, target, qoderMCPKey)
-	emit.MergeSettingsCustomRecordMap(keys, settings, target, qoderMCPKey)
-	return emit.SettingsModel(settings, target) != "" || emit.SettingsPermissions(settings) != nil || len(keys) > 0
+	emit.DiscardNotes.MergeSettingsCustomKeys(keys, settings, target, qoderMCPKey)
+	emit.DiscardNotes.MergeSettingsCustomRecordMap(keys, settings, target, qoderMCPKey)
+	return emit.DiscardNotes.SettingsModel(settings, target) != "" || emit.SettingsPermissions(settings) != nil || len(keys) > 0
 }
 
 // Emit writes one .md per rule into the rules directory (default
@@ -213,7 +213,9 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 // EmitAgents writes one `<dir>/<name>.md` per agent spec.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	sess.ReportEntryNotes(agents, noteAgentPolicyGaps)
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteAgentPolicyGaps(entries, sess.Notes())
+	})
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
 		a = emit.WithValidAgentLimitsInto(sess.NotesForPath(path), a, target, emit.AgentMaxTurns, emit.AgentBackground)

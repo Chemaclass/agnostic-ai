@@ -220,12 +220,12 @@ func emitMCPServers(sess *emit.Session, mcps []spec.Entry, dir string, dryRun bo
 		transport := mcpTransport(m)
 		if !mappedTransport(transport) {
 			unmapped++
-			emit.NoteEntryOmitted(target, spec.KindMCP, m.Name)
+			sess.Notes().EntryOmitted(target, spec.KindMCP, m.Name)
 			continue
 		}
 		if !hasRequiredField(m, transport) {
 			incomplete++
-			emit.NoteEntryOmitted(target, spec.KindMCP, m.Name)
+			sess.Notes().EntryOmitted(target, spec.KindMCP, m.Name)
 			continue
 		}
 		if transport != "stdio" && len(emit.StringMap(m.Meta["env"])) > 0 {
@@ -240,11 +240,11 @@ func emitMCPServers(sess *emit.Session, mcps []spec.Entry, dir string, dryRun bo
 			return err
 		}
 	}
-	emit.NoteCoverageGap(target, spec.KindMCP, unmapped,
+	sess.Notes().CoverageGap(target, spec.KindMCP, unmapped,
 		"no Continue MCP server shape for this transport")
-	emit.NoteCoverageGap(target, spec.KindMCP, incomplete,
+	sess.Notes().CoverageGap(target, spec.KindMCP, incomplete,
 		"no command on a stdio server, or no url on a remote one, both required by Continue's schema")
-	emit.NoteFieldNoOp(target, spec.KindMCP, "env", remoteEnv,
+	sess.Notes().FieldNoOp(target, spec.KindMCP, "env", remoteEnv,
 		"Continue declares env on its stdio server only; the url-based server schema has no env field")
 	return nil
 }

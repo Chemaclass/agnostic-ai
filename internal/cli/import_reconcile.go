@@ -59,7 +59,7 @@ func newImportReconcileCmd() *cobra.Command {
 			}
 			// The revisions and the empty-plan line are status, which --quiet
 			// drops. The entries are the result and always print.
-			if verbosity >= levelDefault {
+			if outputFor(cmd).verbosity >= levelDefault {
 				cmd.Printf("base %s\nmigrated %s\nupstream %s\ncurrent %s\n", plan.Base, plan.Migrated, plan.Upstream, plan.Current)
 				if len(plan.Entries) == 0 {
 					cmd.Println("no upstream skill changes to reconcile")

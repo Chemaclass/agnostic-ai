@@ -109,7 +109,7 @@ verify.command and any other error exit 1.
 			return validateVerifyRecording(record, evaluation, overwrite)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, b, err := loadProject(".")
+			cfg, b, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -133,7 +133,7 @@ verify.command and any other error exit 1.
 				return false
 			})
 			entryPointTargets := configuredEntryPointConsumers(cfg, effective)
-			reports, err := collectDriftWithLedger(effective, entryPointTargets, "", readLedger("."))
+			reports, err := collectDriftWithLedger(effective, entryPointTargets, "", readLedger("."), outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -347,7 +347,8 @@ func discoverCLIIdentity(target string) *verifyCLIIdentity {
 }
 
 func captureVerifyFiles(cfg *config.Config, b spec.Bundle, target string, adapter adapters.Adapter) ([]adapters.CapturedFile, error) {
-	sess := adapters.NewSession()
+	// The drift check already reported adapter warnings for this target.
+	sess := adapters.NewPredictingSession()
 	files, err := captureAdapterFiles(sess, adapter, b, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("verify %s: %w", target, err)

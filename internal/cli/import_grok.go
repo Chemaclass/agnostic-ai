@@ -59,7 +59,7 @@ func importFromGrok(root string, src config.Sources, cfg *config.Config) error {
 	}
 	servers, _ := nativeConfig["mcp_servers"].(map[string]any)
 	for _, note := range droppedGrokMCPDescriptionNotes(servers) {
-		keptf("note: %s\n", note)
+		importRunOutput().keptf("note: %s\n", note)
 	}
 	if _, err := writeMCPYAMLs("grok", grokMCPDocs(servers), importSourcePath(root, src.MCPs)); err != nil {
 		return err

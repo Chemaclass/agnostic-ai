@@ -54,7 +54,7 @@ func matchesModelName(names []string, model string) bool {
 // model name the target cannot load. A value set under `model.<target>` or
 // `x-<target>.model` is the author's choice for that target and passes, and
 // so does a settings model the target's own config replaces.
-func noteForeignClaudeModels(c Capabilities, b spec.Bundle, mode string) error {
+func (notes *Notes) noteForeignClaudeModels(c Capabilities, b spec.Bundle, mode string) error {
 	if len(c.ForeignClaudeModels) == 0 || mode == OnUnsupportedSilent {
 		return nil
 	}
@@ -116,7 +116,7 @@ func noteForeignClaudeModels(c Capabilities, b spec.Bundle, mode string) error {
 		return groups[i].tier < groups[j].tier
 	})
 	for _, g := range groups {
-		NoteFieldNoOp(c.Target, g.kind, "model", counts[g], g.model+" "+fix(g.model, g.tier))
+		notes.FieldNoOp(c.Target, g.kind, "model", counts[g], g.model+" "+fix(g.model, g.tier))
 	}
 	return nil
 }

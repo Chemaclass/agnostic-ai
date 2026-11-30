@@ -73,7 +73,7 @@ var hookLifecycle = []string{
 //
 // No-op when no hooks emit.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks)
+	doc := buildHooks(hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -82,7 +82,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 
 // buildHooks returns the rendered document, or nil when no spec produces
 // a hook entry.
-func buildHooks(hooks []spec.Entry) *hooksDoc {
+func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher string }
 	byKey := map[matcherKey][]claudehooks.CommandEntry{}
 	keyOrder := []matcherKey{}
@@ -117,9 +118,9 @@ func buildHooks(hooks []spec.Entry) *hooksDoc {
 			})
 		}
 	}
-	emit.NoteSurfaceGap(target, spec.KindHook, windowsFolds, "Windows",
+	notes.SurfaceGap(target, spec.KindHook, windowsFolds, "Windows",
 		"OpenHands runs a hook with cmd.exe there, which does not read the POSIX quotes the args fold into")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"OpenHands names its own tools (terminal, not Bash), so a Claude-style matcher parses but matches nothing; use the OpenHands tool name, `*`, or a regex")
 	if len(keyOrder) == 0 {
 		return nil

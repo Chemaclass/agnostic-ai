@@ -208,8 +208,8 @@ func (f *userHooksFile) plannedHooks(entries []spec.Entry) ([]plannedUserHook, e
 			planned = append(planned, plannedUserHook{event: event, item: item, plain: plain, spec: fromSpec})
 		}
 	}
-	claude.NoteFailClosedNoOps(claudeHooks)
-	claude.NoteHookEventNoOps(claudeHooks)
+	claude.NoteFailClosedNoOps(claudeHooks, f.target.notes)
+	claude.NoteHookEventNoOps(claudeHooks, f.target.notes)
 	return planned, nil
 }
 
@@ -820,6 +820,7 @@ func removeEqual(items []any, want any) ([]any, bool) {
 // userHookTarget tells a user-level hook which target ran it, the way the
 // target's userTarget.hookTarget says.
 type userHookTarget struct {
+	notes      *adapters.Notes
 	scriptsDir string
 	// goos is the platform the user files are written for.
 	goos       string

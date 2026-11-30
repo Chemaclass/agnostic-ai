@@ -43,7 +43,7 @@ func writeAgnosticEntryPoints(sess *adapters.Session, cfg *config.Config, b spec
 
 // writeEntryPointFiles is writeAgnosticEntryPoints returning the files it
 // wrote, so the sync report can credit each file to the targets that read it.
-func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, dryRun bool) ([]entryPointFile, error) {
+func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bundle, targets []string, dryRun bool, outputs ...runOutput) ([]entryPointFile, error) {
 	if slices.Contains(targets, "codebuddy") {
 		if source, err := codebuddy.RootInstructionSource(b.For("codebuddy").Rules); err != nil {
 			return nil, err
@@ -52,7 +52,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 			if err != nil {
 				return nil, err
 			}
-			if _, err := renderEntryPointFiles(cfg, b, targets, body); err != nil {
+			if _, err := renderEntryPointFiles(cfg, b, targets, body, sess.Notes()); err != nil {
 				return nil, err
 			}
 		}
@@ -62,7 +62,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	if err != nil {
 		return nil, err
 	}
-	files, err := renderEntryPointFiles(cfg, b, targets, body)
+	files, err := renderEntryPointFiles(cfg, b, targets, body, sess.Notes())
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +70,7 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 		// A user-owned file is expected to be hand-authored. sess still
 		// receives the write so it records the skip for the summary.
 		if !cfg.IsUnmanaged(f.Path) {
-			warnOnHandAuthoredEntryPoint(f.Path, body)
+			warnOnHandAuthoredEntryPoint(f.Path, body, selectOutput(outputs))
 		}
 		// On a failed write, the files before it are on disk; the caller
 		// may record them.
@@ -127,7 +127,11 @@ type entryPointFile struct {
 // extends the shared body in a sentinel-marked block after the rules
 // block, so personal text has the last word and import can drop it.
 // Fences and imports resolve in it exactly as in the shared body.
-func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, body string) ([]entryPointFile, error) {
+func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, body string, collectors ...*adapters.Notes) ([]entryPointFile, error) {
+	notes := adapters.DiscardNotes
+	if len(collectors) > 0 {
+		notes = collectors[0]
+	}
 	cfg = cfg.WithAdditionalTargets(targets...)
 	body = adapters.StripGeneratedAppendices(body)
 
@@ -188,7 +192,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		if inliners := pathRuleInliners(cfg, consumers[path]); len(inliners) > 0 {
 			inlined, left := withoutPartialBuiltinRules(b, consumers[path])
 			if !cfg.IsUnmanaged(path) {
-				notePartialBuiltinRules(path, left, consumers[path], inliners)
+				notePartialBuiltinRules(notes, path, left, consumers[path], inliners)
 			}
 			var rulesAppendix string
 			for i, target := range inliners {
@@ -198,7 +202,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 				}
 				rulesAppendix = next
 			}
-			adapters.NoteEntryPointVars(cfg, inlined, inliners[0])
+			adapters.NoteEntryPointVars(cfg, inlined, inliners[0], notes)
 			content = adapters.AppendRulesAppendix(content, rulesAppendix)
 			layers = append(layers, instructionLayer{Name: "rules", Text: rulesAppendix, Sources: ruleInstructionSources(adapters.EntryPointRules(inlined, inliners[0], cfg))})
 		} else if importer := pathRulesImporter(cfg, consumers[path]); importer != "" {
@@ -208,7 +212,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		}
 		plain = plain && content == unchanged
 		if slices.Contains(consumers[path], "codex") {
-			if section := adapters.RootReviewSectionFor(b, cfg, targets...); section != "" {
+			if section := adapters.RootReviewSectionFor(notes, b, cfg, targets...); section != "" {
 				plain = false
 				content = adapters.AppendReviewSection(content, section)
 				layers = append(layers, instructionLayer{Name: "reviews", Text: section, Sources: reviewInstructionSources(cfg, b, targets...)})
@@ -300,9 +304,7 @@ func agentsForClaudeImport(cfg *config.Config, b spec.Bundle, consumers map[stri
 		if t == "claude" || adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) || adapters.EntryPointPath(cfg, t) != "AGENTS.md" {
 			continue
 		}
-		restore := adapters.SetAsideNotes()
-		files, err := renderEntryPointFiles(cfg, b, []string{t}, body)
-		restore()
+		files, err := renderEntryPointFiles(cfg, b, []string{t}, body, adapters.DiscardNotes)
 		if err != nil {
 			return entryPointFile{}, false
 		}
@@ -471,7 +473,7 @@ func ruleInstructionSources(b spec.Bundle) []instructionSource {
 func reviewInstructionSources(cfg *config.Config, b spec.Bundle, targets ...string) []instructionSource {
 	var sources []instructionSource
 	for _, r := range b.For("codex").Reviews {
-		section := adapters.RootReviewSectionFor(spec.Bundle{Reviews: []spec.Entry{r}}, cfg, targets...)
+		section := adapters.RootReviewSectionFor(adapters.DiscardNotes, spec.Bundle{Reviews: []spec.Entry{r}}, cfg, targets...)
 		if section == "" {
 			continue
 		}
@@ -578,7 +580,7 @@ func withoutPartialBuiltinRules(b spec.Bundle, readers []string) (spec.Bundle, [
 // notePartialBuiltinRules tells each reader of path that inlines rules
 // which built-in rule meant for it the file leaves out, and keeps that
 // rule off the list of what the reader reads.
-func notePartialBuiltinRules(path string, left []spec.Entry, readers, inliners []string) {
+func notePartialBuiltinRules(notes *adapters.Notes, path string, left []spec.Entry, readers, inliners []string) {
 	for _, r := range left {
 		var others []string
 		for _, t := range readers {
@@ -592,8 +594,8 @@ func notePartialBuiltinRules(path string, left []spec.Entry, readers, inliners [
 		}
 		for _, t := range inliners {
 			if r.EmitsTo(t) {
-				adapters.NoteProject(fmt.Sprintf("%s: built-in rule %s is left out of %s, which %s also %s; give %s its own file to load it", t, r.Name, path, strings.Join(others, ", "), verb, t))
-				adapters.NoteEntryOmitted(t, spec.KindRule, r.Name)
+				notes.Project(fmt.Sprintf("%s: built-in rule %s is left out of %s, which %s also %s; give %s its own file to load it", t, r.Name, path, strings.Join(others, ", "), verb, t))
+				notes.EntryOmitted(t, spec.KindRule, r.Name)
 			}
 		}
 	}
@@ -677,7 +679,7 @@ func entryPointPaths(cfg *config.Config, targets []string) []string {
 // generated file. Read errors are swallowed: sync proceeds with the
 // overwrite either way (preserving the historic behavior) but a quiet
 // I/O failure does not block the user.
-func warnOnHandAuthoredEntryPoint(path, captured string) {
+func warnOnHandAuthoredEntryPoint(path, captured string, out runOutput) {
 	// Text AGNOSTIC_AI.md or the local layer holds is not lost, so there
 	// is nothing to warn about.
 	held, err := heldInstructions(captured)
@@ -687,14 +689,14 @@ func warnOnHandAuthoredEntryPoint(path, captured string) {
 	if uncaptured, err := handWrittenUncaptured(path, held); err != nil || !uncaptured {
 		return
 	}
-	summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",
+	out.summaryf("  ! %s appears hand-authored (no agnostic-ai header) — overwriting with the canonical pointer body. Move custom content into %s first to keep it.\n",
 		path, adapters.AgnosticEntryPointPath)
 }
 
 // previewAgnosticBody is the body resolveAgnosticBody returns, without
 // seeding a missing AGNOSTIC_AI.md.
 func previewAgnosticBody() (string, error) {
-	preview := adapters.NewSession()
+	preview := adapters.NewPredictingSession()
 	preview.StartCapture()
 	defer preview.StopCapture()
 	return resolveAgnosticBody(preview, false)
@@ -815,7 +817,7 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 //
 // Both read files, not settings: a configured path the run renders
 // nothing for, such as a rules-file with no rules, is not written.
-func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+func noteRunReaders(notes *adapters.Notes, cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
 	written := func(path string) int {
 		if path == "" {
 			return -1
@@ -824,7 +826,7 @@ func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []ent
 	}
 	if slices.Contains(cfg.Targets, "codex") {
 		if i := written(adapters.CodexRuleDestination(cfg)); i >= 0 {
-			adapters.NoteCodexGlobFallbacks(cfg, b, files[i].Content)
+			adapters.NoteCodexGlobFallbacks(notes, cfg, b, files[i].Content)
 		}
 	}
 	existsAfter := func(path string) bool {
@@ -836,7 +838,7 @@ func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []ent
 	}
 	if (written(vscodeCopilotInstructions) >= 0 || written("AGENTS.md") >= 0) &&
 		existsAfter(vscodeCopilotInstructions) && existsAfter("AGENTS.md") && vscodeReadsRootAgents(cfg, run) {
-		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both " + vscodeCopilotInstructions + " and AGENTS.md; set it to false to load the instructions once")
+		notes.Project("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both " + vscodeCopilotInstructions + " and AGENTS.md; set it to false to load the instructions once")
 	}
 }
 

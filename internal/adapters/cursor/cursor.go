@@ -223,7 +223,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitCLIConfig(sess, cfg, b.Settings, dryRun); err != nil {
 		return err
 	}
-	mcps := emit.StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
+	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
 	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap, emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithCursorMCPExtras())
 }
 
@@ -249,7 +249,7 @@ type hooksDoc struct {
 // emitted `command:` paths resolve.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
 	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
-	if err := ReportDroppedHookEvents(cfg.OnUnsupported, path, hooks); err != nil {
+	if err := ReportDroppedHookEvents(cfg.OnUnsupported, path, hooks, sess.Notes()); err != nil {
 		return err
 	}
 	byEvent := buildHooks(hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
@@ -435,14 +435,14 @@ func emitReviews(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun b
 			return err
 		}
 	}
-	emit.NoteSurfaceGap(target, spec.KindReview, over, reviewTooLongSurface, reviewTooLongReason)
+	sess.Notes().SurfaceGap(target, spec.KindReview, over, reviewTooLongSurface, reviewTooLongReason)
 	overBudget := 0
 	for _, scope := range scopeOrder {
 		if _, ok := written[scope]; ok && reviewChainRunes(written, scope) > reviewBudgetLimit {
 			overBudget += len(byScope[scope])
 		}
 	}
-	emit.NoteSurfaceGap(target, spec.KindReview, overBudget, reviewTooLongSurface, reviewOverBudgetReason)
+	sess.Notes().SurfaceGap(target, spec.KindReview, overBudget, reviewTooLongSurface, reviewOverBudgetReason)
 	return nil
 }
 
@@ -471,9 +471,9 @@ func emitEnvironment(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryR
 	if len(b.Environments) == 0 {
 		return nil
 	}
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "dev-commands", emit.EnvironmentsWithField(target, b.Environments, "dev-commands"),
+	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "dev-commands", emit.EnvironmentsWithField(target, b.Environments, "dev-commands"),
 		"Cursor has no preview server list; list long-running processes in terminals")
-	emit.NoteFieldNoOp(target, spec.KindEnvironment, "cleanup", emit.EnvironmentsWithField(target, b.Environments, "cleanup"),
+	sess.Notes().FieldNoOp(target, spec.KindEnvironment, "cleanup", emit.EnvironmentsWithField(target, b.Environments, "cleanup"),
 		"Cursor has no worktree cleanup step")
 	merged := map[string]any{}
 	var domains any
@@ -570,9 +570,10 @@ func mdc(e spec.Entry) string {
 
 // UserMCPServers renders mcps as the `mcpServers` map of ~/.cursor/mcp.json,
 // with the builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	mcps = emit.DropMCPDisabled(target, mcps, userMCPDisabledReason)
-	return emit.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCursorMCPExtras())
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
+	return notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCursorMCPExtras())
 }
 
 // userMCPDisabledReason explains a server left out under sync --scope user:

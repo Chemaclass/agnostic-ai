@@ -116,8 +116,8 @@ func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool 
 		return true
 	}
 	settings := emit.WithoutForeignClaudeModels(capabilities(cfg), spec.Bundle{Settings: []spec.Entry{e}}).Settings
-	permissions, _ := buildPermissions(settings)
-	return emit.SettingsModel(settings, target) != "" || len(permissions) > 0 || len(emit.SettingsCustomKeys(settings, target, permissionKey)) > 0
+	permissions, _ := buildPermissions(settings, emit.DiscardNotes)
+	return emit.DiscardNotes.SettingsModel(settings, target) != "" || len(permissions) > 0 || len(emit.SettingsCustomKeys(settings, target, permissionKey)) > 0
 }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
@@ -143,7 +143,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := validateMCPOwners(b.MCPs, b.Settings); err != nil {
 		return err
 	}
-	if err := reportPermissionWidening(b.Settings, cfg.OnUnsupported); err != nil {
+	if err := reportPermissionWidening(b.Settings, cfg.OnUnsupported, sess.Notes()); err != nil {
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(coverage, b)
@@ -236,8 +236,8 @@ func sweepLegacyEntryPoint(sess *emit.Session, cfg *config.Config, dryRun bool) 
 
 // Native V2 MCP settings claim servers individually inside mcp.servers.
 func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, directories, kept []string, path string, dryRun bool) error {
-	permissions, dropped := buildPermissions(settings)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionUnmappableReason)
+	permissions, dropped := buildPermissions(settings, sess.Notes())
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionUnmappableReason)
 	// An `x-opencode` block on a settings spec carries the keys this
 	// adapter does not model into the same write, and is reason enough
 	// to write the file on its own. `permission` is excluded:
@@ -248,20 +248,20 @@ func emitProjectConfig(sess *emit.Session, mcps, settings []spec.Entry, memory, 
 	// The block is read twice, once to decide whether the file is
 	// written at all and once to merge it in.
 	custom := emit.SettingsCustomKeys(settings, target, permissionKey)
-	if len(mcps) == 0 && len(permissions) == 0 && len(custom) == 0 && len(memory) == 0 && len(directories) == 0 && emit.SettingsModel(settings, target) == "" {
+	if len(mcps) == 0 && len(permissions) == 0 && len(custom) == 0 && len(memory) == 0 && len(directories) == 0 && sess.Notes().SettingsModel(settings, target) == "" {
 		return nil
 	}
 	keys := map[string]any{"$schema": opencodeSchemaURL}
 	if len(mcps) > 0 {
 		keys["mcp"] = buildMCPMap(mcps)
 	}
-	if model := emit.SettingsModel(settings, target); model != "" {
+	if model := sess.Notes().SettingsModel(settings, target); model != "" {
 		keys["model"] = model
 	}
 	if len(permissions) > 0 {
 		keys[permissionKey] = permissions
 	}
-	emit.MergeSettingsCustomKeys(keys, settings, target, permissionKey)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target, permissionKey)
 	if len(memory) > 0 {
 		// The merge replaces the whole array, so the user's entries and
 		// any x-opencode instructions ride along, and sync claims only

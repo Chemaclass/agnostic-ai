@@ -197,7 +197,7 @@ func modelCoverage(cfg *config.Config, overlayKeys map[string]bool) emit.Capabil
 // deprecated custom prompts and never reads a project-level tree). The
 // project-root AGENTS.md is written by `sync`, not here.
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	overlay, overlayKeys, err := loadConfigOverlay()
+	overlay, overlayKeys, err := loadConfigOverlay(sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -206,7 +206,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	b = emit.WithoutForeignClaudeModels(coverage, b)
-	policies, translatingPermissions, err := resolveExecPolicies(b.Settings, cfg)
+	policies, translatingPermissions, err := resolveExecPolicies(b.Settings, cfg, sess.Notes())
 	if err != nil {
 		return err
 	}
@@ -223,13 +223,13 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	switch {
 	case translatingPermissions:
-		emit.NoteFieldNoOp(target, spec.KindSettings, "permissions",
+		sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions",
 			specsWithOtherToolPermissions(b.Settings), otherToolPermissionsReason)
 	case len(policies) == 0:
-		emit.NoteFieldNoOp(target, spec.KindSettings, "permissions",
+		sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions",
 			emit.SpecsWithPermissions(b.Settings), permissionsUseExecPoliciesReason)
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, emit.XPrefix+target,
+	sess.Notes().FieldNoOp(target, spec.KindSettings, emit.XPrefix+target,
 		specsWithCustomSettings(b.Settings), customSettingsNoRouteReason)
 
 	if codexEmitsSkills(cfg) {
@@ -248,19 +248,19 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if commandsDir != "" {
 		for _, c := range b.Commands {
 			path := filepath.Join(commandsDir, c.Name+".md")
-			rmeta, rkeys := emit.ResolveMetaOrdered(c.Meta, c.MetaKeys, target)
+			rmeta, rkeys := sess.Notes().ResolveMetaOrdered(c.Meta, c.MetaKeys, target)
 			body := emit.FrontmatterStyled(rmeta, rkeys, c.MetaStyles) + "\n" + c.Body
 			if err := sess.WriteEntryFile(path, emit.WithHeader(body, emit.FormatMarkdown), dryRun, c); err != nil {
 				return err
 			}
 		}
 	} else {
-		emit.NoteCoverageGap(target, spec.KindCommand, len(b.Commands),
+		sess.Notes().CoverageGap(target, spec.KindCommand, len(b.Commands),
 			"Codex loads custom prompts from ~/.codex/prompts only and deprecates them for skills")
 	}
 
 	if emit.LegacyRulesFileOwnsEntryPoint(cfg, target) {
-		emit.NoteCoverageGap(target, spec.KindReview, unscopedReviews(b.Reviews),
+		sess.Notes().CoverageGap(target, spec.KindReview, unscopedReviews(b.Reviews),
 			"the root AGENTS.md, which sync does not write while outputs.codex.rules-file names it")
 	}
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
@@ -369,7 +369,7 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 	if o, ok := cfg.Outputs[target]; ok {
 		codexCfg = o.Config
 	}
-	noteIgnoredConfigFields(codexCfg)
+	noteIgnoredConfigFields(codexCfg, sess.Notes())
 	path := emit.OutputMCPFile(cfg, target, defaultConfigFile)
 	if preserved, err := sess.PreserveHandoffConfig(cfg, path, target); preserved || err != nil {
 		return err
@@ -389,20 +389,20 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 	if overlayKeys["sandbox_workspace_write"] {
 		// TOML allows one table, so the overlay's roots and sync's share it.
 		roots = nil
-		noteOverlayGrants(overlay, grants)
+		noteOverlayGrants(overlay, grants, sess.Notes())
 		if merged, ok := addWritableRoots(overlay, grants); ok {
 			overlay = merged
 		} else {
 			for _, dir := range grants {
-				emit.NoteProject(fmt.Sprintf("codex: %s keeps its sandbox table; add %q to sandbox_workspace_write.writable_roots in that overlay to let Codex save there", configOverlayPath, filepath.ToSlash(dir)))
+				sess.Notes().Project(fmt.Sprintf("codex: %s keeps its sandbox table; add %q to sandbox_workspace_write.writable_roots in that overlay to let Codex save there", configOverlayPath, filepath.ToSlash(dir)))
 			}
 		}
 	} else {
 		roots = grants
 	}
-	body := renderConfigTOML(b.Settings, b.MCPs, codexCfg, roots, overlay, overlayKeys)
+	body := renderConfigTOML(b.Settings, b.MCPs, codexCfg, roots, overlay, overlayKeys, sess.Notes())
 	if body == "" || sess.IsUnmanaged(path) {
-		if err := notePreservedMemoryRoot(cfg, path); err != nil {
+		if err := notePreservedMemoryRoot(cfg, path, sess.Notes()); err != nil {
 			return err
 		}
 	}
@@ -420,7 +420,8 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 // keys it defines, without the keys Codex ignores in a project config.
 // Returns ("", nil, nil) when the overlay is absent. Dry-run reads it
 // too, so previews and notes match a real sync.
-func loadConfigOverlay() (string, map[string]bool, error) {
+func loadConfigOverlay(collectors ...*emit.Notes) (string, map[string]bool, error) {
+	notes := emit.FirstNotes(collectors)
 	data, err := os.ReadFile(configOverlayPath)
 	if emit.IsAbsent(err) {
 		return "", nil, nil
@@ -432,7 +433,7 @@ func loadConfigOverlay() (string, map[string]bool, error) {
 	if _, err := toml.Decode(string(data), &doc); err != nil {
 		return "", nil, fmt.Errorf("parse %s: %w", configOverlayPath, err)
 	}
-	body, dropped, err := dropIgnoredOverlayKeys(string(data), doc)
+	body, dropped, err := dropIgnoredOverlayKeys(string(data), doc, notes)
 	if err != nil {
 		return "", nil, fmt.Errorf("filter %s: %w", configOverlayPath, err)
 	}

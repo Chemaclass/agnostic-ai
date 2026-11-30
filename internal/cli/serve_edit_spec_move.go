@@ -97,6 +97,7 @@ func moveRefusal(status int, format string, args ...any) specMoveError {
 }
 
 type specMoveHandler struct {
+	output    runOutput
 	root      string
 	userLevel bool
 	// peer is the other level, fixed when the server starts; nil when a
@@ -104,8 +105,8 @@ type specMoveHandler struct {
 	peer *switchPeer
 }
 
-func newSpecMoveHandler(root string, userLevel bool, peer *switchPeer) http.Handler {
-	return &specMoveHandler{root: root, userLevel: userLevel, peer: peer}
+func newSpecMoveHandler(root string, userLevel bool, peer *switchPeer, outputs ...runOutput) http.Handler {
+	return &specMoveHandler{root: root, userLevel: userLevel, peer: peer, output: selectOutput(outputs)}
 }
 
 func (h *specMoveHandler) level() string { return levelOf(h.userLevel) }
@@ -370,7 +371,7 @@ func (h *specMoveHandler) destination() (string, config.Sources, error) {
 	if !h.userLevel {
 		return h.peer.root, userSources, nil
 	}
-	cfg, _, err := loadValidConfig(h.peer.root)
+	cfg, _, err := loadValidConfig(h.peer.root, h.output.orDefault())
 	if err != nil {
 		return "", config.Sources{}, err
 	}

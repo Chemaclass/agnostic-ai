@@ -262,7 +262,7 @@ func neutralHookFilename(path string, quote byte, literal bool) (int, string) {
 // the stash. The second value reports whether the commands are literal
 // argv paths rather than shell text.
 func HookSourceCommands(hook spec.Entry, target string) ([]string, bool) {
-	meta := ResolveMeta(hook.Meta, target)
+	meta := DiscardNotes.ResolveMeta(hook.Meta, target)
 	literal := len(StringSlice(meta["args"])) > 0
 	if target == "gemini" || target == "qwen" {
 		if native, ok := hook.Meta["x-"+target].(map[string]any); ok {

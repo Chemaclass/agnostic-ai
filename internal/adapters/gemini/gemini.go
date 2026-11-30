@@ -167,10 +167,10 @@ func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool 
 	}
 	settings := emit.WithoutForeignClaudeModels(capabilities(cfg), spec.Bundle{Settings: []spec.Entry{e}}).Settings
 	keys := map[string]any{}
-	emit.MergeSettingsCustomKeys(keys, settings, target, "mcpServers")
-	emit.MergeSettingsCustomRecordMap(keys, settings, target, "mcpServers")
+	emit.DiscardNotes.MergeSettingsCustomKeys(keys, settings, target, "mcpServers")
+	emit.DiscardNotes.MergeSettingsCustomRecordMap(keys, settings, target, "mcpServers")
 	protected, _ := spec.ProtectedPaths(settings)
-	return emit.SettingsModel(settings, target) != "" || len(keys) > 0 || len(protected) > 0
+	return emit.DiscardNotes.SettingsModel(settings, target) != "" || len(keys) > 0 || len(protected) > 0
 }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
@@ -256,13 +256,13 @@ func emitSettings(sess *emit.Session, b spec.Bundle, cfg *config.Config, hooks [
 	if block := buildHooks(hooks); len(block) > 0 {
 		keys["hooks"] = block
 	}
-	if model := emit.SettingsModel(b.Settings, target); model != "" {
+	if model := sess.Notes().SettingsModel(b.Settings, target); model != "" {
 		keys["model"] = map[string]any{"name": model}
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings),
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings),
 		"portable permission lists have no Gemini mapping; use x-gemini for native settings")
-	emit.MergeSettingsCustomKeys(keys, b.Settings, target, "mcpServers")
-	emit.MergeSettingsCustomRecordMap(keys, b.Settings, target, "mcpServers")
+	sess.Notes().MergeSettingsCustomKeys(keys, b.Settings, target, "mcpServers")
+	sess.Notes().MergeSettingsCustomRecordMap(keys, b.Settings, target, "mcpServers")
 	if slices.Contains(cfg.Builtins, emit.MemoryBuiltin) && emit.PersonalMemoryLeavesCheckout(cfg, path, target) {
 		claimMemoryDirectories(sess, keys, path, dryRun)
 	}
@@ -524,7 +524,7 @@ func commandTOML(e spec.Entry) string {
 
 // UserMCPServers renders mcps as the `mcpServers` map of the user
 // settings file, with the builder the project file uses.
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	return buildMCPServers(mcps)
 }
 

@@ -16,7 +16,8 @@ import (
 // runMemorySeeds copies, for each seed an adapter queued this sync, the
 // source facts into its personal store when that store holds no Markdown
 // file yet, and notes the result.
-func runMemorySeeds() {
+func runMemorySeeds(outputs ...runOutput) {
+	notes := selectOutput(outputs).notes
 	for _, seed := range adapters.TakeMemorySeeds() {
 		if info, err := os.Stat(seed.From); err != nil || !info.IsDir() {
 			continue
@@ -24,14 +25,14 @@ func runMemorySeeds() {
 		plan, done, err := importMemory(seed.From, seed.To, seed.Target, memoryImportPick{}, true)
 		from := filepath.ToSlash(seed.From)
 		if err != nil {
-			adapters.NoteProject(fmt.Sprintf("%s: could not copy the facts in %s into personal memory: %v; run `agnostic-ai memory import --from %s`", seed.Target, from, err, seed.Target))
+			notes.Project(fmt.Sprintf("%s: could not copy the facts in %s into personal memory: %v; run `agnostic-ai memory import --from %s`", seed.Target, from, err, seed.Target))
 			continue
 		}
 		if done && len(plan.copies) > 0 {
-			adapters.NoteProject(fmt.Sprintf("%s: copied %d fact%s from %s into personal memory, which was empty; every tool reads them now, so review them with `agnostic-ai memory list`; the source is unchanged", seed.Target, len(plan.copies), plural(len(plan.copies)), from))
+			notes.Project(fmt.Sprintf("%s: copied %d fact%s from %s into personal memory, which was empty; every tool reads them now, so review them with `agnostic-ai memory list`; the source is unchanged", seed.Target, len(plan.copies), plural(len(plan.copies)), from))
 		}
 		if done && len(plan.skipped) > 0 {
-			adapters.NoteProject(fmt.Sprintf("%s: skipped %d fact%s in %s; `agnostic-ai memory import --from %s --dry-run` says why", seed.Target, len(plan.skipped), plural(len(plan.skipped)), from, seed.Target))
+			notes.Project(fmt.Sprintf("%s: skipped %d fact%s in %s; `agnostic-ai memory import --from %s --dry-run` says why", seed.Target, len(plan.skipped), plural(len(plan.skipped)), from, seed.Target))
 		}
 	}
 }
@@ -48,7 +49,8 @@ func hasMarkdownFile(dir string) bool {
 	})
 }
 
-func preparePersonalMemorySync(root string, cfg *config.Config) {
+func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOutput) {
+	notes := selectOutput(outputs).notes
 	if !slices.Contains(cfg.Builtins, "memory") {
 		return
 	}
@@ -62,7 +64,7 @@ func preparePersonalMemorySync(root string, cfg *config.Config) {
 				}
 			}
 			if count > 1 {
-				adapters.NoteProject("Personal memory is separate in each checkout; set memory.personal: repo in agnostic-ai.local.yaml to share it across worktrees")
+				notes.Project("Personal memory is separate in each checkout; set memory.personal: repo in agnostic-ai.local.yaml to share it across worktrees")
 			}
 		}
 	}

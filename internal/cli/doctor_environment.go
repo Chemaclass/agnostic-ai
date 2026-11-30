@@ -112,7 +112,7 @@ func newDoctorEnvironmentCmd() *cobra.Command {
 		Short: "Print the repository files and UI settings for cloud agents.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, bundle, err := loadProject(".")
+			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -138,13 +138,12 @@ func newDoctorEnvironmentCmd() *cobra.Command {
 }
 
 func describeCloudEnvironments(cfg *config.Config, bundle spec.Bundle, targets []string) (cloudEnvironmentReport, error) {
-	defer adapters.SetAsideNotes()()
 	report := cloudEnvironmentReport{
 		Version: "1", Command: "doctor environment", Readiness: cloudProjectReadiness,
 		Targets: []cloudEnvironmentTarget{}, ManagedIgnores: cfg.Gitignore.Enabled,
 	}
 	var ignored []string
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	for _, target := range targets {
 		guide, ok := cloudEnvironmentGuides[target]
 		if !ok {

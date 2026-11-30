@@ -44,18 +44,19 @@ func isProfileKey(key string) bool { return key == "profile" || key == "profiles
 // noteIgnoredConfigFields names each `outputs.codex.config` field that
 // maps to a key Codex ignores in a project config.toml. The renderer
 // never writes those fields.
-func noteIgnoredConfigFields(cfg *config.CodexConfig) {
+func noteIgnoredConfigFields(cfg *config.CodexConfig, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	if cfg == nil {
 		return
 	}
 	if len(cfg.Notify) > 0 {
-		emit.NoteProject("codex: outputs.codex.config.notify is not written, since Codex ignores notify in " + projectConfigName + "; set it in " + userConfigHome)
+		notes.Project("codex: outputs.codex.config.notify is not written, since Codex ignores notify in " + projectConfigName + "; set it in " + userConfigHome)
 	}
 	if len(cfg.ModelProviders) > 0 {
-		emit.NoteProject("codex: outputs.codex.config.model-providers is not written, since Codex ignores model_providers in " + projectConfigName + "; set them in " + userConfigHome)
+		notes.Project("codex: outputs.codex.config.model-providers is not written, since Codex ignores model_providers in " + projectConfigName + "; set them in " + userConfigHome)
 	}
 	if len(cfg.Profiles) > 0 {
-		emit.NoteProject("codex: outputs.codex.config.profiles is not written, since Codex ignores profiles in " + projectConfigName + " and reads no [profiles.*] table since 0.134.0; put each profile in " + userProfileHome + " and select it with --profile <name>")
+		notes.Project("codex: outputs.codex.config.profiles is not written, since Codex ignores profiles in " + projectConfigName + " and reads no [profiles.*] table since 0.134.0; put each profile in " + userProfileHome + " and select it with --profile <name>")
 	}
 }
 
@@ -67,7 +68,8 @@ func noteIgnoredConfigFields(cfg *config.CodexConfig) {
 // A line filter keeps comments and layout. When its result does not
 // decode to doc minus the dropped keys, the filtered table is encoded
 // instead, which is correct but loses comments.
-func dropIgnoredOverlayKeys(body string, doc map[string]any) (string, []string, error) {
+func dropIgnoredOverlayKeys(body string, doc map[string]any, collectors ...*emit.Notes) (string, []string, error) {
+	notes := emit.FirstNotes(collectors)
 	var dropped []string
 	for _, key := range projectIgnoredKeys {
 		if _, ok := doc[key]; ok {
@@ -97,11 +99,12 @@ func dropIgnoredOverlayKeys(body string, doc map[string]any) (string, []string, 
 			filtered = buf.String()
 		}
 	}
-	noteIgnoredOverlayKeys(dropped)
+	noteIgnoredOverlayKeys(dropped, notes)
 	return filtered, dropped, nil
 }
 
-func noteIgnoredOverlayKeys(dropped []string) {
+func noteIgnoredOverlayKeys(dropped []string, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var user, profile []string
 	for _, key := range dropped {
 		if isProfileKey(key) {
@@ -112,10 +115,10 @@ func noteIgnoredOverlayKeys(dropped []string) {
 	}
 	if len(user) > 0 {
 		them := pronoun(user)
-		emit.NoteProject("codex: " + configOverlayPath + " sets " + strings.Join(user, ", ") + ", which Codex ignores in " + projectConfigName + ", so sync leaves " + them + " out; move " + them + " to " + userConfigHome)
+		notes.Project("codex: " + configOverlayPath + " sets " + strings.Join(user, ", ") + ", which Codex ignores in " + projectConfigName + ", so sync leaves " + them + " out; move " + them + " to " + userConfigHome)
 	}
 	if len(profile) > 0 {
-		emit.NoteProject("codex: " + configOverlayPath + " sets " + strings.Join(profile, ", ") + ", which Codex ignores in " + projectConfigName + ", so sync leaves " + pronoun(profile) + " out; move each profile to " + userProfileHome + " and select it with --profile <name>")
+		notes.Project("codex: " + configOverlayPath + " sets " + strings.Join(profile, ", ") + ", which Codex ignores in " + projectConfigName + ", so sync leaves " + pronoun(profile) + " out; move each profile to " + userProfileHome + " and select it with --profile <name>")
 	}
 }
 

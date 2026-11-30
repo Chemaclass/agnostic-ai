@@ -86,7 +86,8 @@ func validateAgentTools(agents []spec.Entry) error {
 	return nil
 }
 
-func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string) error {
+func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	if err := validateAgentTools(agents); err != nil {
 		return err
 	}
@@ -107,7 +108,7 @@ func (Adapter) ReportAgentWidening(agents []spec.Entry, mode string) error {
 			}
 		}
 		if len(missing) > 0 {
-			if err := emit.ReportWidening(target, a.Path, "memory automatically adds "+strings.Join(missing, ", ")+" to the agent's tools", mode); err != nil {
+			if err := notes.ReportWidening(target, a.Path, "memory automatically adds "+strings.Join(missing, ", ")+" to the agent's tools", mode); err != nil {
 				return err
 			}
 		}

@@ -40,31 +40,37 @@ type Note struct {
 // note in recording order, then clears all buffers so nothing prints
 // on a later flush. Project-wide notes belong to no target and are
 // discarded. Returns nil when nothing is pending.
-func DrainNotes() []Note {
+func (collector *Notes) DrainNotes() []Note {
+	coverage := &collector.buffer().coverage
+	warnings := &collector.buffer().warnings
 	var out []Note
-	capabilityWarnState.mu.Lock()
-	for _, p := range capabilityWarnState.pending {
+	warnings.mu.Lock()
+	for _, p := range warnings.pending {
 		out = append(out, Note{Shape: NoteUnsupportedKind, Target: p.target, Kind: p.kind})
 	}
-	capabilityWarnState.pending = nil
-	capabilityWarnState.mu.Unlock()
+	warnings.pending = nil
+	warnings.mu.Unlock()
 
-	coverageNoteState.mu.Lock()
-	defer coverageNoteState.mu.Unlock()
-	for _, p := range coverageNoteState.pending {
+	coverage.mu.Lock()
+	defer coverage.mu.Unlock()
+	for _, p := range coverage.pending {
 		out = append(out, Note{Shape: NoteGap, Target: p.target, Kind: p.kind, Reason: p.via})
 	}
-	for _, p := range coverageNoteState.pendingField {
+	for _, p := range coverage.pendingField {
 		out = append(out, Note{Shape: NoteField, Target: p.target, Kind: p.kind, Field: p.field, Reason: p.reason})
 	}
-	for _, p := range coverageNoteState.pendingSurface {
+	for _, p := range coverage.pendingSurface {
 		out = append(out, Note{Shape: NoteSurface, Target: p.target, Kind: p.kind, Surface: p.surface, Reason: p.reason})
 	}
-	coverageNoteState.pending = nil
-	coverageNoteState.pendingField = nil
-	coverageNoteState.pendingSurface = nil
-	coverageNoteState.pendingText = nil
+	coverage.pending = nil
+	coverage.pendingField = nil
+	coverage.pendingSurface = nil
+	coverage.pendingText = nil
 	return out
+}
+
+func DrainNotes() []Note {
+	return (*Notes)(nil).DrainNotes()
 }
 
 // SetAsideNotes silences Warner and stashes every buffered capability
@@ -74,7 +80,7 @@ func DrainNotes() []Note {
 // the real emission once. Not safe to call while adapters emit
 // concurrently.
 func SetAsideNotes() (restore func()) {
-	prevWarner := Warner()
+	warner := Warner()
 	SetWarner(io.Discard)
 
 	capabilityWarnState.mu.Lock()
@@ -111,7 +117,7 @@ func SetAsideNotes() (restore func()) {
 		coverageNoteState.omitted = omitted
 		coverageNoteState.mu.Unlock()
 
-		SetWarner(prevWarner)
+		SetWarner(warner)
 	}
 }
 

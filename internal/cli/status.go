@@ -56,7 +56,7 @@ func newStatusCmd() *cobra.Command {
   # Output as JSON for editor extensions or dashboards
   agnostic-ai status --json`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			r, err := gatherStatus(".")
+			r, err := gatherStatus(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -74,19 +74,19 @@ func newStatusCmd() *cobra.Command {
 
 // gatherStatus reads the state file once and hands that read to the
 // drift count and the last sync line.
-func gatherStatus(projectRoot string) (*statusResult, error) {
+func gatherStatus(projectRoot string, outputs ...runOutput) (*statusResult, error) {
 	ledger := readLedger(projectRoot)
 	ledger.warnNewer()
 	abs, err := filepath.Abs(projectRoot)
 	if err != nil {
 		return nil, err
 	}
-	cfg, b, err := loadProject(projectRoot)
+	cfg, b, err := loadProject(projectRoot, outputs...)
 	if err != nil {
 		return nil, err
 	}
 
-	driftFiles, allPaths, err := statusDrift(cfg, b, ledger)
+	driftFiles, allPaths, err := statusDrift(cfg, b, ledger, outputs...)
 	if err != nil {
 		return nil, err
 	}
@@ -112,14 +112,16 @@ func gatherStatus(projectRoot string) (*statusResult, error) {
 // drift reports it builds, and returns every path sync would write (for
 // the mtime fallback). It skips the checks that stop a sync, so status
 // still reports where `sync --check` fails for another reason.
-func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot) (driftFiles int, allPaths []string, err error) {
+func statusDrift(cfg *config.Config, b spec.Bundle, ledger ledgerSnapshot, outputs ...runOutput) (driftFiles int, allPaths []string, err error) {
 	// With no targets kept, sync writes nothing, so nothing can drift.
 	if noTargetsKept(cfg) {
 		return 0, nil, nil
 	}
-	resetDrops()
-	defer resetDrops()
-	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil)
+	out := selectOutput(outputs)
+	if out.notes == adapters.DefaultNotes() {
+		out.notes = adapters.NewNotes(adapters.SharedWarner(adapters.Warner()))
+	}
+	reports, err := collectUncheckedDrift(ledger, cfg, b, nil, nil, "", nil, out)
 	if err != nil {
 		return 0, nil, err
 	}

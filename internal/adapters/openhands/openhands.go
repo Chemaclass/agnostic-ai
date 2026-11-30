@@ -138,7 +138,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitHooks(sess, b.Hooks, cfg, dryRun); err != nil {
 		return err
 	}
-	noteMCPSettingsOnly(b.MCPs)
+	noteMCPSettingsOnly(b.MCPs, sess.Notes())
 	return nil
 }
 
@@ -147,19 +147,24 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	if err := sess.WriteSharedAgentFiles(agents, target, dir, dryRun); err != nil {
 		return err
 	}
-	sess.ReportEntryNotes(agents, noteDroppedAgentTools)
-	sess.ReportEntryNotes(agents, noteDroppedAgentColor)
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteDroppedAgentTools(entries, sess.Notes())
+	})
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteDroppedAgentColor(entries, sess.Notes())
+	})
 	return nil
 }
 
-func noteDroppedAgentTools(agents []spec.Entry) {
+func noteDroppedAgentTools(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	var dropped []spec.Entry
 	for _, agent := range agents {
 		if emit.SharedAgentToolsDropped(agent, target) {
 			dropped = append(dropped, agent)
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, dropped,
+	notes.NoteAgentToolsNoOp(target, dropped,
 		"OpenHands project agents use the file_editor and terminal tool vocabulary")
 }
 
@@ -170,14 +175,15 @@ func noteDroppedAgentTools(agents []spec.Entry) {
 // so a `color` key there would be inert in every Goose agent file and
 // would split the two renderers apart. x-openhands.color reaches the
 // file for an author who wants it on this target alone.
-func noteDroppedAgentColor(agents []spec.Entry) {
+func noteDroppedAgentColor(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	dropped := 0
 	for _, agent := range agents {
 		if emit.SharedAgentFieldDropped(agent, target, "color") {
 			dropped++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "color", dropped,
+	notes.FieldNoOp(target, spec.KindAgent, "color", dropped,
 		"`.agents/agents/<name>.md` is shared byte-for-byte with Goose, whose frontmatter has no color key; set x-openhands.color to emit it for openhands only")
 }
 
@@ -189,11 +195,12 @@ func noteDroppedAgentColor(agents []spec.Entry) {
 const MCPSettingsHint = "OpenHands keeps MCP servers in its settings, not in a file sync can write; add them in Agent Canvas under Customize > MCP Servers, or pass mcp_config to the SDK"
 
 // noteMCPSettingsOnly points MCP specs at the OpenHands settings.
-func noteMCPSettingsOnly(mcps []spec.Entry) {
+func noteMCPSettingsOnly(mcps []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	for _, m := range mcps {
-		emit.NoteEntryOmitted(target, spec.KindMCP, m.Name)
+		notes.EntryOmitted(target, spec.KindMCP, m.Name)
 	}
-	emit.NoteCoverageGap(target, spec.KindMCP, len(mcps), MCPSettingsHint)
+	notes.CoverageGap(target, spec.KindMCP, len(mcps), MCPSettingsHint)
 }
 
 // UserMCPServers renders mcps as an OpenHands `mcpServers` map, the
@@ -208,8 +215,9 @@ func noteMCPSettingsOnly(mcps []spec.Entry) {
 // what OpenHands sends for one (docs.openhands.dev/openhands/usage/settings/mcp-settings,
 // "Bearer token: Enter the token in API Key. OpenHands sends
 // Authorization: Bearer <token>").
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	mcps = emit.DropMCPDisabled(target, mcps, "a disabled server is left out of the OpenHands MCP config, whose disabled key is undocumented")
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, "a disabled server is left out of the OpenHands MCP config, whose disabled key is undocumented")
 	timeouts, shadowedKeys := 0, 0
 	out := map[string]any{}
 	for _, e := range mcps {
@@ -263,8 +271,8 @@ func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
 		}
 		out[e.Name] = server
 	}
-	emit.NoteFieldNoOp(target, spec.KindMCP, "timeout", timeouts, "sync does not map timeout into agent mcp_servers; Agent Canvas offers an SHTTP timeout in seconds")
-	emit.NoteFieldNoOp(target, spec.KindMCP, "api_key", shadowedKeys, "the server's own Authorization header wins")
+	notes.FieldNoOp(target, spec.KindMCP, "timeout", timeouts, "sync does not map timeout into agent mcp_servers; Agent Canvas offers an SHTTP timeout in seconds")
+	notes.FieldNoOp(target, spec.KindMCP, "api_key", shadowedKeys, "the server's own Authorization header wins")
 	return out
 }
 

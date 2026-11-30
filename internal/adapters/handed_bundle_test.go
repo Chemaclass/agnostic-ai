@@ -19,7 +19,7 @@ func noisyBundle() spec.Bundle {
 		{Kind: spec.KindSkill, Name: "probe", Path: "skills/probe/SKILL.md", Body: "Probe {{$MISSING}}.", Meta: map[string]any{"description": "Probes.", "disable-model-invocation": true}},
 		{Kind: spec.KindRule, Name: "web", Path: "rules/web.md", Body: "Web {{$MISSING}}.", Meta: map[string]any{"description": "Web.", "scope": "web", "model": "sonnet"}},
 		{Kind: spec.KindHook, Name: "portable", Path: "hooks/portable.yaml", Meta: map[string]any{"on": "permission-request", "command": "true"}},
-		{Kind: spec.KindHook, Name: "slow", Path: "hooks/slow.yaml", Meta: map[string]any{"event": "PostToolUse", "command": "true", "timeout": -1}},
+		{Kind: spec.KindHook, Name: "slow", Path: "hooks/slow.yaml", Meta: map[string]any{"event": "PostToolUse", "command": "true", "timeout": -1, "model": "sol", "x-codex": map[string]any{"command": "echo ready"}}},
 		{Kind: spec.KindMCP, Name: "solo", Path: "mcps/solo.yaml", Meta: map[string]any{"command": "npx", "agent-only": true}},
 		{Kind: spec.KindMCP, Name: "unused", Path: "mcps/unused.yaml", Meta: map[string]any{"command": "npx", "agent-only": true}},
 		{Kind: spec.KindMCP, Name: "empty", Path: "mcps/empty.yaml", Meta: map[string]any{}},
@@ -80,6 +80,9 @@ func TestHandedBundle_LeavesTheNoteBuffersUntouched(t *testing.T) {
 	for _, target := range Names() {
 		a, _ := Get(target)
 		_, _, _ = prepareEmit(NewSession(), a, noisyBundle(), cfg)
+	}
+	if model, _ := ModelAlias("codex", "sol"); TakeResolvedAliases()["codex"]["sol"] != model {
+		t.Error("the sync session did not record the resolved Codex model alias")
 	}
 	if CoverageNotesDigest() == "" {
 		t.Error("the noisy bundle recorded no note on a sync session")

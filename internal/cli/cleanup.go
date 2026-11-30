@@ -67,7 +67,7 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 					return err
 				}
 			}
-			return runCleanupBackups(".", dryRun)
+			return runCleanupBackups(".", dryRun, outputFor(cmd))
 		},
 	}
 	cmd.Flags().BoolVar(&backups, "backups", false, "Explicit form of the default cleanup mode (.bak removal). Kept for scripts; a bare cleanup does the same thing today.")
@@ -81,8 +81,9 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 // file. Scoping to the sync-owned set is the whole point: a blind `*.bak`
 // sweep destroys unrelated user backups (#390). Backups that are absent are
 // skipped silently.
-func runCleanupBackups(root string, dryRun bool) error {
-	cfg, b, err := loadProject(root)
+func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
+	out := selectOutput(outputs)
+	cfg, b, err := loadProject(root, out)
 	if err != nil {
 		return err
 	}
@@ -99,20 +100,20 @@ func runCleanupBackups(root string, dryRun bool) error {
 			return fmt.Errorf("stat %s: %w", bak, err)
 		}
 		if dryRun {
-			summaryf("  would remove %s\n", bak)
+			out.summaryf("  would remove %s\n", bak)
 			listed++
 			continue
 		}
 		if err := os.Remove(bak); err != nil {
 			return fmt.Errorf("remove %s: %w", bak, err)
 		}
-		verbosef("  removed %s\n", bak)
+		out.verbosef("  removed %s\n", bak)
 		removed++
 	}
 	if dryRun {
-		summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, plural(listed))
+		out.summaryf("cleanup: %d .bak file%s would be removed (dry-run)\n", listed, plural(listed))
 	} else {
-		summaryf("cleanup: removed %d .bak file%s\n", removed, plural(removed))
+		out.summaryf("cleanup: removed %d .bak file%s\n", removed, plural(removed))
 	}
 	return nil
 }
@@ -137,7 +138,7 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 		seen[bak] = true
 		out = append(out, bak)
 	}
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	for _, t := range cfg.Targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

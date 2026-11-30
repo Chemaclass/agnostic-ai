@@ -23,6 +23,10 @@ func HookEvents() []string {
 	return []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop", "StopFailure", "StopCancelled", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact"}
 }
 func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
+	return HookFileInto(nil, e, scriptDirs...)
+}
+
+func HookFileInto(notes *emit.Notes, e spec.Entry, scriptDirs ...string) ([]byte, error) {
 	scriptDir := emit.HookScriptsDir(target)
 	if len(scriptDirs) > 0 {
 		scriptDir = scriptDirs[0]
@@ -78,7 +82,7 @@ func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
 	group := map[string]any{"hooks": handlers}
 	if matcher, ok := meta["matcher"]; ok {
 		if event == "Stop" || event == "UserPromptSubmit" {
-			emit.NoteFieldNoOp(target, spec.KindHook, "matcher", 1, "Grok ignores matchers for "+event)
+			notes.FieldNoOp(target, spec.KindHook, "matcher", 1, "Grok ignores matchers for "+event)
 		} else {
 			group["matcher"] = matcher
 		}
@@ -160,7 +164,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 		return err
 	}
 	for _, e := range hooks {
-		data, err := HookFile(e, emit.OutputSubDir(cfg, target, "hook-scripts", ".grok/hook-scripts"))
+		data, err := HookFileInto(sess.Notes(), e, emit.OutputSubDir(cfg, target, "hook-scripts", ".grok/hook-scripts"))
 		if err != nil {
 			return err
 		}

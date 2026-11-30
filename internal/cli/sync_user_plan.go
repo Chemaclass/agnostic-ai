@@ -22,11 +22,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-func buildUserWrites(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string) ([]userWrite, userState, error) {
-	return buildUserWritesForPlatform(home, source, targets, intro, b, old, agentErr, warn, onUnsupported, runtime.GOOS)
+func buildUserWrites(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported string, collectors ...*adapters.Notes) ([]userWrite, userState, error) {
+	return buildUserWritesForPlatform(home, source, targets, intro, b, old, agentErr, warn, onUnsupported, runtime.GOOS, collectors...)
 }
-func buildUserWritesForPlatform(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string) ([]userWrite, userState, error) {
-	p, err := runUserPlan(home, source, targets, nil, nil, intro, b, old, agentErr, warn, onUnsupported, platform)
+func buildUserWritesForPlatform(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, collectors ...*adapters.Notes) ([]userWrite, userState, error) {
+	p, err := runUserPlan(home, source, targets, nil, nil, intro, b, old, agentErr, warn, onUnsupported, platform, collectors...)
 	switch {
 	case p == nil:
 		return nil, userState{}, err
@@ -39,7 +39,7 @@ func buildUserWritesForPlatform(home, source string, targets []string, intro []b
 // runUserPlan runs the user planner and returns it, with its writes,
 // next state and the records the Apply confirm shows; nil when it could
 // not start.
-func runUserPlan(home, source string, targets, configured, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string) (*userPlan, error) {
+func runUserPlan(home, source string, targets, configured, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string, collectors ...*adapters.Notes) (*userPlan, error) {
 	for _, target := range targets {
 		if err := userTargets[target].instructionsRootError(platform); err != nil {
 			return nil, adapters.TargetError(target, err)
@@ -51,6 +51,9 @@ func runUserPlan(home, source string, targets, configured, dropped []string, int
 		}
 	}
 	p := newUserPlan(home, source, platform, targets, intro, b, old, agentErr, warn, onUnsupported)
+	if len(collectors) > 0 {
+		p.notes = firstUserPlanNotes(collectors)
+	}
 	p.dropped = dropped
 	p.configured = configured
 	if configured == nil {
@@ -103,6 +106,7 @@ type userPlan struct {
 	// initialTOML is each TOML file as it was before any merge edited it.
 	initialTOML   map[string]*diskSnapshot
 	warn          io.Writer
+	notes         *adapters.Notes
 	onUnsupported string
 	agentErr      func(string, error) error
 	// approvals is the home approvals block, which picks native reviewers.
@@ -142,7 +146,7 @@ func newUserPlan(home, source, platform string, targets []string, intro []byte, 
 	return &userPlan{
 		home: home, source: source, platform: platform, targets: targets, bundle: b, old: old, next: next,
 		seen: map[string]int{}, emptied: map[string]bool{}, initialTOML: map[string]*diskSnapshot{}, shown: map[string]map[string][]any{},
-		warn: warn, onUnsupported: onUnsupported, agentErr: agentErr,
+		warn: warn, notes: adapters.DefaultNotes(), onUnsupported: onUnsupported, agentErr: agentErr,
 		body: body, managed: userStart + "\n" + body + "\n" + userEnd,
 	}
 }
@@ -302,10 +306,10 @@ func (p *userPlan) planAgents(target string, g userTarget) error {
 	}
 	b, next := p.bundle, &p.next
 	dir := g.agentsPath(p.home)
-	if err := adapters.ReportAgentWidening(target, b.Agents, p.onUnsupported); err != nil {
+	if err := adapters.ReportAgentWidening(target, b.Agents, p.onUnsupported, p.notes); err != nil {
 		return err
 	}
-	files, renderErr := adapters.RenderAgents(target, b.Agents, dir)
+	files, renderErr := adapters.RenderAgents(target, b.Agents, dir, p.notes)
 	if renderErr != nil {
 		if err := p.agentErr(target, renderErr); err != nil {
 			return err
@@ -407,16 +411,16 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 		return nil
 	}
 	b, home := p.bundle, p.home
-	skills, err := adapters.PrepareSkillCapabilities(target, b.Skills, p.onUnsupported)
+	skills, err := adapters.PrepareSkillCapabilities(target, b.Skills, p.onUnsupported, p.notes)
 	if err != nil {
 		return err
 	}
 	dir := g.path(home, g.skills)
-	adapters.NoteDroppedSkillFields(target, skills, sharedUserSkillsDir(home, dir))
-	if err := adapters.NoteManualOnlySkillDrops(target, b.Skills, sharedUserSkillsDir(home, dir)); err != nil {
+	adapters.NoteDroppedSkillFields(target, skills, sharedUserSkillsDir(home, dir), p.notes)
+	if err := adapters.NoteManualOnlySkillDrops(target, b.Skills, sharedUserSkillsDir(home, dir), p.notes); err != nil {
 		return err
 	}
-	if err := adapters.ReportUserSkillSyntax(target, b.Skills, p.onUnsupported, home, dir); err != nil {
+	if err := adapters.ReportUserSkillSyntax(target, b.Skills, p.onUnsupported, home, dir, p.notes); err != nil {
 		return err
 	}
 	addSkill := func(path string, data []byte, mode fs.FileMode) error {
@@ -434,7 +438,7 @@ func (p *userPlan) planSkills(target string, g userTarget) error {
 		if err != nil {
 			return err
 		}
-		if err := addUserSkill(filepath.Join(dir, skill.Name), skill, target, sharedUserSkillsDir(home, dir), overlays, addSkill); err != nil {
+		if err := addUserSkill(filepath.Join(dir, skill.Name), skill, target, sharedUserSkillsDir(home, dir), overlays, addSkill, p.notes); err != nil {
 			return err
 		}
 	}
@@ -445,8 +449,8 @@ func (p *userPlan) planHookFiles(target string, g userTarget) error {
 	if g.hooksDir == "" {
 		return nil
 	}
-	hooks := adapters.TargetHooksForEmit(target, p.bundle.HooksFor(target))
-	adapters.NotePortableHookGaps(target, p.bundle.Hooks)
+	hooks := adapters.TargetHooksForEmit(target, p.bundle.HooksFor(target), p.notes)
+	adapters.NotePortableHookGaps(target, p.bundle.Hooks, p.notes)
 	dir := g.path(p.home, g.hooksDir)
 	namedJSONHooks := target == "kiro" || target == "grok"
 	if namedJSONHooks {
@@ -466,7 +470,7 @@ func (p *userPlan) planHookFiles(target string, g userTarget) error {
 		}
 		return nil
 	}
-	return addUserHookFiles(p.home, p.source, target, g, hooks, p.onUnsupported, addHookFile)
+	return addUserHookFiles(p.home, p.source, target, g, hooks, p.onUnsupported, addHookFile, p.notes)
 }
 
 func (p *userPlan) planJSONHooks(target string, g userTarget) error {
@@ -476,13 +480,13 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	b, old, next := p.bundle, p.old, &p.next
 	next.Hooks[target] = map[string][]any{}
 	path := g.path(p.home, g.hooks)
-	hooks := adapters.TargetHooksForEmit(target, b.HooksFor(target))
+	hooks := adapters.TargetHooksForEmit(target, b.HooksFor(target), p.notes)
 	if target == "codebuddy" {
 		if err := codebuddy.ValidateUserHooks(hooks); err != nil {
 			return err
 		}
 	}
-	adapters.NotePortableHookGaps(target, b.Hooks)
+	adapters.NotePortableHookGaps(target, b.Hooks, p.notes)
 	keepTarget := false
 	if target == "cursor" {
 		var err error
@@ -491,16 +495,16 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 		}
 	}
 	if g.hooksFormat == "augment" {
-		augment.NoteUserHookGaps(hooks)
+		augment.NoteUserHookGaps(hooks, p.notes)
 	}
 	scriptsDir := filepath.Join(filepath.Dir(path), "hooks")
 	if err := p.planHookScripts(target, g, hooks, scriptsDir); err != nil {
 		return err
 	}
-	if err := adapters.ReportHookProjectRoot(target, hooks, p.onUnsupported, true); err != nil {
+	if err := adapters.ReportHookProjectRoot(target, hooks, p.onUnsupported, true, p.notes); err != nil {
 		return err
 	}
-	hookTarget := userHookTarget{name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, scriptsDir: scriptsDir, goos: p.platform}
+	hookTarget := userHookTarget{notes: p.notes, name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, scriptsDir: scriptsDir, goos: p.platform}
 	if !strings.HasSuffix(g.hooksFormat, "-toml") {
 		p.showsHooks(target)
 		hookTarget.record = func(entry spec.Entry, item any) { p.showHook(target, entry.Name, item) }
@@ -541,7 +545,7 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 		return nil
 	}
 	if target == "codex" {
-		codex.NoteHookTrust(path, doc)
+		codex.NoteHookTrust(path, doc, p.notes)
 	}
 	// Ownership of a hooks file is per entry, so it carries no sum.
 	placed, err := p.place(path, doc, 0o644)
@@ -729,11 +733,11 @@ func (p *userPlan) baseFor(path string) []byte {
 
 func (p *userPlan) planSettings(target string, g userTarget) error {
 	b, old, next, home, warn := p.bundle, p.old, &p.next, p.home, p.warn
-	want := userSettingsFor(target, g, b.Settings)
+	want := userSettingsFor(target, g, b.Settings, p.notes)
 	var wantRules map[string][]string
 	if g.settings.permissionLists {
 		var err error
-		wantRules, err = userPermissionRules(target, b.Settings, p.onUnsupported)
+		wantRules, err = userPermissionRules(target, b.Settings, p.onUnsupported, p.notes)
 		if err != nil {
 			return err
 		}
@@ -754,7 +758,7 @@ func (p *userPlan) planSettings(target string, g userTarget) error {
 	// Keys recorded in a file the root no longer resolves to go
 	// from that file, and the new one starts unowned.
 	if moved := old.SettingsPaths[target]; moved != "" && moved != path {
-		m, _, err := mergeUserPersonal(moved, g.settings.format, p.baseFor(moved), nil, previous, originals, parents, nil, target, warn)
+		m, _, err := mergeUserPersonal(moved, g.settings.format, p.baseFor(moved), nil, previous, originals, parents, nil, target, warn, p.notes)
 		if err != nil {
 			return err
 		}
@@ -773,7 +777,7 @@ func (p *userPlan) planSettings(target string, g userTarget) error {
 	if err != nil {
 		return err
 	}
-	m, originals, err := mergeUserPersonal(path, g.settings.format, p.baseFor(path), want, previous, originals, parents, personalNativeKeys(target, g.settings, b.Settings), target, warn)
+	m, originals, err := mergeUserPersonal(path, g.settings.format, p.baseFor(path), want, previous, originals, parents, personalNativeKeys(target, g.settings, b.Settings), target, warn, p.notes)
 	if err != nil {
 		return err
 	}
@@ -825,7 +829,7 @@ func (p *userPlan) planMCPArray(target string, g userTarget) error {
 		}
 		previous = nil
 	}
-	records, err := adapters.UserMCPArrayRecords(target, p.bundle.MCPs)
+	records, err := adapters.UserMCPArrayRecords(target, p.bundle.MCPs, p.notes)
 	if err != nil {
 		return err
 	}
@@ -863,7 +867,7 @@ func (p *userPlan) planHookArray(target string, g userTarget) error {
 	p.showsHooks(target)
 	var records []map[string]any
 	for _, hook := range p.bundle.HooksFor(target) {
-		native, err := adapters.UserHookArrayRecordsForPlatform(target, []spec.Entry{hook}, filepath.Join(filepath.Dir(path), "hooks"), p.platform)
+		native, err := adapters.UserHookArrayRecordsForPlatform(target, []spec.Entry{hook}, filepath.Join(filepath.Dir(path), "hooks"), p.platform, p.notes)
 		if err != nil {
 			return err
 		}
@@ -1000,7 +1004,7 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		mcps = nil
 	}
 	if moved := old.MCPPaths[target]; moved != "" && moved != path {
-		m, err := mergeUserMCP(moved, g.mcp, p.baseFor(moved), target, nil, previous)
+		m, err := mergeUserMCP(moved, g.mcp, p.baseFor(moved), target, nil, previous, p.notes)
 		if err != nil {
 			return err
 		}
@@ -1009,7 +1013,7 @@ func (p *userPlan) planMCP(target string, g userTarget) error {
 		}
 		previous = nil
 	}
-	m, err := mergeUserMCP(path, g.mcp, p.baseFor(path), target, mcps, previous)
+	m, err := mergeUserMCP(path, g.mcp, p.baseFor(path), target, mcps, previous, p.notes)
 	if err != nil {
 		return err
 	}
@@ -1069,4 +1073,11 @@ func (p *userPlan) finalize() {
 			next.Sums[w.path] = userSum(w.data)
 		}
 	}
+}
+
+func firstUserPlanNotes(collectors []*adapters.Notes) *adapters.Notes {
+	if len(collectors) > 0 {
+		return collectors[0]
+	}
+	return adapters.DefaultNotes()
 }

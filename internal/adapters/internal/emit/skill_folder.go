@@ -26,8 +26,12 @@ const skillLicenseField = "license"
 // `sync.shared-skills` links folders across trees only when the
 // rendered bytes match.
 func SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
+	return (*Notes)(nil).SkillMarkdown(s, target, exclude...)
+}
+
+func (notes *Notes) SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
 	exclude = append(append([]string(nil), exclude...), "model", "effort")
-	resolved := ResolveMeta(s.Meta, target)
+	resolved := notes.ResolveMeta(s.Meta, target)
 	desc, _ := resolved["description"].(string)
 	if desc == "" {
 		desc = s.Name
@@ -58,7 +62,7 @@ func SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
 func (s *Session) WriteSkillFolder(sk spec.Entry, target, skillsDir string, dryRun bool) error {
 	folder := filepath.Join(skillsDir, sk.Name)
 	path := filepath.Join(folder, "SKILL.md")
-	if err := s.WriteEntryFile(path, WithHeader(SkillMarkdown(sk, target), FormatMarkdown), dryRun, sk); err != nil {
+	if err := s.WriteEntryFile(path, WithHeader(s.Notes().SkillMarkdown(sk, target), FormatMarkdown), dryRun, sk); err != nil {
 		return err
 	}
 	return s.PropagateSkillAssets(sk, folder, SkipSKILLMd, dryRun)
@@ -95,7 +99,7 @@ func ScopedSkillsDir(scope, skillsDir string) (string, error) {
 // rooted at its canonical scope.
 func (s *Session) WriteScopedSkillFolders(skills []spec.Entry, target, skillsDir string, dryRun bool) error {
 	return s.WriteScopedSkillFoldersWith(skills, skillsDir, dryRun, func(skill spec.Entry) string {
-		return SkillMarkdown(skill, target)
+		return s.Notes().SkillMarkdown(skill, target)
 	})
 }
 
@@ -125,8 +129,8 @@ type SkillFieldCoverage struct {
 	Shared           bool
 }
 
-func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...SkillFieldCoverage) {
-	if notesSkipped.Load() {
+func (notes *Notes) NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...SkillFieldCoverage) {
+	if notes.skipsCoverage() {
 		return
 	}
 	var fields SkillFieldCoverage
@@ -135,7 +139,7 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 	}
 	render := fields.Markdown
 	if render == nil {
-		render = func(skill spec.Entry) string { return SkillMarkdown(skill, target) }
+		render = func(skill spec.Entry) string { return notes.SkillMarkdown(skill, target) }
 	}
 	dropped := map[string]int{}
 	for _, skill := range skills {
@@ -150,7 +154,7 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 		for field, value := range ResolveMeta(skill.Meta, target) {
 			if field == "allowed-tools" && fields.AllowedTools != nil {
 				if _, skipped := fields.AllowedTools(skill); len(skipped) > 0 {
-					NoteProject(fmt.Sprintf("%s: skill %s: allowed-tools skips %s because no equivalent pre-approval is known; use x-%s.allowed-tools for native names", target, skill.Name, strings.Join(skipped, ", "), target))
+					notes.Project(fmt.Sprintf("%s: skill %s: allowed-tools skips %s because no equivalent pre-approval is known; use x-%s.allowed-tools for native names", target, skill.Name, strings.Join(skipped, ", "), target))
 				}
 				continue
 			}
@@ -184,8 +188,12 @@ func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...Skil
 		if own, ok := droppedSkillFieldReasons[target][field]; ok {
 			reason = own
 		}
-		noteFieldNoOp(target, spec.KindSkill, field, dropped[field], reason, fields.Shared)
+		notes.noteFieldNoOp(target, spec.KindSkill, field, dropped[field], reason, fields.Shared)
 	}
+}
+
+func NoteDroppedSkillFields(target string, skills []spec.Entry, coverage ...SkillFieldCoverage) {
+	(*Notes)(nil).NoteDroppedSkillFields(target, skills, coverage...)
 }
 
 // A shared skills directory uses the common frontmatter even when the

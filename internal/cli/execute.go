@@ -12,11 +12,21 @@ import (
 // checks arguments, so `hook memori --help` printed the hook help and
 // exited 0, and a script that probes a subcommand with --help passed.
 func Execute(root *cobra.Command, args []string) (*cobra.Command, error) {
+	resetOutputFlags(root)
 	if cmd, err := unknownGroupSubcommand(root, args); err != nil {
 		return cmd, err
 	}
 	root.SetArgs(args)
 	return root.ExecuteC()
+}
+
+func resetOutputFlags(root *cobra.Command) {
+	for _, name := range []string{"quiet", "verbose"} {
+		if flag := root.PersistentFlags().Lookup(name); flag != nil {
+			_ = flag.Value.Set(flag.DefValue)
+			flag.Changed = false
+		}
+	}
 }
 
 // unknownGroupSubcommand resolves args without parsing a flag, so the

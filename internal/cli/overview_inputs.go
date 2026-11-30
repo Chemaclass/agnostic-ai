@@ -73,21 +73,18 @@ func runOverviewChecks(root string, cfg *config.Config, b spec.Bundle) overviewC
 // runOverviewChecksWith is runOverviewChecks that skips the drift check,
 // and with it the rendering and reading of generated files, when
 // compareInstalled is false.
-func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compareInstalled bool) overviewChecks {
+func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compareInstalled bool, outputs ...runOutput) overviewChecks {
 	overviewChecksMu.Lock()
 	defer overviewChecksMu.Unlock()
-	// Captures buffer coverage notes and print capability warnings; a
-	// read-only view reports neither and leaves no trace of them.
-	defer adapters.SetAsideNotes()()
 	// Every capture asks the sync ledger what the last sync wrote; read
 	// it once for all of them.
 	defer holdCaptureState(readStateFile("."))()
 	var out overviewChecks
 	out.findings = append(out.findings, overviewLintFindings(cfg, b)...)
-	adapters.DrainNotes()
 	if compareInstalled {
-		drift, compared, skipped := overviewDriftFindings(cfg, b)
-		out.fieldNotes = settingsFieldNotes(adapters.DrainNotes())
+		notes := adapters.NewNotes(io.Discard)
+		drift, compared, skipped := overviewDriftFindings(cfg, b, notes)
+		out.fieldNotes = settingsFieldNotes(notes.DrainNotes())
 		out.findings = append(out.findings, drift...)
 		out.compared, out.skipped = compared, skipped
 	}
@@ -96,7 +93,7 @@ func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compa
 		out.findings[i].Message = servedFindingMessage(out.findings[i].Message)
 	}
 	setFindingOpenPaths(out.findings, root)
-	out.findings = append(out.findings, overviewUserLayerFindings()...)
+	out.findings = append(out.findings, overviewUserLayerFindings(outputs...)...)
 	return out
 }
 
@@ -104,7 +101,7 @@ func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compa
 // user setup, which reaches every project, marked with its layer. The
 // doctor checks read a project's files, so the user setup has none. A
 // missing user setup has no findings.
-func overviewUserLayerFindings() []overview.Finding {
+func overviewUserLayerFindings(outputs ...runOutput) []overview.Finding {
 	source, err := userSourceRoot()
 	if err != nil {
 		return nil
@@ -112,12 +109,10 @@ func overviewUserLayerFindings() []overview.Finding {
 	if info, err := os.Stat(source); err != nil || !info.IsDir() {
 		return nil
 	}
-	defer swapWarner(io.Discard)()
-	defer adapters.DrainNotes()
 	configPath := userConfigPaths(source)[0]
 	display := func(path string) string { return userOverviewPath(source, path) }
 	var findings []overview.Finding
-	scope, err := loadCheckScope(true)
+	scope, err := loadCheckScope(true, outputs...)
 	if err != nil {
 		findings = []overview.Finding{{
 			Source:      overview.SourceLint,
@@ -222,7 +217,7 @@ func overviewScopeLintFindings(scope checkScope, configPath string, display func
 // file is "not generated" and a differing one is "stale". An external
 // adapter is skipped, because rendering it runs a program outside
 // agnostic-ai.
-func overviewDriftFindings(cfg *config.Config, b spec.Bundle) (findings []overview.Finding, compared, skipped []string) {
+func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes ...*adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
 	seen := map[string]bool{}
 	add := func(target, path, state string) {
 		path = filepath.ToSlash(path)
@@ -237,7 +232,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle) (findings []overvi
 			skipped = append(skipped, target)
 			continue
 		}
-		files, err := captureEmit(adapter, b, cfg)
+		files, err := captureEmit(adapter, b, cfg, notes...)
 		if err != nil {
 			skipped = append(skipped, target)
 			continue
@@ -249,7 +244,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle) (findings []overvi
 			}
 		}
 	}
-	for _, f := range overviewEntryPoints(cfg, b) {
+	for _, f := range overviewEntryPoints(cfg, b, notes...) {
 		state := onDiskState(f.Path, f.Content)
 		if state == "" {
 			continue
@@ -266,7 +261,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle) (findings []overvi
 // overviewEntryPoints renders the entry points sync writes, from
 // AGNOSTIC_AI.md or the template when it is missing, as `sync --check`
 // does. A render that fails yields none; lint reports why.
-func overviewEntryPoints(cfg *config.Config, b spec.Bundle) []entryPointFile {
+func overviewEntryPoints(cfg *config.Config, b spec.Bundle, notes ...*adapters.Notes) []entryPointFile {
 	body := adapters.EntryPointBody()
 	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
 	switch {
@@ -275,7 +270,7 @@ func overviewEntryPoints(cfg *config.Config, b spec.Bundle) []entryPointFile {
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil
 	}
-	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body)
+	files, err := renderEntryPointFiles(cfg, b, cfg.Targets, body, notes...)
 	if err != nil {
 		return nil
 	}
@@ -407,15 +402,15 @@ func overviewInputs(root string) (overview.Inputs, error) {
 
 // overviewInputsWith is overviewInputs that skips comparing generated
 // files with disk when compareInstalled is false.
-func overviewInputsWith(root string, compareInstalled bool) (overview.Inputs, error) {
+func overviewInputsWith(root string, compareInstalled bool, outputs ...runOutput) (overview.Inputs, error) {
 	if err := requireOverviewRoot(root); err != nil {
 		return overview.Inputs{}, err
 	}
-	cfg, b, err := loadProject(".")
+	cfg, b, err := loadProject(".", outputs...)
 	if err != nil {
 		return overview.Inputs{}, err
 	}
-	checks := runOverviewChecksWith(".", cfg, b, compareInstalled)
+	checks := runOverviewChecksWith(".", cfg, b, compareInstalled, outputs...)
 	snapshot, err := overviewSnapshot(cfg, b, checks)
 	if err != nil {
 		return overview.Inputs{}, err
@@ -572,9 +567,9 @@ func overviewEvidenceNote(checks overviewChecks) string {
 // newOverviewHandler serves the overview of the project in
 // the working directory, built afresh on every request. root must be
 // the working directory; see overviewInputs.
-func newOverviewHandler(root string, compareInstalled bool) http.Handler {
+func newOverviewHandler(root string, compareInstalled bool, outputs ...runOutput) http.Handler {
 	return overview.NewHandler(func() (overview.Inputs, error) {
-		return overviewInputsWith(root, compareInstalled)
+		return overviewInputsWith(root, compareInstalled, outputs...)
 	})
 }
 

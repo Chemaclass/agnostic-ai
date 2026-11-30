@@ -203,8 +203,8 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	settings := []spec.Entry{e}
-	return e.Kind != spec.KindSettings || emit.SettingsModel(settings, target) != "" ||
-		emit.SettingsEffortLevel(settings, target, settingsEffortLevels) != "" || len(emit.SettingsCustomKeys(settings, target)) > 0
+	return e.Kind != spec.KindSettings || emit.DiscardNotes.SettingsModel(settings, target) != "" ||
+		emit.DiscardNotes.SettingsEffortLevel(settings, target, settingsEffortLevels) != "" || len(emit.SettingsCustomKeys(settings, target)) > 0
 }
 
 // Emit writes per-rule instructions, one native agent profile per
@@ -277,8 +277,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // The same page accepts `mcpServers`, and its own migration recipe is a
 // rename of that one key.
 func emitMCP(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
-	mcps := emit.StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
-	servers := emit.BuildMCPServersMap(mcps, emit.MCPSchemaVSCodeServers, emit.WithVSCodeMCPExtras())
+	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
+	servers := sess.Notes().BuildMCPServersMap(mcps, emit.MCPSchemaVSCodeServers, emit.WithVSCodeMCPExtras())
 	if len(servers) > 0 {
 		if err := sess.MergeJSONFile(emit.OutputMCPFile(cfg, target, defaultMCPFile), map[string]any{"servers": emit.MergeJSONEntries(servers)}, dryRun); err != nil {
 			return err
@@ -543,9 +543,10 @@ func renderInstruction(e spec.Entry, applyTo string) string {
 // UserMCPServers renders mcps as the `mcpServers` map of
 // ~/.copilot/mcp-config.json, the shape the CLI's project file takes,
 // `tools` allowlist included.
-func (Adapter) UserMCPServers(mcps []spec.Entry) map[string]any {
-	mcps = emit.DropMCPDisabled(target, mcps, userMCPDisabledReason)
-	servers := emit.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras())
+func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
+	notes := emit.FirstNotes(collectors)
+	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
+	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras())
 	// The CLI reference marks `tools` required on every server, and "*"
 	// is its documented default for all tools.
 	for _, raw := range servers {

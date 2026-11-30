@@ -156,27 +156,31 @@ func TargetHooks(target string, hooks []spec.Entry) []spec.Entry {
 	if len(hooks) == 0 {
 		return hooks
 	}
-	out, _ := targetHooks(target, hooks)
+	out, _ := targetHooks(DiscardNotes, target, hooks)
 	return out
 }
 
 // TargetHooksForEmit is TargetHooks for the adapter about to write the
 // hooks: it also records one note when a timeout was left out.
-func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
-	out, dropped := targetHooks(target, hooks)
-	NoteFieldNoOp(target, spec.KindHook, "timeout", dropped,
+func (notes *Notes) TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+	out, dropped := targetHooks(notes, target, hooks)
+	notes.FieldNoOp(target, spec.KindHook, "timeout", dropped,
 		"a hook timeout is a number of seconds, zero or more, so sync leaves this one out and the tool uses its default")
 	return out
 }
 
-func targetHooks(target string, hooks []spec.Entry) ([]spec.Entry, int) {
+func TargetHooksForEmit(target string, hooks []spec.Entry) []spec.Entry {
+	return (*Notes)(nil).TargetHooksForEmit(target, hooks)
+}
+
+func targetHooks(notes *Notes, target string, hooks []spec.Entry) ([]spec.Entry, int) {
 	if len(hooks) == 0 {
 		return hooks, 0
 	}
 	out := make([]spec.Entry, len(hooks))
 	dropped := 0
 	for i, h := range hooks {
-		resolved, left := withoutUnusableTimeout(target, resolveTargetHook(target, h))
+		resolved, left := withoutUnusableTimeout(target, resolveTargetHook(notes, target, h))
 		if left {
 			dropped++
 		}
@@ -235,11 +239,15 @@ func unusableHookTimeout(raw any) bool {
 
 // TargetHook is TargetHooks for one hook.
 func TargetHook(target string, h spec.Entry) spec.Entry {
-	h, _ = withoutUnusableTimeout(target, resolveTargetHook(target, h))
+	return DiscardNotes.TargetHook(target, h)
+}
+
+func (notes *Notes) TargetHook(target string, h spec.Entry) spec.Entry {
+	h, _ = withoutUnusableTimeout(target, resolveTargetHook(notes, target, h))
 	return h
 }
 
-func resolveTargetHook(target string, h spec.Entry) spec.Entry {
+func resolveTargetHook(notes *Notes, target string, h spec.Entry) spec.Entry {
 	override, _ := h.Meta[XPrefix+target].(map[string]any)
 	keys := targetHookKeys
 	if native := nativeHookKeys[target]; len(native) > 0 {
@@ -248,7 +256,7 @@ func resolveTargetHook(target string, h spec.Entry) spec.Entry {
 	if !slices.ContainsFunc(keys, func(key string) bool { _, ok := override[key]; return ok }) {
 		return h
 	}
-	resolved := ResolveMeta(h.Meta, target)
+	resolved := notes.ResolveMeta(h.Meta, target)
 	if command, exists := override["command"]; exists {
 		dir := ""
 		if commands := HookCommands(command); len(commands) > 0 {
@@ -304,7 +312,7 @@ var nativeHookKeys = map[string][]string{
 // HookArgs returns a hook spec's exec-form args on target, after its
 // `x-<target>` override, the same view RewriteHookPath reads.
 func HookArgs(target string, meta map[string]any) []string {
-	return StringSlice(ResolveMeta(meta, target)["args"])
+	return StringSlice(DiscardNotes.ResolveMeta(meta, target)["args"])
 }
 
 // ShellHookCommand is one entry of a hook spec's command as a target

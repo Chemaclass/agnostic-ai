@@ -283,8 +283,12 @@ func TestSync_PartialRunOfTheOwnerKeepsTheFullRunsFile(t *testing.T) {
 			t.Errorf("sync --check after sync --target %s: %v\n%s", target, err, out)
 		}
 	}
-	if out, err := runCLI(t, "sync", "--gitignore=off"); err != nil || strings.Contains(out, "AGENTS.md") {
-		t.Errorf("a full sync after the partial ones must change nothing (err %v):\n%s", err, out)
+	out, diagnostics, err := runSplit(t, "sync", "--gitignore=off")
+	if err != nil || !strings.Contains(out, "2 targets up to date") || strings.Contains(out, "AGENTS.md") {
+		t.Errorf("a full sync after the partial ones must change nothing (err %v):\n%s\n%s", err, out, diagnostics)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "AGENTS.md")); err != nil || string(got) != string(want) {
+		t.Errorf("the final sync changed AGENTS.md (err %v):\n%s", err, got)
 	}
 }
 

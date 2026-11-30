@@ -123,11 +123,11 @@ func TestUpgradeRequires_NamesARangeItTurnsIntoAMinimum(t *testing.T) {
 	requiresProject(t, "0.76.0")
 	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude]\nrequires: \">=0.76.0 <0.77.0\"\n")
 	setRunningVersion(t, "v0.77.0")
-	log := captureLogOut(t)
+	var log bytes.Buffer
 	root := NewRootCmd("9.9.9")
 	root.SetArgs([]string{"upgrade", "--requires"})
 	root.SetIn(strings.NewReader(""))
-	root.SetOut(io.Discard)
+	root.SetOut(&log)
 	root.SetErr(io.Discard)
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
@@ -140,7 +140,7 @@ func TestUpgradeRequires_NamesARangeItTurnsIntoAMinimum(t *testing.T) {
 		t.Errorf("requires = %q, want >=0.77.0", cfg.Requires)
 	}
 	if want := `requires ">=0.76.0 <0.77.0" became ">=0.77.0"`; !strings.Contains(log.String(), want) {
-		t.Errorf("upgrade --requires must name the dropped range %q:\n%s", want, log)
+		t.Errorf("upgrade --requires must name the dropped range %q:\n%s", want, &log)
 	}
 }
 
@@ -270,17 +270,17 @@ func TestUpgradeRequires_NamesADroppedRangeWhenSyncFails(t *testing.T) {
 	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [claude]\nrequires: \">=0.76.0 <0.77.0\"\n")
 	writeFile(t, "CLAUDE.md", "Keep this hand-written instruction.\n")
 	setRunningVersion(t, "v0.77.0")
-	log := captureLogOut(t)
+	var log bytes.Buffer
 	root := NewRootCmd("9.9.9")
 	root.SetArgs([]string{"upgrade", "--requires"})
 	root.SetIn(strings.NewReader(""))
-	root.SetOut(io.Discard)
+	root.SetOut(&log)
 	root.SetErr(io.Discard)
 	if err := root.Execute(); err == nil || !strings.Contains(err.Error(), "CLAUDE.md") {
 		t.Fatalf("sync conflict: got %v, want the protected instruction path", err)
 	}
 	if want := `requires ">=0.76.0 <0.77.0" became ">=0.77.0"`; !strings.Contains(log.String(), want) {
-		t.Errorf("a failed sync must still name the dropped range %q:\n%s", want, log)
+		t.Errorf("a failed sync must still name the dropped range %q:\n%s", want, &log)
 	}
 }
 
@@ -338,16 +338,16 @@ func TestUpgradeRequires_NamesPendingMigrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	setRunningVersion(t, "v0.77.0")
-	log := captureLogOut(t)
+	var log bytes.Buffer
 	root := NewRootCmd("9.9.9")
 	root.SetArgs([]string{"upgrade", "--requires"})
 	root.SetIn(strings.NewReader(""))
-	root.SetOut(io.Discard)
+	root.SetOut(&log)
 	root.SetErr(io.Discard)
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(log.String(), "1 spec migration applies (config-file-name). Preview: agnostic-ai migrate --dry-run") {
-		t.Errorf("upgrade --requires must name the pending migration:\n%s", log)
+		t.Errorf("upgrade --requires must name the pending migration:\n%s", &log)
 	}
 }

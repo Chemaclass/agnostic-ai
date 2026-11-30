@@ -1,7 +1,9 @@
 package emit
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 
@@ -16,9 +18,11 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 		t.Run(selector, func(t *testing.T) {
 			ResetCoverageNotes()
 			t.Cleanup(ResetCoverageNotes)
+			var buf bytes.Buffer
+			notes := NewNotes(&buf)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "deployment", Path: "rules/deployment.md", Body: "Deploy safely.", Meta: map[string]any{"globs": selector}}})
 			cfg := &config.Config{Targets: []string{"codex"}, OnUnsupported: "warn"}
-			out, files, err := PrepareScopedRules(b, cfg, "codex")
+			out, files, err := PrepareScopedDocumentsInto(notes, b, cfg, "codex", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -27,12 +31,14 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 			}
 			// Sync notes the fallback from the bytes a run writes, so
 			// preparation keeps no note of its own.
-			if n := PendingCoverageNotesCount(); n != 0 {
+			if n := notes.PendingCoverageNotesCount(); n != 0 {
 				t.Errorf("preparation recorded %d notes, want none", n)
 			}
-			buf := swapWarnerForNotes(t)
-			NoteCodexGlobFallbacks(b, cfg, RenderRulesAppendix(out))
-			FlushCoverageNotes()
+			NoteCodexGlobFallbacks(notes, b, cfg, RenderRulesAppendix(out))
+			if n := PendingCoverageNotesCount(); n != 0 {
+				t.Errorf("fallback recorded %d global notes, want none", n)
+			}
+			notes.FlushCoverageNotes()
 			if !strings.Contains(buf.String(), "deployment") || !strings.Contains(buf.String(), "always loaded from AGENTS.md") {
 				t.Errorf("note lacks rule and destination: %s", buf.String())
 			}
@@ -62,21 +68,20 @@ func TestCodexGlobRules_RootDeliveryRemainsIntentional(t *testing.T) {
 		{"shared always-on reader", config.Config{Targets: []string{"codex", "crush"}}, map[string]any{"globs": "src/**"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ResetCoverageNotes()
-			t.Cleanup(ResetCoverageNotes)
+			notes := NewNotes(io.Discard)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "rule", Body: "Keep convention.", Meta: tc.meta}})
-			out, files, err := PrepareScopedRules(b, &tc.cfg, "codex")
+			out, files, err := PrepareScopedDocumentsInto(notes, b, &tc.cfg, "codex", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(out.Rules) != 1 || len(files) != 0 || len(EntryPointRules(b, "codex", &tc.cfg).Rules) != 1 {
 				t.Errorf("root delivery changed: %+v, %+v", out, files)
 			}
-			if n := PendingCoverageNotesCount(); n != 0 {
+			if n := notes.PendingCoverageNotesCount(); n != 0 {
 				t.Errorf("preparation recorded %d notes, want none", n)
 			}
-			NoteCodexGlobFallbacks(b, &tc.cfg, RenderRulesAppendix(out))
-			if got := PendingCoverageNotesCount() > 0; got != tc.note {
+			NoteCodexGlobFallbacks(notes, b, &tc.cfg, RenderRulesAppendix(out))
+			if got := notes.PendingCoverageNotesCount() > 0; got != tc.note {
 				t.Errorf("note = %t, want %t", got, tc.note)
 			}
 		})
@@ -99,11 +104,11 @@ func BenchmarkNoteCodexGlobFallbacks(b *testing.B) {
 	bundle := spec.NewBundle(entries)
 	cfg := &config.Config{Targets: []string{"amp", "codex"}, OnUnsupported: "warn"}
 	content := RenderRulesAppendix(bundle)
-	b.Cleanup(ResetCoverageNotes)
+	notes := NewNotes(io.Discard)
 	b.ReportAllocs()
 	for b.Loop() {
-		NoteCodexGlobFallbacks(bundle, cfg, content)
-		ResetCoverageNotes()
+		NoteCodexGlobFallbacks(notes, bundle, cfg, content)
+		notes.ResetCoverageNotes()
 	}
 }
 

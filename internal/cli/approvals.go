@@ -119,7 +119,7 @@ func newApprovalsAskCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if verbosity >= levelDefault {
+			if outputFor(cmd).verbosity >= levelDefault {
 				cmd.Printf("approvals: ask for every tool and project. Wrote %s.\n", path)
 			}
 			// The two lines below survive --quiet: each names a reviewer

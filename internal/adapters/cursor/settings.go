@@ -32,17 +32,17 @@ func (Adapter) ProtectedPaths() (enforcement, reason string) { return "permissio
 // protected paths into .cursor/cli.json, and notes the settings fields
 // Cursor has no project key for.
 func emitCLIConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry, dryRun bool) error {
-	noteSettingsNoOps(settings)
+	noteSettingsNoOps(settings, sess.Notes())
 	groups, err := spec.ProtectedPaths(settings)
 	if err != nil {
 		return err
 	}
 	portable, dropped, asks, droppedDeny := cliPermissions(settings)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionsUntranslatedReason)
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", dropped, permissionsUntranslatedReason)
 	if len(droppedDeny) > 0 {
-		emit.NoteProject("deny rule not enforced on cursor: " + strings.Join(droppedDeny, ", ") + " (no Cursor CLI rule blocks exactly that; block it another way)")
+		sess.Notes().Project("deny rule not enforced on cursor: " + strings.Join(droppedDeny, ", ") + " (no Cursor CLI rule blocks exactly that; block it another way)")
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions.ask", asks, permissionsAskReason)
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions.ask", asks, permissionsAskReason)
 	var protected []string
 	protectAsks := 0
 	for _, group := range groups {
@@ -58,7 +58,7 @@ func emitCLIConfig(sess *emit.Session, cfg *config.Config, settings []spec.Entry
 			}
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "protected", protectAsks, protectAskNoOpReason)
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "protected", protectAsks, protectAskNoOpReason)
 	memory, err := memoryWriteRules(sess, cfg, dryRun)
 	if err != nil {
 		return err
@@ -152,7 +152,7 @@ func memoryWriteRules(sess *emit.Session, cfg *config.Config, dryRun bool) ([]st
 	if err != nil {
 		return nil, err
 	}
-	if !emit.PersonalMemoryGrantable(target, dir, "Cursor will ask before it writes memory there") {
+	if !sess.Notes().PersonalMemoryGrantable(target, dir, "Cursor will ask before it writes memory there") {
 		return nil, nil
 	}
 	if err := sess.CreateRepoMemoryStore(cfg, dir, dryRun); err != nil {
@@ -185,16 +185,17 @@ func protectWriteRules(path string) []string {
 	return rules
 }
 
-func noteSettingsNoOps(settings []spec.Entry) {
+func noteSettingsNoOps(settings []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	models, custom := 0, 0
 	for _, entry := range settings {
-		if emit.SettingsModel([]spec.Entry{entry}, target) != "" {
+		if notes.SettingsModel([]spec.Entry{entry}, target) != "" {
 			models++
 		}
 		if _, ok := entry.Meta["x-"+target]; ok {
 			custom++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "model", models, modelNoOpReason)
-	emit.NoteFieldNoOp(target, spec.KindSettings, "x-"+target, custom, customNoOpReason)
+	notes.FieldNoOp(target, spec.KindSettings, "model", models, modelNoOpReason)
+	notes.FieldNoOp(target, spec.KindSettings, "x-"+target, custom, customNoOpReason)
 }

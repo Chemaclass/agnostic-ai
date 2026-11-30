@@ -13,15 +13,16 @@ type mcpLaunchViewer interface {
 
 // rewriteMCPRefs writes mcps' references in a's own form, checking only
 // the url and args a's MCP writer emits.
-func rewriteMCPRefs(a Adapter, mcps []spec.Entry) []spec.Entry {
+func rewriteMCPRefs(a Adapter, mcps []spec.Entry, collectors ...*Notes) []spec.Entry {
+	notes := emit.FirstNotes(collectors)
 	if rewriter, ok := a.(interface {
-		RewriteMCPReferences([]spec.Entry) []spec.Entry
+		RewriteMCPReferences([]spec.Entry, ...*emit.Notes) []spec.Entry
 	}); ok {
-		return rewriter.RewriteMCPReferences(mcps)
+		return rewriter.RewriteMCPReferences(mcps, notes)
 	}
 	var view emit.MCPLaunchView
 	if v, ok := a.(mcpLaunchViewer); ok {
 		view = v.MCPLaunchView()
 	}
-	return emit.RewriteMCPEnvRefs(a.Name(), view, mcps)
+	return notes.RewriteMCPEnvRefs(a.Name(), view, mcps)
 }

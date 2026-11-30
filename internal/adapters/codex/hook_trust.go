@@ -126,14 +126,15 @@ func HookTrustFindingsWithConfig(path string, body, userConfig []byte) ([]HookTr
 	return inspectHookTrust(path, body, userConfig, runtime.GOOS)
 }
 
-func NoteHookTrust(path string, body []byte) {
+func NoteHookTrust(path string, body []byte, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	findings, err := HookTrustFindings(path, body)
 	if err != nil {
-		emit.NoteProject(fmt.Sprintf("codex: %s: cannot check hook trust: %v; open /hooks in Codex to review hook status", path, err))
+		notes.Project(fmt.Sprintf("codex: %s: cannot check hook trust: %v; open /hooks in Codex to review hook status", path, err))
 		return
 	}
 	for _, finding := range findings {
-		emit.NoteProject(finding.String())
+		notes.Project(finding.String())
 	}
 }
 

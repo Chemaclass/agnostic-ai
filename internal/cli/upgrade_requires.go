@@ -26,7 +26,8 @@ func printUpgradeRequiresHint(out io.Writer, version string) {
 	_, _ = fmt.Fprintln(out, "This updates requires and the schema URL, then runs sync.")
 }
 
-func runUpgradeRequires() error {
+func runUpgradeRequires(outputs ...runOutput) error {
+	out := selectOutput(outputs)
 	version, err := installedReleaseVersion()
 	if err != nil {
 		return err
@@ -52,33 +53,34 @@ func runUpgradeRequires() error {
 	if err != nil {
 		return fmt.Errorf("reconcile requires: %w", err)
 	}
-	noteCollapsedRequires(changed)
-	if cfg, _, err := loadValidConfig("."); err == nil && noTargetsKept(cfg) {
+	noteCollapsedRequires(changed, out)
+	if cfg, _, err := loadValidConfig(".", out); err == nil && noTargetsKept(cfg) {
 		warnEmptyTargets(os.Stderr)
-	} else if err := runSyncOnce(".", nil, false, false, "", 0); err != nil {
+	} else if err := runSyncOnce(".", nil, false, false, "", 0, out); err != nil {
 		return fmt.Errorf("sync after reconciling requires to %s: %w", version, err)
 	}
 	if len(changed) == 0 {
-		summaryf("%s project requires and schema already use agnostic-ai %s\n", tick(), version)
+		out.summaryf("%s project requires and schema already use agnostic-ai %s\n", out.tick(), version)
 	} else {
 		paths := make([]string, 0, len(changed))
 		for _, c := range changed {
 			paths = append(paths, c.Path)
 		}
-		summaryf("%s adopted agnostic-ai %s in %s\n", tick(), version, strings.Join(paths, ", "))
+		out.summaryf("%s adopted agnostic-ai %s in %s\n", out.tick(), version, strings.Join(paths, ", "))
 	}
-	if hint := pendingMigrationHint(projectMigrationScope(".")); hint != "" {
-		summaryf("%s %s\n", bang(), hint)
+	if hint := pendingMigrationHint(projectMigrationScope(".", out)); hint != "" {
+		out.summaryf("%s %s\n", out.bang(), hint)
 	}
 	return nil
 }
 
 // noteCollapsedRequires names each range that adopting a release turned
 // into a minimum, since the user wrote its upper bound on purpose.
-func noteCollapsedRequires(changed []config.RequiresChange) {
+func noteCollapsedRequires(changed []config.RequiresChange, outputs ...runOutput) {
+	out := selectOutput(outputs)
 	for _, c := range changed {
 		if c.Collapsed() {
-			summaryf("%s %s: requires %q became %q, a minimum without an upper bound\n", bang(), c.Path, c.From, c.To)
+			out.summaryf("%s %s: requires %q became %q, a minimum without an upper bound\n", out.bang(), c.Path, c.From, c.To)
 		}
 	}
 }
@@ -93,7 +95,7 @@ func installedReleaseVersion() (string, error) {
 // runUpgradeRequiresGuided is the guided upgrade's requires step, run by
 // the updated binary in the project root. It only raises requires and
 // the schema URL; the guided upgrade migrates and syncs afterwards.
-func runUpgradeRequiresGuided() error {
+func runUpgradeRequiresGuided(outputs ...runOutput) error {
 	version, err := installedReleaseVersion()
 	if err != nil {
 		return err
@@ -102,13 +104,14 @@ func runUpgradeRequiresGuided() error {
 	if err != nil {
 		return fmt.Errorf("resolve project root: %w", err)
 	}
-	return reconcileGuidedRequires(root, version)
+	return reconcileGuidedRequires(root, version, outputs...)
 }
 
 // reconcileGuidedRequires raises requires and the schema URL in root
 // under the project lock, after checking that every config layer stays
 // inside the project.
-func reconcileGuidedRequires(root, version string) error {
+func reconcileGuidedRequires(root, version string, outputs ...runOutput) error {
+	out := selectOutput(outputs)
 	if err := validateGuidedProjectConfigs(root); err != nil {
 		return err
 	}
@@ -134,11 +137,11 @@ func reconcileGuidedRequires(root, version string) error {
 		case c.From == c.To || c.Collapsed():
 			// noteCollapsedRequires reports a collapsed range.
 		case c.From == "":
-			summaryf("%s %s: requires is now %q\n", tick(), c.Path, c.To)
+			out.summaryf("%s %s: requires is now %q\n", out.tick(), c.Path, c.To)
 		default:
-			summaryf("%s %s: requires %q is now %q\n", tick(), c.Path, c.From, c.To)
+			out.summaryf("%s %s: requires %q is now %q\n", out.tick(), c.Path, c.From, c.To)
 		}
 	}
-	noteCollapsedRequires(changed)
+	noteCollapsedRequires(changed, out)
 	return nil
 }

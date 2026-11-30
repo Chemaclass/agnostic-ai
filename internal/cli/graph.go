@@ -79,7 +79,7 @@ func newGraphCmd() *cobra.Command {
 			return validateGraphKind(kindFilter)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, bundle, err := loadProject(".")
+			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -213,9 +213,6 @@ func graphTargets(cfg *config.Config) []string {
 // edge depends only on its own spec and target, so the filter skips the
 // emits it would drop.
 func computeGraphEdges(b spec.Bundle, cfg *config.Config, f graphFilter) ([]graphEdge, error) {
-	// Suppress per-adapter "X not supported" warnings; the matrix
-	// already conveys what each target emits.
-	defer swapWarner(io.Discard)()
 	defer holdStateFile(".")()
 
 	targets := graphTargets(cfg)

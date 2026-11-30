@@ -61,13 +61,13 @@ const disabledMcpServersKey = "disabledMcpServers"
 const permissionsMDMOnlyReason = "Copilot's deny/ask/allow rule grammar exists only in device-level MDM managed settings; the repository-settings table for .github/copilot/settings.json names no permissions key, though its deniedUrls key does block URLs and domains, reachable with x-copilot.deniedUrls"
 
 func emitSettings(sess *emit.Session, settings, mcps []spec.Entry, dryRun bool) error {
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions",
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions",
 		emit.SpecsWithPermissions(settings), permissionsMDMOnlyReason)
 	keys := map[string]any{}
-	if model := emit.SettingsModel(settings, target); model != "" {
+	if model := sess.Notes().SettingsModel(settings, target); model != "" {
 		keys["model"] = model
 	}
-	if level := emit.SettingsEffortLevel(settings, target, settingsEffortLevels); level != "" {
+	if level := sess.Notes().SettingsEffortLevel(settings, target, settingsEffortLevels); level != "" {
 		keys["effortLevel"] = level
 	}
 	if names := disabledMCPNames(mcps); len(names) > 0 {
@@ -81,7 +81,7 @@ func emitSettings(sess *emit.Session, settings, mcps []spec.Entry, dryRun bool) 
 	// `disabledMcpServers` and `deniedUrls` are both "Union, repository
 	// can add entries, never remove", so a hatch entry joins the list
 	// the MCP specs produced instead of erasing it (#966).
-	emit.MergeSettingsCustomKeys(keys, settings, target)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target)
 	if len(keys) == 0 {
 		return nil
 	}

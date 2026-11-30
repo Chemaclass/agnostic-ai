@@ -34,14 +34,16 @@ type TargetDrop struct {
 // kind within each. Read-only: it does not clear either buffer, so the
 // existing kind-grouped flushes still render afterward. Returns nil when
 // nothing is buffered.
-func DroppedByTarget() []TargetDrop {
-	capabilityWarnState.mu.Lock()
-	warns := append([]pendingWarn(nil), capabilityWarnState.pending...)
-	capabilityWarnState.mu.Unlock()
+func (collector *Notes) DroppedByTarget() []TargetDrop {
+	coverage := &collector.buffer().coverage
+	warnings := &collector.buffer().warnings
+	warnings.mu.Lock()
+	warns := append([]pendingWarn(nil), warnings.pending...)
+	warnings.mu.Unlock()
 
-	coverageNoteState.mu.Lock()
-	notes := append([]pendingNote(nil), coverageNoteState.pending...)
-	coverageNoteState.mu.Unlock()
+	coverage.mu.Lock()
+	notes := append([]pendingNote(nil), coverage.pending...)
+	coverage.mu.Unlock()
 
 	byTarget := map[string]*TargetDrop{}
 	get := func(target string) *TargetDrop {
@@ -87,6 +89,10 @@ func DroppedByTarget() []TargetDrop {
 	return out
 }
 
+func DroppedByTarget() []TargetDrop {
+	return (*Notes)(nil).DroppedByTarget()
+}
+
 func sortKindDrops(ds []KindDrop) {
 	sort.Slice(ds, func(i, j int) bool {
 		if ds[i].Kind != ds[j].Kind {
@@ -100,8 +106,8 @@ func sortKindDrops(ds []KindDrop) {
 // target could not fully emit. No-op (writes nothing) when no drops are
 // buffered. The phrasing mirrors the kind-grouped warnings: unsupported
 // kinds are "dropped", downgraded kinds name the key that would carry them.
-func RenderDroppedSummary(w io.Writer) {
-	drops := DroppedByTarget()
+func (collector *Notes) RenderDroppedSummary(w io.Writer) {
+	drops := collector.DroppedByTarget()
 	if len(drops) == 0 {
 		return
 	}
@@ -122,4 +128,8 @@ func RenderDroppedSummary(w io.Writer) {
 		}
 		_, _ = fmt.Fprintln(w, escapeNoteLine(fmt.Sprintf("    %s: %s", d.Target, strings.Join(parts, "; "))))
 	}
+}
+
+func RenderDroppedSummary(w io.Writer) {
+	(*Notes)(nil).RenderDroppedSummary(w)
 }

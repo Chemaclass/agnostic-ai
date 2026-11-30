@@ -116,6 +116,7 @@ func newSyncCmd() *cobra.Command {
 // removals adds the files an empty targets list removes. keepEdits leaves
 // edited merged files out of the leftovers, as the sync would.
 type previewOptions struct {
+	output    runOutput
 	tree      *againstTree
 	removals  func([]driftReport) ([]driftReport, error)
 	keepEdits bool
@@ -125,7 +126,8 @@ type previewOptions struct {
 // the drops, check hand-written instructions, capture the drift, add the
 // merged leftovers, and read the coverage notes of this capture.
 func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, backup bool, gitignoreFlag string, ledger ledgerSnapshot, opts previewOptions) ([]driftReport, syncDrops, error, error) {
-	resetDrops()
+	out := opts.output.orDefault()
+	resetDrops(out)
 	if opts.tree == nil {
 		readers := targets
 		if len(readers) == 0 {
@@ -145,7 +147,7 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 			return keepHandWrittenMCPFiles(renders, readerCfg, readers, ledger.state.Outputs, backup, false)
 		}
 	}
-	reports, err := collectGuardedDrift(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard)
+	reports, err := collectGuardedDrift(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard, out)
 	if err != nil {
 		return nil, syncDrops{}, nil, withoutNothingWritten(err)
 	}
@@ -158,10 +160,10 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 		if reports, err = previewMergedLeftovers(reports, ledger.state, cfg.Sync.Unmanaged, opts.keepEdits); err != nil {
 			return nil, syncDrops{}, nil, err
 		}
-	} else if reports, err = opts.tree.recollect(reports, targets, gitignoreFlag); err != nil {
+	} else if reports, err = opts.tree.recollect(reports, targets, gitignoreFlag, &out); err != nil {
 		return nil, syncDrops{}, nil, err
 	}
-	drops, notesErr := checkCoverageNotes(cfg, targets)
+	drops, notesErr := checkCoverageNotes(cfg, targets, out)
 	return reports, drops, notesErr, nil
 }
 
@@ -189,10 +191,9 @@ func (f syncFlags) filtered() bool {
 }
 
 func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
+	out := outputFor(cmd)
 	if f.jsonOut {
-		previousOut := logOut
-		logOut = io.Discard
-		defer func() { logOut = previousOut }()
+		out.out = io.Discard
 	}
 	f.formatSet = cmd.Flags().Changed("format")
 	if err := validateSyncFlags(f); err != nil {
@@ -248,15 +249,14 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 	}
 	// Under -v the write pass prints its load lines after its
 	// report, so they wait for it.
-	holdLoadLines := verbosity == levelVerbose && f.writes() && !f.jsonOut
+	holdLoadLines := out.verbosity == levelVerbose && f.writes() && !f.jsonOut
 	load := func() (projectLoad, error) {
 		var held strings.Builder
-		out := logOut
+		loadOut := out
 		if holdLoadLines {
-			logOut = &held
+			loadOut.out = &held
 		}
-		defer func() { logOut = out }()
-		cfg, bundle, err := loadProject(".")
+		cfg, bundle, err := loadProject(".", loadOut)
 		return projectLoad{cfg: cfg, bundle: bundle, log: held.String()}, err
 	}
 	project, err := load()
@@ -278,7 +278,7 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		}
 		return readLedger(".")
 	}
-	run := syncRun{cmd: cmd, f: f, cfg: cfg, bundle: project.bundle, project: project, tree: tree, ledger: ledger}
+	run := syncRun{cmd: cmd, output: out, f: f, cfg: cfg, bundle: project.bundle, project: project, tree: tree, ledger: ledger}
 	base, picked, err := pickSyncTargets(cmd, f, cfg, ledger)
 	if err != nil {
 		return err
@@ -419,7 +419,7 @@ func runEmptyTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, tree *
 			kept = true
 		}
 		if tree != nil {
-			dropped, _, err := tree.droppedOutputs(false, nil)
+			dropped, _, err := tree.droppedOutputs(false, nil, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -497,6 +497,7 @@ func pickSyncTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, ledger
 // targets are settled. cfg and bundle are the project as first loaded;
 // project is the one the write pass uses, reloaded after the picker.
 type syncRun struct {
+	output    runOutput
 	cmd       *cobra.Command
 	f         syncFlags
 	cfg       *config.Config
@@ -510,7 +511,7 @@ type syncRun struct {
 func (r syncRun) dispatch() error {
 	f := r.f
 	if f.plan || f.check || f.jsonOut && f.dryRun {
-		warnBareCapabilitiesTo(r.cmd.ErrOrStderr(), r.cfg, r.bundle, r.effective)
+		warnBareCapabilitiesTo(r.cmd.ErrOrStderr(), r.cfg, r.bundle, r.effective, r.output)
 	}
 	if f.plan {
 		return r.plan()
@@ -521,7 +522,7 @@ func (r syncRun) dispatch() error {
 	if f.watch {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return watchSync(ctx, 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
+		return watchSync(ctx, 200*time.Millisecond, ".", watchTargets(f.targets, f.only, f.except, r.effective), watchOptions{output: r.output, dryRun: f.dryRun, backup: f.backup, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}, f.watchPoll)
 	}
 	if f.dryRun && f.diff {
 		reports, _, notesErr, err := r.preview(previewOptions{removals: r.withEmptyTargetsRemovals})
@@ -539,7 +540,7 @@ func (r syncRun) dispatch() error {
 		}
 		return printSyncPlanJSON(r.cmd, "sync --dry-run", reports, true, drops, notesErr)
 	}
-	opts := syncRunOptions{dryRun: f.dryRun, backup: f.backup, keepEdits: f.keepEdits, untrack: f.untrack, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}
+	opts := syncRunOptions{output: r.output, dryRun: f.dryRun, backup: f.backup, keepEdits: f.keepEdits, untrack: f.untrack, gitignoreFlag: f.gitignoreFlag, jobs: f.jobs}
 	if f.jsonOut {
 		return runSyncJSON(r.cmd, ".", r.ledger(), r.project, r.effective, opts)
 	}
@@ -550,6 +551,7 @@ func (r syncRun) dispatch() error {
 }
 
 func (r syncRun) preview(opts previewOptions) ([]driftReport, syncDrops, error, error) {
+	opts.output = r.output
 	return previewDrift(r.cfg, r.bundle, r.effective, r.f.backup, r.f.gitignoreFlag, r.ledger(), opts)
 }
 
@@ -607,11 +609,11 @@ func (r syncRun) checkDrift() error {
 	}
 	var linkFailures []againstSkillLinkFailure
 	if tree != nil {
-		dropped, note, err := tree.droppedOutputs(f.filtered(), reports)
+		dropped, note, err := tree.droppedOutputs(f.filtered(), reports, r.output.orDefault())
 		if err != nil {
 			return err
 		}
-		if note != "" && verbosity >= levelDefault {
+		if note != "" && r.output.orDefault().verbosity >= levelDefault {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "note: %s\n", note)
 		}
 		linkFailures, err = tree.diagnoseSkillLinks(cfg, reports)
@@ -685,9 +687,10 @@ func (r syncRun) previewEmptyTargets(opts syncRunOptions) error {
 	if err := runSyncPassWith(".", r.ledger(), &r.project, r.effective, opts); err != nil {
 		return err
 	}
-	resetDrops()
-	reports, err := collectLoadedDriftWith(r.ledger(), r.cfg, r.bundle, r.effective, nil, r.f.gitignoreFlag)
-	resetDrops()
+	out := r.output.orDefault()
+	resetDrops(out)
+	reports, err := collectLoadedDriftWith(r.ledger(), r.cfg, r.bundle, r.effective, nil, r.f.gitignoreFlag, out)
+	resetDrops(out)
 	if err != nil {
 		return err
 	}

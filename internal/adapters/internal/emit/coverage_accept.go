@@ -26,17 +26,18 @@ type AcceptedNote struct {
 // note). Project notes carry no target and stay. It returns one
 // AcceptedNote per distinct note, and each entry that matched nothing on
 // some of its targets, narrowed to those targets.
-func AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNote, unmatched []config.CoverageAccept) {
+func (collector *Notes) AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNote, unmatched []config.CoverageAccept) {
+	coverage := &collector.buffer().coverage
 	if len(accept) == 0 {
 		return nil, nil
 	}
-	coverageNoteState.mu.Lock()
-	defer coverageNoteState.mu.Unlock()
-	pruneFieldNotesLocked()
+	coverage.mu.Lock()
+	defer coverage.mu.Unlock()
+	coverage.pruneFieldNotesLocked()
 	// The prune is final here. Run again once a note is accepted, it would
 	// read the target as having noted nothing, and drop another target's
 	// note on the same field.
-	coverageNoteState.environmentFields = nil
+	coverage.environmentFields = nil
 	used := map[string]bool{}
 	match := func(target string, kind spec.Kind, selects func(config.CoverageAccept) bool) (string, bool) {
 		for i, a := range accept {
@@ -55,35 +56,35 @@ func AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNot
 		}
 	}
 
-	gaps := coverageNoteState.pending[:0]
-	for _, p := range coverageNoteState.pending {
+	gaps := coverage.pending[:0]
+	for _, p := range coverage.pending {
 		if reason, ok := match(p.target, p.kind, func(a config.CoverageAccept) bool { return a.Via != "" && a.Via == p.via }); ok {
 			add(gapNoteText(p.kind, p.count, p.via, []string{p.target}), reason)
 			continue
 		}
 		gaps = append(gaps, p)
 	}
-	coverageNoteState.pending = gaps
+	coverage.pending = gaps
 
-	fields := coverageNoteState.pendingField[:0]
-	for _, p := range coverageNoteState.pendingField {
+	fields := coverage.pendingField[:0]
+	for _, p := range coverage.pendingField {
 		if reason, ok := match(p.target, p.kind, func(a config.CoverageAccept) bool { return a.Field != "" && a.Field == p.field }); ok {
 			add(fieldNoteText(p.kind, p.field, p.count, []string{p.target})+" ("+p.reason+")", reason)
 			continue
 		}
 		fields = append(fields, p)
 	}
-	coverageNoteState.pendingField = fields
+	coverage.pendingField = fields
 
-	surfaces := coverageNoteState.pendingSurface[:0]
-	for _, p := range coverageNoteState.pendingSurface {
+	surfaces := coverage.pendingSurface[:0]
+	for _, p := range coverage.pendingSurface {
 		if reason, ok := match(p.target, p.kind, func(a config.CoverageAccept) bool { return a.Surface != "" && a.Surface == p.surface }); ok {
 			add(surfaceNoteText(p.kind, p.count, p.surface, []string{p.target})+" ("+p.reason+")", reason)
 			continue
 		}
 		surfaces = append(surfaces, p)
 	}
-	coverageNoteState.pendingSurface = surfaces
+	coverage.pendingSurface = surfaces
 
 	for i, a := range accept {
 		var stale config.CoverageTargets
@@ -100,22 +101,38 @@ func AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNot
 	return accepted, unmatched
 }
 
+func AcceptCoverageNotes(accept []config.CoverageAccept) (accepted []AcceptedNote, unmatched []config.CoverageAccept) {
+	return (*Notes)(nil).AcceptCoverageNotes(accept)
+}
+
 // PrintAcceptedNotes prints one line per accepted note with the reason
 // the project gave for it.
-func PrintAcceptedNotes(accepted []AcceptedNote) {
+func (collector *Notes) PrintAcceptedNotes(accepted []AcceptedNote) {
+	collector.buffer().writeMu.Lock()
+	defer collector.buffer().writeMu.Unlock()
+	w := collector.warner()
 	for _, a := range accepted {
-		printNoteLine("  accepted: %s", a.Text)
-		printNoteLine("    reason: %s", a.Reason)
+		printNoteLine(w, "  accepted: %s", a.Text)
+		printNoteLine(w, "    reason: %s", a.Reason)
 	}
+}
+
+func PrintAcceptedNotes(accepted []AcceptedNote) {
+	(*Notes)(nil).PrintAcceptedNotes(accepted)
 }
 
 // PendingTargetCoverageNotesCount returns how many distinct coverage
 // gap, field no-op, and surface gap notes are buffered. Project notes
 // are left out: they name no target, so no coverage.accept entry can
 // match them.
+func (collector *Notes) PendingTargetCoverageNotesCount() int {
+	coverage := &collector.buffer().coverage
+	coverage.mu.Lock()
+	defer coverage.mu.Unlock()
+	coverage.pruneFieldNotesLocked()
+	return len(coverage.targetNoteKeysLocked())
+}
+
 func PendingTargetCoverageNotesCount() int {
-	coverageNoteState.mu.Lock()
-	defer coverageNoteState.mu.Unlock()
-	pruneFieldNotesLocked()
-	return len(targetNoteKeysLocked())
+	return (*Notes)(nil).PendingTargetCoverageNotesCount()
 }

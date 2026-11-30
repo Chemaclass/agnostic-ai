@@ -35,7 +35,7 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 // NoteEntryPointVars notes the path variables that the rules block in
 // target's entry point keeps verbatim because the tools reading that
 // file do not resolve them to one path.
-func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string) {
+func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string, collectors ...*Notes) {
 	path := emit.EntryPointPath(cfg, target)
 	if cfg.IsUnmanaged(path) {
 		return
@@ -46,7 +46,7 @@ func NoteEntryPointVars(cfg *config.Config, b spec.Bundle, target string) {
 	for i, r := range rules {
 		bodies[i] = r.Body
 	}
-	emit.NoteSharedVars(path, emit.EntryPointReaders(cfg, target), spec.KindRule, bodies, vals, contested)
+	emit.FirstNotes(collectors).SharedVars(path, emit.EntryPointReaders(cfg, target), spec.KindRule, bodies, vals, contested)
 }
 
 // ScopedDocuments lists the files target writes inside a scope directory,
@@ -149,17 +149,12 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 		if !ok {
 			continue
 		}
-		sess := NewSession()
+		sess := NewPredictingSession()
 		// User-owned destinations drop out of the capture, so sync never
 		// writes them and the ownership check below never sees them.
 		sess.SetUnmanaged(cfg.Sync.Unmanaged)
 		sess.StartCapture()
-		// A validation emit: each target in the run reports its own notes
-		// and warnings when sync emits it.
-		restore := SetAsideNotes()
-		err := a.Emit(sess, spec.Bundle{Rules: scoped}, cfg, false)
-		restore()
-		if err != nil {
+		if err := a.Emit(sess, spec.Bundle{Rules: scoped}, cfg, false); err != nil {
 			sess.StopCapture()
 			return err
 		}
@@ -183,7 +178,7 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 // ReviewSections returns the Codex code review section per review scope
 // ("" for the root). Nil unless the project, or this run, syncs codex.
 func ReviewSections(b spec.Bundle, cfg *config.Config, requested ...string) map[string]string {
-	return reviewSections(nil, b, cfg, requested)
+	return reviewSections(DiscardNotes, b, cfg, requested)
 }
 
 // reviewSections is ReviewSections recording its notes into n.
@@ -252,14 +247,14 @@ func RootReviewSection(cfg *config.Config, b spec.Bundle, target string) string 
 		LegacyRulesFileOwnsEntryPoint(cfg, "codex") || LegacyRulesFileOwnsEntryPoint(cfg, target) {
 		return ""
 	}
-	return RootReviewSectionFor(b, cfg, target)
+	return RootReviewSectionFor(DiscardNotes, b, cfg, target)
 }
 
 // RootReviewSectionFor returns the review section of the root AGENTS.md,
 // or "" when none, noting only what the root section raises. requested
 // adds the targets a partial run names.
-func RootReviewSectionFor(b spec.Bundle, cfg *config.Config, requested ...string) string {
-	return emit.RootReviewSectionInto(nil, codexReviews(b), cfg, requested...)
+func RootReviewSectionFor(notes *Notes, b spec.Bundle, cfg *config.Config, requested ...string) string {
+	return emit.RootReviewSectionInto(notes, codexReviews(b), cfg, requested...)
 }
 
 // AgentsCompanionPaths returns the nested CLAUDE.md companions sync
@@ -284,11 +279,11 @@ func companionPaths(cfg *config.Config, rules []spec.Entry) []string {
 	return paths
 }
 
-// NoteCodexGlobFallbacks records the notes for rules codex loads from
-// content, the file a run writes at CodexRuleDestination without emitting
-// codex, because their globs fit no directory.
-func NoteCodexGlobFallbacks(cfg *config.Config, b spec.Bundle, content string) {
-	emit.NoteCodexGlobFallbacks(b.For("codex"), cfg, content)
+// NoteCodexGlobFallbacks records notes for rules Codex loads from the
+// run's final file at CodexRuleDestination because their globs fit no
+// directory.
+func NoteCodexGlobFallbacks(notes *Notes, cfg *config.Config, b spec.Bundle, content string) {
+	emit.NoteCodexGlobFallbacks(notes, b.For("codex"), cfg, content)
 }
 
 // CodexRuleDestination is the file codex loads its unscoped rules from:

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"maps"
 	"os"
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -84,7 +82,7 @@ var partialIsolationCases = []partialIsolationCase{
 	},
 }
 
-func partialIsolationProject(t *testing.T, c partialIsolationCase) *bytes.Buffer {
+func partialIsolationProject(t *testing.T, c partialIsolationCase) {
 	t.Helper()
 	testutil.Chdir(t, t.TempDir())
 	isolateGit(t)
@@ -93,23 +91,18 @@ func partialIsolationProject(t *testing.T, c partialIsolationCase) *bytes.Buffer
 		writeFile(t, path, content)
 	}
 	silence(t)
-	var log bytes.Buffer
-	adapters.ResetCoverageNotes()
-	adapters.SetWarner(&log)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
-	return &log
 }
 
 func TestSync_PartialRunLeavesOutNotesOfRenderedExcludedTargets(t *testing.T) {
 	for _, c := range partialIsolationCases {
 		t.Run(c.name, func(t *testing.T) {
-			log := partialIsolationProject(t, c)
+			partialIsolationProject(t, c)
 			out, err := runCLI(t, "sync", "-t", "claude")
 			if err != nil {
 				t.Fatalf("sync -t claude: %v\n%s", err, out)
 			}
-			if all := out + log.String(); strings.Contains(all, c.note) {
-				t.Errorf("sync -t claude printed a %s note:\n%s", c.excluded, all)
+			if strings.Contains(out, c.note) {
+				t.Errorf("sync -t claude printed a %s note:\n%s", c.excluded, out)
 			}
 		})
 	}
@@ -129,13 +122,13 @@ func TestSyncJSON_PartialRunLeavesOutNotesOfRenderedExcludedTargets(t *testing.T
 func TestSync_RunWithTheTargetKeepsItsNote(t *testing.T) {
 	for _, c := range partialIsolationCases {
 		t.Run(c.name, func(t *testing.T) {
-			log := partialIsolationProject(t, c)
+			partialIsolationProject(t, c)
 			out, err := runCLI(t, "sync")
 			if err != nil {
 				t.Fatalf("sync: %v\n%s", err, out)
 			}
-			if n := strings.Count(out+log.String(), c.note); n != 1 {
-				t.Errorf("%s note printed %d times, want once:\n%s%s", c.excluded, n, out, log)
+			if n := strings.Count(out, c.note); n != 1 {
+				t.Errorf("%s note printed %d times, want once:\n%s", c.excluded, n, out)
 			}
 		})
 	}
@@ -155,7 +148,7 @@ func TestSyncJSON_RunWithTheTargetKeepsItsNote(t *testing.T) {
 // The root AGENTS.md takes only the root review section, so rendering it
 // for cursor reports nothing about a nested AGENTS.md cursor never writes.
 func TestSync_CursorRunNotesNoNestedReviewFile(t *testing.T) {
-	log := partialIsolationProject(t, partialIsolationCase{
+	partialIsolationProject(t, partialIsolationCase{
 		config: "version: 1\ntargets: [cursor, codex, opencode]\n",
 		files:  map[string]string{".agnostic-ai/reviews/svc/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n", "svc/.keep": ""},
 	})
@@ -167,42 +160,42 @@ func TestSync_CursorRunNotesNoNestedReviewFile(t *testing.T) {
 	if _, err := os.Stat("svc/AGENTS.md"); err == nil {
 		t.Errorf("sync -t cursor wrote svc/AGENTS.md")
 	}
-	if all := out + log.String(); strings.Contains(all, "svc/AGENTS.md") {
-		t.Errorf("sync -t cursor noted svc/AGENTS.md, which it does not write:\n%s", all)
+	if strings.Contains(out, "svc/AGENTS.md") {
+		t.Errorf("sync -t cursor noted svc/AGENTS.md, which it does not write:\n%s", out)
 	}
 }
 
 // codex and amp write different versions of one shared skill, and
 // prefer-spec picks one.
-func skillWinnerProject(t *testing.T) *bytes.Buffer {
+func skillWinnerProject(t *testing.T) {
 	t.Helper()
-	return partialIsolationProject(t, partialIsolationCase{
+	partialIsolationProject(t, partialIsolationCase{
 		config: "version: 1\ntargets: [codex, amp, gemini]\nsync:\n  collision-policy: prefer-spec\n",
 		files:  map[string]string{".agnostic-ai/skills/tidy/SKILL.md": "---\nname: tidy\ndescription: Tidy the code\nx-codex:\n  description: Tidy the code for Codex\n---\nKeep it tidy.\n"},
 	})
 }
 
 func TestSync_PartialRunNotesNoWinnerOfAFileItDoesNotWrite(t *testing.T) {
-	log := skillWinnerProject(t)
+	skillWinnerProject(t)
 
 	out, err := runCLI(t, "sync", "-t", "gemini")
 	if err != nil {
 		t.Fatalf("sync -t gemini: %v\n%s", err, out)
 	}
-	if all := out + log.String(); strings.Contains(all, "prefer-spec: ") {
-		t.Errorf("sync -t gemini reported a winner of a file it does not write:\n%s", all)
+	if strings.Contains(out, "prefer-spec: ") {
+		t.Errorf("sync -t gemini reported a winner of a file it does not write:\n%s", out)
 	}
 }
 
 func TestSync_PartialRunNotesTheWinnerOfAFileItWrites(t *testing.T) {
-	log := skillWinnerProject(t)
+	skillWinnerProject(t)
 
 	out, err := runCLI(t, "sync", "-t", "codex")
 	if err != nil {
 		t.Fatalf("sync -t codex: %v\n%s", err, out)
 	}
-	if all := out + log.String(); !strings.Contains(all, "prefer-spec: 1 shared file uses") {
-		t.Errorf("sync -t codex dropped the winner note:\n%s", all)
+	if !strings.Contains(out, "prefer-spec: 1 shared file uses") {
+		t.Errorf("sync -t codex dropped the winner note:\n%s", out)
 	}
 }
 
@@ -251,13 +244,13 @@ func TestSync_GeminiRunNotesNothingAboutTheRulesFileOwnersInstructions(t *testin
 	}
 	const note = "AGENTS.md: 1 review keeps"
 	t.Run("text", func(t *testing.T) {
-		log := partialIsolationProject(t, c)
+		partialIsolationProject(t, c)
 		out, err := runCLI(t, "sync", "-t", "gemini")
 		if err != nil {
 			t.Fatalf("sync -t gemini: %v\n%s", err, out)
 		}
-		if all := out + log.String(); strings.Contains(all, note) {
-			t.Errorf("sync -t gemini noted AGENTS.md, which it does not write:\n%s", all)
+		if strings.Contains(out, note) {
+			t.Errorf("sync -t gemini noted AGENTS.md, which it does not write:\n%s", out)
 		}
 	})
 	t.Run("json", func(t *testing.T) {
@@ -292,13 +285,13 @@ func TestSync_CodexRunKeepsTheVSCodeNoteAboutTheAGENTSmdItWrites(t *testing.T) {
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			log := partialIsolationProject(t, c)
+			partialIsolationProject(t, c)
 			out, err := runCLI(t, "sync", "-t", "codex")
 			if err != nil {
 				t.Fatalf("sync -t codex: %v\n%s", err, out)
 			}
-			if n := strings.Count(out+log.String(), "keeps chat.useAgentsMdFile on"); n != 1 {
-				t.Errorf("VS Code note printed %d times, want once:\n%s%s", n, out, log)
+			if n := strings.Count(out, "keeps chat.useAgentsMdFile on"); n != 1 {
+				t.Errorf("VS Code note printed %d times, want once:\n%s", n, out)
 			}
 		})
 	}
@@ -319,21 +312,21 @@ func TestSync_VSCodeNoteReadsTheUnsetKeyARunLeaves(t *testing.T) {
 		// writes it keeps a backup.
 		{"full", []string{"sync", "--backup"}, 0},
 	} {
-		setup := func(t *testing.T) *bytes.Buffer {
+		setup := func(t *testing.T) {
 			t.Helper()
-			return partialIsolationProject(t, partialIsolationCase{
+			partialIsolationProject(t, partialIsolationCase{
 				config: "version: 1\ntargets: [codex, copilot]\n",
 				files:  map[string]string{".github/copilot-instructions.md": "# Copilot instructions\n"},
 			})
 		}
 		t.Run(c.name+"/text", func(t *testing.T) {
-			log := setup(t)
+			setup(t)
 			out, err := runCLI(t, c.args...)
 			if err != nil {
 				t.Fatalf("%v: %v\n%s", c.args, err, out)
 			}
-			if n := strings.Count(out+log.String(), note); n != c.want {
-				t.Errorf("%v printed the VS Code note %d times, want %d:\n%s%s", c.args, n, c.want, out, log)
+			if n := strings.Count(out, note); n != c.want {
+				t.Errorf("%v printed the VS Code note %d times, want %d:\n%s", c.args, n, c.want, out)
 			}
 		})
 		t.Run(c.name+"/json", func(t *testing.T) {
@@ -358,9 +351,9 @@ func TestSync_VSCodeNoteNeedsBothFilesAfterTheRun(t *testing.T) {
 		{"fresh", false, 0},
 		{"synced", true, 1},
 	} {
-		setup := func(t *testing.T) *bytes.Buffer {
+		setup := func(t *testing.T) {
 			t.Helper()
-			log := partialIsolationProject(t, partialIsolationCase{
+			partialIsolationProject(t, partialIsolationCase{
 				config: "version: 1\ntargets: [codex, copilot]\n",
 				files:  map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
 			})
@@ -368,20 +361,17 @@ func TestSync_VSCodeNoteNeedsBothFilesAfterTheRun(t *testing.T) {
 				if out, err := runCLI(t, "sync"); err != nil {
 					t.Fatalf("sync: %v\n%s", err, out)
 				}
-				log.Reset()
-				adapters.ResetCoverageNotes()
 			}
-			return log
 		}
 		t.Run(c.name+"/text", func(t *testing.T) {
-			log := setup(t)
+			setup(t)
 			// Text folds a note the last sync printed into a count.
 			out, err := runCLI(t, "sync", "-t", "codex", "-vv")
 			if err != nil {
 				t.Fatalf("sync -t codex: %v\n%s", err, out)
 			}
-			if n := strings.Count(out+log.String(), note); n != c.want {
-				t.Errorf("sync -t codex printed the VS Code note %d times, want %d:\n%s%s", n, c.want, out, log)
+			if n := strings.Count(out, note); n != c.want {
+				t.Errorf("sync -t codex printed the VS Code note %d times, want %d:\n%s", n, c.want, out)
 			}
 		})
 		t.Run(c.name+"/json", func(t *testing.T) {
@@ -399,15 +389,15 @@ func TestSync_VSCodeNoteNeedsBothFilesAfterTheRun(t *testing.T) {
 func TestSync_VSCodeNoteSkipsAnEmptyRulesFileItDoesNotWrite(t *testing.T) {
 	const note = "keeps chat.useAgentsMdFile on"
 	args := []string{"sync", "-t", "claude", "-t", "codex"}
-	setup := func(t *testing.T) *bytes.Buffer {
+	setup := func(t *testing.T) {
 		t.Helper()
-		return partialIsolationProject(t, partialIsolationCase{
+		partialIsolationProject(t, partialIsolationCase{
 			config: "version: 1\ntargets: [claude, codex, copilot]\noutputs:\n  claude:\n    rules-file: .github/copilot-instructions.md\n",
 			files:  map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
 		})
 	}
 	t.Run("text", func(t *testing.T) {
-		log := setup(t)
+		setup(t)
 		out, err := runCLI(t, args...)
 		if err != nil {
 			t.Fatalf("%v: %v\n%s", args, err, out)
@@ -415,8 +405,8 @@ func TestSync_VSCodeNoteSkipsAnEmptyRulesFileItDoesNotWrite(t *testing.T) {
 		if _, err := os.Stat(".github/copilot-instructions.md"); !os.IsNotExist(err) {
 			t.Fatalf("the empty rules-file was written (%v)", err)
 		}
-		if n := strings.Count(out+log.String(), note); n != 0 {
-			t.Errorf("%v printed the VS Code note %d times, want none:\n%s%s", args, n, out, log)
+		if n := strings.Count(out, note); n != 0 {
+			t.Errorf("%v printed the VS Code note %d times, want none:\n%s", args, n, out)
 		}
 	})
 	t.Run("json", func(t *testing.T) {
@@ -440,23 +430,23 @@ func TestSync_VSCodeNoteChecksTheNativeCopilotFile(t *testing.T) {
 		{"override only", map[string]string{"COPILOT.md": "# Copilot instructions\n"}, 0},
 		{"native file", map[string]string{"COPILOT.md": "# Copilot instructions\n", ".github/copilot-instructions.md": "# Copilot instructions\n"}, 1},
 	} {
-		setup := func(t *testing.T) *bytes.Buffer {
+		setup := func(t *testing.T) {
 			t.Helper()
 			files := maps.Clone(c.files)
 			files[".vscode/settings.json"] = "{\"chat.useAgentsMdFile\": true}\n"
-			return partialIsolationProject(t, partialIsolationCase{
+			partialIsolationProject(t, partialIsolationCase{
 				config: "version: 1\ntargets: [codex, copilot]\noutputs:\n  copilot:\n    file: COPILOT.md\n",
 				files:  files,
 			})
 		}
 		t.Run(c.name+"/text", func(t *testing.T) {
-			log := setup(t)
+			setup(t)
 			out, err := runCLI(t, "sync", "-t", "codex")
 			if err != nil {
 				t.Fatalf("sync -t codex: %v\n%s", err, out)
 			}
-			if n := strings.Count(out+log.String(), note); n != c.want {
-				t.Errorf("sync -t codex printed the VS Code note %d times, want %d:\n%s%s", n, c.want, out, log)
+			if n := strings.Count(out, note); n != c.want {
+				t.Errorf("sync -t codex printed the VS Code note %d times, want %d:\n%s", n, c.want, out)
 			}
 		})
 		t.Run(c.name+"/json", func(t *testing.T) {
@@ -473,15 +463,15 @@ func TestSync_VSCodeNoteChecksTheNativeCopilotFile(t *testing.T) {
 // review variables the codex and opencode instructions file would hold.
 func TestSync_ClaudeRunNotesNothingAboutAnEmptyRulesFile(t *testing.T) {
 	const note = "verbatim, because the tools that read the file"
-	setup := func(t *testing.T) *bytes.Buffer {
+	setup := func(t *testing.T) {
 		t.Helper()
-		return partialIsolationProject(t, partialIsolationCase{
+		partialIsolationProject(t, partialIsolationCase{
 			config: "version: 1\ntargets: [claude, codex, opencode]\noutputs:\n  claude:\n    rules-file: AGENTS.md\n",
 			files:  map[string]string{".agnostic-ai/reviews/paths.md": "---\ndescription: Paths\n---\nCheck {{$AGENTS_DIR}} stays tidy.\n"},
 		})
 	}
 	t.Run("text", func(t *testing.T) {
-		log := setup(t)
+		setup(t)
 		out, err := runCLI(t, "sync", "-t", "claude")
 		if err != nil {
 			t.Fatalf("sync -t claude: %v\n%s", err, out)
@@ -489,8 +479,8 @@ func TestSync_ClaudeRunNotesNothingAboutAnEmptyRulesFile(t *testing.T) {
 		if _, err := os.Stat("AGENTS.md"); !os.IsNotExist(err) {
 			t.Fatalf("sync -t claude wrote AGENTS.md (%v)", err)
 		}
-		if all := out + log.String(); strings.Contains(all, note) {
-			t.Errorf("sync -t claude printed a review variable note:\n%s", all)
+		if strings.Contains(out, note) {
+			t.Errorf("sync -t claude printed a review variable note:\n%s", out)
 		}
 	})
 	t.Run("json", func(t *testing.T) {

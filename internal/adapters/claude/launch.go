@@ -33,9 +33,9 @@ var environmentFieldsWithoutEffect = []struct{ field, reason string }{
 // environment field, the last spec that sets dev-commands wins.
 func emitLaunch(sess *emit.Session, envs []spec.Entry, dir string, dryRun bool) error {
 	for _, f := range environmentFieldsWithoutEffect {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, f.field, emit.EnvironmentsWithField(target, envs, f.field), f.reason)
+		sess.Notes().FieldNoOp(target, spec.KindEnvironment, f.field, emit.EnvironmentsWithField(target, envs, f.field), f.reason)
 	}
-	noteOtherEnvironmentKeys(envs)
+	noteOtherEnvironmentKeys(envs, sess.Notes())
 	var commands []any
 	var autoVerify any
 	for _, e := range envs {
@@ -55,7 +55,7 @@ func emitLaunch(sess *emit.Session, envs []spec.Entry, dir string, dryRun bool) 
 	}
 	if len(configurations) == 0 {
 		if autoVerify != nil {
-			emit.NoteFieldNoOp(target, spec.KindEnvironment, "autoVerify", 1,
+			sess.Notes().FieldNoOp(target, spec.KindEnvironment, "autoVerify", 1,
 				"launch.json is written only for dev-commands")
 		}
 		return nil
@@ -144,7 +144,8 @@ var launchSpecKeys = map[string]bool{
 // noteOtherEnvironmentKeys notes each other environment key, such as a
 // Cursor environment.json key passed through at the top level: Claude
 // Code has no file for it.
-func noteOtherEnvironmentKeys(envs []spec.Entry) {
+func noteOtherEnvironmentKeys(envs []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	counts := map[string]int{}
 	for _, e := range envs {
 		for k := range emit.ResolveMeta(e.Meta, target) {
@@ -154,6 +155,6 @@ func noteOtherEnvironmentKeys(envs []spec.Entry) {
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(counts)) {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, k, counts[k], "Claude Code has no file for it")
+		notes.FieldNoOp(target, spec.KindEnvironment, k, counts[k], "Claude Code has no file for it")
 	}
 }

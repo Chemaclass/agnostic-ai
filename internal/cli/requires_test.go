@@ -569,8 +569,8 @@ func TestPlannedOutputs_IgnoresRequires(t *testing.T) {
 	if _, err := plannedOutputs(); err != nil {
 		t.Errorf("plannedOutputs stopped on requires: %v", err)
 	}
-	if requiresSkipped {
-		t.Error("requiresSkipped left on")
+	if _, _, err := loadProject("."); errs.CodeOf(err) != errs.CodeRequiresUnmet {
+		t.Errorf("a later project load should enforce requires, got %v", err)
 	}
 }
 

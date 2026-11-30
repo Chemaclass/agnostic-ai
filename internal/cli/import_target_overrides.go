@@ -374,7 +374,7 @@ func flushKeptNote(path string, data []byte) {
 	} else if existing, err := os.ReadFile(path); err == nil && sameSpecMarkdown(existing, data) {
 		return
 	}
-	keptf("%s", note)
+	importRunOutput().keptf("%s", note)
 }
 
 // importCarrying returns the unwritten test for a native format that

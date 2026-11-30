@@ -30,9 +30,10 @@ func (Adapter) TranslatePermission(list, rule string) ([]string, bool) {
 	return []string{native}, true
 }
 
-func reportPermissionWidening(settings []spec.Entry, mode string) error {
+func reportPermissionWidening(settings []spec.Entry, mode string, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
 	for _, entry := range settings {
-		rules, native := entryRules(entry, "deny")
+		rules, native := entryRules(entry, "deny", notes)
 		if native {
 			continue
 		}
@@ -45,7 +46,7 @@ func reportPermissionWidening(settings []spec.Entry, mode string) error {
 				continue
 			}
 			line := fmt.Sprintf("permissions.deny rule %s becomes Devin's Exec prefix, which also blocks commands with extra arguments", rule)
-			if err := emit.ReportWidening(target, entry.Path, line, mode); err != nil {
+			if err := notes.ReportWidening(target, entry.Path, line, mode); err != nil {
 				return err
 			}
 		}
@@ -54,7 +55,7 @@ func reportPermissionWidening(settings []spec.Entry, mode string) error {
 }
 
 func (Adapter) TranslatePermissionContext(list, rule string, entry spec.Entry, _ []spec.Entry, _ *config.Config) emit.CapabilityTranslation {
-	if custom, overridden := emit.SettingsCustomObject(entry, target, permissionsKey); overridden {
+	if custom, overridden := emit.DiscardNotes.SettingsCustomObject(entry, target, permissionsKey); overridden {
 		body, _ := json.Marshal(custom[list])
 		return emit.CapabilityTranslation{Native: []string{list + ": " + string(body)}, Supported: true, Override: "x-windsurf.permissions"}
 	}

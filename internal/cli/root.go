@@ -49,7 +49,8 @@ func NewRootCmd(version string) *cobra.Command {
 	}
 	// Cobra's cmd.Print* writes to stderr until an output is set, which hid
 	// every report from a pipe.
-	root.SetOut(os.Stdout)
+	standardOut, standardErr := os.Stdout, os.Stderr
+	root.SetOut(standardOut)
 
 	var quiet bool
 	root.PersistentFlags().CountP("verbose", "v", "Increase output verbosity")
@@ -89,15 +90,11 @@ func NewRootCmd(version string) *cobra.Command {
 		if err := cmd.ValidateFlagGroups(); err != nil {
 			return errs.Coded(errs.CodeFlagConflict, "%w", err)
 		}
-		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}
 		gitquery.Reset()
-		applyQuietWarner(quiet)
-		switch {
-		case quiet:
-			verbosity = levelQuiet
-		default:
-			verbosity = v
+		if quiet {
+			v = levelQuiet
 		}
+		cmd.SetContext(withRunOutput(cmd.Context(), newRunOutput(cmd, v, standardOut, standardErr)))
 		return nil
 	}
 
@@ -240,26 +237,28 @@ func profileEachRun(cmd *cobra.Command, path *string) {
 // It stops when the running binary misses the config's requires, before
 // specs load, so a spec only a newer release reads cannot fail ahead of
 // the upgrade hint.
-func loadProject(root string) (*config.Config, spec.Bundle, error) {
-	return loadProjectWithLoader(root, loadSpecLayers)
+func loadProject(root string, outputs ...runOutput) (*config.Config, spec.Bundle, error) {
+	return loadProjectWithLoader(root, loadSpecLayers, outputs...)
 }
 
 // loadSpecLayers loads the project's spec layers; tests count its calls.
 var loadSpecLayers = spec.LoadLayered
 
-func loadProjectWithLoader(root string, load func([]spec.Layer) (spec.Bundle, error)) (*config.Config, spec.Bundle, error) {
-	return loadProjectWarning(root, load, requiresWarnOut)
+func loadProjectWithLoader(root string, load func([]spec.Layer) (spec.Bundle, error), outputs ...runOutput) (*config.Config, spec.Bundle, error) {
+	out := selectOutput(outputs)
+	return loadProjectWarning(root, load, out.err, out)
 }
 
 // loadProjectWarning is loadProjectWithLoader with the warning for a
 // requires this build cannot check written to warn.
-func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer) (*config.Config, spec.Bundle, error) {
-	cfg, sources, err := loadValidConfigWarning(root, warn)
+func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error), warn io.Writer, outputs ...runOutput) (*config.Config, spec.Bundle, error) {
+	out := selectOutput(outputs)
+	cfg, sources, err := loadValidConfigWarning(root, warn, out)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
 	if len(sources) > 1 {
-		verbosef("→ merged %d config layers: %s\n",
+		out.verbosef("→ merged %d config layers: %s\n",
 			len(sources), strings.Join(sources, ", "))
 	}
 	layers, err := resolveLayers(root, cfg)
@@ -277,14 +276,15 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 // loadValidConfig loads the project config with its layer sources and
 // rejects what sync cannot honor, so doctor config and every command
 // that loads the project agree on what a valid config is.
-func loadValidConfig(root string) (*config.Config, []string, error) {
-	return loadValidConfigWarning(root, requiresWarnOut)
+func loadValidConfig(root string, outputs ...runOutput) (*config.Config, []string, error) {
+	out := selectOutput(outputs)
+	return loadValidConfigWarning(root, out.err, out)
 }
 
-func loadValidConfigWarning(root string, warn io.Writer) (*config.Config, []string, error) {
+func loadValidConfigWarning(root string, warn io.Writer, outputs ...runOutput) (*config.Config, []string, error) {
 	cfg, sources, err := config.LoadWithSources(root)
 	if unknown, ok := errors.AsType[*config.UnknownKeysError](err); ok {
-		if rerr := requireVersionWarning(warn, unknown.Source, unknown.Requires, false); rerr != nil {
+		if rerr := requireVersionWarning(warn, unknown.Source, unknown.Requires, false, outputs...); rerr != nil {
 			return nil, nil, withRequiresProject(rerr, root, unknown.Requires, unknown.Targets)
 		}
 	}
@@ -292,7 +292,7 @@ func loadValidConfigWarning(root string, warn io.Writer) (*config.Config, []stri
 		return nil, nil, err
 	}
 	source := strings.Join(sources, " + ")
-	if err := requireVersionWarning(warn, source, cfg.Requires, false); err != nil {
+	if err := requireVersionWarning(warn, source, cfg.Requires, false, outputs...); err != nil {
 		return nil, nil, withRequiresProject(err, root, cfg.Requires, cfg.Targets)
 	}
 	if err := validateConfigTargets(cfg, source); err != nil {

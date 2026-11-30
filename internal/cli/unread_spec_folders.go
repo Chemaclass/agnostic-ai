@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -165,9 +164,9 @@ func countSpecFiles(dir, ext string) int {
 }
 
 // noteUnreadSpecFolders prints one sync note per misnamed spec folder.
-func noteUnreadSpecFolders(root string, cfg *config.Config) {
+func noteUnreadSpecFolders(root string, cfg *config.Config, outputs ...runOutput) {
 	for _, u := range unreadSpecFolders(root, cfg) {
-		adapters.NoteProject(u.Path + ": " + u.Message)
+		selectOutput(outputs).notes.Project(u.Path + ": " + u.Message)
 	}
 }
 

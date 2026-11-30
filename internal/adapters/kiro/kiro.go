@@ -232,7 +232,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 			continue
 		}
 		for _, line := range widerTools(emit.ToolNames(agent.Meta["tools"])) {
-			if err := emit.ReportWidening(target, agent.Path, line, cfg.OnUnsupported); err != nil {
+			if err := sess.Notes().ReportWidening(target, agent.Path, line, cfg.OnUnsupported); err != nil {
 				return err
 			}
 		}
@@ -266,7 +266,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.WriteIgnoreFile(b.Ignores, target, emit.OutputIgnoreFile(cfg, target, defaultIgnoreFile), dryRun); err != nil {
 		return err
 	}
-	emit.NoteFieldNoOp(target, spec.KindSettings, "permissions",
+	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions",
 		emit.SpecsWithPermissions(b.Settings), permissionsNoOpReason)
 	if err := emitSettings(sess, b.Settings, dryRun); err != nil {
 		return err
@@ -313,7 +313,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, agentsDir str
 		}
 	}
 	sess.ReportEntryNotes(unmappedTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Kiro category; set x-kiro.tools directly for those")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "value(s) outside agnostic-ai's Read/Write/Edit/Bash/Grep/Glob/WebFetch/WebSearch set have no confirmed Kiro category; set x-kiro.tools directly for those")
 	})
 	return nil
 }

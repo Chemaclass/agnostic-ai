@@ -228,14 +228,14 @@ func emitSetupSteps(sess *emit.Session, envs []spec.Entry, cfg *config.Config, d
 		}
 	}
 	for _, field := range slices.Sorted(maps.Keys(fieldCounts)) {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, field, fieldCounts[field], "the Copilot setup workflow reads install")
+		sess.Notes().FieldNoOp(target, spec.KindEnvironment, field, fieldCounts[field], "the Copilot setup workflow reads install")
 	}
 	if strings.TrimSpace(install) == "" {
 		return nil
 	}
 	options, hasOptions := optIn.(map[string]any)
 	if optIn != true && !hasOptions {
-		emit.NoteFieldNoOp(target, spec.KindEnvironment, "install", 1, "set x-copilot.setup-steps: true to write the Copilot setup workflow")
+		sess.Notes().FieldNoOp(target, spec.KindEnvironment, "install", 1, "set x-copilot.setup-steps: true to write the Copilot setup workflow")
 		return nil
 	}
 	path := SetupStepsPath(cfg)

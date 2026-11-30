@@ -47,7 +47,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			}
 			continue
 		}
-		a = emit.WithValidAgentLimits(a, target, emit.AgentMaxTurns, emit.AgentBackground)
+		a = emit.WithValidAgentLimitsInto(sess.Notes(), a, target, emit.AgentMaxTurns, emit.AgentBackground)
 		resolved := emit.ResolveMeta(a.Meta, target)
 		description, _ := resolved["description"].(string)
 		if description == "" {
@@ -68,7 +68,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 				meta["hooks"] = hooks
 				for event := range hooks {
 					if !slices.Contains(agentHookEvents(), event) {
-						emit.NoteFieldNoOp(target, spec.KindAgent, "hooks", 1, "Qwen skips agent hook event "+event)
+						sess.Notes().FieldNoOp(target, spec.KindAgent, "hooks", 1, "Qwen skips agent hook event "+event)
 					}
 				}
 			}
@@ -107,7 +107,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	// Noted here rather than through caps, since sync --scope user writes
 	// agents without the project coverage report.
-	emit.NoteFieldNoOp(target, spec.KindAgent, "permissionMode", permissionModes, "use x-qwen.approvalMode; native modes have different approval semantics")
+	sess.Notes().FieldNoOp(target, spec.KindAgent, "permissionMode", permissionModes, "use x-qwen.approvalMode; native modes have different approval semantics")
 	return nil
 }
 

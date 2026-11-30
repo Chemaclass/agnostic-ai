@@ -204,8 +204,8 @@ func TestNewScopeLocal_WarnsWhenGitWouldCommitThePersonalLayer(t *testing.T) {
 func TestNewScopeUser_WritesToTheUserHomeFromAnyDirectory(t *testing.T) {
 	_, source := userAgentTestHome(t)
 	testutil.Chdir(t, t.TempDir())
-	summary := captureSummary(t)
-	if _, _, err := runSplit(t, "new", "rule", "my-style", "--scope", "user"); err != nil {
+	summary, _, err := runSplit(t, "new", "rule", "my-style", "--scope", "user")
+	if err != nil {
 		t.Fatal(err)
 	}
 	body, err := os.ReadFile(filepath.Join(source, "rules", "my-style.md"))
@@ -215,7 +215,7 @@ func TestNewScopeUser_WritesToTheUserHomeFromAnyDirectory(t *testing.T) {
 	if !strings.Contains(string(body), "name: my-style") || strings.Contains(string(body), "globs:") || strings.Contains(string(body), "alwaysApply:") {
 		t.Errorf("a user rule applies everywhere, so it carries no condition: %s", body)
 	}
-	if !strings.Contains(summary.String(), "agnostic-ai sync --scope user") {
+	if !strings.Contains(summary, "agnostic-ai sync --scope user") {
 		t.Errorf("the summary must name the user-level sync:\n%s", summary)
 	}
 	if entries, _ := os.ReadDir("."); len(entries) != 0 {

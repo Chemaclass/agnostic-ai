@@ -265,7 +265,6 @@ func runStagedCheckCommand(tb testing.TB, root string, args ...string) error {
 			tb.Fatal(err)
 		}
 	}()
-	defer quiet()()
 	cmd := NewRootCmd("benchmark")
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)

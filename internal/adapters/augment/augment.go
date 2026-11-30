@@ -206,10 +206,10 @@ func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 		return true
 	}
 	settings := []spec.Entry{e}
-	permissions, _ := buildToolPermissions(settings)
+	permissions, _ := buildToolPermissions(settings, emit.DiscardNotes)
 	keys := map[string]any{}
-	emit.MergeSettingsCustomKeys(keys, settings, target, toolPermissionsKey, mcpServersKey)
-	emit.MergeSettingsCustomRecordMap(keys, settings, target, mcpServersKey)
+	emit.DiscardNotes.MergeSettingsCustomKeys(keys, settings, target, toolPermissionsKey, mcpServersKey)
+	emit.DiscardNotes.MergeSettingsCustomRecordMap(keys, settings, target, mcpServersKey)
 	return len(permissions) > 0 || len(keys) > 0 || hasSettingsDefaults(settings)
 }
 
@@ -310,21 +310,21 @@ func emitCommands(sess *emit.Session, commands []spec.Entry, dir string, dryRun 
 const mcpServersKey = "mcpServers"
 
 func emitSettings(sess *emit.Session, mcps, hooks, settings []spec.Entry, path string, dryRun bool) error {
-	mcps = emit.StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
-	mcps = emit.DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
+	mcps = sess.Notes().StripMCPDisabled(target, mcps, mcpDisabledNoOpReason)
+	mcps = sess.Notes().DropMCPWebSocket(target, mcps, mcpWebSocketGapReason)
 	keys := map[string]any{}
-	if servers := emit.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap); servers != nil {
+	if servers := sess.Notes().BuildMCPServersMap(mcps, emit.MCPSchemaServersMap); servers != nil {
 		keys[mcpServersKey] = servers
 	}
-	if block := buildHooksBlock(hooks); block != nil {
+	if block := buildHooksBlock(hooks, sess.Notes()); block != nil {
 		keys[hooksKey] = block
 	}
-	rules, droppedRules := buildToolPermissions(settings)
-	noteSettingsGaps(droppedRules)
+	rules, droppedRules := buildToolPermissions(settings, sess.Notes())
+	noteSettingsGaps(droppedRules, sess.Notes())
 	if len(rules) > 0 {
 		keys[toolPermissionsKey] = rules
 	}
-	mergeSettingsDefaults(keys, settings)
+	mergeSettingsDefaults(keys, settings, sess.Notes())
 	// An `x-augment` block on a settings spec carries the keys this
 	// adapter does not model, `shell` and `startupScript` among them,
 	// into the same write. `toolPermissions` is excluded:
@@ -337,8 +337,8 @@ func emitSettings(sess *emit.Session, mcps, hooks, settings []spec.Entry, path s
 	// server name below: a server definition is one record, and merging
 	// inside one put the hatch's `command` beside the spec's `args`
 	// (#974).
-	emit.MergeSettingsCustomKeys(keys, settings, target, toolPermissionsKey, mcpServersKey)
-	emit.MergeSettingsCustomRecordMap(keys, settings, target, mcpServersKey)
+	sess.Notes().MergeSettingsCustomKeys(keys, settings, target, toolPermissionsKey, mcpServersKey)
+	sess.Notes().MergeSettingsCustomRecordMap(keys, settings, target, mcpServersKey)
 	if len(keys) == 0 {
 		return nil
 	}
@@ -434,7 +434,9 @@ func ruleMarkdown(e spec.Entry) string {
 // (see agentMarkdown), so the whole batch surfaces one coverage note
 // instead of a silent drop.
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
-	sess.ReportEntryNotes(agents, noteUnsupportedAgentEffort)
+	sess.ReportEntryNotes(agents, func(entries []spec.Entry) {
+		noteUnsupportedAgentEffort(entries, sess.Notes())
+	})
 	var droppedTools []spec.Entry
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
@@ -447,7 +449,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "Augment's tool names differ from agnostic-ai's Claude-style tools (the tools allowlist takes view, codebase-retrieval, str-replace-editor, ... on 0.x and only read, bash, edit, write, grep, find, ls, web-fetch on 1.x; disabled_tools takes any tool name); set x-augment.tools / x-augment.disabled_tools directly instead")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "Augment's tool names differ from agnostic-ai's Claude-style tools (the tools allowlist takes view, codebase-retrieval, str-replace-editor, ... on 0.x and only read, bash, edit, write, grep, find, ls, web-fetch on 1.x; disabled_tools takes any tool name); set x-augment.tools / x-augment.disabled_tools directly instead")
 	})
 	return nil
 }
@@ -513,7 +515,8 @@ func agentThinking(a spec.Entry) (string, bool) {
 // noteUnsupportedAgentEffort reports an `effort` that has no `thinking`
 // level: a value outside effortLevels, or an integer budget. An agent
 // that sets `x-augment.thinking` is skipped.
-func noteUnsupportedAgentEffort(agents []spec.Entry) {
+func noteUnsupportedAgentEffort(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	unsupported := 0
 	for _, a := range agents {
 		resolved := emit.ResolveMeta(a.Meta, target)
@@ -531,7 +534,7 @@ func noteUnsupportedAgentEffort(agents []spec.Entry) {
 		}
 		unsupported++
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "effort", unsupported,
+	notes.FieldNoOp(target, spec.KindAgent, "effort", unsupported,
 		"the agent file has no reasoning effort key for this value; thinking takes off, minimal, low, medium, high or xhigh, or set x-augment.thinking")
 }
 

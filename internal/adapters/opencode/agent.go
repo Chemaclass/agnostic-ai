@@ -79,7 +79,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".md")
 		managed := !sess.IsUnmanaged(path)
-		md, hadUnmapped, err := agentMarkdown(a, project, managed)
+		md, hadUnmapped, err := agentMarkdown(a, project, managed, sess.Notes())
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -91,7 +91,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 			return err
 		}
 	}
-	emit.NoteAgentToolsNoOp(target, unmapped, agentToolsUntranslatedReason)
+	sess.Notes().NoteAgentToolsNoOp(target, unmapped, agentToolsUntranslatedReason)
 	return nil
 }
 
@@ -100,7 +100,7 @@ func emitAgents(sess *emit.Session, agents []spec.Entry, dir string, project *ag
 // A `tools` list becomes the `permission` map; an `x-opencode.permission`
 // map wins for the keys it names, and a scalar one wins outright.
 // V2-only fields select ordered native permissions instead of the legacy map.
-func agentMarkdown(e spec.Entry, project *agentProject, managed bool) (body string, unmapped bool, err error) {
+func agentMarkdown(e spec.Entry, project *agentProject, managed bool, notes *emit.Notes) (body string, unmapped bool, err error) {
 	meta := emit.ResolveMeta(e.Meta, target)
 	front := emit.PickKeys(meta, agentFrontmatterKeys)
 	custom, _ := e.Meta["x-"+target].(map[string]any)
@@ -139,7 +139,7 @@ func agentMarkdown(e spec.Entry, project *agentProject, managed bool) (body stri
 	}
 	keys := append([]string{}, agentFrontmatterKeys...)
 	if managed {
-		if steps, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "steps"}).Value(e, target); ok {
+		if steps, ok := (emit.AgentLimit{Portable: emit.AgentMaxTurns, Native: "steps"}).ValueInto(notes, e, target); ok {
 			front["steps"] = steps
 			keys = append(keys, "steps")
 		}

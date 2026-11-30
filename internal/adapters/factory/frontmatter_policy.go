@@ -47,7 +47,8 @@ func droidReasoningEffort(resolved map[string]any) (string, bool) {
 // the field entirely under `model: inherit`. Writing an out-of-range
 // value would fail Droid CLI's load-time validation the same way an
 // unknown tool ID does (target-audit 2026-09-18, #824).
-func noteUnsupportedEffort(agents []spec.Entry) {
+func noteUnsupportedEffort(agents []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	unsupported := 0
 	for _, agent := range agents {
 		value, ok := droidReasoningEffort(emit.ResolveMeta(agent.Meta, target))
@@ -55,7 +56,7 @@ func noteUnsupportedEffort(agents []spec.Entry) {
 			unsupported++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindAgent, "effort", unsupported,
+	notes.FieldNoOp(target, spec.KindAgent, "effort", unsupported,
 		"Factory documents `low`, `medium`, and `high` only, so `xhigh`, `max`, and integer budgets are dropped; set x-factory.reasoningEffort to one it accepts")
 }
 
@@ -67,13 +68,14 @@ func noteUnsupportedEffort(agents []spec.Entry) {
 // worse half of that trade: a skill the author marked manual-only
 // becomes model-invocable, the same safety boundary #823 closed for
 // Windsurf (target-audit 2026-09-18, #811).
-func noteDroppedManualOnly(skills []spec.Entry) {
+func noteDroppedManualOnly(skills []spec.Entry, collectors ...*emit.Notes) {
+	notes := emit.FirstNotes(collectors)
 	dropped := 0
 	for _, skill := range skills {
 		if emit.SharedSkillFieldDropped(skill, target, manualOnlyField) {
 			dropped++
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindSkill, manualOnlyField, dropped,
+	notes.FieldNoOp(target, spec.KindSkill, manualOnlyField, dropped,
 		"`.agents/skills/<name>/SKILL.md` is shared byte-for-byte with targets whose frontmatter has no such key; set x-"+target+"."+manualOnlyField+" to emit it, and set outputs.factory.skills-dir: .factory/skills when another target writes `.agents/skills`, or sync stops with AAI-102")
 }

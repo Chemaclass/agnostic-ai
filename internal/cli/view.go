@@ -19,6 +19,7 @@ import (
 // so that paths read as sync reads them, or the user-level
 // configuration.
 type authoritySource struct {
+	output    runOutput
 	root      string
 	userLevel bool
 	// close returns to the directory the command started in.
@@ -27,15 +28,15 @@ type authoritySource struct {
 
 // openAuthoritySource enters dir for a project, since sync and the
 // generated files it compares name paths from the project root.
-func openAuthoritySource(dir string, userLevel bool) (*authoritySource, error) {
+func openAuthoritySource(dir string, userLevel bool, outputs ...runOutput) (*authoritySource, error) {
 	if userLevel {
 		root, err := userSourceRoot()
 		if err != nil {
 			return nil, err
 		}
-		return &authoritySource{root: root, userLevel: true, close: func() {}}, nil
+		return &authoritySource{root: root, userLevel: true, output: selectOutput(outputs), close: func() {}}, nil
 	}
-	src := &authoritySource{root: ".", close: func() {}}
+	src := &authoritySource{root: ".", output: selectOutput(outputs), close: func() {}}
 	if dir == "" || filepath.Clean(dir) == "." {
 		return src, nil
 	}
@@ -99,9 +100,9 @@ func flagPathError(cause error, msg string) error {
 // every target sync --scope user writes.
 func (s *authoritySource) load() (*config.Config, spec.Bundle, error) {
 	if !s.userLevel {
-		return loadProject(s.root)
+		return loadProject(s.root, s.output.orDefault())
 	}
-	scope, err := loadCheckScope(true)
+	scope, err := loadCheckScope(true, s.output.orDefault())
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

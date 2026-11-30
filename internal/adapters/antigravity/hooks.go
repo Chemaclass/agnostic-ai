@@ -123,7 +123,7 @@ func (d *hooksDoc) MarshalJSON() ([]byte, error) {
 // in your customization directory (e.g., `.agents/` in your workspace)"
 // (antigravity.google/docs/hooks?tab=ide, #629). No-op when no hooks emit.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks)
+	doc := buildHooks(hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -134,7 +134,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // a hook definition. Each spec becomes one named definition, since the
 // file's top level is keyed by definition name and a definition carries
 // the events it handles rather than the other way round.
-func buildHooks(hooks []spec.Entry) *hooksDoc {
+func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	notes := emit.FirstNotes(collectors)
 	doc := &hooksDoc{defs: map[string]*hookDefinition{}}
 	var otherEvents, claudeMatchers, ignoredMatchers int
 
@@ -184,11 +185,11 @@ func buildHooks(hooks []spec.Entry) *hooksDoc {
 		doc.defs[def.name] = def
 	}
 
-	emit.NoteFieldNoOp(target, spec.KindHook, "event", otherEvents,
+	notes.FieldNoOp(target, spec.KindHook, "event", otherEvents,
 		"Antigravity documents six events (PreToolUse, PostToolUse, SessionStart, PreInvocation, PostInvocation, Stop); any other name has no handler in hooks.json")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"Antigravity's own tool names are its own (view_file, replace_file_content, grep_search, run_command), not Claude's; a Claude-style matcher parses but matches nothing")
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", ignoredMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", ignoredMatchers,
 		"SessionStart, PreInvocation, PostInvocation and Stop take a handler list directly and Antigravity ignores the matcher there")
 
 	if len(doc.order) == 0 {

@@ -231,7 +231,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	sess.ReportEntryNotes(b.Rules, func(rules []spec.Entry) {
-		emit.NoteFieldNoOp(target, spec.KindRule, "alwaysApply", unscopableRules(rules),
+		sess.Notes().FieldNoOp(target, spec.KindRule, "alwaysApply", unscopableRules(rules),
 			"Cline's only conditional is `paths`; a rule with no globs and no scope stays always-active")
 	})
 	// Sweep managed leftovers at the other rules layout unless the user
@@ -332,7 +332,7 @@ func emitWorkflows(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun
 			return err
 		}
 	}
-	emit.NoteSurfaceGap(target, spec.KindAgent, cliOnlyWorkflows, "the Cline VS Code extension",
+	sess.Notes().SurfaceGap(target, spec.KindAgent, cliOnlyWorkflows, "the Cline VS Code extension",
 		"it resolves workflows at `"+recommendedWorkflowsDir+"` only; set `outputs.cline.workflows-dir` there to reach both hosts")
 	return nil
 }

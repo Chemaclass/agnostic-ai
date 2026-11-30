@@ -401,11 +401,11 @@ func projectMemoryReaders(cfg *config.Config, bundle spec.Bundle) memoryReaders 
 
 // memoryLintReaders returns the readers of the project at root, or none
 // when it has no config.
-func memoryLintReaders(root string) (memoryReaders, error) {
+func memoryLintReaders(root string, out runOutput) (memoryReaders, error) {
 	if _, _, missing := config.ResolveConfigPath(root); missing != nil {
 		return memoryReaders{}, nil
 	}
-	cfg, bundle, err := loadProject(root)
+	cfg, bundle, err := loadProject(root, out)
 	if err != nil {
 		return memoryReaders{}, err
 	}
@@ -787,7 +787,7 @@ func newMemoryLintCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root := memoryCommandRoot()
-			readers, err := memoryLintReaders(root)
+			readers, err := memoryLintReaders(root, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -839,14 +839,14 @@ func newMemoryIndexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			readers, err := memoryLintReaders(root)
+			readers, err := memoryLintReaders(root, outputFor(cmd))
 			if err != nil {
 				return err
 			}
 			shown := memoryShownPath(root)
 			// status prints one routine line per index, which --quiet drops.
 			status := func(index, state string) {
-				if verbosity != levelQuiet {
+				if outputFor(cmd).verbosity != levelQuiet {
 					cmd.Printf("%s: %s\n", filepath.ToSlash(shown(index)), state)
 				}
 			}
@@ -881,7 +881,7 @@ func newMemoryIndexCmd() *cobra.Command {
 				}
 				status(c.indexPath(), fmt.Sprintf("rebuilt, %d fact%s", len(c.topics), plural(len(c.topics))))
 			}
-			if !found && verbosity != levelQuiet {
+			if !found && outputFor(cmd).verbosity != levelQuiet {
 				cmd.Println(memoryNoStoreNotice(stores, shown))
 			}
 			return nil
@@ -944,7 +944,7 @@ func newMemoryListCmd() *cobra.Command {
 					_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", c.scope, typ, f.name)
 				}
 			}
-			if rows == 0 && verbosity != levelQuiet {
+			if rows == 0 && outputFor(cmd).verbosity != levelQuiet {
 				notice := "No facts."
 				if !found {
 					notice = memoryNoStoreNotice(stores, memoryShownPath(root))

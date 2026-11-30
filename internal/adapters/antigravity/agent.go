@@ -47,10 +47,10 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
-		emit.NoteAgentToolsNoOp(target, agents, "Antigravity's tool vocabulary (view_file, run_command, ...) shares no name with agnostic-ai's, and the vendor warns an unmapped name can hang the subagent; set x-antigravity.tools directly")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "Antigravity's tool vocabulary (view_file, run_command, ...) shares no name with agnostic-ai's, and the vendor warns an unmapped name can hang the subagent; set x-antigravity.tools directly")
 	})
 	sess.ReportEntryNotes(droppedModel, func(agents []spec.Entry) {
-		emit.NoteFieldNoOp(target, spec.KindAgent, "model", len(agents), "Antigravity's model field is the tier enum inherit/flash_lite/flash/pro, not a model ID")
+		sess.Notes().FieldNoOp(target, spec.KindAgent, "model", len(agents), "Antigravity's model field is the tier enum inherit/flash_lite/flash/pro, not a model ID")
 	})
 	return nil
 }

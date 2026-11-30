@@ -17,9 +17,9 @@ import (
 // user-level configuration sync --scope user reads, built afresh on every
 // request. Unlike the project handler it runs from any working
 // directory: every path comes from $HOME and the user source root.
-func newUserOverviewHandler(compareInstalled bool) http.Handler {
+func newUserOverviewHandler(compareInstalled bool, outputs ...runOutput) http.Handler {
 	return overview.NewHandler(func() (overview.Inputs, error) {
-		return userOverviewInputsWith(compareInstalled)
+		return userOverviewInputsWith(compareInstalled, outputs...)
 	})
 }
 
@@ -35,8 +35,8 @@ func userOverviewInputs() (overview.Inputs, error) {
 // userOverviewInputsWith is userOverviewInputs that skips comparing
 // the files sync --scope user would write with disk when compareInstalled is
 // false.
-func userOverviewInputsWith(compareInstalled bool) (overview.Inputs, error) {
-	scope, err := loadCheckScope(true)
+func userOverviewInputsWith(compareInstalled bool, outputs ...runOutput) (overview.Inputs, error) {
+	scope, err := loadCheckScope(true, outputs...)
 	if err != nil {
 		return overview.Inputs{}, err
 	}
@@ -108,18 +108,14 @@ func userRequires(source string) string {
 func runUserOverviewChecks(scope checkScope, compareInstalled bool) overviewChecks {
 	overviewChecksMu.Lock()
 	defer overviewChecksMu.Unlock()
-	// Planning the user-level writes prints capability warnings and buffers
-	// coverage notes; a read-only view reports neither.
-	defer adapters.SetAsideNotes()()
-	defer swapWarner(io.Discard)()
 	display := func(path string) string { return userOverviewPath(scope.source, path) }
 	var out overviewChecks
 	out.findings = append(out.findings, overviewScopeLintFindings(scope, userConfigPaths(scope.source)[0], display)...)
 	setFindingOpenPaths(out.findings, scope.source)
-	adapters.DrainNotes()
 	if compareInstalled {
-		drift, compared, skipped := userOverviewDriftFindings(scope)
-		out.fieldNotes = settingsFieldNotes(adapters.DrainNotes())
+		notes := adapters.NewNotes(io.Discard)
+		drift, compared, skipped := userOverviewDriftFindings(scope, notes)
+		out.fieldNotes = settingsFieldNotes(notes.DrainNotes())
 		out.findings = append(out.findings, drift...)
 		out.compared, out.skipped = compared, skipped
 	} else {
@@ -132,11 +128,12 @@ func runUserOverviewChecks(scope checkScope, compareInstalled bool) overviewChec
 // would write for each target it syncs, without planning any file, and
 // returns the model and effort notes that raises.
 func userSettingsFieldNotes(scope checkScope) []overview.FieldNote {
+	notes := adapters.NewNotes(io.Discard)
 	targets, _ := userSyncedTargets(scope.targets)
 	for _, target := range targets {
-		userSettingsFor(target, userTargets[target], scope.bundle.Settings)
+		userSettingsFor(target, userTargets[target], scope.bundle.Settings, notes)
 	}
-	return settingsFieldNotes(adapters.DrainNotes())
+	return settingsFieldNotes(notes.DrainNotes())
 }
 
 // userSyncedTargets splits targets into the ones a default sync
@@ -172,7 +169,7 @@ func userOverviewPath(source, path string) string {
 // sync does not support, or whose configuration root cannot be
 // resolved, is skipped, as a default sync skips it. Nothing is written:
 // the writes are planned in memory and compared.
-func userOverviewDriftFindings(scope checkScope) (findings []overview.Finding, compared, skipped []string) {
+func userOverviewDriftFindings(scope checkScope, notes ...*adapters.Notes) (findings []overview.Finding, compared, skipped []string) {
 	home, err := userHomeDir()
 	if err != nil {
 		return nil, nil, scope.targets
@@ -181,7 +178,7 @@ func userOverviewDriftFindings(scope checkScope) (findings []overview.Finding, c
 	if len(targets) == 0 {
 		return nil, nil, skipped
 	}
-	writes, err := planUserWrites(home, scope, targets)
+	writes, err := planUserWrites(home, scope, targets, notes...)
 	if err != nil {
 		return nil, nil, append(skipped, targets...)
 	}
@@ -205,7 +202,7 @@ func userOverviewDriftFindings(scope checkScope) (findings []overview.Finding, c
 // planUserWrites builds the files a default sync --scope user would write
 // for targets, as runUserSync does before it writes, without the sync
 // ledger. It reads the user files sync would edit and writes none.
-func planUserWrites(home string, scope checkScope, targets []string) ([]userWrite, error) {
+func planUserWrites(home string, scope checkScope, targets []string, notes ...*adapters.Notes) ([]userWrite, error) {
 	instructions, err := userInstructions(scope.source, scope.models, scope.bundle.Rules)
 	if err != nil {
 		return nil, err
@@ -218,7 +215,7 @@ func planUserWrites(home string, scope checkScope, targets []string) ([]userWrit
 	if err != nil {
 		return nil, err
 	}
-	writes, _, err := buildUserWrites(home, scope.source, targets, instructions, scope.bundle, old, agentFailure(false, io.Discard), io.Discard, onUnsupported)
+	writes, _, err := buildUserWrites(home, scope.source, targets, instructions, scope.bundle, old, agentFailure(false, io.Discard), io.Discard, onUnsupported, notes...)
 	return writes, err
 }
 

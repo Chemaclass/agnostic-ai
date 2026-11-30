@@ -33,6 +33,7 @@ const agnosticOverlayDir = ".agnostic-ai/overlays"
 
 // watchOptions are the sync flags every pass of a watch reuses.
 type watchOptions struct {
+	output         runOutput
 	dryRun         bool
 	backup         bool
 	gitignoreFlag  string
@@ -42,10 +43,10 @@ type watchOptions struct {
 
 func (o watchOptions) sync(root string, targets []string) error {
 	if !o.quietWhenClean {
-		return runSyncOnce(root, targets, o.dryRun, o.backup, o.gitignoreFlag, o.jobs)
+		return runSyncOnce(root, targets, o.dryRun, o.backup, o.gitignoreFlag, o.jobs, o.output.orDefault())
 	}
 	gitquery.Reset()
-	return runSyncPass(root, targets, syncRunOptions{dryRun: o.dryRun, backup: o.backup, gitignoreFlag: o.gitignoreFlag, jobs: o.jobs, quietWhenClean: true})
+	return runSyncPass(root, targets, syncRunOptions{output: o.output, dryRun: o.dryRun, backup: o.backup, gitignoreFlag: o.gitignoreFlag, jobs: o.jobs, quietWhenClean: true})
 }
 
 // watchSync runs an initial sync, then re-runs whenever a watched path
@@ -57,8 +58,8 @@ func watchSync(ctx context.Context, pollInterval time.Duration, root string, tar
 	}
 	// -v showed every warning on the first pass; each save after it
 	// reports only what changed.
-	showRepeatedDrops = false
-	defer func() { showRepeatedDrops = true }()
+	opts.output = opts.output.orDefault()
+	opts.output.hideRepeatedDrops = true
 	reconcile := false
 	if !forcePoll {
 		err := watchSyncFsnotify(ctx, root, targets, opts)
@@ -112,7 +113,7 @@ func watchSyncFsnotify(ctx context.Context, root string, targets []string, opts 
 		fmt.Fprintf(os.Stderr, "! sync: %v\n", err)
 	}
 
-	printWatchBanner(len(w.WatchList()), "fsnotify")
+	printWatchBanner(len(w.WatchList()), "fsnotify", opts.output.orDefault())
 
 	var (
 		debounce  *time.Timer
@@ -208,7 +209,7 @@ func watchSyncFsnotify(ctx context.Context, root string, targets []string, opts 
 				return err
 			}
 		case <-fire:
-			printWatchEvent(lastEvent)
+			printWatchEvent(lastEvent, opts.output.orDefault())
 			paths := mapKeys(changed)
 			changed = map[string]struct{}{}
 			if err := resyncForChanges(root, targets, paths, opts); err != nil {
@@ -301,7 +302,7 @@ func watchSyncPoll(ctx context.Context, interval time.Duration, root string, tar
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	printWatchBanner(len(watched), "poll")
+	printWatchBanner(len(watched), "poll", opts.output.orDefault())
 
 	for {
 		select {
@@ -314,7 +315,7 @@ func watchSyncPoll(ctx context.Context, interval time.Duration, root string, tar
 				continue
 			}
 			snapshot = curr
-			printWatchEvent(firstOf(changed))
+			printWatchEvent(firstOf(changed), opts.output.orDefault())
 			if err := resyncForChanges(root, targets, changed, opts); err != nil {
 				fmt.Fprintf(os.Stderr, "! sync: %v\n", err)
 			}
@@ -328,14 +329,15 @@ func watchSyncPoll(ctx context.Context, interval time.Duration, root string, tar
 
 // printWatchBanner shows a one-line header at watch start. Mode is
 // "fsnotify" or "poll" so users can tell which backend is active.
-func printWatchBanner(dirs int, mode string) {
-	summaryf("→ watching %d path%s (%s) · Ctrl+C to exit\n", dirs, plural(dirs), mode)
+func printWatchBanner(dirs int, mode string, outputs ...runOutput) {
+	selectOutput(outputs).summaryf("→ watching %d path%s (%s) · Ctrl+C to exit\n", dirs, plural(dirs), mode)
 }
 
 // printWatchEvent prints a timestamped one-liner per debounced change
 // burst. path is shown relative to cwd when possible to keep the line
 // short.
-func printWatchEvent(path string) {
+func printWatchEvent(path string, outputs ...runOutput) {
+	out := selectOutput(outputs)
 	stamp := time.Now().Format("15:04:05")
 	rel := path
 	if cwd, err := os.Getwd(); err == nil {
@@ -344,10 +346,10 @@ func printWatchEvent(path string) {
 		}
 	}
 	if rel == "" {
-		summaryf("[%s] change detected · re-syncing\n", stamp)
+		out.summaryf("[%s] change detected · re-syncing\n", stamp)
 		return
 	}
-	summaryf("[%s] change · %s\n", stamp, rel)
+	out.summaryf("[%s] change · %s\n", stamp, rel)
 }
 
 // changedPaths returns every path a poll-mode snapshot diff reports as
@@ -758,16 +760,17 @@ func resyncForChanges(root string, configured, changed []string, opts watchOptio
 		return nil
 	}
 	changed = paths
-	cfg, b, err := loadProject(root)
+	out := opts.output.orDefault()
+	cfg, b, err := loadProject(root, out)
 	if err != nil {
 		// Without a loadable project the change cannot be attributed;
 		// re-sync every configured target so correctness is never traded
 		// for a narrower emit. runSyncOnce surfaces the load error itself.
 		return opts.sync(root, configured)
 	}
-	warnShadowedSpecs(os.Stderr, b)
+	warnShadowedSpecs(out.err, b)
 	if noTargetsKept(cfg) {
-		warnEmptyTargetsSummary()
+		warnEmptyTargetsSummary(opts.output.orDefault())
 		return nil
 	}
 	effective := configured
@@ -776,14 +779,14 @@ func resyncForChanges(root string, configured, changed []string, opts watchOptio
 	}
 	plan := planWatchResync(root, cfg, b, changed, effective)
 	if plan.full {
-		summaryf("  ↳ %s · full re-sync\n", plan.reason)
+		out.summaryf("  ↳ %s · full re-sync\n", plan.reason)
 		return opts.sync(root, effective)
 	}
 	if len(plan.targets) == 0 {
-		summaryf("  ↳ %s change · no configured target emits it; skipped\n", plan.reason)
+		out.summaryf("  ↳ %s change · no configured target emits it; skipped\n", plan.reason)
 		return nil
 	}
-	summaryf("  ↳ %s change · re-syncing %d target%s: %s\n",
+	out.summaryf("  ↳ %s change · re-syncing %d target%s: %s\n",
 		plan.reason, len(plan.targets), plural(len(plan.targets)), strings.Join(plan.targets, ", "))
 	return opts.sync(root, plan.targets)
 }
@@ -793,15 +796,16 @@ func resyncForChanges(root string, configured, changed []string, opts watchOptio
 // autosave in the middle of an edit, and a pass over it would remove every
 // generated file.
 func watchPass(root string, configured []string, opts watchOptions) error {
-	if cfg, _, err := loadValidConfig(root); err == nil && noTargetsKept(cfg) {
-		warnEmptyTargetsSummary()
+	if cfg, _, err := loadValidConfig(root, opts.output.orDefault()); err == nil && noTargetsKept(cfg) {
+		warnEmptyTargetsSummary(opts.output.orDefault())
 		return nil
 	}
 	return opts.sync(root, configured)
 }
 
-func warnEmptyTargetsSummary() {
-	summaryf("  %s %s\n", bang(), emptyTargetsWarning)
+func warnEmptyTargetsSummary(outputs ...runOutput) {
+	out := selectOutput(outputs)
+	out.summaryf("  %s %s\n", out.bang(), emptyTargetsWarning)
 }
 
 // planWatchResync maps a debounced set of changed paths onto the targets

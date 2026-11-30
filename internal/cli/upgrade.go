@@ -199,9 +199,9 @@ accepted for compatibility.`,
 					}
 				}
 				if guided {
-					return runUpgradeRequiresGuided()
+					return runUpgradeRequiresGuided(outputFor(cmd))
 				}
-				return runUpgradeRequires()
+				return runUpgradeRequires(outputFor(cmd))
 			}
 			want := ""
 			if cmd.Flags().Changed("version") {
@@ -217,7 +217,7 @@ accepted for compatibility.`,
 			}
 			run := deps
 			run.expectedLatest = confirmedRelease
-			run.quiet = verbosity < levelDefault
+			run.quiet = outputFor(cmd).verbosity < levelDefault
 			err := runUpgradeWithDeps(out, checkOnly, want, cmd.Root().Version, run)
 			if run.expectedLatest != "" {
 				if err != nil {

@@ -89,7 +89,7 @@ var hookLifecycle = []string{
 // scope: "Create `.devin/hooks.v1.json` in your project" (#629).
 // No-op when no hooks emit.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	doc := buildHooks(hooks)
+	doc := buildHooks(hooks, sess.Notes())
 	if doc == nil {
 		return nil
 	}
@@ -100,7 +100,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // produces a hook entry. A `type: prompt` spec carries its text in a
 // `prompt` Meta key (see the hookEntry doc); everything else renders
 // as a `type: command` entry the same way claude/codex/openhands do.
-func buildHooks(hooks []spec.Entry) *hooksDoc {
+func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher string }
 	byKey := map[matcherKey][]hookEntry{}
 	keyOrder := []matcherKey{}
@@ -145,7 +146,7 @@ func buildHooks(hooks []spec.Entry) *hooksDoc {
 			})
 		}
 	}
-	emit.NoteFieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
+	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"Devin CLI's tool names are lowercase and snake_case (exec, edit, read, ...), not Claude's; a Claude-style matcher parses but matches nothing, see docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks")
 	if len(keyOrder) == 0 {
 		return nil

@@ -98,3 +98,30 @@ func TestResolve_UnknownTargetMentionsPATH(t *testing.T) {
 		t.Errorf("err=%q, want mention of unknown target and PATH", msg)
 	}
 }
+
+func TestTargetQueries_LeaveModelAliasesOutOfSharedNotes(t *testing.T) {
+	entry := spec.Entry{Meta: map[string]any{
+		"model": "sol", "x-codex": map[string]any{"command": "echo ready"},
+	}}
+	model, _ := ModelAlias("codex", "sol")
+	for _, tc := range []struct {
+		name string
+		want any
+		read func() any
+	}{
+		{"metadata", model, func() any { return ResolveMeta(entry.Meta, "codex")["model"] }},
+		{"settings", model, func() any { return SettingsModel([]spec.Entry{entry}, "codex") }},
+		{"hook", "echo ready", func() any { return TargetHook("codex", entry).Meta["command"] }},
+		{"hooks", "echo ready", func() any { return TargetHooks("codex", []spec.Entry{entry})[0].Meta["command"] }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			TakeResolvedAliases()
+			if got := tc.read(); got != tc.want {
+				t.Errorf("resolved value = %v, want %v", got, tc.want)
+			}
+			if got := TakeResolvedAliases(); len(got) != 0 {
+				t.Errorf("query recorded aliases in shared notes: %v", got)
+			}
+		})
+	}
+}
