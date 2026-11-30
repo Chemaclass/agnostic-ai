@@ -141,8 +141,8 @@ func TestSyncUser_AgentWorksOutsideProject(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeFile(t, path, "changed\n")
-			if _, _, err := runUserAgentTest("--only", "claude", "--check"); err == nil || !strings.Contains(err.Error(), path) {
-				t.Errorf("want agent drift: %v", err)
+			if out, _, err := runUserAgentTest("--only", "claude", "--check"); err == nil || !strings.Contains(out, "      - "+homeRelative(path)+"\n") {
+				t.Errorf("want agent drift: %v\n%s", err, out)
 			}
 			unchanged, err := os.ReadFile(path)
 			if err != nil || string(unchanged) != "changed\n" {

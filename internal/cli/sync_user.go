@@ -364,7 +364,11 @@ func (r userRun) output() error {
 	case o.check && o.jsonOut && !o.plan:
 		return r.checkJSON()
 	case o.check && !o.plan:
-		return checkUserWrites(r.cmd, r.writes, r.existing, r.statePath, r.next, o.diff)
+		edited, err := handEditedUserFiles(r.writes, r.removals, r.old)
+		if err != nil {
+			return err
+		}
+		return checkUserWrites(r.cmd, r.writes, r.existing, r.statePath, r.next, o.diff, edited, r.source)
 	case o.plan || (o.dryRun && o.jsonOut):
 		return r.plan()
 	case o.dryRun && o.diff:

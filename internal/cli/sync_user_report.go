@@ -2,13 +2,17 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // userFileRecord is a fileRecord with the key-level edits a user
@@ -159,16 +163,58 @@ func settingsAdoptions(writes []userWrite) []string {
 }
 
 // checkUserWrites fails when a planned write differs from disk or a
-// sync would remove a file, naming each one.
-func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, statePath string, next userState, diff bool) error {
+// sync would remove a file. It lists each one on its own line, grouped
+// by what settles it, as project --check does. The ownership state is
+// sync's own record, not a tool file, so it is never listed.
+func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, statePath string, next userState, diff bool, edited []string, source string) error {
 	drifted, err := userDrift(cmd, writes, removals, statePath, next, diff)
 	if err != nil {
 		return err
 	}
-	if len(drifted) > 0 {
-		return fmt.Errorf("user configuration drift: %s", strings.Join(drifted, ", "))
+	var missing, stale, hand, leftover []string
+	for _, path := range drifted {
+		switch {
+		case path == statePath:
+		case slices.Contains(removals, path):
+			leftover = append(leftover, path)
+		case slices.Contains(edited, path):
+			hand = append(hand, path)
+		default:
+			if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+				missing = append(missing, path)
+			} else {
+				stale = append(stale, path)
+			}
+		}
 	}
-	return nil
+	n := len(missing) + len(stale) + len(hand) + len(leftover)
+	if n == 0 {
+		return nil
+	}
+	out := cmd.OutOrStdout()
+	lines := []string{term.Cross(out) + " user configuration: drift"}
+	group := func(paths []string, why string) {
+		if len(paths) == 0 {
+			return
+		}
+		lines = append(lines, fmt.Sprintf("    %d file%s %s:", len(paths), plural(len(paths)), why))
+		for _, p := range paths {
+			lines = append(lines, "      - "+homeRelative(p))
+		}
+	}
+	group(missing, "missing (run `agnostic-ai sync --scope user` to create)")
+	group(stale, "out of date (run `agnostic-ai sync --scope user` to update)")
+	group(hand, "edited since the last user-level sync (move the edit into "+homeRelative(source)+", or sync with --backup to keep a .bak copy)")
+	group(leftover, "no longer generated (run `agnostic-ai sync --scope user` to remove)")
+	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
+		return fmt.Errorf("write user-level check: %w", err)
+	}
+	if len(hand) < n {
+		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "to reconcile, run: agnostic-ai sync --scope user"); err != nil {
+			return fmt.Errorf("write user-level check: %w", err)
+		}
+	}
+	return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
 }
 
 // userDrift returns every planned write that differs from disk and

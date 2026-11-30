@@ -38,8 +38,10 @@ func TestSyncUser_CheckDiffPrintsTheManagedBlockOnly(t *testing.T) {
 	if strings.Contains(out, "My own notes.") {
 		t.Errorf("text outside the managed block is not part of the diff:\n%s", out)
 	}
-	if !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "SKILL.md") {
-		t.Errorf("the error must name every drifted file, got %v", err)
+	for _, p := range []string{path, filepath.Join(home, ".claude", "skills", "tidy", "SKILL.md")} {
+		if !strings.Contains(out, "      - "+homeRelative(p)+"\n") {
+			t.Errorf("the report must name every drifted file, missing %s:\n%s", p, out)
+		}
 	}
 }
 
@@ -75,8 +77,8 @@ func TestSyncUser_PreviewsNameAFileSyncWouldRemove(t *testing.T) {
 	removed := filepath.Join(home, ".claude", "skills", "tidy", "SKILL.md")
 
 	out, _, err := runUserAgentTest("--only", "claude", "--check", "--diff")
-	if err == nil || !strings.Contains(err.Error(), removed) {
-		t.Errorf("check must name the file sync would remove, got %v", err)
+	if err == nil || !strings.Contains(out, "no longer generated") || !strings.Contains(out, "      - "+homeRelative(removed)+"\n") {
+		t.Errorf("check must name the file sync would remove, got %v:\n%s", err, out)
 	}
 	if !strings.Contains(out, "would remove "+filepath.ToSlash(removed)) {
 		t.Errorf("diff must print the removal:\n%s", out)
