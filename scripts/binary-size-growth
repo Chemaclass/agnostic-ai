@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# One summary line, one plan report and the ledger checks behind the import hints, shared by every import source.
-28672
+# One summary line held until the run ends for every source, one plan report, the reconcile revision checks and the ledger record behind the import hints.
+65536
