@@ -21,6 +21,7 @@ import (
 type skillLink struct {
 	path      string
 	canonical string
+	outputs   []string
 	changed   bool
 }
 
@@ -174,7 +175,7 @@ func planSkillLinks(captures []targetCapture, unmanaged []string) []skillLink {
 			}
 			for _, fo := range identical {
 				if fo != canonical {
-					links = append(links, skillLink{path: fo.path, canonical: canonical.path})
+					links = append(links, skillLink{path: fo.path, canonical: canonical.path, outputs: slices.Collect(maps.Keys(fo.files))})
 				}
 			}
 		}

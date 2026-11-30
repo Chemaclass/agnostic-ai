@@ -92,6 +92,91 @@ func TestSyncUntrack_RemovesFromIndexKeepsWorkingTree(t *testing.T) {
 	}
 }
 
+func TestSyncUntrack_KeepsTrackedFilesUnderGeneratedFileName(t *testing.T) {
+	for _, name := range []string{"human", "JSON"} {
+		t.Run(name, func(t *testing.T) {
+			dir, gitc := gitRepo(t)
+			testutil.Chdir(t, dir)
+			silence(t)
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [gemini]\ngitignore:\n  enabled: true\n")
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "rules", "example.md"), "---\nname: example\n---\nA rule.\n")
+			note := filepath.Join("GEMINI.md", "notes.md")
+			writeFile(t, filepath.Join(dir, note), "user notes\n")
+			gitc("add", "--", filepath.ToSlash(note))
+			gitc("commit", "-q", "-m", "track notes")
+			if err := os.Rename(filepath.Join(dir, "GEMINI.md"), filepath.Join(dir, "saved-notes")); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"--untrack"}
+			if name == "JSON" {
+				args = append(args, "--json")
+			}
+			if err := runSync(t, args...); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := os.Stat(filepath.Join(dir, "GEMINI.md")); err != nil || !info.Mode().IsRegular() {
+				t.Errorf("expected a generated GEMINI.md file, stat result %v, error %v", info, err)
+			}
+			if got := git(t, dir, "ls-files", "--", filepath.ToSlash(note)); got != filepath.ToSlash(note) {
+				t.Errorf("expected notes to remain tracked, got %q", got)
+			}
+			if got := readFile(t, filepath.Join(dir, "saved-notes", "notes.md")); got != "user notes\n" {
+				t.Errorf("saved notes = %q", got)
+			}
+		})
+	}
+}
+
+func TestSyncUntrack_SkillLinksRemoveOnlyGeneratedFilesFromIndex(t *testing.T) {
+	if !skillLinksWork() {
+		t.Skip("filesystem cannot make skill links")
+	}
+	dir, gitc := gitRepo(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	cfg := filepath.Join(dir, "agnostic-ai.yaml")
+	writeFile(t, cfg, "version: 1\ntargets: [codex, cursor]\ngitignore:\n  enabled: false\n")
+	source := filepath.Join(dir, ".agnostic-ai", "skills", "greet")
+	writeFile(t, filepath.Join(source, "SKILL.md"),
+		"---\nname: greet\ndescription: Say hi\n---\nGreet the user.\n")
+	writeFile(t, filepath.Join(source, "old.txt"), "generated asset\n")
+	if err := runSync(t); err != nil {
+		t.Fatal(err)
+	}
+	skillDir := filepath.Join(".cursor", "skills", "greet")
+	generated := filepath.ToSlash(filepath.Join(skillDir, "SKILL.md"))
+	note := filepath.ToSlash(filepath.Join(skillDir, "notes.md"))
+	writeFile(t, filepath.Join(dir, note), "user notes\n")
+	oldAsset := filepath.ToSlash(filepath.Join(skillDir, "old.txt"))
+	gitc("add", "--", generated, note, oldAsset)
+	gitc("commit", "-q", "-m", "track skill files")
+	if err := os.Rename(filepath.Join(dir, note), filepath.Join(dir, "saved-notes.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, oldAsset), filepath.Join(dir, "saved-asset.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(source, "old.txt")); err != nil {
+		t.Fatal(err)
+	}
+	canonical := filepath.Join(dir, ".agents", "skills", "greet", "old.txt")
+	writeFile(t, canonical, "edited asset\n")
+	writeFile(t, cfg, sharedSkillsCfg+"gitignore:\n  enabled: true\n")
+
+	if err := runSync(t, "--untrack"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Readlink(filepath.Join(dir, skillDir)); err != nil {
+		t.Errorf("expected a shared skill link: %v", err)
+	}
+	if got := git(t, dir, "ls-files", "--", generated, note, oldAsset); got != note+"\n"+oldAsset {
+		t.Errorf("expected the user note and former asset to stay tracked, got %q", got)
+	}
+	if got := readFile(t, canonical); got != "edited asset\n" {
+		t.Errorf("kept asset = %q", got)
+	}
+}
+
 func TestSyncUntrackJSON_ListsTrackedThenUntracked(t *testing.T) {
 	untrackFixture(t)
 	silence(t)
@@ -247,16 +332,16 @@ func TestSyncUntrack_QuietStillWarnsOtherClones(t *testing.T) {
 	}
 }
 
-func TestGitTrackedAndIgnored_ReturnsOnlyCandidatesAndFilesUnderCandidateDirs(t *testing.T) {
+func TestGitTrackedAndIgnored_MatchesExactPaths(t *testing.T) {
 	dir, gitc := gitRepo(t)
-	for _, p := range []string{"out/a.md", "other/b.md", "skills/s/SKILL.md", "a[X]b.txt", "aXb.txt", "sub/out/c.md"} {
+	for _, p := range []string{"out/a.md", "other/b.md", "skills/s/SKILL.md", "skills/s/notes.md", "a[X]b.txt", "aXb.txt", "sub/out/c.md"} {
 		writeFile(t, filepath.Join(dir, p), "x\n")
 	}
 	gitc("add", "-A")
 	gitc("commit", "-q", "-m", "base")
 	writeFile(t, filepath.Join(dir, ".gitignore"), "out/\nother/\nskills/\na*b.txt\n")
 
-	got := gitTrackedAndIgnored(dir, []string{"./out/a.md", "skills/s/", "a[X]b.txt", "missing.md", "../outside.md"})
+	got := gitTrackedAndIgnored(dir, []string{"./out/a.md", "skills/s/", "skills/s/SKILL.md", "a[X]b.txt", "missing.md", "../outside.md"})
 	want := []string{"a[X]b.txt", "out/a.md", "skills/s/SKILL.md"}
 	if !slices.Equal(got, want) {
 		t.Errorf("gitTrackedAndIgnored = %v, want %v", got, want)
