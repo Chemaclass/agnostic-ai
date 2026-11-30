@@ -73,7 +73,7 @@ func runOverviewChecks(root string, cfg *config.Config, b spec.Bundle) overviewC
 // runOverviewChecksWith is runOverviewChecks that skips the drift check,
 // and with it the rendering and reading of generated files, when
 // compareInstalled is false.
-func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compareInstalled bool) overviewChecks {
+func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compareInstalled bool, outputs ...runOutput) overviewChecks {
 	overviewChecksMu.Lock()
 	defer overviewChecksMu.Unlock()
 	// Every capture asks the sync ledger what the last sync wrote; read
@@ -93,7 +93,7 @@ func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compa
 		out.findings[i].Message = servedFindingMessage(out.findings[i].Message)
 	}
 	setFindingOpenPaths(out.findings, root)
-	out.findings = append(out.findings, overviewUserLayerFindings()...)
+	out.findings = append(out.findings, overviewUserLayerFindings(outputs...)...)
 	return out
 }
 
@@ -101,7 +101,7 @@ func runOverviewChecksWith(root string, cfg *config.Config, b spec.Bundle, compa
 // user setup, which reaches every project, marked with its layer. The
 // doctor checks read a project's files, so the user setup has none. A
 // missing user setup has no findings.
-func overviewUserLayerFindings() []overview.Finding {
+func overviewUserLayerFindings(outputs ...runOutput) []overview.Finding {
 	source, err := userSourceRoot()
 	if err != nil {
 		return nil
@@ -112,7 +112,7 @@ func overviewUserLayerFindings() []overview.Finding {
 	configPath := userConfigPaths(source)[0]
 	display := func(path string) string { return userOverviewPath(source, path) }
 	var findings []overview.Finding
-	scope, err := loadCheckScope(true)
+	scope, err := loadCheckScope(true, outputs...)
 	if err != nil {
 		findings = []overview.Finding{{
 			Source:      overview.SourceLint,
@@ -410,7 +410,7 @@ func overviewInputsWith(root string, compareInstalled bool, outputs ...runOutput
 	if err != nil {
 		return overview.Inputs{}, err
 	}
-	checks := runOverviewChecksWith(".", cfg, b, compareInstalled)
+	checks := runOverviewChecksWith(".", cfg, b, compareInstalled, outputs...)
 	snapshot, err := overviewSnapshot(cfg, b, checks)
 	if err != nil {
 		return overview.Inputs{}, err

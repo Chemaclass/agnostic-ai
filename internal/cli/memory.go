@@ -401,11 +401,11 @@ func projectMemoryReaders(cfg *config.Config, bundle spec.Bundle) memoryReaders 
 
 // memoryLintReaders returns the readers of the project at root, or none
 // when it has no config.
-func memoryLintReaders(root string) (memoryReaders, error) {
+func memoryLintReaders(root string, out runOutput) (memoryReaders, error) {
 	if _, _, missing := config.ResolveConfigPath(root); missing != nil {
 		return memoryReaders{}, nil
 	}
-	cfg, bundle, err := loadProject(root)
+	cfg, bundle, err := loadProject(root, out)
 	if err != nil {
 		return memoryReaders{}, err
 	}
@@ -787,7 +787,7 @@ func newMemoryLintCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root := memoryCommandRoot()
-			readers, err := memoryLintReaders(root)
+			readers, err := memoryLintReaders(root, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -839,7 +839,7 @@ func newMemoryIndexCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			readers, err := memoryLintReaders(root)
+			readers, err := memoryLintReaders(root, outputFor(cmd))
 			if err != nil {
 				return err
 			}

@@ -518,7 +518,7 @@ func (t *againstTree) previousRef() string {
 // A run narrowed to some targets skips the comparison, since the other
 // targets' outputs are not in reports. The note says what the check could
 // not compare, for the caller to print.
-func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport) ([]string, string, error) {
+func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport, out runOutput) ([]string, string, error) {
 	if filtered {
 		return nil, "", nil
 	}
@@ -534,7 +534,7 @@ func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport) ([]st
 	skipped := func(err error) ([]string, string, error) {
 		return nil, fmt.Sprintf("the %s state could not be rendered (%v), so outputs of a deleted spec were not checked", prev, err), nil
 	}
-	cfg, _, err := loadProject(".")
+	cfg, _, err := loadProject(".", out)
 	if err != nil {
 		return nil, "", err
 	}
@@ -543,7 +543,7 @@ func (t *againstTree) droppedOutputs(filtered bool, reports []driftReport) ([]st
 	} else if same {
 		return nil, "", nil
 	}
-	before, err := renderRef(t.toplevel, t.prefix, prev, filepath.Join(t.scratch, "previous"), configuredSources(cfg))
+	before, err := renderRef(t.toplevel, t.prefix, prev, filepath.Join(t.scratch, "previous"), configuredSources(cfg), out)
 	if err != nil {
 		return skipped(err)
 	}
@@ -631,7 +631,7 @@ func (t *againstTree) sameInputs(ref string) (bool, error) {
 // can differ from the committed bytes and never counts as proof. The
 // working directory is restored. A project directory ref does not hold
 // renders nothing.
-func renderRef(toplevel, prefix, ref, dir string, sources []string) (map[string]string, error) {
+func renderRef(toplevel, prefix, ref, dir string, sources []string, outputs ...runOutput) (map[string]string, error) {
 	origin, err := os.Getwd()
 	if err != nil {
 		return nil, err
@@ -705,7 +705,7 @@ func renderRef(toplevel, prefix, ref, dir string, sources []string) (map[string]
 	if err := checkoutPaths(toplevel, env, dir, includes); err != nil {
 		return nil, err
 	}
-	return plannedOutputs()
+	return plannedOutputs(outputs...)
 }
 
 // gitSymlinkMode is the index mode of a symlink entry.
@@ -780,8 +780,8 @@ func checkoutPaths(toplevel string, env []string, dir string, paths []string) er
 // configured target and returns each path sync would write with its
 // content. Its warnings, notes, and verbose lines stay quiet: the checked
 // state's render already reported what applies.
-func plannedOutputs() (map[string]string, error) {
-	out := quietOutput(defaultOutput())
+func plannedOutputs(outputs ...runOutput) (map[string]string, error) {
+	out := quietOutput(selectOutput(outputs))
 	cfg, b, err := loadProject(".", out)
 	if err != nil {
 		return nil, err

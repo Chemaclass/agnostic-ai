@@ -24,7 +24,7 @@ func emitAgent(sess *emit.Session, a spec.Entry, agentsDir string, dryRun bool) 
 	if sess.IsUnmanaged(path) {
 		return false, sess.WriteFile(path, "", dryRun)
 	}
-	md, hadTools := agentMarkdown(a)
+	md, hadTools := agentMarkdown(a, sess.Notes())
 	return hadTools, sess.WriteFile(path, emit.WithHeader(md, emit.FormatMarkdown), dryRun)
 }
 
@@ -34,7 +34,7 @@ func emitAgent(sess *emit.Session, a spec.Entry, agentsDir string, dryRun bool) 
 // tools field, so an allowlist cannot restrict a Cursor subagent and is
 // deliberately not written. `readonly: true` is the coarse equivalent
 // Cursor does document.
-func agentMarkdown(a spec.Entry) (string, bool) {
+func agentMarkdown(a spec.Entry, notes *emit.Notes) (string, bool) {
 	resolved := emit.ResolveMeta(a.Meta, target)
 	hadTools := len(emit.ToolNames(resolved["tools"])) > 0
 	desc, _ := resolved["description"].(string)
@@ -47,7 +47,7 @@ func agentMarkdown(a spec.Entry) (string, bool) {
 	}
 	keys := []string{"name", "description"}
 	delete(resolved, "is_background")
-	if background, ok := (emit.AgentLimit{Portable: emit.AgentBackground, Native: "is_background", TopLevelNative: true}).Value(a, target); ok {
+	if background, ok := (emit.AgentLimit{Portable: emit.AgentBackground, Native: "is_background", TopLevelNative: true}).ValueInto(notes, a, target); ok {
 		resolved["is_background"] = background
 	}
 	for _, k := range []string{"model", "readonly", "is_background"} {

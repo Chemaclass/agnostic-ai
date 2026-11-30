@@ -149,7 +149,9 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		_, path, _ := strings.Cut(line, " ")
 		return path == configFile
 	})
-	cfg, b, err := loadPreviewProject()
+	out := outputFor(cmd)
+	out.notes = adapters.NewNotes(io.Discard)
+	cfg, b, err := loadPreviewProject(out)
 	if err != nil {
 		return err
 	}
@@ -172,7 +174,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	// file at a legacy path to a backup. The emitter notes each one it
 	// would make.
 	stopSideWrites := adapters.PlanSideWrites()
-	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{})
+	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out})
 	side := stopSideWrites()
 	if err != nil {
 		return err
@@ -188,11 +190,11 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	}
 	// What the sync does with a hand edit is asked of a session set up
 	// as the real pass sets up its own, so the emitter's checks decide.
-	renders := newTargetRenders(cfg, b)
+	renders := newTargetRenders(cfg, b, out.notes)
 	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.state.Outputs)
 	edits := editGuardFor(false, ledger.state).backingUpMCPFiles(unledgered).
 		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported))
-	sess := newMainSession(cfg, false, edits)
+	sess := newMainSession(cfg, false, edits, out)
 	if project != "" {
 		// The copy has no .git, so the version Git holds comes from the
 		// project.
@@ -250,8 +252,8 @@ func planLinePath(line string) string {
 // loadPreviewProject loads the project in the preview copy, the way the
 // sync loads it, with each absolute source folder read from its copy:
 // the import wrote there, and the real sync reads what it wrote.
-func loadPreviewProject() (*config.Config, spec.Bundle, error) {
-	cfg, _, err := loadValidConfig(".")
+func loadPreviewProject(out runOutput) (*config.Config, spec.Bundle, error) {
+	cfg, _, err := loadValidConfig(".", out)
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}

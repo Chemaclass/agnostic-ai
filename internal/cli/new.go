@@ -131,7 +131,7 @@ func newNewCmd() *cobra.Command {
 			if !slugRe.MatchString(name) {
 				return fmt.Errorf("invalid name %q; use lowercase letters, digits, and hyphens (e.g. no-console-log)", name)
 			}
-			place, err := resolveNewPlace(scope, kind, name)
+			place, err := resolveNewPlace(scope, kind, name, outputFor(cmd))
 			if err != nil {
 				return err
 			}

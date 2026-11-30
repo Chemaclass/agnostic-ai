@@ -103,7 +103,7 @@ func newLintCmd() *cobra.Command {
 						return fmt.Errorf("--files: %w", err)
 					}
 				}
-				findings, err := lintFindingsForFiles(files)
+				findings, err := lintFindingsForFiles(files, outputFor(cmd))
 				if err != nil {
 					return err
 				}

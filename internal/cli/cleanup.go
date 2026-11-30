@@ -83,7 +83,7 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 // skipped silently.
 func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
 	out := selectOutput(outputs)
-	cfg, b, err := loadProject(root)
+	cfg, b, err := loadProject(root, out)
 	if err != nil {
 		return err
 	}
@@ -138,7 +138,7 @@ func syncBackupPaths(cfg *config.Config, b spec.Bundle) ([]string, error) {
 		seen[bak] = true
 		out = append(out, bak)
 	}
-	sess := adapters.NewSession()
+	sess := adapters.NewPredictingSession()
 	for _, t := range cfg.Targets {
 		adapter, err := adapters.Resolve(t)
 		if err != nil {

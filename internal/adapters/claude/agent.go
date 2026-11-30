@@ -55,7 +55,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		path := filepath.Join(dir, agent.Name+".md")
 		managed := !sess.IsUnmanaged(path)
 		if managed {
-			agent = emit.WithValidAgentLimits(agent, target, emit.AgentMaxTurns, emit.AgentBackground)
+			agent = emit.WithValidAgentLimitsInto(sess.Notes(), agent, target, emit.AgentMaxTurns, emit.AgentBackground)
 		}
 		meta, keys := agentMeta(agent)
 		if emptyToolList(meta) {

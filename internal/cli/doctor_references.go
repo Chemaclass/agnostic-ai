@@ -36,8 +36,8 @@ type referenceFinding struct {
 // the project root (a skill commonly links a project file by its
 // repo-relative path), or when doctor.check-references.ignore names its
 // destination (#1342).
-func collectReferenceFindings(targets []string) (findings []referenceFinding, docs int, err error) {
-	cfg, b, err := loadProject(".")
+func collectReferenceFindings(targets []string, outputs ...runOutput) (findings []referenceFinding, docs int, err error) {
+	cfg, b, err := loadProject(".", outputs...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -188,7 +188,7 @@ func skillSourceByRender(sess *adapters.Session, adapter adapters.Adapter, b spe
 // --check-references and returns the number of broken links.
 func reportBrokenReferences(cmd *cobra.Command, targets []string) (int, error) {
 	section := newDoctorSection(cmd, "Skill references:")
-	findings, docs, err := collectReferenceFindings(targets)
+	findings, docs, err := collectReferenceFindings(targets, outputFor(cmd))
 	if err != nil {
 		return 0, err
 	}

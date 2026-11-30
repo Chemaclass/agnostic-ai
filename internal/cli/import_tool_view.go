@@ -586,7 +586,7 @@ func setImportDrops(path string, lost []string) {
 // loadImportProject loads the project as the running import sees it: a
 // preview reads source directories outside the project from their copies.
 func loadImportProject(root string) (*config.Config, spec.Bundle, error) {
-	cfg, b, err := loadProject(root)
+	cfg, b, err := loadProject(root, importRunOutput())
 	if err != nil || len(importSourceCopies) == 0 {
 		return cfg, b, err
 	}

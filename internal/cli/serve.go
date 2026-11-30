@@ -359,7 +359,7 @@ func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts s
 	if switches != nil {
 		peer = switches.peer
 	}
-	mux.Handle(editSpecMovePath, newSpecMoveHandler(editRoot, opts.UserLevel, peer))
+	mux.Handle(editSpecMovePath, newSpecMoveHandler(editRoot, opts.UserLevel, peer, muxOpts.output.orDefault()))
 	if switches != nil {
 		mux.Handle(switchPath, switches)
 		if switches.peer != nil && switches.peer.userLevel {

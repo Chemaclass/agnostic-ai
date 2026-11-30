@@ -36,7 +36,7 @@ func newDoctorRTKCmd() *cobra.Command {
 			if strings.TrimSpace(command) == "" || len(command) > 8192 {
 				return errors.New("--command must contain between 1 and 8192 bytes")
 			}
-			report, err := collectRTKReport(command)
+			report, err := collectRTKReport(command, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -100,9 +100,9 @@ func (rules *rtkPermissionRules) UnmarshalJSON(body []byte) error {
 	return nil
 }
 
-func collectRTKReport(command string) (rtkReport, error) {
+func collectRTKReport(command string, outputs ...runOutput) (rtkReport, error) {
 	report := rtkReport{Command: command, Status: "missing", Runtime: "unknown", Hooks: []string{}, Warnings: []string{}, Original: rtkDecision{Decision: "unknown", Rules: []string{}}, Rewritten: rtkDecision{Decision: "unknown", Rules: []string{}}}
-	cfg, bundle, err := loadProject(".")
+	cfg, bundle, err := loadProject(".", outputs...)
 	if err != nil {
 		return report, err
 	}

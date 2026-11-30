@@ -27,7 +27,7 @@ type newPlace struct {
 // resolveNewPlace returns the file new creates for kind and name at
 // scope. A project or local spec needs a project; a user spec goes to
 // the home sync --scope user reads, from any directory.
-func resolveNewPlace(scope, kind, name string) (newPlace, error) {
+func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, error) {
 	if scope == specScopeUser {
 		source, err := userSourceRoot()
 		if err != nil {
@@ -63,7 +63,7 @@ func resolveNewPlace(scope, kind, name string) (newPlace, error) {
 	if err := stopOnMissingPacks("."); err != nil {
 		return newPlace{}, err
 	}
-	cfg, bundle, err := loadProject(".")
+	cfg, bundle, err := loadProject(".", outputs...)
 	if err != nil {
 		return newPlace{}, fmt.Errorf("new --scope %s reads the project's specs to tell a new one from a change to a shared one: %w", specScopeLocal, err)
 	}

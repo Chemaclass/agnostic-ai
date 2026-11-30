@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func TestExecute_SyncReportsNotesAfterQuietGraph(t *testing.T) {
@@ -147,5 +149,59 @@ func TestExecute_HonorsTheWarningDefaultAndExplicitWriter(t *testing.T) {
 	run(&explicit)
 	if got := explicit.String(); got != "test warning\n" {
 		t.Errorf("explicit writer should receive the warning, got %q", got)
+	}
+}
+
+func TestExecute_StatusReportsRequiresThroughItsOwnWriter(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	t.Setenv(envUserRoot, t.TempDir())
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\nrequires: \">=0.100.0\"\n")
+
+	var stderr bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(io.Discard)
+	root.SetErr(&stderr)
+	if _, err := Execute(root, []string{"status"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), "not a release build") {
+		t.Errorf("status must report the unchecked requirement on its error writer, got %q", &stderr)
+	}
+	stderr.Reset()
+	if _, err := Execute(root, []string{"status", "-q"}); err != nil {
+		t.Fatal(err)
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("quiet status emitted a diagnostic: %s", &stderr)
+	}
+}
+
+func TestExecute_SyncReportsInvalidNativeAgentLimits(t *testing.T) {
+	for _, tc := range []struct {
+		target, field, portable string
+	}{
+		{"claude", "maxTurns", "4"},
+		{"qwen", "maxTurns", "4"},
+		{"cursor", "background", "true"},
+		{"opencode", "maxTurns", "4"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			dir := testutil.TempCwd(t)
+			t.Setenv(envUserRoot, t.TempDir())
+			writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+tc.target+"]\n")
+			meta := "name: limits\ndescription: Test an agent limit.\n" + tc.field + ": " + tc.portable + "\nx-" + tc.target + ": {" + tc.field + ": invalid}\n"
+			writeFile(t, filepath.Join(dir, ".agnostic-ai", "agents", "limits.md"), "---\n"+meta+"---\nDo work.\n")
+
+			root := NewRootCmd("test")
+			root.SetOut(io.Discard)
+			var stderr bytes.Buffer
+			root.SetErr(&stderr)
+			if _, err := Execute(root, []string{"sync", "--gitignore=off", "--jobs=1"}); err != nil {
+				t.Fatal(err)
+			}
+			if want := "x-" + tc.target + "." + tc.field + " on agent limits"; !strings.Contains(stderr.String(), want) {
+				t.Errorf("sync diagnostic lacks %q: %s", want, &stderr)
+			}
+		})
 	}
 }

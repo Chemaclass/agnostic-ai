@@ -443,7 +443,7 @@ func matchesRenderedView(root, srcName, source, body string) bool {
 	}
 	// Inlined rules and code review sections decide whether CLAUDE.md
 	// imports AGENTS.md or repeats its text, so retry with the specs.
-	_, bundle, err := loadProject(root)
+	_, bundle, err := loadProject(root, importRunOutput())
 	if err != nil {
 		return false
 	}

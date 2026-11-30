@@ -47,7 +47,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			}
 			continue
 		}
-		a = emit.WithValidAgentLimits(a, target, emit.AgentMaxTurns, emit.AgentBackground)
+		a = emit.WithValidAgentLimitsInto(sess.Notes(), a, target, emit.AgentMaxTurns, emit.AgentBackground)
 		resolved := emit.ResolveMeta(a.Meta, target)
 		description, _ := resolved["description"].(string)
 		if description == "" {

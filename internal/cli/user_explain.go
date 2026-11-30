@@ -19,7 +19,7 @@ import (
 // key of a user settings file. A settings key a later spec overrides is
 // not this spec's to claim.
 func runExplainUser(cmd *cobra.Command, input string, jsonOut bool) error {
-	scope, err := loadCheckScope(true)
+	scope, err := loadCheckScope(true, outputFor(cmd))
 	if err != nil {
 		return err
 	}

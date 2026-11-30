@@ -110,7 +110,7 @@ func dropGeneratedCursorAllowlist(root string, doc *yaml.Node) {
 		if err := doc.Content[i+1].Decode(&native); err != nil {
 			return
 		}
-		_, bundle, err := loadProject(root)
+		_, bundle, err := loadProject(root, importRunOutput())
 		if err != nil {
 			return
 		}

@@ -412,7 +412,7 @@ func runEmptyTargets(cmd *cobra.Command, f syncFlags, cfg *config.Config, tree *
 			kept = true
 		}
 		if tree != nil {
-			dropped, _, err := tree.droppedOutputs(false, nil)
+			dropped, _, err := tree.droppedOutputs(false, nil, outputFor(cmd))
 			if err != nil {
 				return err
 			}
@@ -602,7 +602,7 @@ func (r syncRun) checkDrift() error {
 	}
 	var linkFailures []againstSkillLinkFailure
 	if tree != nil {
-		dropped, note, err := tree.droppedOutputs(f.filtered(), reports)
+		dropped, note, err := tree.droppedOutputs(f.filtered(), reports, r.output.orDefault())
 		if err != nil {
 			return err
 		}

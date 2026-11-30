@@ -68,7 +68,7 @@ func runUpgradeRequires(outputs ...runOutput) error {
 		}
 		out.summaryf("%s adopted agnostic-ai %s in %s\n", out.tick(), version, strings.Join(paths, ", "))
 	}
-	if hint := pendingMigrationHint(projectMigrationScope(".")); hint != "" {
+	if hint := pendingMigrationHint(projectMigrationScope(".", out)); hint != "" {
 		out.summaryf("%s %s\n", out.bang(), hint)
 	}
 	return nil

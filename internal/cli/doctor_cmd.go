@@ -191,7 +191,7 @@ func runDoctorJSON(cmd *cobra.Command, opts doctorOptions) error {
 	}
 	var refs []referenceFinding
 	if opts.checkRefs {
-		if refs, _, err = collectReferenceFindings(targets); err != nil {
+		if refs, _, err = collectReferenceFindings(targets, outputFor(cmd)); err != nil {
 			return err
 		}
 	}
