@@ -17,6 +17,7 @@ func TestCopilotSharesRootAgents_OnlyAtTheNativePath(t *testing.T) {
 		{"default path", "", true},
 		{"native path set explicitly", ".github/copilot-instructions.md", true},
 		{"native path, unclean spelling", "./.github/copilot-instructions.md", true},
+		{"native path, Windows separators", `.github\copilot-instructions.md`, true},
 		{"override elsewhere", "COPILOT.md", false},
 		{"override in .github", ".github/COPILOT.md", false},
 	} {

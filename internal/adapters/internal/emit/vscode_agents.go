@@ -4,8 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"path/filepath"
+	"path"
 	"slices"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -30,7 +31,14 @@ const VSCodeCopilotInstructions = ".github/copilot-instructions.md"
 // With outputs.copilot.file elsewhere VS Code never loads Copilot's
 // file, so AGENTS.md is its only instructions file and stays on.
 func CopilotSharesRootAgents(cfg *config.Config) bool {
-	return copilotBesideRootAgents(cfg) && filepath.Clean(EntryPointPath(cfg, "copilot")) == VSCodeCopilotInstructions
+	return copilotBesideRootAgents(cfg) && IsVSCodeCopilotInstructions(EntryPointPath(cfg, "copilot"))
+}
+
+// IsVSCodeCopilotInstructions reports whether p names the file VS Code
+// chat loads. It compares slash forms, so a Windows spelling matches on
+// any OS.
+func IsVSCodeCopilotInstructions(p string) bool {
+	return path.Clean(strings.ReplaceAll(p, `\`, "/")) == VSCodeCopilotInstructions
 }
 
 // copilotBesideRootAgents reports whether Copilot is selected next to

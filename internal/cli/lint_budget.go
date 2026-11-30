@@ -174,7 +174,9 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 		return nil, err
 	}
 	fileOf := map[string]entryPointFile{}
-	var agentsFile *entryPointFile
+	// vscodeFile is .github/copilot-instructions.md, the one Copilot
+	// file VS Code chat loads, whichever target writes it.
+	var agentsFile, vscodeFile *entryPointFile
 	for i, f := range files {
 		// A user-owned file holds whatever the user wrote, not this.
 		if cfg.IsUnmanaged(f.Path) {
@@ -182,6 +184,9 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 		}
 		if f.Path == "AGENTS.md" {
 			agentsFile = &files[i]
+		}
+		if adapters.IsVSCodeCopilotInstructions(f.Path) {
+			vscodeFile = &files[i]
 		}
 		for _, t := range f.Readers {
 			// Trae reads AGENTS.md only once its switch is on.
@@ -201,7 +206,13 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 		if t == "trae" {
 			load.path = trae.RulesDir(cfg)
 		}
-		if f, ok := fileOf[t]; ok {
+		f, ok := fileOf[t]
+		// With Copilot's file moved elsewhere, VS Code chat still loads
+		// the native file another target writes, not Copilot's own.
+		if t == "copilot" && vscodeFile != nil && (!ok || !adapters.IsVSCodeCopilotInstructions(f.Path)) {
+			f, ok = *vscodeFile, true
+		}
+		if ok {
 			load.path = f.Path
 			load.setFile(f.Path, f.Content, f.Layers)
 			// `@AGENTS.md` in the entry point loads that file whole too.
@@ -210,7 +221,7 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 			}
 		}
-		if t == "copilot" && agentsFile != nil && adapters.VSCodeReadsRootAgents(cfg) {
+		if t == "copilot" && agentsFile != nil && (adapters.VSCodeReadsRootAgents(cfg) || vscodeFile != nil && adapters.VSCodeAgentsMdOnAfter(cfg, true)) {
 			load.add("AGENTS.md", wordsIn(agentsFile.Content))
 			load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 		}

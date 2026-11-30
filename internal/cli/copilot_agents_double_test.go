@@ -176,3 +176,20 @@ func TestSync_MovingTheCopilotFileReleasesTheVSCodeSetting(t *testing.T) {
 		t.Errorf("want only the user's key left:\n%s", got)
 	}
 }
+
+// With Copilot moved to COPILOT.md, VS Code still loads the native
+// .github/copilot-instructions.md another target writes, plus AGENTS.md.
+// Copilot's budget counts those two, not COPILOT.md (#4279).
+func TestLint_CountsTheNativeFilesVSCodeLoadsWithACopilotFileOverride(t *testing.T) {
+	budgetProject(t, "targets: [copilot, claude, codex]\noutputs:\n  copilot:\n    file: COPILOT.md\n  claude:\n    file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(80)+"\n")
+	runSyncOK(t)
+
+	line := copilotBudgetLine(t)
+	if !strings.Contains(line, ".github/copilot-instructions.md") || !strings.Contains(line, "AGENTS.md ") {
+		t.Errorf("copilot's line lacks the two files VS Code loads:\n%s", line)
+	}
+	if strings.Contains(line, "COPILOT.md") {
+		t.Errorf("VS Code never loads COPILOT.md:\n%s", line)
+	}
+}
