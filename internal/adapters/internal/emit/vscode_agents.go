@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
-	"unicode"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
@@ -37,59 +35,11 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 
 // IsVSCodeCopilotInstructions reports whether sync writes p at the file
 // VS Code chat loads. It cleans p as the writer does: a backslash
-// separates on Windows and is part of the name elsewhere. A case-only
-// spelling is that file when each directory holding a component that
-// differs in case folds case, as that directory shows on disk now.
+// separates on Windows and is part of the name elsewhere. A spelling
+// that differs only in case counts as moved, on every filesystem, so the
+// answer never depends on what is on disk.
 func IsVSCodeCopilotInstructions(p string) bool {
-	return sameVSCodeCopilotPath(p, dirFoldsCase)
-}
-
-// sameVSCodeCopilotPath compares p with the native path. A component
-// that differs only in case matches when foldsCase says the directory
-// holding it, spelled as p spells it, ignores case.
-func sameVSCodeCopilotPath(p string, foldsCase func(dir string) bool) bool {
-	sep := string(filepath.Separator)
-	got := strings.Split(filepath.Clean(p), sep)
-	want := strings.Split(filepath.FromSlash(VSCodeCopilotInstructions), sep)
-	if len(got) != len(want) || !strings.EqualFold(strings.Join(got, sep), strings.Join(want, sep)) {
-		return false
-	}
-	for i := range got {
-		if got[i] != want[i] && !foldsCase(filepath.Join(append([]string{"."}, got[:i]...)...)) {
-			return false
-		}
-	}
-	return true
-}
-
-// dirFoldsCase reports whether dir ignores case, read from disk without
-// writing: it stats one of dir's entries under a case-swapped name and
-// compares the two with os.SameFile. A missing or empty directory, or one
-// whose entries hold no letters, proves nothing and reports false.
-func dirFoldsCase(dir string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		swapped := swapCase(e.Name())
-		if swapped == e.Name() {
-			continue
-		}
-		orig, errOrig := os.Stat(filepath.Join(dir, e.Name()))
-		alt, errAlt := os.Stat(filepath.Join(dir, swapped))
-		return errOrig == nil && errAlt == nil && os.SameFile(orig, alt)
-	}
-	return false
-}
-
-func swapCase(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsUpper(r) {
-			return unicode.ToLower(r)
-		}
-		return unicode.ToUpper(r)
-	}, s)
+	return filepath.Clean(p) == filepath.FromSlash(VSCodeCopilotInstructions)
 }
 
 // CopilotBesideRootAgents reports whether Copilot is selected next to

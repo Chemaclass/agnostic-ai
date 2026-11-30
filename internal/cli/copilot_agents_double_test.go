@@ -254,26 +254,23 @@ func TestLint_CountsRulesInlinedInTheCopilotRulesFileOnce(t *testing.T) {
 	}
 }
 
-// A case-only spelling of the native path is the same file where .github
-// folds case, so sync treats it as native there only. Without .github
-// before the write, nothing proves it, so the key stays alone.
-func TestSync_CaseOnlyCopilotFileFollowsTheGithubDirectory(t *testing.T) {
+// A Copilot file spelled with different case counts as moved on every
+// filesystem, so sync leaves the key alone and stays in step on the next
+// check, with or without .github already there.
+func TestSync_CaseOnlyCopilotFileCountsAsMoved(t *testing.T) {
 	for name, github := range map[string]bool{"existing .github": true, "no .github yet": false} {
 		t.Run(name, func(t *testing.T) {
 			budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .github/Copilot-Instructions.md\n")
 			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
-			native := false
 			if github {
 				writeFile(t, ".github/CODEOWNERS", "* @team\n")
-				_, err := os.Stat(".github/codeowners")
-				native = err == nil
 			}
 
 			runSyncOK(t)
-			got, _ := os.ReadFile(vscodeSettings)
-			if set := strings.Contains(string(got), agentsMdOff); set != native {
-				t.Errorf("key set = %v, want %v:\n%s", set, native, got)
+			if _, err := os.Stat(vscodeSettings); err == nil {
+				t.Errorf("%s written:\n%s", vscodeSettings, readFile(t, vscodeSettings))
 			}
+			runSyncOK(t, "--check")
 		})
 	}
 }
