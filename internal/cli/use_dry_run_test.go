@@ -47,7 +47,7 @@ func useOutput(t *testing.T, args ...string) (string, error) {
 // useStateSnapshot is the project and HOME, every file and its bytes.
 func useStateSnapshot(t *testing.T, dir, home string) [2]map[string]string {
 	t.Helper()
-	return [2]map[string]string{snapshotProject(t, dir), snapshotProject(t, home)}
+	return [2]map[string]string{useSnapshot(t, dir), useSnapshot(t, home)}
 }
 
 func assertUnchanged(t *testing.T, before, after [2]map[string]string) {
@@ -331,11 +331,11 @@ func TestUseDryRun_MatchesTheRealRun(t *testing.T) {
 				t.Fatalf("use %s --dry-run: %v\n%s", tc.tool, err, out)
 			}
 			planned := plannedPaths(out)
-			before := snapshotProject(t, dir)
+			before := useSnapshot(t, dir)
 			if real, err := useOutput(t, "use", tc.tool); err != nil {
 				t.Fatalf("use %s: %v\n%s", tc.tool, err, real)
 			}
-			changed := useRunChanges(before, snapshotProject(t, dir))
+			changed := useRunChanges(before, useSnapshot(t, dir))
 			if !slices.Equal(planned, changed) {
 				t.Errorf("the dry run planned\n  %s\nthe real run changed\n  %s\ndry run output:\n%s",
 					strings.Join(planned, "\n  "), strings.Join(changed, "\n  "), out)

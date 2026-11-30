@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,14 +19,68 @@ func assertDryRunMatchesRealRun(t *testing.T, dir, tool string) string {
 		t.Fatalf("use %s --dry-run: %v\n%s", tool, err, out)
 	}
 	planned := slices.DeleteFunc(plannedPaths(out), filepath.IsAbs)
-	before := snapshotProject(t, dir)
+	before := useSnapshot(t, dir)
 	if real, err := useOutput(t, "use", tool); err != nil {
 		t.Fatalf("use %s: %v\n%s", tool, err, real)
 	}
-	changed := useRunChanges(before, snapshotProject(t, dir))
+	changed := useRunChanges(before, useSnapshot(t, dir))
 	if !slices.Equal(planned, changed) {
 		t.Errorf("the dry run planned\n  %s\nthe real run changed\n  %s\ndry run output:\n%s",
 			strings.Join(planned, "\n  "), strings.Join(changed, "\n  "), out)
+	}
+	// A backup the plan names is there after the real run.
+	for _, path := range planned {
+		if strings.Contains(filepath.Base(path), ".bak") {
+			if _, err := os.Lstat(filepath.Join(dir, path)); err != nil {
+				t.Errorf("the plan names the backup %s, the real run kept none: %v", path, err)
+			}
+		}
+	}
+	return out
+}
+
+// useSnapshot records each file under root by mode and bytes, and each
+// symlink by its target without following it, dangling or not, so a
+// link the run makes, changes or removes counts as a change.
+func useSnapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			out[rel] = "<link " + filepath.ToSlash(target) + ">"
+		case d.IsDir():
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			out[rel] = "<dir " + info.Mode().String() + ">"
+		default:
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			out[rel] = info.Mode().String() + "\n" + string(data)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("snapshot %s: %v", root, err)
 	}
 	return out
 }
