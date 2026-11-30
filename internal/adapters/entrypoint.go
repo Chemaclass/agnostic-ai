@@ -447,3 +447,6 @@ func ApplyImportModeWithSpans(body, mode string) (string, []ImportSpan, error) {
 
 // VSCodeReadsRootAgents re-exports emit.VSCodeReadsRootAgents.
 func VSCodeReadsRootAgents(cfg *config.Config) bool { return emit.VSCodeReadsRootAgents(cfg) }
+
+// VSCodeReadsRootAgentsNow re-exports emit.VSCodeReadsRootAgentsNow.
+func VSCodeReadsRootAgentsNow(cfg *config.Config) bool { return emit.VSCodeReadsRootAgentsNow(cfg) }

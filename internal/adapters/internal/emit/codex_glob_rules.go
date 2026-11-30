@@ -83,14 +83,14 @@ func reportCodexGlobFallback(n *Notes, cfg *config.Config, target string, r spec
 		return nil
 	default:
 		if !cfg.IsUnmanaged(destination) {
-			n.TargetText("codex", spec.KindRule, 1, message)
+			n.CodexGlobFallback(message)
 		}
 		return nil
 	}
 }
 
 // codexGlobNotesOnly keeps the Codex glob fallback notes alone.
-var codexGlobNotesOnly = &Notes{discard: true, targetText: true}
+var codexGlobNotesOnly = &Notes{discard: true, codexGlob: true}
 
 // NoteCodexGlobFallbacks records the note for each rule in b that codex
 // loads from content because its globs fit no directory. content is the

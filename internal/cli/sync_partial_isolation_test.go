@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -293,6 +294,47 @@ func TestSync_CodexRunKeepsTheVSCodeNoteAboutTheAGENTSmdItWrites(t *testing.T) {
 			}
 			if n := strings.Count(out+log.String(), "keeps chat.useAgentsMdFile on"); n != 1 {
 				t.Errorf("VS Code note printed %d times, want once:\n%s%s", n, out, log)
+			}
+		})
+	}
+}
+
+// With chat.useAgentsMdFile unset, VS Code loads AGENTS.md by default. A
+// codex run leaves the settings file alone, so it notes that VS Code loads
+// both files; a full run has Copilot turn the key off and notes nothing.
+func TestSync_VSCodeNoteReadsTheUnsetKeyARunLeaves(t *testing.T) {
+	const note = "keeps chat.useAgentsMdFile on"
+	for _, c := range []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"partial", []string{"sync", "-t", "codex"}, 1},
+		// The existing instructions file is hand-written, so a run that
+		// writes it keeps a backup.
+		{"full", []string{"sync", "--backup"}, 0},
+	} {
+		setup := func(t *testing.T) *bytes.Buffer {
+			t.Helper()
+			return partialIsolationProject(t, partialIsolationCase{
+				config: "version: 1\ntargets: [codex, copilot]\n",
+				files:  map[string]string{".github/copilot-instructions.md": "# Copilot instructions\n"},
+			})
+		}
+		t.Run(c.name+"/text", func(t *testing.T) {
+			log := setup(t)
+			out, err := runCLI(t, c.args...)
+			if err != nil {
+				t.Fatalf("%v: %v\n%s", c.args, err, out)
+			}
+			if n := strings.Count(out+log.String(), note); n != c.want {
+				t.Errorf("%v printed the VS Code note %d times, want %d:\n%s%s", c.args, n, c.want, out, log)
+			}
+		})
+		t.Run(c.name+"/json", func(t *testing.T) {
+			setup(t)
+			if got := syncJSONMessagesWith(t, note, append(slices.Clone(c.args), "--json")...); len(got) != c.want {
+				t.Errorf("%v --json carried %d VS Code notes, want %d: %q", c.args, len(got), c.want, got)
 			}
 		})
 	}

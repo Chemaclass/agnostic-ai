@@ -24,11 +24,13 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 			if len(files) != 0 || len(out.Rules) != 1 {
 				t.Errorf("fallback must keep the entire rule inline: %+v, %+v", out, files)
 			}
-			if PendingCoverageNotesCount() == 0 {
-				t.Error("fallback lacks an always-loaded coverage note")
+			// Sync notes the fallback from the bytes a run writes, so
+			// preparation keeps no note of its own.
+			if n := PendingCoverageNotesCount(); n != 0 {
+				t.Errorf("preparation recorded %d notes, want none", n)
 			}
 			buf := swapWarnerForNotes(t)
-			_, _, _ = PrepareScopedRules(b, cfg, "codex")
+			NoteCodexGlobFallbacks(b, cfg, RenderRulesAppendix(out))
 			FlushCoverageNotes()
 			if !strings.Contains(buf.String(), "deployment") || !strings.Contains(buf.String(), "always loaded from AGENTS.md") {
 				t.Errorf("note lacks rule and destination: %s", buf.String())
@@ -69,6 +71,10 @@ func TestCodexGlobRules_RootDeliveryRemainsIntentional(t *testing.T) {
 			if len(out.Rules) != 1 || len(files) != 0 || len(EntryPointRules(b, "codex", &tc.cfg).Rules) != 1 {
 				t.Errorf("root delivery changed: %+v, %+v", out, files)
 			}
+			if n := PendingCoverageNotesCount(); n != 0 {
+				t.Errorf("preparation recorded %d notes, want none", n)
+			}
+			NoteCodexGlobFallbacks(b, &tc.cfg, RenderRulesAppendix(out))
 			if got := PendingCoverageNotesCount() > 0; got != tc.note {
 				t.Errorf("note = %t, want %t", got, tc.note)
 			}

@@ -825,14 +825,15 @@ func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFi
 // after collision and rules-file winners, so sync, --check and --plan all
 // note what the run leaves on disk.
 //
-// Codex: a run without codex that writes the file codex loads its rules
-// from notes each rule there codex cannot scope. Codex's own emit notes
-// them when it runs.
+// Codex: a run that writes the file codex loads its rules from notes each
+// rule there codex cannot scope. Codex's own emit keeps no such note, so a
+// codex run whose file another target wins notes only what lands.
 //
 // VS Code: a run that writes either file VS Code chat loads notes that it
-// loads both.
+// loads both. A run without Copilot leaves the settings file alone, so
+// the key's current value decides.
 func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
-	if !slices.Contains(run, "codex") && slices.Contains(cfg.Targets, "codex") {
+	if slices.Contains(cfg.Targets, "codex") {
 		destination := adapters.CodexRuleDestination(cfg)
 		if runWritesPath(cfg, run, files, destination) {
 			if i := slices.IndexFunc(files, func(f entryPointFile) bool { return samePath(f.Path, destination) }); i >= 0 {
@@ -840,7 +841,7 @@ func noteRunReaders(cfg *config.Config, b spec.Bundle, run []string, files []ent
 			}
 		}
 	}
-	if (runWritesPath(cfg, run, files, adapters.EntryPointPath(cfg, "copilot")) || runWritesPath(cfg, run, files, "AGENTS.md")) && adapters.VSCodeReadsRootAgents(cfg) {
+	if (runWritesPath(cfg, run, files, adapters.EntryPointPath(cfg, "copilot")) || runWritesPath(cfg, run, files, "AGENTS.md")) && vscodeReadsRootAgents(cfg, run) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 }
@@ -870,4 +871,13 @@ func runWrittenFiles(run []string, runFiles []entryPointFile, written map[string
 		files = append(files, entryPointFile{Path: path, Content: final[path]})
 	}
 	return files
+}
+
+// vscodeReadsRootAgents reports whether VS Code chat loads the root
+// AGENTS.md after a run of targets. Only a run with Copilot sets the key.
+func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
+	if slices.Contains(run, "copilot") {
+		return adapters.VSCodeReadsRootAgents(cfg)
+	}
+	return adapters.VSCodeReadsRootAgentsNow(cfg)
 }

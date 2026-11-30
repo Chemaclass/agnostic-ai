@@ -9,9 +9,10 @@ import "github.com/chemaclass/agnostic-ai/internal/spec"
 // no global a running sync could flush.
 type Notes struct {
 	discard bool
-	// targetText keeps the text notes of a discarding sink, for a caller
-	// that wants one such note and none of the rest.
-	targetText bool
+	// codexGlob keeps codex's glob fallback notes, which no other sink
+	// records: sync reads them from the bytes a run writes, not from
+	// codex's preparation, so a file another target wins notes nothing.
+	codexGlob bool
 }
 
 // DiscardNotes is the Notes of a session that only predicts.
@@ -69,9 +70,10 @@ func (s *Session) NotesForPath(path string) *Notes {
 	return s.Notes()
 }
 
-// TargetText is NoteTargetText into n.
-func (n *Notes) TargetText(target string, kind spec.Kind, count int, text string) {
-	if n.Records() || n.targetText {
-		NoteTargetText(target, kind, count, text)
+// CodexGlobFallback records codex's glob fallback note text when n keeps
+// such notes.
+func (n *Notes) CodexGlobFallback(text string) {
+	if n != nil && n.codexGlob {
+		NoteTargetText("codex", spec.KindRule, 1, text)
 	}
 }

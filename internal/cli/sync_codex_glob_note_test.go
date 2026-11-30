@@ -184,3 +184,40 @@ func TestSync_PreferSpecAmpRunNotesTheCodexRuleInTheWinningFile(t *testing.T) {
 		}
 	})
 }
+
+// With amp last under prefer-spec, amp's AGENTS.md wins over codex's, so a
+// codex run leaves the codex-only rule out of the file and notes nothing
+// about loading it from there.
+func TestSync_PreferSpecCodexRunNotesNoRuleTheWinningFileLacks(t *testing.T) {
+	const note = `rule "no-console-log" is always loaded from`
+	setup := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+		return partialIsolationProject(t, partialIsolationCase{
+			config: "version: 1\ntargets: [codex, amp]\nsync:\n  collision-policy: prefer-spec\noutputs:\n  amp:\n    rules-file: AGENTS.md\n  codex:\n    rules-file: AGENTS.md\n",
+			files: map[string]string{
+				".agnostic-ai/rules/no-console-log.md": "---\ndescription: No console log\nglobs: [\"**/*.ts\"]\ntargets: [codex]\n---\nNo console.log.\n",
+				".agnostic-ai/rules/style.md":          "---\ndescription: Style\n---\nKeep functions short.\n",
+			},
+		})
+	}
+	t.Run("text", func(t *testing.T) {
+		log := setup(t)
+		out, err := runCLI(t, "sync", "-t", "codex")
+		if err != nil {
+			t.Fatalf("sync -t codex: %v\n%s", err, out)
+		}
+		got, err := os.ReadFile("AGENTS.md")
+		if err != nil || !strings.Contains(string(got), "Keep functions short.") || strings.Contains(string(got), "No console.log.") {
+			t.Fatalf("AGENTS.md should hold amp's winning rules only (%v):\n%s", err, got)
+		}
+		if n := strings.Count(out+log.String(), note); n != 0 {
+			t.Errorf("codex glob note printed %d times, want none:\n%s%s", n, out, log)
+		}
+	})
+	t.Run("json", func(t *testing.T) {
+		setup(t)
+		if got := syncJSONMessagesWith(t, note, "sync", "-t", "codex", "--json"); len(got) != 0 {
+			t.Errorf("sync -t codex --json carried %d codex glob notes, want none: %q", len(got), got)
+		}
+	})
+}

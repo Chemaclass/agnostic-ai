@@ -48,7 +48,17 @@ func SyncSetsVSCodeAgentsMd(cfg *config.Config) bool {
 // VSCodeReadsRootAgents reports whether VS Code chat still loads the
 // root AGENTS.md next to Copilot's instructions file after sync.
 func VSCodeReadsRootAgents(cfg *config.Config) bool {
-	if !CopilotSharesRootAgents(cfg) || SyncSetsVSCodeAgentsMd(cfg) {
+	if SyncSetsVSCodeAgentsMd(cfg) {
+		return false
+	}
+	return VSCodeReadsRootAgentsNow(cfg)
+}
+
+// VSCodeReadsRootAgentsNow is VSCodeReadsRootAgents for a sync that
+// leaves the settings file alone, such as one without Copilot: the key's
+// current value decides, and an absent key is VS Code's default, on.
+func VSCodeReadsRootAgentsNow(cfg *config.Config) bool {
+	if !CopilotSharesRootAgents(cfg) {
 		return false
 	}
 	raw, found := vscodeAgentsMdValue()
