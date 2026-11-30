@@ -92,7 +92,7 @@ func importFromCursor(root string, src config.Sources) error {
 		return err
 	}
 	environments := worktrees + cloud
-	summaryf("imported %d rules, %d agents, %d skills, %d commands, %d mcps, %d reviews, %d ignores, %d environments\n", rules, agents, skills, commands, mcps, reviews, ignores, environments)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindReview: reviews, spec.KindIgnore: ignores, spec.KindEnvironment: environments}, "")
 	return nil
 }
 

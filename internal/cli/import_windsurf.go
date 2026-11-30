@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // windsurfRulesDirs lists the rules directories Devin Desktop (the
@@ -317,7 +318,7 @@ func importFromWindsurf(root string, src config.Sources, cfg *config.Config) err
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d hooks, %d mcps, %d ignores, %d settings (from windsurf)\n", c.rules, c.agents, c.skills, hooks, mcps, ignores, settings)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
 	return noteWindsurfLegacyRules(root, scopes, cfg)
 }
 

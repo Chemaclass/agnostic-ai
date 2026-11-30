@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
@@ -45,7 +46,7 @@ func importFromZed(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, zedMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d skills, %d hooks, %d mcps\n", rules, skills, hooks, mcps)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindSkill: skills, spec.KindHook: hooks, spec.KindMCP: mcps}, "")
 	return nil
 }
 

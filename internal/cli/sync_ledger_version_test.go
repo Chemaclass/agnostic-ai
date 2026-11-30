@@ -194,7 +194,7 @@ func TestRecordImportedSpecFiles_RefusesALedgerFromANewerRelease(t *testing.T) {
 	testutil.TempCwd(t)
 	writeFile(t, stateFilePath("."), `{"version":99}`)
 
-	if err := recordImportedSpecFiles(".", nil, nil); err == nil || !strings.Contains(err.Error(), "newer agnostic-ai") {
+	if err := recordImportedSpecFiles(".", nil, nil, nil); err == nil || !strings.Contains(err.Error(), "newer agnostic-ai") {
 		t.Errorf("recordImportedSpecFiles must refuse the ledger, got %v", err)
 	}
 }

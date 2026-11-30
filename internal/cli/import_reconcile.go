@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path"
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 type reconciliationEntry struct {
@@ -49,7 +51,14 @@ func newImportReconcileCmd() *cobra.Command {
 				}
 				return nil
 			}
-			cmd.Printf("base %s\nmigrated %s\nupstream %s\ncurrent %s\n", plan.Base, plan.Migrated, plan.Upstream, plan.Current)
+			// The revisions and the empty-plan line are status, which --quiet
+			// drops. The entries are the result and always print.
+			if verbosity >= levelDefault {
+				cmd.Printf("base %s\nmigrated %s\nupstream %s\ncurrent %s\n", plan.Base, plan.Migrated, plan.Upstream, plan.Current)
+				if len(plan.Entries) == 0 {
+					cmd.Println("no upstream skill changes to reconcile")
+				}
+			}
 			for _, entry := range plan.Entries {
 				cmd.Printf("%s\t%s\t%s\n", entry.Action, entry.Source, entry.Destination)
 			}
@@ -75,15 +84,16 @@ func planSkillReconciliation(base, migrated, upstream string, mappings []string)
 	}
 	for _, revision := range []struct {
 		input  string
+		flag   string
 		output *string
 	}{
-		{base, &plan.Base}, {migrated, &plan.Migrated}, {upstream, &plan.Upstream}, {"HEAD", &plan.Current},
+		{base, "--base", &plan.Base}, {migrated, "--migrated", &plan.Migrated}, {upstream, "--upstream", &plan.Upstream}, {"HEAD", "the current commit", &plan.Current},
 	} {
-		data, err := reconciliationGit("rev-parse", "--verify", "--end-of-options", revision.input+"^{commit}")
+		commit, err := resolveReconciliationRevision(revision.input, revision.flag)
 		if err != nil {
-			return plan, fmt.Errorf("resolve revision %q: %w", revision.input, err)
+			return plan, err
 		}
-		*revision.output = strings.TrimSpace(string(data))
+		*revision.output = commit
 	}
 	for _, pair := range [][2]string{{plan.Base, plan.Migrated}, {plan.Base, plan.Upstream}, {plan.Migrated, plan.Current}} {
 		if _, err := reconciliationGit("merge-base", "--is-ancestor", pair[0], pair[1]); err != nil {
@@ -242,13 +252,47 @@ func reconciliationTree(revision, dir string, skillsOnly bool) (map[string]strin
 	return files, nil
 }
 
+// resolveReconciliationRevision returns the commit rev names, read for
+// flag. It goes by how Git ends, not by its words, which follow the
+// locale: with --quiet, exit status 1 and no output means Git found no
+// such commit. A Git that does not start, a folder Git finds no
+// repository in, and any other failure keep their cause, Git's own
+// message included. No error wraps the exit status of Git, which must
+// not become the exit status of the CLI.
+func resolveReconciliationRevision(rev, flag string) (string, error) {
+	cmd := exec.Command("git", "--no-optional-locks", "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if err == nil {
+		return strings.TrimSpace(stdout.String()), nil
+	}
+	gitSays := strings.TrimSpace(stderr.String())
+	var exit *exec.ExitError
+	switch {
+	case !errors.As(err, &exit):
+		return "", fmt.Errorf("resolve revision %q (%s): cannot run git: %s", rev, flag, err.Error())
+	case exit.ExitCode() == 1 && stdout.Len() == 0 && gitSays == "":
+		return "", fmt.Errorf("revision %q not found (%s)", rev, flag)
+	}
+	// Like gitquery, a folder whose layout Git cannot report is one it
+	// finds no repository in, whatever the reason Git gives.
+	if _, layoutErr := gitquery.LayoutAtFresh("."); layoutErr != nil {
+		return "", fmt.Errorf("resolve revision %q (%s): git finds no repository here: %s", rev, flag, gitSays)
+	}
+	return "", fmt.Errorf("resolve revision %q (%s): git rev-parse: %s: %s", rev, flag, exit.Error(), gitSays)
+}
+
+// reconciliationGit runs git and returns its output. A failure is
+// reported as text, not wrapped: the exit status of git, such as 128 for
+// an unknown revision, must not become the exit status of the CLI.
 func reconciliationGit(args ...string) ([]byte, error) {
 	cmd := exec.Command("git", append([]string{"--no-optional-locks"}, args...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("git %s: %s: %s", args[0], err.Error(), strings.TrimSpace(stderr.String()))
 	}
 	return data, nil
 }

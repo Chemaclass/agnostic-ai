@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -378,10 +379,16 @@ func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
 // importOverwriteError lists the existing specs an import would replace
 // and ends with remedy for the sources that wrote them.
 func importOverwriteError(entries []importPreviewEntry, remedy func(sources []string) string) error {
+	return importOverwriteErrorf(entries, remedy, "so no spec was written")
+}
+
+// importOverwriteErrorf is importOverwriteError with outcome saying what
+// became of the run: a real one undid its writes, a preview made none.
+func importOverwriteErrorf(entries []importPreviewEntry, remedy func(sources []string) string, outcome string) error {
 	var b strings.Builder
 	var sources []string
 	drops := false
-	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, so no spec was written:\n", len(entries), plural(len(entries)))
+	fmt.Fprintf(&b, "import would replace %d existing spec%s with different content, %s:\n", len(entries), plural(len(entries)), outcome)
 	for _, e := range entries {
 		fmt.Fprintf(&b, "  %s (from %s%s%s)\n", e.path, strings.Join(e.sources, ", "), heldByNote(e.heldBy), dropsNote(e))
 		drops = drops || len(e.drops) > 0
@@ -460,9 +467,15 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 				overwrites = append(overwrites, e)
 			}
 		}
+		// The files of the tools the run read are summed before the lock:
+		// an interrupt waits on it to roll the run back.
+		var toolFiles map[string]map[string]string
+		if runErr == nil {
+			toolFiles = importedToolFilesOf(".", rec.order)
+		}
 		txn.mu.Lock()
 		defer txn.mu.Unlock()
-		if runErr != nil && (!errors.Is(runErr, errImportKeepsOthers) || errors.Is(runErr, errImportDataStream)) {
+		if importUndoesWrites(runErr) {
 			rollbackErr := txn.rollback()
 			txn.finished = true
 			return false, errors.Join(runErr, rollbackErr)
@@ -472,10 +485,21 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			txn.finished = true
 			return false, errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr)
 		}
-		recordErr := recordImportedSpecFiles(".", entries, specDirs)
+		// A run with a failed source keeps the old file records: the
+		// failed tool's files were not read.
+		recordErr := recordImportedSpecFiles(".", entries, specDirs, toolFiles)
+		importSummaries.settle(entries)
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
+}
+
+// importUndoesWrites reports whether a run that ended with err puts back
+// everything it wrote. Only a run of several sources where some worked
+// keeps its writes. The preview asks the same question, so it never
+// lists a write the real run undoes.
+func importUndoesWrites(err error) bool {
+	return err != nil && (!errors.Is(err, errImportKeepsOthers) || errors.Is(err, errImportDataStream))
 }
 
 // entries folds the transaction and the recorded writes into one entry
@@ -522,8 +546,10 @@ func (t *importTransaction) entries(rec *importRecorder) ([]importPreviewEntry, 
 // run wrote, as written by import of its sources, so a later import of
 // them may replace it while nothing else has touched it. A file whose
 // record already holds its bytes keeps that record, with the sources
-// added to the tools that hold them.
-func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string) error {
+// added to the tools that hold them. It also records toolFiles, the
+// files of each tool the run read as it found them (see
+// importedToolFilesOf); a nil set drops the tool's record.
+func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs []string, toolFiles map[string]map[string]string) error {
 	// A stub written over a ledger that does not parse would hide it from
 	// sync's warning and the check, so the records wait for the next sync.
 	state, err := readStateFileStrict(root)
@@ -574,6 +600,21 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 		state.SpecFileSums[key] = rec
 		changed = true
 	}
+	for tool, files := range toolFiles {
+		switch {
+		case files == nil:
+			if _, had := state.ImportedFiles[tool]; had {
+				delete(state.ImportedFiles, tool)
+				changed = true
+			}
+		case !maps.Equal(files, state.ImportedFiles[tool]):
+			if state.ImportedFiles == nil {
+				state.ImportedFiles = map[string]map[string]string{}
+			}
+			state.ImportedFiles[tool] = files
+			changed = true
+		}
+	}
 	if !changed {
 		return nil
 	}
@@ -619,6 +660,10 @@ func withHeldOutput(fn func() (keep bool, err error)) error {
 		_ = os.Remove(errOut.Name())
 	}
 	defer func() { releaseHeldOutput = nil }()
+	priorSummaries := importSummaries
+	summaries := &importSummaryHold{}
+	importSummaries = summaries
+	defer func() { importSummaries = priorSummaries }()
 	keep, runErr := func() (bool, error) {
 		defer restore()
 		return fn()
@@ -629,10 +674,12 @@ func withHeldOutput(fn func() (keep bool, err error)) error {
 			to   io.Writer
 		}{{out, stdout}, {errOut, stderr}} {
 			if _, err := held.from.Seek(0, io.SeekStart); err == nil {
-				_, _ = io.Copy(held.to, held.from)
+				if data, err := io.ReadAll(held.from); err == nil {
+					_, _ = held.to.Write(summaries.fill(data))
+				}
 			}
 		}
-		_, _ = log.Write(logBuf.Bytes())
+		_, _ = log.Write(summaries.fill(logBuf.Bytes()))
 	}
 	return runErr
 }

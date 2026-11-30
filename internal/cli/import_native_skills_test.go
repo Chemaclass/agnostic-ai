@@ -35,7 +35,7 @@ func TestImport_PreservesSharedNativeSkillsAndAssets(t *testing.T) {
 			if got := readFile(t, filepath.Join(dir, ".agnostic-ai/skills/deploy/references/checks.txt")); got != "Check the service status.\n" {
 				t.Errorf("skill asset = %q", got)
 			}
-			if !strings.Contains(output.String(), "1 skills") {
+			if !strings.Contains(output.String(), "imported 1 skill") {
 				t.Errorf("summary does not count the skill: %s", output.String())
 			}
 		})

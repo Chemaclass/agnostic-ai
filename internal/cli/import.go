@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/suggest"
 )
 
 // importSourceNames lists every source runImport dispatches. Both the
@@ -65,7 +66,7 @@ func newImportCmd() *cobra.Command {
   # Migrate from Cursor (.cursor/rules/*.mdc -> rules/*.md)
   agnostic-ai import cursor
 
-  # Import from multiple CLIs in one shot (AGNOSTIC_AI.md = AGENTS.md, last-wins)
+  # Import from multiple CLIs in one shot (each adds the sections AGNOSTIC_AI.md lacks)
   agnostic-ai import claude codex
 
   # Import from every detected AI CLI in one shot
@@ -102,10 +103,20 @@ func newImportCmd() *cobra.Command {
 			if diff && !dryRun {
 				return errs.Coded(errs.CodeFlagConflict, "--diff requires --dry-run")
 			}
+			// A name that cannot run, or a folder with no project, fails
+			// before a preview prints a plan or the lock writes
+			// .agnostic-ai/ and .gitignore.
+			args, err := checkImportSources(args)
+			if err != nil {
+				return err
+			}
+			if _, _, err := config.ResolveConfigPath("."); err != nil {
+				return importConfigError(err)
+			}
 			if slices.Contains(args, "vibe") || slices.Contains(args, "all") {
 				cfg, err := config.Load(".")
 				if err != nil {
-					return fmt.Errorf("load config: %w", err)
+					return importConfigError(err)
 				}
 				if err := validateVibeImport(".", cfg); err != nil {
 					return err
@@ -116,11 +127,6 @@ func newImportCmd() *cobra.Command {
 			}
 			if dryRun {
 				return dryRunImport(args, nil, overwrite)
-			}
-			// Taking the lock writes .agnostic-ai/ and .gitignore, so a folder
-			// with no project fails first.
-			if _, _, err := config.ResolveConfigPath("."); err != nil {
-				return importConfigError(err)
 			}
 			lock, err := acquireLedgerLock(".", "import")
 			if err != nil {
@@ -178,6 +184,9 @@ func runImport(root, source string, cfg *config.Config) error {
 	defer release()
 	if err := runImportSource(root, source, cfg); err != nil {
 		return err
+	}
+	if source != "all" {
+		endImportSummary(source, cfg)
 	}
 	if err := importInlinedEntryPointRules(root, source, cfg); err != nil {
 		return err
@@ -280,20 +289,44 @@ func runImportSource(root, source string, cfg *config.Config) error {
 		"unknown source: %q (supported: %s, all)", source, importSources())
 }
 
-// runImportMany imports from each named source in order. `.agnostic-ai/
-// AGNOSTIC_AI.md` ends up mirroring the last source's top-level
-// instructions file (last-wins). Sources are validated up-front so a
-// typo on arg N fails before any writes happen.
-func runImportMany(root string, sources []string, cfg *config.Config) error {
-	for _, s := range sources {
-		if s == "all" {
-			return errs.Coded(errs.CodeImportFileUnknown,
-				"`all` cannot be combined with other sources")
+// checkImportSources rejects a source name no importer answers to, and
+// `all` next to other names, before any source runs. It returns the
+// names as the importers spell them, so `Claude` imports claude. A name
+// close to one source gets that source as a suggestion; any other gets
+// the whole list.
+func checkImportSources(sources []string) ([]string, error) {
+	names := append(slices.Clone(importSourceNames), "all")
+	out := make([]string, len(sources))
+	for i, s := range sources {
+		if lower := strings.ToLower(s); slices.Contains(names, lower) {
+			s = lower
 		}
-		if !isKnownImportSource(s) {
-			return errs.Coded(errs.CodeImportFileUnknown,
+		out[i] = s
+		switch {
+		case s == "all" && len(sources) > 1:
+			return nil, errs.Coded(errs.CodeImportFileUnknown,
+				"`all` cannot be combined with other sources")
+		case slices.Contains(names, s):
+		default:
+			if near := suggest.Name(s, names); near != "" {
+				return nil, errs.Coded(errs.CodeImportFileUnknown,
+					"unknown source %q (did you mean %s?)", s, near)
+			}
+			return nil, errs.Coded(errs.CodeImportFileUnknown,
 				"unknown source: %q (supported: %s, all)", s, importSources())
 		}
+	}
+	return out, nil
+}
+
+// runImportMany imports from each named source in order. Each adds to
+// `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level
+// instructions file it lacks. Sources are validated up-front so a typo
+// on arg N fails before any writes happen.
+func runImportMany(root string, sources []string, cfg *config.Config) error {
+	sources, err := checkImportSources(sources)
+	if err != nil {
+		return err
 	}
 	imported, err := importEach(root, sources, cfg)
 	if imported {
@@ -308,6 +341,7 @@ func runImportMany(root string, sources []string, cfg *config.Config) error {
 func importEach(root string, sources []string, cfg *config.Config) (imported bool, err error) {
 	setImportRunSources(sources)
 	defer setImportRunSources(nil)
+	flushWarnings := holdEntryPointWarnings(root)
 	var failed []string
 	var failures []error
 	for _, s := range sources {
@@ -318,6 +352,7 @@ func importEach(root string, sources []string, cfg *config.Config) (imported boo
 			failures = append(failures, err)
 		}
 	}
+	flushWarnings()
 	imported = len(failed) < len(sources)
 	if len(failed) > 0 {
 		if imported {
@@ -378,11 +413,13 @@ func importAll(root string, cfg *config.Config) error {
 	return importErr
 }
 
-// importConfigError wraps a config load failure. It suggests init only
-// when no enclosing project would make that a second, nested one.
+// importConfigError returns a config load failure as the import command
+// reports it. A missing config stays the coded error every command
+// prints, code first, whose fix line gives the init advice once, or
+// points at the enclosing project. Any other failure names the step.
 func importConfigError(err error) error {
-	if _, nested := projectAboveMissingConfig(err); nested {
-		return fmt.Errorf("load config: %w", err)
+	if errs.CodeOf(err) == errs.CodeConfigMissing {
+		return err
 	}
-	return fmt.Errorf("load config: %w (run `agnostic-ai init` first)", err)
+	return fmt.Errorf("load config: %w", err)
 }

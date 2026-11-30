@@ -93,6 +93,11 @@ type syncStateFile struct {
 	// import wrote it, so import can tell a spec a tool already reads
 	// from one it would replace unseen (#1620).
 	SpecFileSums map[string]specFileSum `json:"spec_file_sums,omitempty"`
+	// ImportedFiles maps each tool an import read to the sha256 of every
+	// file under its folders as the import found them, so the hints after
+	// a later import can tell a file edited or added since. Sync carries
+	// it as it is.
+	ImportedFiles map[string]map[string]string `json:"imported_files,omitempty"`
 	// ModelAliases records the id each vendor model alias resolved to,
 	// by target, so the next sync can say when an upgrade moved one.
 	ModelAliases map[string]map[string]string `json:"model_aliases,omitempty"`
@@ -128,6 +133,7 @@ type syncLedger struct {
 	specSums       map[string]string
 	specTargets    map[string][]string
 	specFileSums   map[string]specFileSum
+	importedFiles  map[string]map[string]string
 	modelAliases   map[string]map[string]string
 	backups        map[string]string
 	listed         []string
@@ -371,6 +377,7 @@ func writeStateFile(projectRoot string, filesChanged int, warningsDigest, notesD
 		SpecSums:       ledger.specSums,
 		SpecTargets:    ledger.specTargets,
 		SpecFileSums:   ledger.specFileSums,
+		ImportedFiles:  ledger.importedFiles,
 		ModelAliases:   ledger.modelAliases,
 		Backups:        ledger.backups,
 		Listed:         ledger.listed,

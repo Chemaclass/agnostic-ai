@@ -114,8 +114,7 @@ func importFromKiro(root string, cfg *config.Config) error {
 	if _, err := mirrorMainFile(root, kiroMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d hooks, %d mcps, %d commands, %d ignores\n",
-		c.rules, c.agents+agents, c.skills+skills, hooks, mcps, commands, ignores)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents + agents, spec.KindSkill: c.skills + skills, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindCommand: commands, spec.KindIgnore: ignores}, "")
 	return nil
 }
 

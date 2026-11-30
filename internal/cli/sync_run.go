@@ -285,6 +285,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		ledger.specSums, ledger.specTargets = base.sums, base.targets
 	}
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
+	ledger.importedFiles = prev.ImportedFiles
 	trackedIgnored, untracked, untrackErr := untrackIgnored(root, cfg, ledger.outputs, opts.untrack)
 	w.report.untracked = untracked
 	if len(untracked) > 0 && verbosity < levelDefault {
@@ -1219,6 +1220,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 		ledger.specSums, ledger.specTargets = base.sums, base.targets
 	}
 	ledger.specFileSums = prev.SpecFileSums
+	ledger.importedFiles = prev.ImportedFiles
 	if len(out.Errors) == 0 {
 		ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, sessions, mainSess), cfg)
 	}

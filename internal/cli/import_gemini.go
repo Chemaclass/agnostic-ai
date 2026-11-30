@@ -73,8 +73,7 @@ func importFromGemini(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, geminiMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d mcps, %d hooks, %d commands, %d ignores, %d settings\n",
-		rules, agents, skills, mcps, hooks, commands, ignores, settings)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps, spec.KindHook: hooks, spec.KindCommand: commands, spec.KindIgnore: ignores, spec.KindSettings: settings}, "")
 	return nil
 }
 

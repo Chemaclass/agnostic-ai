@@ -218,7 +218,7 @@ func TestImport_KeepsQuietAboutAnOriginalWhoseSpecSkipsTheTool(t *testing.T) {
 
 	execCLI(t, "import", "copilot")
 
-	if !strings.Contains(buf.String(), "imported") || strings.Contains(buf.String(), "delete .github/prompts/plan.prompt.md") {
+	if !strings.Contains(buf.String(), "nothing to import from copilot") || strings.Contains(buf.String(), "delete .github/prompts/plan.prompt.md") {
 		t.Errorf("import said to delete the only copy Copilot has:\n%s", buf.String())
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
@@ -90,7 +91,7 @@ func importFromTrae(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d commands, %d hooks, %d mcps, %d ignores (from trae)\n", c.rules, c.agents, c.skills, commands, hooks, mcps, ignores)
+	printImportSummary(importKindCounts{spec.KindRule: c.rules, spec.KindAgent: c.agents, spec.KindSkill: c.skills, spec.KindCommand: commands, spec.KindHook: hooks, spec.KindMCP: mcps, spec.KindIgnore: ignores}, "")
 	return nil
 }
 

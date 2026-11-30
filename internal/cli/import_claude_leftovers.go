@@ -95,7 +95,13 @@ func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, la
 			}
 			return nil
 		}
-		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || ownedWithoutLedger(p) {
+		// A pipe, socket, or device is no config, and opening one can
+		// block; a link is probed only when it leads to a regular file
+		// inside the project.
+		if d.Type()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeIrregular) != 0 {
+			return nil
+		}
+		if d.IsDir() || imported.file(rel, inClaude) || synced[rel] || regularFileInside(root, p) && ownedWithoutLedger(p) {
 			return nil
 		}
 		out = append(out, rel)

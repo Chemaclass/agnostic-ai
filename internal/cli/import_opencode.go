@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 var (
@@ -121,7 +122,7 @@ func importFromOpencode(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, opencodeMainFile(root)); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d commands, %d mcps, %d settings\n", rules, agents, skills, commands, mcps, settings)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindCommand: commands, spec.KindMCP: mcps, spec.KindSettings: settings}, "")
 	noteImportedOnceDuplicates(root, "opencode", importHookConfig)
 	return nil
 }

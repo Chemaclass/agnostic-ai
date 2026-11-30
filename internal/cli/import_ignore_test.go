@@ -207,7 +207,7 @@ func TestImportIgnore_SummaryCountsIgnores(t *testing.T) {
 
 	execCLI(t, "import", "kiro")
 
-	if !strings.Contains(buf.String(), "1 ignores") {
+	if !strings.Contains(buf.String(), "1 ignore file") {
 		t.Errorf("import summary should count ignores, got %q", buf.String())
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // ellipsisReviewFile is the one file per repository Ellipsis reads from
@@ -51,7 +52,7 @@ func importFromEllipsis(root string, src config.Sources, cfg *config.Config) err
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d reviews, %d settings\n", reviews, settings)
+	printImportSummary(importKindCounts{spec.KindReview: reviews, spec.KindSettings: settings}, "")
 	if err := importEllipsisEnvironment(root, src, cfg, environment); err != nil {
 		return err
 	}

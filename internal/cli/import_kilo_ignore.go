@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 func importKiloIgnore(root string, src config.Sources) error {
@@ -20,6 +21,6 @@ func importKiloIgnore(root string, src config.Sources) error {
 	if err != nil {
 		return err
 	}
-	summaryf("imported %d ignores, %d settings (other Kilo configuration is not imported)\n", ignores, settings+permissions)
+	printImportSummary(importKindCounts{spec.KindIgnore: ignores, spec.KindSettings: settings + permissions}, "other Kilo configuration is not imported")
 	return nil
 }

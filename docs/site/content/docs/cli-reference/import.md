@@ -15,15 +15,15 @@ Run `import` after `init` to turn existing AI CLI configuration into specs in th
 
 ```bash
 agnostic-ai import claude
-agnostic-ai import claude codex   # in order; AGNOSTIC_AI.md comes from the last
+agnostic-ai import claude codex   # in order; each adds the sections AGNOSTIC_AI.md lacks
 agnostic-ai import all
 agnostic-ai import claude codex --dry-run --diff   # review content and conflicts
 ```
 
 | Flag | Effect |
 |---|---|
-| `--dry-run` | List every file the import would write, without contents, from a temporary copy of the project. |
-| `--diff` | With `--dry-run`, show each destination as `create`, `change`, or `unchanged`, its sources, and a unified diff. It names each destination where sources disagree and the one a real import keeps (the last). It still exits 0. A protected spec still needs `--overwrite`. |
+| `--dry-run` | List every file the import would create or change, without contents, from a temporary copy of the project. Files it would leave as they are count as unchanged. It prints only the plan and warnings, then the command that writes it. |
+| `--diff` | With `--dry-run`, show each destination as `create`, `change`, or `unchanged`, its sources, and a unified diff. It names each destination where sources disagree (a source conflict) and the one a real import keeps (the last). It still exits 0. A protected spec still needs `--overwrite`: it shows as `replace`, the last line says the import would stop, and the exit status is 1. |
 | `--overwrite` | Replace existing specs with what the tool's files hold. Keys the tool never shows and comments on kept keys stay. `::target` blocks for other tools are lost. |
 
 ### Import behavior
@@ -86,9 +86,9 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 
 - An absolute source path keeps its own destination. Links at the destination are kept, also in dry-run. A dangling link fails with its path. A conflict or interrupt restores writes made through symlinks and hard links.
 - The search for nested config skips git-ignored directories, directories with their own `.git`, and `node_modules/`.
-- Each source copies its top-level instructions file to `.agnostic-ai/AGNOSTIC_AI.md`, so the last argument wins. A fenced `AGNOSTIC_AI.md` stays when the entry point matches what sync would write from it. Otherwise import overwrites it and warns.
-- If another entry point holds different hand-written content (an `AGENTS.md` next to `CLAUDE.md`), import warns that `sync` would overwrite it. Merge it into `.agnostic-ai/AGNOSTIC_AI.md` first. `import all` merges a root `AGENTS.md` itself.
-- Valid sources: `claude`, `codex`, `cursor`, `aider`, `amp`, `warp`, `gemini`, `copilot`, `opencode`, `zed`, `antigravity`, `continue`, `cline`, `windsurf`, `junie`, `trae`, `kiro`, `crush`, `qoder`, `kilo`, `goose`, `factory`, `openhands`, `augment`, `ellipsis`, `codebuddy`, `grok`, `kimi`, `pi`, `qwen`, `vibe`, plus `all`. `jules` supports sync but not import.
+- Each source adds to `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level instructions file that it lacks. A fenced `AGNOSTIC_AI.md` stays when the entry point matches what sync would write from it. Otherwise import overwrites it and warns.
+- If another entry point holds different hand-written content (an `AGENTS.md` next to `CLAUDE.md`), import warns that `sync` would overwrite it. Merge it into `.agnostic-ai/AGNOSTIC_AI.md` first. `import all` merges a root `AGENTS.md` itself, and there is no warning for a file a later source of the same run merges.
+- Valid sources: `claude`, `codex`, `cursor`, `aider`, `amp`, `warp`, `gemini`, `copilot`, `opencode`, `zed`, `antigravity`, `continue`, `cline`, `windsurf`, `junie`, `trae`, `kiro`, `crush`, `qoder`, `kilo`, `goose`, `factory`, `openhands`, `augment`, `ellipsis`, `codebuddy`, `grok`, `kimi`, `pi`, `qwen`, `vibe`, plus `all`. Letter case is ignored, and a name one typo from a source gets it as a suggestion. `jules` supports sync but not import.
 
 </details>
 
@@ -131,7 +131,7 @@ agnostic-ai import reconcile \
   --map .cursor/skills=.agnostic-ai/skills
 ```
 
-Flags: `--base`, `--migrated`, `--upstream`, `--map <native>=<source>` (repeat per native directory), `--json`.
+Flags: `--base`, `--migrated`, `--upstream`, `--map <native>=<source>` (repeat per native directory), `--json`. A plan with no rows ends with `no upstream skill changes to reconcile`, and `--quiet` prints only the rows. An unknown revision fails with its flag named and exit status 1.
 
 {% <details summary="Reconcile flags"> %}
 

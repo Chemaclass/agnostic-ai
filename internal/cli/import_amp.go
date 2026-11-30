@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 const (
@@ -41,7 +42,7 @@ func importFromAmp(root string, src config.Sources) error {
 	if _, err := mirrorMainFile(root, ampMainFile); err != nil {
 		return err
 	}
-	summaryf("imported %d rules, %d agents, %d skills, %d mcps\n", rules, agents, skills, mcps)
+	printImportSummary(importKindCounts{spec.KindRule: rules, spec.KindAgent: agents, spec.KindSkill: skills, spec.KindMCP: mcps}, "")
 	return nil
 }
 

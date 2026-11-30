@@ -495,6 +495,11 @@ func importToolConfig(cfg *config.Config, tools []string) (failed []string, err 
 			return withImportViewGuard(".", func() error {
 				return withLocalImportGuard(".", cfg, func() error {
 					var failures []error
+					// Like import, a run of several sources settles the
+					// entry point warnings once every source has run.
+					if len(sources) > 1 {
+						defer holdEntryPointWarnings(".")()
+					}
 					for _, s := range sources {
 						if len(sources) > 1 {
 							_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
