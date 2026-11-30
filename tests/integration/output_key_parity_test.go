@@ -145,7 +145,11 @@ func outputKeyProbeEntry(kind string) spec.Entry {
 	case "mcp":
 		return spec.Entry{Kind: spec.KindMCP, Name: "probe", Meta: map[string]any{"command": "x"}}
 	case "hook":
-		return spec.Entry{Kind: spec.KindHook, Name: "probe", Meta: map[string]any{"event": "PreToolUse", "command": "x"}}
+		// Cursor writes only its own event names, so the probe gives it one.
+		return spec.Entry{Kind: spec.KindHook, Name: "probe", Meta: map[string]any{
+			"event": "PreToolUse", "command": "x",
+			"x-cursor": map[string]any{"event": "beforeShellExecution"},
+		}}
 	case "ignore":
 		return spec.Entry{Kind: spec.KindIgnore, Name: "probe", Body: "node_modules/"}
 	case "review":
