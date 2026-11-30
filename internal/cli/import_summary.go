@@ -42,25 +42,38 @@ var importSummaryKinds = []struct {
 type importKindCounts = map[spec.Kind]int
 
 // importSummaryLine is the one line an importer ends with: the kinds it
-// read something of, in a fixed order, or that source held nothing. The
-// counts are what the importer read, so a re-import counts specs it
-// leaves unchanged too. note, when set, follows in brackets.
-func importSummaryLine(counts importKindCounts, source, note string) string {
+// wrote something of, in a fixed order, then how many more it left as
+// they were, or that source held nothing. note, when set, follows in
+// brackets.
+func importSummaryLine(counts importKindCounts, unchanged int, source, note string) string {
 	var parts []string
 	for _, k := range importSummaryKinds {
 		if n := counts[k.kind]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s%s", n, k.noun, plural(n)))
 		}
 	}
-	line := "imported " + strings.Join(parts, ", ")
-	if len(parts) == 0 {
-		line = "nothing to import"
-		if source != "" {
-			line += " from " + source
-		}
+	from := ""
+	if source != "" {
+		from = " from " + source
+	}
+	var line string
+	switch {
+	case len(parts) > 0:
+		line = "imported " + strings.Join(parts, ", ")
+	case unchanged > 0:
+		line = "nothing new to import" + from
+	default:
+		line = "nothing to import" + from
+	}
+	var notes []string
+	if unchanged > 0 {
+		notes = append(notes, fmt.Sprintf("%d unchanged", unchanged))
 	}
 	if note != "" {
-		line += " (" + note + ")"
+		notes = append(notes, note)
+	}
+	if len(notes) > 0 {
+		line += " (" + strings.Join(notes, "; ") + ")"
 	}
 	return line + "\n"
 }
@@ -75,7 +88,9 @@ func printImportSummary(counts importKindCounts, note string) {
 	if importSandbox != "" {
 		return
 	}
-	line := importSummaryLine(counts, importScopeTarget, note)
+	// The importer's tally cannot tell new from unchanged, so this line
+	// counts everything it read.
+	line := importSummaryLine(counts, 0, importScopeTarget, note)
 	if importSummaries == nil || importRecording == nil || importTxn == nil {
 		summaryf("%s", line)
 		return
@@ -120,7 +135,8 @@ func (h *importSummaryHold) settle(entries []importPreviewEntry) {
 		return
 	}
 	for _, slot := range h.slots {
-		slot.line = importSummaryLine(importWrittenCounts(entries, slot.source, slot.dirs), slot.source, slot.note)
+		written, unchanged := importWrittenCounts(entries, slot.source, slot.dirs)
+		slot.line = importSummaryLine(written, unchanged, slot.source, slot.note)
 	}
 }
 
@@ -135,23 +151,38 @@ func (h *importSummaryHold) fill(out []byte) []byte {
 	return out
 }
 
-// importWrittenCounts counts, per kind, what the run left on disk from
-// source: a skill counts once however many of its files were written,
-// and a file created and then removed again does not count.
-func importWrittenCounts(entries []importPreviewEntry, source string, dirs map[spec.Kind]string) importKindCounts {
-	units := map[string]spec.Kind{}
+// importWrittenCounts counts, per kind, what the run created or changed
+// for source, and how many more it left as they were before the run. A
+// skill counts once however many of its files were written, and changed
+// when one of them did. A file created and then removed again does not
+// count.
+func importWrittenCounts(entries []importPreviewEntry, source string, dirs map[spec.Kind]string) (written importKindCounts, unchanged int) {
+	type unit struct {
+		kind    spec.Kind
+		changed bool
+	}
+	units := map[string]*unit{}
 	for _, e := range entries {
 		if !slices.Contains(e.sources, source) || !e.existed && e.after == nil {
 			continue
 		}
-		kind, unit := importSummaryUnit(e.path, dirs)
-		units[unit] = kind
+		kind, key := importSummaryUnit(e.path, dirs)
+		u, ok := units[key]
+		if !ok {
+			u = &unit{kind: kind}
+			units[key] = u
+		}
+		u.changed = u.changed || !e.existed || e.after == nil || !bytes.Equal(e.before, e.after)
 	}
-	counts := importKindCounts{}
-	for _, kind := range units {
-		counts[kind]++
+	written = importKindCounts{}
+	for _, u := range units {
+		if u.changed {
+			written[u.kind]++
+		} else {
+			unchanged++
+		}
 	}
-	return counts
+	return written, unchanged
 }
 
 // importSummaryUnit names the kind of the written file path and the unit
