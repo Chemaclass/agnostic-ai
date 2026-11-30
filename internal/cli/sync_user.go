@@ -189,7 +189,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	if len(o.targets) == 0 {
 		dropped = droppedUserTargets(old, configured)
 	}
-	plan, err := runUserPlan(home, source, targets, dropped, instructions, bundle, old, agentFailure(explicit, warn), warn, onUnsupported, runtime.GOOS)
+	plan, err := runUserPlan(home, source, targets, configured, dropped, instructions, bundle, old, agentFailure(explicit, warn), warn, onUnsupported, runtime.GOOS)
 	if err != nil {
 		return err
 	}

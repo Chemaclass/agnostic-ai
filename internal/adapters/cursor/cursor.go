@@ -248,10 +248,10 @@ type hooksDoc struct {
 // `.agnostic-ai/scripts/` materialize into `.cursor/hooks/` so the
 // emitted `command:` paths resolve.
 func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRun bool) error {
-	if err := reportDroppedHookEvents(cfg, hooks); err != nil {
+	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
+	if err := ReportDroppedHookEvents(cfg.OnUnsupported, path, hooks); err != nil {
 		return err
 	}
-	path := emit.OutputHooksFile(cfg, target, defaultHooksFile)
 	byEvent := buildHooks(hooks, slices.ContainsFunc(hooks, func(h spec.Entry) bool {
 		return DroppedHookEvent(h) != "" && sess.ClaudeHookCopy(h)
 	}))
@@ -289,7 +289,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // `hooks.<event> = [{command, matcher?}, ...]` shape. Cursor reads only
 // its own lifecycle names there (e.g. `beforeShellExecution`,
 // `afterFileEdit`), so a hook on any other event, such as Claude Code's
-// PreToolUse, is left out, and reportDroppedHookEvents says so.
+// PreToolUse, is left out, and ReportDroppedHookEvents says so.
 // `matcher` is omitted when
 // absent. A `command:` list yields one entry per element. The optional
 // Cursor entry fields `timeout` (seconds), `loop_limit`, and

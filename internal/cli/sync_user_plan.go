@@ -26,7 +26,7 @@ func buildUserWrites(home, source string, targets []string, intro []byte, b spec
 	return buildUserWritesForPlatform(home, source, targets, intro, b, old, agentErr, warn, onUnsupported, runtime.GOOS)
 }
 func buildUserWritesForPlatform(home, source string, targets []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string) ([]userWrite, userState, error) {
-	p, err := runUserPlan(home, source, targets, nil, intro, b, old, agentErr, warn, onUnsupported, platform)
+	p, err := runUserPlan(home, source, targets, nil, nil, intro, b, old, agentErr, warn, onUnsupported, platform)
 	switch {
 	case p == nil:
 		return nil, userState{}, err
@@ -39,7 +39,7 @@ func buildUserWritesForPlatform(home, source string, targets []string, intro []b
 // runUserPlan runs the user planner and returns it, with its writes,
 // next state and the records the Apply confirm shows; nil when it could
 // not start.
-func runUserPlan(home, source string, targets, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string) (*userPlan, error) {
+func runUserPlan(home, source string, targets, configured, dropped []string, intro []byte, b spec.Bundle, old userState, agentErr func(string, error) error, warn io.Writer, onUnsupported, platform string) (*userPlan, error) {
 	for _, target := range targets {
 		if err := userTargets[target].instructionsRootError(platform); err != nil {
 			return nil, adapters.TargetError(target, err)
@@ -52,6 +52,10 @@ func runUserPlan(home, source string, targets, dropped []string, intro []byte, b
 	}
 	p := newUserPlan(home, source, platform, targets, intro, b, old, agentErr, warn, onUnsupported)
 	p.dropped = dropped
+	p.configured = configured
+	if configured == nil {
+		p.configured = targets
+	}
 	if err := p.loadPlanApprovals(); err != nil {
 		return nil, err
 	}
@@ -83,11 +87,14 @@ type userPlan struct {
 	targets                []string
 	// dropped are targets the home config no longer lists; the skills
 	// and agents they placed are removed.
-	dropped   []string
-	bundle    spec.Bundle
-	old, next userState
-	writes    []userWrite
-	seen      map[string]int
+	dropped []string
+	// configured are the home config's targets, before --only and
+	// --except: another target's files stay from an earlier run.
+	configured []string
+	bundle     spec.Bundle
+	old, next  userState
+	writes     []userWrite
+	seen       map[string]int
 	// emptied holds hooks files the hooks merge left with nothing in
 	// them, which a settings edit must start from instead of the disk.
 	emptied map[string]bool
@@ -476,6 +483,13 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 		}
 	}
 	adapters.NotePortableHookGaps(target, b.Hooks)
+	keepTarget := false
+	if target == "cursor" {
+		var err error
+		if hooks, keepTarget, err = p.withoutDroppedCursorHooks(hooks, g.hooks); err != nil {
+			return err
+		}
+	}
 	if g.hooksFormat == "augment" {
 		augment.NoteUserHookGaps(hooks)
 	}
@@ -486,7 +500,7 @@ func (p *userPlan) planJSONHooks(target string, g userTarget) error {
 	if err := adapters.ReportHookProjectRoot(target, hooks, p.onUnsupported, true); err != nil {
 		return err
 	}
-	hookTarget := userHookTarget{name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), scriptsDir: scriptsDir, goos: p.platform}
+	hookTarget := userHookTarget{name: target, mode: g.hookTarget, args: g.hookArgs, foldArgs: g.hookFoldArgs, timeout: g.hookTimeout, specHooks: len(hooks), keepTarget: keepTarget, scriptsDir: scriptsDir, goos: p.platform}
 	if !strings.HasSuffix(g.hooksFormat, "-toml") {
 		p.showsHooks(target)
 		hookTarget.record = func(entry spec.Entry, item any) { p.showHook(target, entry.Name, item) }

@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -71,9 +70,10 @@ func DroppedHookEvent(h spec.Entry) string {
 	return event
 }
 
-// reportDroppedHookEvents reports each hook sync leaves out of the hooks
-// file for its event, under the on-unsupported policy.
-func reportDroppedHookEvents(cfg *config.Config, hooks []spec.Entry) error {
+// ReportDroppedHookEvents reports each hook sync leaves out of
+// hooksFile for its event, under the on-unsupported policy mode. Project
+// and user sync both call it.
+func ReportDroppedHookEvents(mode, hooksFile string, hooks []spec.Entry) error {
 	for _, h := range hooks {
 		event := DroppedHookEvent(h)
 		if event == "" {
@@ -84,13 +84,13 @@ func reportDroppedHookEvents(cfg *config.Config, hooks []spec.Entry) error {
 			location = h.Name
 		}
 		message := fmt.Sprintf("%s: %s: hook %q skipped (Cursor has no %s event); use on: with a portable event, or set x-cursor.event", location, target, h.Name, event)
-		switch cfg.OnUnsupported {
+		switch mode {
 		case emit.OnUnsupportedError:
 			return fmt.Errorf("%s", message)
 		case emit.OnUnsupportedSilent:
 			continue
 		default:
-			emit.NoteCoverageGap(target, spec.KindHook, 1, fmt.Sprintf("%s: Cursor has no %s event, so sync leaves hook %q out of %s; use on: with a portable event, or set x-cursor.event", location, event, h.Name, emit.OutputHooksFile(cfg, target, defaultHooksFile)))
+			emit.NoteCoverageGap(target, spec.KindHook, 1, fmt.Sprintf("%s: Cursor has no %s event, so sync leaves hook %q out of %s; use on: with a portable event, or set x-cursor.event", location, event, h.Name, hooksFile))
 			emit.NoteEntryOmitted(target, spec.KindHook, h.Name)
 		}
 	}

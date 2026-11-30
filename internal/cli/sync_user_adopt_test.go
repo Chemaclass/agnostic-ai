@@ -145,15 +145,15 @@ func TestSyncUser_LostStateStillStopsOnADifferentFile(t *testing.T) {
 // hook) is still added, then removed with the source.
 func TestSyncUser_UserHookMatchingASpecStaysTheUsers(t *testing.T) {
 	for _, tc := range []struct {
-		target, file, content string
-		signal                func(doc map[string]any) bool
+		target, file, event, content string
+		signal                       func(doc map[string]any) bool
 	}{
-		{"claude", ".claude/settings.json", `{"model":"sonnet","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard-command"}]}]}}`,
+		{"claude", ".claude/settings.json", "PreToolUse", `{"model":"sonnet","hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"guard-command"}]}]}}`,
 			func(doc map[string]any) bool {
 				env, _ := doc["env"].(map[string]any)
 				return env["AGNOSTIC_AI_TARGET"] == "claude"
 			}},
-		{"cursor", ".cursor/hooks.json", `{"version":1,"hooks":{"PreToolUse":[{"command":"guard-command","matcher":"Bash"}]}}`,
+		{"cursor", ".cursor/hooks.json", "preToolUse", `{"version":1,"hooks":{"preToolUse":[{"command":"guard-command","matcher":"Bash"}]}}`,
 			func(doc map[string]any) bool {
 				starts, _ := doc["hooks"].(map[string]any)["sessionStart"].([]any)
 				return len(starts) == 1 && starts[0].(map[string]any)["command"] == cursor.HookTargetCommand
@@ -164,7 +164,7 @@ func TestSyncUser_UserHookMatchingASpecStaysTheUsers(t *testing.T) {
 			hooksFile := filepath.Join(home, filepath.FromSlash(tc.file))
 			writeFile(t, hooksFile, tc.content)
 			sourceHook := filepath.Join(source, "hooks", "guard.yaml")
-			writeFile(t, sourceHook, "targets: ["+tc.target+"]\nevent: PreToolUse\nmatcher: Bash\ncommand: guard-command\n")
+			writeFile(t, sourceHook, "targets: ["+tc.target+"]\nevent: "+tc.event+"\nmatcher: Bash\ncommand: guard-command\n")
 			var want map[string]any
 			if err := json.Unmarshal([]byte(tc.content), &want); err != nil {
 				t.Fatal(err)
@@ -177,7 +177,7 @@ func TestSyncUser_UserHookMatchingASpecStaysTheUsers(t *testing.T) {
 			if !tc.signal(got) {
 				t.Errorf("an adopted hook must still get the target signal:\n%v", got)
 			}
-			if !reflect.DeepEqual(got["hooks"].(map[string]any)["PreToolUse"], want["hooks"].(map[string]any)["PreToolUse"]) {
+			if !reflect.DeepEqual(got["hooks"].(map[string]any)[tc.event], want["hooks"].(map[string]any)[tc.event]) {
 				t.Errorf("a user hook identical to the source must satisfy it as it is:\n%v", got)
 			}
 			state, err := os.ReadFile(filepath.Join(source, "state", "global.json"))

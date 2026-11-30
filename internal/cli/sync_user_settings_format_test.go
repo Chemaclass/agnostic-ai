@@ -219,7 +219,7 @@ func TestSyncUser_HookAddThenRemoveKeepsUserContainers(t *testing.T) {
 				native := filepath.Join(home, filepath.FromSlash(target.file))
 				writeFile(t, native, original)
 				hook := filepath.Join(source, "hooks", "start.yaml")
-				writeFile(t, hook, "event: SessionStart\ncommand: echo hi\n")
+				writeFile(t, hook, "event: SessionStart\ncommand: echo hi\nx-cursor:\n  event: sessionStart\n")
 				if _, _, err := runUserAgentTest("--only", target.name); err != nil {
 					t.Fatal(err)
 				}
@@ -252,7 +252,7 @@ func TestSyncUser_HookAddThenRemoveKeepsUserContainers(t *testing.T) {
 }
 
 func TestSyncUser_HookIntoEmptyObjectIsIndentedLikeACreatedFile(t *testing.T) {
-	const spec = "event: SessionStart\ncommand: echo hi\n"
+	const spec = "event: SessionStart\ncommand: echo hi\nx-cursor:\n  event: sessionStart\n"
 	created := func(t *testing.T, target, file string) string {
 		t.Helper()
 		home, source := userAgentTestHome(t)
@@ -363,7 +363,7 @@ func TestSyncUser_HooksWriteStopsWhenFileChangedAfterRead(t *testing.T) {
 			native := filepath.Join(home, filepath.FromSlash(target.file))
 			original := "{\"model\": \"x\"}\n"
 			writeFile(t, native, original)
-			bundle := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "start", Meta: map[string]any{"event": "SessionStart", "command": "echo hi"}}}}
+			bundle := spec.Bundle{Hooks: []spec.Entry{{Kind: spec.KindHook, Name: "start", Meta: map[string]any{"event": "SessionStart", "command": "echo hi", "x-cursor": map[string]any{"event": "sessionStart"}}}}}
 			writes, _, err := buildUserWrites(home, source, []string{target.name}, nil, bundle, userState{Version: userStateVersion}, nil, io.Discard, "")
 			if err != nil {
 				t.Fatal(err)

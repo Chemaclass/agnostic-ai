@@ -426,6 +426,7 @@ func (f *userHooksFile) placeHooks(planned []plannedUserHook) (told bool, err er
 		}
 		told = told || p.spec
 	}
+	told = told || f.target.mode == hookTargetSessionEnv && f.target.keepTarget
 	if f.target.mode == hookTargetSessionEnv && told {
 		item := map[string]any{"command": cursor.HookTargetCommand}
 		if err := place(cursor.HookTargetEvent, item, item); err != nil {
@@ -830,6 +831,9 @@ type userHookTarget struct {
 	// specHooks counts the leading entries that come from hook specs;
 	// the rest, such as Cursor's context bridge, are sync's own.
 	specHooks int
+	// keepTarget places the session target hook even with no spec hook,
+	// as Cursor runs the Claude Code copy of a hook it leaves out.
+	keepTarget bool
 	// record, when set, receives each spec hook's record as the file
 	// gets it, for the Apply confirm.
 	record func(entry spec.Entry, item any)
