@@ -567,7 +567,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		width := toolReadsLocationWidth
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
-				return adapters.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookRunnable(e)
+				return adapters.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t)
 			})
 			if len(entries) == 0 || supports != nil && !slices.Contains(supports, kindOf(kind)) {
 				continue
@@ -586,6 +586,19 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		}
 	}
 	_, _ = fmt.Fprintln(w, "  edit .agnostic-ai/ and run agnostic-ai sync to change what every tool reads")
+}
+
+// hookReaches reports whether a hook lands in target's file: it needs a
+// handler and an event, portable or as target sees it.
+func hookReaches(e spec.Entry, target string) bool {
+	if !hookRunnable(e) {
+		return false
+	}
+	if spec.IsPortableHook(e.Meta) {
+		return true
+	}
+	event, _ := adapters.ResolveMeta(e.Meta, target)["event"].(string)
+	return event != ""
 }
 
 // countLabel lowercases a native artifact label for a count, keeping an

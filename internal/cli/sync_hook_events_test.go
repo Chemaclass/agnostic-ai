@@ -1,0 +1,70 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// sync wrote a hook validate rejects without a word, and listed a hook
+// with no event as read although no file got it.
+func TestSync_WarnsOnHooksValidateRejects(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, cursor, codex]\n")
+	writeFile(t, ".agnostic-ai/hooks/bad.yaml", "event: Bogus\ncommand: echo hi\n")
+	writeFile(t, ".agnostic-ai/hooks/noevent.yaml", "command: echo hi\n")
+	log := captureLog(t)
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	lines := strings.Split(log.String(), "\n")
+	for _, want := range []string{
+		`! .agnostic-ai/hooks/bad.yaml: unknown hook event "Bogus" for targets claude, cursor, codex; supported events: `,
+		`! .agnostic-ai/hooks/noevent.yaml: hook spec is missing required 'event:' field`,
+	} {
+		found := false
+		for _, line := range lines {
+			if strings.HasPrefix(line, want) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no line starts with %q:\n%s", want, log.String())
+		}
+	}
+	for _, want := range []string{
+		"    1 hook           .claude/settings.json  bad",
+		"    1 hook           .cursor/hooks.json     bad",
+		"    1 hook           .codex/hooks.json      bad",
+	} {
+		found := false
+		for _, line := range lines {
+			if line == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no line %q:\n%s", want, log.String())
+		}
+	}
+}
+
+// The warning is not routine status, so --quiet keeps it on stderr.
+func TestSync_HookEventWarningSurvivesQuiet(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	writeFile(t, ".agnostic-ai/hooks/noevent.yaml", "command: echo hi\n")
+
+	stderr := captureStderr(t, func() {
+		if out, err := runCLI(t, "sync", "--quiet"); err != nil {
+			t.Errorf("sync: %v\n%s", err, out)
+		}
+	})
+	if !strings.Contains(stderr, ".agnostic-ai/hooks/noevent.yaml: hook spec is missing required 'event:' field\n") {
+		t.Errorf("stderr under --quiet lost the warning:\n%s", stderr)
+	}
+}

@@ -366,6 +366,12 @@ func warnOwnSpecs(cfg *config.Config, b spec.Bundle, targets []string) {
 	for _, is := range agentSkillTypos(ownSpecs(b)) {
 		summaryf("%s %s: %s\n", bang(), is.Path, is.Message)
 	}
+	// validate rejects these hooks, yet the write pass emits them: a
+	// made-up event lands in every tool file and a hook with no event in
+	// none. A warning, not routine status, so it survives --quiet.
+	for _, is := range lintHookEvents(own, targets) {
+		keptf("%s %s: %s\n", bang(), filepath.ToSlash(is.Path), is.Message)
+	}
 	for _, f := range lintMalformedGlobs(unscoped) {
 		summaryf("%s %s: %s (%s); the rule loads in every session\n", bang(), filepath.ToSlash(f.Path), f.Message, f.Code)
 	}
