@@ -14,8 +14,9 @@ import (
 
 // CursorRunsClaudeCopy reports whether Cursor runs the Claude Code copy
 // of the hook spec source: cfg syncs claude, and the Claude Code emitter
-// writes a command handler for it on an event Cursor runs from Claude
-// Code's settings files, in a settings file Cursor loads. It resolves
+// writes a handler of a type Cursor loads for it on an event Cursor runs
+// from Claude Code's settings files, in a settings file Cursor loads.
+// That holds for a prompt hook too, which hook run cannot execute. It resolves
 // the spec for Claude Code the way sync does, so `x-claude` overrides, a
 // missing handler, and a moved `outputs.claude.dir` count.
 func CursorRunsClaudeCopy(cfg *config.Config, source spec.Entry) bool {
@@ -27,7 +28,7 @@ func CursorRunsClaudeCopy(cfg *config.Config, source spec.Entry) bool {
 		return false
 	}
 	event, _ := hooks[0].Meta["event"].(string)
-	return cursor.RunsClaudeHookEvent(event) && len(claude.CommandHandlers(hooks[0])) > 0
+	return cursor.RunsClaudeHookEvent(event) && len(claude.HandlersOfType(hooks[0], cursor.ClaudeHookTypes()...)) > 0
 }
 
 // claudeHookCopyBySource answers CursorRunsClaudeCopy for a hook the

@@ -45,6 +45,13 @@ var claudeHookEvents = []string{
 // event from Claude Code's settings files.
 func RunsClaudeHookEvent(event string) bool { return slices.Contains(claudeHookEvents, event) }
 
+// claudeHookTypes are the Claude Code handler types Cursor loads from
+// Claude Code's settings files (cursor.com/docs/reference/third-party-hooks).
+var claudeHookTypes = []string{"command", "prompt"}
+
+// ClaudeHookTypes lists the Claude Code handler types Cursor loads.
+func ClaudeHookTypes() []string { return slices.Clone(claudeHookTypes) }
+
 // ClaudeCopyNote says that Cursor still runs the Claude Code copy of a
 // hook sync leaves out of its own hooks file.
 const ClaudeCopyNote = "Cursor runs the Claude Code copy from .claude/settings.json while its third-party hooks setting is on"
