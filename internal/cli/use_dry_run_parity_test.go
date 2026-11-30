@@ -55,6 +55,43 @@ func TestUseDryRun_PlansOutputsFromAnAbsoluteSource(t *testing.T) {
 	}
 }
 
+// A second hand edit, while <file>.bak still holds the first one, is
+// kept: the real sync writes neither file, and the plan says so (#4188).
+func TestUseDryRun_KeepsAHandEditWhenTheBackupHoldsAnEarlierOne(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	generated, err := os.ReadFile("CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md", string(generated)+"first edit\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm. Run tests.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("second sync: %v\n%s", err, out)
+	}
+	if _, err := os.Stat("CLAUDE.md.bak"); err != nil {
+		t.Fatalf("the second sync kept no backup of the first edit: %v", err)
+	}
+	now, err := os.ReadFile("CLAUDE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md", string(now)+"second edit\n")
+
+	out := assertDryRunMatchesRealRun(t, dir, "codex")
+
+	if !strings.Contains(out, "  would keep CLAUDE.md as it is: it holds a hand edit, and CLAUDE.md.bak holds an earlier one\n") {
+		t.Errorf("the plan does not say the hand edit stays:\n%s", out)
+	}
+	if strings.Contains(out, "would change CLAUDE.md\n") || strings.Contains(out, "would save the hand edit to CLAUDE.md") {
+		t.Errorf("the plan promises a write the real run does not make:\n%s", out)
+	}
+}
+
 // The lock the real run takes first adds the fixed runtime entries to the
 // root .gitignore, even with ignore management off, and the plan lists
 // that change (#4188).

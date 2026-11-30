@@ -13,9 +13,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -148,8 +150,10 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	}
 	p.targets = cfg.Targets
 	// The copy has no .git; Git questions about it answer for the project.
+	project := ""
 	for _, c := range importSourceCopies {
 		if c.project {
+			project = c.original
 			gitquery.Reset()
 			defer gitquery.UseCopy(c.shadow, c.original)()
 			defer gitquery.Reset()
@@ -170,19 +174,19 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		}
 		reports = withIgnorePlan(reports, ignores)
 	}
-	// The sync keeps a copy of a hand edit before it writes over it. A
-	// whole MCP file no ledger records counts as one, unless this run
-	// imported it unchanged (see importedMCPBaselines).
+	// What the sync does with a hand edit is asked of a session set up
+	// as the real pass sets up its own, so the emitter's checks decide.
 	renders := newTargetRenders(cfg, b)
 	unledgered := unledgeredMCPFiles(renders, cfg, cfg.Targets, ledger.state.Outputs)
-	trusted := importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported)
-	backups := map[string]bool{}
-	for _, f := range unledgered {
-		if _, ok := trusted[f.path]; !ok {
-			backups[filepath.ToSlash(filepath.Clean(f.path))] = true
-		}
+	edits := editGuardFor(false, ledger.state).backingUpMCPFiles(unledgered).
+		trustingImportedMCPFiles(importedMCPBaselines(unledgered, renders, cfg, cfg.Targets, imported))
+	sess := newMainSession(cfg, false, edits)
+	if project != "" {
+		// The copy has no .git, so the version Git holds comes from the
+		// project.
+		sess.SetCommittedSum(committedSumIn(project))
 	}
-	p.sync = syncPlanLines(reports, backups)
+	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
 	return notesErr
 }
 
@@ -254,12 +258,13 @@ func (p *usePreview) print(w io.Writer, command string) error {
 }
 
 // syncPlanLines lists each path the sync plan creates, changes or
-// removes once, sorted, as "<verb> <path>". A changed file the sync
-// keeps a copy of first, a hand edit, is followed by that copy's line.
-// backups are the whole MCP files the sync treats as hand edits.
-func syncPlanLines(reports []driftReport, backups map[string]bool) []string {
+// removes once, sorted, as "<verb> <path>". plan says what the write of
+// a changed file does with a hand edit there: a changed file the sync
+// saves first is followed by that copy's line, and one it leaves as it
+// is, since its backup holds an earlier edit, is listed as kept.
+func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
-	edited := map[string]bool{}
+	backups := map[string]string{}
 	set := func(path, verb string) string {
 		path = filepath.ToSlash(filepath.Clean(path))
 		if _, seen := verbs[path]; !seen {
@@ -271,13 +276,17 @@ func syncPlanLines(reports []driftReport, backups map[string]bool) []string {
 		for _, f := range r.Missing {
 			set(f.Path, "create")
 		}
-		for _, f := range r.Stale {
-			if path := set(f.Path, "change"); backups[path] {
-				edited[path] = true
+		for _, f := range r.changed() {
+			path := set(f.Path, "change")
+			if verbs[path] != "change" || backups[path] != "" {
+				continue
 			}
-		}
-		for _, f := range r.Edited {
-			edited[set(f.Path, "change")] = true
+			switch backup, kept := plan(f.Path, f.Content); {
+			case kept:
+				verbs[path] = "keep"
+			case backup != "":
+				backups[path] = filepath.Clean(backup)
+			}
 		}
 		if !r.Unledgered {
 			for _, path := range r.Leftover {
@@ -289,12 +298,31 @@ func syncPlanLines(reports []driftReport, backups map[string]bool) []string {
 	lines := make([]string, 0, len(paths))
 	for _, path := range paths {
 		native := filepath.FromSlash(path)
-		lines = append(lines, verbs[path]+" "+native)
-		if edited[path] && verbs[path] == "change" {
-			lines = append(lines, fmt.Sprintf("save the hand edit to %s as %s.bak", native, native))
+		switch verb := verbs[path]; {
+		case verb == "keep":
+			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s.bak holds an earlier one", native, native))
+		case backups[path] != "":
+			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[path]))
+		default:
+			lines = append(lines, verb+" "+native)
 		}
 	}
 	return lines
+}
+
+// committedSumIn is committedSum for a file of the preview copy, asked
+// of the project's Git.
+func committedSumIn(project string) func(string) string {
+	return func(path string) string {
+		if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink != 0 {
+			return ""
+		}
+		blob, ok := runGitWithin(project, 10*time.Second, "show", "HEAD:./"+filepath.ToSlash(path))
+		if !ok {
+			return ""
+		}
+		return adapters.ContentSum(blob)
+	}
 }
 
 // withDiscardedStatus runs fn with standard output and the summary log
