@@ -236,8 +236,8 @@ type hookTargetRun struct {
 	// sharedScript marks a result run apart from the specs the target
 	// runs it with, so none of it is judged.
 	sharedScript bool
-	// writtenNotRun marks a target the hook is written for that does
-	// not run it, so the run fails --expect.
+	// writtenNotRun marks a target the hook is written for that runs it
+	// in no form, so the run fails --expect.
 	writtenNotRun bool
 }
 
@@ -281,7 +281,8 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			run.Reason = reason
 			if target == "cursor" && cursor.DroppedHookEvent(hook) != "" {
 				run.Notes = append(run.Notes, cursorDroppedHookNotes(cfg, source, event)...)
-				run.writtenNotRun = true
+				// Cursor runs the Claude Code copy instead, if one exists.
+				run.writtenNotRun = !cursorRunsClaudeCopy(source, cfg.Targets)
 			}
 			add(run)
 			continue

@@ -46,12 +46,11 @@ func TestHookRun_SharedEditHookAgreesAcrossTargets(t *testing.T) {
 	hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Edit|Write\n"+
 		`command: 'if grep -q "\.github/workflows/"; then echo "protected file" >&2; exit 2; fi'`+"\n")
 
-	// Cursor has no PreToolUse event, so it would fail --expect.
-	out, err := runHookRun(t, "guard", "--edit", ".github/workflows/tests.yml", "--expect", "block", "--target", "claude,codex")
+	out, err := runHookRun(t, "guard", "--edit", ".github/workflows/tests.yml", "--expect", "block")
 	if err != nil {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
-	for _, want := range []string{"claude: block (exit 2", "codex: block (exit 2", "stderr: protected file"} {
+	for _, want := range []string{"claude: block (exit 2", "codex: block (exit 2", "stderr: protected file", "cursor: not run"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output misses %q:\n%s", want, out)
 		}
@@ -189,7 +188,7 @@ func TestHookRun_AnAsyncHookIsNotJudged(t *testing.T) {
 	hookRunProject(t, "name: guard\nevent: PostToolUse\nmatcher: Bash\nasync: true\n"+
 		`command: 'test "$AGNOSTIC_AI_TARGET" = claude && exit 2; exit 0'`+"\n")
 
-	out, err := runHookRun(t, "guard", "--bash", "ls", "--expect", "block", "--target", "claude,codex")
+	out, err := runHookRun(t, "guard", "--bash", "ls", "--expect", "block")
 	if err != nil {
 		t.Fatalf("err = %v, want async results kept out of --expect and divergence\n%s", err, out)
 	}

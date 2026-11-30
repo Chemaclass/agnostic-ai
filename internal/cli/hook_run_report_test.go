@@ -46,7 +46,7 @@ func TestHookRun_FormatJSONPrintsOneResultPerTarget(t *testing.T) {
 	hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Edit|Write\n"+
 		`command: 'if grep -q "\.github/workflows/"; then echo "protected file" >&2; exit 2; fi'`+"\n")
 
-	out, err := runHookRun(t, "guard", "--edit", ".github/workflows/tests.yml", "--format", "json")
+	out, err := runHookRun(t, "guard", "--edit", ".github/workflows/tests.yml", "--expect", "block", "--format", "json")
 	if err != nil {
 		t.Fatalf("err = %v\n%s", err, out)
 	}

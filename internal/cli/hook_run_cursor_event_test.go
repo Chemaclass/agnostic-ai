@@ -103,21 +103,43 @@ func TestHookRun_UnknownEventOnOtherTargetsIsUnchanged(t *testing.T) {
 	}
 }
 
-// A target the hook is written for but that never runs it counts
-// against --expect; without --expect the run still passes.
-func TestHookRun_CursorCountsAgainstExpectWhenSyncLeavesTheHookOut(t *testing.T) {
+// Cursor runs the Claude Code copy from .claude/settings.json, so a
+// hook Claude Code gets too does not fail --expect on Cursor (#4245).
+func TestHookRun_CursorRunsTheClaudeCopySoExpectPasses(t *testing.T) {
 	skipWithoutPOSIXShell(t)
 	hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: 'cat >/dev/null; exit 2'\n")
 	mustSync(t)
 	out, err := runHookRun(t, "guard", "--bash", "ls", "--expect", "block")
-	const want = "hook guard: expected block, got claude block, codex block, cursor not run (cursor has no PreToolUse event)"
-	if err == nil || err.Error() != want {
-		t.Errorf("err = %v, want %q\n%s", err, want, out)
+	if err != nil || !strings.Contains(out, "claude: block (exit 2") || !strings.Contains(out, "codex: block (exit 2") || !strings.Contains(out, cursorDroppedNote) {
+		t.Errorf("err = %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "claude: block (exit 2") || !strings.Contains(out, "codex: block (exit 2") {
-		t.Errorf("claude and codex must still run:\n%s", out)
-	}
-	if out, err := runHookRun(t, "guard", "--bash", "ls"); err != nil {
-		t.Errorf("without --expect the run passes: %v\n%s", err, out)
+}
+
+// With no Claude Code copy, Cursor runs the hook in no form, so the
+// run fails --expect; without --expect it still passes.
+func TestHookRun_CursorWithNoClaudeCopyFailsExpect(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	for name, hook := range map[string]string{
+		"claude excluded":     "name: guard\nevent: PreToolUse\nmatcher: Bash\ntarget-exclude: claude\ncommand: 'cat >/dev/null; exit 2'\n",
+		"claude not a target": "name: guard\nevent: PreToolUse\nmatcher: Bash\ncommand: 'cat >/dev/null; exit 2'\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := hookRunProject(t, hook)
+			if name == "claude not a target" {
+				writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex, cursor]\n")
+			}
+			mustSync(t)
+			out, err := runHookRun(t, "guard", "--bash", "ls", "--expect", "block")
+			const want = "hook guard: expected block, got codex block, cursor not run (cursor has no PreToolUse event)"
+			if err == nil || err.Error() != want {
+				t.Errorf("err = %v, want %q\n%s", err, want, out)
+			}
+			if strings.Contains(out, "Claude Code copy") {
+				t.Errorf("no Claude Code copy exists, so no note about one:\n%s", out)
+			}
+			if out, err := runHookRun(t, "guard", "--bash", "ls"); err != nil {
+				t.Errorf("without --expect the run passes: %v\n%s", err, out)
+			}
+		})
 	}
 }
