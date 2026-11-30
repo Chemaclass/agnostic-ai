@@ -163,7 +163,7 @@ func TestUse_DoesNotCallAnImportedAntigravityMCPFileAHandEdit(t *testing.T) {
 			}
 
 			all := out + log.String()
-			if !strings.Contains(all, "1 mcps") {
+			if !strings.Contains(all, "1 MCP server") {
 				t.Fatalf("use did not import the MCP file, so the test proves nothing:\n%s", all)
 			}
 			if strings.Contains(all, "overwrote a hand edit") {
