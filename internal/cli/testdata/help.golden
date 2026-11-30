@@ -1,0 +1,4357 @@
+=== agnostic-ai --help ===
+Define AI agents, skills, rules, hooks once. Transpile per AI CLI.
+
+Usage:
+  agnostic-ai [command]
+
+Examples:
+  # Set up a project for the tools you use
+  echo "claude,codex" | agnostic-ai init
+
+  # Preview changes, then generate tool configs
+  agnostic-ai sync --plan
+  agnostic-ai sync
+
+  # Start troubleshooting, then follow the suggested next step
+  agnostic-ai doctor
+
+  # Migrate an existing project from another tool
+  agnostic-ai init
+  agnostic-ai import claude
+
+  # CI gate: fail when emitted files drift from specs
+  agnostic-ai sync --check
+
+Setup:
+  import        Import existing config from one or more AI CLIs into this project's source directories.
+  init          Scaffold an agnostic-ai project in the current directory.
+  new           Create a spec file for any supported kind.
+  use           Set a project up for an AI tool: add it to targets, import its config, sync.
+
+Daily generation:
+  render        Print the emission for a single spec to stdout, per target.
+  sync          Emit per-target configs from agnostic specs.
+
+Diagnosis and inspection:
+  companion     Show the floating list of AI conversations that need you.
+  compare       Compare fields, rule activation, hooks, MCP connections, and permissions.
+  doctor        Diagnose project and local setup problems, then suggest a next step.
+  explain       List every output file and section a spec contributes to, describe an error code, or show the instructions configured for a source file.
+  graph         Render the spec → target → file dependency graph.
+  lint          Run semantic lint checks on source specs beyond schema validation.
+  list          List loaded specs.
+  mcp           Work with the configured MCP servers.
+  serve         Serve the local web interface and its JSON API.
+  status        Show project configuration and sync state.
+  validate      Validate agnostic specs.
+  verify        Run an external behavior gate against the current AI harness.
+  view          Open your configuration in the local web interface (alias: ui).
+  why           Trace an emitted file back to the source specs and adapter that produced it.
+
+Maintenance:
+  approvals     Show or stop automatic answers to permission prompts.
+  cleanup       Remove .bak backups left by `sync --backup`.
+  completion    Generate the autocompletion script for the specified shell.
+  conversations Start a conversation linked to the one this runs in.
+  handoff       Inspect task handoffs shared across worktrees.
+  help          Help about any command.
+  hook          Helpers for commands that run inside a tool's hook.
+  install-hook  Install a pre-commit check or checkout and merge sync hooks.
+  lsp           Start the agnostic-ai Language Server (LSP) on stdio.
+  mailbox       Send and answer messages between local agent sessions.
+  memory        Check, list, rebuild, and import the shared memory.
+  migrate       Rewrite old spec forms into their current replacements.
+  packs         Manage shareable spec packs.
+  project       Run the installed project binary with its configured version contract.
+  revert        Undo a previous sync. Restores .bak files when present.
+  upgrade       Upgrade agnostic-ai or reconcile the project with the installed release.
+
+Flags:
+  -h, --help             help for agnostic-ai
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+      --version          version for agnostic-ai
+
+Use "agnostic-ai [command] --help" for more information about a command.
+
+Made by Chemaclass · https://chemaclass.com
+=== agnostic-ai usage ===
+Usage:
+  agnostic-ai [command]
+
+Examples:
+  # Set up a project for the tools you use
+  echo "claude,codex" | agnostic-ai init
+
+  # Preview changes, then generate tool configs
+  agnostic-ai sync --plan
+  agnostic-ai sync
+
+  # Start troubleshooting, then follow the suggested next step
+  agnostic-ai doctor
+
+  # Migrate an existing project from another tool
+  agnostic-ai init
+  agnostic-ai import claude
+
+  # CI gate: fail when emitted files drift from specs
+  agnostic-ai sync --check
+
+Setup:
+  import        Import existing config from one or more AI CLIs into this project's source directories.
+  init          Scaffold an agnostic-ai project in the current directory.
+  new           Create a spec file for any supported kind.
+  use           Set a project up for an AI tool: add it to targets, import its config, sync.
+
+Daily generation:
+  render        Print the emission for a single spec to stdout, per target.
+  sync          Emit per-target configs from agnostic specs.
+
+Diagnosis and inspection:
+  companion     Show the floating list of AI conversations that need you.
+  compare       Compare fields, rule activation, hooks, MCP connections, and permissions.
+  doctor        Diagnose project and local setup problems, then suggest a next step.
+  explain       List every output file and section a spec contributes to, describe an error code, or show the instructions configured for a source file.
+  graph         Render the spec → target → file dependency graph.
+  lint          Run semantic lint checks on source specs beyond schema validation.
+  list          List loaded specs.
+  mcp           Work with the configured MCP servers.
+  serve         Serve the local web interface and its JSON API.
+  status        Show project configuration and sync state.
+  validate      Validate agnostic specs.
+  verify        Run an external behavior gate against the current AI harness.
+  view          Open your configuration in the local web interface (alias: ui).
+  why           Trace an emitted file back to the source specs and adapter that produced it.
+
+Maintenance:
+  approvals     Show or stop automatic answers to permission prompts.
+  cleanup       Remove .bak backups left by `sync --backup`.
+  completion    Generate the autocompletion script for the specified shell.
+  conversations Start a conversation linked to the one this runs in.
+  handoff       Inspect task handoffs shared across worktrees.
+  help          Help about any command.
+  hook          Helpers for commands that run inside a tool's hook.
+  install-hook  Install a pre-commit check or checkout and merge sync hooks.
+  lsp           Start the agnostic-ai Language Server (LSP) on stdio.
+  mailbox       Send and answer messages between local agent sessions.
+  memory        Check, list, rebuild, and import the shared memory.
+  migrate       Rewrite old spec forms into their current replacements.
+  packs         Manage shareable spec packs.
+  project       Run the installed project binary with its configured version contract.
+  revert        Undo a previous sync. Restores .bak files when present.
+  upgrade       Upgrade agnostic-ai or reconcile the project with the installed release.
+
+Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+      --version          version for agnostic-ai
+
+Use "agnostic-ai [command] --help" for more information about a command.
+=== agnostic-ai approvals --help ===
+Reads the approvals setting: ask (default) shows each tool's prompt, review lets the tool's own reviewer decide, and yolo approves one call at a time unless an always-ask rule matches. review and yolo are read only from the home config ($AGNOSTIC_AI_HOME/agnostic-ai.yaml and its local/ file).
+
+Usage:
+  agnostic-ai approvals [flags]
+  agnostic-ai approvals [command]
+
+Available Commands:
+  ask         Show every permission prompt again, from the next request on.
+  log         Print the decisions the approvals hook made.
+  status      Print the approvals mode and route per tool for the working directory.
+
+Flags:
+  -h, --help   help for approvals
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai approvals [command] --help" for more information about a command.
+=== agnostic-ai approvals usage ===
+Usage:
+  agnostic-ai approvals [flags]
+  agnostic-ai approvals [command]
+
+Available Commands:
+  ask         Show every permission prompt again, from the next request on.
+  log         Print the decisions the approvals hook made.
+  status      Print the approvals mode and route per tool for the working directory.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai approvals [command] --help" for more information about a command.
+=== agnostic-ai approvals ask --help ===
+Writes approvals.mode: ask to $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml. That block replaces the shared one, so no tool or project keeps review or yolo; its always-ask patterns stay. It needs no sync.
+
+Usage:
+  agnostic-ai approvals ask [flags]
+
+Flags:
+  -h, --help   help for ask
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai approvals ask usage ===
+Usage:
+  agnostic-ai approvals ask [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai approvals log --help ===
+Prints each request the approvals hook saw, oldest first: when, the tool, the call, a detail with anything that may hold a credential left out, and whether it approved, asked or denied, with the rule that asked. A request held for the companion reads "by companion", or "asked (companion)" when no click came. The log is $AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl and one older file beside it.
+
+Usage:
+  agnostic-ai approvals log [flags]
+
+Examples:
+  agnostic-ai approvals log
+  agnostic-ai approvals log --since 1h --json
+
+Flags:
+  -h, --help             help for log
+      --json             Print the decisions as a JSON array
+      --since duration   Only decisions from this long ago on, in s, m or h, such as 30m or 48h
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai approvals log usage ===
+Usage:
+  agnostic-ai approvals log [flags]
+
+Examples:
+  agnostic-ai approvals log
+  agnostic-ai approvals log --since 1h --json
+
+Flags:
+      --json             Print the decisions as a JSON array
+      --since duration   Only decisions from this long ago on, in s, m or h, such as 30m or 48h
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai approvals status --help ===
+Prints, for each tool sync --scope user writes, the approvals mode for the working directory, the setting that chose it, and how the tool carries it out. A tool with no route for the mode falls back to ask.
+
+Usage:
+  agnostic-ai approvals status [flags]
+
+Examples:
+  agnostic-ai approvals status
+  agnostic-ai approvals status --json
+
+Flags:
+  -h, --help   help for status
+      --json   Print the status as JSON
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai approvals status usage ===
+Usage:
+  agnostic-ai approvals status [flags]
+
+Examples:
+  agnostic-ai approvals status
+  agnostic-ai approvals status --json
+
+Flags:
+      --json   Print the status as JSON
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai cleanup --help ===
+cleanup removes housekeeping leftovers from previous agnostic-ai runs.
+
+Today only .bak cleanup is supported. It removes the `<path>.bak` backups
+that `sync --backup` writes, scoped to the paths the configured adapters
+emit plus the entry-point files (CLAUDE.md, AGENTS.md, ...), and the
+recorded backups of outputs sync has since removed. Unrelated
+.bak files (vim backups, manual saves, other tools) are never touched.
+
+Pair with --dry-run to preview the deletions without touching disk.
+
+Usage:
+  agnostic-ai cleanup [flags]
+
+Examples:
+  # Preview which .bak files would be removed
+  agnostic-ai cleanup --dry-run
+
+  # Remove the .bak backups sync --backup wrote (no flag needed)
+  agnostic-ai cleanup
+
+  # Explicit form for scripts that prefer to spell the mode out
+  agnostic-ai cleanup --backups
+
+Flags:
+      --backups        Explicit form of the default cleanup mode (.bak removal). Kept for scripts; a bare cleanup does the same thing today.
+      --dry-run        Report intended deletions without touching disk
+  -h, --help           help for cleanup
+      --scope string   Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai cleanup usage ===
+Usage:
+  agnostic-ai cleanup [flags]
+
+Examples:
+  # Preview which .bak files would be removed
+  agnostic-ai cleanup --dry-run
+
+  # Remove the .bak backups sync --backup wrote (no flag needed)
+  agnostic-ai cleanup
+
+  # Explicit form for scripts that prefer to spell the mode out
+  agnostic-ai cleanup --backups
+
+Flags:
+      --backups        Explicit form of the default cleanup mode (.bak removal). Kept for scripts; a bare cleanup does the same thing today.
+      --dry-run        Report intended deletions without touching disk
+      --scope string   Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion --help ===
+Starts the companion: a small circle that floats over every app and counts the Claude Code, Codex and Cursor conversations that wait for you, with a searchable list that opens each one where it lives. It asks a server of its own, a user-level `agnostic-ai serve`, which it starts when it needs a list and stops when it quits. Install it first with `agnostic-ai companion install`. Starting it again brings back a hidden companion. `agnostic-ai companion stop` ends it and `agnostic-ai companion uninstall` removes it.
+
+Usage:
+  agnostic-ai companion [flags]
+  agnostic-ai companion [command]
+
+Examples:
+  # Install the companion on this machine, once and after each external upgrade
+  agnostic-ai companion install
+
+  # Start it
+  agnostic-ai companion
+
+  # End it
+  agnostic-ai companion stop
+
+  # Remove it from this machine
+  agnostic-ai companion uninstall
+
+Available Commands:
+  install         Put the companion on this machine.
+  install-command Link the app's bundled command into PATH.
+  stop            End the running companion.
+  uninstall       Remove the companion from this machine.
+  update-app      Download and replace the companion app and its bundled command.
+  update-status   Show the installed and latest stable release, and how to upgrade.
+
+Flags:
+  -h, --help   help for companion
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai companion [command] --help" for more information about a command.
+=== agnostic-ai companion usage ===
+Usage:
+  agnostic-ai companion [flags]
+  agnostic-ai companion [command]
+
+Examples:
+  # Install the companion on this machine, once and after each external upgrade
+  agnostic-ai companion install
+
+  # Start it
+  agnostic-ai companion
+
+  # End it
+  agnostic-ai companion stop
+
+  # Remove it from this machine
+  agnostic-ai companion uninstall
+
+Available Commands:
+  install         Put the companion on this machine.
+  install-command Link the app's bundled command into PATH.
+  stop            End the running companion.
+  uninstall       Remove the companion from this machine.
+  update-app      Download and replace the companion app and its bundled command.
+  update-status   Show the installed and latest stable release, and how to upgrade.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai companion [command] --help" for more information about a command.
+=== agnostic-ai companion install --help ===
+On macOS, downloads the companion this release built, checks it against the release's checksums and build provenance, and installs it in your configuration folder; a download that does not verify stops the install. A release without a built companion, an agnostic-ai built from any commit but a release tag, --source, and other systems build it from the same commit as this agnostic-ai instead. The build needs Go, and on macOS the Xcode Command Line Tools, on Linux a C compiler with the GTK 4, WebKitGTK 6.0 and X11 development packages; it names what is missing. On macOS it installs an app with the agnostic-ai icon, signed on this machine, and replaces a bare program an earlier release installed. `agnostic-ai upgrade` updates an installed companion; run this after external upgrades or to retry a failed update. A companion that runs is stopped for the install and started again after it.
+
+Usage:
+  agnostic-ai companion install [flags]
+
+Examples:
+  agnostic-ai companion install
+
+  # Build from a checkout instead
+  agnostic-ai companion install --source ~/code/agnostic-ai/companion
+
+Flags:
+  -h, --help            help for install
+      --source string   Build from this folder, the companion folder of an agnostic-ai checkout, instead of fetching the source.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion install usage ===
+Usage:
+  agnostic-ai companion install [flags]
+
+Examples:
+  agnostic-ai companion install
+
+  # Build from a checkout instead
+  agnostic-ai companion install --source ~/code/agnostic-ai/companion
+
+Flags:
+      --source string   Build from this folder, the companion folder of an agnostic-ai checkout, instead of fetching the source.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion install-command --help ===
+Link the app's bundled command into PATH.
+
+macOS only. The disk image app runs it to install its command line tool.
+It links the agnostic-ai inside the app into /usr/local/bin when PATH has
+that folder, and into ~/.local/bin otherwise or when that link fails.
+It changes nothing when another agnostic-ai is already on PATH, or when
+the folder already holds a file of that name.
+
+Usage:
+  agnostic-ai companion install-command [flags]
+
+Examples:
+  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"
+
+Flags:
+      --app string   Absolute path of the companion app.
+  -h, --help         help for install-command
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion install-command usage ===
+Usage:
+  agnostic-ai companion install-command [flags]
+
+Examples:
+  agnostic-ai companion install-command --app "/Applications/Agnostic Companion.app"
+
+Flags:
+      --app string   Absolute path of the companion app.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion stop --help ===
+Ends the companion and the server it started. Hiding the companion from its menu leaves it running, waiting for its shortcut; this ends it. Start at login stays as you set it, so the companion starts again at the next login when that is on.
+
+Usage:
+  agnostic-ai companion stop [flags]
+
+Examples:
+  agnostic-ai companion stop
+
+Flags:
+  -h, --help   help for stop
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion stop usage ===
+Usage:
+  agnostic-ai companion stop [flags]
+
+Examples:
+  agnostic-ai companion stop
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion uninstall --help ===
+Ends the companion, turns off start at login, and deletes the built program, its place and its shortcut. The read and archive marks stay, because `agnostic-ai serve` uses them too. `agnostic-ai companion install` builds it again.
+
+Usage:
+  agnostic-ai companion uninstall [flags]
+
+Examples:
+  agnostic-ai companion uninstall
+
+Flags:
+  -h, --help   help for uninstall
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion uninstall usage ===
+Usage:
+  agnostic-ai companion uninstall [flags]
+
+Examples:
+  agnostic-ai companion uninstall
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion update-app --help ===
+Download and replace the companion app and its bundled command.
+
+The release is checked before anything changes. Then update-app quits the running companion,
+replaces the app, and starts it again.
+
+macOS only. The disk image app runs it to update itself.
+
+Usage:
+  agnostic-ai companion update-app [flags]
+
+Examples:
+  agnostic-ai companion update-app --app "/Applications/Agnostic Companion.app" --version 1.4.0
+
+Flags:
+      --app string       Absolute path of the companion app.
+  -h, --help             help for update-app
+      --version string   Stable release to install, as X.Y.Z.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion update-app usage ===
+Usage:
+  agnostic-ai companion update-app [flags]
+
+Examples:
+  agnostic-ai companion update-app --app "/Applications/Agnostic Companion.app" --version 1.4.0
+
+Flags:
+      --app string       Absolute path of the companion app.
+      --version string   Stable release to install, as X.Y.Z.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion update-status --help ===
+Show the installed and latest stable release, and how to upgrade.
+
+The companion reads it with --json to offer an update. The answer is kept
+for up to a day in the update cache agnostic-ai upgrade shares, and a failed
+check keeps the last one; --refresh asks GitHub now.
+
+Without --json, the last line reads "Up to date." when the installed release
+is the latest or newer, and says how to upgrade otherwise. When the check
+failed, it names the release the last successful check found instead.
+
+Usage:
+  agnostic-ai companion update-status [flags]
+
+Examples:
+  agnostic-ai companion update-status --json
+
+Flags:
+  -h, --help      help for update-status
+      --json      Print one JSON object: installed, latest, method, command, oneClick, confirmsRelease, image, imageError
+      --refresh   Ask GitHub now instead of using an answer from the last 24 hours
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai companion update-status usage ===
+Usage:
+  agnostic-ai companion update-status [flags]
+
+Examples:
+  agnostic-ai companion update-status --json
+
+Flags:
+      --json      Print one JSON object: installed, latest, method, command, oneClick, confirmsRelease, image, imageError
+      --refresh   Ask GitHub now instead of using an answer from the last 24 hours
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai compare --help ===
+Emits agents, skills, rules with scope or activation fields, hooks, MCP servers, and portable permissions to both targets in memory, then reports one result per field and target. Uses the project's specs, output options, and x-<target> overrides. Writes nothing.
+
+Each result is one of:
+  preserved    written under the same key with the same values
+  translated   written under another key or file, with rewritten values, or only in part
+  unsupported  the target has no place for the field or the kind
+  excluded     the spec does not reach the target, or sets no value for it
+  unknown      the written files do not show either way
+
+Coverage includes agent and skill fields, rule scope/activation, hook configuration, MCP connection fields, and portable permissions. A preserved field is written under the same key; that does not prove both tools behave the same, that a hook ran, or that an MCP server connects. MCP values are not printed.
+
+Usage:
+  agnostic-ai compare <target> <target> [flags]
+
+Examples:
+  # Before switching from Claude Code to Cursor
+  agnostic-ai compare claude cursor
+
+  # Machine-readable, for scripts
+  agnostic-ai compare claude codex --json
+
+Flags:
+  -h, --help           help for compare
+      --json           Output as JSON for scripts.
+      --scope string   Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai compare usage ===
+Usage:
+  agnostic-ai compare <target> <target> [flags]
+
+Examples:
+  # Before switching from Claude Code to Cursor
+  agnostic-ai compare claude cursor
+
+  # Machine-readable, for scripts
+  agnostic-ai compare claude codex --json
+
+Flags:
+      --json           Output as JSON for scripts.
+      --scope string   Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion --help ===
+Generate the autocompletion script for agnostic-ai for the specified shell.
+See each sub-command's help for details on how to use the generated script.
+
+Usage:
+  agnostic-ai completion [flags]
+  agnostic-ai completion [command]
+
+Available Commands:
+  bash        Generate the autocompletion script for bash.
+  fish        Generate the autocompletion script for fish.
+  powershell  Generate the autocompletion script for powershell.
+  zsh         Generate the autocompletion script for zsh.
+
+Flags:
+  -h, --help   help for completion
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai completion [command] --help" for more information about a command.
+=== agnostic-ai completion usage ===
+Usage:
+  agnostic-ai completion [flags]
+  agnostic-ai completion [command]
+
+Available Commands:
+  bash        Generate the autocompletion script for bash.
+  fish        Generate the autocompletion script for fish.
+  powershell  Generate the autocompletion script for powershell.
+  zsh         Generate the autocompletion script for zsh.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai completion [command] --help" for more information about a command.
+=== agnostic-ai completion bash --help ===
+Generate the autocompletion script for the bash shell.
+
+This script depends on the 'bash-completion' package.
+If it is not installed already, you can install it via your OS's package manager.
+
+To load completions in your current shell session:
+
+	source <(agnostic-ai completion bash)
+
+To load completions for every new session, execute once:
+
+#### Linux:
+
+	agnostic-ai completion bash > /etc/bash_completion.d/agnostic-ai
+
+#### macOS:
+
+	agnostic-ai completion bash > $(brew --prefix)/etc/bash_completion.d/agnostic-ai
+
+You will need to start a new shell for this setup to take effect.
+
+Usage:
+  agnostic-ai completion bash
+
+Flags:
+  -h, --help              help for bash
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion bash usage ===
+Usage:
+  agnostic-ai completion bash
+
+Flags:
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion fish --help ===
+Generate the autocompletion script for the fish shell.
+
+To load completions in your current shell session:
+
+	agnostic-ai completion fish | source
+
+To load completions for every new session, execute once:
+
+	agnostic-ai completion fish > ~/.config/fish/completions/agnostic-ai.fish
+
+You will need to start a new shell for this setup to take effect.
+
+Usage:
+  agnostic-ai completion fish [flags]
+
+Flags:
+  -h, --help              help for fish
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion fish usage ===
+Usage:
+  agnostic-ai completion fish [flags]
+
+Flags:
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion powershell --help ===
+Generate the autocompletion script for powershell.
+
+To load completions in your current shell session:
+
+	agnostic-ai completion powershell | Out-String | Invoke-Expression
+
+To load completions for every new session, add the output of the above command
+to your powershell profile.
+
+Usage:
+  agnostic-ai completion powershell [flags]
+
+Flags:
+  -h, --help              help for powershell
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion powershell usage ===
+Usage:
+  agnostic-ai completion powershell [flags]
+
+Flags:
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion zsh --help ===
+Generate the autocompletion script for the zsh shell.
+
+If shell completion is not already enabled in your environment you will need
+to enable it.  You can execute the following once:
+
+	echo "autoload -U compinit; compinit" >> ~/.zshrc
+
+To load completions in your current shell session:
+
+	source <(agnostic-ai completion zsh)
+
+To load completions for every new session, execute once:
+
+#### Linux:
+
+	agnostic-ai completion zsh > "${fpath[1]}/_agnostic-ai"
+
+#### macOS:
+
+	agnostic-ai completion zsh > $(brew --prefix)/share/zsh/site-functions/_agnostic-ai
+
+You will need to start a new shell for this setup to take effect.
+
+Usage:
+  agnostic-ai completion zsh [flags]
+
+Flags:
+  -h, --help              help for zsh
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai completion zsh usage ===
+Usage:
+  agnostic-ai completion zsh [flags]
+
+Flags:
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations --help ===
+Start a conversation linked to the one this runs in.
+
+Usage:
+  agnostic-ai conversations [flags]
+  agnostic-ai conversations [command]
+
+Available Commands:
+  start       Start a new conversation in a new terminal tab, linked to this one.
+
+Flags:
+  -h, --help   help for conversations
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai conversations [command] --help" for more information about a command.
+=== agnostic-ai conversations usage ===
+Usage:
+  agnostic-ai conversations [flags]
+  agnostic-ai conversations [command]
+
+Available Commands:
+  start       Start a new conversation in a new terminal tab, linked to this one.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai conversations [command] --help" for more information about a command.
+=== agnostic-ai conversations run --help ===
+Run a one-time brief in the tab that start opened.
+
+Usage:
+  agnostic-ai conversations run <brief-id> [flags]
+
+Flags:
+  -h, --help   help for run
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations run usage ===
+Usage:
+  agnostic-ai conversations run <brief-id> [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations start --help ===
+Start a new conversation in a new terminal tab, in this folder, with the brief as its first prompt.
+
+Run it from inside a Claude Code, Codex or Cursor terminal agent (cursor-agent) session. The new conversation's first line names that session, so the Conversations page can show where it came from. Pass the brief on standard input or with --brief-file. A brief holds at most 4096 bytes.
+
+Usage:
+  agnostic-ai conversations start [flags]
+
+Examples:
+  agnostic-ai conversations start <<'EOF'
+  Write the release notes for the parser change.
+  EOF
+  agnostic-ai conversations start --tool codex --brief-file brief.md
+
+Flags:
+      --brief-file string   Read the brief from this file instead of standard input
+  -h, --help                help for start
+      --tool string         Tool for the new conversation: claude, codex or cursor (default: the tool this runs in)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations start usage ===
+Usage:
+  agnostic-ai conversations start [flags]
+
+Examples:
+  agnostic-ai conversations start <<'EOF'
+  Write the release notes for the parser change.
+  EOF
+  agnostic-ai conversations start --tool codex --brief-file brief.md
+
+Flags:
+      --brief-file string   Read the brief from this file instead of standard input
+      --tool string         Tool for the new conversation: claude, codex or cursor (default: the tool this runs in)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor --help ===
+Start troubleshooting with doctor. It is read-only by default and suggests a next step.
+Review the findings before choosing a repair. Pass --fix to change files.
+
+doctor runs these checks:
+  1. Detect installed AI CLIs on PATH.
+  2. Validate agnostic-ai.yaml config.
+  3. Report unsupported spec kinds per target, then spec health: the
+     findings `agnostic-ai lint` reports.
+  4. Report agentic config on disk not single-sourced from .agnostic-ai/,
+     project skills or agents that share a name with a user-level one, and
+     synced skills a Claude settings file turns off (skillOverrides).
+  5. Compare what sync would emit against files on disk (drift), and flag
+     a generated file still tracked despite being ignored, and warn when
+     ignored files have nothing to regenerate them or hide root instructions
+     from cloud agents.
+     --check-globs and --check-references add opt-in checks here.
+  6. Check MCP server command binaries.
+  7. Check persisted Codex hook trust, and Claude hook specs an older
+     import merged so each hook runs twice.
+  8. Check existing packaging ignore files against generated paths.
+  9. Suggest a concrete next step.
+
+Exits non-zero on any drift, lint error, inactive Codex hook, or unknown -t target; lint warnings show without
+failing. Subcommands run individual checks.
+
+--checks project skips local Codex hook trust and reports it as skipped, and reads only the shared Claude settings file for skillOverrides. All project checks stay enabled. With --fix, only project drift is repaired; trust is never approved. JSON output stays read-only, so --json rejects --fix.
+
+Usage:
+  agnostic-ai doctor [flags]
+  agnostic-ai doctor [command]
+
+Examples:
+  # Project and local runtime diagnostic
+  agnostic-ai doctor
+
+  # Validate project files on a fresh CI runner
+  agnostic-ai doctor --checks project --check-references
+
+  # Reconcile drift in place, keeping a .bak of every file it overwrites
+  agnostic-ai doctor --fix --backup
+
+  # Machine-readable drift report for CI dashboards
+  agnostic-ai doctor --json
+
+  # Fail when a generated skill links to a missing local file
+  agnostic-ai doctor --check-references
+
+  # Check only MCP command resolution
+  agnostic-ai doctor mcp
+
+  # See what to commit and configure for cloud agents
+  agnostic-ai doctor environment
+
+  # Check only installed AI CLIs
+  agnostic-ai doctor install
+
+Available Commands:
+  config      Validate agnostic-ai.yaml schema and report any issues.
+  environment Print the repository files and UI settings for cloud agents.
+  install     Report which AI CLI tools are present on PATH.
+  mcp         Check that each MCP server's command is on PATH and its ${NAME} references are set.
+  rtk         Preview RTK rewrites and declared Claude approval rules.
+
+Flags:
+      --backup               With --fix, copy each existing file to <path>.bak before overwriting, confirmed orphan removal, or confirmed skillOverrides removal
+      --check-globs globs:   Flag rules whose globs: pattern matches no files in the working tree
+      --check-references     Flag relative Markdown links in emitted skills whose file is missing on disk
+      --checks string        Checks to run: all includes local hook trust and personal Claude settings; project skips them (default "all")
+      --fix                  Reconcile drift, and in a terminal offer removal of kept orphans and of skillOverrides entries for synced skills
+  -h, --help                 help for doctor
+      --json                 Output as JSON for machine consumption
+  -t, --target strings       Targets to check (default: all in config)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai doctor [command] --help" for more information about a command.
+=== agnostic-ai doctor usage ===
+Usage:
+  agnostic-ai doctor [flags]
+  agnostic-ai doctor [command]
+
+Examples:
+  # Project and local runtime diagnostic
+  agnostic-ai doctor
+
+  # Validate project files on a fresh CI runner
+  agnostic-ai doctor --checks project --check-references
+
+  # Reconcile drift in place, keeping a .bak of every file it overwrites
+  agnostic-ai doctor --fix --backup
+
+  # Machine-readable drift report for CI dashboards
+  agnostic-ai doctor --json
+
+  # Fail when a generated skill links to a missing local file
+  agnostic-ai doctor --check-references
+
+  # Check only MCP command resolution
+  agnostic-ai doctor mcp
+
+  # See what to commit and configure for cloud agents
+  agnostic-ai doctor environment
+
+  # Check only installed AI CLIs
+  agnostic-ai doctor install
+
+Available Commands:
+  config      Validate agnostic-ai.yaml schema and report any issues.
+  environment Print the repository files and UI settings for cloud agents.
+  install     Report which AI CLI tools are present on PATH.
+  mcp         Check that each MCP server's command is on PATH and its ${NAME} references are set.
+  rtk         Preview RTK rewrites and declared Claude approval rules.
+
+Flags:
+      --backup               With --fix, copy each existing file to <path>.bak before overwriting, confirmed orphan removal, or confirmed skillOverrides removal
+      --check-globs globs:   Flag rules whose globs: pattern matches no files in the working tree
+      --check-references     Flag relative Markdown links in emitted skills whose file is missing on disk
+      --checks string        Checks to run: all includes local hook trust and personal Claude settings; project skips them (default "all")
+      --fix                  Reconcile drift, and in a terminal offer removal of kept orphans and of skillOverrides entries for synced skills
+      --json                 Output as JSON for machine consumption
+  -t, --target strings       Targets to check (default: all in config)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai doctor [command] --help" for more information about a command.
+=== agnostic-ai doctor config --help ===
+Validate agnostic-ai.yaml schema and report any issues.
+
+Usage:
+  agnostic-ai doctor config [flags]
+
+Flags:
+  -h, --help   help for config
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor config usage ===
+Usage:
+  agnostic-ai doctor config [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor environment --help ===
+Print the repository files and UI settings for cloud agents.
+
+Usage:
+  agnostic-ai doctor environment [flags]
+
+Flags:
+  -h, --help             help for environment
+      --json             Output as JSON for machine consumption
+  -t, --target strings   Cloud targets to report (default: all enabled cloud targets)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor environment usage ===
+Usage:
+  agnostic-ai doctor environment [flags]
+
+Flags:
+      --json             Output as JSON for machine consumption
+  -t, --target strings   Cloud targets to report (default: all enabled cloud targets)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor install --help ===
+Report which AI CLI tools are present on PATH.
+
+Usage:
+  agnostic-ai doctor install [flags]
+
+Flags:
+  -h, --help   help for install
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor install usage ===
+Usage:
+  agnostic-ai doctor install [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor mcp --help ===
+Check that each MCP server's command is on PATH and its ${NAME} references are set.
+
+Usage:
+  agnostic-ai doctor mcp [flags]
+
+Flags:
+  -h, --help   help for mcp
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor mcp usage ===
+Usage:
+  agnostic-ai doctor mcp [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor rtk --help ===
+Calls the installed RTK version and rewrite processor, but does not execute the supplied command. Compares simple declared Bash rules in planned project settings, or native project settings when no settings file is planned, plus local and user Claude settings. Managed settings, plugins, session flags, and live approval outcomes remain unknown. No permissions are changed.
+
+Usage:
+  agnostic-ai doctor rtk [flags]
+
+Flags:
+      --command string   Raw command to preview, never executed
+  -h, --help             help for rtk
+      --json             Print the same diagnostic as JSON
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai doctor rtk usage ===
+Usage:
+  agnostic-ai doctor rtk [flags]
+
+Flags:
+      --command string   Raw command to preview, never executed
+      --json             Print the same diagnostic as JSON
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai explain --help ===
+Reverse provenance: takes one spec and shows where it lands in each target's emission. Pairs with the `<!-- source: ... -->` forward markers adapters write into merged documents.
+
+When the argument matches an `AAI-NNN` error code or a `LINTNNN` lint code, prints the code's title, cause, and suggested fix instead.
+
+With --file and --target, starts from a project file instead: lists each configured instruction the target would read, its canonical source, output path, selector, and why it matches or not. This is configured applicability, not a record of the model's active context. Cursor, Claude Code, and Codex are supported. Writes nothing.
+
+With --context and --target, ranks estimated words and bytes by canonical source, separating startup text from on-demand bodies. Add --file to classify matching scoped rules where target discovery is known.
+
+Usage:
+  agnostic-ai explain <spec | AAI-NNN | LINTNNN> | --file <path> --target <name> | --context --target <name> [flags]
+
+Examples:
+  # Human-readable
+  agnostic-ai explain rules/conventional-commits.md
+
+  # Machine-readable, for editor extensions or scripts
+  agnostic-ai explain rules/conventional-commits.md --json
+
+  # Which sources replace or extend a spec
+  agnostic-ai explain rules/conventional-commits.md --layers
+
+  # Where sync --scope user places a user-level spec, per target
+  agnostic-ai explain --scope user settings/defaults.yaml
+
+  # Look up an error code
+  agnostic-ai explain AAI-001
+
+  # Look up a lint code
+  agnostic-ai explain LINT011
+
+  # Which Cursor instructions are configured for a source file
+  agnostic-ai explain --file services/payments/handler.go --target cursor
+
+  # Which Claude Code instructions are configured for a source file
+  agnostic-ai explain --file services/payments/handler.go --target claude
+
+  # Which Codex instructions are configured for a source file
+  agnostic-ai explain --file services/payments/handler.go --target codex
+
+  # Every file whose change can change an output, for a hook's trigger list
+  agnostic-ai explain --inputs
+
+  # Rank startup sources separately from on-demand bodies
+  agnostic-ai explain --context --target codex --json
+
+Flags:
+      --context         Rank estimated words and bytes by canonical source; separate startup context from on-demand bodies. Requires --target; optional --file for cursor, claude, codex.
+      --file string     Project file to inspect instead of a spec. Requires --target.
+  -h, --help            help for explain
+      --inputs          List every file and directory whose change can change a generated output, one per line, for a git hook's trigger list.
+      --json            Output as JSON for editor extensions and scripts.
+      --layers          Show the project source layers that replace or extend this spec.
+      --scope string    Where the specs live: project or user. user: Explain a spec in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) or its local/ layer: the user-level file, section, or settings key sync --scope user writes for each target. (default "project")
+      --target string   Configured target for --context, or instructions --file reports (cursor, claude, codex).
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai explain usage ===
+Usage:
+  agnostic-ai explain <spec | AAI-NNN | LINTNNN> | --file <path> --target <name> | --context --target <name> [flags]
+
+Examples:
+  # Human-readable
+  agnostic-ai explain rules/conventional-commits.md
+
+  # Machine-readable, for editor extensions or scripts
+  agnostic-ai explain rules/conventional-commits.md --json
+
+  # Which sources replace or extend a spec
+  agnostic-ai explain rules/conventional-commits.md --layers
+
+  # Where sync --scope user places a user-level spec, per target
+  agnostic-ai explain --scope user settings/defaults.yaml
+
+  # Look up an error code
+  agnostic-ai explain AAI-001
+
+  # Look up a lint code
+  agnostic-ai explain LINT011
+
+  # Which Cursor instructions are configured for a source file
+  agnostic-ai explain --file services/payments/handler.go --target cursor
+
+  # Which Claude Code instructions are configured for a source file
+  agnostic-ai explain --file services/payments/handler.go --target claude
+
+  # Which Codex instructions are configured for a source file
+  agnostic-ai explain --file services/payments/handler.go --target codex
+
+  # Every file whose change can change an output, for a hook's trigger list
+  agnostic-ai explain --inputs
+
+  # Rank startup sources separately from on-demand bodies
+  agnostic-ai explain --context --target codex --json
+
+Flags:
+      --context         Rank estimated words and bytes by canonical source; separate startup context from on-demand bodies. Requires --target; optional --file for cursor, claude, codex.
+      --file string     Project file to inspect instead of a spec. Requires --target.
+      --inputs          List every file and directory whose change can change a generated output, one per line, for a git hook's trigger list.
+      --json            Output as JSON for editor extensions and scripts.
+      --layers          Show the project source layers that replace or extend this spec.
+      --scope string    Where the specs live: project or user. user: Explain a spec in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) or its local/ layer: the user-level file, section, or settings key sync --scope user writes for each target. (default "project")
+      --target string   Configured target for --context, or instructions --file reports (cursor, claude, codex).
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai graph --help ===
+Walks the loaded spec bundle, asks every configured target adapter which files each spec would produce, and prints the resulting graph. Read-only: no Emit side effects, no disk writes.
+
+Usage:
+  agnostic-ai graph [flags]
+
+Examples:
+  # Default aligned matrix
+  agnostic-ai graph
+
+  # Mermaid for embedding in docs
+  agnostic-ai graph --format mermaid
+
+  # Graphviz for rendering with dot(1)
+  agnostic-ai graph --format dot | dot -Tsvg > graph.svg
+
+  # Machine-readable
+  agnostic-ai graph --json
+
+  # Narrow the view
+  agnostic-ai graph --target claude
+  agnostic-ai graph --spec no-console-log
+  agnostic-ai graph --kind rule
+
+Flags:
+      --format string   Output format: text, mermaid, dot, json. (default "text")
+  -h, --help            help for graph
+      --json            Same as --format json.
+      --kind string     Restrict to one spec kind (agent, skill, rule, hook, mcp, command, settings, review, environment, ignore).
+      --scope string    Where the specs live. This command reads a project: only project is accepted. (default "project")
+      --spec string     Restrict to one spec name.
+      --target string   Restrict to one configured target.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai graph usage ===
+Usage:
+  agnostic-ai graph [flags]
+
+Examples:
+  # Default aligned matrix
+  agnostic-ai graph
+
+  # Mermaid for embedding in docs
+  agnostic-ai graph --format mermaid
+
+  # Graphviz for rendering with dot(1)
+  agnostic-ai graph --format dot | dot -Tsvg > graph.svg
+
+  # Machine-readable
+  agnostic-ai graph --json
+
+  # Narrow the view
+  agnostic-ai graph --target claude
+  agnostic-ai graph --spec no-console-log
+  agnostic-ai graph --kind rule
+
+Flags:
+      --format string   Output format: text, mermaid, dot, json. (default "text")
+      --json            Same as --format json.
+      --kind string     Restrict to one spec kind (agent, skill, rule, hook, mcp, command, settings, review, environment, ignore).
+      --scope string    Where the specs live. This command reads a project: only project is accepted. (default "project")
+      --spec string     Restrict to one spec name.
+      --target string   Restrict to one configured target.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai handoff --help ===
+Inspect task handoffs shared across worktrees.
+
+Usage:
+  agnostic-ai handoff [flags]
+  agnostic-ai handoff [command]
+
+Available Commands:
+  list        List saved task handoffs and their local Git state.
+
+Flags:
+  -h, --help   help for handoff
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai handoff [command] --help" for more information about a command.
+=== agnostic-ai handoff usage ===
+Usage:
+  agnostic-ai handoff [flags]
+  agnostic-ai handoff [command]
+
+Available Commands:
+  list        List saved task handoffs and their local Git state.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai handoff [command] --help" for more information about a command.
+=== agnostic-ai handoff list --help ===
+Prints one row per branch that has a saved handoff note, with the Git state of its worktree. It reads only the header of each note and never changes or deletes one.
+
+Notes are read from .agnostic-ai/local/handoffs/*.md, .agnostic-ai/local/HANDOFF.md and .agnostic-ai/local/HANDOFF.auto.md, in this project and in the same folder of the main worktree. A note that Git tracks or does not ignore is skipped, and so is one reached through a link.
+
+WORKTREE is "removed" when no live worktree has the branch checked out. DIRTY is "unknown" when the worktree is removed or Git could not report its state. HEAD, DATE, STATUS and PR come from the note, and "-" means the note does not give one. The table shortens the commit and the paths; --json prints them in full.
+
+Usage:
+  agnostic-ai handoff list [flags]
+
+Examples:
+  agnostic-ai handoff list
+  agnostic-ai handoff list --json
+
+Flags:
+  -h, --help   help for list
+      --json   Print the rows as a JSON array, with the full commit and absolute paths
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai handoff list usage ===
+Usage:
+  agnostic-ai handoff list [flags]
+
+Examples:
+  agnostic-ai handoff list
+  agnostic-ai handoff list --json
+
+Flags:
+      --json   Print the rows as a JSON array, with the full commit and absolute paths
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai help --help ===
+Help provides help for any command in the application.
+Simply type agnostic-ai help [path to command] for full details.
+
+Usage:
+  agnostic-ai help [command] [flags]
+
+Flags:
+  -h, --help   help for help
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai help usage ===
+Usage:
+  agnostic-ai help [command] [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook --help ===
+Helpers for commands that run inside a tool's hook.
+
+Usage:
+  agnostic-ai hook [flags]
+  agnostic-ai hook [command]
+
+Available Commands:
+  approve          Answer a permission prompt from inside a PermissionRequest hook.
+  autosync         Sync the project from inside a session-start hook, keeping hand edits.
+  guard            Check specs from inside an after-edit or stop hook.
+  mailbox          Print waiting mailbox messages from inside a prompt or session-start hook.
+  memory           Print the shared memory index from inside a session-start hook.
+  paths            Print the files an edit hook's payload touched, one per line.
+  run              Run a hook spec with each target's payload and report what each target decides.
+  worktree-refresh Rerun synced Claude setup in one registered linked worktree.
+  worktree-remove  Remove a clean registered worktree inside an allowed root.
+
+Flags:
+  -h, --help   help for hook
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai hook [command] --help" for more information about a command.
+=== agnostic-ai hook usage ===
+Usage:
+  agnostic-ai hook [flags]
+  agnostic-ai hook [command]
+
+Available Commands:
+  approve          Answer a permission prompt from inside a PermissionRequest hook.
+  autosync         Sync the project from inside a session-start hook, keeping hand edits.
+  guard            Check specs from inside an after-edit or stop hook.
+  mailbox          Print waiting mailbox messages from inside a prompt or session-start hook.
+  memory           Print the shared memory index from inside a session-start hook.
+  paths            Print the files an edit hook's payload touched, one per line.
+  run              Run a hook spec with each target's payload and report what each target decides.
+  worktree-refresh Rerun synced Claude setup in one registered linked worktree.
+  worktree-remove  Remove a clean registered worktree inside an allowed root.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai hook [command] --help" for more information about a command.
+=== agnostic-ai hook approve --help ===
+Reads a PermissionRequest hook payload on stdin. When the approvals mode for the tool and the session's folder is yolo and no always-ask rule matches, it prints the tool's reply that allows this one call and logs the decision. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion on and a companion open, a request left to the person waits for Approve or Deny in the companion, up to 300 seconds for claude and 60 for codex, then prints the allow or deny reply; it denies only on that click. It always exits 0 and writes nothing to stderr. For claude it also asks on a match with an ask rule in the Claude Code user, project, local or managed settings files. For kiro it asks whenever a Kiro permissions file or agent profile holds an ask or evaluate rule or the approve-for-me preset, and for qwen whenever a Qwen Code settings file lists a permissions.ask rule, and for qoder whenever a Qoder settings file does.
+
+Usage:
+  agnostic-ai hook approve [flags]
+
+Examples:
+  # Hook command sync --scope user writes for Claude Code
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook approve --target claude
+
+Flags:
+  -h, --help            help for approve
+  -t, --target string   Tool that runs the hook: claude, codex, kiro, qwen or qoder (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook approve usage ===
+Usage:
+  agnostic-ai hook approve [flags]
+
+Examples:
+  # Hook command sync --scope user writes for Claude Code
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook approve --target claude
+
+Flags:
+  -t, --target string   Tool that runs the hook: claude, codex, kiro, qwen or qoder (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook autosync --help ===
+Runs `sync --keep-edits --quiet` in the project the session opens, so a fresh clone, branch switch, pull or new worktree starts with current tool files. It never fails the session: it exits 0 outside a project, when another sync holds the project lock, and when the sync fails, then printing a short note to stderr. On success it prints only the files it kept, to stderr. In a Claude Code cloud session it first waits for the environment install hook.
+
+Usage:
+  agnostic-ai hook autosync [flags]
+
+Examples:
+  agnostic-ai project -- hook autosync --target codex
+
+Flags:
+  -h, --help            help for autosync
+  -t, --target string   Target that runs the hook (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook autosync usage ===
+Usage:
+  agnostic-ai hook autosync [flags]
+
+Examples:
+  agnostic-ai project -- hook autosync --target codex
+
+Flags:
+  -t, --target string   Target that runs the hook (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook guard --help ===
+after-edit reads the hook payload on stdin and lints the specs the edit touched. stop checks whether generated files match the specs. Each exits 2 with a short report for the agent on a problem, and 0 with no output otherwise, including when it cannot tell, so a broken setup never blocks the agent. It never runs sync.
+
+Usage:
+  agnostic-ai hook guard <after-edit|stop> [flags]
+
+Examples:
+  # Hook commands that fail open when the binary is missing
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook guard after-edit
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook guard stop
+
+Flags:
+  -h, --help            help for guard
+  -t, --target string   Target whose payload stdin holds, for after-edit (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook guard usage ===
+Usage:
+  agnostic-ai hook guard <after-edit|stop> [flags]
+
+Examples:
+  # Hook commands that fail open when the binary is missing
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook guard after-edit
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook guard stop
+
+Flags:
+  -t, --target string   Target whose payload stdin holds, for after-edit (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook mailbox --help ===
+Reads the hook payload on stdin and prints the messages waiting for that session in the reply format the target adds to the model's context, then marks them delivered. Runs for claude and codex on UserPromptSubmit, and on SessionStart for startup and resume. Prints nothing and exits 0 when there is nothing to deliver or anything fails.
+
+Usage:
+  agnostic-ai hook mailbox [flags]
+
+Examples:
+  # The mailbox built-in runs it on every prompt
+  agnostic-ai hook mailbox --target codex
+
+Flags:
+  -h, --help            help for mailbox
+  -t, --target string   Target that runs the hook (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook mailbox usage ===
+Usage:
+  agnostic-ai hook mailbox [flags]
+
+Examples:
+  # The mailbox built-in runs it on every prompt
+  agnostic-ai hook mailbox --target codex
+
+Flags:
+  -t, --target string   Target that runs the hook (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook memory --help ===
+Prints the project's shared memory index (.agnostic-ai/memory/MEMORY.md) in the reply format the target adds to the model's context. Names the personal repo store even before its first index exists. Prints nothing when checkout memory has no index. For claude, a subagent-start hook, it prints the personal index alone, and nothing when CLAUDE.md imports it.
+
+Usage:
+  agnostic-ai hook memory [flags]
+
+Examples:
+  # Hook command that does nothing when the binary is missing
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook memory
+
+Flags:
+  -h, --help            help for memory
+  -t, --target string   Target that runs the hook (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook memory usage ===
+Usage:
+  agnostic-ai hook memory [flags]
+
+Examples:
+  # Hook command that does nothing when the binary is missing
+  command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook memory
+
+Flags:
+  -t, --target string   Target that runs the hook (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook paths --help ===
+Reads a hook payload on stdin and prints the files the edit leaves on disk, one per line, relative to the current directory. The target comes from --target or AGNOSTIC_AI_TARGET; with neither, a Claude Code file tool payload reads as claude. Reads augment, claude, codex, cursor, factory, gemini, qoder. A tool call that is no edit prints nothing. Invalid JSON, an edit tool input that is no object, and a missing or unsupported target exit 1.
+
+Usage:
+  agnostic-ai hook paths [flags]
+
+Examples:
+  # Format the Go files the agent edited; a failure stops the hook
+  files=$(agnostic-ai hook paths) || exit 1
+  printf '%s\n' "$files" | grep '\.go$' | while IFS= read -r f; do gofmt -w "$f"; done
+
+  # Deleted files and move sources too, with the action in front
+  agnostic-ai hook paths --action
+
+Flags:
+      --action          Print every change as <action><TAB><path>, deletes included
+  -h, --help            help for paths
+      --json            Print every change as a JSON array of {action, path, from}
+  -t, --target string   Target whose payload stdin holds (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook paths usage ===
+Usage:
+  agnostic-ai hook paths [flags]
+
+Examples:
+  # Format the Go files the agent edited; a failure stops the hook
+  files=$(agnostic-ai hook paths) || exit 1
+  printf '%s\n' "$files" | grep '\.go$' | while IFS= read -r f; do gofmt -w "$f"; done
+
+  # Deleted files and move sources too, with the action in front
+  agnostic-ai hook paths --action
+
+Flags:
+      --action          Print every change as <action><TAB><path>, deletes included
+      --json            Print every change as a JSON array of {action, path, from}
+  -t, --target string   Target whose payload stdin holds (default $AGNOSTIC_AI_TARGET)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook run --help ===
+Runs the hook spec named <hook> once for every target it reaches, with the payload, environment, shell, and timeout that target gives it, from the project root. Builds payloads for antigravity, augment, claude, cline, codebuddy, codex, copilot, crush, cursor, factory, gemini, goose, kiro, openhands, qoder, trae, windsurf; other targets are listed as not run. Prints each command's decision (allow, block, error, or timeout), exit code, time, stdout, and stderr, and warns when the synced native file does not run the command the spec produces. --format json (or --json) prints one object per target instead. A target whose docs leave out its shell, working directory, or default timeout runs on stated assumptions, marked (assumed: ...); its result is shown but not counted unless --include-assumed is passed, and a disagreement prints a warning. Exits 1 when a counted command times out or errors, when counted targets decide differently, or when a decision differs from --expect. Run sync first: commands run the scripts sync copied into each target's hook directory.
+
+Usage:
+  agnostic-ai hook run <hook> [flags]
+
+Examples:
+  # Check that one protect-files hook blocks on Claude Code and Codex alike
+  agnostic-ai hook run protect-files --edit .github/workflows/tests.yml --expect block
+
+  # A Bash guard, on Codex only
+  agnostic-ai hook run guard --target codex --bash "git push --force"
+
+  # An event with no payload builder
+  agnostic-ai hook run on-stop --payload stop.json
+
+  # Per-target results for a CI job
+  agnostic-ai hook run protect-files --edit .env --json
+
+Flags:
+      --bash string       Build a tool event that runs this shell command
+      --edit string       Build a tool event that edits this path
+      --expect string     Fail unless every target decides allow or block
+      --format string     Output format: text or json (default "text")
+  -h, --help              help for run
+      --include-assumed   Count results that rest on an assumed shell, working directory, or timeout in --expect and the comparison
+      --json              Same as --format json
+      --payload string    Send this JSON file to every target as the payload
+      --prompt string     Prompt text for a UserPromptSubmit event
+      --runtime string    Model the VS Code TaskStart runtime (requires --target cline; default: SDK)
+  -t, --target strings    Run only for these targets (default: every target the hook reaches)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook run usage ===
+Usage:
+  agnostic-ai hook run <hook> [flags]
+
+Examples:
+  # Check that one protect-files hook blocks on Claude Code and Codex alike
+  agnostic-ai hook run protect-files --edit .github/workflows/tests.yml --expect block
+
+  # A Bash guard, on Codex only
+  agnostic-ai hook run guard --target codex --bash "git push --force"
+
+  # An event with no payload builder
+  agnostic-ai hook run on-stop --payload stop.json
+
+  # Per-target results for a CI job
+  agnostic-ai hook run protect-files --edit .env --json
+
+Flags:
+      --bash string       Build a tool event that runs this shell command
+      --edit string       Build a tool event that edits this path
+      --expect string     Fail unless every target decides allow or block
+      --format string     Output format: text or json (default "text")
+      --include-assumed   Count results that rest on an assumed shell, working directory, or timeout in --expect and the comparison
+      --json              Same as --format json
+      --payload string    Send this JSON file to every target as the payload
+      --prompt string     Prompt text for a UserPromptSubmit event
+      --runtime string    Model the VS Code TaskStart runtime (requires --target cline; default: SDK)
+  -t, --target strings    Run only for these targets (default: every target the hook reaches)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook worktree-refresh --help ===
+Checks repository ownership and the current generated Claude setup script before resetting only this worktree's completion marker and rerunning setup. Refuses the main checkout and unregistered paths. Run sync in the worktree first when setup changes. Setup runs with a 600-second limit and requires Git Bash on Windows. A failed setup leaves no completion marker.
+
+Usage:
+  agnostic-ai hook worktree-refresh [flags]
+
+Examples:
+  agnostic-ai hook worktree-refresh --repo /path/to/main --worktree "/path/to/linked worktree"
+
+Flags:
+  -h, --help              help for worktree-refresh
+      --repo string       Repository whose registered linked worktree may run setup
+      --worktree string   Registered linked checkout whose Claude setup should run again
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook worktree-refresh usage ===
+Usage:
+  agnostic-ai hook worktree-refresh [flags]
+
+Examples:
+  agnostic-ai hook worktree-refresh --repo /path/to/main --worktree "/path/to/linked worktree"
+
+Flags:
+      --repo string       Repository whose registered linked worktree may run setup
+      --worktree string   Registered linked checkout whose Claude setup should run again
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook worktree-remove --help ===
+Reads a Claude Code WorktreeRemove payload on stdin. --repo anchors repository ownership; --allowed-root explicitly permits cleanup of its descendants. Refuses the main checkout, dirty or locked worktrees, unregistered directories, traversal, and symlink paths. Uses git worktree remove without force. An already absent path prints its state and exits 0 without pruning registrations. Branches are preserved.
+
+Usage:
+  agnostic-ai hook worktree-remove [flags]
+
+Examples:
+  agnostic-ai hook worktree-remove --repo /path/to/repository --allowed-root /path/to/disposable-worktrees
+
+Flags:
+      --allowed-root string   Directory whose descendants are explicitly disposable
+  -h, --help                  help for worktree-remove
+      --repo string           Repository whose registered worktree may be removed (use a surviving checkout)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai hook worktree-remove usage ===
+Usage:
+  agnostic-ai hook worktree-remove [flags]
+
+Examples:
+  agnostic-ai hook worktree-remove --repo /path/to/repository --allowed-root /path/to/disposable-worktrees
+
+Flags:
+      --allowed-root string   Directory whose descendants are explicitly disposable
+      --repo string           Repository whose registered worktree may be removed (use a surviving checkout)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai import --help ===
+Reads agnostic-ai.yaml to resolve source paths, then translates existing AI CLI configurations into agnostic specs. Sources: aider, amp, antigravity, augment, claude, cline, codebuddy, codex, continue, copilot, crush, cursor, ellipsis, factory, gemini, goose, grok, junie, kilo, kimi, kiro, opencode, openhands, pi, qoder, qwen, trae, vibe, warp, windsurf, zed. Pass multiple sources to import from each in order; each adds to `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level instructions file it lacks. `--dry-run` runs the import in a temporary copy of the project (without .git) and lists the files it would write; the project stays untouched. Add `--diff` to show each proposed change, which sources wrote it, and where sources disagree. A spec the tool shows unchanged stays as it is. An import that would replace an existing spec with different content, or lose `::target` blocks the tool does not show, stops before writing anything and lists each one; `--overwrite` replaces them. A tool's own memory store is not imported here: `agnostic-ai memory import` copies its facts into personal memory.
+
+Usage:
+  agnostic-ai import <source>... [flags]
+  agnostic-ai import [command]
+
+Examples:
+  # Migrate an existing Claude Code project
+  agnostic-ai init
+  agnostic-ai import claude
+
+  # Migrate from Cursor (.cursor/rules/*.mdc -> rules/*.md)
+  agnostic-ai import cursor
+
+  # Import from multiple CLIs in one shot (each adds the sections AGNOSTIC_AI.md lacks)
+  agnostic-ai import claude codex
+
+  # Import from every detected AI CLI in one shot
+  agnostic-ai import all
+
+  # Preview what would be imported without writing
+  agnostic-ai import claude --dry-run
+
+  # Review the proposed content and sources that compete for one file
+  agnostic-ai import claude codex --dry-run --diff
+
+  # Replace existing specs that hold different content
+  agnostic-ai import claude --overwrite
+
+Available Commands:
+  reconcile   Plan upstream skill changes after moving a native source tree.
+
+Flags:
+      --diff           With --dry-run, show created, changed, and unchanged destinations, a unified diff per change, and sources that propose different content for one destination.
+      --dry-run        Report which spec files would be written without touching disk.
+  -h, --help           help for import
+      --overwrite      Replace existing specs the import would change. Keys the tool never shows and comments on kept keys stay; ::target blocks for other tools are lost. Without it, an import that would replace a spec with different content stops before writing anything.
+      --scope string   Where the specs live: project or user. user: Read the user settings, MCP files, and Kiro hook files sync --scope user writes into specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). Takes target names, or none for every supported one. Never replaces an existing spec. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai import [command] --help" for more information about a command.
+=== agnostic-ai import usage ===
+Usage:
+  agnostic-ai import <source>... [flags]
+  agnostic-ai import [command]
+
+Examples:
+  # Migrate an existing Claude Code project
+  agnostic-ai init
+  agnostic-ai import claude
+
+  # Migrate from Cursor (.cursor/rules/*.mdc -> rules/*.md)
+  agnostic-ai import cursor
+
+  # Import from multiple CLIs in one shot (each adds the sections AGNOSTIC_AI.md lacks)
+  agnostic-ai import claude codex
+
+  # Import from every detected AI CLI in one shot
+  agnostic-ai import all
+
+  # Preview what would be imported without writing
+  agnostic-ai import claude --dry-run
+
+  # Review the proposed content and sources that compete for one file
+  agnostic-ai import claude codex --dry-run --diff
+
+  # Replace existing specs that hold different content
+  agnostic-ai import claude --overwrite
+
+Available Commands:
+  reconcile   Plan upstream skill changes after moving a native source tree.
+
+Flags:
+      --diff           With --dry-run, show created, changed, and unchanged destinations, a unified diff per change, and sources that propose different content for one destination.
+      --dry-run        Report which spec files would be written without touching disk.
+      --overwrite      Replace existing specs the import would change. Keys the tool never shows and comments on kept keys stay; ::target blocks for other tools are lost. Without it, an import that would replace a spec with different content stops before writing anything.
+      --scope string   Where the specs live: project or user. user: Read the user settings, MCP files, and Kiro hook files sync --scope user writes into specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). Takes target names, or none for every supported one. Never replaces an existing spec. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai import [command] --help" for more information about a command.
+=== agnostic-ai import reconcile --help ===
+Compare committed skill trees before and after a migration. --base is the original native tree, --migrated is the first canonical tree, --upstream holds later native changes, and HEAD holds current canonical changes. Map native skill directories to the configured skills source. Reports file additions, removals, updates, and conflicts, including assets. Does not apply or stage changes. Dirty mapped trees must be committed first.
+
+Usage:
+  agnostic-ai import reconcile [flags]
+
+Examples:
+  agnostic-ai import reconcile --base before --migrated migration --upstream main --map .cursor/skills=.agnostic-ai/skills
+
+Flags:
+      --base string       Git revision before the source migration.
+  -h, --help              help for reconcile
+      --json              Print revisions and plan entries as JSON.
+      --map stringArray   Native-to-canonical skill directory mapping, old=new. Repeat for distinct native trees.
+      --migrated string   Git revision immediately after the canonical source migration.
+      --upstream string   Git revision with later native source changes.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai import reconcile usage ===
+Usage:
+  agnostic-ai import reconcile [flags]
+
+Examples:
+  agnostic-ai import reconcile --base before --migrated migration --upstream main --map .cursor/skills=.agnostic-ai/skills
+
+Flags:
+      --base string       Git revision before the source migration.
+      --json              Print revisions and plan entries as JSON.
+      --map stringArray   Native-to-canonical skill directory mapping, old=new. Repeat for distinct native trees.
+      --migrated string   Git revision immediately after the canonical source migration.
+      --upstream string   Git revision with later native source changes.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai init --help ===
+Creates agnostic-ai.yaml, the managed .gitignore block, and a placeholder .agnostic-ai/AGNOSTIC_AI.md when none exists. The default base dir is .agnostic-ai/, where each source folder is created on first use, by new, import, --demo or --preset. Pass a positional argument to use another folder inside the project: init then creates the source folders up front (use "." for the legacy root-level layout). When stdin is a terminal, init prompts for which targets to enable and whether to keep a managed .gitignore block of every emitted target path (default yes); pipe a comma-separated list to skip the target prompt, or pass --all / -a to skip both prompts and enable every supported target. The prompt starts with the CLIs the project already uses ticked, else the CLIs found on PATH, else claude and codex. With no terminal and nothing piped, init enables that same set and prints which it picked. In a terminal, when the project has existing tool config, init offers to import it as --from all does. The managed .gitignore block is on by default; pass --gitignore=off to commit generated outputs instead. Pass --demo to seed example specs: a minimal one per source folder, the spec guard hooks, plus the memory-curator skill. Pass --memory to enable shared memory, with repo mode for Git projects that ignore generated outputs. Pass --preset <name> to seed idiomatic specs for a stack (go, ts-react, python). Pass --from <cli> to scaffold and then import existing CLI config in one step.
+
+Usage:
+  agnostic-ai init [dir] [flags]
+
+Examples:
+  # Default: scaffold under .agnostic-ai/, prompt for targets when TTY
+  agnostic-ai init
+
+  # Scaffold and import existing Claude Code config in one step
+  agnostic-ai init --from claude
+
+  # Scaffold and import from every detected AI CLI
+  agnostic-ai init --from all
+
+  # Skip the prompt, enable every supported target
+  agnostic-ai init --all
+
+  # Share personal memory across worktrees
+  agnostic-ai init --memory
+
+  # Non-interactive: pipe the target list
+  echo "claude,codex" | agnostic-ai init
+
+  # Commit generated outputs instead of ignoring them
+  agnostic-ai init --all --gitignore=off
+
+  # Seed example specs, one per source folder plus the memory-curator skill
+  agnostic-ai init --demo
+
+  # Seed idiomatic specs for a stack
+  agnostic-ai init --preset go
+  agnostic-ai init --preset ts-react
+
+  # Preview what would be scaffolded without writing
+  agnostic-ai init --dry-run --all
+
+  # Legacy root-level layout (agents/, skills/, rules/, ... at project root)
+  agnostic-ai init .
+
+  # Custom base directory
+  agnostic-ai init config/ai
+
+Flags:
+  -a, --all                     Skip the target picker and enable every supported target.
+      --demo                    Seed example specs, one per source folder plus the memory-curator skill.
+      --dry-run                 Print files that would be scaffolded without writing.
+      --from string             After scaffolding, import existing config from this CLI (e.g. claude, cursor, all).
+      --gitignore on|off[=on]   on or off: on sets gitignore.enabled, so sync keeps a managed .gitignore block of every emitted target path; off commits generated outputs instead. Without the flag, init asks in a terminal. (default on)
+  -h, --help                    help for init
+      --memory                  Enable shared memory; use repo mode in Git projects with managed ignores.
+      --preset string           Seed stack-flavored starter specs (go, ts-react, python). Composes with --demo and --all.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai init usage ===
+Usage:
+  agnostic-ai init [dir] [flags]
+
+Examples:
+  # Default: scaffold under .agnostic-ai/, prompt for targets when TTY
+  agnostic-ai init
+
+  # Scaffold and import existing Claude Code config in one step
+  agnostic-ai init --from claude
+
+  # Scaffold and import from every detected AI CLI
+  agnostic-ai init --from all
+
+  # Skip the prompt, enable every supported target
+  agnostic-ai init --all
+
+  # Share personal memory across worktrees
+  agnostic-ai init --memory
+
+  # Non-interactive: pipe the target list
+  echo "claude,codex" | agnostic-ai init
+
+  # Commit generated outputs instead of ignoring them
+  agnostic-ai init --all --gitignore=off
+
+  # Seed example specs, one per source folder plus the memory-curator skill
+  agnostic-ai init --demo
+
+  # Seed idiomatic specs for a stack
+  agnostic-ai init --preset go
+  agnostic-ai init --preset ts-react
+
+  # Preview what would be scaffolded without writing
+  agnostic-ai init --dry-run --all
+
+  # Legacy root-level layout (agents/, skills/, rules/, ... at project root)
+  agnostic-ai init .
+
+  # Custom base directory
+  agnostic-ai init config/ai
+
+Flags:
+  -a, --all                     Skip the target picker and enable every supported target.
+      --demo                    Seed example specs, one per source folder plus the memory-curator skill.
+      --dry-run                 Print files that would be scaffolded without writing.
+      --from string             After scaffolding, import existing config from this CLI (e.g. claude, cursor, all).
+      --gitignore on|off[=on]   on or off: on sets gitignore.enabled, so sync keeps a managed .gitignore block of every emitted target path; off commits generated outputs instead. Without the flag, init asks in a terminal. (default on)
+      --memory                  Enable shared memory; use repo mode in Git projects with managed ignores.
+      --preset string           Seed stack-flavored starter specs (go, ts-react, python). Composes with --demo and --all.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai install-hook --help ===
+Install a git hook that checks the generated files before each commit.
+
+With no flag it writes .git/hooks/pre-commit, or adds its lines at the end of
+an existing hook. The hook runs agnostic-ai project --check --against index,
+so a commit stops when a regenerated file is not staged.
+
+Run it in the folder that holds agnostic-ai.yaml. The hooks run in that
+folder, also when it sits below the root of the git repository.
+
+--shared writes .githooks/pre-commit instead and sets core.hooksPath, so the
+hook is committed with the project and runs for the whole team.
+
+--scope user, run in the user source kept in git, writes a hook that runs
+lint --strict, validate and sync --check at user scope.
+
+--post-checkout writes post-checkout, post-merge and post-rewrite instead, in
+.git/hooks or, with --shared, in .githooks. They run agnostic-ai project with
+the local binary after a branch or worktree checkout, a merge (a pull
+included) or a rebase, to restore the tool files. They keep your edits and
+never install dependencies.
+
+When the project uses lefthook, husky or pre-commit, it writes no hook and
+prints the lines to add to that tool's config. --force writes the hooks
+anyway.
+
+A hook already installed for another folder of the repository is left as it
+is, since every worktree shares the hooks. --force points it at this project.
+
+To undo an install, open each hook and delete the lines that start at its
+"# agnostic-ai install-hook" comment, or delete the file when it holds nothing
+else. After --shared, also run git config --unset core.hooksPath.
+
+Usage:
+  agnostic-ai install-hook [flags]
+
+Examples:
+  # Install into .git/hooks/pre-commit (local only)
+  agnostic-ai install-hook
+
+  # Install into .githooks/ and set core.hooksPath (shared with team)
+  agnostic-ai install-hook --shared
+
+  # Gate commits to the user source, run inside ~/.agnostic-ai
+  agnostic-ai install-hook --scope user
+
+  # Regenerate tool files after a checkout or pull
+  agnostic-ai install-hook --post-checkout
+
+  # Same, committed alongside the project
+  agnostic-ai install-hook --post-checkout --shared
+
+  # Write the hooks even though the project uses lefthook
+  agnostic-ai install-hook --post-checkout --force
+
+Flags:
+      --force           Write the hooks despite a hook manager, and repoint one installed elsewhere.
+  -h, --help            help for install-hook
+      --post-checkout   Write hooks that run agnostic-ai project after a checkout, pull or rebase.
+      --scope string    Where the specs live: project or user. user: Write the pre-commit hook of the user source in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai), which must be the root of a git repository. (default "project")
+      --shared          Write .githooks/<hook> and set core.hooksPath, so the team shares it.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai install-hook usage ===
+Usage:
+  agnostic-ai install-hook [flags]
+
+Examples:
+  # Install into .git/hooks/pre-commit (local only)
+  agnostic-ai install-hook
+
+  # Install into .githooks/ and set core.hooksPath (shared with team)
+  agnostic-ai install-hook --shared
+
+  # Gate commits to the user source, run inside ~/.agnostic-ai
+  agnostic-ai install-hook --scope user
+
+  # Regenerate tool files after a checkout or pull
+  agnostic-ai install-hook --post-checkout
+
+  # Same, committed alongside the project
+  agnostic-ai install-hook --post-checkout --shared
+
+  # Write the hooks even though the project uses lefthook
+  agnostic-ai install-hook --post-checkout --force
+
+Flags:
+      --force           Write the hooks despite a hook manager, and repoint one installed elsewhere.
+      --post-checkout   Write hooks that run agnostic-ai project after a checkout, pull or rebase.
+      --scope string    Where the specs live: project or user. user: Write the pre-commit hook of the user source in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai), which must be the root of a git repository. (default "project")
+      --shared          Write .githooks/<hook> and set core.hooksPath, so the team shares it.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai lint --help ===
+Checks the quality of specs that already parse: empty and duplicate specs, specs no enabled target reads, values a target cannot take, and instructions over budget. Exit code 1 on an error finding, or on a warning with --strict. validate checks that every spec parses and that hook events exist, which lint does not, so run both. Each finding starts with a code: `agnostic-ai explain <code>` prints its cause and fix, and https://agnostic-ai.org/docs/cli-reference/lint-codes/ lists them all.
+
+Usage:
+  agnostic-ai lint [--files <path>...] [flags]
+
+Examples:
+  # Lint all specs
+  agnostic-ai lint
+
+  # Treat warnings as errors (useful in CI)
+  agnostic-ai lint --strict
+
+  # Lint the user specs before sync --scope user writes them
+  agnostic-ai lint --scope user
+
+  # List finding codes in a script
+  agnostic-ai lint --json | jq -r '.findings[].code'
+
+  # Lint one spec, as an after-edit hook does
+  agnostic-ai lint --files .agnostic-ai/skills/review/SKILL.md
+
+Flags:
+      --files                  Report only findings on the paths given as arguments; - reads paths from stdin.
+  -h, --help                   help for lint
+      --json                   Print findings as JSON on stdout.
+      --scope string           Where the specs live: project or user. user: Lint the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes. (default "project")
+      --strict                 Treat warnings as errors.
+      --suggest-capabilities   Suggest neutral capability names for native tool aliases.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai lint usage ===
+Usage:
+  agnostic-ai lint [--files <path>...] [flags]
+
+Examples:
+  # Lint all specs
+  agnostic-ai lint
+
+  # Treat warnings as errors (useful in CI)
+  agnostic-ai lint --strict
+
+  # Lint the user specs before sync --scope user writes them
+  agnostic-ai lint --scope user
+
+  # List finding codes in a script
+  agnostic-ai lint --json | jq -r '.findings[].code'
+
+  # Lint one spec, as an after-edit hook does
+  agnostic-ai lint --files .agnostic-ai/skills/review/SKILL.md
+
+Flags:
+      --files                  Report only findings on the paths given as arguments; - reads paths from stdin.
+      --json                   Print findings as JSON on stdout.
+      --scope string           Where the specs live: project or user. user: Lint the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes. (default "project")
+      --strict                 Treat warnings as errors.
+      --suggest-capabilities   Suggest neutral capability names for native tool aliases.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai list --help ===
+List loaded specs.
+
+Each line is one spec, with tab-separated columns:
+
+  <kind>   agent, skill, rule, hook and so on
+  <name>   the spec's name
+  <layer>  where it comes from, such as project, local, user or builtin
+
+Some lines have a fourth column:
+
+  overrides:<layer>                       a local spec that changes the spec
+                                          of the same kind and name in <layer>
+  builtin:<name> (agnostic-ai <version>)  a built-in, with the built-in it
+                                          belongs to and the running version
+
+Every other line has three columns. --json prints the same specs with
+where each one comes from, which the text output leaves out: the source
+path of a spec read from a file, the name and version of a built-in.
+
+Usage:
+  agnostic-ai list [flags]
+
+Examples:
+  # Print every loaded entry as <kind>\t<name>\t<layer>.
+  # A local spec that changes a shared one adds \toverrides:<layer>
+  agnostic-ai list
+
+  # Print the same entries as JSON, with the file or built-in each comes from
+  agnostic-ai list --json
+
+  # Print effective user specs and their layers
+  agnostic-ai list --scope user
+
+  # Print only your personal specs in this project, and what each changes
+  agnostic-ai list --scope local
+
+Flags:
+  -h, --help           help for list
+      --json           Output specs and their provenance as JSON
+      --scope string   Where the specs live: project, local, or user. local lists only your personal specs in this project; user lists the specs of $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and their layers. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai list usage ===
+Usage:
+  agnostic-ai list [flags]
+
+Examples:
+  # Print every loaded entry as <kind>\t<name>\t<layer>.
+  # A local spec that changes a shared one adds \toverrides:<layer>
+  agnostic-ai list
+
+  # Print the same entries as JSON, with the file or built-in each comes from
+  agnostic-ai list --json
+
+  # Print effective user specs and their layers
+  agnostic-ai list --scope user
+
+  # Print only your personal specs in this project, and what each changes
+  agnostic-ai list --scope local
+
+Flags:
+      --json           Output specs and their provenance as JSON
+      --scope string   Where the specs live: project, local, or user. local lists only your personal specs in this project; user lists the specs of $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and their layers. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai lsp --help ===
+Runs a Language Server Protocol server on stdin/stdout. Configure your editor to launch `agnostic-ai lsp` as the language server for agnostic-ai Markdown and YAML sources. The server pushes lint diagnostics whenever a file is opened or saved.
+
+Usage:
+  agnostic-ai lsp [flags]
+
+Examples:
+  # Neovim (init.lua)
+  vim.lsp.start({
+    name = "agnostic-ai",
+    cmd = { "agnostic-ai", "lsp" },
+    root_dir = vim.fn.getcwd(),
+    filetypes = { "markdown", "yaml" },
+  })
+
+  # VS Code: install the agnostic-ai extension.
+  # Set agnostic-ai.binaryPath when the CLI is not on PATH.
+
+Flags:
+  -h, --help   help for lsp
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai lsp usage ===
+Usage:
+  agnostic-ai lsp [flags]
+
+Examples:
+  # Neovim (init.lua)
+  vim.lsp.start({
+    name = "agnostic-ai",
+    cmd = { "agnostic-ai", "lsp" },
+    root_dir = vim.fn.getcwd(),
+    filetypes = { "markdown", "yaml" },
+  })
+
+  # VS Code: install the agnostic-ai extension.
+  # Set agnostic-ai.binaryPath when the CLI is not on PATH.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox --help ===
+Send and answer messages between local Claude Code and Codex sessions.
+
+Each command detects the session it runs in and uses it as the sender. That detection is context, not proof of who runs the command. Messages from an agent wait for approval in the companion unless that switch is off, and the reader's next prompt delivers them.
+
+Usage:
+  agnostic-ai mailbox [flags]
+  agnostic-ai mailbox [command]
+
+Available Commands:
+  accept      Accept a handoff offered to this session.
+  claim       Claim paths in a worktree for this session.
+  decline     Decline a handoff offered to this session.
+  done        Close a mailbox thread this session is in.
+  list        List the mailbox threads this session is in.
+  refs        Print the Git refs for a code review.
+  release     Release paths this session claimed.
+  send        Send a mailbox message from this session.
+  show        Show one mailbox thread this session is in.
+  stats       Print counts and durations from the mailbox.
+
+Flags:
+  -h, --help   help for mailbox
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai mailbox [command] --help" for more information about a command.
+=== agnostic-ai mailbox usage ===
+Usage:
+  agnostic-ai mailbox [flags]
+  agnostic-ai mailbox [command]
+
+Available Commands:
+  accept      Accept a handoff offered to this session.
+  claim       Claim paths in a worktree for this session.
+  decline     Decline a handoff offered to this session.
+  done        Close a mailbox thread this session is in.
+  list        List the mailbox threads this session is in.
+  refs        Print the Git refs for a code review.
+  release     Release paths this session claimed.
+  send        Send a mailbox message from this session.
+  show        Show one mailbox thread this session is in.
+  stats       Print counts and durations from the mailbox.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai mailbox [command] --help" for more information about a command.
+=== agnostic-ai mailbox accept --help ===
+Accept a handoff that was offered to the session this runs in. Accepting moves the paths to this session only if no other session holds them at that moment. Name the thread as the argument; --thread <id> works too. --n is the message number that mailbox show prints.
+
+Usage:
+  agnostic-ai mailbox accept <thread> --n <n> [flags]
+
+Examples:
+  agnostic-ai mailbox accept th_20261121_7f3a9c10 --n 2
+
+Flags:
+  -h, --help            help for accept
+      --n int           Number of the handoff message in the thread
+      --thread string   Thread that holds the handoff (same as the argument)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox accept usage ===
+Usage:
+  agnostic-ai mailbox accept <thread> --n <n> [flags]
+
+Examples:
+  agnostic-ai mailbox accept th_20261121_7f3a9c10 --n 2
+
+Flags:
+      --n int           Number of the handoff message in the thread
+      --thread string   Thread that holds the handoff (same as the argument)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox claim --help ===
+Claim paths so other sessions see that this session works on them. Run it inside the worktree; --worktree defaults to the Git root of the current folder. A path another session holds is refused and names the holder.
+
+Usage:
+  agnostic-ai mailbox claim [--worktree <dir>] <path>... [flags]
+
+Examples:
+  agnostic-ai mailbox claim internal/mailbox docs/site/content/docs/mailbox.md
+
+Flags:
+  -h, --help              help for claim
+      --worktree string   Worktree that holds the paths (default: the Git root of the current folder)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox claim usage ===
+Usage:
+  agnostic-ai mailbox claim [--worktree <dir>] <path>... [flags]
+
+Examples:
+  agnostic-ai mailbox claim internal/mailbox docs/site/content/docs/mailbox.md
+
+Flags:
+      --worktree string   Worktree that holds the paths (default: the Git root of the current folder)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox decline --help ===
+Decline a handoff that was offered to the session this runs in. Declining moves no path: the offered paths stay with the session that holds them, and the thread records the answer. Name the thread as the argument; --thread <id> works too. --n is the message number that mailbox show prints.
+
+Usage:
+  agnostic-ai mailbox decline <thread> --n <n> [flags]
+
+Examples:
+  agnostic-ai mailbox decline th_20261121_7f3a9c10 --n 2
+
+Flags:
+  -h, --help            help for decline
+      --n int           Number of the handoff message in the thread
+      --thread string   Thread that holds the handoff (same as the argument)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox decline usage ===
+Usage:
+  agnostic-ai mailbox decline <thread> --n <n> [flags]
+
+Examples:
+  agnostic-ai mailbox decline th_20261121_7f3a9c10 --n 2
+
+Flags:
+      --n int           Number of the handoff message in the thread
+      --thread string   Thread that holds the handoff (same as the argument)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox done --help ===
+Send a done message that closes the thread once its accepted messages are delivered. The sender is the session this command detects. Name the thread as the argument; --thread <id> works too.
+
+Usage:
+  agnostic-ai mailbox done <thread> [flags]
+
+Examples:
+  agnostic-ai mailbox done th_20261121_7f3a9c10
+
+Flags:
+  -h, --help            help for done
+      --thread string   Thread to close (same as the argument)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox done usage ===
+Usage:
+  agnostic-ai mailbox done <thread> [flags]
+
+Examples:
+  agnostic-ai mailbox done th_20261121_7f3a9c10
+
+Flags:
+      --thread string   Thread to close (same as the argument)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox list --help ===
+Print the threads of the session this runs in as JSON. A message's text, refs and paths show only when this session sent it or it was already delivered to this session; a message waiting for approval or delivery shows its type and state only.
+
+Each thread shows "cap", the most messages it takes, and "count", how many count toward that limit. A done message and a rejected message do not count, so "count" can be lower than the number of messages listed.
+
+Usage:
+  agnostic-ai mailbox list [flags]
+
+Examples:
+  agnostic-ai mailbox list
+
+Flags:
+  -h, --help   help for list
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox list usage ===
+Usage:
+  agnostic-ai mailbox list [flags]
+
+Examples:
+  agnostic-ai mailbox list
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox refs --help ===
+Print the worktree, base, commit and changed paths of a code review as JSON. Run it inside the Git worktree to review. Pass the output as the "refs" field of a review_request to mailbox send. This command only reads Git and needs no session.
+
+Usage:
+  agnostic-ai mailbox refs [flags]
+
+Examples:
+  agnostic-ai mailbox refs --base origin/main
+
+Flags:
+      --base string     Base ref or commit ID (uses local origin/HEAD when present)
+      --commit string   Commit ref or ID to review (default HEAD)
+  -h, --help            help for refs
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox refs usage ===
+Usage:
+  agnostic-ai mailbox refs [flags]
+
+Examples:
+  agnostic-ai mailbox refs --base origin/main
+
+Flags:
+      --base string     Base ref or commit ID (uses local origin/HEAD when present)
+      --commit string   Commit ref or ID to review (default HEAD)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox release --help ===
+Release claimed paths so other sessions can claim them. --worktree defaults to the Git root of the current folder. A path this session does not hold is left as it is.
+
+Usage:
+  agnostic-ai mailbox release [--worktree <dir>] <path>... [flags]
+
+Examples:
+  agnostic-ai mailbox release internal/mailbox
+
+Flags:
+  -h, --help              help for release
+      --worktree string   Worktree that holds the paths (default: the Git root of the current folder)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox release usage ===
+Usage:
+  agnostic-ai mailbox release [--worktree <dir>] <path>... [flags]
+
+Examples:
+  agnostic-ai mailbox release internal/mailbox
+
+Flags:
+      --worktree string   Worktree that holds the paths (default: the Git root of the current folder)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox send --help ===
+Send one message from the session this runs in. Pass one JSON object on standard input with "to" (tool:id) or "thread", and "type": question, finding, review_request, handoff or done. Add "body", "refs" (from mailbox refs), "gives" and "model" as the type needs. The mailbox sets everything else.
+
+For a handoff, a receiver is enough. The mailbox resolves the sender's Git worktree, branch, commit and handoff note. Add "gives" only when offering claimed paths.
+
+The sender is the session this command detects, which is context, not proof of identity.
+
+Usage:
+  agnostic-ai mailbox send [flags]
+
+Examples:
+  agnostic-ai mailbox send <<'MSG'
+  {"to": "claude:4e8b1c2d-9a3f-4b6e-8c7d-1f2a3b4c5d6e", "type": "question", "body": "Does the store lock cover the claims file too?"}
+  MSG
+  agnostic-ai mailbox send <<'MSG'
+  {"thread": "th_20261121_7f3a9c10", "type": "finding", "body": "Yes. One lock covers the whole folder."}
+  MSG
+  agnostic-ai mailbox send <<'MSG'
+  {"to": "codex:4e8b1c2d-9a3f-4b6e-8c7d-1f2a3b4c5d6e", "type": "handoff"}
+  MSG
+
+Flags:
+  -h, --help   help for send
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox send usage ===
+Usage:
+  agnostic-ai mailbox send [flags]
+
+Examples:
+  agnostic-ai mailbox send <<'MSG'
+  {"to": "claude:4e8b1c2d-9a3f-4b6e-8c7d-1f2a3b4c5d6e", "type": "question", "body": "Does the store lock cover the claims file too?"}
+  MSG
+  agnostic-ai mailbox send <<'MSG'
+  {"thread": "th_20261121_7f3a9c10", "type": "finding", "body": "Yes. One lock covers the whole folder."}
+  MSG
+  agnostic-ai mailbox send <<'MSG'
+  {"to": "codex:4e8b1c2d-9a3f-4b6e-8c7d-1f2a3b4c5d6e", "type": "handoff"}
+  MSG
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox show --help ===
+Print one thread of the session this runs in as JSON, with the same limits as mailbox list.
+
+Usage:
+  agnostic-ai mailbox show <thread> [flags]
+
+Examples:
+  agnostic-ai mailbox show th_20261121_7f3a9c10
+
+Flags:
+  -h, --help   help for show
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox show usage ===
+Usage:
+  agnostic-ai mailbox show <thread> [flags]
+
+Examples:
+  agnostic-ai mailbox show th_20261121_7f3a9c10
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox stats --help ===
+Print counts and durations from every mailbox thread on this computer: threads, messages, refusals, delivery time, human actions, handoffs and review requests. Durations are in seconds. With no data, counts are 0 and medians, percentiles and ratios are null.
+
+The output holds no message text, paths or session IDs, and draws no conclusions.
+
+Usage:
+  agnostic-ai mailbox stats [--since <date>] [--json] [flags]
+
+Examples:
+  agnostic-ai mailbox stats
+  agnostic-ai mailbox stats --since 2026-11-01 --json
+
+Flags:
+  -h, --help           help for stats
+      --json           Print the counts as JSON
+      --since string   Count only messages, events and refusals from this date on (YYYY-MM-DD, UTC)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mailbox stats usage ===
+Usage:
+  agnostic-ai mailbox stats [--since <date>] [--json] [flags]
+
+Examples:
+  agnostic-ai mailbox stats
+  agnostic-ai mailbox stats --since 2026-11-01 --json
+
+Flags:
+      --json           Print the counts as JSON
+      --since string   Count only messages, events and refusals from this date on (YYYY-MM-DD, UTC)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mcp --help ===
+Work with the configured MCP servers.
+
+Usage:
+  agnostic-ai mcp [flags]
+  agnostic-ai mcp [command]
+
+Available Commands:
+  tools       List each MCP server's tools and cache them for the overview.
+
+Flags:
+  -h, --help   help for mcp
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai mcp [command] --help" for more information about a command.
+=== agnostic-ai mcp usage ===
+Usage:
+  agnostic-ai mcp [flags]
+  agnostic-ai mcp [command]
+
+Available Commands:
+  tools       List each MCP server's tools and cache them for the overview.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai mcp [command] --help" for more information about a command.
+=== agnostic-ai mcp tools --help ===
+Connects to every configured MCP server, the way a coding tool does, and asks it for its tools: stdio servers are started with their command, args, and env; http servers are called with their headers and headersHelper. The result is cached in the user cache directory, and view and serve show it without connecting. This is the only command that connects to MCP servers. sse and ws servers are not probed.
+
+Usage:
+  agnostic-ai mcp tools [flags]
+
+Examples:
+  # The project in the working directory
+  agnostic-ai mcp tools
+
+  # The user-level configuration
+  agnostic-ai mcp tools --scope user
+
+Flags:
+      --dir string         Project directory to read. (default ".")
+  -h, --help               help for tools
+      --json               Print the cached result as JSON.
+      --scope string       Where the specs live: project or user. user: Read the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
+      --timeout duration   How long to wait for each server; must be greater than 0. (default 20s)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai mcp tools usage ===
+Usage:
+  agnostic-ai mcp tools [flags]
+
+Examples:
+  # The project in the working directory
+  agnostic-ai mcp tools
+
+  # The user-level configuration
+  agnostic-ai mcp tools --scope user
+
+Flags:
+      --dir string         Project directory to read. (default ".")
+      --json               Print the cached result as JSON.
+      --scope string       Where the specs live: project or user. user: Read the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
+      --timeout duration   How long to wait for each server; must be greater than 0. (default 20s)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory --help ===
+Works on the shared memory stores of the project the working directory is in: project memory in .agnostic-ai/memory/ and personal memory in .agnostic-ai/local/memory/, or in the repository store with memory.personal: repo. A store whose folder is missing is skipped. Every subcommand finds the project from any folder below its root.
+
+Usage:
+  agnostic-ai memory [flags]
+  agnostic-ai memory [command]
+
+Available Commands:
+  import      Copy facts from another memory store into personal memory.
+  index       Rebuild each MEMORY.md from its fact files.
+  lint        Run only the memory lint checks.
+  list        List each fact's scope, type, and title.
+  path        Print each memory folder's absolute path.
+
+Flags:
+  -h, --help   help for memory
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai memory [command] --help" for more information about a command.
+=== agnostic-ai memory usage ===
+Usage:
+  agnostic-ai memory [flags]
+  agnostic-ai memory [command]
+
+Available Commands:
+  import      Copy facts from another memory store into personal memory.
+  index       Rebuild each MEMORY.md from its fact files.
+  lint        Run only the memory lint checks.
+  list        List each fact's scope, type, and title.
+  path        Print each memory folder's absolute path.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai memory [command] --help" for more information about a command.
+=== agnostic-ai memory import --help ===
+Copies each fact file from another memory store into this project's personal memory and adds its index line. --from claude reads Claude Code's own auto memory store, where Claude saved before sync pointed it at personal memory. --from checkout and --from repo read the other personal store after a memory.personal switch. --path reads any folder with a MEMORY.md and one Markdown file per fact, such as Gemini CLI's ~/.gemini/tmp/<project>/memory or Qoder's ~/.qoder/projects/<project>/memory. Every tool reads personal memory, so read the facts --dry-run lists and pass --only <file> to copy just some. --skip <file> declines a fact and --skip-rest declines every fact not imported yet, so LINT043 stops counting them; without --only they copy nothing. Declines go to .declined in personal memory, and a declined fact that changes counts again. The source never changes. A fact whose file name personal memory already has stays as it is, and a symlink or a file with a line that looks like a secret is skipped; the report names each.
+
+Usage:
+  agnostic-ai memory import [flags]
+
+Examples:
+  # Bring over what Claude Code saved before sync redirected it
+  agnostic-ai memory import --from claude --dry-run
+  agnostic-ai memory import --from claude
+
+  # Copy only the facts every tool should read
+  agnostic-ai memory import --from claude --only tabs.md --only ci-ubuntu.md
+
+  # Decline the facts left, so lint stops counting them
+  agnostic-ai memory import --from claude --skip-rest
+
+  # After switching memory.personal to repo
+  agnostic-ai memory import --from checkout
+
+Flags:
+      --dry-run        Print which facts are imported, declined and pending, and write nothing.
+      --from string    Store to copy from: claude, checkout, repo.
+  -h, --help           help for import
+      --only strings   Copy only this fact file; repeat the flag for more.
+      --path string    Folder to copy from, holding MEMORY.md and one Markdown file per fact.
+      --skip strings   Decline this fact file so lint stops counting it; repeat the flag for more.
+      --skip-rest      Decline every fact not imported yet, after copying the --only picks.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory import usage ===
+Usage:
+  agnostic-ai memory import [flags]
+
+Examples:
+  # Bring over what Claude Code saved before sync redirected it
+  agnostic-ai memory import --from claude --dry-run
+  agnostic-ai memory import --from claude
+
+  # Copy only the facts every tool should read
+  agnostic-ai memory import --from claude --only tabs.md --only ci-ubuntu.md
+
+  # Decline the facts left, so lint stops counting them
+  agnostic-ai memory import --from claude --skip-rest
+
+  # After switching memory.personal to repo
+  agnostic-ai memory import --from checkout
+
+Flags:
+      --dry-run        Print which facts are imported, declined and pending, and write nothing.
+      --from string    Store to copy from: claude, checkout, repo.
+      --only strings   Copy only this fact file; repeat the flag for more.
+      --path string    Folder to copy from, holding MEMORY.md and one Markdown file per fact.
+      --skip strings   Decline this fact file so lint stops counting it; repeat the flag for more.
+      --skip-rest      Decline every fact not imported yet, after copying the --only picks.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory index --help ===
+Rewrites each store's MEMORY.md without merge conflict markers, links to missing files, or repeated links. Every other line keeps its text and order. A fact without a line gets `- [name](file.md): description` from its frontmatter. With the memory built-in on, it creates a missing project index, empty when there are no facts.
+
+Usage:
+  agnostic-ai memory index [flags]
+
+Flags:
+  -h, --help   help for index
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory index usage ===
+Usage:
+  agnostic-ai memory index [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory lint --help ===
+Reports an index over 100 lines, or indexes over 6,000 bytes together, naming the facts the session-start hook drops (LINT039), an index line whose file is missing (LINT040), a fact no index line links (LINT041), a line that looks like a secret (LINT042), a store whose facts no longer load (LINT043), a line with hidden characters (LINT044), and, with the memory built-in on, a missing project index (LINT067). `lint` and `doctor` report the same findings. Exit code 1 on error findings, or on warnings with --strict. --json prints the findings in the `lint --json` format.
+
+Usage:
+  agnostic-ai memory lint [flags]
+
+Examples:
+  agnostic-ai memory lint
+  agnostic-ai memory lint --json | jq -r '.findings[].code'
+
+Flags:
+  -h, --help     help for lint
+      --json     Print findings as JSON on stdout.
+      --strict   Treat warnings as errors.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory lint usage ===
+Usage:
+  agnostic-ai memory lint [flags]
+
+Examples:
+  agnostic-ai memory lint
+  agnostic-ai memory lint --json | jq -r '.findings[].code'
+
+Flags:
+      --json     Print findings as JSON on stdout.
+      --strict   Treat warnings as errors.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory list --help ===
+Prints one line per fact file, project memory first, in index order. The title is the index line's link text, or the fact's name when no line links it.
+
+Usage:
+  agnostic-ai memory list [flags]
+
+Flags:
+  -h, --help   help for list
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory list usage ===
+Usage:
+  agnostic-ai memory list [flags]
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory path --help ===
+Prints one line per store, project memory first: its scope, then its absolute folder. It finds the project from the working directory or any folder below it, and prints a folder that does not exist yet. With memory.personal: repo, every worktree of the repository gets the same personal folder. Tools with no session-start hook run this to find where to save.
+
+Usage:
+  agnostic-ai memory path [flags]
+
+Examples:
+  agnostic-ai memory path
+
+Flags:
+  -h, --help   help for path
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai memory path usage ===
+Usage:
+  agnostic-ai memory path [flags]
+
+Examples:
+  agnostic-ai memory path
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai migrate --help ===
+migrate applies every pending spec migration: a rewrite of an old spec
+form, such as a renamed field or file, into its replacement. A migration
+never changes what sync writes for the targets a spec already reaches,
+so `sync --check` stays clean after it, except where a literal MCP
+credential becomes a ${NAME} reference. Old forms keep working, so
+running it is never required to sync.
+
+Usage:
+  agnostic-ai migrate [flags]
+
+Examples:
+  # Show which migrations apply to this project
+  agnostic-ai migrate --list
+
+  # Preview the rewrites
+  agnostic-ai migrate --dry-run
+
+  # Apply every pending migration, or one group
+  agnostic-ai migrate
+  agnostic-ai migrate --only config
+
+  # Rewrite the user specs sync --scope user reads
+  agnostic-ai migrate --scope user
+
+Flags:
+      --dry-run        Print the rewrites without writing them.
+  -h, --help           help for migrate
+      --list           List every migration and whether it applies here.
+      --only strings   Run only these migration groups (comma-separated).
+      --scope string   Where the specs live: project or user. user: Rewrite the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, checked against the targets sync --scope user writes. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai migrate usage ===
+Usage:
+  agnostic-ai migrate [flags]
+
+Examples:
+  # Show which migrations apply to this project
+  agnostic-ai migrate --list
+
+  # Preview the rewrites
+  agnostic-ai migrate --dry-run
+
+  # Apply every pending migration, or one group
+  agnostic-ai migrate
+  agnostic-ai migrate --only config
+
+  # Rewrite the user specs sync --scope user reads
+  agnostic-ai migrate --scope user
+
+Flags:
+      --dry-run        Print the rewrites without writing them.
+      --list           List every migration and whether it applies here.
+      --only strings   Run only these migration groups (comma-separated).
+      --scope string   Where the specs live: project or user. user: Rewrite the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, checked against the targets sync --scope user writes. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai new --help ===
+Creates one spec file under the directory configured for <kind> in agnostic-ai.yaml. Supported kinds: agent, skill, rule, hook, mcp, command, settings, review, environment, ignore. Pass --dry-run to preview the path and content without writing. --scope local writes under .agnostic-ai/local/ instead; when the project already has that kind and name, the file starts with the name only, since local fields merge into the shared spec. --scope user writes to the user home from any directory and takes the kinds sync --scope user loads: agent, skill, rule, hook, mcp, settings.
+
+Usage:
+  agnostic-ai new <kind> <name> [flags]
+
+Examples:
+  # Add a new rule
+  agnostic-ai new rule no-console-log
+
+  # Preview the scaffold without writing it
+  agnostic-ai new rule no-console-log --dry-run
+
+  # Add a new agent
+  agnostic-ai new agent code-reviewer
+
+  # Add a new MCP server config
+  agnostic-ai new mcp filesystem
+
+  # Preview a settings spec
+  agnostic-ai new settings project-defaults --dry-run
+
+  # Add a rule only you get in this project, ignored by Git
+  agnostic-ai new rule scratch-notes --scope local
+
+  # Change a shared skill for yourself: starts with its name only
+  agnostic-ai new skill review --scope local
+
+  # Add a rule to every project of yours
+  agnostic-ai new rule my-style --scope user
+
+Flags:
+      --dir string     Project-relative directory for a rule and its descendants.
+      --dry-run        Print the spec that would be scaffolded (path plus rendered frontmatter and body) without writing it.
+  -h, --help           help for new
+      --scope string   Where the spec lives: project, shared with the team; local, yours in this project and ignored by Git; or user, yours in every project ($AGNOSTIC_AI_HOME, default ~/.agnostic-ai). (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai new usage ===
+Usage:
+  agnostic-ai new <kind> <name> [flags]
+
+Examples:
+  # Add a new rule
+  agnostic-ai new rule no-console-log
+
+  # Preview the scaffold without writing it
+  agnostic-ai new rule no-console-log --dry-run
+
+  # Add a new agent
+  agnostic-ai new agent code-reviewer
+
+  # Add a new MCP server config
+  agnostic-ai new mcp filesystem
+
+  # Preview a settings spec
+  agnostic-ai new settings project-defaults --dry-run
+
+  # Add a rule only you get in this project, ignored by Git
+  agnostic-ai new rule scratch-notes --scope local
+
+  # Change a shared skill for yourself: starts with its name only
+  agnostic-ai new skill review --scope local
+
+  # Add a rule to every project of yours
+  agnostic-ai new rule my-style --scope user
+
+Flags:
+      --dir string     Project-relative directory for a rule and its descendants.
+      --dry-run        Print the spec that would be scaffolded (path plus rendered frontmatter and body) without writing it.
+      --scope string   Where the spec lives: project, shared with the team; local, yours in this project and ignored by Git; or user, yours in every project ($AGNOSTIC_AI_HOME, default ~/.agnostic-ai). (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs --help ===
+Spec packs are versioned directories of agnostic specs published as Git repos or local directories. Installed packs are loaded as a layer below the project layer, so the project can override any pack-supplied entry by name.
+
+Usage:
+  agnostic-ai packs [flags]
+  agnostic-ai packs [command]
+
+Examples:
+  # Install a pack at a tag
+  agnostic-ai packs add github.com/obra/superpowers@v6.4.2
+
+  # Install from a local directory
+  agnostic-ai packs add ./path/to/pack
+
+  # List installed packs
+  agnostic-ai packs list
+
+  # Reinstall one or all packs at the commits in agnostic.packs.lock
+  agnostic-ai packs update
+  agnostic-ai packs update superpowers
+
+  # Move packs to the newest commit of their recorded tag or branch
+  agnostic-ai packs update --latest
+
+  # Remove a pack
+  agnostic-ai packs remove superpowers
+
+Available Commands:
+  add         Install a spec pack from a Git URL or local directory.
+  list        List installed spec packs.
+  remove      Uninstall a spec pack.
+  update      Reinstall packs at the commit recorded in the lockfile.
+
+Flags:
+  -h, --help   help for packs
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai packs [command] --help" for more information about a command.
+=== agnostic-ai packs usage ===
+Usage:
+  agnostic-ai packs [flags]
+  agnostic-ai packs [command]
+
+Examples:
+  # Install a pack at a tag
+  agnostic-ai packs add github.com/obra/superpowers@v6.4.2
+
+  # Install from a local directory
+  agnostic-ai packs add ./path/to/pack
+
+  # List installed packs
+  agnostic-ai packs list
+
+  # Reinstall one or all packs at the commits in agnostic.packs.lock
+  agnostic-ai packs update
+  agnostic-ai packs update superpowers
+
+  # Move packs to the newest commit of their recorded tag or branch
+  agnostic-ai packs update --latest
+
+  # Remove a pack
+  agnostic-ai packs remove superpowers
+
+Available Commands:
+  add         Install a spec pack from a Git URL or local directory.
+  list        List installed spec packs.
+  remove      Uninstall a spec pack.
+  update      Reinstall packs at the commit recorded in the lockfile.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai packs [command] --help" for more information about a command.
+=== agnostic-ai packs add --help ===
+Install a spec pack into .agnostic-ai/packs/<name>/ and record it in
+agnostic.packs.lock. Run it from the project root, then run
+agnostic-ai sync to write the pack's specs to your tools.
+
+A source is one of:
+
+  github.com/org/repo      a host path, cloned over https
+  https://host/org/repo    an https URL
+  ssh://git@host/org/repo  an ssh URL
+  git@host:org/repo        the short ssh form
+  ./folder, ../folder, /abs/folder, file:///abs/folder
+                           a local folder, copied as it is now
+
+Add @ref to a Git source to install a tag or branch, as in
+github.com/org/repo@v1.2.0. Without it the default branch is installed.
+A local folder takes no ref, and must start with ./, ../, / or file://.
+
+The pack is named after the last part of the source, without a .git
+suffix; --name sets another name. Adding a pack that is already
+installed reinstalls it.
+
+Usage:
+  agnostic-ai packs add <source> [flags]
+
+Examples:
+  # Install a pack at a tag
+  agnostic-ai packs add github.com/obra/superpowers@v6.4.2
+
+  # Install the default branch over ssh
+  agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install from a local directory, under another name
+  agnostic-ai packs add ./path/to/pack --name team-rules
+
+Flags:
+  -h, --help          help for add
+      --name string   Override the install directory name (default: derived from source)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs add usage ===
+Usage:
+  agnostic-ai packs add <source> [flags]
+
+Examples:
+  # Install a pack at a tag
+  agnostic-ai packs add github.com/obra/superpowers@v6.4.2
+
+  # Install the default branch over ssh
+  agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install from a local directory, under another name
+  agnostic-ai packs add ./path/to/pack --name team-rules
+
+Flags:
+      --name string   Override the install directory name (default: derived from source)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs list --help ===
+List the packs recorded in agnostic.packs.lock, one per line: the pack
+name, a tab, then its source. A Git pack shows source@ref, with HEAD for
+the default branch, and the first 8 characters of the recorded commit in
+parentheses. A local pack shows its path.
+
+Usage:
+  agnostic-ai packs list [flags]
+
+Examples:
+  agnostic-ai packs list
+
+Flags:
+  -h, --help   help for list
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs list usage ===
+Usage:
+  agnostic-ai packs list [flags]
+
+Examples:
+  agnostic-ai packs list
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs remove --help ===
+Delete the pack's folder under .agnostic-ai/packs/ and its entry in
+agnostic.packs.lock. The name is the first column of agnostic-ai packs
+list. Run agnostic-ai sync afterwards to remove the files the pack
+generated for your tools.
+
+Usage:
+  agnostic-ai packs remove <name> [flags]
+
+Examples:
+  agnostic-ai packs remove superpowers
+  agnostic-ai sync
+
+Flags:
+  -h, --help   help for remove
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs remove usage ===
+Usage:
+  agnostic-ai packs remove <name> [flags]
+
+Examples:
+  agnostic-ai packs remove superpowers
+  agnostic-ai sync
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs update --help ===
+Reinstall every pack in agnostic.packs.lock, or the one named. Run it
+after a fresh clone, where the lockfile is present and the packs folder
+is not.
+
+A Git pack is installed at its recorded commit, even if its tag or
+branch has moved. With --latest it moves to the newest commit of its
+recorded tag or branch and the lockfile records that commit. A local
+pack is copied again as it is now.
+
+Usage:
+  agnostic-ai packs update [<name>] [flags]
+
+Examples:
+  # Reinstall all packs at the commits in agnostic.packs.lock
+  agnostic-ai packs update
+
+  # Reinstall one pack
+  agnostic-ai packs update superpowers
+
+  # Move packs to the newest commit of their recorded tag or branch
+  agnostic-ai packs update --latest
+
+Flags:
+  -h, --help     help for update
+      --latest   Move each pack to the newest commit of its recorded tag or branch and record it; it does not switch to a newer tag
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs update usage ===
+Usage:
+  agnostic-ai packs update [<name>] [flags]
+
+Examples:
+  # Reinstall all packs at the commits in agnostic.packs.lock
+  agnostic-ai packs update
+
+  # Reinstall one pack
+  agnostic-ai packs update superpowers
+
+  # Move packs to the newest commit of their recorded tag or branch
+  agnostic-ai packs update --latest
+
+Flags:
+      --latest   Move each pack to the newest commit of its recorded tag or branch and record it; it does not switch to a newer tag
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai project --help ===
+Run the agnostic-ai version this project pins, then sync.
+
+It prefers node_modules/.bin/agnostic-ai to PATH. Before it runs the binary, it
+checks the version against the project's requires and any exact stable pin in
+package.json.
+
+With no flag it runs sync --keep-edits --quiet. Pass -v to see what sync wrote.
+--check checks the output without installing or writing files. --bootstrap
+installs a missing or mismatched npm, pnpm, or bun dependency from the lockfile,
+then syncs. Package scripts run normally, and a recursive bootstrap call cannot
+start another install.
+
+A command after -- runs with the project binary in place of sync. Hooks use
+this. The exit code of the binary is passed through.
+
+Usage:
+  agnostic-ai project [--check | --bootstrap] [-- <command>...] [flags]
+
+Examples:
+  # Check the installed version and the generated files, writing nothing
+  agnostic-ai project --check
+
+  # Install the pinned version from the lockfile if needed, then sync
+  agnostic-ai project --bootstrap
+
+  # Run another command with the project binary
+  agnostic-ai project -- hook memory --target codex
+
+Flags:
+      --against string   With --check, check the staged files (index) or the last commit (HEAD).
+      --bootstrap        Install a missing or mismatched binary from the lockfile, then sync.
+      --check            Check the version and the generated output. Installs and writes nothing.
+  -h, --help             help for project
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai project usage ===
+Usage:
+  agnostic-ai project [--check | --bootstrap] [-- <command>...] [flags]
+
+Examples:
+  # Check the installed version and the generated files, writing nothing
+  agnostic-ai project --check
+
+  # Install the pinned version from the lockfile if needed, then sync
+  agnostic-ai project --bootstrap
+
+  # Run another command with the project binary
+  agnostic-ai project -- hook memory --target codex
+
+Flags:
+      --against string   With --check, check the staged files (index) or the last commit (HEAD).
+      --bootstrap        Install a missing or mismatched binary from the lockfile, then sync.
+      --check            Check the version and the generated output. Installs and writes nothing.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai render --help ===
+Loads one spec by path and prints what each chosen target would write, without touching disk. Useful while iterating on a single rule, agent, skill, hook, or MCP. <spec> is resolved relative to the current directory.
+
+Usage:
+  agnostic-ai render <spec> [flags]
+
+Examples:
+  # Render a single rule for cursor
+  agnostic-ai render rules/no-console-log.md --target cursor
+
+  # Multi-target preview
+  agnostic-ai render rules/no-console-log.md --target claude,codex
+
+  # Default targets come from agnostic-ai.yaml
+  agnostic-ai render rules/no-console-log.md
+
+Flags:
+  -h, --help             help for render
+      --scope string     Where the specs live. This command reads a project: only project is accepted. (default "project")
+  -t, --target strings   Targets to render (default: all in config). Repeat or comma-separate.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai render usage ===
+Usage:
+  agnostic-ai render <spec> [flags]
+
+Examples:
+  # Render a single rule for cursor
+  agnostic-ai render rules/no-console-log.md --target cursor
+
+  # Multi-target preview
+  agnostic-ai render rules/no-console-log.md --target claude,codex
+
+  # Default targets come from agnostic-ai.yaml
+  agnostic-ai render rules/no-console-log.md
+
+Flags:
+      --scope string     Where the specs live. This command reads a project: only project is accepted. (default "project")
+  -t, --target strings   Targets to render (default: all in config). Repeat or comma-separate.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai revert --help ===
+revert reverses the effect of `sync` for every target.
+For each file the matching adapter would emit, plus the entry-point
+files sync distributes (CLAUDE.md, AGENTS.md, GEMINI.md, ...):
+  - if <path>.bak exists, the .bak content is restored and the .bak removed
+  - otherwise the file is left in place to protect user-authored content
+    that happens to share a path with an adapter-emitted file (e.g. a
+    helper script next to SKILL.md). Pass --force to delete unbacked files.
+Pair with `sync --backup` so the .bak trail exists for the files you want
+restored to their pre-sync content. An unfiltered revert also restores
+intact recorded backups of outputs sync removed.
+
+Usage:
+  agnostic-ai revert [flags]
+
+Examples:
+  # Preview what would be reverted
+  agnostic-ai revert --dry-run
+
+  # Restore .bak files where they exist; leave unbacked files alone
+  agnostic-ai revert
+
+  # Also remove files that have no .bak (old default behavior)
+  agnostic-ai revert --force
+
+  # Revert only Claude and Cursor
+  agnostic-ai revert --only claude,cursor
+
+  # Revert everything except Codex
+  agnostic-ai revert --except codex
+
+  # Machine-readable output for CI dashboards and editor extensions
+  agnostic-ai revert --json
+
+Flags:
+      --dry-run          Report intended actions without touching disk
+      --except strings   Revert all configured targets except these (comma-separated); mutually exclusive with --only
+      --force            Also delete adapter-emitted files that lack a .bak (use with care: removes user-authored files that share a path with adapter output)
+  -h, --help             help for revert
+      --json             Output as JSON for machine consumption
+      --only strings     Revert only these targets (comma-separated); mutually exclusive with --except
+      --scope string     Where the specs live. This command reads a project: only project is accepted. (default "project")
+  -t, --target strings   Targets to revert (default: all in config)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai revert usage ===
+Usage:
+  agnostic-ai revert [flags]
+
+Examples:
+  # Preview what would be reverted
+  agnostic-ai revert --dry-run
+
+  # Restore .bak files where they exist; leave unbacked files alone
+  agnostic-ai revert
+
+  # Also remove files that have no .bak (old default behavior)
+  agnostic-ai revert --force
+
+  # Revert only Claude and Cursor
+  agnostic-ai revert --only claude,cursor
+
+  # Revert everything except Codex
+  agnostic-ai revert --except codex
+
+  # Machine-readable output for CI dashboards and editor extensions
+  agnostic-ai revert --json
+
+Flags:
+      --dry-run          Report intended actions without touching disk
+      --except strings   Revert all configured targets except these (comma-separated); mutually exclusive with --only
+      --force            Also delete adapter-emitted files that lack a .bak (use with care: removes user-authored files that share a path with adapter output)
+      --json             Output as JSON for machine consumption
+      --only strings     Revert only these targets (comma-separated); mutually exclusive with --except
+      --scope string     Where the specs live. This command reads a project: only project is accepted. (default "project")
+  -t, --target strings   Targets to revert (default: all in config)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai serve --help ===
+Serves the bundled web interface and its API under /api. Use --ui for a development client or --api-only to serve just the API. Specs load on every request. Project built-in changes preview and apply source and generated files, with undo for the last change in this server session. User-level built-ins and settings edits save source choices without syncing generated files. Does not look for a server that already runs: use agnostic-ai view to open the interface or reuse a running server. Stops on Ctrl-C.
+
+Usage:
+  agnostic-ai serve [flags]
+
+Examples:
+  # Open the bundled interface
+  agnostic-ai serve --open
+
+  # API only, on the default port
+  agnostic-ai serve --api-only
+
+  # Override the bundled interface during development
+  agnostic-ai serve --ui ui/dist --open
+
+  # The user-level configuration
+  agnostic-ai serve --scope user
+
+  # Also list Claude Code cloud sessions and Codex cloud threads
+  agnostic-ai serve --scope user --cloud-sessions
+
+Flags:
+      --addr string            Address to listen on. (default "127.0.0.1:4310")
+      --allow-origin strings   Additional exact browser origin allowed to call the API.
+      --api-only               Serve the JSON API without the web interface.
+      --cloud-sessions         Also list Claude Code cloud sessions and Codex cloud threads: reads each tool's own sign-in on this machine and asks its cloud at most once a minute. Needs --scope user.
+      --dir string             Project directory to read. (default ".")
+  -h, --help                   help for serve
+      --no-installed           Skip comparing the generated files with disk.
+      --open                   Open the served URL in a browser.
+      --scope string           Where the specs live: project or user. user: Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
+      --ui string              Override the bundled web interface with this directory.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai serve usage ===
+Usage:
+  agnostic-ai serve [flags]
+
+Examples:
+  # Open the bundled interface
+  agnostic-ai serve --open
+
+  # API only, on the default port
+  agnostic-ai serve --api-only
+
+  # Override the bundled interface during development
+  agnostic-ai serve --ui ui/dist --open
+
+  # The user-level configuration
+  agnostic-ai serve --scope user
+
+  # Also list Claude Code cloud sessions and Codex cloud threads
+  agnostic-ai serve --scope user --cloud-sessions
+
+Flags:
+      --addr string            Address to listen on. (default "127.0.0.1:4310")
+      --allow-origin strings   Additional exact browser origin allowed to call the API.
+      --api-only               Serve the JSON API without the web interface.
+      --cloud-sessions         Also list Claude Code cloud sessions and Codex cloud threads: reads each tool's own sign-in on this machine and asks its cloud at most once a minute. Needs --scope user.
+      --dir string             Project directory to read. (default ".")
+      --no-installed           Skip comparing the generated files with disk.
+      --open                   Open the served URL in a browser.
+      --scope string           Where the specs live: project or user. user: Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
+      --ui string              Override the bundled web interface with this directory.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai status --help ===
+Show project configuration and sync state.
+
+Usage:
+  agnostic-ai status [flags]
+
+Examples:
+  # Print project status
+  agnostic-ai status
+
+  # Output as JSON for editor extensions or dashboards
+  agnostic-ai status --json
+
+Flags:
+  -h, --help           help for status
+      --json           Output as JSON
+      --scope string   Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai status usage ===
+Usage:
+  agnostic-ai status [flags]
+
+Examples:
+  # Print project status
+  agnostic-ai status
+
+  # Output as JSON for editor extensions or dashboards
+  agnostic-ai status --json
+
+Flags:
+      --json           Output as JSON
+      --scope string   Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai sync --help ===
+Emit per-target configs from agnostic specs.
+
+Usage:
+  agnostic-ai sync [flags]
+
+Examples:
+  # Emit every target listed in agnostic-ai.yaml
+  agnostic-ai sync
+
+  # Emit only Claude and Cursor
+  agnostic-ai sync --only claude,cursor
+
+  # Emit everything except Codex
+  agnostic-ai sync --except codex
+
+  # Show changed targets and a short report
+  agnostic-ai sync -v
+
+  # Run sync again and show every target, path, and coverage note
+  agnostic-ai sync -vv
+
+  # Preview without writing
+  agnostic-ai sync --dry-run
+
+  # Preview only the changed lines, without writing
+  agnostic-ai sync --dry-run --diff
+
+  # CI gate: non-zero exit when output drifts from specs
+  agnostic-ai sync --check
+
+  # Show a unified diff of every drifted file
+  agnostic-ai sync --check --diff
+
+  # Emit GitHub Actions annotations so drift surfaces inline on the PR
+  agnostic-ai sync --check --format=github
+
+  # Back up each existing file to <path>.bak before overwriting
+  agnostic-ai sync --backup
+
+  # From a post-checkout hook: leave hand-edited outputs in place and name them
+  agnostic-ai sync --keep-edits
+
+  # Structured per-target diff (added/changed counts) without writing
+  agnostic-ai sync --plan
+
+  # Per-target counts, then a unified diff of each changed file
+  agnostic-ai sync --plan --diff
+
+  # Preview user-level changes and fail on drift
+  agnostic-ai sync --scope user --plan --check
+
+  # Machine-readable output for CI dashboards and editor extensions
+  agnostic-ai sync --json
+
+  # After moving generated files into the managed .gitignore block, stop tracking them
+  agnostic-ai sync --untrack
+
+Flags:
+      --against string        With --check, compare what Git holds instead of the working tree: 'index' (staged, for pre-commit hooks) or 'HEAD' (the last commit, for CI). Only outputs Git tracks are compared.
+      --all                   Sync every configured target without prompting (skip the first-sync target picker)
+      --allow-empty-targets   With an empty targets list, remove every file sync generated instead of keeping them; with --dry-run, name each file it would remove. Not with --check, --plan, --watch, or --scope user.
+      --backup                Copy each existing target file to <path>.bak before overwriting (consumed by 'agnostic-ai revert'; clear leftover .bak with 'agnostic-ai cleanup --backups')
+      --check                 Compare emitted output to disk; non-zero exit on drift
+      --diff                  Requires --check, --plan, or --dry-run; prints a unified diff per drifted file (default: counts only, so CI logs stay lean)
+      --dry-run               Print outputs instead of writing
+      --except strings        Emit all configured targets except these (comma-separated); mutually exclusive with --only
+      --format string         With --check, drift report format: 'human' or 'github' (GitHub Actions ::error annotations) (default "human")
+      --gitignore string      Override config: 'on' or 'off' to manage the .gitignore block this run.
+  -h, --help                  help for sync
+      --jobs int              Number of targets to emit in parallel (0 = one per CPU; 1 = serial). Output is identical regardless.
+      --json                  Output as JSON for machine consumption
+      --keep-edits            Leave each output edited since the last sync in place and list it, writing the rest (for post-checkout and post-merge hooks)
+      --only strings          Emit only these targets (comma-separated); mutually exclusive with --except
+      --plan                  Show per-target added/changed counts without writing; with --diff, then a unified diff per changed file
+      --scope string          Where the specs live: project or user. user: Sync user-level instructions, rules, hooks, skills, and native agents (default "project")
+  -t, --target strings        Targets to emit (default: all in config)
+      --untrack               Remove a generated path from git's index when it is also gitignored (git rm --cached, working tree untouched). Not with --check, --plan, --dry-run, --watch, or --scope user.
+      --watch                 Re-emit on spec changes (Ctrl+C to exit)
+      --watch-poll            Force polling instead of fsnotify (use on filesystems where fsnotify is unreliable, e.g. some network mounts)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai sync usage ===
+Usage:
+  agnostic-ai sync [flags]
+
+Examples:
+  # Emit every target listed in agnostic-ai.yaml
+  agnostic-ai sync
+
+  # Emit only Claude and Cursor
+  agnostic-ai sync --only claude,cursor
+
+  # Emit everything except Codex
+  agnostic-ai sync --except codex
+
+  # Show changed targets and a short report
+  agnostic-ai sync -v
+
+  # Run sync again and show every target, path, and coverage note
+  agnostic-ai sync -vv
+
+  # Preview without writing
+  agnostic-ai sync --dry-run
+
+  # Preview only the changed lines, without writing
+  agnostic-ai sync --dry-run --diff
+
+  # CI gate: non-zero exit when output drifts from specs
+  agnostic-ai sync --check
+
+  # Show a unified diff of every drifted file
+  agnostic-ai sync --check --diff
+
+  # Emit GitHub Actions annotations so drift surfaces inline on the PR
+  agnostic-ai sync --check --format=github
+
+  # Back up each existing file to <path>.bak before overwriting
+  agnostic-ai sync --backup
+
+  # From a post-checkout hook: leave hand-edited outputs in place and name them
+  agnostic-ai sync --keep-edits
+
+  # Structured per-target diff (added/changed counts) without writing
+  agnostic-ai sync --plan
+
+  # Per-target counts, then a unified diff of each changed file
+  agnostic-ai sync --plan --diff
+
+  # Preview user-level changes and fail on drift
+  agnostic-ai sync --scope user --plan --check
+
+  # Machine-readable output for CI dashboards and editor extensions
+  agnostic-ai sync --json
+
+  # After moving generated files into the managed .gitignore block, stop tracking them
+  agnostic-ai sync --untrack
+
+Flags:
+      --against string        With --check, compare what Git holds instead of the working tree: 'index' (staged, for pre-commit hooks) or 'HEAD' (the last commit, for CI). Only outputs Git tracks are compared.
+      --all                   Sync every configured target without prompting (skip the first-sync target picker)
+      --allow-empty-targets   With an empty targets list, remove every file sync generated instead of keeping them; with --dry-run, name each file it would remove. Not with --check, --plan, --watch, or --scope user.
+      --backup                Copy each existing target file to <path>.bak before overwriting (consumed by 'agnostic-ai revert'; clear leftover .bak with 'agnostic-ai cleanup --backups')
+      --check                 Compare emitted output to disk; non-zero exit on drift
+      --diff                  Requires --check, --plan, or --dry-run; prints a unified diff per drifted file (default: counts only, so CI logs stay lean)
+      --dry-run               Print outputs instead of writing
+      --except strings        Emit all configured targets except these (comma-separated); mutually exclusive with --only
+      --format string         With --check, drift report format: 'human' or 'github' (GitHub Actions ::error annotations) (default "human")
+      --gitignore string      Override config: 'on' or 'off' to manage the .gitignore block this run.
+      --jobs int              Number of targets to emit in parallel (0 = one per CPU; 1 = serial). Output is identical regardless.
+      --json                  Output as JSON for machine consumption
+      --keep-edits            Leave each output edited since the last sync in place and list it, writing the rest (for post-checkout and post-merge hooks)
+      --only strings          Emit only these targets (comma-separated); mutually exclusive with --except
+      --plan                  Show per-target added/changed counts without writing; with --diff, then a unified diff per changed file
+      --scope string          Where the specs live: project or user. user: Sync user-level instructions, rules, hooks, skills, and native agents (default "project")
+  -t, --target strings        Targets to emit (default: all in config)
+      --untrack               Remove a generated path from git's index when it is also gitignored (git rm --cached, working tree untouched). Not with --check, --plan, --dry-run, --watch, or --scope user.
+      --watch                 Re-emit on spec changes (Ctrl+C to exit)
+      --watch-poll            Force polling instead of fsnotify (use on filesystems where fsnotify is unreliable, e.g. some network mounts)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai upgrade --help ===
+upgrade detects how the running agnostic-ai binary was installed
+(Homebrew, `go install`, Scoop, winget, npm, or a raw prebuilt
+binary) and upgrades it to the latest release. Package-manager installs
+use their package manager. Standalone binaries on macOS and Linux are
+downloaded, verified against release checksums and, when the GitHub CLI
+(gh) is installed and logged in, against the release's build provenance,
+then replaced in place. An installed companion is rebuilt through the updated
+CLI and restarted if it was running. A companion update failure leaves the
+CLI upgrade installed and gives a command to retry the companion update.
+
+Pass --version to install one specific release instead of the latest,
+which is how a project pinned to an older version gets there in one
+command. Downgrades are allowed, and standalone binary installs only: a
+package-manager install pins through its own package manager.
+
+Pass --requires to raise this project's requires to the installed stable
+release, keeping its form, update the schema URL, then sync. A minimum
+stays a minimum and an exact release stays exact; a range becomes a
+minimum. Existing local requires overrides are updated too. This mode
+does not install a binary or change package dependencies.
+
+Pass --check to show install details without changing anything. It
+looks up the latest release online, waits up to 2 seconds, and prints
+"Latest: unknown" with the reason when the lookup fails. --run is still
+accepted for compatibility.
+
+Usage:
+  agnostic-ai upgrade [flags]
+
+Aliases:
+  upgrade, update
+
+Examples:
+  # Upgrade to the latest release
+  agnostic-ai upgrade
+
+  # Install the release this project pins, even an older one
+  agnostic-ai upgrade --version v0.56.1
+
+  # Adopt the installed release in this project after a package upgrade
+  agnostic-ai upgrade --requires
+
+  # Diagnose install location + PATH shadowing
+  agnostic-ai upgrade --check
+
+Flags:
+      --check            Print install details and the latest release (looked up online) without changing anything
+  -h, --help             help for upgrade
+      --requires         Raise project requires to the installed stable release, keeping its form, update the schema URL, then sync
+      --run              Run upgrade (now the default)
+      --version string   Install this release instead of the latest (e.g. v0.56.1)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai upgrade usage ===
+Usage:
+  agnostic-ai upgrade [flags]
+
+Aliases:
+  upgrade, update
+
+Examples:
+  # Upgrade to the latest release
+  agnostic-ai upgrade
+
+  # Install the release this project pins, even an older one
+  agnostic-ai upgrade --version v0.56.1
+
+  # Adopt the installed release in this project after a package upgrade
+  agnostic-ai upgrade --requires
+
+  # Diagnose install location + PATH shadowing
+  agnostic-ai upgrade --check
+
+Flags:
+      --check            Print install details and the latest release (looked up online) without changing anything
+      --requires         Raise project requires to the installed stable release, keeping its form, update the schema URL, then sync
+      --run              Run upgrade (now the default)
+      --version string   Install this release instead of the latest (e.g. v0.56.1)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai use --help ===
+Adds each named tool to targets in agnostic-ai.yaml, imports that tool's own existing config into .agnostic-ai/ first, syncs, and shows what the tool now reads. It does not start the tool.
+
+When the project has no agnostic-ai.yaml yet, use creates it for the named tools and the tools it detects, and imports the instructions, skills, agents, hooks, and MCP servers they already have.
+
+The sync writes each target's native files from .agnostic-ai/, replacing what they held; files under sync.unmanaged are left alone. A new project also gets a managed .gitignore block. Without a terminal that block ignores the generated files; set gitignore.enabled: false in agnostic-ai.yaml to commit them.
+
+With --dry-run, use runs in a copy of the project and prints what it would do: the change to agnostic-ai.yaml, the import plan, and the sync plan. It writes nothing. Tools: aider, amp, antigravity, augment, claude, cline, codebuddy, codex, continue, copilot, crush, cursor, ellipsis, factory, gemini, goose, grok, jules, junie, kilo, kimi, kiro, opencode, openhands, pi, qoder, qwen, trae, vibe, warp, windsurf, zed.
+
+Usage:
+  agnostic-ai use <tool>... [flags]
+
+Examples:
+  # Switching to Codex this month
+  agnostic-ai use codex
+
+  # A team on several tools
+  agnostic-ai use claude codex cursor
+
+  # See what use would write, without writing anything
+  agnostic-ai use claude --dry-run
+
+Flags:
+      --dry-run   Print the config change, import plan, and sync plan without writing anything
+  -h, --help      help for use
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai use usage ===
+Usage:
+  agnostic-ai use <tool>... [flags]
+
+Examples:
+  # Switching to Codex this month
+  agnostic-ai use codex
+
+  # A team on several tools
+  agnostic-ai use claude codex cursor
+
+  # See what use would write, without writing anything
+  agnostic-ai use claude --dry-run
+
+Flags:
+      --dry-run   Print the config change, import plan, and sync plan without writing anything
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai validate --help ===
+Parses every spec and reports problems. Exit code 1 when any issue is reported, so a CI step can gate on it. A spec no enabled target reads is a note on stderr and does not fail the run, unless on-unsupported: error makes sync reject it; lint reports the same spec as the LINT004 warning. Under that policy a spec sync hands a target that does not support its kind is an issue too.
+
+Usage:
+  agnostic-ai validate [flags]
+
+Examples:
+  # Parse every spec, list any issues (exit 1 if any)
+  agnostic-ai validate
+
+  # Validate the user specs before sync --scope user writes them
+  agnostic-ai validate --scope user
+
+  # List the files with issues in a script
+  agnostic-ai validate --json | jq -r '.findings[] | select(.severity == "error") | .path'
+
+Flags:
+  -h, --help           help for validate
+      --json           Print issues and notes as JSON findings on stdout, in the lint --json format.
+      --scope string   Where the specs live: project or user. user: Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai validate usage ===
+Usage:
+  agnostic-ai validate [flags]
+
+Examples:
+  # Parse every spec, list any issues (exit 1 if any)
+  agnostic-ai validate
+
+  # Validate the user specs before sync --scope user writes them
+  agnostic-ai validate --scope user
+
+  # List the files with issues in a script
+  agnostic-ai validate --json | jq -r '.findings[] | select(.severity == "error") | .path'
+
+Flags:
+      --json           Print issues and notes as JSON findings on stdout, in the lint --json format.
+      --scope string   Where the specs live: project or user. user: Validate the user specs in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai) and its local/ layer, against the targets sync --scope user writes (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai verify --help ===
+Run your own checks against each selected AI tool.
+
+Set the command in agnostic-ai.yaml under verify.command, as a list with the
+program first and its arguments after it:
+
+  verify:
+    command: [./scripts/verify.sh]
+
+verify first runs the drift check of "sync --check". A missing or stale
+generated file stops it before any verifier starts.
+
+The command then runs once per target, without a shell. It gets one JSON
+object on stdin: version, target, harness_fingerprint and, when known,
+configured_model and cli. Its stdout and stderr pass through.
+
+Exit codes: 0 when the verifier exits 0 for every target. A non-zero verifier
+exit stops the run, and verify exits with that same code. Drift, a missing
+verify.command and any other error exit 1.
+
+--record saves the run as JSON for "verify compare". Its folder must exist.
+
+Usage:
+  agnostic-ai verify [flags]
+  agnostic-ai verify [command]
+
+Examples:
+  # Verify every configured target
+  agnostic-ai verify
+
+  # Verify one target after changing its model or CLI version
+  agnostic-ai verify --target codex
+
+  # Record a run to compare with a later one
+  agnostic-ai verify --evaluation smoke-v1 --record before.json
+
+Available Commands:
+  compare     Compare two explicitly recorded verification runs.
+
+Flags:
+      --evaluation string   Evaluation suite and dataset revision (required with --record).
+  -h, --help                help for verify
+      --overwrite           Replace an existing recorded result.
+      --record string       Write a private JSON result to this explicit path.
+  -t, --target strings      Targets to verify (default: all in config).
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai verify [command] --help" for more information about a command.
+=== agnostic-ai verify usage ===
+Usage:
+  agnostic-ai verify [flags]
+  agnostic-ai verify [command]
+
+Examples:
+  # Verify every configured target
+  agnostic-ai verify
+
+  # Verify one target after changing its model or CLI version
+  agnostic-ai verify --target codex
+
+  # Record a run to compare with a later one
+  agnostic-ai verify --evaluation smoke-v1 --record before.json
+
+Available Commands:
+  compare     Compare two explicitly recorded verification runs.
+
+Flags:
+      --evaluation string   Evaluation suite and dataset revision (required with --record).
+      --overwrite           Replace an existing recorded result.
+      --record string       Write a private JSON result to this explicit path.
+  -t, --target strings      Targets to verify (default: all in config).
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+
+Use "agnostic-ai verify [command] --help" for more information about a command.
+=== agnostic-ai verify compare --help ===
+Compare two runs saved with "verify --record". The first file is the
+baseline and the second is the candidate.
+
+Each target gets one status:
+
+  regression       the baseline passed and the candidate failed
+  recovery         the baseline failed and the candidate passed
+  unchanged        both runs have the same outcome
+  missing_target   the target is in only one file
+  non_comparable   the verifier identity is unknown or changed, the
+                   evaluation identifiers differ, or the target was skipped
+  execution_error  the verifier did not run to an exit code in one of the runs
+
+Exit codes: 0 when both files can be read, regressions included. 1 when a
+file is missing, invalid or unsupported. To gate a script on the result,
+read the statuses from --json.
+
+Usage:
+  agnostic-ai verify compare <baseline.json> <candidate.json> [flags]
+
+Examples:
+  # Compare a run from before a change with one from after it
+  agnostic-ai verify compare before.json after.json
+
+  # Machine-readable
+  agnostic-ai verify compare before.json after.json --json
+
+Flags:
+  -h, --help   help for compare
+      --json   Output a versioned JSON comparison.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai verify compare usage ===
+Usage:
+  agnostic-ai verify compare <baseline.json> <candidate.json> [flags]
+
+Examples:
+  # Compare a run from before a change with one from after it
+  agnostic-ai verify compare before.json after.json
+
+  # Machine-readable
+  agnostic-ai verify compare before.json after.json --json
+
+Flags:
+      --json   Output a versioned JSON comparison.
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai view --help ===
+Opens the bundled web interface for the project in the current directory or a parent directory. Outside a project, reads the user-level configuration. Use --json to print the overview/v1 document without starting a server. When the default port serves another project or scope, opens on the next free loopback port up to 127.0.0.1:4319 and prints it; a later run for the same configuration reuses that server. The interface reloads configuration on every request. Stops on Ctrl-C. To serve without opening a browser, run `agnostic-ai serve`.
+
+Usage:
+  agnostic-ai view [flags]
+
+Aliases:
+  view, ui
+
+Examples:
+  # Open the project, or user configuration outside a project
+  agnostic-ai view
+
+  # Print the overview document of another project
+  agnostic-ai view --dir ../service --json
+
+  # Open the user-level configuration
+  agnostic-ai view --scope user
+
+Flags:
+      --addr string    Loopback address to listen on; when set, view never moves to another port. (default "127.0.0.1:4310")
+      --dir string     Project directory to read. (default ".")
+  -h, --help           help for view
+      --json           Print the overview as JSON without opening the web interface.
+      --scope string   Where the specs live: project or user. user: Read the user-level configuration in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai view usage ===
+Usage:
+  agnostic-ai view [flags]
+
+Aliases:
+  view, ui
+
+Examples:
+  # Open the project, or user configuration outside a project
+  agnostic-ai view
+
+  # Print the overview document of another project
+  agnostic-ai view --dir ../service --json
+
+  # Open the user-level configuration
+  agnostic-ai view --scope user
+
+Flags:
+      --addr string    Loopback address to listen on; when set, view never moves to another port. (default "127.0.0.1:4310")
+      --dir string     Project directory to read. (default ".")
+      --json           Print the overview as JSON without opening the web interface.
+      --scope string   Where the specs live: project or user. user: Read the user-level configuration in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai why --help ===
+Reverse provenance for an emitted file. Reports the adapter that wrote it, the source specs it came from, the `outputs.<target>.*` config keys used to resolve the path, and the last sync timestamp.
+
+Usage:
+  agnostic-ai why <file> [flags]
+
+Examples:
+  # Human-readable
+  agnostic-ai why .claude/rules/no-console-log.md
+
+  # Machine-readable
+  agnostic-ai why .claude/rules/no-console-log.md --format json
+
+Flags:
+      --format string   Output format: text or json. (default "text")
+  -h, --help            help for why
+      --json            Same as --format json.
+      --scope string    Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai why usage ===
+Usage:
+  agnostic-ai why <file> [flags]
+
+Examples:
+  # Human-readable
+  agnostic-ai why .claude/rules/no-console-log.md
+
+  # Machine-readable
+  agnostic-ai why .claude/rules/no-console-log.md --format json
+
+Flags:
+      --format string   Output format: text or json. (default "text")
+      --json            Same as --format json.
+      --scope string    Where the specs live. This command reads a project: only project is accepted. (default "project")
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity

@@ -137,6 +137,7 @@ func NewRootCmd(version string) *cobra.Command {
 	}
 	root.InitDefaultHelpCmd()
 	endCobraDescriptionsWithPeriod(root)
+	setUsage(root)
 	signRootHelp(root)
 	profileEachRun(root, &profilePath)
 	guidedUpgradeEachRun(root)
