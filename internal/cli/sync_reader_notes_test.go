@@ -7,14 +7,18 @@ import (
 )
 
 func TestSync_ReaderNotesFollowKeptRules(t *testing.T) {
-	for _, tc := range []struct{ target, mode string }{{"codex", "-vv"}, {"amp", "--json"}, {"codex", "--json"}} {
+	for _, tc := range []struct{ target, mode, newline string }{
+		{"codex", "-vv", "\r\n"},
+		{"amp", "--json", "\n"},
+		{"codex", "--json", "\n"},
+	} {
 		t.Run(tc.target+"/"+tc.mode, func(t *testing.T) {
 			partialIsolationProject(t, partialIsolationCase{
 				config: "version: 1\ntargets: [codex, amp, claude]\n",
 				files:  map[string]string{".agnostic-ai/rules/no-console-log.md": overrideTSRule},
 			})
 			runSyncOK(t)
-			withRule := readFile(t, "AGENTS.md") + "\nA hand edit.\n"
+			withRule := strings.ReplaceAll(readFile(t, "AGENTS.md")+"\nA hand edit.\n", "\n", tc.newline)
 			writeFile(t, "AGENTS.md", withRule)
 			out, err := runCLI(t, "sync", "-t", tc.target, "--keep-edits", tc.mode)
 			if err != nil {

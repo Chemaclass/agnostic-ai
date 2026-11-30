@@ -482,7 +482,8 @@ func (w *passWrites) noteWrittenReaders(cfg *config.Config, b spec.Bundle) {
 		path := adapters.CodexRuleDestination(cfg)
 		if w.touched(path) {
 			if content, err := os.ReadFile(path); err == nil {
-				adapters.NoteCodexGlobFallbacks(w.output.notes, cfg, b, string(content))
+				text := strings.ReplaceAll(string(content), "\r\n", "\n")
+				adapters.NoteCodexGlobFallbacks(w.output.notes, cfg, b, text)
 			}
 		}
 	}
