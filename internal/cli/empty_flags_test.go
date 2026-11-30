@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,10 +14,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// emptyFlagCase is one text flag of one command, by its path under root.
+// emptyFlagCase is one text flag of one command, by its path under root,
+// and the flag arguments that pass it a blank value.
 type emptyFlagCase struct {
 	path []string
 	flag string
+	args []string
 }
 
 // textFlagCases walks every command of root and returns each text flag
@@ -31,8 +34,22 @@ func textFlagCases(root *cobra.Command) []emptyFlagCase {
 				flags = cmd.PersistentFlags()
 			}
 			flags.VisitAll(func(f *pflag.Flag) {
-				if isTextFlag(f) {
-					cases = append(cases, emptyFlagCase{path: path, flag: f.Name})
+				if !isTextFlag(f) {
+					return
+				}
+				flag := "--" + f.Name
+				cases = append(cases, emptyFlagCase{path: path, flag: f.Name, args: []string{flag + "="}})
+				switch f.Value.Type() {
+				case "stringSlice":
+					// pflag drops a blank occurrence and a blank comma
+					// element, so the value read afterwards looks fine.
+					for _, args := range [][]string{{flag + "=", flag + "=x"}, {flag + "=x", flag + "= "}, {flag + "=x,,y"}, {flag + "= ,x"}} {
+						cases = append(cases, emptyFlagCase{path: path, flag: f.Name, args: args})
+					}
+				case "stringArray":
+					for _, args := range [][]string{{flag + "=", flag + "=x"}, {flag + "=x", flag + "= "}} {
+						cases = append(cases, emptyFlagCase{path: path, flag: f.Name, args: args})
+					}
 				}
 			})
 		}
@@ -69,7 +86,7 @@ func TestEmptyFlagValue_EveryTextFlagIsAFlagErrorBeforeTheCommandRuns(t *testing
 		if emptyValueChecked[tc.flag] {
 			continue
 		}
-		t.Run(name, func(t *testing.T) {
+		t.Run(name+" "+strings.Join(tc.args, " "), func(t *testing.T) {
 			root := NewRootCmd("test")
 			root.SetOut(&strings.Builder{})
 			root.SetErr(&strings.Builder{})
@@ -84,7 +101,7 @@ func TestEmptyFlagValue_EveryTextFlagIsAFlagErrorBeforeTheCommandRuns(t *testing
 			cmd.PreRunE = func(*cobra.Command, []string) error { ran = true; return errors.New("pre-run reached") }
 			cmd.RunE = func(*cobra.Command, []string) error { ran = true; return errors.New("command ran") }
 			cmd.Run = nil
-			root.SetArgs(append(append([]string{}, tc.path...), "--"+tc.flag+"="))
+			root.SetArgs(append(append([]string{}, tc.path...), tc.args...))
 
 			err = root.Execute()
 
@@ -133,5 +150,38 @@ func TestEmptyFlagValue_HookPathsTargetDoesNotReadStdin(t *testing.T) {
 
 	if errs.CodeOf(err) != errs.CodeFlagConflict {
 		t.Errorf("err = %v, want %s", err, errs.CodeFlagConflict)
+	}
+}
+
+// revert --force --except claude --except "" read as --except claude, so
+// it removed every other target's outputs. Each blank occurrence and
+// blank comma element is refused, and no output is touched.
+func TestEmptyFlagValue_RevertExceptWithABlankOccurrenceRemovesNothing(t *testing.T) {
+	for _, args := range [][]string{
+		{"--except", "", "--except", "claude"},
+		{"--except", "claude", "--except", ""},
+		{"--except", "claude,,cursor"},
+		{"--except", " ,claude"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex]\n")
+			writeFile(t, filepath.Join(".agnostic-ai", "rules", "style.md"), "Be brief.\n")
+			if _, err := runCLI(t, "sync"); err != nil {
+				t.Fatal(err)
+			}
+
+			_, err := runCLI(t, append([]string{"revert", "--force"}, args...)...)
+
+			if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+				t.Errorf("code = %q, want %s: %v", got, errs.CodeFlagConflict, err)
+			}
+			for _, file := range []string{"CLAUDE.md", "AGENTS.md"} {
+				if _, statErr := os.Stat(file); statErr != nil {
+					t.Errorf("%s was touched: %v", file, statErr)
+				}
+			}
+		})
 	}
 }

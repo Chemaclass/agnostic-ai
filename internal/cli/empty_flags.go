@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/csv"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -51,7 +53,13 @@ func checkEmptyFlags(cmd *cobra.Command) error {
 	path := strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), cmd.Root().Name()))
 	var err error
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
-		if err != nil || !f.Changed || !isTextFlag(f) || !emptyFlagValue(f) {
+		blank := false
+		if v, ok := f.Value.(*blankCheckedList); ok {
+			// The mark belongs to this parse only; a root run again
+			// starts clean.
+			blank, v.blank = v.blank, false
+		}
+		if err != nil || !f.Changed || !isTextFlag(f) || !blank && !emptyFlagValue(f) {
 			return
 		}
 		if emptyValueChecked[f.Name] || emptyValueAllowed["* "+f.Name] || emptyValueAllowed[path+" "+f.Name] {
@@ -60,6 +68,65 @@ func checkEmptyFlags(cmd *cobra.Command) error {
 		err = errs.Coded(errs.CodeFlagConflict, "--%s needs a value", f.Name)
 	})
 	return err
+}
+
+// blankCheckedList wraps a string-slice or string-array flag value and
+// marks a blank occurrence, or a blank element of a comma list, as it is
+// parsed. pflag drops those, so --except claude --except "" read as
+// --except claude, and checking the parsed list alone missed it.
+type blankCheckedList struct {
+	pflag.Value
+	blank bool
+}
+
+func (v *blankCheckedList) Set(s string) error {
+	if blankOccurrence(s, v.Type() == "stringSlice") {
+		v.blank = true
+	}
+	return v.Value.Set(s)
+}
+
+func (v *blankCheckedList) GetSlice() []string { return v.Value.(pflag.SliceValue).GetSlice() }
+
+func (v *blankCheckedList) Append(s string) error { return v.Value.(pflag.SliceValue).Append(s) }
+
+func (v *blankCheckedList) Replace(s []string) error { return v.Value.(pflag.SliceValue).Replace(s) }
+
+// blankOccurrence reports whether one occurrence of a list flag is blank
+// or, for a comma list, holds a blank element, read the way pflag reads
+// it.
+func blankOccurrence(s string, commaList bool) bool {
+	if strings.TrimSpace(s) == "" {
+		return true
+	}
+	if !commaList {
+		return false
+	}
+	fields, err := csv.NewReader(strings.NewReader(s)).Read()
+	if err != nil {
+		// pflag refuses the value itself.
+		return false
+	}
+	return slices.ContainsFunc(fields, func(field string) bool { return strings.TrimSpace(field) == "" })
+}
+
+// checkBlankListOccurrences wraps every string-slice and string-array
+// flag of cmd and its subcommands, so checkEmptyFlags sees a blank
+// occurrence that pflag would drop.
+func checkBlankListOccurrences(cmd *cobra.Command) {
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if _, done := f.Value.(*blankCheckedList); done {
+			return
+		}
+		if t := f.Value.Type(); t == "stringSlice" || t == "stringArray" {
+			if _, ok := f.Value.(pflag.SliceValue); ok {
+				f.Value = &blankCheckedList{Value: f.Value}
+			}
+		}
+	})
+	for _, sub := range cmd.Commands() {
+		checkBlankListOccurrences(sub)
+	}
 }
 
 func isTextFlag(f *pflag.Flag) bool {

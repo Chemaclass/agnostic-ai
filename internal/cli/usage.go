@@ -254,8 +254,12 @@ func defaultIsZeroValue(f *pflag.Flag) bool {
 }
 
 // pflagValueType names the type behind v when pflag defines it, and
-// returns "" for any other type.
+// returns "" for any other type. It looks through the blank-occurrence
+// check wrapped around every list flag.
 func pflagValueType(v pflag.Value) string {
+	if w, ok := v.(*blankCheckedList); ok {
+		v = w.Value
+	}
 	t := reflect.TypeOf(v)
 	if t.Kind() == reflect.Pointer {
 		t = t.Elem()

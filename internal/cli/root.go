@@ -158,6 +158,7 @@ func NewRootCmd(version string) *cobra.Command {
 	setUsage(root)
 	signRootHelp(root)
 	profileEachRun(root, &profilePath)
+	checkBlankListOccurrences(root)
 	guidedUpgradeEachRun(root)
 	return root
 }
