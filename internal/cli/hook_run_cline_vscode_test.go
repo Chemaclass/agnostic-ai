@@ -10,6 +10,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -102,5 +103,24 @@ func TestHookRun_ClineVSCodeCanonicalizesNativeEvent(t *testing.T) {
 	}
 	if !strings.Contains(out, `"adds_context": true`) || !strings.Contains(out, `"event": "TaskStart"`) {
 		t.Errorf("canonical TaskStart lost its context channel: %s", out)
+	}
+}
+
+// --bash builds a tool event, not the VS Code TaskStart, so it is a flag
+// mistake there too: the code and fix line, with the runtime named.
+func TestHookRun_VSCodeTaskStartInputMistakeCarriesTheFlagErrorCode(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	dir := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [cline]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "hooks", "memory.yaml"), "name: memory\nevent: TaskStart\ntarget: cline\ncommand: 'true'\n")
+	syncProject(t)
+
+	_, err := runHookRun(t, "memory", "--target", "cline", "--runtime", "vscode", "--bash", "pwd")
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "cline vscode TaskStart: --edit and --bash build tool events, not TaskStart") {
+		t.Errorf("err = %v, want %s with the runtime named", err, errs.CodeFlagConflict)
+	}
+	if text := ErrorText(err); !strings.Contains(text, "\n  fix: ") {
+		t.Errorf("ErrorText has no fix line:\n%s", text)
 	}
 }

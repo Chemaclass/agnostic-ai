@@ -81,7 +81,8 @@ func newHookRunCmd() *cobra.Command {
 				return errs.Coded(errs.CodeFlagConflict, "--format: expected %q or %q, got %q", "text", "json", format)
 			}
 			if payloadFile != "" {
-				if in.Edit != "" || in.Bash != "" || in.Prompt != "" {
+				// Changed, not the value: --prompt "" is a prompt too.
+				if cmd.Flags().Changed("edit") || cmd.Flags().Changed("bash") || cmd.Flags().Changed("prompt") {
 					return errs.Coded(errs.CodeFlagConflict, "--payload replaces --edit, --bash, and --prompt")
 				}
 				raw, err := os.ReadFile(payloadFile)
@@ -137,6 +138,7 @@ func newHookRunCmd() *cobra.Command {
 			} else {
 				runs, err = runHookTargets(cfg, hook, b.Hooks, targets, root, in, show)
 			}
+			err = codeHookRunFlagError(err)
 			if err != nil {
 				if format == "json" {
 					runs = countHookRuns(runs, hookrun.Decision(expect), includeAssumed)
@@ -304,14 +306,10 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			add(run)
 			continue
 		}
-		// A flag mistake is no one target's fault.
+		// A flag mistake is no one target's fault; codeHookRunFlagError
+		// codes it.
 		if _, ok := errors.AsType[hookrun.FlagError](err); ok {
-			return runs, errs.Coded(errs.CodeFlagConflict, "%w", err)
-		}
-		// An input this target's event cannot take is a flag mistake
-		// too, named after the target.
-		if _, ok := errors.AsType[hookrun.InputError](err); ok {
-			return runs, errs.Coded(errs.CodeFlagConflict, "%w", adapters.TargetError(target, err))
+			return runs, err
 		}
 		if err != nil {
 			return runs, adapters.TargetError(target, err)
@@ -964,4 +962,19 @@ func judgeHookRuns(name string, runs []hookTargetRun, expect hookrun.Decision) e
 		}
 	}
 	return nil
+}
+
+// codeHookRunFlagError gives a flag mistake a hook run met, on any
+// runtime, the flag error code: a FlagError, or an InputError that names
+// the target or runtime it came from. Any other error stays as it is.
+func codeHookRunFlagError(err error) error {
+	if err == nil || errs.CodeOf(err) != "" {
+		return err
+	}
+	_, isFlag := errors.AsType[hookrun.FlagError](err)
+	_, isInput := errors.AsType[hookrun.InputError](err)
+	if isFlag || isInput {
+		return errs.Coded(errs.CodeFlagConflict, "%w", err)
+	}
+	return err
 }

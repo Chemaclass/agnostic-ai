@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/errs"
+
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -109,5 +111,17 @@ func TestHookRun_EditWithBashIsRejectedBeforeACursorHookRuns(t *testing.T) {
 	}
 	if _, err := os.Stat("ran.marker"); err != nil {
 		t.Errorf("the hook command must run with one flag: %v", err)
+	}
+}
+
+// --payload replaces the built inputs, so --prompt "" beside it is a
+// conflict too, refused before the payload file is read.
+func TestHookRun_PayloadWithAnEmptyPromptIsAFlagError(t *testing.T) {
+	hookRunProject(t, "name: guard\nevent: UserPromptSubmit\ncommand: 'true'\n")
+
+	_, err := runHookRun(t, "guard", "--payload", "missing.json", "--prompt", "")
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "--payload replaces --edit, --bash, and --prompt") {
+		t.Errorf("err = %v, want the conflict before missing.json is read", err)
 	}
 }
