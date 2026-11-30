@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -145,7 +146,19 @@ func memoryImportSource(root, from, path string) (string, error) {
 	default:
 		return "", errs.Coded(errs.CodeFlagConflict, "--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
 	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+	info, err := os.Stat(dir)
+	if from == "" {
+		// A --path the person typed that is missing or no folder is a
+		// flag mistake; a folder it cannot read keeps its cause.
+		switch {
+		case err == nil && !info.IsDir(), errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+			return "", errs.Coded(errs.CodeFlagConflict, "no memory store at %s", filepath.ToSlash(dir))
+		case err != nil:
+			return "", fmt.Errorf("--path: %w", err)
+		}
+		return dir, nil
+	}
+	if err != nil || !info.IsDir() {
 		hint := ""
 		if from == memorySourceClaude {
 			hint = "; Claude Code keeps its auto memory there unless a setting moves it, so pass --path <folder> to copy from another one"
@@ -578,8 +591,9 @@ func isIndexNotesName(label, name string) bool {
 	if rest == "" {
 		return true
 	}
+	// uniqueMemoryNotesFact numbers from -2: the plain name is the first.
 	n, ok := strings.CutPrefix(rest, "-")
-	if !ok || n == "" || n[0] == '0' {
+	if !ok || n == "" || n[0] == '0' || n == "1" {
 		return false
 	}
 	return strings.Trim(n, "0123456789") == ""

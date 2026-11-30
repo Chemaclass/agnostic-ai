@@ -765,7 +765,7 @@ func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) 
 	t.Cleanup(func() { _ = os.Chmod(index, 0o644) })
 
 	for _, flag := range []string{"--only", "--skip"} {
-		for _, name := range []string{"claude-index-notes.md", "claude-index-notes-2.md"} {
+		for _, name := range []string{"claude-index-notes.md", "claude-index-notes-2.md", "claude-index-notes-12.md"} {
 			_, err := runRoot(t, "memory", "import", "--from", "claude", flag, name, "--dry-run")
 
 			if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), index) {
@@ -777,10 +777,41 @@ func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) 
 		}
 		// A name the notes fact can never take is a flag mistake, whether
 		// or not the index reads.
-		_, err := runRoot(t, "memory", "import", "--from", "claude", flag, "typo.md", "--dry-run")
-		if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
-			t.Errorf("%s typo.md: code = %q, want %s: %v", flag, got, errs.CodeFlagConflict, err)
+		// Numbering starts at -2, so -1 is never the notes fact either.
+		for _, name := range []string{"typo.md", "claude-index-notes-1.md"} {
+			_, err := runRoot(t, "memory", "import", "--from", "claude", flag, name, "--dry-run")
+			if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+				t.Errorf("%s %s: code = %q, want %s: %v", flag, name, got, errs.CodeFlagConflict, err)
+			}
 		}
+	}
+}
+
+// A --path that is missing or names a file is a flag mistake; a folder
+// that cannot be read keeps its cause and no code.
+func TestMemoryImport_PathThatIsNoFolderIsAFlagError(t *testing.T) {
+	importProject(t)
+	file := filepath.Join(t.TempDir(), "agnostic-ai.yaml")
+	writeFile(t, file, "version: 1\n")
+	for _, path := range []string{file, filepath.Join(file, "child"), filepath.Join(t.TempDir(), "missing")} {
+		_, err := runRoot(t, "memory", "import", "--path", path)
+		if got := errs.CodeOf(err); got != errs.CodeFlagConflict {
+			t.Errorf("--path %s: code = %q, want %s: %v", path, got, errs.CodeFlagConflict, err)
+		}
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		return
+	}
+	parent := t.TempDir()
+	store := filepath.Join(parent, "store")
+	writeStore(t, store, map[string]string{"tabs.md": tabsFact})
+	if err := os.Chmod(parent, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+	_, err := runRoot(t, "memory", "import", "--path", store)
+	if !errors.Is(err, fs.ErrPermission) || errs.CodeOf(err) != "" {
+		t.Errorf("--path behind a denied folder: err = %v, want the uncoded permission error", err)
 	}
 }
 
