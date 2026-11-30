@@ -474,8 +474,16 @@ func lintDeadSpecs(entries []spec.Entry, targets []string, support kindSupport) 
 // a target, or a portable hook it maps to no event, does not count as
 // read there. A built-in target reads what the support table says. An
 // external adapter declares nothing, so a spec it is handed is not known
-// to be unread and is left out.
+// to be unread and is left out, but only when its adapter resolves as
+// sync resolves it (adapters.Resolve): sync skips a target it cannot.
 func deadSpecs(entries []spec.Entry, targets []string, support kindSupport) []spec.Entry {
+	resolved := map[string]bool{}
+	for _, target := range targets {
+		if _, builtin := adapters.Get(target); !builtin {
+			_, err := adapters.Resolve(target)
+			resolved[target] = err == nil
+		}
+	}
 	var out []spec.Entry
 	for _, e := range entries {
 		read := slices.ContainsFunc(targets, func(target string) bool {
@@ -483,7 +491,7 @@ func deadSpecs(entries []spec.Entry, targets []string, support kindSupport) []sp
 				return false
 			}
 			if _, builtin := adapters.Get(target); !builtin {
-				return external.Receives(e.Kind)
+				return resolved[target] && external.Receives(e.Kind)
 			}
 			_, supports := support[e.Kind][target]
 			return supports

@@ -360,6 +360,10 @@ func supportedEventsHint(events []string) string {
 // not one sync refuses for this. That holds for a built-in spec too.
 func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
 	rejections := syncRejections(scope)
+	deadKeys := map[kindName]bool{}
+	for _, e := range deadSpecs(scope.bundle.All(), scope.targets, scope.support) {
+		deadKeys[kindName{e.Kind, e.Name}] = true
+	}
 	for _, e := range scope.bundle.All() {
 		rejecting := rejections[kindName{e.Kind, e.Name}]
 		// A built-in spec is no file the user can act on, so it gets no
@@ -368,7 +372,7 @@ func deadSpecIssues(scope checkScope) (issues, notes []validationIssue) {
 		if builtin && len(rejecting) == 0 {
 			continue
 		}
-		dead := !builtin && len(deadSpecs([]spec.Entry{e}, scope.targets, scope.support)) > 0
+		dead := !builtin && deadKeys[kindName{e.Kind, e.Name}]
 		issue := validationIssue{Path: e.Path, Field: string(e.Kind), entry: e}
 		if builtin {
 			// Its file is a temporary copy; name the built-in instead.

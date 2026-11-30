@@ -74,6 +74,7 @@ func TestLintDeadSpecs_KeepsACommandAnExternalAdapterNeverReceives(t *testing.T)
 		{Kind: spec.KindRule, Name: "r", Path: "rules/r.md"},
 		{Kind: spec.KindRule, Name: "mine", Path: "rules/mine.md", Meta: map[string]any{"targets": []any{"claude"}}},
 	}
+	writingAdapterOnPath(t, "fakex", "FAKEX.md")
 	var paths []string
 	for _, f := range lintDeadSpecs(entries, []string{"fakex"}, targetsSupportingKind) {
 		paths = append(paths, f.Path)
@@ -96,6 +97,7 @@ func TestLintValidateAndHookForm_CallAPortableHookAnExternalAdapterNeverGetsUnre
 	writeFile(t, portable, "name: portable\non: stop\ncommand: make lint\n")
 	native := filepath.Join(".agnostic-ai", "hooks", "native.yaml")
 	writeFile(t, native, "name: native\nevent: Stop\ncommand: make lint\n")
+	writingAdapterOnPath(t, "fakex", "FAKEX.md")
 
 	sentence := "hook spec not consumed by any enabled target; targets that support hooks: "
 	lintOut, _, _ := runSplit(t, "lint")
@@ -115,5 +117,34 @@ func TestLintValidateAndHookForm_CallAPortableHookAnExternalAdapterNeverGetsUnre
 	rec := hookEditRequest(t, newEditHandler(dir, false), hookEditBody("lint-on-stop", "stop", "make lint"))
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "lint-on-stop.yaml: "+sentence) {
 		t.Errorf("hook form saved a hook no tool runs: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// sync skips an external target whose adapter is not on PATH, so a rule
+// scoped to that target alone reaches no tool. With the adapter on PATH
+// it may, so lint and validate stay quiet.
+func TestLintAndValidate_CallARuleUnreadOnlyWhenItsExternalAdapterIsMissing(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		present bool
+	}{{"adapter on PATH", true}, {"adapter missing", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, fakex]\nbuiltins: []\n")
+			rule := filepath.Join(".agnostic-ai", "rules", "r.md")
+			writeFile(t, rule, "---\nname: r\ndescription: A rule.\ntargets: [fakex]\n---\nBe kind.\n")
+			if tc.present {
+				writingAdapterOnPath(t, "fakex", "FAKEX.md")
+			}
+			sentence := rule + ": rule spec not consumed by any enabled target; targets that support rules: "
+			lintOut, _, _ := runSplit(t, "lint")
+			_, lintFound := lineWithPrefix(lintOut, "LINT004 [warn] "+sentence)
+			_, notes, _ := runSplit(t, "validate")
+			_, noteFound := lineWithPrefix(notes, "note: LINT004 "+sentence)
+			if lintFound == tc.present || noteFound == tc.present {
+				t.Errorf("LINT004 from lint = %v, from validate = %v, want %v\nlint:\n%s\nvalidate:\n%s", lintFound, noteFound, !tc.present, lintOut, notes)
+			}
+		})
 	}
 }
