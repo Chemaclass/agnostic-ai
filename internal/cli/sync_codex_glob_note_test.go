@@ -1,0 +1,75 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+func codexGlobNoteProject(t *testing.T) {
+	t.Helper()
+	testutil.Chdir(t, t.TempDir())
+	isolateGit(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex]\n")
+	writeFile(t, ".agnostic-ai/rules/no-console-log.md", "---\ndescription: No console log\nglobs: [\"**/*.ts\"]\n---\nNo console.log.\n")
+}
+
+// The note gave two pieces of advice for one problem.
+func TestSync_CodexGlobNoteGivesOneAdvice(t *testing.T) {
+	codexGlobNoteProject(t)
+	silence(t)
+	var log bytes.Buffer
+	adapters.SetWarner(&log)
+	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
+
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	want := `  note: .agnostic-ai/rules/no-console-log.md: codex: rule "no-console-log" is always loaded from AGENTS.md (native directory instructions cannot preserve selector "**/*.ts"); use whole-subtree globs such as src/api/** or set outputs.codex.nested-glob-rules: false`
+	found := false
+	for line := range strings.SplitSeq(log.String(), "\n") {
+		if strings.Contains(line, "no-console-log") && strings.HasPrefix(line, "  note: ") {
+			found = true
+			if line != want {
+				t.Errorf("note:\n%s\nwant:\n%s", line, want)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no codex glob note:\n%s", log.String())
+	}
+}
+
+// Its JSON record named the project, with no kind or count.
+func TestSyncJSON_CodexGlobNoteNamesCodexAndTheRule(t *testing.T) {
+	codexGlobNoteProject(t)
+	silence(t)
+
+	out, _ := runRoot(t, "sync", "--json")
+	var got struct {
+		Notes []struct {
+			Target  string `json:"target"`
+			Kind    string `json:"kind"`
+			Count   int    `json:"count"`
+			Message string `json:"message"`
+		} `json:"notes"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, out)
+	}
+	for _, n := range got.Notes {
+		if !strings.Contains(n.Message, `rule "no-console-log" is always loaded`) {
+			continue
+		}
+		if n.Target != "codex" || n.Kind != "rule" || n.Count != 1 {
+			t.Errorf("note record = %+v, want target codex, kind rule, count 1", n)
+		}
+		return
+	}
+	t.Errorf("no codex glob note in:\n%s", out)
+}

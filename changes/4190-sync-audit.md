@@ -10,3 +10,4 @@
 - A bad `sync --format`, `--gitignore`, or `--against` value prints the `[AAI-302]` code and a `fix:` line, as a bad `--jobs` value does. The message text is unchanged (#4190).
 - `sync --help` shows `--backup` with no value placeholder. Before, it read `--backup agnostic-ai revert`, as if the flag took a value (#4190).
 - The first-sync list of what each tool reads lines up its names in one column across every tool, names a folder (`.cursor/rules/, AGENTS.md`) for a kind in several places, and leaves out a tool with nothing to list. Before, cursor's rows were misaligned and a project with no specs printed a bare `cursor now reads` heading (#4190).
+- The codex note for a rule with a glob it cannot scope gives one piece of advice, and its `--json` record names target `codex`, kind `rule`, and count `1`. Before, it gave two pieces of advice and named target `agnostic-ai` with no kind (#4190).
