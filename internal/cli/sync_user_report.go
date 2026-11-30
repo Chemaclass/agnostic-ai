@@ -198,10 +198,14 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 	if err != nil {
 		return err
 	}
-	var missing, stale, hand, leftover []string
+	// handGone are hand-edited files a sync would remove: plain sync
+	// stops on the edit, so they get the hand-edit advice.
+	var missing, stale, hand, handGone, leftover []string
 	for _, path := range drifted {
 		switch {
 		case path == statePath:
+		case slices.Contains(removals, path) && slices.Contains(edited, path):
+			handGone = append(handGone, path)
 		case slices.Contains(removals, path):
 			leftover = append(leftover, path)
 		case slices.Contains(edited, path):
@@ -214,13 +218,13 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 			}
 		}
 	}
-	n := len(missing) + len(stale) + len(hand) + len(leftover)
+	n := len(missing) + len(stale) + len(hand) + len(handGone) + len(leftover)
 	if n == 0 {
 		return nil
 	}
 	out := cmd.OutOrStdout()
 	if format == checkFormatGitHub {
-		if err := printUserDriftGitHub(out, missing, stale, hand, leftover, source, fix); err != nil {
+		if err := printUserDriftGitHub(out, userDriftGroups{missing, stale, hand, handGone, leftover}, source, fix); err != nil {
 			return err
 		}
 		return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
@@ -238,11 +242,12 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 	group(missing, "missing (run `"+fix+"` to create)")
 	group(stale, "out of date (run `"+fix+"` to update)")
 	group(hand, "edited since the last user-level sync (move the edit into "+homeRelative(source)+", or sync with --backup to keep a .bak copy)")
+	group(handGone, "edited since the last user-level sync, pending removal (move the edit into "+homeRelative(source)+" to keep it, or sync with --backup to remove it and keep a .bak copy)")
 	group(leftover, "no longer generated (run `"+fix+"` to remove)")
 	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
 		return fmt.Errorf("write user-level check: %w", err)
 	}
-	if len(hand) < n {
+	if len(hand)+len(handGone) < n {
 		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "to reconcile, run: "+fix); err != nil {
 			return fmt.Errorf("write user-level check: %w", err)
 		}
@@ -252,7 +257,13 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 
 // printUserDriftGitHub prints one GitHub Actions error annotation per
 // drifted user file, as project --check --format github does.
-func printUserDriftGitHub(out io.Writer, missing, stale, hand, leftover []string, source, fix string) error {
+// userDriftGroups are the drifted user files, grouped by what settles
+// them.
+type userDriftGroups struct {
+	missing, stale, hand, handGone, leftover []string
+}
+
+func printUserDriftGitHub(out io.Writer, g userDriftGroups, source, fix string) error {
 	var lines []string
 	add := func(paths []string, why string) {
 		for _, p := range paths {
@@ -260,10 +271,11 @@ func printUserDriftGitHub(out io.Writer, missing, stale, hand, leftover []string
 			lines = append(lines, fmt.Sprintf("::error file=%s::%s %s", githubProp(p), githubData(p), githubData(why)))
 		}
 	}
-	add(missing, "is missing; run "+fix+" to generate it")
-	add(stale, "drifted from specs; run "+fix+" to reconcile")
-	add(hand, "was edited since the last user-level sync; move the edit into "+filepath.ToSlash(source)+", then run "+fix)
-	add(leftover, "is no longer generated; run "+fix+" to remove it")
+	add(g.missing, "is missing; run "+fix+" to generate it")
+	add(g.stale, "drifted from specs; run "+fix+" to reconcile")
+	add(g.hand, "was edited since the last user-level sync; move the edit into "+filepath.ToSlash(source)+", then run "+fix)
+	add(g.handGone, "was edited since the last user-level sync and is no longer generated; move the edit into "+filepath.ToSlash(source)+" to keep it, or run "+fix+" --backup to remove it and keep a .bak copy")
+	add(g.leftover, "is no longer generated; run "+fix+" to remove it")
 	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
 		return fmt.Errorf("write user-level check: %w", err)
 	}
