@@ -110,6 +110,13 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	if err != nil {
 		return err
 	}
+	// The real run takes the lock first, which checks the root .gitignore
+	// and adds the fixed runtime entries to it.
+	lock, err := acquireLedgerLock(".", "use")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
 	var added, imported []string
 	err = withDiscardedStatus(func() error {
 		var err error

@@ -1,0 +1,74 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// assertDryRunMatchesRealRun runs `use tool --dry-run`, then `use tool`,
+// and checks that the project files the plan lists are the files the
+// real run changes. It returns the dry run output.
+func assertDryRunMatchesRealRun(t *testing.T, dir, tool string) string {
+	t.Helper()
+	out, err := useOutput(t, "use", tool, "--dry-run")
+	if err != nil {
+		t.Fatalf("use %s --dry-run: %v\n%s", tool, err, out)
+	}
+	planned := slices.DeleteFunc(plannedPaths(out), filepath.IsAbs)
+	before := snapshotProject(t, dir)
+	if real, err := useOutput(t, "use", tool); err != nil {
+		t.Fatalf("use %s: %v\n%s", tool, err, real)
+	}
+	changed := useRunChanges(before, snapshotProject(t, dir))
+	if !slices.Equal(planned, changed) {
+		t.Errorf("the dry run planned\n  %s\nthe real run changed\n  %s\ndry run output:\n%s",
+			strings.Join(planned, "\n  "), strings.Join(changed, "\n  "), out)
+	}
+	return out
+}
+
+// The lock the real run takes first adds the fixed runtime entries to the
+// root .gitignore, even with ignore management off, and the plan lists
+// that change (#4188).
+func TestUseDryRun_PlansTheGitignoreTheLockWrites(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if err := os.Remove(".gitignore"); err != nil {
+		t.Fatal(err)
+	}
+
+	out := assertDryRunMatchesRealRun(t, dir, "gemini")
+
+	if !strings.Contains(out, "  would create .gitignore\n") {
+		t.Errorf("the plan misses the .gitignore the real run creates:\n%s", out)
+	}
+}
+
+// A managed block with no end stops the real run before it adds the
+// tool, so the dry run says it would fail (#4188).
+func TestUseDryRun_FailsOnAManagedBlockWithNoEnd(t *testing.T) {
+	dir, home := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	writeFile(t, ".gitignore", gitignoreBlockStart+"\n/AGENTS.md\n")
+	before := useStateSnapshot(t, dir, home)
+
+	out, err := useOutput(t, "use", "gemini", "--dry-run")
+
+	if err == nil {
+		t.Fatalf("the dry run passed where the real run stops:\n%s", out)
+	}
+	assertUnchanged(t, before, useStateSnapshot(t, dir, home))
+	if _, realErr := useOutput(t, "use", "gemini"); realErr == nil || realErr.Error() != err.Error() {
+		t.Errorf("the dry run error %q differs from the real run's %v", err, realErr)
+	}
+	assertLines(t, out, []string{"dry-run: agnostic-ai use gemini would fail; nothing was written"})
+}
+

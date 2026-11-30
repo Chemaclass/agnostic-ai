@@ -255,6 +255,11 @@ func plannedPaths(out string) []string {
 				paths = append(paths, filepath.ToSlash(backup))
 			}
 		}
+		if rest, ok := strings.CutPrefix(line, "would move "); ok {
+			if from, to, ok := strings.Cut(rest, " to "); ok {
+				paths = append(paths, filepath.ToSlash(from), filepath.ToSlash(to))
+			}
+		}
 		if strings.HasPrefix(line, "would add ") {
 			paths = append(paths, "agnostic-ai.yaml")
 		}
