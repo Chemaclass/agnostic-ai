@@ -163,11 +163,37 @@ func settingsAdoptions(writes []userWrite) []string {
 	return out
 }
 
+// userCheckReport is how a user --check reports drift: the files edited
+// since the last user-level sync, the source folder edits move into, the
+// --format, and fix, the sync command that settles the rest for the
+// targets the check covered.
+type userCheckReport struct {
+	edited              []string
+	source, format, fix string
+}
+
+// userSyncCommand is the user sync that writes the targets o selects, so
+// a check of one tool never suggests a write of every tool.
+func userSyncCommand(o userSyncOptions) string {
+	command := "agnostic-ai sync --scope user"
+	if len(o.targets) > 0 {
+		command += " -t " + strings.Join(o.targets, ",")
+	}
+	if len(o.only) > 0 {
+		command += " --only " + strings.Join(o.only, ",")
+	}
+	if len(o.except) > 0 {
+		command += " --except " + strings.Join(o.except, ",")
+	}
+	return command
+}
+
 // checkUserWrites fails when a planned write differs from disk or a
 // sync would remove a file. It lists each one on its own line, grouped
 // by what settles it, as project --check does. The ownership state is
 // sync's own record, not a tool file, so it is never listed.
-func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, statePath string, next userState, diff bool, edited []string, source, format string) error {
+func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, statePath string, next userState, diff bool, report userCheckReport) error {
+	edited, source, format, fix := report.edited, report.source, report.format, report.fix
 	drifted, err := userDrift(cmd, writes, removals, statePath, next, diff)
 	if err != nil {
 		return err
@@ -194,7 +220,7 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 	}
 	out := cmd.OutOrStdout()
 	if format == checkFormatGitHub {
-		if err := printUserDriftGitHub(out, missing, stale, hand, leftover, source); err != nil {
+		if err := printUserDriftGitHub(out, missing, stale, hand, leftover, source, fix); err != nil {
 			return err
 		}
 		return fmt.Errorf("user configuration drift: %d file%s", n, plural(n))
@@ -209,15 +235,15 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 			lines = append(lines, "      - "+homeRelative(p))
 		}
 	}
-	group(missing, "missing (run `agnostic-ai sync --scope user` to create)")
-	group(stale, "out of date (run `agnostic-ai sync --scope user` to update)")
+	group(missing, "missing (run `"+fix+"` to create)")
+	group(stale, "out of date (run `"+fix+"` to update)")
 	group(hand, "edited since the last user-level sync (move the edit into "+homeRelative(source)+", or sync with --backup to keep a .bak copy)")
-	group(leftover, "no longer generated (run `agnostic-ai sync --scope user` to remove)")
+	group(leftover, "no longer generated (run `"+fix+"` to remove)")
 	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
 		return fmt.Errorf("write user-level check: %w", err)
 	}
 	if len(hand) < n {
-		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "to reconcile, run: agnostic-ai sync --scope user"); err != nil {
+		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "to reconcile, run: "+fix); err != nil {
 			return fmt.Errorf("write user-level check: %w", err)
 		}
 	}
@@ -226,7 +252,7 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 
 // printUserDriftGitHub prints one GitHub Actions error annotation per
 // drifted user file, as project --check --format github does.
-func printUserDriftGitHub(out io.Writer, missing, stale, hand, leftover []string, source string) error {
+func printUserDriftGitHub(out io.Writer, missing, stale, hand, leftover []string, source, fix string) error {
 	var lines []string
 	add := func(paths []string, why string) {
 		for _, p := range paths {
@@ -234,10 +260,10 @@ func printUserDriftGitHub(out io.Writer, missing, stale, hand, leftover []string
 			lines = append(lines, fmt.Sprintf("::error file=%s::%s %s", githubProp(p), githubData(p), githubData(why)))
 		}
 	}
-	add(missing, "is missing; run agnostic-ai sync --scope user to generate it")
-	add(stale, "drifted from specs; run agnostic-ai sync --scope user to reconcile")
-	add(hand, "was edited since the last user-level sync; move the edit into "+filepath.ToSlash(source)+", then run agnostic-ai sync --scope user")
-	add(leftover, "is no longer generated; run agnostic-ai sync --scope user to remove it")
+	add(missing, "is missing; run "+fix+" to generate it")
+	add(stale, "drifted from specs; run "+fix+" to reconcile")
+	add(hand, "was edited since the last user-level sync; move the edit into "+filepath.ToSlash(source)+", then run "+fix)
+	add(leftover, "is no longer generated; run "+fix+" to remove it")
 	if _, err := fmt.Fprintln(out, strings.Join(lines, "\n")); err != nil {
 		return fmt.Errorf("write user-level check: %w", err)
 	}

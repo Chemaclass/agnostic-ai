@@ -381,7 +381,7 @@ func (r userRun) output() error {
 		if err != nil {
 			return err
 		}
-		return checkUserWrites(r.cmd, r.writes, r.existing, r.statePath, r.next, o.diff, edited, r.source, o.format)
+		return checkUserWrites(r.cmd, r.writes, r.existing, r.statePath, r.next, o.diff, userCheckReport{edited: edited, source: r.source, format: o.format, fix: userSyncCommand(o)})
 	case o.plan || (o.dryRun && o.jsonOut):
 		return r.plan()
 	case o.dryRun && o.diff:

@@ -34,14 +34,14 @@ func TestSyncUserCheck_ListsOneDriftedFilePerLineByReason(t *testing.T) {
 		t.Fatalf("--check passed on drift:\n%s", out)
 	}
 	want := "✗ user configuration: drift\n" +
-		"    1 file missing (run `agnostic-ai sync --scope user` to create):\n" +
+		"    1 file missing (run `agnostic-ai sync --scope user --only claude` to create):\n" +
 		"      - ~/.claude/skills/mine/SKILL.md\n" +
-		"    1 file out of date (run `agnostic-ai sync --scope user` to update):\n" +
+		"    1 file out of date (run `agnostic-ai sync --scope user --only claude` to update):\n" +
 		"      - ~/.claude/CLAUDE.md\n"
 	if out != want {
 		t.Errorf("stdout:\n%s\nwant:\n%s", out, want)
 	}
-	if !strings.Contains(warnings, "to reconcile, run: agnostic-ai sync --scope user\n") {
+	if !strings.Contains(warnings, "to reconcile, run: agnostic-ai sync --scope user --only claude\n") {
 		t.Errorf("stderr names no reconcile command:\n%s", warnings)
 	}
 	if got := err.Error(); got != "user configuration drift: 2 files" {

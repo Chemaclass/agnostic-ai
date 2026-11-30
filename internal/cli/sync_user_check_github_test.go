@@ -18,8 +18,8 @@ func TestSyncUserCheck_FormatGitHubPrintsAnAnnotationPerFile(t *testing.T) {
 	if err == nil {
 		t.Fatalf("--check passed on drift:\n%s", out)
 	}
-	want := "::error file=" + instructions + "::" + instructions + " drifted from specs; run agnostic-ai sync --scope user to reconcile\n" +
-		"::error file=" + filepath.ToSlash(skill) + "::" + filepath.ToSlash(skill) + " was edited since the last user-level sync; move the edit into " + filepath.ToSlash(source) + ", then run agnostic-ai sync --scope user\n"
+	want := "::error file=" + instructions + "::" + instructions + " drifted from specs; run agnostic-ai sync --scope user --only claude to reconcile\n" +
+		"::error file=" + filepath.ToSlash(skill) + "::" + filepath.ToSlash(skill) + " was edited since the last user-level sync; move the edit into " + filepath.ToSlash(source) + ", then run agnostic-ai sync --scope user --only claude\n"
 	if out != want {
 		t.Errorf("stdout:\n%s\nwant:\n%s", out, want)
 	}
