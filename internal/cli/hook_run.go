@@ -282,7 +282,7 @@ func runHookTargets(cfg *config.Config, source spec.Entry, hooks []spec.Entry, t
 			if target == "cursor" && cursor.DroppedHookEvent(hook) != "" {
 				run.Notes = append(run.Notes, cursorDroppedHookNotes(cfg, source, event)...)
 				// Cursor runs the Claude Code copy instead, if one exists.
-				run.writtenNotRun = !cursorRunsClaudeCopy(source, cfg.Targets)
+				run.writtenNotRun = !adapters.CursorRunsClaudeCopy(cfg, source)
 			}
 			add(run)
 			continue
@@ -419,7 +419,7 @@ func hookRunEvent(target string, hook spec.Entry) (event, matcher, reason string
 func cursorDroppedHookNotes(cfg *config.Config, source spec.Entry, event string) []string {
 	file := filepath.ToSlash(adapters.HookFile(cfg, "cursor", source.Name, event))
 	notes := []string{fmt.Sprintf("sync leaves this hook out of %s, since Cursor has no %s event; use on: with a portable event, or set x-cursor.event", file, event)}
-	if cursorRunsClaudeCopy(source, cfg.Targets) {
+	if adapters.CursorRunsClaudeCopy(cfg, source) {
 		notes = append(notes, cursor.ClaudeCopyNote+"; hook run does not run that copy")
 	}
 	return notes

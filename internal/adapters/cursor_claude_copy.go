@@ -1,0 +1,28 @@
+package adapters
+
+import (
+	"slices"
+
+	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
+)
+
+// CursorRunsClaudeCopy reports whether Cursor runs the Claude Code copy
+// of the hook spec source: cfg syncs claude, and the Claude Code emitter
+// writes a command handler for it on an event Cursor runs from Claude
+// Code's settings files. It resolves the spec for Claude Code the way
+// sync does, so `x-claude` overrides and a missing handler count.
+func CursorRunsClaudeCopy(cfg *config.Config, source spec.Entry) bool {
+	if cfg == nil || !slices.Contains(cfg.Targets, "claude") {
+		return false
+	}
+	hooks := emit.TargetHooks("claude", spec.Bundle{Hooks: []spec.Entry{source}}.HooksFor("claude"))
+	if len(hooks) == 0 {
+		return false
+	}
+	event, _ := hooks[0].Meta["event"].(string)
+	return cursor.RunsClaudeHookEvent(event) && len(claude.CommandHandlers(hooks[0])) > 0
+}
