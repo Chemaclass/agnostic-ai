@@ -425,6 +425,10 @@ func TestHookRun_IfRuleFieldOfAnotherTypeIsAFlagError(t *testing.T) {
 		{"[claude, codex]", "Edit(src/**)", `{"tool_name":"Write","tool_input":{}}`},
 		{"[qoder, codex]", "Bash(git*)", `{"tool_name":"Bash","tool_input":{}}`},
 		{"[qoder, codex]", "Edit(*.ts)", `{"tool_name":"Edit","tool_input":{"file_path":["a.ts"]}}`},
+		{"[claude, codex]", "Bash", `{}`},
+		{"[claude, codex]", "Bash", `{"tool_name":null}`},
+		{"[qoder, codex]", "Bash", `{}`},
+		{"[qoder, codex]", "Bash", `{"tool_name":null}`},
 	} {
 		dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nif: '"+tc.rule+"'\ncommand: 'touch ran'\n")
 		writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: "+tc.targets+"\n")

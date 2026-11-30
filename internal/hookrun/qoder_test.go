@@ -122,14 +122,21 @@ func TestQoderIfRuns_MatchesToolAndPrimaryArgument(t *testing.T) {
 		{"Write|Edit", write, true},
 		{"Write(*.ts)", write, true},
 		{"Edit(*.ts)", write, false},
-		{"Bash", []byte(`{"prompt":"x"}`), false},
 	} {
-		if got, err := QoderIfRuns(tc.rule, tc.body); err != nil || got != tc.want {
+		if got, err := QoderIfRuns(tc.rule, "PreToolUse", tc.body); err != nil || got != tc.want {
 			t.Errorf("QoderIfRuns(%q) = %t %v, want %t", tc.rule, got, err, tc.want)
 		}
 	}
+	if got, err := QoderIfRuns("Bash", "UserPromptSubmit", []byte(`{"prompt":"x"}`)); err != nil || got {
+		t.Errorf("a prompt event without a tool name: %t %v, want no match", got, err)
+	}
+	for _, body := range []string{`{}`, `{"tool_name":null}`} {
+		if _, err := QoderIfRuns("Bash", "PreToolUse", []byte(body)); !isInputError(err) {
+			t.Errorf("PreToolUse %s: err = %v, want an input error", body, err)
+		}
+	}
 	var unbuilt Unbuilt
-	if _, err := QoderIfRuns("Grep(*.go)", []byte(`{"tool_name":"Grep","tool_input":{"pattern":"x"}}`)); !errors.As(err, &unbuilt) {
+	if _, err := QoderIfRuns("Grep(*.go)", "PreToolUse", []byte(`{"tool_name":"Grep","tool_input":{"pattern":"x"}}`)); !errors.As(err, &unbuilt) {
 		t.Errorf("an undocumented primary argument must be unbuilt, got %v", err)
 	}
 }

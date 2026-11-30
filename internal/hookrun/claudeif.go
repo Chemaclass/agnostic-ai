@@ -33,12 +33,9 @@ func ClaudeIfRuns(rule, event string, body []byte, root string) (bool, error) {
 	if !slices.Contains(claudeIfEvents, event) {
 		return false, nil
 	}
-	var call struct {
-		ToolName  string         `json:"tool_name"`
-		ToolInput map[string]any `json:"tool_input"`
-	}
-	if err := json.Unmarshal(body, &call); err != nil {
-		return false, payloadDecodeError("if", err)
+	var call ifCall
+	if err := call.decode(body, rule); err != nil {
+		return false, err
 	}
 	tool, spec, hasSpec := strings.Cut(rule, "(")
 	if hasSpec {
@@ -73,6 +70,30 @@ func ClaudeIfRuns(rule, event string, body []byte, root string) (bool, error) {
 		return file != "" && pathRuleMatches(spec, file, root), nil
 	}
 	return false, nil
+}
+
+// ifCall is the tool call an `if` rule tests.
+type ifCall struct {
+	ToolName  string
+	ToolInput map[string]any
+}
+
+// decode reads the call from body. The rule names a tool, so a payload
+// without tool_name, or with a null one, is an input mistake: the rule
+// could not be applied.
+func (c *ifCall) decode(body []byte, rule string) error {
+	var call struct {
+		ToolName  *string        `json:"tool_name"`
+		ToolInput map[string]any `json:"tool_input"`
+	}
+	if err := json.Unmarshal(body, &call); err != nil {
+		return payloadDecodeError("if", err)
+	}
+	if call.ToolName == nil {
+		return inputErrorf("--payload has no tool_name for if %q to test", rule)
+	}
+	c.ToolName, c.ToolInput = *call.ToolName, call.ToolInput
+	return nil
 }
 
 // ifInput reads the string an `if` rule tests from tool_input: the

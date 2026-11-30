@@ -233,7 +233,7 @@ var qoderPrimaryArgTools = []string{"Bash", "Read", "Write", "Edit"}
 // permission rules.
 func IfRuns(target, rule, event string, body []byte, root string) (bool, error) {
 	if target == "qoder" {
-		return QoderIfRuns(rule, body)
+		return QoderIfRuns(rule, event, body)
 	}
 	return ClaudeIfRuns(rule, event, body, root)
 }
@@ -241,18 +241,28 @@ func IfRuns(target, rule, event string, body []byte, root string) (bool, error) 
 // QoderIfRuns reports whether Qoder fires a handler whose `if` is rule,
 // `ToolName` or `ToolName(arg_pattern)`, for the tool call in body. The
 // glob's `*` spans `/`, since the guide's `Edit(*.ts)` matches an
-// absolute file_path. A call with no tool name matches no rule.
-func QoderIfRuns(rule string, body []byte) (bool, error) {
+// absolute file_path. PreToolUse and PostToolUse document tool_name, so
+// a payload of theirs without one is an input mistake; on another event
+// a call with no tool name matches no rule.
+func QoderIfRuns(rule, event string, body []byte) (bool, error) {
 	rule = strings.TrimSpace(rule)
 	if rule == "" {
 		return true, nil
 	}
-	var call struct {
-		ToolName  string         `json:"tool_name"`
-		ToolInput map[string]any `json:"tool_input"`
-	}
-	if err := json.Unmarshal(body, &call); err != nil {
-		return false, payloadDecodeError("if", err)
+	var call ifCall
+	if event == "PreToolUse" || event == "PostToolUse" {
+		if err := call.decode(body, rule); err != nil {
+			return false, err
+		}
+	} else {
+		var loose struct {
+			ToolName  string         `json:"tool_name"`
+			ToolInput map[string]any `json:"tool_input"`
+		}
+		if err := json.Unmarshal(body, &loose); err != nil {
+			return false, payloadDecodeError("if", err)
+		}
+		call = ifCall(loose)
 	}
 	if call.ToolName == "" {
 		return false, nil
