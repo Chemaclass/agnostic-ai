@@ -68,7 +68,7 @@ func reportCodexGlobFallback(n *Notes, cfg *config.Config, target string, r spec
 	if target != "codex" || reason == "" {
 		return nil
 	}
-	destination := OutputRulesFile(cfg, "codex", EntryPointPath(cfg, "codex"))
+	destination := CodexRuleDestination(cfg)
 	// The selector error carries its own advice; the note gives one.
 	for _, sep := range []string{"; use ", ": use "} {
 		if i := strings.Index(reason, sep); i >= 0 {
@@ -93,9 +93,31 @@ func reportCodexGlobFallback(n *Notes, cfg *config.Config, target string, r spec
 var codexGlobNotesOnly = &Notes{discard: true, targetText: true}
 
 // NoteCodexGlobFallbacks records the note for each rule in b that codex
-// loads from its instructions file because its globs fit no directory,
-// for a run that writes that shared file without emitting codex. Codex's
-// own emit records them when it runs. Errors are left to that emit.
-func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config) {
+// loads from content because its globs fit no directory. content is the
+// file a run writes at CodexRuleDestination without emitting codex, and
+// only rules inlined in it count. Codex's own emit records them when it
+// runs. Errors are left to that emit.
+func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config, content string) {
+	b.Rules = slices.DeleteFunc(slices.Clone(b.Rules), func(r spec.Entry) bool { return !inlinesRule(content, r) })
+	if len(b.Rules) == 0 {
+		return
+	}
 	_, _, _ = PrepareScopedDocumentsInto(codexGlobNotesOnly, b, cfg, "codex", nil)
+}
+
+// CodexRuleDestination is the file codex loads its unscoped rules from:
+// its rules-file when set, otherwise its instructions file.
+func CodexRuleDestination(cfg *config.Config) string {
+	return OutputRulesFile(cfg, "codex", EntryPointPath(cfg, "codex"))
+}
+
+// inlinesRule reports whether content carries r as WriteInlineRule writes
+// it, in an instructions file's rules block or a merged rules-file: its
+// heading and, when r has a source, the provenance comment after it.
+func inlinesRule(content string, r spec.Entry) bool {
+	section := "\n### " + r.Name + "\n\n"
+	if path := EntrySourcePath(r); path != "" {
+		section += "<!-- source: " + filepath.ToSlash(path)
+	}
+	return strings.Contains("\n"+content, section)
 }

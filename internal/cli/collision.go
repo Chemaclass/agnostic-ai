@@ -177,6 +177,17 @@ func findRenderedCollisions(renders *targetRenders, cfg *config.Config, targets 
 	if err != nil {
 		return found, err
 	}
+	// A run target's adapter can write codex's rule destination itself,
+	// as its rules-file.
+	var adapterFiles []entryPointFile
+	for _, path := range slices.Sorted(maps.Keys(written)) {
+		for _, t := range targets {
+			if content, ok := written[path][t]; ok {
+				adapterFiles = append(adapterFiles, entryPointFile{Path: path, Content: content})
+			}
+		}
+	}
+	noteCodexGlobFallbacksWritten(cfg, b, targets, adapterFiles)
 	// When every target accepts prefer-spec the check reports nothing,
 	// the Devin note included.
 	if slices.ContainsFunc(cfg.Targets, func(t string) bool { return cfg.EffectiveCollisionPolicy(t) != "prefer-spec" }) {
@@ -359,7 +370,7 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 		if runWrites(s.path) && len(s.readers) > 0 {
 			// The render above already succeeded with these inputs, so an
 			// error here adds nothing.
-			_, _ = renderEntryPointFilesFor(cfg, b, slices.Clone(s.readers), *body, run)
+			_, _ = renderEntryPointFiles(cfg, b, slices.Clone(s.readers), *body)
 		}
 		for _, f := range files {
 			if samePath(f.Path, s.path) {
@@ -367,6 +378,9 @@ func replacedRulesFileWinners(cfg *config.Config, b spec.Bundle, shared []shared
 					out = map[string]string{}
 				}
 				out[filepath.Clean(f.Path)] = f.Content
+				if runWrites(s.path) {
+					noteCodexGlobFallbacksWritten(cfg, b, run, []entryPointFile{f})
+				}
 			}
 		}
 	}

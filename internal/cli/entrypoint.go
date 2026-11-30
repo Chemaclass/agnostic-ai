@@ -65,9 +65,10 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	if err != nil {
 		return nil, err
 	}
+	noteCodexGlobFallbacksWritten(cfg, b, targets, files)
 	// The note is about the two files VS Code loads, so a run that writes
 	// either one reports it.
-	if (slices.Contains(targets, "copilot") || runWritesPath(cfg, targets, files, "AGENTS.md")) && adapters.VSCodeReadsRootAgents(cfg) {
+	if (runWritesPath(cfg, targets, files, adapters.EntryPointPath(cfg, "copilot")) || runWritesPath(cfg, targets, files, "AGENTS.md")) && adapters.VSCodeReadsRootAgents(cfg) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 	for i, f := range files {
@@ -132,13 +133,6 @@ type entryPointFile struct {
 // block, so personal text has the last word and import can drop it.
 // Fences and imports resolve in it exactly as in the shared body.
 func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, body string) ([]entryPointFile, error) {
-	return renderEntryPointFilesFor(cfg, b, targets, body, targets)
-}
-
-// renderEntryPointFilesFor is renderEntryPointFiles for the instructions
-// files of targets, rendered within a run of run targets, so a note a
-// target in the run raises on its own is not raised twice.
-func renderEntryPointFilesFor(cfg *config.Config, b spec.Bundle, targets []string, body string, run []string) ([]entryPointFile, error) {
 	cfg = cfg.WithAdditionalTargets(targets...)
 	body = adapters.StripGeneratedAppendices(body)
 
@@ -210,13 +204,6 @@ func renderEntryPointFilesFor(cfg *config.Config, b spec.Bundle, targets []strin
 				rulesAppendix = next
 			}
 			adapters.NoteEntryPointVars(cfg, inlined, inliners[0])
-			// codex reads this file for every task, so a rule it cannot scope
-			// lands here for codex too. codex's own emit notes that when it
-			// runs; a run that writes the file without codex notes it here.
-			if slices.Contains(consumers[path], "codex") && !slices.Contains(run, "codex") &&
-				samePath(path, adapters.EntryPointPath(cfg, "codex")) && !adapters.HasLegacyRulesFile(cfg, "codex") {
-				adapters.NoteCodexGlobFallbacks(cfg, b)
-			}
 			content = adapters.AppendRulesAppendix(content, rulesAppendix)
 			layers = append(layers, instructionLayer{Name: "rules", Text: rulesAppendix, Sources: ruleInstructionSources(adapters.EntryPointRules(inlined, inliners[0], cfg))})
 		} else if importer := pathRulesImporter(cfg, consumers[path]); importer != "" {
@@ -821,6 +808,9 @@ func renderContextInstructions(cfg *config.Config, readers []string, text string
 // instructions files it renders (rendered), a run target's instructions
 // file, or a legacy rules-file a run target's adapter writes itself.
 func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFile, path string) bool {
+	if path == "" {
+		return false
+	}
 	if slices.ContainsFunc(rendered, func(f entryPointFile) bool { return samePath(f.Path, path) }) {
 		return true
 	}
@@ -833,4 +823,24 @@ func runWritesPath(cfg *config.Config, targets []string, rendered []entryPointFi
 		}
 	}
 	return false
+}
+
+// noteCodexGlobFallbacksWritten notes, for a run without codex, each rule
+// codex cannot scope that the run writes into the file codex loads its
+// rules from. Codex's own emit notes them when it runs. files are the
+// instructions files the run writes, with their content.
+func noteCodexGlobFallbacksWritten(cfg *config.Config, b spec.Bundle, run []string, files []entryPointFile) {
+	if slices.Contains(run, "codex") || !slices.Contains(cfg.Targets, "codex") {
+		return
+	}
+	destination := adapters.CodexRuleDestination(cfg)
+	if !runWritesPath(cfg, run, files, destination) {
+		return
+	}
+	for _, f := range files {
+		if samePath(f.Path, destination) {
+			adapters.NoteCodexGlobFallbacks(cfg, b, f.Content)
+			return
+		}
+	}
 }
