@@ -68,14 +68,16 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	if adapters.VSCodeReadsRootAgents(cfg) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
-	for _, f := range files {
+	for i, f := range files {
 		// A user-owned file is expected to be hand-authored. sess still
 		// receives the write so it records the skip for the summary.
 		if !cfg.IsUnmanaged(f.Path) {
 			warnOnHandAuthoredEntryPoint(f.Path, body)
 		}
+		// On a failed write, the files before it are on disk; the caller
+		// may record them.
 		if err := sess.WriteFile(f.Path, f.Content, dryRun); err != nil {
-			return nil, fmt.Errorf("write entry-point %s: %w", f.Path, err)
+			return files[:i], fmt.Errorf("write entry-point %s: %w", f.Path, err)
 		}
 	}
 	return files, nil
