@@ -285,7 +285,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	}
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
-	trackedIgnored, untracked, untrackErr := untrackIgnored(root, cfg, ledger.outputs, opts.untrack)
+	trackedIgnored, untracked, untrackErr := untrackIgnored(root, cfg, w.untrackCandidates(ledger.outputs, cfg.Targets), opts.untrack)
 	w.report.untracked = untracked
 	if len(untracked) > 0 && verbosity < levelDefault {
 		keptf("  %s %s\n", bang(), untrackPullAdvice)
@@ -469,6 +469,23 @@ func (w *passWrites) addWrites(target string, writes []adapters.WrittenFile) {
 // the manifest was never written and would read as an orphan.
 func (w *passWrites) covers(configured []string) bool {
 	return w.complete && coversAllConfiguredTargets(w.emitted, configured)
+}
+
+// untrackCandidates are the ledgered outputs untrack may list or take
+// out of the Git index. A partial pass keeps prior outputs it did not
+// write, and one may now be a folder of the user's files, whose children
+// untrack would match. So a partial pass offers only what it wrote.
+func (w *passWrites) untrackCandidates(outputs, configured []string) []string {
+	if w.covers(configured) {
+		return outputs
+	}
+	var out []string
+	for _, p := range outputs {
+		if _, ok := w.written[p]; ok {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // fail returns err to stop a text pass. A JSON pass records it and goes
@@ -1242,7 +1259,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	for _, p := range unmanagedSkips(sessions) {
 		out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: p, Action: "unmanaged"})
 	}
-	trackedIgnored, removedFromIndex, untrackErr := untrackIgnored(root, cfg, ledger.outputs, opts.untrack)
+	trackedIgnored, removedFromIndex, untrackErr := untrackIgnored(root, cfg, w.untrackCandidates(ledger.outputs, cfg.Targets), opts.untrack)
 	for _, p := range removedFromIndex {
 		out.Writes = append(out.Writes, fileRecord{Target: "agnostic-ai", Path: p, Action: "untracked"})
 	}

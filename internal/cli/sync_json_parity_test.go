@@ -318,7 +318,7 @@ func TestSync_AFailedTargetRollsBackItsEarlierWrites(t *testing.T) {
 // runSyncJSONResult runs sync --json with args and decodes its output.
 func runSyncJSONResult(t *testing.T, args ...string) jsonOutput {
 	t.Helper()
-	out, runErr := runCLI(t, append([]string{"sync", "--json"}, args...)...)
+	out, runErr := runRoot(t, append([]string{"sync", "--json"}, args...)...)
 	var result jsonOutput
 	if err := json.Unmarshal([]byte(out), &result); err != nil {
 		t.Fatalf("invalid JSON: %v (run: %v)\n%s", err, runErr, out)
@@ -447,6 +447,42 @@ func TestSyncDryRun_AnUnloadedTargetPreviewsNoMergedCleanup(t *testing.T) {
 	}
 	if got := preview(false); strings.Contains(got, rewrite) {
 		t.Errorf("a partial pass previews a cleanup the real run does not make:\n%s", got)
+	}
+}
+
+// syncThenTrackAFolderAtGEMINI syncs claude and gemini in a Git repo,
+// then puts a folder with a committed file where GEMINI.md was, so the
+// next sync fails to write that entry point.
+func syncThenTrackAFolderAtGEMINI(t *testing.T) {
+	t.Helper()
+	dir := setupGitRepo(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	captureLog(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini]\ngitignore:\n  enabled: true\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\nUse gofmt.\n")
+	runSyncOK(t)
+	if err := os.Remove("GEMINI.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "GEMINI.md/notes.md", "my notes\n")
+	git(t, dir, "add", "-f", "GEMINI.md/notes.md")
+	git(t, dir, "commit", "-q", "-m", "notes")
+}
+
+// A partial pass keeps the prior ledger's GEMINI.md, now a folder of the
+// user's files. --untrack takes out of the index only what the pass
+// wrote, never a file under a path it kept.
+func TestSyncJSON_UntrackLeavesFilesUnderAKeptPath(t *testing.T) {
+	syncThenTrackAFolderAtGEMINI(t)
+
+	result := runSyncJSONResult(t, "--untrack")
+
+	if !slices.ContainsFunc(result.Errors, func(e errorRecord) bool { return strings.Contains(e.Message, "GEMINI.md") }) {
+		t.Fatalf("errors = %+v, want the GEMINI.md write failure", result.Errors)
+	}
+	if got := git(t, ".", "ls-files", "GEMINI.md/notes.md"); got != "GEMINI.md/notes.md" {
+		t.Errorf("sync --json --untrack took GEMINI.md/notes.md out of the index: %q", got)
 	}
 }
 
