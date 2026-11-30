@@ -234,7 +234,6 @@ func TestSyncJSON_FailOnNotesPassesWhenAccepted(t *testing.T) {
 
 func TestSyncCheck_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	setupCoverageAcceptProject(t, failOnNotesAcceptingTools)
-	notes := captureNotes(t)
 	syncProject(t)
 	if out, err := runCLI(t, "sync", "--check"); err != nil {
 		t.Fatalf("an in-sync project with every note accepted should pass --check: %v\n%s", err, out)
@@ -242,17 +241,16 @@ func TestSyncCheck_FailOnNotesFailsOnUnacceptedNote(t *testing.T) {
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n"+failOnNotes)
 
 	for _, args := range [][]string{{"sync", "--check"}, {"sync", "--check", "--json"}} {
-		notes.Reset()
-		out, err := runCLI(t, args...)
+		out, stderr, err := runSplit(t, args...)
 		if err == nil || !strings.Contains(err.Error(), "coverage.fail-on-notes") {
 			t.Errorf("%v must fail on an unaccepted note, got %v\n%s", args, err, out)
 		}
-		if !strings.Contains(notes.String(), codexToolsNote) {
-			t.Errorf("%v should print the failing note:\n%s", args, notes)
+		if !strings.Contains(stderr, codexToolsNote) {
+			t.Errorf("%v should print the failing note:\n%s", args, stderr)
 		}
 	}
 	for _, args := range [][]string{{"sync", "--check", "--json"}, {"sync", "--plan", "--json"}, {"sync", "--dry-run", "--json"}} {
-		out, _ := runCLI(t, args...)
+		out, _, _ := runSplit(t, args...)
 		var report struct {
 			Errors []errorRecord `json:"errors"`
 		}

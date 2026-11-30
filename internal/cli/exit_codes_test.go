@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,7 +16,7 @@ import (
 // combined output plus the error the process would exit on.
 func runCLI(t *testing.T, args ...string) (string, error) {
 	t.Helper()
-	var buf bytes.Buffer
+	var buf safeBuffer
 	root := NewRootCmd("test")
 	var out, errOut io.Writer = &buf, &buf
 	if logOut != initialLogOut {

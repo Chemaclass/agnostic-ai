@@ -84,7 +84,15 @@ func runCaptured(t *testing.T, args ...string) string {
 		_, _ = io.Copy(&streams, r)
 		close(done)
 	}()
-	out, runErr := runCLI(t, args...)
+	var out bytes.Buffer
+	root := NewRootCmd("test")
+	if slices.Contains(args, "--json") || slices.Contains(args, "--plan") {
+		root.SetOut(&out)
+	} else {
+		root.SetOut(w)
+	}
+	root.SetErr(w)
+	_, runErr := Execute(root, args)
 	os.Stdout, os.Stderr, logOut = stdout, stderr, log
 	adapters.SetWarner(os.Stderr)
 	_ = w.Close()
@@ -93,7 +101,7 @@ func runCaptured(t *testing.T, args ...string) string {
 	if runErr != nil {
 		errText = runErr.Error()
 	}
-	return "$ agnostic-ai " + strings.Join(args, " ") + "\n--- output\n" + out + "--- streams\n" + streams.String() + "--- error\n" + errText + "\n"
+	return "$ agnostic-ai " + strings.Join(args, " ") + "\n--- output\n" + out.String() + "--- streams\n" + streams.String() + "--- error\n" + errText + "\n"
 }
 
 // projectTree lists every file under root but Git's own, the personal

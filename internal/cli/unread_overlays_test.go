@@ -238,7 +238,7 @@ func TestSettingsPassThroughTargets_MatchAdapters(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(data), "emit.MergeSettingsCustomKeys(") {
+			if strings.Contains(string(data), ".MergeSettingsCustomKeys(") {
 				found[filepath.Base(d)] = true
 			}
 		}

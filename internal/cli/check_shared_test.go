@@ -39,10 +39,7 @@ func runCheck(t *testing.T, args ...string) string {
 
 func TestSyncCheck_ListsASharedFileOnceWithItsTargets(t *testing.T) {
 	syncSharedSkillThenEdit(t)
-	logged := captureLogOut(t)
-	runCheck(t)
-
-	got := logged.String()
+	got := runCheck(t)
 	if n := strings.Count(got, ".agents/skills/style/SKILL.md"); n != 1 {
 		t.Errorf("shared file listed %d times, want once:\n%s", n, got)
 	}

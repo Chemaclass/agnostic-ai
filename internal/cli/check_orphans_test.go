@@ -557,14 +557,7 @@ func TestOrphanCheck_SkipsTargetsItCannotLoad(t *testing.T) {
 				tc.adapter(t, tc.target)
 			}
 			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, "+tc.target+"]\n")
-			var logged bytes.Buffer
-			prev := logOut
-			logOut = &logged
-			defer func() { logOut = prev }()
-
-			var out string
-			var err error
-			stderr := captureStderr(t, func() { out, err = runCLI(t, tc.args...) })
+			out, stderr, err := runSplit(t, tc.args...)
 
 			if err == nil || !strings.Contains(err.Error(), "drift detected") {
 				t.Errorf("error=%v, want the drift error", err)
@@ -572,8 +565,8 @@ func TestOrphanCheck_SkipsTargetsItCannotLoad(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "verify orphan producers") {
 				t.Errorf("an unloadable target aborted the check: %v", err)
 			}
-			if !strings.Contains(logged.String(), keptReference) {
-				t.Errorf("recorded orphan not reported:\n%s%s", logged.String(), out)
+			if !strings.Contains(out, keptReference) {
+				t.Errorf("recorded orphan not reported:\n%s", out)
 			}
 			if !strings.Contains(stderr, tc.target) || strings.Count(stderr, "could not load") > 1 {
 				t.Errorf("want one warning naming %s, got stderr:\n%s", tc.target, stderr)
@@ -696,26 +689,19 @@ func TestOrphanCheck_KeepsCheckingWhenAnUnrunEntryPointFailsToRender(t *testing.
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			danglingImportProject(t)
-			var logged bytes.Buffer
-			prev := logOut
-			logOut = &logged
-			defer func() { logOut = prev }()
-
-			var out string
-			var err error
-			stderr := captureStderr(t, func() { out, err = runCLI(t, tc.args...) })
+			out, stderr, err := runSplit(t, tc.args...)
 
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("error=%v, want %q", err, tc.wantErr)
 			}
-			if !strings.Contains(logged.String(), keptReference) {
-				t.Errorf("recorded orphan not reported:\n%s%s", logged.String(), out)
+			if !strings.Contains(out, keptReference) {
+				t.Errorf("recorded orphan not reported:\n%s", out)
 			}
 			if !fileExists(keptReference) {
 				t.Error("orphan removed while codex's entry point cannot render")
 			}
-			if strings.Contains(stderr, "could not load") || strings.Contains(logged.String(), "could not be loaded") {
-				t.Errorf("codex reported as unloaded:\n%s%s", stderr, logged.String())
+			if strings.Contains(stderr, "could not load") || strings.Contains(out, "could not be loaded") {
+				t.Errorf("codex reported as unloaded:\n%s%s", stderr, out)
 			}
 			if strings.Count(stderr, "could not render entry points") != 1 || !strings.Contains(stderr, "docs/missing.md") {
 				t.Errorf("want one warning naming the render error, got stderr:\n%s", stderr)
@@ -728,13 +714,7 @@ func TestOrphanCheck_WarnsOncePerUnloadedTarget(t *testing.T) {
 	danglingImportProject(t)
 	failingAdapterOnPath(t, "flaky")
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex, flaky]\nsync:\n  resolve-imports: inline\n")
-	var logged bytes.Buffer
-	prev := logOut
-	logOut = &logged
-	defer func() { logOut = prev }()
-
-	var err error
-	stderr := captureStderr(t, func() { _, err = runCLI(t, "sync", "-t", "claude", "--check") })
+	_, stderr, err := runSplit(t, "sync", "-t", "claude", "--check")
 
 	if err == nil || !strings.Contains(err.Error(), "drift detected") {
 		t.Errorf("error=%v, want the drift error", err)

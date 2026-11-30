@@ -233,15 +233,12 @@ func TestImport_KeptKeyNoteOnlyWhenTheFileChanged(t *testing.T) {
 	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [cursor, claude]\n")
 	writeFile(t, filepath.Join(root, ".agnostic-ai", "rules", "go.md"), "---\nname: go\ndescription: Go\nglobs: '**/*.go'\nx-cursor:\n  foo: bar\n  baz: 1\n---\n\nReview the diff.\n")
 	mustSync(t)
-	var logged strings.Builder
-	prev := logOut
-	logOut = &logged
-	t.Cleanup(func() { logOut = prev })
-	if out, err := runRoot(t, "import", "cursor", "--overwrite"); err != nil {
+	out, err := runRoot(t, "import", "cursor", "--overwrite")
+	if err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	if strings.Contains(logged.String(), "note: .agnostic-ai/rules/go.md keeps") {
-		t.Errorf("an unedited import printed the note:\n%s", logged.String())
+	if strings.Contains(out, "note: .agnostic-ai/rules/go.md keeps") {
+		t.Errorf("an unedited import printed the note:\n%s", out)
 	}
 	native := filepath.Join(root, ".cursor", "rules", "go.mdc")
 	data, err := os.ReadFile(native)
@@ -249,12 +246,12 @@ func TestImport_KeptKeyNoteOnlyWhenTheFileChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, native, editBody(string(data)))
-	logged.Reset()
-	if out, err := runRoot(t, "import", "cursor", "--overwrite"); err != nil {
+	out, err = runRoot(t, "import", "cursor", "--overwrite")
+	if err != nil {
 		t.Fatalf("import: %v\n%s", err, out)
 	}
-	if want := "note: .agnostic-ai/rules/go.md keeps x-cursor.foo, x-cursor.baz, which the cursor file does not carry, so import cannot see a change to them there; edit the spec to change or remove them\n"; !strings.Contains(logged.String(), want) {
-		t.Errorf("notes:\n%s\nwant:\n%s", logged.String(), want)
+	if want := "note: .agnostic-ai/rules/go.md keeps x-cursor.foo, x-cursor.baz, which the cursor file does not carry, so import cannot see a change to them there; edit the spec to change or remove them\n"; !strings.Contains(out, want) {
+		t.Errorf("notes:\n%s\nwant:\n%s", out, want)
 	}
 }
 

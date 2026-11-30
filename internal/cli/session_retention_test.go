@@ -1,14 +1,11 @@
 package cli
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 func TestSessionRetention_UserWritesAndRestoresOwnedKeys(t *testing.T) {
@@ -147,12 +144,7 @@ func TestSessionRetention_ProjectSyncLeavesNativeRetentionAlone(t *testing.T) {
 	userAgentTestHome(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, gemini, qoder]\n")
 	writeFile(t, filepath.Join(".agnostic-ai", "settings", "retention.yaml"), "session-retention-days: 7\n")
-	var notes bytes.Buffer
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
-	captureLogOut(t)
-	_, err := runRoot(t, "sync")
-	out := notes.String()
+	_, out, err := runSplit(t, "sync")
 	if err != nil {
 		t.Fatal(err)
 	}

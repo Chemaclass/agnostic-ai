@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -133,7 +134,7 @@ func TestPrintToolReads_NamesShareAColumnWithALongLocation(t *testing.T) {
 	}
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"})
+	printToolReads(&out, cfg, b, []string{"cursor"}, new(adapters.Notes))
 
 	names := map[string]string{"rules": "x, y", "agent": "reviewer"}
 	column := -1
@@ -168,7 +169,7 @@ func TestPrintToolReads_OneSpecShowsItsFolder(t *testing.T) {
 	}
 	var out strings.Builder
 
-	printToolReads(&out, cfg, b, []string{"cursor"})
+	printToolReads(&out, cfg, b, []string{"cursor"}, new(adapters.Notes))
 
 	if strings.Contains(out.String(), ".cursor/agents/reviewer.md") || !strings.Contains(out.String(), ".cursor/agents/ ") {
 		t.Errorf("the agent row must show the folder .cursor/agents/:\n%s", out.String())

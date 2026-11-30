@@ -1,13 +1,10 @@
 package cli
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 const voiceHomeSpec = "voice:\n  enabled: true\n  mode: tap\n  language: es\n"
@@ -190,14 +187,11 @@ func TestVoice_ProjectSyncLeavesNativeVoiceAlone(t *testing.T) {
 	userAgentTestHome(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(".agnostic-ai", "settings", "voice.yaml"), voiceHomeSpec)
-	var notes bytes.Buffer
-	adapters.SetWarner(&notes)
-	t.Cleanup(func() { adapters.ResetCoverageNotes(); adapters.SetWarner(os.Stderr) })
-	captureLogOut(t)
-	if _, err := runRoot(t, "sync"); err != nil {
+	_, out, err := runSplit(t, "sync")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if out := notes.String(); !strings.Contains(out, "voice is personal; only sync --scope user writes it") {
+	if !strings.Contains(out, "voice is personal; only sync --scope user writes it") {
 		t.Errorf("missing personal-scope note: %s", out)
 	}
 	data, err := os.ReadFile(filepath.Join(".claude", "settings.json"))

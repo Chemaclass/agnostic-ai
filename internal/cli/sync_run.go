@@ -577,7 +577,7 @@ func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, 
 	// The first sync is where the setup pays off, so it shows what
 	// each tool now reads from the one source.
 	if len(toList) > 0 {
-		printToolReads(out.out, cfg, b, toList)
+		printToolReads(out.out, cfg, b, toList, out.notes)
 	}
 }
 

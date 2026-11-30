@@ -115,11 +115,12 @@ func newUseCmd() *cobra.Command {
 			if len(added) == 0 {
 				return nil
 			}
-			cfg, b, err := loadProject(".", outputFor(cmd))
+			out := outputFor(cmd)
+			cfg, b, err := loadProject(".", out)
 			if err != nil {
 				return err
 			}
-			printToolReads(outputFor(cmd).out, cfg, b, added)
+			printToolReads(out.out, cfg, b, added, out.notes)
 			return nil
 		},
 	}
@@ -562,7 +563,7 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 // so every name starts in one column, and a kind's only file in a tool
 // folder is shown as that folder. A tool with nothing to list gets no
 // heading.
-func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string) {
+func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string, notes *adapters.Notes) {
 	type block struct {
 		tool, instructions string
 		rows               [][3]string
@@ -573,7 +574,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		mine := adapters.FlatCommandNames(b.For(t), t)
 		if adapters.WritesCommandsAsSkills(cfg, t) {
 			commands := slices.DeleteFunc(slices.Clone(mine.Commands), func(e spec.Entry) bool {
-				return adapters.OmittedEntry(t, spec.KindCommand, e.Name)
+				return notes.OmittedEntry(t, spec.KindCommand, e.Name)
 			})
 			mine.Skills = append(slices.Clone(mine.Skills), commands...)
 			mine.Commands = nil
@@ -595,7 +596,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		}
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
-				return adapters.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t)
+				return notes.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t)
 			})
 			if len(entries) == 0 || supports != nil && !slices.Contains(supports, kindOf(kind)) {
 				continue
