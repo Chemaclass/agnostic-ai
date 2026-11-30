@@ -419,6 +419,7 @@ func newCompanionInstallCmd(tools companionTools) *cobra.Command {
 		},
 	}
 	install.Flags().StringVar(&source, "source", "", "Build from this folder, the companion folder of an agnostic-ai checkout, instead of fetching the source.")
+	markNonEmptyFlags(install, "an empty one would fetch the source", "source")
 	return install
 }
 

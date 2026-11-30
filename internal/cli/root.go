@@ -86,7 +86,7 @@ func NewRootCmd(version string) *cobra.Command {
 		if err := cmd.ValidateFlagGroups(); err != nil {
 			return errs.Coded(errs.CodeFlagConflict, "%w", err)
 		}
-		if err := checkSelectorFlags(cmd); err != nil {
+		if err := checkNonEmptyFlags(cmd); err != nil {
 			return err
 		}
 		requiresWarnOut, requiresWarned = cmd.ErrOrStderr(), map[string]bool{}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -47,11 +48,16 @@ func newHookPathsCmd() *cobra.Command {
 			if withAction && asJSON {
 				return errs.Coded(errs.CodeFlagConflict, "--action and --json are mutually exclusive")
 			}
+			fromFlag := target != ""
+			// Check the target first: reading stdin waits on an open pipe
+			// or terminal, and the target alone already decides the error.
+			if fromFlag && !slices.Contains(hookpaths.Targets(), target) {
+				return errs.Coded(errs.CodeFlagConflict, "--target %w", fmt.Errorf("%s: %w", target, hookpaths.ErrUnsupportedTarget))
+			}
 			raw, err := io.ReadAll(cmd.InOrStdin())
 			if err != nil {
 				return fmt.Errorf("read stdin: %w", err)
 			}
-			fromFlag := target != ""
 			if target == "" {
 				target = os.Getenv(adapters.HookTargetEnv)
 			}

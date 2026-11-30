@@ -214,6 +214,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 	cmd.Flags().StringVar(&addr, "addr", defaultServeAddr, "Address to listen on.")
 	cmd.Flags().StringVar(&dir, "dir", ".", "Project directory to read.")
 	cmd.Flags().StringVar(&uiDir, "ui", "", "Override the bundled web interface with this directory.")
+	markNonEmptyFlags(cmd, "an empty one would serve the bundled interface", "ui")
 	cmd.Flags().BoolVar(&apiOnly, "api-only", false, "Serve the JSON API without the web interface.")
 	cmd.Flags().BoolVar(&open, "open", false, "Open the served URL in a browser.")
 	addScopeFlag(cmd, &userLevel, "Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai).")

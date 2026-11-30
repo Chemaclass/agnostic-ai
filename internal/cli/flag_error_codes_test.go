@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -99,6 +100,15 @@ func TestFlagMisuse_CarriesTheFlagErrorCode(t *testing.T) {
 		{"doctor", "environment", "--target", ""},
 		{"hook", "run", "g", "--target", ""},
 		{"migrate", "--only", ""},
+		{"verify", "--record", ""},
+		{"explain", "--file", "", "--target", "claude"},
+		{"hook", "run", "g", "--payload", ""},
+		{"hook", "run", "g", "--edit", ""},
+		{"hook", "run", "g", "--bash", " "},
+		{"serve", "--ui", ""},
+		{"new", "rule", "x", "--dir", ""},
+		{"conversations", "start", "--brief-file", ""},
+		{"companion", "install", "--source", ""},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := newProject(t)
@@ -174,7 +184,7 @@ func TestFormatFlag_BadValueWordingMatchesSync(t *testing.T) {
 // bad flag value, even before any payload arrives.
 func TestHookPaths_UnreadableTargetFlagCarriesTheFlagErrorCode(t *testing.T) {
 	root := NewRootCmd("test")
-	root.SetIn(strings.NewReader(""))
+	root.SetIn(failingReader{t})
 	root.SetOut(&strings.Builder{})
 	root.SetErr(&strings.Builder{})
 	root.SetArgs([]string{"hook", "paths", "--target", "bogus"})
@@ -187,6 +197,15 @@ func TestHookPaths_UnreadableTargetFlagCarriesTheFlagErrorCode(t *testing.T) {
 	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(ErrorText(err), "\n  fix: ") {
 		t.Errorf("want the flag error code and a fix line: %q", ErrorText(err))
 	}
+}
+
+// failingReader fails the test when read: an open pipe or terminal
+// would block there.
+type failingReader struct{ t *testing.T }
+
+func (r failingReader) Read([]byte) (int, error) {
+	r.t.Error("read stdin before checking --target")
+	return 0, io.EOF
 }
 
 // A --ui folder serve cannot look at, because a parent folder denies
