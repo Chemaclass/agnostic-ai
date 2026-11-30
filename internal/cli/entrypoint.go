@@ -65,7 +65,10 @@ func writeEntryPointFiles(sess *adapters.Session, cfg *config.Config, b spec.Bun
 	if err != nil {
 		return nil, err
 	}
-	if slices.Contains(targets, "copilot") && adapters.VSCodeReadsRootAgents(cfg) {
+	// The note is about the two files VS Code loads, so a run that writes
+	// either one reports it.
+	writesRootAgents := slices.ContainsFunc(files, func(f entryPointFile) bool { return samePath(f.Path, "AGENTS.md") })
+	if (slices.Contains(targets, "copilot") || writesRootAgents) && adapters.VSCodeReadsRootAgents(cfg) {
 		adapters.NoteProject("copilot: .vscode/settings.json keeps chat.useAgentsMdFile on, so VS Code's local chat loads both .github/copilot-instructions.md and AGENTS.md; set it to false to load the instructions once")
 	}
 	for i, f := range files {
@@ -201,6 +204,13 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 				rulesAppendix = next
 			}
 			adapters.NoteEntryPointVars(cfg, inlined, inliners[0])
+			// codex reads this file for every task, so a rule it cannot scope
+			// lands here for codex too. codex's own emit notes that when it
+			// runs; a run that writes the file without codex notes it here.
+			if slices.Contains(consumers[path], "codex") && !slices.Contains(targets, "codex") &&
+				samePath(path, adapters.EntryPointPath(cfg, "codex")) && !adapters.HasLegacyRulesFile(cfg, "codex") {
+				adapters.NoteCodexGlobFallbacks(cfg, b)
+			}
 			content = adapters.AppendRulesAppendix(content, rulesAppendix)
 			layers = append(layers, instructionLayer{Name: "rules", Text: rulesAppendix, Sources: ruleInstructionSources(adapters.EntryPointRules(inlined, inliners[0], cfg))})
 		} else if importer := pathRulesImporter(cfg, consumers[path]); importer != "" {

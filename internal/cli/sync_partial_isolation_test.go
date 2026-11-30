@@ -252,3 +252,19 @@ func TestSync_GeminiRunNotesNothingAboutTheRulesFileOwnersInstructions(t *testin
 		}
 	})
 }
+
+// The VS Code note is about AGENTS.md as well as Copilot's file, so a
+// codex-only run that writes AGENTS.md still reports it.
+func TestSync_CodexRunKeepsTheVSCodeNoteAboutTheAGENTSmdItWrites(t *testing.T) {
+	log := partialIsolationProject(t, partialIsolationCase{
+		config: "version: 1\ntargets: [claude, codex, copilot]\n",
+		files:  map[string]string{".vscode/settings.json": "{\"chat.useAgentsMdFile\": true}\n"},
+	})
+	out, err := runCLI(t, "sync", "-t", "codex")
+	if err != nil {
+		t.Fatalf("sync -t codex: %v\n%s", err, out)
+	}
+	if n := strings.Count(out+log.String(), "keeps chat.useAgentsMdFile on"); n != 1 {
+		t.Errorf("VS Code note printed %d times, want once:\n%s%s", n, out, log)
+	}
+}

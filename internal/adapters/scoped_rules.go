@@ -283,3 +283,10 @@ func companionPaths(cfg *config.Config, rules []spec.Entry) []string {
 	}
 	return paths
 }
+
+// NoteCodexGlobFallbacks records the notes for rules codex loads from its
+// instructions file because their globs fit no directory, for a run that
+// writes that shared file without emitting codex.
+func NoteCodexGlobFallbacks(cfg *config.Config, b spec.Bundle) {
+	emit.NoteCodexGlobFallbacks(b.For("codex"), cfg)
+}

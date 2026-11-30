@@ -88,3 +88,14 @@ func reportCodexGlobFallback(n *Notes, cfg *config.Config, target string, r spec
 		return nil
 	}
 }
+
+// codexGlobNotesOnly keeps the Codex glob fallback notes alone.
+var codexGlobNotesOnly = &Notes{discard: true, targetText: true}
+
+// NoteCodexGlobFallbacks records the note for each rule in b that codex
+// loads from its instructions file because its globs fit no directory,
+// for a run that writes that shared file without emitting codex. Codex's
+// own emit records them when it runs. Errors are left to that emit.
+func NoteCodexGlobFallbacks(b spec.Bundle, cfg *config.Config) {
+	_, _, _ = PrepareScopedDocumentsInto(codexGlobNotesOnly, b, cfg, "codex", nil)
+}
