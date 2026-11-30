@@ -81,9 +81,6 @@ type syncRunOptions struct {
 	// in this run. An MCP file one of them read that the pass writes
 	// again with the same servers is no hand edit.
 	imported []string
-	// alignedReads prints the "now reads" table in the layout `use`
-	// asks for. A sync run on its own keeps the layout it had.
-	alignedReads bool
 }
 
 // runSyncPass is one sync pass. With keepEdits, an output edited since the
@@ -316,7 +313,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		logOut = originalLog
 	}
 	if verbosity >= levelDefault && (!opts.quietWhenClean || w.report.filesChanged() > 0 || len(toList) > 0) {
-		w.render(cfg, b, toList, time.Since(start), opts.alignedReads)
+		w.render(cfg, b, toList, time.Since(start))
 	}
 	if verbosity == levelVerbose {
 		_, _ = fmt.Fprint(logOut, earlyMessages.String())
@@ -466,9 +463,8 @@ func (w *passWrites) writeEntryPoints(sess *adapters.Session, cfg *config.Config
 }
 
 // render prints the pass report, the per-target rows under -v, and, on a
-// target's first sync, what each tool now reads, in the layout
-// alignedReads picks (see printToolReads).
-func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, took time.Duration, alignedReads bool) {
+// target's first sync, what each tool now reads.
+func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, took time.Duration) {
 	if verbosity == levelVerbose {
 		w.report.renderCompact(logOut, len(w.emitted), took)
 	} else {
@@ -480,7 +476,7 @@ func (w *passWrites) render(cfg *config.Config, b spec.Bundle, toList []string, 
 	// The first sync is where the setup pays off, so it shows what
 	// each tool now reads from the one source.
 	if len(toList) > 0 {
-		printToolReads(logOut, cfg, b, toList, alignedReads)
+		printToolReads(logOut, cfg, b, toList)
 	}
 }
 

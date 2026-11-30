@@ -75,7 +75,7 @@ func newUseCmd() *cobra.Command {
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that
 			// stopped halfway finishes on the next try.
-			if err := runSyncPass(".", nil, syncRunOptions{imported: imported, alignedReads: true}); err != nil {
+			if err := runSyncPass(".", nil, syncRunOptions{imported: imported}); err != nil {
 				return err
 			}
 			if len(added) == 0 {
@@ -106,7 +106,7 @@ func newUseCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			printToolReads(logOut, cfg, b, added, true)
+			printToolReads(logOut, cfg, b, added)
 			return nil
 		},
 	}
@@ -531,11 +531,17 @@ func importToolConfig(cfg *config.Config, tools []string) (failed []string, err 
 // printToolReads shows what each tool now reads from .agnostic-ai/: its
 // instructions file, then each kind of spec it got, with where it lives.
 // A spec the last sync pass left out for a tool is not listed for it.
-// With aligned, as `use` asks, the location column is as wide as the
-// tool's longest location, and a kind's only file in a tool folder is
-// shown as that folder. Without it the table keeps the layout a sync
-// run on its own has had.
-func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string, aligned bool) {
+// The location column is as wide as the longest location of any tool,
+// so every name starts in one column, and a kind's only file in a tool
+// folder is shown as that folder. A tool with nothing to list gets no
+// heading.
+func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []string) {
+	type block struct {
+		tool, instructions string
+		rows               [][3]string
+	}
+	var blocks []block
+	width := toolReadsLocationWidth
 	for _, t := range tools {
 		mine := adapters.FlatCommandNames(b.For(t), t)
 		if adapters.WritesCommandsAsSkills(cfg, t) {
@@ -545,10 +551,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 			mine.Skills = append(slices.Clone(mine.Skills), commands...)
 			mine.Commands = nil
 		}
-		_, _ = fmt.Fprintf(w, "%s %s now reads, from .agnostic-ai/:\n", tick(), t)
-		if path := adapters.EntryPointPath(cfg, t); path != "" {
-			_, _ = fmt.Fprintf(w, "    %-16s %s\n", "instructions", path)
-		}
+		blk := block{tool: t, instructions: adapters.EntryPointPath(cfg, t)}
 		// Where the tool keeps each kind, when its adapter says so.
 		where := map[string]string{}
 		for _, a := range adapters.NativeArtifactsFor(t, cfg) {
@@ -563,8 +566,6 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 		if a, err := adapters.Resolve(t); err == nil {
 			supports = a.Capabilities()
 		}
-		var rows [][3]string
-		width := toolReadsLocationWidth
 		for _, kind := range []string{"Rules", "Skills", "Agents", "Commands", "Hooks", "MCP servers"} {
 			entries := slices.DeleteFunc(slices.Clone(entriesFor(mine, kind)), func(e spec.Entry) bool {
 				return adapters.OmittedEntry(t, kindOf(kind), e.Name) || e.Kind == spec.KindHook && !hookReaches(e, t)
@@ -574,14 +575,21 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 			}
 			location := where[strings.ToLower(kind)]
 			if location == "" {
-				location = landingLocation(cfg, b, t, entries, aligned)
+				location = landingLocation(cfg, b, t, entries, true)
 			}
-			if aligned {
-				width = max(width, utf8.RuneCountInString(location))
-			}
-			rows = append(rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
+			width = max(width, utf8.RuneCountInString(location))
+			blk.rows = append(blk.rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
 		}
-		for _, row := range rows {
+		if blk.instructions != "" || len(blk.rows) > 0 {
+			blocks = append(blocks, blk)
+		}
+	}
+	for _, blk := range blocks {
+		_, _ = fmt.Fprintf(w, "%s %s now reads, from .agnostic-ai/:\n", tick(), blk.tool)
+		if blk.instructions != "" {
+			_, _ = fmt.Fprintf(w, "    %-16s %s\n", "instructions", blk.instructions)
+		}
+		for _, row := range blk.rows {
 			_, _ = fmt.Fprintf(w, "    %-16s %-*s %s\n", row[0], width, row[1], row[2])
 		}
 	}

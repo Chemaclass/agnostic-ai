@@ -9,3 +9,4 @@
 - `sync` rejects flags that did nothing, with an `[AAI-302]` error, as `--scope user` already did: `--format github` without `--check`, `--watch-poll` without `--watch` (also with `--check`), `--plan` with `--dry-run`, and `--watch` with `--plan`, which planned once and never watched (#4190).
 - A bad `sync --format`, `--gitignore`, or `--against` value prints the `[AAI-302]` code and a `fix:` line, as a bad `--jobs` value does. The message text is unchanged (#4190).
 - `sync --help` shows `--backup` with no value placeholder. Before, it read `--backup agnostic-ai revert`, as if the flag took a value (#4190).
+- The first-sync list of what each tool reads lines up its names in one column across every tool, names a folder (`.cursor/rules/, AGENTS.md`) for a kind in several places, and leaves out a tool with nothing to list. Before, cursor's rows were misaligned and a project with no specs printed a bare `cursor now reads` heading (#4190).

@@ -63,5 +63,22 @@ func summarizeLocations(paths []string, folderForOne bool) string {
 			return dir + "/"
 		}
 	}
-	return strings.Join(paths, ", ")
+	// Files in several places: name the folder of each group of files,
+	// so .cursor/rules/a.mdc and AGENTS.md read as .cursor/rules/,
+	// AGENTS.md, not as one rule's file for every rule.
+	perDir := map[string]int{}
+	for _, p := range paths {
+		perDir[path.Dir(p)]++
+	}
+	var out []string
+	for _, p := range paths {
+		name := p
+		if dir := path.Dir(p); dir != "." && (perDir[dir] > 1 || folderForOne && strings.HasPrefix(p, ".") && strings.Count(p, "/") >= 2) {
+			name = dir + "/"
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return strings.Join(out, ", ")
 }
