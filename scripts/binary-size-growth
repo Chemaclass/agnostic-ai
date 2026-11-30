@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# use --dry-run: the preview run of use in a project copy, its config, import and sync plan report, the emitter's backup, legacy move and info/exclude plans, the personal memory seed and shared skill link plans. macOS measures 73728 bytes; Linux measures about 8192 more.
-81920
+# pflag 1.1.0: the new pflag release, plus the usage renderer that keeps flag help as pflag 1.0.9 printed it. macOS measures 28672 bytes; Linux measures about 8192 more.
+36864
