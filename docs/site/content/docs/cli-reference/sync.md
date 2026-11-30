@@ -131,6 +131,7 @@ With nothing to do, `sync` prints `✓ 26 targets up to date · 49ms`. After an 
 A generated path that git tracks and ignores was usually committed before the managed `.gitignore` block. Sync prints `! 1 file tracked despite being ignored: git rm --cached .claude/rules/tone.md`.
 
 - `sync --untrack` runs it for every such path and reports `~ untracked <path>`.
+- A run that leaves out a target, such as `--only` or a run where a target fails, untracks only the files it wrote.
 - `doctor` reports it but never fails on it alone.
 
 ### Stops, leftovers, and kept files
