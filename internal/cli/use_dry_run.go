@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
@@ -141,7 +142,7 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		_, path, _ := strings.Cut(line, " ")
 		return path == configFile
 	})
-	cfg, b, err := loadProject(".")
+	cfg, b, err := loadPreviewProject()
 	if err != nil {
 		return err
 	}
@@ -183,6 +184,36 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	}
 	p.sync = syncPlanLines(reports, backups)
 	return notesErr
+}
+
+// loadPreviewProject loads the project in the preview copy, the way the
+// sync loads it, with each absolute source folder read from its copy:
+// the import wrote there, and the real sync reads what it wrote.
+func loadPreviewProject() (*config.Config, spec.Bundle, error) {
+	cfg, _, err := loadValidConfig(".")
+	if err != nil {
+		return nil, spec.Bundle{}, err
+	}
+	mapped := *cfg
+	for _, field := range []*string{
+		&mapped.Sources.Agents, &mapped.Sources.Skills, &mapped.Sources.Rules, &mapped.Sources.Hooks,
+		&mapped.Sources.MCPs, &mapped.Sources.Commands, &mapped.Sources.Settings, &mapped.Sources.Reviews,
+		&mapped.Sources.Environments, &mapped.Sources.Ignore,
+	} {
+		if filepath.IsAbs(*field) {
+			*field = importPreviewSourcePath(*field)
+		}
+	}
+	layers, err := resolveLayers(".", &mapped)
+	if err != nil {
+		return nil, spec.Bundle{}, err
+	}
+	b, err := loadSpecLayers(layers)
+	if err != nil {
+		return nil, spec.Bundle{}, err
+	}
+	b.ApplyModelTiers(mapped.Models)
+	return &mapped, b, nil
 }
 
 // print writes the plan: the config change, the import plan, the sync

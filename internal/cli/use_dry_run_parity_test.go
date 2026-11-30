@@ -30,6 +30,31 @@ func assertDryRunMatchesRealRun(t *testing.T, dir, tool string) string {
 	return out
 }
 
+// An agent imported into an absolute agents folder is synced for the
+// other target too, and the plan lists that file (#4188).
+func TestUseDryRun_PlansOutputsFromAnAbsoluteSource(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	agents := filepath.Join(t.TempDir(), "agents")
+	if err := os.MkdirAll(agents, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ngitignore:\n  enabled: false\nsources:\n  agents: "+filepath.ToSlash(agents)+"\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	writeFile(t, ".claude/agents/rev.md", "---\nname: rev\ndescription: reviews\n---\nReview it.\n")
+
+	out := assertDryRunMatchesRealRun(t, dir, "claude")
+
+	if !strings.Contains(out, "  would create .codex/agents/rev.toml\n") {
+		t.Errorf("the plan misses the codex agent the real run writes:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".codex/agents/rev.toml")); err != nil {
+		t.Errorf("the real run did not write the codex agent: %v", err)
+	}
+}
+
 // The lock the real run takes first adds the fixed runtime entries to the
 // root .gitignore, even with ignore management off, and the plan lists
 // that change (#4188).
