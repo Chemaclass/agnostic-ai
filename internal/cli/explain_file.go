@@ -96,23 +96,28 @@ func validateExplainInput(args []string, file, target string) error {
 // project file for target, using the output sync would plan. It writes
 // nothing: every emission runs in capture mode.
 func explainFile(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string) (explainFileOutput, error) {
-	// Checked here as well as in explainFileScope, so the command line
-	// gets the flag error code and the context view keeps its message.
-	if !slices.Contains(fileContextTargets, target) {
-		return explainFileOutput{}, errs.Coded(errs.CodeFlagConflict, "explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
-	}
 	out, err := explainFileScope(input, target, cfg, b, projectRoot, false)
-	return out, codeOutsideProject(err)
+	return out, codeFileFlagError(err)
 }
 
-// codeOutsideProject gives a --file path outside the project the flag
-// error code, for the command line. The served context view shows the
-// plain error.
-func codeOutsideProject(err error) error {
-	if _, ok := errors.AsType[outsideProjectError](err); ok {
+// codeFileFlagError gives a --file path outside the project, or a
+// --target that file context does not cover, the flag error code for
+// the command line. The served context view shows the plain error.
+func codeFileFlagError(err error) error {
+	_, outside := errors.AsType[outsideProjectError](err)
+	_, unsupported := errors.AsType[unsupportedFileTargetError](err)
+	if outside || unsupported {
 		return errs.Coded(errs.CodeFlagConflict, "%w", err)
 	}
 	return err
+}
+
+// unsupportedFileTargetError is a --target whose instructions file
+// context cannot report.
+type unsupportedFileTargetError struct{ target string }
+
+func (e unsupportedFileTargetError) Error() string {
+	return fmt.Sprintf("explain --file: target %q is unsupported (supported: %s)", e.target, strings.Join(fileContextTargets, ", "))
 }
 
 // outsideProjectError is a --file path outside the project. The command
@@ -126,7 +131,7 @@ func (e outsideProjectError) Error() string { return e.input + ": file is outsid
 // its callers read an error as a rejected file and target.
 func explainFileScope(input, target string, cfg *config.Config, b spec.Bundle, projectRoot string, notesOnly bool) (explainFileOutput, error) {
 	if !slices.Contains(fileContextTargets, target) {
-		return explainFileOutput{}, fmt.Errorf("explain --file: target %q is unsupported (supported: %s)", target, strings.Join(fileContextTargets, ", "))
+		return explainFileOutput{}, unsupportedFileTargetError{target: target}
 	}
 	if !slices.Contains(cfg.Targets, target) {
 		return explainFileOutput{}, notATargetError(target, cfg.Targets)

@@ -337,7 +337,7 @@ func (p *memoryImportPlan) readSourceFacts(entries []os.DirEntry, pick memoryImp
 }
 
 func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread map[string]error, pick memoryImportPick) ([]memoryCopy, error) {
-	index := sourceIndex(p.source)
+	index, indexErr := readSourceIndex(p.source)
 	lines := sourceIndexLines(index)
 	for i, f := range facts {
 		if line, ok := lines[f.file]; ok {
@@ -357,17 +357,21 @@ func (p *memoryImportPlan) indexAndSelectFacts(facts []memoryCopy, unread map[st
 		if slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) {
 			continue
 		}
-		// A fact that is there but cannot be read is no flag mistake.
+		// A fact that is there but cannot be read is no flag mistake, and
+		// neither is the notes fact of an index that cannot be read.
 		if err, ok := unread[name]; ok {
-			if _, isPath := errors.AsType[*fs.PathError](err); isPath {
-				return nil, fmt.Errorf("--only %s: %w", name, err)
-			}
-			return nil, fmt.Errorf("--only %s: %s: %w", name, filepath.Join(p.source, name), err)
+			return nil, fmt.Errorf("--only %s: %w", name, withPath(filepath.Join(p.source, name), err))
+		}
+		if indexErr != nil {
+			return nil, fmt.Errorf("--only %s: %w", name, indexErr)
 		}
 		return nil, errs.Coded(errs.CodeFlagConflict, "--only %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 	}
 	for _, name := range pick.skip {
 		if _, isUnread := unread[name]; !slices.ContainsFunc(facts, func(f memoryCopy) bool { return f.file == name }) && !isUnread {
+			if indexErr != nil {
+				return nil, fmt.Errorf("--skip %s: %w", name, indexErr)
+			}
 			return nil, errs.Coded(errs.CodeFlagConflict, "--skip %s: %s has no such fact file", name, filepath.ToSlash(p.source))
 		}
 	}
@@ -488,11 +492,30 @@ func memorySecretLine(text string) int {
 // sourceIndex returns the lines of the index in dir, or nil when it is
 // missing or not a regular file.
 func sourceIndex(dir string) []string {
-	body, err := readMemoryFact(filepath.Join(dir, memoryIndexFile))
-	if err != nil {
-		return nil
+	index, _ := readSourceIndex(dir)
+	return index
+}
+
+// readSourceIndex is sourceIndex with the reason an index that is there
+// could not be read. A source without an index has no error.
+func readSourceIndex(dir string) ([]string, error) {
+	path := filepath.Join(dir, memoryIndexFile)
+	body, err := readMemoryFact(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return strings.Split(strings.TrimRight(string(normalizeNewlines(body)), "\n"), "\n")
+	if err != nil {
+		return nil, withPath(path, err)
+	}
+	return strings.Split(strings.TrimRight(string(normalizeNewlines(body)), "\n"), "\n"), nil
+}
+
+// withPath returns err naming path once: a path error already names it.
+func withPath(path string, err error) error {
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		return err
+	}
+	return fmt.Errorf("%s: %w", path, err)
 }
 
 // sourceIndexLines returns, for each fact file the index links,

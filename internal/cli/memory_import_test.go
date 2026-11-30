@@ -746,6 +746,36 @@ func TestMemoryImport_RejectsAnOnlyNameTheSourceLacks(t *testing.T) {
 	}
 }
 
+// The notes fact comes from the source's MEMORY.md. When that index is
+// there but cannot be read, --only or --skip naming the notes fact gets
+// the read error, not a flag error saying the fact does not exist.
+func TestMemoryImport_SelectingIndexNotesReportsAnUnreadableIndex(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file permission a non-root user cannot pass")
+	}
+	native := importProject(t)
+	writeStore(t, native, map[string]string{"MEMORY.md": "Prefer small pull requests.\n", "tabs.md": tabsFact})
+	if out, err := runRoot(t, "memory", "import", "--from", "claude", "--only", "claude-index-notes.md", "--dry-run"); err != nil {
+		t.Fatalf("selecting the notes fact of a readable index: %v\n%s", err, out)
+	}
+	index := filepath.Join(native, "MEMORY.md")
+	if err := os.Chmod(index, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(index, 0o644) })
+
+	for _, flag := range []string{"--only", "--skip"} {
+		_, err := runRoot(t, "memory", "import", "--from", "claude", flag, "claude-index-notes.md", "--dry-run")
+
+		if err == nil || !errors.Is(err, fs.ErrPermission) || !strings.Contains(err.Error(), index) {
+			t.Errorf("%s: err = %v, want the read error naming %s", flag, err, index)
+		}
+		if got := errs.CodeOf(err); got != "" {
+			t.Errorf("%s: code = %q, want none: %v", flag, got, err)
+		}
+	}
+}
+
 // A fact the source has but cannot be read is no flag mistake: --only
 // names it rightly, and the read error says why it stopped.
 func TestMemoryImport_OnlyAnUnreadableFactReportsTheReadError(t *testing.T) {

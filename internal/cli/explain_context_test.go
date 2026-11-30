@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
 func TestExplainContext_RanksDescriptionsAndSeparatesBodies(t *testing.T) {
@@ -186,8 +188,20 @@ func TestExplainContext_AttributesInlineImportsAndSharedSectionsOnce(t *testing.
 	if nested.Status != contextUnknown || !strings.Contains(nested.Reason, "session launch directory") {
 		t.Errorf("Codex nested discovery should remain unknown: %+v", nested)
 	}
-	if _, err := runCLI(t, "explain", "--context", "--target", "amp", "--file", "src/api/main.go"); err == nil || !strings.Contains(err.Error(), "unsupported") {
-		t.Errorf("unsupported configured file target accepted: %v", err)
+	for _, args := range [][]string{
+		{"explain", "--context", "--target", "amp", "--file", "src/api/main.go"},
+		{"explain", "--target", "amp", "--file", "src/api/main.go"},
+	} {
+		_, err := runCLI(t, args...)
+		if err == nil || !strings.Contains(err.Error(), "unsupported") {
+			t.Errorf("%v: unsupported configured file target accepted: %v", args, err)
+		}
+		if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(ErrorText(err), "\n  fix: ") {
+			t.Errorf("%v: want the flag error code and a fix line: %q", args, ErrorText(err))
+		}
+	}
+	if _, err := explainContext(cfg, bundle, "amp", "src/api/main.go"); err == nil || errs.CodeOf(err) != "" {
+		t.Errorf("served context view: err = %v, want the plain error", err)
 	}
 	if _, err := runCLI(t, "explain", "--context", "--target", "cursor"); err == nil {
 		t.Error("unconfigured target accepted")
