@@ -115,10 +115,10 @@ func TestQuietFlag_AHelperInsideAQuietCommandRestoresTheQuietWriter(t *testing.T
 		t.Fatal(err)
 	}
 
-	if during == quietWarner {
+	if _, ok := during.(*quietWriter); ok {
 		t.Fatal("the helper did not swap the writer")
 	}
-	if after != quietWarner {
+	if _, ok := after.(*quietWriter); !ok {
 		t.Errorf("writer after the helper returned = %T, want the quiet writer", after)
 	}
 }
@@ -153,13 +153,6 @@ func TestWithHeldOutput_WarningsReachStderrAfterward(t *testing.T) {
 	}
 }
 
-// keepQuietReplaced puts back the writer --quiet recorded after the test.
-func keepQuietReplaced(t *testing.T) {
-	t.Helper()
-	prev := quietReplaced
-	t.Cleanup(func() { quietReplaced = prev })
-}
-
 // probeWarningRoot is a fresh root with a probe command that writes
 // marker as a warning.
 func probeWarningRoot(marker string) *cobra.Command {
@@ -187,7 +180,6 @@ func TestQuietFlag_ALaterRunWithoutItGetsTheEarlierWriterBack(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, cline]\n")
 	writeFile(t, filepath.Join(dir, ".agnostic-ai", "skills", "deploy.md"), "---\nname: deploy\n---\nDeploy.\n")
 	silence(t)
-	keepQuietReplaced(t)
 	prevVerbosity := verbosity
 	t.Cleanup(func() { verbosity = prevVerbosity })
 	var buf bytes.Buffer
@@ -229,17 +221,38 @@ func TestRunInProcess_KeepsAQuietServerQuiet(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	t.Setenv("HOME", filepath.Join(dir, "home"))
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
-	keepQuietReplaced(t)
 	keepWarner(t, &bytes.Buffer{})
 	applyQuietWarner(true) // as the pre-run of serve -q does
+	quiet := adapters.Warner()
 	h := &settingsHandler{version: "test"}
 
 	for range 2 {
 		if out, err := h.runInProcess(context.Background(), "validate"); err != nil {
 			t.Fatalf("validate: %v\n%s", err, out)
 		}
-		if got := adapters.Warner(); got != quietWarner {
+		if got := adapters.Warner(); got != quiet {
 			t.Errorf("writer after an in-process run = %T, want the quiet server's writer", got)
 		}
+	}
+}
+
+// A helper inside a quiet run swaps in its own buffer, and a second quiet
+// run starts while that buffer is in place. Once the helper puts the
+// first quiet writer back, a run without -q gets the writer from before
+// the first quiet run, not the helper's buffer.
+func TestQuietFlag_ANestedQuietRunKeepsEachDestination(t *testing.T) {
+	silence(t)
+	var before, helper bytes.Buffer
+	keepWarner(t, &before)
+
+	applyQuietWarner(true)
+	restore := swapWarner(&helper)
+	applyQuietWarner(true)
+	restore()
+	applyQuietWarner(false)
+	_, _ = fmt.Fprint(adapters.Warner(), "next warning")
+
+	if !strings.Contains(before.String(), "next warning") || helper.Len() > 0 {
+		t.Errorf("the next warning went to %T: before %q, helper %q", adapters.Warner(), before.String(), helper.String())
 	}
 }

@@ -17,39 +17,32 @@ func swapWarner(w io.Writer) (restore func()) {
 	return func() { adapters.SetWarner(prev) }
 }
 
-// quietWriter drops warnings. --quiet installs the one quietWarner, of
-// its own type, so a later run can tell the writer --quiet left from an
-// io.Discard or a buffer a caller set on purpose.
-type quietWriter struct{}
+// quietWriter drops warnings. Each -q run that silences them installs
+// a new one, of its own type, holding the writer it displaced. A later
+// run can then tell the writer --quiet left from an io.Discard or a
+// buffer a caller set on purpose, and put back the destination that
+// particular quiet writer replaced, even after a helper swapped writers
+// around it.
+type quietWriter struct{ replaced io.Writer }
 
 func (*quietWriter) Write(p []byte) (int, error) { return len(p), nil }
 
-var (
-	quietWarner io.Writer = &quietWriter{}
-	// quietMu guards quietReplaced and the check and swap around it.
-	quietMu sync.Mutex
-	// quietReplaced is the writer the first -q run replaced.
-	quietReplaced io.Writer
-)
+// quietMu makes the check and the swap in applyQuietWarner one step.
+var quietMu sync.Mutex
 
 // applyQuietWarner sets warnings for a run that starts. Under -q it
-// silences them and records the writer it replaced, unless warnings are
-// already silenced by an earlier -q. Without -q it puts that writer back
-// when the writer -q installed is still there, since a -q run earlier in
-// the process, as serve and the tests run them, leaves it in place. Any
-// other writer stays.
+// installs a quiet writer holding the current one, unless a quiet writer
+// is already there. Without -q it puts back what the installed quiet
+// writer replaced, since a -q run earlier in the process, as serve and
+// the tests run them, leaves it in place. Any other writer stays.
 func applyQuietWarner(quiet bool) {
 	quietMu.Lock()
 	defer quietMu.Unlock()
-	current := adapters.Warner()
+	q, isQuiet := adapters.Warner().(*quietWriter)
 	switch {
-	case quiet && current != quietWarner:
-		quietReplaced = current
-		adapters.SetWarner(quietWarner)
-	case !quiet && current == quietWarner && quietReplaced != nil:
-		// quietReplaced stays: serve puts the quiet writer back after
-		// each sync it runs in process, and the next sync without -q
-		// needs it again.
-		adapters.SetWarner(quietReplaced)
+	case quiet && !isQuiet:
+		adapters.SetWarner(&quietWriter{replaced: adapters.Warner()})
+	case !quiet && isQuiet:
+		adapters.SetWarner(q.replaced)
 	}
 }
