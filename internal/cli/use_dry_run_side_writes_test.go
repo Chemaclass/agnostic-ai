@@ -30,6 +30,33 @@ func TestUseDryRun_PlansTheBackupOfAReplacedHandValue(t *testing.T) {
 	}
 }
 
+// A dangling symlink at <file>.bak still takes the name, so the real
+// sync replaces the value without a backup; the copy the plan runs in
+// keeps the link, and the plan says the same (#4188).
+func TestUseDryRun_PlansNoBackupWhenADanglingLinkTakesTheName(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [opencode, codex]\ngitignore:\n  enabled: false\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nUse pnpm.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	writeFile(t, "opencode.json", `{"permission": {"read": "ask", "edit": "ask"}}`+"\n")
+	writeFile(t, ".agnostic-ai/settings/policy.yaml", "permissions:\n  allow: [Read]\n")
+	if err := os.Symlink("gone.json", "opencode.json.bak"); err != nil {
+		t.Fatal(err)
+	}
+
+	out := assertDryRunMatchesRealRun(t, dir, "gemini")
+
+	want := "  would replace the value you wrote in opencode.json without a backup: opencode.json.bak already exists\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("the plan misses %q:\n%s", want, out)
+	}
+	if target, err := os.Readlink(filepath.Join(dir, "opencode.json.bak")); err != nil || target != "gone.json" {
+		t.Errorf("opencode.json.bak = %q, %v; want the dangling link kept", target, err)
+	}
+}
+
 // Claude Code's personal settings name this checkout's memory folder, so
 // the sync keeps them out of Git through info/exclude, outside the
 // project's files; the plan says so, and the real run writes it (#4188).

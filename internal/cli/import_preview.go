@@ -795,7 +795,7 @@ func (c previewCopier) noteOutside(target string) {
 func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) error {
 	resolved, err := resolveImportSource(link)
 	if err != nil {
-		return nil
+		return c.copyDanglingLink(link, target)
 	}
 	if c.excludes(resolved) {
 		return nil
@@ -847,6 +847,37 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	c.detached, c.outside = true, c.outside || outside
 	return c.copyDir(resolved, target)
+}
+
+// copyDanglingLink keeps a link that points at nothing as a link that
+// points at nothing in the copy, so a name it takes, such as a backup
+// name a sync claims exclusively, is taken there too. A relative target
+// that stays in the copy is kept as written; any other points at a name
+// in the copy that holds nothing, so no write through it leaves the copy.
+func (c previewCopier) copyDanglingLink(link, target string) error {
+	raw, err := os.Readlink(link)
+	if err != nil {
+		if c.skipsSourceReadError(link, err) {
+			return nil
+		}
+		return fmt.Errorf("%s: %w", link, err)
+	}
+	if filepath.IsAbs(raw) {
+		raw = ""
+	} else if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
+		raw = ""
+	}
+	if raw == "" {
+		dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, ".agnostic-ai-preview-dangling", filepath.Base(target)))
+		if err != nil {
+			return fmt.Errorf("%s: %w", link, err)
+		}
+		raw = dangling
+	}
+	if err := os.Symlink(raw, target); err != nil {
+		return fmt.Errorf("%s: %w", target, err)
+	}
+	return nil
 }
 
 // targetLeftOut reports whether the copy leaves out the project path rel
