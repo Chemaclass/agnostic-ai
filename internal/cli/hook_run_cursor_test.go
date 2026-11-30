@@ -279,3 +279,21 @@ func TestHookRun_CursorMatcherOnAnEmptyCommandDoesNotFire(t *testing.T) {
 		t.Errorf("a handler ran for an empty command ^git does not match: %v", statErr)
 	}
 }
+
+// A selective matcher needs the field it tests, even one that would
+// match an empty value, so a payload without the command is a flag
+// mistake and no handler runs.
+func TestHookRun_CursorSelectiveMatcherWithoutTheCommandIsAFlagError(t *testing.T) {
+	cursorProject(t, "name: protect-files\nevent: beforeShellExecution\nmatcher: ^[^;]*$\ncommand: 'touch ran'\n")
+	payload := filepath.Join(t.TempDir(), "payload.json")
+	writeFile(t, payload, `{}`)
+
+	_, err := runHookRun(t, "protect-files", "--payload", payload)
+
+	if errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "command") {
+		t.Errorf("err = %v, want %s naming the command field", err, errs.CodeFlagConflict)
+	}
+	if _, statErr := os.Stat("ran"); !os.IsNotExist(statErr) {
+		t.Errorf("a handler ran without the command its matcher tests: %v", statErr)
+	}
+}

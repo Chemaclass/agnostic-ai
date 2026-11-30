@@ -72,6 +72,13 @@ func TestGuidedUpgrade_FlagMistakesFailBeforeThePrompt(t *testing.T) {
 		{"serve", "--dir", "missing"},
 		{"view", "--dir", "missing"},
 		{"mcp", "tools", "--dir", "missing"},
+		{"memory", "import", "--path", "missing"},
+		{"memory", "import", "--path", "agnostic-ai.yaml"},
+		{"conversations", "start", "--brief-file", "missing.md"},
+		{"conversations", "start", "--brief-file", "."},
+		{"explain", "--file", "README.md", "--target", "gemini"},
+		{"explain", "--file", "../outside.md", "--target", "claude"},
+		{"explain", "--file", ".", "--target", "claude"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			newProject(t)

@@ -132,6 +132,10 @@ func newExplainCmd() *cobra.Command {
 				if userLevel && file != "" {
 					return errs.Coded(errs.CodeFlagConflict, "--scope user cannot be combined with --file")
 				}
+				if file != "" {
+					_, _, err := explainFilePath(file, target, ".", false)
+					return codeFileFlagError(err)
+				}
 			}
 			return nil
 		},

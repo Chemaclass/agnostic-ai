@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -80,7 +81,7 @@ func TestConversationsStart_ReadsABriefFile(t *testing.T) {
 	if req := (*asked)[0]; req.Brief != "Tag the release\n" || req.Tool != "" {
 		t.Errorf("request = %+v", req)
 	}
-	if _, err := runRootWithInput(t, "", "conversations", "start", "--brief-file", filepath.Join(t.TempDir(), "missing.md")); err == nil || !strings.Contains(err.Error(), "could not read the brief") {
+	if _, err := runRootWithInput(t, "", "conversations", "start", "--brief-file", filepath.Join(t.TempDir(), "missing.md")); errs.CodeOf(err) != errs.CodeFlagConflict || !strings.Contains(err.Error(), "could not read the brief") {
 		t.Errorf("a missing brief file: err = %v", err)
 	}
 }

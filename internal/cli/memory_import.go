@@ -75,6 +75,10 @@ func newMemoryImportCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "%s is in both --only and --skip; pick one", name)
 				}
 			}
+			if path != "" {
+				_, err := checkMemoryPathFlag(path)
+				return err
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -126,16 +130,30 @@ func newMemoryImportCmd() *cobra.Command {
 	return cmd
 }
 
+// checkMemoryPathFlag returns the absolute folder --path names. A path
+// that is missing or no folder is a flag mistake; a folder it cannot
+// read keeps its cause.
+func checkMemoryPathFlag(path string) (string, error) {
+	dir, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case err == nil && !info.IsDir(), errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return "", errs.Coded(errs.CodeFlagConflict, "no memory store at %s", filepath.ToSlash(dir))
+	case err != nil:
+		return "", fmt.Errorf("--path: %w", err)
+	}
+	return dir, nil
+}
+
 // memoryImportSource returns the folder `memory import` copies from.
 func memoryImportSource(root, from, path string) (string, error) {
 	var dir string
 	switch from {
 	case "":
-		abs, err := filepath.Abs(path)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", path, err)
-		}
-		dir = abs
+		return checkMemoryPathFlag(path)
 	case memorySourceClaude:
 		native, ok, err := adapters.NativeMemoryDir(memorySourceClaude, root)
 		if err != nil {
@@ -157,17 +175,6 @@ func memoryImportSource(root, from, path string) (string, error) {
 		return "", errs.Coded(errs.CodeFlagConflict, "--from %q is not one of %s", from, strings.Join(memoryImportSources, ", "))
 	}
 	info, err := os.Stat(dir)
-	if from == "" {
-		// A --path the person typed that is missing or no folder is a
-		// flag mistake; a folder it cannot read keeps its cause.
-		switch {
-		case err == nil && !info.IsDir(), errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
-			return "", errs.Coded(errs.CodeFlagConflict, "no memory store at %s", filepath.ToSlash(dir))
-		case err != nil:
-			return "", fmt.Errorf("--path: %w", err)
-		}
-		return dir, nil
-	}
 	if err != nil || !info.IsDir() {
 		hint := ""
 		if from == memorySourceClaude {

@@ -126,3 +126,22 @@ func TestBuild_UnconditionalMatcherFollowsTheTargetsRule(t *testing.T) {
 		t.Error("crush * with no tool_name: want an error, Crush reads * as a regex")
 	}
 }
+
+// A selective pattern needs its field even when it happens to match an
+// empty value: only the matchers a target fires on unread skip it.
+func TestBuild_SelectivePatternNeedsItsField(t *testing.T) {
+	for _, tc := range []struct{ target, event, matcher string }{
+		{"cursor", "beforeShellExecution", "^[^;]*$"},
+		{"claude", "PreToolUse", ".*"},
+		{"copilot", "PreToolUse", "^[^;]*$"},
+		{"goose", "BeforeShellExecution", "^[^;]*$"},
+	} {
+		_, err := rawPayload(tc.target, tc.event, tc.matcher, []byte(`{}`))
+		if _, ok := errors.AsType[InputError](err); !ok {
+			t.Errorf("%s %s %q with {}: err = %v, want an input error", tc.target, tc.event, tc.matcher, err)
+		}
+	}
+	if p, err := rawPayload("gemini", "BeforeTool", " * ", []byte(`{}`)); err != nil || !p.Fires {
+		t.Errorf("gemini trims its matcher, so \" * \" fires unread: fires %t, err %v", p.Fires, err)
+	}
+}

@@ -108,6 +108,13 @@ func newInitCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "%w", err)
 				}
 			}
+			// Checked up front like the preset: the import runs after the
+			// scaffold, and a typo there left a project the corrected
+			// run then refused as already existing.
+			if fromCLI != "" && fromCLI != "all" && !isKnownImportSource(fromCLI) {
+				return errs.Coded(errs.CodeImportFileUnknown,
+					"unknown source: %q (supported: %s, all)", fromCLI, importSources())
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -128,13 +135,6 @@ func newInitCmd() *cobra.Command {
 			}
 			if err := checkScaffoldLinks(".", base, preset, demo, memory); err != nil {
 				return err
-			}
-			// Checked up front like the preset: the import runs after the
-			// scaffold, and a typo there left a project the corrected
-			// run then refused as already existing.
-			if fromCLI != "" && fromCLI != "all" && !isKnownImportSource(fromCLI) {
-				return errs.Coded(errs.CodeImportFileUnknown,
-					"unknown source: %q (supported: %s, all)", fromCLI, importSources())
 			}
 			var piped []string
 			pipedRead := false

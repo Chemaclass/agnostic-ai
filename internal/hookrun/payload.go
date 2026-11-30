@@ -157,7 +157,7 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 	if target == "goose" {
 		// The tool events always carry matcher_context; session and
 		// prompt events may leave it out.
-		value, err := matchValue(doc, gooseMatches, matcher, gooseToolEvent(event), "matcher_context")
+		value, err := matchValue(doc, anyEmpty, matcher, gooseToolEvent(event), "matcher_context")
 		if err != nil {
 			return Payload{}, err
 		}
@@ -174,7 +174,7 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		// value too, so `^git` never fires on an empty command.
 		if field := cursorMatchField(event); field != "" {
 			var err error
-			if value, err = matchValue(doc, cursorMatches, matcher, true, field); err != nil {
+			if value, err = matchValue(doc, anyEmptyOrStar, matcher, true, field); err != nil {
 				return Payload{}, err
 			}
 		} else if value == "" {
@@ -188,7 +188,7 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		return p, err
 	}
 	if target == "crush" {
-		value, err := matchValue(doc, crushMatches, matcher, true, "tool_name")
+		value, err := matchValue(doc, anyEmpty, matcher, true, "tool_name")
 		if err != nil {
 			return Payload{}, err
 		}
@@ -223,7 +223,8 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 		return p, nil
 	}
 	match := toolMatcher(target)
-	tool, err := matchValue(doc, match, matcher, true, "tool_name")
+	unread, trimmed := toolMatcherAny(target, matcher)
+	tool, err := matchValue(doc, unread, trimmed, true, "tool_name")
 	if err != nil {
 		return Payload{}, err
 	}
@@ -237,12 +238,12 @@ func rawPayload(target, event, matcher string, body []byte) (Payload, error) {
 }
 
 // matchValue reads the string a matcher tests from a --payload, at the
-// field path names. A matcher that tests nothing by the target's own
-// rule, match, needs no value. Otherwise a field of another type is an
-// input mistake, and so is a missing one when the event always carries
-// it: without the value the matcher could not be applied, and the hook
-// would run unfiltered.
-func matchValue(doc map[string]any, match matchFunc, matcher string, required bool, path ...string) (string, error) {
+// field path names. A matcher in unread, the ones the target's own match
+// function fires on without reading the value, needs no value. Any
+// other matcher needs the field as a string: a field of another type is
+// an input mistake, and so is a missing one when the event always
+// carries it, since without the value the hook would run unfiltered.
+func matchValue(doc map[string]any, unread []string, matcher string, required bool, path ...string) (string, error) {
 	var raw any = doc
 	set := true
 	for _, key := range path {
@@ -254,7 +255,7 @@ func matchValue(doc map[string]any, match matchFunc, matcher string, required bo
 		raw, set = obj[key]
 	}
 	value, isString := raw.(string)
-	if isString || !set && !required || testsNothing(match, matcher) {
+	if isString || !set && !required || slices.Contains(unread, matcher) {
 		return value, nil
 	}
 	name := strings.Join(path, ".")
@@ -264,15 +265,24 @@ func matchValue(doc map[string]any, match matchFunc, matcher string, required bo
 	return "", inputErrorf("--payload %s is %s, not the string matcher %q tests", name, jsonKind(raw), matcher)
 }
 
-// testsNothing reports whether match fires matcher on any value: on an
-// empty one and on one no tool name holds.
-func testsNothing(match matchFunc, matcher string) bool {
-	for _, value := range []string{"", "\x00"} {
-		if fires, err := match(matcher, value); err != nil || !fires {
-			return false
-		}
+// The matchers each match function fires on before it reads the value,
+// read from those functions: matches, cursorMatches, antigravityMatches,
+// kiroToolMatches and openHandsMatches take "" and "*";
+// copilotClaudeMatches takes "**" too; gooseMatches, crushMatches,
+// windsurfMatches and copilotRegexMatches take only "". gemini and
+// augment trim the matcher first, so toolMatcherAny trims it there.
+var (
+	anyEmpty       = []string{""}
+	anyEmptyOrStar = []string{"", "*"}
+	anyCopilot     = []string{"", "*", "**"}
+)
+
+// toolMatcherAny is the list of toolMatcher(target), for matcher.
+func toolMatcherAny(target, matcher string) ([]string, string) {
+	if target == "gemini" || target == "trae" || target == "augment" {
+		return anyEmptyOrStar, strings.TrimSpace(matcher)
 	}
-	return true
+	return anyEmptyOrStar, matcher
 }
 
 // jsonKind names the JSON type of a decoded value.
