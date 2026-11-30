@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -39,44 +38,49 @@ func CopilotSharesRootAgents(cfg *config.Config) bool {
 // IsVSCodeCopilotInstructions reports whether sync writes p at the file
 // VS Code chat loads. It cleans p as the writer does: a backslash
 // separates on Windows and is part of the name elsewhere. A case-only
-// spelling is that file when the project's volume folds case.
+// spelling is that file when each directory holding a component that
+// differs in case folds case, as that directory shows on disk now.
 func IsVSCodeCopilotInstructions(p string) bool {
-	if sameVSCodeCopilotPath(p, false) {
-		return true
+	return sameVSCodeCopilotPath(p, dirFoldsCase)
+}
+
+// sameVSCodeCopilotPath compares p with the native path. A component
+// that differs only in case matches when foldsCase says the directory
+// holding it, spelled as p spells it, ignores case.
+func sameVSCodeCopilotPath(p string, foldsCase func(dir string) bool) bool {
+	sep := string(filepath.Separator)
+	got := strings.Split(filepath.Clean(p), sep)
+	want := strings.Split(filepath.FromSlash(VSCodeCopilotInstructions), sep)
+	if len(got) != len(want) || !strings.EqualFold(strings.Join(got, sep), strings.Join(want, sep)) {
+		return false
 	}
-	return sameVSCodeCopilotPath(p, true) && projectFoldsCase()
+	for i := range got {
+		if got[i] != want[i] && !foldsCase(filepath.Join(append([]string{"."}, got[:i]...)...)) {
+			return false
+		}
+	}
+	return true
 }
 
-// sameVSCodeCopilotPath compares p with the native path, ignoring case
-// when foldsCase is set.
-func sameVSCodeCopilotPath(p string, foldsCase bool) bool {
-	clean, native := filepath.Clean(p), filepath.FromSlash(VSCodeCopilotInstructions)
-	return clean == native || foldsCase && strings.EqualFold(clean, native)
-}
-
-// projectFoldsCase reports whether the volume holding the working
-// directory, the project root, ignores case. It stats the directory under
-// a case-swapped spelling of its nearest path component with letters and
-// compares the two with os.SameFile, so it writes nothing. A path with no
-// letters falls back to the platform default: macOS and Windows fold case.
-func projectFoldsCase() bool {
-	dir, err := os.Getwd()
+// dirFoldsCase reports whether dir ignores case, read from disk without
+// writing: it stats one of dir's entries under a case-swapped name and
+// compares the two with os.SameFile. A missing or empty directory, or one
+// whose entries hold no letters, proves nothing and reports false.
+func dirFoldsCase(dir string) bool {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+		return false
 	}
-	for d := dir; ; d = filepath.Dir(d) {
-		base := filepath.Base(d)
-		swapped := swapCase(base)
-		if swapped != base {
-			rest := strings.TrimPrefix(dir, d)
-			orig, errOrig := os.Stat(dir)
-			alt, errAlt := os.Stat(filepath.Join(filepath.Dir(d), swapped) + rest)
-			return errOrig == nil && errAlt == nil && os.SameFile(orig, alt)
+	for _, e := range entries {
+		swapped := swapCase(e.Name())
+		if swapped == e.Name() {
+			continue
 		}
-		if filepath.Dir(d) == d {
-			return runtime.GOOS == "darwin" || runtime.GOOS == "windows"
-		}
+		orig, errOrig := os.Stat(filepath.Join(dir, e.Name()))
+		alt, errAlt := os.Stat(filepath.Join(dir, swapped))
+		return errOrig == nil && errAlt == nil && os.SameFile(orig, alt)
 	}
+	return false
 }
 
 func swapCase(s string) string {

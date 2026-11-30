@@ -234,19 +234,47 @@ func TestLint_CountsANativeCopilotFileAnotherTargetsRulesFileWrites(t *testing.T
 	}
 }
 
-// A case-only spelling of the native path is the same file on a
-// case-insensitive volume, so sync treats it as native there only.
-func TestSync_CaseOnlyCopilotFileFollowsTheFilesystem(t *testing.T) {
-	budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .github/Copilot-Instructions.md\n")
-	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
-	writeFile(t, "case-probe", "")
-	_, err := os.Stat("CASE-PROBE")
-	foldsCase := err == nil
-
+// A rules-file at the native path already holds every always-on rule, so
+// the budget counts each rule once (#4279).
+func TestLint_CountsRulesInlinedInTheCopilotRulesFileOnce(t *testing.T) {
+	budgetProject(t, "targets: [copilot]\noutputs:\n  copilot:\n    rules-file: .github/copilot-instructions.md\nlint:\n  instructions-words: 100\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(10)+"\n")
+	writeFile(t, ".agnostic-ai/rules/style.md", "---\ndescription: Style\n---\n"+words(60)+"\n")
 	runSyncOK(t)
-	got, _ := os.ReadFile(vscodeSettings)
-	if set := strings.Contains(string(got), agentsMdOff); set != foldsCase {
-		t.Errorf("key set = %v, want %v on a volume that folds case = %v:\n%s", set, foldsCase, foldsCase, got)
+
+	if line := copilotBudgetLine(t); line != "" {
+		t.Errorf("the rule counted twice:\n%s", line)
+	}
+	out, err := runCLI(t, "explain", "--context", "--target", "copilot", "--json")
+	if err != nil {
+		t.Fatalf("explain --context: %v\n%s", err, out)
+	}
+	if strings.Contains(out, `"category": "always-on rule"`) {
+		t.Errorf("explain --context lists the inlined rule again:\n%s", out)
+	}
+}
+
+// A case-only spelling of the native path is the same file where .github
+// folds case, so sync treats it as native there only. Without .github
+// before the write, nothing proves it, so the key stays alone.
+func TestSync_CaseOnlyCopilotFileFollowsTheGithubDirectory(t *testing.T) {
+	for name, github := range map[string]bool{"existing .github": true, "no .github yet": false} {
+		t.Run(name, func(t *testing.T) {
+			budgetProject(t, "targets: [copilot, codex]\noutputs:\n  copilot:\n    file: .github/Copilot-Instructions.md\n")
+			writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", words(20)+"\n")
+			native := false
+			if github {
+				writeFile(t, ".github/CODEOWNERS", "* @team\n")
+				_, err := os.Stat(".github/codeowners")
+				native = err == nil
+			}
+
+			runSyncOK(t)
+			got, _ := os.ReadFile(vscodeSettings)
+			if set := strings.Contains(string(got), agentsMdOff); set != native {
+				t.Errorf("key set = %v, want %v:\n%s", set, native, got)
+			}
+		})
 	}
 }
 

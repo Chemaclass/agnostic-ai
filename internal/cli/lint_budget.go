@@ -278,10 +278,18 @@ func projectSessionLoads(cfg *config.Config, support kindSupport, b spec.Bundle)
 				load.addFileContext(agentsFile.Path, agentsFile.Content, agentsFile.Layers)
 			}
 		}
-		load.add("always-on rule files", alwaysOnRuleWords(cfg, b, t))
-		for _, r := range alwaysOnRules(cfg, b, t) {
+		// When the measured file is the target's own rules-file, the
+		// rules it already holds count once, in the file.
+		rules := alwaysOnRules(cfg, b, t)
+		if ok && adapters.HasLegacyRulesFile(cfg, t) && samePath(f.Path, cfg.Outputs[t].RulesFile) {
+			rules = slices.DeleteFunc(rules, func(r spec.Entry) bool { return inlinesRule(f.Content, r) })
+		}
+		ruleWords := 0
+		for _, r := range rules {
+			ruleWords += wordsIn(r.Body)
 			load.context = append(load.context, measuredContext("always-on rule", "startup", adapters.EntrySourcePath(r), r.Body))
 		}
+		load.add("always-on rule files", ruleWords)
 		addDescriptions(&load, support, b.For(t))
 		loads = append(loads, load)
 	}
@@ -393,6 +401,13 @@ func alwaysOnRuleWords(cfg *config.Config, b spec.Bundle, target string) int {
 		n += wordsIn(r.Body)
 	}
 	return n
+}
+
+// inlinesRule reports whether a rules-file's content carries r's whole
+// body.
+func inlinesRule(content string, r spec.Entry) bool {
+	body := strings.TrimSpace(r.Body)
+	return body != "" && strings.Contains(content, body)
 }
 
 func alwaysOnRules(cfg *config.Config, b spec.Bundle, target string) []spec.Entry {
