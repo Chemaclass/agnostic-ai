@@ -79,13 +79,6 @@ func NewRootCmd(version string) *cobra.Command {
 			adapters.SetWarner(io.Discard)
 		default:
 			verbosity = v
-			// A -q run earlier in the process, which serve and the tests
-			// run, left warnings silenced. A run without -q gets them
-			// back; a writer someone set on purpose, such as a test's
-			// buffer, stays.
-			if adapters.Warner() == io.Discard {
-				adapters.SetWarner(adapters.DefaultWarner())
-			}
 		}
 		return nil
 	}
