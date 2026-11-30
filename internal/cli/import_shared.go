@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // importNextStepsOff hides the post-import guidance while a command such
@@ -182,7 +183,7 @@ func importedToolFiles(root, tool string) (map[string]string, bool) {
 }
 
 // walkToolFiles calls visit with the slash path from root of each file
-// under the marker paths of tool, and a reader of its bytes, until visit
+// under the input paths of tool (see toolInputPaths), and a reader of its bytes, until visit
 // returns false. It reports false when it stopped early: visit said so,
 // a folder could not be read, or it passed markerWalkLimit files. Like
 // the importers, it reads only regular files inside the project, so a
@@ -191,7 +192,8 @@ func importedToolFiles(root, tool string) (map[string]string, bool) {
 func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte, error)) bool) bool {
 	seen := 0
 	stopped := false
-	for _, marker := range targetMarkers[tool] {
+	cfg, _ := config.Load(root)
+	for _, marker := range toolInputPaths(cfg, tool) {
 		err := filepath.WalkDir(filepath.Join(root, marker), func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
@@ -227,6 +229,47 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 		}
 	}
 	return true
+}
+
+// importInputFiles names, for each importer that reads one, the files
+// outside its marker paths it reads, such as Claude's project root
+// .mcp.json, from the constants and settings the importer itself uses.
+var importInputFiles = map[string]func(cfg *config.Config) []string{
+	"claude":      func(*config.Config) []string { return []string{claudeMCPFile} },
+	"copilot":     func(*config.Config) []string { return []string{copilotMCPFile} },
+	"openhands":   func(*config.Config) []string { return []string{openhandsMCPFile} },
+	"antigravity": func(cfg *config.Config) []string { return []string{antigravityMCPFileFromCfg(cfg)} },
+	"codebuddy":   func(*config.Config) []string { return []string{".mcp.json", "mcp.json"} },
+}
+
+// toolInputPaths returns the paths whose files the import of tool reads,
+// as far as they are known: its marker paths, its entry point file, the
+// files importInputFiles names, and each file path its outputs block
+// configures. Paths under another one are left out, so no file is read
+// twice.
+func toolInputPaths(cfg *config.Config, tool string) []string {
+	paths := slices.Clone(targetMarkers[tool])
+	paths = append(paths, adapters.EntryPointPath(cfg, tool))
+	if extra, ok := importInputFiles[tool]; ok {
+		paths = append(paths, extra(cfg)...)
+	}
+	if cfg != nil {
+		o := cfg.Outputs[tool]
+		paths = append(paths, o.MCPFile, o.RootMCPFile, o.ConfFile, o.HooksFile)
+	}
+	var out []string
+	for _, p := range paths {
+		if p == "" || filepath.IsAbs(p) {
+			continue
+		}
+		p = filepath.Clean(p)
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return slices.DeleteFunc(out, func(p string) bool {
+		return slices.ContainsFunc(out, func(other string) bool { return other != p && underDir(p, other) })
+	})
 }
 
 // importRuntimeDir reports whether rel, a slash path from the project

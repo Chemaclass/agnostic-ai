@@ -112,3 +112,28 @@ func TestImport_HintComesBackForAToolFileEditedSince(t *testing.T) {
 		t.Errorf("a cursor file added after its import must bring the hint back:\n%s", out)
 	}
 }
+
+// Claude reads MCP servers from the project root .mcp.json, outside its
+// folder, so a server added there after the import brings the hint back.
+func TestImport_HintComesBackForANewServerInTheRootMCPFile(t *testing.T) {
+	const hint = "  also detected claude: run 'agnostic-ai import claude' to import it"
+	nativeImportProject(t, "claude, cursor")
+	if _, err := importOutput(t, "import", "claude"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := importOutput(t, "import", "cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(strings.Split(out, "\n"), hint) {
+		t.Fatalf("claude was just imported:\n%s", out)
+	}
+	writeFile(t, ".mcp.json", `{"mcpServers":{"fs":{"command":"npx","args":["-y","fs"]},"git":{"command":"git-mcp"}}}`+"\n")
+	out, err = importOutput(t, "import", "cursor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(strings.Split(out, "\n"), hint) {
+		t.Errorf("a server added to .mcp.json must bring the claude hint back:\n%s", out)
+	}
+}
