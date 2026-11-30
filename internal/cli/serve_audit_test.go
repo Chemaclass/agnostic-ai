@@ -325,7 +325,9 @@ func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "gone")
 	file := filepath.Join(t.TempDir(), "file")
 	writeFile(t, file, "x")
-	odd := filepath.Join(t.TempDir(), "gone\x1b[2J")
+	// A zero width space does not print and is legal in a file name on
+	// every platform; Windows refuses ESC with another error.
+	odd := filepath.Join(t.TempDir(), "gone\U0000200B")
 	for _, args := range [][]string{{"view", "--json"}, {"view", "--addr", "127.0.0.1:0"}, {"serve", "--addr", "127.0.0.1:0"}, {"mcp", "tools"}} {
 		_, err := runCLI(t, append(args, "--dir", missing)...)
 		if want := "--dir " + missing + ": no such directory"; err == nil || err.Error() != want {
@@ -341,6 +343,20 @@ func TestView_NamesAMissingDirFolderAsServeDoes(t *testing.T) {
 		_, err = runCLI(t, append(args, "--dir", odd)...)
 		if want := "--dir " + strconv.Quote(odd) + ": no such directory"; err == nil || err.Error() != want {
 			t.Errorf("%v: error = %q, want %q", args, err, want)
+		}
+	}
+}
+
+func TestPrintableArg_QuotesWhatATerminalWouldActOn(t *testing.T) {
+	for in, want := range map[string]string{
+		"/tmp/project":          "/tmp/project",
+		"/tmp/gone\x1b[2J":      `"/tmp/gone\x1b[2J"`,
+		"localhost:\n80":        `"localhost:\n80"`,
+		"/tmp/gone\U0000200B":   "\"/tmp/gone\\" + "u200b\"",
+		"/tmp/caf\U000000E9 et": "/tmp/caf\U000000E9 et",
+	} {
+		if got := printableArg(in); got != want {
+			t.Errorf("printableArg(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
