@@ -64,7 +64,7 @@ func lastSettingsValue(entries []spec.Entry, key, target string) any {
 		keys := []string{key}
 		collapseTargetMap(resolved, &keys, key, target)
 		if key == "model" {
-			resolveModelAlias(resolved, target)
+			resolveModelAlias(resolved, target, nil)
 		}
 		switch v := resolved[key].(type) {
 		case string:

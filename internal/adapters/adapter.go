@@ -136,7 +136,7 @@ func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Con
 // that check without repeating its rules. Those steps record coverage
 // notes, which the next sync clears before it starts.
 func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, error) {
-	prepared, _, err := prepareEmit(NewSession(), a, b, cfg)
+	prepared, _, err := prepareEmit(emit.NewPredictingSession(), a, b, cfg)
 	return prepared, err
 }
 
@@ -145,6 +145,7 @@ func HandedBundle(a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, er
 // scoped rule documents, entry-point rules and agent-only MCP routing.
 // It returns the bundle for a.Emit and the scoped documents to write.
 func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (spec.Bundle, []CapturedFile, error) {
+	notes := sess.Notes()
 	if cfg != nil {
 		sess.SetUnmanaged(cfg.Sync.Unmanaged)
 		codexSkills := ""
@@ -157,7 +158,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if a.Name() == "copilot" {
 		b.Environments = copilot.SharedSetupStepsSources(b.Environments)
 	}
-	own, err := targetSkills(b.For(a.Name()), cfg, a.Name())
+	own, err := targetSkills(b.For(a.Name()), cfg, a.Name(), notes)
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
@@ -165,28 +166,28 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	if cfg != nil {
 		mode = cfg.OnUnsupported
 	}
-	own, err = emit.WithoutUnsupportedDelete(own, a.Name(), mode)
+	own, err = emit.WithoutUnsupportedDelete(notes, own, a.Name(), mode)
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
-	own = expandBundleVars(own, cfg, a.Name())
-	if slices.Contains(a.Capabilities(), spec.KindHook) {
+	own = expandBundleVars(own, cfg, a.Name(), notes)
+	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
 		own.Hooks = emit.TargetHooksForEmit(a.Name(), own.Hooks)
 	} else {
 		own.Hooks = emit.TargetHooks(a.Name(), own.Hooks)
 	}
-	if slices.Contains(a.Capabilities(), spec.KindHook) {
+	if slices.Contains(a.Capabilities(), spec.KindHook) && notes.Records() {
 		NotePortableHookGaps(a.Name(), b.Hooks)
 	}
 	if slices.Contains(a.Capabilities(), spec.KindMCP) {
-		own.MCPs = emit.RunnableMCPs(a.Name(), own.MCPs)
+		own.MCPs = emit.RunnableMCPs(notes, a.Name(), own.MCPs)
 	}
-	prepared, files, err := emit.PrepareScopedDocuments(own, cfg, a.Name(), ReviewSections(b, cfg, a.Name()))
+	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviewSections(notes, b, cfg, a.Name()))
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
 	prepared.Rules = withoutEntryPointRules(sess, cfg, b, a.Name(), prepared.Rules)
-	if err := checkProtectedPaths(a, prepared.Settings); err != nil {
+	if err := checkProtectedPaths(a, prepared.Settings, notes); err != nil {
 		return spec.Bundle{}, nil, err
 	}
 	if slices.Contains(a.Capabilities(), spec.KindMCP) {
@@ -198,7 +199,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 			prepared.MCPs = rewriteMCPRefs(a, prepared.MCPs)
 		}
 	}
-	return withAgentMCPServers(a, prepared, cfg), files, nil
+	return withAgentMCPServers(a, prepared, cfg, notes), files, nil
 }
 
 // NotePortableHookGaps notes the portable hooks that reach target but

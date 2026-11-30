@@ -31,7 +31,7 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 		mcp("off", map[string]any{"disabled": true}),
 		mcp("on", map[string]any{"disabled": false}),
 	}
-	out := RunnableMCPs("codex", in)
+	out := RunnableMCPs(nil, "codex", in)
 	var names []string
 	for _, e := range out {
 		names = append(names, e.Name)
@@ -56,10 +56,10 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 
 func TestRunnableMCPs_KeepsEveryServerWhenAllAreUsable(t *testing.T) {
 	in := []spec.Entry{{Kind: spec.KindMCP, Name: "a", Meta: map[string]any{"command": "npx"}}}
-	if out := RunnableMCPs("claude", in); len(out) != 1 {
+	if out := RunnableMCPs(nil, "claude", in); len(out) != 1 {
 		t.Errorf("got %v", out)
 	}
-	if out := RunnableMCPs("pi", []spec.Entry{{Kind: spec.KindMCP, Name: "control", Meta: map[string]any{"lifecycle": "lazy"}}}); len(out) != 1 {
+	if out := RunnableMCPs(nil, "pi", []spec.Entry{{Kind: spec.KindMCP, Name: "control", Meta: map[string]any{"lifecycle": "lazy"}}}); len(out) != 1 {
 		t.Errorf("pi takes control-only entries, got %v", out)
 	}
 }
@@ -69,10 +69,10 @@ func TestRunnableMCPs_VibeKeepsACommandList(t *testing.T) {
 	ResetCoverageNotes()
 	t.Cleanup(ResetCoverageNotes)
 	in := []spec.Entry{{Kind: spec.KindMCP, Name: "words", Meta: map[string]any{"command": []any{"uvx", "server"}}}}
-	if out := RunnableMCPs("vibe", in); len(out) != 1 {
+	if out := RunnableMCPs(nil, "vibe", in); len(out) != 1 {
 		t.Errorf("vibe must keep the server, got %v", out)
 	}
-	if out := RunnableMCPs("codex", in); len(out) != 0 {
+	if out := RunnableMCPs(nil, "codex", in); len(out) != 0 {
 		t.Errorf("codex cannot read the list, got %v", out)
 	}
 }

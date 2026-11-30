@@ -80,6 +80,9 @@ type WrittenFile struct {
 // test -race stays clean when a single Session is shared across
 // goroutines.
 type Session struct {
+	// notes is where the steps before an adapter's emit record notes;
+	// nil records into the package buffers. Set at construction only.
+	notes     *Notes
 	mu        sync.Mutex
 	capturing bool
 	// writesOnly skips tree sweeps during capture, for callers that
@@ -195,6 +198,18 @@ func (s *Session) UserTier() bool { return s.userTier }
 // through one emission pass. Adapters and the CLI toggle modes on it and
 // pass it to WriteFile and friends; each sync run constructs its own.
 func NewSession() *Session { return &Session{} }
+
+// NewPredictingSession returns a session whose notes are dropped, for a
+// read-only prediction of what an emit would receive.
+func NewPredictingSession() *Session { return &Session{notes: DiscardNotes} }
+
+// Notes returns where the steps before an emit on s record their notes.
+func (s *Session) Notes() *Notes {
+	if s == nil {
+		return nil
+	}
+	return s.notes
+}
 
 // WatchPlannedFile asks the session to keep what it next writes,
 // captures, or previews at path, for PlannedFile.

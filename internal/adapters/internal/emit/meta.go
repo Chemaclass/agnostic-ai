@@ -217,6 +217,10 @@ func ResolveMeta(meta map[string]any, target string) map[string]any {
 // that built `meta` programmatically pass nil and get alphabetical
 // order (deterministic across runs).
 func ResolveMetaOrdered(meta map[string]any, keys []string, target string) (map[string]any, []string) {
+	return resolveMetaOrdered(meta, keys, target, nil)
+}
+
+func resolveMetaOrdered(meta map[string]any, keys []string, target string, n *Notes) (map[string]any, []string) {
 	if len(meta) == 0 {
 		return meta, keys
 	}
@@ -269,7 +273,7 @@ func ResolveMetaOrdered(meta map[string]any, keys []string, target string) (map[
 		collapseTargetMap(out, &outKeys, k, target)
 	}
 	if !literalTargetModel(meta, target) {
-		resolveModelAlias(out, target)
+		resolveModelAlias(out, target, n)
 	}
 	return out, outKeys
 }

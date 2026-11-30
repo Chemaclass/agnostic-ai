@@ -47,11 +47,13 @@ var resolvedAliases = struct {
 }{}
 
 // resolveModelAlias swaps an alias under out["model"] for target's id.
-func resolveModelAlias(out map[string]any, target string) {
+func resolveModelAlias(out map[string]any, target string, n *Notes) {
 	if alias, ok := out["model"].(string); ok {
 		if model, ok := ModelAlias(target, alias); ok {
 			out["model"] = model
-			recordResolvedAlias(target, alias, model)
+			if n.Records() {
+				recordResolvedAlias(target, alias, model)
+			}
 		}
 	}
 }
