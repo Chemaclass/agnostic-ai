@@ -50,9 +50,13 @@ export function AddHookForm({ stages, onClose, onSaved }: { stages: Stage[]; onC
   const [error, setError] = useState<{ message: string; problems: string[] }>()
   const previewRegion = useRef<HTMLElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
+  const opened = useRef(false)
   useEffect(() => {
-    if (preview) previewRegion.current?.focus()
-    else nameField.current?.focus()
+    if (!opened.current || document.activeElement === document.body) {
+      const field = preview ? previewRegion.current : nameField.current
+      field?.focus()
+    }
+    opened.current = true
   }, [preview])
   const excluded = stageExcludes(stages, draft.on)
   const excludedLabels = excluded.map((tool) => stages.flatMap((stage) => stage.targets).find((entry) => entry.target === tool)?.label ?? tool)

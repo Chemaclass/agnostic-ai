@@ -245,7 +245,7 @@ Coding-tool switches save `targets` through `POST /api/edit/targets`: `{audience
 
 Values render as chips for lists, switches for booleans, and text otherwise. Native settings group keys by tool. Project built-in switches preview and apply changes across configured targets, with one shared undo for the last successful apply. Previews check source and output files; unrelated local working folders do not block them. User-level built-ins and boolean switches validate and save source files. See [prerequisites and recovery](../docs/site/content/docs/cli-reference/serve.md#serve).
 
-Change previews keep Apply and Cancel at the top. Affected tools, changed files, and review notes start collapsed; notes group by tool, scroll within a bounded area, and offer **Copy notes** for the full text. Pending source changes stay visible above these details.
+Change previews take keyboard focus when you open them. Closing a preview returns focus to its control, to the edited value when Preview is disabled, or to the saved confirmation when the row disappears. Built-in and Settings previews keep Apply and Cancel at the top. Affected tools, changed files, and review notes start collapsed; notes group by tool, scroll within a bounded area, and offer **Copy notes** for the full text. Pending source changes stay visible above these details.
 
 Markdown and YAML items open in the editor selected in Settings: Cursor (default), VS Code, VS Code Insiders, VSCodium, Zed, or a custom template using `{path}` and `{line}`. Links use `<scheme>://file/<absolute path>:<line>`. Choices persist in `agnostic-ai.editor` and `agnostic-ai.editor-template`. The Editor tab requires a server.
 

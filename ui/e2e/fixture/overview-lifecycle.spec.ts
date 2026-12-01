@@ -143,18 +143,68 @@ test.describe('overview', () => {
   })
 
   test('puts Add hook at the end of the toolbar', async ({ page }) => {
-    await page.route('**/api/views/overview', (route) => route.fulfill({ json: structuredClone(fixture) }))
+    const data = structuredClone(fixture)
+    const lifecycle = data.sections.find((section: { id: string }) => section.id === 'lifecycle')
+    await page.route('**/api/views/overview', (route) => route.fulfill({ json: data }))
     await page.goto('/?view=lifecycle')
     const add = page.locator('.section-toolbar-action').getByRole('button', { name: 'Add hook', exact: true })
     await expect(add).toHaveClass(/button-primary/)
     await expect(page.getByRole('search', { name: 'Search Lifecycle' }).getByRole('button', { name: 'Add hook' })).toHaveCount(0)
-    await add.click()
+    await page.route('**/api/edit/hook', (route) => {
+      const file = '.agnostic-ai/hooks/format.yaml'
+      if (route.request().postDataJSON().action === 'apply') {
+        lifecycle.items = [{ kind: 'hook', name: 'format', label: 'format', path: file, layer: 'project', group: 'after-edit', values: [], findings: [] }]
+        lifecycle.kinds[0].count = 1
+      }
+      return route.fulfill({ json: { file, spec: 'name: format', expected: 'reviewed', syncCommand: 'agnostic-ai sync' } })
+    })
+    await add.press('Enter')
     await expect(page.getByRole('form', { name: 'Add a hook' })).toBeVisible()
     await expect(add).toHaveAttribute('aria-expanded', 'true')
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+    await expect(add).toBeFocused()
+    await add.press('Enter')
+    const form = page.getByRole('form', { name: 'Add a hook' })
+    await form.getByLabel('Name', { exact: true }).fill('format')
+    await form.getByLabel('Command', { exact: true }).fill('npm run format')
+    await form.getByRole('button', { name: 'Preview' }).press('Enter')
+    const preview = page.getByRole('region', { name: 'format hook preview' })
+    await expect(preview).toBeFocused()
+    await preview.getByRole('button', { name: 'Apply' }).press('Enter')
+    await expect(page.locator('.stage-count')).toHaveText('1 hook')
+    await expect(add).toBeFocused()
     await expect(page.getByRole('form', { name: 'Add a hook' })).toHaveCount(0)
     await page.goto('/?view=context')
     await expect(page.locator('.section-toolbar-action')).toBeEmpty()
+  })
+
+  test('keeps focus in Search when hook preview and save responses arrive late', async ({ page }) => {
+    let finishPreview = () => {}
+    const preparing = new Promise<void>((resolve) => { finishPreview = resolve })
+    let finishSave = () => {}
+    const saving = new Promise<void>((resolve) => { finishSave = resolve })
+    await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
+    await page.route('**/api/edit/hook', async (route) => {
+      await (route.request().postDataJSON().action === 'apply' ? saving : preparing)
+      return route.fulfill({ json: { file: '.agnostic-ai/hooks/format.yaml', spec: 'name: format', expected: 'reviewed', syncCommand: 'agnostic-ai sync' } })
+    })
+    await page.goto('/?view=lifecycle')
+    await page.getByRole('button', { name: 'Add hook', exact: true }).press('Enter')
+    const form = page.getByRole('form', { name: 'Add a hook' })
+    await form.getByLabel('Name', { exact: true }).fill('format')
+    await form.getByLabel('Command', { exact: true }).fill('npm run format')
+    await form.getByRole('button', { name: 'Preview' }).press('Enter')
+    const preview = page.getByRole('region', { name: 'format hook preview' })
+    const search = page.getByRole('searchbox', { name: 'Search lifecycle' })
+    await search.focus()
+    finishPreview()
+    await expect(preview).toBeVisible()
+    await expect(search).toBeFocused()
+    await preview.getByRole('button', { name: 'Apply' }).press('Enter')
+    await search.focus()
+    finishSave()
+    await expect(page.getByRole('status').filter({ hasText: 'Saved .agnostic-ai/hooks/format.yaml' })).toBeVisible()
+    await expect(search).toBeFocused()
   })
 
   test('shows a turned-off hook as off in its stage', async ({ page }) => {

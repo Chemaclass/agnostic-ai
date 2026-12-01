@@ -16,6 +16,7 @@ import { SpecMoveAction } from './SpecMoveAction'
 import { Findings } from './Findings'
 import { HookCommand } from './HookDetails'
 import { useEntry } from './section-context'
+import { useOpenerFocus } from './usePreviewFocus'
 
 const isNative = (stage: Stage) => stage.id.startsWith('native:')
 
@@ -26,13 +27,14 @@ export function Lifecycle({ stages, hooks, count, filtering, matchingHooks, stag
   const entry = app.state.entry
   const recheck = useRechecks()
   const [adding, setAdding] = useState(false)
+  const addHookButton = useOpenerFocus(adding)
   const [allStages, setAllStages] = useState(false)
   const [hookSaved, saveHookNotice] = useHookSaved()
   const portable = hookStages(stages)
   const support = app.overview?.sections.find((section) => section.id === 'lifecycle')?.support.find((entry) => entry.kind === 'hook')
   const addButton = app.source.kind === 'api' && portable.length > 0 && (
     <ToolbarAction>
-      <button type="button" className="button button-primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>Add hook</button>
+      <button ref={addHookButton} type="button" className="button button-primary" aria-expanded={adding} onClick={() => setAdding(!adding)}>Add hook</button>
     </ToolbarAction>
   )
   const addHook = <>

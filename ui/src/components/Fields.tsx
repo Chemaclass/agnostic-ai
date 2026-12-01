@@ -179,6 +179,7 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
   const audience = useEditAudience()
   const level = useLevelName()
   const transaction = useSettingChange(field.key, target)
+  const valueRow = useRef<HTMLDivElement>(null)
   const savedNotice = useSavedEditNotice()
   const edit = field.editable
   const paths = edit?.paths?.length ? edit.paths : edit?.path ? [edit.path] : []
@@ -279,11 +280,13 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
   const locked = pending || settling || !!transaction.proposal
   const resetButton = audience === 'personal' && !transaction.supported && localCurrent !== undefined && <button type="button" className="button button-quiet" disabled={locked} onClick={reset}>{resetLabel}</button>
   const previewing = pending || settling || !transaction.ready
-  const preview = async (next: string | null, where: EditAudience) => {
+  const preview = async (next: string | null, where: EditAudience, opener: HTMLButtonElement) => {
     setError(undefined)
     setReloaded(false)
     conflict.current = false
-    const stale = await transaction.previewSetting({ path: specFile || undefined, key: field.key as 'model' | 'effort', target, value: next, expected: (where === 'personal' ? basis.current.local : basis.current.team) ?? null }, where)
+    const stale = await transaction.previewSetting({ path: specFile || undefined, key: field.key as 'model' | 'effort', target, value: next, expected: (where === 'personal' ? basis.current.local : basis.current.team) ?? null }, where, {
+      opener, fallback: () => valueRow.current?.querySelector<HTMLElement>('input, [role="combobox"], select:not([hidden])') ?? null,
+    })
     if (stale) {
       const now = latest.current
       const shown = basis.current
@@ -302,7 +305,7 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
         <p className="muted">{localCurrent === undefined ? `Your local value for every tool replaces the ${level} per-tool values.` : `Your local value overrides the ${level} value.`} Reset it in Local to change this {level} value.</p>
         <ViewPersonalButton />
       </div>
-      : <div className="field-edit-row">
+      : <div ref={valueRow} className="field-edit-row">
         {edit.kind === 'boolean'
           ? <Toggle on={value === 'true'} label={valueLabel} disabled={locked} onToggle={() => setValue(value === 'true' ? 'false' : 'true')} />
           : allowed && allowed.length > 0
@@ -322,9 +325,9 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
     </Notice>}
     {transaction.supported && <div className="field-edit-row field-edit-apply">
       <span className="muted">Apply to your tools now:</span>
-      {!overridden && <button type="button" className="button" disabled={previewing || !value.trim() || value === current} onClick={() => { void preview(value, audience) }}>Preview</button>}
-      {!overridden && audience === 'shared' && configured && <button type="button" className="button button-quiet" disabled={previewing} onClick={() => { void preview(null, 'shared') }}>{target ? 'Preview using the value for every tool' : 'Preview removal'}</button>}
-      {audience === 'personal' && localCurrent !== undefined && <button type="button" className="button button-quiet" disabled={previewing} onClick={() => { void preview(null, 'personal') }}>Preview local reset</button>}
+      {!overridden && <button type="button" className="button" disabled={previewing || !value.trim() || value === current} onClick={(event) => { void preview(value, audience, event.currentTarget) }}>Preview</button>}
+      {!overridden && audience === 'shared' && configured && <button type="button" className="button button-quiet" disabled={previewing} onClick={(event) => { void preview(null, 'shared', event.currentTarget) }}>{target ? 'Preview using the value for every tool' : 'Preview removal'}</button>}
+      {audience === 'personal' && localCurrent !== undefined && <button type="button" className="button button-quiet" disabled={previewing} onClick={(event) => { void preview(null, 'personal', event.currentTarget) }}>Preview local reset</button>}
       {transaction.preparing && <span className="muted">Preparing preview…</span>}
     </div>}
     {transaction.error && <ChangeError />}

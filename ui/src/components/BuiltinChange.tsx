@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { builtinChange, BuiltinChangeError, type BuiltinChange as Change, type BuiltinChangeAction as Action } from '../builtin-change'
 import { useApp } from './app-context'
 import { Notice } from './Banner'
@@ -10,7 +10,14 @@ import { Code, CopyButton, Switch, Toggle, ToolAvatar, toolName } from './ui'
 type Pending = 'loading' | 'preparing' | 'applying' | 'undoing' | 'cancelling'
 /** A model or effort edit, sent as /api/edit/field takes it. */
 export interface SettingPreview { path?: string; key: 'model' | 'effort'; target?: string; value: string | null; expected: string | null }
+interface PreviewOrigin {
+  opener: HTMLElement | null
+  fallback?: () => HTMLElement | null
+}
+
 interface Controller {
+  status: RefObject<HTMLDivElement | null>
+  localPreview: boolean
   change?: Change
   pending?: Pending
   /** A change was applied and the overview it reloads has not arrived yet. */
@@ -19,9 +26,9 @@ interface Controller {
   error?: { message: string; conflict: boolean; field?: string; setting?: boolean; action?: Action; title?: string; retryCancel?: boolean }
   proposal: boolean
   notice?: string
-  request: (action?: Action, name?: string, enabled?: boolean, audience?: EditAudience) => Promise<boolean>
-  resetList: () => Promise<boolean>
-  previewSetting: (setting: SettingPreview, audience: EditAudience) => Promise<boolean>
+  request: (action?: Action, name?: string, enabled?: boolean, audience?: EditAudience, origin?: PreviewOrigin) => Promise<boolean>
+  resetList: (opener: HTMLButtonElement) => Promise<boolean>
+  previewSetting: (setting: SettingPreview, audience: EditAudience, origin: PreviewOrigin) => Promise<boolean>
   cancel: () => Promise<boolean>
 }
 
@@ -62,6 +69,8 @@ export function BuiltinChangeProvider({ active, children }: { active: boolean; c
   const api = app.source.kind === 'api'
   const pageAudience = useEditAudience()
   const shownAudience = useRef(pageAudience)
+  const status = useRef<HTMLDivElement>(null)
+  const previewOrigin = useRef<PreviewOrigin | undefined>(undefined)
 
   // Controls read the overview, so they stay off until the reload a change started arrives.
   useEffect(() => {
@@ -89,6 +98,7 @@ export function BuiltinChangeProvider({ active, children }: { active: boolean; c
   useEffect(() => {
     if (shownAudience.current === pageAudience) return
     shownAudience.current = pageAudience
+    previewOrigin.current = undefined
     if (busy.current || change?.status !== 'proposed' || change.id === cancelledId) return
     setCancelledId(change.id)
     busy.current = true
@@ -117,9 +127,19 @@ export function BuiltinChangeProvider({ active, children }: { active: boolean; c
   }, [api, active])
 
   const proposal = change?.status === 'proposed' && change.id !== cancelledId && !error
+  useEffect(() => {
+    if (proposal || pending || settling) return
+    const origin = previewOrigin.current
+    previewOrigin.current = undefined
+    if (!origin || document.activeElement !== document.body) return
+    const { opener } = origin
+    if (opener?.isConnected && !opener.matches(':disabled')) opener.focus()
+    else origin.fallback?.()?.focus()
+  }, [proposal, pending, settling])
   // Resolves true when the server refused the request as a conflict.
-  const request = async (action?: Action, name?: string, enabled?: boolean, audience: EditAudience = pageAudience, reset = false, setting?: SettingPreview) => {
+  const request = async (action?: Action, name?: string, enabled?: boolean, audience: EditAudience = pageAudience, origin?: PreviewOrigin, reset = false, setting?: SettingPreview) => {
     if (busy.current || settleFrom.current) return false
+    if (action === 'preview') previewOrigin.current = origin
     busy.current = true
     setPending(action === 'preview' ? 'preparing' : action === 'apply' ? 'applying' : action === 'undo' ? 'undoing' : action === 'cancel' ? 'cancelling' : 'loading')
     setPendingName(name)
@@ -159,9 +179,9 @@ export function BuiltinChangeProvider({ active, children }: { active: boolean; c
     }
   }
 
-  const resetList = () => request('preview', undefined, undefined, 'personal', true)
-  const previewSetting = (setting: SettingPreview, audience: EditAudience) => request('preview', addressKey(setting.key, setting.target), undefined, audience, false, setting)
-  return <BuiltinChanges.Provider value={{ change, pending, settling, pendingName, error, proposal, notice, request, resetList, previewSetting, cancel: () => request('cancel') }}>{children}</BuiltinChanges.Provider>
+  const resetList = (opener: HTMLButtonElement) => request('preview', undefined, undefined, 'personal', { opener, fallback: () => status.current }, true)
+  const previewSetting = (setting: SettingPreview, audience: EditAudience, origin: PreviewOrigin) => request('preview', addressKey(setting.key, setting.target), undefined, audience, origin, false, setting)
+  return <BuiltinChanges.Provider value={{ status, change, pending, settling, pendingName, error, proposal, localPreview: !!previewOrigin.current, notice, request, resetList, previewSetting, cancel: () => request('cancel') }}>{children}</BuiltinChanges.Provider>
 }
 
 function capitalized(text: string) {
@@ -172,7 +192,7 @@ function capitalized(text: string) {
 // A section with built-ins shows the status there, unless the latest change is a setting.
 export function ChangeStatus({ labels, settings, builtins }: { labels: { name: string; label: string }[]; settings: boolean; builtins: boolean }) {
   const app = useApp()
-  const { change, pending, settling, error: anyError, proposal, notice, request } = useBuiltinChanges()
+  const { status, change, pending, settling, error: anyError, proposal, notice, request } = useBuiltinChanges()
   if (app.source.kind !== 'api' || (change && !change.supported)) return null
   const settingChange = anyError && !anyError.field ? !!anyError.setting : !!change?.key
   if (settings ? builtins && !settingChange : settingChange) return null
@@ -184,7 +204,7 @@ export function ChangeStatus({ labels, settings, builtins }: { labels: { name: s
       <button className="button button-quiet" type="button" disabled={!!pending || settling} onClick={() => { void request('undo') }}>Undo last change</button>
       {undoTitle && <span className="muted">Last applied: {undoTitle}.</span>}
     </div>}
-    <div className="builtin-change-status" role="status" aria-live="polite">
+    <div ref={status} tabIndex={-1} className="builtin-change-status" role="status" aria-live="polite">
       {pending === 'preparing' && 'Preparing preview…'}
       {pending === 'applying' && 'Applying to all configured tools…'}
       {pending === 'undoing' && 'Restoring the previous files…'}
@@ -227,7 +247,7 @@ export function BuiltinChangeControls({ local, resetSource }: { local: boolean; 
   return <div className="builtin-change">
     <div className="builtin-change-controls">
       {!proposal && <span className="muted">Ready-made features. Turning one on shows a preview before anything changes.</span>}
-      {local && <button className="button button-quiet" type="button" disabled={!change || !!pending || settling || proposal} onClick={() => { void resetList() }}>Reset built-ins to the {level} list</button>}
+      {local && <button className="button button-quiet" type="button" disabled={!change || !!pending || settling || proposal} onClick={(event) => { void resetList(event.currentTarget) }}>Reset built-ins to the {level} list</button>}
     </div>
     {proposal && change?.reset && <Preview change={change} title="Built-in list reset" heading={`Reset the built-in list to the ${level} list`} />}
   </div>
@@ -257,12 +277,15 @@ export function SettingChangePreview({ change, label }: { change: Change; label:
 }
 
 function Preview({ change, title, heading }: { change: Change; title: string; heading: string }) {
-  const { pending, request, cancel } = useBuiltinChanges()
+  const { pending, request, cancel, localPreview } = useBuiltinChanges()
   const userLevel = useUserLevel()
   const preview = useRef<HTMLElement>(null)
-  useEffect(() => { preview.current?.scrollIntoView({ block: 'start' }) }, [change.id])
+  useEffect(() => {
+    if (localPreview && document.activeElement === document.body) preview.current?.focus({ preventScroll: true })
+    preview.current?.scrollIntoView({ block: 'start' })
+  }, [change.id, localPreview])
   const findings = reviewNotes(change.findings)
-  return <section ref={preview} className="builtin-change builtin-change-preview" aria-label={`${title} preview`} aria-busy={!!pending}>
+  return <section ref={preview} tabIndex={-1} className="builtin-change builtin-change-preview" aria-label={`${title} preview`} aria-busy={!!pending}>
     <div className="builtin-change-preview-head">
       <h3>{heading}</h3>
       <div className="builtin-change-actions">
@@ -321,6 +344,7 @@ export function BuiltinChange({ name, label, on, local, fallback, renderHeading 
   const app = useApp()
   const level = useLevelName()
   const { change, pending, settling, pendingName, error, proposal, request } = useBuiltinChanges()
+  const toggleButton = useRef<HTMLButtonElement>(null)
   const blocked = !!error && !error.field && !error.setting
   if (app.source.kind !== 'api') return renderHeading(<Switch on={on} />)
   if (change && !change.supported) return renderHeading(fallback)
@@ -328,8 +352,8 @@ export function BuiltinChange({ name, label, on, local, fallback, renderHeading 
   const title = label.charAt(0).toUpperCase() + label.slice(1)
   return <>
     {renderHeading(<>
-      <Toggle on={on} label={`${name} built-in`} disabled={!change || !!pending || settling || proposal || blocked} pending={pending === 'preparing' && pendingName === name} onToggle={() => { void request('preview', name, !on) }} />
-      {local && <button type="button" className="button button-quiet" aria-label={`Reset ${name} to the ${level} value`} disabled={!change || !!pending || settling || proposal} onClick={() => { void request('preview', name, !on, 'personal') }}>Reset to the {level} value</button>}
+      <Toggle ref={toggleButton} on={on} label={`${name} built-in`} disabled={!change || !!pending || settling || proposal || blocked} pending={pending === 'preparing' && pendingName === name} onToggle={() => { void request('preview', name, !on, undefined, { opener: toggleButton.current }) }} />
+      {local && <button type="button" className="button button-quiet" aria-label={`Reset ${name} to the ${level} value`} disabled={!change || !!pending || settling || proposal} onClick={(event) => { void request('preview', name, !on, 'personal', { opener: event.currentTarget, fallback: () => toggleButton.current }) }}>Reset to the {level} value</button>}
     </>)}
     {selected && change && <Preview change={change} title={`${title} change`} heading={`${change.enabled ? 'Enable' : 'Disable'} ${title}`} />}
   </>

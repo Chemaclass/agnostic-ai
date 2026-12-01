@@ -34,6 +34,7 @@ import { NativeServers } from './NativeServers'
 import { Lifecycle } from './Lifecycle'
 import { Findings } from './Findings'
 import { SupportLink } from './SupportTable'
+import { useSavedNoticeFocus } from './usePreviewFocus'
 import { ToolbarActionSlot } from './ToolbarAction'
 import { ResetAction } from './EditSwitch'
 
@@ -170,6 +171,8 @@ function SectionContentsBody({ section, changes }: { section: Section; changes: 
     if (saved) app.reload(true)
   }
   const [specMoved, saveSpecMoved] = useSpecMovedNotice(root)
+  const specNotice = useSavedNoticeFocus(specMoved, app.overviewRevision)
+  const mcpNotice = useSavedNoticeFocus(mcpSaved, app.overviewRevision)
   const search = app.state.q ?? ''
   const entry = app.state.entry
   const { rechecked, pendingPlace } = useRechecks()
@@ -253,7 +256,7 @@ function SectionContentsBody({ section, changes }: { section: Section; changes: 
       <RecheckSectionEntries.Provider value={sectionEntryIds(section)}>
       <SpecMovedSaver.Provider value={saveSpecMoved}>
       <ToolbarActionSlot.Provider value={toolbarAction}>
-      {app.source.kind === 'api' && specMoved && <SpecMovedNotice moved={specMoved} dismiss={() => saveSpecMoved()} />}
+      {app.source.kind === 'api' && specMoved && <SpecMovedNotice ref={specNotice} moved={specMoved} dismiss={() => saveSpecMoved()} />}
       {entryMissing && (
         <div className="entry-missing" role="status">
           <p>The linked {entry.startsWith('finding:') ? 'finding' : entry.startsWith('field:') ? 'setting' : 'item'} is not in this {section.label.toLowerCase()} section. It may have been removed, renamed, or fixed, or the link may come from another configuration.</p>
@@ -329,7 +332,7 @@ function SectionContentsBody({ section, changes }: { section: Section; changes: 
       {panel.extra === 'editor' && <EditorSettings />}
       {panel.extra === 'user' && <UserSettings />}
       </div>)}
-      {section.id === 'tools' && app.source.kind === 'api' && mcpSaved && <MCPSpecNotice saved={mcpSaved} dismiss={() => saveMCPNotice()} />}
+      {section.id === 'tools' && app.source.kind === 'api' && mcpSaved && <MCPSpecNotice ref={mcpNotice} saved={mcpSaved} dismiss={() => saveMCPNotice()} />}
       {errors === 0 && warningDetails}
       </ToolbarActionSlot.Provider>
       </SpecMovedSaver.Provider>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState } from 'react'
+import { createContext, useContext, useRef, useState, type Ref } from 'react'
 import { moveSpec } from '../api'
 import type { SectionItem, SpecMovePreview } from '../contract'
 import { canMoveSpec, destinationNote, parseSpecMoved, specMoveLabel, specMovedText, specMoveRequest, type SpecMoved, type SpecMoveMode } from '../model/spec-move'
@@ -6,6 +6,7 @@ import { useApp } from './app-context'
 import { Notice } from './Banner'
 import { useSpecLevel } from './EditAudience'
 import { Code, CopyButton } from './ui'
+import { usePreviewFocus } from './usePreviewFocus'
 
 /** Saves the notice shown after a copy or move, across the reload that follows it. */
 export const SpecMovedSaver = createContext<((moved: SpecMoved) => void) | undefined>(undefined)
@@ -39,6 +40,7 @@ export function SpecMoveAction({ item }: { item: SectionItem }) {
   const [overwrite, setOverwrite] = useState(false)
   const [pending, setPending] = useState<'preview' | SpecMoveMode>()
   const [error, setError] = useState<{ action: 'preview' | SpecMoveMode; message: string }>()
+  const focus = usePreviewFocus(!!preview)
   const busy = useRef(false)
 
   if (app.source.kind !== 'api' || !saved || !canMoveSpec(item, level)) return null
@@ -68,11 +70,11 @@ export function SpecMoveAction({ item }: { item: SectionItem }) {
   const label = specMoveLabel(level)
   return <div className="builtin-change">
     {!preview && <div className="builtin-change-controls">
-      <button className="button button-quiet" type="button" disabled={!!pending} aria-label={`${label}: ${item.label}`} onClick={() => { void run('preview') }}>{label}</button>
+      <button ref={focus.opener} className="button button-quiet" type="button" disabled={!!pending} aria-label={`${label}: ${item.label}`} onClick={() => { void run('preview') }}>{label}</button>
       <span role="status" aria-live="polite">{pending === 'preview' ? 'Checking the destination…' : ''}</span>
     </div>}
     {error && <Notice tone="error" title={`Could not ${(error.action === 'move' ? label.replace(/^Copy/, 'Move') : label).toLowerCase()}`} onDismiss={() => setError(undefined)}><p>{error.message}</p></Notice>}
-    {preview && <section className="builtin-change-preview" aria-label={`${label}: ${item.label}`} aria-busy={!!pending}>
+    {preview && <section ref={focus.panel} tabIndex={-1} className="builtin-change-preview" aria-label={`${label}: ${item.label}`} aria-busy={!!pending}>
       <h3>{label}: {item.label}</h3>
       <p>Write <Code>{preview.destination}</Code>. {destinationNote(preview)}</p>
       {preview.files.length > 1 && <p className="muted">The whole skill folder goes: {preview.files.map((file, index) => <span key={file}>{index > 0 && ', '}<Code>{file}</Code></span>)}.</p>}
@@ -91,8 +93,8 @@ export function SpecMoveAction({ item }: { item: SectionItem }) {
   </div>
 }
 
-export function SpecMovedNotice({ moved, dismiss }: { moved: SpecMoved; dismiss: () => void }) {
-  return <div role="status">
+export function SpecMovedNotice({ moved, dismiss, ref }: { ref?: Ref<HTMLDivElement>; moved: SpecMoved; dismiss: () => void }) {
+  return <div ref={ref} tabIndex={-1} role="status">
     <Notice tone="success" title={specMovedText(moved)} onDismiss={dismiss}>
       <p>Run {moved.syncCommands.map((command, index) => <span key={command}>{index > 0 && ' and '}<Code>{command}</Code> <CopyButton text={command} label="Copy command" ariaLabel={`Copy command: ${command}`} /></span>)} so your tools pick it up.</p>
     </Notice>
