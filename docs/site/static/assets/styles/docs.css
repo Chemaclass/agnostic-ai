@@ -295,12 +295,11 @@
 }
 
 .docs-nav-group p {
-  margin: 0 0 0.35rem;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.69rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  margin: 0 0 0.5rem;
+  padding-left: 0.8rem;
+  color: var(--accent);
+  font: 700 0.8rem var(--mono);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -308,7 +307,7 @@
   margin-left: -1px;
   border-left: 1px solid transparent;
   color: var(--ink-soft);
-  font-size: 0.82rem;
+  font-size: 0.875rem;
   line-height: 1.35;
   text-decoration: none;
 }
@@ -321,7 +320,7 @@
 .docs-nav-group .docs-nav-sub a {
   min-height: 1.75rem;
   padding-left: 1.6rem;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
 }
 
 .docs-nav a:hover {
@@ -367,7 +366,7 @@
   margin-bottom: 1.25rem;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 
 .docs-breadcrumb a {
@@ -1502,12 +1501,10 @@
 }
 
 .docs-toc > p {
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.6rem;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.69rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font: 700 0.8rem var(--mono);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -1519,9 +1516,9 @@
 }
 
 .docs-toc-links a {
-  padding-block: 0.28rem;
-  color: var(--muted);
-  font-size: 0.75rem;
+  padding-block: 0.3rem;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
   line-height: 1.35;
   text-decoration: none;
 }
