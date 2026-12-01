@@ -23,7 +23,10 @@
     "@opencode-ai/plugin": {
       "zod": "4.6.6"
     },
-    "glob": "14.0.3",
-    "minimatch": "11.0.3"
+    "@opencode/util": {
+      "cross-spawn": "7.1.0"
+    },
+    "glob": "14.0.6",
+    "minimatch": "11.0.5"
   }
 }

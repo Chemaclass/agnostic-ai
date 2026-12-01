@@ -80,6 +80,18 @@ function prepare() {
   RELEASE_ROOT="$dir" "$PREPARE" "$@"
 }
 
+function prepare_with_fixed_clock() (
+  date() {
+    case "$1" in
+      +%Y-%m-%d) echo 2026-12-02 ;;
+      +%H:%M:%S) echo 14:35:12 ;;
+      *) command date "$@" ;;
+    esac
+  }
+  source "$PREPARE"
+  RELEASE_ROOT="$dir" release_prepare "$@"
+)
+
 function test_prepares_the_release_files() {
   prepare v1.11.0 2026-12-01 >/dev/null
   assert_successful_code "$?"
@@ -96,7 +108,7 @@ function test_prepares_the_release_files() {
 }
 
 function test_writes_the_briefing_front_matter() {
-  prepare v1.11.0 2026-12-01 >/dev/null
+  prepare_with_fixed_clock v1.11.0 2026-12-01 >/dev/null
   local briefing="$dir/docs/site/content/updates/2026-12-01-v1.11.0.md"
   assert_file_exists "$briefing"
   local text
@@ -110,6 +122,12 @@ function test_writes_the_briefing_front_matter() {
   assert_contains '[[extra.signals]]' "$text"
   assert_contains '## Upgrading from v1.10.0 {#actions}' "$text"
   assert_matches 'date = 2026-12-01T00:00:00[+-][0-9][0-9]:[0-9][0-9]' "$text"
+}
+
+function test_dates_todays_briefing_with_the_current_time() {
+  prepare_with_fixed_clock v1.11.0 2026-12-02 >/dev/null
+  local briefing="$dir/docs/site/content/updates/2026-12-02-v1.11.0.md"
+  assert_matches 'date = 2026-12-02T14:35:12[+-][0-9][0-9]:[0-9][0-9]' "$(cat "$briefing")"
 }
 
 function test_archives_the_previous_group_on_an_x1_release() {
