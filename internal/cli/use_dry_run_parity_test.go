@@ -102,7 +102,7 @@ func TestUseDryRun_PlansOutputsFromAnAbsoluteSource(t *testing.T) {
 
 	out := assertDryRunMatchesRealRun(t, dir, "claude")
 
-	if !strings.Contains(out, "  would create .codex/agents/rev.toml\n") {
+	if !strings.Contains(out, "  would create "+filepath.FromSlash(".codex/agents/rev.toml")+"\n") {
 		t.Errorf("the plan misses the codex agent the real run writes:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".codex/agents/rev.toml")); err != nil {
@@ -208,7 +208,7 @@ func TestUseDryRun_PlansTheLegacyAntigravityMove(t *testing.T) {
 		"would add gemini to targets in agnostic-ai.yaml",
 		"import plan: no tool config to import",
 		"sync plan:",
-		"  would move .agent/AGENTS.md to .agent/AGENTS.md.bak.1",
+		"  would move " + filepath.Join(".agent", "AGENTS.md") + " to " + filepath.Join(".agent", "AGENTS.md.bak.1"),
 		"  would create GEMINI.md",
 		"\U00002713 would sync 3 targets",
 		"nothing was written; run agnostic-ai use gemini to write this plan",

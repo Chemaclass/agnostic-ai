@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -299,6 +300,9 @@ func TestInitCmd_AcceptsASharedSpecFolder(t *testing.T) {
 func TestInitCmd_DirNeedingYAMLQuotesRoundTrips(t *testing.T) {
 	for _, base := range []string{"team #1", "a: b", "it's", `say "hi"`, "[x]", "true", "caf\U000000e9 specs"} {
 		t.Run(base, func(t *testing.T) {
+			if runtime.GOOS == "windows" && strings.ContainsAny(base, `:"`) {
+				t.Skip("Windows forbids colons and double quotes in folder names")
+			}
 			dir := testutil.TempCwd(t)
 			captureLogOut(t)
 			if _, err := runRoot(t, "init", base, "--all"); err != nil {

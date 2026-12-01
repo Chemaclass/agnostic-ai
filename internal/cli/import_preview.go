@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -812,10 +813,19 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	inside, err := filepath.Rel(c.root, resolved)
 	outside := err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator))
 	if !outside && !c.targetLeftOut(filepath.ToSlash(inside), info.IsDir()) {
-		if info.IsDir() && original.Mode()&fs.ModeSymlink == 0 {
-			return createImportSourceAlias(filepath.Join(c.dstRoot, inside), target)
+		shadowTarget := filepath.Join(c.dstRoot, inside)
+		if info.IsDir() {
+			if original.Mode()&fs.ModeSymlink == 0 {
+				return createImportSourceAlias(shadowTarget, target)
+			}
+			// On Windows os.Symlink needs an existing target to create a directory link.
+			if runtime.GOOS == "windows" {
+				if err := os.MkdirAll(shadowTarget, info.Mode().Perm()|0o700); err != nil {
+					return adapters.TargetError(shadowTarget, err)
+				}
+			}
 		}
-		rel, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, inside))
+		rel, err := filepath.Rel(filepath.Dir(target), shadowTarget)
 		if err != nil {
 			return fmt.Errorf("%s: %w", link, err)
 		}

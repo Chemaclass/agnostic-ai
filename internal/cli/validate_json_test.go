@@ -74,7 +74,7 @@ func TestValidateJSON_ReportsErrorsAndWarningsInStableOrder(t *testing.T) {
 	}
 	// The text output keeps the unclosed block's line without a code.
 	text, _, _ := runSplit(t, "validate")
-	const line = "    .agnostic-ai/rules/broken.md: frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text\n"
+	line := "    " + filepath.Join(".agnostic-ai", "rules", "broken.md") + ": frontmatter opens with `---` but is never closed; add the closing `---` or the block is emitted as body text\n"
 	if !strings.Contains(text, line) {
 		t.Errorf("text output lacks %q:\n%s", line, text)
 	}

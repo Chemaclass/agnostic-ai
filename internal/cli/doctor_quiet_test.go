@@ -59,7 +59,7 @@ func TestDoctorQuiet_KeepsTheDriftDetail(t *testing.T) {
 	if err == nil {
 		t.Fatalf("drift must fail doctor -q:\n%s", out)
 	}
-	for _, want := range []string{"\nSync drift:\n", "1 file missing", filepath.Join(".claude", "rules", "new.md"), "\nNext step:\n  Emit missing or stale files: agnostic-ai sync\n"} {
+	for _, want := range []string{"\nSync drift:\n", "1 file missing", ".claude/rules/new.md", "\nNext step:\n  Emit missing or stale files: agnostic-ai sync\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("doctor -q left out %q:\n%s", want, out)
 		}
@@ -143,7 +143,7 @@ func TestDoctorQuiet_KeepsEveryFindingAndItsDetail(t *testing.T) {
 		"\nSpec health:\n  ! LINT004 [warn] " + filepath.Join(".agnostic-ai", "ignore", "main.md"),
 		"\n  1 finding: 0 errors, 1 warning\n",
 		"\n  ✗ .cursor/rules/legacy.mdc\n    → adopt with: ",
-		"\nSync drift:\n✗ claude: drift\n    1 file missing (run `agnostic-ai sync` to create):\n      - " + filepath.Join(".claude", "rules", "new.md") + "\n",
+		"\nSync drift:\n✗ claude: drift\n    1 file missing (run `agnostic-ai sync` to create):\n      - .claude/rules/new.md\n",
 		"\nMCP command resolution:\n  ✗ ✓db (no-such-binary-for-this-test) not found on PATH.",
 		"\nMCP environment references:\n  ✗ ✓db reads AA_TEST_UNSET_KEY, unset in this shell.",
 		"\nNext step:\n  Emit missing or stale files: agnostic-ai sync\n",

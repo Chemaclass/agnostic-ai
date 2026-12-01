@@ -25,7 +25,8 @@ func TestSync_CursorLeavesOutAClaudeEventAndLintSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync must still pass under the default policy: %v\n%s", err, out)
 	}
-	if !strings.Contains(notes.String(), "note: 1 hook reaches cursor only in the source dir (.agnostic-ai/hooks/guard.yaml: Cursor has no PreToolUse event, so sync leaves hook \"guard\" out of .cursor/hooks.json; use on: with a portable event, or set x-cursor.event)") {
+	guard := filepath.Join(".agnostic-ai", "hooks", "guard.yaml")
+	if !strings.Contains(notes.String(), "note: 1 hook reaches cursor only in the source dir ("+guard+": Cursor has no PreToolUse event, so sync leaves hook \"guard\" out of .cursor/hooks.json; use on: with a portable event, or set x-cursor.event)") {
 		t.Errorf("sync must report the skipped hook:\n%s", notes)
 	}
 	if body, err := os.ReadFile(filepath.Join(".cursor", "hooks.json")); err == nil && strings.Contains(string(body), "PreToolUse") {
@@ -33,7 +34,7 @@ func TestSync_CursorLeavesOutAClaudeEventAndLintSaysSo(t *testing.T) {
 	}
 
 	out, err = runCLI(t, "lint")
-	const finding = "LINT070 [warn] .agnostic-ai/hooks/guard.yaml: Hook \"guard\" reaches cursor with event PreToolUse, which .cursor/hooks.json does not have, so sync leaves it out there. Use on: with a portable event, set x-cursor.event, or add target-exclude: cursor. Cursor runs the Claude Code copy from .claude/settings.json while its third-party hooks setting is on"
+	finding := "LINT070 [warn] " + guard + ": Hook \"guard\" reaches cursor with event PreToolUse, which .cursor/hooks.json does not have, so sync leaves it out there. Use on: with a portable event, set x-cursor.event, or add target-exclude: cursor. Cursor runs the Claude Code copy from .claude/settings.json while its third-party hooks setting is on"
 	if err != nil || !strings.Contains(out, finding) {
 		t.Errorf("lint must warn and pass: %v\n%s", err, out)
 	}

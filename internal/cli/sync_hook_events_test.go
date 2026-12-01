@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestSync_WarnsOnHooksValidateRejects(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"    1 hook           .claude/settings.json  bad",
+		"    1 hook           " + filepath.Join(".claude", "settings.json") + "  bad",
 		"    1 hook           .codex/hooks.json      bad",
 	} {
 		found := false
