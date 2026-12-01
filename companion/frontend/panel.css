@@ -465,7 +465,9 @@ body {
 }
 
 .approvals-mode {
-  min-width: 0;
+  max-width: 13ch;
+  line-height: 1.2;
+  white-space: normal;
 }
 
 .approvals-ask {

@@ -1,6 +1,6 @@
 +++
 title = "Companion list"
-description = "What the companion's list does when you click, send to, rename, mark or delete a conversation, and how it groups and archives them."
+description = "How to open, message, rename, mark, archive and delete chats in the Companion list."
 weight = 47
 
 [extra]
@@ -13,7 +13,7 @@ Select a conversation in the [companion](@/docs/cli-reference/companion.md) to o
 
 ## The list {#the-list}
 
-Click the companion circle, or press its shortcut, to open the list. Type to search. The dashboard icon beside search opens the web interface.
+Click the circle or press its shortcut to open the list. Type to search. The dashboard icon opens the web interface.
 
 | Group | What it holds |
 |-------|---------------|
@@ -24,14 +24,14 @@ Click the companion circle, or press its shortcut, to open the list. Type to sea
 | Archived | Closed chats, and chats you archived in their app. |
 
 {% <details summary="Details: keys"> %}
-Open **Keyboard shortcuts** from ⋯ to see the keys and why a global shortcut is inactive.
+Open **Keyboard shortcuts** from ⋯. Inactive global shortcuts show the reason.
 
 | Key | What it does |
 |-----|--------------|
 | Ctrl+Alt+V by default | Open the picker from any app. |
 | Cmd+Shift+V (Ctrl+Shift+V elsewhere) | Open the picker, keeping search. |
 | Tab | After opening or searching, focus a chat. |
-| Arrows, Enter | Move through chats or menu items. Enter opens or sends. |
+| Arrows, Enter | Navigate chats or menus. Enter opens or sends. |
 | Escape | Cancel, clear search, or close the list. |
 | F2 | Rename the selected chat. |
 | Shift+F10 or Menu | Open the selected chat’s menu. |
@@ -40,9 +40,7 @@ Open **Keyboard shortcuts** from ⋯ to see the keys and why a global shortcut i
 
 ## Open a chat {#open-a-chat}
 
-Click a row to reach its chat.
-
-| Chat | What a click does |
+| Chat | What clicking its row does |
 |------|-------------------|
 | Running in Terminal, Ghostty, iTerm, WezTerm, kitty or Konsole | Selects its tab. kitty needs [remote control](@/docs/cli-reference/conversations.md#kitty-remote-control). |
 | Running in tmux | Selects its pane, then the tab that shows its tmux session. |
@@ -204,7 +202,7 @@ A row shows the title, the agent's latest reply in one line, and a meta line. A 
 
 An idle Claude Code chat created by `/clear` starts under **Active**. Later commands, replies, and waits follow the usual grouping.
 
-The [permissions chip](@/docs/cli-reference/companion.md#approvals) shows **Approving routine calls** (yolo) or **Reviewer decides** (review). Hover for details or choose **Ask me**. In ⋯, use [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews changes to your tools’ settings.
+The [permissions chip](@/docs/cli-reference/companion.md#approvals) shows **Approving routine calls** (yolo) or **Reviewer decides** (review). Hover for details or choose **Ask me**. Under ⋯, enable [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews tool settings changes.
 
 Hover a row, shell line or approval pill, or select a row with the arrow keys, for a tooltip. It never covers the row, and closes on a key, scroll or click.
 
