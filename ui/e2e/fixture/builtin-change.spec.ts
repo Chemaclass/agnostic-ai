@@ -125,8 +125,14 @@ test('keeps built-in controls off until the overview reloads after Apply', async
   let release!: () => void
   const held = new Promise<void>((resolve) => { release = resolve })
   await page.route('**/api/views/overview', async (route) => { await held; await route.fallback() })
-  await toggle(page, 'caveman').click()
-  await page.getByRole('button', { name: 'Apply', exact: true }).click()
+  const opener = toggle(page, 'caveman')
+  const preview = page.getByRole('region', { name: 'Caveman change preview' })
+  await opener.press('Enter')
+  await expect(preview).toBeFocused()
+  await preview.getByRole('button', { name: 'Cancel' }).press('Enter')
+  await expect(opener).toBeFocused()
+  await opener.press('Enter')
+  await page.getByRole('button', { name: 'Apply', exact: true }).press('Enter')
   const undo = page.getByRole('button', { name: 'Undo last change' })
   await expect(undo).toBeVisible()
   await expect(toggle(page, 'caveman')).toBeDisabled()
@@ -136,6 +142,7 @@ test('keeps built-in controls off until the overview reloads after Apply', async
   await expect(toggle(page, 'caveman')).toHaveAttribute('aria-checked', 'true')
   await expect(toggle(page, 'caveman')).toBeEnabled()
   await expect(undo).toBeEnabled()
+  await expect(opener).toBeFocused()
 })
 
 test('shares a proposal and keeps undo through filtering, cancellation, and reload', async ({ page }) => {
@@ -317,10 +324,11 @@ test('switching audience during apply does not cancel the applied preview', asyn
 
 test('resets a personal built-in list that matches the shared list', async ({ page }) => {
   const previews: unknown[] = []
+  let local = true
   await page.route('**/api/views/overview', (route) => {
     const view = structuredClone(fixture)
     const settings = view.sections.find((section: { id: string }) => section.id === 'settings')
-    for (const kind of settings.kinds) if (kind.kind === 'builtin') kind.local = true
+    for (const kind of settings.kinds) if (kind.kind === 'builtin') kind.local = local
     return route.fulfill({ json: view })
   })
   await page.route('**/api/changes/builtin', (route) => route.fulfill({ json: { schemaVersion: 'builtin-change/v1', status: 'idle', enabled: false, supported: true, undoAvailable: false, targets: ['claude'], changes: [], findings: [] } }))
@@ -328,13 +336,22 @@ test('resets a personal built-in list that matches the shared list', async ({ pa
     previews.push(route.request().postDataJSON())
     return route.fulfill({ json: { schemaVersion: 'builtin-change/v1', status: 'proposed', id: 'reset-1', enabled: false, reset: true, audience: 'personal', supported: true, undoAvailable: false, config: 'agnostic-ai.local.yaml', targets: ['claude'], changes: [], findings: [] } })
   })
+  await page.route('**/api/changes/builtin/apply', (route) => {
+    local = false
+    return route.fulfill({ json: { schemaVersion: 'builtin-change/v1', status: 'applied', id: 'reset-1', reset: true, audience: 'personal', enabled: false, supported: true, undoAvailable: true, undoId: 'reset-1', targets: ['claude'], changes: [], findings: [] } })
+  })
   await page.goto('/?view=settings')
   await page.getByRole('button', { name: 'Local (not committed)', exact: true }).click()
   const block = page.locator('section.block').filter({ has: page.getByRole('heading', { name: /Built-ins/ }) })
   await expect(block.locator('.badge', { hasText: 'local' })).toBeVisible()
   await block.getByRole('button', { name: 'Reset built-ins to the project list' }).click()
   await expect.poll(() => previews.at(-1)).toEqual({ audience: 'personal', reset: true })
-  await expect(page.getByRole('region', { name: 'Built-in list reset preview' })).toContainText('agnostic-ai.local.yaml')
+  const preview = page.getByRole('region', { name: 'Built-in list reset preview' })
+  await expect(preview).toContainText('agnostic-ai.local.yaml')
+  await expect(preview).toBeFocused()
+  await preview.getByRole('button', { name: 'Apply', exact: true }).press('Enter')
+  await expect(block.getByRole('button', { name: 'Reset built-ins to the project list' })).toHaveCount(0)
+  await expect(block.getByRole('status').filter({ hasText: /applied and verified/ })).toBeFocused()
 })
 
 test('discards a preview that answers after the save audience changed', async ({ page }) => {
@@ -429,12 +446,17 @@ test('previews an effort change with pending source changes and shows a stale va
   const idle = { schemaVersion: 'builtin-change/v1', status: 'idle', enabled: false, supported: true, undoAvailable: false, targets: [], changes: [], findings: [] }
   const previews: unknown[] = []
   let stale = false
+  let applied = false
   await page.route('**/api/views/overview', (route) => {
     const now = structuredClone(view)
-    now.sections.find((section: { id: string }) => section.id === 'settings').fields.find((field: { key: string }) => field.key === 'effort').set[0].values[0].value = stale ? 'medium' : 'high'
+    now.sections.find((section: { id: string }) => section.id === 'settings').fields.find((field: { key: string }) => field.key === 'effort').set[0].values[0].value = applied ? 'low' : stale ? 'medium' : 'high'
     return route.fulfill({ json: now })
   })
   await page.route('**/api/changes/builtin', (route) => route.fulfill({ json: idle }))
+  await page.route('**/api/changes/builtin/apply', (route) => {
+    applied = true
+    return route.fulfill({ json: { ...idle, status: 'applied', id: 'p1', name: 'effort', key: 'effort', title: 'effort set to low' } })
+  })
   await page.route('**/api/changes/builtin/cancel', (route) => route.fulfill({ json: idle }))
   await page.route('**/api/changes/builtin/preview', (route) => {
     previews.push(route.request().postDataJSON())
@@ -448,25 +470,29 @@ test('previews an effort change with pending source changes and shows a stale va
   await page.goto('/?view=settings&tab=preferences')
   const effort = page.locator('.field-row').filter({ has: page.getByText('Reasoning effort', { exact: true }) })
   await effort.getByRole('textbox', { name: 'Reasoning effort value' }).fill('low')
-  await effort.getByRole('button', { name: 'Preview', exact: true }).click()
+  await effort.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
   const preview = effort.getByRole('region', { name: 'Reasoning effort change preview' })
+  await expect(preview).toBeFocused()
   await expect(preview.getByRole('heading', { name: 'Effort set to low' })).toBeVisible()
   await expect(preview.getByRole('note')).toContainText('This preview also applies pending source changes.')
   await expect(preview).toContainText('.claude/agents/reviewer.md')
   expect(previews.at(-1)).toEqual({ audience: 'shared', setting: { path: team, key: 'effort', value: 'low', expected: 'high' } })
 
-  await preview.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await preview.getByRole('button', { name: 'Cancel', exact: true }).press('Enter')
+  await expect(effort.getByRole('button', { name: 'Preview', exact: true })).toBeFocused()
   stale = true
-  await effort.getByRole('button', { name: 'Preview', exact: true }).click()
+  await effort.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
   await expect(effort.getByRole('alert')).toContainText('effort changed after this page loaded and is now medium')
   await effort.getByRole('button', { name: 'Reload' }).click()
   await expect(effort).toContainText('The saved value changed after you started editing and is now medium.')
   await expect(effort.getByRole('textbox', { name: 'Reasoning effort value' })).toHaveValue('low')
-  await effort.getByRole('button', { name: 'Preview', exact: true }).click()
+  await effort.getByRole('button', { name: 'Preview', exact: true }).press('Enter')
   await expect(preview).toBeVisible()
   expect(previews.at(-1)).toEqual({ audience: 'shared', setting: { path: team, key: 'effort', value: 'low', expected: 'medium' } })
   await expect(effort.getByRole('textbox', { name: 'Reasoning effort value' })).toBeDisabled()
   await expect(page.getByRole('heading', { name: /^Built-ins/ }).locator('..').getByRole('alert')).toHaveCount(0)
+  await preview.getByRole('button', { name: 'Apply', exact: true }).press('Enter')
+  await expect(effort.getByRole('textbox', { name: 'Reasoning effort value' })).toBeFocused()
 })
 
 test('after undo, notes stay grouped and bounded without the pending-source line or redacted notes', async ({ page }) => {

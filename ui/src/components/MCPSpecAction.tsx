@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import { importMCPSpec } from '../api'
 import type { MCPSpecPreview, NativeHolder, NativeServer } from '../contract'
 import { useApp } from './app-context'
 import { Notice } from './Banner'
 import { useEditAudience, useUserLevel } from './EditAudience'
 import { Code, ToolAvatar } from './ui'
+import { usePreviewFocus } from './usePreviewFocus'
 
 export type MCPSpecSaved = Pick<MCPSpecPreview, 'file' | 'syncCommand'>
 
 export interface MCPSpecImport {
+  focus: ReturnType<typeof usePreviewFocus>
   preview?: MCPSpecPreview
   pending?: 'preview' | 'apply'
   error?: string
@@ -23,6 +25,7 @@ export function useMCPSpecImport(server: NativeServer, holder: NativeHolder | un
   const [preview, setPreview] = useState<MCPSpecPreview>()
   const [pending, setPending] = useState<'preview' | 'apply'>()
   const [error, setError] = useState<string>()
+  const focus = usePreviewFocus(!!preview)
   const revision = useRef(0)
   const busy = useRef(false)
 
@@ -56,14 +59,14 @@ export function useMCPSpecImport(server: NativeServer, holder: NativeHolder | un
       setPending(undefined)
     }
   }
-  return { preview, pending, error, request, cancel: () => { setPreview(undefined); setError(undefined) } }
+  return { focus, preview, pending, error, request, cancel: () => { setPreview(undefined); setError(undefined) } }
 }
 
 /** The row's one action: Import starts the preview. */
 export function MCPSpecImportButton({ server, flow }: { server: NativeServer; flow: MCPSpecImport }) {
   return <>
     <span className="mcp-spec-status" role="status" aria-live="polite">{flow.pending === 'preview' ? 'Preparing preview…' : flow.pending === 'apply' ? 'Saving…' : ''}</span>
-    {!flow.preview && <button className="button button-primary" type="button" aria-label={`Import ${server.name}`} disabled={!!flow.pending} onClick={() => { void flow.request('preview') }}>Import</button>}
+    {!flow.preview && <button ref={flow.focus.opener} className="button button-primary" type="button" aria-label={`Import ${server.name}`} disabled={!!flow.pending} onClick={() => { void flow.request('preview') }}>Import</button>}
   </>
 }
 
@@ -75,7 +78,7 @@ export function MCPSpecPreviewPanel({ server, flow }: { server: NativeServer; fl
   if (!error && !preview) return null
   return <div className="mcp-spec">
     {error && <Notice tone="error" title={error} />}
-    {preview && <section className="mcp-spec-preview" aria-label={`${server.name} preview`} aria-busy={!!pending}>
+    {preview && <section ref={flow.focus.panel} tabIndex={-1} className="mcp-spec-preview" aria-label={`${server.name} preview`} aria-busy={!!pending}>
       <h3>Add {server.name} to your setup</h3>
       <p>Create <Code>{preview.file}</Code> {audience === 'personal' ? 'for you only' : userLevel ? 'for every project' : 'for everyone'}.</p>
       <div className="mcp-spec-files"><pre tabIndex={0} aria-label={`File for ${server.name}`}>{preview.spec}</pre></div>
@@ -90,8 +93,8 @@ export function MCPSpecPreviewPanel({ server, flow }: { server: NativeServer; fl
   </div>
 }
 
-export function MCPSpecNotice({ saved, dismiss }: { saved: MCPSpecSaved; dismiss: () => void }) {
-  return <div role="status">
+export function MCPSpecNotice({ saved, dismiss, ref }: { ref?: Ref<HTMLDivElement>; saved: MCPSpecSaved; dismiss: () => void }) {
+  return <div ref={ref} tabIndex={-1} role="status">
     <Notice tone="success" title={<>Saved <Code>{saved.file}</Code>.</>} onDismiss={dismiss}>
       <p>Run <Code>{saved.syncCommand}</Code> to share it with your tools.</p>
     </Notice>
