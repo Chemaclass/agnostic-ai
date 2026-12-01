@@ -94,7 +94,7 @@ const (
 	eventPointer = "pointer"
 	// eventPreferences says the shortcut or the login setting changed; its data is the new preferences.
 	eventPreferences = "preferences"
-	// eventSettingsShown says the panel opened on its settings; its data is the corner nearest the bubble.
+	// eventSettingsShown opens settings, with a refusal reason when a native switch failed.
 	eventSettingsShown = "settings-shown"
 	// eventSendSettingsShown says the panel opened on the send shortcut's setting; its data is the corner nearest the bubble.
 	eventSendSettingsShown = "send-settings-shown"
@@ -363,10 +363,14 @@ func (s *shell) bringBack() {
 // comeBackOpenedOn puts the companion back at full color and opens the
 // list on event, with no Hide in between.
 func (s *shell) comeBackOpenedOn(event string) {
+	s.comeBackOpenedWith(event, panelOpening{})
+}
+
+func (s *shell) comeBackOpenedWith(event string, opening panelOpening) {
 	s.placing.Lock()
 	defer s.placing.Unlock()
 	s.changePresenceLocked("", shown)
-	s.showPanelOn(event)
+	s.showPanelOpening(event, true, opening)
 }
 
 // showPanelToSend answers the send shortcut: the list opens to send the
@@ -385,11 +389,11 @@ func (s *shell) appReopened(cancel func()) {
 	go s.bringBack()
 }
 
-// panelOpening is the panel-shown data of a click on the circle that
-// asks for the first waiting row; other showings send the corner alone.
+// Panel events with a destination or a refusal carry it alongside the corner.
 type panelOpening struct {
-	From string `json:"from"`
-	Jump bool   `json:"jump"`
+	From    string `json:"from"`
+	Jump    bool   `json:"jump,omitempty"`
+	Refusal string `json:"refusal,omitempty"`
 }
 
 // togglePanel answers a click on the bubble and the shortcut.
@@ -401,7 +405,7 @@ func (s *shell) togglePanelOnWaiting(jump bool) {
 	s.placing.Lock()
 	defer s.placing.Unlock()
 	if s.changePresenceLocked("", shown) {
-		s.showPanelOpening(eventPanelShown, true, jump)
+		s.showPanelOpening(eventPanelShown, true, panelOpening{Jump: jump})
 		return
 	}
 	s.mu.Lock()
@@ -417,7 +421,7 @@ func (s *shell) togglePanelOnWaiting(jump bool) {
 	if justDismissed {
 		return
 	}
-	s.showPanelOpening(eventPanelShown, true, jump)
+	s.showPanelOpening(eventPanelShown, true, panelOpening{Jump: jump})
 }
 
 // showPanelWhileShown opens the list unless the companion is hidden or faded.
@@ -457,12 +461,10 @@ func (s *shell) showPanelOn(event string) {
 
 // showPanelFocused is showPanelOn, with the keys only when focus is true.
 func (s *shell) showPanelFocused(event string, focus bool) {
-	s.showPanelOpening(event, focus, false)
+	s.showPanelOpening(event, focus, panelOpening{})
 }
 
-// showPanelOpening is showPanelFocused; with jump, the event asks the
-// page to open on its first waiting row.
-func (s *shell) showPanelOpening(event string, focus, jump bool) {
+func (s *shell) showPanelOpening(event string, focus bool, opening panelOpening) {
 	nearest := corner("")
 	work, placed := s.workArea()
 	var x, y int
@@ -481,8 +483,9 @@ func (s *shell) showPanelOpening(event string, focus, jump bool) {
 	if focus {
 		s.panel.Focus()
 	}
-	if jump {
-		s.panel.EmitEvent(event, panelOpening{From: string(nearest), Jump: true})
+	if opening.Jump || opening.Refusal != "" {
+		opening.From = string(nearest)
+		s.panel.EmitEvent(event, opening)
 		return
 	}
 	s.panel.EmitEvent(event, string(nearest))

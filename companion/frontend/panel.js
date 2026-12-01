@@ -908,7 +908,7 @@ async function askAgain() {
   } finally {
     approvalsAsk.disabled = false
   }
-  say('Approvals set to ask. Your tool may still use its own reviewer.')
+  say('Permission requests come to you again. Your tool may still use its own reviewer.')
   await afterChange(version)
 }
 
@@ -2765,37 +2765,55 @@ function moveChoice(event) {
   next.focus()
 }
 
+let menuRequest
+
 function closeMenu() {
+  menuRequest = undefined
+  menu.hidden = true
   approvalsRows.closed()
   settings.recording = undefined
-  menu.hidden = true
+  settings.mailbox = undefined
   menuButton.setAttribute('aria-expanded', 'false')
 }
 
-/** Opens the menu with the values in effect; `focus` names the row to focus. */
-async function openMenu(focus) {
+async function openMenu(focus, refusal) {
+  if (menuRequest) return
+  const request = menuRequest = {}
+  const readVersion = preferencesVersion
   try {
     const showRead = updates.since()
-    const [items, preferences, appearance, update, mailbox] = await Promise.all([settings.metadata ?? readMenu(), readPreferences(), readAppearance(), readUpdate(), readMailboxSettings().catch(unreadSetting), approvalsRows.read()])
+    const [items, preferences, appearance, update] = await Promise.all([settings.metadata ?? readMenu(), readPreferences(), readAppearance(), readUpdate()])
+    if (request !== menuRequest) return
     if (!settings.items) {
       settings.metadata = items
       settings.items = items.items
       buildMenu(items)
     }
-    settings.preferences = preferences
+    if (readVersion === preferencesVersion) settings.preferences = preferences
     settings.appearance = appearance
-    settings.mailbox = mailbox
     showRead(update)
+    settings.refusal = refusal
+    drawSettings()
+    menu.hidden = false
+    menuButton.setAttribute('aria-expanded', 'true')
+    if (refusal) menuProblem.focus()
+    else if (focus) settings.controls.get(focus)?.focus()
+
+    await Promise.all([
+      readMailboxSettings().catch(unreadSetting).then((mailbox) => {
+        if (request !== menuRequest) return
+        settings.mailbox = mailbox
+        drawSettings()
+      }),
+      approvalsRows.read().then(() => {
+        if (request === menuRequest) approvalsRows.opened()
+      }),
+    ])
   } catch (error) {
+    if (request !== menuRequest) return
+    if (menu.hidden) menuRequest = undefined
     sayFailure(error)
-    return
   }
-  settings.refusal = undefined
-  drawSettings()
-  menu.hidden = false
-  approvalsRows.opened()
-  menuButton.setAttribute('aria-expanded', 'true')
-  if (focus) settings.controls.get(focus)?.focus()
 }
 
 const shortcutHelp = document.getElementById('shortcut-help')
@@ -2818,11 +2836,15 @@ function helpRows(target, rows) {
 
 function drawShortcutHelp() {
   if (!settings.metadata || !settings.preferences) return
-  const globals = ['shortcut', 'sendShortcut'].map((id) => ({
-    label: settings.metadata.items.find((item) => item.id === id).label,
-    description: id === 'shortcut' ? 'Open the companion conversation list from another app.' : 'Open the conversation picker to send copied text from another app.',
-    keys: keycapsOf(settings.preferences[id], isMac),
-  }))
+  const globals = ['shortcut', 'sendShortcut'].map((id) => {
+    const label = settings.metadata.items.find((item) => item.id === id).label
+    const problem = settings.preferences[`${id}Problem`]
+    return {
+      label: problem ? `${label} (not active)` : label,
+      description: problem || (id === 'shortcut' ? 'Open the companion conversation list from another app.' : 'Open the conversation picker to send copied text from another app.'),
+      keys: keycapsOf(settings.preferences[id], isMac),
+    }
+  })
   helpRows(document.getElementById('shortcut-help-global'), globals)
   helpRows(document.getElementById('shortcut-help-panel'), shortcutHelpRowsOf(settings.metadata.shortcutHelp, isMac))
 }
@@ -2989,7 +3011,7 @@ menuButton.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu
 document.addEventListener('mousedown', (event) => {
   if (shortcutHelp.open) return
   if (!rowMenu.hidden && !rowMenu.contains(event.target)) closeRowMenu()
-  if (menu.hidden || menu.contains(event.target) || menuButton.contains(event.target)) return
+  if (!menuRequest || menu.contains(event.target) || menuButton.contains(event.target)) return
   closeMenu()
 })
 Events.On('appearance', (event) => heard('appearance', event.data))
@@ -3044,13 +3066,13 @@ document.addEventListener('keydown', (event) => {
       search: clearSearch,
       panel: () => hidePanel().catch(sayFailure),
     }
-    closes[escapeTarget({ quitConfirmOpen: !quitConfirm.hidden, updateConfirmOpen: !updateConfirm.hidden, deleteConfirmOpen: !deleteConfirm.hidden, stopShellOpen: !stopShellDialog.hidden, stopSessionOpen: !stopSessionConfirm.hidden, rowMenuOpen: !rowMenu.hidden, renaming: state.renaming !== undefined, settingsOpen: !menu.hidden, picking: state.pick !== undefined, mailboxOpen: mailbox.open, searching: queryInput.value !== '' })]()
+    closes[escapeTarget({ quitConfirmOpen: !quitConfirm.hidden, updateConfirmOpen: !updateConfirm.hidden, deleteConfirmOpen: !deleteConfirm.hidden, stopShellOpen: !stopShellDialog.hidden, stopSessionOpen: !stopSessionConfirm.hidden, rowMenuOpen: !rowMenu.hidden, renaming: state.renaming !== undefined, settingsOpen: Boolean(menuRequest), picking: state.pick !== undefined, mailboxOpen: mailbox.open, searching: queryInput.value !== '' })]()
     return
   }
   if (startsShortcutHelp(event, {
     listFocused: event.target === list || event.target.matches('.row'),
     editable: event.target.isContentEditable || Boolean(event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')),
-    blocked: !menu.hidden || !rowMenu.hidden || !deleteConfirm.hidden || !stopShellDialog.hidden || !stopSessionConfirm.hidden || !quitConfirm.hidden || !updateConfirm.hidden || Boolean(state.renaming) || state.pick !== undefined || mailbox.open || settings.recording !== undefined,
+    blocked: Boolean(menuRequest) || !rowMenu.hidden || !deleteConfirm.hidden || !stopShellDialog.hidden || !stopSessionConfirm.hidden || !quitConfirm.hidden || !updateConfirm.hidden || Boolean(state.renaming) || state.pick !== undefined || mailbox.open || settings.recording !== undefined,
     search: queryInput.value,
   })) {
     event.preventDefault()
@@ -3131,7 +3153,6 @@ document.addEventListener('keydown', (event) => {
 
 /** The panel opened: it grows out of the corner nearest the bubble, and the search takes the keys. */
 function opened(data) {
-  // A click on the circle while a row waits sends {from, jump}; every other showing sends the corner alone.
   const { from, jump } = typeof data === 'object' && data !== null ? data : { from: data, jump: false }
   listShown = true
   cancelPinMove()
@@ -3236,7 +3257,7 @@ Events.On('panel-shown', (event) => opened(event.data))
 Events.On('panel-hidden', () => {
   listShown = false
   cancelPinMove()
-  approvalsRows.closed()
+  closeMenu()
   hideTip()
 })
 Events.On('send-shown', (event) => sendFromAnywhere(event.data))
@@ -3257,10 +3278,10 @@ Events.On('update-asked', async (event) => {
   }
   if (offersUpdate(settings.update)) openUpdateConfirm()
 })
-// Open from anywhere in the right-click menu: the list opens on its menu, ready to change the keys.
+// Native settings opens on a refused change or the shortcut to edit.
 Events.On('settings-shown', (event) => {
   opened(event.data)
-  openMenu('shortcut')
+  openMenu('shortcut', event.data?.refusal)
 })
 // Send copied text in the right-click menu: the same, on the send shortcut.
 Events.On('send-settings-shown', (event) => {

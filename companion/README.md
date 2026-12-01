@@ -85,9 +85,10 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   for you stays under Needs you, even when its parent is active or archived.
 - Open **Keyboard shortcuts** from the list’s ⋯ menu to see global and list keys.
   With a chat focused and an empty search, press **?** to open the same sheet.
+  If a global shortcut is inactive, the sheet explains why.
 - **↑ ↓** move through the list and **Enter** opens the chat. So does a click
   anywhere on the row but its name. **Tab** focuses a chat after opening the list or using search.
-  **F2** renames the selected chat.
+  **F2** renames the selected chat. **Shift+F10** or the **Menu** key opens its menu.
   A running chat comes up in the Terminal, Ghostty, iTerm, WezTerm, kitty or Konsole tab that runs it, ready
   for typing. Inside tmux, its pane is selected first. When only the app can come forward, the list comes back and
   says where the chat runs. macOS asks once to let the companion control each app.
@@ -237,7 +238,9 @@ The companion is in one of three states. None is saved: a restart starts shown.
 Use the list's ⋯ button or right-click the circle (Ctrl+click on a Mac).
 Both menus group their settings under **Appearance**, **Permissions**,
 **Shortcuts** and **App**. Permission controls are in the list's menu. A
-change to a shared setting shows in both menus.
+change to a shared setting shows in both menus. If the circle's menu cannot
+save a change, the list opens and shows the reason. You can use **Hide**
+and **Quit** while permission and mailbox settings load.
 
 - **Animate companion** turns movement on and off: the turning arc, the
   gyroscope in the list, the badge's pop and the list's opening. When it is

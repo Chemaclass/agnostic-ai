@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 
 // The list's ⋯ menu, the quit question and the hidden circle, on the real companion pages served by companion/dev/preview.mjs.
 
@@ -338,6 +338,95 @@ test('the menu still opens when the mailbox setting cannot be read, without its 
   await openSettings(page)
   await expect(settingsMenu(page).getByRole('switch', { name: 'Start at login' })).toBeVisible()
   await expect(settingsMenu(page).getByRole('switch', { name: 'Ask me before an agent sends a message' })).toBeHidden()
+})
+
+async function holdNextRead(page: Page, path: string) {
+  let hold!: (route: Route) => void
+  const next = new Promise<Route>((resolve) => { hold = resolve })
+  let first = true
+  await page.route(path, (route) => {
+    if (!first) return route.continue()
+    first = false
+    hold(route)
+  })
+  return { next }
+}
+
+test('a second click shares the pending menu read and Escape dismisses it', async ({ page }) => {
+  await openPanel(page)
+  const metadata = await holdNextRead(page, '**/menu.json')
+  let reads = 0
+  page.on('request', (request) => { if (new URL(request.url()).pathname === '/menu.json') reads++ })
+  const button = page.locator('#menu-button')
+  await button.click()
+  const held = await metadata.next
+  await button.click()
+  await page.keyboard.press('Escape')
+  const received = page.waitForResponse('**/menu.json')
+  await held.continue()
+  await (await received).finished()
+  expect(reads).toBe(1)
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await expect(settingsMenu(page)).toBeHidden()
+})
+
+test('Hide and Quit are ready while server settings load independently', async ({ page }) => {
+  await openPanel(page)
+  const mailbox = await holdNextRead(page, '**/api/mailbox/settings')
+  const permissions = await holdNextRead(page, '**/api/settings')
+  await openSettings(page)
+  const menu = settingsMenu(page)
+  await expect(page.locator('#menu-button')).toHaveAttribute('aria-expanded', 'true')
+  await expect(menu.getByRole('button', { name: 'Hide Agnostic Companion' })).toBeVisible()
+  await expect(menu.getByRole('button', { name: 'Quit Agnostic Companion' })).toBeVisible()
+  const ask = menu.getByRole('radio', { name: 'Ask me', exact: true })
+  const mailboxSwitch = menu.getByRole('switch', { name: 'Ask me before an agent sends a message' })
+  await expect(ask).toBeHidden()
+  await expect(mailboxSwitch).toBeHidden()
+  const permissionsRead = await permissions.next
+  await (await mailbox.next).fulfill({ json: { approveAgentSends: true } })
+  await expect(mailboxSwitch).toBeChecked()
+  await expect(ask).toBeHidden()
+  await permissionsRead.continue()
+  await expect(ask).toBeChecked()
+})
+
+test('a late mailbox answer keeps the menu closed', async ({ page }) => {
+  await openPanel(page)
+  const mailbox = await holdNextRead(page, '**/api/mailbox/settings')
+  await openSettings(page)
+  const held = await mailbox.next
+  await page.keyboard.press('Escape')
+  const received = page.waitForResponse('**/api/mailbox/settings')
+  await held.fulfill({ json: { approveAgentSends: false } })
+  await (await received).finished()
+  await expect(page.locator('#menu-button')).toHaveAttribute('aria-expanded', 'false')
+  await expect(settingsMenu(page)).toBeHidden()
+})
+
+test('a reply from an earlier menu cannot replace the current mailbox setting', async ({ page }) => {
+  await openPanel(page)
+  const mailbox = await holdNextRead(page, '**/api/mailbox/settings')
+  await openSettings(page)
+  const held = await mailbox.next
+  await page.keyboard.press('Escape')
+  await openSettings(page)
+  const ask = settingsMenu(page).getByRole('switch', { name: 'Ask me before an agent sends a message' })
+  await expect(ask).toBeChecked()
+  const received = page.waitForResponse('**/api/mailbox/settings')
+  await held.fulfill({ json: { approveAgentSends: false } })
+  await (await received).finished()
+  await expect(ask).toBeChecked()
+})
+
+test('a refused switch in the circle menu opens Settings with the reason', async ({ page }) => {
+  await openPanel(page)
+  const reason = 'change start at login: not allowed'
+  const response = await page.request.post('/dev/open-settings', { data: { refusal: reason } })
+  expect(response.ok()).toBe(true)
+  const menu = settingsMenu(page)
+  await expect(menu.getByRole('status').filter({ hasText: reason })).toBeFocused()
+  await expect(menu.getByRole('switch', { name: 'Start at login' })).not.toBeChecked()
 })
 
 test('switching Small companion in the menu saves it', async ({ page }) => {
@@ -777,7 +866,7 @@ test('choosing Approve routine calls for me asks first, then saves, and Finish s
   await expect(menu.getByRole('radio', { name: 'Approve routine calls for me' })).toHaveAttribute('aria-checked', 'true')
   await expect(menu.getByRole('radio', { name: 'Approve routine calls for me' })).toBeFocused()
   await expect(menu.getByText('Claude Code and Codex need setup.')).toBeVisible()
-  await expect(page.locator('#approvals-mode')).toHaveText('Auto-approve on')
+  await expect(page.locator('#approvals-mode')).toHaveText('Approving routine calls')
 
   await menu.getByRole('button', { name: 'Finish setup…' }).click()
   await expect(menu.getByText('Review all pending changes to your tool settings, including approvals, before applying them.')).toBeVisible()

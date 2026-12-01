@@ -213,6 +213,7 @@ export function approvalsMenu({ changed, listChanged, row }) {
   }
 
   apply.addEventListener('click', sync)
+  draw()
 
   return {
     box,
@@ -234,7 +235,7 @@ export function approvalsMenu({ changed, listChanged, row }) {
       state.pending = undefined
       state.back = undefined
       state.said = undefined
-      draw()
+      take(undefined)
     },
   }
 }

@@ -54,37 +54,25 @@ func readMenu(files fs.FS) (menuDefinition, error) {
 // menuActions is what each item of the right-click menu does; a switch
 // is given its new value.
 func (s *shell) menuActions() map[string]func(on bool) {
+	apply := func(change func(bool) error) func(bool) {
+		return func(on bool) {
+			if err := change(on); err != nil {
+				log.Print(err)
+				s.comeBackOpenedWith(eventSettingsShown, panelOpening{Refusal: err.Error()})
+			}
+		}
+	}
 	return map[string]func(on bool){
-		"animate": func(on bool) {
-			if err := s.setAnimate(on); err != nil {
-				log.Print(err)
-			}
-		},
-		"dimWhenIdle": func(on bool) {
-			if err := s.setDimWhenIdle(on); err != nil {
-				log.Print(err)
-			}
-		},
-		"smallCompanion": func(on bool) {
-			if err := s.setSmallCompanion(on); err != nil {
-				log.Print(err)
-			}
-		},
-		"startAtLogin": func(on bool) {
-			if err := s.changeStartAtLogin(on); err != nil {
-				log.Print(err)
-			}
-		},
-		checkForUpdatesID: func(on bool) {
-			if err := s.changeCheckForUpdates(on); err != nil {
-				log.Print(err)
-			}
-		},
-		"shortcut":     func(bool) { s.openSettings() },
-		"sendShortcut": func(bool) { s.comeBackOpenedOn(eventSendSettingsShown) },
-		updateID:       func(bool) { s.runUpdate() },
-		"hide":         func(bool) { s.hide() },
-		"quit":         func(bool) { s.askQuit() },
+		"animate":         apply(s.setAnimate),
+		"dimWhenIdle":     apply(s.setDimWhenIdle),
+		"smallCompanion":  apply(s.setSmallCompanion),
+		"startAtLogin":    apply(s.changeStartAtLogin),
+		checkForUpdatesID: apply(s.changeCheckForUpdates),
+		"shortcut":        func(bool) { s.openSettings() },
+		"sendShortcut":    func(bool) { s.comeBackOpenedOn(eventSendSettingsShown) },
+		updateID:          func(bool) { s.runUpdate() },
+		"hide":            func(bool) { s.hide() },
+		"quit":            func(bool) { s.askQuit() },
 	}
 }
 

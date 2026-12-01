@@ -24,7 +24,7 @@ Click the companion circle, or press its shortcut, to open the list. Type to sea
 | Archived | Closed chats, and chats you archived in their app. |
 
 {% <details summary="Details: keys"> %}
-Open **Keyboard shortcuts** from ⋯.
+Open **Keyboard shortcuts** from ⋯ to see the keys and why a global shortcut is inactive.
 
 | Key | What it does |
 |-----|--------------|
@@ -34,6 +34,7 @@ Open **Keyboard shortcuts** from ⋯.
 | Arrows, Enter | Move through chats or menu items. Enter opens or sends. |
 | Escape | Cancel, clear search, or close the list. |
 | F2 | Rename the selected chat. |
+| Shift+F10 or Menu | Open the selected chat’s menu. |
 | ? | Show shortcuts with a chat focused and no search. |
 {% </details> %}
 
@@ -203,7 +204,7 @@ A row shows the title, the agent's latest reply in one line, and a meta line. A 
 
 An idle Claude Code chat created by `/clear` starts under **Active**. Later commands, replies, and waits follow the usual grouping.
 
-The [approvals chip](@/docs/cli-reference/companion.md#approvals) shows **Auto-approve on** (yolo) or **Reviewers answer** (review). Hover for details or choose **Ask me**. In ⋯, use [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews changes to your tools’ settings.
+The [permissions chip](@/docs/cli-reference/companion.md#approvals) shows **Approving routine calls** (yolo) or **Reviewer decides** (review). Hover for details or choose **Ask me**. In ⋯, use [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews changes to your tools’ settings.
 
 Hover a row, shell line or approval pill, or select a row with the arrow keys, for a tooltip. It never covers the row, and closes on a key, scroll or click.
 
