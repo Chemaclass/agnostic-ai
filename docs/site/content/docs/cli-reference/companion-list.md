@@ -32,9 +32,14 @@ Open **Keyboard shortcuts** from ⋯.
 | Cmd+Shift+V (Ctrl+Shift+V elsewhere) | Open the picker, keeping search. |
 | Tab | After opening or searching, focus a chat. |
 | Arrows, Enter | Move through chats or menu items. Enter opens or sends. |
-| Escape | Cancel, clear search, or close the list. |
+| Escape | Cancel, dismiss an error, clear search, or close the list. |
 | F2 | Rename the selected chat. |
 | ? | Show shortcuts with a chat focused and no search. |
+
+Use Tab to reach a long message history or shell command, then Page Up or Page Down to scroll it.
+
+When the list refreshes, the focused action keeps the keyboard. If the action disappears, focus returns to its chat or group. If that disappears too, focus returns to search.
+
 {% </details> %}
 
 ## Open a chat {#open-a-chat}
@@ -205,7 +210,7 @@ An idle Claude Code chat created by `/clear` starts under **Active**. Later comm
 
 The [approvals chip](@/docs/cli-reference/companion.md#approvals) shows **Auto-approve on** (yolo) or **Reviewers answer** (review). Hover for details or choose **Ask me**. In ⋯, use [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews changes to your tools’ settings.
 
-Hover a row, shell line or approval pill, or select a row with the arrow keys, for a tooltip. It never covers the row, and closes on a key, scroll or click.
+Hover a row, shell line or approval pill, or select a row with the arrow keys, for a tooltip. The tooltip shows the full title when it is cut off, stays clear of the row, and closes on a key, scroll or click.
 
 A chat started with [`conversations start`](@/docs/cli-reference/conversations.md#the-link-line) sits under its parent in the same group.
 

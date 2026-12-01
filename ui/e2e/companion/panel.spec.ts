@@ -721,6 +721,40 @@ test('a refused pin leaves the chat in place and reports the error', async ({ pa
   expect(await calledPaths(page)).not.toContain('/api/open')
 })
 
+test('a mark error stays until dismissed by button or Escape, before Escape clears the search', async ({ page }) => {
+  await page.clock.install({ time: NOW })
+  await openPanel(page, 'mark-failure')
+  const search = page.getByLabel('Search every conversation')
+  await search.fill('Draft')
+  const target = row(page, 'Draft the release notes')
+  const error = page.locator('#toast[role=alert]')
+  for (const dismiss of ['button', 'Escape']) {
+    await target.click({ button: 'right' })
+    await pinItem(page).click()
+    await expect(error).toContainText('the marks file is read-only')
+    await page.clock.fastForward(10_000)
+    await expect(error).toBeVisible()
+    if (dismiss === 'button') await error.getByRole('button', { name: 'Dismiss error' }).click()
+    else await page.keyboard.press('Escape')
+    await expect(error).toBeHidden()
+    await expect(search).toHaveValue('Draft')
+  }
+  expect(await calledPaths(page)).not.toContain('/api/panel/hide')
+})
+
+test('an informational toast clears after 3.2 seconds', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-write'])
+  await page.clock.install({ time: NOW })
+  await openPanel(page)
+  await row(page, 'Draft the release notes').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Copy session ID' }).click()
+  const info = page.locator('#toast[role=status]')
+  await expect(info).toHaveText('Session ID copied.')
+  await expect(info).toBeVisible()
+  await page.clock.fastForward(3200)
+  await expect(info).toBeHidden()
+})
+
 test('the circle unfolds a pinned wait and Mark all as read keeps its pin', async ({ page }) => {
   await openPanel(page, 'pins')
   const target = row(page, 'Fix the Windows smoke job')
@@ -1756,6 +1790,21 @@ test('a thread prioritizes pasteable messages while automatic delivery holds a r
   await page.clock.fastForward('01:01')
   await expect(primary).toHaveAttribute('data-mailbox-control', 'type-1')
   await expect(thread.locator('#mailbox-details-meta')).toContainText('Automatic delivery could not be checked.')
+})
+
+test('Tab reaches the mailbox history so the keyboard can scroll through older messages', async ({ page }) => {
+  await openPanel(page, 'mailbox-cap')
+  await mailboxSummary(page).press('Enter')
+  const thread = mailboxThread(page)
+  await expect(thread.getByText('Parser question 8')).toBeVisible()
+  await thread.getByRole('button', { name: 'Hide thread card' }).press('Tab')
+  const messages = thread.getByRole('region', { name: 'Messages', exact: true })
+  await expect(messages).toBeFocused()
+  await expect(messages).toHaveCSS('outline-width', '2px')
+  await page.keyboard.press('End')
+  await expect(thread.getByText('Parser question 8')).toBeInViewport()
+  await page.keyboard.press('Home')
+  await expect(thread.getByText('Parser question 1')).toBeInViewport()
 })
 
 test('the message after the mailbox cap is refused, and Allow 8 more raises the cap', async ({ page }) => {
@@ -3534,6 +3583,30 @@ test('Stop on a shell line confirms that shell, and the line follows the stop', 
   await expect(noticeCard(page)).toContainText('Processes still running (PIDs 841).')
 })
 
+test('Shift+Tab reaches the long shell command before confirming a stop', async ({ page }) => {
+  const longCommand = 'printf ' + 'example-argument '.repeat(130) + 'last-example'
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    const waiting = data.view.conversations.find((chat: { id: string }) => chat.id === 'shell-blocked')
+    waiting.stuckShells[0].command = longCommand
+    await route.fulfill({ response, json: data })
+  })
+  await openPanel(page, 'stuck-shells')
+  await row(page, 'Preview the reporting changes').getByRole('button', { name: /^Stop shell:/ }).press('Enter')
+  const dialog = shellDialog(page)
+  await dialog.getByRole('button', { name: 'Cancel' }).press('Shift+Tab')
+  const command = dialog.getByRole('region', { name: 'Shell command' })
+  await expect(command).toBeFocused()
+  await expect(command).toHaveText(longCommand)
+  await expect(command).toHaveCSS('outline-width', '2px')
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => command.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(await calledPaths(page)).not.toContain('/api/stop-shell')
+})
+
 test('a row waiting only on a shell shows a terminal, and its confirm has no working line', async ({ page }) => {
   await openPanel(page, 'stuck-shells')
   const waiting = row(page, 'Preview the reporting changes')
@@ -3547,6 +3620,40 @@ test('a row waiting only on a shell shows a terminal, and its confirm has no wor
   await expect(page.locator('.shell-warning.is-stopped')).toHaveText('Shell stopped.')
   await expect(page.locator('.shell-warning.is-stopped')).not.toHaveCSS('color', ALERT_RED)
   expect(await calledPaths(page)).not.toContain('/api/open')
+})
+
+test('a shell button keeps focus through a refresh, then its row takes focus when the button is gone', async ({ page }) => {
+  await openPanel(page, 'stuck-shells')
+  const waiting = row(page, 'Preview the reporting changes')
+  const keep = waiting.getByRole('button', { name: 'Keep running: bash scripts/run-preview.bash' })
+  await keep.focus()
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(row(page, 'Answer the review comments')).toBeVisible()
+  await expect(keep).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(keep).toHaveCount(0)
+  await expect(waiting).toBeFocused()
+  expect(await calledPaths(page)).not.toContain('/api/open')
+})
+
+test('Mark all as read keeps focus through a refresh and Enter marks the visible chats', async ({ page }) => {
+  await openPanel(page, 'needs-you')
+  const mark = markAllRead(page)
+  await mark.focus()
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(row(page, 'Answer the review comments')).toBeVisible()
+  await expect(mark).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => calledPaths(page)).toContain('/api/mark')
+  expect(await calledPaths(page)).not.toContain('/api/open')
+})
+
+test('a list refresh that removes the focused control and its chat returns focus to search', async ({ page }) => {
+  await openPanel(page, 'stuck-shells')
+  await row(page, 'Preview the reporting changes').getByRole('button', { name: /^Keep running/ }).focus()
+  expect((await page.request.post('/dev/fixture', { data: { name: 'empty' } })).ok()).toBe(true)
+  await expect(page.getByText('No conversations yet')).toBeVisible()
+  await expect(page.getByLabel('Search every conversation')).toBeFocused()
 })
 
 test('Tab reaches the shell buttons, and Enter and Space press them without opening the chat', async ({ page }) => {
@@ -3564,7 +3671,7 @@ test('Tab reaches the shell buttons, and Enter and Space press them without open
   await keep.focus()
   await page.keyboard.press('Enter')
   await expect(groupTitle(page, 'Active')).toBeVisible()
-  await expect(page.getByLabel('Search every conversation')).toBeFocused()
+  await expect(waiting).toBeFocused()
   await expect(row(page, 'Preview the reporting changes')).not.toHaveClass(/needs-you/)
   expect(await calledPaths(page)).not.toContain('/api/open')
 })
@@ -4945,6 +5052,27 @@ test('every row under Needs you says why, even one whose reply is withheld', asy
   for (const needing of await page.locator('.row.needs-you').all()) {
     await expect(needing.locator('.needs-reason, .approval')).toHaveCount(1)
   }
+})
+
+test('a clipped chat title starts its hover and keyboard tooltip, and a short title stays out', async ({ page }) => {
+  await openPanel(page, 'long-names')
+  const long = row(page, 'Investigate why the nightly integration run')
+  const title = long.locator('.title')
+  const full = await title.innerText()
+  expect(await title.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+  await title.hover()
+  await expect(tooltip(page)).toHaveText(full + '\n' + await title.getAttribute('data-tooltip'))
+
+  await page.getByLabel('Search every conversation').focus()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await expect(tooltip(page)).toHaveText(full + '\n' + await long.getAttribute('data-tooltip'))
+  const short = row(page, 'Untitled conversation').locator('.title')
+  expect(await short.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(false)
+  await short.hover()
+  await expect(tooltip(page)).toBeVisible()
+  await expect(tooltip(page)).toHaveText((await short.getAttribute('data-tooltip'))!)
+  await expect(tooltip(page)).not.toContainText(await short.innerText())
 })
 
 test('the row tooltip names the hovered row, never covers it, and follows a redraw under a still pointer', async ({ page }) => {

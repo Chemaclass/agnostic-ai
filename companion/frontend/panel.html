@@ -103,7 +103,7 @@
         </button>
       </header>
       <p class="mailbox-muted" id="mailbox-details-meta"></p>
-      <div class="mailbox-messages" id="mailbox-messages"></div>
+      <div class="mailbox-messages" id="mailbox-messages" role="region" aria-label="Messages" tabindex="0"></div>
       <p id="mailbox-result" role="status" hidden></p>
       <div class="mailbox-actions" id="mailbox-thread-actions"></div>
     </section>
@@ -145,7 +145,7 @@
     <section class="notice confirm" id="stop-shell-dialog" role="alertdialog" aria-modal="true" aria-labelledby="stop-shell-title" aria-describedby="stop-shell-command stop-shell-details stop-shell-working" hidden>
       <p class="confirm-title" id="stop-shell-title">Stop shell?</p>
       <select class="stop-shell-choice" id="stop-shell-choice" aria-label="Choose a shell" hidden></select>
-      <code class="stop-shell-command" id="stop-shell-command" hidden></code>
+      <code class="stop-shell-command" id="stop-shell-command" role="region" aria-label="Shell command" tabindex="0" hidden></code>
       <p class="confirm-details" id="stop-shell-details" hidden></p>
       <p class="confirm-details" id="stop-shell-working" hidden></p>
       <div class="notice-actions confirm-actions">
@@ -235,7 +235,13 @@
         <button class="menu-item is-danger" id="stop-session" type="button" role="menuitem" title="Ends this Claude Code chat’s running process and keeps its transcript.">Stop chat…</button>
       </div>
     </div>
-    <p class="toast" id="toast" role="status" data-tone="info" hidden><svg class="tone-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.6L14 13H2zM8 6.7v3.1M8 11.3v.1"/></svg><span id="toast-text"></span></p>
+    <div class="toast" id="toast" role="status" data-tone="info" hidden>
+      <svg class="tone-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2.6L14 13H2zM8 6.7v3.1M8 11.3v.1"/></svg>
+      <span id="toast-text"></span>
+      <button class="icon-button notice-dismiss" id="toast-dismiss" type="button" aria-label="Dismiss error" title="Dismiss error" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>
+      </button>
+    </div>
   </main>
   <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
 </body>
