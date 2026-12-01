@@ -5,7 +5,54 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestRollback_LeavesOutputUntouchedWhenItsBackupFails(t *testing.T) {
+	t.Parallel()
+	const original = "original\n"
+	for _, action := range []string{"write", "detailed write", "remove copy"} {
+		t.Run(action, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "notes.md")
+			testutil.WriteFile(t, path, original)
+			stamp := time.Unix(1600000000, 0)
+			if err := os.Chtimes(path, stamp, stamp); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(path+".bak", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			sess := NewSession()
+			sess.SetBackup(true)
+			sess.StartTransaction()
+			if action == "detailed write" {
+				sess.StartDetailedRecording()
+			}
+			var err error
+			if action == "remove copy" {
+				_, err = sess.RemoveCopy(path, ContentSum(original), false)
+			} else {
+				err = sess.WriteFile(path, "replacement", false)
+			}
+			if err == nil {
+				t.Fatal("expected backup to fail")
+			}
+			if err := sess.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !info.ModTime().Equal(stamp) {
+				t.Errorf("rollback rewrote %s after its backup failed", path)
+			}
+		})
+	}
+}
 
 func TestWriteFile_BackupCreatesBakWhenContentDiffers(t *testing.T) {
 	t.Parallel()

@@ -350,6 +350,12 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		if err := ensureParent(); err != nil {
 			return err
 		}
+		if backup && action == "update" {
+			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
+				return fmt.Errorf("backup %s: %w", path, err)
+			}
+			s.noteBackup(path)
+		}
 		// Log pre-write state for rollback (only for actual writes, not skips).
 		if transacting {
 			var pre []byte
@@ -363,12 +369,6 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			s.mu.Lock()
 			s.txLog = append(s.txLog, txEntry{path: path, content: pre, mode: preMode})
 			s.mu.Unlock()
-		}
-		if backup && action == "update" {
-			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
-				return fmt.Errorf("backup %s: %w", path, err)
-			}
-			s.noteBackup(path)
 		}
 		if err := writeFileAt(path, content, mode, enforceMode); err != nil {
 			return fmt.Errorf("write %s: %w", path, err)
@@ -384,6 +384,14 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 
 	if err := ensureParent(); err != nil {
 		return err
+	}
+	if backup {
+		if existing, err := cur.bytes(); err == nil && string(existing) != content {
+			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
+				return fmt.Errorf("backup %s: %w", path, err)
+			}
+			s.noteBackup(path)
+		}
 	}
 	// Log pre-write state for rollback.
 	if transacting {
@@ -404,14 +412,6 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		s.mu.Unlock()
 	}
 
-	if backup {
-		if existing, err := cur.bytes(); err == nil && string(existing) != content {
-			if err := writeBackup(path+".bak", existing, sourcePerm(cur.stat())); err != nil {
-				return fmt.Errorf("backup %s: %w", path, err)
-			}
-			s.noteBackup(path)
-		}
-	}
 	if err := writeFileAt(path, content, mode, enforceMode); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}

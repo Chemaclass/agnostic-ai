@@ -57,6 +57,7 @@ agnostic-ai sync --only claude,cursor
 - `--dry-run --diff` also names each generated file a full sync removes because its spec is gone.
 - A shared settings file that keeps your own keys shows as a diff, not a removal. `--check`, `--plan`, and plain `--dry-run` report it as changed.
 - `--dry-run --diff` stops where sync would stop on a hand edit, and exits 0 on drift.
+- If `--backup` cannot save a backup, rollback leaves the original file alone unless sync already changed it.
 - `--backup` adds each ignored output's `.bak` to the managed `.gitignore` block, when that block is on. Any other backup sync made, such as one for an output no longer generated, goes in `.git/info/exclude`.
 - `--allow-empty-targets` with `--dry-run` (plain, `--diff`, or `--json`) names each file the real run removes and changes nothing.
 

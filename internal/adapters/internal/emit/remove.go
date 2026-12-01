@@ -256,8 +256,9 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 	ownershipReads.RLock()
 	defer ownershipReads.RUnlock()
 
+	var entry txEntry
 	if transacting {
-		entry := txEntry{path: path, content: existing, mode: filePerm}
+		entry = txEntry{path: path, content: existing, mode: filePerm}
 		if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
 			link, err := os.Readlink(path)
 			if err != nil {
@@ -267,9 +268,6 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 		} else if statErr == nil {
 			entry.mode = info.Mode().Perm()
 		}
-		s.mu.Lock()
-		s.txLog = append(s.txLog, entry)
-		s.mu.Unlock()
 	}
 
 	if backup {
@@ -278,8 +276,14 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 		}
 		s.noteBackup(path)
 	}
-	if err := os.Remove(path); err != nil && !IsAbsent(err) {
-		return false, fmt.Errorf("remove %s: %w", path, err)
+	if err := os.Remove(path); err != nil {
+		if !IsAbsent(err) {
+			return false, fmt.Errorf("remove %s: %w", path, err)
+		}
+	} else if transacting {
+		s.mu.Lock()
+		s.txLog = append(s.txLog, entry)
+		s.mu.Unlock()
 	}
 
 	if detailing {

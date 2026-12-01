@@ -46,7 +46,7 @@ agnostic-ai sync
 agnostic-ai sync --check
 ```
 
-If you selected Claude Code and Codex, `AGENTS.md` contains your note and `CLAUDE.md` points to it. Edit `.agnostic-ai/AGNOSTIC_AI.md` and sync again to update both. Sync replaces generated files and saves hand edits in `.bak` files. Use `agnostic-ai revert` to restore them, or `agnostic-ai sync --keep-edits` to leave edited outputs in place.
+If you selected Claude Code and Codex, `AGENTS.md` contains your note and `CLAUDE.md` points to it. Edit `.agnostic-ai/AGNOSTIC_AI.md` and sync again to update both. Sync saves hand edits in `.bak` files. If `sync --backup` fails to save a backup, rollback leaves an untouched original alone. Use `agnostic-ai revert` to restore backups, or `agnostic-ai sync --keep-edits` to leave edited outputs in place.
 
 Interactive commands check project-dependent flags before offering an upgrade. Run `agnostic-ai upgrade` to update a global npm install in the prefix where it lives. See the [installation guide](https://agnostic-ai.org/docs/installation/) for Homebrew, the install script, Windows, and Go.
 
