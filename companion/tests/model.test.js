@@ -1001,8 +1001,8 @@ for (const mode of ['review', 'yolo']) {
 }
 
 test('the header names the mode only while approvals answer prompts', () => {
-  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'yolo' }), { mode: 'yolo', label: 'Auto-approve on', title: 'Approvals: routine prompts are approved for you' })
-  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'review' }), { mode: 'review', label: 'Reviewers answer', title: "Approvals: your tools' reviewers answer routine prompts" })
+  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'yolo' }), { mode: 'yolo', label: 'Approving routine calls', title: 'Permissions: Approve routine calls for me' })
+  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'review' }), { mode: 'review', label: 'Reviewer decides', title: "Permissions: Let the tool's reviewer decide" })
   assert.equal(approvalsHeaderOf({ approvalsMode: 'ask' }), undefined)
   assert.equal(approvalsHeaderOf({}), undefined)
   assert.equal(approvalsHeaderOf(undefined), undefined)
@@ -1683,7 +1683,10 @@ test('question mark opens shortcut help only from the normal focused list', () =
 test('the shared panel shortcuts keep their contexts and use the platform paste chord', async () => {
   const { readFile } = await import('node:fs/promises')
   const { shortcutHelp } = JSON.parse(await readFile(new URL('../frontend/menu.json', import.meta.url), 'utf8'))
-  assert.deepEqual(shortcutHelp.map((row) => row.id), ['tab', 'arrows', 'enter', 'rename', 'escape', 'paste', 'help'])
+  assert.deepEqual(shortcutHelp.map((row) => row.id), ['tab', 'arrows', 'enter', 'rename', 'menu', 'escape', 'paste', 'help'])
+  const chatMenu = shortcutHelp.find((row) => row.id === 'menu')
+  assert.deepEqual(chatMenu.keys, ['Shift', 'F10'])
+  assert.match(chatMenu.description, /Menu key/)
   assert.ok(shortcutHelp.every((row) => row.label && row.description && row.keys.length))
   assert.deepEqual(shortcutHelpRowsOf(shortcutHelp, true).find((row) => row.id === 'paste').keys, ['⌘', '⇧', 'V'])
   assert.deepEqual(shortcutHelpRowsOf(shortcutHelp, false).find((row) => row.id === 'paste').keys, ['Ctrl', 'Shift', 'V'])

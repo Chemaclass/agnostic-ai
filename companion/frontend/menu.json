@@ -11,6 +11,7 @@
     { "id": "arrows", "keys": ["↑", "↓"], "label": "Select a chat", "description": "In search or the conversation list, move to the previous or next chat." },
     { "id": "enter", "keys": ["Enter"], "label": "Open the selected chat", "description": "In search or on a chat row, open that chat. In the paste picker, send the copied text to it." },
     { "id": "rename", "keys": ["F2"], "label": "Rename a chat", "description": "On a selected chat that supports rename, edit its name." },
+    { "id": "menu", "keys": ["Shift", "F10"], "label": "Open a chat’s menu", "description": "On the selected chat, press Shift+F10 or the Menu key to see its actions." },
     { "id": "escape", "keys": ["Esc"], "label": "Close or go back", "description": "Close the current sheet, question or menu first. Otherwise leave the paste picker, clear search, then hide the panel." },
     { "id": "paste", "keys": ["paste"], "label": "Send copied text", "description": "While the panel is open, enter or leave the chat picker for copied text." },
     { "id": "help", "keys": ["?"], "label": "Show keyboard shortcuts", "description": "With the normal conversation list focused and search empty, open this sheet." }

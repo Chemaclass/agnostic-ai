@@ -614,8 +614,8 @@ export function approvedToggleOf(conversation, open) {
 
 /** The active approvals modes the header chip names: a short label, and the sentence its tooltip says. */
 const APPROVALS_MODE_LABELS = {
-  review: { label: 'Reviewers answer', title: 'Approvals: your tools\' reviewers answer routine prompts' },
-  yolo: { label: 'Auto-approve on', title: 'Approvals: routine prompts are approved for you' },
+  review: { label: 'Reviewer decides', title: "Permissions: Let the tool's reviewer decide" },
+  yolo: { label: 'Approving routine calls', title: 'Permissions: Approve routine calls for me' },
 }
 
 /**

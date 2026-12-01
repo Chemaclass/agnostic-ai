@@ -3449,9 +3449,9 @@ test('the header names the approvals mode in a chip and Ask me switches agnostic
   await expect(page.locator('#approvals-bar')).toBeHidden()
 
   await openPanel(page, 'auto-approvals')
-  const sentence = 'Approvals: routine prompts are approved for you'
+  const sentence = 'Permissions: Approve routine calls for me'
   const chip = page.getByRole('group', { name: sentence })
-  await expect(chip).toContainText('Auto-approve on')
+  await expect(chip).toContainText('Approving routine calls')
   await expect(chip).toHaveAttribute('title', sentence)
   // The chip sits in the header row: the list starts where it starts with no chip.
   expect((await chip.boundingBox())!.y).toBeLessThan((await page.locator('.search').boundingBox())!.y + 20)
@@ -3460,7 +3460,7 @@ test('the header names the approvals mode in a chip and Ask me switches agnostic
   await chip.getByRole('button', { name: 'Ask me' }).click()
   expect((await asked).postDataJSON()).toEqual({ mode: 'ask' })
   await expect(chip).toBeHidden()
-  await expect(page.locator('#toast-text')).toHaveText('Approvals set to ask. Your tool may still use its own reviewer.')
+  await expect(page.locator('#toast-text')).toHaveText('Permission requests come to you again. Your tool may still use its own reviewer.')
 })
 
 test('under Needs you, permission waits come before a question', async ({ page }) => {

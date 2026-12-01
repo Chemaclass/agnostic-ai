@@ -781,10 +781,11 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
       comeBack()
       emit('send-shown', 'bottom-right')
     },
-    // Stands in for Open from anywhere in the circle's right-click menu.
-    'POST /dev/open-settings': (request, response) => {
+    // The circle's menu opens Settings to change the shortcut or show why a switch failed.
+    'POST /dev/open-settings': async (request, response) => {
+      const { refusal } = await bodyOf(request)
       noContent(response)
-      emit('settings-shown', 'bottom-right')
+      emit('settings-shown', refusal ? { from: 'bottom-right', refusal } : 'bottom-right')
     },
     // Stands in for Send copied text in the circle's right-click menu.
     'POST /dev/open-send-settings': (request, response) => {

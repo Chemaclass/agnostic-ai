@@ -137,6 +137,26 @@ test('global shortcuts follow changed preferences while the sheet stays open', a
   await expect(globals).toContainText('⌘⇧K')
 })
 
+test('the shortcuts sheet names each inactive global shortcut and why', async ({ page }) => {
+  await openPanel(page)
+  await page.route('**/api/preferences', async (route) => {
+    const preferences = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...preferences, shortcutProblem: 'Another app holds the open keys.', sendShortcutProblem: 'The send keys are already in use.' } })
+  })
+  await firstRow(page).focus()
+  await page.keyboard.press('?')
+  const rows = sheet(page).locator('#shortcut-help-global > div')
+  const open = rows.filter({ hasText: 'Open from anywhere' })
+  const send = rows.filter({ hasText: 'Send copied text' })
+  await expect(open.locator('dt')).toContainText('not active')
+  await expect(open.locator('dd')).toHaveText('Another app holds the open keys.')
+  await expect(send.locator('dt')).toContainText('not active')
+  await expect(send.locator('dd')).toHaveText('The send keys are already in use.')
+  await page.request.post('/api/preferences/shortcut', { data: { shortcut: 'Cmd+Shift+K' } })
+  await expect(open).toContainText('⌘⇧K')
+  await expect(open).not.toContainText('not active')
+})
+
 test('the sheet holds list keys and the paste picker suppresses question mark help', async ({ page }) => {
   await openPanel(page)
   await firstRow(page).focus()

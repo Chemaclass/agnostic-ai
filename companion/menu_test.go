@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -40,7 +41,7 @@ func (f *fakeAutostart) IsEnabled() (bool, error) { return f.enabled, nil }
 // menuShell is a shell whose right-click menu is built from the shared list.
 func menuShell(t *testing.T) (*shell, *[]appearance, *[]preferences, *application.Menu) {
 	t.Helper()
-	s := shellWith(t, &fakeShortcuts{})
+	s, _ := placedShell(t)
 	looks, prefs := []appearance{}, []preferences{}
 	s.tell = func(a appearance) { looks = append(looks, a) }
 	s.tellPreferences = func(p preferences) { prefs = append(prefs, p) }
@@ -276,6 +277,40 @@ func TestNativeStartAtLogin_ShowsTheSystemValueWhenRefused(t *testing.T) {
 	}
 	if len(*prefs) == 0 || (*prefs)[len(*prefs)-1].StartAtLogin {
 		t.Errorf("the list was told %+v", *prefs)
+	}
+}
+
+func TestRefusedNativeSwitch_OpensSettingsWithTheReason(t *testing.T) {
+	for _, tc := range []struct{ id, reason string }{
+		{"animate", "save the animation choice"},
+		{"dimWhenIdle", "save the dim choice"},
+		{"smallCompanion", "save the circle size"},
+		{"startAtLogin", "change start at login: not allowed"},
+		{checkForUpdatesID, "save check for updates"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			s, _ := placedShell(t)
+			s.login.(*fakeAutostart).refuse = errors.New("not allowed")
+			s.settingsPath = t.TempDir()
+
+			s.menuActions()[tc.id](true)
+
+			panel := s.panel.(*fakeWindow)
+			if !panel.IsVisible() || !slices.Equal(panel.events, []string{eventSettingsShown}) {
+				t.Fatalf("panel visible %v, events %v", panel.IsVisible(), panel.events)
+			}
+			data, err := json.Marshal(panel.eventData[0][0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var settings struct{ From, Refusal string }
+			if err := json.Unmarshal(data, &settings); err != nil {
+				t.Fatal(err)
+			}
+			if settings.From == "" || !strings.Contains(settings.Refusal, tc.reason) {
+				t.Errorf("settings event = %s, want the panel corner and %q", data, tc.reason)
+			}
+		})
 	}
 }
 
