@@ -1,6 +1,6 @@
 +++
 title = "Companion list"
-description = "How to open, message, rename, mark, archive and delete chats in the Companion list."
+description = "Open, message, rename, mark or delete a Companion chat. See how chats are grouped and archived."
 weight = 47
 
 [extra]
@@ -9,11 +9,11 @@ group = "Reference"
 
 # Companion list
 
-Select a conversation in the [companion](@/docs/cli-reference/companion.md) to open it in its original tool.
+The [companion](@/docs/cli-reference/companion.md) opens chats in their original tools.
 
 ## The list {#the-list}
 
-Click the circle or press its shortcut to open the list. Type to search. The dashboard icon opens the web interface.
+Open the list with the circle or its shortcut. Type to search. The dashboard icon opens the web interface.
 
 | Group | What it holds |
 |-------|---------------|
@@ -32,10 +32,15 @@ Open **Keyboard shortcuts** from ⋯. Inactive global shortcuts show the reason.
 | Cmd+Shift+V (Ctrl+Shift+V elsewhere) | Open the picker, keeping search. |
 | Tab | After opening or searching, focus a chat. |
 | Arrows, Enter | Navigate chats or menus. Enter opens or sends. |
-| Escape | Cancel, clear search, or close the list. |
+| Escape | Cancel, dismiss an error, clear search, or close the list. |
 | F2 | Rename the selected chat. |
 | Shift+F10 or Menu | Open the selected chat’s menu. |
 | ? | Show shortcuts with a chat focused and no search. |
+
+Tab to a long message history or shell command, then scroll with Page Up or Page Down.
+
+A refresh preserves focus. If an action disappears, focus returns to its chat or group, or to search if both are gone.
+
 {% </details> %}
 
 ## Open a chat {#open-a-chat}
@@ -48,18 +53,18 @@ Open **Keyboard shortcuts** from ⋯. Inactive global shortcuts show the reason.
 | Claude Code `--bg` session | Selects the tab that runs `claude attach`, or opens one. |
 | Anything else | Opens its app, editor or browser. |
 
-If a chat does not open, the reason stays above the list until dismissed or another chat opens.
+If opening fails, the reason stays until you dismiss it or open another chat.
 
 {% <details summary="Details: tabs, background sessions, slow opens, resume command"> %}
-- The first time, macOS asks to let the companion control each terminal app.
-- An ended terminal chat resumes in a new tab of the app it last ran in.
+- macOS asks once for permission to control each terminal app.
+- Ended chats resume in a new tab of their last terminal app.
 - On Linux an ended terminal chat resumes in a new `x-terminal-emulator` window. It runs in your shell, so its startup files set `PATH`. Without that command, or with no display, the list offers **Copy resume command**. A chat that last ran in WezTerm, kitty or Konsole resumes in a new tab there instead.
 - On Linux, WezTerm, kitty, Konsole and tmux inside them select the tab. The window can stay behind. For GNOME Terminal, Ptyxis, Alacritty, foot, xterm, Tilix and Xfce Terminal, the notice names the terminal and device.
 - When only the app can come forward, the list stays open and says where the chat runs.
-- Codex can find a tab after a delayed first prompt. After the earlier chat ends, the companion can switch to a possible tab if it finds one live Codex chat and one terminal in the project. A successful switch marks a **New reply** as read. The list stays closed after the switch. Reopen it to see the **Possible Codex tab** notice. Check the terminal tab before pasting.
+- After a delayed first Codex prompt, the companion can switch to a possible tab once the earlier chat ends and only one live Codex chat and terminal remain in the project. Switching marks a **New reply** as read. Reopen the list for the **Possible Codex tab** notice and check the tab before pasting.
 - `claude --bg` runs in Claude's own background service, not in a terminal app.
-- The tab is found by its short id, such as `e3469759`, or its exact full name. A tab attached with the start of an id or part of a name is not recognized, since it may be another session.
-- With no such tab, a new tab runs `claude attach <id>` in the session's folder, in the app it last ran in when it remembers one.
+- The companion finds the tab by its short id, such as `e3469759`, or its exact full name. A partial id or name could match another session.
+- If it finds no tab, it runs `claude attach <id>` in a new tab in the session's folder, using its last known terminal app.
 - `claude` is looked up on `PATH`, then in `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin` and `/usr/local/bin`.
 - Leaving that tab does not stop the session.
 - When switching fails, or `claude agents` cannot run or does not list the session, the list offers the `claude attach` command to copy, or says to find its id with `claude agents` and run `claude attach <id>`.
@@ -204,7 +209,7 @@ An idle Claude Code chat created by `/clear` starts under **Active**. Later comm
 
 The [permissions chip](@/docs/cli-reference/companion.md#approvals) shows **Approving routine calls** (yolo) or **Reviewer decides** (review). Hover for details or choose **Ask me**. Under ⋯, enable [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews tool settings changes.
 
-Hover a row, shell line or approval pill, or select a row with the arrow keys, for a tooltip. It never covers the row, and closes on a key, scroll or click.
+Hover a row, shell line or approval pill, or select a row with the arrows. The tooltip shows clipped titles in full, stays clear of the row, and closes on a key, scroll or click.
 
 A chat started with [`conversations start`](@/docs/cli-reference/conversations.md#the-link-line) sits under its parent in the same group.
 

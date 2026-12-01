@@ -40,6 +40,19 @@ test('Approve sends the id and digest the row showed, opens nothing, and the req
   expect((await calls(page)).map((call) => call.path)).not.toContain('/api/open')
 })
 
+test('Approve keeps keyboard focus through a list refresh and answers the same request', async ({ page }) => {
+  await openPanel(page)
+  const approve = row(page, 'Clean the build folder').getByRole('button', { name: 'Approve' })
+  await approve.focus()
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(row(page, 'Answer the review comments')).toBeVisible()
+  await expect(approve).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(async () => (await calls(page)).filter((call) => call.path === '/api/approvals/decide').map((call) => call.body))
+    .toEqual([{ id: 'a1b2', digest: 'digest-a1b2', decision: 'approve' }])
+  expect((await calls(page)).map((call) => call.path)).not.toContain('/api/open')
+})
+
 test('Deny on the first of two requests shows the next one, whose buttons come on after a moment', async ({ page }) => {
   await openPanel(page)
   const edit = row(page, 'Webhooks v2 dashboard')

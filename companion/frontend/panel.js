@@ -27,6 +27,7 @@ const list = document.getElementById('list')
 const summary = document.getElementById('summary')
 const toast = document.getElementById('toast')
 const toastText = document.getElementById('toast-text')
+const toastDismiss = document.getElementById('toast-dismiss')
 const approvalsBar = document.getElementById('approvals-bar')
 const approvalsMode = document.getElementById('approvals-mode')
 const approvalsAsk = document.getElementById('approvals-ask')
@@ -220,6 +221,7 @@ function actionButton(iconName, label, press) {
   const button = element('button', 'action')
   button.type = 'button'
   button.title = label
+  button.dataset.control = iconName
   button.setAttribute('aria-label', label)
   button.append(icon(iconName, '0 0 16 16'))
   button.addEventListener('click', (event) => {
@@ -295,6 +297,7 @@ function sessionTitleOf(ref) {
 /** A path conflict's reason line: a button that opens the session's claims, where it can release or dismiss. */
 function conflictLine(conversation, text) {
   const line = element('button', 'needs-reason is-conflict', text)
+  line.dataset.control = 'conflict'
   line.type = 'button'
   line.addEventListener('click', (event) => {
     event.stopPropagation()
@@ -306,6 +309,7 @@ function conflictLine(conversation, text) {
 /** The meta line's chip for a session that claims files: it opens that session's claims. */
 function claimChip(conversation, text) {
   const chip = element('button', 'claim-chip', text)
+  chip.dataset.control = 'claims'
   chip.type = 'button'
   chip.setAttribute('aria-label', `${text} by ${titleOf(conversation)}`)
   chip.addEventListener('click', (event) => {
@@ -430,8 +434,9 @@ function shellKeyOf(shell) {
   return shell.pid + ':' + shell.procStart
 }
 
-function shellButton(label, accessibleName, press) {
+function shellButton(shell, label, accessibleName, press) {
   const button = element('button', 'shell-action', label)
+  button.dataset.control = shellKeyOf(shell) + ':' + label
   button.type = 'button'
   button.setAttribute('aria-label', accessibleName)
   button.addEventListener('click', (event) => {
@@ -474,8 +479,8 @@ function shellLine(conversation, shell, label, now, stacked) {
   line.classList.toggle('is-kept', Boolean(shell.keptUntil))
   line.classList.toggle('is-stacked', stacked)
   const buttons = element('span', 'shell-actions')
-  if (!shell.keptUntil) buttons.append(shellButton('Keep running', 'Keep running: ' + command, () => keepRunning(conversation, shell)))
-  buttons.append(shellButton('Stop', 'Stop shell: ' + command, () => openStopShell(conversation, shell)))
+  if (!shell.keptUntil) buttons.append(shellButton(shell, 'Keep running', 'Keep running: ' + command, () => keepRunning(conversation, shell)))
+  buttons.append(shellButton(shell, 'Stop', 'Stop shell: ' + command, () => openStopShell(conversation, shell)))
   line.append(buttons)
   return line
 }
@@ -499,7 +504,6 @@ async function keepRunning(conversation, shell) {
   redrawKeepingKeys()
 }
 
-/** A redraw that removed the focused button gives the keys back to the search, as a menu item does. */
 function redrawKeepingKeys() {
   draw({ force: true })
   if (!document.activeElement || document.activeElement === document.body) queryInput.focus()
@@ -556,6 +560,7 @@ function heldRequest(held, key) {
   if (held.inTerminal) actions.push(['Answer in terminal', 'release'])
   for (const [label, decision] of actions) {
     const button = element('button', 'held-action is-' + decision, label)
+    button.dataset.control = [held.id, held.digest, decision].join(':')
     button.type = 'button'
     button.disabled = off
     button.addEventListener('click', (event) => {
@@ -625,11 +630,9 @@ function helpersToggle(conversation, key) {
   toggle.addEventListener('click', (event) => {
     // The toggle sits inside the row, which opens on a click.
     event.stopPropagation()
-    const focused = document.activeElement === toggle
     if (open) state.helpersOpen.delete(key)
     else state.helpersOpen.add(key)
     draw({ force: true })
-    if (focused) refocus(`.helpers-toggle[aria-controls="${helpersId(key)}"]`)
   })
   return toggle
 }
@@ -646,22 +649,15 @@ function approvedLine(conversation, key, now) {
   toggle.addEventListener('click', (event) => {
     // The toggle sits inside the row, which opens on a click.
     event.stopPropagation()
-    const focused = document.activeElement === toggle
     if (open) state.approvedOpen.delete(key)
     else state.approvedOpen.add(key)
     draw({ force: true })
-    if (focused) refocus(`.approved-toggle[aria-controls="${approvedId(key)}"]`)
   })
   const line = element('div', 'approved')
   line.append(toggle)
   // The list folds out inside the row, so it reads as part of it.
   if (open) line.append(approvedList(conversation, key, now))
   return line
-}
-
-/** Gives the keys back to the control a redraw replaced, as the person left them on it. */
-function refocus(selector) {
-  document.querySelector(selector)?.focus({ preventScroll: true })
 }
 
 /** The requests approvals approved for a chat, newest first, folded out under it. */
@@ -704,10 +700,12 @@ function helperMark() {
 function helperList(conversation, key, now) {
   const box = element('div', 'helpers')
   box.id = helpersId(key)
+  box.dataset.row = rowId(key)
   const { rows, more } = helperRowsOf(conversation, state.helpersAll.has(key))
   for (const node of rows) box.append(helperNode(conversation, key, node, now))
   if (more > 0) {
     const button = element('button', 'helpers-more', `+${more} more`)
+    button.dataset.control = 'more'
     button.type = 'button'
     button.addEventListener('click', () => {
       state.helpersAll.add(key)
@@ -731,11 +729,9 @@ function helperNode(conversation, key, node, now) {
   toggle.setAttribute('aria-controls', helpersId(nodeKey))
   toggle.addEventListener('click', (event) => {
     event.stopPropagation()
-    const focused = document.activeElement === toggle
     if (open) state.helpersShut.add(nodeKey)
     else state.helpersShut.delete(nodeKey)
     draw({ force: true })
-    if (focused) refocus(`.helpers-toggle[aria-controls="${helpersId(nodeKey)}"]`)
   })
   item.append(toggle)
   if (open) {
@@ -749,6 +745,7 @@ function helperNode(conversation, key, node, now) {
 
 function helperRow(conversation, helper, now) {
   const row = element('button', 'helper-row')
+  row.dataset.control = 'helper:' + helper.id
   row.type = 'button'
   const text = element('span', 'text')
   text.append(element('span', 'title', helperTitleOf(helper)))
@@ -783,6 +780,7 @@ function renamableTitle(conversation, rowTip) {
 
 function renameField(conversation, renaming) {
   const input = element('input', 'title rename')
+  input.dataset.control = 'rename'
   input.type = 'text'
   input.value = renaming.draft
   input.spellcheck = false
@@ -838,15 +836,16 @@ function groupHead(group, toRead) {
   if (unread && (group.id !== 'pinned' || folded)) title.append(element('span', 'unread-count', unread))
   title.dataset.group = group.id
   title.addEventListener('click', () => {
-    const focused = document.activeElement === title
     state.folded.set(group.id, !folded)
     draw({ force: true })
-    if (focused) refocus(`.group-title[data-group="${group.id}"]`)
   })
   const head = element('div', 'group-head')
+  head.id = 'group-' + group.id
+  title.dataset.control = 'fold'
   head.append(title)
   if (toRead?.length) {
     const all = element('button', 'group-action', 'Mark all as read')
+    all.dataset.control = 'read'
     all.type = 'button'
     all.title = 'Mark each shown chat that needs you as read without opening it. A chat that waits on a permission or a path conflict still needs you.'
     all.addEventListener('click', () => markAll(toRead, 'seen', (conversation) => stillWaits(state.view, conversation)))
@@ -854,6 +853,7 @@ function groupHead(group, toRead) {
   }
   if (group.id === 'active') {
     const all = element('button', 'group-action', 'Mark all complete')
+    all.dataset.control = 'complete'
     all.type = 'button'
     all.title = 'Mark every active conversation complete, until something new is written in it or it starts working'
     all.addEventListener('click', () => markAll(group.rows, 'completed', (conversation) => stillActive(state.view, conversation)))
@@ -912,6 +912,28 @@ async function askAgain() {
   await afterChange(version)
 }
 
+function listFocus() {
+  const active = document.activeElement
+  const section = active.closest('#list > *')
+  if (!section) return
+  const attribute = ['data-control', 'aria-controls', 'id'].find((name) => active.hasAttribute(name))
+  return {
+    element: active,
+    section: section.id,
+    row: section.matches('.row') ? section.id : section.dataset.row,
+    control: active !== section && attribute && `[${attribute}="${CSS.escape(active.getAttribute(attribute))}"]:not(:disabled)`,
+  }
+}
+
+function restoreListFocus(focus) {
+  const section = document.getElementById(focus.section)
+  const control = focus.control && section?.querySelector(focus.control)
+  const target = control || document.getElementById(focus.row) || section?.querySelector('.group-title') || queryInput
+  // The redraw moves focus on the user's behalf while an old unpin may still be loading.
+  if (pendingPinMove?.focus === focus.element) pendingPinMove.focus = target
+  target.focus({ preventScroll: true })
+}
+
 function draw({ force } = { force: false }) {
   // A new list would take the dragged row away; it waits until the drag ends.
   if (handoff.press?.dragging && !force) return
@@ -927,7 +949,7 @@ function draw({ force } = { force: false }) {
   note.hidden = said === ''
   note.textContent = said
   drawApprovals(state.view)
-  const focusedRow = document.activeElement.matches('#list .row') ? document.activeElement : null
+  const focus = listFocus()
   if (state.searching) {
     // The rows on screen answer another question, so they give way until this one's answer is here.
     state.drawn = undefined
@@ -935,7 +957,7 @@ function draw({ force } = { force: false }) {
     const waiting = element('div', 'empty is-searching')
     waiting.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
     list.replaceChildren(waiting)
-    if (focusedRow) queryInput.focus()
+    if (focus) restoreListFocus(focus)
     announceActive()
     return
   }
@@ -945,7 +967,7 @@ function draw({ force } = { force: false }) {
     summary.textContent = ''
     list.replaceChildren()
     if (!said) list.append(element('p', 'loading-conversations', 'Loading conversations…'))
-    if (focusedRow) queryInput.focus()
+    if (focus) restoreListFocus(focus)
     announceActive()
     return
   }
@@ -969,7 +991,7 @@ function draw({ force } = { force: false }) {
   list.replaceChildren()
   if (groups.length === 0) {
     list.append(emptyMessage(), ...asidesOf(view))
-    if (focusedRow) queryInput.focus()
+    if (focus) restoreListFocus(focus)
     announceActive()
     return
   }
@@ -985,7 +1007,11 @@ function draw({ force } = { force: false }) {
       list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation))))
       order += 1
       const threads = !state.pick && mailbox.rowsOf(conversation)
-      if (threads) list.append(threads)
+      if (threads) {
+        threads.dataset.row = rowId(keyOf(conversation))
+        threads.id = 'threads-' + threads.dataset.row
+        list.append(threads)
+      }
       if (workingHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
         list.append(helperList(conversation, keyOf(conversation), now))
       }
@@ -993,7 +1019,7 @@ function draw({ force } = { force: false }) {
   }
   list.append(...asidesOf(view))
   list.scrollTop = scroll
-  if (focusedRow) (document.getElementById(focusedRow.id) ?? queryInput).focus({ preventScroll: true })
+  if (focus) restoreListFocus(focus)
   mailbox.markRows()
   holdWorkPhase(list)
   announceActive()
@@ -1020,7 +1046,9 @@ function tipTargetOf(element) {
 
 function placeTip(target) {
   const row = target.closest('.row') ?? target
-  tooltip.textContent = target.dataset.tooltip
+  const title = row.querySelector('.title')
+  const clipped = (target === row || target === title) && title && title.scrollWidth > title.clientWidth
+  tooltip.textContent = (clipped ? title.textContent + '\n' : '') + target.dataset.tooltip
   tooltip.style.maxHeight = ''
   tooltip.hidden = false
   const box = row.getBoundingClientRect()
@@ -1300,14 +1328,22 @@ function activeConversation() {
 }
 
 let toastTimer
-/** A short answer over the foot for a moment; `tone` is `error` when what was asked did not happen. */
+function dismissToast() {
+  if (document.activeElement === toastDismiss) queryInput.focus()
+  toast.hidden = true
+}
+
+toastDismiss.addEventListener('click', dismissToast)
+
 function say(message, tone = 'info') {
+  if (tone !== 'error' && document.activeElement === toastDismiss) queryInput.focus()
+  toastDismiss.hidden = tone !== 'error'
   toast.dataset.tone = tone
   toast.setAttribute('role', roleOfTone(tone))
   toastText.textContent = message
   toast.hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.hidden = true }, TOAST_MS)
+  if (tone !== 'error') toastTimer = setTimeout(dismissToast, TOAST_MS)
 }
 
 /** Shows what a failed call said; anything else is a bug and is thrown on. */
@@ -2254,7 +2290,7 @@ deleteGo.addEventListener('click', async () => {
   } catch (error) {
     if (!(error instanceof CallError)) throw error
     closeDeleteConfirm()
-    // A refusal can list what is still on disk: it stays until dismissed, unlike the toast.
+    // A refusal can list what is still on disk.
     showOpenFailure({ message: error.message }, NOTICES.notDeleted)
     await afterChange()
     return
@@ -2900,6 +2936,7 @@ const updateLog = document.getElementById('update-log')
 const updateRetry = document.getElementById('update-retry')
 /** The status whose message was dismissed; a new status shows again. */
 let updateDismissed
+let updateCopyFallback
 
 const updateGo = document.getElementById('update-go')
 const updateCommand = document.getElementById('update-command')
@@ -2925,10 +2962,16 @@ function openUpdateConfirm() {
 }
 
 async function copyUpdateCommand(command, shell = 'a terminal') {
+  const update = JSON.stringify(settings.update)
   try {
     await navigator.clipboard.writeText(command)
   } catch {
-    say(`Could not copy it. Run ${command} in ${shell}.`, 'error')
+    if (JSON.stringify(settings.update) !== update) return
+    const status = updateMessageOf(settings.update)
+    updateCopyFallback = status?.command === command ? status : { text: `Run this in ${shell} to update.`, command }
+    updateDismissed = undefined
+    drawUpdateStatus()
+    say('Could not copy it. Select the update command above and copy it by hand.', 'error')
     return
   }
   say(`Copied ${command}. Paste it in ${shell}.`)
@@ -2941,7 +2984,7 @@ function closeUpdateConfirm() {
 }
 
 function drawUpdateStatus() {
-  const message = updateMessageOf(settings.update)
+  const message = updateCopyFallback ?? updateMessageOf(settings.update)
   updateStatus.hidden = !message || JSON.stringify(settings.update) === updateDismissed
   if (!message) return
   updateText.textContent = message.text
@@ -2964,7 +3007,7 @@ updateGo.addEventListener('click', () => {
   else startUpdate(offered.version).catch(sayFailure)
 })
 updateCopy.addEventListener('click', () => {
-  const command = updateMessageOf(settings.update)?.command
+  const command = updateStatusCommand.textContent
   if (command) copyUpdateCommand(command, settings.update.commandShell)
 })
 updateRetry.addEventListener('click', () => startUpdate(settings.update.version).catch(sayFailure))
@@ -2987,6 +3030,7 @@ function showUpdate(update) {
   if (confirmedUpdate && ['version', 'state', 'manual', 'command', 'commandShell', 'terminal'].some((key) => confirmedUpdate[key] !== update[key])) {
     closeUpdateConfirm()
   }
+  if (JSON.stringify(update) !== JSON.stringify(settings.update)) updateCopyFallback = undefined
   settings.update = update
   if (JSON.stringify(update) !== updateDismissed) updateDismissed = undefined
   drawUpdateStatus()
@@ -3063,10 +3107,11 @@ document.addEventListener('keydown', (event) => {
         queryInput.focus()
       },
       mailbox: mailbox.escape,
+      error: dismissToast,
       search: clearSearch,
       panel: () => hidePanel().catch(sayFailure),
     }
-    closes[escapeTarget({ quitConfirmOpen: !quitConfirm.hidden, updateConfirmOpen: !updateConfirm.hidden, deleteConfirmOpen: !deleteConfirm.hidden, stopShellOpen: !stopShellDialog.hidden, stopSessionOpen: !stopSessionConfirm.hidden, rowMenuOpen: !rowMenu.hidden, renaming: state.renaming !== undefined, settingsOpen: Boolean(menuRequest), picking: state.pick !== undefined, mailboxOpen: mailbox.open, searching: queryInput.value !== '' })]()
+    closes[escapeTarget({ quitConfirmOpen: !quitConfirm.hidden, updateConfirmOpen: !updateConfirm.hidden, deleteConfirmOpen: !deleteConfirm.hidden, stopShellOpen: !stopShellDialog.hidden, stopSessionOpen: !stopSessionConfirm.hidden, rowMenuOpen: !rowMenu.hidden, renaming: state.renaming !== undefined, settingsOpen: Boolean(menuRequest), picking: state.pick !== undefined, mailboxOpen: mailbox.open, errorOpen: !toast.hidden && toast.dataset.tone === 'error', searching: queryInput.value !== '' })]()
     return
   }
   if (startsShortcutHelp(event, {

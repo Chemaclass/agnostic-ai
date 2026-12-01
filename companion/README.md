@@ -76,7 +76,7 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   The number on the circle always counts both.
 - A row names the chat's folder when it has one. When two folders in the list end in the
   same name, the row adds the parent folders that tell them apart, such as
-  `shop/api` and `billing/api`. Hover a row for its full folder path.
+  `shop/api` and `billing/api`. Hover a row for its full folder path and any title that was cut off.
 - Under its title, a row shows the agent's latest reply in one line: the
   question it asks you, or the start of its last message. Local Claude Code,
   Codex and Cursor chats show it. Cloud sessions do not yet.
@@ -88,7 +88,8 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   If a global shortcut is inactive, the sheet explains why.
 - **↑ ↓** move through the list and **Enter** opens the chat. So does a click
   anywhere on the row but its name. **Tab** focuses a chat after opening the list or using search.
-  **F2** renames the selected chat. **Shift+F10** or the **Menu** key opens its menu.
+  Focus stays on the same action when the list refreshes. **F2** renames the selected chat.
+  **Shift+F10** or the **Menu** key opens its menu.
   A running chat comes up in the Terminal, Ghostty, iTerm, WezTerm, kitty or Konsole tab that runs it, ready
   for typing. Inside tmux, its pane is selected first. When only the app can come forward, the list comes back and
   says where the chat runs. macOS asks once to let the companion control each app.
@@ -149,7 +150,7 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   Pinned, after search and the All, Local or Cloud choice. Folded groups are
   skipped. A chat
   that got a new message since the list was drawn keeps its place. If a mark
-  fails, the run stops there, those rows stay, and the list says why. The
+  fails, the run stops there, those rows stay, and the list says why. Press **Escape** or **Dismiss error** to close the message. The
   list holds every unread or waiting chat of any age, so with All chosen and
   no search the circle shows zero after the run.
 - On a chat under Archived, the same menu offers **Delete permanently…**. It

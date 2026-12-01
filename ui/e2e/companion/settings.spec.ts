@@ -647,6 +647,31 @@ for (const [name, command, shell] of [
   })
 }
 
+test('a refused update copy leaves the exact command selectable in the update notice', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('Permission denied')) } })
+  })
+  await page.request.post('/dev/fixture', { data: { name: 'update-npm-copy-windows' } })
+  await page.goto('/panel.html')
+  await page.getByRole('button', { name: 'Settings: update to v0.97.0 available', exact: true }).click()
+  await openUpdates(page)
+  await settingsMenu(page).getByRole('button', { name: 'Update to v0.97.0', exact: true }).click()
+  const offer = page.getByRole('alertdialog', { name: 'Update to v0.97.0', exact: true })
+  const command = await offer.locator('code').innerText()
+  await offer.getByRole('button', { name: 'Copy command' }).click()
+  await expect(offer).toBeHidden()
+
+  const status = page.getByRole('region', { name: 'Update' })
+  await expect(status.locator('code:visible')).toHaveText(command)
+  await expect(status.locator('code:visible')).toHaveCSS('user-select', 'text')
+  await expect(status).toContainText('PowerShell')
+  await expect(status.getByRole('button', { name: 'Copy command' })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss error' }).click()
+  await expect(status).toBeVisible()
+  await status.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(status).toBeHidden()
+})
+
 test('an open npm copy offer closes when its command is withdrawn for the same release', async ({ page }) => {
   const reset = await page.request.post('/dev/fixture', { data: { name: 'update-npm-copy' } })
   expect(reset.ok()).toBe(true)

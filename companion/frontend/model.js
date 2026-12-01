@@ -111,7 +111,7 @@ export function confirmsCandidate(press) {
   return press.isComposing === true || press.keyCode === 229
 }
 
-export function escapeTarget({ quitConfirmOpen, updateConfirmOpen, deleteConfirmOpen, stopShellOpen, stopSessionOpen, rowMenuOpen, renaming, settingsOpen, picking, mailboxOpen, searching }) {
+export function escapeTarget({ quitConfirmOpen, updateConfirmOpen, deleteConfirmOpen, stopShellOpen, stopSessionOpen, rowMenuOpen, renaming, settingsOpen, picking, mailboxOpen, errorOpen, searching }) {
   if (quitConfirmOpen) return 'quit-confirm'
   if (updateConfirmOpen) return 'update-confirm'
   if (deleteConfirmOpen) return 'delete-confirm'
@@ -122,6 +122,7 @@ export function escapeTarget({ quitConfirmOpen, updateConfirmOpen, deleteConfirm
   if (settingsOpen) return 'settings'
   if (picking) return 'pick'
   if (mailboxOpen) return 'mailbox'
+  if (errorOpen) return 'error'
   if (searching) return 'search'
   return 'panel'
 }
