@@ -142,7 +142,10 @@ func TestMaterialize_LoadsTheFullHandoffAsAnOrdinaryLayer(t *testing.T) {
 	template := "# Handoff\n" +
 		"tool: codex | date: 2026-10-05T14:02Z | branch: feat/x | head: abc1234\n" +
 		"worktree: /path/to/checkout | status: active | pr: none\n\n" +
-		"## Goal\n## Acceptance\n## Done\n## In progress\n## Next steps\n" +
+		"## Goal\n## Acceptance\n## Done\n## In progress\n\n" +
+		"| Delegate | Branch | Worktree | HEAD | Uncommitted changes | Last check and result | Unfinished step |\n" +
+		"| --- | --- | --- | --- | --- | --- | --- |\n\n" +
+		"## Next steps\n" +
 		"## Open decisions\n## Gotchas\n## Verify\n"
 	if !strings.Contains(skill.Body, template) {
 		t.Error("skill is missing the agreed handoff template")
