@@ -239,10 +239,18 @@ jobs:
             packages: ./internal/cli
             run: '^TestSync_'
             skip: ''
-          - shard: cli m-z
+          - shard: cli m-r
+            packages: ./internal/cli
+            run: '^Test[M-R]'
+            skip: ''
+          - shard: cli s
+            packages: ./internal/cli
+            run: '^TestS'
+            skip: '^TestSync_'
+          - shard: cli t-z
             packages: ./internal/cli
             run: ''
-            skip: '^Test([A-L]|Sync_)'
+            skip: '^Test[A-S]'
           - shard: integration a-b
             packages: ./tests/integration
             run: '^Test[A-B]'
@@ -286,10 +294,7 @@ jobs:
           go test -vet=all -timeout=10m -count=1 -race -run "$RUN" -skip "$SKIP" $packages
 
   # Split the macOS CLI race tests by name to stay within the job timeout.
-  # The last shard skips the first two, so new tests land in exactly one shard.
-  # The cli race suite uses the same shards as windows-full, so each stays
-  # well under the ten-minute limit on a slow macOS runner. The last shard
-  # skips the earlier ones, so a new test lands in exactly one shard.
+  # The last shard skips the earlier groups so every new test runs once.
   macos-cli:
     name: Test cli (macos-latest, ${{ matrix.shard }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

@@ -135,7 +135,7 @@ func TestCleanup_RemovesBackupOfRemovedOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(listed.String(), filepath.Join(".claude", "rules", "b.md.bak")) {
+	if !strings.Contains(listed.String(), ".claude/rules/b.md.bak") {
 		t.Errorf("dry-run should list the backup of the removed output, got:\n%s", listed.String())
 	}
 	if _, err := os.Stat(bak); err != nil {

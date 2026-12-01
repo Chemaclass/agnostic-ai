@@ -107,7 +107,7 @@ func TestRevertCmd_TextAndJSONReportTheSamePaths(t *testing.T) {
 	for _, line := range strings.Split(buf.String(), "\n") {
 		// A file line reads "    <action>: <path> ...".
 		if _, rest, ok := strings.Cut(line, ": "); ok && strings.HasPrefix(line, "    ") {
-			fromText = append(fromText, strings.Fields(rest)[0])
+			fromText = append(fromText, filepath.ToSlash(strings.Fields(rest)[0]))
 		}
 	}
 

@@ -98,6 +98,9 @@ func printImportNextSteps(root string, justImported ...string) {
 // files, as it did then.
 func sourcesInSpecs(root string) map[string]bool {
 	state := readStateFile(root)
+	outputs := respelled(state.OutputSums, filepath.ToSlash, func(path string, sums []string) string {
+		return matchingSum(root, path, sums)
+	})
 	byImport := map[string]bool{}
 	synced := map[string]bool{}
 	for _, rec := range state.SpecFileSums {
@@ -116,7 +119,7 @@ func sourcesInSpecs(root string) map[string]bool {
 		}
 		imports, recorded := state.ImportedFiles[tool]
 		trustOwn := byImport[tool] && !recorded
-		known[tool] = holdsNothingNew(root, tool, state.OutputSums, imports, trustOwn)
+		known[tool] = holdsNothingNew(root, tool, outputs, imports, trustOwn)
 	}
 	return known
 }

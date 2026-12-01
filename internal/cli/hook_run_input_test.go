@@ -103,7 +103,7 @@ func TestHookRun_JSONRunsNoTargetBeforeASetupError(t *testing.T) {
 // counted. Claude reads the rule as a literal tool name that misses;
 // Qoder reads it as a pattern that does not compile.
 func TestHookRun_JSONCountsNoTargetSkippedBeforeASetupError(t *testing.T) {
-	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: 'Ba[sh'\ncommand: 'touch ran'\n")
+	dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: 'Ba[sh'\ncommand: git\nargs: [init, ran]\n")
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, qoder]\n")
 
 	var stdout bytes.Buffer

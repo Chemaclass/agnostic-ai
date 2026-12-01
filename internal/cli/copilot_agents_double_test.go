@@ -219,7 +219,7 @@ func TestLint_CountsANativeCopilotFileAnotherTargetsRulesFileWrites(t *testing.T
 	runSyncOK(t)
 
 	line := copilotBudgetLine(t)
-	if !strings.Contains(line, ".github/copilot-instructions.md") || !strings.Contains(line, "AGENTS.md ") || strings.Contains(line, "COPILOT.md") {
+	if !strings.Contains(line, filepath.Join(".github", "copilot-instructions.md")) || !strings.Contains(line, "AGENTS.md ") || strings.Contains(line, "COPILOT.md") {
 		t.Errorf("copilot's line should count the native rules-file and AGENTS.md:\n%s", line)
 	}
 	out, err := runCLI(t, "explain", "--context", "--target", "copilot", "--json")

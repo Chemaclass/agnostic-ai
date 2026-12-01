@@ -5,6 +5,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -279,7 +280,7 @@ func TestSyncState_KeepsTheRecordedWritersAcrossLedgerRewrites(t *testing.T) {
 		t.Fatalf("sync --json: %v\n%s", err, out)
 	}
 	want := readStateFile(".").OutputTargets
-	if !slices.Equal(want[".claude/agents/helper.md"], []string{"claude"}) || !slices.Equal(want[".codex/agents/helper.toml"], []string{"codex"}) {
+	if !slices.Equal(want[filepath.FromSlash(".claude/agents/helper.md")], []string{"claude"}) || !slices.Equal(want[filepath.FromSlash(".codex/agents/helper.toml")], []string{"codex"}) {
 		t.Fatalf("sync recorded writers %v", want)
 	}
 	writeFile(t, ".claude/agents/mine.md", "---\nname: mine\ndescription: Mine\n---\nMine.\n")
@@ -293,7 +294,7 @@ func TestSyncState_KeepsTheRecordedWritersAcrossLedgerRewrites(t *testing.T) {
 		t.Fatalf("sync --only claude: %v\n%s", err, out)
 	}
 	got := readStateFile(".").OutputTargets
-	if !slices.Equal(got[".codex/agents/helper.toml"], []string{"codex"}) || !slices.Equal(got[".claude/agents/mine.md"], []string{"claude"}) {
+	if !slices.Equal(got[filepath.FromSlash(".codex/agents/helper.toml")], []string{"codex"}) || !slices.Equal(got[filepath.FromSlash(".claude/agents/mine.md")], []string{"claude"}) {
 		t.Errorf("partial sync lost or missed writers: %v", got)
 	}
 }

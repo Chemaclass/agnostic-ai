@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestSync_CodexGlobNoteGivesOneAdvice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync: %v\n%s", err, out)
 	}
-	want := `  note: .agnostic-ai/rules/no-console-log.md: codex: rule "no-console-log" is always loaded from AGENTS.md (native directory instructions cannot preserve selector "**/*.ts"); use whole-subtree globs such as src/api/** or set outputs.codex.nested-glob-rules: false`
+	want := "  note: " + filepath.Join(".agnostic-ai", "rules", "no-console-log.md") + `: codex: rule "no-console-log" is always loaded from AGENTS.md (native directory instructions cannot preserve selector "**/*.ts"); use whole-subtree globs such as src/api/** or set outputs.codex.nested-glob-rules: false`
 	found := false
 	for line := range strings.SplitSeq(out, "\n") {
 		if strings.Contains(line, "no-console-log") && strings.HasPrefix(line, "  note: ") {
