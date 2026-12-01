@@ -120,6 +120,7 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
 - Choose **Message another session…** on a local Claude Code or Codex chat to start
   a [mailbox thread](https://agnostic-ai.org/docs/mailbox/). Pick a receiver and send the default **Handoff** to hand a session over.
   Or drag the chat onto the receiver's row: the same form opens with both chats and **Handoff** chosen, and nothing is sent until **Send**.
+  Scroll the message fields to see claimed files or review details. Send, Cancel and the chat list stay in view.
   A waiting thread appears under both chats, names the other session and shows what needs to happen next.
   When automatic delivery is off or unknown, you can paste a single waiting message straight from the row if its receiver is running.
   If it has stopped, choose **Copy message** and paste after you resume the receiving chat.

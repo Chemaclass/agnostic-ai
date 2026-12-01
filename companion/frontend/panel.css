@@ -2064,6 +2064,24 @@ button:focus-visible {
   line-height: 1.4;
 }
 
+#mailbox-compose {
+  flex: 0 1 auto;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.mailbox-compose-fields {
+  display: grid;
+  gap: inherit;
+  overflow-y: auto;
+  margin: -4px;
+  padding: 4px;
+}
+
+.is-mailbox-composing .list {
+  min-height: 25%;
+}
+
 .mailbox-card[hidden] {
   display: none;
 }
