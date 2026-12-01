@@ -580,6 +580,32 @@ test.describe('overview', () => {
     }
   })
 
+  test('Enter saves a changed numeric setting once', async ({ page }) => {
+    const data = structuredClone(fixture)
+    const path = '.agnostic-ai/settings/defaults.yaml'
+    const key = 'session-retention-days'
+    const settings = data.sections.find((section: { id: string }) => section.id === 'settings')
+    Object.assign(settings.fields.find((field: { key: string }) => field.key === key), {
+      set: [{ spec: 'defaults', path, values: [{ key, type: 'text', value: '30' }] }],
+      editable: { kind: 'number', path },
+    })
+    await page.route('**/api/views/overview', (route) => route.fulfill({ json: data }))
+    const edits: unknown[] = []
+    await page.route('**/api/edit/field', (route) => {
+      edits.push(route.request().postDataJSON())
+      return route.fulfill({ json: { ok: true } })
+    })
+    await page.goto('/?view=settings&tab=preferences')
+    const days = page.getByRole('spinbutton', { name: 'Session retention value' })
+    await expect(days).toHaveValue('30')
+    await days.press('Enter')
+    await days.fill('')
+    await days.press('Enter')
+    await days.fill('45')
+    await days.press('Enter')
+    await expect.poll(() => edits).toEqual([{ audience: 'shared', path, key, value: 45, expected: '30' }])
+  })
+
   test('starts a field edit on the spec in effect and links user-level instructions only for retention', async ({ page }) => {
     await sourceOnly(page)
     const data = structuredClone(fixture)

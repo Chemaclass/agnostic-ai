@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { API, type KindSupport, type SectionItem, type SettingField, type TargetValue } from '../contract'
 import { EditError, postEdit } from '../api'
 import { useApp } from './app-context'
@@ -280,7 +280,7 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
   const locked = pending || settling || !!transaction.proposal
   const resetButton = audience === 'personal' && !transaction.supported && localCurrent !== undefined && <button type="button" className="button button-quiet" disabled={locked} onClick={reset}>{resetLabel}</button>
   const previewing = pending || settling || !transaction.ready
-  const preview = async (next: string | null, where: EditAudience, opener: HTMLButtonElement) => {
+  const preview = async (next: string | null, where: EditAudience, opener: HTMLElement | null) => {
     setError(undefined)
     setReloaded(false)
     conflict.current = false
@@ -296,8 +296,18 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
       } else conflict.current = true
     }
   }
+  const submitDisabled = overridden || (transaction.supported ? previewing : locked) || !value.trim() || value === current
+  function submitValue(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submitDisabled) return
+    if (transaction.supported) {
+      const submitter = event.nativeEvent instanceof SubmitEvent ? event.nativeEvent.submitter : null
+      const opener = valueRow.current?.querySelector<HTMLInputElement>('input:focus') ?? submitter
+      void preview(value, audience, opener)
+    } else void save(false)
+  }
   const shown = overridden ? undefined : audience === 'personal' ? (localCurrent !== undefined ? localSource?.path : undefined) : teamCurrent !== undefined ? teamSource?.path : undefined
-  return <>{sources(shown)}<div className="field-edit">
+  return <>{sources(shown)}<form className="field-edit" noValidate onSubmit={submitValue}>
     {(localCurrent !== undefined || wholePersonal) && <OverrideComparison shared={teamCurrent ?? (target ? valueAt(teamSource?.values ?? [], field.key) : undefined)} personal={localCurrent ?? valueAt(localSource?.values ?? [], field.key)} />}
     {overridden
       ? <div className="field-edit-row">
@@ -314,7 +324,7 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
             {allowed.map((option) => <option key={option} value={option}>{option}</option>)}
           </Select>
           : <input aria-label={valueLabel} type={edit.kind === 'number' ? 'number' : 'text'} min={edit.kind === 'number' ? 1 : undefined} step={edit.kind === 'number' ? 1 : undefined} value={value} placeholder={selectedCurrent === 'null' ? 'Cleared for you' : field.set.length > 0 && !current ? 'Not set in this file' : 'Not set'} onChange={(event) => setValue(event.target.value)} disabled={locked} />}
-        {!transaction.supported && <button type="button" className="button button-primary" disabled={locked || !value.trim() || value === current} onClick={() => save(false)}>Apply</button>}
+        {!transaction.supported && <button type="submit" className="button button-primary" disabled={submitDisabled}>Apply</button>}
         {!transaction.supported && audience === 'shared' && configured && <button type="button" className="button button-quiet" disabled={locked} onClick={() => save(true)}>{target ? resetLabel : 'Clear'}</button>}
         {resetButton}
       </div>}
@@ -325,7 +335,7 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
     </Notice>}
     {transaction.supported && <div className="field-edit-row field-edit-apply">
       <span className="muted">Apply to your tools now:</span>
-      {!overridden && <button type="button" className="button" disabled={previewing || !value.trim() || value === current} onClick={(event) => { void preview(value, audience, event.currentTarget) }}>Preview</button>}
+      {!overridden && <button type="submit" className="button" disabled={submitDisabled}>Preview</button>}
       {!overridden && audience === 'shared' && configured && <button type="button" className="button button-quiet" disabled={previewing} onClick={(event) => { void preview(null, 'shared', event.currentTarget) }}>{target ? 'Preview using the value for every tool' : 'Preview removal'}</button>}
       {audience === 'personal' && localCurrent !== undefined && <button type="button" className="button button-quiet" disabled={previewing} onClick={(event) => { void preview(null, 'personal', event.currentTarget) }}>Preview local reset</button>}
       {transaction.preparing && <span className="muted">Preparing preview…</span>}
@@ -340,5 +350,5 @@ function FieldEditForm({ field, files, sources, target, toolLabel, path, setPath
       {audience === 'shared' && !configured && field.set.length > 0 && paths.length <= 1 && path && <>Saves to <Code>{path}</Code> · </>}
       {!transaction.supported && <>Run <Code>{syncCommand}</Code> to apply.</>}
     </p>
-  </div></>
+  </form></>
 }
