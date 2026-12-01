@@ -363,6 +363,42 @@ test('edits a personal-only list in the selected spec when multiple shared files
   expect(await editSentBy(page, () => row.getByRole('button', { name: 'Preview', exact: true }).click())).toMatchObject({ path: shared, before: ['shell(git push origin main)'], audience: 'personal' })
 })
 
+test('keeps keyboard focus through protected path edits', async ({ page }) => {
+  const { authority } = await setup(page)
+  const field = authority.fields!.find((field) => field.key === 'protected')!
+  field.editable = { kind: 'protected-list', path: shared }
+  await page.route('**/api/edit/protected', (route) => {
+    const body = route.request().postDataJSON()
+    if (body.action === 'apply') {
+      field.set = [{ spec: 'permissions', path: shared, values: [{ key: 'protected.paths', type: 'list', list: body.protected.paths }] }]
+    }
+    return route.fulfill({ json: {
+      schemaVersion: 'protected-edit/v1', file: shared, audience: 'shared', before: null, protected: body.protected,
+      diff: '+  - composer.lock', expected: 'preview-token', syncCommand: 'agnostic-ai sync', ...(body.action === 'apply' ? { ok: true } : {}),
+    } })
+  })
+  await page.reload()
+  const row = page.locator('.authority-also-row').filter({ has: page.getByText('Protected paths', { exact: true }) })
+  const add = row.getByRole('button', { name: 'Add paths' })
+  const paths = row.getByRole('textbox', { name: 'Paths to protect' })
+  const preview = row.getByRole('region', { name: 'Protected paths change preview' })
+
+  await add.press('Enter')
+  await expect(paths).toBeFocused()
+  await row.getByRole('button', { name: 'Cancel' }).press('Enter')
+  await expect(add).toBeFocused()
+
+  await add.press('Enter')
+  await page.keyboard.type('composer.lock')
+  await row.getByRole('button', { name: 'Preview' }).press('Enter')
+  await expect(preview).toBeFocused()
+  await preview.getByRole('button', { name: 'Edit', exact: true }).press('Enter')
+  await expect(paths).toBeFocused()
+  await row.getByRole('button', { name: 'Preview' }).press('Enter')
+  await preview.getByRole('button', { name: 'Apply' }).press('Enter')
+  await expect(row.getByRole('button', { name: 'Edit paths' })).toBeFocused()
+})
+
 test('shows a local protected: null as protection turned off and resets it to the project paths', async ({ page }) => {
   const { authority } = await setup(page)
   const field = authority.fields!.find((field) => field.key === 'protected')!

@@ -52,13 +52,25 @@ function ProtectedForm({ field, files, sources, path, select }: ProtectedEditorP
   const [inherited, setInherited] = useState(current.shared)
   const refreshing = useRef(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const previewRegion = useRef<HTMLElement>(null)
   const editButton = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
   const settleFrom = useRef<object | null>(null)
   const [settling, setSettling] = useState(false)
   useEffect(() => {
     active.current = true
     return () => { active.current = false }
   }, [])
+  useEffect(() => {
+    if (preview || editing) {
+      const target = preview ? previewRegion.current : textarea.current
+      target?.focus()
+      restoreFocus.current = true
+    } else if (restoreFocus.current && !settling) {
+      editButton.current?.focus()
+      restoreFocus.current = false
+    }
+  }, [editing, preview, settling])
   useEffect(() => {
     if (settleFrom.current && app.overviewRevision !== settleFrom.current) {
       settleFrom.current = null
@@ -160,7 +172,7 @@ function ProtectedForm({ field, files, sources, path, select }: ProtectedEditorP
       </div>
     </form>}
     {editing && path && !preview && <p className="muted permission-destination">{where} file: {local && !current.personalPath ? <>an overlay for <Code>{path}</Code></> : <Code>{local ? current.personalPath : path}</Code>}</p>}
-    {preview && <section tabIndex={-1} className="permission-preview" aria-label={`${field.label} change preview`} aria-busy={!!pending}>
+    {preview && <section ref={previewRegion} tabIndex={-1} className="permission-preview" aria-label={`${field.label} change preview`} aria-busy={!!pending}>
       <div className="permission-preview-head">
         <h3>{preview.protected === null ? local ? 'Use project paths' : 'Remove protected paths' : `Protect ${preview.protected.paths.length} path${preview.protected.paths.length === 1 ? '' : 's'}`}</h3>
         <div className="field-edit-row">
