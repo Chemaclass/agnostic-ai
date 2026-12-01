@@ -169,7 +169,7 @@ func explainContext(cfg *config.Config, b spec.Bundle, target, file string) (exp
 		if load.target == target {
 			report.Contributions = append(report.Contributions, load.context...)
 			for _, source := range load.inlinedRules {
-				startupRules[source] = true
+				startupRules[filepath.ToSlash(source)] = true
 			}
 		}
 	}

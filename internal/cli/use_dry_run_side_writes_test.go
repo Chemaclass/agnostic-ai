@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // A spec that takes over a JSON value the user wrote makes the sync save
@@ -42,9 +44,7 @@ func TestUseDryRun_PlansNoBackupWhenADanglingLinkTakesTheName(t *testing.T) {
 	}
 	writeFile(t, "opencode.json", `{"permission": {"read": "ask", "edit": "ask"}}`+"\n")
 	writeFile(t, ".agnostic-ai/settings/policy.yaml", "permissions:\n  allow: [Read]\n")
-	if err := os.Symlink("gone.json", "opencode.json.bak"); err != nil {
-		t.Fatal(err)
-	}
+	testutil.SymlinkOrSkip(t, "gone.json", "opencode.json.bak")
 
 	out := assertDryRunMatchesRealRun(t, dir, "gemini")
 
@@ -76,10 +76,11 @@ func TestUseDryRun_PlansAMergedSettingsChangeOverAHandEdit(t *testing.T) {
 
 	out := assertDryRunMatchesRealRun(t, dir, "codex")
 
-	if !strings.Contains(out, "  would change .claude/settings.json\n") || strings.Contains(out, "keep .claude/settings.json") {
+	settingsPath := filepath.Join(".claude", "settings.json")
+	if !strings.Contains(out, "  would change "+settingsPath+"\n") || strings.Contains(out, "keep "+settingsPath) {
 		t.Errorf("the plan should change the merged settings:\n%s", out)
 	}
-	got := readFile(t, filepath.Join(dir, ".claude", "settings.json"))
+	got := readFile(t, filepath.Join(dir, settingsPath))
 	if !strings.Contains(got, `"theme": "dark"`) || !strings.Contains(got, "echo two") {
 		t.Errorf("the real run should keep the theme and write the hook:\n%s", got)
 	}
@@ -113,6 +114,7 @@ func writeSharedSkillsConfig(t *testing.T, shared bool) {
 // the plan lists the link (#4188).
 func TestUseDryRun_PlansASharedSkillLink(t *testing.T) {
 	dir := sharedSkillsProject(t, false)
+	testutil.SymlinkOrSkip(t, dir, filepath.Join(t.TempDir(), "probe"))
 	writeSharedSkillsConfig(t, true)
 
 	out, err := useOutput(t, "use", "--dry-run", "claude")
@@ -130,7 +132,7 @@ func TestUseDryRun_PlansASharedSkillLink(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the real run made no link at %s: %v", link, err)
 	}
-	want := "  would link " + filepath.ToSlash(link) + " to " + filepath.ToSlash(target) + "\n"
+	want := "  would link " + link + " to " + target + "\n"
 	if !strings.Contains(out, want) {
 		t.Errorf("the plan misses %q:\n%s", want, out)
 	}
@@ -161,6 +163,7 @@ func TestUseDryRun_PlansCopiesWhereNoLinkCanBeMade(t *testing.T) {
 // with Claude's own copy; the plan lists that (#4188).
 func TestUseDryRun_PlansASharedSkillLinkRemoval(t *testing.T) {
 	dir := sharedSkillsProject(t, true)
+	testutil.SymlinkOrSkip(t, dir, filepath.Join(t.TempDir(), "probe"))
 	link := filepath.Join(".claude", "skills", "rev")
 	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("the shared sync made no link at %s: %v", link, err)
@@ -174,7 +177,7 @@ func TestUseDryRun_PlansASharedSkillLinkRemoval(t *testing.T) {
 	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("the dry run changed %s: %v", link, err)
 	}
-	want := "  would replace the link " + filepath.ToSlash(link) + " with its own files\n"
+	want := "  would replace the link " + link + " with its own files\n"
 	if !strings.Contains(out, want) {
 		t.Errorf("the plan misses %q:\n%s", want, out)
 	}

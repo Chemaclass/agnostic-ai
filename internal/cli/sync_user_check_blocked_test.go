@@ -50,11 +50,11 @@ func TestSyncUserCheck_SettingsConflictIsBlockedWithItsAdvice(t *testing.T) {
 	if len(gh) != 2 {
 		t.Fatalf("want two annotations:\n%s", out)
 	}
-	if want := "::error file=" + p + "::" + p + ` is blocked: model is "gpt-6-sol", set outside agnostic-ai`; !strings.HasPrefix(gh[0], want) ||
+	if want := "::error file=" + githubProp(p) + "::" + p + ` is blocked: model is "gpt-6-sol", set outside agnostic-ai`; !strings.HasPrefix(gh[0], want) ||
 		!strings.HasSuffix(gh[0], "; or run "+fix+" --backup to overwrite and keep a .bak copy") {
 		t.Errorf("blocked annotation = %q", gh[0])
 	}
-	if want := "::error file=" + agents + "::" + agents + " is missing; run " + fix + " to generate it, once nothing else stops sync"; gh[1] != want {
+	if want := "::error file=" + githubProp(agents) + "::" + agents + " is missing; run " + fix + " to generate it, once nothing else stops sync"; gh[1] != want {
 		t.Errorf("missing annotation = %q, want %q", gh[1], want)
 	}
 

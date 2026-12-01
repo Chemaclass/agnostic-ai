@@ -162,7 +162,7 @@ func TestHookRun_IfPayloadMistakeIsCodedAndABrokenRuleIsNot(t *testing.T) {
 				{"broken rule", "Bash(git *", `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push"}}`, false},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: '"+tc.rule+"'\ncommand: 'true'\n")
+					dir := hookRunProject(t, "name: guard\nevent: PreToolUse\nmatcher: Bash\nif: '"+tc.rule+"'\ncommand: git\nargs: [--version]\n")
 					writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+target+"]\n")
 					payload := filepath.Join(dir, "payload.json")
 					writeFile(t, payload, tc.body)

@@ -12,6 +12,39 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
+func TestUseDryRun_SnapshotLeavesOutTheProjectLock(t *testing.T) {
+	dir := t.TempDir()
+	lock := filepath.Join(defaultBaseDir, projectLockName)
+	writeFile(t, filepath.Join(dir, lock), "held")
+	writeFile(t, filepath.Join(dir, "nested", projectLockName), "project file")
+
+	tree, err := snapshotPreviewTree(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tree[filepath.ToSlash(lock)]; ok {
+		t.Error("snapshot includes the command's own lock")
+	}
+	if _, ok := tree["nested/"+projectLockName]; !ok {
+		t.Error("snapshot missed a project file with the same name as the lock")
+	}
+}
+
+func TestUseDryRun_LeavesOutTheLockInALinkedSpecDirectory(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, filepath.Join(dir, "specs", "AGNOSTIC_AI.md"), "# Project\n")
+	testutil.SymlinkOrSkip(t, "specs", filepath.Join(dir, defaultBaseDir))
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [codex]\n")
+
+	out, err := useOutput(t, "use", "claude", "--dry-run")
+	if err != nil {
+		t.Fatalf("use --dry-run: %v\n%s", err, out)
+	}
+	if strings.Contains(out, projectLockName) || strings.Contains(out, ".sync-state") || !strings.Contains(out, "would create CLAUDE.md") {
+		t.Errorf("plan for a project with linked specs:\n%s", out)
+	}
+}
+
 // useDryRunProject makes a project folder and a HOME of its own, and
 // returns both.
 func useDryRunProject(t *testing.T) (dir, home string) {
@@ -97,13 +130,13 @@ func TestUseDryRun_FreshProject(t *testing.T) {
 		"would create agnostic-ai.yaml with targets: claude, codex",
 		"  would create .gitignore",
 		"import plan:",
-		"  would write .agnostic-ai/AGNOSTIC_AI.md",
-		"  would write .agnostic-ai/mcps/fs.yaml",
+		"  would write " + filepath.FromSlash(".agnostic-ai/AGNOSTIC_AI.md"),
+		"  would write " + filepath.FromSlash(".agnostic-ai/mcps/fs.yaml"),
 		"dry-run: 2 files would be written",
 		"sync plan:",
-		"  would create .agents/skills/handoff/SKILL.md",
-		"  would create .claude/skills/handoff/SKILL.md",
-		"  would create .codex/config.toml",
+		"  would create " + filepath.FromSlash(".agents/skills/handoff/SKILL.md"),
+		"  would create " + filepath.FromSlash(".claude/skills/handoff/SKILL.md"),
+		"  would create " + filepath.FromSlash(".codex/config.toml"),
 		"  would change .gitignore",
 		"  would change .mcp.json",
 		"  would create .worktreeinclude",
@@ -172,13 +205,13 @@ func TestUseDryRun_ImportsTheToolsNativeFiles(t *testing.T) {
 	assertLines(t, out, []string{
 		"would add claude to targets in agnostic-ai.yaml",
 		"import plan:",
-		"  would write .agnostic-ai/agents/rev.md",
-		"  would write .agnostic-ai/rules/style.md",
+		"  would write " + filepath.FromSlash(".agnostic-ai/agents/rev.md"),
+		"  would write " + filepath.FromSlash(".agnostic-ai/rules/style.md"),
 		"dry-run: 2 files would be written",
 		"sync plan:",
-		"  would change .claude/agents/rev.md",
-		"  would change .claude/rules/style.md",
-		"  would create .codex/agents/rev.toml",
+		"  would change " + filepath.FromSlash(".claude/agents/rev.md"),
+		"  would change " + filepath.FromSlash(".claude/rules/style.md"),
+		"  would create " + filepath.FromSlash(".codex/agents/rev.toml"),
 		"  would change AGENTS.md",
 		"  would create CLAUDE.md",
 		"✓ would sync 2 targets",
@@ -222,7 +255,7 @@ func TestUseDryRun_NamesTheBackupOfAHandEdit(t *testing.T) {
 		"would add codex to targets in agnostic-ai.yaml",
 		"import plan: no tool config to import",
 		"sync plan:",
-		"  would create .codex/config.toml",
+		"  would create " + filepath.FromSlash(".codex/config.toml"),
 		"  would change .mcp.json",
 		"  would save the hand edit to .mcp.json as .mcp.json.bak",
 		"  would create AGENTS.md",
@@ -275,7 +308,7 @@ func useRunChanges(before, after map[string]string) []string {
 	var paths []string
 	skip := func(path string) bool {
 		path = filepath.ToSlash(path)
-		return path == ".agnostic-ai/.sync-state" || path == ".agnostic-ai/.command-lock" || strings.HasPrefix(after[path], "<dir")
+		return path == ".agnostic-ai/.sync-state" || path == ".agnostic-ai/.command-lock"
 	}
 	for path, data := range after {
 		if old, ok := before[path]; (!ok || old != data) && !skip(path) && !strings.HasPrefix(data, "<dir") {

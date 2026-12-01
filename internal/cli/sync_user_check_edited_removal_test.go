@@ -36,7 +36,7 @@ func TestSyncUserCheck_EditedFilePendingRemovalSaysHowToKeepTheEdit(t *testing.T
 		t.Fatalf("--check --format github passed:\n%s", out)
 	}
 	p := filepath.ToSlash(skill)
-	wantGitHub := "::error file=" + p + "::" + p + " was edited since the last user-level sync and is no longer generated; move the edit into " + filepath.ToSlash(source) +
+	wantGitHub := "::error file=" + githubProp(p) + "::" + p + " was edited since the last user-level sync and is no longer generated; move the edit into " + filepath.ToSlash(source) +
 		" to keep it, or run agnostic-ai sync --scope user --only claude --backup to remove it and keep a .bak copy\n"
 	if out != wantGitHub {
 		t.Errorf("stdout:\n%s\nwant:\n%s", out, wantGitHub)

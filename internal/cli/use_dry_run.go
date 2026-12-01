@@ -405,17 +405,11 @@ func withDiscardedStatus(fn func() error) error {
 // relative to its root, to a sum of its content.
 type previewTree map[string][sha256.Size]byte
 
-// previewBookkeeping are the files the run keeps for itself, which a
-// plan does not list.
-var previewBookkeeping = []string{
-	filepath.ToSlash(stateFilePath("")),
-	filepath.ToSlash(filepath.Join(defaultBaseDir, projectLockName)),
-}
-
-// snapshotPreviewTree sums every file under root. A link is summed by
-// its target, so a changed link counts as a change.
+// The preview holds the command lock while taking its second snapshot.
+// Windows refuses to read that lock until the command releases it.
 func snapshotPreviewTree(root string) (previewTree, error) {
 	tree := previewTree{}
+	bookkeeping := []string{stateFilePath(root), filepath.Join(root, defaultBaseDir, projectLockName)}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -426,6 +420,11 @@ func snapshotPreviewTree(root string) (previewTree, error) {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
+		}
+		if slices.ContainsFunc(bookkeeping, func(file string) bool {
+			return strings.EqualFold(d.Name(), filepath.Base(file)) && sameFileOnDisk(path, file)
+		}) {
+			return nil
 		}
 		var data []byte
 		if d.Type()&fs.ModeSymlink != 0 {
@@ -452,9 +451,7 @@ func snapshotPreviewTree(root string) (previewTree, error) {
 func (t previewTree) changes(after previewTree) []string {
 	var lines []string
 	add := func(verb, path string) {
-		if !slices.Contains(previewBookkeeping, path) {
-			lines = append(lines, verb+" "+filepath.FromSlash(path))
-		}
+		lines = append(lines, verb+" "+filepath.FromSlash(path))
 	}
 	for path, sum := range after {
 		prior, ok := t[path]
