@@ -2052,6 +2052,22 @@ const receiverThread = (page: Page) => page.getByRole('region', { name: 'Thread 
 
 const claimedFilesDetails = (page: Page) => page.getByText('Also give claimed files (optional)', { exact: true })
 
+test('expanding claimed files keeps the mailbox actions and conversation list in the panel', async ({ page }) => {
+  await openPanel(page, 'mailbox-handoff')
+  await composeMailbox(page)
+  await chooseMailboxTarget(page)
+  await claimedFilesDetails(page).press('Enter')
+
+  const cancel = page.getByRole('button', { name: 'Cancel', exact: true })
+  await expect(mailboxSend(page)).toBeInViewport({ ratio: 1 })
+  await expect(cancel).toBeInViewport({ ratio: 1 })
+  await expect(row(page, 'Review the parser')).toBeInViewport({ ratio: 1 })
+
+  await cancel.press('Tab')
+  await expect(mailboxSend(page)).toBeFocused()
+  expect(await page.locator('#card').evaluate((card) => card.scrollTop)).toBe(0)
+})
+
 test('a new mailbox handoff sends only the receiver and shows the saved note', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await openPanel(page, 'mailbox-handoff')
