@@ -196,6 +196,8 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
   const result = byId('mailbox-result')
   const actions = byId('mailbox-thread-actions')
   const dismiss = byId('mailbox-dismiss')
+  const dismissedDrafts = new Map()
+  const draftFields = [type, body, target, base, sendingModel, reviewingModel, handoffWorktree, handoffPaths]
   let draft
   let opened
   let deliveryRetry
@@ -431,7 +433,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     }
   }
 
-  function start(from, { to, thread, toTitle } = {}) {
+  function start(from, { to, thread, toTitle, restore = true } = {}) {
     if (draft?.pending || opened?.pending || claimsFor?.pending) return
     if (!thread) closeDetails(false)
     closeClaims(false)
@@ -439,28 +441,41 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     composer.reset()
     handoff.open = false
     type.value = thread ? 'question' : HANDOFF
-    draft = { from: refOf(from), to, thread, toTitle }
+    const key = JSON.stringify([keyOf(from), thread])
+    const saved = restore && dismissedDrafts.get(key)
+    draft = { key, from: refOf(from), to, thread, toTitle }
     handoffStatus.textContent = ''
     targetStatus.textContent = ''
     const sender = rows().find((conversation) => keyOf(conversation) === keyOf(from))
     fromLabel.textContent = sender ? sessionLabelOf(sender) : nameOf(from)
     toFixed.hidden = !thread
-    toList.hidden = Boolean(thread)
-    toId.hidden = true
     toSelect.dataset.shape = ''
     composerTitle.textContent = 'Message another session'
-    refreshReceivers()
     const models = thread ? opened?.thread?.models : undefined
     sendingModel.value = modelLabelOf(models, from)
     reviewingModel.value = modelLabelOf(models, to)
+    if (saved) {
+      for (const [field, value] of saved.values) field.value = value
+      draft.receiver = saved.receiver
+      draft.typing = saved.typing
+      draft.worktreeEdited = saved.worktreeEdited
+      draft.edited = true
+      handoff.open = saved.handoffOpen
+      dismissedDrafts.delete(key)
+    }
+    toList.hidden = Boolean(thread || draft.typing)
+    toId.hidden = !draft.typing
+    refreshReceivers()
     base.removeAttribute('aria-invalid')
     changeType()
     details.hidden = true
     composer.hidden = false
     document.getElementById('card').classList.add('is-mailbox-composing')
     updateComposerControls()
-    if (thread || toSelect.disabled) body.focus()
+    if (draft.typing) target.focus()
+    else if (thread || toSelect.disabled) (type.value === REVIEW ? base : body).focus()
     else toSelect.focus()
+    if (saved) say('Draft restored.')
   }
 
   /** A reply's To: the receiver as the list labels it, or the thread's stored title and the ID when the list does not hold it. */
@@ -470,8 +485,21 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     return toTitle ? `${toTitle} · ${to.id}` : to.id
   }
 
-  function closeComposer(focus = true) {
-    if (draft?.pending) return
+  function dismissComposer() {
+    if (!draft || draft.pending) return
+    if (draft.edited) {
+      dismissedDrafts.set(draft.key, {
+        values: draftFields.map((field) => [field, field.value]),
+        receiver: draft.receiver,
+        typing: draft.typing,
+        worktreeEdited: draft.worktreeEdited,
+        handoffOpen: handoff.open,
+      })
+    }
+    closeComposer()
+  }
+
+  function closeComposer() {
     stopPreview()
     draft = undefined
     composer.hidden = true
@@ -479,8 +507,8 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     markRows()
     if (opened) {
       details.hidden = false
-      if (focus) dismiss.focus()
-    } else if (focus) {
+      dismiss.focus()
+    } else {
       focusRows()
     }
   }
@@ -511,7 +539,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
 
   /** A drop of `from` on `to`: the new draft the menu opens, with the receiver chosen. */
   function handOff(from, to) {
-    start(from)
+    start(from, { restore: false })
     if (draft && !draft.thread && keyOf(draft.from) === keyOf(from)) choose(to)
   }
 
@@ -565,7 +593,8 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
   })
   sendingModel.addEventListener('input', compareModels)
   reviewingModel.addEventListener('input', compareModels)
-  cancel.addEventListener('click', () => closeComposer())
+  composer.addEventListener('input', () => { draft.edited = true })
+  cancel.addEventListener('click', dismissComposer)
   claimOffer.addEventListener('click', async () => {
     const current = draft
     if (!current || type.value !== HANDOFF || claimOffer.disabled) return
@@ -610,6 +639,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     if (current.thread) request.thread = current.thread
     try {
       const { body: receipt, version } = await sendMessage(request)
+      dismissedDrafts.delete(current.key)
       current.pending = false
       closeComposer()
       say(handingOff
@@ -1254,7 +1284,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
 
   function escape() {
     if (draft) {
-      closeComposer()
+      dismissComposer()
     } else if (claimsFor) {
       closeClaims()
     } else if (opened?.confirmStop) {
