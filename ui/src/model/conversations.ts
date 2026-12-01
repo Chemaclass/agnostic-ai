@@ -47,6 +47,10 @@ export function toolChoices(sources: ConversationSource[]): ToolChoice[] {
   }))
 }
 
+export function missingToolNotes(sources: ConversationSource[]): string[] {
+  return [...new Set(sources.flatMap(({ found, note }) => !found && note?.trim() ? [note.trim()] : []))]
+}
+
 export const CONVERSATION_PLACES = [
   { id: 'all', label: 'All', title: 'Every conversation' },
   { id: 'local', label: 'Local', title: 'Conversations on this machine' },
@@ -157,7 +161,7 @@ const GROUP_LABELS = {
   archived: 'Archived',
 } satisfies Record<GroupId, string>
 
-const GROUP_ORDER: StateGroupId[] = ['needs-you', 'working', 'active', 'archived']
+const GROUP_ORDER: GroupId[] = ['pinned', 'needs-you', 'working', 'active', 'archived']
 
 interface ConversationGroup {
   id: GroupId
@@ -198,15 +202,26 @@ function mostUrgentFirst(group: Pick<ConversationGroup, 'conversations' | 'under
   return { conversations: families.flatMap((family) => family.conversations), under: group.under }
 }
 
-export function groupConversations(conversations: Conversation[], _now?: Date): ConversationGroup[] {
+export interface ConversationPlacement {
+  key: string
+  group: GroupId
+}
+
+export function groupConversations(conversations: Conversation[], _now?: Date, editing?: ConversationPlacement): ConversationGroup[] {
   const ordered = [...conversations].sort(newestFirst)
   const [pinned, regular] = splitPinned(ordered)
-  const byState = GROUP_ORDER.map((id) => {
-    const nested = nestRows(regular.filter((conversation) => conversationGroupOf(conversation) === id))
+  const members: Record<GroupId, Conversation[]> = { pinned: [], 'needs-you': [], working: [], active: [], archived: [] }
+  const add = (row: Conversation, group: GroupId) => {
+    // Moving the row to another section would unmount its open editor.
+    const id = editing && conversationKey(row) === editing.key ? editing.group : group
+    members[id].push(row)
+  }
+  for (const row of pinned) add(row, 'pinned')
+  for (const row of regular) add(row, conversationGroupOf(row))
+  return GROUP_ORDER.filter((id) => members[id].length > 0).map((id) => {
+    const nested = nestRows(members[id])
     return { id, label: GROUP_LABELS[id], ...(id === 'needs-you' ? mostUrgentFirst(nested) : nested) }
   })
-  return [{ id: 'pinned' as const, label: GROUP_LABELS.pinned, ...nestRows(pinned) }, ...byState]
-    .filter((group) => group.conversations.length > 0)
 }
 
 function splitPinned(rows: Conversation[]): [Conversation[], Conversation[]] {
@@ -444,6 +459,10 @@ const TOOL_LABELS = {
   cursor: 'Cursor',
   chatgpt: 'ChatGPT',
 } satisfies Record<ConversationTool, string>
+
+export function isConversationTool(value: unknown): value is ConversationTool {
+  return typeof value === 'string' && Object.hasOwn(TOOL_LABELS, value)
+}
 
 export function conversationToolLabel(conversation: Conversation): string {
   if (conversation.tool === 'claude' && (conversation.app === 'chat' || conversation.app === 'cowork')) return 'Claude'
