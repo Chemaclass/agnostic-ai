@@ -26,7 +26,9 @@ builtins: [handoff]
 
 ## Leave a session
 
-Say “write a handoff”, or “write a handoff for feat/x” for another branch. The tool saves the goal, progress, and next steps in a short note.
+Say “write a handoff”, or “write a handoff for feat/x” for another branch. The tool saves the goal, progress, and next steps in a private note. If you have delegates, the note includes each delegate’s worktree, changes, last check and next step, along with full findings from completed reviews.
+
+Once the note is saved, the tool stops the delegates and background jobs the session started. Name any job you want to keep, such as a dev server. The note records which jobs stopped and which are still running.
 
 ## Resume in another tool
 
@@ -121,7 +123,7 @@ Sync can grant access to the main checkout's ignored handoff store:
 
 ## Save what you learned
 
-A lead asks each delegate to write a handoff for its branch before returning. After a handoff, the skill suggests lessons, each with scope and exact change, and saves only what you approve.
+After a handoff, the skill suggests lessons, each with scope and exact change, and saves only what you approve.
 
 | Scope | File | Then run |
 | --- | --- | --- |
