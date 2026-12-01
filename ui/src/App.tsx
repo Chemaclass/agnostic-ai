@@ -153,11 +153,12 @@ export default function App() {
       navigate,
       href: (patch) => serializeUrlState(nextState(state, patch), DEFAULT_SOURCE) || window.location.pathname,
       reload,
+      userLevel: served?.userLevel ?? (overview.loaded && overview.loaded.data.global === true),
       overviewRevision: overview.loaded,
       overview: overview.loaded?.data,
       reveals,
     }),
-    [state, source, navigate, reload, overview.loaded, reveals],
+    [state, source, navigate, reload, served?.userLevel, overview.loaded, reveals],
   )
 
   // Move focus to the page heading after a navigation, for keyboard and

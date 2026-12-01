@@ -24,13 +24,25 @@ export interface Loaded<T> {
   schemaWarning?: string
 }
 
-export const SERVER_HINT =
-  'Start the server with `go run ./cmd/agnostic-ai serve --dir internal/authority/testdata/demo-project`, or open the bundled mock data with ?mock=1.'
+const development = import.meta.env.DEV && !import.meta.env.VITE_SERVED
+
+export function serverRecoveryHint(userLevel?: boolean, dev = development): string {
+  if (dev) {
+    const scope = userLevel ? '--scope user' : '--dir internal/authority/testdata/demo-project'
+    return `If the local server has stopped, restart it from the checkout with go run ./cmd/agnostic-ai serve ${scope}, then press Retry.`
+  }
+  let restart = 'agnostic-ai view again in your project'
+  if (userLevel === true) restart = 'agnostic-ai view --scope user again'
+  if (userLevel === undefined) restart += ', or agnostic-ai view --scope user for user settings'
+  return `This tab cannot reach the local server. Run ${restart}. Continue in the tab it opens.`
+}
+
+type LoadHint = string | ((userLevel?: boolean) => string)
 
 export class LoadError extends Error {
-  readonly hint?: string
+  readonly hint?: LoadHint
   readonly status?: number
-  constructor(message: string, hint?: string, status?: number) {
+  constructor(message: string, hint?: LoadHint, status?: number) {
     super(message)
     this.name = 'LoadError'
     this.hint = hint
@@ -58,23 +70,24 @@ async function readError(res: Response): Promise<string> {
   }
 }
 
-async function getJson(url: string, signal: AbortSignal | undefined, unreachableHint: string): Promise<unknown> {
+async function getJson(url: string, signal: AbortSignal | undefined, snapshotHint?: string): Promise<unknown> {
   let res: Response
   try {
     res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
-    throw new LoadError(`Could not reach ${url}.`, unreachableHint)
+    throw new LoadError(`Could not reach ${url}.`, snapshotHint ?? serverRecoveryHint)
   }
   if (!res.ok) {
     const message = await readError(res)
     const gateway = res.status === 502 || res.status === 503 || res.status === 504 || (res.status === 500 && /ECONNREFUSED|proxy/i.test(message))
-    throw new LoadError(`${url} answered ${res.status}: ${message}`, gateway ? unreachableHint : undefined, res.status)
+    const hint = snapshotHint ?? (development && gateway ? serverRecoveryHint : undefined)
+    throw new LoadError(`${url} answered ${res.status}: ${message}`, hint, res.status)
   }
   try {
     return await res.json()
   } catch {
-    throw new LoadError(`${url} did not return JSON.`, unreachableHint, res.status)
+    throw new LoadError(`${url} did not return JSON.`, snapshotHint, res.status)
   }
 }
 
@@ -86,7 +99,7 @@ function schemaWarning(found: string, expected: string): string | undefined {
 export async function loadOverview(source: DataSource, signal?: AbortSignal): Promise<Loaded<OverviewView>> {
   switch (source.kind) {
     case 'invalid':
-      throw new LoadError(source.reason, `Received: ${source.value}`)
+      throw new LoadError(source.reason)
     case 'mock': {
       const module = await import('./fixtures/overview.mock.json')
       const data = normalizeOverviewView(module.default)
@@ -98,7 +111,7 @@ export async function loadOverview(source: DataSource, signal?: AbortSignal): Pr
       return { data, endpoint: `Static file ${path}`, schemaWarning: schemaWarning(data.schemaVersion, OVERVIEW_SCHEMA_VERSION) }
     }
     case 'api': {
-      const data = normalizeOverviewView(await getJson(API.overview, signal, SERVER_HINT))
+      const data = normalizeOverviewView(await getJson(API.overview, signal))
       return { data, endpoint: `GET ${API.overview}`, schemaWarning: schemaWarning(data.schemaVersion, OVERVIEW_SCHEMA_VERSION) }
     }
   }
@@ -111,13 +124,13 @@ export async function loadContext(source: DataSource, target: string | undefined
     const data = normalizeContextView(module.default)
     return { data, endpoint: 'Mock fixture src/fixtures/context.mock.json', schemaWarning: schemaWarning(data.schemaVersion, CONTEXT_SCHEMA_VERSION) }
   }
-  if (source.kind !== 'api') throw new LoadError('Context size needs a running agnostic-ai serve.')
+  if (source.kind !== 'api') throw new LoadError('Context size needs agnostic-ai view running.')
   const params = new URLSearchParams()
   if (target) params.set('target', target)
   if (file) params.set('file', file)
   const query = params.toString()
   const path = query ? `${API.context}?${query}` : API.context
-  const data = normalizeContextView(await getJson(path, signal, SERVER_HINT))
+  const data = normalizeContextView(await getJson(path, signal))
   return { data, endpoint: `GET ${path}`, schemaWarning: schemaWarning(data.schemaVersion, CONTEXT_SCHEMA_VERSION) }
 }
 
@@ -141,7 +154,7 @@ export interface ConversationsPage {
 export async function loadConversations(source: DataSource, editor: string, page: ConversationsPage, signal?: AbortSignal): Promise<Loaded<ConversationsView>> {
   switch (source.kind) {
     case 'invalid':
-      throw new LoadError(source.reason, `Received: ${source.value}`)
+      throw new LoadError(source.reason)
     case 'static':
       throw new LoadError(CONVERSATIONS_NEED_SERVER)
     case 'mock': {
@@ -159,7 +172,7 @@ export async function loadConversations(source: DataSource, editor: string, page
       if (page.query?.trim()) params.set('q', page.query.trim())
       if (page.tool) params.set('tool', page.tool)
       const path = `${API.conversations}?${params}`
-      const data = normalizeConversationsView(await getJson(path, signal, SERVER_HINT))
+      const data = normalizeConversationsView(await getJson(path, signal))
       return { data, endpoint: `GET ${path}`, schemaWarning: schemaWarning(data.schemaVersion, CONVERSATIONS_SCHEMA_VERSION) }
     }
   }
@@ -271,7 +284,7 @@ export async function deleteConversation(request: ConversationDeleteRequest): Pr
 
 /** One listed file's content from the running server. */
 export async function loadSource(path: string, signal?: AbortSignal): Promise<SourceView> {
-  const data = await getJson(`${API.source}?${new URLSearchParams({ path })}`, signal, SERVER_HINT) as Partial<SourceView>
+  const data = await getJson(`${API.source}?${new URLSearchParams({ path })}`, signal) as Partial<SourceView>
   return {
     path: data.path ?? path,
     kind: data.kind ?? '',

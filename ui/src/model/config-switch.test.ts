@@ -22,7 +22,7 @@ describe('switch between project and global', () => {
     expect(switchOffer({ root: '/repo', userLevel: false })).toEqual({
       label: 'Open user-level settings',
       title: 'Open the user configuration in a new tab, starting its server when none runs',
-      command: 'agnostic-ai ui --scope user',
+      command: 'agnostic-ai view --scope user',
     })
   })
 
@@ -31,13 +31,13 @@ describe('switch between project and global', () => {
     expect(switchOffer({ root: '/home/.agnostic-ai', userLevel: true, projectRoot: '/work/repo' })).toEqual({
       label: 'Open project repo',
       title: 'Open /work/repo in a new tab, starting its server when none runs',
-      command: "agnostic-ai ui --dir '/work/repo'",
+      command: "agnostic-ai view --dir '/work/repo'",
     })
   })
 
   it('quotes the project path so the command pastes into a shell', () => {
     expect(switchOffer({ root: '/home', userLevel: true, projectRoot: "/Users/x/My Code/it's" })?.command)
-      .toBe("agnostic-ai ui --dir '/Users/x/My Code/it'\\''s'")
+      .toBe("agnostic-ai view --dir '/Users/x/My Code/it'\\''s'")
   })
 
   it('accepts only a loopback http address for the new tab', () => {

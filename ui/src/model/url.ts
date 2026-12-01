@@ -112,7 +112,7 @@ export function resolveDataSource(state: Pick<UrlState, 'mock' | 'source'>, defa
       return { kind: 'invalid', value: raw, reason: 'A snapshot source must be a relative directory or an http(s) URL.' }
     }
     if (servedOrigin !== undefined && !sameOrigin(raw, servedOrigin)) {
-      return { kind: 'invalid', value: raw, reason: 'A running agnostic-ai serve reads snapshots only from its own address, so a link cannot show another site\'s setup here.' }
+      return { kind: 'invalid', value: raw, reason: 'The local server reads snapshots only from its own address, so a link cannot show another site\'s setup here.' }
     }
     return { kind: 'static', base: raw.endsWith('/') ? raw : `${raw}/` }
   }

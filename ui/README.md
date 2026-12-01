@@ -2,6 +2,8 @@
 
 Run `agnostic-ai view` from a project or any folder inside it to open its configuration in a browser. Outside a project, it opens user configuration; `--scope user` selects that configuration explicitly. Installed binaries include the client.
 
+If the tab loses its connection, run the command shown above **Retry** and continue in the tab it opens. If the server comes back at the original address, **Retry** reloads the current tab.
+
 | Section | Shows |
 | --- | --- |
 | Conversations | Recent Claude Code, Codex, and Cursor chats, with actions to reopen and organize them |

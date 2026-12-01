@@ -48,14 +48,14 @@ export function switchOffer(served: ServedConfig): SwitchOffer | undefined {
     return {
       label: 'Open user-level settings',
       title: 'Open the user configuration in a new tab, starting its server when none runs',
-      command: 'agnostic-ai ui --scope user',
+      command: 'agnostic-ai view --scope user',
     }
   }
   if (!served.projectRoot) return undefined
   return {
     label: `Open project ${baseName(served.projectRoot)}`,
     title: `Open ${served.projectRoot} in a new tab, starting its server when none runs`,
-    command: `agnostic-ai ui --dir ${shellQuote(served.projectRoot)}`,
+    command: `agnostic-ai view --dir ${shellQuote(served.projectRoot)}`,
   }
 }
 
