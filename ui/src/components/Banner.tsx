@@ -37,9 +37,10 @@ export function Notice({ tone = 'info', title, children, details, actions, onDis
   )
 }
 
-function errorDetails(error: Error): string {
+function RecoveryHint({ error }: { error: Error }) {
+  const { userLevel } = useApp()
   const hint = error instanceof LoadError ? error.hint : undefined
-  return hint ? `${error.message}\n${hint}` : error.message
+  return hint ? <p>{typeof hint === 'function' ? hint(userLevel) : hint}</p> : null
 }
 
 /** A failed load. Without a title or retry it describes the overview, which is what most pages load. */
@@ -48,13 +49,17 @@ export function ErrorPanel({ error, title, onRetry }: { error: Error; title?: st
   const [retrying, setRetrying] = useState(false)
   useEffect(() => setRetrying(false), [error])
   // A source the client refuses fails the same way on every retry, and its reason is the fix.
-  if (!title && app.source.kind === 'invalid') return <Notice tone="error" title={error.message} details={errorDetails(error)} />
+  if (!title && app.source.kind === 'invalid') return <Notice tone="error" title={error.message} details={app.source.value} />
   const retry = onRetry ?? (() => app.reload())
   const heading = title ?? (app.source.kind === 'api' ? 'Could not load the overview' : 'Could not load the snapshot')
   const action = (
     <button type="button" className="button" disabled={retrying} onClick={() => { setRetrying(true); retry() }}>{retrying ? 'Retrying…' : 'Retry'}</button>
   )
-  return <Notice tone="error" title={heading} details={errorDetails(error)} actions={action} />
+  return (
+    <Notice tone="error" title={heading} details={error.message} actions={action}>
+      <RecoveryHint error={error} />
+    </Notice>
+  )
 }
 
 export function RefreshFailure({ error, saved, retrying, onRetry }: { error: Error; saved: boolean; retrying: boolean; onRetry: () => void }) {
@@ -62,9 +67,10 @@ export function RefreshFailure({ error, saved, retrying, onRetry }: { error: Err
     <Notice
       tone="error"
       title={saved ? 'Your change was saved, but the overview could not be refreshed.' : 'The overview could not be refreshed.'}
-      details={errorDetails(error)}
+      details={error.message}
       actions={<button type="button" className="button" disabled={retrying} onClick={onRetry}>{retrying ? 'Retrying…' : 'Retry'}</button>}
     >
+      <RecoveryHint error={error} />
       <p>The page below shows the previous overview and may not match the files on disk. Editing is off until a refresh succeeds.</p>
     </Notice>
   )

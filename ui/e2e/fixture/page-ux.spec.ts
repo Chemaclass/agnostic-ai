@@ -133,6 +133,49 @@ test('says once per page that a snapshot is read-only', async ({ page }) => {
   await expect(page.getByText(/switches need agnostic-ai view/)).toHaveCount(0)
 })
 
+for (const userLevel of [false, true]) {
+  test(`shows how to restart an unreachable ${userLevel ? 'user' : 'project'} server before opening Details`, async ({ page }) => {
+    await page.route('**/api/health', (route) => route.fulfill({ json: { root: '/example', global: userLevel } }))
+    await page.route('**/api/views/overview', (route) => route.abort('connectionrefused'))
+    await page.goto('/?view=health')
+    const alert = page.getByRole('alert')
+    const command = userLevel ? 'agnostic-ai view --scope user' : 'agnostic-ai view again in your project'
+    await expect(alert.getByText(command, { exact: false })).toBeVisible()
+    await expect(alert.getByText(/Continue in the tab it opens/)).toBeVisible()
+    await expect(alert).not.toContainText(userLevel ? 'again in your project' : '--scope user')
+    await expect(alert.locator('details')).not.toHaveAttribute('open', '')
+    await expect(alert).not.toContainText('go run')
+
+    await overview(page)
+    await alert.getByRole('button', { name: 'Retry' }).click()
+    await expect(alert).toHaveCount(0)
+  })
+}
+
+test('remembers the user scope when a refresh loses the server', async ({ page }) => {
+  await page.route('**/api/health', (route) => route.abort('connectionrefused'))
+  await page.route('**/api/views/overview', (route) => route.fulfill({ json: { ...fixture, global: true } }))
+  await page.goto('/?view=health')
+  const recheck = page.locator('.page-facts').getByRole('button', { name: 'Recheck' })
+  await expect(recheck).toBeVisible()
+  await page.route('**/api/views/overview', (route) => route.abort('connectionrefused'))
+  await recheck.click()
+  const notice = page.getByRole('alert').filter({ hasText: 'The overview could not be refreshed' })
+  await expect(notice.getByText(/agnostic-ai view --scope user/)).toBeVisible()
+  await expect(notice).not.toContainText('again in your project')
+  await expect(notice.locator('details')).not.toHaveAttribute('open', '')
+})
+
+test('keeps a server response under Details without asking for a restart', async ({ page }) => {
+  await page.route('**/api/views/overview', (route) => route.fulfill({ status: 503, body: 'Busy' }))
+  await page.goto('/?view=health')
+  const alert = page.getByRole('alert')
+  await expect(alert.locator('.banner-title')).toHaveText('Could not load the overview')
+  await expect(alert).not.toContainText('agnostic-ai view')
+  await alert.getByText('Details', { exact: true }).click()
+  await expect(alert.getByText(/answered 503: Busy/)).toBeVisible()
+})
+
 test('explains a snapshot that does not load and retries it', async ({ page }) => {
   let requests = 0
   await page.route('**/nope/overview.json', (route) => {
@@ -142,6 +185,7 @@ test('explains a snapshot that does not load and retries it', async ({ page }) =
   await page.goto('/?view=settings&source=./nope')
   const alert = page.getByRole('alert')
   await expect(alert.locator('.banner-title')).toHaveText('Could not load the snapshot')
+  await expect(alert).not.toContainText('agnostic-ai view')
   await expect(alert.getByText(/nope\/overview\.json answered 404: Not Found/)).toBeHidden()
   await alert.getByText('Details', { exact: true }).click()
   await expect(alert.getByText(/nope\/overview\.json answered 404: Not Found/)).toBeVisible()

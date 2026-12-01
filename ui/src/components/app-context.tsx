@@ -8,6 +8,7 @@ import type { DataSource, UrlState } from '../model/url'
 export interface AppApi {
   state: UrlState
   source: DataSource
+  userLevel?: boolean
   navigate(patch: Partial<UrlState>, options?: { replace?: boolean }): void
   href(patch: Partial<UrlState>): string
   /** Loads the overview again, after an edit. */

@@ -1958,10 +1958,6 @@ textarea:focus {
   gap: inherit;
 }
 
-.stale-guard[data-stale] {
-  opacity: 0.6;
-}
-
 @media (max-width: 760px) {
   .stale-guard {
     gap: 20px;

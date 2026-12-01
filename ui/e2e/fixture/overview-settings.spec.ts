@@ -376,6 +376,7 @@ test.describe('overview', () => {
       await expect(alert).toContainText('Your change was saved, but the overview could not be refreshed.')
       await expect(alert).toContainText(failure.message)
       await expect(alert).toContainText('previous overview')
+      await expect(page.locator('.stale-guard[data-stale]')).toHaveCSS('opacity', '1')
       await expect(effort.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled()
       await expect(model.getByRole('textbox', { name: 'Default model value' })).toBeDisabled()
       await expect(model.getByRole('textbox', { name: 'Default model value' })).toHaveValue('draft-model')
