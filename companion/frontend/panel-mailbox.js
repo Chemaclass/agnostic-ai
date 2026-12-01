@@ -868,7 +868,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
       const delivery = waitingDeliveryOf(thread)
       if (delivery) {
         const action = actionButton(delivery.how, () => deliverFromRow(conversation, thread.id, delivery, action, control.id), delivery.n)
-        action.id = `${control.id}-${delivery.how}`
+        action.id = `${control.id}-${delivery.how}-${delivery.n}`
         line.append(action)
       }
       box.append(line)
