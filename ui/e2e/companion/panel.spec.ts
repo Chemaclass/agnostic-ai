@@ -2792,6 +2792,24 @@ test('the row menu groups chat actions and explains every visible item', async (
   await expect(menu.getByRole('separator')).toHaveCount(2)
 })
 
+for (const [name, action] of [
+  ['the footer claims button', (page: Page) => claimsButton(page).click()],
+  ['a file claim chip', (page: Page) => page.getByRole('button', { name: '2 paths claimed by Review the parser' }).click()],
+  ['a thread', (page: Page) => mailboxSummary(page).click()],
+  ['a conversation menu', (page: Page) => row(page, 'Review the parser').locator('.meta').click({ button: 'right' })],
+] as const) {
+  test(`opening ${name} explains how to leave the message form`, async ({ page }) => {
+    await openPanel(page, 'mailbox-claims')
+    if (name === 'a thread') await askMailbox(page)
+    await composeMailbox(page)
+
+    await action(page)
+
+    await expect(page.getByRole('alert')).toHaveText('Finish or cancel the mailbox message first.')
+    await expect(page.getByRole('form', { name: 'Message another session' })).toBeVisible()
+  })
+}
+
 test('the file note action explains claims, links the docs, and records paths from a row', async ({ page }) => {
   await openPanel(page, 'mailbox-handoff')
   await row(page, 'Review the parser').click({ button: 'right' })

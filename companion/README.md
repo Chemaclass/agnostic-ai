@@ -125,6 +125,7 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   A waiting thread appears under both chats, names the other session and shows what needs to happen next.
   When automatic delivery is off or unknown, you can paste a single waiting message straight from the row if its receiver is running.
   If it has stopped, choose **Copy message** and paste after you resume the receiving chat.
+  To open file claims, another thread or a row menu, finish or cancel the message first.
   Choose **Review request** to share exact Git commits and changed paths after checking the base and preview.
   A message an agent sends shows as **Held for you** until you choose **Approve message** or **More → Reject message**.
   **More → Queue for delivery** hands a message you copied or pasted back to the
