@@ -918,6 +918,7 @@ function listFocus() {
   if (!section) return
   const attribute = ['data-control', 'aria-controls', 'id'].find((name) => active.hasAttribute(name))
   return {
+    element: active,
     section: section.id,
     row: section.matches('.row') ? section.id : section.dataset.row,
     control: active !== section && attribute && `[${attribute}="${CSS.escape(active.getAttribute(attribute))}"]:not(:disabled)`,
@@ -928,6 +929,8 @@ function restoreListFocus(focus) {
   const section = document.getElementById(focus.section)
   const control = focus.control && section?.querySelector(focus.control)
   const target = control || document.getElementById(focus.row) || section?.querySelector('.group-title') || queryInput
+  // The redraw moves focus on the user's behalf while an old unpin may still be loading.
+  if (pendingPinMove?.focus === focus.element) pendingPinMove.focus = target
   target.focus({ preventScroll: true })
 }
 
@@ -954,7 +957,7 @@ function draw({ force } = { force: false }) {
     const waiting = element('div', 'empty is-searching')
     waiting.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
     list.replaceChildren(waiting)
-    if (focus) queryInput.focus()
+    if (focus) restoreListFocus(focus)
     announceActive()
     return
   }
@@ -964,7 +967,7 @@ function draw({ force } = { force: false }) {
     summary.textContent = ''
     list.replaceChildren()
     if (!said) list.append(element('p', 'loading-conversations', 'Loading conversations…'))
-    if (focus) queryInput.focus()
+    if (focus) restoreListFocus(focus)
     announceActive()
     return
   }
@@ -988,7 +991,7 @@ function draw({ force } = { force: false }) {
   list.replaceChildren()
   if (groups.length === 0) {
     list.append(emptyMessage(), ...asidesOf(view))
-    if (focus) queryInput.focus()
+    if (focus) restoreListFocus(focus)
     announceActive()
     return
   }
