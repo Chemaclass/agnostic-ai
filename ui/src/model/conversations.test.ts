@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationSearchStatus, conversationPlaceLabel, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, CONVERSATION_PLACES, conversationSearchStatus, conversationPlaceLabel, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -417,6 +417,15 @@ describe('conversation words', () => {
     expect(toolChoices([source({})])).toEqual([{ tool: 'codex', label: 'Codex', description: 'Show Codex conversations.' }])
     expect(toolChoices([source({ tool: 'cursor', label: 'Cursor', note: 'Read from the state file.' })])[0].description).toBe('Show Cursor conversations. Read from the state file.')
     expect(toolChoices([source({ found: false, count: 0, note: 'No store' })])).toEqual([])
+  })
+
+  it('lists the notes of missing tools that gave a reason', () => {
+    const tools = [
+      { tool: 'claude', label: 'Claude Code', found: true, note: 'Read local chats.' },
+      { tool: 'cursor', label: 'Cursor', found: false, note: 'No Cursor chats.' },
+      { tool: 'codex', label: 'Codex', found: false },
+    ] as const
+    expect(missingToolNotes(tools.map((source) => ({ ...source, count: 0, shown: 0 })))).toEqual(['No Cursor chats.'])
   })
 
   it('says how long ago, then the date', () => {

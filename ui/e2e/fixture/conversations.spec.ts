@@ -115,7 +115,7 @@ test.describe('conversations', () => {
     await expect(working.locator('.conversation-folder')).toHaveAttribute('title', '/Users/you/Products/agnostic-ai')
     await expect(working.locator('.conversation-prompt')).toHaveText('Last prompt: Run the e2e suite again and tell me which tests still fail.')
     // The agent's latest reply sits right under the title, above the meta line.
-    await expect(working.locator('.conversation-body > *')).toHaveClass([/conversation-title/, /conversation-reply/, /conversation-meta/, /conversation-prompt/])
+    await expect(working.locator('.conversation-body > :is(h3, p)')).toHaveClass([/conversation-title/, /conversation-reply/, /conversation-meta/, /conversation-prompt/])
     await expect(working.locator('.conversation-reply')).toHaveText('Latest reply: Two specs still fail: the empty state and the tool filter on phones.')
     await expect(row(page, 'Plan the sync --scope user dry run').locator('.conversation-reply')).toHaveText('Latest reply: Should the dry run list the files it would remove, or only the ones it writes?')
     await expect(row(page, 'Tighten the nav labels on phones').locator('.conversation-reply')).toHaveCount(0)
@@ -154,6 +154,33 @@ test.describe('conversations', () => {
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByRole('heading', { level: 1, name: 'Conversations', exact: true })).toBeFocused()
     expect(mocks.views).toEqual(['?editor=cursor', '?editor=cursor'])
+  })
+
+  test('reads full replies and prompts by keyboard on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    const data = structuredClone(conversations)
+    const chat = data.conversations[0]
+    chat.reply = 'A reply with one long filename ' + 'x'.repeat(240)
+    chat.prompt = '<bash-input>cat ' + 'p'.repeat(240) + '</bash-input>'
+    data.conversations[1].reply = 'Done.'
+    await mockServer(page, opened, () => ({ json: data }))
+    await page.goto('/')
+    const long = row(page, chat.title)
+    for (const kind of ['reply', 'prompt']) {
+      const toggle = long.getByRole('button', { name: `Show full ${kind}` })
+      await toggle.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Shift+Tab')
+      await expect(toggle).toBeFocused()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      const paragraph = long.locator(`.conversation-${kind}`)
+      expect(await paragraph.evaluate((p) => p.scrollWidth > p.clientWidth)).toBe(true)
+      await page.keyboard.press('Enter')
+      await expect(long.locator(`[aria-controls="${await paragraph.getAttribute('id')}"]`)).toHaveAttribute('aria-expanded', 'true')
+      expect(await paragraph.evaluate((p) => p.scrollWidth <= p.clientWidth)).toBe(true)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    }
+    await expect(row(page, data.conversations[1].title).getByRole('button', { name: 'Show full reply' })).toHaveCount(0)
   })
 
   test('keeps the shell action for a survivor and preserves feedback when the row moves', async ({ page }) => {
@@ -212,6 +239,28 @@ test.describe('conversations', () => {
     const request = { tool: 'claude', id: chat.id, pid: other.pid, procStart: other.procStart }
     expect(stops).toEqual([request, request])
     expect(views).toHaveLength(3)
+  })
+
+  test('keeps the selected tool on reload and follows browser history', async ({ page }) => {
+    await mockServer(page)
+    await page.goto('/?place=local')
+    const codex = chip(page, 'Codex')
+    await codex.click()
+    await expect(page).toHaveURL(/\?place=local&tool=codex$/)
+    await page.reload()
+    await expect(codex).toHaveAttribute('aria-pressed', 'true')
+    await codex.click()
+    await expect(page).toHaveURL(/\?place=local$/)
+    await page.goBack()
+    await expect(codex).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('removes an unavailable tool from a direct link', async ({ page }) => {
+    await mockServer(page)
+    await page.goto('/?place=local&tool=chatgpt')
+    await expect(page).toHaveURL(/\?place=local$/)
+    await expect(chip(page, 'Codex')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('li.conversation').first()).toBeVisible()
   })
 
   test('filters by tool with the source chips and narrows with the search', async ({ page }) => {
@@ -288,6 +337,17 @@ test.describe('conversations', () => {
     await expect(page.getByText("That's every conversation.")).toHaveCount(0)
   })
 
+  test('explains an empty list and why no conversations were found', async ({ page }) => {
+    const note = 'No Cursor chats in the configured folder.'
+    const tools = [{ tool: 'cursor', label: 'Cursor', found: false, note }]
+    await mockServer(page, opened, () => ({ json: { ...conversations, tools, needsYou: 0, conversations: [] } }))
+    await page.goto('/')
+    await expect(page.getByText('No conversations yet.', { exact: true })).toBeVisible()
+    await expect(page.getByText(note, { exact: true })).toBeVisible()
+    await expect(page.getByText('No conversation matches.')).toHaveCount(0)
+    await expect(page.getByText("That's every conversation.")).toHaveCount(0)
+  })
+
   test('leaves a tool the server did not find out of the filter', async ({ page }) => {
     const missing = structuredClone(conversations)
     missing.tools[2] = { tool: 'cursor', label: 'Cursor', found: false, count: 0, shown: 0, note: "No Cursor chats in /Users/you/.cursor/chats or Cursor's state.vscdb." }
@@ -295,6 +355,7 @@ test.describe('conversations', () => {
     await mockServer(page, opened, () => ({ json: missing }))
     await page.goto('/')
     await expect(chips(page)).toHaveText(['Claude Code', 'Codex'])
+    await expect(page.getByText(missing.tools[2].note, { exact: true })).toBeVisible()
     await expect(page.locator('li.conversation')).toHaveCount(7)
     await expect(page.locator('.section-search-status')).toBeEmpty()
     await expect(page.locator('.page-facts')).toHaveText(/^7 conversations loaded/)
@@ -529,7 +590,7 @@ test.describe('conversations', () => {
     const desktop = page.locator('li.conversation', { has: page.locator('.conversation-tool[title="Claude Code, Desktop app"]') })
     await desktop.getByRole('button', { name: 'Open in Claude app: Untitled' }).click()
     await expect(desktop.getByRole('status')).toHaveText('The Claude app is not installed. Resume it in a terminal instead.')
-    const copy = desktop.getByRole('button', { name: 'Copy the command the server suggests for Untitled' })
+    const copy = desktop.getByRole('button', { name: 'Copy command for Untitled' })
     await expect(copy).toHaveText('Copy command')
     await copy.click()
     await expect(desktop.getByRole('button', { name: 'Copied', exact: true })).toBeVisible()
@@ -566,7 +627,7 @@ test.describe('conversations', () => {
     await plan.getByRole('button', { name: /^Find every caller of writeGlobal/ }).click()
 
     await expect(plan.getByRole('status')).toHaveText(message)
-    const copy = plan.getByRole('button', { name: /^Copy the command the server suggests/ })
+    const copy = plan.getByRole('button', { name: /^Copy command for / })
     await expect(copy).toBeVisible()
     await copy.click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(command)
@@ -594,7 +655,7 @@ test.describe('conversations', () => {
     await page.goto('/')
     const working = row(page, 'Add a Conversations page to the local UI')
     await working.getByRole('button', { name: /^Review the parser/ }).click()
-    await expect(working.getByRole('button', { name: 'Copy the command the server suggests for Review the parser' })).toBeVisible()
+    await expect(working.getByRole('button', { name: 'Copy command for Review the parser' })).toBeVisible()
   })
 
   test('shows five subagents and a button for the rest', async ({ page }) => {
@@ -936,6 +997,140 @@ test.describe('conversations by week', () => {
     release()
     await expect(row(page, 'Renamed while away')).toBeVisible()
     await expect(page.locator('li.conversation')).toHaveCount(9)
+  })
+
+  test('refreshes conversations once when the tab becomes visible and gains focus', async ({ page }) => {
+    const data = structuredClone(conversations)
+    let release: (() => void) | undefined
+    const mocks = await mockServer(page, opened, async () => {
+      if (data.conversations[0].title === 'New while away') await new Promise<void>((done) => { release = done })
+      return { json: data }
+    })
+    await page.goto('/')
+    await expect(row(page, data.conversations[0].title)).toBeVisible()
+    const before = mocks.views.length
+    data.conversations[0].title = 'New while away'
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect.poll(() => release !== undefined).toBe(true)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    release!()
+    await expect(row(page, 'New while away')).toBeVisible()
+    expect(mocks.views).toHaveLength(before + 1)
+  })
+
+  test('refreshes conversations with the Refresh button', async ({ page }) => {
+    const data = structuredClone(conversations)
+    await mockServer(page, opened, () => ({ json: data }))
+    await page.goto('/')
+    await expect(row(page, data.conversations[0].title)).toBeVisible()
+    data.conversations[0].title = 'Changed by another tool'
+    const refresh = page.getByRole('button', { name: 'Refresh', exact: true })
+    await refresh.click()
+    await expect(row(page, 'Changed by another tool')).toBeVisible()
+    await expect(refresh).toBeFocused()
+  })
+
+  test('keeps a focused rename draft across a conversation refresh', async ({ page }) => {
+    const data = structuredClone(conversations)
+    await mockServer(page, opened, () => ({ json: data }))
+    await page.goto('/')
+    const chat = row(page, data.conversations[0].title)
+    await chat.getByRole('button', { name: /^More actions/ }).click()
+    await chat.getByRole('menuitem', { name: 'Rename…' }).click()
+    const field = chat.getByRole('textbox')
+    await field.fill('Draft name')
+    data.conversations[1].title = 'New while renaming'
+    data.conversations[0].state = 'active'
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(row(page, 'New while renaming')).toBeVisible()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('Draft name')
+  })
+
+  test('keeps an older week rename draft until the changed first page can replace the list', async ({ page }) => {
+    await page.addInitScript(() => { Reflect.deleteProperty(window, 'IntersectionObserver') })
+    const first = structuredClone(firstWeek)
+    await mockServer(page, opened, (before) => ({ json: before ? weekBefore : first }))
+    await page.goto('/')
+    const loadOlder = page.getByRole('button', { name: 'Load the week before' })
+    await loadOlder.click()
+    await expandArchived(page)
+    const chat = row(page, 'Port the docs search to Pagefind')
+    await chat.getByRole('button', { name: /^More actions/ }).click()
+    await chat.getByRole('menuitem', { name: 'Rename…' }).click()
+    const field = chat.getByRole('textbox')
+    await field.fill('Older week draft')
+    first.conversations[0].title = 'Changed in the first week'
+    const response = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/views/conversations')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await (await response).finished()
+    await expect(page.getByRole('button', { name: 'Refresh' })).not.toHaveAttribute('aria-busy', 'true')
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('Older week draft')
+
+    await field.press('Escape')
+    await expect(row(page, 'Changed in the first week')).toBeVisible()
+    await expect(chat).toHaveCount(0)
+    await loadOlder.click()
+    await expect(chat).toBeVisible()
+    await expect(chat.getByRole('textbox')).toHaveCount(0)
+  })
+
+  test('keeps the child rename draft when a refresh drops its pinned parent', async ({ page }) => {
+    const data = structuredClone(conversations)
+    const [parent, other, child] = data.conversations
+    parent.pinnedAt = parent.updatedAt
+    await mockServer(page, opened, () => ({ json: data }))
+    await page.goto('/')
+    const chat = row(page, child.title)
+    await expect(page.getByRole('region', { name: /^Pinned/ }).getByRole('heading', { name: child.title })).toBeVisible()
+    await chat.getByRole('button', { name: /^More actions/ }).click()
+    await chat.getByRole('menuitem', { name: 'Rename…' }).click()
+    const field = chat.getByRole('textbox')
+    await field.fill('Child draft')
+    data.conversations.shift()
+    other.title = 'Updated after the parent disappeared'
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(row(page, other.title)).toBeVisible()
+    await expect(row(page, parent.title)).toHaveCount(0)
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('Child draft')
+    await page.keyboard.type(' kept')
+    await expect(field).toHaveValue('Child draft kept')
+
+    data.conversations.splice(data.conversations.indexOf(child), 1)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(chat).toHaveCount(0)
+  })
+
+  test('a delayed rename leaves the next conversation draft focused', async ({ page }) => {
+    const data = structuredClone(conversations)
+    const [first, second] = data.conversations
+    await mockServer(page, opened, () => ({ json: data }))
+    let release!: () => void
+    const saved = new Promise<void>((done) => { release = done })
+    await page.route('**/api/conversations/rename', async (route) => {
+      await saved
+      first.title = route.request().postDataJSON().title
+      return route.fulfill({ status: 204 })
+    })
+    await page.goto('/')
+    const rename = async (title: string) => {
+      const chat = row(page, title)
+      await chat.getByRole('button', { name: /^More actions/ }).click()
+      await chat.getByRole('menuitem', { name: 'Rename…' }).click()
+      return chat.getByRole('textbox')
+    }
+    const a = await rename(first.title)
+    await a.fill('Saved name')
+    await a.press('Enter')
+    await expect(a).toHaveAttribute('readonly')
+    const b = await rename(second.title)
+    await b.fill('Still editing')
+    release()
+    await expect(row(page, 'Saved name')).toBeVisible()
+    await expect(b).toBeFocused()
+    await expect(b).toHaveValue('Still editing')
   })
 
   test('updates the cloud sign-in note when the same local rows are refreshed', async ({ page }) => {

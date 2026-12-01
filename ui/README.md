@@ -86,6 +86,8 @@ The build uses relative asset paths, so `dist/` runs from any directory.
 | `view`    | `conversations` (default with a server or mock data), `context` (default for a static snapshot), `authority`, `tools`, `lifecycle`, `settings`, `health` |
 | `tab`     | The selected source group within Context, Tools, or Settings |
 | `q`       | The section or Conversations search |
+| `place`   | The Conversations place filter (`local` or `cloud`) |
+| `tool`    | The Conversations tool filter, such as `codex` |
 | `entry`   | The linked item, setting, or finding, from `src/model/identity.ts` |
 | `mock`    | `1` to read the bundled fixture |
 | `source`  | A static snapshot directory or URL |
@@ -165,17 +167,17 @@ Tabs support Left/Right, Home, and End. The `tab` URL parameter survives refresh
 
 ## Conversations
 
-The page reads `GET /api/views/conversations?editor=<id>` using the editor chosen in Settings. The first page includes all pinned and open chats, every blocked or unread chat, and the past week. Each response's `next` supplies the next `before=<time>`, skipping empty weeks.
+The page reads `GET /api/views/conversations?editor=<id>` using the editor chosen in Settings. The list refreshes when you return to its tab or press **Refresh**. An open rename keeps its draft. When you rename a chat from an older week, the list waits to replace that week until you finish editing. The first page includes all pinned and open chats, every blocked or unread chat, and the past week. Each response's `next` supplies the next `before=<time>`, skipping empty weeks.
 
 An `IntersectionObserver` near the list's end loads the next week, one request at a time. **Load the week before** provides the same action by click or keyboard and works without the observer. While loading it reads **Loading the week before…**. A failed request keeps the loaded rows and offers **Try again** for that week. Rows merge by tool and id, with the later copy winning, newest first, and open chats on top.
 
-The note below the list shows the last cloud problem reported by a loaded page. It clears when a refreshed list reports no cloud problem. When no cloud problem is reported and there is no next page, the list ends with **That's every conversation.**
+The note below the list shows the last cloud problem reported by a loaded page. It clears when a refreshed list reports no cloud problem. An empty list explains how to start a conversation and shows the reason for each missing tool. A list with chats ends with **That's every conversation.** when there are no older weeks or cloud problems.
 
-The summary uses the server’s **Needs you** count across all weeks and tools. If the server omits it, the summary describes what is open or when the last chat ran. The facts line counts loaded chats. Choose **All**, **Local** or **Cloud** to filter by place. The address keeps your choice. Shared local chats appear under both Local and Cloud. You can also pick a tool from the stores found. Press its chip again to include every tool.
+The summary uses the server’s **Needs you** count across all weeks and tools. If the server omits it, the summary describes what is open or when the last chat ran. The facts line counts loaded chats. Choose **All**, **Local** or **Cloud** to filter by place. Shared local chats appear under both Local and Cloud. You can also pick a tool from the stores found. A shared link or a reload keeps both filters. Press a selected tool again to include every tool.
 
 The list groups chats under **Pinned**, **Needs you**, **Working**, **Active** and **Archived**. Pinned shows chats in the order you pinned them, with their state and any visible children. Needs you starts with permission requests, then other waits and path conflicts, then new replies. Each urgency starts with the newest chat. Archived starts collapsed and keeps its state as you search or load older weeks. On a server that omits chat state, open chats appear first.
 
-Each row shows its title, latest available reply, tool, place, folder, branch and time. Needs you rows say why they need you, such as **No activity for 7m** for a quiet Codex chat. A resumed Active chat can still have an **Unread** marker. The tool’s tooltip names its app, and a visible **Cloud**, **Chat**, **Cowork** or **Shared** label says where it runs. Shell input such as `<bash-input>gl</bash-input>` renders as `! gl` in monospace. Withheld fields read **Hidden: may hold a credential**. A title chosen in the Companion appears in the list and search.
+Each row shows its title, latest available reply, tool, place, folder, branch and time. Use **Show full reply** or **Show full prompt** to read text that extends past the row. Needs you rows say why they need you, such as **No activity for 7m** for a quiet Codex chat. A resumed Active chat can still have an **Unread** marker. The tool’s tooltip names its app, and a visible **Cloud**, **Chat**, **Cowork** or **Shared** label says where it runs. Shell input such as `<bash-input>gl</bash-input>` renders as `! gl` in monospace. Withheld fields read **Hidden: may hold a credential**. A title chosen in the Companion appears in the list and search.
 
 Search sends `q` after a 300 ms typing pause and covers chats of every age, including unloaded weeks. Every word must match the displayed title, folder, branch, last prompt, latest reply, tool, or app. An unfiltered search reports its total match count. Place and tool filters count matches in the weeks already loaded. Scroll to the end or choose **Load the week before** to look beyond an empty filtered page. The list without a search is cached for a quick return. Mock mode applies the same matching rule.
 

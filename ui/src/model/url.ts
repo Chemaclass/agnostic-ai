@@ -3,6 +3,9 @@
 // parses location.search and pushes history. An address with no `view`
 // opens the default page for its data source (see defaultView).
 
+import type { ConversationTool } from '../contract'
+import { isConversationTool } from './conversations'
+
 export const SECTION_VIEWS = ['context', 'authority', 'tools', 'lifecycle', 'settings'] as const
 /** Every page: Conversations, the sections, then Setup health, which lists their findings together. */
 export const VIEWS = ['conversations', ...SECTION_VIEWS, 'health'] as const
@@ -16,6 +19,7 @@ export interface UrlState {
   q?: string
   /** The selected place in Conversations; All is the default. */
   place?: 'local' | 'cloud'
+  tool?: ConversationTool
   /** The linked item, field, or finding (see identity.ts). */
   entry?: string
   /** The coding tool chosen in Context size. */
@@ -54,6 +58,7 @@ export function parseUrlState(search: string, defaultSource?: string): UrlState 
   const target = params.get('target') ?? ''
   const file = params.get('file') ?? ''
   const place = params.get('place')
+  const tool = params.get('tool')
   return {
     view: isView(view) ? view : defaultView(resolveDataSource({ mock, source }, defaultSource)),
     tab: /^[a-z][a-z0-9-]{0,47}$/.test(tab) ? tab : undefined,
@@ -61,6 +66,7 @@ export function parseUrlState(search: string, defaultSource?: string): UrlState 
     entry: entry && entry.length <= 2048 ? entry : undefined,
     target: /^[a-z][a-z0-9-]{0,47}$/.test(target) ? target : undefined,
     file: file && file.length <= 1024 ? file : undefined,
+    tool: isConversationTool(tool) ? tool : undefined,
     place: place === 'local' || place === 'cloud' ? place : undefined,
     mock,
     source,
@@ -74,6 +80,7 @@ export function serializeUrlState(state: UrlState, defaultSource?: string): stri
   if (state.tab) params.set('tab', state.tab)
   if (state.q) params.set('q', state.q)
   if (state.place) params.set('place', state.place)
+  if (state.tool) params.set('tool', state.tool)
   if (state.entry) params.set('entry', state.entry)
   if (state.target) params.set('target', state.target)
   if (state.file) params.set('file', state.file)
@@ -85,7 +92,7 @@ export function serializeUrlState(state: UrlState, defaultSource?: string): stri
 
 /** Applies a patch; the data source carries over, and a new section starts without the old search or link. */
 export function nextState(state: UrlState, patch: Partial<UrlState>): UrlState {
-  const base = patch.view && patch.view !== state.view ? { ...state, tab: undefined, q: undefined, entry: undefined, target: undefined, file: undefined, place: undefined } : state
+  const base = patch.view && patch.view !== state.view ? { ...state, tab: undefined, q: undefined, entry: undefined, target: undefined, file: undefined, place: undefined, tool: undefined } : state
   return { ...base, ...patch }
 }
 

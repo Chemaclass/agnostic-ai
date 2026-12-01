@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, mergePages, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
 import { formatTime, plural } from '../model/format'
@@ -61,13 +61,33 @@ export function ConversationsPage() {
   const matchesCloudNote = useEffectEvent((note: string | undefined) => note === cloudNote)
   const [error, setError] = useState<Error>()
   const [refresh, setRefresh] = useState(0)
+  const [firstPending, setFirstPending] = useState(true)
+  const [rename, setRename] = useState<ConversationPlacement & { context: string }>()
   const forceFresh = useRef(false)
   const [actionNotice, setActionNotice] = useState<(ShellFeedback & { key: string })>()
   const feedbackTarget = useRef<HTMLParagraphElement>(null)
   const [bulkPending, setBulkPending] = useState(false)
   const [bulkFeedback, setBulkFeedback] = useState('')
   const bulkTarget = useRef<HTMLParagraphElement>(null)
-  const context = JSON.stringify([app.source, editor, app.state.q ?? '', app.state.place ?? 'all'])
+  const context = JSON.stringify([app.source, editor, app.state.q ?? '', app.state.place ?? 'all', app.state.tool ?? 'all'])
+  const renaming = rename?.context === context ? rename : undefined
+  const deferredRefresh = useRef<{ context: string; refresh: number }>(undefined)
+  const wouldDropOlderDraft = useEffectEvent((first: ConversationsView) => {
+    if (!renaming || pages.length < 2 || !first.next) return false
+    const edited = (row: Conversation) => rowKey(row) === renaming.key
+    if (pages[0].conversations.some(edited) || first.conversations.some(edited)) return false
+    deferredRefresh.current = { context, refresh }
+    return true
+  })
+  useEffect(() => {
+    const deferred = deferredRefresh.current
+    if (renaming || !deferred) return
+    deferredRefresh.current = undefined
+    if (deferred.context === context && deferred.refresh === refresh) setRefresh((count) => count + 1)
+  }, [renaming, context, refresh])
+  useEffect(() => {
+    if (rename && (rename.context !== context || !pages.some((page) => page.conversations.some((row) => rowKey(row) === rename.key)))) setRename(undefined)
+  }, [rename, context, pages])
   const latestContext = useRef(context)
   latestContext.current = context
   const feedbackFocus = useConversationFeedbackFocus(context, feedbackTarget, bulkTarget)
@@ -88,8 +108,15 @@ export function ConversationsPage() {
     if (feedback) reloadAfterWrite(focusIntent, sent)
   }
   const [older, setOlder] = useState<Older>({ state: 'idle' })
-  const [tool, setTool] = useState<ToolFilter>('all')
-  const keepAvailableTool = (sources: ConversationSource[]) => setTool((current) => current === 'all' || sources.some((source) => source.tool === current && source.found) ? current : 'all')
+  const tool = app.state.tool ?? 'all'
+  const navigate = app.navigate
+  const setTool = (value: ToolFilter) => navigate({ tool: value === 'all' ? undefined : value })
+  const availableTools = pages.at(-1)?.tools
+  useEffect(() => {
+    if (tool !== 'all' && availableTools && !availableTools.some((source) => source.found && source.tool === tool)) {
+      navigate({ tool: undefined }, { replace: true })
+    }
+  }, [tool, availableTools, navigate])
   const place = app.state.place ?? 'all'
   const setPlace = (place: PlaceFilter) => app.navigate({ place: place === 'all' ? undefined : place })
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(['archived']))
@@ -116,18 +143,38 @@ export function ConversationsPage() {
     return () => window.clearTimeout(timer)
   }, [query])
 
+  const refreshBusy = firstPending || bulkPending || older.state === 'loading' || searching || query.trim() !== searched
+  const refreshList = () => {
+    if (refreshBusy) return
+    setFirstPending(true)
+    setRefresh((count) => count + 1)
+  }
+  const refreshOnReturn = useEffectEvent(() => {
+    if (document.visibilityState === 'visible') refreshList()
+  })
+  useEffect(() => {
+    if (app.source.kind !== 'api') return
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    window.addEventListener('focus', refreshOnReturn)
+    return () => {
+      document.removeEventListener('visibilitychange', refreshOnReturn)
+      window.removeEventListener('focus', refreshOnReturn)
+    }
+  }, [app.source.kind])
+
   // The first page. A new editor or search changes every row, so it starts over.
   // A kept copy shows until a fresh one with different visible content lands.
   useEffect(() => {
     if (needsServer) return
     const controller = new AbortController()
+    setFirstPending(true)
     const focusForRefresh = feedbackFocus.take()
     olderRequest.current?.abort()
     olderRequest.current = undefined
     setOlder({ state: 'idle' })
     setError(undefined)
     // Only the list without a search is kept for a quick return.
-    // After a write the fresh first page replaces every loaded week, so no older row stays stale.
+    // A write can change older weeks even when the first page still looks the same.
     const forced = forceFresh.current
     const cached = searched ? undefined : firstPages.get(cacheKey)
     if (cached && !forced) setPages((current) => current[0] === cached ? current : [cached])
@@ -135,16 +182,18 @@ export function ConversationsPage() {
     loadConversations(app.source, editor, { query: searched || undefined }, controller.signal).then(
       (loaded) => {
         if (controller.signal.aborted) return
-        if (forced) forceFresh.current = false
+        setFirstPending(false)
         setSearching(false)
         feedbackFocus.complete(focusForRefresh)
         setDisplayedQuery(searched)
-        keepAvailableTool(loaded.data.tools)
         for (const conversation of loaded.data.conversations) {
           if (conversation.live) openedChats.delete(rowKey(conversation))
         }
         setOpened(new Set(openedChats))
         if (!forced && cached && sameFirstPage(cached, loaded.data) && matchesCloudNote(loaded.data.cloudNote)) return
+        if (wouldDropOlderDraft(loaded.data)) return
+        if (forced) forceFresh.current = false
+        deferredRefresh.current = undefined
         if (!searched) firstPages.set(cacheKey, loaded.data)
         // A week loaded or loading after the kept page may leave a gap
         // before the fresh one, so the list starts over from it.
@@ -155,6 +204,7 @@ export function ConversationsPage() {
       },
       (failure: Error) => {
         if (controller.signal.aborted || failure.name === 'AbortError') return
+        setFirstPending(false)
         setSearching(false)
         feedbackFocus.complete(focusForRefresh)
         setError(failure)
@@ -175,7 +225,6 @@ export function ConversationsPage() {
       (loaded) => {
         if (controller.signal.aborted) return
         olderRequest.current = undefined
-        keepAvailableTool(loaded.data.tools)
         focusEndNote.current = document.activeElement === olderButton.current && loaded.data.next === undefined
         setPages((current) => [...current, loaded.data])
         setOlder({ state: 'idle' })
@@ -278,7 +327,7 @@ export function ConversationsPage() {
   // The server searched every week; place and tool narrow the loaded rows.
   const names = new Map(rows.map((row) => [rowKey(row), row.title]))
   const matching = filterConversations(rows, '', tool, place)
-  const groups = groupConversations(matching, now)
+  const groups = groupConversations(matching, now, renaming)
   const matches = pages[0]?.matches
   const filtered = tool !== 'all' || place !== 'all'
   const queryMatchesPage = query.trim() === displayedQuery
@@ -287,17 +336,28 @@ export function ConversationsPage() {
   const bulkReady = queryMatchesPage && query.trim() === searched && !searching
   const status = searchFailed && !queryMatchesPage ? 'Search could not finish.' : conversationSearchStatus(pendingSearch, matches, matching.length, rows.length, filtered)
   const emptyMessage = next && (filtered || matches !== 0) ? 'No matches in the loaded weeks. Load the week before to check older conversations.' : 'No conversation matches.'
+  const noMatches = loaded && queryMatchesPage && !pendingSearch && groups.length === 0
+  const emptyList = noMatches && !filtered && !query.trim()
+  const notes = missingToolNotes(pages.at(-1)?.tools ?? [])
+  const missingSources = notes.length > 0 && <ul className="conversation-source-notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul>
+  const showEndNote = cloudNote || (!next && groups.length > 0)
+  const emptyFocus = showEndNote ? undefined : endNote
   const canOpen = app.source.kind === 'api'
   const loading = older.state === 'loading'
   const noticeGroup = actionNotice && groups.find((group) => group.conversations.some((row) => rowKey(row) === actionNotice.key))
   const noticeOutside = actionNotice && (!noticeGroup || collapsed.has(noticeGroup.id))
 
+  const verdict = loaded ? conversationsVerdict(rows, now, next !== undefined, pages[0]?.needsYou) : <span aria-hidden="true">{skeletonBar('conversations-skeleton-verdict')}</span>
   return (
     <>
-      <PageHeader title={TITLE} verdict={loaded ? conversationsVerdict(rows, now, next !== undefined, pages[0]?.needsYou) : <span aria-hidden="true">{skeletonBar('conversations-skeleton-verdict')}</span>}>
-        {loaded
-          ? <p className="page-facts"><span className="page-fact">{plural(rows.length, 'conversation')} loaded{next ? ' so far' : ''}</span><span className="page-fact">{INTRO}</span></p>
-          : <p className="page-facts" aria-hidden="true">{skeletonBar('conversations-skeleton-facts')}</p>}
+      <PageHeader title={TITLE} verdict={emptyList ? undefined : verdict}>
+        <p className="page-facts">
+          {loaded ? <>
+            <span className="page-fact">{plural(rows.length, 'conversation')} loaded{next ? ' so far' : ''}</span>
+            <span className="page-fact">{INTRO}</span>
+          </> : skeletonBar('conversations-skeleton-facts')}
+          {canOpen && <button type="button" className="button" aria-disabled={refreshBusy || undefined} aria-busy={firstPending || undefined} onClick={refreshList}>Refresh</button>}
+        </p>
       </PageHeader>
       {error && <ErrorPanel error={error} title="Could not load conversations" onRetry={() => setRefresh((count) => count + 1)} />}
       <Search
@@ -310,10 +370,16 @@ export function ConversationsPage() {
           ? <ToolFilterButtons sources={pages.at(-1)!.tools} tool={tool} onChoose={setTool} />
           : <ToolFilterSkeleton />}
       />
+      {!emptyList && missingSources}
       {noticeOutside && <p ref={feedbackTarget} tabIndex={-1} role="status" className="conversation-action-feedback">{actionNotice.message}</p>}
       {bulkFeedback && <p ref={bulkTarget} tabIndex={-1} role="status" className="conversation-action-feedback">{bulkFeedback}</p>}
       {!loaded && <ListSkeleton />}
-      {loaded && queryMatchesPage && !pendingSearch && groups.length === 0 && <p className="muted empty-matches">{emptyMessage}</p>}
+      {emptyList && <div className="empty-state">
+        <p className="empty-state-title" ref={emptyFocus} tabIndex={-1}>{next ? 'No conversations in the loaded weeks.' : 'No conversations yet.'}</p>
+        <p className="empty-state-text">{next ? 'Load the week before to check older conversations.' : 'Start a chat in your coding tool, then return here.'}</p>
+        {missingSources}
+      </div>}
+      {noMatches && !emptyList && <p className="muted empty-matches" ref={emptyFocus} tabIndex={-1}>{emptyMessage}</p>}
       {groups.map((group) => {
         const headingId = `conversations-${group.id}`
         return (
@@ -331,9 +397,14 @@ export function ConversationsPage() {
             }}>
               <summary className="conversation-group-heading"><h2 id={headingId}>{group.label} <span className="muted kind-count">{group.conversations.length}</span></h2></summary>
               <ul className="conversation-list">
-              {group.conversations.map((conversation) => (
-                <ConversationRow key={rowKey(conversation)} conversation={conversation} inPinnedGroup={group.id === 'pinned'} reason={needsYouReason(conversation, now, (ref) => names.get(rowKey(ref)))} under={group.under.get(rowKey(conversation))} now={now} editor={editor} canOpen={canOpen} opened={opened.has(rowKey(conversation))} onOpened={() => markOpened(rowKey(conversation))} onMutationStart={() => feedbackFocus.start('row')} feedbackRef={!noticeOutside && actionNotice?.key === rowKey(conversation) ? feedbackTarget : undefined} onMutation={(feedback, focusIntent, sent = true) => { setActionNotice({ ...feedback, key: rowKey(conversation) }); updateShellFeedback(rowKey(conversation), feedback, focusIntent, sent) }} shellFeedback={shellFeedback.get(rowKey(conversation))} onShellFeedback={(feedback) => updateShellFeedback(rowKey(conversation), feedback)} />
-              ))}
+              {group.conversations.map((conversation) => {
+                const key = rowKey(conversation)
+                const onRename = (open: boolean) => {
+                  if (open) setRename({ key, group: group.id, context })
+                  else setRename((current) => current === renaming ? undefined : current)
+                }
+                return <ConversationRow key={key} conversation={conversation} renaming={renaming?.key === key} onRename={onRename} inPinnedGroup={group.id === 'pinned'} reason={needsYouReason(conversation, now, (ref) => names.get(rowKey(ref)))} under={group.under.get(key)} now={now} editor={editor} canOpen={canOpen} opened={opened.has(key)} onOpened={() => markOpened(key)} onMutationStart={() => feedbackFocus.start('row')} feedbackRef={!noticeOutside && actionNotice?.key === key ? feedbackTarget : undefined} onMutation={(feedback, focusIntent, sent = true) => { setActionNotice({ ...feedback, key: key }); updateShellFeedback(key, feedback, focusIntent, sent) }} shellFeedback={shellFeedback.get(key)} onShellFeedback={(feedback) => updateShellFeedback(key, feedback)} />
+              })}
               </ul>
             </details>
           </section>
@@ -354,7 +425,7 @@ export function ConversationsPage() {
             {loading ? 'Loading the week before…' : older.state === 'failed' ? 'Try again' : 'Load the week before'}
           </button>
         )}
-        {(cloudNote || (!next && !(groups.length === 0 && query.trim() !== ''))) && (
+        {showEndNote && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
       </div>}
@@ -462,12 +533,11 @@ interface ShellFeedback {
   failed: boolean
 }
 
-function ConversationRow({ conversation, inPinnedGroup, reason, under, now, editor, canOpen, opened, onOpened, shellFeedback, onShellFeedback, onMutation, onMutationStart, feedbackRef }: { conversation: Conversation; inPinnedGroup: boolean; reason?: string; under?: Conversation; now: Date; editor: string; canOpen: boolean; opened: boolean; onOpened: () => void; shellFeedback?: ShellFeedback; onShellFeedback: (feedback?: ShellFeedback) => void; onMutation: (feedback: ShellFeedback, focusIntent: ConversationFocusIntent, sent?: boolean) => void; onMutationStart: () => ConversationFocusIntent; feedbackRef?: RefObject<HTMLParagraphElement | null> }) {
+function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reason, under, now, editor, canOpen, opened, onOpened, shellFeedback, onShellFeedback, onMutation, onMutationStart, feedbackRef }: { conversation: Conversation; renaming: boolean; onRename: (open: boolean) => void; inPinnedGroup: boolean; reason?: string; under?: Conversation; now: Date; editor: string; canOpen: boolean; opened: boolean; onOpened: () => void; shellFeedback?: ShellFeedback; onShellFeedback: (feedback?: ShellFeedback) => void; onMutation: (feedback: ShellFeedback, focusIntent?: ConversationFocusIntent, sent?: boolean) => void; onMutationStart: () => ConversationFocusIntent; feedbackRef?: RefObject<HTMLParagraphElement | null> }) {
   const [pending, setPending] = useState(false)
   const [status, setStatus] = useState<OpenStatus>()
   const [shellSelection, setShellSelection] = useState<StuckShell>()
   const [deleting, setDeleting] = useState(false)
-  const [renaming, setRenaming] = useState(false)
   const mutationBusy = useRef(false)
   const refocusMore = useRef(false)
   const openButton = useRef<HTMLButtonElement>(null)
@@ -523,16 +593,17 @@ function ConversationRow({ conversation, inPinnedGroup, reason, under, now, edit
   }
   const startRename = () => {
     if (!canOpen) { onMutation({ failed: true, message: NEEDS_SERVER_MESSAGE }, onMutationStart(), false); return }
-    setRenaming(true)
+    onRename(true)
   }
   const saveRename = async (name: string): Promise<string | undefined> => {
+    const origin = document.activeElement
     try {
       await renameConversation({ tool: conversation.tool, id: conversation.id, title: name })
     } catch (error) {
       return error instanceof Error ? error.message : 'Could not rename the conversation.'
     }
-    const focusIntent = onMutationStart()
-    setRenaming(false)
+    const focusIntent = document.activeElement === origin ? onMutationStart() : undefined
+    onRename(false)
     onMutation({ failed: false, message: 'Renamed.' }, focusIntent)
     return undefined
   }
@@ -591,13 +662,13 @@ function ConversationRow({ conversation, inPinnedGroup, reason, under, now, edit
       <span aria-hidden="true"><ToolAvatar target={conversation.tool} /></span>
       <div className="conversation-body">
         <h3 className="conversation-title">{title.shell ? <code>{title.text}</code> : title.text}</h3>
-        {renaming && <RenameField shown={conversation.title} subject={title.text} onSave={saveRename} onClose={(refocus) => { setRenaming(false); if (refocus) focusMore() }} />}
+        {renaming && <RenameField shown={conversation.title} subject={title.text} onSave={saveRename} onClose={(refocus) => { onRename(false); if (refocus) focusMore() }} />}
         {reason && <p className="conversation-reason">{reason}</p>}
         {under && <p className="sr-only">Started from {chatText(under.title || 'Untitled').text}</p>}
         {withheld.includes('title') && <Withheld label={withheldLabel('title')} />}
         {withheld.includes('reply')
           ? <Withheld label={withheldLabel('reply')} />
-          : conversation.reply && <p className="conversation-reply" title={conversation.reply}><span className="sr-only">Latest reply: </span>{conversation.reply}</p>}
+          : conversation.reply && <ConversationExcerpt kind="reply" text={conversation.reply} />}
         <p className="conversation-meta">
           {badge && <Badge tone={badge.tone} className={activityBadge ? 'conversation-live' : 'conversation-state'} title={badge.description}>
             <span aria-hidden="true">{badge.label}</span>
@@ -611,7 +682,7 @@ function ConversationRow({ conversation, inPinnedGroup, reason, under, now, edit
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />
-          : prompt && <p className="conversation-prompt" title={prompt.text}><span className="conversation-label">Last prompt:</span> {prompt.shell ? <code>{prompt.text}</code> : prompt.text}</p>}
+          : prompt && <ConversationExcerpt kind="prompt" text={prompt.text} shell={prompt.shell} />}
         {shells.map((shell) => (
           <p className="conversation-shell-warning" key={shellKey(shell)}>
             {shellWarning(shell, now)}. <ShellCommand command={shell.command} />
@@ -633,7 +704,7 @@ function ConversationRow({ conversation, inPinnedGroup, reason, under, now, edit
       }} />
       <div className="conversation-result">
         <p ref={feedbackRef} tabIndex={-1} className={`conversation-status${statusTone ? ` is-${statusTone}` : ''}`} role="status">{pending ? 'Opening…' : shellFeedback?.message ?? status?.message ?? ''}</p>
-        {status?.command && <CopyButton text={status.command} label="Copy command" ariaLabel={`Copy the command the server suggests for ${status.subject}`} />}
+        {status?.command && <CopyButton text={status.command} label="Copy command" ariaLabel={`Copy command for ${status.subject}`} />}
       </div>
       {deleting && <ConversationDeleteDialog row={conversation} onClose={(confirmed) => { setDeleting(false); if (!confirmed) focusMore() }} onConfirm={async () => {
         const focusIntent = onMutationStart()
@@ -693,7 +764,7 @@ function RenameField({ shown, subject, onSave, onClose }: { shown: string; subje
   }
   return (
     <div className="conversation-rename">
-      <input ref={input} className="conversation-rename-input" aria-label={`New name for ${subject}`} aria-describedby={problem ? problemId : undefined} aria-invalid={problem ? true : undefined} value={draft} readOnly={saving} onChange={(event) => { setDraft(event.target.value); setProblem(undefined) }} onBlur={(event) => { if (!saving && !problem && !event.currentTarget.parentElement?.contains(event.relatedTarget)) onClose(false) }} onKeyDown={(event) => {
+      <input ref={input} className="conversation-rename-input" aria-label={`New name for ${subject}`} aria-describedby={problem ? problemId : undefined} aria-invalid={problem ? true : undefined} value={draft} readOnly={saving} onChange={(event) => { setDraft(event.target.value); setProblem(undefined) }} onBlur={(event) => { if (document.hasFocus() && !saving && !problem && !event.currentTarget.parentElement?.contains(event.relatedTarget)) onClose(false) }} onKeyDown={(event) => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === 'Enter') { event.preventDefault(); void save() }
         if (event.key === 'Escape' && !saving) { event.preventDefault(); event.stopPropagation(); onClose(true) }
@@ -795,6 +866,38 @@ function Helpers({ conversation, now, pending, onOpen }: { conversation: Convers
         </button>
       )}
     </div>
+  )
+}
+
+function ConversationExcerpt({ kind, text, shell }: { kind: 'reply' | 'prompt'; text: string; shell?: boolean }) {
+  const id = useId()
+  const paragraph = useRef<HTMLParagraphElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [clipped, setClipped] = useState(false)
+  useEffect(() => {
+    const element = paragraph.current
+    if (!element || expanded) return
+    const measure = () => setClipped(element.scrollWidth > element.clientWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    document.fonts.addEventListener('loadingdone', measure)
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', measure)
+    }
+  }, [text, expanded])
+  return (
+    <>
+      <p className={`conversation-${kind}${expanded ? ' is-expanded' : ''}`} ref={paragraph} id={id}>
+        {kind === 'reply' ? <span className="sr-only">Latest reply: </span> : <span className="conversation-label">Last prompt: </span>}
+        {shell ? <code>{text}</code> : text}
+      </p>
+      {(expanded || clipped) && <button type="button" className="finding-expand" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'Show less' : `Show full ${kind}`}
+      </button>}
+    </>
   )
 }
 

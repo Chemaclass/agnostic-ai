@@ -26,6 +26,15 @@ describe('URL state parsing', () => {
     expect(nextState(state, { view: 'context' }).place).toBeUndefined()
   })
 
+  it('round-trips the Conversations tool filter and clears it on a page change', () => {
+    const state = parseUrlState('?tool=codex&place=local')
+    expect(state.tool).toBe('codex')
+    expect(serializeUrlState(state)).toBe('?place=local&tool=codex')
+    expect(nextState(state, { view: 'settings' }).tool).toBeUndefined()
+    expect(serializeUrlState(parseUrlState('?tool=all'))).toBe('')
+    expect(parseUrlState('?tool=unknown').tool).toBeUndefined()
+  })
+
   it('opens Context by default for a static snapshot, from the address or the build', () => {
     expect(parseUrlState('?source=./snapshot').view).toBe('context')
     expect(parseUrlState('?source=javascript%3Aalert(1)').view).toBe('context')

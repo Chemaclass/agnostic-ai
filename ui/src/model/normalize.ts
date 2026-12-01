@@ -4,8 +4,8 @@
 // Normalizing never invents a decision: a missing effect stays missing
 // and renders as its raw value, a missing list becomes an empty list.
 
-import type { ContextLoad, ContextReport, ContextSize, ContextView, Conversation, ConversationHelper, ConversationRoute, ConversationSource, ConversationsView, ConversationTool, Gap, Improvements, OverviewView, Section, Snapshot, StuckShell, ToolCatalog } from '../contract'
-import { isConversationProcessRef } from './conversations'
+import type { ContextLoad, ContextReport, ContextSize, ContextView, Conversation, ConversationHelper, ConversationRoute, ConversationSource, ConversationsView, Gap, Improvements, OverviewView, Section, Snapshot, StuckShell, ToolCatalog } from '../contract'
+import { isConversationProcessRef, isConversationTool } from './conversations'
 
 type Loose = Record<string, unknown>
 
@@ -203,21 +203,15 @@ function isActivity(value: unknown): value is NonNullable<Conversation['activity
   return (ACTIVITIES as readonly unknown[]).includes(value)
 }
 
-const TOOLS = ['claude', 'codex', 'cursor', 'chatgpt'] as const
-
-function isTool(value: unknown): value is ConversationTool {
-  return (TOOLS as readonly unknown[]).includes(value)
-}
-
 // A parent that does not name a known tool and an id is left out, so the row shows as a normal one.
 function parentOf(value: unknown): Conversation['parent'] {
   const parent = obj(value)
-  return isTool(parent.tool) && typeof parent.id === 'string' && parent.id !== '' ? { tool: parent.tool, id: parent.id } : undefined
+  return isConversationTool(parent.tool) && typeof parent.id === 'string' && parent.id !== '' ? { tool: parent.tool, id: parent.id } : undefined
 }
 
 // A subagent that does not name a known tool and an id is left out.
 function helpersOf(value: unknown): Conversation['helpers'] {
-  const helpers = arr<unknown>(value).map(obj).filter((helper) => isTool(helper.tool) && typeof helper.id === 'string' && helper.id !== '')
+  const helpers = arr<unknown>(value).map(obj).filter((helper) => isConversationTool(helper.tool) && typeof helper.id === 'string' && helper.id !== '')
   if (helpers.length === 0) return undefined
   return helpers.map((helper) => ({
     ...(helper as unknown as ConversationHelper),
