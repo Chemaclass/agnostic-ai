@@ -1318,8 +1318,8 @@ async function threadControl(thread: Locator, action: string) {
   return control
 }
 
-async function composeMailbox(page: Page) {
-  await row(page, 'Review the parser').click({ button: 'right' })
+async function composeMailbox(page: Page, sender = 'Review the parser') {
+  await row(page, sender).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Message another session…' }).click()
   await expect(page.getByRole('form', { name: 'Message another session' })).toBeVisible()
 }
@@ -1338,6 +1338,52 @@ async function replyInMailbox(page: Page, text: string) {
   await page.getByLabel('Message', { exact: true }).fill(text)
   await mailboxSend(page).click()
 }
+
+test('Escape keeps a mailbox draft for the same sender until it is sent', async ({ page }) => {
+  await openPanel(page, 'mailbox-handoff')
+  await composeMailbox(page)
+  await chooseMailboxTarget(page)
+  await mailboxType(page).selectOption('question')
+  const message = 'Is the parser ready?\nCan I start the tests?'
+  await page.getByLabel('Message', { exact: true }).fill(message)
+  await page.keyboard.press('Escape')
+
+  await composeMailbox(page, 'Draft the tests')
+  await expect(mailboxType(page)).toHaveValue('handoff')
+  await expect(page.getByLabel('Note (optional)')).toHaveValue('')
+  await page.keyboard.press('Escape')
+
+  await composeMailbox(page)
+  await expect(page.locator('#toast')).toHaveText('Draft restored.')
+  await expect(mailboxType(page)).toHaveValue('question')
+  await expect(mailboxTo(page)).toHaveValue(`codex:${mailboxTarget}`)
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue(message)
+  await mailboxSend(page).click()
+  await expect(mailboxSummary(page)).toBeVisible()
+  await composeMailbox(page)
+  await expect(mailboxType(page)).toHaveValue('handoff')
+  await expect(page.getByLabel('Note (optional)')).toHaveValue('')
+})
+
+test('Cancel keeps a mailbox reply separate from a new message by the same sender', async ({ page }) => {
+  await openPanel(page, 'mailbox')
+  await askMailbox(page)
+  await mailboxSummary(page).click()
+  await (await threadControl(mailboxThread(page), 'reply')).click()
+  await mailboxType(page).selectOption('finding')
+  await page.getByLabel('Message', { exact: true }).fill('The parser drops the final line.')
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.keyboard.press('Escape')
+
+  await composeMailbox(page)
+  await expect(mailboxType(page)).toHaveValue('handoff')
+  await expect(page.getByLabel('Note (optional)')).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await mailboxSummary(page).click()
+  await (await threadControl(mailboxThread(page), 'reply')).click()
+  await expect(mailboxType(page)).toHaveValue('finding')
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('The parser drops the final line.')
+})
 
 test('sends a question to a pasted session ID and shows the thread under both sessions', async ({ page }) => {
   await openPanel(page, 'mailbox')
@@ -1920,6 +1966,26 @@ test('a mailbox review compares models across tools and leaves missing models un
   await expect(mailboxThread(page)).toContainText('Both sessions state the same model.')
 })
 
+test('restoring a review draft rechecks its references and keeps its typed recipient and model', async ({ page }) => {
+  await openPanel(page, 'mailbox-review')
+  await composeMailbox(page)
+  await page.getByRole('button', { name: 'Enter an ID instead' }).click()
+  const recipient = page.getByLabel('Session ID', { exact: true })
+  await recipient.fill(mailboxTarget)
+  await chooseReviewRequest(page)
+  await expect(page.getByLabel('Base branch or commit')).toHaveValue(reviewBase)
+  const model = page.getByLabel('Reviewing model (optional)')
+  await model.fill('Model B')
+  await page.keyboard.press('Escape')
+
+  const reread = page.waitForRequest((request) => request.url().endsWith('/api/mailbox/refs'))
+  await composeMailbox(page)
+  expect((await reread).postDataJSON().base).toBe(reviewBase)
+  await expect(recipient).toHaveValue(mailboxTarget)
+  await expect(model).toHaveValue('Model B')
+  await expect(mailboxSend(page)).toBeEnabled()
+})
+
 test('a mailbox review without a default base asks for an explicit base before sending', async ({ page }) => {
   await openPanel(page, 'mailbox-review-no-base')
   await composeMailbox(page)
@@ -2198,6 +2264,32 @@ test('dragging a session onto another opens the handoff form with both ends chos
   await expect(row(page, 'Review the parser').locator('.mailbox-tag')).toHaveText('From')
   await expect(row(page, 'Draft the tests').locator('.mailbox-tag')).toHaveText('To')
   expect(await handoffCalls(page)).toEqual([])
+})
+
+test('a dropped handoff keeps the dismissed draft on cancel and clears it after sending', async ({ page }) => {
+  await openPanel(page, 'mailbox-handoff')
+  await composeMailbox(page)
+  await claimedFilesDetails(page).click()
+  const paths = page.getByRole('form', { name: 'Message another session' }).getByLabel('Paths, one per line')
+  await paths.fill(handoffPath)
+  await page.keyboard.press('Escape')
+
+  await dragRow(page, row(page, 'Review the parser').locator('.meta'), row(page, 'Draft the tests'))
+  await expect(paths).toBeHidden()
+  await page.keyboard.press('Escape')
+  await composeMailbox(page)
+  await expect(paths).toBeVisible()
+  await expect(paths).toHaveValue(handoffPath)
+  await expect(mailboxTo(page)).toHaveValue('')
+  await page.keyboard.press('Escape')
+
+  await dragRow(page, row(page, 'Review the parser').locator('.meta'), row(page, 'Draft the tests'))
+  await mailboxSend(page).click()
+  await expect(mailboxSummary(page)).toBeVisible()
+  await composeMailbox(page)
+  await expect(paths).toBeHidden()
+  await claimedFilesDetails(page).click()
+  await expect(paths).toHaveValue('')
 })
 
 test('a dropped handoff sends once on Send, with the note, and nothing on Cancel', async ({ page }) => {
