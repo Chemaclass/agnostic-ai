@@ -419,7 +419,7 @@ function rowOf(conversation, order, folderNames, under) {
   row.addEventListener('contextmenu', (event) => {
     // Right-clicking only offers the menu: the chat stays closed and unread.
     event.preventDefault()
-    if (mailbox.composing) return
+    if (mailbox.draftBlocksAction()) return
     setActive(key)
     openRowMenu(conversation, event)
   })
@@ -1570,10 +1570,7 @@ function pickKey(active) {
 
 /** Enters pick mode on the copied text, and reports whether it did. */
 async function enterPick() {
-  if (mailbox.composing) {
-    say('Finish or cancel the mailbox message first.', 'error')
-    return false
-  }
+  if (mailbox.draftBlocksAction()) return false
   let clip
   try {
     clip = pickableClip(await readClipboard())

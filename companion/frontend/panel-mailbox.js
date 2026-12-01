@@ -683,8 +683,14 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
     if (focus) focusRows()
   }
 
+  function draftBlocksAction() {
+    if (!draft) return false
+    if (!draft.pending) say('Finish or cancel the mailbox message first.', 'error')
+    return true
+  }
+
   function openClaims(conversation) {
-    if (draft || opened?.pending || claimsFor?.pending) return
+    if (opened?.pending || claimsFor?.pending || draftBlocksAction()) return
     closeDetails(false)
     closeClaims(false)
     const owner = conversation && refOf(conversation)
@@ -836,7 +842,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
       })
       const line = element('div', 'mailbox-summary-line')
       const control = button('', 'open', () => {
-        if (draft || opened?.pending || claimsFor?.pending || rowDeliveryInFlight) return
+        if (opened?.pending || claimsFor?.pending || rowDeliveryInFlight || draftBlocksAction()) return
         closeClaims(false)
         opened?.reading?.abort()
         opened = { from: refOf(conversation), fromTitle: titleOf(conversation), to: thread.with, summary: thread }
@@ -1301,7 +1307,7 @@ export function mailboxPanel({ rows, shownRows, focusRows, afterChange, say, hid
   }
 
   return {
-    start, choose, handOff, markDrag, rowsOf, viewChanged, markRows, escape, closeDetails, openClaims, closeClaims,
+    start, choose, draftBlocksAction, handOff, markDrag, rowsOf, viewChanged, markRows, escape, closeDetails, openClaims, closeClaims,
     get composing() { return Boolean(draft) },
     get open() { return Boolean(draft || opened || claimsFor) },
   }
