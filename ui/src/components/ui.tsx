@@ -108,7 +108,7 @@ export function ToolAvatar({ target, label }: { target: string; label?: string }
 }
 
 /** An on/off switch that changes a setting; pending while the change saves. */
-export function Toggle({ on, label, describedBy, disabled, pending, onToggle, ref }: { on: boolean; label: string; describedBy?: string; disabled?: boolean; pending?: boolean; onToggle: () => void; ref?: Ref<HTMLButtonElement> }) {
+export function Toggle({ on, label, describedBy, disabled, pending, focusableWhenDisabled, onToggle, ref }: { on: boolean; label: string; describedBy?: string; disabled?: boolean; pending?: boolean; focusableWhenDisabled?: boolean; onToggle: () => void; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       ref={ref}
@@ -119,8 +119,9 @@ export function Toggle({ on, label, describedBy, disabled, pending, onToggle, re
       aria-describedby={describedBy}
       aria-busy={pending || undefined}
       className={`switch switch-control${on ? ' is-on' : ''}${pending ? ' is-pending' : ''}`}
-      disabled={disabled || pending}
-      onClick={onToggle}
+      disabled={!focusableWhenDisabled && (disabled || pending)}
+      aria-disabled={focusableWhenDisabled ? disabled || pending : undefined}
+      onClick={disabled || pending ? undefined : onToggle}
     >
       <span className="switch-track" aria-hidden="true">
         <span className="switch-thumb" />

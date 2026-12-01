@@ -76,7 +76,7 @@ kbd {
 }
 
 select,
-input,
+input:where(:not([type='checkbox'])),
 .select-button {
   background: var(--field);
   border: 1px solid var(--line-strong);
@@ -84,6 +84,15 @@ input,
   padding: 8px 12px;
   min-height: 40px;
   font-size: var(--text-md);
+}
+
+input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 select,
@@ -1567,7 +1576,8 @@ textarea:focus {
   opacity: 0.6;
 }
 
-.switch-control:disabled {
+.switch-control:disabled,
+.switch-control[aria-disabled='true'] {
   cursor: not-allowed;
   opacity: 0.6;
 }

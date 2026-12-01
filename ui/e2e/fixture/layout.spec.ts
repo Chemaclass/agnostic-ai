@@ -55,6 +55,17 @@ for (const width of [320, 390, 1440]) {
   })
 }
 
+test('the search shortcut leaves the active tool support dialog in control', async ({ page }) => {
+  await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
+  await page.goto('/?view=context&tab=rules')
+  const support = await openToolSupport(page)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
+  await expect(support).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(support).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Search all configuration' })).toHaveCount(0)
+})
+
 test('names the serving release at the foot of the sidebar', async ({ page }) => {
   await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
   await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, root: '/tmp/agnostic-ai', global: false, ui: true, version: '0.91.0' } }))

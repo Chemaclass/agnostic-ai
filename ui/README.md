@@ -259,4 +259,4 @@ Items carry lint and doctor findings for their files. Editor links use the serve
 
 `src/contract.ts` mirrors `internal/overview/types.go` and `internal/authority/types.go`; update them together. `src/builtin-change.ts` validates responses from `internal/cli/serve_builtin_changes.go`.
 
-The client uses the [Mineral design system](DESIGN.md), including light and dark themes. `src/styles/tokens.test.ts` checks its documented colors and contrast.
+The client uses the [Mineral design system](DESIGN.md), including light and dark themes. The first paint uses the saved theme or the system preference. `src/styles/tokens.test.ts` checks its documented colors and contrast.

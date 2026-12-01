@@ -272,7 +272,7 @@ test.describe('setup health', () => {
     await page.goto('/?view=health')
     await expect(healthRow(page, '1 to fix, 4 worth a look')).toBeVisible()
     const warnings = page.locator('.health-group', { has: page.getByRole('heading', { name: 'Worth a look 4' }) })
-    const place = warnings.locator('.health-place', { hasText: 'User setup' })
+    const place = warnings.locator('.health-place', { has: page.locator('.health-place-name', { hasText: /^User setup$/ }) })
     await expect(place.locator('.finding')).toHaveCount(1)
     await expect(place.locator('.finding .badge', { hasText: 'user' })).toBeVisible()
     await place.getByText('Details', { exact: true }).click()
