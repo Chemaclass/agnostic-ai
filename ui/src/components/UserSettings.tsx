@@ -288,7 +288,7 @@ function UserSettingsPage() {
   return (
     <section className="block user-settings" aria-labelledby="settings-user">
       <SectionHeading id="settings-user" focusable>Approvals and companion</SectionHeading>
-      <p className="muted">Saved in your home config, the same settings the companion's menu shows. A change in either place shows in the other within seconds.</p>
+      <p className="muted">Saved in your user setup, the same settings the companion's menu shows. A change in either place shows in the other within seconds.</p>
       <p className="muted">Global bindings and {companionMenuItem('startAtLogin').label} show while the companion runs. Change them in its menu.</p>
       {unread && <p className="edit-error" role="alert">The settings could not be read again: {unread}</p>}
       {locked && <p className="user-settings-locked">{unlockProblem() ?? LOCKED_HINT} Changes that make approvals stricter work here.</p>}

@@ -304,7 +304,7 @@ test('live Authority sets protected paths, keeps a project deny for a local bloc
     await page.goto(`${f.url}?view=authority`)
     const mode = alsoRow(page, 'Default permission mode')
     await expect(mode).toContainText('Applies through user-level sync only. Set it in user-level settings.')
-    await expect(mode.getByRole('button', { name: 'Open user-level settings', exact: true })).toBeVisible()
+    await expect(mode.getByRole('button', { name: 'Open user-level view', exact: true })).toBeVisible()
     await expect(mode.getByRole('combobox')).toHaveCount(0)
 
     const guarded = alsoRow(page, 'Protected paths')

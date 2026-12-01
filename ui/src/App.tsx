@@ -138,6 +138,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((APPLE_PLATFORM ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        if (event.defaultPrevented || document.querySelector('dialog:modal:not(.menu-sheet)')) return
         event.preventDefault()
         if (!searchOpen) openSearch()
       }

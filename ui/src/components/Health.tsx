@@ -81,7 +81,7 @@ export function HealthPage({ overview, stale = false }: { overview: Remote<Overv
                 <section className="block health-group" aria-labelledby={headingId} key={group.severity}>
                   <SectionHeading id={headingId} focusable actions={index === 0 && total > 1 && (
                     <div className="health-actions">
-                      <CopyButton text={healthFixPrompt(data, data.snapshot.project.root)} label="Copy all fixes" copiedLabel="Copied" className="button-primary" ariaLabel={total === 1 ? 'Copy the fix prompt for the one finding' : `Copy one fix prompt for all ${total} findings`} />
+                      <CopyButton text={healthFixPrompt(data, data.snapshot.project.root)} label="Copy all fixes" copiedLabel="Copied" className="button-primary" ariaLabel={`Copy all fixes for ${total} findings`} />
                     </div>
                   )}>
                     {SEVERITY_TITLES[group.severity]} {shown > 0 && <span className="kind-count">{shown}</span>}

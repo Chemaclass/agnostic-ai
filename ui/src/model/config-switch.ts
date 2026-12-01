@@ -46,8 +46,8 @@ export function baseName(path: string): string {
 export function switchOffer(served: ServedConfig): SwitchOffer | undefined {
   if (!served.userLevel) {
     return {
-      label: 'Open user-level settings',
-      title: 'Open the user configuration in a new tab, starting its server when none runs',
+      label: 'Open user-level view',
+      title: 'Open your user setup in a new tab, starting its server when none runs',
       command: 'agnostic-ai view --scope user',
     }
   }

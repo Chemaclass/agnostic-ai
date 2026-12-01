@@ -155,7 +155,7 @@ test('names the user level and its local layer in the user-level view', async ({
   const scope = page.locator('.edit-scope')
   await expect(scope.getByRole('button', { name: 'User (every project)', exact: true })).toHaveText('User')
   await expect(scope.getByRole('button', { name: 'Local (not committed)', exact: true })).toHaveText('Local')
-  await expect(scope.locator('.edit-scope-hint')).toHaveText('User-level files in ~/.agnostic-ai, used by every project. Local values win for you.')
+  await expect(scope.locator('.edit-scope-hint')).toHaveText('Files in your user setup (~/.agnostic-ai), used by every project. Local values win for you.')
   await scope.getByRole('button', { name: 'Local (not committed)', exact: true }).click()
   await expect(scope.locator('.edit-scope-hint')).toHaveText('Local files in ~/.agnostic-ai/local, ignored by Git. Local values win.')
   await expect(scope).not.toContainText(/\b(shared|personal)\b/i)

@@ -304,7 +304,7 @@ Move or copy a spec between the project and the user setup.
   - When a spec is already there, both stay off until you tick **Replace it**, which replaces the whole spec.
   - Built-ins, pack specs, and local specs have no such action. Commands, review instructions, and settings stay too, since the user setup does not read them as specs.
   - A rule with a scope, paths, or a target condition cannot go to the user setup, where rules apply to every file.
-  - When the user setup does not exist yet, create it with **Open user-level settings** first.
+  - When the user setup does not exist yet, create it with **Open user-level view** first.
 {% </details> %}
 
 ## Rail, tabs and editor links {#rail-and-tabs}
@@ -315,7 +315,7 @@ The rail names the page and holds the footer links. On phones, **Menu** holds th
 |------|--------------|
 | **Docs** beside a heading | Opens the matching reference page. |
 | **Overview JSON** | Opens the overview behind the page. `Esc` closes it. |
-| **Open user-level settings** | On a project page, opens the user configuration. |
+| **Open user-level view** | On a project page, opens your user setup in a new tab. |
 | **Settings > Editor** | Picks the editor Open links use. |
 | **View and edit** | Project (User) or Local values. |
 
@@ -331,9 +331,9 @@ The rail names the page and holds the footer links. On phones, **Menu** holds th
 - **agnostic-ai on GitHub** opens the agnostic-ai repository in a new tab. The GitHub button opens the project's repository, when `origin` points at GitHub.
 - The version line shows the `requires` range when the config sets [`requires`](@/docs/configuration.md#requires). When the running release is outside it, the line uses the warning color and the rail shows **Update needed** beside the version.
 - **Overview JSON** shows its endpoint, schema version, revision and the command that prints it (`agnostic-ai view --json`).
-- The GitHub button reads SSH and HTTPS remotes and drops any user name or token in the remote URL. Projects with no remote or another host, and the user configuration, show no button.
-- **Open user-level settings** reuses a `serve --scope user` already running on `127.0.0.1:4310` to `4319` that started in this project, or starts one on the next free port.
-- When the user configuration folder does not exist or holds no agnostic-ai files (`agnostic-ai.yaml`, `AGNOSTIC_AI.md`, a spec folder, `local/` or `state/`), the button shows a short panel instead. **Create user setup** then writes an empty `AGNOSTIC_AI.md` and `agnostic-ai.yaml`, makes sure `.gitignore` lists `/local/` (an existing one is kept), runs `git init` when the box is checked, git is installed and the folder is not already in a repository, and opens the user-level page.
+- The GitHub button reads SSH and HTTPS remotes and drops any user name or token in the remote URL. Projects with no remote or another host, and the user-level view, show no button.
+- **Open user-level view** reuses a `serve --scope user` already running on `127.0.0.1:4310` to `4319` that started in this project, or starts one on the next free port.
+- When the user setup folder does not exist or holds no agnostic-ai files (`agnostic-ai.yaml`, `AGNOSTIC_AI.md`, a spec folder, `local/` or `state/`), the button shows a short panel instead. **Create user setup** then writes an empty `AGNOSTIC_AI.md` and `agnostic-ai.yaml`, makes sure `.gitignore` lists `/local/` (an existing one is kept), runs `git init` when the box is checked, git is installed and the folder is not already in a repository, and opens the user-level view.
 - **Create user setup** never touches a folder that already holds a setup.
 - **Open project** shows the project's name. A server the button starts stops with the server that started it. The way back returns to that server, also when it runs on another `--addr`.
 - Each browser tab edits only the configuration it serves.
@@ -349,7 +349,7 @@ The rail names the page and holds the footer links. On phones, **Menu** holds th
 - Tab search covers all source tabs and opens a matching group. Linked results open their owning tab.
 - Authority keeps permissions together, and Lifecycle keeps its session timeline.
 - With `--scope user`, the `AGNOSTIC_AI.md` row in **Context** has **Copy refine prompt**. The prompt asks a coding agent to review the file against current guidance for instruction files, propose a full rewrite with a change table, recommend which rules belong in an existing or new skill or agent, and leave the file unchanged until you approve.
-- **Context size** opens first in **Context** for a project served by a running server. Static snapshots, user configuration, and projects with no coding tool open the first tab with content instead.
+- **Context size** opens first in **Context** for a project served by a running server. Static snapshots, the user-level view, and projects with no coding tool open the first tab with content instead.
 - **Save new servers for**, the **View and edit** switch and tool lists: tool lists use logos with the full name on hover, and source files appear in compact lists with paths and edit links.
 {% </details> %}
 
@@ -406,7 +406,7 @@ Each saved rule also has **Edit**, which opens the editor on that line, and **Re
 
 The support table names which tools accept permissions.
 
-**Default permission mode** is editable in the user-level view only, because only `sync --scope user` writes Claude Code's `defaultMode`. There it offers the mode names Claude Code accepts, and **Save** writes `permissions.default-mode` to the same settings file as the rule lists. A project shows it read-only with **Open user-level settings**.
+**Default permission mode** is editable in the user-level view only, because only `sync --scope user` writes Claude Code's `defaultMode`. There it offers the mode names Claude Code accepts, and **Save** writes `permissions.default-mode` to the same settings file as the rule lists. A project shows it read-only with **Open user-level view**.
 
 **Protected paths** opens an editor with one path per line, a decision (`ask` or `deny`), and a reason.
 

@@ -63,7 +63,7 @@ const TITLES: Record<string, string> = {
   LINT061: 'A setting for how rules load has a value the tool ignores.',
   LINT062: 'A merged rules file is set for a tool that writes none, so it is ignored.',
   LINT063: 'A merged rules file is replaced by another tool\'s instructions file, so it is ignored.',
-  LINT064: 'A project file turns on automatic approvals, which only the home config may do.',
+  LINT064: 'A project file turns on automatic approvals, which only the user setup may do.',
   LINT065: 'A Copilot environment spec has an invalid setup option.',
   LINT066: 'A cloud environment requirement has an invalid entry or carries a value.',
   LINT069: 'A field holds a list, a map or a number where tools read text.',

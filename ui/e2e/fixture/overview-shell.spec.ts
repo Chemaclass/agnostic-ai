@@ -4,6 +4,13 @@ import { MOCK, openApp, saveScreenshot, selectTab } from '../helpers'
 
 const fixture = JSON.parse(readFileSync(new URL('../../src/fixtures/overview.mock.json', import.meta.url), 'utf8'))
 
+test('uses the light system theme before the application bundle loads', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.route('**/assets/*.js', (route) => route.abort())
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+})
+
 test.describe('overview', () => {
   test('shows the brand once and keeps other project names as plain context', async ({ page }) => {
     const data = structuredClone(fixture)

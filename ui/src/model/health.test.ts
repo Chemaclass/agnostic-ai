@@ -83,7 +83,7 @@ describe('setup health', () => {
 
   it('builds one prompt for every finding, errors first', () => {
     const prompt = healthFixPrompt(scenario(), '/tmp/project')
-    expect(prompt).toMatch(/^Fix these 4 agnostic-ai findings in the project or user configuration, errors first:/)
+    expect(prompt).toMatch(/^Fix these 4 agnostic-ai findings in the project or user setup, errors first:/)
     expect(prompt).toContain('Configuration root: /tmp/project')
     expect(prompt.indexOf('1. Lifecycle: prepare')).toBeGreaterThan(0)
     expect(prompt.indexOf('1. Lifecycle: prepare')).toBeLessThan(prompt.indexOf('2. Context: review'))
@@ -102,7 +102,7 @@ describe('setup health', () => {
     const idOf = (name: string) => places.find((place) => place.item?.name === name)!.ids[0]
     const [error, warning] = [idOf('prepare'), idOf('review')]
     const prompt = healthFixPrompt(overview, '/tmp/project', { findings: new Set([warning, error]), gaps: new Set(['kind:skill']) })
-    expect(prompt).toMatch(/^Work through these 3 agnostic-ai items in the project or user configuration, errors first, then suggestions:/)
+    expect(prompt).toMatch(/^Work through these 3 agnostic-ai items in the project or user setup, errors first, then suggestions:/)
     expect(prompt.indexOf('1. Lifecycle: prepare')).toBeLessThan(prompt.indexOf('2. Context: review'))
     expect(prompt).toContain('3. Context: Skills (suggestion)\nAdd a skill.')
     expect(prompt).not.toContain('Add a rule.')
@@ -113,13 +113,13 @@ describe('setup health', () => {
   it('leaves the finding guidance out of a prompt with only suggestions', () => {
     const skills = { id: 'kind:skill', section: 'context', label: 'Skills', supported: ['claude'], missing: 'no skill yet', fix: 'Add a skill.' }
     const prompt = healthFixPrompt({ ...scenario(), health: { gaps: [skills] } }, undefined, { findings: new Set(), gaps: new Set(['kind:skill']) })
-    expect(prompt).toMatch(/^Work through this agnostic-ai item in the project or user configuration:\n\n1\. Context: Skills \(suggestion\)/)
+    expect(prompt).toMatch(/^Work through this agnostic-ai item in the project or user setup:\n\n1\. Context: Skills \(suggestion\)/)
     expect(prompt).not.toContain('canonical specs')
   })
 
   it('names a single finding in the singular', () => {
     const one = view([section('lifecycle', 4, [structuredClone(hook)])])
-    expect(healthFixPrompt(one)).toMatch(/^Fix this agnostic-ai finding in the project or user configuration:\n\n1\. Lifecycle: prepare/)
+    expect(healthFixPrompt(one)).toMatch(/^Fix this agnostic-ai finding in the project or user setup:\n\n1\. Lifecycle: prepare/)
   })
 
   it('counts user-level findings and lists them apart from the project findings, with the section page link ids', () => {

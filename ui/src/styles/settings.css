@@ -24,15 +24,6 @@
   font-size: var(--text-sm);
 }
 
-.coding-tools-only-on input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
 .coding-tools-list {
   display: grid;
   gap: 0;

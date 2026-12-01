@@ -144,15 +144,6 @@
 
 /* Picks: one checkbox per finding and suggestion, and a bar that copies one prompt for them. */
 
-.pick-box {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
 .health-gap-pick {
   align-self: center;
 }
