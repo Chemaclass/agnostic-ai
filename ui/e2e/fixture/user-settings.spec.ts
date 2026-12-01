@@ -95,6 +95,13 @@ test.describe('user settings', () => {
     await expect(permissionSwitch).toHaveAccessibleDescription('Approve or deny requests on the chat row. You can still answer in the terminal.')
   })
 
+  test('names the user setup in the rail and approvals tab', async ({ page }) => {
+    await serve(page)
+    await page.goto(tab)
+    await expect(page.getByRole('banner').locator('.project-name')).toHaveAttribute('title', 'User setup: /Users/you/.agnostic-ai')
+    await expect(page.getByText(/^Saved in your user setup/)).toBeVisible()
+  })
+
   test('a locked dashboard offers terminal setup without the companion', async ({ page }) => {
     const state = await serve(page)
     state.doc.approvals.companion = true

@@ -54,7 +54,10 @@ test.describe('copy or move a spec to the other level', () => {
     await expect(panel).toContainText('A spec is already there.')
     await expect(panel.getByRole('button', { name: 'Copy', exact: true })).toBeDisabled()
     await expect(panel.getByRole('button', { name: 'Move' })).toBeDisabled()
-    await panel.getByRole('checkbox', { name: 'Replace it' }).check()
+    const replace = panel.getByRole('checkbox', { name: 'Replace it' })
+    await expect(replace).toHaveCSS('height', '20px')
+    await expect(replace).toHaveCSS('width', '20px')
+    await replace.check()
     await panel.getByRole('button', { name: 'Copy', exact: true }).press('Enter')
     await expect(opener).toBeFocused()
     await expect(page.getByRole('status').filter({ hasText: 'Copied testing' })).toBeVisible()
@@ -67,7 +70,7 @@ test.describe('copy or move a spec to the other level', () => {
     await page.route('**/api/edit/spec/move', (route) => route.fulfill({ status: 409, json: { error: 'the user setup does not exist yet; create it first', missing: true, root: '/home/me/.agnostic-ai' } }))
     await page.goto('./?view=context&tab=agents')
     await page.getByRole('button', { name: 'Copy to user: reviewer' }).click()
-    await expect(page.getByRole('alert')).toContainText('Open user-level settings')
+    await expect(page.getByRole('alert')).toContainText('Open user-level view')
   })
 
   test('names the failed action in the error', async ({ page }) => {

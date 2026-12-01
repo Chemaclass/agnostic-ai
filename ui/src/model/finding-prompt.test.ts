@@ -29,7 +29,7 @@ describe('finding fix prompts', () => {
       fix: 'Scope read to the intended paths.',
     }, '/tmp/example')
     expect(prompt).toBe([
-      'Fix this agnostic-ai finding in the selected project or user configuration:',
+      'Fix this agnostic-ai finding in the selected project or user setup:',
       '',
       'Check: lint (LINT038)',
       'Severity: warn',

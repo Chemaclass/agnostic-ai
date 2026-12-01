@@ -34,6 +34,7 @@ function Finding({ finding: f, entryId, place, pickable = true, sharesTitle = fa
   const root = useContext(ConfigurationRoot)
   const sectionId = useContext(RecheckSection)
   const fresh = isNewSinceRecheck(useRechecks(), entryId)
+  const title = findingTitle(f)
   const prompt = findingFixPrompt(f, root)
   const promptId = useId()
   const { linked, ...entry } = useEntry(entryId)
@@ -46,18 +47,18 @@ function Finding({ finding: f, entryId, place, pickable = true, sharesTitle = fa
       <div className="finding-body">
         <div className="finding-text">
           <p className="finding-label">
-            {pickable && <PickBox id={entryId} name={findingTitle(f)} />}
+            {pickable && <PickBox id={entryId} name={title} />}
             <span>{HEALTH_STATUS[severity]}{owner && <> · <AppLink className="finding-section" to={{ view: owner.id as ViewId, entry: entryId }}>{owner.label}</AppLink></>}</span>
             {f.layer === 'user' && <Badge tone="info" title="On the user setup (~/.agnostic-ai), which reaches every project">user</Badge>}
             {fresh && <Badge tone="accent">New since recheck</Badge>}
           </p>
-          <FindingMessage message={findingTitle(f)} />
+          <FindingMessage message={title} />
           {sharesTitle && findingHasRawMessage(f) && <p className="finding-variant">{f.message}</p>}
           {f.path ? <p className="finding-source"><Code>{f.path}{f.line ? `:${f.line}` : ''}</Code></p> : f.line ? <p className="finding-source">Line {f.line}</p> : null}
         </div>
         <div className="finding-actions">
-          <CopyButton text={prompt} label="Copy prompt" copiedLabel="Copied" className="button-primary finding-copy" />
-          <button type="button" className="link-button finding-details-toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>Details</button>
+          <CopyButton text={prompt} label="Copy prompt" ariaLabel={`Copy prompt for ${title}`} copiedLabel="Copied" className="button-primary finding-copy" />
+          <button type="button" className="link-button finding-details-toggle" aria-label={`Details for ${title}`} aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen(!open)}>Details</button>
         </div>
         <RecheckNote id={entryId} finding={f} />
         <div id={detailsId} className="finding-details" hidden={!open}>

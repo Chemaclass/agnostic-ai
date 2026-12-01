@@ -74,10 +74,12 @@ export function JsonInspector({ onClose, overview, userLevel }: { onClose: () =>
     const opener = document.activeElement as HTMLElement | null
     closeRef.current?.focus()
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
       if (event.key === 'Escape') {
+        if (event.target instanceof Element && event.target.closest('dialog[open]')) return
         event.preventDefault()
         onClose()
-      } else if (event.key === 'Tab' && !event.defaultPrevented && window.matchMedia(SHEET).matches) {
+      } else if (event.key === 'Tab' && window.matchMedia(SHEET).matches) {
         const focusable = [...(panel.current?.querySelectorAll<HTMLElement>('button, [tabindex="0"]') ?? [])]
         const at = focusable.indexOf(document.activeElement as HTMLElement)
         event.preventDefault()

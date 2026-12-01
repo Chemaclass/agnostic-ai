@@ -152,8 +152,8 @@ export function healthFixPrompt(overview: OverviewView, root?: string, pick?: He
   const gaps = pick ? overview.health.gaps.filter((gap) => pick.gaps.has(gap.id)) : []
   const total = findings.length + gaps.length
   const lines = [gaps.length
-    ? `Work through ${total === 1 ? 'this agnostic-ai item' : `these ${total} agnostic-ai items`} in the project or user configuration${findings.length ? ', errors first, then suggestions' : ''}:`
-    : total === 1 ? 'Fix this agnostic-ai finding in the project or user configuration:' : `Fix these ${total} agnostic-ai findings in the project or user configuration, errors first:`]
+    ? `Work through ${total === 1 ? 'this agnostic-ai item' : `these ${total} agnostic-ai items`} in the project or user setup${findings.length ? ', errors first, then suggestions' : ''}:`
+    : total === 1 ? 'Fix this agnostic-ai finding in the project or user setup:' : `Fix these ${total} agnostic-ai findings in the project or user setup, errors first:`]
   if (root) lines.push(`Configuration root: ${root}`)
   let n = 0
   for (const { place, finding } of findings) lines.push('', `${++n}. ${place.section.label}: ${placeLabel(place)}`, ...findingFacts(finding))

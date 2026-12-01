@@ -252,8 +252,11 @@ test.describe('overview', () => {
     await expect(page.getByText('Saves source files.')).toHaveCount(1)
     await expect(page.getByText('agnostic-ai sync --scope user', { exact: true })).toBeVisible()
     await expect(page.getByRole('switch')).toHaveCount(builtinCount)
-    await toggle.click()
+    await expect(toggle).toBeEnabled()
+    await toggle.press('Enter')
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await expect(toggle).toBeEnabled()
+    await expect(toggle).toBeFocused()
     expect(posted).toEqual([{ audience: 'shared', name: 'memory', enabled: true, expected: false }])
 
     refuse = true

@@ -136,7 +136,12 @@ function ToolSwitch({ tool, on, audience, userLevel, onSaved }: { tool: ToolChoi
     <span className="edit-switch coding-tool-switch">
       <Toggle ref={toggleButton} on={choice ?? on} label={`${tool.label} coding tool`} pending={pending} disabled={choice !== undefined || confirming} onToggle={toggle} />
       {confirming && (
-        <span className="coding-tool-confirm" role="group" aria-label={`Turn off ${tool.label}`} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Escape') cancel() }}>
+        <span className="coding-tool-confirm" role="group" aria-label={`Turn off ${tool.label}`} onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            cancel()
+          }
+        }}>
           <span>{offConsequence(tool.label, userLevel)}</span>
           <button ref={confirmButton} type="button" className="button button-quiet" onClick={() => { void save(false) }}>Turn off</button>
           <button type="button" className="button button-quiet" onClick={cancel}>Cancel</button>

@@ -55,6 +55,17 @@ for (const width of [320, 390, 1440]) {
   })
 }
 
+test('the search shortcut leaves the active tool support dialog in control', async ({ page }) => {
+  await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
+  await page.goto('/?view=context&tab=rules')
+  const support = await openToolSupport(page)
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
+  await expect(support).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(support).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Search all configuration' })).toHaveCount(0)
+})
+
 test('names the serving release at the foot of the sidebar', async ({ page }) => {
   await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
   await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, root: '/tmp/agnostic-ai', global: false, ui: true, version: '0.91.0' } }))
@@ -422,6 +433,46 @@ test('keeps the JSON inspector and search results scrolling their own content', 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(inspectorButton).toBeFocused()
+})
+
+test('Escape closes a coding tool confirmation before the JSON inspector', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
+  await page.goto('/?view=settings&tab=targets')
+  const inspector = page.getByRole('dialog', { name: 'JSON inspector' })
+  const opener = page.getByRole('button', { name: 'Overview JSON', exact: true })
+  await opener.click()
+  const toggle = page.getByRole('switch', { name: 'Cursor coding tool' })
+  await toggle.press('Enter')
+  const confirm = page.getByRole('group', { name: 'Turn off Cursor' })
+  await expect(confirm.getByRole('button', { name: 'Turn off' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(confirm).toHaveCount(0)
+  await expect(inspector).toBeVisible()
+  await expect(toggle).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(inspector).toHaveCount(0)
+  await expect(opener).toBeFocused()
+})
+
+test('Escape closes a native dialog before the JSON inspector', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route('**/api/views/overview', (route) => route.fulfill({ json: fixture }))
+  await page.goto('/?view=context')
+  const inspector = page.getByRole('dialog', { name: 'JSON inspector' })
+  const opener = page.getByRole('button', { name: 'Overview JSON', exact: true })
+  await opener.click()
+  const support = page.getByRole('button', { name: 'Tool support', exact: true })
+  await support.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Coding tool support' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(inspector).toBeVisible()
+  await expect(support).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(inspector).toHaveCount(0)
+  await expect(opener).toBeFocused()
 })
 
 test('lands a linked row below the sticky phone link row', async ({ page }) => {

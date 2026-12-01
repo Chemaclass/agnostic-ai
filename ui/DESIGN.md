@@ -141,7 +141,7 @@ Section links show their question above a live summary in small dim text. Conver
 
 Show the project path below its name in muted monospace. Truncate from the left and expose the full path on hover. Put the project GitHub icon at the end of the name row, labelled "owner/repo on GitHub".
 
-The rail foot contains Search and its shortcut, Open user-level settings or Open project, the theme button beside the agnostic-ai GitHub icon, then separate rows for the version and required release, Release notes, and Overview JSON.
+The rail foot contains Search and its shortcut, Open user-level view or Open project, the theme button beside the agnostic-ai GitHub icon, then separate rows for the version and required release, Release notes, and Overview JSON.
 
 While the overview and server details load, preserve the rail layout with placeholder bars for the project, summaries, configuration switch, and version. Bars use `rail-dim` at 28% opacity, a 10px height, and pill corners. They pulse unless reduced motion is enabled.
 

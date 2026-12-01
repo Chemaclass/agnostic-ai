@@ -45,7 +45,7 @@ export function EditSwitch({ on, label, save }: { on: boolean; label: string; sa
   }
   return (
     <span className="edit-switch">
-      <Toggle on={choice ?? on} label={label} pending={pending} disabled={choice !== undefined} onToggle={toggle} />
+      <Toggle on={choice ?? on} label={label} focusableWhenDisabled pending={pending} disabled={choice !== undefined} onToggle={toggle} />
       {error && (
         <span className="edit-error" role="alert">
           {error.message}

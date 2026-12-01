@@ -80,7 +80,7 @@ const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one 
 export function approvalsStatus(doc: SettingsView, toolName: (target: string) => string): string[] {
   const lines: string[] = []
   const approvals = doc.approvals
-  if (approvals.problem) lines.push('The approvals settings could not be read. Check your home configuration.')
+  if (approvals.problem) lines.push('The approvals settings could not be read. Check your user setup.')
   if (doc.sync.needed) lines.push(approvalSetupLine(doc.sync.reasons, toolName))
   if (approvals.companionUnavailable) lines.push('Add Claude Code or Codex to your configured tools to answer requests from the companion.')
   for (const [tool, setup] of Object.entries(approvals.companionSetup ?? {})) {
@@ -92,10 +92,10 @@ export function approvalsStatus(doc: SettingsView, toolName: (target: string) =>
   const { tools, projects, alwaysAsk } = approvals.overrides
   if (tools || projects) {
     const parts = [tools ? counted(tools, 'tool', 'tools') : '', projects ? counted(projects, 'folder', 'folders') : ''].filter(Boolean)
-    lines.push(`${parts.join(' and ')} ${tools + projects === 1 ? 'has its' : 'have their'} own mode. Edit them in the home config.`)
+    lines.push(`${parts.join(' and ')} ${tools + projects === 1 ? 'has its' : 'have their'} own mode. Edit them in your user setup.`)
   }
   if (alwaysAsk) lines.push(`${counted(alwaysAsk, 'extra pattern always asks', 'extra patterns always ask')}.`)
-  if (approvals.shadowed.length) lines.push(`Your local home config hides ${approvals.shadowed.join(', ')} from the shared one.`)
+  if (approvals.shadowed.length) lines.push(`Local settings in your user setup override the shared values for ${approvals.shadowed.join(', ')}.`)
   return lines
 }
 
@@ -110,7 +110,7 @@ function approvalSetupLine(reasons: string[], toolName: (target: string) => stri
 /** What the sync dialog shows before it runs. */
 export function syncConfirm(plan: SettingsSyncPlan): { title: string; body: string; files: string[]; commands: string[]; notes: string[]; go?: string } {
   const files = plan.files.map((file) => `${file.change} ${file.path}`)
-  if (files.length === 0) return { title: 'Nothing to apply', body: 'Your tools already match your user configuration.', files, commands: [], notes: plan.notes }
+  if (files.length === 0) return { title: 'Nothing to apply', body: 'Your tools already match your user setup.', files, commands: [], notes: plan.notes }
   return { title: 'Finish setup?', body: 'Review all pending changes to your tool settings, including approvals, before applying them.', files, commands: plan.commands ?? [], notes: plan.notes, go: 'Apply' }
 }
 
