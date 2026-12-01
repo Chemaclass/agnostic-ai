@@ -20,8 +20,8 @@ describe('switch between project and global', () => {
 
   it('offers user-level settings on a project page', () => {
     expect(switchOffer({ root: '/repo', userLevel: false })).toEqual({
-      label: 'Open user-level settings',
-      title: 'Open the user configuration in a new tab, starting its server when none runs',
+      label: 'Open user-level view',
+      title: 'Open your user setup in a new tab, starting its server when none runs',
       command: 'agnostic-ai view --scope user',
     })
   })

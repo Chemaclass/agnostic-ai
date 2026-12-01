@@ -72,7 +72,7 @@ User specs never merge with project specs. When both exist, each tool decides wh
 <details>
 <summary>Details: start the folder, commands, backup</summary>
 
-- In the web interface, click **Open user-level settings** on a project page when no folder exists ([serve](@/docs/cli-reference/serve.md#serve)).
+- In the web interface, click **Open user-level view** on a project page when no folder exists ([serve](@/docs/cli-reference/serve.md#serve)).
 - The panel creates an empty `AGNOSTIC_AI.md` and `agnostic-ai.yaml`, makes sure `.gitignore` lists `/local/`, and can run `git init`. It does not run `sync --scope user`.
 - To start a home from what your tools already hold, run `agnostic-ai import --scope user` ([import](@/docs/cli-reference/import.md#import)).
 - `import --scope user` reads [voice dictation](@/docs/spec-format/settings.md#voice-dictation) keys into shared `settings/imported.yaml`. Tool arguments select which native files to read.

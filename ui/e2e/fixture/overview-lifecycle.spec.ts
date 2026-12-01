@@ -263,8 +263,8 @@ test.describe('overview', () => {
     const finding = stage.locator('.finding')
     await expect(finding).toBeFocused()
     refreshing = true
-    await (await findingDetails(finding)).getByRole('button', { name: 'Recheck', exact: true }).click()
-    await expect(finding.getByRole('button', { name: 'Rechecking…', exact: true })).toBeFocused()
+    await (await findingDetails(finding)).getByRole('button', { name: /^Recheck / }).click()
+    await expect(finding.getByRole('button', { name: /^Rechecking… / })).toBeFocused()
     await expect(stage).toHaveAttribute('open', '')
     hook.findings = []
     await expect.poll(() => Boolean(finishRefresh)).toBe(true)
@@ -302,7 +302,7 @@ test.describe('overview', () => {
     await expect(finding).toBeFocused()
     hook.findings = []
     lifecycle.findings.push({ source: 'lint', code: 'lint-incomplete', severity: 'warning', message: 'Lint stopped.' })
-    await (await findingDetails(finding)).getByRole('button', { name: 'Recheck', exact: true }).click()
+    await (await findingDetails(finding)).getByRole('button', { name: /^Recheck / }).click()
     const feedback = stage.locator('.finding-recheck-result')
     await expect(feedback).toBeVisible()
     await expect(feedback).toBeFocused()

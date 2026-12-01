@@ -1,6 +1,6 @@
 # Local configuration UI
 
-Run `agnostic-ai view` from a project or any folder inside it to open its configuration in a browser. Outside a project, it opens user configuration; `--scope user` selects that configuration explicitly. Installed binaries include the client.
+Run `agnostic-ai view` from a project or any folder inside it to open its configuration in a browser. Outside a project, it opens your user setup in the user-level view. Select it from any folder with `--scope user`. Installed binaries include the client.
 
 If the tab loses its connection, run the command shown above **Retry** and continue in the tab it opens. If the server comes back at the original address, **Retry** reloads the current tab.
 
@@ -17,7 +17,7 @@ See [DESIGN.md](DESIGN.md) for visual rules, [the API reference](../docs/interna
 
 ## Run it against the server
 
-From the repository root, serve a project or the user-level configuration:
+From the repository root, serve a project or your user setup:
 
 ```sh
 go run ./cmd/agnostic-ai serve --api-only --dir internal/authority/testdata/demo-project --allow-origin http://127.0.0.1:5173
@@ -92,7 +92,7 @@ The build uses relative asset paths, so `dist/` runs from any directory.
 | `mock`    | `1` to read the bundled fixture |
 | `source`  | A static snapshot directory or URL |
 
-Overview JSON, at the foot of the rail (in Menu on phones), opens the JSON inspector with the overview document and the command that prints it (`agnostic-ai view --json`). `Esc` closes it.
+Overview JSON, at the foot of the rail (in Menu on phones), opens the JSON inspector with the overview document and the command that prints it (`agnostic-ai view --json`). Escape closes the inspector. If a coding tool confirmation or modal dialog is open, the first Escape closes it and the second closes the inspector.
 
 ## Scripts
 
@@ -193,7 +193,7 @@ Helpers live in `src/model/conversations.ts` and `src/model/conversation-actions
 
 ## Findings and setup health
 
-Finding cards show **Needs a fix** or **Worth a look**, the owning section when shown elsewhere, a title, and a source path. **Copy prompt** copies the complete diagnostic. **Details** contains the original message, suggested fix, explanation, check code, exact prompt, editor link, **Copy path**, and **Recheck** (`src/components/Findings.tsx`). Long titles collapse to three lines with **Show full message**. Findings in the same file with the same title also show their raw messages to distinguish them.
+Finding cards show **Needs a fix** or **Worth a look**, the owning section when shown elsewhere, a title, and a source path. Each Copy prompt, Details, and Recheck button includes the finding title in its accessible name. **Copy prompt** copies the complete diagnostic. **Details** contains the original message, suggested fix, explanation, check code, exact prompt, editor link, **Copy path**, and **Recheck** (`src/components/Findings.tsx`). Long titles collapse to three lines with **Show full message**. Findings in the same file with the same title also show their raw messages to distinguish them.
 
 With a server, **Recheck** refreshes the overview and compares finding ids, which ignore line numbers. A failed refresh or `lint-incomplete` result never counts as a fix. A disappearing doctor finding is marked not confirmed because doctor skips unreadable files.
 
@@ -209,7 +209,7 @@ With two or more findings, **Copy all fixes** combines them into one prompt, err
 
 ## Context and source files
 
-**Context size** reads `GET /api/views/context?target=<tool>&file=<path>`. It is the first tab for projects with a coding tool, using a server or mock data. Snapshots, user configuration (`global` in the overview), and projects without a coding tool open the first populated tab instead.
+**Context size** reads `GET /api/views/context?target=<tool>&file=<path>`. It is the first tab for projects with a coding tool, using a server or mock data. Snapshots, the user-level view (`global` in the overview), and projects without a coding tool open the first populated tab instead.
 
 The report matches `explain --context` for one target. **Check against a file** includes scoped rules when the tool supports them. Startup and on-demand counts come first, followed by a comparison with `startupWordBudget` (`lint.instructions-words`) and **Change budget** (`src/model/context-verdict.ts`). **Next** offers the largest startup source, **Copy command** for explain, and **Copy prompt** for a startup review.
 
@@ -233,13 +233,13 @@ With a server, **Add hook** previews and writes one portable hook spec, then ask
 
 ## Editing
 
-Settings and Authority use one scope selector per page: **Project | Local**, or **User | Local** for user configuration. It changes displayed values and the save destination. Project and User show their own values; Local shows git-ignored overrides and labels inherited values. Local values win. Differences show both values, such as **Project: Off · Local: On**; built-in counts follow the selected scope.
+Settings and Authority use one scope selector per page: **Project | Local**, or **User | Local** in the user-level view. It changes displayed values and the save destination. Project and User show their own values; Local shows git-ignored overrides and labels inherited values. Local values win. Differences show both values, such as **Project: Off · Local: On**; built-in counts follow the selected scope.
 
 A local override disables the project control and offers **View local settings**. Reset actions appear in Local. API audiences remain `shared` and `personal`. The Config files tab hides the selector; its snapshot and **What each tool gets** show the combined configuration used by sync.
 
 Authority's **Add rules** and **Edit rules** accept one rule per line for Allow, Ask first, or Always blocked. Saved rules also have **Edit** and **Remove**. **Preview** shows the destination and exact diff; **Apply** saves the source file. The displayed sync command applies it to tools. Local lists replace project lists and show a comparison, with **Reset to the project rules** to inherit again. Multiple editable settings files require a choice.
 
-**Default permission mode** lists Claude Code's accepted mode names. It saves to the same settings file in the user-level view; projects show it read-only with **Open user-level settings**. **Protected paths** accepts paths, a decision, and a reason, with preview and save. Keyboard focus follows the form and preview, then returns to the paths button after saving or canceling. Local blocks start from project values; the user-level view is read-only. See [permission editing](../docs/site/content/docs/cli-reference/serve.md#permission-editing).
+**Default permission mode** lists Claude Code's accepted mode names. It saves to the same settings file in the user-level view; projects show it read-only with **Open user-level view**. **Protected paths** accepts paths, a decision, and a reason, with preview and save. Keyboard focus follows the form and preview, then returns to the paths button after saving or canceling. Local blocks start from project values; the user-level view is read-only. See [permission editing](../docs/site/content/docs/cli-reference/serve.md#permission-editing).
 
 Coding-tool switches save `targets` through `POST /api/edit/targets`: `{audience, name, enabled, expected}` or `{audience: 'personal', reset: true, expected: [names]}`. Turning a tool off requires confirmation. The overview's `tools` catalog includes `source` (`default`, `shared`, `personal`) and `items`. Helpers live in `src/model/coding-tools.ts`; `targetDocPath` in `src/model/documentation.ts` supplies docs links.
 

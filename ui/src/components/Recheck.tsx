@@ -123,9 +123,10 @@ export function RecheckAction({ id, finding, place }: { id: string; finding: Ite
   const section = useContext(RecheckSection)
   if (!recheck.live) return null
   const busy = recheck.pending !== undefined
+  const label = recheck.pending === id ? 'Rechecking…' : 'Recheck'
   return (
-    <button type="button" className="button finding-recheck" aria-disabled={busy || undefined} onClick={() => !busy && recheck.start(id, finding, section, place)}>
-      {recheck.pending === id ? 'Rechecking…' : 'Recheck'}
+    <button type="button" className="button finding-recheck" aria-label={`${label} ${findingTitle(finding)}`} aria-disabled={busy || undefined} onClick={() => !busy && recheck.start(id, finding, section, place)}>
+      {label}
     </button>
   )
 }

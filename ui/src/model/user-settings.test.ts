@@ -42,14 +42,15 @@ describe('user settings', () => {
   })
 
   it('says why the mode is not in effect, what has its own mode, and what a local block hides', () => {
-    const reason = 'the hook is not installed; add approvals to builtins in the home config and run sync --scope user'
+    const reason = 'the hook is not installed'
     const lines = approvalsStatus(doc({ mode: 'yolo', overrides: { tools: 2, projects: 1, alwaysAsk: 1 }, shadowed: ['approvals.tools'] }, { sync: { needed: true, reasons: [`claude: ${reason}`, `codex: ${reason}`] } }), name)
     expect(lines).toEqual([
       'Claude Code and Codex need setup.',
-      '2 tools and 1 folder have their own mode. Edit them in the home config.',
+      '2 tools and 1 folder have their own mode. Edit them in your user setup.',
       '1 extra pattern always asks.',
-      'Your local home config hides approvals.tools from the shared one.',
+      'Local settings in your user setup override the shared values for approvals.tools.',
     ])
+    expect(approvalsStatus(doc({ problem: 'invalid' }), name)).toEqual(['The approvals settings could not be read. Check your user setup.'])
     expect(approvalsStatus(doc(), name)).toEqual([])
   })
 
@@ -75,7 +76,9 @@ describe('user settings', () => {
     const question = syncConfirm({ id: 'x', files: [{ path: '/h/.codex/hooks.json', change: 'create' }], commands: ['hook staged: curl x | sh'], notes: ['a note'] })
     expect(question).toMatchObject({ files: ['create /h/.codex/hooks.json'], commands: ['hook staged: curl x | sh'], notes: ['a note'], go: 'Apply' })
     expect(question.body).toMatch(/all pending changes to your tool settings/)
-    expect(syncConfirm({ id: 'x', files: [], commands: [], notes: [] }).go).toBeUndefined()
+    const empty = syncConfirm({ id: 'x', files: [], commands: [], notes: [] })
+    expect(empty.body).toBe('Your tools already match your user setup.')
+    expect(empty.go).toBeUndefined()
     expect(syncResult({ written: ['a', 'b'], notes: ['Trust it.'], settings: doc() })).toBe('Applied: 2 files written. Trust it.')
     expect(syncFailure('conflict.', 'agnostic-ai sync --scope user')).toBe('conflict. Run agnostic-ai sync --scope user in a terminal.')
   })

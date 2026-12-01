@@ -60,10 +60,10 @@ test.describe('setup health', () => {
     const finding = errors.locator('.finding', { hasText: 'LINT001' })
     await expect(finding.getByRole('button', { name: 'Copy prompt' })).toBeVisible()
     await expect(finding.locator('.finding-label')).toHaveText('Needs a fix · Lifecycle')
-    await expect(finding.getByRole('button', { name: 'Recheck', exact: true })).toBeHidden()
+    await expect(finding.getByRole('button', { name: /^Recheck / })).toBeHidden()
     await expect(finding.getByRole('link', { name: /^Open / })).toBeHidden()
     const details = await findingDetails(finding)
-    await expect(details.getByRole('button', { name: 'Recheck', exact: true })).toBeVisible()
+    await expect(details.getByRole('button', { name: /^Recheck / })).toBeVisible()
     await expect(details.getByRole('button', { name: /^Copy path of / })).toBeVisible()
     await saveScreenshot(page, 'setup-health.png', { fullPage: true })
 
@@ -74,11 +74,22 @@ test.describe('setup health', () => {
     await expect(page).toHaveURL(/view=health/)
 
     hook.findings = []
-    await (await findingDetails(page.locator('.health-group .finding', { hasText: 'LINT001' }))).getByRole('button', { name: 'Recheck', exact: true }).click()
+    await (await findingDetails(page.locator('.health-group .finding', { hasText: 'LINT001' }))).getByRole('button', { name: /^Recheck / }).click()
     const feedback = page.locator('.finding-rechecked')
     await expect(feedback).toHaveCount(1)
     await expect(feedback).toContainText('This finding no longer appears.')
     await expect(healthRow(page, '3 worth a look')).toBeVisible()
+  })
+
+  test('names each finding in its copy, details, and recheck actions', async ({ page }) => {
+    await serve(page, scenario().data)
+    await page.goto('/?view=health')
+    for (const title of ['Skill review is not synced.', 'Skill deploy is not synced.']) {
+      await expect(page.getByRole('button', { name: `Copy prompt for ${title}`, exact: true })).toBeVisible()
+      await page.getByRole('button', { name: `Details for ${title}`, exact: true }).click()
+      await expect(page.getByRole('button', { name: `Recheck ${title}`, exact: true })).toBeVisible()
+    }
+    await expect(page.getByRole('button', { name: 'Copy all fixes for 4 findings', exact: true })).toHaveText('Copy all fixes')
   })
 
   test('rechecks every section at once and says how many findings remain', async ({ page }) => {
@@ -125,7 +136,7 @@ test.describe('setup health', () => {
     await page.goto('/?view=health')
     await expect(healthRow(page, '1 to fix, 4 worth a look')).toBeVisible()
     section(data, 'lifecycle').items[0].findings = [warning]
-    await (await findingDetails(page.locator('.finding', { hasText: 'LINT001' }))).getByRole('button', { name: 'Recheck', exact: true }).click()
+    await (await findingDetails(page.locator('.finding', { hasText: 'LINT001' }))).getByRole('button', { name: /^Recheck / }).click()
     await expect(page.locator('.finding-rechecked')).toHaveCount(1)
     await expect(page.locator('.health-group', { has: page.getByRole('heading', { name: /^Fix first/ }) }).locator('.finding-rechecked')).toHaveCount(1)
     await expect(page.locator('.finding', { hasText: 'LINT002' })).toHaveCount(1)
@@ -137,7 +148,7 @@ test.describe('setup health', () => {
     await serve(page, data)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto('/?view=health')
-    await page.getByRole('button', { name: 'Copy one fix prompt for all 4 findings' }).click()
+    await page.getByRole('button', { name: 'Copy all fixes for 4 findings' }).click()
     const prompt = await page.evaluate(() => navigator.clipboard.readText())
     expect(prompt).toMatch(/^Fix these 4 agnostic-ai findings/)
     expect(prompt.indexOf('1. Lifecycle: Prepare session')).toBeLessThan(prompt.indexOf('2. Context: review'))
@@ -164,7 +175,7 @@ test.describe('setup health', () => {
     await tray.getByRole('button', { name: 'Copy prompt' }).click()
     await expect(tray.getByRole('button', { name: 'Copied' })).toBeVisible()
     const prompt = await page.evaluate(() => navigator.clipboard.readText())
-    expect(prompt).toMatch(/^Work through these 3 agnostic-ai items in the project or user configuration, errors first, then suggestions:/)
+    expect(prompt).toMatch(/^Work through these 3 agnostic-ai items in the project or user setup, errors first, then suggestions:/)
     expect(prompt.indexOf('1. Lifecycle: Prepare session')).toBeGreaterThan(0)
     expect(prompt.indexOf('1. Lifecycle: Prepare session')).toBeLessThan(prompt.indexOf('2. Context: Skills'))
     expect(prompt.indexOf('2. Context: Skills')).toBeLessThan(prompt.indexOf('3. Context: Commands'))
@@ -199,7 +210,7 @@ test.describe('setup health', () => {
     await expect(badge.locator('.nav-dot')).toHaveClass(/is-clean/)
     await expect(page.locator('.page-verdict')).toHaveText('Nothing needs a fix.')
     await expect(page.locator('.health-group')).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Copy one fix prompt/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Copy all fixes/ })).toHaveCount(0)
   })
 
   test('works from data with no server, without Recheck', async ({ page }) => {
@@ -224,7 +235,7 @@ test.describe('setup health', () => {
     const { data, hook } = scenario()
     await serve(page, data)
     await page.goto('/?view=health')
-    const recheck = (await findingDetails(page.locator('.finding', { hasText: 'LINT001' }))).getByRole('button', { name: 'Recheck', exact: true })
+    const recheck = (await findingDetails(page.locator('.finding', { hasText: 'LINT001' }))).getByRole('button', { name: /^Recheck / })
     await expect(recheck).toBeVisible()
     hook.findings = []
     await recheck.click()

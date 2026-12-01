@@ -57,7 +57,7 @@ export async function openToolSupport(page: Page) {
 
 /** Opens a finding card's Details, where Open, Copy path and Recheck sit, and returns that panel. */
 export async function findingDetails(finding: Locator): Promise<Locator> {
-  const toggle = finding.getByRole('button', { name: 'Details', exact: true })
+  const toggle = finding.getByRole('button', { name: /^Details for / })
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
   return finding.locator('.finding-details')
 }

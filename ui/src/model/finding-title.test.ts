@@ -8,6 +8,10 @@ describe('findingTitle', () => {
     expect(findingHasRawMessage(finding)).toBe(true)
   })
 
+  it('names the user setup when a project turns on automatic approvals', () => {
+    expect(findingTitle({ code: 'LINT064', message: 'A project file sets approvals.mode: yolo' })).toBe('A project file turns on automatic approvals, which only the user setup may do.')
+  })
+
   it('falls back to the raw message for an unknown or missing code', () => {
     expect(findingTitle({ code: 'LINT999', message: 'Raw text.' })).toBe('Raw text.')
     expect(findingTitle({ message: 'Raw text.' })).toBe('Raw text.')

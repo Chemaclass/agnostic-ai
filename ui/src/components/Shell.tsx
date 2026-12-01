@@ -136,8 +136,8 @@ function ProjectName({ overview, served, servedPending }: { overview: Remote<Ove
   const projectName = app.source.kind === 'api' ? apiProjectName(snapshot, served) : snapshot?.project.name === PRODUCT_NAME ? undefined : snapshot?.project.name
   if (!projectName) return null
   return (
-    <span className="project-name" title={root ? `${served?.userLevel ? 'User configuration' : 'Project root'}: ${root}` : undefined}>
-      <span className="sr-only">{served?.userLevel ? 'User configuration ' : 'Project '}</span>
+    <span className="project-name" title={root ? `${served?.userLevel ? 'User setup' : 'Project root'}: ${root}` : undefined}>
+      <span className="sr-only">{served?.userLevel ? 'User setup ' : 'Project '}</span>
       <span className="project-title">
         <span className="project-label">{projectName}</span>
         {served && <span className="chip chip-source" aria-hidden="true">{served.userLevel ? 'User' : 'Project'}</span>}

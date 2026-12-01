@@ -25,7 +25,7 @@ export const FIX_GUIDANCE = [
 
 export function findingFixPrompt(finding: ItemFinding, root?: string): string {
   const [check, severity, ...rest] = findingFacts(finding)
-  const lines = ['Fix this agnostic-ai finding in the selected project or user configuration:', '', check, severity]
+  const lines = ['Fix this agnostic-ai finding in the selected project or user setup:', '', check, severity]
   if (root) lines.push(`Configuration root: ${root}`)
   lines.push(...rest, '', ...FIX_GUIDANCE)
   return lines.join('\n')
