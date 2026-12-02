@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,7 +10,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -37,17 +35,9 @@ type portableSettingsShape struct {
 // are not promoted into a cross-target source.
 func importPortableSettings(root, nativePath, dstDir string, shape portableSettingsShape) (int, error) {
 	path := filepath.Join(root, nativePath)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", path, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var native map[string]any
-	if err := json.Unmarshal(data, &native); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", path, err)
+	native, found, err := readNativeJSON[map[string]any](path, true)
+	if err != nil || !found {
+		return 0, err
 	}
 
 	doc := map[string]any{}
