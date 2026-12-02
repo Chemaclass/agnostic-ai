@@ -262,7 +262,7 @@ func withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string
 	if err != nil {
 		return opts
 	}
-	have, _ := splitMdcFrontmatter(existing)
+	have, _, _ := markdownSpecFrontmatter(existing)
 	custom, _ := have["x-"+importScopeTarget].(map[string]any)
 	keys := slices.Clone(opts.NativeKeys)
 	for _, k := range slices.Sorted(maps.Keys(custom)) {

@@ -216,13 +216,17 @@ func writeCodexAgentSpec(path, canonical, codexName string, doc map[string]any, 
 // model and effort that equal what the spec's tier gives Codex are the
 // tier's, so they add nothing.
 func mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[string]any, tiers map[string]config.ModelTier) (string, error) {
-	front, body, ok := splitCodexAgentFrontmatter(existing)
-	if !ok {
+	data := []byte(existing)
+	front, _, closing, ok := spec.SplitRawFrontmatter(data)
+	if !ok || hasMarkdownOpeningBlock(spec.KindAgent, data) {
 		return existing, nil
 	}
 	fm := map[string]any{}
-	if err := yaml.Unmarshal([]byte(front), &fm); err != nil {
+	if err := yaml.Unmarshal(trimLeadingMarkdownLineBreak(front), &fm); err != nil {
 		return "", fmt.Errorf("parse existing frontmatter: %w", err)
+	}
+	if fm == nil {
+		return existing, nil
 	}
 	if _, has := fm["description"]; !has {
 		if d, _ := doc["description"].(string); d != "" {
@@ -285,29 +289,26 @@ func mergeCodexAgentIntoExisting(existing, path, codexName string, doc map[strin
 	if err != nil {
 		return "", fmt.Errorf("re-marshal frontmatter: %w", err)
 	}
+	if reconcileModel {
+		staged := []byte("---\n" + string(raw) + "---\n")
+		reconciled, err := reconcileImportedModel(data, staged, path, true)
+		if err != nil {
+			return "", fmt.Errorf("merge %s: %w", path, err)
+		}
+		// Re-marshal so the model keeps its place and layout in the spec.
+		front, _, _, _ = spec.SplitRawFrontmatter(reconciled)
+		fm = map[string]any{}
+		if err := yaml.Unmarshal(trimLeadingMarkdownLineBreak(front), &fm); err != nil {
+			return "", fmt.Errorf("parse reconciled frontmatter: %w", err)
+		}
+		if raw, err = marshalAgentFrontmatter(fm); err != nil {
+			return "", fmt.Errorf("re-marshal frontmatter: %w", err)
+		}
+	}
+	out := rewriteSpecFrontmatter(data, func(string) string { return strings.TrimSuffix(string(raw), "\n") })
+	claudeBody := codexMergePortableBody(closing)
 	codexBody, _ := doc["developer_instructions"].(string)
-	mergedBody := mergeAgentBody(body, codexBody)
-	if !strings.HasSuffix(mergedBody, "\n") {
-		mergedBody += "\n"
-	}
-	out := "---\n" + string(raw) + "---\n\n" + mergedBody
-	if !reconcileModel {
-		return out, nil
-	}
-	reconciled, err := reconcileImportedModel([]byte(existing), []byte(out), path, true)
-	if err != nil {
-		return "", fmt.Errorf("merge %s: %w", path, err)
-	}
-	// Re-marshal so the model keeps its place and layout in the spec.
-	front, _, _ = splitCodexAgentFrontmatter(string(reconciled))
-	fm = map[string]any{}
-	if err := yaml.Unmarshal([]byte(front), &fm); err != nil {
-		return "", fmt.Errorf("parse reconciled frontmatter: %w", err)
-	}
-	if raw, err = marshalAgentFrontmatter(fm); err != nil {
-		return "", fmt.Errorf("re-marshal frontmatter: %w", err)
-	}
-	return "---\n" + string(raw) + "---\n\n" + mergedBody, nil
+	return string(rewriteCodexMergeBody(out, claudeBody, mergeAgentBody(claudeBody, codexBody))), nil
 }
 
 // mergeDivergentMetaKey records a per-target override for key when the
@@ -543,7 +544,7 @@ func importCodexSkills(root, dstDir string) (int, error) {
 }
 
 func quoteCodexSkillHash(data []byte) ([]byte, error) {
-	front, body, ok := splitFrontmatter(data)
+	front, body, _, ok := spec.SplitRawFrontmatter(data)
 	if !ok {
 		return data, nil
 	}
@@ -551,7 +552,7 @@ func quoteCodexSkillHash(data []byte) ([]byte, error) {
 	if string(front) == quoted {
 		return data, nil
 	}
-	return []byte("---\n" + strings.TrimRight(quoted, "\n") + "\n---\n" + body), nil
+	return []byte("---\n" + strings.TrimRight(quoted, "\n") + "\n---\n" + string(body)), nil
 }
 
 func mergeCodexSkillIntoExisting(src, dst string) error {
@@ -654,12 +655,13 @@ func recordCodexSkillAssets(skillPath string, names []string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", skillPath, err)
 	}
-	front, body, ok := splitCodexAgentFrontmatter(string(data))
-	if !ok {
+	front, _, _, ok := spec.SplitRawFrontmatter(data)
+	if !ok || hasMarkdownOpeningBlock(spec.KindSkill, data) {
 		return nil
 	}
+	front = trimLeadingMarkdownLineBreak(front)
 	fm := map[string]any{}
-	if err := yaml.Unmarshal([]byte(front), &fm); err != nil {
+	if err := yaml.Unmarshal(front, &fm); err != nil {
 		return fmt.Errorf("parse frontmatter: %w", err)
 	}
 	xcodex, _ := fm["x-codex"].(map[string]any)
@@ -679,12 +681,12 @@ func recordCodexSkillAssets(skillPath string, names []string) error {
 			merged = append(merged, n)
 		}
 	}
-	newFront, err := upsertXCodexInFrontmatter(front, map[string]any{"assets": merged})
+	newFront, err := upsertXCodexInFrontmatter(string(front), map[string]any{"assets": merged})
 	if err != nil {
 		return fmt.Errorf("upsert x-codex.assets: %w", err)
 	}
-	out := "---\n" + newFront + "\n---\n\n" + strings.TrimLeft(body, "\n")
-	return importWriteFile(skillPath, []byte(out), 0o644)
+	out := rewriteSpecFrontmatter(data, func(string) string { return newFront })
+	return importWriteFile(skillPath, out, 0o644)
 }
 
 // codexConfigDoc mirrors the relevant `.codex/config.toml` shape: nested

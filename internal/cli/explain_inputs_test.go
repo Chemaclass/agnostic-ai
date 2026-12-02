@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,5 +37,34 @@ func TestExplainInputs_ListsConfigSourcesAndReviewIncludes(t *testing.T) {
 	}
 	if strings.Contains(out.String(), "not/this.md") {
 		t.Error("an @path inside a code fence is not an input")
+	}
+}
+
+func TestExplainInputs_ListsOnlyReviewBodyIncludes(t *testing.T) {
+	const review = "---\nname: web\ndescription: |\n  @metadata-only.md\n---\n@actual.md\n"
+	for _, tc := range []struct {
+		name string
+		text string
+	}{
+		{"byte order mark", "\U0000FEFF" + review},
+		{"leading blank line", "\n" + review},
+		{"CRLF and leading blank line", "\r\n" + strings.ReplaceAll(review, "\n", "\r\n")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [cursor]\n")
+			writeFile(t, "actual.md", "Project notes.\n")
+			writeFile(t, ".agnostic-ai/reviews/web.md", tc.text)
+
+			out, err := runCLI(t, "explain", "--inputs")
+			if err != nil {
+				t.Fatal(err)
+			}
+			inputs := strings.Split(out, "\n")
+			if !slices.Contains(inputs, "actual.md") || slices.Contains(inputs, "metadata-only.md") {
+				t.Errorf("expected only the body include among the inputs, got:\n%s", out)
+			}
+		})
 	}
 }

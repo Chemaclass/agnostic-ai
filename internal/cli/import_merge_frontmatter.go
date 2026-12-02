@@ -9,8 +9,11 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importWriteSpecMarkdown writes an imported markdown spec to path,
@@ -121,16 +124,77 @@ func keepEqualMarkdown(existing, data []byte) []byte {
 // whose parsed frontmatter and body are equal, so they differ only in how
 // the YAML is written: scalar style, quoting, key order, comments.
 func sameSpecMarkdown(a, b []byte) bool {
-	aYAML, aBody, aHad := splitFrontmatter(a)
-	bYAML, bBody, bHad := splitFrontmatter(b)
-	if !aHad || !bHad || aBody != bBody {
+	aYAML, aBody, _, aHad := spec.SplitRawFrontmatter(a)
+	bYAML, bBody, _, bHad := spec.SplitRawFrontmatter(b)
+	if !aHad || !bHad {
+		return false
+	}
+	if strings.ReplaceAll(string(aBody), "\r\n", "\n") != strings.ReplaceAll(string(bBody), "\r\n", "\n") {
 		return false
 	}
 	var aMeta, bMeta map[string]any
 	if yaml.Unmarshal(aYAML, &aMeta) != nil || yaml.Unmarshal(bYAML, &bMeta) != nil {
 		return false
 	}
-	return reflect.DeepEqual(aMeta, bMeta)
+	if !reflect.DeepEqual(aMeta, bMeta) {
+		return false
+	}
+	if len(aMeta) > 0 {
+		return true
+	}
+	_, _, aBodyParsed, aErr := spec.SplitFrontmatter(a)
+	_, _, bBodyParsed, bErr := spec.SplitFrontmatter(b)
+	return aErr == nil && bErr == nil && aBodyParsed == bBodyParsed
+}
+
+func markdownSpecFrontmatter(data []byte) (map[string]any, []byte, bool) {
+	frontmatter, _, closing, found := spec.SplitRawFrontmatter(data)
+	if !found {
+		return nil, nil, false
+	}
+	var meta map[string]any
+	if err := yaml.Unmarshal(frontmatter, &meta); err != nil {
+		return nil, closing, true
+	}
+	return meta, closing, true
+}
+
+func rewriteSpecFrontmatter(data []byte, edit func(string) string) []byte {
+	frontmatter, _, closing, found := spec.SplitRawFrontmatter(data)
+	if !found {
+		return data
+	}
+	closeStart := len(data) - len(closing)
+	end := closeStart - 1
+	if data[end-1] == '\r' {
+		end--
+	}
+	separator := string(data[end:closeStart])
+	opener, inner, hasLineBreak := strings.Cut(string(frontmatter), "\n")
+	prefix := ""
+	if strings.TrimSpace(opener) == "" {
+		if hasLineBreak {
+			prefix = opener + "\n"
+		} else {
+			prefix = opener + separator
+		}
+	} else {
+		inner = string(frontmatter)
+	}
+	text := inner
+	crlf := (strings.HasSuffix(prefix, "\r\n") || prefix == "" && separator == "\r\n") &&
+		strings.Count(text, "\r\n") == strings.Count(text, "\n")
+	if crlf {
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+	}
+	updated := edit(text)
+	if updated == text {
+		return data
+	}
+	if crlf {
+		updated = strings.ReplaceAll(updated, "\n", "\r\n")
+	}
+	return slices.Concat(data[:end-len(frontmatter)], []byte(prefix+updated), data[end:])
 }
 
 // mergeSpecFrontmatter returns imported with the top-level frontmatter
@@ -140,7 +204,7 @@ func sameSpecMarkdown(a, b []byte) bool {
 // either side returns imported untouched, so a malformed file degrades
 // to a plain overwrite rather than failing the import.
 func mergeSpecFrontmatter(existing, imported []byte, fields specFields) ([]byte, error) {
-	existingYAML, _, hadExisting := splitFrontmatter(existing)
+	existingYAML, _, _, hadExisting := spec.SplitRawFrontmatter(existing)
 	if !hadExisting || len(bytes.TrimSpace(existingYAML)) == 0 {
 		return imported, nil
 	}
@@ -149,7 +213,7 @@ func mergeSpecFrontmatter(existing, imported []byte, fields specFields) ([]byte,
 		return imported, nil
 	}
 
-	importedYAML, importedBody, hadImported := splitFrontmatter(imported)
+	importedYAML, importedBody, _, hadImported := spec.SplitRawFrontmatter(imported)
 	importedMap, err := frontmatterMapping(importedYAML)
 	if err != nil {
 		return imported, nil
@@ -206,8 +270,9 @@ func mergeSpecFrontmatter(existing, imported []byte, fields specFields) ([]byte,
 	out.WriteString("---\n")
 	out.Write(buf.Bytes())
 	out.WriteString("---\n")
-	if importedBody != "" {
-		out.WriteString("\n" + importedBody)
+	if len(importedBody) > 0 {
+		out.WriteByte('\n')
+		out.Write(importedBody)
 	}
 	return out.Bytes(), nil
 }
@@ -256,10 +321,9 @@ func detachImportOverride(node *yaml.Node) *yaml.Node {
 // in the per-target model entries of targets, which layers the import onto
 // the spec instead of replacing what it holds for other tools.
 func addsOnlyOwnModelEntries(existing, data []byte, targets []string) bool {
-	_, oldEnd, oldMeta := claudeFrontmatter(string(existing))
-	newRest, newEnd, newMeta := claudeFrontmatter(string(data))
-	oldRest, _, _ := claudeFrontmatter(string(existing))
-	if oldMeta == nil || newMeta == nil || oldRest[oldEnd:] != newRest[newEnd:] {
+	oldMeta, oldClosing, _ := markdownSpecFrontmatter(existing)
+	newMeta, newClosing, _ := markdownSpecFrontmatter(data)
+	if oldMeta == nil || newMeta == nil || !bytes.Equal(oldClosing, newClosing) {
 		return false
 	}
 	oldModel, newModel := oldMeta["model"], newMeta["model"]
