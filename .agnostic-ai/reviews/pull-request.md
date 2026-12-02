@@ -7,7 +7,7 @@ Review changed behavior against callers, tests and `.agnostic-ai/rules/`. Report
 
 - Target adapter packages must not import one another. Shared emission belongs in `internal/adapters/internal/`.
 - Changed emitted bytes need golden coverage in `tests/integration/fixtures/golden/` and the adapter's `testdata/`; byte-preserving refactors need none.
-- Capability claims must match actual emission, CLI parity, and site capability data.
+- Adapter capability declarations must match actual emission and site capability data.
 - New behavior needs a test that fails without the change.
 - Returned errors retain the failing path or operation and preserve wrapped causes.
 - User-visible changes update docs and add a `changes/<slug>.md` changelog entry per `docs/internal/contributing.md#documentation-checklist`.
