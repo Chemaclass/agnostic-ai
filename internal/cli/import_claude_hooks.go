@@ -2,11 +2,8 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,16 +23,9 @@ import (
 // preserves multi-command groups without exploding into N files.
 func importClaudeHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, claudeDir, "settings.json")
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	var s claudehooks.Settings
-	if err := json.Unmarshal(data, &s); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	s, found, err := readNativeJSON[claudehooks.Settings](src, false)
+	if err != nil || !found {
+		return 0, err
 	}
 	if len(s.Hooks) == 0 {
 		return 0, nil

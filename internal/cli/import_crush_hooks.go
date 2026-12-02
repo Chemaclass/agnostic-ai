@@ -24,18 +24,11 @@ type crushHookEntry struct {
 
 func importCrushHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, crushMCPFile)
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	var doc struct {
+	doc, found, err := readNativeJSON[struct {
 		Hooks map[string][]crushHookEntry `json:"hooks"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	}](src, false)
+	if err != nil || !found {
+		return 0, err
 	}
 
 	names := map[string]int{}
