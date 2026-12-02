@@ -1,8 +1,8 @@
 package augment
 
 import (
+	"cmp"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -93,9 +93,7 @@ type hookGroup struct {
 // Returns nil when no hook spec produces an entry.
 func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
 	notes := emit.FirstNotes(collectors)
-	type matcherKey struct{ event, matcher string }
-	byKey := map[matcherKey][]claudehooks.CommandEntry{}
-	var keyOrder []matcherKey
+	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	var claudeMatchers, droppedMatchers, promptHooks, otherEvents int
 
 	for _, h := range hooks {
@@ -128,12 +126,8 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 		timeoutMs := emit.HookIntMeta(h.Meta, "timeout") * 1000
 		args := emit.HookArgs(target, h.Meta)
 
-		k := matcherKey{event: event, matcher: matcher}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
-		}
 		for _, command := range commands {
-			byKey[k] = append(byKey[k], claudehooks.CommandEntry{
+			groups.Add(event, matcher, claudehooks.CommandEntry{
 				Type:    "command",
 				Command: emit.RewriteHookPath(command, target, h.Meta),
 				Args:    args,
@@ -148,25 +142,15 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 		"Auggie has no such hook event; use PreToolUse, PostToolUse, Stop, SessionStart, SessionEnd, PromptSubmit, or Notification")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", droppedMatchers,
 		"Stop, SessionStart, SessionEnd, PromptSubmit, and Notification take no matcher in Augment, so it is left out")
-	if len(keyOrder) == 0 {
+	order, byEvent := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []claudehooks.CommandEntry) hookGroup {
+		return hookGroup{Matcher: matcher, Hooks: handlers}
+	})
+	if len(order) == 0 {
 		return nil
 	}
 
-	byEvent := map[string][]hookGroup{}
-	var eventOrder []string
-	for _, k := range keyOrder {
-		if _, seen := byEvent[k.event]; !seen {
-			eventOrder = append(eventOrder, k.event)
-		}
-		byEvent[k.event] = append(byEvent[k.event], hookGroup{Matcher: k.matcher, Hooks: byKey[k]})
-	}
-	for event, groups := range byEvent {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		byEvent[event] = groups
-	}
-
 	doc := emit.NewOrderedJSON()
-	for _, event := range emit.OrderByLifecycle(eventOrder, hookLifecycle) {
+	for _, event := range order {
 		_ = doc.Set(event, byEvent[event])
 	}
 	return doc

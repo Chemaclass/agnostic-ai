@@ -515,6 +515,7 @@ export const FIXTURES = {
   },
 
   mixed: { label: 'Mixed waiting and working', conversations: mixed },
+  'version-dev': { label: 'Development build', conversations: mixed, update: { state: 'unavailable' } },
   'update-available': { label: 'A newer release for the disk image app', conversations: mixed, update: { state: 'available', version: '0.97.0', current: '0.96.0' } },
   'update-copy': {
     label: 'A newer release a terminal install updates with a command',
@@ -763,6 +764,7 @@ export const FIXTURES = {
   'version-note': {
     label: 'Version mismatch',
     conversations: mixed,
+    update: { state: 'unavailable', current: '0.80.0' },
     note: 'This companion was built for agnostic-ai 0.80.0 and 0.81.0 is installed. Run: agnostic-ai companion install',
   },
   'slow-search': {

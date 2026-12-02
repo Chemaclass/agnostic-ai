@@ -109,7 +109,9 @@ Conversation fields:
 
 {% <details summary="How closed sessions are detected"> %}
 
-The server knows a terminal session is closed for local Claude Code and Codex sessions started in a terminal, and for `cursor-agent` chats, on macOS and Linux: a full read of `ps` or `lsof` finds no process that holds them, whatever their age. A session file Claude Code left behind after a crash, a kill or a reboot does not count when its process is gone or its pid now belongs to another process. A session stays open while any process holds it: in a detached `tmux`, `screen` or `zellij` session, stopped with Ctrl+Z, or after its tab closed. With two holders it closes when the last one ends.
+The server knows a terminal session is closed for local Claude Code and Codex sessions started in a terminal, and for `cursor-agent` chats, on macOS and Linux when a full process scan finds no live holder. A session file Claude Code left behind after a crash, a kill or a reboot does not count when its process is gone or its pid now belongs to another process. A session stays open while any process holds it: in a detached `tmux`, `screen` or `zellij` session, stopped with Ctrl+Z, or after its tab closed. With two holders it closes when the last one ends.
+
+Linux reads process working folders and open files from `/proc`. It falls back to `lsof` when `/proc` is unmounted. macOS uses `lsof` for those lookups. Both use `ps` for the process table.
 
 A process that ends shows within a minute: the server reads processes again at most once a minute for a list that did not change.
 
@@ -117,7 +119,7 @@ Desktop app sessions, Claude chats, Cowork tasks, ChatGPT chats and cloud sessio
 
 The list uses the 24-hour cutoff for editor panels and Claude Code background jobs because it cannot tell when they close. It also uses the cutoff whenever it cannot check which process holds a terminal session or when that check fails.
 
-That includes Codex and `cursor-agent` chats on systems without `lsof`, Codex versions without the `thread-writer-locks` folder, Claude Code versions without the `sessions` folder, and every chat in a scan where `ps` or `lsof` fails. The cutoff also applies when `lsof` cannot reach a Codex lock or `cursor-agent` store. It silently skips unreadable folders and links.
+That includes Codex and `cursor-agent` chats if the open-file reader is unavailable, Codex versions without the `thread-writer-locks` folder, Claude Code versions without the `sessions` folder, and every chat in a scan where the process lookup fails. It also applies when a Codex lock or `cursor-agent` store is unreachable. The Linux reader skips process entries it cannot read.
 
 If a Claude Code session file is unreadable and its named process still runs, the cutoff applies to every Claude Code session and the tool's `note` names the file. The server skips files whose process is gone, such as files left behind by a crash. A failed process read leaves the terminal session's closure unknown.
 
@@ -131,7 +133,7 @@ A Claude Code session that began in the desktop app or an editor, and was last u
 
 After `/clear`, an in-process `/resume` or a fork, the old session id is archived once no process holds it, and the new id stays hidden until it holds a prompt. This is tested only on the scanner's side: it assumes Claude Code points `sessions/<pid>.json` at the new id, which was not checked against Claude Code itself. A fork copies the old reply under the new id, so that reply can show under Needs you once more on the fork. What a real fork transcript looks like could not be confirmed, so nothing links the fork to its parent.
 
-Codex thread locks and `cursor-agent` chat stores are checked with one `lsof` run over their folder, so a held thread of any age stays open and the cost does not grow with old threads.
+The `/proc` reader checks process file handles for Codex thread locks and `cursor-agent` chat stores. The `lsof` reader checks each store in one run over its folder. A held thread of any age stays open.
 
 The `activity` of a loaded local Codex thread is `working` during an unfinished turn. It is inferred to be `waiting` after five minutes without a rollout write, which makes the state `blocked` until you see it. A long-running command can also meet that threshold. Such a row carries `quietSince`, shown as "No activity for 7m".
 
@@ -182,7 +184,7 @@ Body: `{tool, id, editor?, helper?}` with `Content-Type: application/json`, from
 - Linux selects tabs in WezTerm, kitty and Konsole. The window can stay behind, so the reply uses `opened: false`. Other terminals are named when known.
 - macOS and Linux can select a tmux pane inside a supported terminal.
 - Windows leaves existing tabs for you to select. With proof, a supported resume opens a new PowerShell window.
-- `opened` is false when only the app came forward, when several Codex sessions could show the thread, when no terminal shows a running session, when the system cannot open a terminal, or when macOS refuses Automation access. `message` says where the session runs. `command`, when set, resumes the session by hand. A Claude Code or Codex session that still runs in a terminal gets none, because running it would start a second copy. When the server could not check whether a terminal session still runs, it does not resume it: `message` says so and `command` resumes it by hand once you know it has ended. That happens when the read of running processes or open files fails (`ps` or `lsof` is missing or times out on macOS and Linux, or the lookup fails on Windows), when a Claude Code session file of a running process cannot be read, or for a Codex lock in a folder the server cannot read or behind a link, or a Claude Code `sessions` folder it cannot list.
+- `opened` is false when only the app came forward, when several Codex sessions could show the thread, when no terminal shows a running session, when the system cannot open a terminal, or when macOS refuses Automation access. `message` says where the session runs. `command`, when set, resumes the session by hand. A Claude Code or Codex session that still runs in a terminal gets none, because running it would start a second copy. When the server could not check whether a terminal session still runs, it does not resume it: `message` says so and `command` resumes it by hand once you know it has ended. This applies when the lookup for running processes or open files fails, an active Claude Code session file cannot be read, a Codex lock is in an unreadable or linked folder, or a Claude Code `sessions` folder cannot be listed.
 - kitty needs [remote control](@/docs/cli-reference/conversations.md#kitty-remote-control).
 - The route comes from the server's own scan, never from the request.
 - macOS asks once for Automation access to each app the server controls: Terminal, Ghostty and iTerm. The prompt names the companion app, or the terminal that runs `agnostic-ai serve`.
