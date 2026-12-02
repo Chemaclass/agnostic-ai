@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Method-specific API routes preserve the existing responses for unsupported methods.
-49152
+# Record the Companion update outcome and restore the earlier app after a failed launch.
+20480
