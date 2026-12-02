@@ -1133,14 +1133,27 @@ test.describe('conversations by week', () => {
     await page.clock.install({ time: NOW })
     await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
     const data = { ...structuredClone(conversations), conversations: [], cpuRefreshSeconds: 30, cpuCores: 10, cpuTotalPercent: 0 }
-    const mocks = await mockServer(page, opened, () => ({ json: data }), false)
+    let completeRetry: (() => void) | undefined
+    const mocks = await mockServer(page, opened, async () => {
+      if (completeRetry === undefined) {
+        completeRetry = () => {}
+      } else if (data.cpuRefreshSeconds === 30) {
+        await new Promise<void>((resolve) => { completeRetry = resolve })
+      }
+      return { json: data }
+    }, false)
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Conversations', exact: true })).toBeVisible()
     const initial = mocks.views.length
+    await page.clock.runFor(30_000)
+    await expect.poll(() => mocks.views.length).toBe(initial + 1)
+    await page.clock.runFor(5000)
+    completeRetry?.()
+    await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled()
     data.cpuRefreshSeconds = 5
     data.cpuTotalPercent = 620
     await page.clock.runFor(29_999)
-    expect(mocks.views).toHaveLength(initial)
+    expect(mocks.views).toHaveLength(initial + 1)
     await page.clock.runFor(1)
     await expect(page.locator('.conversation-cpu-total')).toContainText('load 62%')
   })

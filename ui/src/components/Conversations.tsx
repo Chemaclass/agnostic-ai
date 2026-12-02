@@ -345,11 +345,12 @@ export function ConversationsPage() {
   const refreshWorking = app.source.kind === 'api' && (nextMinute !== undefined || liveLocal)
   const cpuRefreshSeconds = app.source.kind === 'api' ? pages[0]?.cpuRefreshSeconds : undefined
   const refreshInterval = cpuRefreshSeconds ? cpuRefreshSeconds * 1000 : refreshWorking ? WORKING_REFRESH_MS : undefined
+  const retryPending = cpuRefreshSeconds === 30 && firstPending
   useEffect(() => {
-    if (refreshInterval === undefined) return
+    if (refreshInterval === undefined || retryPending) return
     const timer = window.setInterval(refreshWhileWorking, refreshInterval)
     return () => window.clearInterval(timer)
-  }, [refreshInterval])
+  }, [refreshInterval, retryPending])
 
   if (needsServer) {
     return (

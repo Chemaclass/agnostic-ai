@@ -323,7 +323,7 @@ func TestScan_UsesOnlyTheCodexWriterForCPU(t *testing.T) {
 			view := scanner.Scan(context.Background(), ScanOptions{CPU: true})
 			scanner.FillCPU(&view)
 			row := byID(t, view, idCache)
-			if tc.name == "reader only" && view.CPURefreshSeconds != 30 {
+			if tc.want == 0 && view.CPURefreshSeconds != 30 {
 				t.Errorf("unverified reader refreshes after %d seconds", view.CPURefreshSeconds)
 			}
 			if held[lock] == 0 {
@@ -379,5 +379,25 @@ func TestFillCPU_FailedSampleFallsBackAndRetries(t *testing.T) {
 	}
 	if v := scan(); v.CPURefreshSeconds != 5 || v.CPUTotalPercent != 25 || processes.attempts != 2 {
 		t.Errorf("recovered sampling=%v total=%d attempts=%d", v.CPURefreshSeconds, v.CPUTotalPercent, processes.attempts)
+	}
+}
+
+func TestFillCPU_ConfirmsNewWorkingProcessAfterMacBirthTimeRoundsUp(t *testing.T) {
+	now := time.Unix(120, 500000000)
+	birthBound := now.Add(499999999 * time.Nanosecond)
+	scanner := Scanner{Now: func() time.Time { return now }, Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
+		return ProcessUsageSample{TakenAt: now, Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: birthBound, Percent: 80}}}
+	}}}
+	scan := func() View {
+		v := View{cpuRoots: map[Ref]cpuRoot{{Tool: ToolClaude, ID: "busy"}: {pid: 10, observedAt: now}}}
+		scanner.FillCPU(&v)
+		return v
+	}
+	if view := scan(); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 0 {
+		t.Errorf("first sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
+	}
+	now = now.Add(5 * time.Second)
+	if view := scan(); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 80 {
+		t.Errorf("confirmed sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
 	}
 }

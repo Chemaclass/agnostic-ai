@@ -76,6 +76,10 @@ func (s *Scanner) FillCPU(view *View) {
 			delete(s.cpu.ready, ref)
 		}
 	}
+	if !view.hasCPUProcess() {
+		s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
+		return
+	}
 	if bucket := now.Truncate(cpuSampleInterval); !bucket.Equal(s.cpu.at) {
 		s.cpu.at = bucket
 		sample, err := s.Processes.Usage(s.cpu.last)
@@ -87,6 +91,7 @@ func (s *Scanner) FillCPU(view *View) {
 		s.cpu.last = sample
 		previouslySampled := s.cpu.sampled
 		s.cpu.ready, s.cpu.sampled = map[Ref]int{}, map[Ref]int{}
+		confirmingBirth := false
 		for ref, root := range view.cpuRoots {
 			if root.observed(sample) {
 				s.cpu.sampled[ref] = root.pid
@@ -94,9 +99,11 @@ func (s *Scanner) FillCPU(view *View) {
 					sameUsageProcess(s.cpu.usage.before.Processes[root.pid], sample.Processes[root.pid]) {
 					s.cpu.ready[ref] = root.pid
 				}
+			} else if root.awaitingBirthProof(sample) {
+				confirmingBirth = true
 			}
 		}
-		if len(s.cpu.sampled) == 0 {
+		if len(s.cpu.sampled) == 0 && !confirmingBirth {
 			s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
 			return
 		}
@@ -113,6 +120,22 @@ func (cache cpuUsageCache) fill(view *View) {
 	view.fillCPU(cache.usage, cores, func(ref Ref, root cpuRoot) bool {
 		return cache.sampled[ref] == root.pid && (cache.last.Instant || cache.ready[ref] == root.pid)
 	})
+}
+
+func (v *View) hasCPUProcess() bool {
+	for _, root := range v.cpuRoots {
+		if root.pid > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// macOS ps rounds process birth to a second. A new scan can confirm a session that began in that second.
+func (root cpuRoot) awaitingBirthProof(sample ProcessUsageSample) bool {
+	reading := sample.Processes[root.pid]
+	return sample.Instant && (!root.codex || reading.codex) && reading.BornAt.After(root.observedAt) &&
+		reading.BornAt.Sub(root.observedAt) < time.Second && sample.TakenAt.Before(reading.BornAt.Add(cpuSampleInterval))
 }
 
 func (root cpuRoot) observed(sample ProcessUsageSample) bool {
@@ -174,8 +197,12 @@ func (c Conversation) workingForCPU() bool {
 	return c.Activity == ActivityWorking || (c.Activity == "" || c.Activity == ActivityIdle) && c.WorkingSubagents != nil && *c.WorkingSubagents > 0
 }
 
+func (c Conversation) workingLocalForCPU() bool {
+	return !c.cpuOutsideScope && c.Live && c.workingForCPU() && c.State == StateWorking && c.App != AppCloud
+}
+
 func (c Conversation) workingPID() int {
-	if c.cpuOutsideScope || !c.Live || !c.workingForCPU() || c.State != StateWorking || c.App == AppCloud {
+	if !c.workingLocalForCPU() {
 		return 0
 	}
 	if c.process != nil {

@@ -378,7 +378,7 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 	read = keptSearch{needsYou: needsYou, calm: map[Ref]bool{}, marksErr: marksErr, cloudNote: cloudNote}
 	for _, result := range results {
 		for _, c := range result.conversations {
-			if pid := c.workingPID(); pid > 0 {
+			if pid := c.workingPID(); pid > 0 || c.Tool == ToolCodex && c.workingLocalForCPU() {
 				if read.cpuRoots == nil {
 					read.cpuRoots = make(map[Ref]cpuRoot)
 				}
