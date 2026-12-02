@@ -30,6 +30,7 @@ func BenchmarkHolders(b *testing.B) {
 	if _, err := exec.LookPath("lsof"); err != nil {
 		b.Skip("lsof is not installed")
 	}
+	reader := lsofProcessFiles{}
 	for _, old := range []int{100, 1000, 5000} {
 		dir := b.TempDir()
 		var all, recent []string
@@ -53,10 +54,10 @@ func BenchmarkHolders(b *testing.B) {
 			read     func() (map[string]int, error)
 			findsOld bool
 		}{
-			{"cutoff", func() (map[string]int, error) { return SystemProcesses{}.Holders(recent) }, false},
-			{"per-file", func() (map[string]int, error) { return SystemProcesses{}.Holders(all) }, true},
+			{"cutoff", func() (map[string]int, error) { return reader.holders(recent) }, false},
+			{"per-file", func() (map[string]int, error) { return reader.holders(all) }, true},
 			{"under-folder", func() (map[string]int, error) {
-				held, err := SystemProcesses{}.HoldersUnder(dir)
+				held, err := reader.holdersUnder(dir)
 				if unseen := outOfSight(dir, all, held); len(unseen) > 0 {
 					b.Fatalf("every lock is in sight: %v", unseen)
 				}
