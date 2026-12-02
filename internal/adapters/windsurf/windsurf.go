@@ -230,6 +230,7 @@ const (
 var caps = emit.Capabilities{
 	Target:   target,
 	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindIgnore, spec.KindMCP, spec.KindHook, spec.KindSettings},
+	Scope:    emit.ScopeCapabilities{AdditionalDocument: "AGENTS.md", Filters: true},
 }
 
 // userOnly is how Devin keeps a skill to `/skill-name`: "Set `triggers:
@@ -254,6 +255,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	if e.Kind != spec.KindSettings {

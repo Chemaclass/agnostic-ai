@@ -11,13 +11,22 @@ import (
 
 const target = "codebuddy"
 
-var caps = emit.Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindHook, spec.KindSettings, spec.KindMCP}, AgentFields: []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"}, SettingsFields: []string{"effort"}, SkillFields: emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown}}
+var caps = emit.Capabilities{
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindHook, spec.KindSettings, spec.KindMCP},
+	AgentFields:    []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
+	SettingsFields: []string{"effort"},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
+	Scope:          emit.ScopeCapabilities{Document: "CODEBUDDY.md"},
+}
 
 type Adapter struct{}
 
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {
 	return []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 }

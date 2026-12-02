@@ -122,6 +122,7 @@ var caps = emit.Capabilities{
 	},
 	// Cursor reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
+	Scope:               emit.ScopeCapabilities{AdditionalDocument: "AGENTS.md", Filters: true},
 }
 
 // environRoutingKeys are the agnostic-ai spec fields stripped after
@@ -144,6 +145,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
 func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels }

@@ -60,7 +60,7 @@ func TestPrepareScopedRules_RejectsUnrepresentableConditions(t *testing.T) {
 }
 
 // TestPrepareScopedRules_AntigravityUsesGlobTrigger pins #1114:
-// Antigravity has its own rules directory discovery (`hasScopeFilters`),
+// Antigravity has its own rules directory discovery,
 // so a scoped rule projects into a glob condition instead of reporting
 // "no verified native directory or file-scoped instructions".
 func TestPrepareScopedRules_AntigravityUsesGlobTrigger(t *testing.T) {

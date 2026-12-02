@@ -13,25 +13,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// scopeDocument names the native instruction file for directory-context hosts.
-// Other verified hosts use their existing rule renderer after normalization.
-func scopeDocument(target string) string {
-	switch target {
-	case "kimi":
-		return ".kimi-code/AGENTS.md"
-	case "vibe", "codex", "amp", "warp", "opencode", "goose", "augment", "factory", "kilo", "pi":
-		return "AGENTS.md"
-	case "gemini":
-		return "GEMINI.md"
-	case "codebuddy":
-		return "CODEBUDDY.md"
-	case "qwen":
-		return "QWEN.md"
-	default:
-		return ""
-	}
-}
-
 // ScopedDocuments lists the files target writes inside a scope directory,
 // relative to it: a directory-context instruction file, and for Cursor the
 // Bugbot review file. Every other scoped output lives in a tool directory.
@@ -47,15 +28,6 @@ func ScopedDocuments(cfg *config.Config, target string) []string {
 		docs = append(docs, ".cursor/"+OutputReviewFile(cfg, target, "BUGBOT.md"))
 	}
 	return docs
-}
-
-func hasScopeFilters(target string) bool {
-	switch target {
-	case "claude", "cursor", "copilot", "cline", "windsurf", "continue", "kiro", "trae", "qoder", "openhands", "antigravity":
-		return true
-	default:
-		return false
-	}
 }
 
 // PrepareScopedRules separates directory documents from adapter-native rules.
@@ -180,7 +152,7 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 			continue
 		}
 		doc := configuredScopeDocument(cfg, target)
-		if doc == "" && !hasScopeFilters(target) {
+		if doc == "" && !ScopeCapabilitiesFor(target).Filters {
 			if err := unsupportedScope(n, cfg, target, r, "no verified native directory or file-scoped instructions"); err != nil {
 				return out, nil, err
 			}
@@ -325,7 +297,7 @@ func withScopeSelectors(r, original spec.Entry, target string, patterns []string
 	r.Meta["paths"] = patterns
 	nativeGlobs := r.Meta["globs"]
 	r.Meta["globs"] = strings.Join(patterns, ",")
-	if listScopeSelectors(target) && target != "continue" {
+	if ScopeCapabilitiesFor(target).ListSelectors && target != "continue" {
 		r.Meta["globs"] = patterns
 	}
 	r.Meta["alwaysApply"] = false
@@ -376,7 +348,7 @@ func checkCodebuddyInstructionConflicts(rules []spec.Entry, grouped map[string][
 // shared AGENTS.md only for its rules, such as cursor, adds the section
 // to those files alone.
 func scopedReviewSections(cfg *config.Config, target string, reviews map[string]string, grouped map[string][]spec.Entry) (map[string]string, error) {
-	owns := scopeDocument(target) == "AGENTS.md" && !HasLegacyRulesFile(cfg, target)
+	owns := ScopeCapabilitiesFor(target).Document == "AGENTS.md" && !HasLegacyRulesFile(cfg, target)
 	out := map[string]string{}
 	for scope, section := range reviews {
 		if scope == "" {
@@ -501,25 +473,17 @@ func scopePatterns(r spec.Entry, scope string) ([]string, error) {
 	return unique, nil
 }
 
-func listScopeSelectors(target string) bool {
-	switch target {
-	case "claude", "cline", "continue", "qoder", "openhands", "kiro":
-		return true
-	default:
-		return false
-	}
-}
-
 func targetScopePatterns(r spec.Entry, scope, target string) ([]string, error) {
 	patterns, err := scopePatterns(r, scope)
 	if err != nil {
 		return nil, err
 	}
-	if scopeDocument(target) != "" {
+	caps := ScopeCapabilitiesFor(target)
+	if caps.Document != "" {
 		if _, err := scopeDirectories(patterns); err != nil {
 			return nil, err
 		}
-	} else if !listScopeSelectors(target) {
+	} else if !caps.ListSelectors {
 		for _, pattern := range patterns {
 			if len(spec.GlobList(pattern)) != 1 {
 				return nil, fmt.Errorf("native comma-separated selectors cannot preserve literal comma in %q; use brace patterns or a list-native target", pattern)
@@ -657,7 +621,7 @@ func CheckScopeReaders(bundles map[string]spec.Bundle, files map[string]Captured
 				if target == "kiro" {
 					return fmt.Errorf("%s: scoped AGENTS.md conflicts with kiro, which includes nested AGENTS.md globally; use separate worktrees or remove an incompatible target", path)
 				}
-				if configuredScopeDocument(cfg, target) != "AGENTS.md" && target != "cursor" && target != "copilot" && target != "windsurf" {
+				if !readsScopeDocument(cfg, target, "AGENTS.md") {
 					continue
 				}
 				expected, err := expectedScopeRules(cfg, bundles[target].Rules, target, path, scope)
@@ -689,7 +653,7 @@ func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, sc
 		}
 		if s == "" {
 			projection := target
-			if scopeDocument(target) != "AGENTS.md" {
+			if ScopeCapabilitiesFor(target).Document != "AGENTS.md" {
 				projection = "codex"
 			}
 			if directories, _ := codexGlobDirectories(cfg, projection, r); slices.Contains(directories, scope) {
@@ -781,5 +745,10 @@ func configuredScopeDocument(cfg *config.Config, target string) string {
 	if target == "kimi" && filepath.Clean(EntryPointPath(cfg, target)) == "AGENTS.md" {
 		return "AGENTS.md"
 	}
-	return scopeDocument(target)
+	return ScopeCapabilitiesFor(target).Document
+}
+
+func readsScopeDocument(cfg *config.Config, target, doc string) bool {
+	return configuredScopeDocument(cfg, target) == doc ||
+		doc != "" && ScopeCapabilitiesFor(target).AdditionalDocument == doc
 }

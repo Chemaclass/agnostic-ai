@@ -125,6 +125,7 @@ var caps = emit.Capabilities{
 	AgentFieldReasons: map[string]string{
 		"mcpServers": "sync writes no inline agent server here; set x-gemini.mcp_servers",
 	},
+	Scope: emit.ScopeCapabilities{Document: "GEMINI.md"},
 }
 
 func capabilities(cfg *config.Config) emit.Capabilities {
@@ -160,6 +161,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) NamespacedCommands() bool { return true }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {
 	if e.Kind != spec.KindSettings {
