@@ -26,6 +26,8 @@ var hookEvents = []string{
 // `validate` reads the same vocabulary the emitter maps.
 func HookEvents() []string { return slices.Clone(hookEvents) }
 
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 // toolEvents match on tool_name. Codex runs Bash and apply_patch, takes
 // Edit and Write as aliases for apply_patch, and names MCP tools
 // mcp__<server>__<tool>.

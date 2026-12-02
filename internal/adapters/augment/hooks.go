@@ -24,6 +24,8 @@ var hookLifecycle = []string{"PreToolUse", "PostToolUse", "Stop", "SessionStart"
 // HookEvents lists the events a hook spec may name for this target.
 func HookEvents() []string { return append([]string(nil), hookLifecycle...) }
 
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 // UserPromptSubmitHint says what to write instead of Claude Code's
 // UserPromptSubmit, which Auggie does not fire.
 const UserPromptSubmitHint = "Auggie has no UserPromptSubmit event; its PromptSubmit passes the prompt as user_prompt and cannot block, so set `x-augment: {event: PromptSubmit}` if the hook fits that"

@@ -46,6 +46,8 @@ var hookLifecycle = []string{
 	"Stop", "Notification",
 }
 
+func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
+
 // toolNameMatcherEvents names the two events whose matcher is tested
 // against a tool name. Trae reads a matcher on three events, "PreToolUse,
 // PostToolUse, and Notification", but Notification matches a

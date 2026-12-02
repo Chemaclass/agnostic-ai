@@ -5,6 +5,13 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func (Adapter) HookEvents() []string {
+	return []string{
+		"BeforeTool", "AfterTool", "BeforeAgent", "AfterAgent", "Notification",
+		"SessionStart", "SessionEnd", "PreCompress", "BeforeModel", "AfterModel", "BeforeToolSelection",
+	}
+}
+
 // Gemini discards definitions without a nested hooks array. Keep a command
 // list together so sequential execution applies to the whole group.
 func buildHooks(hooks []spec.Entry) map[string]any {
