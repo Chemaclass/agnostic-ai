@@ -1,15 +1,10 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -65,17 +60,9 @@ var zedTaskTopLevel = map[string]bool{"label": true, "command": true, "args": tr
 // hook command, while other native task fields stay under x-zed.
 func importZedTasks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedTasksFile)
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var tasks []map[string]any
-	if err := json.Unmarshal(data, &tasks); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	tasks, found, err := readNativeJSON[[]map[string]any](src, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	count := 0
 	for i, t := range tasks {

@@ -1,9 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,16 +27,14 @@ func gooseSettingsLayers(root string) []goosePluginSettings {
 	}
 	var layers []goosePluginSettings
 	for _, p := range paths {
-		data, err := os.ReadFile(p)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		var s goosePluginSettings
-		if err != nil || json.Unmarshal(data, &s) != nil {
+		s, found, err := readNativeJSON[goosePluginSettings](p, false)
+		if err != nil {
 			importRunOutput().keptf("skipping unreadable Goose settings %s\n", p)
 			continue
 		}
-		layers = append(layers, s)
+		if found {
+			layers = append(layers, s)
+		}
 	}
 	return layers
 }

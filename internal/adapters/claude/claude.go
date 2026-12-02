@@ -94,6 +94,7 @@ var caps = emit.Capabilities{
 	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindEnvironment},
 	AgentFields:    []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
 	SettingsFields: []string{"effort"},
+	Scope:          emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }
 
 // Adapter emits Claude Code configs.
@@ -106,6 +107,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) GitignoreHints(cfg *config.Config) []string {
 	// gitignore patterns are always forward-slashed, so normalize the

@@ -108,50 +108,31 @@ type editPlan struct {
 // fileEdit builds the edit of one file.
 type fileEdit func() (string, func([]byte) ([]byte, error), error)
 
-func (h *editHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if status, msg := editRequestGuard(r); status != 0 {
-		writeEditJSON(w, status, editError{Error: msg})
-		return
+func (h *editHandler) editRoute(action func(http.ResponseWriter, []byte), proofForUser bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if status, msg := editRequestGuard(r); status != 0 {
+			writeEditJSON(w, status, editError{Error: msg})
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		if err != nil {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: "read request: " + err.Error()})
+			return
+		}
+		if proofForUser && h.userLevel && !h.provenApply(r, body) {
+			writeEditJSON(w, http.StatusForbidden, editError{Error: "A user-level hook or MCP server runs commands as you, so adding one needs the companion or a page opened with agnostic-ai view --scope user. You can also add the spec file by hand."})
+			return
+		}
+		action(w, body)
 	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
-	if err != nil {
-		writeEditJSON(w, http.StatusBadRequest, editError{Error: "read request: " + err.Error()})
-		return
-	}
-	if h.userLevel && (r.URL.Path == editHookPath || r.URL.Path == editMCPPath) && !h.provenApply(r, body) {
-		writeEditJSON(w, http.StatusForbidden, editError{Error: "A user-level hook or MCP server runs commands as you, so adding one needs the companion or a page opened with agnostic-ai view --scope user. You can also add the spec file by hand."})
-		return
-	}
-	var plan editPlan
-	var ok bool
-	switch r.URL.Path {
-	case editPermissionsPath:
-		h.servePermissions(w, body)
-		return
-	case editProtectedPath:
-		h.serveProtected(w, body)
-		return
-	case editMCPPath:
-		h.serveMCP(w, body)
-		return
-	case editHookPath:
-		h.serveHook(w, body)
-		return
-	case editBuiltinPath:
-		plan, ok = h.serveBuiltinToggle(w, body)
-	case editTargetsPath:
-		plan, ok = h.serveTargetsToggle(w, body)
-	case editValuePath:
-		plan, ok = h.serveValue(w, body)
-	case editFieldPath:
-		plan, ok = h.serveField(w, body)
-	default:
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "no edit at " + r.URL.Path})
-		return
-	}
-	if ok {
-		h.applyPlan(w, plan)
-	}
+}
+
+func (h *editHandler) planRoute(plan func(http.ResponseWriter, []byte) (editPlan, bool)) http.HandlerFunc {
+	return h.editRoute(func(w http.ResponseWriter, body []byte) {
+		if planned, ok := plan(w, body); ok {
+			h.applyPlan(w, planned)
+		}
+	}, false)
 }
 
 // provenApply allows previews, and an apply only with proof.

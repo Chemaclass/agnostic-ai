@@ -144,20 +144,13 @@ func newSettingsHandler(userLevel bool, reader *approvalsReader, marks func() st
 	return h
 }
 
-func (h *settingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !h.userLevel {
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "User settings are served by the user-level server only: run agnostic-ai view --scope user."})
-		return
-	}
-	switch r.URL.Path {
-	case settingsViewPath:
-		h.view(w, r)
-	case settingsWritePath:
-		h.write(w, r)
-	case settingsSyncPath:
-		h.sync(w, r)
-	default:
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "no endpoint at " + r.URL.Path})
+func (h *settingsHandler) userRoute(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !h.userLevel {
+			writeEditJSON(w, http.StatusNotFound, editError{Error: "User settings are served by the user-level server only: run agnostic-ai view --scope user."})
+			return
+		}
+		next(w, r)
 	}
 }
 

@@ -119,15 +119,17 @@ func TestMailboxHTTP_PersonActionsNeedTheCompanionSecret(t *testing.T) {
 	}
 }
 
-func TestMailboxNeedsCompanion_GatesEveryChangeRouteButSendRefsAndSettings(t *testing.T) {
-	for path, want := range map[string]bool{
-		mailboxSendPath: false, mailboxRefsPath: false, mailboxSettingsPath: false,
-		mailboxThreadPath: true, mailboxStagePath: true, mailboxClaimPath: true, mailboxReleasePath: true,
-		mailboxDismissPath: true, mailboxHandoffPath: true, mailboxApprovePath: true, mailboxQueuePath: true,
-		"/api/mailbox/added-later": true,
-	} {
-		if got := mailboxNeedsCompanion(path); got != want {
-			t.Errorf("mailboxNeedsCompanion(%s) = %t, want %t", path, got, want)
+func TestMailboxRoutes_GateEveryChangeButSendRefsAndSettings(t *testing.T) {
+	h, _ := mailboxHTTPFixture(t)
+	for _, route := range conversationRoutes(h) {
+		if route.method != http.MethodPost || !strings.HasPrefix(route.path, "/api/mailbox/") {
+			continue
+		}
+		rec := mailboxHTTPAs(t, h, "", http.MethodPost, route.path, `{}`)
+		gate := rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "Change the mailbox from the companion that started this server.")
+		wantGate := route.path != mailboxSendPath && route.path != mailboxRefsPath && route.path != mailboxSettingsPath
+		if gate != wantGate {
+			t.Errorf("%s without a companion secret = %d %s, want companion gate %t", route.path, rec.Code, rec.Body, wantGate)
 		}
 	}
 }

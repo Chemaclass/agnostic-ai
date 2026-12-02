@@ -10,10 +10,62 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+type scopedTestAdapter struct {
+	name  string
+	scope emit.ScopeCapabilities
+}
+
+func (a scopedTestAdapter) Name() string { return a.name }
+
+func (scopedTestAdapter) Capabilities() []spec.Kind { return []spec.Kind{spec.KindRule} }
+
+func (a scopedTestAdapter) ScopeCapabilities() emit.ScopeCapabilities { return a.scope }
+
+func (scopedTestAdapter) Emit(*emit.Session, spec.Bundle, *config.Config, bool) error { return nil }
+
+func TestScopedRules_UsesAdapterDeclarations(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writer := scopedTestAdapter{name: "scope-writer", scope: emit.ScopeCapabilities{Document: "NATIVE.md"}}
+	reader := scopedTestAdapter{name: "scope-reader", scope: emit.ScopeCapabilities{ReadsAgentsMD: true}}
+	registry[writer.Name()] = writer
+	registry[reader.Name()] = reader
+	t.Cleanup(func() {
+		delete(registry, writer.Name())
+		delete(registry, reader.Name())
+	})
+	cfg := &config.Config{Targets: []string{writer.Name(), reader.Name()}}
+	bundle := spec.NewBundle([]spec.Entry{{
+		Kind: spec.KindRule, Name: "context", Path: ".agnostic-ai/rules/context.md",
+		Meta: map[string]any{"scope": "backend"}, Body: "Backend guidance.",
+	}})
+	sess := NewSession()
+	sess.StartCapture()
+	err := EmitWithProvenance(sess, writer, bundle, cfg, false)
+	files := sess.StopCapture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.ToSlash(files[0].Path) != "backend/NATIVE.md" || !strings.Contains(files[0].Content, "Backend guidance.") {
+		t.Errorf("unexpected scoped documents: %+v", files)
+	}
+	if got, want := emit.ScopeDocumentReaders(cfg, writer.Name(), "NATIVE.md"), []string{writer.Name()}; !reflect.DeepEqual(got, want) {
+		t.Errorf("scoped document readers = %v, want %v", got, want)
+	}
+	if got, want := emit.ScopeDocumentReaders(cfg, "codex", "AGENTS.md"), []string{"codex", reader.Name()}; !reflect.DeepEqual(got, want) {
+		t.Errorf("nested AGENTS.md readers = %v, want %v", got, want)
+	}
+	cfg.Targets = []string{"codex", reader.Name()}
+	bundle.Rules[0].Meta["target"] = "codex"
+	if err := ValidateScopedRules(cfg, bundle, []string{"codex"}); err == nil || !strings.Contains(err.Error(), "shared instructions differ for "+reader.Name()) {
+		t.Errorf("partial sync with an excluded nested AGENTS.md reader: %v", err)
+	}
+}
 
 func TestScopedRules_ReachNativeContext(t *testing.T) {
 	cases := []struct{ target, path, selector string }{

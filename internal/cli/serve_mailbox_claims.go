@@ -69,45 +69,47 @@ func (h *conversationsHandler) readMailboxClaims(w http.ResponseWriter, r *http.
 	}{view, worktree})
 }
 
-func (h *conversationsHandler) changeMailboxClaim(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
-	var req mailboxClaimRequest
-	keys := []string{"tool", "id", "worktree", "paths"}
-	if r.URL.Path == mailboxReleasePath {
-		keys = append(keys, "gone")
-	}
-	if refusal := readMailboxFields(w, r, &req, keys...); refusal != nil {
-		writeMailboxError(w, refusal)
-		return
-	}
-	if refusal := mailbox.ValidateRef(req.Ref); refusal != nil {
-		writeMailboxError(w, refusal)
-		return
-	}
-	ctx := r.Context()
-	var err error
-	switch {
-	case r.URL.Path == mailboxReleasePath && req.Gone:
-		if !claimOwnerGone(h.scanner.FindRefsRead(ctx, h.scanOptions(""), req.Ref), req.Ref) {
-			writeMailboxError(w, &mailbox.Refusal{Guard: "ownership", Reason: "That session is still listed, or its store could not be read in full.",
-				Next: "Release its claims from its own row, or reload and try again."})
+func (h *conversationsHandler) mailboxClaimRoute(release bool) mailboxAction {
+	return func(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
+		var req mailboxClaimRequest
+		keys := []string{"tool", "id", "worktree", "paths"}
+		if release {
+			keys = append(keys, "gone")
+		}
+		if refusal := readMailboxFields(w, r, &req, keys...); refusal != nil {
+			writeMailboxError(w, refusal)
 			return
 		}
-		err = store.ReleaseExact(ctx, req.Ref, req.Gives)
-	case r.URL.Path == mailboxReleasePath:
-		err = store.Release(ctx, req.Ref, req.Gives)
-	default:
-		row, found := h.scanner.Find(ctx, req.Tool, req.ID, h.scanOptions(""))
-		if !found || !canUseMailbox(row) {
-			writeMailboxError(w, mailbox.NewRefusal("unknown-session"))
+		if refusal := mailbox.ValidateRef(req.Ref); refusal != nil {
+			writeMailboxError(w, refusal)
 			return
 		}
-		err = store.Claim(ctx, req.Ref, req.Gives, row.Folder, "human")
+		ctx := r.Context()
+		var err error
+		switch {
+		case release && req.Gone:
+			if !claimOwnerGone(h.scanner.FindRefsRead(ctx, h.scanOptions(""), req.Ref), req.Ref) {
+				writeMailboxError(w, &mailbox.Refusal{Guard: "ownership", Reason: "That session is still listed, or its store could not be read in full.",
+					Next: "Release its claims from its own row, or reload and try again."})
+				return
+			}
+			err = store.ReleaseExact(ctx, req.Ref, req.Gives)
+		case release:
+			err = store.Release(ctx, req.Ref, req.Gives)
+		default:
+			row, found := h.scanner.Find(ctx, req.Tool, req.ID, h.scanOptions(""))
+			if !found || !canUseMailbox(row) {
+				writeMailboxError(w, mailbox.NewRefusal("unknown-session"))
+				return
+			}
+			err = store.Claim(ctx, req.Ref, req.Gives, row.Folder, "human")
+		}
+		if err != nil {
+			writeMailboxError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}
-	if err != nil {
-		writeMailboxError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // dismissMailboxConflict removes a conflict with no thread.

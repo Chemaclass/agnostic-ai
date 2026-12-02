@@ -41,7 +41,9 @@ func TestImportFromZed_MirrorsRulesFile(t *testing.T) {
 func TestImportFromZed_ImportsTasksAsHooks(t *testing.T) {
 	dir := t.TempDir()
 	tasks := `[
-  {"label": "fmt — gofmt the repo", "command": "sh", "args": ["-c", "gofmt -w ."]}
+  // Format the project.
+  {"label": "fmt — gofmt the repo", "command": "sh", "args": ["-c", "gofmt -w ."]},
+  null,
 ]`
 	writeFile(t, filepath.Join(dir, zedTasksFile), tasks)
 	if err := importFromZed(dir, rootSources()); err != nil {

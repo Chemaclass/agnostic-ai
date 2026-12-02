@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,34 @@ const opencodeProviderNative = `{
   }
 }
 `
+
+func TestPlanOpencodeProvider_KeepsIntegerPrecisionAndArrayOrder(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, opencodeMCPFile), `{
+		// Native settings can use comments and trailing commas.
+		"provider": {
+			"a": {
+				"options": {"limits": [9007199254740993, 18446744073709551615, 1]},
+			},
+		},
+	}
+	null`)
+
+	provider, err := planOpencodeProvider(dir, rootSources())
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, _ := provider["a"].(map[string]any)
+	options, _ := entry["options"].(map[string]any)
+	got, err := json.Marshal(options["limits"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `[9007199254740993,18446744073709551615,1]`
+	if string(got) != want {
+		t.Errorf("provider limits = %s, want %s", got, want)
+	}
+}
 
 func TestImportFromOpencode_ProviderBlockRoundTrips(t *testing.T) {
 	dir := t.TempDir()

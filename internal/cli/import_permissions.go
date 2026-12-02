@@ -2,11 +2,8 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -70,19 +67,12 @@ func portableDevinRule(rule string) (string, bool) {
 // Sync grants Write on the stores in syncRoots, each a path on one
 // machine, so those rules stay out of the spec.
 func importWindsurfPermissions(root, dstDir string, syncRoots adapters.GrantedRoots) (int, error) {
-	var doc struct {
-		Permissions map[string][]string `json:"permissions"`
-	}
 	src := filepath.Join(root, ".devin", "config.json")
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	doc, found, err := readNativeJSON[struct {
+		Permissions map[string][]string `json:"permissions"`
+	}](src, false)
+	if err != nil || !found {
+		return 0, err
 	}
 	lists := map[string][]string{}
 	for _, list := range []string{"allow", "deny", "ask"} {
@@ -126,7 +116,8 @@ var augmentBareTool = map[string]string{
 // Entries carrying a `shellInputRegex` are skipped: reversing a regex
 // into a command rule would invent a boundary the project never wrote.
 func importAugmentPermissions(root, dstDir string) (int, error) {
-	var doc struct {
+	src := filepath.Join(root, ".augment", "settings.json")
+	doc, found, err := readNativeJSON[struct {
 		ToolPermissions []struct {
 			ToolName   string          `json:"toolName"`
 			Permission json.RawMessage `json:"permission"`
@@ -134,18 +125,9 @@ func importAugmentPermissions(root, dstDir string) (int, error) {
 		} `json:"toolPermissions"`
 		DefaultModel         string `json:"defaultModel"`
 		DefaultThinkingLevel string `json:"defaultThinkingLevel"`
-	}
-	src := filepath.Join(root, ".augment", "settings.json")
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	}](src, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	lists := map[string][]string{}
 	matched := map[string]bool{}

@@ -180,6 +180,7 @@ var caps = emit.Capabilities{
 		"mcpServers": "sync writes no inline agent server here; set x-copilot.mcp-servers",
 		"hooks":      "sync writes no agent hooks here; set x-copilot.hooks, which Copilot CLI reads",
 	},
+	Scope: emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
 // Adapter emits GitHub Copilot configs.
@@ -198,6 +199,8 @@ func (Adapter) ProtectedPaths() (enforcement, reason string) {
 }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	settings := []spec.Entry{e}

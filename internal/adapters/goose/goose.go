@@ -79,6 +79,7 @@ const (
 var caps = emit.Capabilities{
 	Target:   target,
 	Supports: []spec.Kind{spec.KindAgent, spec.KindRule, spec.KindSkill, spec.KindHook},
+	Scope:    emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 // Adapter emits Goose configs.
@@ -91,6 +92,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes one skill folder per skill spec under `.agents/skills/`,
 // plus the legacy concatenated `.goosehints`-style document only when

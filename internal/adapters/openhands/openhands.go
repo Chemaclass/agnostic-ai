@@ -104,6 +104,7 @@ var caps = emit.Capabilities{
 		"permissionMode": "OpenHands names its modes always_confirm, never_confirm and confirm_risky; set x-openhands.permission_mode",
 	},
 	AgentFieldNativeKeys: map[string]string{"permissionMode": "permission_mode", "mcpServers": "mcp_servers"},
+	Scope:                emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }
 
 // Adapter emits OpenHands configs.
@@ -116,6 +117,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
