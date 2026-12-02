@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -570,14 +571,24 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 func importSkillMarkdown(src, dst string, data []byte, mode fs.FileMode, transform func([]byte) ([]byte, error), fields specFields) error {
 	importReadingNative(src)
 	data = []byte(header.Strip(string(data)))
+	var restoreOpener func([]byte) []byte
 	if transform != nil {
-		var err error
-		data, err = transform(data)
+		transformed, err := transform(data)
 		if err != nil {
 			return fmt.Errorf("transform %s: %w", src, err)
 		}
+		if importScopeTarget == "claude" && !bytes.Equal(transformed, data) {
+			transformed, restoreOpener = normalizeRepairedClaudeSkillOpener(transformed)
+		}
+		data = transformed
 	}
-	if err := importWriteSpecMarkdown(dst, data, mode, fields); err != nil {
+	var err error
+	if restoreOpener == nil {
+		err = importWriteSpecMarkdown(dst, data, mode, fields)
+	} else {
+		err = importWriteSpecMarkdownRestoringOpener(dst, data, mode, fields, restoreOpener)
+	}
+	if err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil

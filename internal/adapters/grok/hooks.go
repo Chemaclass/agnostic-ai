@@ -22,6 +22,9 @@ import (
 func HookEvents() []string {
 	return []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionDenied", "Stop", "StopFailure", "StopCancelled", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact"}
 }
+
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
 	return HookFileInto(nil, e, scriptDirs...)
 }

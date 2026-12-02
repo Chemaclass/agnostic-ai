@@ -10,9 +10,6 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// skillLicenseField is the Agent Skills standard's license key.
-const skillLicenseField = "license"
-
 // SkillMarkdown renders the standard Agent Skills SKILL.md body: `name`,
 // `description`, and `license` frontmatter (description resolved through the
 // per-target meta, falling back to the skill name), arbitrary
@@ -30,8 +27,30 @@ func SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
 }
 
 func (notes *Notes) SkillMarkdown(s spec.Entry, target string, exclude ...string) string {
-	exclude = append(append([]string(nil), exclude...), "model", "effort")
+	return notes.skillMarkdownWith(s, target, SkillMarkdownOptions{
+		Fields: []string{"license"}, ExcludeCustom: exclude,
+	})
+}
+
+type SkillMarkdownOptions struct {
+	Fields            []string
+	EditFields        func(map[string]any)
+	ExcludeCustom     []string
+	KeepNativeModel   bool
+	OnlyNamedFields   bool
+	KeepEmptyBodyLine bool
+}
+
+// SkillMarkdownWith renders the named fields in order after name and description.
+func SkillMarkdownWith(s spec.Entry, target string, options SkillMarkdownOptions) string {
+	return (*Notes)(nil).skillMarkdownWith(s, target, options)
+}
+
+func (notes *Notes) skillMarkdownWith(s spec.Entry, target string, options SkillMarkdownOptions) string {
 	resolved := notes.ResolveMeta(s.Meta, target)
+	if options.EditFields != nil {
+		options.EditFields(resolved)
+	}
 	desc, _ := resolved["description"].(string)
 	if desc == "" {
 		desc = s.Name
@@ -41,31 +60,69 @@ func (notes *Notes) SkillMarkdown(s spec.Entry, target string, exclude ...string
 		"description": desc,
 	}
 	keys := []string{"name", "description"}
-	if v, ok := resolved[skillLicenseField]; ok {
-		meta[skillLicenseField] = v
-		keys = append(keys, skillLicenseField)
+	for _, key := range options.Fields {
+		if value, ok := resolved[key]; ok {
+			meta[key] = value
+			keys = append(keys, key)
+		}
 	}
-	MergeCustomTargetMeta(meta, &keys, s.Meta, target, append(append([]string(nil), keys...), exclude...)...)
+	if !options.OnlyNamedFields {
+		exclude := slices.Concat(keys, []string{"effort"}, options.ExcludeCustom)
+		if !options.KeepNativeModel {
+			exclude = append(exclude, "model")
+		}
+		MergeCustomTargetMeta(meta, &keys, s.Meta, target, exclude...)
+	}
 	front := FrontmatterOrdered(meta, keys)
 	body := strings.TrimSpace(s.Body)
-	if body == "" {
+	if body == "" && !options.KeepEmptyBodyLine {
 		return front + "\n"
 	}
 	return front + "\n" + body + "\n"
 }
 
-// WriteSkillFolder writes the standard Agent Skills folder layout for
-// one skill: `<skillsDir>/<name>/SKILL.md` rendered via SkillMarkdown
-// plus every sibling asset propagated byte-for-byte. Adapters with
-// extra per-skill artifacts (codex) or a wider frontmatter allowlist
-// (cursor, claude) keep their own emit path.
+// WriteSkillFolder writes standard Agent Skills Markdown and its sibling assets.
 func (s *Session) WriteSkillFolder(sk spec.Entry, target, skillsDir string, dryRun bool) error {
+	return s.WriteSkillFolderWith(sk, skillsDir, s.Notes().SkillMarkdown(sk, target), dryRun)
+}
+
+// WriteSkillFolderWith writes rendered Markdown and its assets into the skill folder.
+func (s *Session) WriteSkillFolderWith(sk spec.Entry, skillsDir, markdown string, dryRun bool) error {
+	return s.WriteSkillFolderFiles(sk, skillsDir, markdown, dryRun, SkillFolderOptions{})
+}
+
+type SkillFolderOptions struct {
+	SkipAsset func(string) bool
+	Sidecars  func() (map[string]string, error)
+}
+
+func (s *Session) WriteSkillFolderFiles(sk spec.Entry, skillsDir, markdown string, dryRun bool, options SkillFolderOptions) error {
 	folder := filepath.Join(skillsDir, sk.Name)
 	path := filepath.Join(folder, "SKILL.md")
-	if err := s.WriteEntryFile(path, WithHeader(s.Notes().SkillMarkdown(sk, target), FormatMarkdown), dryRun, sk); err != nil {
+	if err := s.WriteEntryFile(path, WithHeader(markdown, FormatMarkdown), dryRun, sk); err != nil {
 		return err
 	}
-	return s.PropagateSkillAssets(sk, folder, SkipSKILLMd, dryRun)
+	var sidecars map[string]string
+	if options.Sidecars != nil {
+		var err error
+		sidecars, err = options.Sidecars()
+		if err != nil {
+			return err
+		}
+	}
+	skip := func(rel string) bool {
+		_, rendered := sidecars[filepath.FromSlash(rel)]
+		return SkipSKILLMd(rel) || rendered || options.SkipAsset != nil && options.SkipAsset(rel)
+	}
+	if err := s.PropagateSkillAssets(sk, folder, skip, dryRun); err != nil {
+		return err
+	}
+	for _, rel := range slices.Sorted(maps.Keys(sidecars)) {
+		if err := s.WriteFile(filepath.Join(folder, rel), sidecars[rel], dryRun); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // WriteSkillFolders writes the standard Agent Skills folder layout for
@@ -109,12 +166,7 @@ func (s *Session) WriteScopedSkillFoldersWith(skills []spec.Entry, skillsDir str
 		if err != nil {
 			return err
 		}
-		folder := filepath.Join(dir, skill.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := s.WriteEntryFile(path, WithHeader(render(skill), FormatMarkdown), dryRun, skill); err != nil {
-			return err
-		}
-		if err := s.PropagateSkillAssets(skill, folder, SkipSKILLMd, dryRun); err != nil {
+		if err := s.WriteSkillFolderWith(skill, dir, render(skill), dryRun); err != nil {
 			return err
 		}
 	}

@@ -1,6 +1,8 @@
 package com.agnosticai.intellij.settings
 
+import com.agnosticai.intellij.ProjectTargets
 import com.intellij.openapi.options.Configurable
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
@@ -45,9 +47,16 @@ class AgnosticAiConfigurable : Configurable {
 
     override fun apply() {
         val s = AgnosticAiSettings.instance.state
-        s.binaryPath = binaryField.text.trim()
+        val binary = binaryField.text.trim()
+        val refresh = s.binaryPath != binary || s.lineMarkerEnabled != lineMarkerCheck.isSelected
+        s.binaryPath = binary
         s.driftPollSeconds = (driftSpinner.value as Int).coerceIn(5, 600)
         s.lineMarkerEnabled = lineMarkerCheck.isSelected
+        if (refresh) {
+            ProjectManager.getInstance().openProjects.forEach {
+                it.getService(ProjectTargets::class.java).clear()
+            }
+        }
     }
 
     override fun reset() {

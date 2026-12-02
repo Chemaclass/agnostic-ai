@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,6 +23,20 @@ func TestImportFromCursor_ReadsWorktreeSetup(t *testing.T) {
 	want := "name: worktree\nsetup: bash scripts/setup-worktree.bash\nsetup-windows:\n    - npm ci\n    - copy .env.example .env\n"
 	if got != want {
 		t.Errorf("environments/worktree.yaml:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestImportCursorWorktrees_RejectsJSONWithComments(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, cursorWorktreesFile)
+	writeFile(t, path, "{\n // Cursor setup\n \"setup-worktree\": [\"npm ci\"]\n}")
+	count, err := importCursorWorktrees(dir, rootSources())
+	var syntax *json.SyntaxError
+	if count != 0 || !errors.As(err, &syntax) {
+		t.Fatalf("imported %d, error %v, want a wrapped JSON syntax error", count, err)
+	}
+	if want := "parse " + path + ": " + syntax.Error(); err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
 	}
 }
 

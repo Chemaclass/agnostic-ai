@@ -1,11 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 
 	"gopkg.in/yaml.v3"
@@ -36,16 +32,9 @@ func importCursorWorktrees(root string, src config.Sources) (int, error) {
 		}
 	}
 	path := filepath.Join(root, cursorWorktreesFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", path, err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", path, err)
+	doc, found, err := readNativeJSON[map[string]any](path, false)
+	if err != nil || !found {
+		return 0, err
 	}
 	// A string is a script path relative to .cursor/worktrees.json. It
 	// stays a Cursor key under x-cursor; only command lists are portable.

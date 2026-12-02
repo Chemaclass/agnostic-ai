@@ -36,3 +36,5 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, dir string, dryRun bool) 
 func HookEvents() []string {
 	return pluginHost.Events()
 }
+
+func (Adapter) HookEvents() []string { return HookEvents() }
