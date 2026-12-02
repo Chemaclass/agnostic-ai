@@ -209,7 +209,7 @@ body {
   display: block;
 }
 
-/* Read out, not shown: what the notice is about, said before its message. */
+/* Accessible text that stays out of the visual layout. */
 .unseen {
   position: absolute;
   width: 1px;
@@ -1348,6 +1348,15 @@ body {
   background: rgba(0, 0, 0, 0.18);
   color: var(--paper-faint);
   font-size: 11.5px;
+}
+
+.companion-version,
+.foot .icon-button {
+  flex: none;
+}
+
+.companion-version {
+  white-space: nowrap;
 }
 
 .summary {

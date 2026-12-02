@@ -829,6 +829,7 @@ test('an older separate command line tool shows both versions and its upgrade co
   const reset = await page.request.post('/dev/fixture', { data: { name: 'update-older-cli' } })
   expect(reset.ok()).toBe(true)
   await page.goto('/panel.html')
+  await expect(page.locator('#companion-version-text')).toHaveText('v0.96.0')
   const status = page.getByRole('region', { name: 'Update' })
   await expect(status.getByRole('status')).toHaveText('The agnostic-ai command at /opt/homebrew/bin/agnostic-ai is v0.95.0, older than this app (v0.96.0). Run this in a terminal to upgrade it.')
   await expect(status.getByRole('button', { name: 'Retry' })).toBeHidden()
