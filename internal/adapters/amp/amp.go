@@ -115,6 +115,7 @@ const (
 var caps = emit.Capabilities{
 	Target:   target,
 	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindSettings, spec.KindEnvironment},
+	Scope:    emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 // Adapter emits Amp configs.
@@ -127,6 +128,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {
 	if e.Kind == spec.KindSettings {

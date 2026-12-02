@@ -243,6 +243,7 @@ var caps = emit.Capabilities{
 	AgentFieldReasons:    map[string]string{"effort": "set x-kilo.variant to a variant supported by the agent model"},
 	// Kilo names a model as provider/model, so a bare Claude name never loads.
 	ForeignClaudeModels: emit.ClaudeModelNames,
+	Scope:               emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 // Adapter emits Kilo Code configs.
@@ -255,6 +256,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	if e.Kind != spec.KindSettings {
