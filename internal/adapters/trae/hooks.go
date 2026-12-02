@@ -1,9 +1,9 @@
 package trae
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
@@ -59,8 +59,7 @@ var toolNameMatcherEvents = map[string]bool{
 
 // group mirrors one hook group inside `hooks.<EventName>`: the shared
 // `{matcher, hooks: [...]}` shape claude, codex, openhands, and qoder
-// already emit, plus Trae's own `loop_limit`. Group is embedded rather
-// than copied so the nested command entries keep one definition.
+// already emit, plus Trae's own `loop_limit` between the two fields.
 //
 // loop_limit caps how many times a Stop hook may block the agent from
 // stopping ("When loop_count >= loop_limit, this hook group will be
@@ -117,9 +116,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes := emit.FirstNotes(collectors)
 	type matcherKey struct{ event, matcher string }
-	byKey := map[matcherKey][]claudehooks.CommandEntry{}
+	var groups emit.HookGroups[matcherKey, claudehooks.CommandEntry]
 	loopLimits := map[matcherKey]int{}
-	var keyOrder []matcherKey
 	var foreignMatchers, windowsFolds int
 
 	for _, h := range hooks {
@@ -135,19 +133,16 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		if toolNameMatcherEvents[event] && !isTraeMatcher(matcher) {
 			foreignMatchers++
 		}
-		k := matcherKey{event: event, matcher: matcher}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
-		}
+		key := matcherKey{event: event, matcher: matcher}
 		if limit := emit.HookIntMeta(h.Meta, "loop_limit"); limit > 0 {
-			loopLimits[k] = limit
+			loopLimits[key] = limit
 		}
 		args := emit.HookArgs(target, h.Meta)
 		if slices.ContainsFunc(commands, func(c string) bool { return !emit.PowerShellReadsFold(emit.RewriteHookPath(c, target, h.Meta), args) }) {
 			windowsFolds++
 		}
 		for _, command := range commands {
-			byKey[k] = append(byKey[k], claudehooks.CommandEntry{
+			groups.Add(event, key, claudehooks.CommandEntry{
 				Type:    "command",
 				Command: emit.ShellHookCommand(command, target, h.Meta),
 				Timeout: emit.HookIntMeta(h.Meta, "timeout"),
@@ -158,27 +153,15 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		"Trae runs a hook in PowerShell there, which does not read POSIX-quoted args the same way when the command needs quotes or an arg is empty or holds a quote")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", foreignMatchers,
 		"Trae's hook tool names are not its subagent tool names: the terminal tool is RunCommand, not Bash, and there is no TodoWrite, so a Claude-style matcher parses as a valid regex and then matches nothing; use Read/Write/Edit/Glob/Grep/LS/RunCommand/WebSearch/WebFetch/AskUserQuestion/Skill, an mcp__<server>__<tool> name, `*`, or a regex")
-	if len(keyOrder) == 0 {
+	order, events := emit.OrderedHookGroups(groups, hookLifecycle, func(a, b matcherKey) int {
+		return cmp.Compare(a.matcher, b.matcher)
+	}, func(key matcherKey, handlers []claudehooks.CommandEntry) group {
+		return group{Matcher: key.matcher, LoopLimit: loopLimits[key], Hooks: handlers}
+	})
+	if len(order) == 0 {
 		return nil
 	}
-
-	doc := &hooksDoc{events: map[string][]group{}}
-	for _, k := range keyOrder {
-		if _, seen := doc.events[k.event]; !seen {
-			doc.order = append(doc.order, k.event)
-		}
-		doc.events[k.event] = append(doc.events[k.event], group{
-			Matcher:   k.matcher,
-			LoopLimit: loopLimits[k],
-			Hooks:     byKey[k],
-		})
-	}
-	for event, groups := range doc.events {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		doc.events[event] = groups
-	}
-	doc.order = emit.OrderByLifecycle(doc.order, hookLifecycle)
-	return doc
+	return &hooksDoc{order: order, events: events}
 }
 
 // isTraeMatcher reports whether matcher can still reach a Trae tool. An
