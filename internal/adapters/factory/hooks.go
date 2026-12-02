@@ -1,10 +1,10 @@
 package factory
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -137,9 +137,8 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // identical reason.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes := emit.FirstNotes(collectors)
-	type matcherKey struct{ event, matcher, commandRegex string }
-	byKey := map[matcherKey][]hookEntry{}
-	var keyOrder []matcherKey
+	type matcherKey struct{ matcher, commandRegex string }
+	var groups emit.HookGroups[matcherKey, hookEntry]
 	var ignoredFailClosed, ignoredPreserveRisk int
 
 	for _, h := range hooks {
@@ -165,12 +164,9 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 			ignoredPreserveRisk++
 		}
 
-		k := matcherKey{event: event, matcher: matcher, commandRegex: commandRegex}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
-		}
+		key := matcherKey{matcher: matcher, commandRegex: commandRegex}
 		for _, command := range commands {
-			byKey[k] = append(byKey[k], hookEntry{
+			groups.Add(event, key, hookEntry{
 				Type:              "command",
 				Command:           emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)),
 				Timeout:           timeout,
@@ -183,26 +179,13 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		"Factory's onFailure block has no effect on Stop, SubagentStop, Notification, SessionStart, or SessionEnd; use PreToolUse, PostToolUse, UserPromptSubmit, or PreCompact for a failure gate")
 	notes.FieldNoOp(target, spec.KindHook, "x-factory.preserveRiskLevel", ignoredPreserveRisk,
 		"Factory reads preserveRiskLevel on PreToolUse only, where a hook rewrites an Execute command")
-	if len(keyOrder) == 0 {
+	order, events := emit.OrderedHookGroups(groups, hookLifecycle, func(a, b matcherKey) int {
+		return cmp.Or(cmp.Compare(a.matcher, b.matcher), cmp.Compare(a.commandRegex, b.commandRegex))
+	}, func(key matcherKey, handlers []hookEntry) hookGroup {
+		return hookGroup{Matcher: key.matcher, CommandRegex: key.commandRegex, Hooks: handlers}
+	})
+	if len(order) == 0 {
 		return nil
 	}
-
-	doc := &hooksDoc{events: map[string][]hookGroup{}}
-	for _, k := range keyOrder {
-		if _, seen := doc.events[k.event]; !seen {
-			doc.order = append(doc.order, k.event)
-		}
-		doc.events[k.event] = append(doc.events[k.event], hookGroup{Matcher: k.matcher, CommandRegex: k.commandRegex, Hooks: byKey[k]})
-	}
-	for event, groups := range doc.events {
-		sort.SliceStable(groups, func(i, j int) bool {
-			if groups[i].Matcher != groups[j].Matcher {
-				return groups[i].Matcher < groups[j].Matcher
-			}
-			return groups[i].CommandRegex < groups[j].CommandRegex
-		})
-		doc.events[event] = groups
-	}
-	doc.order = emit.OrderByLifecycle(doc.order, hookLifecycle)
-	return doc
+	return &hooksDoc{order: order, events: events}
 }
