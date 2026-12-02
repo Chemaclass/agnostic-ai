@@ -731,19 +731,6 @@ type approvalsHandler struct {
 	secret companionSecret
 }
 
-func (h approvalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case approvalsViewPath:
-		h.view(w, r)
-	case approvalsAskPath:
-		h.ask(w, r)
-	case approvalsDecidePath:
-		h.decide(w, r)
-	default:
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "no endpoint at " + r.URL.Path})
-	}
-}
-
 func (h approvalsHandler) view(w http.ResponseWriter, r *http.Request) {
 	if !allowGetOnly(w, r) {
 		return

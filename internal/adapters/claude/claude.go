@@ -140,13 +140,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir))
 	for _, s := range b.Skills {
-		folder := filepath.Join(skillsDir, s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		body := emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown)
-		if err := sess.WriteEntryFile(path, body, dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, claudeSkillSkipFor(s), dryRun); err != nil {
+		options := emit.SkillFolderOptions{SkipAsset: claudeSkillSkipFor(s)}
+		if err := sess.WriteSkillFolderFiles(s, skillsDir, (Adapter{}).SkillMarkdown(s), dryRun, options); err != nil {
 			return err
 		}
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
-func (h *conversationsHandler) readMailboxRefs(w http.ResponseWriter, r *http.Request) {
+func (h *conversationsHandler) readMailboxRefs(w http.ResponseWriter, r *http.Request, _ mailbox.Store) {
 	var req struct {
 		conversations.Ref
 		Base string `json:"base"`

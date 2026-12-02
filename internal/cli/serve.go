@@ -15,7 +15,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,9 +25,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/conversations"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
-	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	webui "github.com/chemaclass/agnostic-ai/ui"
 )
@@ -308,102 +305,16 @@ type serveMuxOptions struct {
 	session *webSession
 }
 
-// newServeMux routes the API and the client. More specific patterns win
-// over "/", so a view mounted here bypasses the authority handler.
-//
-// The overview runs the read-only checks (lint, drift, doctor) in the
-// working directory, which serve has changed into for the project. For
-// --scope user it runs the user lint and compares the files sync --scope user
-// would write with disk, from any directory.
 func newServeMux(load authority.Loader, opts authority.HandlerOptions, muxOpts serveMuxOptions) http.Handler {
-	switches := muxOpts.switches
+	routes, fallback := newServeRoutes(load, opts, muxOpts)
 	mux := http.NewServeMux()
-	conversationsHandler := newConversationsHandler(opts.Root, opts.UserLevel)
-	conversationsHandler.stuckShellAfter = muxOpts.stuckShellAfter
-	conversationsHandler.companion = muxOpts.companion
-	opts.ScanningSince = conversationsHandler.scanner.ScanningSince
-	mux.Handle("/", authority.NewHandler(load, opts))
-	views := newOverviewHandler(".", muxOpts.compareInstalled, muxOpts.output.orDefault())
-	if opts.UserLevel {
-		views = newUserOverviewHandler(muxOpts.compareInstalled, muxOpts.output.orDefault())
-	}
-	mux.Handle(overview.OverviewPath, views)
-	editRoot := "."
-	if opts.UserLevel {
-		editRoot = opts.Root
-	}
-	edits := newEditHandler(editRoot, opts.UserLevel)
-	edits.output = muxOpts.output
-	mux.Handle(editBuiltinPath, edits)
-	mux.Handle(editTargetsPath, edits)
-	mux.Handle(editValuePath, edits)
-	mux.Handle(editFieldPath, edits)
-	mux.Handle(editPermissionsPath, edits)
-	mux.Handle(editProtectedPath, edits)
-	mux.Handle(editMCPPath, edits)
-	mux.Handle(editHookPath, edits)
-	changes := newBuiltinChangeHandler(opts.Root, opts.UserLevel)
-	mux.Handle(builtinStatusPath, changes)
-	mux.Handle(builtinStatusPath+"/", changes)
-	mux.Handle(contextViewPath, newContextHandler(".", opts.UserLevel, muxOpts.output.orDefault()))
-	if muxOpts.cloudSessions {
-		conversationsHandler.scanner.Cloud = conversations.NewClaudeCloud()
-		conversationsHandler.scanner.CodexCloud = conversations.NewCodexCloud()
-	}
-	for _, path := range conversationPaths {
-		mux.Handle(path, conversationsHandler)
-	}
-	approvalsRoutes := approvalsHandler{reader: conversationsHandler.approvals, secret: muxOpts.companion}
-	mux.Handle(approvalsViewPath, approvalsRoutes)
-	mux.Handle(approvalsAskPath, approvalsRoutes)
-	mux.Handle(approvalsDecidePath, approvalsRoutes)
-	settings := newSettingsHandler(opts.UserLevel, conversationsHandler.approvals, func() string { return conversationsHandler.scanner.MarksPath }, muxOpts.companion, opts.Version)
-	settings.session = muxOpts.session
-	conversationsHandler.proven, conversationsHandler.canProve = settings.proven, settings.canProve
-	edits.proven = settings.proven
-	sessions := sessionHandler{session: muxOpts.session}
-	mux.Handle(sessionUnlockPath, sessions)
-	mux.Handle(sessionOfferPath, sessions)
-	mux.Handle(settingsViewPath, settings)
-	mux.Handle(settingsWritePath, settings)
-	mux.Handle(settingsSyncPath, settings)
-	mux.Handle(sourceViewPath, newSourceHandler(opts.UserLevel, muxOpts.output.orDefault()))
-	var peer *switchPeer
-	if switches != nil {
-		peer = switches.peer
-	}
-	mux.Handle(editSpecMovePath, newSpecMoveHandler(editRoot, opts.UserLevel, peer, muxOpts.output.orDefault()))
-	if switches != nil {
-		mux.Handle(switchPath, switches)
-		if switches.peer != nil && switches.peer.userLevel {
-			mux.Handle(userCreatePath, newUserCreateHandler(switches.peer.root))
-		}
-	}
-	guarded := authority.CORS(bufferAPIBody(serializeAPI(mux)), opts.AllowedOrigins...)
+	mux.Handle("/", fallback)
+	registerServeRoutes(mux, routes)
+	guarded := authority.CORS(bufferAPIBody(serializeAPI(mux, routes)), opts.AllowedOrigins...)
 	if muxOpts.session == nil {
 		return guarded
 	}
 	return unlockHop(guarded)
-}
-
-// serializeAPI runs one API request at a time. Rendering adapters in
-// capture mode swaps package-level warning state, so two views rendering
-// at once would interleave it. Health and the switch render nothing, and
-// the switch may wait seconds for a server to start.
-func serializeAPI(next http.Handler) http.Handler {
-	var mu sync.Mutex
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Conversations read only the coding tools' own stores and lock
-		// their own scanner, so a slow scan does not hold up the overview.
-		// An answer to a held request renders nothing either, and must not
-		// wait behind a sync started from the settings.
-		if strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != authority.HealthPath && r.URL.Path != switchPath &&
-			r.URL.Path != approvalsDecidePath && !slices.Contains(conversationPaths, r.URL.Path) {
-			mu.Lock()
-			defer mu.Unlock()
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 // endedWith returns a context that also ends when in reaches its end:

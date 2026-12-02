@@ -1,14 +1,53 @@
-// Pure JVM tests for the JSON-counting helper. Avoids spinning up the
-// IntelliJ test framework so they run fast and don't need an IDE
-// download. The helper is the only piece that needs hardening — the
-// rest is glue against IDE APIs that live tests would simply restate.
-
 package com.agnosticai.intellij.statusbar
 
+import com.agnosticai.intellij.AgnosticAi.ExecResult
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DriftStatusBarFactoryTest {
+    @Test fun errorsWithoutWritesShowCheckFailure() {
+        val errors = """[{"target":"agnostic-ai","message":"rules/testing.md: unknown field alwaysApplies; use alwaysApply"}]"""
+
+        assertEquals(
+            "agnostic-ai: check failed" to "agnostic-ai: rules/testing.md: unknown field alwaysApplies; use alwaysApply",
+            driftStatus(checkResult(exitCode = 1, errors = errors)),
+        )
+    }
+
+    @Test fun showsAllErrorsEvenWhenTheCheckReturnsSuccessAndWrites() {
+        val errors = """
+            [{"target":"claude","message":"fix the \"rules\" file"},
+             {"target":"codex","message":"missing include\nSee AGENTS.md"}]
+        """.trimIndent()
+        val writes = """[{"target":"claude","path":"CLAUDE.md","action":"missing","bytes":120}]"""
+
+        assertEquals(
+            "agnostic-ai: check failed" to "claude: fix the \"rules\" file\ncodex: missing include\nSee AGENTS.md",
+            driftStatus(checkResult(exitCode = 0, writes = writes, errors = errors)),
+        )
+    }
+
+    @Test fun reportsDriftWhenTheCheckFindsChanges() {
+        val writes = """[{"target":"claude","path":"CLAUDE.md","action":"missing","bytes":120}]"""
+
+        assertEquals(
+            "agnostic-ai: 1 drifted" to "Run Tools ▸ agnostic-ai ▸ Sync to reconcile",
+            driftStatus(checkResult(exitCode = 1, writes = writes)),
+        )
+    }
+
+    @Test fun reportsCleanWhenTheCheckFindsNoChanges() {
+        assertEquals(
+            "agnostic-ai: in sync" to "All target files are up to date",
+            driftStatus(checkResult(exitCode = 0)),
+        )
+    }
+
+    @Test fun preservesTheStatusWhenTheCheckReturnsNoJson() {
+        val result = ExecResult(exitCode = 1, stdout = "no JSON", stderr = "read config: permission denied", binaryFound = true)
+        assertEquals("agnostic-ai: drift" to "read config: permission denied", driftStatus(result))
+    }
+
     @Test fun emptyWritesArrayCountsZero() {
         val json = """{"version":"1","command":"sync --check","writes":[],"skipped":[],"errors":[]}"""
         assertEquals(0, parseWritesCount(json))
@@ -46,4 +85,11 @@ class DriftStatusBarFactoryTest {
         val json = """{"comment":"writes count","writes":[{"a":1}]}"""
         assertEquals(1, parseWritesCount(json))
     }
+
+    private fun checkResult(exitCode: Int, writes: String = "[]", errors: String = "[]") = ExecResult(
+        exitCode = exitCode,
+        stdout = """{"version":"1","command":"sync --check","writes":$writes,"skipped":[],"errors":$errors}""",
+        stderr = "",
+        binaryFound = true,
+    )
 }
