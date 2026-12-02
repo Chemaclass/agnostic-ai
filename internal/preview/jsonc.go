@@ -1,5 +1,7 @@
 package preview
 
+import "bytes"
+
 // StripJSONC rewrites JSONC bytes into strict JSON that
 // `encoding/json` accepts: `//` line comments, `/* ... */` block
 // comments, and a comma trailing the last member of an object or array
@@ -59,17 +61,17 @@ func blankJSONCComments(data []byte) ([]byte, bool) {
 			}
 		case c == '/' && i+1 < len(out) && out[i+1] == '*':
 			found = true
-			out[i], out[i+1] = ' ', ' '
-			for i += 2; i < len(out); i++ {
-				if out[i] == '*' && i+1 < len(out) && out[i+1] == '/' {
-					out[i], out[i+1] = ' ', ' '
-					i++
-					break
-				}
+			end := bytes.Index(out[i+2:], []byte("*/"))
+			if end < 0 {
+				return out, found
+			}
+			end += i + 4
+			for ; i < end; i++ {
 				if out[i] != '\n' {
 					out[i] = ' '
 				}
 			}
+			i--
 		}
 	}
 	return out, found
@@ -103,7 +105,10 @@ func dropTrailingCommas(data []byte) []byte {
 			case ' ', '\t', '\r', '\n':
 				continue
 			case '}', ']':
-				data[i] = ' '
+				before := bytes.TrimRight(data[:i], " \t\r\n")
+				if len(before) > 0 && before[len(before)-1] != '[' && before[len(before)-1] != '{' {
+					data[i] = ' '
+				}
 			}
 			break
 		}

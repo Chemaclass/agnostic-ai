@@ -9,6 +9,22 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func TestStripJSONC_LeavesUnterminatedBlockCommentInvalid(t *testing.T) {
+	stripped, _ := StripJSONC([]byte(`{"key": "value"} /* incomplete`))
+	if json.Valid(stripped) {
+		t.Errorf("unterminated block comment was normalized into valid JSON: %q", stripped)
+	}
+}
+
+func TestStripJSONC_LeavesStrayCommaInvalid(t *testing.T) {
+	for _, raw := range []string{`[,]`, `{/* no members */,}`, `[1,,]`} {
+		stripped, _ := StripJSONC([]byte(raw))
+		if json.Valid(stripped) {
+			t.Errorf("%q was normalized into valid JSON: %q", raw, stripped)
+		}
+	}
+}
+
 func TestDisplay_StructuredCredentialsAreHiddenAndSyntaxRemainsValid(t *testing.T) {
 	for _, c := range []struct{ name, path, body, format string }{
 		{"json custom extension", "custom.txt", `{"env":{"OPAQUE":"PREVIEW_SECRET_A"},"headers":{"Authorization":"Bearer PREVIEW_SECRET_B"},"apiKeyHelper":"/tools/get-key","model":"visible"}`, "json"},
