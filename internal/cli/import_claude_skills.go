@@ -110,12 +110,12 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 		if codexPresent && !codexHasAgent(root, canonicalSpecSlug(name)) {
 			out = addTargetFrontmatter(out, "claude")
 		}
-		if spec, err := os.ReadFile(dstPath); err == nil {
-			_, _, meta := claudeFrontmatter(string(spec))
+		if source, err := os.ReadFile(dstPath); err == nil {
+			meta, _, hasFrontmatter := markdownSpecFrontmatter(source)
 			if meta != nil {
 				out = keepClaudeTierModel(out, meta, tiers)
 			}
-			if meta != nil || !strings.HasPrefix(string(spec), "---\n") {
+			if meta != nil || !hasFrontmatter && !strings.HasPrefix(string(source), "---\n") {
 				out = dropClaudeIdentityFallback(out, meta)
 			}
 			// An agent file sync wrote and nobody touched holds sync's own

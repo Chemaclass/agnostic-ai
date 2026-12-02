@@ -51,6 +51,14 @@ func TestMoveClaudeOnlyKeys_KeepsAnXClaudeValueThatIsAlreadySet(t *testing.T) {
 	}
 }
 
+func TestMoveClaudeOnlyKeys_PreservesFormattedHeader(t *testing.T) {
+	const input = "\U0000FEFF\r\n---\r\nname: build\r\nallowed-tools: Read\r\n---\r\n\r\nBody.\r\n"
+	const want = "\U0000FEFF\r\n---\r\nname: build\r\nx-claude:\r\n  allowed-tools: Read\r\n---\r\n\r\nBody.\r\n"
+	if got := moveClaudeOnlyKeys(input); got != want {
+		t.Errorf("moved header = %q, want %q", got, want)
+	}
+}
+
 func TestImportFromClaude_NamesHookAfterItsCommand(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".claude/settings.json"), `{"hooks":{

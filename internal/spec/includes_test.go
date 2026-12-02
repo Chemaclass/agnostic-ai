@@ -39,3 +39,19 @@ func TestIncludeRefs_SkipsOnlyRealFences(t *testing.T) {
 		})
 	}
 }
+
+func TestStripFrontmatter_UsesTheSpecBody(t *testing.T) {
+	for _, tt := range []struct {
+		name, input, body string
+	}{
+		{"valid header", "\U0000FEFF\r\n---\r\nname: review\r\n---\r\n@body.md\r\n", "@body.md\n"},
+		{"Markdown opening block", "---\n# Heading\n---\n@body.md\n", "---\n# Heading\n---\n@body.md\n"},
+		{"malformed YAML", "---\nname: [review\n---\n@body.md\n", "@body.md\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if body := StripFrontmatter(tt.input); body != tt.body {
+				t.Errorf("body = %q, want %q", body, tt.body)
+			}
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"regexp"
@@ -29,6 +30,7 @@ func quoteHashInPlainScalars(front string) string {
 	lines := strings.Split(front, "\n")
 	changed := false
 	for i, line := range lines {
+		line, crlf := strings.CutSuffix(line, "\r")
 		m := plainScalarLineRE.FindStringSubmatch(line)
 		if m == nil {
 			continue
@@ -43,6 +45,9 @@ func quoteHashInPlainScalars(front string) string {
 		escaped := strings.ReplaceAll(val, `\`, `\\`)
 		escaped = strings.ReplaceAll(escaped, `"`, `\"`)
 		lines[i] = indent + key + `: "` + escaped + `"`
+		if crlf {
+			lines[i] += "\r"
+		}
 		changed = true
 	}
 	if !changed {
@@ -64,14 +69,9 @@ func quoteHashInSkillFrontmatter(path string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	front, body, ok := splitCodexAgentFrontmatter(string(data))
-	if !ok {
+	out := rewriteSpecFrontmatter(data, quoteHashInPlainScalars)
+	if bytes.Equal(out, data) {
 		return nil
 	}
-	quoted := quoteHashInPlainScalars(front)
-	if quoted == front {
-		return nil
-	}
-	out := "---\n" + strings.TrimRight(quoted, "\n") + "\n---\n\n" + body
-	return importWriteFile(path, []byte(out), 0o644)
+	return importWriteFile(path, out, 0o644)
 }

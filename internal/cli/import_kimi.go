@@ -43,7 +43,7 @@ func importFromKimi(root string, src config.Sources, cfg *config.Config) error {
 	transform := func(data []byte) ([]byte, error) {
 		out, err := normalizeKimiMarkdown("skill", data, "")
 		if err == nil {
-			_, _, meta := claudeFrontmatter(string(out))
+			meta, _, _ := markdownSpecFrontmatter(out)
 			name, _ := meta["name"].(string)
 			seen[name] = true
 		}
@@ -203,7 +203,7 @@ func importKimiFlatSkills(root, skills, dst string, fields specFields, seen map[
 		if err != nil {
 			return err
 		}
-		_, _, meta := claudeFrontmatter(string(data))
+		meta, _, _ := markdownSpecFrontmatter(data)
 		semanticName, _ := meta["name"].(string)
 		if seen[semanticName] {
 			continue
@@ -348,7 +348,7 @@ func importKimiAgents(root, dir, dst string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		_, _, m := claudeFrontmatter(string(out))
+		m, _, _ := markdownSpecFrontmatter(out)
 		name, _ := m["name"].(string)
 		if seen[name] {
 			return nil

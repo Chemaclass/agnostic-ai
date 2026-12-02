@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 
@@ -35,6 +36,8 @@ var hookEventHandlerTypes = func() map[string][]string {
 	}
 	return out
 }()
+
+func (Adapter) HookEvents() []string { return slices.Sorted(maps.Keys(hookEventHandlerTypes)) }
 
 // hookIfEvents are the tool events where Claude Code evaluates `if`;
 // on any other event a hook that sets it never runs.

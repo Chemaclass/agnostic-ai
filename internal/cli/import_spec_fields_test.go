@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -76,7 +77,7 @@ func TestSpecFields_MatchWhatSyncEmits(t *testing.T) {
 // emitted markdown file.
 func emittedFrontmatterKeys(t *testing.T, data []byte) []string {
 	t.Helper()
-	yamlBytes, _, ok := splitFrontmatter(data)
+	yamlBytes, _, _, ok := spec.SplitRawFrontmatter(data)
 	if !ok {
 		return nil
 	}

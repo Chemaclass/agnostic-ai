@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"regexp"
 	"slices"
-	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -22,7 +20,7 @@ import (
 //
 // The data must be UTF-8 with optional `---` frontmatter on top.
 func ParseMarkdownBytes(kind Kind, data []byte) (Entry, error) {
-	front, body, err := splitFrontmatter(normalizeLineEndings(data))
+	front, body, err := splitFrontmatter(data)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -57,12 +55,11 @@ func parseMarkdown(path string) (Entry, error) {
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
-	normalized := normalizeLineEndings(data)
-	front, body, err := splitFrontmatter(normalized)
+	parts := scanFrontmatter(data)
+	front, body, err := parts.decode()
 	if err != nil {
-		// The decoded text keeps the rest of the opening `---` line, so its
-		// lines already match the file.
-		return Entry{}, formatYAMLError(path, err, 0, frontmatterYAML(normalized))
+		lineOffset := bytes.Count(data[:len(data)-len(parts.source)], []byte("\n"))
+		return Entry{}, formatYAMLError(path, err, lineOffset, normalizeLineEndings(parts.yaml))
 	}
 	name, _ := front.meta["name"].(string)
 	return Entry{
@@ -73,10 +70,10 @@ func parseMarkdown(path string) (Entry, error) {
 		NestedKeys:          front.nestedKeys,
 		MetaStyles:          front.styles,
 		DuplicateKeys:       front.duplicates,
-		Body:                body,
+		Body:                string(normalizeLineEndings(body)),
 		OpeningBlockKept:    front.bodyOnly,
 		UnclosedFrontmatter: front.unclosed,
-		BodyLine:            bytes.Count(normalized[:len(normalized)-len(body)], []byte("\n")) + 1,
+		BodyLine:            bytes.Count(data[:len(data)-len(body)], []byte("\n")) + 1,
 	}, nil
 }
 
@@ -307,88 +304,10 @@ func nodeToOrderedMap(n *yaml.Node) (decodedMapping, error) {
 	return out, nil
 }
 
-// normalizeLineEndings converts CRLF to LF so the frontmatter splitter
-// works on Windows-authored files.
+// normalizeLineEndings converts CRLF to LF for parsed spec text.
 func normalizeLineEndings(b []byte) []byte {
 	if !bytes.Contains(b, []byte("\r\n")) {
 		return b
 	}
 	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
-}
-
-// markdownHeadingRe matches a line such as `## Setup` or `# Setup`. A block
-// holding one is Markdown text, not a YAML comment, so it stays in the body.
-// A bare `#` or `#note` stays a comment, and so does a commented-out key such
-// as `# paths: src/**`, which is frontmatter someone turned off.
-var markdownHeadingRe = regexp.MustCompile(`^#{1,6}[ \t]+\S`)
-var commentedKeyRe = regexp.MustCompile(`^#\s*[\w-]+\s*:`)
-
-func hasMarkdownHeading(block []byte) bool {
-	for _, line := range strings.Split(string(block), "\n") {
-		if markdownHeadingRe.MatchString(line) && !commentedKeyRe.MatchString(line) {
-			return true
-		}
-	}
-	return false
-}
-
-// splitFrontmatter parses a leading `---` block as YAML and returns the
-// ordered map of frontmatter keys along with the remaining body. A file
-// that does not start with `---`, or whose closing `---` is missing,
-// is treated as body-only with empty meta. Malformed YAML inside a
-// fully delimited block is surfaced as an error rather than silently
-// swallowed.
-// frontmatterYAML is the text splitFrontmatter decodes: from after the
-// opening `---` to the line before the closing one.
-func frontmatterYAML(data []byte) []byte {
-	before, _, _ := bytes.Cut(bytes.TrimPrefix(data, []byte("---")), []byte("\n---"))
-	return before
-}
-
-func splitFrontmatter(data []byte) (decodedMapping, string, error) {
-	const delim = "---"
-	empty := decodedMapping{meta: map[string]any{}}
-
-	// Some editors on Windows save a byte order mark, which would hide
-	// the opening delimiter and end up in the emitted text.
-	data = bytes.TrimPrefix(data, []byte("\U0000FEFF"))
-	// A blank line above the opening delimiter is easy to leave and hard
-	// to see. Read as body, the frontmatter became text every tool loads.
-	if lead := bytes.TrimLeft(data, "\r\n"); bytes.HasPrefix(lead, []byte(delim)) {
-		data = lead
-	}
-	if !bytes.HasPrefix(data, []byte(delim)) {
-		return empty, string(data), nil
-	}
-	rest := data[len(delim):]
-	before, after, ok := bytes.Cut(rest, []byte("\n"+delim))
-	if !ok {
-		// A body that starts with a longer divider, such as `----`, is
-		// not a header someone forgot to close.
-		opener, _, _ := bytes.Cut(data, []byte("\n"))
-		empty.unclosed = delimiterLine(opener)
-		return empty, string(data), nil
-	}
-	yamlPart := before
-	body := bytes.TrimLeft(after, "\n")
-
-	front, err := decodeYAMLOrdered(yamlPart)
-	if err != nil {
-		return decodedMapping{}, "", err
-	}
-	if len(front.meta) == 0 && hasMarkdownHeading(yamlPart) {
-		front.bodyOnly = true
-	}
-	if front.bodyOnly {
-		empty.bodyOnly = true
-		return empty, string(data), nil
-	}
-	return front, string(body), nil
-}
-
-// delimiterLine reports whether line is `---` and nothing else. The
-// split above takes any `---` prefix as a delimiter, and stays as it is
-// so no spec changes what it emits.
-func delimiterLine(line []byte) bool {
-	return string(bytes.TrimRight(line, " \t\r")) == "---"
 }
