@@ -241,7 +241,7 @@ See [what a chat waits for](#waiting) for where each tool's wait comes from.
 
 ## Working rows and subagents {#working-rows}
 
-Working chats show an animated gyroscope. Each working Claude Code or Codex subagent, and each working Claude Code teammate, adds a small blue copy.
+Working chats show a gyroscope and can show [CPU use](@/docs/cli-reference/companion.md#agent-cpu). Each working Claude Code or Codex subagent and Claude Code teammate adds a small blue gyroscope.
 
 | Part | What it shows |
 |------|---------------|

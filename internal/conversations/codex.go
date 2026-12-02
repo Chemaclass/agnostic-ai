@@ -136,19 +136,20 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 		conversations = append(conversations, c)
 		rollouts[thread.ID] = thread.RolloutPath
 	}
+	holdersReadAt := s.Now()
 	runPIDs, holdersErr := s.markLiveCodexThreads(conversations, rollouts, execThreads)
 	// Runs whose locks cannot be read may work or not; none is listed.
 	var runs []codexExecRun
 	var runRows []Conversation
 	var linkErr error
 	if holdersErr == nil {
-		runs, runRows, linkErr = s.codexRuns(execThreads, runPIDs, editor)
+		runs, runRows, linkErr = s.codexRuns(execThreads, runPIDs, holdersReadAt, editor)
 	}
 	workerRollouts, workerRows := s.codexWorkingSubagents(ctx, statePath, conversations, editor)
 	s.rolloutsMu.Lock()
 	s.codexLiveRollouts = append(s.codexLiveRollouts, workerRollouts...)
 	s.rolloutsMu.Unlock()
-	conversations = within(conversations, opts.Within)
+	conversations = withinCodex(conversations, opts.Within)
 	ids := make([]string, 0, len(conversations))
 	for _, c := range conversations {
 		ids = append(ids, c.ID)
@@ -177,6 +178,29 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 		result.inventories = provenBy(sourceCodex, ToolCodex, s.Stores.CodexDir, held)
 	}
 	return result
+}
+
+func withinCodex(rows []Conversation, roots []string) []Conversation {
+	if len(roots) == 0 {
+		return rows
+	}
+	outside := map[int]bool{}
+	for _, c := range rows {
+		if c.cpuPID > 0 && c.Live && c.workingForCPU() && !inAnyRoot(c.Folder, roots) {
+			outside[c.cpuPID] = true
+			for _, helper := range c.Helpers {
+				if helper.cpuRoot.pid > 0 {
+					outside[helper.cpuRoot.pid] = true
+				}
+			}
+		}
+	}
+	kept := within(rows, roots)
+	for i := range kept {
+		c := &kept[i]
+		c.cpuOutsideScope = outside[c.cpuPID] || slices.ContainsFunc(c.Helpers, func(h helper) bool { return outside[h.cpuRoot.pid] })
+	}
+	return kept
 }
 
 // codexRoute opens a thread where it started: the editor extension, the
@@ -253,7 +277,9 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 	}
 	for lock, pid := range held {
 		if run, isRun := runOf[lock]; isRun {
-			runPIDs[run.ID] = pid
+			if pid > 0 {
+				runPIDs[run.ID] = pid
+			}
 			// A run that ends writes its last turn to its rollout.
 			if rollout, ok := s.codexRollout(run.RolloutPath); ok {
 				liveRollouts = append(liveRollouts, rollout)
@@ -266,6 +292,7 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 		}
 		c := &conversations[i]
 		c.Live = true
+		c.cpuPID = pid
 		if rollout, ok := s.codexRollout(rollouts[c.ID]); ok {
 			liveRollouts = append(liveRollouts, rollout)
 			var quiet time.Time
@@ -290,7 +317,7 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 // focused, never resumed a second time. A run whose process names no
 // session, or one no process holds, which has finished, is not listed.
 // When the environments cannot be read, no run is linked.
-func (s *Scanner) codexRuns(execThreads []codexThread, runPIDs map[string]int, editor editorApp) ([]codexExecRun, []Conversation, error) {
+func (s *Scanner) codexRuns(execThreads []codexThread, runPIDs map[string]int, holdersReadAt time.Time, editor editorApp) ([]codexExecRun, []Conversation, error) {
 	if len(runPIDs) == 0 {
 		return nil, nil, nil
 	}
@@ -315,6 +342,7 @@ func (s *Scanner) codexRuns(execThreads []codexThread, runPIDs map[string]int, e
 				Tool: ToolCodex, ID: thread.ID, State: helperWorking,
 				Title:     s.helperTitle(firstNonEmpty(thread.Name, thread.Title), thread.FirstUserMessage),
 				UpdatedAt: timeFromMillis(thread.UpdatedAtMs),
+				cpuRoot:   cpuRoot{pid: pid, observedAt: holdersReadAt},
 			},
 			startedBy: Ref{Tool: ToolClaude, ID: parent},
 		}

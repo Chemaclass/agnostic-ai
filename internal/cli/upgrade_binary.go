@@ -61,7 +61,7 @@ func installVerifiedRelease(out io.Writer, path, version, baseURL string, client
 	asset := fmt.Sprintf("%s_%s_%s.tar.gz", binaryName, runtime.GOOS, runtime.GOARCH)
 	checksums, err := downloadReleaseAsset(client, releaseAssetURL(baseURL, version, "checksums.txt"), maxChecksumsFile)
 	if err != nil {
-		return fmt.Errorf("checksums.txt: %w", err)
+		return updateError("download-failed", fmt.Errorf("checksums.txt: %w", err))
 	}
 	want, err := releaseChecksum(checksums, asset)
 	if err != nil {
@@ -69,11 +69,11 @@ func installVerifiedRelease(out io.Writer, path, version, baseURL string, client
 	}
 	archive, err := downloadReleaseAsset(client, releaseAssetURL(baseURL, version, asset), maxReleaseArchive)
 	if err != nil {
-		return fmt.Errorf("%s: %w", asset, err)
+		return updateError("download-failed", fmt.Errorf("%s: %w", asset, err))
 	}
 	got := sha256.Sum256(archive)
 	if got != want {
-		return fmt.Errorf("%s: checksum mismatch", asset)
+		return updateError("checksum-mismatch", fmt.Errorf("%s: checksum mismatch", asset))
 	}
 	if err := checkReleaseProvenance(out, archive, asset, version, verify); err != nil {
 		return err
@@ -146,11 +146,11 @@ func releaseChecksum(data []byte, asset string) ([sha256.Size]byte, error) {
 			continue
 		}
 		if len(fields) != 2 {
-			return [sha256.Size]byte{}, fmt.Errorf("checksums.txt: invalid checksum for %s", asset)
+			return [sha256.Size]byte{}, updateError("checksum-list-invalid", fmt.Errorf("checksums.txt: invalid checksum for %s", asset))
 		}
 		decoded, err := hex.DecodeString(fields[0])
 		if err != nil || len(decoded) != sha256.Size {
-			return [sha256.Size]byte{}, fmt.Errorf("checksums.txt: invalid checksum for %s", asset)
+			return [sha256.Size]byte{}, updateError("checksum-list-invalid", fmt.Errorf("checksums.txt: invalid checksum for %s", asset))
 		}
 		var sum [sha256.Size]byte
 		copy(sum[:], decoded)
@@ -207,7 +207,7 @@ func verifyReleaseBinary(ctx context.Context, path, version string) error {
 	}
 	want := binaryName + " version " + version
 	if strings.TrimSpace(string(output)) != want {
-		return fmt.Errorf("%s: expected %q, got %q", path, want, strings.TrimSpace(string(output)))
+		return updateError("version-mismatch", fmt.Errorf("%s: expected %q, got %q", path, want, strings.TrimSpace(string(output))))
 	}
 	return nil
 }

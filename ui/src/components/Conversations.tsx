@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
 import { formatTime, plural } from '../model/format'
@@ -350,11 +350,14 @@ export function ConversationsPage() {
   const liveLocal = matching.some(({ live, tool, app }) => live &&
     (tool === 'claude' || tool === 'codex') && app !== 'cloud' && app !== 'chat' && app !== 'cowork')
   const refreshWorking = app.source.kind === 'api' && (nextMinute !== undefined || liveLocal)
+  const cpuRefreshSeconds = app.source.kind === 'api' ? pages[0]?.cpuRefreshSeconds : undefined
+  const refreshInterval = cpuRefreshSeconds ? cpuRefreshSeconds * 1000 : refreshWorking ? WORKING_REFRESH_MS : undefined
+  const retryPending = cpuRefreshSeconds === 30 && firstPending
   useEffect(() => {
-    if (!refreshWorking) return
-    const timer = window.setInterval(refreshWhileWorking, WORKING_REFRESH_MS)
+    if (refreshInterval === undefined || retryPending) return
+    const timer = window.setInterval(refreshWhileWorking, refreshInterval)
     return () => window.clearInterval(timer)
-  }, [refreshWorking])
+  }, [refreshInterval, retryPending])
 
   if (needsServer) {
     return (
@@ -381,6 +384,7 @@ export function ConversationsPage() {
   const names = new Map(rows.map((row) => [rowKey(row), row.title]))
   const groups = groupConversations(matching, now, renaming)
   const matches = pages[0]?.matches
+  const cpuLoad = query.trim() === '' ? conversationCPULoad(pages[0]) : undefined
   const filtered = tool !== 'all' || place !== 'all'
   const queryMatchesPage = query.trim() === displayedQuery
   const searchFailed = error !== undefined && searched === query.trim()
@@ -494,6 +498,7 @@ export function ConversationsPage() {
         {showEndNote && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
+        {cpuLoad && <p className="conversations-end conversation-cpu-total" title="Agent CPU use as a share of all cores.">{cpuLoad}</p>}
       </div>}
     </>
   )
@@ -733,6 +738,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
   const place = conversationPlaceLabel(conversation)
   const toolLabel = conversationToolLabel(conversation)
   const time = conversationTime(conversation, now)
+  const cpu = conversationCPU(conversation)
   const activityBadge = conversation.live && !conversation.state && !reason ? liveBadge(conversation, now) : undefined
   const originalGroup = inPinnedGroup && !reason ? conversationGroupOf(conversation) : undefined
   const showState = originalGroup !== undefined || (conversation.state === 'active' && conversation.unread)
@@ -759,6 +765,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
           {conversation.folder && <span className="conversation-folder" title={conversation.folder}>{baseName(conversation.folder)}</span>}
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}
           <time dateTime={time.dateTime} title={formatTime(time.dateTime)}>{time.label}</time>
+          {cpu && <span className="conversation-cpu" title="Session CPU use. 100% is one core.">{cpu}</span>}
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />

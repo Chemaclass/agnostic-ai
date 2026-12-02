@@ -41,7 +41,8 @@ type helper struct {
 	// such as a teammate's.
 	name string
 	// member is a pane teammate's id in its team, which its process names.
-	member string
+	member  string
+	cpuRoot cpuRoot
 }
 
 // helperReach is how the person reaches a helper's own view.

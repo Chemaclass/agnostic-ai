@@ -683,6 +683,12 @@ func (a *approvalsReader) decorate(view *conversations.View, folder, query strin
 	snap := a.snapshot()
 	now := a.now()
 	snap.pending = a.pendingRequests(view, folder, unfilteredFirstPage(query), now)
+	for key := range snap.pending {
+		tool, id, _ := strings.Cut(key, ":")
+		if tool == string(conversations.ToolCodex) {
+			view.ExcludeCPU(conversations.Ref{Tool: conversations.ToolCodex, ID: id})
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.firstSeen == nil {

@@ -120,9 +120,24 @@ export function mergePages(pages: Pick<ConversationsView, 'conversations'>[]): C
   return [...rows.values()].sort(newestFirst)
 }
 
+export function conversationCPU({ activity, app, cpuPercent, live, state, workingSubagents }: Conversation): string | undefined {
+  const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
+  if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
+  if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
+  return cpuPercent !== undefined && cpuPercent > 0 ? `${cpuPercent}%` : undefined
+}
+
+export function conversationCPULoad(view: Pick<ConversationsView, 'cpuTotalPercent' | 'cpuCores'> | undefined): string | undefined {
+  const { cpuTotalPercent, cpuCores } = view ?? {}
+  if (!cpuTotalPercent || !cpuCores) return undefined
+  const load = Math.round(cpuTotalPercent / cpuCores)
+  return load >= 1 ? `load ${load}%` : undefined
+}
+
 /** Whether two first pages have the same visible content, ignoring when they were read. */
 export function sameFirstPage(a: ConversationsView, b: ConversationsView): boolean {
-  if (a.cloudNote !== b.cloudNote) return false
+  if (a.cloudNote !== b.cloudNote || a.cpuRefreshSeconds !== b.cpuRefreshSeconds ||
+    a.cpuTotalPercent !== b.cpuTotalPercent || a.cpuCores !== b.cpuCores) return false
   const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.next !== undefined])
   return shown(a) === shown(b)
 }
