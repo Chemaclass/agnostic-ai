@@ -429,7 +429,7 @@ func splitMdcFrontmatter(data []byte) (map[string]any, string) {
 	body := bytes.TrimLeft(after, "\n")
 
 	var meta map[string]any
-	if err := yaml.Unmarshal(quoteLooseScalars(yamlPart, 0), &meta); err != nil {
+	if err := yaml.Unmarshal(quoteLooseScalars(yamlPart, looseScalarOptions{}), &meta); err != nil {
 		return empty, string(data)
 	}
 	if meta == nil {
@@ -444,10 +444,6 @@ func splitMdcFrontmatter(data []byte) (map[string]any, string) {
 // `description: Use when: asked`; copied as written, that line made a
 // spec no later command could load.
 func repairLooseFrontmatter(data []byte) []byte {
-	return repairLooseFrontmatterStyled(data, 0)
-}
-
-func repairLooseFrontmatterStyled(data []byte, style yaml.Style) []byte {
 	const delim = "---"
 	if !bytes.HasPrefix(data, []byte(delim+"\n")) && !bytes.HasPrefix(data, []byte(delim+"\r\n")) {
 		return data
@@ -456,15 +452,29 @@ func repairLooseFrontmatterStyled(data []byte, style yaml.Style) []byte {
 	if !ok {
 		return data
 	}
-	var meta map[string]any
-	if yaml.Unmarshal(front, &meta) == nil {
-		return data
-	}
-	repaired := quoteLooseScalars(front, style)
-	if yaml.Unmarshal(repaired, &meta) != nil {
+	repaired := repairLooseYAML(front, looseScalarOptions{})
+	if bytes.Equal(repaired, front) {
 		return data
 	}
 	return slices.Concat([]byte(delim), repaired, []byte("\n"+delim), after)
+}
+
+func repairLooseYAML(front []byte, options looseScalarOptions) []byte {
+	var meta map[string]any
+	if yaml.Unmarshal(front, &meta) == nil {
+		return front
+	}
+	repaired := quoteLooseScalars(front, options)
+	if yaml.Unmarshal(repaired, &meta) != nil {
+		return front
+	}
+	return repaired
+}
+
+type looseScalarOptions struct {
+	style                yaml.Style
+	allowIndentedComment bool
+	preserveLineEnding   bool
 }
 
 // looseScalarLine matches a top-level `key: value` line.
@@ -475,7 +485,7 @@ var looseScalarLine = regexp.MustCompile(`^([A-Za-z_][\w-]*):[ \t]+(\S.*)$`)
 // Tools write these by rules of their own: Cursor saves
 // `globs: *.ts, *.tsx`, and a description may hold `: ` or start with
 // `@`. Without it one such line cost the rule all of its frontmatter.
-func quoteLooseScalars(front []byte, style yaml.Style) []byte {
+func quoteLooseScalars(front []byte, options looseScalarOptions) []byte {
 	lines := strings.Split(string(front), "\n")
 	changed := false
 	for i, line := range lines {
@@ -484,8 +494,13 @@ func quoteLooseScalars(front []byte, style yaml.Style) []byte {
 		if m == nil || strings.ContainsAny(m[2][:1], `"'|>`) {
 			continue
 		}
-		if i+1 < len(lines) && strings.TrimLeft(lines[i+1], " \t") != lines[i+1] && strings.TrimSpace(lines[i+1]) != "" {
-			continue // the value runs on to the next line
+		if i+1 < len(lines) {
+			next := lines[i+1]
+			trimmed := strings.TrimSpace(next)
+			if strings.TrimLeft(next, " \t") != next && trimmed != "" &&
+				!(options.allowIndentedComment && strings.HasPrefix(trimmed, "#")) {
+				continue // the value runs on to the next line
+			}
 		}
 		var one map[string]any
 		err := yaml.Unmarshal([]byte(text), &one)
@@ -496,11 +511,14 @@ func quoteLooseScalars(front []byte, style yaml.Style) []byte {
 		if !loose {
 			continue
 		}
-		quoted := encodeYAMLScalarStyled(m[2], style)
+		quoted := encodeYAMLScalarStyled(m[2], options.style)
 		if strings.Contains(quoted, "\n") {
 			continue
 		}
 		lines[i] = m[1] + ": " + quoted
+		if options.preserveLineEnding && strings.HasSuffix(line, "\r") {
+			lines[i] += "\r"
+		}
 		changed = true
 	}
 	if !changed {

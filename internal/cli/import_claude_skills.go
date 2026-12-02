@@ -230,9 +230,8 @@ func dropClaudeIdentityFallback(doc string, existing map[string]any) string {
 // Once SKILL.md is present, every sibling file (and nested
 // subdirectories such as `scripts/`, `assets/`, helper Python/JS
 // modules, fixtures, etc.) is mirrored verbatim so a roundtrip
-// preserves the full skill payload. SKILL.md gains `target: claude`
-// frontmatter when the project has a codex tree but no matching codex
-// skill (auto-scoping per #299).
+// preserves the full skill payload. SKILL.md is scoped to Claude when
+// the project has a Codex tree but no matching Codex skill.
 func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[string]string) (int, error) {
 	src := filepath.Join(root, layout.skills)
 	entries, err := os.ReadDir(src)
@@ -271,9 +270,7 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 				flatRef = filepath.ToSlash(matches[0])
 			}
 		}
-		if err := copyDirTreeWith(skillSrc, skillPath, func(data []byte) ([]byte, error) {
-			return repairLooseFrontmatterStyled(data, yaml.DoubleQuotedStyle), nil
-		}, allSpecFields); err != nil {
+		if err := copyDirTreeWith(skillSrc, skillPath, repairClaudeSkillFrontmatter, allSpecFields); err != nil {
 			return count, fmt.Errorf("copy skill %s: %w", e.Name(), err)
 		}
 		skillData, err := os.ReadFile(skillPath)
@@ -282,12 +279,13 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 		}
 		neutral := importNeutralToolNames(string(skillData), "allowed-tools", false)
 		if neutral != string(skillData) {
-			if err := importWriteFile(skillPath, []byte(neutral), 0o644); err != nil {
+			skillData = []byte(neutral)
+			if err := importWriteFile(skillPath, skillData, 0o644); err != nil {
 				return count, err
 			}
 		}
 		if filepath.Base(skillPath) == "SKILL.md" && codexPresent && !codexHasSkill(root, e.Name()) {
-			if err := injectTargetInSkillMD(skillPath, "claude"); err != nil {
+			if err := scopeClaudeSkill(skillPath, skillData); err != nil {
 				return count, fmt.Errorf("scope skill %s: %w", e.Name(), err)
 			}
 		}
@@ -297,6 +295,69 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 		count++
 	}
 	return count, nil
+}
+
+func repairClaudeSkillFrontmatter(data []byte) ([]byte, error) {
+	return rewriteSpecFrontmatter(data, func(front string) string {
+		return string(repairLooseYAML([]byte(front), looseScalarOptions{
+			style:                yaml.DoubleQuotedStyle,
+			allowIndentedComment: true,
+			preserveLineEnding:   true,
+		}))
+	}), nil
+}
+
+// Scoped reconciliation expects the delimiter at byte zero and can re-encode its line.
+func normalizeRepairedClaudeSkillOpener(data []byte) ([]byte, func([]byte) []byte) {
+	if bytes.HasPrefix(data, []byte("---\n")) {
+		return data, nil
+	}
+	_, _, _, found := spec.SplitRawFrontmatter(data)
+	if !found {
+		return data, nil
+	}
+	start := bytes.Index(data, []byte("---"))
+	markdown := data[start:]
+	return markdown, func(merged []byte) []byte {
+		if bytes.Equal(merged, markdown) {
+			return data
+		}
+		front, _, _, found := spec.SplitRawFrontmatter(merged)
+		if !found {
+			return slices.Concat(data[:start], merged)
+		}
+		return rewriteSpecFrontmatter(data, func(string) string {
+			return strings.TrimPrefix(string(front), "\n")
+		})
+	}
+}
+
+func scopeClaudeSkill(path string, data []byte) error {
+	out := addClaudeSkillTarget(data)
+	if bytes.Equal(out, data) {
+		return nil
+	}
+	return importWriteFile(path, out, 0o644)
+}
+
+func addClaudeSkillTarget(data []byte) []byte {
+	if bytes.HasPrefix(data, []byte("---\n")) {
+		return []byte(addTargetFrontmatter(string(data), "claude"))
+	}
+	mapping, _, found := specFrontmatterNode(data)
+	if !found {
+		return []byte(addTargetFrontmatter(string(data), "claude"))
+	}
+	if mappingValue(mapping, "target") != nil || mappingValue(mapping, "targets") != nil {
+		return data
+	}
+	out := rewriteSpecFrontmatter(data, func(front string) string {
+		return front + "\ntargets: [claude]"
+	})
+	if scoped, _, ok := specFrontmatterNode(out); ok && mappingValue(scoped, "targets") != nil {
+		return out
+	}
+	return data
 }
 
 func claudePortableSkillPaths(dstDir string) (map[string][]string, error) {

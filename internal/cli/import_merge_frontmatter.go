@@ -30,13 +30,18 @@ import (
 // translators drop a catch-all `globs` and an empty `description` on
 // purpose (#429) and the spec has to follow.
 func importWriteSpecMarkdown(path string, data []byte, mode fs.FileMode, fields specFields) error {
-	return importWriteSpecMarkdownCarrying(path, data, mode, fields, func(key string) bool { return !fields.expresses(key) && !fields.scopedNative[key] })
+	return importWriteSpecMarkdownRestoringOpener(path, data, mode, fields, nil)
+}
+
+func importWriteSpecMarkdownRestoringOpener(path string, data []byte, mode fs.FileMode, fields specFields, restoreOpener func([]byte) []byte) error {
+	unwritten := func(key string) bool { return !fields.expresses(key) && !fields.scopedNative[key] }
+	return importWriteSpecMarkdownCarrying(path, data, mode, fields, unwritten, restoreOpener)
 }
 
 // importWriteSpecMarkdownCarrying is importWriteSpecMarkdown for a
 // native format that holds fewer keys than fields expresses: unwritten
 // reports the ones it cannot hold, which the scoped write-back keeps.
-func importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode, fields specFields, unwritten func(string) bool) error {
+func importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode, fields specFields, unwritten func(string) bool, restoreOpener func([]byte) []byte) error {
 	overwrite := fields.all && len(fields.omitted) == 0 && fields.preserve == nil
 	var err error
 	if !fields.scopedReconciled {
@@ -51,6 +56,9 @@ func importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode,
 		importPendingKeptNote, importNativeSource = "", ""
 		if data, err = reconcileImportedModel(nil, data, path, importedHasKey(data, "model")); err != nil {
 			return fmt.Errorf("merge %s: %w", path, err)
+		}
+		if restoreOpener != nil {
+			data = restoreOpener(data)
 		}
 		return importWriteFile(path, data, mode)
 	case err != nil:
@@ -77,6 +85,9 @@ func importWriteSpecMarkdownCarrying(path string, data []byte, mode fs.FileMode,
 	}
 	if data, err = dropEmptyScopedBlock(data, path, importScopeTarget); err != nil {
 		return err
+	}
+	if restoreOpener != nil {
+		data = restoreOpener(data)
 	}
 	flushKeptNote(path, data)
 	data = keepEqualMarkdown(existing, data)
