@@ -180,6 +180,31 @@ func TestAppMenu_NoCommandMeansNoUpdateEntry(t *testing.T) {
 	}
 }
 
+func TestGetUpdate_ReportsTheRunningCompanionVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name, version, wantState string
+		commands                 *appCommands
+	}{
+		{"before the first check", "0.101.0", updateIdle, &appCommands{current: updateStatus{State: updateIdle}}},
+		{"unavailable", "0.102.0", updateUnavailable, nil},
+		{"development build", "", updateIdle, &appCommands{current: updateStatus{State: updateIdle, Current: "0.101.0"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withVersion(t, tc.version)
+			s := &shell{appCommands: tc.commands}
+			rec := httptest.NewRecorder()
+			s.routes(&inbox{}, fstest.MapFS{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/update", nil))
+			var got updateStatus
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); rec.Code != http.StatusOK || err != nil {
+				t.Fatalf("GET /api/update = %d %s, parse error %v", rec.Code, rec.Body, err)
+			}
+			if got.State != tc.wantState || got.Current != tc.version {
+				t.Errorf("GET /api/update = %+v, want state %q and current %q", got, tc.wantState, tc.version)
+			}
+		})
+	}
+}
+
 func TestTerminalUpdate_OffersTheLatestReleaseTheCommandReports(t *testing.T) {
 	for _, tc := range []struct {
 		name     string

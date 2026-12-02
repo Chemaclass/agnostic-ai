@@ -351,12 +351,13 @@ func cliRelease(ctx context.Context, command, current string, refresh, app bool)
 	return next, nil
 }
 
-// updateStatus is the update entry's state; a companion that finds no agnostic-ai command has none.
 func (s *shell) updateStatus() updateStatus {
-	if s.appCommands == nil {
-		return updateStatus{State: updateUnavailable}
+	status := updateStatus{State: updateUnavailable}
+	if s.appCommands != nil {
+		status = s.appCommands.status()
 	}
-	return s.appCommands.status()
+	status.Current = version
+	return status
 }
 
 // runUpdate answers the update entry in the right-click menu: the list
