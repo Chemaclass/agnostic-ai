@@ -49,6 +49,8 @@ var clineHookEvents = []string{
 	"SessionShutdown",
 }
 
+func (Adapter) HookEvents() []string { return slices.Clone(clineHookEvents) }
+
 // clineHookEventByKey folds an event name the way Cline's own lookup
 // does: `HOOK_CONFIG_FILE_LOOKUP` is keyed by the lowercased enum value
 // (hook-file-config.ts:45-47). A spec that writes `pretooluse` or

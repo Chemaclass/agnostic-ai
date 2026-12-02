@@ -43,12 +43,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".codebuddy/skills"))
 	for _, s := range b.Skills {
-		folder := filepath.Join(skillsDir, s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := sess.WriteEntryFile(path, emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {
+		if err := sess.WriteSkillFolderWith(s, skillsDir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
 	}

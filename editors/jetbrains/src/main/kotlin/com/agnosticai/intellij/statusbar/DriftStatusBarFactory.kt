@@ -1,11 +1,13 @@
 // Status bar widget that polls `agnostic-ai sync --check --json` and
-// shows the current drift count. Click to open the agnostic-ai Tools
-// menu (where Sync/Sync — check live).
+// shows drift or check errors. Click to run the Sync check action.
 
 package com.agnosticai.intellij.statusbar
 
 import com.agnosticai.intellij.AgnosticAi
 import com.agnosticai.intellij.settings.AgnosticAiSettings
+import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.application.ApplicationManager
@@ -70,15 +72,7 @@ private class DriftWidget(private val project: Project) :
     private fun refresh() {
         val root = AgnosticAi.projectRoot(project) ?: return
         val res = AgnosticAi.exec(listOf("sync", "--check", "--json"), root, timeoutSeconds = 15)
-        val (newText, newTooltip) = when {
-            !res.binaryFound -> "agnostic-ai: not found" to "Install agnostic-ai or set Settings ▸ Tools ▸ agnostic-ai ▸ Binary path"
-            res.exitCode == 0 -> "agnostic-ai: in sync" to "All target files are up to date"
-            else -> {
-                val drift = parseWritesCount(res.stdout)
-                if (drift >= 0) "agnostic-ai: $drift drifted" to "Run Tools ▸ agnostic-ai ▸ Sync to reconcile"
-                else "agnostic-ai: drift" to res.stderr.lineSequence().firstOrNull().orEmpty()
-            }
-        }
+        val (newText, newTooltip) = driftStatus(res)
         text = newText
         tooltip = newTooltip
         ApplicationManager.getApplication().invokeLater { statusBar?.updateWidget(ID()) }
@@ -87,12 +81,45 @@ private class DriftWidget(private val project: Project) :
     }
 }
 
-/**
- * Counts entries in the JSON `writes` array without pulling in a full
- * JSON parser. The schema is stable
- * (`{"version":"1","command":"sync --check","writes":[...],"skipped":[...],"errors":[...]}`),
- * so a tiny matcher is enough and keeps the plugin dependency-free.
- */
+internal fun driftStatus(res: AgnosticAi.ExecResult): Pair<String, String> {
+    if (!res.binaryFound) {
+        return "agnostic-ai: not found" to "Install agnostic-ai or set Settings ▸ Tools ▸ agnostic-ai ▸ Binary path"
+    }
+    val errors = checkErrors(res.stdout)
+    return when {
+        errors != null -> "agnostic-ai: check failed" to errors
+        res.exitCode == 0 -> "agnostic-ai: in sync" to "All target files are up to date"
+        else -> {
+            val drift = parseWritesCount(res.stdout)
+            if (drift >= 0) "agnostic-ai: $drift drifted" to "Run Tools ▸ agnostic-ai ▸ Sync to reconcile"
+            else "agnostic-ai: drift" to res.stderr.lineSequence().firstOrNull().orEmpty()
+        }
+    }
+}
+
+private fun checkErrors(stdout: String): String? {
+    val document = try {
+        JsonParser.parseString(stdout)
+    } catch (_: JsonParseException) {
+        return null
+    }
+    if (!document.isJsonObject) return null
+    val errors = document.asJsonObject.get("errors")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+    if (errors.size() == 0) return null
+    return errors.mapNotNull { error ->
+        if (!error.isJsonObject) return@mapNotNull null
+        val record = error.asJsonObject
+        val message = record.nonblankString("message") ?: return@mapNotNull null
+        val target = record.nonblankString("target")
+        if (target == null) message else "$target: $message"
+    }.joinToString("\n").ifEmpty { "sync --check reported errors." }
+}
+
+private fun JsonObject.nonblankString(key: String): String? = get(key)
+    ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+    ?.asString
+    ?.takeIf { it.isNotBlank() }
+
 internal fun parseWritesCount(json: String): Int {
     val key = "\"writes\""
     val keyIdx = json.indexOf(key)

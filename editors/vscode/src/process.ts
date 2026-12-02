@@ -2,8 +2,8 @@ import * as cp from "node:child_process";
 
 import { ProcessResult } from "./provenance";
 
-export function execCommand(binary: string, args: string[], cwd: string, signal?: AbortSignal): Promise<ProcessResult> {
-  if (signal) return driftCommand(binary, args, cwd, signal);
+export function execCommand(binary: string, args: string[], cwd: string, signal?: AbortSignal, label = "Drift check"): Promise<ProcessResult> {
+  if (signal) return ownedCommand(binary, args, cwd, signal, label);
   return new Promise(resolve => {
     cp.execFile(binary, args, { cwd, env: { ...process.env, PWD: cwd }, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err?.code === "ENOENT" ? -1 : typeof err?.code === "number" ? err.code : err ? 1 : 0;
@@ -12,7 +12,7 @@ export function execCommand(binary: string, args: string[], cwd: string, signal?
   });
 }
 
-function driftCommand(binary: string, args: string[], cwd: string, signal: AbortSignal): Promise<ProcessResult> {
+function ownedCommand(binary: string, args: string[], cwd: string, signal: AbortSignal, label: string): Promise<ProcessResult> {
   if (signal.aborted) return Promise.resolve({ stdout: "", stderr: "Check cancelled.", code: 1 });
   return new Promise(resolve => {
     const child = cp.spawn(binary, args, {
@@ -35,12 +35,12 @@ function driftCommand(binary: string, args: string[], cwd: string, signal: Abort
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes += chunk.length;
       if (stdoutBytes <= 4 * 1024 * 1024) stdout.push(chunk);
-      else { failure = new Error("Drift check stdout exceeded 4 MiB."); cancel(); }
+      else { failure = new Error(`${label} stdout exceeded 4 MiB.`); cancel(); }
     });
     child.stderr.on("data", (chunk: Buffer) => {
       stderrBytes += chunk.length;
       if (stderrBytes <= 4 * 1024 * 1024) stderr.push(chunk);
-      else { failure = new Error("Drift check stderr exceeded 4 MiB."); cancel(); }
+      else { failure = new Error(`${label} stderr exceeded 4 MiB.`); cancel(); }
     });
     child.once("error", error => { failure = error; });
     signal.addEventListener("abort", cancel, { once: true });

@@ -9,6 +9,7 @@
 package com.agnosticai.intellij.codeinsight
 
 import com.agnosticai.intellij.AgnosticAi
+import com.agnosticai.intellij.ProjectTargets
 import com.agnosticai.intellij.settings.AgnosticAiSettings
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -30,9 +31,10 @@ class SpecRenderBannerProvider : EditorNotificationProvider {
         file: VirtualFile,
     ): Function<in FileEditor, out JComponent?>? {
         if (!AgnosticAiSettings.instance.state.lineMarkerEnabled) return null
+        val targetService = project.getService(ProjectTargets::class.java)
         val root = AgnosticAi.projectRoot(project) ?: return null
         if (!AgnosticAi.isInsideSpecSources(root, file)) return null
-        val targets = AgnosticAi.configuredTargets(root)
+        val targets = targetService.targets(root)
         if (targets.isEmpty()) return null
         return Function { _: FileEditor -> buildPanel(project, root, file, targets) }
     }

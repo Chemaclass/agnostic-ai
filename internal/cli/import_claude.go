@@ -535,10 +535,9 @@ func flatCommandSpecs(dir string) map[string]flatCommandSpec {
 			continue
 		}
 		name := strings.TrimSuffix(e.Name(), ".md")
-		if _, _, meta := claudeFrontmatter(string(data)); meta != nil {
-			if n, _ := meta["name"].(string); n != "" {
-				name = n
-			}
+		meta, _, _ := markdownSpecFrontmatter(data)
+		if n, _ := meta["name"].(string); n != "" {
+			name = n
 		}
 		commands = append(commands, spec.Entry{Kind: spec.KindCommand, Name: name})
 		paths = append(paths, path)

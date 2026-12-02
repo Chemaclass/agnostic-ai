@@ -5,211 +5,22 @@ import (
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/augment"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/codebuddy"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/crush"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/grok"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/kilo"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/kimi"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/opencode"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
-	"github.com/chemaclass/agnostic-ai/internal/adapters/vibe"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// hookEventsByTarget enumerates the hook events each target's
-// underlying CLI consumes. Specs whose `event:` falls outside the
-// union of every configured target's set are reported by `validate`.
-//
-// Sources of truth (kept out of source comments because they rot):
-// the per-adapter docs under `docs/site/content/docs/targets/`. When a
-// target adds a new event, append it here so validation stays useful.
-var hookEventsByTarget = map[string]map[string]struct{}{
-	"codebuddy": setOf(codebuddy.HookEvents()...),
-	"qwen":      setOf(qwen.HookEvents()...),
-	"claude": setOf(
-		"Setup",
-		"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch",
-		"PermissionRequest", "PermissionDenied",
-		"UserPromptSubmit", "UserPromptExpansion", "InstructionsLoaded",
-		// Claude Code 2.1.332: "Runs before an injected command, a shell
-		// command that runs while a skill or a command ... loads".
-		"PreSkillShellCommand",
-		"Elicitation", "ElicitationResult", "MessageDisplay",
-		"SessionStart", "SessionEnd", "Stop", "StopFailure",
-		"SubagentStart", "SubagentStop",
-		"TaskCreated", "TaskCompleted", "TeammateIdle",
-		"PreCompact", "PostCompact",
-		"ConfigChange", "CwdChanged", "DirectoryAdded", "FileChanged",
-		"WorktreeCreate", "WorktreeRemove",
-		"Notification",
-		"PreModelSwitch", "PostModelSwitch",
-	),
-	"codex": setOf(codex.HookEvents()...),
-	"kimi":  setOf(kimi.HookEvents()...),
-	"vibe":  setOf(vibe.HookEvents()...),
-	"gemini": setOf(
-		"BeforeTool", "AfterTool",
-		"BeforeAgent", "AfterAgent",
-		"Notification",
-		"SessionStart", "SessionEnd",
-		"PreCompress",
-		"BeforeModel", "AfterModel",
-		"BeforeToolSelection",
-	),
-	"cursor": setOf(cursor.HookEvents()...),
-	"zed": setOf(
-		"WorktreeCreate",
-	),
-	// The eleven triggers in Kiro CLI 3.0's own table
-	// (kiro.dev/docs/cli/v3/hooks/), plus `SessionEnd`, which CLI 2.25
-	// added for V3 sessions (kiro.dev/docs/hooks/types/). `AgentSpawn`
-	// stays out: V3 accepts it only as a compatibility alias of
-	// `SessionStart` (hookEventAliases). `Manual` is documented and was
-	// missing. `PreCompact` and `PostCompact` need Kiro CLI 3.1.0.
-	// `PermissionRequest` needs CLI 3.4.0 and a V3 session.
-	"kiro": setOf(
-		"SessionStart", "SessionEnd", "Stop",
-		"PreCompact", "PostCompact",
-		"PreToolUse", "PostToolUse",
-		"PreTaskExec", "PostTaskExec",
-		"UserPromptSubmit", "PermissionRequest",
-		// Kiro CLI 3.6.0, V3 sessions: "`SubagentStop` runs when a
-		// subagent dispatched with `invoke_sub_agent` finishes a turn".
-		"SubagentStop",
-		"PostFileCreate", "PostFileSave", "PostFileDelete",
-		"Manual",
-	),
-	// The six in the vendor's own Hook Types table. OpenHands names
-	// them in snake_case natively and documents these PascalCase keys as
-	// equally supported, for sharing hook scripts with Claude Code, so
-	// the set is spelled the way this repo emits it
-	// (docs.openhands.dev/openhands/usage/customization/hooks).
-	"openhands": setOf(
-		"PreToolUse", "PostToolUse",
-		"UserPromptSubmit", "Stop",
-		"SessionStart", "SessionEnd",
-	),
-	// The eight events docs.devin.ai/cli/extensibility/hooks/overview's
-	// own Hook Events table lists for Devin CLI's `.devin/hooks.v1.json`,
-	// plus PreCompact and PostCompact (manual|auto matchers), which only
-	// the v3000.11.92 changelog documents so far
-	// (docs.devin.ai/cli/changelog/stable.md, #2237).
-	"windsurf": setOf(
-		"PreToolUse", "PostToolUse",
-		"PermissionRequest", "UserPromptSubmit",
-		"Stop", "PostCompaction",
-		"PreCompact", "PostCompact",
-		"SessionStart", "SessionEnd",
-	),
-	// The six under Hook Event Names on
-	// antigravity.google/docs/hooks?tab=ide. PreToolUse and PostToolUse
-	// take a matcher; the other four take a handler list directly and
-	// ignore it (#629, #2124).
-	"antigravity": setOf(
-		"PreToolUse", "PostToolUse",
-		"SessionStart", "PreInvocation", "PostInvocation",
-		"Stop",
-	),
-	// The 27 events in docs.qoder.com/cli/hooks-reference's own Event
-	// Types table (re-counted 2026-09-12, up from 6 at an earlier
-	// audit). PascalCase, and a strict superset match against Claude
-	// Code's own vocabulary above (#629). The grouped Event Reference
-	// table on the older `/cli/hooks` page still shows only the first
-	// 23, which is why the last four read as unknown until #744; count
-	// rows on the reference page, 29 as of 2026-11.
-	"qoder": setOf(
-		"SessionStart", "SessionEnd",
-		"UserPromptSubmit",
-		"PreToolUse", "PostToolUse", "PostToolUseFailure",
-		"PermissionRequest", "PermissionDenied",
-		"Stop", "StopFailure",
-		"SubagentStart", "SubagentStop",
-		"PreCompact", "PostCompact",
-		"Notification",
-		"InstructionsLoaded", "ConfigChange",
-		"CwdChanged", "FileChanged",
-		"WorktreeCreate", "WorktreeRemove",
-		"Elicitation", "ElicitationResult",
-		"TaskCreated", "TaskCompleted", "TeammateIdle", "Setup",
-		// Rows 28 and 29 of the reference table: "Before an explicit
-		// session model change" and after it.
-		"PreModelSwitch", "PostModelSwitch",
-	),
-	// The seven events docs.augmentcode.com/cli/hooks lists for Auggie
-	// 1.x: the five 0.x documents plus PromptSubmit and Notification
-	// (#3308).
-	"augment": setOf(augment.HookEvents()...),
-	// The six events docs.trae.ai/ide/automate-actions-with-hooks' own
-	// "Hook events" table lists for TraeCode's `.trae/hooks.json`
-	// (target-audit 2026-09-11, #729).
-	"trae": setOf(
-		"SessionStart", "UserPromptSubmit",
-		"PreToolUse", "PostToolUse",
-		"Stop", "Notification",
-	),
-	"crush": setOf(crush.HookEvents()...),
-	"grok":  setOf(grok.HookEvents()...),
-	// The nine events docs.factory.com/harness/hooks' own Event
-	// reference table lists for Droid CLI's `.factory/hooks.json`
-	// (verified 2026-09-11; #629).
-	"factory": setOf(
-		"PreToolUse", "PostToolUse",
-		"UserPromptSubmit", "Notification",
-		"Stop", "SubagentStop",
-		"PreCompact", "SessionStart", "SessionEnd",
-	),
-	// docs.github.com/en/copilot/reference/hooks-reference's own "Hook
-	// events" table lists 14 events today (verified 2026-09-10, up from
-	// 13 recorded when #629 was filed). Each is a literal, independently
-	// valid JSON key in both the PascalCase "VS Code compatible" form
-	// this repo's other hook emitters already share (Claude Code,
-	// Codex, OpenHands, Windsurf, Qoder) and Copilot's own camelCase
-	// form; this adapter passes `event:` through verbatim (#629), so
-	// both spellings are listed. Two of the 14 rows have no PascalCase
-	// pairing documented on that page, `userPromptTransformed` and
-	// `subagentStart`, so only their camelCase spellings are valid.
-	// `SubagentStart` was listed here until #888: the adapter already
-	// knew better (see copilot/hooks.go), but this table is a second,
-	// separate list and only the other one carried the caveat, so
-	// `validate` vouched for a key Copilot parses and never fires.
-	"copilot": setOf(
-		"SessionStart", "sessionStart",
-		"SessionEnd", "sessionEnd",
-		"UserPromptSubmit", "userPromptSubmitted",
-		"userPromptTransformed",
-		"PreToolUse", "preToolUse",
-		"PostToolUse", "postToolUse",
-		"PostToolUseFailure", "postToolUseFailure",
-		"Stop", "agentStop",
-		"subagentStart",
-		"SubagentStop", "subagentStop",
-		"ErrorOccurred", "errorOccurred",
-		"PreCompact", "preCompact",
-		"Notification", "notification",
-		"PermissionRequest", "permissionRequest",
-	),
-	"goose": setOf(
-		"SessionStart", "SessionEnd", "Stop", "UserPromptSubmit",
-		"PreToolUse", "PreToolUseResult", "PostToolUse", "PostToolUseFailure",
-		"BeforeReadFile", "AfterFileEdit", "BeforeShellExecution", "AfterShellExecution",
-	),
-	// OpenCode and Kilo share one plugin hook renderer, which owns their
-	// event lists: tool hooks, bus events, and the shell events sync notes.
-	"opencode": setOf(opencode.HookEvents()...),
-	// cline discovers a hook by file name, so the event vocabulary is
-	// the HookConfigFileName enum and nothing else.
-	"cline": setOf(
-		"TaskStart", "TaskResume", "TaskCancel", "TaskComplete", "TaskError",
-		"PreToolUse", "PostToolUse",
-		"UserPromptSubmit",
-		"PreCompact",
-		"SessionShutdown",
-	),
-	"kilo": setOf(kilo.HookEvents()...),
+var hookEventsByTarget = registeredHookEventSets()
+
+func registeredHookEventSets() map[string]map[string]struct{} {
+	out := map[string]map[string]struct{}{}
+	for _, target := range adapters.Names() {
+		adapter, _ := adapters.Get(target)
+		if source, ok := adapter.(interface{ HookEvents() []string }); ok {
+			out[target] = setOf(source.HookEvents()...)
+		}
+	}
+	return out
 }
 
 // matcherAcceptingEvents lists the hook events whose native CLI consumes a

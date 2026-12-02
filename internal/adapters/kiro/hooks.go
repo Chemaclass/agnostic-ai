@@ -12,6 +12,14 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+func (Adapter) HookEvents() []string {
+	return []string{
+		"SessionStart", "SessionEnd", "Stop", "PreCompact", "PostCompact", "PreToolUse", "PostToolUse",
+		"PreTaskExec", "PostTaskExec", "UserPromptSubmit", "PermissionRequest", "SubagentStop",
+		"PostFileCreate", "PostFileSave", "PostFileDelete", "Manual",
+	}
+}
+
 // hooksFile is the `.kiro/hooks/<name>.json` shape
 // (kiro.dev/docs/hooks/): a `version` plus a `hooks` array. Kiro's own
 // examples wrap a single hook in the array; the array shape is what the

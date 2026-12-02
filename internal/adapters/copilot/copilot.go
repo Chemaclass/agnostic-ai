@@ -115,10 +115,8 @@
 // subagent is spawned (before it runs)."). Neither has a PascalCase
 // pairing anywhere on the page, so a spec spelling either one in
 // PascalCase (`SubagentStart` is legal on claude and codex) emits a key
-// Copilot parses and never fires. `validate` vouched for
-// `SubagentStart` until #888: the event table in
-// internal/cli/native_capabilities.go is a second, separate list from
-// hookLifecycle in hooks.go, and only the latter carried this caveat.
+// Copilot parses and never fires. `HookEvents` excludes that spelling
+// from validation for Copilot.
 //
 // A command hook also carries `cwd` and `env`, Copilot's own two
 // command-hook fields ("Working directory for the command", and

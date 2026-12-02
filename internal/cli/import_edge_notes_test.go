@@ -68,6 +68,31 @@ func TestImportClaude_EditedFlatCommandKeepsItsNamespacedName(t *testing.T) {
 	}
 }
 
+func TestImportClaude_EditedFlatCommandFindsItsSpecBehindABOM(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	const source = ".agnostic-ai/commands/commit.md"
+	const native = ".claude/commands/git-commit.md"
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	writeFile(t, source, "\U0000FEFF---\nname: git:commit\ndescription: Commit\n---\n\nWrite a commit message.\n")
+	execCLI(t, "sync")
+	writeFile(t, native, strings.Replace(readFile(t, native), "Write a commit message.", "Write a short commit message.", 1))
+
+	execCLI(t, "import", "claude")
+
+	got := readFile(t, source)
+	if !strings.Contains(got, "name: git:commit\n") || !strings.Contains(got, "Write a short commit message.") {
+		t.Errorf("the original spec must keep its namespaced name and take the edit:\n%s", got)
+	}
+	entries, err := os.ReadDir(filepath.Dir(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != filepath.Base(source) {
+		t.Errorf("commands directory must contain only commit.md, got %v", entries)
+	}
+}
+
 func TestImportClaude_AfterSyncWithAColonCommandSaysNoSpecChanged(t *testing.T) {
 	colonCommandProject(t, nil)
 	if out := runImportSummary(t, "claude"); !strings.Contains(out, "no spec changed") {
