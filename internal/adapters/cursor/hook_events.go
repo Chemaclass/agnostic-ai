@@ -30,6 +30,8 @@ var hookEvents = []string{
 // `validate`, `lint`, and `hook run` read the list sync does.
 func HookEvents() []string { return slices.Clone(hookEvents) }
 
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 // HasHookEvent reports whether `.cursor/hooks.json` takes event.
 func HasHookEvent(event string) bool { return slices.Contains(hookEvents, event) }
 

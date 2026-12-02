@@ -4,7 +4,6 @@ package kimi
 import (
 	"fmt"
 	"maps"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -33,12 +32,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if err := validateSkill(s); err != nil {
 			return err
 		}
-		folder := filepath.Join(emit.OutputSkillsDir(cfg, target, ".kimi-code/skills"), s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := sess.WriteEntryFile(path, emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {
+		dir := emit.OutputSkillsDir(cfg, target, ".kimi-code/skills")
+		if err := sess.WriteSkillFolderWith(s, dir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
 	}

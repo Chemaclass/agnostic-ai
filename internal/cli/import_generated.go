@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // syncedSharedBody reports whether data, the entry point at path, is one
@@ -52,7 +53,7 @@ func syncedRuleHasSource(srcPath, rel, dstDir string) bool {
 	if err != nil {
 		return false
 	}
-	fm, _, ok := splitFrontmatter(source)
+	fm, _, _, ok := spec.SplitRawFrontmatter(source)
 	if !ok {
 		return false
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,6 +24,9 @@ func TestImport_EqualFrontmatterIsNeitherAConflictNorARewrite(t *testing.T) {
 		{"single quoted", "---\nname: review\ndescription: 'Review a pull request before merge.'\n---\nBody\n"},
 		{"key order", "---\ndescription: Review a pull request before merge.\nname: review\n---\nBody\n"},
 		{"comment", "---\n# kept by hand\nname: review\ndescription: Review a pull request before merge.\n---\nBody\n"},
+		{"byte order mark", "\U0000FEFF" + native},
+		{"leading blank line", "\n" + native},
+		{"CRLF", strings.ReplaceAll(native, "\n", "\r\n")},
 	} {
 		for _, tool := range []struct{ target, native string }{
 			{"cursor", ".cursor/skills/review/SKILL.md"},
@@ -55,6 +59,40 @@ func TestImport_EqualFrontmatterIsNeitherAConflictNorARewrite(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSameSpecMarkdown_KeepsMarkdownBetweenDividersInTheBody(t *testing.T) {
+	existing := []byte("\U0000FEFF---\n# Heading\n---\nBody\n")
+	imported := []byte("---\n---\nBody\n")
+	if sameSpecMarkdown(existing, imported) {
+		t.Error("a Markdown heading changed the body")
+	}
+}
+
+func TestFrontmatterNode_PreservesNativeOpeningDelimiter(t *testing.T) {
+	data := []byte("\U0000FEFF---\nname: review\n---\nBody\n")
+	if _, _, ok := frontmatterNode(data); ok {
+		t.Error("the native reader accepted a header its metadata checks do not read")
+	}
+	mapping, _, ok := specFrontmatterNode(data)
+	if !ok || mappingValue(mapping, "name") == nil {
+		t.Error("the spec reader did not find the header")
+	}
+}
+
+func TestRewriteSpecFrontmatter_PreservesOpener(t *testing.T) {
+	for _, tc := range []struct{ name, input, want string }{
+		{"spaced opener", "---  \r\nname: build\r\n---\r\nBody\r\n", "---  \r\nname: test\r\n---\r\nBody\r\n"},
+		{"empty header", "---\n---\nBody\n", "---\nname: test\n---\nBody\n"},
+		{"inline opener", "---name: build\n---\nBody\n", "---name: test\n---\nBody\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := rewriteSpecFrontmatter([]byte(tc.input), func(string) string { return "name: test" })
+			if string(got) != tc.want {
+				t.Errorf("edited file = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

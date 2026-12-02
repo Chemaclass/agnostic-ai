@@ -179,7 +179,7 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 			return nil
 		}
 		carried := importCarrying(append(slices.Clone(ruleContentKeys), ruleOpts.NativeKeys...))
-		if err := importWriteSpecMarkdownCarrying(out, []byte(content), 0o644, flattenedKindFields(kind), carried); err != nil {
+		if err := importWriteSpecMarkdownCarrying(out, []byte(content), 0o644, flattenedKindFields(kind), carried, nil); err != nil {
 			return fmt.Errorf("write %s: %w", out, err)
 		}
 		if opts.Seen != nil {
@@ -262,7 +262,7 @@ func withScopedRuleKeys(opts rulesDirImportOpts, meta map[string]any, dst string
 	if err != nil {
 		return opts
 	}
-	have, _ := splitMdcFrontmatter(existing)
+	have, _, _ := markdownSpecFrontmatter(existing)
 	custom, _ := have["x-"+importScopeTarget].(map[string]any)
 	keys := slices.Clone(opts.NativeKeys)
 	for _, k := range slices.Sorted(maps.Keys(custom)) {

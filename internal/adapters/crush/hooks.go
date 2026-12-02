@@ -15,6 +15,8 @@ func HookEvents() []string {
 	}
 }
 
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 func CanonicalHookEvent(event string) string {
 	folded := normalizeCrushEvent(event)
 	for _, known := range HookEvents() {

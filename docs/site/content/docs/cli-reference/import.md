@@ -60,7 +60,7 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 - Replacing a spec with content the tool never read stops the import with [AAI-203](@/docs/errors.md#aai-203-import-would-replace-an-existing-spec), which lists the cases and fixes.
 - A spec the tool already reads, unchanged since the last sync or that tool's import wrote it, may be replaced. That is how a native edit comes back.
 - `.agnostic-ai/AGNOSTIC_AI.md` never stops the import. In `import claude codex` a later source still replaces an earlier one.
-- An identical spec keeps its content and modification time. After several sources import one file, only those whose content matches it may re-import without `--overwrite`.
+- An equivalent spec keeps its content and modification time. This includes local formatting such as a byte order mark, blank lines before the header, and CRLF line endings. After several sources import one file, only those whose content matches it may re-import without `--overwrite`.
 - A sync that keeps edited or unmanaged outputs keeps earlier records for unchanged specs. It does not make changed specs safe to replace.
 - A disabled output, a skill asset left out, or settings with no translated fields do not count as read by the tool.
 

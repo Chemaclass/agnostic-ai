@@ -95,6 +95,35 @@ func TestMergeCodexAgentIntoExisting_Model(t *testing.T) {
 	}
 }
 
+func TestMergeCodexAgentIntoExisting_KeepsMarkdownOpeningBlock(t *testing.T) {
+	doc := map[string]any{"description": "Codex", "developer_instructions": "Codex body.\n"}
+	for _, block := range []string{"# Heading", "null", "Opening paragraph."} {
+		t.Run(block, func(t *testing.T) {
+			original := "\U0000FEFF---\n" + block + "\n---\nClaude body.\n"
+			got, err := mergeCodexAgentIntoExisting(original, "agents/reviewer.md", "reviewer", doc, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != original {
+				t.Errorf("got %q, want unchanged %q", got, original)
+			}
+		})
+	}
+}
+
+func TestMergeCodexAgentIntoExisting_PreservesDocumentFraming(t *testing.T) {
+	const original = "\U0000FEFF\r\n---\r\nname: reviewer\r\n---\r\nReview.\r\n"
+	const want = "\U0000FEFF\r\n---\r\nname: reviewer\r\ndescription: Code review\r\n---\r\nReview.\r\n"
+	doc := map[string]any{"description": "Code review", "developer_instructions": "Review."}
+	got, err := mergeCodexAgentIntoExisting(original, "agents/reviewer.md", "reviewer", doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func agentFrontmatter(t *testing.T, path string) map[string]any {
 	t.Helper()
 	return parseAgentFrontmatter(t, readFile(t, path))
