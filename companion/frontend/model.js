@@ -1,16 +1,20 @@
 // What the list shows, worked out from the rows the shell sends. No DOM here.
 
-/**
- * The groups, in the order the list shows them. Archived starts folded: it
- * holds what the person archived and what went quiet by itself.
- */
-export const GROUPS = [
-  { id: 'pinned', title: 'Pinned', startsFolded: false },
-  { id: 'needs-you', title: 'Needs you', startsFolded: false },
-  { id: 'working', title: 'Working', startsFolded: false },
-  { id: 'active', title: 'Active', startsFolded: false },
-  { id: 'archived', title: 'Archived', startsFolded: true },
-]
+import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.js'
+
+export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, workingHelpersOf }
+
+const GROUP_TITLES = {
+  pinned: 'Pinned',
+  'needs-you': 'Needs you',
+  working: 'Working',
+  active: 'Active',
+  archived: 'Archived',
+}
+
+const groupHeader = (id) => ({ id, title: GROUP_TITLES[id], startsFolded: id === 'archived' })
+
+export const GROUPS = GROUP_ORDER.map(groupHeader)
 
 /** Where conversations run, as the switch beside the search offers them. */
 export const PLACES = [
@@ -29,13 +33,6 @@ const IN_PLACE = {
   cloud: (conversation) => ONLINE_APPS.has(conversation.app) || conversation.cloud !== undefined,
 }
 
-const NEEDS_PERSON = { blocked: true, unread: true }
-
-/** Whether a row sits under Needs you: it waits, it has an unread reply, or two sessions want one of its paths. */
-export function needsPersonOf(conversation) {
-  return Boolean(NEEDS_PERSON[conversation.state]) || conversation.claimConflicts?.length > 0
-}
-
 /**
  * The view narrowed to one place: its rows, how many of them need the
  * person and, in a search, how many match. `all` is the view as it came,
@@ -49,31 +46,6 @@ export function viewIn(view, place) {
   return narrowed
 }
 
-/** The group each state belongs to. */
-const GROUP_OF_STATE = {
-  blocked: 'needs-you',
-  unread: 'needs-you',
-  working: 'working',
-  active: 'active',
-  completed: 'archived',
-  dormant: 'archived',
-}
-
-function groupOf(conversation) {
-  return needsPersonOf(conversation) ? 'needs-you' : GROUP_OF_STATE[conversation.state]
-}
-
-export function pinnedOf(conversation) {
-  return !conversation.parent && Boolean(conversation.pinnedAt)
-}
-
-const TOOL_LABELS = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  cursor: 'Cursor',
-  chatgpt: 'ChatGPT',
-}
-
 /** The agent's latest reply as the server sent it, or '' when it sent none. */
 export function replyOf(conversation) {
   return typeof conversation.reply === 'string' ? conversation.reply.trim() : ''
@@ -82,11 +54,6 @@ export function replyOf(conversation) {
 /** The title a row shows; a chat whose tool gave none, or whose title may hold a credential, gets a neutral label. */
 export function titleOf(conversation) {
   return conversation.title === '' ? 'Untitled conversation' : conversation.title
-}
-
-/** Ids are unique within a tool, not across tools. */
-export function keyOf(conversation) {
-  return conversation.tool + ':' + conversation.id
 }
 
 /** A typed name as one line, or undefined when nothing but spaces was typed. The server makes the other checks. */
@@ -154,7 +121,7 @@ export function chipTextOf(clip, words = 4) {
 
 /** Whether a row can take the copied text. An archived chat cannot; the server decides the rest when it sends. */
 export function takesText(conversation) {
-  return GROUP_OF_STATE[conversation.state] !== 'archived'
+  return stateGroupOf(conversation.state) !== 'archived'
 }
 
 /** The apps whose tabs the server can type into, as a live row's route names them: "Switch to Ghostty". */
@@ -289,42 +256,8 @@ export function unsentNoticeOf(message) {
   return typeof message === 'string' && message.endsWith(SWITCHED_TO_PASTE) ? NOTICES.pasteByHand : NOTICES.notTyped
 }
 
-/**
- * The rows of each group that has any, in list order, except that a conversation started from another
- * one in the same group comes right after it. `under` maps such a row's key to the row it sits under.
- */
 export function grouped(conversations) {
-  const topOf = conversations.some(pinnedOf) ? topsOf(firstRowsByKey(conversations)) : undefined
-  const byGroup = new Map(GROUPS.map(({ id }) => [id, []]))
-  for (const conversation of conversations) {
-    const top = topOf?.(conversation)
-    const id = top && top !== LOOP && pinnedOf(top) ? 'pinned' : groupOf(conversation)
-    byGroup.get(id)?.push(conversation)
-  }
-  return GROUPS.map((group) => {
-    const rows = byGroup.get(group.id)
-    const drawn = nested(group.id === 'pinned' ? oldestFirst(rows, pinnedAt) : rows)
-    return { ...group, ...(group.id === 'needs-you' ? mostUrgentFirst(drawn) : drawn) }
-  }).filter((group) => group.rows.length > 0)
-}
-
-/** Under Needs you: a permission to give first, then another wait such as a question or a path conflict, then an unread reply. */
-function urgencyOf(conversation) {
-  if (conversation.state === 'blocked' && conversation.waiting?.for === 'permission') return 0
-  return conversation.state === 'blocked' || conversation.claimConflicts?.length > 0 ? 1 : 2
-}
-
-/** Each family, a row with the rows drawn under it, ranked by its most urgent row, in list order within a rank. */
-function mostUrgentFirst({ rows, under }) {
-  const families = []
-  for (const conversation of rows) {
-    if (!under.has(keyOf(conversation))) families.push({ rows: [], urgency: Infinity })
-    const family = families[families.length - 1]
-    family.rows.push(conversation)
-    family.urgency = Math.min(family.urgency, urgencyOf(conversation))
-  }
-  families.sort((a, b) => a.urgency - b.urgency)
-  return { rows: families.flatMap((family) => family.rows), under }
+  return groupRows(conversations).map(({ id, rows, under }) => ({ ...groupHeader(id), rows, under }))
 }
 
 /**
@@ -341,7 +274,7 @@ export function waitingOf(view) {
 
 /** A circle click keeps the usual urgency order across pinned and other waiting chats. */
 export function firstWaitingOf(view) {
-  const { rows } = mostUrgentFirst(nested((view?.conversations ?? []).filter(needsPersonOf)))
+  const { rows } = attentionRows((view?.conversations ?? []).filter(needsPersonOf))
   return rows.length > 0 ? keyOf(rows[0]) : undefined
 }
 
@@ -351,96 +284,6 @@ export function circleLabelOf({ blocked, unread }) {
   if (blocked > 0) counts.push(`${blocked} waiting for you`)
   if (unread > 0) counts.push(`${unread} unread`)
   return 'Conversations: ' + (counts.length === 0 ? 'none needs you' : counts.join(', '))
-}
-
-// A walk that meets a loop gives no top, so every row on it stays a normal row.
-const LOOP = Symbol('loop')
-
-/**
- * The top of each row's family in `rows`: the last of its parents, walking up, that is in `rows`,
- * or the row itself. Each walk stops at a row already worked out, so the whole list costs one pass.
- */
-function topsOf(rows) {
-  const tops = new Map()
-  return (conversation) => {
-    const path = []
-    const onPath = new Set()
-    let at = conversation
-    let top
-    for (;;) {
-      const key = keyOf(at)
-      if (tops.has(key)) {
-        top = tops.get(key)
-        break
-      }
-      path.push(key)
-      onPath.add(key)
-      const above = at.parent && rows.get(at.parent.tool + ':' + at.parent.id)
-      if (!above) {
-        top = at
-        break
-      }
-      if (onPath.has(keyOf(above))) {
-        top = LOOP
-        break
-      }
-      at = above
-    }
-    for (const key of path) tops.set(key, top)
-    return top
-  }
-}
-
-/** When a child started: startedAt, else its last write. A time that does not parse counts as the oldest. */
-function startedAt(conversation) {
-  const time = Date.parse(conversation.startedAt ?? conversation.updatedAt)
-  return Number.isNaN(time) ? -Infinity : time
-}
-
-function pinnedAt(conversation) {
-  // Pad the server's UTC timestamps so sorting keeps their nanoseconds.
-  return conversation.pinnedAt?.replace(/(?:\.(\d+))?Z$/, (_, fraction = '') => `.${fraction.padEnd(9, '0')}Z`) ?? '\uffff'
-}
-
-/** Oldest time first, then by tool and ID. Each time is read once. */
-function oldestFirst(rows, timeOf) {
-  return rows
-    .map((conversation) => ({ conversation, time: timeOf(conversation), key: keyOf(conversation) }))
-    .sort((a, b) => (a.time !== b.time ? (a.time < b.time ? -1 : 1) : a.key === b.key ? 0 : a.key < b.key ? -1 : 1))
-    .map((entry) => entry.conversation)
-}
-
-function firstRowsByKey(rows) {
-  const byKey = new Map()
-  for (const conversation of rows) {
-    if (!byKey.has(keyOf(conversation))) byKey.set(keyOf(conversation), conversation)
-  }
-  return byKey
-}
-
-/**
- * One group's rows as the list draws them: every descendant right after the root it sits under,
- * oldest first, one level deep. The first row with a tool and id owns its children, so as many rows come out as go in.
- */
-function nested(rows) {
-  const topOf = topsOf(firstRowsByKey(rows))
-  const under = new Map()
-  const children = new Map()
-  for (const conversation of rows) {
-    const top = topOf(conversation)
-    if (top === LOOP || keyOf(top) === keyOf(conversation)) continue
-    under.set(keyOf(conversation), top)
-    const family = children.get(top)
-    if (family) family.push(conversation)
-    else children.set(top, [conversation])
-  }
-  const drawn = []
-  for (const conversation of rows) {
-    if (under.has(keyOf(conversation))) continue
-    drawn.push(conversation)
-    for (const child of oldestFirst(children.get(conversation) ?? [], startedAt)) drawn.push(child)
-  }
-  return { rows: drawn, under }
 }
 
 /** What a nested row tells a screen reader about the row it sits under. */
@@ -457,7 +300,7 @@ export function startedFromOf(parent) {
 export function stillWaits(view, shown) {
   const key = keyOf(shown)
   const current = view?.conversations.find((conversation) => keyOf(conversation) === key)
-  return current !== undefined && (Boolean(NEEDS_PERSON[current.state]) || unreadMarkOf(current)) && current.updatedAt === shown.updatedAt
+  return current !== undefined && (stateGroupOf(current.state) === 'needs-you' || unreadMarkOf(current)) && current.updatedAt === shown.updatedAt
 }
 
 /**
@@ -480,18 +323,6 @@ export function quietNoteOf(conversation, now) {
   return quiet === 'now' ? 'No activity' : 'No activity for ' + quiet
 }
 
-/** The word an approval puts before a tool's detail when the detail is a file: "Approve edit dashboard.tsx". */
-const APPROVAL_VERBS = {
-  Edit: 'edit',
-  MultiEdit: 'edit',
-  Write: 'edit',
-  NotebookEdit: 'edit',
-  Read: 'read',
-}
-
-/** How Claude Code names an MCP server's tool: mcp__<server>__<action>. The server sends its detail as "Notion fetch". */
-const MCP_TOOL_PREFIX = 'mcp__'
-
 const NEEDS_PERMISSION = { icon: 'lock', label: 'Needs permission', text: 'Needs permission' }
 
 /**
@@ -502,21 +333,15 @@ const NEEDS_PERMISSION = { icon: 'lock', label: 'Needs permission', text: 'Needs
  * Undefined for a question or a wait of unknown kind: the reply line shows as it is.
  */
 export function approvalOf(conversation) {
-  const waiting = conversation.waiting
-  if (waiting?.for !== 'permission') return undefined
-  if (!waiting.tool) return NEEDS_PERMISSION
-  if (waiting.tool.startsWith(MCP_TOOL_PREFIX)) {
-    if (!waiting.detail) return NEEDS_PERMISSION
-    const label = 'Approve ' + waiting.detail
+  const parts = approvalParts(conversation.waiting)
+  if (!parts) return undefined
+  if (parts.kind === 'unknown') return NEEDS_PERMISSION
+  if (parts.kind === 'name') {
+    const label = 'Approve ' + parts.subject
     return { icon: 'key', label, text: label }
   }
-  if (!waiting.detail) {
-    const label = 'Approve ' + waiting.tool
-    return { icon: 'key', label, text: label }
-  }
-  const verb = APPROVAL_VERBS[waiting.tool]
-  const label = verb ? 'Approve ' + verb : 'Approve'
-  return { icon: 'key', label, code: waiting.detail, text: label + ' ' + waiting.detail }
+  const label = parts.verb ? 'Approve ' + parts.verb : 'Approve'
+  return { icon: 'key', label, code: parts.subject, text: label + ' ' + parts.subject }
 }
 
 /**
@@ -633,26 +458,25 @@ export function approvalsHeaderOf(view) {
  * `nameOf` names the other session of a conflict. Shells that are kept or `stopped` no longer count as a wait.
  */
 export function needsReasonOf(conversation, now, nameOf, stopped = () => false) {
-  if (!needsPersonOf(conversation)) return undefined
-  const permission = conversation.state === 'blocked' && approvalOf(conversation)
-  if (permission) return { kind: 'permission', text: permission.text }
-  const conflict = claimConflictOf(conversation, nameOf)
-  if (conflict) return { kind: 'conflict', text: conflict }
-  if (conversation.state === 'unread') {
-    const hidden = conversation.withheld?.includes('reply')
-    return { kind: 'reply', text: hidden ? 'New reply, hidden because it may hold a password or key' : 'New reply' }
+  switch (attentionKind(conversation)) {
+    case 'permission': return { kind: 'permission', text: approvalOf(conversation).text }
+    case 'conflict': return { kind: 'conflict', text: claimConflictOf(conversation, nameOf) }
+    case 'reply': {
+      const hidden = conversation.withheld?.includes('reply')
+      return { kind: 'reply', text: hidden ? 'New reply, hidden because it may hold a password or key' : 'New reply' }
+    }
+    case 'shell': {
+      const count = askingShellsOf(conversation, stopped).length
+      // Every shell just stopped: its line says so until the next list moves the row.
+      if (count === 0) return undefined
+      return { kind: 'shell', text: count > 1 ? `Waiting on ${count} shells still running` : 'Waiting on a shell still running' }
+    }
+    case 'question': return { kind: 'question', text: 'Asks you a question' }
+    case 'waiting': {
+      const quiet = quietNoteOf(conversation, now)
+      return quiet ? { kind: 'quiet', text: quiet } : { kind: 'waiting', text: 'Waiting for you' }
+    }
   }
-  const waitingFor = conversation.waiting?.for
-  if (waitingFor === 'shell') {
-    const count = askingShellsOf(conversation, stopped).length
-    // Every shell just stopped: its line says so until the next list moves the row.
-    if (count === 0) return undefined
-    return { kind: 'shell', text: count > 1 ? `Waiting on ${count} shells still running` : 'Waiting on a shell still running' }
-  }
-  if (waitingFor === 'answer') return { kind: 'question', text: 'Asks you a question' }
-  const quiet = quietNoteOf(conversation, now)
-  if (quiet) return { kind: 'quiet', text: quiet }
-  return { kind: 'waiting', text: 'Waiting for you' }
 }
 
 /**
@@ -684,7 +508,7 @@ export function rowTooltipOf(conversation, now) {
 
 /** Whether a row carries the unread marker. An archived chat has no read state, so it never does. */
 export function unreadMarkOf(conversation) {
-  return conversation.unread === true && GROUP_OF_STATE[conversation.state] !== 'archived'
+  return conversation.unread === true && stateGroupOf(conversation.state) !== 'archived'
 }
 
 /** What a group header adds for its rows with an unread marker, such as "2 unread"; undefined when none. */
@@ -708,7 +532,7 @@ export function rowActionOf(conversation) {
  * Hide stays in the archived row's ordinary menu. Only a chat under Archived that no process holds can be deleted.
  */
 export function rowMenuOf(conversation) {
-  const offered = NEEDS_PERSON[conversation.state] || unreadMarkOf(conversation) ? ['read'] : []
+  const offered = stateGroupOf(conversation.state) === 'needs-you' || unreadMarkOf(conversation) ? ['read'] : []
   if (renames(conversation)) offered.push('rename')
   if (!conversation.parent) offered.push(pinnedOf(conversation) ? 'unpin' : 'pin')
   offered.push('copy-session-id')
@@ -763,7 +587,7 @@ export function receiversOf(conversations, from, now) {
         to: { tool: conversation.tool, id: conversation.id },
         title: titleOf(conversation),
         found: sessionLabelOf(conversation),
-        group: GROUP_OF_STATE[conversation.state] ?? 'active',
+        group: stateGroupOf(conversation.state) ?? 'active',
         label: parts.join(' · '),
       }
     })
@@ -1413,17 +1237,6 @@ export function cpuPercentOf({ activity, app, cpuPercent, live, state }) {
   return Number.isSafeInteger(cpuPercent) && cpuPercent > 0 ? `${cpuPercent}%` : undefined
 }
 
-/** How many subagents show under a chat before "+N more". */
-export const HELPERS_SHOWN = 5
-
-/** Agent types that say nothing beyond "a subagent", so their meta line leaves them out. */
-const PLAIN_KINDS = new Set(['general-purpose', 'default'])
-
-/** The subagents a chat shows: only those still working. A finished subagent leaves the list and the count. */
-export function workingHelpersOf(conversation) {
-  return (conversation.helpers ?? []).filter((helper) => helper.state === 'working')
-}
-
 /**
  * The toggle on the line under a chat's meta line: "▸ 3 subagents", "▾ 1 subagent" while unfolded, and
  * "▸ 4 subagents, 2 levels" when some run inside others. It counts working subagents only.
@@ -1587,16 +1400,11 @@ export function folderNamesOf(folders) {
 
 const MINUTE = 60 * 1000
 const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
 
 /** A short age: now, 5m, 3h, 2d, 6w. */
 export function ago(stamp, now) {
-  const age = now - Date.parse(stamp)
-  if (age < MINUTE) return 'now'
-  if (age < HOUR) return Math.floor(age / MINUTE) + 'm'
-  if (age < DAY) return Math.floor(age / HOUR) + 'h'
-  if (age < 14 * DAY) return Math.floor(age / DAY) + 'd'
-  return Math.floor(age / (7 * DAY)) + 'w'
+  const { count, unit } = compactAge(now - Date.parse(stamp))
+  return count === 0 ? 'now' : `${count}${unit[0]}`
 }
 
 /**

@@ -1,5 +1,7 @@
 // The Conversations page groups and nests rows by what needs attention.
 
+import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.js'
+import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.js'
 import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell } from '../contract'
 import { plural } from './format'
 
@@ -96,10 +98,6 @@ export function shownPrompt(title: ChatText, prompt: string | undefined): ChatTe
   return shown
 }
 
-function conversationKey(conversation: Conversation): string {
-  return `${conversation.tool}:${conversation.id}`
-}
-
 // A time that does not parse sorts last.
 function writtenAt(row: Pick<Conversation, 'updatedAt'>): number {
   const time = Date.parse(row.updatedAt)
@@ -164,9 +162,6 @@ export function toggleTool(current: ToolFilter, tool: ConversationTool): ToolFil
   return current === tool ? 'all' : tool
 }
 
-type StateGroupId = 'needs-you' | 'working' | 'active' | 'archived'
-type GroupId = StateGroupId | 'pinned'
-
 const GROUP_LABELS = {
   pinned: 'Pinned',
   'needs-you': 'Needs you',
@@ -175,8 +170,6 @@ const GROUP_LABELS = {
   archived: 'Archived',
 } satisfies Record<GroupId, string>
 
-const GROUP_ORDER: GroupId[] = ['pinned', 'needs-you', 'working', 'active', 'archived']
-
 interface ConversationGroup {
   id: GroupId
   label: string
@@ -184,166 +177,18 @@ interface ConversationGroup {
   under: ReadonlyMap<string, Conversation>
 }
 
-const GROUP_OF_STATE = {
-  blocked: 'needs-you',
-  unread: 'needs-you',
-  working: 'working',
-  active: 'active',
-  completed: 'archived',
-  dormant: 'archived',
-} satisfies Record<ConversationState, StateGroupId>
-
 export function conversationGroupOf(conversation: Conversation): StateGroupId {
-  if (conversation.claimConflicts?.length) return 'needs-you'
-  if (conversation.state !== undefined) return GROUP_OF_STATE[conversation.state]
-  return conversation.live ? 'active' : 'archived'
+  return groupOf(conversation) ?? (conversation.live ? 'active' : 'archived')
 }
 
-function urgencyOf(conversation: Conversation): number {
-  if (conversation.state === 'blocked' && conversation.waiting?.for === 'permission') return 0
-  return conversation.state === 'blocked' || conversation.claimConflicts?.length ? 1 : 2
-}
-
-function mostUrgentFirst(group: Pick<ConversationGroup, 'conversations' | 'under'>): Pick<ConversationGroup, 'conversations' | 'under'> {
-  const families: { conversations: Conversation[]; urgency: number }[] = []
-  for (const conversation of group.conversations) {
-    if (!group.under.has(conversationKey(conversation))) families.push({ conversations: [], urgency: Infinity })
-    const family = families[families.length - 1]
-    family.conversations.push(conversation)
-    family.urgency = Math.min(family.urgency, urgencyOf(conversation))
-  }
-  families.sort((a, b) => a.urgency - b.urgency)
-  return { conversations: families.flatMap((family) => family.conversations), under: group.under }
-}
-
-export interface ConversationPlacement {
-  key: string
-  group: GroupId
-}
+export type ConversationPlacement = Placement
 
 export function groupConversations(conversations: Conversation[], _now?: Date, editing?: ConversationPlacement): ConversationGroup[] {
   const ordered = [...conversations].sort(newestFirst)
-  const [pinned, regular] = splitPinned(ordered)
-  const members: Record<GroupId, Conversation[]> = { pinned: [], 'needs-you': [], working: [], active: [], archived: [] }
-  const add = (row: Conversation, group: GroupId) => {
-    // Moving the row to another section would unmount its open editor.
-    const id = editing && conversationKey(row) === editing.key ? editing.group : group
-    members[id].push(row)
-  }
-  for (const row of pinned) add(row, 'pinned')
-  for (const row of regular) add(row, conversationGroupOf(row))
-  return GROUP_ORDER.filter((id) => members[id].length > 0).map((id) => {
-    const nested = nestRows(members[id])
-    return { id, label: GROUP_LABELS[id], ...(id === 'needs-you' ? mostUrgentFirst(nested) : nested) }
-  })
-}
-
-function splitPinned(rows: Conversation[]): [Conversation[], Conversation[]] {
-  const orders = new Map<Conversation, string>()
-  for (const row of rows) {
-    if (row.parent || !row.pinnedAt || !Number.isFinite(Date.parse(row.pinnedAt))) continue
-    const second = new Date(row.pinnedAt).toISOString().slice(0, 19)
-    const fraction = /[.,](\d+)/.exec(row.pinnedAt)?.[1] ?? ''
-    orders.set(row, `${second}.${fraction.padEnd(9, '0')} ${conversationKey(row)}`)
-  }
-  if (orders.size === 0) return [[], rows]
-  const topOf = topsOf(indexRows(rows))
-  const pinned: { row: Conversation; order: string }[] = []
-  const regular: Conversation[] = []
-  for (const row of rows) {
-    const top = topOf(row)
-    const order = top === LOOP ? undefined : orders.get(top)
-    if (order === undefined) regular.push(row)
-    else pinned.push({ row, order })
-  }
-  pinned.sort((a, b) => a.order === b.order ? 0 : a.order < b.order ? -1 : 1)
-  return [pinned.map(({ row }) => row), regular]
-}
-
-// A walk that meets a loop gives no top, so every row on it stays a normal row.
-const LOOP = Symbol('loop')
-
-/**
- * The top of each row's family in `rows`: the last of its parents, walking up, that is in `rows`,
- * or the row itself. Each walk stops at a row already worked out, so the whole list costs one pass.
- */
-function topsOf(rows: ReadonlyMap<string, Conversation>): (conversation: Conversation) => Conversation | typeof LOOP {
-  const tops = new Map<string, Conversation | typeof LOOP>()
-  return (conversation) => {
-    const path: string[] = []
-    const onPath = new Set<string>()
-    let at = conversation
-    let top: Conversation | typeof LOOP
-    for (;;) {
-      const key = conversationKey(at)
-      const known = tops.get(key)
-      if (known !== undefined) {
-        top = known
-        break
-      }
-      path.push(key)
-      onPath.add(key)
-      const above = at.parent && rows.get(`${at.parent.tool}:${at.parent.id}`)
-      if (!above) {
-        top = at
-        break
-      }
-      if (onPath.has(conversationKey(above))) {
-        top = LOOP
-        break
-      }
-      at = above
-    }
-    for (const key of path) tops.set(key, top)
-    return top
-  }
-}
-
-// When a child started: startedAt, else its last write. A time that does not parse counts as the oldest.
-function startedAt(conversation: Conversation): number {
-  const time = Date.parse(conversation.startedAt ?? conversation.updatedAt)
-  return Number.isNaN(time) ? Number.NEGATIVE_INFINITY : time
-}
-
-/** Oldest start first, then by tool and id, so a new message moves no child. Each time is read once. */
-function byStart(family: Conversation[]): Conversation[] {
-  return family
-    .map((conversation) => ({ conversation, time: startedAt(conversation), key: conversationKey(conversation) }))
-    .sort((a, b) => (a.time !== b.time ? (a.time < b.time ? -1 : 1) : a.key === b.key ? 0 : a.key < b.key ? -1 : 1))
-    .map((entry) => entry.conversation)
-}
-
-/**
- * One group's rows as the list draws them: every descendant right after the root it sits under,
- * oldest first, one level deep. The first row with a tool and id owns its children, so as many rows come out as go in.
- */
-function indexRows(rows: Conversation[]): Map<string, Conversation> {
-  const byKey = new Map<string, Conversation>()
-  for (const conversation of rows) {
-    if (!byKey.has(conversationKey(conversation))) byKey.set(conversationKey(conversation), conversation)
-  }
-  return byKey
-}
-
-function nestRows(rows: Conversation[]): Pick<ConversationGroup, 'conversations' | 'under'> {
-  const topOf = topsOf(indexRows(rows))
-  const under = new Map<string, Conversation>()
-  const children = new Map<Conversation, Conversation[]>()
-  for (const conversation of rows) {
-    const top = topOf(conversation)
-    if (top === LOOP || conversationKey(top) === conversationKey(conversation)) continue
-    under.set(conversationKey(conversation), top)
-    const family = children.get(top)
-    if (family) family.push(conversation)
-    else children.set(top, [conversation])
-  }
-  const conversations: Conversation[] = []
-  for (const conversation of rows) {
-    if (under.has(conversationKey(conversation))) continue
-    conversations.push(conversation)
-    for (const child of byStart(children.get(conversation) ?? [])) conversations.push(child)
-  }
-  return { conversations, under }
+  // Moving the row to another section would unmount its open editor.
+  return groupRows(ordered, { group: conversationGroupOf, placement: editing }).map(({ id, rows, under }) => ({
+    id, label: GROUP_LABELS[id], conversations: rows, under,
+  }))
 }
 
 interface LiveBadge {
@@ -371,21 +216,15 @@ export function liveBadge(conversation: Conversation, now: Date): LiveBadge | un
 function quietBadge(conversation: Conversation, now: Date): LiveBadge | undefined {
   const quiet = quietFor(conversation, now)
   if (!quiet) return undefined
-  if (quiet.minutes < 1) return { label: 'No activity', tone: 'approval', description: 'Open now: nothing written lately, so it may be waiting for you' }
-  return { label: `No activity for ${quiet.short}`, tone: 'approval', description: `Open now: nothing written for ${quiet.long}, so it may be waiting for you` }
+  const { count, unit } = quiet
+  if (count === 0) return { label: 'No activity', tone: 'approval', description: 'Open now: nothing written lately, so it may be waiting for you' }
+  return { label: `No activity for ${count}${unit[0]}`, tone: 'approval', description: `Open now: nothing written for ${plural(count, unit)}, so it may be waiting for you` }
 }
 
-/** How long a wait read from silence has lasted: "7m" and "7 minutes". Undefined for a wait the tool reported. */
-function quietFor(conversation: Conversation, now: Date): { minutes: number; short: string; long: string } | undefined {
-  if (!conversation.quietSince) return undefined
-  const since = new Date(conversation.quietSince).getTime()
+function quietFor(conversation: Conversation, now: Date) {
+  const since = Date.parse(conversation.quietSince ?? '')
   if (Number.isNaN(since)) return undefined
-  const minutes = Math.floor((now.getTime() - since) / 60_000)
-  if (minutes < 60) return { minutes, short: `${minutes}m`, long: plural(minutes, 'minute') }
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return { minutes, short: `${hours}h`, long: plural(hours, 'hour') }
-  const days = Math.floor(hours / 24)
-  return { minutes, short: `${days}d`, long: plural(days, 'day') }
+  return compactAge(now.getTime() - since)
 }
 
 const STATE_BADGES = {
@@ -503,15 +342,7 @@ export function conversationsVerdict(conversations: Conversation[], now: Date, o
   return olderWeeks ? 'No chat in the past week.' : 'No chats to show.'
 }
 
-/** How many subagents show under a chat before "Show N more". */
-export const HELPERS_SHOWN = 5
-
-const TOOL_LABELS = {
-  claude: 'Claude Code',
-  codex: 'Codex',
-  cursor: 'Cursor',
-  chatgpt: 'ChatGPT',
-} satisfies Record<ConversationTool, string>
+export { HELPERS_SHOWN }
 
 export function isConversationTool(value: unknown): value is ConversationTool {
   return typeof value === 'string' && Object.hasOwn(TOOL_LABELS, value)
@@ -545,42 +376,33 @@ function claimConflictReason(conversation: Conversation, nameOf: ConversationNam
   return conflicts.length > 1 ? `${text}, and ${plural(conflicts.length - 1, 'more conflict')}` : text
 }
 
-const APPROVAL_VERBS: Readonly<Record<string, string>> = { Edit: 'edit', MultiEdit: 'edit', Write: 'edit', NotebookEdit: 'edit', Read: 'read' }
-
 export function needsYouReason(conversation: Conversation, now: Date, nameOf?: ConversationName): string | undefined {
-  if (conversationGroupOf(conversation) !== 'needs-you') return undefined
-  const waiting = conversation.waiting
-  if (conversation.state === 'blocked' && waiting?.for === 'permission') {
-    if (!waiting.tool) return 'Needs permission'
-    if (waiting.tool.startsWith('mcp__')) return waiting.detail ? `Approve ${waiting.detail}` : 'Needs permission'
-    if (!waiting.detail) return `Approve ${waiting.tool}`
-    const verb = APPROVAL_VERBS[waiting.tool]
-    return `${verb ? `Approve ${verb}` : 'Approve'} ${waiting.detail}`
+  switch (attentionKind(conversation)) {
+    case 'permission': {
+      const parts = approvalParts(conversation.waiting)
+      if (!parts || parts.kind === 'unknown') return 'Needs permission'
+      if (parts.kind === 'name') return `Approve ${parts.subject}`
+      return `${parts.verb ? `Approve ${parts.verb}` : 'Approve'} ${parts.subject}`
+    }
+    case 'conflict': return claimConflictReason(conversation, nameOf)
+    case 'reply': return conversation.withheld?.includes('reply') ? 'New reply, hidden because it may hold a password or key' : 'New reply'
+    case 'shell': {
+      const count = conversation.live ? conversation.stuckShells?.length ?? 0 : 0
+      return count > 1 ? `Waiting on ${count} shells still running` : count === 1 ? 'Waiting on a shell still running' : undefined
+    }
+    case 'question': return 'Asks you a question'
+    case 'waiting': {
+      const quiet = quietFor(conversation, now)
+      if (!quiet) return 'Waiting for you'
+      const { count, unit } = quiet
+      return count === 0 ? 'No activity' : `No activity for ${count}${unit[0]}`
+    }
   }
-  const conflict = claimConflictReason(conversation, nameOf)
-  if (conflict) return conflict
-  if (conversation.state === 'unread') return conversation.withheld?.includes('reply') ? 'New reply, hidden because it may hold a password or key' : 'New reply'
-  if (waiting?.for === 'shell') {
-    const count = conversation.live ? conversation.stuckShells?.length ?? 0 : 0
-    return count > 1 ? `Waiting on ${count} shells still running` : count === 1 ? 'Waiting on a shell still running' : undefined
-  }
-  if (waiting?.for === 'answer') return 'Asks you a question'
-  const since = Date.parse(conversation.quietSince ?? '')
-  if (!Number.isNaN(since)) {
-    const minutes = Math.floor((now.getTime() - since) / 60_000)
-    if (minutes < 1) return 'No activity'
-    const age = minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : minutes < 20160 ? `${Math.floor(minutes / 1440)}d` : `${Math.floor(minutes / 10080)}w`
-    return `No activity for ${age}`
-  }
-  return 'Waiting for you'
 }
-
-/** Agent types that say nothing beyond "a subagent", so the details leave them out. */
-const PLAIN_KINDS = new Set(['general-purpose', 'default'])
 
 /** The working subagents a chat shows, newest first, and how many more a "Show N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all. */
 export function helperRows(conversation: Conversation, showAll: boolean): { rows: ConversationHelper[]; more: number } {
-  const ordered = (conversation.helpers ?? []).filter((helper) => helper.state === 'working').sort(newestFirst)
+  const ordered = workingHelpersOf(conversation).sort(newestFirst)
   if (showAll || ordered.length <= HELPERS_SHOWN) return { rows: ordered, more: 0 }
   return { rows: ordered.slice(0, HELPERS_SHOWN), more: ordered.length - HELPERS_SHOWN }
 }
