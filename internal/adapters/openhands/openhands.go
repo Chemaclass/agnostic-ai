@@ -85,7 +85,7 @@ const (
 	target           = "openhands"
 	defaultAgentsDir = ".agents/agents"
 	defaultSkillsDir = ".agents/skills"
-	defaultSetupFile = ".openhands/setup.sh"
+	NativeSetupPath  = ".openhands/setup.sh"
 )
 
 var caps = emit.Capabilities{

@@ -78,10 +78,10 @@ const (
 	defaultMCPFile     = ".cursor/mcp.json"
 	// defaultReviewFile is the Bugbot basename; each file lands inside a
 	// `.cursor/` dir (root or per scope), the location Bugbot reads.
-	defaultReviewFile  = "BUGBOT.md"
-	defaultEnvironFile = ".cursor/environment.json"
-	defaultIgnoreFile  = ".cursorignore"
-	defaultHooksFile   = ".cursor/hooks.json"
+	defaultReviewFile     = "BUGBOT.md"
+	NativeEnvironmentPath = ".cursor/environment.json"
+	defaultIgnoreFile     = ".cursorignore"
+	defaultHooksFile      = ".cursor/hooks.json"
 )
 
 // reviewCharLimit is Bugbot's per-file cap: "Each rule is truncated at
@@ -508,7 +508,7 @@ func emitEnvironment(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryR
 	if err != nil {
 		return fmt.Errorf("cursor environment: %w", err)
 	}
-	path := emit.OutputEnvironmentFile(cfg, target, defaultEnvironFile)
+	path := emit.OutputEnvironmentFile(cfg, target, NativeEnvironmentPath)
 	return sess.WriteFile(path, string(raw)+"\n", dryRun)
 }
 

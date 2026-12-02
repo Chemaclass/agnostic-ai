@@ -12,8 +12,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/amp"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/copilot"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/cursor"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/ellipsis"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/openhands"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -68,7 +72,7 @@ var cloudEnvironmentGuides = map[string]cloudEnvironmentGuide{
 	"amp": {
 		Name:     "Amp",
 		Settings: []string{"Secrets and Environment Variables", "Pre-setup Script"},
-		Notes:    []string{"Amp runs the primary repository's executable .agents/setup when it prepares an orb."},
+		Notes:    []string{"Amp runs the primary repository's executable " + amp.NativeSetupPath + " when it prepares an orb."},
 	},
 	"ellipsis": {
 		Name:     "Ellipsis",
@@ -246,7 +250,7 @@ func cloudEnvironmentFiles(sess *adapters.Session, cfg *config.Config, bundle sp
 				add(filepath.ToSlash(filepath.Join(filepath.Dir(filepath.Dir(path)), "settings.json")), ".claude/settings.json")
 			}
 		case "cursor":
-			const native = ".cursor/environment.json"
+			const native = cursor.NativeEnvironmentPath
 			if path == filepath.ToSlash(filepath.Clean(cmp.Or(output.EnvironmentFile, native))) {
 				add(path, native)
 			}
@@ -255,12 +259,12 @@ func cloudEnvironmentFiles(sess *adapters.Session, cfg *config.Config, bundle sp
 				add(path, copilot.NativeSetupStepsPath)
 			}
 		case "openhands":
-			const setup = ".openhands/setup.sh"
+			const setup = openhands.NativeSetupPath
 			if path == filepath.ToSlash(filepath.Clean(cmp.Or(output.SetupFile, setup))) {
 				add(path, setup)
 			}
 		case "amp":
-			const setup, services = ".agents/setup", ".amp/services.yaml"
+			const setup, services = amp.NativeSetupPath, amp.NativeServicesPath
 			switch path {
 			case filepath.ToSlash(filepath.Clean(cmp.Or(output.SetupFile, setup))):
 				add(path, setup)
@@ -268,7 +272,7 @@ func cloudEnvironmentFiles(sess *adapters.Session, cfg *config.Config, bundle sp
 				add(path, services)
 			}
 		case "ellipsis":
-			if strings.HasPrefix(path, ".ellipsis/environments/") || output.EnvironmentFile != "" && path == filepath.ToSlash(filepath.Clean(output.EnvironmentFile)) {
+			if strings.HasPrefix(path, ellipsis.NativeEnvironmentDir+"/") || output.EnvironmentFile != "" && path == filepath.ToSlash(filepath.Clean(output.EnvironmentFile)) {
 				add(path, path)
 			}
 		}
@@ -299,15 +303,15 @@ func nativeCloudEnvironmentPaths(target string) []string {
 			return []string{path}
 		}
 	case "cursor":
-		return []string{".cursor/environment.json"}
+		return []string{cursor.NativeEnvironmentPath}
 	case "copilot":
 		return []string{copilot.NativeSetupStepsPath}
 	case "openhands":
-		return []string{".openhands/setup.sh"}
+		return []string{openhands.NativeSetupPath}
 	case "amp":
-		return []string{".agents/setup", ".amp/services.yaml"}
+		return []string{amp.NativeSetupPath, amp.NativeServicesPath}
 	case "ellipsis":
-		paths, _ := filepath.Glob(".ellipsis/environments/*.yaml")
+		paths, _ := filepath.Glob(ellipsis.NativeEnvironmentPath("*"))
 		return paths
 	}
 	return nil
