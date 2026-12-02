@@ -106,6 +106,24 @@ func TestEmit_Hook_LoopLimitEmitsOnlyWhenSet(t *testing.T) {
 	}
 }
 
+func TestEmit_Hook_LastPositiveLoopLimitWinsWithinAGroup(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "first", Meta: map[string]any{"event": "Stop", "command": "echo first", "loop_limit": 3}},
+		{Kind: spec.KindHook, Name: "second", Meta: map[string]any{"event": "Stop", "command": "echo second", "loop_limit": 7}},
+		{Kind: spec.KindHook, Name: "third", Meta: map[string]any{"event": "Stop", "command": "echo third", "loop_limit": -1}},
+		{Kind: spec.KindHook, Name: "no-command", Meta: map[string]any{"event": "Stop", "loop_limit": 9}},
+		{Kind: spec.KindHook, Name: "separate-event", Meta: map[string]any{"event": "SessionStart", "command": "echo session"}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".trae/hooks.json"))
+	if strings.Count(got, `"loop_limit"`) != 1 || !strings.Contains(got, `"loop_limit": 7`) {
+		t.Errorf("expected one loop_limit of 7 for Stop:\n%s", got)
+	}
+}
+
 // TestEmit_Hook_ClaudeStyleMatcherNotesCoverage is the two-vocabulary
 // trap: Trae's hook tool names spell the terminal tool `RunCommand`, so
 // a Claude-authored `matcher: Bash` parses as a valid regex and matches

@@ -1,6 +1,7 @@
 package windsurf
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -97,6 +98,36 @@ func TestEmit_Hooks_PromptTypeCarriesPromptField(t *testing.T) {
 	}
 	if strings.Contains(got, `"command"`) {
 		t.Errorf("a prompt hook must not also carry a command key:\n%s", got)
+	}
+}
+
+func TestEmit_Hooks_MixedEntriesKeepInputAndFieldOrder(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "first", Meta: map[string]any{
+			"event": "UserPromptSubmit", "command": "echo first",
+		}},
+		{Kind: spec.KindHook, Name: "prompt", Meta: map[string]any{
+			"event": "UserPromptSubmit", "type": "prompt", "prompt": "Check the prompt", "timeout": 9,
+		}},
+		{Kind: spec.KindHook, Name: "last", Meta: map[string]any{
+			"event": "UserPromptSubmit", "command": "echo last",
+		}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	got := adaptertest.ReadFile(t, filepath.Join(dir, ".devin/hooks.v1.json"))
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, []byte(got)); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, got)
+	}
+	const want = `{"UserPromptSubmit":[{"matcher":"","hooks":[` +
+		`{"type":"command","command":"echo first"},` +
+		`{"type":"prompt","prompt":"Check the prompt","timeout":9},` +
+		`{"type":"command","command":"echo last"}]}]}`
+	if compact.String() != want {
+		t.Errorf("mixed hook group bytes differ:\n%s", got)
 	}
 }
 
