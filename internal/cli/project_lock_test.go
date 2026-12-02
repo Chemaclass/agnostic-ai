@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -358,6 +359,9 @@ func TestProjectPreviews_DoNotTouchLock(t *testing.T) {
 
 func startProjectLockHelper(t *testing.T, dir, mode string) *exec.Cmd {
 	t.Helper()
+	if !filelock.NativeSupported {
+		t.Skip("project locks use a native cross-process lock")
+	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProjectLockHelperProcess$")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "AGNOSTIC_AI_PROJECT_LOCK_HELPER="+mode)
