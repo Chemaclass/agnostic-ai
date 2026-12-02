@@ -473,6 +473,8 @@ its binary. It imports nothing from the `agnostic-ai` module: what it knows
 about conversations comes over the server's API, documented under
 [serve](../docs/site/content/docs/cli-reference/inspect.md).
 
+Source installs can build this folder on its own. The platform-specific file sharing and rename functions in `internal/atomicfile` mirror the CLI's copies, and a root test compares those two source files.
+
 ## Test it
 
 ```sh
