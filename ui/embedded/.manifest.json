@@ -2,10 +2,11 @@
   "version": 1,
   "inputs": {
     "../companion/frontend/menu.json": "21033dd100ac12ca9883981789edbfaad96f43970af9c543ef1c63d230e43954",
+    "../companion/frontend/session-list.mjs": "4b27556e45292570dc5a93f469c0985001df218800314dd9a5dea05e5545323d",
     "index.html": "69111cccd9aaa156cb79e3b800aa2941daa2fcbb5dd1d278c4e88109743083fa",
     "package-lock.json": "b18e5964278b25e3ab9ffa0db4ab15940fc58526914fc2579b3b1b6e4265c83d",
     "package.json": "5b050eb1705e0cb7b443e672db0c1ebbd49ee75605192f8caeda63e027ba9ef8",
-    "scripts/bundle.mjs": "523682009fbeea8608e670d3e07dce982905766d11d67ce5993a211e0c4b3b9a",
+    "scripts/bundle.mjs": "1ea1033d1ec80c8949a68aa9ca2e2222b602a779a735f80c7cc72ad0711c27ea",
     "scripts/computed-styles.mjs": "e2e6a50fdd20eec92232a81c11af34fe181f215ddbb80efd85e70fa8e4f8d30c",
     "src/App.tsx": "60096239bf03533760196b5d7edce0ab9be70e88419259991afcf53fe45356ac",
     "src/api.test.ts": "e829b41b2de3190d2dfceecd7ddb8a8330f47da405f274a8940aa39bf055c5c1",
@@ -125,7 +126,7 @@
     "src/model/conversation-actions.ts": "4319e1b068b002741628fd9e63d217821a0565abd32e8f2b1648948ad14dd938",
     "src/model/conversations.bench.ts": "2f1dba44db16204768e07c031b72f00567637230e30d649e78427c1be33da636",
     "src/model/conversations.test.ts": "5c2e0bb1789013780c152a985f16f5e56cac91709da0696756693297a2086c4a",
-    "src/model/conversations.ts": "d7e5e89edb0b6fc70a844a8d41a4be7aaa92127dd0fe97287e7e671083874b66",
+    "src/model/conversations.ts": "7aa80aa8d75d4697521db1a228b95971e8a1145c3bd73551f140f93c65c09318",
     "src/model/counts.ts": "3137b095f150c43814ccabc931124cfbff4d22da0c0368d94b5b7c14b5ccac4b",
     "src/model/documentation.test.ts": "48f4a8c5c5836e0f1647346d607815aa46ecebd3e8a83dd3809c4ba9286e49c3",
     "src/model/documentation.ts": "ef26f6853695c2ab5bd2eb216ceb2eaf9d1eb9e8d22fd18fb10068bf6bf0b033",
@@ -171,6 +172,7 @@
     "src/model/search.ts": "c1af550f68aaddca2e19e2118385021676591b7e3f170d0be07a5693c25aa8fa",
     "src/model/section-tabs.test.ts": "a2651a9a19a9f088574c759ea9a70ef682a4d355dcdd3b66095c724d69849973",
     "src/model/section-tabs.ts": "dca9e65b90fa21dbe9fb57732d72568902c14c148c824ace5ca30d425e53980c",
+    "src/model/session-list-parity.test.ts": "63a6ca9d4ac3bd9d46a19abbbfa20797f6d5e0d81060c135d5af0cdca16b2a54",
     "src/model/spec-move.test.ts": "3457ea4b60faf55f054c5d170861d9aa1dd0a0daddee5f12924b8963e292898a",
     "src/model/spec-move.ts": "fcd04d7a8904bc0d9555c234ca149bce4237d918f265177616fcf1635e2b57b5",
     "src/model/testing.ts": "f90c0eaab647a088e35ce7bdf3be3fc64b63170bee97193675fbe49ea49bcee6",
@@ -195,7 +197,7 @@
     "src/styles/tokens.test.ts": "01f232165f87c9188925afcc37d808f0b36d4ed633e13ea7af3d1a66eda17a42",
     "src/styles/tools.css": "0b0cd82e4001fe35812dfe262a7468f43e54734354dbf86d1baf86735e61c647",
     "src/vite-env.d.ts": "fcd8a55282e43505f71ffc988bd13f76075931d341ae48581f765a60ed1346b5",
-    "tsconfig.json": "92730f301e12c45bbf33095c177dbd538b6f1b79bed1ed96a917a875c5a991e7",
+    "tsconfig.json": "b47b3c0567744f2ca6e35ab10b4434ac0821b4dee4bb603356c52769534e07f4",
     "vite.config.ts": "13b79b3f5c516d369e706d5e9eb4edb90eaed93260f4bfeb8d46771b1e806bb2"
   },
   "files": {
@@ -207,12 +209,12 @@
     "assets/factory-BoHOi7Sc.svg": "cf77d7924ae55addfa704bfdf6ceb252cb81351376089c2cd392ca250662920b",
     "assets/fraunces-500-BRG80hqk.woff2": "c4b121e21d4498429d652c5596eab6ee60b4a1b7f81690b3c9735b5a35d08e9a",
     "assets/fraunces-600-E8DYUzaB.woff2": "ca2d49b857fdc9d672315404239ec6442f487f98d742ad73cb89922aa5f802b7",
-    "assets/index-B0pzMz5u.js": "d60fe9c7cf598992633fb414cae20b1993151376b7999cc16f0955bc02ecf8f1",
+    "assets/index-CUdpvOnP.js": "24119729f24c6b0caed25ba1d1bd6bfb8eeaca2f1d8f8414c18aa08673536269",
     "assets/index-X5H-p_Aw.css": "d96d861d27792f21e02dfd86653328266386d718b5528626d1fe2b5bbe9c1121",
     "assets/openhands-D4PBtzl3.svg": "bd25a937147d458634203f802bb3d92a361696b3e62d9e77dd23a3682c048b02",
     "assets/overview.mock-Blujiy6f.js": "4aa28bcedc4668c3fcb25c93fa05e6fe19663eec6e9ac07e47c29a94734e690e",
     "assets/qoder-Dbj-V8Oc.svg": "fa9e0ebf4c8ca0628e5383a85fa14fe0fc47c20af76ed11be0505be64a6191a3",
-    "index.html": "d6d5f073b7f32820774e0f8a0ad3e5d20968ea0fc547a925f05ea5dab25d44d9",
+    "index.html": "6e6d17abebadb176867e4a9670d4443902341b85211f3e2daba1463e598c98e4",
     "third-party-notices.txt": "53536b1c45ee962b1274daeeac604aeb3d8ee36c4152568281d52762bad2afd3"
   }
 }
