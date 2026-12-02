@@ -8,6 +8,9 @@ import (
 	"sync"
 )
 
+// NativeSupported reports whether locks work across processes.
+const NativeSupported = false
+
 // heldLocks names the lock files this process holds. These systems,
 // such as the browser build, run one process on files nothing else
 // shares, so a lock only has to exclude the requests of this process.
