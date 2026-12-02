@@ -211,11 +211,14 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 		}
 	}
 	vals := VarsFor(cfg, target)
+	forms := ReferenceFormsFor(target)
 	for i := range out.Rules {
 		out.Rules[i].Body, _ = ExpandVars(out.Rules[i].Body, vals)
-		out.Rules[i].Body, _ = ExpandRefs(out.Rules[i].Body, RefForms[target])
+		out.Rules[i].Body, _ = ExpandRefs(out.Rules[i].Body, forms)
 	}
-	noteSharedDocumentRefs(n, cfg, target, grouped)
+	if len(forms) > 0 {
+		noteSharedDocumentRefs(n, cfg, target, grouped)
+	}
 	sections, err := scopedReviewSections(cfg, target, reviews, grouped)
 	if err != nil {
 		return out, nil, err
@@ -688,9 +691,6 @@ func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, sc
 // that otherwise renders its own form. A target with no forms is noted
 // where its bundle is expanded.
 func noteSharedDocumentRefs(n *Notes, cfg *config.Config, target string, grouped map[string][]spec.Entry) {
-	if len(RefForms[target]) == 0 {
-		return
-	}
 	counts := map[string]int{}
 	seen := map[string]bool{}
 	for path, rules := range grouped {

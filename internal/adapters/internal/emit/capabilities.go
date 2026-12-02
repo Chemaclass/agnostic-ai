@@ -18,8 +18,9 @@ type Capabilities struct {
 	// Target is the adapter name used in user-facing messages.
 	Target string
 	// Supports lists the spec kinds this adapter emits natively.
-	Supports []spec.Kind
-	Scope    ScopeCapabilities
+	Supports       []spec.Kind
+	Scope          ScopeCapabilities
+	ReferenceForms map[string]string
 	// AgentFields lists the portable agent fields from
 	// trackedAgentFields that this adapter writes, or drops under a
 	// coverage note of its own. Every other tracked field an agent sets

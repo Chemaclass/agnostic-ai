@@ -170,8 +170,12 @@ const (
 )
 
 var caps = emit.Capabilities{
-	Target:   target,
-	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindHook, spec.KindSettings, spec.KindEnvironment},
+	// These forms apply to Copilot CLI.
+	// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli
+	// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills
+	ReferenceForms: map[string]string{emit.RefAgent: "the %s agent", emit.RefSkill: "the /%s skill"},
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindHook, spec.KindSettings, spec.KindEnvironment},
 	// effort: agent.go notes the unmapped field and native alternatives.
 	AgentFields:    []string{"effort"},
 	SettingsFields: []string{"effort"},
@@ -201,6 +205,8 @@ func (Adapter) ProtectedPaths() (enforcement, reason string) {
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
+
+func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	settings := []spec.Entry{e}

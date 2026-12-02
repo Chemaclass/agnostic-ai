@@ -89,6 +89,9 @@ var (
 )
 
 var caps = emit.Capabilities{
+	// https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly
+	// https://code.claude.com/docs/en/skills#control-who-invokes-a-skill
+	ReferenceForms: map[string]string{emit.RefAgent: "the %s subagent", emit.RefSkill: "/%s"},
 	SkillFields:    emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindEnvironment},
@@ -109,6 +112,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
+
+func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
 
 func (Adapter) GitignoreHints(cfg *config.Config) []string {
 	// gitignore patterns are always forward-slashed, so normalize the

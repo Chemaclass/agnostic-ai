@@ -125,7 +125,11 @@ var (
 )
 
 var caps = emit.Capabilities{
-	Target: target,
+	// Codex documents a skill sigil and uses neutral phrasing for agents.
+	// https://learn.chatgpt.com/docs/agent-configuration/subagents.md
+	// https://learn.chatgpt.com/docs/build-skills.md#how-chatgpt-and-codex-use-skills
+	ReferenceForms: map[string]string{emit.RefSkill: "$%s"},
+	Target:         target,
 	// Codex consumes agents, rules, skills, MCP servers via
 	// .codex/config.toml, and lifecycle hooks via .codex/hooks.json.
 	// Commands stay declared-supported but emit only behind
@@ -155,6 +159,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
+
+func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {
 	switch e.Kind {

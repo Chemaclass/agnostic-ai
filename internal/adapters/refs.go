@@ -2,6 +2,16 @@ package adapters
 
 import "github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 
+func init() { emit.ReferenceFormsFor = referenceFormsFor }
+
+func referenceFormsFor(target string) map[string]string {
+	adapter, ok := registry[target].(interface{ ReferenceForms() map[string]string })
+	if !ok {
+		return nil
+	}
+	return adapter.ReferenceForms()
+}
+
 // Keywords of the {{$AGENT:<name>}} and {{$SKILL:<name>}} body references.
 const (
 	RefAgent = emit.RefAgent
