@@ -165,12 +165,12 @@ type View struct {
 	MailboxClaims *MailboxClaims `json:"mailboxClaims,omitempty"`
 	// ApprovalsMode is the loosest active approvals mode for the list.
 	// It is empty when no approvals route is active.
-	ApprovalsMode   string         `json:"approvalsMode,omitempty"`
-	CPUCores        int            `json:"cpuCores,omitempty"`
-	CPUTotalPercent int            `json:"cpuTotalPercent,omitempty"`
-	CPUSampling     bool           `json:"cpuSampling,omitempty"`
-	Tools           []Source       `json:"tools"`
-	Conversations   []Conversation `json:"conversations"`
+	ApprovalsMode     string         `json:"approvalsMode,omitempty"`
+	CPUCores          int            `json:"cpuCores,omitempty"`
+	CPUTotalPercent   int            `json:"cpuTotalPercent,omitempty"`
+	CPURefreshSeconds int            `json:"cpuRefreshSeconds,omitempty"`
+	Tools             []Source       `json:"tools"`
+	Conversations     []Conversation `json:"conversations"`
 	// Pinned is ScanOptions.NeedsYou: rows that need the person whatever
 	// their state.
 	Pinned   map[Ref]bool `json:"-"`

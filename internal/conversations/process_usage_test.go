@@ -277,18 +277,18 @@ func TestFillCPU_RejectsReusedPIDAndKeepsNewerScanState(t *testing.T) {
 	}
 	current.cpuRead = 3
 	second := Ref{Tool: ToolClaude, ID: "second"}
-	now = now.Add(cpuSampleInterval)
+	now = now.Add(cpuRetryInterval)
 	current.cpuRoots[ref] = cpuRoot{pid: 10, observedAt: now}
 	current.cpuRoots[second] = current.cpuRoots[ref]
 	scanner.FillCPU(&current)
 	older := View{cpuRead: 2, Conversations: []Conversation{row}, cpuRoots: map[Ref]cpuRoot{ref: current.cpuRoots[ref]}}
 	scanner.FillCPU(&older)
-	if !older.CPUSampling || older.Conversations[0].CPUPercent != 0 || older.CPUTotalPercent != 0 {
+	if older.CPURefreshSeconds != 5 || older.Conversations[0].CPUPercent != 0 || older.CPUTotalPercent != 0 {
 		t.Errorf("superseded scan attributed a newer shared sample: %+v", older)
 	}
 	idle := View{cpuRead: 1}
 	scanner.FillCPU(&idle)
-	if scanner.CPUStamp() == "" || !idle.CPUSampling {
+	if scanner.CPUStamp() == "" || idle.CPURefreshSeconds != 5 {
 		t.Error("the older response or server stopped polling while a newer scan was working")
 	}
 }
@@ -323,6 +323,9 @@ func TestScan_UsesOnlyTheCodexWriterForCPU(t *testing.T) {
 			view := scanner.Scan(context.Background(), ScanOptions{CPU: true})
 			scanner.FillCPU(&view)
 			row := byID(t, view, idCache)
+			if tc.name == "reader only" && view.CPURefreshSeconds != 30 {
+				t.Errorf("unverified reader refreshes after %d seconds", view.CPURefreshSeconds)
+			}
 			if held[lock] == 0 {
 				reply := Open(context.Background(), row, scanner.Processes, nil)
 				if reply.Opened || reply.Command != "" {
@@ -350,7 +353,7 @@ func (p *failingCPUProcesses) Usage(ProcessUsageSample) (ProcessUsageSample, err
 }
 
 func TestFillCPU_FailedSampleFallsBackAndRetries(t *testing.T) {
-	now := time.Unix(120, 0)
+	now := time.Unix(155, 0)
 	processes := &failingCPUProcesses{}
 	s := Scanner{Now: func() time.Time { return now }, Processes: processes}
 	scan := func() View {
@@ -358,19 +361,23 @@ func TestFillCPU_FailedSampleFallsBackAndRetries(t *testing.T) {
 		s.FillCPU(&v)
 		return v
 	}
-	if v := scan(); v.CPUSampling || v.CPUTotalPercent != 0 {
+	if v := scan(); v.CPURefreshSeconds != 30 || v.CPUTotalPercent != 0 {
 		t.Errorf("failed sample = %+v", v)
 	}
 	stamp := s.CPUStamp()
 	now = now.Add(5 * time.Second)
-	if v := scan(); v.CPUSampling || processes.attempts != 1 || s.CPUStamp() != stamp {
-		t.Errorf("fast retry at five seconds: sampling %v, attempts %d", v.CPUSampling, processes.attempts)
+	if v := scan(); v.CPURefreshSeconds != 30 || processes.attempts != 1 || s.CPUStamp() != stamp {
+		t.Errorf("fast retry at five seconds: sampling %v, attempts %d", v.CPURefreshSeconds, processes.attempts)
 	}
-	now = now.Add(25 * time.Second)
+	now = now.Add(20 * time.Second)
+	if s.CPUStamp() != stamp {
+		t.Error("retry tag changed at a wall-clock boundary before its deadline")
+	}
+	now = now.Add(5 * time.Second)
 	if s.CPUStamp() == stamp {
 		t.Error("unchanged ETag would prevent retry")
 	}
-	if v := scan(); !v.CPUSampling || v.CPUTotalPercent != 25 || processes.attempts != 2 {
-		t.Errorf("recovered sampling=%v total=%d attempts=%d", v.CPUSampling, v.CPUTotalPercent, processes.attempts)
+	if v := scan(); v.CPURefreshSeconds != 5 || v.CPUTotalPercent != 25 || processes.attempts != 2 {
+		t.Errorf("recovered sampling=%v total=%d attempts=%d", v.CPURefreshSeconds, v.CPUTotalPercent, processes.attempts)
 	}
 }

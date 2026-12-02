@@ -215,14 +215,14 @@ describe('conversation CPU', () => {
     expect(conversationCPULoad(undefined)).toBeUndefined()
   })
 
-  it('normalizes positive integer CPU fields and a boolean sampling signal', () => {
+  it('normalizes positive integer CPU fields and supported refresh intervals', () => {
     const [row] = fixture.conversations
-    const raw = { ...fixture, cpuSampling: true, cpuTotalPercent: 620, cpuCores: 10, conversations: [{ ...row, cpuPercent: 180 }] }
+    const raw = { ...fixture, cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10, conversations: [{ ...row, cpuPercent: 180 }] }
     const known = normalizeConversationsView(raw)
-    expect(known).toMatchObject({ cpuSampling: true, cpuTotalPercent: 620, cpuCores: 10 })
+    expect(known).toMatchObject({ cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10 })
     expect(known.conversations[0].cpuPercent).toBe(180)
-    const unknown = normalizeConversationsView({ ...raw, cpuSampling: 'yes', cpuTotalPercent: 1.5, cpuCores: 0, conversations: [{ ...row, cpuPercent: '180' }] })
-    expect(unknown.cpuSampling).toBeUndefined()
+    const unknown = normalizeConversationsView({ ...raw, cpuRefreshSeconds: 'yes', cpuTotalPercent: 1.5, cpuCores: 0, conversations: [{ ...row, cpuPercent: '180' }] })
+    expect(unknown.cpuRefreshSeconds).toBeUndefined()
     expect(unknown.cpuTotalPercent).toBeUndefined()
     expect(unknown.cpuCores).toBeUndefined()
     expect(unknown.conversations[0].cpuPercent).toBeUndefined()
@@ -241,7 +241,7 @@ describe('loaded weeks', () => {
     expect(sameFirstPage(kept, page({ tools: [{ tool: 'claude', label: 'Claude Code', found: true, count: 2, shown: 1 }] }))).toBe(false)
     expect(sameFirstPage(kept, page({ next: undefined }))).toBe(false)
     expect(sameFirstPage(kept, page({ needsYou: 2 }))).toBe(false)
-    expect(sameFirstPage(kept, page({ cpuSampling: true }))).toBe(false)
+    expect(sameFirstPage(kept, page({ cpuRefreshSeconds: 5 }))).toBe(false)
     expect(sameFirstPage(kept, page({ cpuTotalPercent: 620 }))).toBe(false)
     expect(sameFirstPage(kept, page({ cpuCores: 10 }))).toBe(false)
     expect(sameFirstPage(kept, page({ conversations: [conversation({ id: 'a', cpuPercent: 180 })] }))).toBe(false)

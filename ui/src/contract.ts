@@ -1061,7 +1061,7 @@ export interface ConversationsView {
   /** How many conversations are `blocked` or `unread`, across every age and tool the server lists, whatever the page or the search. */
   needsYou?: number
   /** The server is sampling local working sessions, including before the first result is ready. */
-  cpuSampling?: boolean
+  cpuRefreshSeconds?: number
   /** CPU used by every known working local session. 100 is one full core. */
   cpuTotalPercent?: number
   /** The number of CPU cores used to calculate the whole-machine share. */

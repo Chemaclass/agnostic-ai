@@ -1079,7 +1079,7 @@ test.describe('conversations by week', () => {
   test('samples CPU every five seconds when offered and restores the ordinary refresh', async ({ page }) => {
     await page.clock.install({ time: NOW })
     await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
-    const data = { ...structuredClone(conversations), cpuSampling: true, cpuCores: 10, cpuTotalPercent: 0 }
+    const data = { ...structuredClone(conversations), cpuRefreshSeconds: 5, cpuCores: 10, cpuTotalPercent: 0 }
     const [chat] = data.conversations
     chat.workingSince = NOW.toISOString()
     const mocks = await mockServer(page, opened, () => ({ json: data }), false)
@@ -1116,7 +1116,7 @@ test.describe('conversations by week', () => {
     await expect(page.locator('.section-search-status')).toBeEmpty()
     await expect(total).toContainText('load 72%')
 
-    data.cpuSampling = false
+    data.cpuRefreshSeconds = 0
     delete chat.cpuPercent
     data.cpuTotalPercent = 0
     await page.clock.runFor(5000)
@@ -1127,6 +1127,22 @@ test.describe('conversations by week', () => {
     expect(mocks.views).toHaveLength(ordinary)
     await page.clock.runFor(25_000)
     await expect.poll(() => mocks.views.length).toBe(ordinary + 1)
+  })
+
+  test('retries CPU when the current page has no working row', async ({ page }) => {
+    await page.clock.install({ time: NOW })
+    await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
+    const data = { ...structuredClone(conversations), conversations: [], cpuRefreshSeconds: 30, cpuCores: 10, cpuTotalPercent: 0 }
+    const mocks = await mockServer(page, opened, () => ({ json: data }), false)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Conversations', exact: true })).toBeVisible()
+    const initial = mocks.views.length
+    data.cpuRefreshSeconds = 5
+    data.cpuTotalPercent = 620
+    await page.clock.runFor(29_999)
+    expect(mocks.views).toHaveLength(initial)
+    await page.clock.runFor(1)
+    await expect(page.locator('.conversation-cpu-total')).toContainText('load 62%')
   })
 
   test('discovers a new turn on a visible idle row and keeps loaded history', async ({ page }) => {

@@ -41,8 +41,8 @@ func TestConversationsHandler_RefreshesCPUWithUnchangedStores(t *testing.T) {
 	writeTestFile(t, path, `{"pid":4242,"sessionId":"`+inProject+`","status":"busy"}`)
 
 	get, decode := cpuListRequests(t, handler)
-	if view := decode(get("")); view.CPUTotalPercent != 50 || !view.CPUSampling || view.CPUCores == 0 {
-		t.Fatalf("first CPU sample = %d%%, cores = %d, sampling = %v", view.CPUTotalPercent, view.CPUCores, view.CPUSampling)
+	if view := decode(get("")); view.CPUTotalPercent != 50 || view.CPURefreshSeconds != 5 || view.CPUCores == 0 {
+		t.Fatalf("first CPU sample = %d%%, cores = %d, sampling = %v", view.CPUTotalPercent, view.CPUCores, view.CPURefreshSeconds)
 	}
 	warm := get("")
 	if rec := get(warm.Header().Get("ETag")); rec.Code != http.StatusNotModified || reads != 1 {
@@ -64,8 +64,8 @@ func TestConversationsHandler_RefreshesCPUWithUnchangedStores(t *testing.T) {
 	}
 	writeTestFile(t, path, `{"pid":4242,"sessionId":"`+inProject+`","status":"idle"}`)
 	seconds.Store(10)
-	if view := decode(get(now.Header().Get("ETag"))); view.CPUSampling || view.CPUTotalPercent != 0 || reads != 2 {
-		t.Errorf("idle update = %d%%, sampling = %v, reads = %d", view.CPUTotalPercent, view.CPUSampling, reads)
+	if view := decode(get(now.Header().Get("ETag"))); view.CPURefreshSeconds != 0 || view.CPUTotalPercent != 0 || reads != 2 {
+		t.Errorf("idle update = %d%%, sampling = %v, reads = %d", view.CPUTotalPercent, view.CPURefreshSeconds, reads)
 	}
 }
 

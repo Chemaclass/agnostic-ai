@@ -340,7 +340,7 @@ function mailboxThread(now, { count, status, state, id }) {
   }
 }
 
-const CPU_USAGE = { cpuSampling: true, cpuTotalPercent: 620, cpuCores: 10 }
+const CPU_USAGE = { cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10 }
 
 function cpuSessions(now) {
   const workingSince = new Date(now - MINUTE).toISOString()

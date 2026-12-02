@@ -286,7 +286,7 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
     ...(typeof v.matches === 'number' ? { matches: v.matches } : {}),
     ...(typeof v.needsYou === 'number' && Number.isSafeInteger(v.needsYou) && v.needsYou >= 0 ? { needsYou: v.needsYou } : {}),
     ...(typeof v.cloudNote === 'string' && v.cloudNote !== '' ? { cloudNote: v.cloudNote } : {}),
-    cpuSampling: typeof v.cpuSampling === 'boolean' ? v.cpuSampling : undefined,
+    cpuRefreshSeconds: v.cpuRefreshSeconds === 5 || v.cpuRefreshSeconds === 30 ? v.cpuRefreshSeconds : undefined,
     cpuTotalPercent: positiveInteger(v.cpuTotalPercent),
     cpuCores: positiveInteger(v.cpuCores),
     tools: arr(v.tools).map(normalizeConversationSource),

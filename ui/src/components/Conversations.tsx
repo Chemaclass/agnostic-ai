@@ -24,7 +24,6 @@ const SEARCH_NOTE = 'Search covers every conversation, loaded or not.'
 // How long typing pauses before the search goes to the server.
 const SEARCH_PAUSE_MS = 300
 const WORKING_REFRESH_MS = 30_000
-const CPU_REFRESH_MS = 5_000
 
 const MOCK_OPEN_MESSAGE = 'Mock data: opening a conversation needs agnostic-ai view running.'
 
@@ -344,8 +343,8 @@ export function ConversationsPage() {
   const liveLocal = matching.some(({ live, tool, app }) => live &&
     (tool === 'claude' || tool === 'codex') && app !== 'cloud' && app !== 'chat' && app !== 'cowork')
   const refreshWorking = app.source.kind === 'api' && (nextMinute !== undefined || liveLocal)
-  const cpuSampling = app.source.kind === 'api' && pages[0]?.cpuSampling
-  const refreshInterval = cpuSampling ? CPU_REFRESH_MS : refreshWorking ? WORKING_REFRESH_MS : undefined
+  const cpuRefreshSeconds = app.source.kind === 'api' ? pages[0]?.cpuRefreshSeconds : undefined
+  const refreshInterval = cpuRefreshSeconds ? cpuRefreshSeconds * 1000 : refreshWorking ? WORKING_REFRESH_MS : undefined
   useEffect(() => {
     if (refreshInterval === undefined) return
     const timer = window.setInterval(refreshWhileWorking, refreshInterval)

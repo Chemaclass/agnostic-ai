@@ -136,7 +136,7 @@ export function conversationCPULoad(view: Pick<ConversationsView, 'cpuTotalPerce
 
 /** Whether two first pages have the same visible content, ignoring when they were read. */
 export function sameFirstPage(a: ConversationsView, b: ConversationsView): boolean {
-  if (a.cloudNote !== b.cloudNote || a.cpuSampling !== b.cpuSampling ||
+  if (a.cloudNote !== b.cloudNote || a.cpuRefreshSeconds !== b.cpuRefreshSeconds ||
     a.cpuTotalPercent !== b.cpuTotalPercent || a.cpuCores !== b.cpuCores) return false
   const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.next !== undefined])
   return shown(a) === shown(b)

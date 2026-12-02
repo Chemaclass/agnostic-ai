@@ -30,28 +30,43 @@ type cpuRoot struct {
 	helpers    []cpuRoot
 }
 
+func (cache cpuUsageCache) refreshSeconds() int {
+	switch {
+	case !cache.retryAt.IsZero():
+		return int(cpuRetryInterval / time.Second)
+	case !cache.at.IsZero():
+		return int(cpuSampleInterval / time.Second)
+	default:
+		return 0
+	}
+}
+
 func (s *Scanner) CPUStamp() string {
-	interval := s.cpuInterval.Load()
-	if interval == 0 {
+	s.cpuMu.Lock()
+	defer s.cpuMu.Unlock()
+	if !s.cpu.retryAt.IsZero() {
+		deadline := s.cpu.retryAt
+		return "retry/" + strconv.FormatInt(deadline.UnixNano(), 10) + "/" + strconv.FormatBool(!s.Now().Before(deadline))
+	}
+	if s.cpu.at.IsZero() {
 		return ""
 	}
-	return strconv.FormatInt(s.Now().UnixNano()/interval, 10)
+	return strconv.FormatInt(s.Now().UnixNano()/int64(cpuSampleInterval), 10)
 }
 
 func (s *Scanner) FillCPU(view *View) {
 	s.cpuMu.Lock()
 	defer s.cpuMu.Unlock()
+	defer func() { view.CPURefreshSeconds = s.cpu.refreshSeconds() }()
 	if view.cpuRead < s.cpuApplied {
-		view.CPUSampling = s.cpuInterval.Load() == int64(cpuSampleInterval)
 		return
 	}
 	s.cpuApplied = view.cpuRead
 	if len(view.cpuRoots) == 0 {
-		s.cpuInterval.Store(0)
 		s.cpu = cpuUsageCache{}
 		return
 	}
-	now := s.Now().Truncate(cpuSampleInterval)
+	now := s.Now()
 	if now.Before(s.cpu.retryAt) {
 		return
 	}
@@ -61,12 +76,11 @@ func (s *Scanner) FillCPU(view *View) {
 			delete(s.cpu.ready, ref)
 		}
 	}
-	if !now.Equal(s.cpu.at) {
-		s.cpu.at = now
+	if bucket := now.Truncate(cpuSampleInterval); !bucket.Equal(s.cpu.at) {
+		s.cpu.at = bucket
 		sample, err := s.Processes.Usage(s.cpu.last)
 		if err != nil {
 			s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
-			s.cpuInterval.Store(int64(cpuRetryInterval))
 			return
 		}
 		s.cpu.usage = newCPUUsage(s.cpu.last, sample)
@@ -82,9 +96,12 @@ func (s *Scanner) FillCPU(view *View) {
 				}
 			}
 		}
+		if len(s.cpu.sampled) == 0 {
+			s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
+			return
+		}
+		s.cpu.retryAt = time.Time{}
 	}
-	s.cpuInterval.Store(int64(cpuSampleInterval))
-	view.CPUSampling = true
 	s.cpu.fill(view)
 }
 

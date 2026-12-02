@@ -134,11 +134,10 @@ type Scanner struct {
 	// search holds the latest search's matches for its later pages.
 	search keptSearch
 
-	cpuMu       sync.Mutex
-	cpu         cpuUsageCache
-	cpuInterval atomic.Int64
-	cpuReads    uint64
-	cpuApplied  uint64
+	cpuMu      sync.Mutex
+	cpu        cpuUsageCache
+	cpuReads   uint64
+	cpuApplied uint64
 
 	// lastReadMu guards lastRead apart from mu: an open reads it without
 	// waiting for a scan to end.
