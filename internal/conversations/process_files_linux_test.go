@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -142,6 +143,32 @@ func TestSystemProcesses_LinuxHoldersFindHardLinksAlongsideMissingFiles(t *testi
 		if got, err := processes.Holders(paths); err != nil || !maps.Equal(got, want) {
 			t.Errorf("named holders for %v = %v, %v, want %v", paths, got, err, want)
 		}
+	}
+}
+
+func TestProcProcessFiles_FindsTheStoreNameOnANestedMount(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "session store\U000000A0folder")
+	nested := filepath.Join(dir, "nested")
+	path := filepath.Join(nested, "held.lock")
+	write(t, path, "")
+	folder, err := os.Open(nested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = folder.Close() })
+	alias := filepath.Join("/proc/self/fd", strconv.FormatUint(uint64(folder.Fd()), 10), "held.lock")
+	proc := t.TempDir()
+	write(t, filepath.Join(proc, "self", "mountinfo"), "12 10 0:1 /original "+strings.ReplaceAll(nested, " ", `\040`)+" rw - ext4 /dev/test rw\n")
+	write(t, filepath.Join(proc, "21", "comm"), "node\n")
+	fds := filepath.Join(proc, "21", "fd")
+	if err := os.Mkdir(fds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(alias, filepath.Join(fds, "3")); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := procProcessFiles(proc).holdersUnder(dir); err != nil || held[path] != 21 {
+		t.Errorf("held = %v, %v, want the lock under its store name", held, err)
 	}
 }
 

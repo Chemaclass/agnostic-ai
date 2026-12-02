@@ -94,6 +94,7 @@ func (proc procProcessFiles) holdersUnder(dir string) (map[string]int, error) {
 	}
 	mount := holderMount(resolved)
 	prefix := strings.TrimSuffix(resolved, "/") + "/"
+	nestedMount := proc.hasMountUnder(prefix)
 	var linkedNames map[processFileID]string
 	held, err := proc.scanHolders(func(ctx context.Context, descriptor string) string {
 		open, err := os.Readlink(descriptor)
@@ -117,9 +118,9 @@ func (proc procProcessFiles) holdersUnder(dir string) (map[string]int, error) {
 			return ""
 		}
 		// An unlinked descriptor name can still have a live hard link in the store.
-		if info.Nlink == 1 && !strings.HasSuffix(open, " (deleted)") {
+		if !nestedMount && info.Nlink == 1 && !strings.HasSuffix(open, " (deleted)") {
 			// A second view of a bind-mounted store can name the same inode.
-			if id.device != uint64(store.Dev) || mount != 0 && mount == holderMount(descriptor) {
+			if info.Dev != store.Dev || mount != 0 && mount == holderMount(descriptor) {
 				return ""
 			}
 		}
@@ -140,7 +141,7 @@ type processFileID struct {
 }
 
 func processFileIdentity(info unix.Stat_t) processFileID {
-	return processFileID{device: uint64(info.Dev), inode: uint64(info.Ino)}
+	return processFileID{device: uint64(info.Dev), inode: info.Ino} //nolint:unconvert // Linux MIPS uses a 32-bit device ID.
 }
 
 func holderMount(path string) uint64 {
@@ -149,6 +150,22 @@ func holderMount(path string) uint64 {
 		return 0
 	}
 	return info.Mnt_id
+}
+
+func (proc procProcessFiles) hasMountUnder(prefix string) bool {
+	raw, err := os.ReadFile(filepath.Join(string(proc), "self", "mountinfo"))
+	if err != nil {
+		return true
+	}
+	// The mount-point field escapes these four characters even within a path.
+	prefix = strings.NewReplacer(`\`, `\134`, " ", `\040`, "\t", `\011`, "\n", `\012`).Replace(prefix)
+	for line := range strings.Lines(string(raw)) {
+		fields := strings.SplitN(line, " ", 6)
+		if len(fields) > 4 && strings.HasPrefix(fields[4], prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func holderLinkedNames(ctx context.Context, resolved, dir string) map[processFileID]string {
