@@ -1,10 +1,10 @@
 package goose
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -100,9 +100,7 @@ func buildHooksInto(notes *emit.Notes, hooks []spec.Entry, scriptDirs ...string)
 }
 
 func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, map[string]any) string, rewriteBare func(string) string) *hooksDoc {
-	type groupKey struct{ event, matcher string }
-	byKey := map[groupKey][]hookAction{}
-	var order []groupKey
+	var groups emit.HookGroups[string, hookAction]
 	var invalidOnFailure, misplacedOnFailure int
 	for _, hook := range hooks {
 		event, _ := hook.Meta["event"].(string)
@@ -121,16 +119,12 @@ func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, 
 			misplacedOnFailure++
 			onFailure = ""
 		}
-		key := groupKey{event: event, matcher: matcher}
-		if _, exists := byKey[key]; !exists {
-			order = append(order, key)
-		}
 		args := emit.HookArgs(target, hook.Meta)
 		for _, command := range commands {
 			// Goose runs every command with `sh -c`, Windows included.
 			command = emit.ExecFormCommand(rewrite(command, hook.Meta), args)
 			command = emit.PortableHookCommand(hook, target, command, rewriteBare)
-			byKey[key] = append(byKey[key], hookAction{
+			groups.Add(event, matcher, hookAction{
 				Type: "command", Command: emit.ExportHookTarget(command, target),
 				Timeout: emit.HookIntMeta(hook.Meta, "timeout"), OnFailure: onFailure,
 			})
@@ -140,20 +134,11 @@ func buildHooksWith(notes *emit.Notes, hooks []spec.Entry, rewrite func(string, 
 		"Goose accepts only allow or block")
 	notes.FieldNoOp(target, spec.KindHook, "x-goose.on_failure", misplacedOnFailure,
 		"Goose reads the failure policy only on PreToolUse")
+	order, events := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []hookAction) hookGroup {
+		return hookGroup{Matcher: matcher, Hooks: handlers}
+	})
 	if len(order) == 0 {
 		return nil
 	}
-	doc := &hooksDoc{events: map[string][]hookGroup{}}
-	for _, key := range order {
-		if _, exists := doc.events[key.event]; !exists {
-			doc.order = append(doc.order, key.event)
-		}
-		doc.events[key.event] = append(doc.events[key.event], hookGroup{Matcher: key.matcher, Hooks: byKey[key]})
-	}
-	for event, groups := range doc.events {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		doc.events[event] = groups
-	}
-	doc.order = emit.OrderByLifecycle(doc.order, hookLifecycle)
-	return doc
+	return &hooksDoc{order: order, events: events}
 }
