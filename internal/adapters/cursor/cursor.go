@@ -122,6 +122,7 @@ var caps = emit.Capabilities{
 	},
 	// Cursor reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
+	CommandFields:       emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}, FiltersOverrides: true},
 	Scope:               emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
@@ -145,6 +146,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

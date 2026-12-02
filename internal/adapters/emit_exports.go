@@ -2,6 +2,7 @@ package adapters
 
 import (
 	"io"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -389,11 +390,28 @@ func SetPriorOutputSum(prior func(path string) string) { emit.PriorOutputSum = p
 
 // CommandFieldDroppers returns the targets whose command file has no
 // place for field, so sync writes the command there without it.
-func CommandFieldDroppers(field string) []string { return emit.CommandFieldDroppers(field) }
+func CommandFieldDroppers(field string) []string {
+	return commandFieldTargets(func(c emit.CommandFieldCoverage) bool { return slices.Contains(c.Dropped, field) })
+}
 
 // CommandOverrideFilterers returns the targets that also drop such a
 // field when it is set under `x-<target>`.
-func CommandOverrideFilterers() []string { return emit.CommandOverrideFilterers() }
+func CommandOverrideFilterers() []string {
+	return commandFieldTargets(func(c emit.CommandFieldCoverage) bool { return c.FiltersOverrides })
+}
+
+func commandFieldTargets(matches func(emit.CommandFieldCoverage) bool) []string {
+	var targets []string
+	for _, name := range Names() {
+		adapter, ok := registry[name].(interface {
+			CommandFieldCoverage() emit.CommandFieldCoverage
+		})
+		if ok && matches(adapter.CommandFieldCoverage()) {
+			targets = append(targets, name)
+		}
+	}
+	return targets
+}
 
 // RejectsUnsupported reports whether sync fails, under cfg's
 // on-unsupported policy, on a spec kind a built-in target does not

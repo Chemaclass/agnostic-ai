@@ -74,9 +74,10 @@ const (
 var commandFrontmatterKeys = []string{"description", "agent", "model", "subtask", "subagent"}
 
 var caps = emit.Capabilities{
-	Target:      target,
-	Supports:    []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindHook},
-	AgentFields: []string{"maxTurns"},
+	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}},
+	Target:        target,
+	Supports:      []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindHook},
+	AgentFields:   []string{"maxTurns"},
 	// OpenCode names a model as provider/model, so a bare Claude name never loads.
 	ForeignClaudeModels: emit.ClaudeModelNames,
 	Scope:               emit.ScopeCapabilities{Document: "AGENTS.md"},
@@ -111,6 +112,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

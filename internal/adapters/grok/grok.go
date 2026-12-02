@@ -13,13 +13,22 @@ import (
 
 const target = "grok"
 
-var caps = emit.Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindHook, spec.KindSettings}, AgentFields: []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"}, SkillFields: emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown}}
+var caps = emit.Capabilities{
+	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"model"}, FiltersOverrides: true},
+	Target:        target,
+	Supports:      []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindHook, spec.KindSettings},
+	AgentFields:   []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
+	SkillFields:   emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
+}
 
 type Adapter struct{}
 
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return slices.Clone(caps.Supports) }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
+
 func rulesOpts(cfg *config.Config) emit.RulesDirOpts {
 	return emit.RulesDirOpts{Dir: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", ".grok/rules")), ScopeAtRoot: true, SkipAgents: true, SkipSkills: true, FormatRule: func(e spec.Entry) string { return emit.WithHeader(e.Body, emit.FormatMarkdown) }}
 }

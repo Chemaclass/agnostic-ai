@@ -118,6 +118,7 @@ const (
 )
 
 var caps = emit.Capabilities{
+	CommandFields:       emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint", "model"}},
 	Target:              target,
 	Supports:            []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindIgnore, spec.KindSettings},
 	AgentFields:         []string{"maxTurns"},
@@ -161,6 +162,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) NamespacedCommands() bool { return true }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
