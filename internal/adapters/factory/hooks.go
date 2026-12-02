@@ -23,6 +23,8 @@ var hookLifecycle = []string{
 	"Stop", "SubagentStop", "PreCompact", "SessionStart", "SessionEnd",
 }
 
+func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
+
 // hookEntry mirrors one command object in a matcher group's `hooks`
 // array. docs.factory.com/harness/hooks' own field table marks `type`
 // required and states "Currently only \"command\" is supported", so
