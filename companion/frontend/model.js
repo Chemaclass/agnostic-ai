@@ -1810,6 +1810,12 @@ export function updateConfirmOf(update) {
   return { title: `Update to v${update.version} and restart?`, body, go: 'Update and restart' }
 }
 
+export function installedVersionOf(update) {
+  const version = update.current?.replace(/^v/, '')
+  if (!version || version === 'dev') return { text: 'dev', spoken: 'agnostic-ai Companion development build' }
+  return { text: `v${version}`, spoken: `agnostic-ai Companion version ${version}` }
+}
+
 /** The settings button's name while an update is known, or undefined when there is none. */
 export function updateBadgeOf(update) {
   if (!update.version || update.state === 'updating' || (update.state === 'failed' && update.manual)) return undefined
