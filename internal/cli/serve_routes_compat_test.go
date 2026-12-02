@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -50,7 +51,7 @@ func TestServeMux_RouteCompatibility(t *testing.T) {
 	userAgentTestHome(t)
 	opts := authority.HandlerOptions{Root: t.TempDir(), AllowedOrigins: []string{"http://localhost:5173"}}
 	load := func() (*config.Config, spec.Bundle, error) {
-		return nil, spec.Bundle{}, fmt.Errorf("fixture loader reached")
+		return nil, spec.Bundle{}, errors.New("fixture loader reached")
 	}
 	project := newServeMux(load, opts, serveMuxOptions{})
 	opts.UserLevel = true
@@ -80,8 +81,8 @@ func TestServeMux_RouteCompatibility(t *testing.T) {
 	const base = "http://127.0.0.1:4310"
 	for _, path := range postPaths {
 		t.Run(path, func(t *testing.T) {
-			checkRouteResponse(t, user, httptest.NewRequest("PATCH", base+path, nil), methodNotAllowed)
-			checkRouteResponse(t, user, httptest.NewRequest("POST", base+path, nil), sendJSON)
+			checkRouteResponse(t, user, httptest.NewRequest(http.MethodPatch, base+path, nil), methodNotAllowed)
+			checkRouteResponse(t, user, httptest.NewRequest(http.MethodPost, base+path, nil), sendJSON)
 		})
 	}
 	for _, path := range []string{
@@ -89,14 +90,14 @@ func TestServeMux_RouteCompatibility(t *testing.T) {
 		"/api/views/settings", "/api/mailbox/threads", "/api/mailbox/claims",
 	} {
 		t.Run(path, func(t *testing.T) {
-			checkRouteResponse(t, user, httptest.NewRequest("PATCH", base+path, nil), readOnly)
+			checkRouteResponse(t, user, httptest.NewRequest(http.MethodPatch, base+path, nil), readOnly)
 		})
 	}
 	for _, path := range []string{"/api/health", "/api/views/authority", "/api/views/authority/schema"} {
 		t.Run(path, func(t *testing.T) {
-			checkRouteResponse(t, user, httptest.NewRequest("HEAD", base+path, nil),
+			checkRouteResponse(t, user, httptest.NewRequest(http.MethodHead, base+path, nil),
 				authorityRouteError(405, "method HEAD is not allowed here; use GET", "GET"))
-			checkRouteResponse(t, user, httptest.NewRequest("PATCH", base+path, nil),
+			checkRouteResponse(t, user, httptest.NewRequest(http.MethodPatch, base+path, nil),
 				authorityRouteError(405, "method PATCH is not allowed here; use GET", "GET"))
 		})
 	}
