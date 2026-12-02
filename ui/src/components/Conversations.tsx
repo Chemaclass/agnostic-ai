@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
-import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome } from '../api'
+import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
 import { formatTime, plural } from '../model/format'
@@ -23,6 +23,7 @@ const SEARCH_NOTE = 'Search covers every conversation, loaded or not.'
 
 // How long typing pauses before the search goes to the server.
 const SEARCH_PAUSE_MS = 300
+const WORKING_REFRESH_MS = 30_000
 
 const MOCK_OPEN_MESSAGE = 'Mock data: opening a conversation needs agnostic-ai view running.'
 
@@ -64,6 +65,8 @@ export function ConversationsPage() {
   const [firstPending, setFirstPending] = useState(true)
   const [rename, setRename] = useState<ConversationPlacement & { context: string }>()
   const forceFresh = useRef(false)
+  const timedRefresh = useRef<{ context: string; refresh: number }>(undefined)
+  const lastFirstPage = useRef<LoadedConversations>(undefined)
   const [actionNotice, setActionNotice] = useState<(ShellFeedback & { key: string })>()
   const feedbackTarget = useRef<HTMLParagraphElement>(null)
   const [bulkPending, setBulkPending] = useState(false)
@@ -131,6 +134,8 @@ export function ConversationsPage() {
     setOpened(new Set(openedChats))
   }
   const olderRequest = useRef<AbortController | undefined>(undefined)
+  const keepLoadedWeeks = useEffectEvent((first: ConversationsView, latest: ConversationsView) =>
+    pages.length > 1 || olderRequest.current ? updateFirstPage(first, latest, renaming?.key) : undefined)
   const sentinel = useRef<HTMLDivElement>(null)
   const olderButton = useRef<HTMLButtonElement>(null)
   const endNote = useRef<HTMLParagraphElement>(null)
@@ -152,6 +157,11 @@ export function ConversationsPage() {
   const refreshOnReturn = useEffectEvent(() => {
     if (document.visibilityState === 'visible') refreshList()
   })
+  const refreshWhileWorking = useEffectEvent(() => {
+    if (document.visibilityState !== 'visible' || refreshBusy) return
+    timedRefresh.current = { context, refresh: refresh + 1 }
+    refreshList()
+  })
   useEffect(() => {
     if (app.source.kind !== 'api') return
     document.addEventListener('visibilitychange', refreshOnReturn)
@@ -169,45 +179,64 @@ export function ConversationsPage() {
     const controller = new AbortController()
     setFirstPending(true)
     const focusForRefresh = feedbackFocus.take()
-    olderRequest.current?.abort()
-    olderRequest.current = undefined
-    setOlder({ state: 'idle' })
-    setError(undefined)
+    const timed = timedRefresh.current?.context === context && timedRefresh.current.refresh === refresh
+    timedRefresh.current = undefined
+    if (!timed) {
+      olderRequest.current?.abort()
+      olderRequest.current = undefined
+      setOlder({ state: 'idle' })
+      setError(undefined)
+    }
     // Only the list without a search is kept for a quick return.
     // A write can change older weeks even when the first page still looks the same.
     const forced = forceFresh.current
     const cached = searched ? undefined : firstPages.get(cacheKey)
-    if (cached && !forced) setPages((current) => current[0] === cached ? current : [cached])
-    setSearching(searched !== '')
-    loadConversations(app.source, editor, { query: searched || undefined }, controller.signal).then(
+    if (!timed && cached && !forced) setPages((current) => current[0] === cached ? current : [cached])
+    if (!timed) setSearching(searched !== '')
+    const previous = timed && !forced ? lastFirstPage.current : undefined
+    loadConversations(app.source, editor, { query: searched || undefined }, controller.signal, previous).then(
       (loaded) => {
         if (controller.signal.aborted) return
         setFirstPending(false)
         setSearching(false)
         feedbackFocus.complete(focusForRefresh)
+        if (loaded === previous) return
         setDisplayedQuery(searched)
         for (const conversation of loaded.data.conversations) {
           if (conversation.live) openedChats.delete(rowKey(conversation))
         }
         setOpened(new Set(openedChats))
-        if (!forced && cached && sameFirstPage(cached, loaded.data) && matchesCloudNote(loaded.data.cloudNote)) return
-        if (wouldDropOlderDraft(loaded.data)) return
+        const first = timed ? pages[0] : cached
+        const unchanged = !forced && first && sameFirstPage(first, loaded.data) &&
+          first.matches === loaded.data.matches && (timed || matchesCloudNote(loaded.data.cloudNote))
+        const kept = !unchanged && !forced && timed && first ? keepLoadedWeeks(first, loaded.data) : undefined
+        if (!unchanged && !kept && wouldDropOlderDraft(loaded.data)) return
+        lastFirstPage.current = loaded
+        if (unchanged) return
         if (forced) forceFresh.current = false
         deferredRefresh.current = undefined
-        if (!searched) firstPages.set(cacheKey, loaded.data)
+        const page = kept ?? loaded.data
+        if (!searched) firstPages.set(cacheKey, page)
+        if (kept && first) {
+          const refreshed = new Set(first.conversations.map(rowKey))
+          setPages((current) => [kept, ...current.slice(1).map((week) => ({
+            ...week, conversations: week.conversations.filter((row) => !refreshed.has(rowKey(row))),
+          }))])
+          return
+        }
         // A week loaded or loading after the kept page may leave a gap
         // before the fresh one, so the list starts over from it.
         olderRequest.current?.abort()
         olderRequest.current = undefined
         setOlder({ state: 'idle' })
-        setPages([loaded.data])
+        setPages([page])
       },
       (failure: Error) => {
         if (controller.signal.aborted || failure.name === 'AbortError') return
         setFirstPending(false)
         setSearching(false)
         feedbackFocus.complete(focusForRefresh)
-        setError(failure)
+        if (!timed) setError(failure)
       },
     )
     return () => { controller.abort(); feedbackFocus.abandon(focusForRefresh) }
@@ -300,6 +329,26 @@ export function ConversationsPage() {
     }
   }
 
+  const rows = mergePages(pages)
+  const now = new Date()
+  // The server searched every week; place and tool narrow the loaded rows.
+  const matching = filterConversations(rows, '', tool, place)
+  const nextMinute = nextWorkingMinute(matching, now)
+  const [, setClockTick] = useState(0)
+  useEffect(() => {
+    if (nextMinute === undefined) return
+    const timer = window.setTimeout(() => setClockTick((tick) => tick + 1), Math.max(0, nextMinute - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [nextMinute])
+  const liveLocal = matching.some(({ live, tool, app }) => live &&
+    (tool === 'claude' || tool === 'codex') && app !== 'cloud' && app !== 'chat' && app !== 'cowork')
+  const refreshWorking = app.source.kind === 'api' && (nextMinute !== undefined || liveLocal)
+  useEffect(() => {
+    if (!refreshWorking) return
+    const timer = window.setInterval(refreshWhileWorking, WORKING_REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [refreshWorking])
+
   if (needsServer) {
     return (
       <>
@@ -322,11 +371,7 @@ export function ConversationsPage() {
   // Until the first page arrives, placeholders hold the places of the
   // verdict, facts, chips and rows. The heading and search box are the
   // same elements before and after, so focus and typing carry over.
-  const rows = mergePages(pages)
-  const now = new Date()
-  // The server searched every week; place and tool narrow the loaded rows.
   const names = new Map(rows.map((row) => [rowKey(row), row.title]))
-  const matching = filterConversations(rows, '', tool, place)
   const groups = groupConversations(matching, now, renaming)
   const matches = pages[0]?.matches
   const filtered = tool !== 'all' || place !== 'all'
@@ -528,6 +573,19 @@ function openStatus(outcome: ConversationOpenOutcome, route: ConversationRoute, 
 
 const rowKey = (conversation: Pick<Conversation, 'tool' | 'id'>) => `${conversation.tool}:${conversation.id}`
 
+function updateFirstPage(first: ConversationsView, latest: ConversationsView, draft?: string): ConversationsView {
+  const current = new Map(latest.conversations.map((row) => [rowKey(row), row]))
+  const conversations = first.conversations.flatMap((row) => {
+    const key = rowKey(row)
+    const updated = current.get(key)
+    if (updated) return [updated]
+    if (key !== draft && (row.live || row.helpers?.length)) return []
+    return [row]
+  })
+  // Hold the boundary used to load older weeks until a regular refresh.
+  return { ...latest, from: first.from, next: first.next, conversations }
+}
+
 interface ShellFeedback {
   message: string
   failed: boolean
@@ -653,6 +711,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
 
   const place = conversationPlaceLabel(conversation)
   const toolLabel = conversationToolLabel(conversation)
+  const time = conversationTime(conversation, now)
   const activityBadge = conversation.live && !conversation.state && !reason ? liveBadge(conversation, now) : undefined
   const originalGroup = inPinnedGroup && !reason ? conversationGroupOf(conversation) : undefined
   const showState = originalGroup !== undefined || (conversation.state === 'active' && conversation.unread)
@@ -678,7 +737,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
           {place && <span className="conversation-place">{place}</span>}
           {conversation.folder && <span className="conversation-folder" title={conversation.folder}>{baseName(conversation.folder)}</span>}
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}
-          <time dateTime={conversation.updatedAt} title={formatTime(conversation.updatedAt)}>{relativeTime(conversation.updatedAt, now)}</time>
+          <time dateTime={time.dateTime} title={formatTime(time.dateTime)}>{time.label}</time>
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />

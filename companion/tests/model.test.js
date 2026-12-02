@@ -436,6 +436,29 @@ test('names the tool, the folder and the age, on either kind of path', () => {
   assert.equal(detailsOf(row('a', 'active', { tool: 'codex' }), now), 'Codex · 5m')
 })
 
+test('a working chat shows the time since its turn started', () => {
+  const started = Date.parse('2026-11-09T12:04:30Z')
+  const chat = row('a', 'working', { activity: 'working', workingSince: new Date(started).toISOString() })
+  assert.equal(detailsOf(chat, started + 30_000), 'Claude Code · working <1m')
+  assert.equal(detailsOf(chat, started + 60_000), 'Claude Code · working 1m')
+  assert.equal(detailsOf(chat, started + 62 * 60_000), 'Claude Code · working 1h 2m')
+})
+
+test('a chat shows its age when waiting, idle or missing a valid turn start', () => {
+  const now = Date.parse('2026-11-09T12:05:00Z')
+  const chat = row('a', 'working', { activity: 'working', workingSince: '2026-11-09T12:03:00Z' })
+  for (const change of [
+    { activity: 'waiting' },
+    { activity: 'idle' },
+    { activity: undefined },
+    { workingSince: undefined },
+    { workingSince: 'unknown' },
+    { workingSince: '2026-11-09T12:06:00Z' },
+  ]) {
+    assert.equal(detailsOf({ ...chat, ...change }, now), 'Claude Code · 5m')
+  }
+})
+
 test('says Cloud for a session that runs in the cloud, and nothing for one on this machine', () => {
   const now = Date.parse('2026-11-09T12:05:00Z')
   assert.equal(detailsOf(row('cse_a1', 'active', { app: 'cloud' }), now), 'Claude Code · Cloud · 5m')
@@ -828,6 +851,13 @@ test('a subagent names its tool, its type when it has a telling one, and its age
   assert.equal(helperDetailsOf(helper('h', 'working', 1, { kind: 'Explore' }), now), 'Claude Code · Explore · 1m')
   assert.equal(helperDetailsOf(helper('h', 'working', 1, { kind: 'general-purpose', tool: 'codex' }), now), 'Codex · 1m')
   assert.equal(helperTitleOf(helper('h', 'working', 4, { title: '' })), 'Untitled subagent')
+})
+
+test('a working subagent shows the time since its own turn started', () => {
+  const now = Date.parse('2026-11-09T12:00:00Z')
+  const assistant = helper('h', 'working', 1, { kind: 'Explore', workingSince: '2026-11-09T11:54:00Z' })
+  assert.equal(helperDetailsOf(assistant, now), 'Claude Code · Explore · working 6m')
+  assert.equal(helperDetailsOf({ ...assistant, state: 'finished' }, now), 'Claude Code · Explore · 1m')
 })
 
 test('a Codex subagent opens its own thread; a Claude Code subagent opens the chat it runs in', () => {

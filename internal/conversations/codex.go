@@ -269,7 +269,7 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 		if rollout, ok := s.codexRollout(rollouts[c.ID]); ok {
 			liveRollouts = append(liveRollouts, rollout)
 			var quiet time.Time
-			c.Activity, quiet = codexActivity(rollout, s.Now())
+			c.Activity, quiet, c.WorkingSince = codexActivity(rollout, s.Now())
 			if !quiet.IsZero() {
 				c.QuietSince = quiet.UTC().Format(time.RFC3339)
 			}
@@ -364,23 +364,24 @@ const codexQuietSpan = 5 * time.Minute
 // written nothing for codexQuietSpan, and nothing the rollout can say
 // between turns. A wait comes with the rollout's last write, since the
 // wait is only read from that silence.
-func codexActivity(rollout string, now time.Time) (Activity, time.Time) {
-	if !codexTurnRuns(rollout) {
-		return "", time.Time{}
+func codexActivity(rollout string, now time.Time) (Activity, time.Time, string) {
+	turn := codexTurnOf(rollout)
+	if !turn.running {
+		return "", time.Time{}, ""
 	}
 	info, err := os.Stat(rollout)
 	if err != nil {
-		return "", time.Time{}
+		return "", time.Time{}, ""
 	}
 	if now.Sub(info.ModTime()) >= codexQuietSpan {
-		return ActivityWaiting, info.ModTime()
+		return ActivityWaiting, info.ModTime(), ""
 	}
-	return ActivityWorking, time.Time{}
+	return ActivityWorking, time.Time{}, formatWorkingSince(turn.started, now)
 }
 
 // codexRolloutTail is how much of a rollout's end is read for its last
 // turn event. Events between two of them run to megabytes in a long
-// turn; see codexTurnRuns for a tail that holds none.
+// turn; see codexTurnOf for a tail that holds none.
 const codexRolloutTail = 256 << 10
 
 // codexTurnEvents are the events that begin and end a turn, and
@@ -391,47 +392,63 @@ var codexTurnEvents = map[string]bool{
 	"turn_aborted":  false,
 }
 
-// codexTurnRuns reports whether the rollout's last turn event began a
-// turn. Codex writes task_started when a turn begins and task_complete
-// or turn_aborted when it ends, and nothing after an end until the next
-// begin. So a tail that holds no turn event, cut from a longer file, is
-// the middle of a turn that runs; a whole file with none has no turn.
-// A file that cannot be read says nothing, and the thread shows as open.
-func codexTurnRuns(path string) bool {
+type codexTurn struct {
+	running bool
+	known   bool
+	started time.Time
+}
+
+func readCodexTurnEvent(turn *codexTurn, line []byte) error {
+	var event struct {
+		Type      string          `json:"type"`
+		Timestamp json.RawMessage `json:"timestamp"`
+		Payload   struct {
+			Type string `json:"type"`
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(line, &event); err != nil {
+		return err
+	}
+	if running, known := codexTurnEvents[event.Payload.Type]; event.Type == "event_msg" && known {
+		*turn = codexTurn{running: running, known: true}
+		if running {
+			var timestamp string
+			if json.Unmarshal(event.Timestamp, &timestamp) == nil {
+				turn.started, _ = time.Parse(time.RFC3339Nano, timestamp)
+			}
+		}
+	}
+	return nil
+}
+
+// codexTurnOf reads the last turn event. A cut tail with no event is
+// assumed to be mid-turn, with no known start time.
+func codexTurnOf(path string) codexTurn {
 	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return codexTurn{}
 	}
 	defer func() { _ = file.Close() }()
 	info, err := file.Stat()
 	if err != nil {
-		return false
+		return codexTurn{}
 	}
 	from := max(info.Size()-codexRolloutTail, 0)
 	tail := make([]byte, info.Size()-from)
 	if _, err := file.ReadAt(tail, from); err != nil && !errors.Is(err, io.EOF) {
-		return false
+		return codexTurn{}
 	}
 	lines := strings.Split(string(tail), "\n")
 	if from > 0 {
-		// The first line of a cut tail is the end of a longer one.
 		lines = lines[1:]
 	}
+	var turn codexTurn
 	for _, line := range slices.Backward(lines) {
-		var event struct {
-			Type    string `json:"type"`
-			Payload struct {
-				Type string `json:"type"`
-			} `json:"payload"`
-		}
-		if json.Unmarshal([]byte(line), &event) != nil || event.Type != "event_msg" {
-			continue
-		}
-		if runs, known := codexTurnEvents[event.Payload.Type]; known {
-			return runs
+		if readCodexTurnEvent(&turn, []byte(line)) == nil && turn.known {
+			return turn
 		}
 	}
-	return from > 0
+	return codexTurn{running: from > 0}
 }
 
 // codexLastPrompts maps thread ids to their newest prompt. Threads the

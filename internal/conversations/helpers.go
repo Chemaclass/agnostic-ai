@@ -26,9 +26,10 @@ type helper struct {
 	// Reply is a Claude Code subagent's latest message, as a row's
 	// reply; empty before it wrote one, when it may hold a credential, or
 	// when it is further back than claudeReplyWindow.
-	Reply     string      `json:"reply,omitempty"`
-	State     helperState `json:"state"`
-	UpdatedAt string      `json:"updatedAt"`
+	Reply        string      `json:"reply,omitempty"`
+	State        helperState `json:"state"`
+	UpdatedAt    string      `json:"updatedAt"`
+	WorkingSince string      `json:"workingSince,omitempty"`
 	// ParentID is the helper that started this one, when another helper
 	// did. It may name a helper no longer listed.
 	ParentID string `json:"parentId,omitempty"`

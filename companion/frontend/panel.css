@@ -2445,8 +2445,8 @@ button:focus-visible {
   font-weight: 700;
 }
 
-/* The meta line's "3 paths claimed": a quiet chip that opens the session's claims. The details give way to it. */
-.meta.has-chip {
+/* A long folder or subagent type gives way to the turn time and claim chip. */
+.meta.has-parts {
   display: flex;
   align-items: center;
 }
@@ -2455,6 +2455,11 @@ button:focus-visible {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.meta-time {
+  flex: none;
+  white-space: pre;
 }
 
 .claim-chip {

@@ -411,6 +411,45 @@ export function relativeTime(iso: string, now: Date): string {
   return date.toLocaleDateString(undefined, sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+function workingElapsed(since: string | undefined, now: Date): number | undefined {
+  if (typeof since !== 'string') return undefined
+  const elapsed = now.getTime() - Date.parse(since)
+  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : undefined
+}
+
+function workingTime(elapsed: number): string {
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes === 0) return 'working <1m'
+  if (minutes < 60) return `working ${minutes}m`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0 ? `working ${hours}h` : `working ${hours}h ${rest}m`
+}
+
+export function conversationTime(conversation: Conversation, now: Date): { dateTime: string; label: string } {
+  const { activity, workingSince, updatedAt } = conversation
+  if (activity === 'working' && workingSince !== undefined) {
+    const elapsed = workingElapsed(workingSince, now)
+    if (elapsed !== undefined) return { dateTime: workingSince, label: workingTime(elapsed) }
+  }
+  return { dateTime: updatedAt, label: relativeTime(updatedAt, now) }
+}
+
+export function nextWorkingMinute(conversations: Conversation[], now: Date): number | undefined {
+  let nearest = Infinity
+  const include = (since: string | undefined) => {
+    const elapsed = workingElapsed(since, now)
+    if (elapsed !== undefined) nearest = Math.min(nearest, now.getTime() + 60_000 - (elapsed % 60_000))
+  }
+  for (const conversation of conversations) {
+    if (conversation.activity === 'working') include(conversation.workingSince)
+    for (const helper of conversation.helpers ?? []) {
+      if (helper.state === 'working') include(helper.workingSince)
+    }
+  }
+  return Number.isFinite(nearest) ? nearest : undefined
+}
+
 /** The resume command a row offers to copy. A running session gets none: running it would start a second copy. */
 export function rowCommand(route: ConversationRoute): string | undefined {
   if (route.kind === 'focus') return undefined
@@ -537,11 +576,12 @@ export function helperTitle(helper: ConversationHelper): string {
   return helper.title === '' ? 'Untitled subagent' : helper.title
 }
 
-/** "Claude Code · Explore · 12 min ago": the subagent's tool, its agent type when that says something, and its age. */
+/** "Claude Code · Explore · 12 min ago": the subagent's tool, its agent type when that says something, and how long it has been working or when it last wrote. */
 export function helperDetails(helper: ConversationHelper, now: Date): string {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
-  parts.push(relativeTime(helper.updatedAt, now))
+  const elapsed = helper.state === 'working' ? workingElapsed(helper.workingSince, now) : undefined
+  parts.push(elapsed === undefined ? relativeTime(helper.updatedAt, now) : workingTime(elapsed))
   return parts.join(' · ')
 }
 

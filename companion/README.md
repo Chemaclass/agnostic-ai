@@ -77,6 +77,8 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
 - A row names the chat's folder when it has one. When two folders in the list end in the
   same name, the row adds the parent folders that tell them apart, such as
   `shop/api` and `billing/api`. Hover a row for its full folder path and any title that was cut off.
+- A working chat or subagent shows how long its current turn has run when the
+  start time is known. Otherwise the row shows how recently it was updated.
 - Under its title, a row shows the agent's latest reply in one line: the
   question it asks you, or the start of its last message. Local Claude Code,
   Codex and Cursor chats show it. Cloud sessions do not yet.

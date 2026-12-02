@@ -4,7 +4,7 @@ import { CallError, GivenUp, askApprovals, checkForUpdates, deleteConversation, 
 import { currentShellOf, finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, shellWarningOf, stateIconOf, stopShellDetailsOf, stopShellWarningOf, stoppedShellOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
 import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, companionApprovalsNeedSetup, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, keycapsOf, menuRowsOf, neighbour, offersUpdate, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, refusedShortcutOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startedFromOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf, viewIn, workingHelpersOf, stopSessionConfirmOf, stoppedSessionOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
-import { pinnedOf } from '/model.js'
+import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
 import { PENDING_CHANGED, pendingOf } from '/model.js'
 import { CLAIM_HELP, claimChipOf, helpOf, needsPersonOf } from '/model.js'
@@ -319,7 +319,18 @@ function claimChip(conversation, text) {
   return chip
 }
 
-function rowOf(conversation, order, folderNames, under) {
+function appendDetails(meta, details, time, chip) {
+  if (!time && !chip) {
+    meta.append(details)
+    return
+  }
+  meta.classList.add('has-parts')
+  meta.append(element('span', 'meta-text', details))
+  if (time) meta.append(element('span', 'meta-time', ' · ' + time))
+  if (chip) meta.append(chip)
+}
+
+function rowOf(conversation, order, folderNames, under, now) {
   const key = keyOf(conversation)
   const needsYou = needsPersonOf(conversation)
   const pinned = pinnedOf(conversation)
@@ -339,7 +350,6 @@ function rowOf(conversation, order, folderNames, under) {
   row.setAttribute('role', 'option')
   if (canRename) row.setAttribute('aria-keyshortcuts', 'F2')
   row.setAttribute('aria-selected', String(key === state.activeKey))
-  const now = Date.now()
   const tip = rowTooltipOf(conversation, now)
   row.dataset.tooltip = tip
   const described = [pinned && 'Pinned', under && startedFromOf(under), tip !== conversation.open.label && tip, conversation.cloud && SHARED_TITLE].filter(Boolean)
@@ -368,7 +378,7 @@ function rowOf(conversation, order, folderNames, under) {
   if (reason) text.append(element('div', 'approval-reason', reason))
   const held = pendingOf(conversation)
   if (held) text.append(heldRequest(held, key))
-  // The meta line is the same in every group: tool, place, folder and age.
+  // The meta line is the same in every group.
   const meta = element('div', 'meta')
   if (renaming?.problem) {
     meta.classList.add('is-problem')
@@ -376,12 +386,9 @@ function rowOf(conversation, order, folderNames, under) {
     meta.append(renaming.problem)
   } else {
     const claimed = claimChipOf(conversation)
-    if (claimed) {
-      meta.classList.add('has-chip')
-      meta.append(element('span', 'meta-text', detailsOf(conversation, now, folderNames)), claimChip(conversation, claimed))
-    } else {
-      meta.append(detailsOf(conversation, now, folderNames))
-    }
+    const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
+    const details = detailsOf(conversation, now, folderNames, { includeTime: !time })
+    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed))
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)
@@ -751,7 +758,10 @@ function helperRow(conversation, helper, now) {
   text.append(element('span', 'title', helperTitleOf(helper)))
   const reply = helperReplyOf(helper)
   if (reply) text.append(element('span', 'reply', reply))
-  text.append(element('span', 'meta', helperDetailsOf(helper, now)))
+  const meta = element('span', 'meta')
+  const time = workingTimeOf(helper.state, helper.workingSince, now)
+  appendDetails(meta, helperDetailsOf(helper, now, { includeTime: !time }), time)
+  text.append(meta)
   if (state.pick) row.title = 'Paste the copied text into the chat it runs in'
   else row.title = helperTooltipOf(helper)
   row.append(helperMark(), text)
@@ -974,12 +984,17 @@ function draw({ force } = { force: false }) {
   // The quiet notes go in too: a silent chat's "No activity for 7m" tooltip changes with no new row data.
   const now = Date.now()
   const reasons = view.conversations.map((conversation) => quietNoteOf(conversation, now))
+  const workingTimes = view.conversations.map((conversation) => {
+    const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
+    const helpers = state.helpersOpen.has(keyOf(conversation)) ? workingHelpersOf(conversation) : []
+    return [time, ...helpers.map((helper) => workingTimeOf(helper.state, helper.workingSince, now))]
+  })
   const shellAges = view.conversations.flatMap((conversation) => {
     const shells = stuckShellsOf(conversation)
     return shellLabelsOf(shells, now).map((label, index) => [label.full, shells[index].keptUntil && keptShellNoteOf(shells[index], now)])
   })
   const stillSearching = state.query !== '' && state.readingOlder === state.query
-  const signature = JSON.stringify([view.conversations, reasons, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
+  const signature = JSON.stringify([view.conversations, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
   if (!force && signature === state.drawn) return
   state.drawn = signature
 
@@ -1004,7 +1019,7 @@ function draw({ force } = { force: false }) {
     list.append(groupHead(group, group === (waiting ?? pinned) ? toRead : undefined))
     if (isFolded(group)) continue
     for (const conversation of group.rows) {
-      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation))))
+      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now))
       order += 1
       const threads = !state.pick && mailbox.rowsOf(conversation)
       if (threads) {
@@ -3288,7 +3303,7 @@ readKeptShells().then(({ shells }) => {
   state.keptShells = shells
   draw()
 }, sayFailure)
-// A kept shell asks again at its wake time, with no new list from the server.
+// Turn times advance and kept shells can ask again without a new list from the server.
 setInterval(() => draw(), 30 * 1000)
 Events.On('inbox', (event) => {
   // A search costs the server a read of every week it covers; a closed list asks again when it opens.

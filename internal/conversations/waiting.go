@@ -65,6 +65,7 @@ func (c Conversation) PermissionWait() (since time.Time, waits bool) {
 func (c *Conversation) HoldForPermission(call, detail string, since time.Time) bool {
 	counted := needsPerson(c.State)
 	c.Activity = ActivityWaiting
+	c.WorkingSince = ""
 	c.State = StateBlocked
 	c.Waiting = &waitingOn{For: waitPermission, Tool: call, Detail: detail, since: since}
 	return !counted

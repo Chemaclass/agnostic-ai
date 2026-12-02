@@ -34,7 +34,7 @@ func benchSubagentSession(b *testing.B) (file string, work *claudeWork, transcri
 		return string(data) + "\n"
 	}
 	result := strings.Repeat("x", 100<<10)
-	work = &claudeWork{agents: map[string]bool{}}
+	work = &claudeWork{agents: map[string]nativeTaskEvent{}}
 	for n := range benchSubagents {
 		id := fmt.Sprintf("a%016x", n)
 		var transcript strings.Builder
@@ -51,7 +51,7 @@ func benchSubagentSession(b *testing.B) (file string, work *claudeWork, transcri
 		if err := os.WriteFile(filepath.Join(subagents, "agent-"+id+".meta.json"), []byte(meta), 0o644); err != nil {
 			b.Fatal(err)
 		}
-		work.agents[id] = true
+		work.agents[id] = nativeTaskEvent{working: true}
 		transcripts = append(transcripts, path)
 	}
 	return file, work, transcripts

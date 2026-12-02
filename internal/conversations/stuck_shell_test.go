@@ -63,6 +63,13 @@ func TestStuckShell_TracksThresholdAndOtherWork(t *testing.T) {
 		}
 		return
 	}
+	row := scan(ScanOptions{StuckShellAfter: &longer})
+	row.WorkingSince = workerTime
+	rows := []Conversation{row}
+	scanner.showStuckShells(rows, 30*time.Minute, processes.Table)
+	if !rows[0].shellOnly || rows[0].WorkingSince != "" {
+		t.Errorf("shell-only row retains its working time: %+v", rows[0])
+	}
 	if len(c.StuckShells) != 1 || c.State != StateBlocked || c.Waiting == nil || c.Waiting.For != "shell" {
 		t.Fatalf("blocked row = %+v", c)
 	}

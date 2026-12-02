@@ -233,6 +233,7 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 	dir := claudeSubagentsDir(file)
 	write(t, file, "")
 	started, _ := time.Parse(time.RFC3339, workerTime)
+	scanner.Now = func() time.Time { return started.Add(5 * time.Minute) }
 	agent := func(id, meta string, at time.Time) {
 		transcript := filepath.Join(dir, "agent-"+id+".jsonl")
 		write(t, transcript, "")
@@ -249,11 +250,30 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 	agent("secret", `{"agentType":"general-purpose","description":"Use password hunter2 here","toolUseId":"call-secret"}`, started)
 	agent("old", "", started.Add(-time.Hour))
 	appendWorkerEvent(t, file, workerDispatch("call-background"))
-	appendWorkerEvent(t, file, workerResult("call-background", obj{"status": "async_launched", "agentId": "background"}))
+	backgroundPrompt := typedPrompt("Find rename call sites")
+	backgroundPrompt["timestamp"] = "2026-11-14T09:00:00Z"
+	backgroundPrompt["isSidechain"] = true
+	backgroundLog := filepath.Join(dir, "agent-background.jsonl")
+	appendWorkerEvent(t, backgroundLog, backgroundPrompt)
+	backgroundUpdated := started.Add(3 * time.Minute)
+	if err := os.Chtimes(backgroundLog, backgroundUpdated, backgroundUpdated); err != nil {
+		t.Fatal(err)
+	}
+	launched := workerResult("call-background", obj{"status": "async_launched", "agentId": "background"})
+	launched["timestamp"] = "2026-11-14T09:00:15Z"
+	appendWorkerEvent(t, file, launched)
 	appendWorkerEvent(t, file, workerDispatch("call-done"))
 	appendWorkerEvent(t, file, workerResult("call-done", obj{"status": "completed", "agentId": "done"}))
 	// A call waiting for its result is a subagent that works, named by its meta file.
 	appendWorkerEvent(t, file, workerDispatch("call-inline"))
+	prompt := typedPrompt("Size the budget")
+	prompt["timestamp"] = "2026-11-14T09:01:00Z"
+	prompt["isSidechain"] = true
+	appendWorkerEvent(t, filepath.Join(dir, "agent-inline.jsonl"), prompt)
+	inlineUpdated := started.Add(2 * time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, "agent-inline.jsonl"), inlineUpdated, inlineUpdated); err != nil {
+		t.Fatal(err)
+	}
 	appendWorkerEvent(t, file, workerDispatch("call-secret"))
 	session := liveSession{startedAt: started.Add(-time.Minute).UnixMilli()}
 
@@ -261,8 +281,8 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 	helpers := scanner.claudeHelpers(file, work, map[string]bool{})
 
 	want := `[
-  {"tool":"claude","id":"background","title":"Find rename call sites","kind":"Explore","state":"working","updatedAt":"2026-11-14T09:03:00Z","reach":"rows"},
-  {"tool":"claude","id":"inline","title":"Size budget check","kind":"general-purpose","state":"working","updatedAt":"2026-11-14T09:02:00Z","reach":"rows"},
+  {"tool":"claude","id":"background","title":"Find rename call sites","kind":"Explore","state":"working","updatedAt":"2026-11-14T09:03:00Z","workingSince":"2026-11-14T09:00:00Z","reach":"rows"},
+  {"tool":"claude","id":"inline","title":"Size budget check","kind":"general-purpose","state":"working","updatedAt":"2026-11-14T09:02:00Z","workingSince":"2026-11-14T09:01:00Z","reach":"rows"},
   {"tool":"claude","id":"secret","title":"","kind":"general-purpose","state":"working","updatedAt":"2026-11-14T09:00:00Z","reach":"rows"}
 ]`
 	if got := helpersJSON(t, helpers); got != compactJSON(t, want) {
@@ -270,6 +290,16 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 	}
 	if count := work.count(); count != len(helpers) {
 		t.Errorf("the working count must agree with the listed helpers, actual %d", count)
+	}
+	appendWorkerEvent(t, file, obj{"type": "assistant", "message": obj{"content": []obj{{"type": "tool_use", "name": "SendMessage", "id": "resume-background"}}}})
+	resumed := workerResult("resume-background", obj{"success": true, "resumedAgentId": "background"})
+	resumed["timestamp"] = "2026-11-14T09:04:00Z"
+	appendWorkerEvent(t, file, resumed)
+	work, _ = scanner.claudeWorkOf(file, session)
+	helpers = scanner.claudeHelpers(file, work, map[string]bool{})
+	i := slices.IndexFunc(helpers, func(h helper) bool { return h.ID == "background" })
+	if i < 0 || helpers[i].WorkingSince != "2026-11-14T09:04:00Z" {
+		t.Errorf("resumed helper did not get its new start time: %s", helpersJSON(t, helpers))
 	}
 	if scanner.claudeHelpers(file, nil, map[string]bool{}) != nil {
 		t.Error("unknown work must list no subagent")
@@ -284,7 +314,7 @@ func TestCodexWorkingSubagents_ListsWorkingDirectSubagentsAndFocusesTheirProcess
 	parent, child, grandchild := idSafari, idCache, idSide
 	rollout := filepath.Join(stores.CodexDir, "sessions", "child.jsonl")
 	write(t, rollout, "")
-	appendWorkerEvent(t, rollout, obj{"type": "event_msg", "payload": obj{"type": "task_started"}})
+	appendWorkerEvent(t, rollout, obj{"type": "event_msg", "timestamp": "2026-11-07T10:59:00Z", "payload": obj{"type": "task_started"}})
 	worker := func(id, parent, nickname, role, firstPrompt string) json.RawMessage {
 		source, _ := json.Marshal(obj{"subagent": obj{"thread_spawn": obj{"parent_thread_id": parent, "agent_nickname": nickname, "agent_role": role}}})
 		row, _ := json.Marshal(obj{"id": id, "source": string(source), "rollout_path": rollout, "cwd": "/tmp/app", "originator": "codex-tui",
@@ -300,7 +330,7 @@ func TestCodexWorkingSubagents_ListsWorkingDirectSubagentsAndFocusesTheirProcess
 
 	_, opens := scanner.codexWorkingSubagents(context.Background(), "state.sqlite", rows, editorApps[0])
 
-	want := `[{"tool":"codex","id":"` + child + `","title":"Aquinas","kind":"explorer","state":"working","updatedAt":"2026-11-07T11:00:00Z","reach":"codex-threads"}]`
+	want := `[{"tool":"codex","id":"` + child + `","title":"Aquinas","kind":"explorer","state":"working","updatedAt":"2026-11-07T11:00:00Z","workingSince":"2026-11-07T10:59:00Z","reach":"codex-threads"}]`
 	if got := helpersJSON(t, rows[0].Helpers); got != compactJSON(t, want) {
 		t.Errorf("a parent lists its direct subagent, named by its nickname when it has no title:\n%s", got)
 	}
@@ -651,15 +681,15 @@ func TestClaudeAgentReply_KeepsItsLineThroughALaterMessageAndRereadsOnlyAChanged
 	teammate := own(typedPrompt("<teammate-message teammate_id=\"lead\">Also check the docs.</teammate-message>"))
 	write(t, path, lines(own(typedPrompt("Find the call sites")), own(agentLine(textPart("Twelve so far."))), teammate))
 
-	if got := scanner.claudeAgentReplyOf(path); got != "Twelve so far." {
+	if got := scanner.claudeAgentTailOf(path).reply; got != "Twelve so far." {
 		t.Errorf("a message to the subagent keeps its latest line, actual %q", got)
 	}
-	scanner.claudeAgentReplies[path] = cached[string]{stamp: fileStamp(path), value: "kept"}
-	if got := scanner.claudeAgentReplyOf(path); got != "kept" {
+	scanner.claudeAgentTails[path] = cached[claudeAgentTail]{stamp: fileStamp(path), value: claudeAgentTail{reply: "kept"}}
+	if got := scanner.claudeAgentTailOf(path).reply; got != "kept" {
 		t.Errorf("an unchanged transcript is not read again, actual %q", got)
 	}
 	write(t, path, lines(own(agentLine(textPart("Done: fourteen.")))))
-	if got := scanner.claudeAgentReplyOf(path); got != "Done: fourteen." {
+	if got := scanner.claudeAgentTailOf(path).reply; got != "Done: fourteen." {
 		t.Errorf("a changed transcript is read again, actual %q", got)
 	}
 }
@@ -683,7 +713,7 @@ func TestReadClaudeAgentReply_ReadsBackPastALargeToolResultWithinItsBound(t *tes
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "agent-a.jsonl")
 			write(t, path, lines(tc.transcript...))
-			if got := readClaudeAgentReply(path); got != tc.want {
+			if got := readClaudeAgentTail(path).reply; got != tc.want {
 				t.Errorf("reply = %q, want %q", got, tc.want)
 			}
 		})

@@ -1159,13 +1159,22 @@ function middleCut(text, limit) {
   return chars.slice(0, head).join('').trimEnd() + '…' + chars.slice(chars.length - tail).join('').trimStart()
 }
 
-function runTimeOf(ms) {
-  if (ms < MINUTE) return 'less than a minute'
+function runTimeOf(ms, compact = false) {
+  if (ms < MINUTE) return compact ? '<1m' : 'less than a minute'
   const minutes = Math.floor(ms / MINUTE)
-  if (minutes < 60) return `${minutes} min`
+  const minuteUnit = compact ? 'm' : ' min'
+  if (minutes < 60) return `${minutes}${minuteUnit}`
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
+  const hourUnit = compact ? 'h' : ' h'
+  return rest === 0 ? `${hours}${hourUnit}` : `${hours}${hourUnit} ${rest}${minuteUnit}`
+}
+
+export function workingTimeOf(activity, stamp, now) {
+  if (activity !== 'working' || typeof stamp !== 'string') return undefined
+  const elapsed = now - Date.parse(stamp)
+  if (!Number.isFinite(elapsed) || elapsed < 0) return undefined
+  return `working ${runTimeOf(elapsed, true)}`
 }
 
 function clockOf(stamp) {
@@ -1385,16 +1394,16 @@ function toolLabelOf(conversation) {
 }
 
 /**
- * "Claude Code · agnostic-ai · 5m": the tool, where it runs when not here or Shared when also on claude.ai, the folder's name and how long ago it was written.
+ * "Claude Code · agnostic-ai · 5m": the tool, place, folder name, and age or current turn duration.
  * A chat reads "Claude · Chat · 2h".
  * `names` holds what folderNamesOf gave for the folders in view; without one the folder shows its last name.
  */
-export function detailsOf(conversation, now, names = new Map()) {
+export function detailsOf(conversation, now, names = new Map(), { includeTime = true } = {}) {
   const parts = [toolLabelOf(conversation)]
   const place = conversation.cloud ? 'Shared' : PLACE_LABELS[conversation.app]
   if (place) parts.push(place)
   if (conversation.folder) parts.push(names.get(conversation.folder) ?? folderName(conversation.folder))
-  parts.push(ago(conversation.updatedAt, now))
+  if (includeTime) parts.push(workingTimeOf(conversation.activity, conversation.workingSince, now) ?? ago(conversation.updatedAt, now))
   return parts.join(' · ')
 }
 
@@ -1481,11 +1490,11 @@ export function helperReplyOf(helper) {
   return replyOf(helper)
 }
 
-/** "Claude Code · Explore · 1m": the subagent's tool, its agent type when that says something, and its age. */
-export function helperDetailsOf(helper, now) {
+/** "Claude Code · Explore · 1m": the subagent's tool, type, and age or current turn duration. */
+export function helperDetailsOf(helper, now, { includeTime = true } = {}) {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
-  parts.push(ago(helper.updatedAt, now))
+  if (includeTime) parts.push(workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
   return parts.join(' · ')
 }
 

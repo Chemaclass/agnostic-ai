@@ -924,6 +924,8 @@ export interface ConversationHelper {
   reply?: string
   /** Always `working`: a helper that finished is not listed. */
   state: 'working'
+  /** When the subagent started working, if known. */
+  workingSince?: string
   updatedAt: string
 }
 
@@ -962,6 +964,8 @@ export interface Conversation {
   live?: boolean
   /** Set for a live conversation whose tool reports it. */
   activity?: ConversationActivity
+  /** When the current turn started, if known. Set only while working. */
+  workingSince?: string
   /** What a `waiting` conversation waits for, when its tool says; absent when the kind is unknown. */
   waiting?: ConversationWaiting
   /** Set with a `waiting` activity that the server read from silence, not from the tool: when the tool last wrote. Local Codex never says it waits, so a turn that wrote nothing for five minutes is taken to wait. Absent for a wait the tool reported. */

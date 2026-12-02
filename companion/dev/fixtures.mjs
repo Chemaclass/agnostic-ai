@@ -3,6 +3,7 @@
 // to the preview and fixes the page clock to the same time.
 
 const MINUTE = 60 * 1000
+const LONG_WORKING_FOLDER = '/Users/you/Code/search-index-with-background-tokenization-and-document-normalization-and-retry-handling'
 
 /** The states the server gives only a chat a running process holds. */
 const LIVE_STATES = new Set(['blocked', 'working'])
@@ -575,6 +576,28 @@ export const FIXTURES = {
   nested: { label: 'Chats started from other chats', conversations: nested },
   approvals: { label: 'Chats waiting for an approval or an answer', conversations: approvals },
   'companion-approve': { label: 'Requests held for Approve and Deny in the companion', conversations: companionApprove },
+  'working-times': {
+    label: 'Working sessions with and without a known turn start',
+    conversations: (now) => [
+      {
+        ...conversation(now, 'claude', 'timed-chat', 'Refactor the search index', 'working', { minutesAgo: 0, folder: LONG_WORKING_FOLDER }),
+        activity: 'working',
+        workingSince: new Date(now - MINUTE / 2).toISOString(),
+        helpers: [{
+          tool: 'claude', id: 'timed-helper', title: 'Find tokenizer call sites', kind: 'Explore', state: 'working',
+          updatedAt: new Date(now).toISOString(), workingSince: new Date(now - MINUTE / 4).toISOString(),
+        }],
+      },
+      {
+        ...conversation(now, 'codex', 'untimed-chat', 'Review the search index', 'working'),
+        activity: 'working',
+      },
+    ],
+    mailboxClaims: (now) => [{
+      owner: { tool: 'claude', id: 'timed-chat' }, worktree: LONG_WORKING_FOLDER, paths: ['src/index.go'],
+      since: new Date(now).toISOString(), by: 'human',
+    }],
+  },
   'auto-approvals': { label: 'Approvals in yolo: approved for you, always asks, and a tool approvals do not reach', conversations: autoApprovals, approvalsMode: 'yolo' },
   shared: { label: 'A local chat also open on claude.ai', conversations: shared },
   workers: {

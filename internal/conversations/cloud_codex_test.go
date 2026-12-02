@@ -293,7 +293,8 @@ func TestScan_ALoadedCodexThreadIsWorkingWhileItsRolloutSaysATurnRuns(t *testing
 	for _, id := range []string{busy, done, fresh, long, quiet} {
 		write(t, filepath.Join(codexDir, "thread-writer-locks", id+".lock"), "")
 	}
-	started, completed := `{"type":"event_msg","payload":{"type":"task_started"}}`, `{"type":"event_msg","payload":{"type":"task_complete"}}`
+	const turnStart = "2025-11-07T12:50:00Z"
+	started, completed := `{"timestamp":"`+turnStart+`","type":"event_msg","payload":{"type":"task_started"}}`, `{"type":"event_msg","payload":{"type":"task_complete"}}`
 	other := `{"type":"response_item","payload":{"type":"message"}}`
 	write(t, rollout(busy), strings.Join([]string{started, completed, started, other, other}, "\n")+"\n")
 	write(t, rollout(done), strings.Join([]string{started, other, completed}, "\n")+"\n")
@@ -321,6 +322,15 @@ func TestScan_ALoadedCodexThreadIsWorkingWhileItsRolloutSaysATurnRuns(t *testing
 			t.Errorf("%s: quiet since %q, want %q", c.Title, c.QuietSince, since)
 		}
 	}
+	for id := range want {
+		var since string
+		if id == busy {
+			since = turnStart
+		}
+		if c := byID(t, view, id); c.WorkingSince != since {
+			t.Errorf("%s: working since %q, want %q", c.Title, c.WorkingSince, since)
+		}
+	}
 	if state := byID(t, view, busy).State; state != StateWorking {
 		t.Errorf("the busy thread's state = %s", state)
 	}
@@ -343,10 +353,10 @@ func TestCodexTurnRuns_ReadsATailThatHoldsNoTurnEventAsTheMiddleOfATurn(t *testi
 	if err := os.WriteFile(path, []byte(long), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !codexTurnRuns(path) {
+	if turn := codexTurnOf(path); !turn.running || !turn.started.IsZero() {
 		t.Error("a long turn whose start is before the tail must read as running")
 	}
-	if codexTurnRuns(filepath.Join(t.TempDir(), "missing.jsonl")) {
+	if codexTurnOf(filepath.Join(t.TempDir(), "missing.jsonl")).running {
 		t.Error("a rollout that cannot be read says nothing")
 	}
 }
@@ -376,7 +386,7 @@ func TestCodexActivity_ATurnThatWroteNothingForAWhileIsQuietSinceItsLastWrite(t 
 			{codexQuietSpan, ActivityWaiting, written},
 			{time.Hour, ActivityWaiting, written},
 		} {
-			got, quiet := codexActivity(path, written.Add(tc.after))
+			got, quiet, _ := codexActivity(path, written.Add(tc.after))
 			if got != tc.want || !quiet.Equal(tc.quiet) {
 				t.Errorf("%s after its last write: %q quiet since %s, want %q quiet since %s", tc.after, got, quiet, tc.want, tc.quiet)
 			}
@@ -386,7 +396,7 @@ func TestCodexActivity_ATurnThatWroteNothingForAWhileIsQuietSinceItsLastWrite(t 
 		if err := os.Chtimes(path, resumed, resumed); err != nil {
 			t.Fatal(err)
 		}
-		if got, quiet := codexActivity(path, resumed.Add(time.Minute)); got != ActivityWorking || !quiet.IsZero() {
+		if got, quiet, _ := codexActivity(path, resumed.Add(time.Minute)); got != ActivityWorking || !quiet.IsZero() {
 			t.Errorf("a new write: %q quiet since %s, want working and not quiet", got, quiet)
 		}
 	}
@@ -395,7 +405,7 @@ func TestCodexActivity_ATurnThatWroteNothingForAWhileIsQuietSinceItsLastWrite(t 
 	if err := os.WriteFile(path, []byte(`{"type":"event_msg","payload":{"type":"task_complete"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, quiet := codexActivity(path, time.Now().Add(time.Hour)); got != "" || !quiet.IsZero() {
+	if got, quiet, _ := codexActivity(path, time.Now().Add(time.Hour)); got != "" || !quiet.IsZero() {
 		t.Errorf("between turns, however long ago: %q quiet since %s, want nothing", got, quiet)
 	}
 }
