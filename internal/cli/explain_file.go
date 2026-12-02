@@ -371,7 +371,7 @@ type cursorRuleFront struct {
 //
 // Anything outside that matrix is reported unknown instead of guessed.
 func classifyMDC(content, rel string) fileContextItem {
-	raw, _, ok := splitFrontmatter([]byte(content))
+	raw, _, _, ok := spec.SplitRawFrontmatter([]byte(content))
 	var fm cursorRuleFront
 	if !ok || yaml.Unmarshal(raw, &fm) != nil || fm.AlwaysApply == nil {
 		return fileContextItem{Status: contextUnknown, Reason: "the planned .mdc has no readable alwaysApply frontmatter"}

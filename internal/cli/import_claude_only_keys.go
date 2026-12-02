@@ -54,34 +54,30 @@ func moveClaudeOnlyKeysInFile(path string) error {
 // `x-claude` already sets, or a result that does not parse to the same
 // data with the keys moved.
 func moveClaudeOnlyKeys(doc string) string {
-	if !strings.HasPrefix(doc, "---\n") {
-		return doc
-	}
-	rest := doc[len("---\n"):]
-	end := strings.Index(rest, "\n---")
-	if end < 0 {
-		return doc
-	}
-	lines := strings.Split(rest[:end], "\n")
+	return string(rewriteSpecFrontmatter([]byte(doc), moveClaudeOnlyFrontmatterKeys))
+}
+
+func moveClaudeOnlyFrontmatterKeys(frontmatter string) string {
+	lines := strings.Split(frontmatter, "\n")
 
 	var before map[string]any
-	if err := yaml.Unmarshal([]byte(rest[:end]), &before); err != nil || before == nil {
-		return doc
+	if err := yaml.Unmarshal([]byte(frontmatter), &before); err != nil || before == nil {
+		return frontmatter
 	}
 	existing, hasX := before["x-claude"]
 	xMap, _ := existing.(map[string]any)
 	if hasX && xMap == nil {
-		return doc
+		return frontmatter
 	}
 
 	xStart, xEnd := -1, -1
 	for i, line := range lines {
-		if xClaudeBlockRE.MatchString(line) {
+		if xClaudeBlockRE.MatchString(strings.TrimSuffix(line, "\r")) {
 			xStart, xEnd = i, frontmatterBlockEnd(lines, i)
 		}
 	}
 	if hasX && xStart < 0 {
-		return doc
+		return frontmatter
 	}
 	indent := "  "
 	if xStart >= 0 {
@@ -110,8 +106,8 @@ func moveClaudeOnlyKeys(doc string) string {
 			stop := frontmatterBlockEnd(lines, i)
 			for j := i; j < stop; j++ {
 				drop[j] = true
-				if lines[j] == "" {
-					moved = append(moved, "")
+				if strings.TrimSuffix(lines[j], "\r") == "" {
+					moved = append(moved, lines[j])
 				} else {
 					moved = append(moved, indent+lines[j])
 				}
@@ -123,13 +119,17 @@ func moveClaudeOnlyKeys(doc string) string {
 		}
 	}
 	if len(moved) == 0 {
-		return doc
+		return frontmatter
 	}
 
 	var out []string
 	for i, line := range lines {
 		if xStart < 0 && i == first {
-			out = append(out, "x-claude:")
+			marker := "x-claude:"
+			if strings.HasSuffix(line, "\r") {
+				marker += "\r"
+			}
+			out = append(out, marker)
 			out = append(out, moved...)
 		}
 		if !drop[i] {
@@ -143,12 +143,12 @@ func moveClaudeOnlyKeys(doc string) string {
 
 	var after map[string]any
 	if err := yaml.Unmarshal([]byte(front), &after); err != nil {
-		return doc
+		return frontmatter
 	}
 	if !reflect.DeepEqual(after, withClaudeOnlyKeysMoved(before)) {
-		return doc
+		return frontmatter
 	}
-	return "---\n" + front + rest[end:]
+	return front
 }
 
 // frontmatterBlockEnd returns the index just past the top-level key that

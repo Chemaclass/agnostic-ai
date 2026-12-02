@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // fenceDivergent merges two same-name spec bodies, wrapping the parts
@@ -113,11 +116,13 @@ func mergeSkillBodies(claudePath, codexPath string) error {
 		return fmt.Errorf("read %s: %w", codexPath, err)
 	}
 
-	claudeFront, claudeBody, claudeOK := splitCodexAgentFrontmatter(string(claudeData))
+	portableFront, _, portableClosing, claudeOK := spec.SplitRawFrontmatter(claudeData)
 	codexFront, codexBody, codexOK := splitCodexAgentFrontmatter(header.Strip(string(codexData)))
-	if !claudeOK || !codexOK {
+	if !claudeOK || !codexOK || hasMarkdownOpeningBlock(spec.KindSkill, claudeData) {
 		return nil
 	}
+	claudeFront := string(trimLeadingMarkdownLineBreak(portableFront))
+	claudeBody := codexMergePortableBody(portableClosing)
 	// Codex CLI accepts unquoted '#' in plain scalars; strict YAML does
 	// not. Quote those scalars before yaml.Unmarshal so the codex
 	// description survives intact instead of being truncated at the
@@ -128,32 +133,22 @@ func mergeSkillBodies(claudePath, codexPath string) error {
 	if err != nil {
 		return err
 	}
-	frontOut := claudeFront
+	out := claudeData
 	if frontChanged {
-		frontOut = strings.TrimRight(mergedFront, "\n")
+		out = rewriteSpecFrontmatter(out, func(string) string { return strings.TrimRight(mergedFront, "\n") })
 	}
 
-	bodiesDiffer := strings.TrimRight(claudeBody, "\n") != strings.TrimRight(codexBody, "\n")
+	claudeComparable, codexComparable := comparableMarkdownBody(claudeBody), comparableMarkdownBody(codexBody)
+	bodiesDiffer := claudeComparable != codexComparable
 	if !frontChanged && !bodiesDiffer {
 		return nil
 	}
 
-	body := strings.TrimRight(claudeBody, "\n")
 	if bodiesDiffer {
-		body = fenceDivergent(
-			strings.TrimRight(claudeBody, "\n"),
-			strings.TrimRight(codexBody, "\n"),
-			"claude", "codex",
-		)
+		body := fenceDivergent(claudeComparable, codexComparable, "claude", "codex")
+		out = rewriteCodexMergeBody(out, claudeBody, body)
 	}
-	out := "---\n" + frontOut + "\n---\n\n" + body
-	if !strings.HasSuffix(out, "\n") {
-		out += "\n"
-	}
-	if out == string(claudeData) {
-		return nil
-	}
-	return importWriteFile(claudePath, []byte(out), 0o644)
+	return importWriteFile(claudePath, out, 0o644)
 }
 
 // mergeSkillFrontmatter parses the claude + codex frontmatters and, for
@@ -275,11 +270,48 @@ var divergentSkillTopLevelKeys = []string{"description", "model"}
 // is the codex `developer_instructions` value. The result is intended
 // to slot back below the merged frontmatter.
 func mergeAgentBody(claudeBody, codexBody string) string {
-	cb := strings.TrimRight(claudeBody, "\n")
-	xb := strings.TrimRight(codexBody, "\n")
+	cb := comparableMarkdownBody(claudeBody)
+	xb := comparableMarkdownBody(codexBody)
 	if cb == xb {
 		return claudeBody
 	}
 	merged := fenceDivergent(cb, xb, "claude", "codex")
 	return merged
+}
+
+func comparableMarkdownBody(body string) string {
+	return strings.TrimRight(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
+}
+
+// A malformed block still goes through the caller's YAML error handling.
+func hasMarkdownOpeningBlock(kind spec.Kind, data []byte) bool {
+	entry, err := spec.ParseMarkdownBytes(kind, data)
+	return err == nil && entry.OpeningBlockKept
+}
+
+// Codex merges keep body spacing beyond the delimiter and one blank line.
+func codexMergePortableBody(closing []byte) string {
+	body := trimLeadingMarkdownLineBreak(closing[len("---"):])
+	return string(trimLeadingMarkdownLineBreak(body))
+}
+
+func rewriteCodexMergeBody(data []byte, original, merged string) []byte {
+	if original == merged {
+		return data
+	}
+	prefix := data[:len(data)-len(original)]
+	if len(original) == 0 && !bytes.HasSuffix(prefix, []byte("\n")) {
+		merged = "\n" + merged
+	}
+	if crlf := bytes.Count(data, []byte("\r\n")); crlf > 0 && crlf == bytes.Count(data, []byte("\n")) {
+		merged = strings.ReplaceAll(merged, "\n", "\r\n")
+	}
+	return slices.Concat(prefix, []byte(merged))
+}
+
+func trimLeadingMarkdownLineBreak(data []byte) []byte {
+	if rest, ok := bytes.CutPrefix(data, []byte("\r\n")); ok {
+		return rest
+	}
+	return bytes.TrimPrefix(data, []byte("\n"))
 }
