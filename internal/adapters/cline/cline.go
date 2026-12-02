@@ -184,6 +184,7 @@ const (
 var caps = emit.Capabilities{
 	Target:   target,
 	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook},
+	Scope:    emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }
 
 // Adapter emits Cline configs.
@@ -196,6 +197,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes one .md per rule under the rules directory (default
 // `.clinerules`), one .yml per agent under the agents directory

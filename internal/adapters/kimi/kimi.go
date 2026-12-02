@@ -4,7 +4,6 @@ package kimi
 import (
 	"fmt"
 	"maps"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -15,13 +14,21 @@ import (
 
 const target = "kimi"
 
-var caps = emit.Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindSettings}, SettingsFields: []string{"effort"}, SkillFields: emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown, Handled: []string{"disable-model-invocation"}}}
+var caps = emit.Capabilities{
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindSettings},
+	SettingsFields: []string{"effort"},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown, Handled: []string{"disable-model-invocation"}},
+	Scope:          emit.ScopeCapabilities{Document: ".kimi-code/AGENTS.md"},
+}
 
 type Adapter struct{}
 
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
@@ -33,12 +40,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if err := validateSkill(s); err != nil {
 			return err
 		}
-		folder := filepath.Join(emit.OutputSkillsDir(cfg, target, ".kimi-code/skills"), s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := sess.WriteEntryFile(path, emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {
+		dir := emit.OutputSkillsDir(cfg, target, ".kimi-code/skills")
+		if err := sess.WriteSkillFolderWith(s, dir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
 	}

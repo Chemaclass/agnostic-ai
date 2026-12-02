@@ -1543,7 +1543,7 @@ func TestConversationsHandler_RefusesADeleteItCannotMake(t *testing.T) {
 
 func TestServeMux_ADeleteSkipsTheAPIQueue(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
-	srv := httptest.NewServer(serializeAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(serializeAPITestRoutes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/slow" {
 			close(started)
 			<-release
@@ -1796,7 +1796,7 @@ func TestConversationsHandler_FocusesALiveChatWithoutProof(t *testing.T) {
 
 func TestServeMux_ASendSkipsTheAPIQueue(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
-	srv := httptest.NewServer(serializeAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(serializeAPITestRoutes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/slow" {
 			close(started)
 			<-release

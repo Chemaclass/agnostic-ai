@@ -94,6 +94,7 @@ var caps = emit.Capabilities{
 	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindEnvironment},
 	AgentFields:    []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
 	SettingsFields: []string{"effort"},
+	Scope:          emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }
 
 // Adapter emits Claude Code configs.
@@ -106,6 +107,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) GitignoreHints(cfg *config.Config) []string {
 	// gitignore patterns are always forward-slashed, so normalize the
@@ -140,13 +143,8 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 
 	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir))
 	for _, s := range b.Skills {
-		folder := filepath.Join(skillsDir, s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		body := emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown)
-		if err := sess.WriteEntryFile(path, body, dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, claudeSkillSkipFor(s), dryRun); err != nil {
+		options := emit.SkillFolderOptions{SkipAsset: claudeSkillSkipFor(s)}
+		if err := sess.WriteSkillFolderFiles(s, skillsDir, (Adapter{}).SkillMarkdown(s), dryRun, options); err != nil {
 			return err
 		}
 	}

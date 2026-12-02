@@ -3,7 +3,6 @@ package vibe
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -20,6 +19,7 @@ var caps = emit.Capabilities{
 	Target:      target,
 	Supports:    []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindSettings},
 	SkillFields: emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown, Handled: []string{"disable-model-invocation", "allowed-tools"}},
+	Scope:       emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 type Adapter struct{}
@@ -27,6 +27,8 @@ type Adapter struct{}
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
@@ -47,12 +49,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		if err != nil {
 			return err
 		}
-		folder := filepath.Join(dir, s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := sess.WriteEntryFile(path, emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {
+		if err := sess.WriteSkillFolderWith(s, dir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
 	}

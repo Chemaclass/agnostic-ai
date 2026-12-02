@@ -2,15 +2,9 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
 
 // kiloToolToPortable reverses the vocabulary the kilo adapter emits
@@ -51,19 +45,11 @@ func importKiloPermissions(root, dstDir string) (int, error) {
 // the lists as the Settings spec specName. A missing file writes
 // nothing.
 func importPermissionMap(src string, toolToPortable map[string]string, rule func(scope, pattern string) string, specName, dstDir string) (int, error) {
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var doc struct {
+	doc, found, err := readNativeJSON[struct {
 		Permission map[string]json.RawMessage `json:"permission"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	}](src, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	lists := map[string][]string{}
 	for _, tool := range sortedPermissionTools(doc.Permission) {

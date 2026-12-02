@@ -11,13 +11,22 @@ import (
 
 const target = "codebuddy"
 
-var caps = emit.Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindHook, spec.KindSettings, spec.KindMCP}, AgentFields: []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"}, SettingsFields: []string{"effort"}, SkillFields: emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown}}
+var caps = emit.Capabilities{
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindHook, spec.KindSettings, spec.KindMCP},
+	AgentFields:    []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
+	SettingsFields: []string{"effort"},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
+	Scope:          emit.ScopeCapabilities{Document: "CODEBUDDY.md"},
+}
 
 type Adapter struct{}
 
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {
 	return []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 }
@@ -43,12 +52,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	}
 	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".codebuddy/skills"))
 	for _, s := range b.Skills {
-		folder := filepath.Join(skillsDir, s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := sess.WriteEntryFile(path, emit.WithHeader((Adapter{}).SkillMarkdown(s), emit.FormatMarkdown), dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {
+		if err := sess.WriteSkillFolderWith(s, skillsDir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
 	}

@@ -176,7 +176,7 @@ caps() {
     inside && /Supports:/ { collecting = 1 }
     collecting {
       line = $0
-      sub(/^.*Supports:/, "Supports:", line)
+      sub(/^.*Supports:[[:space:]]*/, "Supports: ", line)
       sub(/^[[:space:]]*/, "", line)
       gsub(/\[\]spec\.Kind/, "[]Kind", line)
       gsub(/spec\.Kind/, "", line)

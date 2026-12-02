@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/companion/internal/atomicfile"
 )
 
 // defaultShortcut opens the list from anywhere until the person picks
@@ -130,6 +133,15 @@ func readSettingsFields(path string) (settings, map[string]json.RawMessage, bool
 		s = fieldsThatParse(raw)
 	}
 	return s, fields, true, nil
+}
+
+func readFileShared(path string) ([]byte, error) {
+	file, err := atomicfile.OpenShared(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	return io.ReadAll(file)
 }
 
 // fieldsThatParse reads each top-level field of raw on its own and keeps
@@ -295,30 +307,8 @@ func writeSettingsFields(path string, fields map[string]json.RawMessage) error {
 	if err != nil {
 		return fmt.Errorf("write the companion settings: %w", err)
 	}
-	temp := path + ".tmp"
-	if err := writeSynced(temp, append(raw, '\n')); err != nil {
-		return fmt.Errorf("write the companion settings: %w", err)
-	}
-	if err := os.Rename(temp, path); err != nil {
+	if err := atomicfile.Replace(path, append(raw, '\n')); err != nil {
 		return fmt.Errorf("write the companion settings: %w", err)
 	}
 	return nil
-}
-
-// writeSynced writes the file and flushes it to disk, so a rename after
-// it never leaves an empty file behind a power cut.
-func writeSynced(path string, raw []byte) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := file.Write(raw); err != nil {
-		_ = file.Close()
-		return err
-	}
-	if err := file.Sync(); err != nil {
-		_ = file.Close()
-		return err
-	}
-	return file.Close()
 }

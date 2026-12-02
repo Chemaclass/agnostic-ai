@@ -519,7 +519,7 @@ func TestProbeViewServer_ReadsTheRealHealthEndpoint(t *testing.T) {
 
 func TestServeMux_HealthSkipsTheAPIQueue(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
-	srv := httptest.NewServer(serializeAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(serializeAPITestRoutes(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/slow" {
 			close(started)
 			<-release

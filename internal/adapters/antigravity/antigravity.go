@@ -189,6 +189,7 @@ var caps = emit.Capabilities{
 	AgentFieldReasons: map[string]string{
 		"mcpServers": "Antigravity documents no shape for an inline agent server; set x-antigravity.mcpServers",
 	},
+	Scope: emit.ScopeCapabilities{Filters: true},
 }
 
 // Adapter emits Antigravity configs.
@@ -201,6 +202,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes per-rule files under .agents/rules/, each carrying the
 // mandatory `trigger` frontmatter (see rule.go), a nested copy under
