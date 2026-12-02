@@ -111,6 +111,7 @@ var deleteRefusalStatus = map[conversations.DeleteRefusal]int{
 type conversationsHandler struct {
 	root      string
 	userLevel bool
+	openCode  *openCodeCatalogCache
 	scanner   *conversations.Scanner
 	launcher  conversations.Launcher
 	// worktrees lists a project's Git worktrees; nil skips them.
@@ -233,6 +234,12 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// one more scan instead of a list that missed a write made meanwhile.
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
+	catalogPage := h.openCode != nil && before.IsZero() && tool == ""
+	var catalogMinute time.Time
+	if catalogPage {
+		catalogMinute = h.scanner.Now().Truncate(time.Minute)
+		tagged += "\x00opencode:" + h.openCode.instance + ":" + catalogMinute.UTC().Format(time.RFC3339)
+	}
 	companion := h.companion.allows(r)
 	if h.approvals != nil {
 		tagged += "\x00" + h.approvals.stamp(r.URL.RawQuery)
@@ -263,6 +270,16 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 		opts.NeedsYou = mail.conflicted()
 	}
 	view := h.scanner.ScanStamped(r.Context(), opts, stamp)
+	if catalogPage {
+		directory := ""
+		if !h.userLevel {
+			directory = h.root
+			if len(opts.Within) > 0 {
+				directory = opts.Within[0]
+			}
+		}
+		view.OpenCodeCatalog = h.openCode.list(r.Context(), directory, catalogMinute, search)
+	}
 	if h.approvals != nil {
 		folder := ""
 		if len(opts.Within) > 0 {

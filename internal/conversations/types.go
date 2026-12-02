@@ -158,8 +158,9 @@ type View struct {
 	MarksNote string `json:"marksNote,omitempty"`
 	// CloudNote says why a tool's cloud conversations are missing from
 	// the list, on a server that reads them; rows then hold none of them.
-	CloudNote      string `json:"cloudNote,omitempty"`
-	MailboxWarning string `json:"mailboxWarning,omitempty"`
+	CloudNote       string               `json:"cloudNote,omitempty"`
+	OpenCodeCatalog *OpenCodeCatalogView `json:"openCodeCatalog,omitempty"`
+	MailboxWarning  string               `json:"mailboxWarning,omitempty"`
 	// MailboxClaims sums the file claims of every session, listed or not;
 	// nil when no claim and no conflict exists.
 	MailboxClaims *MailboxClaims `json:"mailboxClaims,omitempty"`

@@ -1062,6 +1062,10 @@ export interface ConversationsView {
   marksNote?: string
   /** Why a tool's cloud conversations are missing, on a server started with --cloud-sessions; rows then hold none of them. */
   cloudNote?: string
+  openCodeCatalog?: {
+    sessions: { sessionId: string; cwd: string; title?: string; updatedAt?: string }[]
+    note?: string
+  }
   mailboxWarning?: string
   /** File claims of every session, listed or not: claimed paths, claims whose session is gone, and active conflicts. Absent when no claim and no conflict exists. */
   mailboxClaims?: { paths: number; stale: number; conflicts: number }

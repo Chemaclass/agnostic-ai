@@ -130,7 +130,7 @@ func TestServeUntilInterrupted_StopsWithAnOpenConnectionThatSentNoRequest(t *tes
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serveUntilInterrupted(ctx, ln, http.NotFoundHandler()) }()
+	go func() { done <- serveUntilStopped(ctx, ln, http.NotFoundHandler()) }()
 	conn, err := net.Dial("tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)

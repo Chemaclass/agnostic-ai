@@ -205,6 +205,122 @@ func ids(view conversations.View) string {
 	return strings.Join(list, ",")
 }
 
+func TestConversationsHandler_OptInOpenCodeMetadataLeavesConversationActionsSeparate(t *testing.T) {
+	h, _, root := conversationsFixture(t, false)
+	ordinary := listConversations(t, h)
+	if ordinary.OpenCodeCatalog != nil || len(ordinary.Conversations) == 0 {
+		t.Fatalf("ordinary catalog = %+v", ordinary)
+	}
+	reads := 0
+	h.openCode = &openCodeCatalogCache{read: func(_ context.Context, directory string) ([]conversations.OpenCodeSession, error) {
+		reads++
+		if directory != root {
+			t.Errorf("catalog directory = %q, want %q", directory, root)
+		}
+		return []conversations.OpenCodeSession{{ID: "saved", Directory: root, Title: "Demo chat"}}, nil
+	}}
+	for range 2 {
+		view := listConversations(t, h)
+		if view.OpenCodeCatalog == nil || len(view.OpenCodeCatalog.Sessions) != 1 || view.OpenCodeCatalog.Sessions[0].ID != "saved" || len(view.Conversations) != len(ordinary.Conversations) {
+			t.Fatalf("catalog = %+v, ordinary conversations = %d", view.OpenCodeCatalog, len(view.Conversations))
+		}
+	}
+	if reads != 1 {
+		t.Errorf("started %d catalog reads in one minute", reads)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath+"?q=unrelated", nil))
+	var searched conversations.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &searched); err != nil || searched.OpenCodeCatalog == nil || len(searched.OpenCodeCatalog.Sessions) != 0 {
+		t.Errorf("nonmatching catalog search = %+v, %v", searched.OpenCodeCatalog, err)
+	}
+}
+
+func TestOpenCodeCatalog_OneServerCannotRevalidateAnotherServersResult(t *testing.T) {
+	h, _, _ := conversationsFixture(t, true)
+	start := func() {
+		h.openCode = newOpenCodeCatalogCache(context.Background())
+		h.openCode.read = func(context.Context, string) ([]conversations.OpenCodeSession, error) { return nil, nil }
+	}
+	get := func(tag string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath, nil)
+		req.Header.Set("If-None-Match", tag)
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	start()
+	get("")
+	first := get("")
+	if same := get(first.Header().Get("ETag")); same.Code != http.StatusNotModified {
+		t.Fatalf("same server returned %d for the current catalog tag", same.Code)
+	}
+	start()
+	again := get(first.Header().Get("ETag"))
+	if again.Code != http.StatusOK || again.Header().Get("ETag") == first.Header().Get("ETag") {
+		t.Errorf("new server returned %d for the previous catalog tag", again.Code)
+	}
+}
+
+func TestOpenCodeCatalog_CancellationStopsTheReadAndThrottlesRestarts(t *testing.T) {
+	readCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan struct{})
+	done := make(chan *conversations.OpenCodeCatalogView, 1)
+	cache := openCodeCatalogCache{read: func(ctx context.Context, _ string) ([]conversations.OpenCodeSession, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	minute := time.Now().Truncate(time.Minute)
+	go func() { done <- cache.list(readCtx, "", minute, "") }()
+	<-started
+	cancel()
+	if view := <-done; view != nil {
+		t.Errorf("canceled request received %+v", view)
+	}
+	if view := cache.list(context.Background(), "", minute, ""); view == nil || !strings.Contains(view.Note, "interrupted") {
+		t.Errorf("next read within the minute = %+v", view)
+	}
+}
+
+func TestOpenCodeCatalog_ServerShutdownCancelsTheAgentRead(t *testing.T) {
+	lifetime, stop := context.WithCancel(context.Background())
+	defer stop()
+	started := make(chan struct{})
+	done := make(chan *conversations.OpenCodeCatalogView, 1)
+	cache := openCodeCatalogCache{lifetime: lifetime, read: func(ctx context.Context, _ string) ([]conversations.OpenCodeSession, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	go func() { done <- cache.list(context.Background(), "", time.Now().Truncate(time.Minute), "") }()
+	<-started
+	stop()
+	select {
+	case view := <-done:
+		if view == nil || view.Note == "" {
+			t.Errorf("after shutdown = %+v", view)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("server shutdown left a catalog read running")
+	}
+}
+
+func TestConversationsHandler_UnavailableOpenCodeLeavesOrdinaryRowsUsable(t *testing.T) {
+	h, _, _ := conversationsFixture(t, true)
+	h.openCode = &openCodeCatalogCache{read: func(_ context.Context, directory string) ([]conversations.OpenCodeSession, error) {
+		if directory != "" {
+			t.Errorf("user catalog requested project %q", directory)
+		}
+		return nil, errors.New("agent does not support session/list")
+	}}
+	view := listConversations(t, h)
+	if view.OpenCodeCatalog == nil || !strings.Contains(view.OpenCodeCatalog.Note, "does not support") || len(view.Conversations) == 0 {
+		t.Errorf("unavailable view = %+v", view)
+	}
+}
+
 func TestConversationsHandler_ListsTheProjectAndItsWorktrees(t *testing.T) {
 	h, _, _ := conversationsFixture(t, false)
 

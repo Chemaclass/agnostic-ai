@@ -54,6 +54,7 @@ export function ConversationsPage() {
   const { editor: chosen, template } = useEditorChoice()
   const editor = effectiveEditor(chosen, template)
   const cacheKey = firstPageKey(app.source, editor)
+  const mountedCatalog = useRef<{ navigation: ConversationsView; full: ConversationsView }>(undefined)
   const [pages, setPages] = useState<ConversationsView[]>(() => {
     const cached = firstPages.get(cacheKey)
     return cached ? [cached] : []
@@ -190,7 +191,9 @@ export function ConversationsPage() {
     // Only the list without a search is kept for a quick return.
     // A write can change older weeks even when the first page still looks the same.
     const forced = forceFresh.current
-    const cached = searched ? undefined : firstPages.get(cacheKey)
+    const navigationPage = searched ? undefined : firstPages.get(cacheKey)
+    const mounted = mountedCatalog.current
+    const cached = mounted && navigationPage === mounted.navigation ? mounted.full : navigationPage
     if (!timed && cached && !forced) setPages((current) => current[0] === cached ? current : [cached])
     if (!timed) setSearching(searched !== '')
     const previous = timed && !forced ? lastFirstPage.current : undefined
@@ -216,7 +219,11 @@ export function ConversationsPage() {
         if (forced) forceFresh.current = false
         deferredRefresh.current = undefined
         const page = kept ?? loaded.data
-        if (!searched) firstPages.set(cacheKey, page)
+        if (!searched) {
+          const navigation = page.openCodeCatalog ? { ...page, openCodeCatalog: undefined } : page
+          mountedCatalog.current = page.openCodeCatalog ? { navigation, full: page } : undefined
+          firstPages.set(cacheKey, navigation)
+        }
         if (kept && first) {
           const refreshed = new Set(first.conversations.map(rowKey))
           setPages((current) => [kept, ...current.slice(1).map((week) => ({
@@ -379,9 +386,12 @@ export function ConversationsPage() {
   const searchFailed = error !== undefined && searched === query.trim()
   const pendingSearch = !searchFailed && (searching || !queryMatchesPage)
   const bulkReady = queryMatchesPage && query.trim() === searched && !searching
-  const status = searchFailed && !queryMatchesPage ? 'Search could not finish.' : conversationSearchStatus(pendingSearch, matches, matching.length, rows.length, filtered)
+  const catalog = tool === 'all' && place !== 'cloud' ? pages[0]?.openCodeCatalog : undefined
+  const catalogCount = catalog?.sessions.length ?? 0
+  const loadedCount = rows.length + (pages[0]?.openCodeCatalog?.sessions.length ?? 0)
+  const status = searchFailed && !queryMatchesPage ? 'Search could not finish.' : conversationSearchStatus(pendingSearch, matches === undefined ? undefined : matches + catalogCount, matching.length + catalogCount, loadedCount, filtered)
   const emptyMessage = next && (filtered || matches !== 0) ? 'No matches in the loaded weeks. Load the week before to check older conversations.' : 'No conversation matches.'
-  const noMatches = loaded && queryMatchesPage && !pendingSearch && groups.length === 0
+  const noMatches = catalogCount === 0 && loaded && queryMatchesPage && !pendingSearch && groups.length === 0
   const emptyList = noMatches && !filtered && !query.trim()
   const notes = missingToolNotes(pages.at(-1)?.tools ?? [])
   const missingSources = notes.length > 0 && <ul className="conversation-source-notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul>
@@ -395,10 +405,10 @@ export function ConversationsPage() {
   const verdict = loaded ? conversationsVerdict(rows, now, next !== undefined, pages[0]?.needsYou) : <span aria-hidden="true">{skeletonBar('conversations-skeleton-verdict')}</span>
   return (
     <>
-      <PageHeader title={TITLE} verdict={emptyList ? undefined : verdict}>
+      <PageHeader title={TITLE} verdict={emptyList || (rows.length === 0 && catalogCount > 0) ? undefined : verdict}>
         <p className="page-facts">
           {loaded ? <>
-            <span className="page-fact">{plural(rows.length, 'conversation')} loaded{next ? ' so far' : ''}</span>
+            <span className="page-fact">{plural(loadedCount, 'conversation')} loaded{next ? ' so far' : ''}</span>
             <span className="page-fact">{INTRO}</span>
           </> : skeletonBar('conversations-skeleton-facts')}
           {canOpen && <button type="button" className="button" aria-disabled={refreshBusy || undefined} aria-busy={firstPending || undefined} onClick={refreshList}>Refresh</button>}
@@ -455,6 +465,17 @@ export function ConversationsPage() {
           </section>
         )
       })}
+      {catalog && <section className="block conversation-group" aria-labelledby="opencode-catalog-title">
+        <h2 id="opencode-catalog-title">Saved OpenCode sessions <span className="muted kind-count">{catalogCount}</span></h2>
+        <p className="muted">OpenCode 1.19.6 lists up to 100 sessions from its current project.</p>
+        {catalog.note ? <p>{catalog.note}</p> : catalogCount === 0 ? <p>No matching OpenCode sessions.</p> :
+          <ul className="conversation-list">{catalog.sessions.map((session) => <li key={session.sessionId}>
+            <strong>{session.title || session.sessionId}</strong>
+            <div className="muted">{session.cwd}{session.title && <> · <code>{session.sessionId}</code></>}
+              {session.updatedAt && <> · <time dateTime={session.updatedAt}>{formatTime(session.updatedAt)}</time></>}
+            </div>
+          </li>)}</ul>}
+      </section>}
       {loaded && <div className="conversations-more">
         <div ref={sentinel} className="conversations-sentinel" aria-hidden="true" />
         {older.state === 'failed' && <Notice tone="error" title="Could not load the week before." details={older.error.message} />}

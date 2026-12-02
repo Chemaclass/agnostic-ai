@@ -125,7 +125,7 @@ export function mergePages(pages: Pick<ConversationsView, 'conversations'>[]): C
 /** Whether two first pages have the same visible content, ignoring when they were read. */
 export function sameFirstPage(a: ConversationsView, b: ConversationsView): boolean {
   if (a.cloudNote !== b.cloudNote) return false
-  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.next !== undefined])
+  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.next !== undefined])
   return shown(a) === shown(b)
 }
 

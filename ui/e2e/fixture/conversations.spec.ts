@@ -81,6 +81,35 @@ async function expandArchived(page: Page) {
 }
 
 test.describe('conversations', () => {
+  test('shows saved OpenCode metadata without session actions', async ({ page }) => {
+    await mockServer(page, opened, () => ({ json: { ...conversations, openCodeCatalog: { sessions: [
+      { sessionId: 'native-session', cwd: '/work/repo', title: 'Saved native chat', updatedAt: '2026-11-07T10:00:00Z' },
+    ] } } }))
+    await page.goto('/')
+    const collection = page.getByRole('region', { name: /Saved OpenCode sessions/ })
+    await expect(collection).toContainText('Saved native chat')
+    await expect(collection).toContainText('/work/repo')
+    await expect(collection).toContainText('native-session')
+    await expect(collection.locator('time')).toHaveAttribute('datetime', '2026-11-07T10:00:00Z')
+    await expect(collection.getByRole('button')).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Conversations', exact: true })).toBeVisible()
+  })
+
+  test('does not replay saved OpenCode sessions when a new server fails to answer', async ({ page }) => {
+    let available = true
+    await mockServer(page, opened, () => available ? { json: { ...conversations, openCodeCatalog: { sessions: [
+      { sessionId: 'private-id', cwd: '/old-project', title: 'Private old project' },
+    ] } } } : { status: 503, json: { error: 'Server unavailable.' } })
+    await page.goto('/')
+    await expect(page.getByText('Private old project', { exact: true })).toBeVisible()
+    const nav = page.getByRole('navigation', { name: 'Configuration sections' })
+    await nav.getByRole('link', { name: /^Context/ }).click()
+    available = false
+    await nav.getByRole('link', { name: /^Conversations/ }).click()
+    await expect(page.getByText('Could not load conversations', { exact: true })).toBeVisible()
+    await expect(page.getByText('Private old project', { exact: true })).toHaveCount(0)
+  })
+
   test('opens at the root address, right after Setup health in the navigation, with chats grouped by attention', async ({ page }) => {
     const mocks = await mockServer(page)
     await page.goto('/')
@@ -1137,9 +1166,9 @@ test.describe('conversations by week', () => {
     await expect(field).toHaveValue('Draft name')
   })
 
-  test('keeps an older week rename draft until the changed first page can replace the list', async ({ page }) => {
+  for (const withCatalog of [false, true]) test(`keeps an older week rename draft until the changed first page can replace the list (OpenCode ${withCatalog ? 'on' : 'off'})`, async ({ page }) => {
     await page.addInitScript(() => { Reflect.deleteProperty(window, 'IntersectionObserver') })
-    const first = structuredClone(firstWeek)
+    const first = { ...structuredClone(firstWeek), ...(withCatalog ? { openCodeCatalog: { sessions: [{ sessionId: 'native', cwd: '/project' }] } } : {}) }
     await mockServer(page, opened, (before) => ({ json: before ? weekBefore : first }))
     await page.goto('/')
     const loadOlder = page.getByRole('button', { name: 'Load the week before' })

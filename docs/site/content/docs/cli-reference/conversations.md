@@ -1,6 +1,6 @@
 +++
 title = "Conversations commands"
-description = "Start a new conversation in a new terminal tab, linked to the session it starts from."
+description = "Start a linked terminal conversation or list saved OpenCode chats in the current directory."
 weight = 45
 
 [extra]
@@ -10,6 +10,16 @@ group = "Reference"
 # Conversations commands
 
 For actions on a listed conversation, see the [Conversations API](@/docs/cli-reference/conversations-api.md) and learn how to [stop a forgotten shell](@/docs/cli-reference/companion-list.md#stop-a-forgotten-shell).
+
+## conversations catalog
+
+Start `agnostic-ai serve --opencode-catalog` to see **Saved OpenCode sessions** on the Conversations page. A project server asks for that project's directory. A user server omits the directory filter. OpenCode 1.19.6 still uses its current project. Start a project server in another repository to list its sessions. The server reads once per minute when someone visits the list. An unavailable agent leaves the other chats usable.
+
+Run `agnostic-ai conversations catalog --opencode` in a project to print a JSON array of its OpenCode sessions. Each row has a session ID and working directory. The last update time appears when OpenCode supplies it. The catalog withholds titles that may contain a credential.
+
+This opt-in prototype starts the installed `opencode --pure acp`, asks which operations it supports and follows the cursors returned by `session/list`. It closes the agent after listing. Cancellation or the ten-second timeout stops the process. The command reports an error if OpenCode is missing or cannot list sessions.
+
+OpenCode 1.19.6 returned the latest 100 sessions without a cursor in a project with 500. Listing left the sessions and messages intact and updated OpenCode's project timestamp. The command does not open conversations, send prompts or infer activity.
 
 ## conversations start
 
