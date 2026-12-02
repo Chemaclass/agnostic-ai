@@ -1,9 +1,9 @@
 package windsurf
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -37,6 +37,7 @@ var claudeToolNames = map[string]bool{
 // translate: the two fields are mutually exclusive on the wire, and
 // `omitempty` keeps whichever one a given entry does not set out of
 // the rendered JSON).
+// Keep prompt before timeout, the order in existing Windsurf files.
 type hookEntry struct {
 	Type    string `json:"type"`
 	Command string `json:"command,omitempty"`
@@ -58,12 +59,7 @@ type hookGroup struct {
 // `{"<Event>": [{matcher, hooks: [...]}]}`, with **no wrapper key**:
 // "In `.devin/hooks.v1.json`, the hooks object is the entire file (no
 // wrapper key needed)" (docs.devin.ai/cli/extensibility/hooks/
-// overview). This is the one divergence from the Claude-shaped
-// `{"hooks": {...}}` form Claude Code, Codex, Gemini, and Qoder share,
-// so this adapter cannot reuse `claudehooks` or copy claude/codex/
-// openhands' wrapped `MarshalJSON`. Order is stored on the side so the
-// vendor's own Hook Events table order survives Go's map-key
-// alphabetizer.
+// overview). Tracks event order separately because Go sorts map keys.
 type hooksDoc struct {
 	order  []string
 	events map[string][]hookGroup
@@ -105,9 +101,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // as a `type: command` entry the same way claude/codex/openhands do.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes := emit.FirstNotes(collectors)
-	type matcherKey struct{ event, matcher string }
-	byKey := map[matcherKey][]hookEntry{}
-	keyOrder := []matcherKey{}
+	var groups emit.HookGroups[string, hookEntry]
 	var claudeMatchers int
 
 	for _, h := range hooks {
@@ -120,17 +114,13 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 			claudeMatchers++
 		}
 		timeout := emit.HookIntMeta(h.Meta, "timeout")
-		k := matcherKey{event: event, matcher: matcher}
 
 		if hookType, _ := h.Meta["type"].(string); hookType == "prompt" {
 			prompt, _ := h.Meta["prompt"].(string)
 			if prompt == "" {
 				continue
 			}
-			if _, seen := byKey[k]; !seen {
-				keyOrder = append(keyOrder, k)
-			}
-			byKey[k] = append(byKey[k], hookEntry{Type: "prompt", Prompt: prompt, Timeout: timeout})
+			groups.Add(event, matcher, hookEntry{Type: "prompt", Prompt: prompt, Timeout: timeout})
 			continue
 		}
 
@@ -138,11 +128,8 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		if len(commands) == 0 {
 			continue
 		}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
-		}
 		for _, command := range commands {
-			byKey[k] = append(byKey[k], hookEntry{
+			groups.Add(event, matcher, hookEntry{
 				Type:    "command",
 				Command: emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)),
 				Timeout: timeout,
@@ -151,21 +138,11 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	}
 	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"Devin CLI's tool names are lowercase and snake_case (exec, edit, read, ...), not Claude's; a Claude-style matcher parses but matches nothing, see docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks")
-	if len(keyOrder) == 0 {
+	order, events := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []hookEntry) hookGroup {
+		return hookGroup{Matcher: matcher, Hooks: handlers}
+	})
+	if len(order) == 0 {
 		return nil
 	}
-
-	doc := &hooksDoc{events: map[string][]hookGroup{}}
-	for _, k := range keyOrder {
-		if _, seen := doc.events[k.event]; !seen {
-			doc.order = append(doc.order, k.event)
-		}
-		doc.events[k.event] = append(doc.events[k.event], hookGroup{Matcher: k.matcher, Hooks: byKey[k]})
-	}
-	for event, groups := range doc.events {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		doc.events[event] = groups
-	}
-	doc.order = emit.OrderByLifecycle(doc.order, hookLifecycle)
-	return doc
+	return &hooksDoc{order: order, events: events}
 }

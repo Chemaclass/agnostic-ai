@@ -1,8 +1,8 @@
 package qoder
 
 import (
+	"cmp"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -20,6 +20,7 @@ type hookEntry struct {
 	Env            map[string]string `json:"env,omitempty"`
 }
 
+// The Qoder handlers carry env and preserve an explicit empty whitelist.
 type hookGroup struct {
 	Matcher string      `json:"matcher"`
 	Hooks   []hookEntry `json:"hooks"`
@@ -53,8 +54,7 @@ func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 // `.qoder/settings.json`: `{"<Event>": [{"matcher": ..., "hooks":
 // [...]}]}`. docs.qoder.com/cli/hooks documents that identical nested
 // shape ("Configuration Format"), the same one Claude Code, Codex, and
-// OpenHands use. The local wrapper reuses the shared command fields while
-// preserving an explicitly empty HTTP environment whitelist.
+// OpenHands use.
 // Returned as an *emit.OrderedJSON, not a plain map, so the event order
 // survives being embedded as a nested value under mcp.go's
 // emitSettings, which uses the same recursive-OrderedJSON technique
@@ -93,9 +93,7 @@ func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 // Returns nil when no hook spec produces an entry.
 func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.OrderedJSON {
 	notes := emit.FirstNotes(collectors)
-	type matcherKey struct{ event, matcher string }
-	byKey := map[matcherKey][]hookEntry{}
-	var keyOrder []matcherKey
+	var groups emit.HookGroups[string, hookEntry]
 	execFormShell := 0
 	onceNoOp := 0
 
@@ -104,6 +102,7 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 		if event == "" {
 			continue
 		}
+		matcher, _ := h.Meta["matcher"].(string)
 		hookType, _ := h.Meta["type"].(string)
 		if hookType != "" && hookType != "command" {
 			entry := nonCommandHook(h, hookType, notes)
@@ -113,19 +112,13 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 			if entry.Once {
 				onceNoOp++
 			}
-			matcher, _ := h.Meta["matcher"].(string)
-			k := matcherKey{event: event, matcher: matcher}
-			if _, seen := byKey[k]; !seen {
-				keyOrder = append(keyOrder, k)
-			}
-			byKey[k] = append(byKey[k], *entry)
+			groups.Add(event, matcher, *entry)
 			continue
 		}
 		commands := emit.HookCommands(h.Meta["command"])
 		if len(commands) == 0 {
 			continue
 		}
-		matcher, _ := h.Meta["matcher"].(string)
 		timeout := emit.HookIntMeta(h.Meta, "timeout")
 		statusMessage, _ := h.Meta["statusMessage"].(string)
 		async := emit.HookBoolMeta(h.Meta, "async")
@@ -141,17 +134,13 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 			onceNoOp++
 		}
 
-		k := matcherKey{event: event, matcher: matcher}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
-		}
 		for _, command := range commands {
 			rewritten, handlerArgs := emit.RewriteHookPath(command, target, h.Meta), args
 			// The wrapper runs a command line, so args fold in.
 			if h.WrapsCommand(target) {
 				rewritten, handlerArgs = emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)), nil
 			}
-			byKey[k] = append(byKey[k], hookEntry{CommandEntry: claudehooks.CommandEntry{
+			groups.Add(event, matcher, hookEntry{CommandEntry: claudehooks.CommandEntry{
 				Type:          "command",
 				Command:       rewritten,
 				Args:          handlerArgs,
@@ -169,25 +158,15 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) *emit.Ordere
 		"Qoder ignores shell once args is set: exec form runs the binary directly, with no shell")
 	notes.FieldNoOp(target, spec.KindHook, "once", onceNoOp,
 		"Qoder only honors once for session-scoped hooks, such as those in Subagent frontmatter; a settings.json hook keeps running every time")
-	if len(keyOrder) == 0 {
+	order, byEvent := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []hookEntry) hookGroup {
+		return hookGroup{Matcher: matcher, Hooks: handlers}
+	})
+	if len(order) == 0 {
 		return nil
 	}
 
-	byEvent := map[string][]hookGroup{}
-	var eventOrder []string
-	for _, k := range keyOrder {
-		if _, seen := byEvent[k.event]; !seen {
-			eventOrder = append(eventOrder, k.event)
-		}
-		byEvent[k.event] = append(byEvent[k.event], hookGroup{Matcher: k.matcher, Hooks: byKey[k]})
-	}
-	for event, groups := range byEvent {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		byEvent[event] = groups
-	}
-
 	doc := emit.NewOrderedJSON()
-	for _, event := range emit.OrderByLifecycle(eventOrder, hookLifecycle) {
+	for _, event := range order {
 		_ = doc.Set(event, byEvent[event])
 	}
 	return doc
