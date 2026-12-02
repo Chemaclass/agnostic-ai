@@ -1,9 +1,9 @@
 package openhands
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
-	"sort"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -84,9 +84,7 @@ func emitHooks(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, dryRu
 // a hook entry.
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes := emit.FirstNotes(collectors)
-	type matcherKey struct{ event, matcher string }
-	byKey := map[matcherKey][]claudehooks.CommandEntry{}
-	keyOrder := []matcherKey{}
+	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	var claudeMatchers, windowsFolds int
 
 	for _, h := range hooks {
@@ -102,15 +100,11 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		if claudeToolNames[matcher] {
 			claudeMatchers++
 		}
-		k := matcherKey{event: event, matcher: matcher}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
-		}
 		if len(emit.HookArgs(target, h.Meta)) > 0 {
 			windowsFolds++
 		}
 		for _, command := range commands {
-			byKey[k] = append(byKey[k], claudehooks.CommandEntry{
+			groups.Add(event, matcher, claudehooks.CommandEntry{
 				Type:    "command",
 				Command: emit.WrapPortableHook(h, target, emit.ShellHookCommand(command, target, h.Meta)),
 				Timeout: emit.HookIntMeta(h.Meta, "timeout"),
@@ -122,21 +116,11 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		"OpenHands runs a hook with cmd.exe there, which does not read the POSIX quotes the args fold into")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
 		"OpenHands names its own tools (terminal, not Bash), so a Claude-style matcher parses but matches nothing; use the OpenHands tool name, `*`, or a regex")
-	if len(keyOrder) == 0 {
+	order, events := emit.OrderedHookGroups(groups, hookLifecycle, cmp.Compare[string], func(matcher string, handlers []claudehooks.CommandEntry) claudehooks.Group {
+		return claudehooks.Group{Matcher: matcher, Hooks: handlers}
+	})
+	if len(order) == 0 {
 		return nil
 	}
-
-	doc := &hooksDoc{events: map[string][]claudehooks.Group{}}
-	for _, k := range keyOrder {
-		if _, seen := doc.events[k.event]; !seen {
-			doc.order = append(doc.order, k.event)
-		}
-		doc.events[k.event] = append(doc.events[k.event], claudehooks.Group{Matcher: k.matcher, Hooks: byKey[k]})
-	}
-	for event, groups := range doc.events {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		doc.events[event] = groups
-	}
-	doc.order = emit.OrderByLifecycle(doc.order, hookLifecycle)
-	return doc
+	return &hooksDoc{order: order, events: events}
 }
