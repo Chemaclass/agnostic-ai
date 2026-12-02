@@ -8,9 +8,11 @@ Releases before v0.90.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archiv
 
 ### Highlights
 
-- **Breaking:** Older OpenCode imports can change role, and Gemini project sync refuses agents whose allowed tools cannot be mapped (#4160, #4170).
-- Preview adding a tool with `use --dry-run`, and get structured validation errors and warnings with `validate --json` (#4188, #4192, #4261, #4267).
-- `sync --backup` preserves the original file if its backup fails, and `--untrack` changes the Git index only after a complete sync (#4272, #4282).
+- **Breaking:** If a YAML file holds several specs separated by `---`, put each spec in its own file before syncing (#4099).
+- **Breaking:** Older OpenCode agent imports without `mode` default to `subagent`. Set `x-opencode: {mode: null}` to keep their original role (#4154, #4160).
+- **Breaking:** Gemini project sync stops if none of an agent's allowed tools map to Gemini. List the intended Gemini tool names in `x-gemini.tools` (#4170).
+- Run `agnostic-ai use <tool> --dry-run` to see what adding a tool would import, write and back up before changing any project files (#4188, #4267).
+- `validate --json` gives CI scripts errors and warnings in the same format as `lint --json`, with the same exit code as plain `validate` (#4192, #4261).
 
 ### General
 
