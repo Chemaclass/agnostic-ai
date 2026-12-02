@@ -1,11 +1,8 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -19,17 +16,9 @@ import (
 
 func readOpencodeMCP(root string) (map[string]any, bool, error) {
 	path := filepath.Join(root, opencodeMCPFile)
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("read %s: %w", path, err)
-	}
-	raw, _ = adapters.StripJSONC(raw)
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, false, fmt.Errorf("parse %s: %w", path, err)
+	doc, found, err := readNativeJSON[map[string]any](path, true)
+	if err != nil || !found {
+		return nil, false, err
 	}
 	mcp, _ := doc[opencodeMCPKey].(map[string]any)
 	servers, envelope := mcp["servers"].(map[string]any)
