@@ -15,7 +15,7 @@ func readNativeJSON[T any](path string, jsonc bool) (T, bool, error) {
 }
 
 func readNativeJSONWithLabel[T any](path, label string, jsonc bool) (T, bool, error) {
-	data, found, err := readNativeJSONBytes(path, label, jsonc)
+	data, found, err := readNativeJSONBytesWithLabel(path, label, jsonc)
 	var doc T
 	if err != nil || !found {
 		return doc, found, err
@@ -26,7 +26,11 @@ func readNativeJSONWithLabel[T any](path, label string, jsonc bool) (T, bool, er
 	return doc, true, nil
 }
 
-func readNativeJSONBytes(path, label string, jsonc bool) ([]byte, bool, error) {
+func readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
+	return readNativeJSONBytesWithLabel(path, path, jsonc)
+}
+
+func readNativeJSONBytesWithLabel(path, label string, jsonc bool) ([]byte, bool, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil

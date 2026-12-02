@@ -81,3 +81,14 @@ func TestReadNativeJSON_WrapsReadErrors(t *testing.T) {
 		t.Errorf("error = %q, want %q", err, want)
 	}
 }
+
+func TestReadNativeJSONBytes_PreservesSourceForCustomDecoders(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	const source = "{\r\n  \"z\": 9007199254740993,\r\n  \"a\": null\r\n}\r\n"
+	testutil.WriteFile(t, path, source)
+
+	data, found, err := readNativeJSONBytes(path, false)
+	if err != nil || !found || string(data) != source {
+		t.Errorf("raw read = (%q, %t, %v), want original bytes", data, found, err)
+	}
+}
