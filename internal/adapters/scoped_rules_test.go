@@ -30,8 +30,9 @@ func (a scopedTestAdapter) ScopeCapabilities() emit.ScopeCapabilities { return a
 func (scopedTestAdapter) Emit(*emit.Session, spec.Bundle, *config.Config, bool) error { return nil }
 
 func TestScopedRules_UsesAdapterDeclarations(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
 	writer := scopedTestAdapter{name: "scope-writer", scope: emit.ScopeCapabilities{Document: "NATIVE.md"}}
-	reader := scopedTestAdapter{name: "scope-reader", scope: emit.ScopeCapabilities{AdditionalDocument: "NATIVE.md"}}
+	reader := scopedTestAdapter{name: "scope-reader", scope: emit.ScopeCapabilities{ReadsAgentsMD: true}}
 	registry[writer.Name()] = writer
 	registry[reader.Name()] = reader
 	t.Cleanup(func() {
@@ -53,8 +54,16 @@ func TestScopedRules_UsesAdapterDeclarations(t *testing.T) {
 	if len(files) != 1 || filepath.ToSlash(files[0].Path) != "backend/NATIVE.md" || !strings.Contains(files[0].Content, "Backend guidance.") {
 		t.Errorf("unexpected scoped documents: %+v", files)
 	}
-	if got, want := emit.ScopeDocumentReaders(cfg, writer.Name(), "NATIVE.md"), []string{reader.Name(), writer.Name()}; !reflect.DeepEqual(got, want) {
+	if got, want := emit.ScopeDocumentReaders(cfg, writer.Name(), "NATIVE.md"), []string{writer.Name()}; !reflect.DeepEqual(got, want) {
 		t.Errorf("scoped document readers = %v, want %v", got, want)
+	}
+	if got, want := emit.ScopeDocumentReaders(cfg, "codex", "AGENTS.md"), []string{"codex", reader.Name()}; !reflect.DeepEqual(got, want) {
+		t.Errorf("nested AGENTS.md readers = %v, want %v", got, want)
+	}
+	cfg.Targets = []string{"codex", reader.Name()}
+	bundle.Rules[0].Meta["target"] = "codex"
+	if err := ValidateScopedRules(cfg, bundle, []string{"codex"}); err == nil || !strings.Contains(err.Error(), "shared instructions differ for "+reader.Name()) {
+		t.Errorf("partial sync with an excluded nested AGENTS.md reader: %v", err)
 	}
 }
 

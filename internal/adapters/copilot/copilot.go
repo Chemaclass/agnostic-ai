@@ -182,7 +182,7 @@ var caps = emit.Capabilities{
 		"mcpServers": "sync writes no inline agent server here; set x-copilot.mcp-servers",
 		"hooks":      "sync writes no agent hooks here; set x-copilot.hooks, which Copilot CLI reads",
 	},
-	Scope: emit.ScopeCapabilities{AdditionalDocument: "AGENTS.md", Filters: true},
+	Scope: emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
 // Adapter emits GitHub Copilot configs.

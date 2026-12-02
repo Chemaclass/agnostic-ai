@@ -122,7 +122,7 @@ var caps = emit.Capabilities{
 	},
 	// Cursor reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
-	Scope:               emit.ScopeCapabilities{AdditionalDocument: "AGENTS.md", Filters: true},
+	Scope:               emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
 // environRoutingKeys are the agnostic-ai spec fields stripped after

@@ -50,8 +50,8 @@ type Capabilities struct {
 type ScopeCapabilities struct {
 	// Document is the default instruction file relative to a scope directory.
 	Document string
-	// AdditionalDocument names another nested instruction file the target reads.
-	AdditionalDocument string
+	// ReadsAgentsMD says the target also reads nested AGENTS.md files.
+	ReadsAgentsMD bool
 	// Filters says the adapter can project a scope into native file selectors.
 	Filters bool
 	// ListSelectors says native selectors can preserve literal commas as list items.

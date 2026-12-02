@@ -750,5 +750,5 @@ func configuredScopeDocument(cfg *config.Config, target string) string {
 
 func readsScopeDocument(cfg *config.Config, target, doc string) bool {
 	return configuredScopeDocument(cfg, target) == doc ||
-		doc != "" && ScopeCapabilitiesFor(target).AdditionalDocument == doc
+		doc == "AGENTS.md" && ScopeCapabilitiesFor(target).ReadsAgentsMD
 }

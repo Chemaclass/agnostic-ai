@@ -230,7 +230,7 @@ const (
 var caps = emit.Capabilities{
 	Target:   target,
 	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindIgnore, spec.KindMCP, spec.KindHook, spec.KindSettings},
-	Scope:    emit.ScopeCapabilities{AdditionalDocument: "AGENTS.md", Filters: true},
+	Scope:    emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
 // userOnly is how Devin keeps a skill to `/skill-name`: "Set `triggers:
