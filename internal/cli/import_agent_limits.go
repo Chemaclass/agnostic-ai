@@ -98,7 +98,7 @@ func importPortableAgentKey(data []byte, dst, target, native, portable string, m
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}
-	have, _ := splitMdcFrontmatter(existing)
+	have, _, _ := markdownSpecFrontmatter(existing)
 	custom, _ := have["x-"+target].(map[string]any)
 	for _, key := range []string{native, portable} {
 		if _, scoped := custom[key]; scoped {

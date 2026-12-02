@@ -61,6 +61,46 @@ func TestImportFlatSkill(t *testing.T) {
 	}
 }
 
+func TestImportClaude_RepairsFlatSkillBeforeMergingItsScopedKeys(t *testing.T) {
+	for _, tc := range []struct{ name, opener, newline string }{
+		{"CRLF", "---\r\n", "\r\n"},
+		{"spaced opener", "---  \n", "\n"},
+		{"BOM and blank lines", "\U0000FEFF\r\n\r\n---  \r\n", "\r\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			silence(t)
+			const (
+				flat   = ".agnostic-ai/skills/greeting.md"
+				native = ".claude/skills/greet/SKILL.md"
+			)
+			body := strings.ReplaceAll("\n---\n\nSay hi back.\n", "\n", tc.newline)
+			front := strings.ReplaceAll("name: greet\nargument-hint: Name\ndescription: Use when: the user says hi\n  # keep the native comment", "\n", tc.newline)
+			edited := tc.opener + front + body
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+			writeFile(t, flat, "---\nname: greet\ndescription: Greet the user.\nx-claude:\n  argument-hint: Name # keep this comment\n---\n\nSay hi back.\n")
+			execCLI(t, "sync")
+			writeFile(t, native, edited)
+
+			execCLI(t, "import", "claude")
+			got := readFile(t, flat)
+			normalized := strings.ReplaceAll(got, "\r\n", "\n")
+			if !strings.HasPrefix(got, tc.opener) || !strings.HasSuffix(got, body) ||
+				!strings.Contains(normalized, `description: "Use when: the user says hi"`) ||
+				!strings.Contains(normalized, "# keep the native comment") ||
+				!strings.Contains(normalized, "x-claude:\n  argument-hint: Name # keep this comment") {
+				t.Errorf("the flat skill should have a quoted description and keep its framing, comment and scoped key:\n%q", got)
+			}
+			if got := readFile(t, native); got != edited {
+				t.Errorf("import changed the native skill:\n%s", got)
+			}
+			if _, err := os.Stat(".agnostic-ai/skills/greet"); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("import created a second skill folder: %v", err)
+			}
+		})
+	}
+}
+
 func TestImportFlatSkillWithAssetsExplainsHowToKeepThem(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)

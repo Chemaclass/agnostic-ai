@@ -486,7 +486,7 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 			return nil
 		}
 		scope := strings.TrimSuffix(globs, "/**")
-		_, _, meta := claudeFrontmatter(string(existing))
+		meta, _, _ := markdownSpecFrontmatter(existing)
 		if scopeName := slugify(scope); handWritten && globs != "" && !specCoversScope(meta, globs, scope) &&
 			name == slugify(filepath.Base(filepath.FromSlash(scope))) && scopeName != name {
 			return writeCodexRule(dstDir, scopeName, description, globs, body, source, handWritten)

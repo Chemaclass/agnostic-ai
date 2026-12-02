@@ -51,66 +51,6 @@ object AgnosticAi {
         return basePath
     }
 
-    /**
-     * Reads the configured targets straight from the config files without
-     * spawning a process. A `targets:` list in the local override replaces
-     * the base list, as the CLI's merge does.
-     */
-    fun configuredTargets(root: Path): List<String> {
-        val cfg = configFile(root) ?: return emptyList()
-        val local = root.resolve(LOCAL_OVERRIDE_FILE_NAME)
-        val override = if (Files.exists(local)) runCatching { parseTargetList(Files.readString(local)) }.getOrNull() else null
-        return override ?: runCatching { parseTargetList(Files.readString(cfg)) }.getOrNull() ?: emptyList()
-    }
-
-    /**
-     * The top-level `targets:` list, in block or flow style. Null when the
-     * file sets no targets or uses a shape this line reader cannot follow,
-     * so a caller falls back instead of showing none.
-     */
-    fun parseTargetList(text: String): List<String>? {
-        val all = text.removePrefix("\uFEFF").lines().map { it.replace(Regex("""(^|\s)#.*$"""), "").trimEnd() }
-        // The CLI reads only the first YAML document. A marker before any
-        // content starts that document instead of ending it.
-        val marker = Regex("""^(---|\.\.\.)(\s|$)""")
-        val docEnd = all.withIndex().indexOfFirst { (i, l) ->
-            marker.containsMatchIn(l) && all.take(i).any { it.isNotEmpty() && !it.startsWith("%") && !marker.containsMatchIn(it) }
-        }
-        val lines = if (docEnd < 0) all else all.take(docEnd)
-        val key = Regex("""^(targets|"targets"|'targets'):(\s|$)""")
-        val start = lines.indexOfFirst { key.containsMatchIn(it) }
-        if (start < 0) return null
-        val value = lines[start].substringAfter(':').trim()
-        if (value.isEmpty()) return blockItems(lines.drop(start + 1))
-        if (value in setOf("null", "Null", "NULL", "~")) return emptyList()
-        if (!value.startsWith("[")) return null
-        val flow = (listOf(value) + lines.drop(start + 1)).joinToString(" ")
-        val end = flow.indexOf(']')
-        if (end < 0) return null
-        return targetNames(flow.substring(1, end).split(",").map(::unquote).filter { it.isNotEmpty() })
-    }
-
-    // An alias, escape, or nested collection is not a plain target name, so
-    // the whole list is unreadable here.
-    private fun targetNames(items: List<String>): List<String>? =
-        if (items.all { Regex("""^[A-Za-z0-9][A-Za-z0-9_.-]*$""").matches(it) }) items else null
-
-    private fun blockItems(lines: List<String>): List<String>? {
-        val items = mutableListOf<String>()
-        for (line in lines) {
-            if (line.isEmpty()) continue
-            val match = Regex("""^\s*-\s+(\S+)$""").find(line)
-            if (match != null) {
-                items += unquote(match.groupValues[1]); continue
-            }
-            if (Regex("""^[^\s-]""").containsMatchIn(line)) break
-            return null
-        }
-        return targetNames(items)
-    }
-
-    private fun unquote(value: String): String = value.trim().replace(Regex("""^(["'])(.*)\1$"""), "$2")
-
     /** Quick check used by the line marker to suppress non-spec files. */
     fun isInsideSpecSources(root: Path, file: VirtualFile): Boolean {
         val filePath = runCatching { Path.of(file.path) }.getOrNull() ?: return false

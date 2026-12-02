@@ -24,6 +24,20 @@ func kitSinkBundle() spec.Bundle {
 	})
 }
 
+func TestSkillMarkdown_KeepsPiEmptyBodyAndNamedFields(t *testing.T) {
+	skill := spec.Entry{
+		Name: "review", Body: " \n",
+		Meta: map[string]any{"x-pi": map[string]any{
+			"description": "Native description",
+			"extra":       "not a Pi field",
+		}},
+	}
+	const want = "---\nname: review\ndescription: Native description\n---\n\n\n"
+	if got := (Adapter{}).SkillMarkdown(skill); got != want {
+		t.Errorf("rendered skill = %q, want %q", got, want)
+	}
+}
+
 func TestEmit_NativeFilesAndSettingsMerge(t *testing.T) {
 	testutil.TempCwd(t)
 	if err := os.MkdirAll(".pi", 0755); err != nil {

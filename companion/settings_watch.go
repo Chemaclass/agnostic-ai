@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/companion/internal/atomicfile"
 )
 
 // stateFile sits beside the settings file. It holds what only this
@@ -137,11 +139,7 @@ func writeCompanionState(path string, state companionState) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("write the companion state: %w", err)
 	}
-	temp := path + ".tmp"
-	if err := writeSynced(temp, append(raw, '\n')); err != nil {
-		return fmt.Errorf("write the companion state: %w", err)
-	}
-	if err := os.Rename(temp, path); err != nil {
+	if err := atomicfile.Replace(path, append(raw, '\n')); err != nil {
 		return fmt.Errorf("write the companion state: %w", err)
 	}
 	return nil

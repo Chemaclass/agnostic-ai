@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -538,25 +537,6 @@ func sortStrings(s []string) {
 			j--
 		}
 	}
-}
-
-// splitFrontmatter mirrors spec.splitFrontmatter but returns the raw
-// frontmatter bytes (rather than parsed meta) so the writer can
-// preserve the existing layout. hadFrontmatter is false when the file
-// has no leading `---` block.
-func splitFrontmatter(data []byte) (yamlBytes []byte, body string, hadFrontmatter bool) {
-	const delim = "---"
-	if !bytes.HasPrefix(data, []byte(delim)) {
-		return nil, string(data), false
-	}
-	rest := data[len(delim):]
-	before, after, ok := bytes.Cut(rest, []byte("\n"+delim))
-	if !ok {
-		return nil, string(data), false
-	}
-	yamlBytes = before
-	body = string(bytes.TrimLeft(after, "\n"))
-	return yamlBytes, body, true
 }
 
 // agentSkillClashes reports an agent and a skill of one name on a target

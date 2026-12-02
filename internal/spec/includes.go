@@ -48,18 +48,14 @@ func IncludeRefs(body string) []string {
 	return out
 }
 
-// StripFrontmatter returns a spec file's body, without the YAML
-// frontmatter block when one opens the file.
+// StripFrontmatter returns the body of a spec, even if its YAML is malformed.
 func StripFrontmatter(data string) string {
-	data = string(normalizeLineEndings([]byte(data)))
-	if !strings.HasPrefix(data, "---\n") {
-		return data
+	parts := scanFrontmatter([]byte(data))
+	_, body, err := parts.decode()
+	if err != nil {
+		body = parts.body
 	}
-	if end := strings.Index(data[4:], "\n---"); end >= 0 {
-		rest := data[4+end+4:]
-		return strings.TrimPrefix(rest, "\n")
-	}
-	return data
+	return string(normalizeLineEndings(body))
 }
 
 // IncludeLine is a line index and the `@path` reference it holds.
@@ -123,15 +119,4 @@ func resolveEntryIncludes(entries []Entry, root string) error {
 		}
 	}
 	return nil
-}
-
-// SplitFrontmatter returns the keys of a file's leading YAML block in
-// file order, their values, and the body after the block. A file
-// without a complete block is all body.
-func SplitFrontmatter(data []byte) ([]string, map[string]any, string, error) {
-	front, body, err := splitFrontmatter(normalizeLineEndings(data))
-	if err != nil {
-		return nil, nil, "", err
-	}
-	return front.keys, front.meta, body, nil
 }

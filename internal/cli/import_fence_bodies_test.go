@@ -105,6 +105,57 @@ func TestMergeSkillBodies_IdenticalNoOp(t *testing.T) {
 	}
 }
 
+func TestMergeSkillBodies_PreservesFrontmatterBytesForABodyEdit(t *testing.T) {
+	dir := t.TempDir()
+	portable := filepath.Join(dir, "portable.md")
+	native := filepath.Join(dir, "native.md")
+	const prefix = "\U0000FEFF\r\n---\r\n# Keep this comment\r\nname: 'review'\r\n---\r\n"
+	writeFile(t, portable, prefix+"Claude.\r\n")
+	writeFile(t, native, "---\nname: review\n---\nCodex.\n")
+
+	if err := mergeSkillBodies(portable, native); err != nil {
+		t.Fatal(err)
+	}
+	const want = prefix + "::target claude\r\nClaude.\r\n::end\r\n::target codex\r\nCodex.\r\n::end\r\n"
+	if got := readFile(t, portable); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestCodexSkillMerge_KeepsMarkdownOpeningBlock(t *testing.T) {
+	dir := t.TempDir()
+	portable := filepath.Join(dir, "portable.md")
+	native := filepath.Join(dir, "native.md")
+	const original = "\U0000FEFF---\n# Heading\n---\nClaude body.\n"
+	writeFile(t, portable, original)
+	writeFile(t, native, "---\nname: review\ndescription: Code review\n---\nCodex body.\n")
+
+	if err := mergeSkillBodies(portable, native); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordCodexSkillAssets(portable, []string{"scripts"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, portable); got != original {
+		t.Errorf("got %q, want unchanged %q", got, original)
+	}
+}
+
+func TestRecordCodexSkillAssets_PreservesDocumentFraming(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKILL.md")
+	const prefix = "\U0000FEFF\r\n---\r\nname: review\r\n"
+	const suffix = "---\r\n\r\n\r\nReview.\r\n"
+	writeFile(t, path, prefix+suffix)
+
+	if err := recordCodexSkillAssets(path, []string{"scripts"}); err != nil {
+		t.Fatal(err)
+	}
+	got := readFile(t, path)
+	if !strings.HasPrefix(got, prefix) || !strings.HasSuffix(got, suffix) || !strings.Contains(got, "x-codex:\r\n") || !strings.Contains(got, "- scripts\r\n") {
+		t.Errorf("unexpected asset rewrite: %q", got)
+	}
+}
+
 func TestMergeSkillBodies_DivergentRewrites(t *testing.T) {
 	dir := t.TempDir()
 	claudePath := filepath.Join(dir, "claude.md")

@@ -162,7 +162,7 @@ func classifyClaudeDocument(output, rel string) fileContextItem {
 }
 
 func classifyClaudePaths(content, rel string) fileContextItem {
-	raw, _, hasFront := splitFrontmatter([]byte(content))
+	raw, _, _, hasFront := spec.SplitRawFrontmatter([]byte(content))
 	var fm map[string]any
 	if hasFront && yaml.Unmarshal(raw, &fm) != nil {
 		return fileContextItem{Status: contextUnknown, Reason: "the planned rule has unreadable paths frontmatter"}

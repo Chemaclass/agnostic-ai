@@ -28,6 +28,8 @@ func HookEvents() []string {
 	return slices.Sorted(maps.Keys(hookAllowsStrict))
 }
 
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 func (Adapter) UserHookRecords(hooks []spec.Entry, scriptsDir string) ([]map[string]any, error) {
 	return (Adapter{}).UserHookRecordsForPlatform(hooks, scriptsDir, runtime.GOOS)
 }

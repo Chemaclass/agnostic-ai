@@ -83,7 +83,7 @@ func reconcileTargetMap(existing, data []byte, key string, targets []string, exp
 	if len(targets) == 0 || targets[0] == "" || !expresses {
 		return data, nil
 	}
-	existingMap, _, ok := frontmatterNode(existing)
+	existingMap, _, ok := specFrontmatterNode(existing)
 	if !ok {
 		return data, nil
 	}

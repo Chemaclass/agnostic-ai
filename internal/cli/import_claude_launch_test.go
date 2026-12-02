@@ -137,3 +137,20 @@ func TestImportFromClaude_LeavesALaunchJSONWithOtherTopLevelKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestImportClaudeLaunch_DistinguishesMissingFileFromNull(t *testing.T) {
+	dir := t.TempDir()
+	src, layout := rootSources(), defaultClaudeLayout()
+	log := captureLog(t)
+	if count, err := importClaudeLaunch(dir, src, layout); err != nil || count != 0 || log.Len() != 0 {
+		t.Errorf("missing file: imported %d, error %v, log %q", count, err, log)
+	}
+
+	writeFile(t, filepath.Join(dir, ".claude", "launch.json"), "null")
+	if count, err := importClaudeLaunch(dir, src, layout); err != nil || count != 0 {
+		t.Errorf("JSON null: imported %d, error %v", count, err)
+	}
+	if !strings.Contains(log.String(), "left .claude/launch.json as written: its configurations are not a list") {
+		t.Errorf("JSON null: unimportable-file note missing from %q", log)
+	}
+}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -50,7 +51,7 @@ func importScopedTargetKeysKeeping(data []byte, dst, target string, keep []strin
 		return nil, fmt.Errorf("read %s: %w", dst, err)
 	}
 	key := "x-" + target
-	have, _, ok := frontmatterNode(nativeAgentMarkdown(existing))
+	have, _, ok := specFrontmatterNode(nativeAgentMarkdown(existing))
 	if !ok {
 		return data, nil
 	}
@@ -144,19 +145,24 @@ func specOrNative(was, native *yaml.Node, key string) *yaml.Node {
 	return &out
 }
 
-// frontmatterNode returns the frontmatter mapping of a Markdown spec and
-// the text from its closing `---` on.
+// frontmatterNode keeps the native importers' opening delimiter requirement.
 func frontmatterNode(data []byte) (*yaml.Node, string, bool) {
-	rest, ok := strings.CutPrefix(string(data), "---")
-	end := strings.Index(rest, "\n---")
-	if !ok || end < 0 {
+	if !bytes.HasPrefix(data, []byte("---")) {
+		return nil, "", false
+	}
+	return specFrontmatterNode(data)
+}
+
+func specFrontmatterNode(data []byte) (*yaml.Node, string, bool) {
+	frontmatter, _, closing, ok := spec.SplitRawFrontmatter(data)
+	if !ok {
 		return nil, "", false
 	}
 	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(rest[:end]), &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+	if err := yaml.Unmarshal(frontmatter, &doc); err != nil || doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return nil, "", false
 	}
-	return doc.Content[0], strings.TrimPrefix(rest[end:], "\n"), true
+	return doc.Content[0], string(closing), true
 }
 
 func mappingValue(mapping *yaml.Node, key string) *yaml.Node {
@@ -205,7 +211,7 @@ func specScopesKey(dst, target, key string) bool {
 	if err != nil {
 		return false
 	}
-	have, _, ok := frontmatterNode(data)
+	have, _, ok := specFrontmatterNode(data)
 	return ok && mappingValue(mappingValue(have, "x-"+target), key) != nil
 }
 
@@ -264,7 +270,7 @@ func dropEmptyScopedBlock(data []byte, path, target string) ([]byte, error) {
 	if err != nil {
 		return data, nil
 	}
-	have, _, ok := frontmatterNode(existing)
+	have, _, ok := specFrontmatterNode(existing)
 	if !ok {
 		return data, nil
 	}

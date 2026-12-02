@@ -1,6 +1,5 @@
 // Tests for the pure project helpers every extension surface shares:
-// which config file names count, where the project root is, and which
-// targets the config lists.
+// which config file names count and where the project root is.
 
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -9,10 +8,9 @@ import { describe, it } from "node:test";
 
 import {
   CONFIG_FILE_NAMES,
-  configuredTargets,
+  configRootForChange,
   findConfigFile,
   findProjectRoot,
-  parseTargets,
   pickWorkspaceRoot,
 } from "../project";
 
@@ -94,91 +92,50 @@ describe("pickWorkspaceRoot", () => {
   });
 });
 
-describe("parseTargets", () => {
-  it("lists the targets block", () => {
-    const text = [
-      "# yaml-language-server: $schema=x",
-      "targets:",
-      "  - claude",
-      "  - cursor",
-      "sources:",
-      "  - ai specs",
-      "",
-    ].join("\n");
-    assert.deepEqual(parseTargets(text), ["claude", "cursor"]);
+describe("configRootForChange", () => {
+  const roots = [root, path.join(path.sep, "work", "second project")];
+  const exists = (p: string): boolean => p === path.join(root, "agnostic-ai.yaml");
+
+  it("finds the workspace root for the primary, active legacy, or local config", () => {
+    assert.equal(configRootForChange(path.join(root, "agnostic-ai.yaml"), roots, exists), root);
+    assert.equal(configRootForChange(path.join(roots[1], "agnostic.config.yaml"), roots, exists), roots[1]);
+    assert.equal(configRootForChange(path.join(root, "agnostic-ai.local.yaml"), roots, exists), root);
   });
 
-  it("returns nothing without a targets block", () => {
-    assert.deepEqual(parseTargets("version: 1\n"), []);
-  });
-
-  it("reads a flow list, quotes, and trailing comments", () => {
-    assert.deepEqual(parseTargets('targets: [claude, "codex"] # mine\n'), [
-      "claude",
-      "codex",
-    ]);
-    assert.deepEqual(parseTargets("targets: # mine\n  - 'cursor'\n"), [
-      "cursor",
-    ]);
-  });
-
-  it("reads CRLF, comment lines, indentless items, and multiline flow", () => {
-    assert.deepEqual(parseTargets("targets: # mine\r\n  - cursor\r\n"), [
-      "cursor",
-    ]);
-    assert.deepEqual(
-      parseTargets("targets:\n  - claude\n# note\n  - codex\nsources: []\n"),
-      ["claude", "codex"],
-    );
-    assert.deepEqual(parseTargets("targets:\n- claude\n- codex\n"), [
-      "claude",
-      "codex",
-    ]);
-    assert.deepEqual(
-      parseTargets("targets: [\n  claude, # first\n  cursor\n]\n"),
-      ["claude", "cursor"],
-    );
-  });
-});
-
-describe("configuredTargets", () => {
-  const base = "targets:\n  - claude\n  - codex\n";
-
-  it("lets the local override's targets replace the base list", () => {
-    assert.deepEqual(configuredTargets(base, "targets: [claude]\n"), [
-      "claude",
-    ]);
-    assert.deepEqual(configuredTargets(base, "targets:\n  - cursor\n"), [
-      "cursor",
-    ]);
-  });
-
-  it("empties the list when the override sets an empty or null list", () => {
-    assert.deepEqual(configuredTargets(base, "targets: []\n"), []);
-    assert.deepEqual(configuredTargets(base, "targets:\nsources: []\n"), []);
-  });
-
-  it("keeps the base list when the override sets none or one it cannot read", () => {
-    const both = ["claude", "codex"];
-    assert.deepEqual(configuredTargets(base, "sources:\n  - specs\n"), both);
-    assert.deepEqual(configuredTargets(base), both);
-    assert.deepEqual(configuredTargets(base, "targets: [claude,\n"), both);
-    assert.deepEqual(configuredTargets(base, "targets:\n  nested: x\n"), both);
-    assert.deepEqual(configuredTargets(base, "targets: [cursor,\nsources: []\n"), both);
-    assert.deepEqual(configuredTargets(base, "targets: [[cursor], codex]\n"), both);
-    assert.deepEqual(configuredTargets(base, "targets:\n  - *mine\n"), both);
-    assert.deepEqual(configuredTargets(base, 'targets: ["cl\\u0061ude"]\n'), both);
-    assert.deepEqual(configuredTargets(base, "version: 1\n---\ntargets: [cursor]\n"), both);
-  });
-
-  it("reads a document that opens with a marker after comments, and every null spelling", () => {
-    assert.deepEqual(configuredTargets(base, "# mine\n---\ntargets: [claude]\n"), ["claude"]);
-    assert.deepEqual(configuredTargets(base, "%YAML 1.2\n---\ntargets: [claude]\n...\n"), ["claude"]);
-    for (const n of ["null", "Null", "NULL", "~"]) {
-      assert.deepEqual(configuredTargets(base, `targets: ${n}\n`), []);
+  it("recognizes differently cased config saves only when they identify the active file", () => {
+    const primary = path.join(root, "agnostic-ai.yaml");
+    const differentlyCased = path.join(root, "Agnostic-AI.yaml");
+    const sameFile = (file: string, candidate: string) => file === differentlyCased && candidate === primary;
+    assert.equal(configRootForChange(differentlyCased, roots, exists, sameFile), root);
+    if (process.platform !== "win32") {
+      assert.equal(configRootForChange(differentlyCased, roots, exists, () => false), undefined);
     }
-    assert.deepEqual(configuredTargets(base, "\uFEFFtargets: [claude]\n"), ["claude"]);
-    assert.deepEqual(configuredTargets(base, '"targets": [claude]\n'), ["claude"]);
+  });
+
+  it("recognizes a deleted case variant when its canonical name is gone", () => {
+    const missing = () => false;
+    for (const name of ["Agnostic-AI.yaml", "Agnostic-AI.Local.yaml"]) {
+      assert.equal(configRootForChange(path.join(root, name), roots, missing, missing, true), root);
+    }
+  });
+
+  it("ignores a case-variant deletion when the canonical config still exists or is shadowed", () => {
+    const missing = () => false;
+    assert.equal(configRootForChange(path.join(root, "Agnostic-AI.yaml"), roots, exists, missing, true), undefined);
+    assert.equal(configRootForChange(path.join(root, "Agnostic.Config.yaml"), roots, exists, missing, true), undefined);
+    const outside = path.join(path.sep, "work", "outside", "Agnostic-AI.Local.yaml");
+    assert.equal(configRootForChange(outside, roots, missing, missing, true), undefined);
+  });
+
+  it("ignores shadowed legacy files, ordinary saves, and configs outside the workspace roots", () => {
+    for (const file of [
+      path.join(root, "agnostic.config.yaml"),
+      path.join(root, "notes.md"),
+      path.join(root, "child", "agnostic-ai.yaml"),
+      path.join(path.sep, "work", "outside", "agnostic-ai.local.yaml"),
+    ]) {
+      assert.equal(configRootForChange(file, roots, exists), undefined, file);
+    }
   });
 });
 
