@@ -243,6 +243,8 @@ See [what a chat waits for](#waiting) for where each tool's wait comes from.
 
 Working chats show an animated gyroscope. Each working Claude Code or Codex subagent, and each working Claude Code teammate, adds a small blue copy.
 
+When the server knows the working chat's process, the row can show its CPU use. A reading of 100% is one full core. Tests and other processes the chat starts count toward its row, including work for its subagents. The footer shows the total as a share of all cores when there is room. A search or the File claims button takes that space.
+
 | Part | What it shows |
 |------|---------------|
 | "▸ 3 subagents" | A line under the meta line. Click it to unfold. With subagents inside others it says how deep, as in "▸ 4 subagents, 2 levels". |

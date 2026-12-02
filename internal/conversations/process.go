@@ -17,6 +17,8 @@ import (
 
 // Processes answers questions about running processes.
 type Processes interface {
+	// Usage reads process parents and CPU usage in one sample.
+	Usage() (ProcessUsageSample, error)
 	// Alive reports whether pid runs and, when procStart is set, is the
 	// process that started then rather than a later one with a reused pid.
 	Alive(pid int, procStart string) bool

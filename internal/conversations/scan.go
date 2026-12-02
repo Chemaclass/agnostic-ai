@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -133,6 +134,12 @@ type Scanner struct {
 	// search holds the latest search's matches for its later pages.
 	search keptSearch
 
+	cpuMu      sync.Mutex
+	cpu        cpuUsageCache
+	cpuActive  atomic.Bool
+	cpuReads   uint64
+	cpuApplied uint64
+
 	// lastReadMu guards lastRead apart from mu: an open reads it without
 	// waiting for a scan to end.
 	lastReadMu sync.Mutex
@@ -188,6 +195,8 @@ func NewScanner() *Scanner {
 
 // ScanOptions narrow and shape one scan.
 type ScanOptions struct {
+	// CPU follows verified pane teammates for a view that will measure CPU.
+	CPU bool
 	// StuckShellAfter is the age at which a Claude Code shell needs attention. Nil uses the default and zero disables it.
 	StuckShellAfter *time.Duration
 	// Editor is the editor chosen in Settings; extension links use its scheme.
@@ -277,10 +286,13 @@ func (s *Scanner) scan(ctx context.Context, opts ScanOptions, stamp *StoreStamp)
 	s.fillPending(ctx, page)
 	sortNewestFirst(page)
 
+	s.cpuReads++
 	view := View{
 		SchemaVersion: SchemaVersion, GeneratedAt: s.Now().UTC().Format(time.RFC3339),
 		From: from.UTC().Format(time.RFC3339), To: to.UTC().Format(time.RFC3339),
 		Tools: []Source{}, Conversations: page,
+		cpuRoots: maps.Clone(read.cpuRoots),
+		cpuRead:  s.cpuReads,
 	}
 	view.NeedsYou, view.PermissionWaits = read.needsYou, read.waits
 	view.Pinned = pinned
@@ -328,6 +340,7 @@ type keptSearch struct {
 	waits     []Conversation
 	marksErr  error
 	cloudNote string
+	cpuRoots  map[Ref]cpuRoot
 }
 
 // searchRead reads every store and keeps the rows opts asks for. A
@@ -366,6 +379,18 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 	read = keptSearch{needsYou: needsYou, calm: map[Ref]bool{}, marksErr: marksErr, cloudNote: cloudNote}
 	for _, result := range results {
 		for _, c := range result.conversations {
+			if pid := c.workingPID(); pid > 0 {
+				if read.cpuRoots == nil {
+					read.cpuRoots = make(map[Ref]cpuRoot)
+				}
+				root := cpuRoot{pid: pid, observedAt: c.readAt}
+				for _, helper := range c.Helpers {
+					if helper.cpuRoot.pid > 0 {
+						root.helpers = append(root.helpers, helper.cpuRoot)
+					}
+				}
+				read.cpuRoots[Ref{Tool: c.Tool, ID: c.ID}] = root
+			}
 			if !needsPerson(c.State) {
 				read.calm[Ref{Tool: c.Tool, ID: c.ID}] = true
 			}
@@ -694,6 +719,9 @@ func (s *Scanner) readAll(ctx context.Context, opts ScanOptions) (results []sour
 		results = append(results, s.kept(ctx, ToolChatGPT, opts, s.chatGPTFiles(), func() sourceResult { return s.scanChatGPT(ctx, opts) }))
 	}
 	attachRuns(results)
+	if opts.CPU {
+		s.attachPaneCPU(results[0].conversations, readTable)
+	}
 	s.showStuckShells(results[0].conversations, opts.shellAfter(), readTable)
 	s.placeLive(results, readTable)
 	s.followAppArchives(results)

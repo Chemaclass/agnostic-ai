@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { CallError, GivenUp, askApprovals, checkForUpdates, deleteConversation, hideCompanion, hidePanel, markConversation, openConversation, openDashboard, openReleasePage, quitCompanion, readAppearance, readClipboard, readInbox, readMenu, readMailboxSettings, readPreferences, readUpdate, renameConversation, readLateOpenNotice, dismissLateOpenNotice, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, sendClipboard, showPanel, peekPanel, startUpdate, stopSession, stopShell, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { currentShellOf, finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, shellWarningOf, stateIconOf, stopShellDetailsOf, stopShellWarningOf, stoppedShellOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, companionApprovalsNeedSetup, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, keycapsOf, menuRowsOf, neighbour, offersUpdate, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, refusedShortcutOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startedFromOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf, viewIn, workingHelpersOf, stopSessionConfirmOf, stoppedSessionOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, companionApprovalsNeedSetup, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, keycapsOf, menuRowsOf, neighbour, offersUpdate, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, refusedShortcutOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startedFromOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf, viewIn, workingHelpersOf, stopSessionConfirmOf, stoppedSessionOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -319,14 +319,19 @@ function claimChip(conversation, text) {
   return chip
 }
 
-function appendDetails(meta, details, time, chip) {
-  if (!time && !chip) {
+function appendDetails(meta, details, time, chip, cpu) {
+  if (!time && !chip && !cpu) {
     meta.append(details)
     return
   }
   meta.classList.add('has-parts')
   meta.append(element('span', 'meta-text', details))
   if (time) meta.append(element('span', 'meta-time', ' · ' + time))
+  if (cpu) {
+    const usage = element('span', 'meta-cpu', ' · ' + cpu)
+    usage.title = 'Session CPU use. 100% is one core.'
+    meta.append(usage)
+  }
   if (chip) meta.append(chip)
 }
 
@@ -388,7 +393,7 @@ function rowOf(conversation, order, folderNames, under, now) {
     const claimed = claimChipOf(conversation)
     const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
     const details = detailsOf(conversation, now, folderNames, { includeTime: !time })
-    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed))
+    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation))
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)
@@ -944,6 +949,14 @@ function restoreListFocus(focus) {
   target.focus({ preventScroll: true })
 }
 
+function drawSummary(view, searching = false) {
+  const search = searching || state.query !== ''
+  const text = searching ? 'Searching…' : view ? summaryOf(view, state.query) : ''
+  summary.setAttribute('aria-live', search ? 'polite' : 'off')
+  summary.title = !search && text ? 'Agent CPU use as a share of all cores.' : ''
+  if (summary.textContent !== text) summary.textContent = text
+}
+
 function draw({ force } = { force: false }) {
   // A new list would take the dragged row away; it waits until the drag ends.
   if (handoff.press?.dragging && !force) return
@@ -963,7 +976,7 @@ function draw({ force } = { force: false }) {
   if (state.searching) {
     // The rows on screen answer another question, so they give way until this one's answer is here.
     state.drawn = undefined
-    summary.textContent = 'Searching…'
+    drawSummary(undefined, true)
     const waiting = element('div', 'empty is-searching')
     waiting.append(element('strong', '', 'Searching…'), 'Looking through every conversation.')
     list.replaceChildren(waiting)
@@ -974,7 +987,7 @@ function draw({ force } = { force: false }) {
   if (!view) {
     // No list could be read. An old one would look current, so none shows.
     state.drawn = undefined
-    summary.textContent = ''
+    drawSummary(undefined)
     list.replaceChildren()
     if (!said) list.append(element('p', 'loading-conversations', 'Loading conversations…'))
     if (focus) restoreListFocus(focus)
@@ -993,13 +1006,12 @@ function draw({ force } = { force: false }) {
     const shells = stuckShellsOf(conversation)
     return shellLabelsOf(shells, now).map((label, index) => [label.full, shells[index].keptUntil && keptShellNoteOf(shells[index], now)])
   })
+  // The count covers weeks not read yet, so it waits for the last page.
   const stillSearching = state.query !== '' && state.readingOlder === state.query
+  drawSummary(view, stillSearching)
   const signature = JSON.stringify([view.conversations, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
   if (!force && signature === state.drawn) return
   state.drawn = signature
-
-  // The count covers weeks not read yet, so it waits for the last page.
-  summary.textContent = stillSearching ? 'Searching…' : summaryOf(view, state.query)
 
   const groups = grouped(view.conversations)
   const scroll = list.scrollTop

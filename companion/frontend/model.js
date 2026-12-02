@@ -1407,6 +1407,12 @@ export function detailsOf(conversation, now, names = new Map(), { includeTime = 
   return parts.join(' · ')
 }
 
+export function cpuPercentOf({ activity, app, cpuPercent, live, state }) {
+  if (!live || activity !== 'working' || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
+  if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
+  return Number.isSafeInteger(cpuPercent) && cpuPercent > 0 ? `${cpuPercent}%` : undefined
+}
+
 /** How many subagents show under a chat before "+N more". */
 export const HELPERS_SHOWN = 5
 
@@ -1604,7 +1610,7 @@ export function afterPage(view, later) {
   return { ...view, next: later.next, conversations: [...kept, ...later.conversations] }
 }
 
-/** The line at the foot: how the search went. Empty without a search. */
+/** The line at the foot shows search results or agent CPU use. */
 export function summaryOf(view, query) {
   if (query !== '') {
     if (view.matches === 0) return 'No conversation matches'
@@ -1612,8 +1618,12 @@ export function summaryOf(view, query) {
     if (view.conversations.length < view.matches) return `${view.matches} conversations match; the newest ${view.conversations.length} show`
     return view.matches === 1 ? '1 conversation matches' : `${view.matches} conversations match`
   }
-  // Without a search the foot says nothing: the Needs you group already counts.
-  return ''
+  if (claimsButtonOf(view).shown) return ''
+  const { cpuTotalPercent, cpuCores } = view
+  if (!Number.isSafeInteger(cpuTotalPercent) || cpuTotalPercent <= 0 ||
+    !Number.isSafeInteger(cpuCores) || cpuCores <= 0) return ''
+  const load = Math.round(cpuTotalPercent / cpuCores)
+  return load >= 1 ? `load ${load}%` : ''
 }
 
 /** The row after or before `key` among `keys`; the first row when `key` is not listed. step is 1 or -1. */

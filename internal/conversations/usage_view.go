@@ -1,0 +1,177 @@
+package conversations
+
+import (
+	"math"
+	"runtime"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+)
+
+const cpuSampleInterval = 5 * time.Second
+
+type cpuUsageCache struct {
+	at      time.Time
+	last    ProcessUsageSample
+	usage   cpuUsage
+	sampled map[Ref]int
+	ready   map[Ref]int
+}
+
+type cpuRoot struct {
+	pid        int
+	observedAt time.Time
+	helpers    []cpuRoot
+}
+
+func (s *Scanner) CPUStamp() string {
+	if !s.cpuActive.Load() {
+		return ""
+	}
+	return strconv.FormatInt(s.Now().UnixNano()/int64(cpuSampleInterval), 10)
+}
+
+func (s *Scanner) FillCPU(view *View) {
+	s.cpuMu.Lock()
+	defer s.cpuMu.Unlock()
+	if view.cpuRead < s.cpuApplied {
+		return
+	}
+	s.cpuApplied = view.cpuRead
+	active := len(view.cpuRoots) != 0
+	s.cpuActive.Store(active)
+	if !active {
+		s.cpu = cpuUsageCache{}
+		return
+	}
+	view.CPUSampling = true
+	for ref, pid := range s.cpu.sampled {
+		if view.cpuRoots[ref].pid != pid {
+			delete(s.cpu.sampled, ref)
+			delete(s.cpu.ready, ref)
+		}
+	}
+	now := s.Now().Truncate(cpuSampleInterval)
+	if !now.Equal(s.cpu.at) {
+		s.cpu.at = now
+		sample, err := s.Processes.Usage()
+		if err != nil {
+			s.cpu = cpuUsageCache{at: now}
+			return
+		}
+		s.cpu.usage = newCPUUsage(s.cpu.last, sample)
+		s.cpu.last = sample
+		previouslySampled := s.cpu.sampled
+		s.cpu.ready, s.cpu.sampled = map[Ref]int{}, map[Ref]int{}
+		for ref, root := range view.cpuRoots {
+			if root.observed(sample) {
+				s.cpu.sampled[ref] = root.pid
+				if previouslySampled[ref] == root.pid &&
+					sameUsageProcess(s.cpu.usage.before.Processes[root.pid], sample.Processes[root.pid]) {
+					s.cpu.ready[ref] = root.pid
+				}
+			}
+		}
+	}
+	view.fillCPU(s.cpu.usage, runtime.NumCPU(), func(ref Ref, root cpuRoot) bool {
+		return s.cpu.last.Instant || s.cpu.ready[ref] == root.pid
+	})
+}
+
+func (root cpuRoot) observed(sample ProcessUsageSample) bool {
+	reading, ok := sample.Processes[root.pid]
+	return ok && !reading.BornAt.IsZero() && !reading.BornAt.After(root.observedAt)
+}
+
+func (root cpuRoot) pids(sample ProcessUsageSample) []int {
+	pids := []int{root.pid}
+	for _, helper := range root.helpers {
+		if helper.observed(sample) {
+			pids = append(pids, helper.pid)
+		}
+	}
+	return pids
+}
+
+func (v *View) ExcludeCPU(ref Ref) {
+	delete(v.cpuRoots, ref)
+}
+
+func (v *View) fillCPU(usage cpuUsage, cores int, ready func(Ref, cpuRoot) bool) {
+	roots := make([]int, 0, len(v.cpuRoots))
+	sessions := make(map[int]int, len(v.cpuRoots))
+	for ref, root := range v.cpuRoots {
+		if !root.observed(usage.current) {
+			continue
+		}
+		sessions[root.pid]++
+		if ready(ref, root) {
+			roots = append(roots, root.pids(usage.current)...)
+		}
+	}
+	if total, known := usage.percent(roots); known {
+		v.CPUCores = cores
+		v.CPUTotalPercent = shownCPU(total, cores)
+	}
+	for i := range v.Conversations {
+		row := &v.Conversations[i]
+		ref := Ref{Tool: row.Tool, ID: row.ID}
+		root := v.cpuRoots[ref]
+		if row.Activity != ActivityWorking || sessions[root.pid] != 1 || !root.observed(usage.current) || !ready(ref, root) {
+			continue
+		}
+		if percent, known := usage.percent(root.pids(usage.current)); known {
+			row.CPUPercent = shownCPU(percent, cores)
+		}
+	}
+}
+
+func shownCPU(percent float64, cores int) int {
+	if percent < 1 {
+		return 0
+	}
+	return min(int(math.Round(percent)), cores*100)
+}
+
+func (c Conversation) workingPID() int {
+	if !c.Live || c.Activity != ActivityWorking || c.State != StateWorking || c.App == AppCloud {
+		return 0
+	}
+	if c.process != nil {
+		return c.process.PID
+	}
+	return c.cpuPID
+}
+
+func (s *Scanner) attachPaneCPU(rows []Conversation, readTable func() ([]ProcessInfo, error)) {
+	var readArgs sync.Once
+	var paneArgs map[int]string
+	args := func(pids []int) map[int]string {
+		readArgs.Do(func() { paneArgs = s.Processes.Args(pids) })
+		return paneArgs
+	}
+	for i := range rows {
+		row := &rows[i]
+		if !row.Live || row.Activity != ActivityWorking || !slices.ContainsFunc(row.Helpers, func(h helper) bool {
+			return h.Reach == reachPane
+		}) {
+			continue
+		}
+		table, err := readTable()
+		if err != nil {
+			return
+		}
+		row.Helpers = slices.Clone(row.Helpers)
+		for i := range row.Helpers {
+			helper := &row.Helpers[i]
+			if helper.Reach != reachPane {
+				continue
+			}
+			observedAt := s.Now()
+			if pid, found := teammatePane(table, args, helper.member, row.ID); found {
+				helper.cpuRoot = cpuRoot{pid: pid, observedAt: observedAt}
+			}
+		}
+	}
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -193,6 +193,41 @@ describe('nested rows', () => {
   })
 })
 
+describe('conversation CPU', () => {
+  it('labels positive one-core percentages only for working local sessions', () => {
+    const working = conversation({ live: true, activity: 'working', state: 'working', cpuPercent: 180 })
+    expect(conversationCPU(working)).toBe('180%')
+    expect(conversationCPU({ ...working, cloud: { id: 'shared-local', link: 'https://example.test' } })).toBe('180%')
+    const hidden: Partial<Conversation>[] = [
+      { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
+      { activity: undefined }, { state: 'blocked' }, { state: 'completed' }, { state: 'dormant' },
+      { cpuPercent: 0 }, { cpuPercent: undefined },
+    ]
+    for (const change of hidden) expect(conversationCPU({ ...working, ...change })).toBeUndefined()
+  })
+
+  it('rounds known total CPU to a share of the whole computer', () => {
+    expect(conversationCPULoad({ cpuTotalPercent: 620, cpuCores: 10 })).toBe('load 62%')
+    expect(conversationCPULoad({ cpuTotalPercent: 5, cpuCores: 10 })).toBe('load 1%')
+    expect(conversationCPULoad({ cpuTotalPercent: 4, cpuCores: 10 })).toBeUndefined()
+    expect(conversationCPULoad({ cpuTotalPercent: 620 })).toBeUndefined()
+    expect(conversationCPULoad(undefined)).toBeUndefined()
+  })
+
+  it('normalizes positive integer CPU fields and a boolean sampling signal', () => {
+    const [row] = fixture.conversations
+    const raw = { ...fixture, cpuSampling: true, cpuTotalPercent: 620, cpuCores: 10, conversations: [{ ...row, cpuPercent: 180 }] }
+    const known = normalizeConversationsView(raw)
+    expect(known).toMatchObject({ cpuSampling: true, cpuTotalPercent: 620, cpuCores: 10 })
+    expect(known.conversations[0].cpuPercent).toBe(180)
+    const unknown = normalizeConversationsView({ ...raw, cpuSampling: 'yes', cpuTotalPercent: 1.5, cpuCores: 0, conversations: [{ ...row, cpuPercent: '180' }] })
+    expect(unknown.cpuSampling).toBeUndefined()
+    expect(unknown.cpuTotalPercent).toBeUndefined()
+    expect(unknown.cpuCores).toBeUndefined()
+    expect(unknown.conversations[0].cpuPercent).toBeUndefined()
+  })
+})
+
 describe('loaded weeks', () => {
   it('treats a fresh first page read later as the same when its rows, sources and end match', () => {
     const page = (overrides: Partial<ConversationsView>): ConversationsView => ({
@@ -205,6 +240,10 @@ describe('loaded weeks', () => {
     expect(sameFirstPage(kept, page({ tools: [{ tool: 'claude', label: 'Claude Code', found: true, count: 2, shown: 1 }] }))).toBe(false)
     expect(sameFirstPage(kept, page({ next: undefined }))).toBe(false)
     expect(sameFirstPage(kept, page({ needsYou: 2 }))).toBe(false)
+    expect(sameFirstPage(kept, page({ cpuSampling: true }))).toBe(false)
+    expect(sameFirstPage(kept, page({ cpuTotalPercent: 620 }))).toBe(false)
+    expect(sameFirstPage(kept, page({ cpuCores: 10 }))).toBe(false)
+    expect(sameFirstPage(kept, page({ conversations: [conversation({ id: 'a', cpuPercent: 180 })] }))).toBe(false)
     expect(sameFirstPage(page({ needsYou: 2 }), page({ needsYou: 3 }))).toBe(false)
   })
 

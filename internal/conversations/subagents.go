@@ -760,6 +760,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	if s.codexWorkers == nil {
 		s.codexWorkers = map[string]*nativeLog[codexTurn]{}
 	}
+	holdersReadAt := s.Now()
 	held, err := s.Processes.Holders(paths)
 	if err != nil {
 		return nil, nil // Running workers that cannot be listed must not become a zero count.
@@ -804,6 +805,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 			UpdatedAt:    timeFromMillis(worker.UpdatedAtMs),
 			WorkingSince: formatWorkingSince(s.codexWorkers[worker.ID].value.started, now),
 			Reach:        reachCodexThreads,
+			cpuRoot:      cpuRoot{pid: pid, observedAt: holdersReadAt},
 		}
 		// A subagent of a subagent is listed under the thread at the top,
 		// naming the subagent that spawned it.

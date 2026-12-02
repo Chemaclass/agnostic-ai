@@ -2445,7 +2445,7 @@ button:focus-visible {
   font-weight: 700;
 }
 
-/* A long folder or subagent type gives way to the turn time and claim chip. */
+/* A long folder gives way to the working time, CPU use and claim chip. */
 .meta.has-parts {
   display: flex;
   align-items: center;
@@ -2457,7 +2457,8 @@ button:focus-visible {
   text-overflow: ellipsis;
 }
 
-.meta-time {
+.meta-time,
+.meta-cpu {
   flex: none;
   white-space: pre;
 }

@@ -45,6 +45,27 @@ test('the packaged panel opens once while conversations are still loading', asyn
   expect((await calledPaths(page)).filter((path) => path === '/api/panel/show')).toHaveLength(1)
 })
 
+test('working session CPU leaves helper rows and the search or claims footer alone', async ({ page }) => {
+  await openPanel(page, 'cpu-usage')
+  const working = row(page, 'Refactor the search index')
+  await expect(working.locator('.meta-cpu')).toContainText('180%')
+  await expect(page.locator('.meta-cpu')).toHaveCount(3)
+  await working.getByRole('button', { name: '▸ 1 subagent' }).click()
+  const helper = page.locator('.helper-row').filter({ hasText: 'Find tokenizer call sites' })
+  await expect(helper).toBeVisible()
+  await expect(helper.locator('.meta-cpu')).toHaveCount(0)
+  await expect(page.locator('#summary')).toHaveText('load 62%')
+  await page.getByLabel('Search every conversation').fill('Refactor')
+  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+
+  await openPanel(page, 'cpu-usage-claims')
+  await expect(working.locator('.meta-cpu')).toContainText('180%')
+  await expect(page.locator('#mailbox-open-claims')).toBeVisible()
+  await expect(page.locator('#summary')).toBeEmpty()
+  await page.getByLabel('Search every conversation').fill('Refactor')
+  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+})
+
 test('search, select and open names the chosen conversation', async ({ page }) => {
   await openPanel(page)
   await page.getByLabel('Search every conversation').fill('login')

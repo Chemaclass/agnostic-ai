@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, workingHelpersOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, workingHelpersOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -442,6 +442,28 @@ test('a working chat shows the time since its turn started', () => {
   assert.equal(detailsOf(chat, started + 30_000), 'Claude Code · working <1m')
   assert.equal(detailsOf(chat, started + 60_000), 'Claude Code · working 1m')
   assert.equal(detailsOf(chat, started + 62 * 60_000), 'Claude Code · working 1h 2m')
+})
+
+test('shows per-session CPU only for a proven working local row', () => {
+  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 180 })
+  assert.equal(cpuPercentOf(working), '180%')
+  assert.equal(cpuPercentOf({ ...working, cloud: { id: 'shared-local' } }), '180%')
+  for (const change of [
+    { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
+    { activity: undefined }, { state: 'blocked' }, { state: 'completed' }, { state: 'dormant' },
+    { cpuPercent: 0 }, { cpuPercent: undefined }, { cpuPercent: '180' },
+  ]) assert.equal(cpuPercentOf({ ...working, ...change }), undefined)
+})
+
+test('the Companion footer shows whole-machine CPU when search and file claims leave room', () => {
+  const view = { conversations: [], cpuTotalPercent: 620, cpuCores: 10 }
+  assert.equal(summaryOf(view, ''), 'load 62%')
+  assert.equal(summaryOf({ ...view, cpuTotalPercent: 5 }, ''), 'load 1%')
+  assert.equal(summaryOf({ ...view, cpuTotalPercent: 4 }, ''), '')
+  assert.equal(summaryOf({ ...view, cpuCores: 0 }, ''), '')
+  assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 1 } }, ''), '')
+  assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 0, conflicts: 1 } }, ''), '')
+  assert.equal(summaryOf({ ...view, matches: 0 }, 'missing'), 'No conversation matches')
 })
 
 test('a chat shows its age when waiting, idle or missing a valid turn start', () => {

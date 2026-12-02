@@ -340,6 +340,21 @@ function mailboxThread(now, { count, status, state, id }) {
   }
 }
 
+const CPU_USAGE = { cpuSampling: true, cpuTotalPercent: 620, cpuCores: 10 }
+
+function cpuSessions(now) {
+  const workingSince = new Date(now - MINUTE).toISOString()
+  const working = (row, cpuPercent) => ({ ...row, activity: 'working', workingSince, cpuPercent })
+  return [
+    ...mixed(now).map(row => row.id === 'work-1' ? {
+      ...working(row, 180),
+      helpers: [{ tool: 'claude', id: 'cpu-helper', title: 'Find tokenizer call sites', state: 'working', updatedAt: row.updatedAt }],
+    } : row),
+    working(conversation(now, 'claude', 'cpu-build', 'Build the desktop bundle', 'working'), 280),
+    working(conversation(now, 'claude', 'cpu-test', 'Run the full test suite', 'working'), 160),
+  ]
+}
+
 export const FIXTURES = {
   mailbox: { label: 'Mailbox sessions', conversations: mailboxSessions, mailboxTypingRefused: true },
   'mailbox-handoff': {
@@ -576,6 +591,16 @@ export const FIXTURES = {
   nested: { label: 'Chats started from other chats', conversations: nested },
   approvals: { label: 'Chats waiting for an approval or an answer', conversations: approvals },
   'companion-approve': { label: 'Requests held for Approve and Deny in the companion', conversations: companionApprove },
+  'cpu-usage': { label: 'CPU use across three working sessions', conversations: cpuSessions, cpu: CPU_USAGE },
+  'cpu-usage-claims': {
+    label: 'CPU use while file claims are visible',
+    conversations: cpuSessions,
+    cpu: CPU_USAGE,
+    mailboxClaims: (now) => [{
+      owner: { tool: 'claude', id: 'work-1' }, worktree: '/Users/you/Code/agnostic-ai', paths: ['src/index.go'],
+      since: new Date(now).toISOString(), by: 'human',
+    }],
+  },
   'working-times': {
     label: 'Working sessions with and without a known turn start',
     conversations: (now) => [

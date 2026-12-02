@@ -28,6 +28,10 @@ import (
 
 type stillProcesses struct{}
 
+func (stillProcesses) Usage() (conversations.ProcessUsageSample, error) {
+	return conversations.ProcessUsageSample{}, nil
+}
+
 func (stillProcesses) Alive(int, string) bool { return false }
 func (stillProcesses) AliveAmong([]conversations.ProcessRef) (map[int]bool, error) {
 	return nil, nil

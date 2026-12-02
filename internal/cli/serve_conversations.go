@@ -233,6 +233,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// one more scan instead of a list that missed a write made meanwhile.
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
+	if cpuStamp := h.scanner.CPUStamp(); cpuStamp != "" {
+		tagged += "\x00cpu\x00" + cpuStamp
+	}
 	companion := h.companion.allows(r)
 	if h.approvals != nil {
 		tagged += "\x00" + h.approvals.stamp(r.URL.RawQuery)
@@ -257,6 +260,7 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// The worktree lookup starts git, so a 304 skips it.
 	opts := h.scanOptions(query.Get("editor"))
 	opts.Before, opts.Query, opts.Tool = before, search, tool
+	opts.CPU = true
 	var mail mailboxSnapshot
 	if hasMailbox {
 		mail = readMailboxSnapshot(r.Context(), store)
@@ -276,6 +280,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	if hasMailbox {
 		deliveryStamp := h.addMailboxSummaries(mail, &view, opts, deliveryQuery)
 		w.Header().Set("ETag", listTag(tagged+deliveryStamp, r))
+	}
+	if r.Context().Err() == nil {
+		h.scanner.FillCPU(&view)
 	}
 	writeEditJSON(w, http.StatusOK, view)
 }

@@ -79,6 +79,8 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   `shop/api` and `billing/api`. Hover a row for its full folder path and any title that was cut off.
 - A working chat or subagent shows how long its current turn has run when the
   start time is known. Otherwise the row shows how recently it was updated.
+- Working chats with a known local process show their CPU use, including
+  their child processes. The footer's load is a share of all processor cores.
 - Under its title, a row shows the agent's latest reply in one line: the
   question it asks you, or the start of its last message. Local Claude Code,
   Codex and Cursor chats show it. Cloud sessions do not yet.

@@ -136,13 +136,14 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 		conversations = append(conversations, c)
 		rollouts[thread.ID] = thread.RolloutPath
 	}
+	holdersReadAt := s.Now()
 	runPIDs, holdersErr := s.markLiveCodexThreads(conversations, rollouts, execThreads)
 	// Runs whose locks cannot be read may work or not; none is listed.
 	var runs []codexExecRun
 	var runRows []Conversation
 	var linkErr error
 	if holdersErr == nil {
-		runs, runRows, linkErr = s.codexRuns(execThreads, runPIDs, editor)
+		runs, runRows, linkErr = s.codexRuns(execThreads, runPIDs, holdersReadAt, editor)
 	}
 	workerRollouts, workerRows := s.codexWorkingSubagents(ctx, statePath, conversations, editor)
 	s.rolloutsMu.Lock()
@@ -290,7 +291,7 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 // focused, never resumed a second time. A run whose process names no
 // session, or one no process holds, which has finished, is not listed.
 // When the environments cannot be read, no run is linked.
-func (s *Scanner) codexRuns(execThreads []codexThread, runPIDs map[string]int, editor editorApp) ([]codexExecRun, []Conversation, error) {
+func (s *Scanner) codexRuns(execThreads []codexThread, runPIDs map[string]int, holdersReadAt time.Time, editor editorApp) ([]codexExecRun, []Conversation, error) {
 	if len(runPIDs) == 0 {
 		return nil, nil, nil
 	}
@@ -315,6 +316,7 @@ func (s *Scanner) codexRuns(execThreads []codexThread, runPIDs map[string]int, e
 				Tool: ToolCodex, ID: thread.ID, State: helperWorking,
 				Title:     s.helperTitle(firstNonEmpty(thread.Name, thread.Title), thread.FirstUserMessage),
 				UpdatedAt: timeFromMillis(thread.UpdatedAtMs),
+				cpuRoot:   cpuRoot{pid: pid, observedAt: holdersReadAt},
 			},
 			startedBy: Ref{Tool: ToolClaude, ID: parent},
 		}
