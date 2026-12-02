@@ -313,18 +313,18 @@ func normalizeRepairedClaudeSkillOpener(data []byte) ([]byte, func([]byte) []byt
 		return data, nil
 	}
 	_, _, _, found := spec.SplitRawFrontmatter(data)
-	if !found {
+	prefix, _, opened := bytes.Cut(data, []byte("---"))
+	if !found || !opened {
 		return data, nil
 	}
-	start := bytes.Index(data, []byte("---"))
-	markdown := data[start:]
+	markdown := data[len(prefix):]
 	return markdown, func(merged []byte) []byte {
 		if bytes.Equal(merged, markdown) {
 			return data
 		}
 		front, _, _, found := spec.SplitRawFrontmatter(merged)
 		if !found {
-			return slices.Concat(data[:start], merged)
+			return slices.Concat(prefix, merged)
 		}
 		return rewriteSpecFrontmatter(data, func(string) string {
 			return strings.TrimPrefix(string(front), "\n")

@@ -498,7 +498,7 @@ func quoteLooseScalars(front []byte, options looseScalarOptions) []byte {
 			next := lines[i+1]
 			trimmed := strings.TrimSpace(next)
 			if strings.TrimLeft(next, " \t") != next && trimmed != "" &&
-				!(options.allowIndentedComment && strings.HasPrefix(trimmed, "#")) {
+				(!options.allowIndentedComment || !strings.HasPrefix(trimmed, "#")) {
 				continue // the value runs on to the next line
 			}
 		}

@@ -582,7 +582,13 @@ func importSkillMarkdown(src, dst string, data []byte, mode fs.FileMode, transfo
 		}
 		data = transformed
 	}
-	if err := importWriteSpecMarkdownRestoringOpener(dst, data, mode, fields, restoreOpener); err != nil {
+	var err error
+	if restoreOpener == nil {
+		err = importWriteSpecMarkdown(dst, data, mode, fields)
+	} else {
+		err = importWriteSpecMarkdownRestoringOpener(dst, data, mode, fields, restoreOpener)
+	}
+	if err != nil {
 		return fmt.Errorf("write %s: %w", dst, err)
 	}
 	return nil
