@@ -9,13 +9,21 @@ import (
 
 const target = "pi"
 
-var caps = emit.Capabilities{Target: target, Supports: []spec.Kind{spec.KindRule, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindSettings}, SettingsFields: []string{"effort"}, SkillFields: emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown}}
+var caps = emit.Capabilities{
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindRule, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindSettings},
+	SettingsFields: []string{"effort"},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
+	Scope:          emit.ScopeCapabilities{Document: "AGENTS.md"},
+}
 
 type Adapter struct{}
 
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {
 	return []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 }

@@ -227,40 +227,43 @@ type sessionHandler struct {
 	session *webSession
 }
 
-func (h sessionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if h.session == nil {
-		http.NotFound(w, r)
+func (h sessionHandler) sessionRoute(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.session == nil {
+			http.NotFound(w, r)
+			return
+		}
+		// Only the server's own origin, not one --allow-origin added.
+		if status, message := editRequestGuard(r.WithContext(context.Background())); status != 0 {
+			writeEditJSON(w, status, editError{Error: message})
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		next(w, r)
+	}
+}
+
+func (h sessionHandler) unlock(w http.ResponseWriter, r *http.Request) {
+	var req sessionUnlockRequest
+	if err := decodeOneJSON(w, r, 1<<10, &req); err != nil || req.Code == "" {
+		writeEditJSON(w, http.StatusBadRequest, editError{Error: `send {"code"} from the unlock link`})
 		return
 	}
-	// Only the server's own origin, not one --allow-origin added.
-	if status, message := editRequestGuard(r.WithContext(context.Background())); status != 0 {
-		writeEditJSON(w, status, editError{Error: message})
+	key, ok := h.session.unlock(req.Code)
+	if !ok {
+		writeEditJSON(w, http.StatusForbidden, editError{Error: "This unlock link was used or has expired. Run agnostic-ai view --scope user again."})
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	switch r.URL.Path {
-	case sessionUnlockPath:
-		var req sessionUnlockRequest
-		if err := decodeOneJSON(w, r, 1<<10, &req); err != nil || req.Code == "" {
-			writeEditJSON(w, http.StatusBadRequest, editError{Error: `send {"code"} from the unlock link`})
-			return
-		}
-		key, ok := h.session.unlock(req.Code)
-		if !ok {
-			writeEditJSON(w, http.StatusForbidden, editError{Error: "This unlock link was used or has expired. Run agnostic-ai view --scope user again."})
-			return
-		}
-		writeEditJSON(w, http.StatusOK, sessionUnlockReply{Key: key})
-	case sessionOfferPath:
-		file, err := h.session.offer()
-		if err != nil {
-			writeEditJSON(w, http.StatusInternalServerError, editError{Error: err.Error()})
-			return
-		}
-		writeEditJSON(w, http.StatusOK, sessionOfferReply{File: file})
-	default:
-		http.NotFound(w, r)
+	writeEditJSON(w, http.StatusOK, sessionUnlockReply{Key: key})
+}
+
+func (h sessionHandler) offer(w http.ResponseWriter, _ *http.Request) {
+	file, err := h.session.offer()
+	if err != nil {
+		writeEditJSON(w, http.StatusInternalServerError, editError{Error: err.Error()})
+		return
 	}
+	writeEditJSON(w, http.StatusOK, sessionOfferReply{File: file})
 }
 
 // unlockHopScript forwards a well-formed code to the app and nothing else.

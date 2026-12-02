@@ -69,112 +69,130 @@ func newBuiltinChangeHandler(root string, userLevel bool) *builtinChangeHandler 
 	return &builtinChangeHandler{root: root, userLevel: userLevel}
 }
 
-func (h *builtinChangeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// serve outlives one run, so a repository made since the last request must be seen.
+type builtinChangeRequest struct {
+	audienceFields
+	Name    string `json:"name"`
+	Enabled *bool  `json:"enabled"`
+	Reset   bool   `json:"reset"`
+	ID      string `json:"id"`
+	Setting *struct {
+		Path     string          `json:"path"`
+		Key      string          `json:"key"`
+		Target   string          `json:"target"`
+		Value    json.RawMessage `json:"value"`
+		Expected json.RawMessage `json:"expected"`
+	} `json:"setting"`
+}
+
+func (h *builtinChangeHandler) readStatus(w http.ResponseWriter, r *http.Request) {
 	gitquery.Reset()
-	if r.URL.Path == builtinStatusPath && r.Method == http.MethodGet {
-		if !authority.RequestAllowed(r) {
-			writeEditJSON(w, http.StatusForbidden, editError{Error: "changes are served on loopback only"})
-			return
-		}
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		writeEditJSON(w, http.StatusOK, h.status())
+	if r.Method != http.MethodGet {
+		writeEditJSON(w, http.StatusMethodNotAllowed, editError{Error: "use POST"})
 		return
 	}
-	if status, message := editRequestGuard(r); status != 0 {
-		writeEditJSON(w, status, editError{Error: message})
-		return
-	}
-	if h.userLevel {
-		writeEditJSON(w, http.StatusBadRequest, editError{Error: "Built-in preview, apply, undo, and cancel are available for projects only"})
-		return
-	}
-	var request struct {
-		audienceFields
-		Name    string `json:"name"`
-		Enabled *bool  `json:"enabled"`
-		Reset   bool   `json:"reset"`
-		ID      string `json:"id"`
-		Setting *struct {
-			Path     string          `json:"path"`
-			Key      string          `json:"key"`
-			Target   string          `json:"target"`
-			Value    json.RawMessage `json:"value"`
-			Expected json.RawMessage `json:"expected"`
-		} `json:"setting"`
-	}
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 8193))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		writeEditJSON(w, http.StatusBadRequest, editError{Error: "send one JSON object with the requested change"})
-		return
-	}
-	if err := decoder.Decode(new(any)); err != io.EOF {
-		writeEditJSON(w, http.StatusBadRequest, editError{Error: "send exactly one JSON object"})
-		return
-	}
-	if r.URL.Path != builtinPreviewPath && (request.Name != "" || request.Enabled != nil || request.Reset || request.sent() || request.Setting != nil || request.ID == "") {
-		writeEditJSON(w, http.StatusBadRequest, editError{Error: "apply, undo, and cancel require only a proposal id"})
+	if !authority.RequestAllowed(r) {
+		writeEditJSON(w, http.StatusForbidden, editError{Error: "changes are served on loopback only"})
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	var view builtinChangeView
-	var err error
-	switch r.URL.Path {
-	case builtinPreviewPath:
-		if request.Name == config.ApprovalsBuiltin && request.Enabled != nil && *request.Enabled {
-			writeEditJSON(w, http.StatusBadRequest, editError{Error: "approvals is read only from the home config; add it to builtins there and run sync --scope user"})
+	writeEditJSON(w, http.StatusOK, h.status())
+}
+
+func (h *builtinChangeHandler) proposalRoute(next func(http.ResponseWriter, builtinChangeRequest), idOnly bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// serve outlives one run, so a repository made since the last request must be seen.
+		gitquery.Reset()
+		if status, message := editRequestGuard(r); status != 0 {
+			writeEditJSON(w, status, editError{Error: message})
 			return
 		}
-		toggle := slices.Contains(builtins.Names(), request.Name) && request.Enabled != nil && !request.Reset && request.Setting == nil
-		reset := request.Reset && request.Name == "" && request.Enabled == nil && request.Setting == nil
-		setting := request.Setting != nil && request.Name == "" && request.Enabled == nil && !request.Reset
-		if !setting && toggle == reset || request.ID != "" {
-			writeEditJSON(w, http.StatusBadRequest, editError{Error: "preview requires a known built-in name and an enabled boolean, reset alone, or a setting"})
+		if h.userLevel {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: "Built-in preview, apply, undo, and cancel are available for projects only"})
 			return
 		}
-		change := projectChange{builtin: builtinRequest{name: request.Name, enabled: toggle && *request.Enabled, reset: reset}}
-		if setting {
-			if (request.Setting.Key != "model" && request.Setting.Key != "effort") || len(request.Setting.Value) == 0 {
-				writeEditJSON(w, http.StatusBadRequest, editError{Error: "a setting preview requires key model or effort and a value (null clears it)"})
-				return
-			}
-			change.setting = &settingRequest{path: request.Setting.Path, addr: newFieldAddress(request.Setting.Key, request.Setting.Target), value: request.Setting.Value, expected: request.Setting.Expected}
-		}
-		audience, audienceErr := request.audience()
-		if audienceErr != nil {
-			writeEditJSON(w, http.StatusBadRequest, editError{Error: audienceErr.Error()})
+		var request builtinChangeRequest
+		decoder := json.NewDecoder(io.LimitReader(r.Body, 8193))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&request); err != nil {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: "send one JSON object with the requested change"})
 			return
 		}
-		var plan *builtinChangePlan
-		plan, err = planProjectChange(h.root, change, audience)
-		if err == nil {
-			var token [24]byte
-			if _, err = rand.Read(token[:]); err == nil {
-				plan.view.ID = hex.EncodeToString(token[:])
-				plan.view.Supported = true
-				h.plan = plan
-				view = plan.view
-				h.last = &view
-			}
+		if err := decoder.Decode(new(any)); err != io.EOF {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: "send exactly one JSON object"})
+			return
 		}
-	case builtinApplyPath:
-		view, err = h.apply(request.ID)
-	case builtinUndoPath:
-		view, err = h.restore(request.ID)
-	case builtinCancelPath:
-		view, err = h.cancel(request.ID)
-	default:
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "unknown change action"})
+		if idOnly && (request.Name != "" || request.Enabled != nil || request.Reset || request.sent() || request.Setting != nil || request.ID == "") {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: "apply, undo, and cancel require only a proposal id"})
+			return
+		}
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		next(w, request)
+	}
+}
+
+func (h *builtinChangeHandler) preview(w http.ResponseWriter, request builtinChangeRequest) {
+	if request.Name == config.ApprovalsBuiltin && request.Enabled != nil && *request.Enabled {
+		writeEditJSON(w, http.StatusBadRequest, editError{Error: "approvals is read only from the home config; add it to builtins there and run sync --scope user"})
 		return
 	}
+	toggle := slices.Contains(builtins.Names(), request.Name) && request.Enabled != nil && !request.Reset && request.Setting == nil
+	reset := request.Reset && request.Name == "" && request.Enabled == nil && request.Setting == nil
+	setting := request.Setting != nil && request.Name == "" && request.Enabled == nil && !request.Reset
+	if !setting && toggle == reset || request.ID != "" {
+		writeEditJSON(w, http.StatusBadRequest, editError{Error: "preview requires a known built-in name and an enabled boolean, reset alone, or a setting"})
+		return
+	}
+	change := projectChange{builtin: builtinRequest{name: request.Name, enabled: toggle && *request.Enabled, reset: reset}}
+	if setting {
+		if (request.Setting.Key != "model" && request.Setting.Key != "effort") || len(request.Setting.Value) == 0 {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: "a setting preview requires key model or effort and a value (null clears it)"})
+			return
+		}
+		change.setting = &settingRequest{path: request.Setting.Path, addr: newFieldAddress(request.Setting.Key, request.Setting.Target), value: request.Setting.Value, expected: request.Setting.Expected}
+	}
+	audience, audienceErr := request.audience()
+	if audienceErr != nil {
+		writeEditJSON(w, http.StatusBadRequest, editError{Error: audienceErr.Error()})
+		return
+	}
+	var view builtinChangeView
+	plan, err := planProjectChange(h.root, change, audience)
+	if err == nil {
+		var token [24]byte
+		if _, err = rand.Read(token[:]); err == nil {
+			plan.view.ID = hex.EncodeToString(token[:])
+			plan.view.Supported = true
+			h.plan = plan
+			view = plan.view
+			h.last = &view
+		}
+	}
+	h.writeChange(w, view, err, "")
+}
+
+func (h *builtinChangeHandler) changeRoute(change func(string) (builtinChangeView, error), clearsConflict bool) http.HandlerFunc {
+	return h.proposalRoute(func(w http.ResponseWriter, request builtinChangeRequest) {
+		view, err := change(request.ID)
+		var applyID string
+		if clearsConflict {
+			applyID = request.ID
+		}
+		h.writeChange(w, view, err, applyID)
+	}, true)
+}
+
+func unknownBuiltinChange(w http.ResponseWriter, _ builtinChangeRequest) {
+	writeEditJSON(w, http.StatusNotFound, editError{Error: "unknown change action"})
+}
+
+func (h *builtinChangeHandler) writeChange(w http.ResponseWriter, view builtinChangeView, err error, applyID string) {
 	if err != nil {
 		code := http.StatusUnprocessableEntity
 		if _, ok := errors.AsType[*builtinConflict](err); ok {
 			code = http.StatusConflict
-			if r.URL.Path == builtinApplyPath && h.plan != nil && h.plan.view.ID == request.ID {
+			if applyID != "" && h.plan != nil && h.plan.view.ID == applyID {
 				h.plan, h.last = nil, h.applied
 			}
 		}

@@ -3,10 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -62,12 +59,9 @@ func claudeOverlayPath(root string) string {
 func importClaudeSettingsOverlay(root, settingsDir string) (claudeSettingsImport, error) {
 	var out claudeSettingsImport
 	src := filepath.Join(root, claudeDir, "settings.json")
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return out, nil
-	}
-	if err != nil {
-		return out, fmt.Errorf("read %s: %w", src, err)
+	data, found, err := readNativeJSONBytes(src, false)
+	if err != nil || !found {
+		return out, err
 	}
 	doc := adapters.NewOrderedJSON()
 	if err := json.Unmarshal(data, doc); err != nil {
@@ -213,16 +207,12 @@ func claudeOwnedPermissionRules(root, settingsDir string) (map[string]map[string
 	}
 	for _, name := range adapters.ClaudeOwnedPermissionsFiles {
 		path := filepath.Join(root, claudeDir, name)
-		recorded, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
+		lists, found, err := readNativeJSON[map[string][]string](path, false)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", path, err)
+			return nil, err
 		}
-		var lists map[string][]string
-		if err := json.Unmarshal(recorded, &lists); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+		if !found {
+			continue
 		}
 		for list, rules := range lists {
 			add(list, rules)
@@ -264,16 +254,9 @@ func moveClaudeEffortLevel(doc *adapters.OrderedJSON, settingsDir string) (bool,
 // manual overlay policy would resurrect them after a server is re-enabled.
 func excludeGeneratedClaudeRejections(root string, doc *adapters.OrderedJSON) (bool, error) {
 	path := filepath.Join(root, claudeDir, ".agnostic-ai-mcp-disabled.json")
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("read %s: %w", path, err)
-	}
-	var owned []string
-	if err := json.Unmarshal(data, &owned); err != nil {
-		return false, fmt.Errorf("parse %s: %w", path, err)
+	owned, found, err := readNativeJSON[[]string](path, false)
+	if err != nil || !found {
+		return false, err
 	}
 	const key = "disabledMcpjsonServers"
 	raw, ok := doc.Get(key)

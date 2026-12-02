@@ -3,16 +3,13 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 )
@@ -31,14 +28,10 @@ var opencodeReference = regexp.MustCompile(`\{env:[A-Za-z_][A-Za-z0-9_]*\}|\{fil
 // sync keeps when no spec owns the key. It runs before import writes.
 func planOpencodeProvider(root string, sources config.Sources) (map[string]any, error) {
 	path := filepath.Join(root, opencodeMCPFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+	data, found, err := readNativeJSONBytes(path, true)
+	if err != nil || !found {
+		return nil, err
 	}
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	data, _ = adapters.StripJSONC(data)
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
 	var doc map[string]any

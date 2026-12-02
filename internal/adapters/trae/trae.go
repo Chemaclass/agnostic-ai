@@ -205,6 +205,7 @@ var caps = emit.Capabilities{
 	AgentFieldReasons: map[string]string{
 		"mcpServers": "Trae writes an agent MCP list only from x-trae.mcpServers",
 	},
+	Scope: emit.ScopeCapabilities{Filters: true},
 }
 
 // Adapter emits Trae configs.
@@ -217,6 +218,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes one .md per rule into the rules directory (default
 // `.trae/rules`), one .md per agent into the agents directory (default

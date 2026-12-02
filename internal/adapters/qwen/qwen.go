@@ -36,6 +36,7 @@ var caps = emit.Capabilities{
 	AgentFields:       []string{"maxTurns", "background", "hooks", "permissionMode"},
 	SkillFields:       emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
 	AgentFieldReasons: map[string]string{"mcpServers": "Qwen requires inline server records; use x-qwen.mcpServers"},
+	Scope:             emit.ScopeCapabilities{Document: "QWEN.md"},
 }
 
 type Adapter struct{}
@@ -47,6 +48,8 @@ func (Adapter) Name() string { return target }
 // command `git:commit`.
 func (Adapter) NamespacedCommands() bool  { return true }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	skillsDir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
