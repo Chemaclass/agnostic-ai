@@ -180,7 +180,7 @@ func TestStillClosed_RefusesOnlyAnUnreadableClaudeSessionFileWhoseProcessRuns(t 
 	}
 }
 
-func TestSystemProcesses_HoldersBoundsRequestsAndKeepsPartialEvidence(t *testing.T) {
+func TestLsofProcessFiles_HoldersBoundsRequestsAndKeepsPartialEvidence(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("lsof is not available on Windows")
 	}
@@ -195,12 +195,12 @@ func TestSystemProcesses_HoldersBoundsRequestsAndKeepsPartialEvidence(t *testing
 	for i := range 300 {
 		paths = append(paths, filepath.Join(bin, strconv.Itoa(i)+strings.Repeat("x", 200)+".lock"))
 	}
-	held, err := (SystemProcesses{}).Holders(paths)
+	held, err := (lsofProcessFiles{}).holders(paths)
 	if err != nil || len(held) != len(paths) {
 		t.Errorf("bounded requests read every path: got %d of %d, error %v", len(held), len(paths), err)
 	}
 	paths = append(paths, filepath.Join(bin, "fail.lock"))
-	held, err = (SystemProcesses{}).Holders(paths)
+	held, err = (lsofProcessFiles{}).holders(paths)
 	if err == nil || held[paths[0]] != 4242 {
 		t.Errorf("a later failed request leaves absence unknown and keeps positive evidence: got %d holders, error %v", len(held), err)
 	}
@@ -213,8 +213,10 @@ func TestOutOfSight_NamesTheFilesOneLsofRunOverAFolderCannotSee(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads every folder")
 	}
-	if _, err := exec.LookPath("lsof"); err != nil {
-		t.Skip("lsof is not installed")
+	if runtime.GOOS != "linux" {
+		if _, err := exec.LookPath("lsof"); err != nil {
+			t.Skip("lsof is not installed")
+		}
 	}
 	root := t.TempDir()
 	chats := filepath.Join(root, "chats")
@@ -251,7 +253,7 @@ func TestOutOfSight_NamesTheFilesOneLsofRunOverAFolderCannotSee(t *testing.T) {
 		t.Fatal(err)
 	}
 	if held[open] != os.Getpid() || held[unreadable] != 0 || held[linked] != 0 {
-		t.Fatalf("lsof sees the readable store and skips the other two: %v", held)
+		t.Fatalf("the reader sees the readable store and skips the other two: %v", held)
 	}
 	unseen := outOfSight(chats, []string{open, closed, missing, unreadable, linked}, held)
 	if len(unseen) != 2 || !unseen[unreadable] || !unseen[linked] {
