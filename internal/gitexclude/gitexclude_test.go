@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 func TestUpdatePreservesConcurrentWrites(t *testing.T) {
@@ -53,6 +55,32 @@ func TestGuardUpdatesUnderHeldLock(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "info", "exclude")
 	if err := guard.Update(other, func(string) string { return "unsafe" }); err == nil {
 		t.Error("expected an error for a different lock path")
+	}
+}
+
+func TestGuardExcludesAnotherOpenFile(t *testing.T) {
+	if !filelock.NativeSupported {
+		t.Skip("requires native file locking")
+	}
+	dir := t.TempDir()
+	guard, err := Acquire(filepath.Join(dir, "exclude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Release()
+
+	file, err := os.OpenFile(filepath.Join(dir, "agnostic-ai-exclude.lock"), os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	release, err := filelock.TryLock(file)
+	if release != nil {
+		release()
+		t.Error("acquired a lock held by the exclude guard")
+	}
+	if !filelock.HeldElsewhere(err) {
+		t.Errorf("error = %v, want the lock contention error", err)
 	}
 }
 

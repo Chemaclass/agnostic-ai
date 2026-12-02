@@ -48,11 +48,11 @@ Built-in target adapters are stateless: no fields, `New()`, `Name()` and `Emit(s
 ### capability-fixtures
 
 <!-- source: .agnostic-ai/rules/capability-fixtures.md scope: 1 -->
-Applies to: `docs/site/data/capabilities.toml`, `internal/adapters/**/*.go`, `internal/cli/native_capabilities.go`
+Applies to: `docs/site/data/capabilities.toml`, `internal/adapters/**/*.go`
 
-_Move the capability matrix, parity list, and golden fixtures together when a target's supported kinds or outputs change._
+_Keep adapter capability declarations, site data and golden fixtures in sync._
 
-When supported kinds change, update `caps.Supports`, `targetsSupportingKind` in `internal/cli/native_capabilities.go` and the target's row in `docs/site/data/capabilities.toml` together, plus `kitSinkBundle`, the parity test and the integration fixture.
+When supported kinds change, update `caps.Supports`, the target's row in `docs/site/data/capabilities.toml`, `kitSinkBundle` and the integration fixture together. The CLI builds its kind-support table from the adapters.
 
 When emitted bytes change, refresh:
 
@@ -178,7 +178,7 @@ Review changed behavior against callers, tests and `.agnostic-ai/rules/`. Report
 
 - Target adapter packages must not import one another. Shared emission belongs in `internal/adapters/internal/`.
 - Changed emitted bytes need golden coverage in `tests/integration/fixtures/golden/` and the adapter's `testdata/`; byte-preserving refactors need none.
-- Capability claims must match actual emission, CLI parity, and site capability data.
+- Adapter capability declarations must match actual emission and site capability data.
 - New behavior needs a test that fails without the change.
 - Returned errors retain the failing path or operation and preserve wrapped causes.
 - User-visible changes update docs and add a `changes/<slug>.md` changelog entry per `docs/internal/contributing.md#documentation-checklist`.

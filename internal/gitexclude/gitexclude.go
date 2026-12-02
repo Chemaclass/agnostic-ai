@@ -8,10 +8,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 // LockWait bounds how long a writer waits for another process to finish
@@ -30,7 +32,7 @@ type pathLock struct {
 
 type Guard struct {
 	path        string
-	file        *os.File
+	releaseFile func()
 	releasePath func()
 }
 
@@ -77,22 +79,24 @@ func Acquire(path string) (*Guard, error) {
 		releasePath()
 		return nil, fmt.Errorf("%s: %w", lockPath, err)
 	}
-	for {
-		err := tryLock(lock)
-		if err == nil {
-			break
-		}
-		if !contended(err) || time.Now().After(deadline) {
-			_ = lock.Close()
-			releasePath()
-			return nil, fmt.Errorf("lock %s: %w", lockPath, err)
-		}
-		time.Sleep(20 * time.Millisecond)
+	var releaseFile func()
+	if filelock.NativeSupported {
+		releaseFile, err = filelock.LockUntil(lock, deadline, 20*time.Millisecond)
+	} else {
+		err = fmt.Errorf("file locking is unsupported on %s", runtime.GOOS)
 	}
-	return &Guard{path: lockPath, file: lock, releasePath: releasePath}, nil
+	if err != nil {
+		_ = lock.Close()
+		releasePath()
+		return nil, fmt.Errorf("lock %s: %w", lockPath, err)
+	}
+	return &Guard{path: lockPath, releaseFile: releaseFile, releasePath: releasePath}, nil
 }
 
-func (g *Guard) Release() { _ = g.file.Close(); g.releasePath() }
+func (g *Guard) Release() {
+	g.releaseFile()
+	g.releasePath()
+}
 
 // Lock holds the lock beside path until its returned function is called.
 func Lock(path string) (func(), error) {

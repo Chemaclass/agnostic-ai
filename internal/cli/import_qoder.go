@@ -1,15 +1,9 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -156,17 +150,9 @@ func splitAndTrimQoderTools(value string) []string {
 
 func importQoderMCP(root, dstDir string) (int, error) {
 	path := filepath.Join(root, qoderSettingsFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", path, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var native map[string]any
-	if err := json.Unmarshal(data, &native); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", path, err)
+	native, found, err := readNativeJSON[map[string]any](path, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	servers, _ := native["mcpServers"].(map[string]any)
 	if len(servers) == 0 {

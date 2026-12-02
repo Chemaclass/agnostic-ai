@@ -7,6 +7,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// NativeSupported reports whether locks work across processes.
+const NativeSupported = true
+
 // TryLock takes the file's lock, or fails at once when another
 // open file holds it, in this process or another. Closing the file
 // gives the lock up.

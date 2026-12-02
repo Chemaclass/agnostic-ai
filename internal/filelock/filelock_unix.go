@@ -1,6 +1,5 @@
 //go:build darwin || linux
 
-// Package filelock takes an exclusive lock on an open file without waiting.
 package filelock
 
 import (
@@ -9,6 +8,9 @@ import (
 
 	"golang.org/x/sys/unix"
 )
+
+// NativeSupported reports whether locks work across processes.
+const NativeSupported = true
 
 // TryLock takes the file's lock, or fails at once when another
 // open file holds it, in this process or another. Closing the file
