@@ -14,11 +14,12 @@ func TestFailedUpdateAfterRestart_UsesOnlyTheCurrentStructuredAttempt(t *testing
 	withVersion(t, "0.96.0")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "companion-update.log")
-	if err := os.WriteFile(path, []byte("Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nCould not restore the earlier companion.\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+
 	old := startResultAttempt(t, dir, "0.97.0", updateAppInstall, false)
 	current := startResultAttempt(t, dir, "0.97.0", updateAppInstall, false)
+	if err := os.WriteFile(path, []byte(current.logMarker()+"\nDownloading agnostic-ai 0.97.0.\nRestarting the companion.\nCould not restore the earlier companion.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if old.File == current.File {
 		t.Fatal("retry used the same result file")
 	}
@@ -38,6 +39,24 @@ func TestFailedUpdateAfterRestart_UsesOnlyTheCurrentStructuredAttempt(t *testing
 	}
 	if got := failedUpdateAfterRestart(path, false); got.State != updateIdle {
 		t.Errorf("second start = %+v, want idle", got)
+	}
+}
+
+func TestFailedUpdateAfterRestart_RecoversALegacyAttemptAfterAStructuredOne(t *testing.T) {
+	withVersion(t, "0.96.0")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "companion-update.log")
+	attempt := startResultAttempt(t, dir, "0.97.0", updateTerminalInstall, false)
+	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, "upgrading", "success"})
+	if _, err := attempt.markShown(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(terminalTarget+"0.98.0.\nCould not install the updated companion: archive is missing\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := failedUpdateAfterRestart(path, true)
+	if got.State != updateFailed || got.Version != "0.98.0" {
+		t.Errorf("legacy attempt after reinstall = %+v, want the 0.98.0 failure", got)
 	}
 }
 

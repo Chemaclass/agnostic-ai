@@ -97,7 +97,10 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 		if filesErr == nil && len(swap.moved) > 0 {
 			_, _ = fmt.Fprintln(out, "Restored the earlier companion.")
 		}
-		outcome := "install-failed"
+		outcome := companionOutcome(cause)
+		if outcome == "failed" {
+			outcome = "install-failed"
+		}
 		if filesErr != nil {
 			outcome = "restore-failed"
 		}
@@ -105,10 +108,8 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 		_, _ = fmt.Fprintf(out, "Could not install the updated companion: %v\n", cause)
 		var startErr error
 		if ran && filesErr == nil {
-			startErr = startInstalledCompanion(tools, installed)
-			if startErr == nil {
-				_, _ = fmt.Fprintln(out, "Started the earlier companion.")
-			} else {
+			startErr = restartEarlierCompanion(out, installed, func(program string) error { return startInstalledCompanion(tools, program) })
+			if startErr != nil {
 				update.write("restarting", "earlier-app-start-failed")
 			}
 		}
@@ -175,7 +176,8 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 			err = start()
 		}
 		if err != nil {
-			return restore(err)
+			_, _ = fmt.Fprintln(out, "Could not start the updated companion.")
+			return restore(updateError("updated-app-restored", err))
 		}
 	}
 	_, _ = fmt.Fprintf(out, "✓ Installed %s\n", target)

@@ -67,7 +67,7 @@ func readCompanionUpdateRecord(path string) (record companionUpdateRecord, ok bo
 	if path == "" {
 		return record, false
 	}
-	file, err := os.Open(path)
+	file, err := atomicfile.OpenShared(path)
 	if err != nil {
 		return record, false
 	}
@@ -139,12 +139,13 @@ func (r *companionUpdateResult) finishTerminal(err error) {
 		r.last = last
 	}
 	outcome := companionOutcome(err)
+	if err != nil && r.last.Outcome != "running" && r.last.Outcome != "success" {
+		outcome = r.last.Outcome
+	}
 	if err != nil && r.last.Step == "restarting" {
 		switch r.last.Outcome {
 		case "replacement-kept", "restore-failed", "updated-app-restored", "earlier-app-start-failed":
 			return
-		case "updated-app-start-failed", "install-failed":
-			outcome = r.last.Outcome
 		}
 	}
 	if failure, ok := errors.AsType[*companionUpgradeError](err); ok {
@@ -153,7 +154,7 @@ func (r *companionUpdateResult) finishTerminal(err error) {
 			outcome = "current-cli-companion-start-failed"
 		case outcome == "updated-app-start-failed":
 			outcome = "cli-upgraded-companion-start-failed"
-		case !failure.cliCurrent:
+		case !failure.cliCurrent && (outcome == "failed" || outcome == "install-failed"):
 			outcome = "cli-upgraded-companion-failed"
 		}
 	}

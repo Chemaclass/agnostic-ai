@@ -80,7 +80,19 @@ func TestInstallCompanion_LeavesOneAppAfterReplacingEarlierNames(t *testing.T) {
 }
 
 func TestInstallCompanion_RestoresTheEarlierMacLoginItemWhenTheNewAppFails(t *testing.T) {
+	for _, restartOld := range []bool{true, false} {
+		t.Run(fmt.Sprintf("earlier app starts %t", restartOld), func(t *testing.T) {
+			checkRestoredMacLoginItem(t, restartOld)
+		})
+	}
+}
+
+func checkRestoredMacLoginItem(t *testing.T, restartOld bool) {
+	t.Helper()
 	dir := t.TempDir()
+	resultPath := filepath.Join(dir, "companion-update-result-test.json")
+	t.Setenv(envCompanionUpdateResult, resultPath)
+	beginCompanionUpdate("terminal", "2.0.0", "upgrading")
 	old := oldManagedCompanion(t, dir, "darwin")
 	oldBundle := filepath.Join(dir, "companion", "agnostic-ai companion.app")
 	probe := filepath.Join(oldBundle, "Contents", "MacOS", "agnostic-companion")
@@ -105,15 +117,34 @@ func TestInstallCompanion_RestoresTheEarlierMacLoginItemWhenTheNewAppFails(t *te
 		return nil
 	}
 	refused := errors.New("open refused")
+	var out bytes.Buffer
 	tools.start = func(program string, _ []string) error {
 		steps = append(steps, "start "+program)
 		if program == current {
 			return refused
 		}
+		if result, _ := readCompanionUpdateRecord(resultPath); result.Outcome != "updated-app-restored" {
+			t.Errorf("outcome before the earlier app starts = %q, want updated-app-restored", result.Outcome)
+		}
+		for _, line := range []string{"Could not start the updated companion.", "Restored the earlier companion."} {
+			if !strings.Contains(out.String(), line) {
+				t.Errorf("missing legacy rollback marker %q before relaunch: %s", line, out.String())
+			}
+		}
+		if !restartOld {
+			return errors.New("earlier app refused")
+		}
 		return nil
 	}
-	if err := installCompanion(context.Background(), &bytes.Buffer{}, false, tools, dir, macBuild(), nil); !errors.Is(err, refused) {
+	if err := installCompanion(context.Background(), &out, false, tools, dir, macBuild(), nil); !errors.Is(err, refused) {
 		t.Errorf("install error = %v, want %v", err, refused)
+	}
+	wantOutcome, wantLog := "updated-app-restored", "Started the earlier companion."
+	if !restartOld {
+		wantOutcome, wantLog = "earlier-app-start-failed", "Could not start the earlier companion."
+	}
+	if result, _ := readCompanionUpdateRecord(resultPath); result.Outcome != wantOutcome || !strings.Contains(out.String(), wantLog) {
+		t.Errorf("relaunch: %s, log %s; want %s and %s", result.Outcome, out.String(), wantOutcome, wantLog)
 	}
 	want := []string{"status " + probe, "off " + probe, "status " + current, "on " + current, "start " + current, "off " + current, "on " + old, "start " + old}
 	if !slices.Equal(steps, want) {

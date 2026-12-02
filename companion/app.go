@@ -775,21 +775,22 @@ func (c *appCommands) update(next string) {
 	// The updater must survive the companion ending while it replaces the
 	// app, so it writes to the log file and never to a pipe.
 	command := exec.Command(c.command, "companion", "update-app", "--app", c.app, "--version", next)
-	env := os.Environ()
+	env := append(os.Environ(), updateResultEnv+"="+attempt.path(dir))
+	header := ""
 	if c.app == "" {
 		command = exec.Command(c.command, "upgrade", "--companion-confirmed-release", next)
 		env = append(env, "PATH="+packageManagerPath(os.Getenv("PATH")), "AGNOSTIC_AI_COMPANION_UPDATE=1")
-		header := terminalTarget + next + ".\n"
+		header = terminalTarget + next + ".\n"
 		if targetedNPM {
 			header += npmTargetLine + "\n"
 		}
-		if _, err := file.WriteString(header); err != nil {
-			log.Print(err)
-			failed("the update log could not be written", false)
-			return
-		}
 	}
-	command.Env = append(env, updateResultEnv+"="+attempt.path(dir))
+	if _, err := file.WriteString(header + attempt.logMarker() + "\n"); err != nil {
+		log.Print(err)
+		failed("the update log could not be written", false)
+		return
+	}
+	command.Env = env
 	detached(command)
 	command.Stdout, command.Stderr = file, file
 	if err := command.Start(); err != nil {

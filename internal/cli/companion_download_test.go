@@ -225,16 +225,25 @@ func TestInstallCompanion_BuildsWhenTheReleaseHasNoBuiltCompanion(t *testing.T) 
 
 func TestInstallCompanion_StopsWhenTheDownloadDoesNotVerify(t *testing.T) {
 	dir := t.TempDir()
+	path := filepath.Join(dir, "companion-update-result-test.json")
+	t.Setenv(envCompanionUpdateResult, path)
+	parent := beginCompanionUpdate("terminal", "1.2.3", "upgrading")
 	installed := installedCompanion(t, dir, "darwin")
 	tools := downloadedTools(t)
 	tools.download = func(context.Context, io.Writer, string, string) (string, error) {
-		return "", errors.New("agnostic-companion_darwin_arm64.tar.gz: checksum mismatch")
+		return "", updateError("checksum-mismatch", errors.New("agnostic-companion_darwin_arm64.tar.gz: checksum mismatch"))
 	}
 
 	err := installCompanion(context.Background(), io.Discard, false, tools, dir, releasedMacBuild(), nil)
 
 	if err == nil || err.Error() != "download the companion: agnostic-companion_darwin_arm64.tar.gz: checksum mismatch" {
 		t.Errorf("err = %v", err)
+	}
+	for _, current := range []bool{false, true} {
+		parent.finishTerminal(&companionUpgradeError{cause: errors.New("child exited with status 1"), cliCurrent: current})
+		if got, _ := readCompanionUpdateRecord(path); got.Outcome != "checksum-mismatch" {
+			t.Errorf("terminal repair outcome (CLI current %t) = %q, want checksum-mismatch", current, got.Outcome)
+		}
 	}
 	if raw, _ := os.ReadFile(installed); string(raw) != "the one that works" {
 		t.Errorf("the installed companion changed to %q", raw)

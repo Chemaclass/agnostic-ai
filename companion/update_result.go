@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/companion/internal/atomicfile"
 )
 
 const (
@@ -92,16 +94,24 @@ func (a updateAttempt) save(dir string) error {
 	if err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(dir, ".companion-update-current-*.json")
+	return atomicfile.Replace(filepath.Join(dir, updateAttemptFile), append(data, '\n'))
+}
+
+func (a updateAttempt) logMarker() string {
+	return "Companion update attempt: " + a.File
+}
+
+func (a updateAttempt) ownsLog(path string) bool {
+	file, err := atomicfile.OpenShared(path)
 	if err != nil {
-		return err
+		return true
 	}
-	defer func() { _ = os.Remove(file.Name()) }()
-	_, writeErr := file.Write(append(data, '\n'))
-	if err := errors.Join(writeErr, file.Close()); err != nil {
-		return err
+	defer func() { _ = file.Close() }()
+	header, err := io.ReadAll(io.LimitReader(file, 512))
+	if err != nil || len(header) == 0 {
+		return true
 	}
-	return os.Rename(file.Name(), filepath.Join(dir, updateAttemptFile))
+	return strings.Contains("\n"+string(header), "\n"+a.logMarker()+"\n")
 }
 
 func (a updateAttempt) shownPath(dir string) string {
@@ -126,7 +136,7 @@ func (a updateAttempt) markShown(dir string) (bool, error) {
 }
 
 func readUpdateRecord(path string) ([]byte, error) {
-	file, err := openUpdateMetadata(path)
+	file, err := atomicfile.OpenShared(path)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +253,7 @@ func (r updateResult) failedAfterRestart(next string, terminal bool) bool {
 func failedUpdateAfterRestart(path string, terminal bool) updateStatus {
 	dir := filepath.Dir(path)
 	attempt, exists := readUpdateAttempt(dir)
-	if !exists {
+	if !exists || attempt.valid() && !attempt.ownsLog(path) {
 		return legacyFailedUpdateAfterRestart(path, terminal)
 	}
 	idle := updateStatus{State: updateIdle}

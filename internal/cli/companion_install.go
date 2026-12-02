@@ -112,8 +112,13 @@ func (b companionBuild) downloads() bool {
 // installCompanion puts the companion in place: on macOS the one the
 // release ships, otherwise one built here. On macOS, loginEntries are
 // where a bare program an earlier install left kept its start at login.
-func installCompanion(ctx context.Context, out io.Writer, live bool, tools companionTools, dir string, build companionBuild, loginEntries []string) error {
+func installCompanion(ctx context.Context, out io.Writer, live bool, tools companionTools, dir string, build companionBuild, loginEntries []string) (err error) {
 	ctx = trackTerminalCompanionInstall(ctx)
+	defer func() {
+		if err != nil {
+			trackedCompanionUpdate(ctx).finish(err)
+		}
+	}()
 	if _, known := companionNeeds[build.goos]; !known {
 		return fmt.Errorf("the companion does not build on %s", build.goos)
 	}
