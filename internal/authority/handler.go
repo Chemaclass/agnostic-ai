@@ -105,37 +105,78 @@ type serverIdentity struct {
 	ScanningSince string `json:"scanningSince,omitempty"`
 }
 
-// endpoint documents one route for the schema endpoint.
+type Route struct {
+	Method     string
+	Path       string
+	Handler    http.Handler
+	Serialized bool
+}
+
 type endpoint struct {
 	Method      string `json:"method"`
 	Path        string `json:"path"`
 	Description string `json:"description"`
+	query       string
+	handle      func(*handler, http.ResponseWriter, *http.Request)
+	serialized  bool
 }
 
-var endpoints = []endpoint{
-	{Method: http.MethodGet, Path: pathView + "?agentId=<id>&target=<tool>", Description: "The Authority view for one subject on one coding tool."},
-	{Method: http.MethodPost, Path: pathImpact, Description: "The impact of a proposed permission change, computed on a copy of the specs; nothing is written."},
-	{Method: http.MethodGet, Path: pathSchema, Description: "The schema version and these endpoints."},
-	{Method: http.MethodGet, Path: pathHealth, Description: "The project root and scope this server reads, whether it serves the web interface, the agnostic-ai version that serves it, the config's requires and whether that version meets it, when the running conversation scan began, and for a user-level server the project it started in."},
+func endpoints() []endpoint {
+	return []endpoint{
+		{Method: http.MethodGet, Path: pathView, query: "?agentId=<id>&target=<tool>", Description: "The Authority view for one subject on one coding tool.", handle: (*handler).view, serialized: true},
+		{Method: http.MethodPost, Path: pathImpact, Description: "The impact of a proposed permission change, computed on a copy of the specs; nothing is written.", handle: (*handler).impact, serialized: true},
+		{Method: http.MethodGet, Path: pathSchema, Description: "The schema version and these endpoints.", handle: (*handler).schema, serialized: true},
+		{Method: http.MethodGet, Path: pathHealth, Description: "The project root and scope this server reads, whether it serves the web interface, the agnostic-ai version that serves it, the config's requires and whether that version meets it, when the running conversation scan began, and for a user-level server the project it started in.", handle: (*handler).health},
+	}
+}
+
+func (e endpoint) bind(h *handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if allowMethod(w, r, e.Method) {
+			e.handle(h, w, r)
+		}
+	}
 }
 
 // NewHandler serves the Authority view as JSON, and the built client
 // when HandlerOptions.UIDir or UIFiles is set.
 func NewHandler(load Loader, opts HandlerOptions) http.Handler {
+	h := newHandler(load, opts)
+	mux := h.fallbackMux()
+	for _, e := range endpoints() {
+		mux.Handle(e.Path, e.bind(h))
+	}
+	return CORS(mux, opts.AllowedOrigins...)
+}
+
+// ServerRoutes binds the API and its fallback to the same authority state.
+func ServerRoutes(load Loader, opts HandlerOptions) ([]Route, http.Handler) {
+	h := newHandler(load, opts)
+	definitions := endpoints()
+	routes := make([]Route, 0, len(definitions))
+	for _, e := range definitions {
+		routes = append(routes, Route{
+			Method: e.Method, Path: e.Path, Handler: CORS(e.bind(h), opts.AllowedOrigins...), Serialized: e.serialized,
+		})
+	}
+	return routes, CORS(h.fallbackMux(), opts.AllowedOrigins...)
+}
+
+func newHandler(load Loader, opts HandlerOptions) *handler {
 	h := &handler{load: load, opts: opts, identity: serverIdentity{OK: true, Root: absoluteRoot(opts.Root), UserLevel: opts.UserLevel, UI: opts.UIDir != "" || opts.UIFiles != nil, Version: opts.Version}}
 	if opts.UserLevel && opts.ProjectRoot != "" {
 		h.identity.ProjectRoot = absoluteRoot(opts.ProjectRoot)
 	}
+	return h
+}
+
+func (h *handler) fallbackMux() *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc(pathView, h.view)
-	mux.HandleFunc(pathImpact, h.impact)
-	mux.HandleFunc(pathSchema, h.schema)
-	mux.HandleFunc(pathHealth, h.health)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, fmt.Errorf("no endpoint at %s", r.URL.Path))
 	})
 	mux.HandleFunc("/", h.ui)
-	return CORS(mux, opts.AllowedOrigins...)
+	return mux
 }
 
 func absoluteRoot(root string) string {
@@ -149,9 +190,6 @@ func absoluteRoot(root string) string {
 }
 
 func (h *handler) view(w http.ResponseWriter, r *http.Request) {
-	if !allowMethod(w, r, http.MethodGet) {
-		return
-	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	cfg, b, err := h.load()
@@ -169,9 +207,6 @@ func (h *handler) view(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) impact(w http.ResponseWriter, r *http.Request) {
-	if !allowMethod(w, r, http.MethodPost) {
-		return
-	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		writeError(w, http.StatusUnsupportedMediaType, errors.New("use Content-Type application/json"))
@@ -203,19 +238,17 @@ func (h *handler) impact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) schema(w http.ResponseWriter, r *http.Request) {
-	if !allowMethod(w, r, http.MethodGet) {
-		return
+	documented := endpoints()
+	for i := range documented {
+		documented[i].Path += documented[i].query
 	}
 	writeJSON(w, http.StatusOK, struct {
 		SchemaVersion string     `json:"schemaVersion"`
 		Endpoints     []endpoint `json:"endpoints"`
-	}{SchemaVersion: SchemaVersion, Endpoints: endpoints})
+	}{SchemaVersion: SchemaVersion, Endpoints: documented})
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {
-	if !allowMethod(w, r, http.MethodGet) {
-		return
-	}
 	identity := h.identity
 	if h.opts.Requires != nil {
 		if requires, met := h.opts.Requires(); requires != "" {
