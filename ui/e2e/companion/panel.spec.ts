@@ -45,6 +45,50 @@ test('the packaged panel opens once while conversations are still loading', asyn
   expect((await calledPaths(page)).filter((path) => path === '/api/panel/show')).toHaveLength(1)
 })
 
+test('the footer names the installed Companion version before a check and after reopening', async ({ page }) => {
+  let current = '0.101.0'
+  await page.route('**/api/update', (route) => route.fulfill({ json: { state: 'idle', current } }))
+  await openPanel(page)
+  const footer = page.locator('.foot')
+  const version = footer.locator('#companion-version-text')
+  await expect(version).toBeVisible()
+  await expect(version).toHaveText('v0.101.0')
+  expect(await footer.ariaSnapshot()).toContain('agnostic-ai Companion version 0.101.0')
+  await expect(footer.locator('#companion-version')).toHaveJSProperty('tabIndex', -1)
+
+  current = '0.102.0'
+  await page.reload()
+  await expect(version).toHaveText('v0.102.0')
+
+  await page.unroute('**/api/update')
+  await openPanel(page, 'version-dev')
+  await expect(version).toHaveText('dev')
+  expect(await footer.ariaSnapshot()).toContain('agnostic-ai Companion development build')
+})
+
+test('the 432px footer leaves only its search summary to shorten', async ({ page }) => {
+  await openPanel(page, 'mailbox-claims')
+  const footer = page.locator('.foot')
+  await expect(footer.locator('#companion-version-text')).toHaveText('v0.101.0')
+  const fixed = ['#places', '#companion-version', '#mailbox-open-claims', '#menu-button'].map(id => footer.locator(id))
+  for (const item of fixed) await expect(item).toBeVisible()
+  const widths = await Promise.all(fixed.map(async item => (await item.boundingBox())!.width))
+  const summary = footer.locator('#summary')
+  await expect(summary).toBeEmpty()
+
+  await page.getByLabel('Search every conversation').fill('Review')
+  await expect(summary).toHaveText('1 conversation matches')
+  await expect(summary).toHaveCSS('text-overflow', 'ellipsis')
+  expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true)
+  const bounds = (await footer.boundingBox())!
+  for (const [i, item] of fixed.entries()) {
+    const box = (await item.boundingBox())!
+    expect(box.width).toBe(widths[i])
+    expect(box.x).toBeGreaterThanOrEqual(bounds.x)
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+  }
+})
+
 test('search, select and open names the chosen conversation', async ({ page }) => {
   await openPanel(page)
   await page.getByLabel('Search every conversation').fill('login')
