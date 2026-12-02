@@ -310,13 +310,7 @@ func TestValidate_OrphanHookKindWarning(t *testing.T) {
 	}
 }
 
-// targetsSupportingKind[spec.KindMCP] is a hand-maintained mirror of
-// each adapter's caps.Supports, used by validate's orphan-kind check
-// and by sync --watch's incremental re-sync (affectedTargetsForKind).
-// factory, qoder, and openhands gained native MCP support (target-audit
-// 2026-08-01); a project with only one of them enabled and an MCP spec
-// must not be flagged as orphaned, and (separately, exercised by the
-// adapter packages) must actually re-sync on watch.
+// Validate uses the adapters' native MCP support to decide if a spec is orphaned.
 func TestValidate_MCPNotOrphanedOnNewlySupportedTargets(t *testing.T) {
 	for _, target := range []string{"qoder", "factory", "openhands"} {
 		t.Run(target, func(t *testing.T) {

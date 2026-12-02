@@ -442,11 +442,8 @@ type kindName struct {
 // (adapters.RejectsUnsupported). It asks about the bundle sync hands each
 // adapter (adapters.HandedBundle), after scoping, skill routing, scoped
 // rule documents, entry-point rules and agent-only MCP routing, so a spec
-// those steps keep from a target is not counted against it. A target
-// rejects a kind its row in the support table lacks; the table is pinned
-// to what each adapter rejects under that policy
-// (TestNativeCapabilities_MatchDeclaredAdapterSupport). The user scope
-// writes only what each tool takes and rejects nothing.
+// those steps keep from a target is not counted against it. The user
+// scope writes only what each tool takes and rejects nothing.
 func syncRejections(scope checkScope) map[kindName][]string {
 	if scope.userLevel || !adapters.RejectsUnsupported(scope.cfg) {
 		return nil

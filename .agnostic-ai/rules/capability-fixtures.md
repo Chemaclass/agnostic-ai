@@ -1,11 +1,11 @@
 ---
 name: capability-fixtures
-description: Move the capability matrix, parity list, and golden fixtures together when a target's supported kinds or outputs change.
-globs: ["internal/adapters/**/*.go", "internal/cli/native_capabilities.go", "docs/site/data/capabilities.toml"]
+description: Keep adapter capability declarations, site data and golden fixtures in sync.
+globs: ["internal/adapters/**/*.go", "docs/site/data/capabilities.toml"]
 alwaysApply: false
 ---
 
-When supported kinds change, update `caps.Supports`, `targetsSupportingKind` in `internal/cli/native_capabilities.go` and the target's row in `docs/site/data/capabilities.toml` together, plus `kitSinkBundle`, the parity test and the integration fixture.
+When supported kinds change, update `caps.Supports`, the target's row in `docs/site/data/capabilities.toml`, `kitSinkBundle` and the integration fixture together. The CLI builds its kind-support table from the adapters.
 
 When emitted bytes change, refresh:
 
