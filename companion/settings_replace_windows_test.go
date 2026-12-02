@@ -15,6 +15,20 @@ import (
 const testSettingsReaderPath = "AGNOSTIC_AI_TEST_SETTINGS_READER_PATH"
 const testSettingsReaderContents = `{"shortcut":"Ctrl+Alt+K"}`
 
+func TestReadFileShared_OpensWindowsDevicePath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "companion.json")
+	if len(filepath.VolumeName(path)) != 2 {
+		t.Skip("the device-path fixture needs a temp directory on a drive letter")
+	}
+	if err := os.WriteFile(path, []byte(testSettingsReaderContents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, err := readFileShared(`\\.\` + path)
+	if err != nil || string(data) != testSettingsReaderContents {
+		t.Errorf("read settings through the device path = %q, %v", data, err)
+	}
+}
+
 func TestSaveSettingsChange_ReplacesFileHeldBySharedReader(t *testing.T) {
 	if path := os.Getenv(testSettingsReaderPath); path != "" {
 		holdSettingsReader(t, path)
