@@ -7,7 +7,7 @@ import com.google.gson.stream.JsonToken
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
-import com.intellij.ide.impl.TrustedProjects.isTrusted
+import com.intellij.ide.impl.isTrusted
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
@@ -222,7 +222,7 @@ private fun loadStatusTargets(root: Path, binary: String): StatusTargetResult {
     } catch (_: ExecutionException) {
         return StatusTargetResult()
     }
-    if (output.isTimeout || output.isCancelled) return StatusTargetResult()
+    if (output.isTimeout || output.isCancelled) return StatusTargetResult(retryOnInputChange = true)
     return statusTargets(output.exitCode, output.stdout)
 }
 

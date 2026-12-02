@@ -72,9 +72,7 @@ async function renderTargetFixtures(root: string): Promise<void> {
   await vscode.workspace.fs.writeFile(sibling, invalidSpec);
   await vscode.workspace.fs.writeFile(local, Buffer.from("targets: [codex, claude]\n"));
   await waitForRenderLenses(agent, []);
-  const siblingSpec = await vscode.workspace.openTextDocument(sibling);
-  await replace(siblingSpec, "---\nname: sibling\ndescription: Repaired fixture.\n---\nBody.\n");
-  assert.equal(await siblingSpec.save(), true);
+  fs.writeFileSync(sibling.fsPath, "---\nname: sibling\ndescription: Repaired outside the editor.\n---\nBody.\n");
   await waitForRenderLenses(agent, ["Render to codex", "Render to claude"]);
 
   await vscode.workspace.fs.writeFile(sibling, invalidSpec);

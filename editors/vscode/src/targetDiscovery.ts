@@ -14,6 +14,7 @@ interface Entry {
   controller: AbortController;
   request: StatusRequest;
   state: "pending" | TargetResult["kind"];
+  sourceChanged: boolean;
 }
 
 export class TargetDiscovery {
@@ -30,13 +31,20 @@ export class TargetDiscovery {
     if (cached) return cached.request;
 
     const controller = new AbortController();
-    const request: StatusRequest = this.load(cwd, binary, controller).then(result => {
-      const current = this.entries.get(key);
-      if (!current || current.request !== request) return undefined;
-      current.state = result?.kind ?? "failed";
-      return result;
-    });
-    this.entries.set(key, { cwd, controller, request, state: "pending" });
+    const request: StatusRequest = (async () => {
+      for (;;) {
+        const result = await this.load(cwd, binary, controller);
+        const current = this.entries.get(key);
+        if (!current || current.controller !== controller) return undefined;
+        if (result?.kind === "failed" && current.sourceChanged && !controller.signal.aborted) {
+          current.sourceChanged = false;
+          continue;
+        }
+        current.state = result?.kind ?? "failed";
+        return result;
+      }
+    })();
+    this.entries.set(key, { cwd, controller, request, state: "pending", sourceChanged: false });
     return request;
   }
 
@@ -51,19 +59,22 @@ export class TargetDiscovery {
   }
 
   invalidate(cwd?: string): void {
-    this.invalidateEntries(cwd, () => true);
+    this.invalidateEntries(cwd, false);
   }
 
   invalidateAfterSpecChange(cwd: string): boolean {
-    return this.invalidateEntries(cwd, entry => entry.state === "pending" || entry.state === "failed");
+    return this.invalidateEntries(cwd, true);
   }
 
-  private invalidateEntries(cwd: string | undefined, matches: (entry: Entry) => boolean): boolean {
+  private invalidateEntries(cwd: string | undefined, sourceEdit: boolean): boolean {
     const root = cwd === undefined ? undefined : path.resolve(cwd);
     let changed = false;
     for (const [key, entry] of this.entries) {
       if (root !== undefined && path.relative(root, entry.cwd) !== "") continue;
-      if (!matches(entry)) continue;
+      if (sourceEdit && entry.state !== "failed") {
+        if (entry.state === "pending") entry.sourceChanged = true;
+        continue;
+      }
       this.entries.delete(key);
       entry.controller.abort();
       changed = true;

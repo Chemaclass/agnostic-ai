@@ -66,7 +66,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const configNames = [...CONFIG_FILE_NAMES, LOCAL_OVERRIDE_FILE_NAME];
   const configFiles = vscode.workspace.createFileSystemWatcher(`**/{${configNames.join(",")}}`);
   context.subscriptions.push(configFiles, discovery);
-  initRenderCodeLens(context, discovery, provider, configFiles);
+  initRenderCodeLens(context, discovery, provider);
   initStatusBar(context);
   initSourceDiagnostics(context, out, configFiles);
 }
@@ -327,9 +327,8 @@ function initRenderCodeLens(
   context: vscode.ExtensionContext,
   discovery: TargetDiscovery,
   provider: RenderCodeLensProvider,
-  configFiles: vscode.FileSystemWatcher,
 ): void {
-  const sourceFiles = vscode.workspace.createFileSystemWatcher("**/*.{md,yaml}", false, true, false);
+  const sourceFiles = vscode.workspace.createFileSystemWatcher("**/*.{md,yaml}");
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   const scheduleRefresh = () => {
     clearTimeout(refreshTimer);
@@ -362,8 +361,8 @@ function initRenderCodeLens(
       ],
       provider,
     ),
-    configFiles.onDidChange(refreshConfig),
     sourceFiles.onDidCreate(refreshProject),
+    sourceFiles.onDidChange(refreshProject),
     sourceFiles.onDidDelete(uri => refreshProject(uri, true)),
     vscode.workspace.onDidSaveTextDocument(document => refreshProject(document.uri)),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {

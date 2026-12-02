@@ -104,7 +104,7 @@ describe("CLI render target discovery", () => {
     assert.equal(calls.length, 2);
   });
 
-  it("retries failed or pending discovery after a source edit without evicting valid results", async t => {
+  it("retries failed discovery after a source edit and keeps an ongoing successful lookup", async t => {
     const { targets, calls } = fixture();
     t.after(() => targets.dispose());
     const failed = targets.get(root, binary);
@@ -119,9 +119,9 @@ describe("CLI render target discovery", () => {
     await Promise.all([failed, success, unavailable, otherProject]);
 
     assert.equal(targets.invalidateAfterSpecChange(root), true);
-    assert.equal(calls[1].signal.aborted, true);
-    calls[1].resolve(status(["stale"]));
-    assert.equal(await pending, undefined);
+    assert.equal(calls[1].signal.aborted, false);
+    calls[1].resolve(status(["claude"]));
+    assert.deepEqual(await pending, { kind: "targets", targets: ["claude"], stderr: "" });
     assert.equal(targets.invalidateAfterSpecChange(root), false);
     assert.equal(targets.get(root, "working CLI"), success);
     assert.equal(targets.get(root, "missing CLI"), unavailable);
@@ -132,6 +132,19 @@ describe("CLI render target discovery", () => {
     assert.equal(targets.get(root, binary), retry);
     calls[5].resolve(status(["codex"]));
     assert.deepEqual(await retry, { kind: "targets", targets: ["codex"], stderr: "" });
+  });
+
+  it("retries a lookup that failed while a source edit was pending", async t => {
+    const { targets, calls } = fixture();
+    t.after(() => targets.dispose());
+    const picker = targets.get(root, binary);
+    targets.invalidateAfterSpecChange(root);
+    calls[0].resolve({ code: 1, stdout: "", stderr: "malformed spec" });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(calls.length, 2);
+    calls[1].resolve(status(["codex"]));
+    assert.deepEqual(await picker, { kind: "targets", targets: ["codex"], stderr: "" });
+    assert.equal(targets.get(root, binary), picker);
   });
 
   it("cancels work on dispose and never returns its result", async () => {
