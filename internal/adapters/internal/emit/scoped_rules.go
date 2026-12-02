@@ -688,7 +688,8 @@ func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, sc
 // that otherwise renders its own form. A target with no forms is noted
 // where its bundle is expanded.
 func noteSharedDocumentRefs(n *Notes, cfg *config.Config, target string, grouped map[string][]spec.Entry) {
-	if len(RefForms[target]) == 0 {
+	forms := RefForms[target]
+	if len(forms) == 0 || TargetVarPaths[target][VarRulesDir] == "" {
 		return
 	}
 	counts := map[string]int{}
@@ -704,7 +705,9 @@ func noteSharedDocumentRefs(n *Notes, cfg *config.Config, target string, grouped
 			seen[r.Name] = true
 			keywords := map[string]bool{}
 			for _, m := range RefPattern.FindAllStringSubmatch(r.Body, -1) {
-				keywords[m[1]] = true
+				if forms[m[1]] != "" {
+					keywords[m[1]] = true
+				}
 			}
 			for k := range keywords {
 				counts[k]++

@@ -95,6 +95,35 @@ func TestSync_NotesTargetsThatRenderTheNeutralPhrase(t *testing.T) {
 	}
 }
 
+func TestSync_NeutralReferenceNotesCountManagedRules(t *testing.T) {
+	for _, tc := range []struct{ name, unmanaged, want string }{
+		{"all managed", "", "2 rules"},
+		{"unrelated unmanaged output", "unrelated.md", "2 rules"},
+		{"unmanaged scoped document", "services/api/AGENTS.md", "1 rule"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			specRefsProject(t)
+			cfg := "version: 1\ntargets: [codex]\n"
+			if tc.unmanaged != "" {
+				cfg += "sync:\n  unmanaged: [" + tc.unmanaged + "]\n"
+			}
+			writeFile(t, "agnostic-ai.yaml", cfg)
+			writeFile(t, "services/api/main.go", "package main\n")
+			writeFile(t, ".agnostic-ai/rules/api.md", "---\nname: api\nscope: services/api\n---\n\nRun {{$AGENT:reviewer}} and {{$SKILL:commit}}.\n")
+			out, err := runCLI(t, "sync", "--dry-run")
+			if err != nil {
+				t.Fatalf("sync: %v\n%s", err, out)
+			}
+			for _, keyword := range []string{"AGENT", "SKILL"} {
+				want := "`{{$" + keyword + ":<name>}}` on " + tc.want + " has no effect on codex"
+				if strings.Count(out, want) != 1 {
+					t.Errorf("want one %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
 // Several tools read a nested AGENTS.md, so a scoped rule there takes
 // the neutral phrase instead of failing on per-tool text.
 func TestSync_ScopedRuleInASharedAGENTSMdUsesTheNeutralPhrase(t *testing.T) {
