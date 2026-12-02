@@ -21,6 +21,86 @@ async function replace(document: vscode.TextDocument, text: string): Promise<voi
   assert.equal(await vscode.workspace.applyEdit(edit), true);
 }
 
+async function waitForRenderLenses(uri: vscode.Uri, expected: string[]): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  let found: string[] = [];
+  do {
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", uri);
+    found = (lenses ?? [])
+      .filter(lens => lens.command?.command === "agnostic-ai.renderCurrent")
+      .map(lens => lens.command!.title);
+    if (JSON.stringify(found) === JSON.stringify(expected)) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  } while (Date.now() < deadline);
+  assert.deepEqual(found, expected);
+}
+
+async function renderTargetFixtures(root: string): Promise<void> {
+  const agentDir = vscode.Uri.file(path.join(root, ".agnostic-ai", "agents"));
+  await vscode.workspace.fs.createDirectory(agentDir);
+  const agent = vscode.Uri.joinPath(agentDir, "preview.md");
+  await vscode.workspace.fs.writeFile(agent, Buffer.from("---\nname: preview\ndescription: Preview fixture.\n---\nWrite plainly.\n"));
+  await vscode.workspace.openTextDocument(agent);
+  await waitForRenderLenses(agent, ["Render to claude"]);
+
+  const local = vscode.Uri.file(path.join(root, "agnostic-ai.local.yaml"));
+  await vscode.workspace.fs.writeFile(local, Buffer.from("targets: [codex, claude]\n"));
+  await waitForRenderLenses(agent, ["Render to codex", "Render to claude"]);
+
+  const originalPicker = vscode.window.showQuickPick;
+  let picked: unknown;
+  Object.defineProperty(vscode.window, "showQuickPick", {
+    configurable: true,
+    value: async (items: unknown) => { picked = items; return undefined; },
+  });
+  try {
+    await vscode.commands.executeCommand("agnostic-ai.renderCurrent", undefined, agent.fsPath);
+    assert.deepEqual(picked, ["codex", "claude"]);
+  } finally {
+    Object.defineProperty(vscode.window, "showQuickPick", { configurable: true, value: originalPicker });
+  }
+
+  const override = await vscode.workspace.openTextDocument(local);
+  await replace(override, "targets: [\n");
+  assert.equal(await override.save(), true);
+  await waitForRenderLenses(agent, []);
+  await vscode.workspace.fs.delete(local);
+  await waitForRenderLenses(agent, ["Render to claude"]);
+
+  const sibling = vscode.Uri.joinPath(agentDir, "sibling.md");
+  const invalidSpec = Buffer.from("---\nname: sibling\ndescription: [\n---\nBody.\n");
+  await vscode.workspace.fs.writeFile(sibling, invalidSpec);
+  await vscode.workspace.fs.writeFile(local, Buffer.from("targets: [codex, claude]\n"));
+  await waitForRenderLenses(agent, []);
+  const siblingSpec = await vscode.workspace.openTextDocument(sibling);
+  await replace(siblingSpec, "---\nname: sibling\ndescription: Repaired fixture.\n---\nBody.\n");
+  assert.equal(await siblingSpec.save(), true);
+  await waitForRenderLenses(agent, ["Render to codex", "Render to claude"]);
+
+  await vscode.workspace.fs.writeFile(sibling, invalidSpec);
+  await vscode.workspace.fs.delete(local);
+  await waitForRenderLenses(agent, []);
+  await vscode.workspace.fs.delete(sibling);
+  await waitForRenderLenses(agent, ["Render to claude"]);
+
+  const base = vscode.Uri.file(path.join(root, "agnostic-ai.yaml"));
+  const backup = vscode.Uri.file(path.join(root, "fixture-config.backup"));
+  await vscode.workspace.fs.rename(base, backup);
+  try {
+    await waitForRenderLenses(agent, []);
+  } finally {
+    await vscode.workspace.fs.rename(backup, base);
+  }
+  await waitForRenderLenses(agent, ["Render to claude"]);
+  const caseVariant = vscode.Uri.file(path.join(root, "Agnostic-AI.Local.yaml"));
+  await vscode.workspace.fs.writeFile(caseVariant, Buffer.from("targets: [codex, claude]\n"));
+  const caseInsensitive = fs.existsSync(local.fsPath);
+  if (caseInsensitive) await waitForRenderLenses(agent, ["Render to codex", "Render to claude"]);
+  await vscode.workspace.fs.delete(caseVariant);
+  if (caseInsensitive) await waitForRenderLenses(agent, ["Render to claude"]);
+  console.log("Render targets matched the CLI after config changes, sibling spec repair, and sibling spec deletion.");
+}
+
 export async function run(): Promise<void> {
   const root = process.env.AGNOSTIC_AI_TEST_ROOT!;
   const external = process.env.AGNOSTIC_AI_TEST_EXTERNAL!;
@@ -62,8 +142,11 @@ export async function run(): Promise<void> {
   const cleanConfig = awaitDiagnostics(config.uri, found => found.length === 0);
   await config.save();
   await cleanConfig;
+  await renderTargetFixtures(root);
 
   const originalError = vscode.window.showErrorMessage;
+  const missingCLI = path.join(root, "missing CLI");
+  const renderFailures: { message: string; items: unknown[] }[] = [];
   let reportFailure!: (message: string) => void;
   let failureTimeout: NodeJS.Timeout;
   const failedStartup = new Promise<string>((resolve, reject) => {
@@ -71,15 +154,25 @@ export async function run(): Promise<void> {
     failureTimeout = setTimeout(() => reject(new Error("Missing CLI did not report an actionable startup failure.")), 30000);
   });
   Object.defineProperty(vscode.window, "showErrorMessage", { configurable: true, value: (message: string, ...items: unknown[]) => {
+    if (message.startsWith("agnostic-ai: configured binary") || message.startsWith("agnostic-ai: binary not found on PATH")) {
+      renderFailures.push({ message, items });
+      return Promise.resolve(undefined);
+    }
     if (message.includes("missing CLI") && message.includes("binaryPath")) reportFailure(message);
     return Reflect.apply(originalError, vscode.window, [message, ...items]);
   } });
   try {
-    await vscode.workspace.getConfiguration("agnostic-ai").update("binaryPath", path.join(root, "missing CLI"), vscode.ConfigurationTarget.Workspace);
+    await vscode.workspace.getConfiguration("agnostic-ai").update("binaryPath", missingCLI, vscode.ConfigurationTarget.Workspace);
     const reason = await failedStartup;
     assert.match(reason, /ENOENT/);
     assert.match(reason, /Install the CLI on PATH or correct agnostic-ai.binaryPath/);
     console.log(`Problems startup failure: ${reason}`);
+    const spec = path.join(root, ".agnostic-ai", "agents", "preview.md");
+    await vscode.commands.executeCommand("agnostic-ai.renderCurrent", undefined, spec);
+    assert.equal(renderFailures.length, 1);
+    assert.ok(renderFailures[0].message.includes(missingCLI), renderFailures[0].message);
+    assert.match(renderFailures[0].message, /Correct agnostic-ai\.binaryPath/);
+    assert.deepEqual(renderFailures[0].items, ["Open binary path setting"]);
   } finally {
     clearTimeout(failureTimeout!);
     Object.defineProperty(vscode.window, "showErrorMessage", { configurable: true, value: originalError });

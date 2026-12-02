@@ -16,6 +16,10 @@ Open a project containing `agnostic-ai.yaml`, edit a source spec, and use **Rend
 | Render banner | Above each spec in `<base>/{agents,skills,rules,hooks,mcps}/`: an editor banner with one **Render to <target>** link per configured target. Output streams to a notification. |
 | Status bar | Polls `sync --check --json` and shows the number of generated files that differ from the specs. Click runs `Sync — check`. |
 
+In a trusted project, the Render banner gets its targets from
+`agnostic-ai status --json` in the background. It refreshes when the project
+config or its local override changes.
+
 ## Requirements
 
 - IntelliJ IDEA 2024.2+ (or any other JetBrains IDE on the same
