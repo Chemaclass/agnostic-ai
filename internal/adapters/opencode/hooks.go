@@ -94,3 +94,5 @@ func hookLocation(hook spec.Entry) string {
 func HookEvents() []string {
 	return pluginHost.Events()
 }
+
+func (Adapter) HookEvents() []string { return HookEvents() }

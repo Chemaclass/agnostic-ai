@@ -14,6 +14,9 @@ import (
 func HookEvents() []string {
 	return []string{"SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "Notification", "PermissionRequest", "PermissionDenied", "Elicitation", "ElicitationResult", "InstructionsLoaded", "ConfigChange", "TaskCreated", "TaskCompleted", "TeammateIdle", "FileChanged", "CwdChanged", "WorktreeCreate", "WorktreeRemove", "Setup"}
 }
+
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 func writeSettings(sess *emit.Session, hooks, settings []spec.Entry, cfg *config.Config, dryRun bool) error {
 	path := emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))
 	scripts := emit.OutputSubDir(cfg, target, "hooks", ".codebuddy/hooks")

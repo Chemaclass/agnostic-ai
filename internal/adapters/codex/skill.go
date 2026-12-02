@@ -1,9 +1,7 @@
 package codex
 
 import (
-	"maps"
 	"path/filepath"
-	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -26,30 +24,10 @@ import (
 // `agents/openai.yaml` is rendered instead of copied when it merges a
 // bundled copy with x-codex or the manual-only policy.
 func emitSkill(sess *emit.Session, s spec.Entry, skillsDir string, dryRun bool) error {
-	folder := filepath.Join(skillsDir, s.Name)
-	path := filepath.Join(folder, "SKILL.md")
-	if err := sess.WriteEntryFile(path, emit.WithHeader(skillMarkdown(s, sess.Notes()), emit.FormatMarkdown), dryRun, s); err != nil {
-		return err
-	}
-
-	sidecars, err := skillSidecars(s)
-	if err != nil {
-		return err
-	}
-	skip := func(rel string) bool {
-		_, rendered := sidecars[filepath.FromSlash(rel)]
-		return emit.SkipSKILLMd(rel) || rendered
-	}
-	if err := sess.PropagateSkillAssets(s, folder, skip, dryRun); err != nil {
-		return err
-	}
-
-	for _, rel := range slices.Sorted(maps.Keys(sidecars)) {
-		if err := sess.WriteFile(filepath.Join(folder, rel), sidecars[rel], dryRun); err != nil {
-			return err
-		}
-	}
-	return nil
+	options := emit.SkillFolderOptions{Sidecars: func() (map[string]string, error) {
+		return skillSidecars(s)
+	}}
+	return sess.WriteSkillFolderFiles(s, skillsDir, skillMarkdown(s, sess.Notes()), dryRun, options)
 }
 
 // skillSidecars returns the files Codex reads beside SKILL.md, keyed by

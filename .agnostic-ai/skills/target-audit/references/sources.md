@@ -84,7 +84,7 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - watch: `applyTo` semantics in `.github/instructions/*.instructions.md`; agent frontmatter keys; `cli-config-dir-reference` precedence, its fourteen repository keys (a `permissions` key retires the MDM note) and the model allowlist format; the hooks table (14 rows against 12 PascalCase spellings); cloud agent gaining `exec`; a sixth key in the `.claude/settings.json` cross-read subset; any page naming the `.mcp.json` top-level key or a cloud-agent `.github/mcp.json`.
 - decision: Copilot CLI reads `.mcp.json` and `.github/mcp.json`, not `.vscode/mcp.json` ("It uses the unsupported top-level key `servers`"). We write `.github/mcp.json`; root `.mcp.json` is opt-in via `outputs.copilot.root-mcp-file` because claude shares the root (#646).
 - decision: hooks pass `event:` through verbatim, since the page accepts camelCase and PascalCase. Wrapper is `{"version": 1}` with an integer; the field is `timeoutSec`.
-- trap: `userPromptTransformed` and `subagentStart` are camelCase-only, so `SubagentStart` parses and never fires. The validator's event table is separate from the emitter's `hookLifecycle`; check both (#888).
+- trap: `userPromptTransformed` and `subagentStart` are camelCase-only, so `SubagentStart` parses and never fires. `HookEvents` derives the PascalCase list from `hookLifecycle` and excludes the legacy `SubagentStart` sort key (#888).
 - trap: `agentStop` pairs with `Stop`, not `AgentStop`. Grepping `AgentStop` finds nothing; no pairing was dropped.
 - trap: hook sources combine, and the CLI also reads `.claude/settings.json` for five keys, `enabledPlugins` and `hooks` among them. One spec targeting claude and copilot runs twice (#755, #956).
 - trap: `exec`/`args` are "Only supported in Copilot CLI"; cloud agent honors only `bash`/`command`.
@@ -310,7 +310,7 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - quirk: `docs.qoder.com/llms.txt` needs `curl --compressed`.
 - quirk: the CLI (`/cli/*`) and IDE trees document two products. Keep both.
 - quirk: read `/cli/mcp-reference` for MCP, not `/cli/mcp-servers`. Nine of its ten keys map explicitly; `qoder_url` passes through `x-qoder` (`MergeCustomTargetMeta` in `qoder/mcp.go`). Not a gap.
-- quirk: count hook events on `/cli/hooks-reference` (27), not `/cli/hooks`; the pages disagree. All 27 are in `hookEventsByTarget["qoder"]` (#744). Hook `timeout` is seconds, default 600.
+- quirk: check the event list on `/cli/hooks-reference`. The Qoder adapter supplies the event names used by validation. Hook `timeout` is seconds, default 600.
 - trap: "Local Subagent Full Field Reference" means `kind: local`, not the user tier. It is the project-tier frontmatter reference.
 - fact: subagent `memory` (`user`, `project`, `local`) emits since #953, markdown only. It is inert unless top-level `autoMemoryEnabled` (default `false`) is on. Documented, not runtime-verified.
 - decision: comma-separated `tools` and `disallowedTools` is our choice. The vendor also accepts arrays (#563).

@@ -7,10 +7,10 @@ import { DriftChecks } from "./driftChecks";
 import { execCommand } from "./process";
 import { createDiagnosticSession, diagnosticFailure } from "./diagnosticClient";
 import { SourceDiagnostics } from "./sourceDiagnostics";
+import { TargetDiscovery } from "./targetDiscovery";
 
 import {
   NavigationPlan,
-  ProcessResult,
   WhyOutputError,
   describeWhyFailure,
   parseWhyOutput,
@@ -18,8 +18,9 @@ import {
   whyArgs,
 } from "./provenance";
 import {
+  CONFIG_FILE_NAMES,
   LOCAL_OVERRIDE_FILE_NAME,
-  configuredTargets,
+  configRootForChange,
   findConfigFile,
   findProjectRoot,
   pickWorkspaceRoot,
@@ -28,9 +29,15 @@ import {
 let statusBar: vscode.StatusBarItem | undefined;
 let driftChecks: DriftChecks | undefined;
 let sourceDiagnostics: SourceDiagnostics | undefined;
+let targetDiscovery: TargetDiscovery | undefined;
 
 export function activate(context: vscode.ExtensionContext): void {
   const out = vscode.window.createOutputChannel("agnostic-ai");
+  const discovery = new TargetDiscovery((cli, args, cwd, signal) =>
+    execCommand(cli, args, cwd, signal, "Status command"),
+  );
+  targetDiscovery = discovery;
+  const provider = new RenderCodeLensProvider(discovery);
 
   context.subscriptions.push(
     vscode.commands.registerCommand("agnostic-ai.sync", () =>
@@ -48,7 +55,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(
       "agnostic-ai.renderCurrent",
       async (target?: string, specPath?: string) =>
-        renderCurrent(out, target, specPath),
+        renderCurrent(out, discovery, () => provider.refresh(), target, specPath),
     ),
     vscode.commands.registerCommand(
       "agnostic-ai.openSource",
@@ -56,33 +63,29 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
   );
 
-  const provider = new RenderCodeLensProvider();
-  context.subscriptions.push(
-    vscode.languages.registerCodeLensProvider(
-      [
-        { language: "markdown", scheme: "file" },
-        { language: "yaml", scheme: "file" },
-      ],
-      provider,
-    ),
-    vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("agnostic-ai")) provider.refresh();
-    }),
-  );
-
+  const configNames = [...CONFIG_FILE_NAMES, LOCAL_OVERRIDE_FILE_NAME];
+  const configFiles = vscode.workspace.createFileSystemWatcher(`**/{${configNames.join(",")}}`);
+  context.subscriptions.push(configFiles, discovery);
+  initRenderCodeLens(context, discovery, provider);
   initStatusBar(context);
-  initSourceDiagnostics(context, out);
+  initSourceDiagnostics(context, out, configFiles);
 }
 
 export async function deactivate(): Promise<void> {
   driftChecks?.dispose();
   driftChecks = undefined;
   statusBar?.dispose();
+  targetDiscovery?.dispose();
+  targetDiscovery = undefined;
   await sourceDiagnostics?.dispose();
   sourceDiagnostics = undefined;
 }
 
-function initSourceDiagnostics(context: vscode.ExtensionContext, output: vscode.OutputChannel): void {
+function initSourceDiagnostics(
+  context: vscode.ExtensionContext,
+  output: vscode.OutputChannel,
+  configFiles: vscode.FileSystemWatcher,
+): void {
   const report = (current: { binary: string; cwd: string }, error: unknown) => {
     const message = diagnosticFailure(current, error);
     output.appendLine(message);
@@ -97,10 +100,8 @@ function initSourceDiagnostics(context: vscode.ExtensionContext, output: vscode.
     const cwd = projectRoot();
     void diagnostics.update(cwd && findConfigFile(cwd, fs.existsSync) ? { cwd, binary: binary() } : undefined);
   };
-  const configFiles = vscode.workspace.createFileSystemWatcher("**/{agnostic-ai.yaml,agnostic.config.yaml,agnostic-ai.local.yaml}");
   context.subscriptions.push(
     new vscode.Disposable(() => { void diagnostics.dispose(); }),
-    configFiles,
     configFiles.onDidCreate(refresh),
     configFiles.onDidDelete(refresh),
     vscode.workspace.onDidChangeWorkspaceFolders(refresh),
@@ -115,11 +116,13 @@ function initSourceDiagnostics(context: vscode.ExtensionContext, output: vscode.
 // Process helpers
 // ---------------------------------------------------------------------------
 
+const DEFAULT_BINARY = "agnostic-ai";
+
 function binary(): string {
   return (
     vscode.workspace
       .getConfiguration("agnostic-ai")
-      .get<string>("binaryPath") || "agnostic-ai"
+      .get<string>("binaryPath") || DEFAULT_BINARY
   );
 }
 
@@ -147,16 +150,14 @@ function runInTerminal(args: string): void {
   term.show();
 }
 
-function exec(args: string[], cwd: string): Promise<ProcessResult> {
-  return execCommand(binary(), args, cwd);
-}
-
 // ---------------------------------------------------------------------------
 // Render current spec
 // ---------------------------------------------------------------------------
 
 async function renderCurrent(
   out: vscode.OutputChannel,
+  discovery: TargetDiscovery,
+  refreshLenses: () => void,
   target?: string,
   specPath?: string,
 ): Promise<void> {
@@ -174,13 +175,14 @@ async function renderCurrent(
     active = editor.document.uri.fsPath;
   }
   const rel = path.relative(cwd, active);
-  const targets = await resolveTargets(cwd, target);
-  if (!targets) return;
+  const cli = binary();
+  const targets = await resolveTargets(out, discovery, refreshLenses, cwd, cli, target);
+  if (!targets || !currentRenderContext(cwd, cli)) return;
   out.show(true);
   out.appendLine(`# render ${rel} → ${targets.join(", ")}`);
-  const res = await exec(["render", rel, "--target", targets.join(",")], cwd);
+  const res = await execCommand(cli, ["render", rel, "--target", targets.join(",")], cwd);
   if (res.code === -1) {
-    showBinaryMissingError();
+    showBinaryMissingError(cli);
     return;
   }
   if (res.stdout) out.appendLine(res.stdout.replace(/\n$/, ""));
@@ -188,33 +190,48 @@ async function renderCurrent(
 }
 
 async function resolveTargets(
+  out: vscode.OutputChannel,
+  discovery: TargetDiscovery,
+  refreshLenses: () => void,
   cwd: string,
+  cli: string,
   preselected?: string,
 ): Promise<string[] | undefined> {
   if (preselected) return [preselected];
-  const targets = await listConfiguredTargets(cwd);
-  if (targets.length === 0) {
-    vscode.window.showErrorMessage(
-      "agnostic-ai: no targets configured in agnostic-ai.yaml, agnostic.config.yaml, or agnostic-ai.local.yaml.",
-    );
+  if (!vscode.workspace.isTrusted) {
+    void vscode.window.showErrorMessage("agnostic-ai: trust this workspace to load render targets.");
     return undefined;
   }
-  const pick = await vscode.window.showQuickPick(targets, {
+  if (!findConfigFile(cwd, fs.existsSync)) {
+    void vscode.window.showErrorMessage("agnostic-ai: no agnostic-ai.yaml or agnostic.config.yaml found in this workspace folder.");
+    return undefined;
+  }
+  const retrying = discovery.clearFailure(cwd, cli);
+  const request = discovery.get(cwd, cli);
+  const isCurrent = () => currentRenderContext(cwd, cli) && discovery.isCurrent(cwd, cli, request);
+  const result = await request;
+  if (!result || !isCurrent()) return undefined;
+  if (result.kind !== "targets") {
+    if (result.diagnostic) out.appendLine(result.diagnostic);
+    if (result.kind === "unavailable") showBinaryMissingError(cli);
+    else void vscode.window.showErrorMessage(result.diagnostic);
+    return undefined;
+  }
+  if (retrying) refreshLenses();
+  if (result.stderr) out.appendLine(result.stderr.trimEnd());
+  if (result.targets.length === 0) {
+    void vscode.window.showErrorMessage("agnostic-ai: this project configures no render targets.");
+    return undefined;
+  }
+  const pick = await vscode.window.showQuickPick(result.targets, {
     placeHolder: "Pick target(s) to render",
     canPickMany: true,
   });
-  if (!pick || pick.length === 0) return undefined;
-  return pick;
+  return pick?.length && isCurrent() ? pick : undefined;
 }
 
-async function listConfiguredTargets(cwd: string): Promise<string[]> {
-  const cfg = findConfigFile(cwd, fs.existsSync);
-  if (!cfg) return [];
-  const local = path.join(cwd, LOCAL_OVERRIDE_FILE_NAME);
-  return configuredTargets(
-    fs.readFileSync(cfg, "utf8"),
-    fs.existsSync(local) ? fs.readFileSync(local, "utf8") : undefined,
-  );
+function currentRenderContext(cwd: string, cli: string): boolean {
+  return projectRoot() === cwd && binary() === cli;
 }
 
 // ---------------------------------------------------------------------------
@@ -254,9 +271,10 @@ async function openCanonicalSource(uri?: vscode.Uri): Promise<void> {
     );
     return;
   }
-  const res = await exec(whyArgs(realRoot, realDoc), realRoot);
+  const cli = binary();
+  const res = await execCommand(cli, whyArgs(realRoot, realDoc), realRoot);
   if (res.code === -1) {
-    showBinaryMissingError();
+    showBinaryMissingError(cli);
     return;
   }
   if (res.code !== 0) {
@@ -305,9 +323,77 @@ function isFile(p: string): boolean {
 // Codelens
 // ---------------------------------------------------------------------------
 
+function initRenderCodeLens(
+  context: vscode.ExtensionContext,
+  discovery: TargetDiscovery,
+  provider: RenderCodeLensProvider,
+): void {
+  const sourceFiles = vscode.workspace.createFileSystemWatcher("**/*.{md,yaml}");
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleRefresh = () => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => provider.refresh(), 50);
+  };
+  const refreshConfig = (uri: vscode.Uri, deleted = false): boolean => {
+    if (uri.scheme !== "file") return false;
+    const roots = (vscode.workspace.workspaceFolders ?? []).map(folder => folder.uri.fsPath);
+    const root = configRootForChange(uri.fsPath, roots, fs.existsSync, isSameFile, deleted);
+    if (!root) return false;
+    discovery.invalidate(root);
+    scheduleRefresh();
+    return true;
+  };
+  const refreshProject = (uri: vscode.Uri, deleted = false) => {
+    if (refreshConfig(uri, deleted) || uri.scheme !== "file") return;
+    const ext = path.extname(uri.fsPath);
+    if (ext !== ".md" && ext !== ".yaml") return;
+    const cwd = vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath;
+    if (cwd && discovery.invalidateAfterSpecChange(cwd) && projectRoot() === cwd) scheduleRefresh();
+  };
+  context.subscriptions.push(
+    provider,
+    sourceFiles,
+    new vscode.Disposable(() => clearTimeout(refreshTimer)),
+    vscode.languages.registerCodeLensProvider(
+      [
+        { language: "markdown", scheme: "file" },
+        { language: "yaml", scheme: "file" },
+      ],
+      provider,
+    ),
+    sourceFiles.onDidCreate(refreshProject),
+    sourceFiles.onDidChange(refreshProject),
+    sourceFiles.onDidDelete(uri => refreshProject(uri, true)),
+    vscode.workspace.onDidSaveTextDocument(document => refreshProject(document.uri)),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      discovery.invalidate();
+      provider.refresh();
+    }),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => provider.refresh()),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration("agnostic-ai.binaryPath")) discovery.invalidate();
+      if (event.affectsConfiguration("agnostic-ai")) provider.refresh();
+    }),
+  );
+}
+
+function isSameFile(left: string, right: string): boolean {
+  try {
+    const a = fs.statSync(left, { bigint: true });
+    const b = fs.statSync(right, { bigint: true });
+    return a.dev === b.dev && a.ino === b.ino;
+  } catch {
+    return false;
+  }
+}
+
 class RenderCodeLensProvider implements vscode.CodeLensProvider {
-  private emitter = new vscode.EventEmitter<void>();
+  private readonly emitter = new vscode.EventEmitter<void>();
   readonly onDidChangeCodeLenses = this.emitter.event;
+
+  constructor(private readonly discovery: TargetDiscovery) {}
+
+  dispose(): void { this.emitter.dispose(); }
 
   refresh(): void {
     this.emitter.fire();
@@ -315,19 +401,23 @@ class RenderCodeLensProvider implements vscode.CodeLensProvider {
 
   async provideCodeLenses(
     document: vscode.TextDocument,
+    token: vscode.CancellationToken,
   ): Promise<vscode.CodeLens[]> {
     const enabled = vscode.workspace
       .getConfiguration("agnostic-ai")
       .get<boolean>("codeLens.enabled", true);
-    if (!enabled) return [];
+    if (!enabled || !vscode.workspace.isTrusted || token.isCancellationRequested) return [];
     const cwd = projectRoot();
     if (!cwd) return [];
     const docPath = document.uri.fsPath;
-    if (!isInsideSpecSources(cwd, docPath)) return [];
-    const targets = await listConfiguredTargets(cwd);
-    if (targets.length === 0) return [];
+    if (!isInsideSpecSources(cwd, docPath) || !findConfigFile(cwd, fs.existsSync)) return [];
+    const cli = binary();
+    const request = this.discovery.get(cwd, cli);
+    const result = await request;
+    if (result?.kind !== "targets" || token.isCancellationRequested
+      || !currentRenderContext(cwd, cli) || !this.discovery.isCurrent(cwd, cli, request)) return [];
     const range = new vscode.Range(0, 0, 0, 0);
-    return targets.map(
+    return result.targets.map(
       (t) =>
         new vscode.CodeLens(range, {
           title: `Render to ${t}`,
@@ -391,7 +481,16 @@ function initStatusBar(context: vscode.ExtensionContext): void {
   );
 }
 
-function showBinaryMissingError(): void {
+function showBinaryMissingError(cli: string): void {
+  if (cli !== DEFAULT_BINARY) {
+    void vscode.window.showErrorMessage(
+      `agnostic-ai: configured binary "${cli}" was not found. Correct agnostic-ai.binaryPath in Settings.`,
+      "Open binary path setting",
+    ).then(pick => {
+      if (pick) void vscode.commands.executeCommand("workbench.action.openSettings", "agnostic-ai.binaryPath");
+    });
+    return;
+  }
   vscode.window
     .showErrorMessage(
       "agnostic-ai: binary not found on PATH. Install it from the project README, then reload the window.",

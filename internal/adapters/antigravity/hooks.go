@@ -2,6 +2,8 @@ package antigravity
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -19,6 +21,8 @@ var hookEvents = map[string]bool{
 	"PreToolUse": true, "PostToolUse": true,
 	"SessionStart": true, "PreInvocation": true, "PostInvocation": true, "Stop": true,
 }
+
+func (Adapter) HookEvents() []string { return slices.Sorted(maps.Keys(hookEvents)) }
 
 // matcherEvents are the two events whose array holds `{matcher, hooks}`
 // groups. For the other four "the structure is simpler (a list of

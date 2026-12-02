@@ -165,17 +165,9 @@ func splitZedTaskLabel(label string, index int) (name, description string) {
 // `command` key at all (#546).
 func importZedContextServers(root, dstDir string) (int, error) {
 	src := filepath.Join(root, zedSettings)
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	doc, found, err := readNativeJSON[map[string]any](src, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	servers, ok := doc[zedMCPKey].(map[string]any)
 	if !ok || len(servers) == 0 {

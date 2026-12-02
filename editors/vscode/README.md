@@ -16,6 +16,10 @@ CLI. Install `agnostic-ai` on `PATH`, or set `agnostic-ai.binaryPath` to its loc
 | Status bar | Shows in sync, a count of generated files that differ from the specs, or a failed check. Hover to read the result or failure reason. Click to run `sync --check` in a terminal. |
 | Open canonical source | From a generated file (`.claude/rules/x.md`, `AGENTS.md`, ...), run `agnostic-ai: Open canonical source` from the command palette or the editor context menu. One source opens directly. A merged file lists every contributing spec by name and path. |
 
+### Render targets
+
+CodeLens and the render picker share the target list from `agnostic-ai status --json`. The list follows the CLI's config layers and refreshes when the active config, its local override, or the CLI setting changes. If the CLI cannot read a project, CodeLens hides the render actions and the render command shows why. Saving, adding, or removing a Markdown or YAML spec in the workspace lets CodeLens retry. You can also run the render command again after fixing the reported problem.
+
 ### Problems
 
 The extension starts `agnostic-ai lsp` from the first configured workspace folder, using `agnostic-ai.binaryPath`. It checks saved project configuration and every configured source directory, including custom and absolute paths. Files keep their Markdown or YAML language mode. Unsaved edits are checked after you save.

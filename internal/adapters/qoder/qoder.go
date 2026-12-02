@@ -100,18 +100,9 @@
 // adapter never touches.
 //
 // Hooks merge into that same `.qoder/settings.json` file under a
-// `hooks` key. docs.qoder.com/cli/hooks-reference is the authoritative
-// event list and documents 29, PascalCase (SessionStart, SessionEnd,
-// UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure,
-// PermissionRequest, PermissionDenied, Stop,
-// StopFailure, SubagentStart, SubagentStop, PreCompact, PostCompact,
-// Notification, InstructionsLoaded, ConfigChange, CwdChanged,
-// FileChanged, WorktreeCreate, WorktreeRemove, Elicitation,
-// ElicitationResult, TaskCreated, TaskCompleted, TeammateIdle, Setup;
-// the last four were missed by #629's count of 23 and confirmed by the
-// 2026-09-11 audit, #737). Every one of them emits, since `event:`
-// passes through verbatim; hooks.go's hookLifecycle still orders only
-// the first 23, so the other four sort after them. Qoder nests hooks
+// `hooks` key. The hookLifecycle list in hooks.go orders the events
+// documented at docs.qoder.com/cli/hooks-reference. The adapter writes
+// `event:` verbatim. Qoder nests hooks
 // the same way Claude Code does:
 // `{"hooks": {"<Event>": [{"matcher": ..., "hooks": [{"type":
 // "command", "command": ..., ...}]}]}}`. The PreToolUse/PostToolUse

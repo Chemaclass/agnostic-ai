@@ -91,7 +91,7 @@ func extendedName(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !strings.HasPrefix(abs, `\\?\`) {
+	if !strings.HasPrefix(abs, `\\?\`) && !strings.HasPrefix(abs, `\\.\`) {
 		if strings.HasPrefix(abs, `\\`) {
 			abs = `\\?\UNC\` + abs[2:]
 		} else {

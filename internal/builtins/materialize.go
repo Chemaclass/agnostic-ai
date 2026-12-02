@@ -8,6 +8,8 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 func IsIntact(name, root string) bool {
@@ -66,10 +68,15 @@ func materializeCache(files []builtinFile, hash string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", lockPath, err)
 	}
-	defer func() { _ = lock.Close() }()
-	if err := lockCache(lock); err != nil {
+	release, err := filelock.Lock(lock)
+	if err != nil {
+		_ = lock.Close()
+		if errors.Is(err, filelock.ErrBlockingUnsupported) {
+			err = fmt.Errorf("builtin cache %w", err)
+		}
 		return "", fmt.Errorf("lock %s: %w", lockPath, err)
 	}
+	defer release()
 	if intact(root, files, hash) {
 		return root, nil
 	}

@@ -1,8 +1,6 @@
 package qwen
 
 import (
-	"strings"
-
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -26,35 +24,15 @@ func sharedSkillMarkdown(skill spec.Entry) string {
 }
 
 func skillMarkdown(skill spec.Entry, fields []string) string {
-	resolved := emit.ResolveMeta(skill.Meta, target)
-	description, _ := resolved["description"].(string)
-	if description == "" {
-		description = skill.Name
-	}
-	meta := map[string]any{"name": skill.Name, "description": description}
-	keys := []string{"name", "description"}
-	for _, key := range fields {
-		value, ok := resolved[key]
-		if !ok {
-			continue
-		}
-		// Qwen rejects a skill whose paths is not a list, so the
-		// comma-separated string form becomes one.
-		if key == "paths" {
-			globs := spec.GlobList(value)
-			if len(globs) == 0 {
-				continue
+	return emit.SkillMarkdownWith(skill, target, emit.SkillMarkdownOptions{
+		Fields: fields, ExcludeCustom: fields, KeepNativeModel: true,
+		EditFields: func(resolved map[string]any) {
+			// Qwen requires a list even when the spec uses comma-separated paths.
+			if globs := spec.GlobList(resolved["paths"]); len(globs) > 0 {
+				resolved["paths"] = globs
+			} else {
+				delete(resolved, "paths")
 			}
-			value = globs
-		}
-		meta[key] = value
-		keys = append(keys, key)
-	}
-	emit.MergeCustomTargetMeta(meta, &keys, skill.Meta, target, append([]string{"name", "description", "effort"}, fields...)...)
-	front := emit.FrontmatterOrdered(meta, keys)
-	body := strings.TrimSpace(skill.Body)
-	if body == "" {
-		return front + "\n"
-	}
-	return front + "\n" + body + "\n"
+		},
+	})
 }

@@ -1,12 +1,8 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,17 +38,9 @@ func importClaudeLaunch(root string, src config.Sources, layout claudeLayout) (i
 		}
 	}
 	path := filepath.Join(root, claudeLaunchFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", path, err)
-	}
-	stripped, _ := adapters.StripJSONC(data)
-	var raw map[string]any
-	if err := json.Unmarshal(stripped, &raw); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", path, err)
+	raw, found, err := readNativeJSON[map[string]any](path, true)
+	if err != nil || !found {
+		return 0, err
 	}
 
 	// Sync rebuilds launch.json from the spec alone, so anything the spec

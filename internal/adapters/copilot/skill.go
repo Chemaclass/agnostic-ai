@@ -1,9 +1,7 @@
 package copilot
 
 import (
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -13,7 +11,7 @@ import (
 // and description: `argument-hint` shows in the chat input, and
 // `disable-model-invocation: true` leaves the skill to the `/` menu
 // (code.visualstudio.com/docs/copilot/customization/agent-skills).
-var skillFields = []string{"license", "argument-hint", "disable-model-invocation"}
+var skillFields = []string{"license", "argument-hint", "disable-model-invocation", "allowed-tools"}
 
 // SkillMarkdown renders s with the fields Copilot reads.
 func (Adapter) SkillMarkdown(s spec.Entry) string { return skillMarkdown(s) }
@@ -50,30 +48,15 @@ func (Adapter) SkillAllowedTools(s spec.Entry) (mapped, skipped []string) {
 }
 
 func skillMarkdown(s spec.Entry) string {
-	resolved := emit.ResolveMeta(s.Meta, target)
-	desc, _ := resolved["description"].(string)
-	if desc == "" {
-		desc = s.Name
-	}
-	meta := map[string]any{"name": s.Name, "description": desc}
-	keys := []string{"name", "description"}
-	for _, k := range skillFields {
-		if v, ok := resolved[k]; ok {
-			meta[k] = v
-			keys = append(keys, k)
-		}
-	}
-	if tools, _ := (Adapter{}).SkillAllowedTools(s); len(tools) > 0 {
-		meta["allowed-tools"] = tools
-		keys = append(keys, "allowed-tools")
-	}
-	emit.MergeCustomTargetMeta(meta, &keys, s.Meta, target, append(append([]string(nil), keys...), "model", "effort")...)
-	front := emit.FrontmatterOrdered(meta, keys)
-	body := strings.TrimSpace(s.Body)
-	if body == "" {
-		return front + "\n"
-	}
-	return front + "\n" + body + "\n"
+	return emit.SkillMarkdownWith(s, target, emit.SkillMarkdownOptions{
+		Fields: skillFields,
+		EditFields: func(resolved map[string]any) {
+			delete(resolved, "allowed-tools")
+			if tools, _ := (Adapter{}).SkillAllowedTools(s); len(tools) > 0 {
+				resolved["allowed-tools"] = tools
+			}
+		},
+	})
 }
 
 // writeSkillFolders writes skills into dir. A directory another target
@@ -84,12 +67,7 @@ func writeSkillFolders(sess *emit.Session, skills []spec.Entry, dir string, dryR
 		render = sharedSkillMarkdown
 	}
 	for _, s := range skills {
-		folder := filepath.Join(dir, s.Name)
-		path := filepath.Join(folder, "SKILL.md")
-		if err := sess.WriteEntryFile(path, emit.WithHeader(render(s), emit.FormatMarkdown), dryRun, s); err != nil {
-			return err
-		}
-		if err := sess.PropagateSkillAssets(s, folder, emit.SkipSKILLMd, dryRun); err != nil {
+		if err := sess.WriteSkillFolderWith(s, dir, render(s), dryRun); err != nil {
 			return err
 		}
 	}

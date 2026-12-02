@@ -88,6 +88,19 @@ func TestQuoteHashInSkillFrontmatter_NoFrontmatterNoOp(t *testing.T) {
 	}
 }
 
+func TestQuoteHashInSkillFrontmatter_PreservesFormattedHeader(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKILL.md")
+	const input = "\U0000FEFF\r\n---\r\ndescription: Check #42\r\nname: review\r\n---\r\n\r\nBody.\r\n"
+	const want = "\U0000FEFF\r\n---\r\ndescription: \"Check #42\"\r\nname: review\r\n---\r\n\r\nBody.\r\n"
+	writeFile(t, path, input)
+	if err := quoteHashInSkillFrontmatter(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); got != want {
+		t.Errorf("quoted header = %q, want %q", got, want)
+	}
+}
+
 func TestImportFromCodex_FreshSkillDescriptionWithHash_NotTruncated(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".codex", "skills", "gh-issue", "SKILL.md"),

@@ -1,11 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 )
 
@@ -39,18 +35,11 @@ type traeHookGroup struct {
 // back to its default of 5.
 func importTraeHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, filepath.FromSlash(traeHooksFile))
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	var doc struct {
+	doc, found, err := readNativeJSON[struct {
 		Hooks map[string][]traeHookGroup `json:"hooks"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	}](src, false)
+	if err != nil || !found {
+		return 0, err
 	}
 	count := 0
 	for _, event := range sortedHookEvents(doc.Hooks) {

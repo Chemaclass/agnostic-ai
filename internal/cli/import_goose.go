@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -195,18 +194,11 @@ type gooseHookGroup struct {
 // anywhere but the plugin that sync emits to (warnRoot is empty then):
 // the emitted plugin has no `scripts/`.
 func importGooseHooks(src, dstDir, warnRoot string) (int, error) {
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	var doc struct {
+	doc, found, err := readNativeJSON[struct {
 		Hooks map[string][]gooseHookGroup `json:"hooks"`
-	}
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	}](src, false)
+	if err != nil || !found {
+		return 0, err
 	}
 	count := 0
 	for _, event := range sortedHookEvents(doc.Hooks) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/applypatch"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 // MaxLogBytes is the size at which the decision log rolls over to one
@@ -124,21 +125,19 @@ const logLockWait = 2 * time.Second
 
 // lockLog holds a lock file beside the log, so two hooks that find the
 // log full do not both roll it over and lose the older file.
-func lockLog(path string) (release func(), err error) {
+func lockLog(path string) (func(), error) {
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("lock approvals log: %w", err)
 	}
-	deadline := time.Now().Add(logLockWait)
-	for {
-		err := tryLockFile(lock)
-		if err == nil {
-			return func() { _ = lock.Close() }, nil
-		}
-		if !lockHeldElsewhere(err) || time.Now().After(deadline) {
-			_ = lock.Close()
-			return nil, fmt.Errorf("lock approvals log: %w", err)
-		}
-		time.Sleep(5 * time.Millisecond)
+	// Platforms without native locking run no permission hooks.
+	if !filelock.NativeSupported {
+		return func() { _ = lock.Close() }, nil
 	}
+	release, err := filelock.LockUntil(lock, time.Now().Add(logLockWait), 5*time.Millisecond)
+	if err != nil {
+		_ = lock.Close()
+		return nil, fmt.Errorf("lock approvals log: %w", err)
+	}
+	return release, nil
 }
