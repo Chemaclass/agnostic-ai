@@ -271,7 +271,9 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 				flatRef = filepath.ToSlash(matches[0])
 			}
 		}
-		if err := copyDirTree(skillSrc, skillPath); err != nil {
+		if err := copyDirTreeWith(skillSrc, skillPath, func(data []byte) ([]byte, error) {
+			return repairLooseFrontmatterStyled(data, yaml.DoubleQuotedStyle), nil
+		}, allSpecFields); err != nil {
 			return count, fmt.Errorf("copy skill %s: %w", e.Name(), err)
 		}
 		skillData, err := os.ReadFile(skillPath)

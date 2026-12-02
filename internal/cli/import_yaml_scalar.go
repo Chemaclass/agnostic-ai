@@ -25,10 +25,18 @@ func yamlFrontmatterLine(key, value string) string {
 // place it after a `key: ` prefix. Encoding a plain string never fails, so
 // the error is intentionally discarded.
 func encodeYAMLScalar(value string) string {
+	return encodeYAMLScalarStyled(value, 0)
+}
+
+func encodeYAMLScalarStyled(value string, style yaml.Style) string {
+	scalar := any(value)
+	if style != 0 {
+		scalar = &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value, Style: style}
+	}
 	var b bytes.Buffer
 	enc := yaml.NewEncoder(&b)
 	enc.SetIndent(2)
-	_ = enc.Encode(value)
+	_ = enc.Encode(scalar)
 	_ = enc.Close()
 	return strings.TrimRight(b.String(), "\n")
 }

@@ -429,7 +429,7 @@ func splitMdcFrontmatter(data []byte) (map[string]any, string) {
 	body := bytes.TrimLeft(after, "\n")
 
 	var meta map[string]any
-	if err := yaml.Unmarshal(quoteLooseScalars(yamlPart), &meta); err != nil {
+	if err := yaml.Unmarshal(quoteLooseScalars(yamlPart, 0), &meta); err != nil {
 		return empty, string(data)
 	}
 	if meta == nil {
@@ -444,6 +444,10 @@ func splitMdcFrontmatter(data []byte) (map[string]any, string) {
 // `description: Use when: asked`; copied as written, that line made a
 // spec no later command could load.
 func repairLooseFrontmatter(data []byte) []byte {
+	return repairLooseFrontmatterStyled(data, 0)
+}
+
+func repairLooseFrontmatterStyled(data []byte, style yaml.Style) []byte {
 	const delim = "---"
 	if !bytes.HasPrefix(data, []byte(delim+"\n")) && !bytes.HasPrefix(data, []byte(delim+"\r\n")) {
 		return data
@@ -456,7 +460,7 @@ func repairLooseFrontmatter(data []byte) []byte {
 	if yaml.Unmarshal(front, &meta) == nil {
 		return data
 	}
-	repaired := quoteLooseScalars(front)
+	repaired := quoteLooseScalars(front, style)
 	if yaml.Unmarshal(repaired, &meta) != nil {
 		return data
 	}
@@ -471,7 +475,7 @@ var looseScalarLine = regexp.MustCompile(`^([A-Za-z_][\w-]*):[ \t]+(\S.*)$`)
 // Tools write these by rules of their own: Cursor saves
 // `globs: *.ts, *.tsx`, and a description may hold `: ` or start with
 // `@`. Without it one such line cost the rule all of its frontmatter.
-func quoteLooseScalars(front []byte) []byte {
+func quoteLooseScalars(front []byte, style yaml.Style) []byte {
 	lines := strings.Split(string(front), "\n")
 	changed := false
 	for i, line := range lines {
@@ -492,7 +496,7 @@ func quoteLooseScalars(front []byte) []byte {
 		if !loose {
 			continue
 		}
-		quoted := encodeYAMLScalar(m[2])
+		quoted := encodeYAMLScalarStyled(m[2], style)
 		if strings.Contains(quoted, "\n") {
 			continue
 		}

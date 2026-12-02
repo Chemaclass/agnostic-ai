@@ -61,6 +61,42 @@ func TestImportFlatSkill(t *testing.T) {
 	}
 }
 
+func TestImportClaude_RepairsFlatSkillBeforeMergingItsScopedKeys(t *testing.T) {
+	testutil.TempCwd(t)
+	silence(t)
+	const (
+		flat   = ".agnostic-ai/skills/greeting.md"
+		native = ".claude/skills/greet/SKILL.md"
+	)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	writeFile(t, flat, "---\nname: greet\ndescription: Greet the user.\nx-claude:\n  argument-hint: Name # keep this comment\n---\n\nSay hi back.\n")
+	execCLI(t, "sync")
+	original := readFile(t, native)
+	before, description, ok := strings.Cut(original, "description: ")
+	if !ok {
+		t.Fatalf("the native skill has no description:\n%s", original)
+	}
+	_, after, ok := strings.Cut(description, "\n")
+	if !ok {
+		t.Fatalf("the native description has no closing newline:\n%s", original)
+	}
+	edited := before + "description: Use when: the user says hi\n" + after
+	writeFile(t, native, edited)
+
+	execCLI(t, "import", "claude")
+	got := readFile(t, flat)
+	if !strings.Contains(got, `description: "Use when: the user says hi"`) ||
+		!strings.Contains(got, "x-claude:\n  argument-hint: Name # keep this comment") {
+		t.Errorf("the flat skill should have a quoted description and keep its scoped key:\n%s", got)
+	}
+	if got := readFile(t, native); got != edited {
+		t.Errorf("import changed the native skill:\n%s", got)
+	}
+	if _, err := os.Stat(".agnostic-ai/skills/greet"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("import created a second skill folder: %v", err)
+	}
+}
+
 func TestImportFlatSkillWithAssetsExplainsHowToKeepThem(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	silence(t)
