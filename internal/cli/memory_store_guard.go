@@ -135,16 +135,10 @@ func lockMemoryStore(store string) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	deadline := time.Now().Add(memoryStoreLockWait)
-	for {
-		err := tryLockProjectFile(file)
-		if err == nil {
-			return func() { _ = file.Close() }, nil
-		}
-		if !projectLockContended(err) || time.Now().After(deadline) {
-			_ = file.Close()
-			return nil, fmt.Errorf("lock %s: %w", path, err)
-		}
-		time.Sleep(50 * time.Millisecond)
+	release, err := lockProjectFileUntil(file, time.Now().Add(memoryStoreLockWait), 50*time.Millisecond)
+	if err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
+	return release, nil
 }

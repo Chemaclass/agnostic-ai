@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -147,6 +149,37 @@ func TestProjectLock_KeepsTheSameFileAfterRelease(t *testing.T) {
 	}
 	if err == nil || !strings.Contains(err.Error(), "agnostic-ai use") {
 		t.Errorf("reused-file contention: %v, want the new use holder named", err)
+	}
+}
+
+func TestProjectLock_ReportsHolderAcrossProcesses(t *testing.T) {
+	dir := setupFixture(t)
+	holder := startProjectLockHelper(t, dir, "hold")
+	path := filepath.Join(dir, defaultBaseDir, projectLockName)
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = file.Close() }()
+	if runtime.GOOS == "windows" {
+		if _, err := file.ReadAt(make([]byte, 1), 0); !projectLockContended(err) {
+			t.Errorf("read reserved lock byte: %v, want the native contention error", err)
+		}
+	}
+	var metadata [128]byte
+	if _, err := file.ReadAt(metadata[:], 1); err != nil {
+		t.Fatalf("read lock holder at byte 1: %v", err)
+	}
+	want := fmt.Sprintf("use (pid %d)", holder.Process.Pid)
+	if got := strings.TrimSpace(string(metadata[:])); got != want {
+		t.Errorf("lock holder = %q, want %q", got, want)
+	}
+	lock, err := openProjectLock(dir, "sync")
+	if lock != nil {
+		_ = lock.Close()
+	}
+	if !projectLockContended(err) || !strings.Contains(err.Error(), "project is locked by agnostic-ai "+want+"; retry when it finishes") {
+		t.Errorf("contending process: %v, want the native error with holder %q", err, want)
 	}
 }
 
@@ -326,6 +359,9 @@ func TestProjectPreviews_DoNotTouchLock(t *testing.T) {
 
 func startProjectLockHelper(t *testing.T, dir, mode string) *exec.Cmd {
 	t.Helper()
+	if !filelock.NativeSupported {
+		t.Skip("project locks use a native cross-process lock")
+	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestProjectLockHelperProcess$")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "AGNOSTIC_AI_PROJECT_LOCK_HELPER="+mode)

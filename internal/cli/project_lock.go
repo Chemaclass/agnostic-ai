@@ -5,13 +5,37 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filelock"
 )
 
 const projectLockName = ".command-lock"
+
+var errProjectLockUnsupported = fmt.Errorf("project locking is unsupported on %s", runtime.GOOS)
+
+func tryLockProjectFile(file *os.File) error {
+	if !filelock.NativeSupported {
+		return errProjectLockUnsupported
+	}
+	// The callers own the file, and closing it releases the native lock.
+	_, err := filelock.TryLock(file)
+	return err
+}
+
+func lockProjectFileUntil(file *os.File, deadline time.Time, interval time.Duration) (func(), error) {
+	if !filelock.NativeSupported {
+		return nil, errProjectLockUnsupported
+	}
+	return filelock.LockUntil(file, deadline, interval)
+}
+
+func projectLockContended(err error) bool {
+	return filelock.NativeSupported && filelock.HeldElsewhere(err)
+}
 
 func acquireProjectLock(root, command string) (*os.File, error) {
 	file, err := openProjectLock(root, command)

@@ -132,13 +132,10 @@ func waitForCloudInstall(root string, limit time.Duration) {
 	if err != nil {
 		return
 	}
-	defer func() { _ = file.Close() }()
-	deadline := time.Now().Add(limit)
-	for {
-		err := tryLockProjectFile(file)
-		if err == nil || !projectLockContended(err) || time.Now().After(deadline) {
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
+	release, err := lockProjectFileUntil(file, time.Now().Add(limit), 200*time.Millisecond)
+	if err != nil {
+		_ = file.Close()
+		return
 	}
+	release()
 }
