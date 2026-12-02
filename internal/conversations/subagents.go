@@ -78,6 +78,7 @@ type claudeWorkerEvents struct {
 
 type nativeTaskEvent struct {
 	working bool
+	resumed bool
 	at      time.Time
 }
 
@@ -227,7 +228,7 @@ func (events *claudeWorkerEvents) visit(line []byte, startedAt int64) error {
 		if called == "SendMessage" && result.Success {
 			for _, id := range []string{result.ResumedAgentID, result.RevivedAgentID} {
 				if id != "" {
-					events.tasks[id] = nativeTaskEvent{working: true, at: when}
+					events.tasks[id] = nativeTaskEvent{working: true, resumed: true, at: when}
 				}
 			}
 		}
@@ -347,7 +348,7 @@ type claudeWorkerCache struct {
 // subagents: which agents work, and which Agent or Task calls wait for
 // their result, each a subagent that works.
 type claudeWork struct {
-	agents      map[string]bool
+	agents      map[string]nativeTaskEvent
 	pending     map[string]bool
 	mainWorking bool
 	// teammates are the session's agent team members, each with whether
@@ -358,8 +359,8 @@ type claudeWork struct {
 // count is how many subagents work.
 func (work *claudeWork) count() int {
 	count := len(work.pending)
-	for _, working := range work.agents {
-		if working {
+	for _, agent := range work.agents {
+		if agent.working {
 			count++
 		}
 	}
@@ -411,7 +412,7 @@ func (s *Scanner) claudeWorkOf(file string, session liveSession) (*claudeWork, [
 	kept.logs = make(map[string]*nativeLog[claudeWorkerEvents], len(files))
 	spawned := map[string]claudeTeammate{}
 	turns := map[string]nativeTaskEvent{}
-	work := &claudeWork{agents: map[string]bool{}, pending: map[string]bool{}, teammates: map[string]claudeTeammateState{}}
+	work := &claudeWork{agents: map[string]nativeTaskEvent{}, pending: map[string]bool{}, teammates: map[string]claudeTeammateState{}}
 	for _, path := range files {
 		if path != file {
 			info, err := os.Stat(path)
@@ -504,15 +505,13 @@ func (s *Scanner) claudeWorkOf(file string, session liveSession) (*claudeWork, [
 			}
 		}
 	}
-	for id, event := range tasks {
-		work.agents[id] = event.working
-	}
+	maps.Copy(work.agents, tasks)
 	for id, member := range members {
 		if stopped[id] {
 			continue
 		}
 		state := claudeTeammateStateOf(spawned[id], member, tasks[id], turns[id])
-		work.agents[id] = state.working
+		work.agents[id] = nativeTaskEvent{working: state.working}
 		work.teammates[id] = state
 	}
 	return work, watch
@@ -568,20 +567,22 @@ func (s *Scanner) claudeAgentMetaOf(path string) claudeAgentMeta {
 	return meta
 }
 
-// claudeAgentReplyOf is a subagent's latest message, read from the end
-// of its transcript and kept until the file changes. Every line of a
-// subagent's own transcript is a sidechain line.
-func (s *Scanner) claudeAgentReplyOf(path string) string {
+type claudeAgentTail struct {
+	reply        string
+	workingSince time.Time
+}
+
+func (s *Scanner) claudeAgentTailOf(path string) claudeAgentTail {
 	stamp := fileStamp(path)
-	if kept, ok := s.claudeAgentReplies[path]; ok && kept.stamp == stamp {
+	if kept, ok := s.claudeAgentTails[path]; ok && kept.stamp == stamp {
 		return kept.value
 	}
-	reply := readClaudeAgentReply(path)
-	if s.claudeAgentReplies == nil {
-		s.claudeAgentReplies = map[string]cached[string]{}
+	tail := readClaudeAgentTail(path)
+	if s.claudeAgentTails == nil {
+		s.claudeAgentTails = map[string]cached[claudeAgentTail]{}
 	}
-	s.claudeAgentReplies[path] = cached[string]{stamp: stamp, value: reply}
-	return reply
+	s.claudeAgentTails[path] = cached[claudeAgentTail]{stamp: stamp, value: tail}
+	return tail
 }
 
 // toolResultTokens mark a user line that holds a tool result, as Claude
@@ -590,24 +591,24 @@ func (s *Scanner) claudeAgentReplyOf(path string) string {
 // and a large one is the costly part of a subagent transcript to decode.
 var toolResultTokens = [][]byte{[]byte(`"type":"user"`), []byte(`"type":"tool_result"`)}
 
-// readClaudeAgentReply reads the last claudeWindow bytes of a subagent
+// readClaudeAgentTail reads the last claudeWindow bytes of a subagent
 // transcript, and the last claudeReplyWindow when those hold no message
 // of the subagent's own, as after a large tool result.
-func readClaudeAgentReply(path string) string {
+func readClaudeAgentTail(path string) claudeAgentTail {
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return claudeAgentTail{}
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return ""
+		return claudeAgentTail{}
 	}
 	var replies claudeReplies
 	for _, window := range []int64{claudeWindow, claudeReplyWindow} {
 		tail, err := readTail(f, info.Size(), window)
 		if err != nil {
-			return ""
+			return claudeAgentTail{}
 		}
 		replies = claudeReplies{subagent: true}
 		eachClaudeLineWithout(tail, toolResultTokens, replies.visit)
@@ -616,7 +617,7 @@ func readClaudeAgentReply(path string) string {
 		}
 	}
 	reply, _ := agentSaid(replies.message, replies.message, "")
-	return reply
+	return claudeAgentTail{reply: reply, workingSince: replies.workingSince}
 }
 
 // claudeHelpers lists a live session's native subagents and teammates
@@ -634,6 +635,7 @@ func (s *Scanner) claudeHelpers(file string, work *claudeWork, seen map[string]b
 		return nil
 	}
 	helpers := s.claudePaneHelpers(work)
+	now := s.Now()
 	for _, entry := range entries {
 		// Only an id an open request can name is listed.
 		id, ok := claudeAgentID(entry)
@@ -647,19 +649,25 @@ func (s *Scanner) claudeHelpers(file string, work *claudeWork, seen map[string]b
 		metaPath := filepath.Join(dir, "agent-"+id+".meta.json")
 		seen[metaPath] = true
 		meta := s.claudeAgentMetaOf(metaPath)
-		working := work.agents[id] || (meta.ToolUseID != "" && work.pending[meta.ToolUseID])
-		if !working {
+		agent := work.agents[id]
+		if !agent.working && (meta.ToolUseID == "" || !work.pending[meta.ToolUseID]) {
 			continue
 		}
 		transcript := filepath.Join(dir, entry.Name())
 		seen[transcript] = true
+		tail := s.claudeAgentTailOf(transcript)
+		started := tail.workingSince
+		if agent.working && (started.IsZero() || agent.resumed && agent.at.After(started)) {
+			started = agent.at
+		}
 		h := helper{
 			Tool: ToolClaude, ID: id, Kind: meta.AgentType, State: helperWorking,
-			Title:     s.helperTitle(firstNonEmpty(meta.Description, meta.Name), ""),
-			Reply:     s.shown.get(texts{reply: s.claudeAgentReplyOf(transcript)}).reply,
-			UpdatedAt: stamp(info.ModTime()),
-			Reach:     reachRows,
-			name:      s.helperTitle(meta.Name, ""),
+			Title:        s.helperTitle(firstNonEmpty(meta.Description, meta.Name), ""),
+			Reply:        s.shown.get(texts{reply: tail.reply}).reply,
+			UpdatedAt:    stamp(info.ModTime()),
+			WorkingSince: formatWorkingSince(started, now),
+			Reach:        reachRows,
+			name:         s.helperTitle(meta.Name, ""),
 		}
 		if meta.ParentAgentID != "" && meta.ParentAgentID != id && ValidAgentID(meta.ParentAgentID) {
 			h.ParentID, h.Reach = meta.ParentAgentID, reachNested
@@ -707,29 +715,6 @@ type codexSpawn struct {
 	Role     string `json:"agent_role"`
 }
 
-type codexWorkerTurn struct {
-	running bool
-	known   bool
-}
-
-func codexWorkerEvent(turn *codexWorkerTurn, line []byte) error {
-	var event struct {
-		Type    string `json:"type"`
-		Payload struct {
-			Type string `json:"type"`
-		} `json:"payload"`
-	}
-	if err := json.Unmarshal(line, &event); err != nil {
-		return err
-	}
-	if event.Type == "event_msg" {
-		if running, known := codexTurnEvents[event.Payload.Type]; known {
-			turn.running, turn.known = running, true
-		}
-	}
-	return nil
-}
-
 // codexWorkingSubagents sets, on each Codex row, how many native
 // subagents under it work, and lists its direct subagents that work as
 // helpers. A subagent works while a process holds its thread and its
@@ -773,7 +758,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 	working := map[string]int{}
 	var watched []string
 	if s.codexWorkers == nil {
-		s.codexWorkers = map[string]*nativeLog[codexWorkerTurn]{}
+		s.codexWorkers = map[string]*nativeLog[codexTurn]{}
 	}
 	held, err := s.Processes.Holders(paths)
 	if err != nil {
@@ -783,11 +768,11 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		id := locks[lock]
 		worker := byID[id]
 		path, valid := s.codexRollout(worker.Rollout)
-		var log *nativeLog[codexWorkerTurn]
+		var log *nativeLog[codexTurn]
 		var readErr error
 		if valid {
 			watched = append(watched, path)
-			log, readErr = readNativeLog(path, s.codexWorkers[id], func() codexWorkerTurn { return codexWorkerTurn{} }, codexWorkerEvent)
+			log, readErr = readNativeLog(path, s.codexWorkers[id], func() codexTurn { return codexTurn{} }, readCodexTurnEvent)
 			s.codexWorkers[id] = log
 		}
 		known := valid && readErr == nil && log.value.known
@@ -805,6 +790,7 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		}
 	}
 	helpers := map[string][]helper{}
+	now := s.Now()
 	var rows []Conversation
 	for _, worker := range workers {
 		pid, isWorking := working[worker.ID]
@@ -814,9 +800,10 @@ func (s *Scanner) codexWorkingSubagents(ctx context.Context, statePath string, c
 		spawn := spawns[worker.ID]
 		h := helper{
 			Tool: ToolCodex, ID: worker.ID, Kind: spawn.Role, State: helperWorking,
-			Title:     s.helperTitle(codexWorkerTitle(worker, spawn), worker.FirstUserMessage),
-			UpdatedAt: timeFromMillis(worker.UpdatedAtMs),
-			Reach:     reachCodexThreads,
+			Title:        s.helperTitle(codexWorkerTitle(worker, spawn), worker.FirstUserMessage),
+			UpdatedAt:    timeFromMillis(worker.UpdatedAtMs),
+			WorkingSince: formatWorkingSince(s.codexWorkers[worker.ID].value.started, now),
+			Reach:        reachCodexThreads,
 		}
 		// A subagent of a subagent is listed under the thread at the top,
 		// naming the subagent that spawned it.
@@ -867,4 +854,11 @@ func codexWorkerTitle(worker codexWorker, spawn codexSpawn) string {
 		return spawn.Nickname
 	}
 	return title
+}
+
+func formatWorkingSince(at, now time.Time) string {
+	if at.IsZero() || at.After(now) {
+		return ""
+	}
+	return stamp(at)
 }

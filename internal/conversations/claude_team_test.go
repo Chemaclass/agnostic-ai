@@ -203,7 +203,7 @@ func TestClaudeTeam_ASubagentATeammateStartedIsNestedUnderIt(t *testing.T) {
 	if helpers := scanner.claudeHelpers(lead, work, map[string]bool{}); len(helpers) != 0 {
 		t.Errorf("the stopped teammate and its subagent leave the list, actual %s", asJSON(t, helpers))
 	}
-	if working, seen := work.agents["other"]; !seen || working {
+	if working, seen := work.agents["other"]; !seen || working.working {
 		t.Errorf("the teammate's completed stop of a separate agent stays recorded, actual %v", work.agents)
 	}
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationSearchStatus, conversationPlaceLabel, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, CONVERSATION_PLACES, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -443,6 +443,17 @@ describe('conversation words', () => {
     expect(relativeTime('not a date', NOW)).toBe('not a date')
   })
 
+  it('uses the turn start only while the conversation is working and its start is known', () => {
+    const updatedAt = new Date(NOW.getTime() - 3 * 60_000).toISOString()
+    const workingSince = new Date(NOW.getTime() - 62 * 60_000).toISOString()
+    const working = conversation({ activity: 'working', updatedAt, workingSince })
+    expect(conversationTime(working, NOW)).toMatchObject({ dateTime: workingSince, label: 'working 1h 2m' })
+    expect(conversationTime({ ...working, workingSince: NOW.toISOString() }, NOW).label).toBe('working <1m')
+    for (const change of [{ activity: 'waiting' }, { activity: 'idle' }, { workingSince: undefined }, { workingSince: 'unknown' }, { workingSince: new Date(NOW.getTime() + 1000).toISOString() }] as const) {
+      expect(conversationTime({ ...working, ...change }, NOW)).toMatchObject({ dateTime: updatedAt, label: '3 min ago' })
+    }
+  })
+
   it('offers the reply command only when opening failed and the row does not offer the same one', () => {
     const terminal = { kind: 'terminal', label: 'Open in Terminal', command: 'claude --resume a' } as const
     const link = { kind: 'link', label: 'Open in Claude app', link: 'claude://resume?session=a' } as const
@@ -581,6 +592,12 @@ describe('subagents', () => {
     expect(helperDetails(helper({ kind: 'Explore', updatedAt: minutesAgo(12) }), NOW)).toBe('Claude Code · Explore · 12 min ago')
     expect(helperDetails(helper({ kind: 'general-purpose' }), NOW)).toBe('Claude Code · 1 min ago')
     expect(helperDetails(helper({ kind: 'default', tool: 'codex' }), NOW)).toBe('Codex · 1 min ago')
+  })
+
+  it('shows a working subagent’s own running time', () => {
+    const working = helper({ kind: 'Explore', workingSince: minutesAgo(62) })
+    expect(helperDetails(working, NOW)).toBe('Claude Code · Explore · working 1h 2m')
+    expect(helperDetails({ ...working, workingSince: 'unknown' }, NOW)).toBe('Claude Code · Explore · 1 min ago')
   })
 
   it('opens a Claude Code subagent through its chat, naming it, and a Codex one as its own thread', () => {

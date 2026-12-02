@@ -70,14 +70,16 @@ async function readError(res: Response): Promise<string> {
   }
 }
 
-async function getJson(url: string, signal: AbortSignal | undefined, snapshotHint?: string): Promise<unknown> {
-  let res: Response
+async function getResponse(url: string, signal: AbortSignal | undefined, snapshotHint?: string, tag?: string): Promise<Response> {
   try {
-    res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+    return await fetch(url, { signal, headers: { Accept: 'application/json', ...(tag ? { 'If-None-Match': tag } : {}) } })
   } catch (err) {
     if ((err as Error).name === 'AbortError') throw err
     throw new LoadError(`Could not reach ${url}.`, snapshotHint ?? serverRecoveryHint)
   }
+}
+
+async function responseJson(res: Response, url: string, snapshotHint?: string): Promise<unknown> {
   if (!res.ok) {
     const message = await readError(res)
     const gateway = res.status === 502 || res.status === 503 || res.status === 504 || (res.status === 500 && /ECONNREFUSED|proxy/i.test(message))
@@ -89,6 +91,10 @@ async function getJson(url: string, signal: AbortSignal | undefined, snapshotHin
   } catch {
     throw new LoadError(`${url} did not return JSON.`, snapshotHint, res.status)
   }
+}
+
+async function getJson(url: string, signal: AbortSignal | undefined, snapshotHint?: string): Promise<unknown> {
+  return responseJson(await getResponse(url, signal, snapshotHint), url, snapshotHint)
 }
 
 function schemaWarning(found: string, expected: string): string | undefined {
@@ -151,7 +157,11 @@ export interface ConversationsPage {
   tool?: ConversationTool
 }
 
-export async function loadConversations(source: DataSource, editor: string, page: ConversationsPage, signal?: AbortSignal): Promise<Loaded<ConversationsView>> {
+export interface LoadedConversations extends Loaded<ConversationsView> {
+  tag?: string
+}
+
+export async function loadConversations(source: DataSource, editor: string, page: ConversationsPage, signal?: AbortSignal, previous?: LoadedConversations): Promise<LoadedConversations> {
   switch (source.kind) {
     case 'invalid':
       throw new LoadError(source.reason)
@@ -172,8 +182,12 @@ export async function loadConversations(source: DataSource, editor: string, page
       if (page.query?.trim()) params.set('q', page.query.trim())
       if (page.tool) params.set('tool', page.tool)
       const path = `${API.conversations}?${params}`
-      const data = normalizeConversationsView(await getJson(path, signal))
-      return { data, endpoint: `GET ${path}`, schemaWarning: schemaWarning(data.schemaVersion, CONVERSATIONS_SCHEMA_VERSION) }
+      const endpoint = `GET ${path}`
+      const tag = previous?.endpoint === endpoint ? previous.tag : undefined
+      const response = await getResponse(path, signal, undefined, tag)
+      if (response.status === 304 && tag && previous) return previous
+      const data = normalizeConversationsView(await responseJson(response, path))
+      return { data, endpoint, schemaWarning: schemaWarning(data.schemaVersion, CONVERSATIONS_SCHEMA_VERSION), tag: response.headers.get('ETag') ?? undefined }
     }
   }
 }

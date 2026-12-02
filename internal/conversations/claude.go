@@ -52,6 +52,7 @@ type claudeMeta struct {
 	// cannot be proven closed and keeps its own app.
 	firstEntrypoint  string
 	started, updated string
+	workingSince     time.Time
 	sidechain        bool
 	clearOnly        bool
 	// pending is the tool call at the end of the transcript that has no
@@ -67,27 +68,29 @@ type claudeCacheEntry struct {
 
 // claudeLine holds the fields of a session line the list needs.
 type claudeLine struct {
-	Type        string `json:"type"`
-	Subtype     string `json:"subtype"`
-	AITitle     string `json:"aiTitle"`
-	CustomTitle string `json:"customTitle"`
-	LastPrompt  string `json:"lastPrompt"`
-	Cwd         string `json:"cwd"`
-	GitBranch   string `json:"gitBranch"`
-	Entrypoint  string `json:"entrypoint"`
-	Timestamp   string `json:"timestamp"`
-	IsSidechain bool   `json:"isSidechain"`
-	IsMeta      bool   `json:"isMeta"`
-	IsAPIError  bool   `json:"isApiErrorMessage"`
+	Type             string `json:"type"`
+	Subtype          string `json:"subtype"`
+	AITitle          string `json:"aiTitle"`
+	CustomTitle      string `json:"customTitle"`
+	LastPrompt       string `json:"lastPrompt"`
+	Cwd              string `json:"cwd"`
+	GitBranch        string `json:"gitBranch"`
+	Entrypoint       string `json:"entrypoint"`
+	Timestamp        string `json:"timestamp"`
+	IsSidechain      bool   `json:"isSidechain"`
+	IsMeta           bool   `json:"isMeta"`
+	IsAPIError       bool   `json:"isApiErrorMessage"`
+	IsCompactSummary bool   `json:"isCompactSummary"`
 	// Origin says who wrote a user line; Claude Code leaves it out on
 	// tool results and on lines from older versions.
 	Origin *struct {
 		Kind string `json:"kind"`
 	} `json:"origin"`
 	Message *struct {
-		Role    string          `json:"role"`
-		Model   string          `json:"model"`
-		Content json.RawMessage `json:"content"`
+		Role       string          `json:"role"`
+		Model      string          `json:"model"`
+		Content    json.RawMessage `json:"content"`
+		StopReason string          `json:"stop_reason"`
 	} `json:"message"`
 }
 
@@ -123,9 +126,10 @@ func (line claudeLine) clearBookkeeping() (quiet, localCommand bool) {
 }
 
 // claudeReplies follows the lines of a session's end for the agent's
-// latest message and a question still open.
+// latest message, a question still open, and the current prompt time.
 type claudeReplies struct {
 	message, asked string
+	workingSince   time.Time
 	// known is set once the lines held a message or a typed prompt:
 	// what came before it cannot change the reply.
 	known bool
@@ -182,13 +186,23 @@ func (block claudeBlock) firstQuestion() string {
 // API errors, placeholder messages and subagent lines are skipped, and a
 // line of any other type is bookkeeping.
 func (r *claudeReplies) visit(line claudeLine) {
-	if (line.IsSidechain && !r.subagent) || line.Message == nil {
+	if line.IsSidechain && !r.subagent {
+		return
+	}
+	if line.Type == "system" && (line.Subtype == "turn_duration" || line.Subtype == "local_command") {
+		r.workingSince = time.Time{}
+		return
+	}
+	if line.Message == nil {
 		return
 	}
 	switch line.Type {
 	case "assistant":
 		if line.IsAPIError || line.Message.Model == "<synthetic>" {
 			return
+		}
+		if slices.Contains(turnEnds, line.Message.StopReason) {
+			r.workingSince = time.Time{}
 		}
 		var blocks []claudeBlock
 		if json.Unmarshal(line.Message.Content, &blocks) != nil {
@@ -211,27 +225,29 @@ func (r *claudeReplies) visit(line claudeLine) {
 			r.message, r.known = strings.Join(parts, "\n"), true
 		}
 	case "user":
-		if r.subagent {
-			return
+		if !r.subagent {
+			r.answered(line.Message.Content)
 		}
-		r.answered(line.Message.Content)
-		if line.fromPerson() && len(r.pending) > 0 {
-			// A new prompt starts a new turn: no call of an older one waits.
-			if text, typed := claudeContentText(line.Message.Content); typed && typedText(text) != "" {
-				r.pending = nil
-			}
-		}
-		if !line.fromPerson() || (r.asked == "" && r.known && r.message == "") {
+		if !line.fromPerson() {
 			return
 		}
 		text, typed := claudeContentText(line.Message.Content)
 		if !typed {
-			// A tool result answers an open question.
-			r.asked = ""
+			if !r.subagent {
+				r.asked = ""
+			}
 			return
 		}
-		if typedText(text) != "" {
-			r.message, r.asked, r.known = "", "", true
+		if prompt := typedText(text); prompt != "" {
+			if !r.subagent {
+				r.pending = nil
+				r.message, r.asked, r.known = "", "", true
+			}
+			if claudeClearCommand(text, prompt) {
+				r.workingSince = time.Time{}
+			} else if !line.IsCompactSummary {
+				r.workingSince = parseStamp(line.Timestamp)
+			}
 		}
 	}
 }
@@ -356,6 +372,9 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 		c.Live = isLive
 		c.clearOnly = meta.clearOnly
 		c.Activity = session.activity
+		if c.Activity == ActivityWorking && (session.startedAt == 0 || meta.workingSince.UnixMilli() >= session.startedAt) {
+			c.WorkingSince = formatWorkingSince(meta.workingSince, s.Now())
+		}
 		if canStopShells() && (session.status == "shell" || session.status == "busy") && opts.shellAfter() > 0 {
 			c.shellSession = &session.process
 			c.mainWorking = meta.pending != nil || session.status == "busy"
@@ -399,7 +418,7 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 	}
 	if ctx.Err() == nil {
 		forget(s.claudeAgentMetas, seenMetas)
-		forget(s.claudeAgentReplies, seenMetas)
+		forget(s.claudeAgentTails, seenMetas)
 	}
 	s.rolloutsMu.Lock()
 	s.claudeWorkerFiles = workerFiles
@@ -464,6 +483,7 @@ func (s *Scanner) claudeMeta(file string) (claudeMeta, bool) {
 			eachClaudeLine(lines, replies.visit)
 			meta.reply, meta.question = agentSaid(replies.message, replies.message, replies.asked)
 			meta.pending = replies.waitingCall()
+			meta.workingSince = replies.workingSince
 		}
 	}
 	if meta.cwd == "" || meta.entrypoint == "" {
@@ -628,6 +648,7 @@ func parseClaudeSession(head, tail []byte, whole bool) (meta claudeMeta, replyKn
 	meta.updated = firstNonEmpty(lastMessage, lastAny)
 	meta.reply, meta.question = agentSaid(replies.message, replies.message, replies.asked)
 	meta.pending = replies.waitingCall()
+	meta.workingSince = replies.workingSince
 	meta.clearOnly = meta.clearOnly && localCommand
 	return meta, replies.known
 }

@@ -12,7 +12,7 @@ func BenchmarkReadClaudeAgentReply(b *testing.B) {
 	path := transcripts[0]
 	b.Run("tail", func(b *testing.B) {
 		for range b.N {
-			if readClaudeAgentReply(path) == "" {
+			if readClaudeAgentTail(path).reply == "" {
 				b.Fatal("the reply is in the last window")
 			}
 		}

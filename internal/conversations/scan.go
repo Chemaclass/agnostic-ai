@@ -105,11 +105,11 @@ type Scanner struct {
 	claude           map[string]claudeCacheEntry
 	claudeWorkers    map[string]*claudeWorkerCache
 	claudeAgentMetas map[string]cached[claudeAgentMeta]
-	// claudeAgentReplies are subagents' latest messages, by transcript.
-	claudeAgentReplies map[string]cached[string]
-	codexWorkers       map[string]*nativeLog[codexWorkerTurn]
-	cursorAgents       map[string]cached[cursorAgentMeta]
-	cursorTranscripts  map[string]cached[texts]
+	// claudeAgentTails are subagents' latest messages and turn starts, by transcript.
+	claudeAgentTails  map[string]cached[claudeAgentTail]
+	codexWorkers      map[string]*nativeLog[codexTurn]
+	cursorAgents      map[string]cached[cursorAgentMeta]
+	cursorTranscripts map[string]cached[texts]
 	// cursorSlugs caches the folders each cursor-agent project slug
 	// gives, since finding them reads folders from the root down.
 	cursorSlugs   map[string][]string

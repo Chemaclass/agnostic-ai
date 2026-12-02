@@ -242,6 +242,7 @@ func (s *Scanner) showShellGroups(c *Conversation, parent ProcessInfo, children 
 	})
 	if len(c.StuckShells) > 0 && !otherWork {
 		c.shellOnly = true
+		c.WorkingSince = ""
 		c.Waiting = &waitingOn{For: waitShell}
 	}
 }

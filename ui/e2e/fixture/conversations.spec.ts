@@ -14,11 +14,12 @@ interface Mocks {
   opens: { body: unknown; contentType: string | undefined; session?: string }[]
 }
 
-type Answer = { status?: number; json: unknown } | Promise<{ status?: number; json: unknown }>
+type MockResponse = { status?: number; json?: unknown; headers?: Record<string, string> }
+type Answer = MockResponse | Promise<MockResponse>
 type Reply = (body: unknown) => Answer
 /** Answers GET /api/views/conversations; `before` is null for the first page. */
 /** Answers GET /api/views/conversations; `before` is null for the first page, and params holds the whole query. */
-type Week = (before: string | null, params: URLSearchParams) => Answer
+type Week = (before: string | null, params: URLSearchParams, tag?: string) => Answer
 
 const opened: Reply = () => ({ json: { opened: true, message: 'Switched to the Terminal tab that runs it.' } })
 
@@ -44,17 +45,17 @@ function asTheServerSearches(json: unknown, params: URLSearchParams): unknown {
   return { ...view, conversations: rows, matches: view.matches ?? rows.length }
 }
 
-async function mockServer(page: Page, reply: Reply = opened, week: Week = () => ({ json: conversations })): Promise<Mocks> {
+async function mockServer(page: Page, reply: Reply = opened, week: Week = () => ({ json: conversations }), fixedTime = true): Promise<Mocks> {
   const mocks: Mocks = { views: [], opens: [] }
-  await page.clock.setFixedTime(NOW)
+  if (fixedTime) await page.clock.setFixedTime(NOW)
   await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: { error: 'Not mocked in this test.' } }))
   await page.route('**/api/views/overview', (route) => route.fulfill({ json: overview }))
   await page.route('**/api/health', (route) => route.fulfill({ json: { ok: true, root: '/Users/you/Products/agnostic-ai', global: false, ui: true } }))
   await page.route('**/api/views/conversations**', async (route) => {
     const url = new URL(route.request().url())
     mocks.views.push(url.search)
-    const answer = await week(url.searchParams.get('before'), url.searchParams)
-    return route.fulfill({ status: answer.status ?? 200, json: asTheServerSearches(answer.json, url.searchParams) })
+    const answer = await week(url.searchParams.get('before'), url.searchParams, route.request().headers()['if-none-match'])
+    return route.fulfill({ status: answer.status ?? 200, json: asTheServerSearches(answer.json, url.searchParams), headers: answer.headers })
   })
   await page.route('**/api/conversations/open', async (route) => {
     const request = route.request()
@@ -1016,6 +1017,95 @@ test.describe('conversations by week', () => {
     release!()
     await expect(row(page, 'New while away')).toBeVisible()
     expect(mocks.views).toHaveLength(before + 1)
+  })
+
+  test('updates working durations locally and restores the age when a turn ends', async ({ page }) => {
+    await page.clock.install({ time: NOW })
+    await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
+    const data = structuredClone(conversations)
+    const [chat, parent] = data.conversations
+    chat.workingSince = new Date(NOW.getTime() - 45_000).toISOString()
+    chat.updatedAt = NOW.toISOString()
+    const worker = parent.helpers[0]
+    worker.workingSince = new Date(NOW.getTime() - 35_000).toISOString()
+    worker.updatedAt = NOW.toISOString()
+    let tag = '"working"'
+    const validators: (string | undefined)[] = []
+    const mocks = await mockServer(page, opened, (_before, _params, previous) => {
+      validators.push(previous)
+      return previous === tag ? { status: 304, headers: { ETag: tag } } : { json: data, headers: { ETag: tag } }
+    }, false)
+
+    await page.goto('/')
+    const time = row(page, chat.title).locator('.conversation-meta time')
+    const helperTime = page.getByRole('button', { name: new RegExp(`^${worker.title}`) }).locator('.conversation-helper-meta')
+    await expect(time).toHaveText('working <1m')
+    await expect(time).toHaveAttribute('datetime', chat.workingSince)
+    await expect(helperTime).toContainText('working <1m')
+    const before = mocks.views.length
+
+    await page.clock.runFor(15_000)
+    await expect(time).toHaveText('working 1m')
+    await expect(helperTime).toContainText('working <1m')
+    await page.clock.runFor(10_000)
+    await expect(helperTime).toContainText('working 1m')
+    expect(mocks.views).toHaveLength(before)
+
+    await page.clock.runFor(10_000)
+    await expect.poll(() => validators).toEqual([undefined, '"working"'])
+    await expect(page.getByRole('button', { name: 'Refresh' })).not.toHaveAttribute('aria-busy', 'true')
+    await expect(time).toHaveText('working 1m')
+
+    tag = '"waiting"'
+    chat.activity = 'waiting'
+    chat.state = 'blocked'
+    parent.helpers = []
+    await page.clock.runFor(30_000)
+    await expect(time).toHaveText('1 min ago')
+    await expect(time).toHaveAttribute('datetime', chat.updatedAt)
+    await expect(helperTime).toHaveCount(0)
+    expect(validators).toEqual([undefined, '"working"', '"working"'])
+
+    tag = '"closed"'
+    chat.activity = undefined
+    chat.live = false
+    parent.live = false
+    await page.clock.runFor(30_000)
+    await expect(row(page, chat.title)).not.toHaveClass(/is-live/)
+    await page.clock.runFor(60_000)
+    expect(mocks.views).toHaveLength(before + 3)
+  })
+
+  test('discovers a new turn on a visible idle row and keeps loaded history', async ({ page }) => {
+    await page.clock.install({ time: NOW })
+    await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
+    await page.addInitScript(() => { Reflect.deleteProperty(window, 'IntersectionObserver') })
+    const data = structuredClone(firstWeek)
+    const [chat] = data.conversations
+    chat.activity = 'idle'
+    chat.state = 'active'
+    const previousWeek = { ...weekBefore, conversations: [{ ...chat }, ...weekBefore.conversations] }
+    await mockServer(page, opened, (before) => ({ json: before ? previousWeek : data }), false)
+
+    await page.goto('/')
+    const time = row(page, chat.title).locator('.conversation-meta time')
+    await expect(time).toHaveText('6 min ago')
+    await page.getByRole('button', { name: 'Load the week before' }).press('Enter')
+    const older = row(page, 'Port the docs search to Pagefind')
+    await expect(older).toHaveCount(1)
+
+    chat.activity = 'working'
+    chat.state = 'working'
+    chat.workingSince = NOW.toISOString()
+    data.next = '2026-10-31T15:30:30Z'
+    data.conversations.push({ ...chat, id: 'new-session', title: 'New session' })
+    await page.clock.runFor(30_000)
+    await expect(time).toHaveText('working <1m')
+    await expect(older).toHaveCount(1)
+    await expect(row(page, 'New session')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Refresh' }).press('Enter')
+    await expect(row(page, 'New session')).toBeVisible()
   })
 
   test('refreshes conversations with the Refresh button', async ({ page }) => {

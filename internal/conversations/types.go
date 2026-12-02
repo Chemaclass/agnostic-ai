@@ -220,10 +220,11 @@ type Conversation struct {
 	Prompt    string   `json:"prompt,omitempty"`
 	// Reply is the agent's latest message since the latest prompt, as one
 	// line: the question it asks, or the start of the message.
-	Reply    string   `json:"reply,omitempty"`
-	Withheld []string `json:"withheld,omitempty"`
-	Live     bool     `json:"live,omitempty"`
-	Activity Activity `json:"activity,omitempty"`
+	Reply        string   `json:"reply,omitempty"`
+	Withheld     []string `json:"withheld,omitempty"`
+	Live         bool     `json:"live,omitempty"`
+	Activity     Activity `json:"activity,omitempty"`
+	WorkingSince string   `json:"workingSince,omitempty"`
 	// WorkingSubagents counts native tasks with a live owner and an unfinished
 	// lifecycle. Nil means unavailable; zero means no working subagents.
 	WorkingSubagents *int `json:"workingSubagents,omitempty"`

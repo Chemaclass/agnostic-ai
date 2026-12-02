@@ -3963,6 +3963,36 @@ test('the row menu of a shared chat opens its claude.ai page', async ({ page }) 
   expect((await web).postDataJSON()).toEqual({ tool: 'claude', id: 'cse_rc1', title: 'Review the payment retries' })
 })
 
+test('working turn times advance while the same chat and subagent stay on screen', async ({ page }) => {
+  const reset = await page.request.post('/dev/fixture', { data: { name: 'working-times' } })
+  expect(reset.ok()).toBe(true)
+  await page.clock.install({ time: NOW })
+  await page.goto('/panel.html')
+
+  const parent = row(page, 'Refactor the search index')
+  const duration = parent.locator('.meta-time')
+  await expect(duration).toHaveText('· working <1m')
+  const chip = parent.getByRole('button', { name: '1 path claimed by Refactor the search index' })
+  await expect(chip).toBeVisible()
+  expect(await duration.evaluate((node) => {
+    const meta = node.parentElement!
+    const label = meta.querySelector('.meta-text')!
+    const chip = meta.querySelector('.claim-chip')!
+    const chipBounds = chip.getBoundingClientRect()
+    return label.scrollWidth > label.clientWidth &&
+      node.getBoundingClientRect().right <= chipBounds.left &&
+      chipBounds.right <= meta.getBoundingClientRect().right
+  })).toBe(true)
+  await expect(row(page, 'Review the search index').locator('.meta')).toHaveText('Codex · agnostic-ai · 5m')
+  await parent.getByRole('button', { name: '▸ 1 subagent' }).click()
+  const helper = page.locator('.helper-row').filter({ hasText: 'Find tokenizer call sites' })
+  await expect(helper.locator('.meta')).toHaveText('Claude Code · Explore · working <1m')
+
+  await page.clock.fastForward(61_000)
+  await expect(duration).toHaveText('· working 1m')
+  await expect(helper.locator('.meta')).toHaveText('Claude Code · Explore · working 1m')
+})
+
 test('a chat folds its working subagents out under it, newest first, five at most, and each opens where it lives', async ({ page }) => {
   await openPanel(page, 'helpers')
   const parent = row(page, 'Rename chats')
