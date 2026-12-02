@@ -382,22 +382,29 @@ func TestFillCPU_FailedSampleFallsBackAndRetries(t *testing.T) {
 	}
 }
 
-func TestFillCPU_ConfirmsNewWorkingProcessAfterMacBirthTimeRoundsUp(t *testing.T) {
-	now := time.Unix(120, 500000000)
-	birthBound := now.Add(499999999 * time.Nanosecond)
-	scanner := Scanner{Now: func() time.Time { return now }, Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
-		return ProcessUsageSample{TakenAt: now, Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: birthBound, Percent: 80}}}
-	}}}
-	scan := func() View {
-		v := View{cpuRoots: map[Ref]cpuRoot{{Tool: ToolClaude, ID: "busy"}: {pid: 10, observedAt: now}}}
-		scanner.FillCPU(&v)
-		return v
-	}
-	if view := scan(); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 0 {
-		t.Errorf("first sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
-	}
-	now = now.Add(5 * time.Second)
-	if view := scan(); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 80 {
-		t.Errorf("confirmed sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
+func TestFillCPU_RetriesRoundedMacBirthWhenOwnershipCanBeReadAgain(t *testing.T) {
+	for _, tc := range []struct {
+		tool     Tool
+		interval int
+	}{{ToolClaude, 5}, {ToolCodex, 30}} {
+		t.Run(string(tc.tool), func(t *testing.T) {
+			now := time.Unix(120, 500000000)
+			bound := now.Truncate(time.Second).Add(time.Second - time.Nanosecond)
+			scanner := Scanner{Now: func() time.Time { return now }, Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
+				return ProcessUsageSample{TakenAt: now, Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: bound, Percent: 80, codex: tc.tool == ToolCodex}}}
+			}}}
+			scan := func() View {
+				v := View{cpuRoots: map[Ref]cpuRoot{{Tool: tc.tool, ID: "busy"}: {pid: 10, observedAt: now, codex: tc.tool == ToolCodex}}}
+				scanner.FillCPU(&v)
+				return v
+			}
+			if view := scan(); view.CPURefreshSeconds != tc.interval || view.CPUTotalPercent != 0 {
+				t.Errorf("first sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
+			}
+			now = now.Add(time.Duration(tc.interval) * time.Second)
+			if view := scan(); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 80 {
+				t.Errorf("confirmed sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
+			}
+		})
 	}
 }

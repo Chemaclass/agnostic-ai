@@ -99,7 +99,7 @@ func (s *Scanner) FillCPU(view *View) {
 					sameUsageProcess(s.cpu.usage.before.Processes[root.pid], sample.Processes[root.pid]) {
 					s.cpu.ready[ref] = root.pid
 				}
-			} else if root.awaitingBirthProof(sample) {
+			} else if ref.Tool == ToolClaude && root.awaitingBirthProof(sample) {
 				confirmingBirth = true
 			}
 		}
@@ -131,10 +131,10 @@ func (v *View) hasCPUProcess() bool {
 	return false
 }
 
-// macOS ps rounds process birth to a second. A new scan can confirm a session that began in that second.
+// macOS ps rounds birth to a second. Claude rereads ownership on the next scan; Codex and Cursor cache it.
 func (root cpuRoot) awaitingBirthProof(sample ProcessUsageSample) bool {
 	reading := sample.Processes[root.pid]
-	return sample.Instant && (!root.codex || reading.codex) && reading.BornAt.After(root.observedAt) &&
+	return sample.Instant && reading.BornAt.After(root.observedAt) &&
 		reading.BornAt.Sub(root.observedAt) < time.Second && sample.TakenAt.Before(reading.BornAt.Add(cpuSampleInterval))
 }
 
