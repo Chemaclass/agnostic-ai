@@ -290,3 +290,14 @@ func hasHeader(headers map[string]string, name string) bool {
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: expand_mcp_variables in https://github.com/OpenHands/software-agent-sdk/blob/35410b3af87e672b0264ba711755053c9d517bef/openhands-sdk/openhands/sdk/skills/utils.py
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}

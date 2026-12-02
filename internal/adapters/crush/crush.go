@@ -282,3 +282,15 @@ func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 
 	return out
 }
+
+// url, args: ResolvedURL and ResolvedArgs in https://github.com/charmbracelet/crush/blob/bdcf796cb1ff241b0eb18139071d46a84dc1ee91/internal/config/config.go
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+		Reading:  spec.EnvRefReading{Unbraced: true},
+	}
+}

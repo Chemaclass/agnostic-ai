@@ -322,7 +322,7 @@ func MCPLaunchField(meta map[string]any) string { return emit.MCPLaunchField(met
 // MCPLaunchRefSyntax returns the reference form target expands in an
 // MCP `url` or `args` value, EnvRefNone when it documents none.
 func MCPLaunchRefSyntax(target, field string) spec.EnvRefSyntax {
-	return emit.MCPLaunchRefSyntax(target, field)
+	return mcpEnvRefForms(registry[target]).LaunchSyntax(field)
 }
 
 // DropRecord is one buffered capability warning or coverage note for one

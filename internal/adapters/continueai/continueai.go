@@ -398,3 +398,15 @@ func mcpRequestOptions(meta map[string]any) map[string]any {
 func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 	return emit.MCPLaunchView{Resolved: true}
 }
+
+// https://docs.continue.dev/guides/configuring-models-rules-tools#working-with-secrets
+// args: https://docs.continue.dev/customize/deep-dives/mcp#how-to-work-with-secrets-in-mcp-servers
+// url: fillTemplateVariables over the whole file in https://github.com/continuedev/continue/blob/5522c6f44ca0ac3528b37244818fbfa39b5af470/packages/config-yaml/src/load/unroll.ts
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefSecrets,
+		Headers: spec.EnvRefSecrets,
+		URL:     spec.EnvRefSecrets,
+		Args:    spec.EnvRefSecrets,
+	}
+}

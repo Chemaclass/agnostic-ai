@@ -1057,3 +1057,14 @@ func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, coll
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}

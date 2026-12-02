@@ -132,3 +132,13 @@ func buildMCPServer(e spec.Entry) map[string]any {
 	}
 	return out
 }
+
+// url, args: https://docs.devin.ai/desktop/cascade/mcp#config-interpolation
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollarEnv,
+		Headers: spec.EnvRefDollarEnv,
+		URL:     spec.EnvRefDollarEnv,
+		Args:    spec.EnvRefDollarEnv,
+	}
+}
