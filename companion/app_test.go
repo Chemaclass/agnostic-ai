@@ -604,6 +604,36 @@ func TestStartUpdate_FollowsTheStepsAndNamesTheFailure(t *testing.T) {
 	}
 }
 
+func TestStartUpdate_UsesTheStructuredFailureInsteadOfTheLog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake updater is a shell script")
+	}
+	withVersion(t, "0.96.0")
+	s, feed, _ := updateShell(t, "0.97.0", nil)
+	s.appCommands.checkUpdates(t.Context())
+	const script = `#!/bin/sh
+if [ -n "${AGNOSTIC_AI_COMPANION_UPDATE_RESULT:-}" ]; then
+    umask 077
+    printf '%s\n' '{"version":"0.97.0","install":"app","step":"verifying","outcome":"signature-invalid"}' > "$AGNOSTIC_AI_COMPANION_UPDATE_RESULT"
+fi
+printf '%s\n' 'Earlier download diagnostic: checksum mismatch.' 'The signer verification rejected the new app.' >&2
+exit 1
+`
+	if err := os.WriteFile(s.appCommands.command, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec := post(s, "/api/update/start"); rec.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/update/start = %d %s", rec.Code, rec.Body)
+	}
+
+	waitFor(t, "the update to fail", func() bool { return feed.last().State == updateFailed })
+	got := feed.last()
+	if got.Version != "0.97.0" || got.Reason != "the downloaded app failed its signature check" || got.Log != s.appCommands.logPath() {
+		t.Errorf("failed status = %+v, want the signature failure for the offered release with the log path", got)
+	}
+}
+
 func TestUpdateFailureReason_NamesTheCheckInPlainWords(t *testing.T) {
 	for _, tc := range []struct{ log, step, want string }{
 		{"prepare /A.app: agnostic-companion_darwin_arm64.dmg: checksum mismatch", updateDownloading, "the download did not match its checksum"},
