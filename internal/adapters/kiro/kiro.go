@@ -202,6 +202,7 @@ var caps = emit.Capabilities{
 	AgentFields: []string{"mcpServers"},
 	// Kiro reads claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
+	Scope:               emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }
 
 // Adapter emits AWS Kiro configs.
@@ -214,6 +215,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
 func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels }

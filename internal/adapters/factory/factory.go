@@ -186,6 +186,7 @@ var caps = emit.Capabilities{
 	SettingsFields: []string{"effort"},
 	// Factory reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
+	Scope:               emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 // Adapter emits Factory Droid CLI configs.
@@ -198,6 +199,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	switch e.Kind {

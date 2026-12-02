@@ -188,6 +188,7 @@ var caps = emit.Capabilities{
 	Supports:       []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindIgnore, spec.KindSettings},
 	AgentFields:    []string{"effort"},
 	SettingsFields: []string{"effort"},
+	Scope:          emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 // Adapter emits Augment configs.
@@ -200,6 +201,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, _ *config.Config, _ string) bool {
 	if e.Kind != spec.KindSettings {

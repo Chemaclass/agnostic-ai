@@ -19,6 +19,7 @@ type Capabilities struct {
 	Target string
 	// Supports lists the spec kinds this adapter emits natively.
 	Supports []spec.Kind
+	Scope    ScopeCapabilities
 	// AgentFields lists the portable agent fields from
 	// trackedAgentFields that this adapter writes, or drops under a
 	// coverage note of its own. Every other tracked field an agent sets
@@ -44,6 +45,22 @@ type Capabilities struct {
 	// SettingsModelOverridden suppresses only the settings `model` note.
 	SettingsModelOverridden bool
 }
+
+// ScopeCapabilities describes an adapter's native scoped instructions.
+type ScopeCapabilities struct {
+	// Document is the default instruction file relative to a scope directory.
+	Document string
+	// ReadsAgentsMD says the target also reads nested AGENTS.md files.
+	ReadsAgentsMD bool
+	// Filters says the adapter can project a scope into native file selectors.
+	Filters bool
+	// ListSelectors says native selectors can preserve literal commas as list items.
+	ListSelectors bool
+}
+
+// ScopeCapabilitiesFor looks up scope declarations in the adapter registry.
+// The adapters package installs its lookup during initialization.
+var ScopeCapabilitiesFor = func(string) ScopeCapabilities { return ScopeCapabilities{} }
 
 // trackedAgentFields maps each portable agent field with a native key on
 // only some targets to the reason used when a target has none.

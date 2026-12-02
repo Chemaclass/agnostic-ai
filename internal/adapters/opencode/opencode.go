@@ -79,6 +79,7 @@ var caps = emit.Capabilities{
 	AgentFields: []string{"maxTurns"},
 	// OpenCode names a model as provider/model, so a bare Claude name never loads.
 	ForeignClaudeModels: emit.ClaudeModelNames,
+	Scope:               emit.ScopeCapabilities{Document: "AGENTS.md"},
 }
 
 func capabilities(cfg *config.Config) emit.Capabilities {
@@ -110,6 +111,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {
 	if e.Kind != spec.KindSettings {
