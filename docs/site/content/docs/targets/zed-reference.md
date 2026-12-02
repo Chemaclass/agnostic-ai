@@ -117,6 +117,8 @@ After a path correction:
 - MCP servers from `.zed/settings.json`.
 - `.agents/skills/<name>/SKILL.md`, copied with all bundled files.
 
+Both JSON files can include line comments, block comments, and trailing commas.
+
 For MCP servers:
 
 - `enabled: false` imports as `disabled: true`.

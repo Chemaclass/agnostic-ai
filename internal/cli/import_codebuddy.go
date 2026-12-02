@@ -301,6 +301,7 @@ func importCodebuddySettings(root, path string, src config.Sources) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
+	data, _ = adapters.StripJSONC(data)
 	var native map[string]any
 	if err := json.Unmarshal(data, &native); err != nil {
 		return fmt.Errorf("parse %s: %w", path, err)

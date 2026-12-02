@@ -22,7 +22,7 @@ agnostic-ai sync --check
 agnostic-ai lint
 ```
 
-Import reads root and scoped instructions, modular rules, agents, skill folders and resources, commands, settings, command and prompt hooks, and root MCP files.
+Import reads root and scoped instructions, modular rules, agents, skill folders and resources, commands, settings, command and prompt hooks, and root MCP files. Project settings can include line comments, block comments, and trailing commas.
 
 - Native fields with no portable equivalent stay under `x-codebuddy`.
 - Top-level environment and credential settings stay in the native file.

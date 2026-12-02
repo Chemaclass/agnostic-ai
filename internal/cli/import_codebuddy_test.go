@@ -293,6 +293,26 @@ func TestCodebuddy_ImportPreservesSharedModelForOtherTargets(t *testing.T) {
 	}
 }
 
+func TestCodebuddy_ImportReadsCommentedSettings(t *testing.T) {
+	root := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets: [codebuddy]\n")
+	path := filepath.Join(root, ".codebuddy/settings.json")
+	writeFile(t, path, `{
+	  // Keep the project model portable.
+	  "model": "lite",
+	  /* Native setting. */
+	  "nativeControl": true,
+	}`)
+	if out, err := runRoot(t, "import", "codebuddy"); err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	spec := readFile(t, filepath.Join(root, ".agnostic-ai/settings/codebuddy.yaml"))
+	if !strings.Contains(spec, "codebuddy: lite") || !strings.Contains(spec, "nativeControl: true") {
+		t.Errorf("imported settings = %s", spec)
+	}
+}
+
 func TestCodebuddy_ImportLeavesEnvironmentSettingsNative(t *testing.T) {
 	root := testutil.TempCwd(t)
 	silence(t)

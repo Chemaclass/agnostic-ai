@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -71,6 +72,7 @@ func importZedTasks(root, dstDir string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
+	data, _ = adapters.StripJSONC(data)
 	var tasks []map[string]any
 	if err := json.Unmarshal(data, &tasks); err != nil {
 		return 0, fmt.Errorf("parse %s: %w", src, err)
@@ -170,6 +172,7 @@ func importZedContextServers(root, dstDir string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("read %s: %w", src, err)
 	}
+	data, _ = adapters.StripJSONC(data)
 	var doc map[string]any
 	if err := json.Unmarshal(data, &doc); err != nil {
 		return 0, fmt.Errorf("parse %s: %w", src, err)
