@@ -1,21 +1,13 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 )
 
 // windsurfHookGroup mirrors one `{matcher, hooks}` object in a
-// `.devin/hooks.v1.json` event array. A local struct rather than
-// claudehooks.Group: Devin's own hook entries carry `prompt` in place
-// of `command` for a `type: prompt` hook, a field claudehooks.
-// CommandEntry has no slot for.
+// `.devin/hooks.v1.json` event array.
 type windsurfHookGroup struct {
 	Matcher string              `json:"matcher"`
 	Hooks   []windsurfHookEntry `json:"hooks"`
@@ -40,16 +32,9 @@ type windsurfHookEntry struct {
 // No-op when the file is absent.
 func importWindsurfHooks(root, dstDir string) (int, error) {
 	src := filepath.Join(root, windsurfHooksFile)
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	var doc map[string][]windsurfHookGroup
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	doc, found, err := readNativeJSON[map[string][]windsurfHookGroup](src, false)
+	if err != nil || !found {
+		return 0, err
 	}
 	if len(doc) == 0 {
 		return 0, nil

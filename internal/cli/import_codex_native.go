@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -943,18 +942,9 @@ func addCodexTOMLHook(hooks map[codexHookKey]*codexHookSlot, event, matcher stri
 // the TOML copy carried only matcher + command.
 func mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) error {
 	path := filepath.Join(root, codexDir, "hooks.json")
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read %s: %w", path, err)
-	}
-	// .codex/hooks.json uses the same shape as .claude/settings.json:
-	// hooks[<event>][n].{matcher, hooks[m].{...}}.
-	var s claudehooks.Settings
-	if err := json.Unmarshal(data, &s); err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
+	s, found, err := readNativeJSON[claudehooks.Settings](path, false)
+	if err != nil || !found {
+		return err
 	}
 	for _, event := range sortedMapKeys(s.Hooks) {
 		for _, g := range s.Hooks[event] {

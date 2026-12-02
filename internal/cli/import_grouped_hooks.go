@@ -3,11 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -147,12 +144,9 @@ func marshalImportedHook(doc map[string]any) ([]byte, error) {
 // that and the Claude `{"hooks": {...}}` wrapper, so both shapes read
 // here. A missing file returns nil.
 func readEventKeyedHooks[T any](path string) (map[string][]T, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+	data, found, err := readNativeJSONBytes(path, false)
+	if err != nil || !found {
+		return nil, err
 	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(data, &top); err != nil {
