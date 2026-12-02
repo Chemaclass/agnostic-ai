@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,7 +12,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/qwen"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -213,17 +211,9 @@ func scopeQwenFields(data []byte, keep ...string) ([]byte, error) {
 }
 func importQwenSettings(root string, src config.Sources) (int, int, int, error) {
 	path := filepath.Join(root, qwenSettingsFile)
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, 0, 0, nil
-	}
-	if err != nil {
-		return 0, 0, 0, fmt.Errorf("read %s: %w", path, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var native map[string]any
-	if err := json.Unmarshal(data, &native); err != nil {
-		return 0, 0, 0, fmt.Errorf("parse %s: %w", path, err)
+	native, found, err := readNativeJSON[map[string]any](path, true)
+	if err != nil || !found {
+		return 0, 0, 0, err
 	}
 	retained := maps.Clone(native)
 	delete(retained, "mcpServers")

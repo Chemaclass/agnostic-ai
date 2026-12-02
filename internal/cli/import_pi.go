@@ -1,12 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
 	"maps"
-	"os"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
@@ -98,17 +93,9 @@ func normalizePiMCPEntry(server map[string]any) {
 }
 
 func importPiSettings(path, dst string) (int, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", path, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var native map[string]any
-	if err := json.Unmarshal(data, &native); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", path, err)
+	native, found, err := readNativeJSON[map[string]any](path, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	doc := map[string]any{}
 	if model, ok := native["defaultModel"].(string); ok && model != "" {

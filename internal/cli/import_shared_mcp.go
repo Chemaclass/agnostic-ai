@@ -1,13 +1,9 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"math"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -19,10 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// importJSONMCPMap reads a JSON file at srcPath, extracts the
-// flat-or-dotted key, and writes one yaml per server into dstDir.
-// Common helper for amp / opencode / vscode-style MCP shapes where
-// servers are a map keyed by name.
+// importJSONMCPMap reads servers from the given JSON key and writes one YAML file per server.
 func importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
 	servers, err := readJSONMapAt(srcPath, mapKey)
 	if err != nil || len(servers) == 0 {
@@ -31,10 +24,7 @@ func importJSONMCPMap(target, srcPath, mapKey, dstDir string) (int, error) {
 	return writeMCPYAMLs(target, servers, dstDir)
 }
 
-// readJSONMapAt loads srcPath as JSON and returns the map at mapKey.
-// Supports a dotted key like "amp.mcpServers" so callers can target a
-// nested key without writing custom decoders. Missing file or missing
-// key returns (nil, nil); only IO and parse failures bubble up.
+// readJSONMapAt reads the map at a literal JSON key, such as "amp.mcpServers".
 func readJSONMapAt(srcPath, mapKey string) (map[string]any, error) {
 	return readJSONMapAtWith(srcPath, mapKey, false)
 }
@@ -45,19 +35,9 @@ func readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
 }
 
 func readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, error) {
-	data, err := os.ReadFile(srcPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", srcPath, err)
-	}
-	if jsonc {
-		data, _ = adapters.StripJSONC(data)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", srcPath, err)
+	doc, found, err := readNativeJSON[map[string]any](srcPath, jsonc)
+	if err != nil || !found {
+		return nil, err
 	}
 	v, ok := doc[mapKey]
 	if !ok {

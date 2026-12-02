@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,7 +11,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -284,17 +282,9 @@ func factoryHookExtra(regex string, k factoryEntrySettings) (map[string]any, str
 // command lists from `.factory/settings.json` into one settings spec. Other keys stay in
 // the file, which sync merges into rather than replaces.
 func importFactorySettings(src, dstDir string) (int, error) {
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var native map[string]any
-	if err := json.Unmarshal(data, &native); err != nil {
-		return 0, fmt.Errorf("parse %s: %w", src, err)
+	native, found, err := readNativeJSON[map[string]any](src, true)
+	if err != nil || !found {
+		return 0, err
 	}
 	doc := map[string]any{}
 	if model, _ := native["model"].(string); model != "" {

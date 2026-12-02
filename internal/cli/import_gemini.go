@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -273,16 +272,9 @@ func extractTOMLMultiline(s, key string) string {
 // Returns (mcps, hooks, err).
 func importGeminiSettings(root, mcpDst, hooksDst string) (int, int, error) {
 	src := filepath.Join(root, geminiSettings)
-	data, err := os.ReadFile(src)
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, 0, nil
-	}
-	if err != nil {
-		return 0, 0, fmt.Errorf("read %s: %w", src, err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(data, &doc); err != nil {
-		return 0, 0, fmt.Errorf("parse %s: %w", src, err)
+	doc, found, err := readNativeJSON[map[string]any](src, false)
+	if err != nil || !found {
+		return 0, 0, err
 	}
 	mcps := 0
 	if servers, ok := doc["mcpServers"].(map[string]any); ok {
