@@ -1,11 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 )
 
@@ -36,21 +31,15 @@ func importClaudeMCPWithSettings(root, dstDir, settingsDir string) (int, error) 
 
 func applyClaudeMCPDisabled(root, settingsDir string, servers map[string]any) error {
 	path := filepath.Join(root, settingsDir, "settings.json")
-	data, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read %s: %w", path, err)
+	settings, found, err := readNativeJSON[struct {
+		Disabled []string `json:"disabledMcpjsonServers"`
+	}](path, false)
+	if err != nil || !found {
+		return err
 	}
-	if err == nil {
-		var settings struct {
-			Disabled []string `json:"disabledMcpjsonServers"`
-		}
-		if err := json.Unmarshal(data, &settings); err != nil {
-			return fmt.Errorf("parse %s: %w", path, err)
-		}
-		for _, name := range settings.Disabled {
-			if server, ok := servers[name].(map[string]any); ok {
-				server["disabled"] = true
-			}
+	for _, name := range settings.Disabled {
+		if server, ok := servers[name].(map[string]any); ok {
+			server["disabled"] = true
 		}
 	}
 	return nil
