@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,8 +99,7 @@ func readLinuxUsageProcess(root, pid string, ticksPerSecond uint32) (ProcessUsag
 func recheckLinuxUsage(processes map[int]ProcessUsageReading, order []int, read func(pid int) (ProcessUsageReading, bool)) {
 	reapers := map[int]bool{}
 	var stale []int
-	for i := len(order) - 1; i >= 0; i-- {
-		pid := order[i]
+	for _, pid := range slices.Backward(order) {
 		reading := processes[pid]
 		// A parent's later reading may already include a child that exited during this scan.
 		if reapers[reading.Parent] && processes[reading.Parent].Started <= reading.Started {
