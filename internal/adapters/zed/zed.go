@@ -55,10 +55,11 @@ import (
 )
 
 const (
-	target           = "zed"
-	defaultSkillsDir = ".agents/skills"
-	defaultMCPFile   = ".zed/settings.json"
-	zedMCPKey        = "context_servers"
+	target              = "zed"
+	defaultSkillsDir    = ".agents/skills"
+	defaultMCPFile      = ".zed/settings.json"
+	zedMCPKey           = "context_servers"
+	worktreeCreateEvent = "WorktreeCreate"
 )
 
 var caps = emit.Capabilities{
@@ -93,6 +94,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) HookEvents() []string { return []string{worktreeCreateEvent} }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {
 	switch e.Kind {
@@ -188,7 +191,7 @@ func emitTasks(sess *emit.Session, hooks []spec.Entry, path string, dryRun bool)
 		}
 		native, _ := emit.CustomTargetMeta(h.Meta, target)
 		hooks := emit.StringSlice(native["hooks"])
-		if event, _ := h.Meta["event"].(string); event == "WorktreeCreate" && !containsString(hooks, "create_worktree") {
+		if event, _ := h.Meta["event"].(string); event == worktreeCreateEvent && !containsString(hooks, "create_worktree") {
 			hooks = append([]string{"create_worktree"}, hooks...)
 		}
 		if len(hooks) > 0 {

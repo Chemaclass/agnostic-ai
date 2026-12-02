@@ -56,6 +56,8 @@ var hookLifecycle = []string{
 	"Stop", "SessionStart", "SessionEnd",
 }
 
+func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
+
 // emitHooks writes `.openhands/hooks.json`, the file OpenHands reads
 // "per-repository" and honors "across Agent Canvas, OpenHands Cloud, and OpenHands Enterprise".
 //

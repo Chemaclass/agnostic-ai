@@ -167,6 +167,8 @@ func HookEvents() []string {
 	return []string{"PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "Notification", "UserPromptSubmit", "UserPromptExpansion", "SessionStart", "Stop", "MessageDisplay", "SubagentStart", "SubagentStop", "PreCompact", "PostCompact", "SessionEnd", "SessionDelete", "PermissionRequest", "PermissionDenied", "StopFailure", "TodoCreated", "TodoCompleted", "InstructionsLoaded", "FileChanged"}
 }
 
+func (Adapter) HookEvents() []string { return HookEvents() }
+
 // agentHookEvents leaves out FileChanged: Qwen registers watch paths only
 // for hooks without an agent scope, so an agent's FileChanged hook never runs.
 func agentHookEvents() []string {

@@ -232,6 +232,8 @@ agnostic-ai explain --inputs
 
 List the files and directories that can affect generated output, one per line relative to the repository root (`--json` for an array). [Git hooks](@/docs/git-hooks.md#check-staged-files) use it.
 
+For review specs, this lists `@path` includes from the body. The header may start after a byte order mark or blank lines.
+
 {% <details summary="What the inputs list holds"> %}
 
 - It takes no spec argument or `--file`.

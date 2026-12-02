@@ -2,6 +2,7 @@ package qoder
 
 import (
 	"cmp"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -25,25 +26,9 @@ type hookGroup struct {
 	Hooks   []hookEntry `json:"hooks"`
 }
 
-// hookLifecycle is the event order docs.qoder.com/cli/hooks' own Event
-// Reference table groups by: Session Lifecycle, Tool Calls, Agent Flow,
-// Context Compaction, Notifications, Context and Configuration Loading,
-// Working Directory and Files, Worktree Isolation, MCP Interaction.
-// Events outside this list follow in first-seen order.
-//
-// docs.qoder.com/cli/hooks-reference is the authoritative event list
-// and its Event Types table carries 29 rows; the grouped `/cli/hooks`
-// table this order follows covers 23 (both re-read 2026-09-12), so
-// count rows on the reference page. The four it adds close the list in
-// its own order: `TaskCreated`, `TaskCompleted`, `TeammateIdle`, and
-// `Setup` ("During initial installation"). All four emitted before they
-// were named here,
-// since `event:` passes through verbatim, but they sorted behind any
-// unlisted event seen first; naming them moves them ahead of one, which
-// TestEmit_Hook_EventOrderIsLifecycleThenFirstSeen pins because it
-// changes the bytes of an already-written settings.json (#744). The
-// same 29 live in `hookEventsByTarget["qoder"]` in
-// internal/cli/native_capabilities.go, where `validate` reads them.
+// hookLifecycle follows the grouped Event Reference at docs.qoder.com/cli/hooks
+// and includes the remaining events from docs.qoder.com/cli/hooks-reference.
+// Unlisted events follow in first-seen order.
 var hookLifecycle = []string{
 	"SessionStart", "SessionEnd",
 	"UserPromptSubmit",
@@ -62,6 +47,8 @@ var hookLifecycle = []string{
 	// written before they were listed keeps its order.
 	"PreModelSwitch", "PostModelSwitch",
 }
+
+func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 
 // buildHooksBlock renders the `"hooks"` value merged into
 // `.qoder/settings.json`: `{"<Event>": [{"matcher": ..., "hooks":

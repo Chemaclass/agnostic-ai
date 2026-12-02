@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -19,6 +20,8 @@ var hookLifecycle = []string{
 	"PreToolUse", "PreToolUseResult", "PostToolUse", "PostToolUseFailure",
 	"BeforeReadFile", "AfterFileEdit", "BeforeShellExecution", "AfterShellExecution",
 }
+
+func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 
 type hookAction struct {
 	Type      string `json:"type"`

@@ -79,7 +79,7 @@ func reconcileImportedModel(existing, data []byte, path string, holdsModel bool)
 	}
 	var existingMap, current *yaml.Node
 	if existing != nil {
-		if m, _, ok := frontmatterNode(existing); ok {
+		if m, _, ok := specFrontmatterNode(existing); ok {
 			existingMap, current = m, mappingValue(m, "model")
 		}
 	}

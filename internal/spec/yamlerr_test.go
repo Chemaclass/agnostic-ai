@@ -139,3 +139,14 @@ func TestParseMarkdown_OneLineFrontmatterNamesItsLine(t *testing.T) {
 		t.Errorf("err = %v, want line 2", err)
 	}
 }
+
+func TestParseMarkdown_FrontmatterErrorCountsLeadingBlankLines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.md")
+	if err := os.WriteFile(path, []byte("\U0000FEFF\r\n\r\n---\r\nname: [x\r\n---\r\nBody\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := parseMarkdown(path)
+	if err == nil || !strings.Contains(err.Error(), path+":4:") {
+		t.Errorf("err = %v, want line 4", err)
+	}
+}

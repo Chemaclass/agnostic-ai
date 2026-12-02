@@ -3,6 +3,7 @@ package windsurf
 import (
 	"cmp"
 	"encoding/json"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -79,6 +80,8 @@ var hookLifecycle = []string{
 	"Stop", "PostCompaction", "PreCompact", "PostCompact",
 	"SessionStart", "SessionEnd",
 }
+
+func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 
 // emitHooks writes `.devin/hooks.v1.json` (override via
 // outputs.windsurf.hooks-file), the file Devin CLI reads at project

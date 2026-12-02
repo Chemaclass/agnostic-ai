@@ -326,7 +326,7 @@ func (g *importViewGuard) carryBack(v *importToolView, path string, tools []adap
 // shownMarkers lists the marker keys whose value now shows for tool: a
 // single value, or a map with an entry for tool.
 func shownMarkers(now []byte, markers map[string]any, tool string) []string {
-	top, _, ok := frontmatterNode(now)
+	top, _, ok := specFrontmatterNode(now)
 	if !ok {
 		return nil
 	}
@@ -346,7 +346,7 @@ func withoutMarkers(path string, spec []byte, key string, shown []string) []byte
 	if len(shown) == 0 || filepath.Ext(path) != ".md" {
 		return spec
 	}
-	top, rest, ok := frontmatterNode(spec)
+	top, rest, ok := specFrontmatterNode(spec)
 	if !ok {
 		return spec
 	}
@@ -386,9 +386,9 @@ func onlyDeleteMarkers(value any) bool {
 func carriedLosses(path string, before, now []byte, keys []string, present []string) []string {
 	var lost []string
 	if filepath.Ext(path) == ".md" {
-		_, beforeBody, _ := splitFrontmatter(before)
-		_, nowBody, _ := splitFrontmatter(now)
-		if len(spec.FenceTargets(beforeBody)) > 0 && nowBody != beforeBody {
+		_, beforeBody, _, _ := spec.SplitRawFrontmatter(before)
+		_, nowBody, _, _ := spec.SplitRawFrontmatter(now)
+		if len(spec.FenceTargets(string(beforeBody))) > 0 && !bytes.Equal(nowBody, beforeBody) {
 			lost = append(lost, "::target blocks")
 		}
 	}
@@ -524,10 +524,10 @@ func mergeKeptYAML(path string, before, now []byte, hidden []string) ([]byte, bo
 	if filepath.Ext(path) != ".md" {
 		return buf.Bytes(), true
 	}
-	_, body, _ := splitFrontmatter(now)
+	_, body, _, _ := spec.SplitRawFrontmatter(now)
 	out := "---\n" + buf.String() + "---\n"
-	if body != "" {
-		out += "\n" + body
+	if len(body) > 0 {
+		out += "\n" + string(body)
 	}
 	return []byte(out), true
 }
@@ -924,7 +924,7 @@ func importingTools(sources []string) []adapters.Adapter {
 func yamlPart(path string, data []byte) []byte {
 	switch filepath.Ext(path) {
 	case ".md":
-		yamlBytes, _, _ := splitFrontmatter(data)
+		yamlBytes, _, _, _ := spec.SplitRawFrontmatter(data)
 		return yamlBytes
 	case ".yaml", ".yml":
 		return data

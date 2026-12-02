@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -442,11 +441,8 @@ type kindName struct {
 // (adapters.RejectsUnsupported). It asks about the bundle sync hands each
 // adapter (adapters.HandedBundle), after scoping, skill routing, scoped
 // rule documents, entry-point rules and agent-only MCP routing, so a spec
-// those steps keep from a target is not counted against it. A target
-// rejects a kind its row in the support table lacks; the table is pinned
-// to what each adapter rejects under that policy
-// (TestNativeCapabilities_MatchDeclaredAdapterSupport). The user scope
-// writes only what each tool takes and rejects nothing.
+// those steps keep from a target is not counted against it. The user
+// scope writes only what each tool takes and rejects nothing.
 func syncRejections(scope checkScope) map[kindName][]string {
 	if scope.userLevel || !adapters.RejectsUnsupported(scope.cfg) {
 		return nil
@@ -541,25 +537,6 @@ func sortStrings(s []string) {
 			j--
 		}
 	}
-}
-
-// splitFrontmatter mirrors spec.splitFrontmatter but returns the raw
-// frontmatter bytes (rather than parsed meta) so the writer can
-// preserve the existing layout. hadFrontmatter is false when the file
-// has no leading `---` block.
-func splitFrontmatter(data []byte) (yamlBytes []byte, body string, hadFrontmatter bool) {
-	const delim = "---"
-	if !bytes.HasPrefix(data, []byte(delim)) {
-		return nil, string(data), false
-	}
-	rest := data[len(delim):]
-	before, after, ok := bytes.Cut(rest, []byte("\n"+delim))
-	if !ok {
-		return nil, string(data), false
-	}
-	yamlBytes = before
-	body = string(bytes.TrimLeft(after, "\n"))
-	return yamlBytes, body, true
 }
 
 // agentSkillClashes reports an agent and a skill of one name on a target

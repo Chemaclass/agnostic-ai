@@ -22,6 +22,8 @@ import (
 // directory (#629).
 const defaultHooksFile = ".github/hooks/agnostic-ai.json"
 
+const legacySubagentStart = "SubagentStart"
+
 // claudeToolNames are Claude Code's own PascalCase tool names. A
 // spec's `matcher:` carries one of these over when authored against
 // Claude Code, Codex, OpenHands, Windsurf, or Qoder. Copilot answers
@@ -95,9 +97,18 @@ func invalidMatcherRegex(matcher string) bool {
 var hookLifecycle = []string{
 	"SessionStart", "UserPromptSubmit",
 	"PreToolUse", "PostToolUse", "PostToolUseFailure",
-	"SubagentStart", "SubagentStop", "Stop",
+	legacySubagentStart, "SubagentStop", "Stop",
 	"PreCompact", "PermissionRequest", "Notification",
 	"ErrorOccurred", "SessionEnd",
+}
+
+func (Adapter) HookEvents() []string {
+	events := slices.DeleteFunc(slices.Clone(hookLifecycle), func(event string) bool { return event == legacySubagentStart })
+	return append(events,
+		"sessionStart", "sessionEnd", "userPromptSubmitted", "userPromptTransformed", "preToolUse", "postToolUse",
+		"postToolUseFailure", "agentStop", "subagentStart", "subagentStop", "errorOccurred", "preCompact",
+		"notification", "permissionRequest",
+	)
 }
 
 // hookEntry mirrors one flat object inside `hooks.<event>`. Unlike
