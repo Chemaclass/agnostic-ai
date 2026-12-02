@@ -28,7 +28,7 @@ import (
 
 type stillProcesses struct{}
 
-func (stillProcesses) Usage() (conversations.ProcessUsageSample, error) {
+func (stillProcesses) Usage(conversations.ProcessUsageSample) (conversations.ProcessUsageSample, error) {
 	return conversations.ProcessUsageSample{}, nil
 }
 

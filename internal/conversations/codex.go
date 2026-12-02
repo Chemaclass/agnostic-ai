@@ -149,7 +149,7 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 	s.rolloutsMu.Lock()
 	s.codexLiveRollouts = append(s.codexLiveRollouts, workerRollouts...)
 	s.rolloutsMu.Unlock()
-	conversations = within(conversations, opts.Within)
+	conversations = withinCodex(conversations, opts.Within)
 	ids := make([]string, 0, len(conversations))
 	for _, c := range conversations {
 		ids = append(ids, c.ID)
@@ -178,6 +178,29 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 		result.inventories = provenBy(sourceCodex, ToolCodex, s.Stores.CodexDir, held)
 	}
 	return result
+}
+
+func withinCodex(rows []Conversation, roots []string) []Conversation {
+	if len(roots) == 0 {
+		return rows
+	}
+	outside := map[int]bool{}
+	for _, c := range rows {
+		if c.cpuPID > 0 && c.Live && c.workingForCPU() && !inAnyRoot(c.Folder, roots) {
+			outside[c.cpuPID] = true
+			for _, helper := range c.Helpers {
+				if helper.cpuRoot.pid > 0 {
+					outside[helper.cpuRoot.pid] = true
+				}
+			}
+		}
+	}
+	kept := within(rows, roots)
+	for i := range kept {
+		c := &kept[i]
+		c.cpuOutsideScope = outside[c.cpuPID] || slices.ContainsFunc(c.Helpers, func(h helper) bool { return outside[h.cpuRoot.pid] })
+	}
+	return kept
 }
 
 // codexRoute opens a thread where it started: the editor extension, the
@@ -267,6 +290,7 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 		}
 		c := &conversations[i]
 		c.Live = true
+		c.cpuPID = pid
 		if rollout, ok := s.codexRollout(rollouts[c.ID]); ok {
 			liveRollouts = append(liveRollouts, rollout)
 			var quiet time.Time

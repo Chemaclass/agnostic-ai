@@ -4,6 +4,7 @@ import "time"
 
 // ProcessUsageSample records either immediate percentages or counters measured together.
 type ProcessUsageSample struct {
+	Cores         int
 	TakenAt       time.Time
 	Instant       bool
 	ReapsChildren bool
@@ -16,22 +17,53 @@ type ProcessUsageReading struct {
 	BornAt      time.Time
 	Own, Reaped time.Duration
 	Percent     float64
+	incomplete  bool
 }
 
-func (SystemProcesses) Usage() (ProcessUsageSample, error) {
-	return readSystemProcessUsage()
+func (SystemProcesses) Usage(previous ProcessUsageSample) (ProcessUsageSample, error) {
+	return readSystemProcessUsage(previous)
 }
 
 type cpuUsage struct {
 	before, current                 ProcessUsageSample
 	beforeChildren, currentChildren map[int][]int
+	incomplete                      map[int]bool
 }
 
 func newCPUUsage(before, current ProcessUsageSample) cpuUsage {
+	var incomplete map[int]bool
+	if current.ReapsChildren {
+		incomplete = incompleteRoots(before.Processes, current.Processes)
+	}
 	return cpuUsage{
-		before: before, current: current,
+		before: before, current: current, incomplete: incomplete,
 		beforeChildren: usageChildren(before.Processes), currentChildren: usageChildren(current.Processes),
 	}
+}
+
+func incompleteRoots(samples ...map[int]ProcessUsageReading) map[int]bool {
+	var roots map[int]bool
+	for _, processes := range samples {
+		seen := map[int]bool{}
+		for pid, reading := range processes {
+			if !reading.incomplete {
+				continue
+			}
+			if roots == nil {
+				roots = map[int]bool{}
+			}
+			for pid > 0 && !seen[pid] {
+				roots[pid], seen[pid] = true, true
+				child := processes[pid]
+				parent, ok := processes[child.Parent]
+				if !ok || parent.Started > child.Started {
+					break
+				}
+				pid = child.Parent
+			}
+		}
+	}
+	return roots
 }
 
 func (usage cpuUsage) percent(roots []int) (float64, bool) {
@@ -50,6 +82,9 @@ func (usage cpuUsage) percent(roots []int) (float64, bool) {
 	stable := make([]int, 0, len(roots))
 	available := make([]int, 0, len(roots))
 	for _, root := range roots {
+		if usage.incomplete[root] {
+			continue
+		}
 		if reading := usage.current.Processes[root]; sameUsageProcess(usage.before.Processes[root], reading) {
 			stable = append(stable, root)
 			available = append(available, root)

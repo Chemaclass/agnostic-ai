@@ -447,6 +447,7 @@ test('a working chat shows the time since its turn started', () => {
 test('shows per-session CPU only for a proven working local row', () => {
   const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 180 })
   assert.equal(cpuPercentOf(working), '180%')
+  assert.equal(cpuPercentOf({ ...working, activity: undefined, workingSubagents: 1 }), '180%')
   assert.equal(cpuPercentOf({ ...working, cloud: { id: 'shared-local' } }), '180%')
   for (const change of [
     { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },

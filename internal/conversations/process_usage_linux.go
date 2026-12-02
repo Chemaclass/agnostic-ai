@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"math"
@@ -47,15 +48,15 @@ func linuxClockTicks() (uint32, error) {
 	return linuxClockRate.ticksPerSecond, nil
 }
 
-func readSystemProcessUsage() (ProcessUsageSample, error) {
+func readSystemProcessUsage(previous ProcessUsageSample) (ProcessUsageSample, error) {
 	ticksPerSecond, err := linuxClockTicks()
 	if err != nil {
 		return ProcessUsageSample{}, err
 	}
-	return readLinuxProcessUsage(linuxProcRoot, ticksPerSecond)
+	return readLinuxProcessUsage(linuxProcRoot, ticksPerSecond, previous)
 }
 
-func readLinuxProcessUsage(root string, ticksPerSecond uint32) (ProcessUsageSample, error) {
+func readLinuxProcessUsage(root string, ticksPerSecond uint32, previous ProcessUsageSample) (ProcessUsageSample, error) {
 	takenAt := time.Now()
 	var bootClock func() time.Time
 	if root == linuxProcRoot {
@@ -82,10 +83,30 @@ func readLinuxProcessUsage(root string, ticksPerSecond uint32) (ProcessUsageSamp
 			order = append(order, pid)
 		}
 	}
-	recheckLinuxUsage(processes, order, func(pid int) (ProcessUsageReading, bool) {
+	recheckLinuxUsage(previous.Processes, processes, order, func(pid int) (ProcessUsageReading, bool) {
 		return readLinuxUsageProcess(root, strconv.Itoa(pid), ticksPerSecond)
 	})
-	return ProcessUsageSample{TakenAt: takenAt, ReapsChildren: true, Processes: processes}, nil
+	return ProcessUsageSample{TakenAt: takenAt, ReapsChildren: true, Cores: linuxOnlineCPUs(root), Processes: processes}, nil
+}
+
+func linuxOnlineCPUs(root string) int {
+	file, err := os.Open(filepath.Join(root, "stat"))
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = file.Close() }()
+	count := 0
+	for lines := bufio.NewScanner(file); lines.Scan(); {
+		name, _, _ := strings.Cut(lines.Text(), " ")
+		id, cpu := strings.CutPrefix(name, "cpu")
+		if !cpu {
+			break
+		}
+		if _, err := strconv.Atoi(id); err == nil {
+			count++
+		}
+	}
+	return count
 }
 
 func readLinuxUsageProcess(root, pid string, ticksPerSecond uint32) (ProcessUsageReading, bool) {
@@ -96,7 +117,33 @@ func readLinuxUsageProcess(root, pid string, ticksPerSecond uint32) (ProcessUsag
 	return parseLinuxProcessUsage(string(stat), ticksPerSecond)
 }
 
-func recheckLinuxUsage(processes map[int]ProcessUsageReading, order []int, read func(pid int) (ProcessUsageReading, bool)) {
+func recheckLinuxUsage(before, processes map[int]ProcessUsageReading, order []int, read func(pid int) (ProcessUsageReading, bool)) {
+	// If a child vanished before its slot was read, the earlier parent reading may lack its reaped time.
+	var parents []int
+	for pid, old := range before {
+		if !sameUsageProcess(old, processes[pid]) {
+			parents = append(parents, old.Parent)
+		}
+	}
+	refreshed := make(map[int]bool, len(parents))
+	for len(parents) > 0 {
+		pid := parents[len(parents)-1]
+		parents = parents[:len(parents)-1]
+		parent := processes[pid]
+		if refreshed[pid] || !sameUsageProcess(before[pid], parent) {
+			continue
+		}
+		refreshed[pid] = true
+		now, ok := read(pid)
+		if !ok || !sameUsageProcess(parent, now) {
+			delete(processes, pid)
+			parents = append(parents, parent.Parent)
+			continue
+		}
+		now.BornAt = parent.BornAt
+		processes[pid] = now
+		order = append(order, pid)
+	}
 	reapers := map[int]bool{}
 	var stale []int
 	for _, pid := range slices.Backward(order) {
@@ -115,13 +162,31 @@ func recheckLinuxUsage(processes map[int]ProcessUsageReading, order []int, read 
 	if len(stale) == 0 {
 		return
 	}
+	// A child may exit between the parent read and the final child check.
+	// Skip this tree across the uncertain sample if the reaped counter changed meanwhile.
+	checked := map[int]bool{}
+	for _, pid := range stale {
+		parentPID := processes[pid].Parent
+		if checked[parentPID] {
+			continue
+		}
+		checked[parentPID] = true
+		parent := processes[parentPID]
+		now, ok := read(parentPID)
+		if !ok || !sameUsageProcess(parent, now) || parent.Reaped != now.Reaped {
+			parent.incomplete = true
+			processes[parentPID] = parent
+		}
+	}
 	children := usageChildren(processes)
-	for len(stale) > 0 {
-		pid := stale[len(stale)-1]
-		stale = stale[:len(stale)-1]
-		if _, ok := processes[pid]; ok {
-			delete(processes, pid)
-			stale = append(stale, children[pid]...)
+	for _, pid := range stale {
+		delete(processes, pid)
+		// A subreaper may adopt the descendants; retain their counters for the next sample.
+		for _, child := range children[pid] {
+			if reading, ok := processes[child]; ok {
+				reading.Parent, reading.incomplete = 0, true
+				processes[child] = reading
+			}
 		}
 	}
 }

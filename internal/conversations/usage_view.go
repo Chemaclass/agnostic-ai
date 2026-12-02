@@ -36,6 +36,7 @@ func (s *Scanner) FillCPU(view *View) {
 	s.cpuMu.Lock()
 	defer s.cpuMu.Unlock()
 	if view.cpuRead < s.cpuApplied {
+		view.CPUSampling = s.cpuActive.Load()
 		return
 	}
 	s.cpuApplied = view.cpuRead
@@ -55,7 +56,7 @@ func (s *Scanner) FillCPU(view *View) {
 	now := s.Now().Truncate(cpuSampleInterval)
 	if !now.Equal(s.cpu.at) {
 		s.cpu.at = now
-		sample, err := s.Processes.Usage()
+		sample, err := s.Processes.Usage(s.cpu.last)
 		if err != nil {
 			s.cpu = cpuUsageCache{at: now}
 			return
@@ -74,8 +75,16 @@ func (s *Scanner) FillCPU(view *View) {
 			}
 		}
 	}
-	view.fillCPU(s.cpu.usage, runtime.NumCPU(), func(ref Ref, root cpuRoot) bool {
-		return s.cpu.last.Instant || s.cpu.ready[ref] == root.pid
+	s.cpu.fill(view)
+}
+
+func (cache cpuUsageCache) fill(view *View) {
+	cores := cache.last.Cores
+	if cores == 0 {
+		cores = runtime.NumCPU()
+	}
+	view.fillCPU(cache.usage, cores, func(ref Ref, root cpuRoot) bool {
+		return cache.sampled[ref] == root.pid && (cache.last.Instant || cache.ready[ref] == root.pid)
 	})
 }
 
@@ -118,7 +127,7 @@ func (v *View) fillCPU(usage cpuUsage, cores int, ready func(Ref, cpuRoot) bool)
 		row := &v.Conversations[i]
 		ref := Ref{Tool: row.Tool, ID: row.ID}
 		root := v.cpuRoots[ref]
-		if row.Activity != ActivityWorking || sessions[root.pid] != 1 || !root.observed(usage.current) || !ready(ref, root) {
+		if !row.workingForCPU() || sessions[root.pid] != 1 || !root.observed(usage.current) || !ready(ref, root) {
 			continue
 		}
 		if percent, known := usage.percent(root.pids(usage.current)); known {
@@ -134,8 +143,12 @@ func shownCPU(percent float64, cores int) int {
 	return min(int(math.Round(percent)), cores*100)
 }
 
+func (c Conversation) workingForCPU() bool {
+	return c.Activity == ActivityWorking || (c.Activity == "" || c.Activity == ActivityIdle) && c.WorkingSubagents != nil && *c.WorkingSubagents > 0
+}
+
 func (c Conversation) workingPID() int {
-	if !c.Live || c.Activity != ActivityWorking || c.State != StateWorking || c.App == AppCloud {
+	if c.cpuOutsideScope || !c.Live || !c.workingForCPU() || c.State != StateWorking || c.App == AppCloud {
 		return 0
 	}
 	if c.process != nil {
@@ -153,7 +166,7 @@ func (s *Scanner) attachPaneCPU(rows []Conversation, readTable func() ([]Process
 	}
 	for i := range rows {
 		row := &rows[i]
-		if !row.Live || row.Activity != ActivityWorking || !slices.ContainsFunc(row.Helpers, func(h helper) bool {
+		if !row.Live || !row.workingForCPU() || !slices.ContainsFunc(row.Helpers, func(h helper) bool {
 			return h.Reach == reachPane
 		}) {
 			continue

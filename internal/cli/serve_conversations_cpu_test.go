@@ -17,7 +17,7 @@ type workingCPUProcesses struct {
 	read func() conversations.ProcessUsageSample
 }
 
-func (p workingCPUProcesses) Usage() (conversations.ProcessUsageSample, error) {
+func (p workingCPUProcesses) Usage(conversations.ProcessUsageSample) (conversations.ProcessUsageSample, error) {
 	return p.read(), nil
 }
 

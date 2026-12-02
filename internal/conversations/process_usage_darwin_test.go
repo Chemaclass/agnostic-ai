@@ -23,7 +23,7 @@ func TestParseDarwinProcessUsage_KeepsOnlyUsableSamples(t *testing.T) {
 }
 
 func TestReadSystemProcessUsage_ReadsTheCurrentMacProcess(t *testing.T) {
-	sample, err := readSystemProcessUsage()
+	sample, err := readSystemProcessUsage(ProcessUsageSample{})
 	if err != nil {
 		t.Fatal(err)
 	}

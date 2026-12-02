@@ -10,8 +10,8 @@ import (
 
 const windowsFiletimeTick = 100 * time.Nanosecond
 
-func readSystemProcessUsage() (ProcessUsageSample, error) {
-	sample := ProcessUsageSample{TakenAt: time.Now(), Processes: map[int]ProcessUsageReading{}}
+func readSystemProcessUsage(_ ProcessUsageSample) (ProcessUsageSample, error) {
+	sample := ProcessUsageSample{TakenAt: time.Now(), Cores: int(windows.GetActiveProcessorCount(windows.ALL_PROCESSOR_GROUPS)), Processes: map[int]ProcessUsageReading{}}
 	err := visitWindowsProcesses(func(entry *windows.ProcessEntry32) {
 		times, runs := readWindowsProcessTimes(entry.ProcessID)
 		if !runs || times.created == 0 {

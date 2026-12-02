@@ -286,8 +286,9 @@ type Conversation struct {
 	ClaimConflicts []MailboxConflict `json:"claimConflicts,omitempty"`
 
 	// process is the live process that holds it, for a focus route.
-	process *liveProcess
-	cpuPID  int
+	process         *liveProcess
+	cpuPID          int
+	cpuOutsideScope bool
 	// placed is where that session shows, when its terminal was found.
 	placed *placement
 	// lastTab is the tab an ended session, or a Claude Code background

@@ -197,6 +197,7 @@ describe('conversation CPU', () => {
   it('labels positive one-core percentages only for working local sessions', () => {
     const working = conversation({ live: true, activity: 'working', state: 'working', cpuPercent: 180 })
     expect(conversationCPU(working)).toBe('180%')
+    expect(conversationCPU({ ...working, activity: undefined, workingSubagents: 1 })).toBe('180%')
     expect(conversationCPU({ ...working, cloud: { id: 'shared-local', link: 'https://example.test' } })).toBe('180%')
     const hidden: Partial<Conversation>[] = [
       { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },

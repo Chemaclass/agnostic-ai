@@ -36,6 +36,7 @@ func TestParseLinuxProcessUsage_RejectsInvalidCounters(t *testing.T) {
 
 func TestReadLinuxProcessUsage_SkipsProcessesItCannotRead(t *testing.T) {
 	root := t.TempDir()
+	write(t, filepath.Join(root, "stat"), "cpu 1 2 3\ncpu0 1 2 3\ncpu2 1 2 3\nintr 12\n")
 	for _, pid := range []int{20, 42, 66, 77} {
 		if err := os.Mkdir(filepath.Join(root, strconv.Itoa(pid)), 0o700); err != nil {
 			t.Fatal(err)
@@ -54,7 +55,10 @@ func TestReadLinuxProcessUsage_SkipsProcessesItCannotRead(t *testing.T) {
 		want = 1
 	}
 
-	sample, err := readLinuxProcessUsage(root, 100)
+	sample, err := readLinuxProcessUsage(root, 100, ProcessUsageSample{})
+	if sample.Cores != 2 {
+		t.Errorf("machine cores = %d, want 2", sample.Cores)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +75,7 @@ func TestReadLinuxProcessUsage_BoundsBirthFromUptimeAndStartTicks(t *testing.T) 
 	write(t, filepath.Join(root, "uptime"), "120.25 420.00\n")
 	write(t, filepath.Join(root, "20", "stat"), linuxProcessStat(20, "worker", 1, 1, 2, 3, 4, 123))
 	before := time.Now()
-	sample, err := readLinuxProcessUsage(root, 100)
+	sample, err := readLinuxProcessUsage(root, 100, ProcessUsageSample{})
 	after := time.Now()
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +94,78 @@ func TestLatestLinuxBoot_UsesTheClockWhenProcHasNoUptime(t *testing.T) {
 	}
 }
 
+func TestRecheckLinuxUsage_DetectsAChildReapedAfterItsParentWasSampled(t *testing.T) {
+	at := time.Unix(100, 0)
+	before := ProcessUsageSample{TakenAt: at, ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 1}, 11: {Parent: 10, Started: 2, Own: time.Minute},
+	}}
+	current := ProcessUsageSample{TakenAt: at.Add(time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 1},
+	}}
+	credited := ProcessUsageReading{Started: 1, Reaped: time.Minute}
+	recheckLinuxUsage(before.Processes, current.Processes, []int{10}, func(pid int) (ProcessUsageReading, bool) {
+		if pid != 10 {
+			t.Errorf("reread PID %d, want the parent", pid)
+		}
+		return credited, true
+	})
+	next := ProcessUsageSample{TakenAt: at.Add(2 * time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{10: credited}}
+	if percent, known := newCPUUsage(current, next).percent([]int{10}); !known || percent != 0 {
+		t.Errorf("idle interval = %v%%, %t, want 0%%", percent, known)
+	}
+}
+
+func TestRecheckLinuxUsage_ExcludesAnIntervalWhenASecondChildIsReapedDuringRecheck(t *testing.T) {
+	at := time.Unix(100, 0)
+	before := ProcessUsageSample{TakenAt: at, ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 1}, 11: {Parent: 10, Started: 2, Own: time.Second}, 12: {Parent: 10, Started: 3, Own: time.Minute},
+	}}
+	current := ProcessUsageSample{TakenAt: at.Add(time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 1}, 12: before.Processes[12],
+	}}
+	final := ProcessUsageReading{Started: 1, Reaped: time.Minute + time.Second}
+	parents := 0
+	recheckLinuxUsage(before.Processes, current.Processes, []int{10, 12}, func(pid int) (ProcessUsageReading, bool) {
+		if pid != 10 {
+			return ProcessUsageReading{}, false
+		}
+		parents++
+		if parents == 1 {
+			return ProcessUsageReading{Started: 1, Reaped: time.Second}, true
+		}
+		return final, true
+	})
+	next := ProcessUsageSample{TakenAt: at.Add(2 * time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{10: final}}
+	current.Processes[20] = ProcessUsageReading{Started: 4}
+	next.Processes[20] = ProcessUsageReading{Started: 4, Own: 500 * time.Millisecond}
+	if percent, known := newCPUUsage(current, next).percent([]int{10, 20}); !known || percent != 50 {
+		t.Errorf("unrelated working session = %v%%, %t, want 50%%", percent, known)
+	}
+	if percent, _ := newCPUUsage(current, next).percent([]int{10}); percent != 0 {
+		t.Errorf("idle interval = %v%% after sibling exit, want 0%%", percent)
+	}
+}
+
+func TestRecheckLinuxUsage_KeepsTheBaselineWhenASubreaperAdoptsAGrandchild(t *testing.T) {
+	at := time.Unix(100, 0)
+	parent := ProcessUsageReading{Started: 1, Reaped: time.Second}
+	grandchild := ProcessUsageReading{Parent: 11, Started: 3, Own: time.Minute}
+	before := ProcessUsageSample{TakenAt: at, ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: parent, 11: {Parent: 10, Started: 2}, 12: grandchild,
+	}}
+	recheckLinuxUsage(nil, before.Processes, []int{12, 11, 10}, func(pid int) (ProcessUsageReading, bool) {
+		if pid == 10 {
+			return parent, true
+		}
+		return ProcessUsageReading{}, false
+	})
+	grandchild.Parent = 10
+	next := ProcessUsageSample{TakenAt: at.Add(time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{10: parent, 12: grandchild}}
+	if percent, _ := newCPUUsage(before, next).percent([]int{10}); percent != 0 {
+		t.Errorf("idle tree after adoption = %v%%, want 0%%", percent)
+	}
+}
+
 func TestRecheckLinuxUsage_DoesNotCountAReapedChildTwice(t *testing.T) {
 	const parentPID, childPID = 20, 10
 	at := time.Date(2026, time.December, 2, 15, 0, 0, 0, time.UTC)
@@ -99,7 +175,10 @@ func TestRecheckLinuxUsage_DoesNotCountAReapedChildTwice(t *testing.T) {
 	current := ProcessUsageSample{TakenAt: at.Add(time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{
 		parentPID: {Started: 1, Reaped: time.Second}, childPID: {Parent: parentPID, Started: 2, Own: time.Second},
 	}}
-	recheckLinuxUsage(current.Processes, []int{childPID, parentPID}, func(pid int) (ProcessUsageReading, bool) {
+	recheckLinuxUsage(before.Processes, current.Processes, []int{childPID, parentPID}, func(pid int) (ProcessUsageReading, bool) {
+		if pid == parentPID {
+			return current.Processes[parentPID], true
+		}
 		if pid != childPID {
 			t.Errorf("unexpected stat reread for PID %d", pid)
 		}
@@ -122,11 +201,13 @@ func TestRecheckLinuxUsage_KeepsStableProcessesAndDiscardsStaleBranches(t *testi
 		21: {Parent: 20, Started: 2},
 	}
 	rechecked := 0
-	recheckLinuxUsage(processes, []int{10, 11, 12, 13, 15, 20, 21, 30}, func(pid int) (ProcessUsageReading, bool) {
+	recheckLinuxUsage(nil, processes, []int{10, 11, 12, 13, 15, 20, 21, 30}, func(pid int) (ProcessUsageReading, bool) {
 		rechecked++
 		switch pid {
 		case 10:
 			return ProcessUsageReading{Parent: 20, Started: 4}, true
+		case 20:
+			return processes[pid], true
 		case 12:
 			return processes[pid], true
 		case 13:
@@ -136,10 +217,13 @@ func TestRecheckLinuxUsage_KeepsStableProcessesAndDiscardsStaleBranches(t *testi
 			return ProcessUsageReading{}, false
 		}
 	})
-	if rechecked != 3 {
-		t.Errorf("stat rereads = %d, want the three earlier children of the reaping process", rechecked)
+	if rechecked != 4 {
+		t.Errorf("stat rereads = %d, want the three earlier children and their reaping parent", rechecked)
 	}
-	for _, stale := range []int{10, 11, 13} {
+	if detached := processes[11]; detached.Parent != 0 || !detached.incomplete || detached.Started != 3 {
+		t.Errorf("dropped branch descendant = %+v, want retained counters with uncertain ownership", detached)
+	}
+	for _, stale := range []int{10, 13} {
 		if _, ok := processes[stale]; ok {
 			t.Errorf("stale PID %d remained in the sample", stale)
 		}
@@ -152,7 +236,7 @@ func TestRecheckLinuxUsage_KeepsStableProcessesAndDiscardsStaleBranches(t *testi
 }
 
 func TestReadSystemProcessUsage_ReadsTheCurrentLinuxProcess(t *testing.T) {
-	sample, err := readSystemProcessUsage()
+	sample, err := readSystemProcessUsage(ProcessUsageSample{})
 	if err != nil {
 		t.Fatal(err)
 	}

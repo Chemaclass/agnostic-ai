@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -74,6 +75,35 @@ func TestProcessUsage_CountsNewChildDuringCounterInterval(t *testing.T) {
 	}
 }
 
+func TestWorkingPID_UsesDesktopLockWithoutChangingItsRoute(t *testing.T) {
+	scanner, stores := testScanner(t, nil, fakeProcesses{held: map[string]int{"desktop.lock": 42}})
+	dir := filepath.Join(stores.CodexDir, "thread-writer-locks")
+	write(t, filepath.Join(dir, "desktop.lock"), "")
+	rows := []Conversation{{ID: "desktop", App: AppDesktop, Activity: ActivityWorking, State: StateWorking, Open: Route{Kind: RouteLink}}}
+	if _, err := scanner.markLiveCodexThreads(rows, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows[0].workingPID(); got != 42 || rows[0].Open.Kind != RouteLink {
+		t.Errorf("desktop PID = %d, route = %s, want 42 and link", got, rows[0].Open.Kind)
+	}
+}
+
+func TestScopedCodexCPU_LeavesOutAWriterSharedWithAnotherProject(t *testing.T) {
+	one := filepath.Join(t.TempDir(), "one")
+	two := filepath.Join(t.TempDir(), "two")
+	rows := []Conversation{
+		{ID: "first", Folder: one, Live: true, Activity: ActivityWorking, State: StateWorking, cpuPID: 42},
+		{ID: "second", Folder: two, Live: true, Activity: ActivityWorking, State: StateWorking, cpuPID: 42},
+		{ID: "independent", Folder: one, Live: true, Activity: ActivityWorking, State: StateWorking, cpuPID: 16},
+		{ID: "shared-helper", Folder: one, Live: true, Activity: ActivityWorking, State: StateWorking, cpuPID: 20,
+			Helpers: []helper{{cpuRoot: cpuRoot{pid: 42}}}},
+	}
+	scoped := withinCodex(rows, []string{one})
+	if len(scoped) != 3 || scoped[0].workingPID() != 0 || scoped[1].workingPID() != 16 || scoped[2].workingPID() != 0 {
+		t.Errorf("scoped rows = %+v, want only the independent CPU reading", scoped)
+	}
+}
+
 func TestWorkingPID_UsesKnownWorkingLocalSessions(t *testing.T) {
 	active := Conversation{Live: true, Activity: ActivityWorking, State: StateWorking, App: AppCLI, process: &liveProcess{PID: 10}}
 	for _, test := range []struct {
@@ -84,6 +114,8 @@ func TestWorkingPID_UsesKnownWorkingLocalSessions(t *testing.T) {
 		{"working", func(*Conversation) {}, 10},
 		{"waiting", func(c *Conversation) { c.Activity = ActivityWaiting }, 0},
 		{"idle", func(c *Conversation) { c.Activity = ActivityIdle }, 0},
+		{"idle parent with a working helper", func(c *Conversation) { c.Activity = ActivityIdle; count := 1; c.WorkingSubagents = &count }, 10},
+		{"Codex parent with a working helper", func(c *Conversation) { c.Activity = ""; count := 1; c.WorkingSubagents = &count }, 10},
 		{"archived", func(c *Conversation) { c.State = StateCompleted }, 0},
 		{"cloud", func(c *Conversation) { c.App = AppCloud }, 0},
 		{"unknown PID", func(c *Conversation) { c.process = nil }, 0},
@@ -167,7 +199,7 @@ type cpuSampleProcesses struct {
 	read func() ProcessUsageSample
 }
 
-func (p cpuSampleProcesses) Usage() (ProcessUsageSample, error) {
+func (p cpuSampleProcesses) Usage(ProcessUsageSample) (ProcessUsageSample, error) {
 	return p.read(), nil
 }
 
@@ -239,9 +271,20 @@ func TestFillCPU_RejectsReusedPIDAndKeepsNewerScanState(t *testing.T) {
 	if current.CPUTotalPercent != 0 || current.Conversations[0].CPUPercent != 0 {
 		t.Errorf("cached proof included a process born after the read: %+v", current.Conversations)
 	}
+	current.cpuRead = 3
+	second := Ref{Tool: ToolClaude, ID: "second"}
+	now = now.Add(cpuSampleInterval)
+	current.cpuRoots[ref] = cpuRoot{pid: 10, observedAt: now}
+	current.cpuRoots[second] = current.cpuRoots[ref]
+	scanner.FillCPU(&current)
+	older := View{cpuRead: 2, Conversations: []Conversation{row}, cpuRoots: map[Ref]cpuRoot{ref: current.cpuRoots[ref]}}
+	scanner.FillCPU(&older)
+	if !older.CPUSampling || older.Conversations[0].CPUPercent != 0 || older.CPUTotalPercent != 0 {
+		t.Errorf("superseded scan attributed a newer shared sample: %+v", older)
+	}
 	idle := View{cpuRead: 1}
 	scanner.FillCPU(&idle)
-	if scanner.CPUStamp() == "" {
-		t.Error("the older idle view stopped sampling for the newer working view")
+	if scanner.CPUStamp() == "" || !idle.CPUSampling {
+		t.Error("the older response or server stopped polling while a newer scan was working")
 	}
 }

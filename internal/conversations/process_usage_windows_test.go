@@ -16,9 +16,12 @@ func TestReadSystemProcessUsage_ReadsWindowsCreationAndCPUTime(t *testing.T) {
 	ticks := func(value windows.Filetime) uint64 {
 		return uint64(value.HighDateTime)<<32 | uint64(value.LowDateTime)
 	}
-	sample, err := readSystemProcessUsage()
+	sample, err := readSystemProcessUsage(ProcessUsageSample{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if expected := int(windows.GetActiveProcessorCount(windows.ALL_PROCESSOR_GROUPS)); sample.Cores != expected || expected <= 0 {
+		t.Errorf("logical cores = %d, want all %d active processors", sample.Cores, expected)
 	}
 	process, ok := sample.Processes[os.Getpid()]
 	minimum := time.Duration(ticks(kernel)+ticks(user)) * 100

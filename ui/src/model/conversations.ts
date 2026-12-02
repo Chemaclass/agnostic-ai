@@ -120,8 +120,9 @@ export function mergePages(pages: Pick<ConversationsView, 'conversations'>[]): C
   return [...rows.values()].sort(newestFirst)
 }
 
-export function conversationCPU({ activity, app, cpuPercent, live, state }: Conversation): string | undefined {
-  if (!live || activity !== 'working' || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
+export function conversationCPU({ activity, app, cpuPercent, live, state, workingSubagents }: Conversation): string | undefined {
+  const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
+  if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
   if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
   return cpuPercent !== undefined && cpuPercent > 0 ? `${cpuPercent}%` : undefined
 }

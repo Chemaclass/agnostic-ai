@@ -1231,8 +1231,9 @@ export function detailsOf(conversation, now, names = new Map(), { includeTime = 
   return parts.join(' · ')
 }
 
-export function cpuPercentOf({ activity, app, cpuPercent, live, state }) {
-  if (!live || activity !== 'working' || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
+export function cpuPercentOf({ activity, app, cpuPercent, live, state, workingSubagents }) {
+  const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
+  if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
   if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
   return Number.isSafeInteger(cpuPercent) && cpuPercent > 0 ? `${cpuPercent}%` : undefined
 }

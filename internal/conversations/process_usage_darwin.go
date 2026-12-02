@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func readSystemProcessUsage() (ProcessUsageSample, error) {
+func readSystemProcessUsage(_ ProcessUsageSample) (ProcessUsageSample, error) {
 	out, err := ps("-axo", "pid=,ppid=,pcpu=,lstart=")
 	if err != nil {
 		return ProcessUsageSample{}, err
