@@ -1,7 +1,7 @@
 // The Conversations page groups and nests rows by what needs attention.
 
-import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.js'
-import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.js'
+import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.mjs'
+import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
 import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell } from '../contract'
 import { plural } from './format'
 

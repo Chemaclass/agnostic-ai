@@ -1,6 +1,6 @@
 // What the list shows, worked out from the rows the shell sends. No DOM here.
 
-import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.js'
+import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.mjs'
 
 export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, workingHelpersOf }
 
