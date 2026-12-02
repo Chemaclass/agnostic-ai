@@ -29,16 +29,6 @@ const (
 	conversationSendPath        = "/api/conversations/send"
 )
 
-// conversationPaths are the endpoints conversationsHandler serves. The
-// mux mounts each one and serializeAPI leaves each out of its lock.
-var conversationPaths = []string{
-	conversationsViewPath, conversationOpenPath, conversationMarkPath, conversationRenamePath,
-	conversationDeletePath, conversationSendPath, conversationStopShellPath, conversationStopSessionPath,
-	mailboxSendPath, mailboxThreadsPath, mailboxThreadPath, mailboxStagePath, mailboxRefsPath,
-	mailboxClaimsPath, mailboxClaimPath, mailboxReleasePath, mailboxDismissPath, mailboxHandoffPath,
-	mailboxApprovePath, mailboxQueuePath, mailboxSettingsPath,
-}
-
 // maxConversationOpenBytes bounds an open request: a tool, an id, an editor and a helper.
 const maxConversationOpenBytes = 4 << 10
 
@@ -172,33 +162,6 @@ func (h *conversationsHandler) firstPage(ctx context.Context) (conversations.Vie
 		folder = opts.Within[0]
 	}
 	return h.scanner.Scan(ctx, opts), folder
-}
-
-func (h *conversationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch r.URL.Path {
-	case conversationsViewPath:
-		h.view(w, r)
-	case conversationOpenPath:
-		h.open(w, r)
-	case conversationMarkPath:
-		h.mark(w, r)
-	case conversationRenamePath:
-		h.rename(w, r)
-	case conversationDeletePath:
-		h.delete(w, r)
-	case conversationSendPath:
-		h.send(w, r)
-	case conversationStopShellPath:
-		h.stopShell(w, r)
-	case conversationStopSessionPath:
-		h.stopSession(w, r)
-	case mailboxSendPath, mailboxThreadsPath, mailboxThreadPath, mailboxStagePath, mailboxRefsPath,
-		mailboxClaimsPath, mailboxClaimPath, mailboxReleasePath, mailboxDismissPath, mailboxHandoffPath,
-		mailboxApprovePath, mailboxQueuePath, mailboxSettingsPath:
-		h.serveMailbox(w, r)
-	default:
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "no endpoint at " + r.URL.Path})
-	}
 }
 
 func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {

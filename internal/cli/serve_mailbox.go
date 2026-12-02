@@ -43,71 +43,43 @@ func mailboxOriginStatus(r *http.Request) int {
 	return requestOriginStatus(r.WithContext(context.Background()))
 }
 
-func (h *conversationsHandler) serveMailbox(w http.ResponseWriter, r *http.Request) {
-	store, ok := h.mailboxStore()
-	if !ok {
-		writeEditJSON(w, http.StatusNotFound, editError{Error: "Open the companion to use the mailbox."})
-		return
-	}
-	if status := mailboxOriginStatus(r); status != 0 {
-		writeEditJSON(w, status, editError{Error: "The mailbox is available from the local server origin only."})
-		return
-	}
-	switch r.URL.Path {
-	case mailboxThreadsPath:
-		h.readMailboxThreads(w, r, store)
-		return
-	case mailboxClaimsPath:
-		h.readMailboxClaims(w, r, store)
-		return
-	case mailboxSettingsPath:
-		if r.Method == http.MethodGet {
-			writeEditJSON(w, http.StatusOK, store.Settings())
+type mailboxAction func(http.ResponseWriter, *http.Request, mailbox.Store)
+
+func (h *conversationsHandler) mailboxRoute(next mailboxAction) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		store, ok := h.mailboxStore()
+		if !ok {
+			writeEditJSON(w, http.StatusNotFound, editError{Error: "Open the companion to use the mailbox."})
 			return
 		}
-	}
-	if status, message := editRequestGuard(r); status != 0 {
-		writeEditJSON(w, status, editError{Error: message})
-		return
-	}
-	if mailboxNeedsCompanion(r.URL.Path) && !h.companion.allows(r) {
-		writeEditJSON(w, http.StatusForbidden, editError{Error: "Change the mailbox from the companion that started this server."})
-		return
-	}
-	switch r.URL.Path {
-	case mailboxSendPath:
-		h.sendMailboxMessage(w, r, store)
-	case mailboxThreadPath:
-		h.changeMailboxThread(w, r, store)
-	case mailboxStagePath:
-		h.stageMailboxMessage(w, r, store)
-	case mailboxRefsPath:
-		h.readMailboxRefs(w, r)
-	case mailboxClaimPath, mailboxReleasePath:
-		h.changeMailboxClaim(w, r, store)
-	case mailboxDismissPath:
-		h.dismissMailboxConflict(w, r, store)
-	case mailboxHandoffPath:
-		h.answerMailboxHandoff(w, r, store)
-	case mailboxApprovePath:
-		approveMailboxMessage(w, r, store)
-	case mailboxQueuePath:
-		queueMailboxMessage(w, r, store)
-	case mailboxSettingsPath:
-		saveMailboxSettings(w, r, store, h.companion)
+		if status := mailboxOriginStatus(r); status != 0 {
+			writeEditJSON(w, status, editError{Error: "The mailbox is available from the local server origin only."})
+			return
+		}
+		next(w, r, store)
 	}
 }
 
-// mailboxNeedsCompanion reports whether a change route records a
-// person's action, so only a request with the companion's secret may
-// call it. A send without it counts as an agent's, refs only reads, and
-// settings check the secret only for the change that loosens them.
-func mailboxNeedsCompanion(path string) bool {
-	switch path {
-	case mailboxSendPath, mailboxRefsPath, mailboxSettingsPath:
-		return false
+func (h *conversationsHandler) mailboxPost(next mailboxAction, needsCompanion bool) http.HandlerFunc {
+	return h.mailboxRoute(func(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
+		if status, message := editRequestGuard(r); status != 0 {
+			writeEditJSON(w, status, editError{Error: message})
+			return
+		}
+		if needsCompanion && !h.companion.allows(r) {
+			writeEditJSON(w, http.StatusForbidden, editError{Error: "Change the mailbox from the companion that started this server."})
+			return
+		}
+		next(w, r, store)
+	})
+}
+
+func readMailboxSettings(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
+	if r.Method != http.MethodGet {
+		writeEditJSON(w, http.StatusMethodNotAllowed, editError{Error: "use POST"})
+		return
 	}
-	return true
+	writeEditJSON(w, http.StatusOK, store.Settings())
 }
 
 func writeMailboxError(w http.ResponseWriter, err error) {
@@ -535,7 +507,7 @@ func queueMailboxMessage(w http.ResponseWriter, r *http.Request, store mailbox.S
 
 // saveMailboxSettings turns approval of agent sends on, or off only with
 // the companion's secret.
-func saveMailboxSettings(w http.ResponseWriter, r *http.Request, store mailbox.Store, secret companionSecret) {
+func (h *conversationsHandler) saveMailboxSettings(w http.ResponseWriter, r *http.Request, store mailbox.Store) {
 	var req struct {
 		ApproveAgentSends *bool `json:"approveAgentSends"`
 	}
@@ -547,7 +519,7 @@ func saveMailboxSettings(w http.ResponseWriter, r *http.Request, store mailbox.S
 		writeMailboxError(w, mailbox.NewRefusal("format"))
 		return
 	}
-	if !*req.ApproveAgentSends && !secret.allows(r) {
+	if !*req.ApproveAgentSends && !h.companion.allows(r) {
 		writeEditJSON(w, http.StatusForbidden, editError{Error: "Only the companion can turn off approval of agent messages."})
 		return
 	}
