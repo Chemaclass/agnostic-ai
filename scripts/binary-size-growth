@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Keep native handler types and their JSON field order when grouping hooks for eight tools.
-45056
+# Sample CPU use across each working session and its child processes.
+69632
