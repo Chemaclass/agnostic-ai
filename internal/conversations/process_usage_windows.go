@@ -3,6 +3,7 @@ package conversations
 import (
 	"math"
 	"math/bits"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -22,6 +23,7 @@ func readSystemProcessUsage(_ ProcessUsageSample) (ProcessUsageSample, error) {
 			return
 		}
 		sample.Processes[int(entry.ProcessID)] = ProcessUsageReading{
+			codex:  strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "codex.exe"),
 			Parent: int(entry.ParentProcessID), Started: times.created, BornAt: windowsProcessBirth(times.created),
 			Own: time.Duration(ticks) * windowsFiletimeTick,
 		}

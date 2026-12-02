@@ -277,7 +277,9 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 	}
 	for lock, pid := range held {
 		if run, isRun := runOf[lock]; isRun {
-			runPIDs[run.ID] = pid
+			if pid > 0 {
+				runPIDs[run.ID] = pid
+			}
 			// A run that ends writes its last turn to its rollout.
 			if rollout, ok := s.codexRollout(run.RolloutPath); ok {
 				liveRollouts = append(liveRollouts, rollout)

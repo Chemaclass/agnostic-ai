@@ -19,6 +19,18 @@ func TestParseLinuxProcessUsage_ReadsCountersAfterTheWholeCommand(t *testing.T) 
 	}
 }
 
+func TestLinuxCPU_RecognizesCodexWithoutExternalCommands(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	rate, err := linuxClockTicks()
+	if err != nil || rate == 0 {
+		t.Fatalf("clock ticks = %d, %v", rate, err)
+	}
+	sample, ok := parseLinuxProcessUsage(linuxProcessStat(123, "codex", 42, 18, 12, 4, 3, 5600), rate)
+	if !ok || !sample.codex {
+		t.Errorf("Codex usage reading = %+v, %v", sample, ok)
+	}
+}
+
 func TestParseLinuxProcessUsage_RejectsInvalidCounters(t *testing.T) {
 	for _, line := range []string{
 		"123 (no remaining fields)",

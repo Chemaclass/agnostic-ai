@@ -9,12 +9,12 @@ import (
 
 func TestParseDarwinProcessUsage_KeepsOnlyUsableSamples(t *testing.T) {
 	const launched = "Wed Dec  2 17:00:00 2026"
-	out := " 20 1 184.5 " + launched + "\n 33 20 0.0 " + launched + "\nno row\n 99 20 NaN " + launched +
-		"\n 2 -1 1.0 " + launched + "\n 4 1 -3.1 " + launched + "\n 5 1 +Inf " + launched + "\n 6 1 1.0 Wed Dec 99 17:00:00 2026\n"
+	out := " 20 1 184.5 " + launched + " /Applications/Agent App/bin/codex\n 33 20 0.0 " + launched + " tail\nno row\n 99 20 NaN " + launched + " proc" +
+		"\n 2 -1 1.0 " + launched + " proc\n 4 1 -3.1 " + launched + " proc\n 5 1 +Inf " + launched + " proc\n 6 1 1.0 Wed Dec 99 17:00:00 2026 proc\n"
 	timeOfStart := time.Date(2026, time.December, 2, 17, 0, 0, 0, time.UTC)
 	bornAt := timeOfStart.Add(time.Second - time.Nanosecond)
 	want := map[int]ProcessUsageReading{
-		20: {Parent: 1, Percent: 184.5, Started: uint64(timeOfStart.Unix()), BornAt: bornAt},
+		20: {codex: true, Parent: 1, Percent: 184.5, Started: uint64(timeOfStart.Unix()), BornAt: bornAt},
 		33: {Parent: 20, Started: uint64(timeOfStart.Unix()), BornAt: bornAt},
 	}
 	if got := parseDarwinProcessUsage(out); !maps.Equal(got, want) {

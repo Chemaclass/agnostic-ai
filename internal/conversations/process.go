@@ -410,12 +410,24 @@ func newFileHolders() fileHolders {
 }
 
 func (h fileHolders) add(path string, pid int, command string) {
+	codexLock := isCodexWriterLock(path)
 	agent := agentCommands[command]
+	if codexLock {
+		agent = command == "codex"
+	}
 	if pid <= 0 || command == "sqlite3" || (h.byAgent[path] && !agent) {
 		return
 	}
+	if codexLock && h.byAgent[path] && h.pids[path] != pid {
+		pid = 0 // Several Codex processes hold this lock, so it has no unique owner.
+	}
+
 	h.pids[path] = pid
 	h.byAgent[path] = agent
+}
+
+func isCodexWriterLock(path string) bool {
+	return filepath.Ext(path) == ".lock" && filepath.Base(filepath.Dir(path)) == "thread-writer-locks"
 }
 
 // agentCommands are the process names an agent runs as: cursor-agent

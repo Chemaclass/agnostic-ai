@@ -18,6 +18,7 @@ type ProcessUsageReading struct {
 	Own, Reaped time.Duration
 	Percent     float64
 	incomplete  bool
+	codex       bool
 }
 
 func (SystemProcesses) Usage(previous ProcessUsageSample) (ProcessUsageSample, error) {

@@ -1,8 +1,12 @@
 package conversations
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -286,5 +290,87 @@ func TestFillCPU_RejectsReusedPIDAndKeepsNewerScanState(t *testing.T) {
 	scanner.FillCPU(&idle)
 	if scanner.CPUStamp() == "" || !idle.CPUSampling {
 		t.Error("the older response or server stopped polling while a newer scan was working")
+	}
+}
+
+func TestScan_UsesOnlyTheCodexWriterForCPU(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pids string
+		want int
+	}{
+		{"writer then reader", "p10\nccodex\nnLOCK\np20\nctail\nnLOCK", 1},
+		{"reader then writer", "p20\nctail\nnLOCK\np10\nccodex\nnLOCK", 1},
+		{"reader only", "p20\nctail\nnLOCK", 0},
+		{"two Codex processes", "p10\nccodex\nnLOCK\np30\nccodex\nnLOCK", 0},
+		{"repeated writer descriptor", "p10\nccodex\nnLOCK\nnLOCK", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var rollout string
+			scanner, stores := testScanner(t, func(ctx context.Context, db, query string) ([]json.RawMessage, error) {
+				return fakeStores(t, map[string]string{"state_5.sqlite|FROM threads": lines([]obj{{"id": idCache, "cwd": "/repo", "created_at_ms": 1762500000000, "updated_at_ms": 1762510000000, "originator": "codex-tui", "source": "cli", "name": "Running", "rollout_path": rollout}})})(ctx, db, query)
+			}, nil)
+			rollout = filepath.Join(stores.CodexDir, "sessions", "rollout.jsonl")
+			lock := filepath.Join(stores.CodexDir, "thread-writer-locks", idCache+".lock")
+			write(t, lock, "")
+			write(t, filepath.Join(stores.CodexDir, "state_5.sqlite"), "")
+			write(t, rollout, lines(obj{"type": "event_msg", "payload": obj{"type": "task_started"}}))
+			held := parseHolders(strings.ReplaceAll(tc.pids, "LOCK", lock), map[string]string{lock: lock})
+			born := time.Unix(1, 0)
+			scanner.Processes = cpuSampleProcesses{fakeProcesses: fakeProcesses{held: held}, read: func() ProcessUsageSample {
+				return ProcessUsageSample{Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: born, Percent: 1, codex: true}, 20: {BornAt: born, Percent: 88}, 30: {BornAt: born, Percent: 5, codex: true}}}
+			}}
+			view := scanner.Scan(context.Background(), ScanOptions{CPU: true})
+			scanner.FillCPU(&view)
+			row := byID(t, view, idCache)
+			if held[lock] == 0 {
+				reply := Open(context.Background(), row, scanner.Processes, nil)
+				if reply.Opened || reply.Command != "" {
+					t.Errorf("ambiguous holder offered to open a second session: %+v", reply)
+				}
+			}
+			if !row.Live || row.CPUPercent != tc.want || view.CPUTotalPercent != tc.want {
+				t.Errorf("live=%v row CPU=%d total CPU=%d, want live and %d%%", row.Live, row.CPUPercent, view.CPUTotalPercent, tc.want)
+			}
+		})
+	}
+}
+
+type failingCPUProcesses struct {
+	fakeProcesses
+	attempts int
+}
+
+func (p *failingCPUProcesses) Usage(ProcessUsageSample) (ProcessUsageSample, error) {
+	p.attempts++
+	if p.attempts == 1 {
+		return ProcessUsageSample{}, errors.New("process table unavailable")
+	}
+	return ProcessUsageSample{Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: time.Unix(1, 0), Percent: 25}}}, nil
+}
+
+func TestFillCPU_FailedSampleFallsBackAndRetries(t *testing.T) {
+	now := time.Unix(120, 0)
+	processes := &failingCPUProcesses{}
+	s := Scanner{Now: func() time.Time { return now }, Processes: processes}
+	scan := func() View {
+		v := View{cpuRoots: map[Ref]cpuRoot{{Tool: ToolClaude, ID: "busy"}: {pid: 10, observedAt: now}}}
+		s.FillCPU(&v)
+		return v
+	}
+	if v := scan(); v.CPUSampling || v.CPUTotalPercent != 0 {
+		t.Errorf("failed sample = %+v", v)
+	}
+	stamp := s.CPUStamp()
+	now = now.Add(5 * time.Second)
+	if v := scan(); v.CPUSampling || processes.attempts != 1 || s.CPUStamp() != stamp {
+		t.Errorf("fast retry at five seconds: sampling %v, attempts %d", v.CPUSampling, processes.attempts)
+	}
+	now = now.Add(25 * time.Second)
+	if s.CPUStamp() == stamp {
+		t.Error("unchanged ETag would prevent retry")
+	}
+	if v := scan(); !v.CPUSampling || v.CPUTotalPercent != 25 || processes.attempts != 2 {
+		t.Errorf("recovered sampling=%v total=%d attempts=%d", v.CPUSampling, v.CPUTotalPercent, processes.attempts)
 	}
 }

@@ -31,6 +31,14 @@ func linuxClockTicks() (uint32, error) {
 	if linuxClockRate.ticksPerSecond > 0 {
 		return linuxClockRate.ticksPerSecond, nil
 	}
+	const atClktck = 17 // Linux ELF auxiliary vector clock ticks per second.
+	auxv, _ := unix.Auxv()
+	for _, pair := range auxv {
+		if pair[0] == atClktck && pair[1] > 0 && pair[1] <= math.MaxUint32 {
+			linuxClockRate.ticksPerSecond = uint32(pair[1])
+			return linuxClockRate.ticksPerSecond, nil
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), psTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "getconf", "CLK_TCK").Output()
@@ -254,7 +262,8 @@ func parseLinuxProcessUsage(stat string, ticksPerSecond uint32) (ProcessUsageRea
 	}
 	own, ownOK := processTickDuration(ownUser, ownKernel, ticksPerSecond)
 	reaped, reapedOK := processTickDuration(reapedUser, reapedKernel, ticksPerSecond)
-	return ProcessUsageReading{Parent: parent, Started: started, Own: own, Reaped: reaped}, ownOK && reapedOK
+	_, command, found := strings.Cut(stat[:commandEnd], " (")
+	return ProcessUsageReading{Parent: parent, Started: started, Own: own, Reaped: reaped, codex: found && command == "codex"}, ownOK && reapedOK
 }
 
 func processTickDuration(user, kernel uint64, ticksPerSecond uint32) (time.Duration, bool) {

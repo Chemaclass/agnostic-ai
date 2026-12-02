@@ -9,10 +9,14 @@ import (
 	"time"
 )
 
-const cpuSampleInterval = 5 * time.Second
+const (
+	cpuSampleInterval = 5 * time.Second
+	cpuRetryInterval  = 30 * time.Second
+)
 
 type cpuUsageCache struct {
 	at      time.Time
+	retryAt time.Time
 	last    ProcessUsageSample
 	usage   cpuUsage
 	sampled map[Ref]int
@@ -20,45 +24,49 @@ type cpuUsageCache struct {
 }
 
 type cpuRoot struct {
+	codex      bool
 	pid        int
 	observedAt time.Time
 	helpers    []cpuRoot
 }
 
 func (s *Scanner) CPUStamp() string {
-	if !s.cpuActive.Load() {
+	interval := s.cpuInterval.Load()
+	if interval == 0 {
 		return ""
 	}
-	return strconv.FormatInt(s.Now().UnixNano()/int64(cpuSampleInterval), 10)
+	return strconv.FormatInt(s.Now().UnixNano()/interval, 10)
 }
 
 func (s *Scanner) FillCPU(view *View) {
 	s.cpuMu.Lock()
 	defer s.cpuMu.Unlock()
 	if view.cpuRead < s.cpuApplied {
-		view.CPUSampling = s.cpuActive.Load()
+		view.CPUSampling = s.cpuInterval.Load() == int64(cpuSampleInterval)
 		return
 	}
 	s.cpuApplied = view.cpuRead
-	active := len(view.cpuRoots) != 0
-	s.cpuActive.Store(active)
-	if !active {
+	if len(view.cpuRoots) == 0 {
+		s.cpuInterval.Store(0)
 		s.cpu = cpuUsageCache{}
 		return
 	}
-	view.CPUSampling = true
+	now := s.Now().Truncate(cpuSampleInterval)
+	if now.Before(s.cpu.retryAt) {
+		return
+	}
 	for ref, pid := range s.cpu.sampled {
 		if view.cpuRoots[ref].pid != pid {
 			delete(s.cpu.sampled, ref)
 			delete(s.cpu.ready, ref)
 		}
 	}
-	now := s.Now().Truncate(cpuSampleInterval)
 	if !now.Equal(s.cpu.at) {
 		s.cpu.at = now
 		sample, err := s.Processes.Usage(s.cpu.last)
 		if err != nil {
-			s.cpu = cpuUsageCache{at: now}
+			s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
+			s.cpuInterval.Store(int64(cpuRetryInterval))
 			return
 		}
 		s.cpu.usage = newCPUUsage(s.cpu.last, sample)
@@ -75,6 +83,8 @@ func (s *Scanner) FillCPU(view *View) {
 			}
 		}
 	}
+	s.cpuInterval.Store(int64(cpuSampleInterval))
+	view.CPUSampling = true
 	s.cpu.fill(view)
 }
 
@@ -90,7 +100,7 @@ func (cache cpuUsageCache) fill(view *View) {
 
 func (root cpuRoot) observed(sample ProcessUsageSample) bool {
 	reading, ok := sample.Processes[root.pid]
-	return ok && !reading.BornAt.IsZero() && !reading.BornAt.After(root.observedAt)
+	return ok && (!root.codex || reading.codex) && !reading.BornAt.IsZero() && !reading.BornAt.After(root.observedAt)
 }
 
 func (root cpuRoot) pids(sample ProcessUsageSample) []int {

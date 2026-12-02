@@ -134,11 +134,11 @@ type Scanner struct {
 	// search holds the latest search's matches for its later pages.
 	search keptSearch
 
-	cpuMu      sync.Mutex
-	cpu        cpuUsageCache
-	cpuActive  atomic.Bool
-	cpuReads   uint64
-	cpuApplied uint64
+	cpuMu       sync.Mutex
+	cpu         cpuUsageCache
+	cpuInterval atomic.Int64
+	cpuReads    uint64
+	cpuApplied  uint64
 
 	// lastReadMu guards lastRead apart from mu: an open reads it without
 	// waiting for a scan to end.
@@ -383,10 +383,12 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 				if read.cpuRoots == nil {
 					read.cpuRoots = make(map[Ref]cpuRoot)
 				}
-				root := cpuRoot{pid: pid, observedAt: c.readAt}
+				root := cpuRoot{pid: pid, observedAt: c.readAt, codex: c.Tool == ToolCodex}
 				for _, helper := range c.Helpers {
 					if helper.cpuRoot.pid > 0 {
-						root.helpers = append(root.helpers, helper.cpuRoot)
+						child := helper.cpuRoot
+						child.codex = helper.Tool == ToolCodex
+						root.helpers = append(root.helpers, child)
 					}
 				}
 				read.cpuRoots[Ref{Tool: c.Tool, ID: c.ID}] = root
