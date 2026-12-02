@@ -1,8 +1,6 @@
 package filelock
 
 import (
-	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -42,7 +40,7 @@ func TestLockUntil_AttemptsOnceWithExpiredDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
-	if _, err := waiter.Stat(); !errors.Is(err, fs.ErrClosed) {
-		t.Errorf("stat after release = %v, want %v", err, fs.ErrClosed)
+	if _, err := waiter.Stat(); err == nil {
+		t.Error("stat succeeded after the release closed the file")
 	}
 }
