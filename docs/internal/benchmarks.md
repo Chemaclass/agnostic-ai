@@ -255,7 +255,7 @@ The profile command returns nonzero for expected failure cases. Keep its actual 
 
 - `cutoff`: the locks written in the last week, named to `lsof`. It misses the old held lock, so an old open thread showed as closed.
 - `per-file`: every lock named to `lsof`, 128 at a time.
-- `under-folder`: one `lsof +D` run over the folder, then a check that `lsof` could reach each lock: one `lstat` per lock and one open per folder. This is what the scan uses since [#3527](https://github.com/Chemaclass/agnostic-ai/issues/3527).
+- `under-folder`: one `lsof +D` run over the folder, then a check that `lsof` could reach each lock: one `lstat` per lock and one open per folder. This is the `lsof` reader's scan since [#3527](https://github.com/Chemaclass/agnostic-ai/issues/3527). With `/proc` mounted, Linux checks process file handles directly.
 
 Measured 2026-11-17 on an Apple silicon Mac, `-benchtime 5x`, in milliseconds per scan:
 
