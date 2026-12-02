@@ -11,24 +11,28 @@ import (
 )
 
 func readNativeJSON[T any](path string, jsonc bool) (T, bool, error) {
-	data, found, err := readNativeJSONBytes(path, jsonc)
+	return readNativeJSONWithLabel[T](path, path, jsonc)
+}
+
+func readNativeJSONWithLabel[T any](path, label string, jsonc bool) (T, bool, error) {
+	data, found, err := readNativeJSONBytes(path, label, jsonc)
 	var doc T
 	if err != nil || !found {
 		return doc, found, err
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return doc, true, fmt.Errorf("parse %s: %w", path, err)
+		return doc, true, fmt.Errorf("parse %s: %w", label, err)
 	}
 	return doc, true, nil
 }
 
-func readNativeJSONBytes(path string, jsonc bool) ([]byte, bool, error) {
+func readNativeJSONBytes(path, label string, jsonc bool) ([]byte, bool, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("read %s: %w", path, err)
+		return nil, false, fmt.Errorf("read %s: %w", label, err)
 	}
 	if jsonc {
 		data, _ = adapters.StripJSONC(data)

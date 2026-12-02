@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -294,17 +293,9 @@ func importCodebuddyMarkdown(data []byte, dst string, kind spec.Kind) ([]byte, e
 	return raw, nil
 }
 func importCodebuddySettings(root, path string, src config.Sources) error {
-	data, err := os.ReadFile(filepath.Join(root, path))
-	if os.IsNotExist(err) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("read %s: %w", path, err)
-	}
-	data, _ = adapters.StripJSONC(data)
-	var native map[string]any
-	if err := json.Unmarshal(data, &native); err != nil {
-		return fmt.Errorf("parse %s: %w", path, err)
+	native, found, err := readNativeJSONWithLabel[map[string]any](filepath.Join(root, path), path, true)
+	if err != nil || !found {
+		return err
 	}
 	for _, key := range codebuddyMapKeys(native) {
 		if key == "env" || key == "apiKeyHelper" || key == "awsAuthRefresh" || key == "awsCredentialExport" || preview.CredentialKey(key) {
