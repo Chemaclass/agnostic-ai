@@ -393,16 +393,23 @@ func TestFillCPU_RetriesRoundedMacBirthWhenOwnershipCanBeReadAgain(t *testing.T)
 			scanner := Scanner{Now: func() time.Time { return now }, Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
 				return ProcessUsageSample{TakenAt: now, Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: bound, Percent: 80, codex: tc.tool == ToolCodex}}}
 			}}}
-			scan := func() View {
-				v := View{cpuRoots: map[Ref]cpuRoot{{Tool: tc.tool, ID: "busy"}: {pid: 10, observedAt: now, codex: tc.tool == ToolCodex}}}
+			scan := func(observedAt time.Time) View {
+				v := View{cpuRoots: map[Ref]cpuRoot{{Tool: tc.tool, ID: "busy"}: {pid: 10, observedAt: observedAt, codex: tc.tool == ToolCodex}}}
 				scanner.FillCPU(&v)
 				return v
 			}
-			if view := scan(); view.CPURefreshSeconds != tc.interval || view.CPUTotalPercent != 0 {
+			if view := scan(now); view.CPURefreshSeconds != tc.interval || view.CPUTotalPercent != 0 {
 				t.Errorf("first sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
 			}
+			firstObservation := now
 			now = now.Add(time.Duration(tc.interval) * time.Second)
-			if view := scan(); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 80 {
+			if tc.tool == ToolCodex {
+				if view := scan(firstObservation); view.CPURefreshSeconds != 30 || view.CPUTotalPercent != 0 {
+					t.Errorf("cached lock observation: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
+				}
+				now = now.Add(30 * time.Second)
+			}
+			if view := scan(now); view.CPURefreshSeconds != 5 || view.CPUTotalPercent != 80 {
 				t.Errorf("confirmed sample: refresh %d, total %d", view.CPURefreshSeconds, view.CPUTotalPercent)
 			}
 		})
