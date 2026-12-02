@@ -414,10 +414,14 @@ test('the preview approves, rejects and queues mailbox messages and keeps the ap
   assert.deepEqual(await (await fetch(preview.url + '/api/mailbox/settings')).json(), { approveAgentSends: false })
 })
 
-test('the preview answers the update entry: none by default, a newer release in its fixture', async (t) => {
+test('the preview reports the installed version even without an update entry', async (t) => {
   const plain = await startPreview({ port: 0 })
   t.after(plain.close)
-  assert.deepEqual(await (await fetch(plain.url + '/api/update')).json(), { state: 'unavailable' })
+  assert.deepEqual(await (await fetch(plain.url + '/api/update')).json(), { state: 'unavailable', current: '0.101.0' })
+
+  const dev = await startPreview({ port: 0, fixture: 'version-dev' })
+  t.after(dev.close)
+  assert.deepEqual(await (await fetch(dev.url + '/api/update')).json(), { state: 'unavailable' })
 
   const newer = await startPreview({ port: 0, fixture: 'update-available' })
   t.after(newer.close)

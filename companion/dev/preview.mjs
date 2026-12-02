@@ -53,8 +53,7 @@ function fixtureState(name, now) {
     appearance: { animate: true, dimWhenIdle: false, smallCompanion: false, presence: 'shown' },
     /** The stuck shells kept running, as the shell keeps them in its settings file. */
     keptShells: [],
-    /** The update entry; a terminal install has none yet. */
-    update: fixture.update ?? { state: 'unavailable' },
+    update: fixture.update ?? { state: 'unavailable', current: '0.101.0' },
     /** What waited in the last list, as the shell remembers it. */
     waitingSeen: waitingIn(conversations),
     /** What the preview's clipboard holds, as the shell would read it. */

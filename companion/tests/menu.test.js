@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { approvalsConfirmOf, approvalsStatusOf, companionApprovalsNeedSetup, escapeTarget, hideLabelOf, menuRowsOf, syncConfirmOf, syncFailureOf, syncResultOf, updateBadgeOf, updateFeed, updateConfirmOf, updateLabelOf, updateMessageOf } from '../frontend/model.js'
+import { approvalsConfirmOf, approvalsStatusOf, companionApprovalsNeedSetup, escapeTarget, hideLabelOf, installedVersionOf, menuRowsOf, syncConfirmOf, syncFailureOf, syncResultOf, updateBadgeOf, updateFeed, updateConfirmOf, updateLabelOf, updateMessageOf } from '../frontend/model.js'
 
 const { sections, updatesLabel, items } = JSON.parse(await readFile(new URL('../frontend/menu.json', import.meta.url), 'utf8'))
 const preferences = { shortcut: 'Ctrl+Alt+Space', sendShortcut: 'Ctrl+Alt+V', startAtLogin: true, checkForUpdates: true }
@@ -186,6 +186,13 @@ test('an update read that an event overtook does not overwrite the event', () =>
   showRead({ state: 'checking' })
   feed.since()({ state: 'idle' })
   assert.deepEqual(shown, ['available', 'idle'])
+})
+
+test('the footer names the installed Companion independently of the offered release and CLI', () => {
+  const update = { state: 'available', current: '0.101.0', version: '0.102.0', olderCLI: { version: '0.100.0' } }
+  assert.deepEqual(installedVersionOf(update), { text: 'v0.101.0', spoken: 'agnostic-ai Companion version 0.101.0' })
+  assert.deepEqual(installedVersionOf({ state: 'unavailable', current: '0.101.0' }), installedVersionOf(update))
+  assert.deepEqual(installedVersionOf({ state: 'unavailable' }), { text: 'dev', spoken: 'agnostic-ai Companion development build' })
 })
 
 test('the panel says each update step in plain words', () => {
