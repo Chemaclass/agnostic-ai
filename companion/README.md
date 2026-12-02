@@ -447,7 +447,7 @@ What you see is never older than this:
 - `frontend/panel-approvals.js`: the approvals rows' status line, the question before a looser mode, and Finish setup.
 - `frontend/`: the pages, in plain HTML, CSS and JavaScript with no build step.
   `menu.json` lists the settings both menus show, in order, so they cannot drift
-  apart. `session-list.js` holds the shared rules for grouping and ranking sessions.
+  apart. `session-list.mjs` holds the shared rules for grouping and ranking sessions.
   `model.js` applies those rules to the panel. `look.js` turns your
   settings and the companion's state into how the pages look, and
   `motion.js` applies them to each page.
