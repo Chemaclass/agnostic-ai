@@ -1,0 +1,28 @@
+{
+  "name": "@opencode/util",
+  "version": "2.0.26",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "exports": {
+    "./glob": {
+      "types": "./dist/glob.d.ts",
+      "import": "./dist/glob.js"
+    },
+    "./runtime-import": {
+      "types": "./dist/runtime-import.d.ts",
+      "import": "./dist/runtime-import.js"
+    }
+  },
+  "imports": {
+    "#runtime-import": {
+      "bun": "./dist/runtime/import.bun.js",
+      "node": "./dist/runtime/import.node.js",
+      "default": "./dist/runtime/import.bun.js"
+    }
+  },
+  "dependencies": {
+    "glob": "14.0.6",
+    "minimatch": "11.0.10"
+  }
+}

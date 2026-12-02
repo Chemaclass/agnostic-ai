@@ -32,18 +32,16 @@ Overrides replace vulnerable upstream selections:
 - OpenCode compatibility tests: `@opencode-ai/plugin` uses `zod` 4.6.6 for [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Remove the override when the plugin updates its exact Zod dependency. Run `make opencode-hooks-test` after changing it.
 - VS Code packaging: `@vscode/vsce` uses `minimatch` 11.0.10 for [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249). Remove the override when its parent selects a patched version. Verify the matching API tests, extension tests, and VSIX packaging. [December 2026 advisory updates for both dependency trees](https://github.com/Chemaclass/agnostic-ai/issues/4320)
 - OpenCode compatibility tests: the vendor fixture overrides `glob` to 14.0.6 and `minimatch` to 11.0.10 for [glob ignore patterns](https://github.com/advisories/GHSA-qxr8-q827-836c), [glob cancellation](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) and [pattern amplification](https://github.com/advisories/GHSA-g3hv-75wg-m249). This covers both the util and Google authentication/rimraf branches and keeps clean installs compatible with npm 10 and 11. Remove the overrides when every affected descendant selects patched versions. Run `make opencode-hooks-test`, which checks the public scan/matching APIs and rimraf's resolved glob API.
-- OpenCode compatibility tests: `@opencode/util` pins `cross-spawn` 7.0.6. Use 7.1.0 until the util package selects a patched version. [Windows command handling](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)
-- The OpenCode test fixture pins `tar` 7.5.21 for `node-gyp` and `pacote`. Both require tar 7. The extraction regression starts in 7.5.22. Remove the pin when both parents select a safe version and rerun `make opencode-hooks-test`. [Advisory](https://github.com/advisories/GHSA-25mm-r35j-6hgm)
+- OpenCode compatibility tests use the published module loading and glob files from util 2.0.26. The subset drops the unused npm installer and its vulnerable tar dependency. [Fixture source and update steps](../../tests/vendor/opencode/README.md)
 
 ### Temporary picomatch audit exception
 
-The audit wrapper permits [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf) (high: a crafted glob pattern can make picomatch run for a very long time) only for `picomatch` 4.0.7 at `node_modules/picomatch`, marked as a development dependency, in three lockfiles:
+The audit wrapper permits [GHSA-fc5q-39xc-vjpf](https://github.com/advisories/GHSA-fc5q-39xc-vjpf) (high: a crafted glob pattern can make picomatch run for a very long time) only for `picomatch` 4.0.7 at `node_modules/picomatch`, marked as a development dependency, in two lockfiles:
 
 | Lockfile | Excepted findings |
 |---|---|
 | `ui/package-lock.json` | picomatch, fdir, tinyglobby, vite, vitest, @vitejs/plugin-react |
 | `editors/vscode/package-lock.json` | picomatch, fdir, tinyglobby, @vscode/vsce |
-| `tests/vendor/opencode/package-lock.json` | picomatch, fdir, tinyglobby, node-gyp, @npmcli/run-script |
 
 The rule expires on **2026-12-17 at 00:00 UTC**. It pins the registry tarball and its lockfile integrity:
 
@@ -56,7 +54,7 @@ Each lockfile's findings must match the reviewed report exactly: advisory URL, s
 
 The advisory covers every picomatch release up to 4.0.7, and no fixed release exists ([micromatch/picomatch#247](https://github.com/micromatch/picomatch/issues/247)). An override cannot help without a fixed version. npm's suggested fix moves vite, vitest and vsce back a major version, which is rejected. The risk is acceptable because only development tools use picomatch, never the shipped binary or packages, and the patterns they match come from our own config files, never from outside input.
 
-When picomatch ships a fixed release, update the three lockfiles, run `node scripts/npm-audit.mjs` without findings, and remove the exception and its tests. Extending the end date requires a fresh check that no fixed release exists.
+When picomatch ships a fixed release, update the two lockfiles, run `node scripts/npm-audit.mjs` without findings, and remove the exception and its tests. Extending the end date requires a fresh check that no fixed release exists.
 
 ## Update the release npm toolchain
 

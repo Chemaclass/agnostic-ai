@@ -10,7 +10,8 @@
     "@opencode-ai/plugin": "1.3.10",
     "@types/node": "20.19.41",
     "typescript": "5.9.3",
-    "@types/bun": "1.3.10"
+    "@types/bun": "1.3.10",
+    "@opencode/util": "file:./util-fixture"
   },
   "optionalDependencies": {
     "@oven/bun-linux-x64": "1.3.10",
@@ -23,11 +24,7 @@
     "@opencode-ai/plugin": {
       "zod": "4.6.6"
     },
-    "@opencode/util": {
-      "cross-spawn": "7.1.0"
-    },
     "glob": "14.0.6",
-    "minimatch": "11.0.10",
-    "tar": "7.5.21"
+    "minimatch": "11.0.10"
   }
 }

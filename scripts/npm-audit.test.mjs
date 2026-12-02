@@ -33,13 +33,6 @@ const reports = {
     leaf(["fdir", "tinyglobby"]),
     finding("tinyglobby", false, "*", ["fdir", "picomatch"], ["@vscode/vsce"]),
   ],
-  "tests/vendor/opencode/package-lock.json": () => [
-    finding("@npmcli/run-script", false, ">=10.0.3", ["node-gyp"], []),
-    fdir(),
-    finding("node-gyp", false, ">=11.2.0", ["tinyglobby"], ["@npmcli/run-script"]),
-    leaf(["fdir", "tinyglobby"]),
-    finding("tinyglobby", false, "*", ["fdir", "picomatch"], ["node-gyp"]),
-  ],
 }
 
 function fixture(lockPath = "ui/package-lock.json") {

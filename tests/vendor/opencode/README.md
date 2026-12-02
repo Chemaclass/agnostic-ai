@@ -6,7 +6,11 @@ The check renders actual hook specs, compiles their modules against released Typ
 
 Pins: OpenCode V2 plugin 2.0.26, OpenCode V1 plugin 1.3.10, Bun 1.3.10. Bun is installed through its official optional platform packages with install scripts disabled. This is a test dependency only.
 
-The V1 plugin's Zod dependency is overridden to 4.6.6. The V2 util package uses cross-spawn 7.1.0. V2 descendants use glob 14.0.6 and minimatch 11.0.10, including the Google authentication/rimraf branch. The suite exercises the public util matching APIs and rimraf's resolved CommonJS glob API. See [build dependency checks](../../../docs/internal/build-dependencies.md#check-npm-dependencies) for the advisory and removal condition.
+The V1 plugin uses Zod 4.6.6. The V2 fixture uses the published util files for module loading and glob matching in `util-fixture/`. The rest of the util package handles work outside this fixture, including installing npm packages. Using this subset keeps those dependencies out of the test install. The V2 plugin, its host and types still come from the registry.
+
+The files under `util-fixture/dist/` are copied byte for byte from the [OpenCode util 2.0.26 archive](https://registry.npmjs.org/@opencode/util/-/util-2.0.26.tgz). Its integrity is `sha512-RebqfdFEEby7IFA7agajYvCpeW4VoaPkKu/ZMhBXsEYRnpz2NMyoI7zapFvvDJdYl4B0/kPnmt5vUVuqRWm0lQ==`. When updating the V2 plugin, match the util version it declares, verify the registry archive before copying the files, and check the imports for new dependencies. Use the full registry package again once its dependency tree passes the audit.
+
+The suite exercises the public util matching APIs and rimraf's resolved CommonJS glob API with glob 14.0.6 and minimatch 11.0.10. See [build dependency checks](../../../docs/internal/build-dependencies.md#check-npm-dependencies).
 
 On macOS and Linux, the suite proves real command execution, blocking, process-tree cleanup, and unload. On Windows, the released loader registers V2 callbacks, setup warns, matching callbacks refuse before session lookup or command execution, and unmatched events do not block. The actual V1 control runs on every OS. No Windows V2 launcher or startup measurement is included.
 

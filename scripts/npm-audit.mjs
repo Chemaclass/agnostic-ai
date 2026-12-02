@@ -28,13 +28,6 @@ const exception = {
       picomatch: [false, "*", [], ["fdir", "tinyglobby"]],
       tinyglobby: [false, "*", ["fdir", "picomatch"], ["@vscode/vsce"]],
     },
-    "tests/vendor/opencode/package-lock.json": {
-      "@npmcli/run-script": [false, ">=10.0.3", ["node-gyp"], []],
-      fdir: [false, ">=5.2.1", ["picomatch"], ["tinyglobby"]],
-      "node-gyp": [false, ">=11.2.0", ["tinyglobby"], ["@npmcli/run-script"]],
-      picomatch: [false, "*", [], ["fdir", "tinyglobby"]],
-      tinyglobby: [false, "*", ["fdir", "picomatch"], ["node-gyp"]],
-    },
   },
 }
 const sameList = (values, expected) => Array.isArray(values) && values.length === expected.length && values.every((value, index) => value === expected[index])
