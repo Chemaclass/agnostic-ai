@@ -235,8 +235,46 @@ func (SystemProcesses) Argv(pids []int) map[int][]string {
 	return args
 }
 
-// Cwds asks lsof once for every pid: a "p<pid>" line, then "n<folder>".
+type processFileReader interface {
+	cwds(pids []int) map[int]string
+	holders(paths []string) (map[string]int, error)
+	holdersUnder(dir string) (map[string]int, error)
+}
+
 func (SystemProcesses) Cwds(pids []int) map[int]string {
+	files, err := systemProcessFiles()
+	if err != nil {
+		return map[int]string{}
+	}
+	return files.cwds(pids)
+}
+
+func (SystemProcesses) Holders(paths []string) (map[string]int, error) {
+	if nativeProcesses != nil {
+		return nativeProcesses.holders(paths)
+	}
+	files, err := systemProcessFiles()
+	if err != nil {
+		return map[string]int{}, err
+	}
+	return files.holders(paths)
+}
+
+func (SystemProcesses) HoldersUnder(dir string) (map[string]int, error) {
+	if nativeProcesses != nil {
+		return nativeHoldersUnder(dir)
+	}
+	files, err := systemProcessFiles()
+	if err != nil {
+		return map[string]int{}, err
+	}
+	return files.holdersUnder(dir)
+}
+
+type lsofProcessFiles struct{}
+
+// cwds asks lsof once for every pid: a "p<pid>" line, then "n<folder>".
+func (lsofProcessFiles) cwds(pids []int) map[int]string {
 	cwds := map[int]string{}
 	if len(pids) == 0 {
 		return cwds
@@ -255,10 +293,7 @@ func (SystemProcesses) Cwds(pids []int) map[int]string {
 	return cwds
 }
 
-func (SystemProcesses) Holders(paths []string) (map[string]int, error) {
-	if nativeProcesses != nil {
-		return nativeProcesses.holders(paths)
-	}
+func (lsofProcessFiles) holders(paths []string) (map[string]int, error) {
 	if err := canRead("lsof"); err != nil {
 		return map[string]int{}, err
 	}
@@ -305,12 +340,7 @@ func readHolders(paths []string) (map[string]int, error) {
 	return parseHolders(string(out), asked), nil
 }
 
-// HoldersUnder asks lsof once for the open files under dir, so its cost
-// follows the running processes, not how many files the folder keeps.
-func (SystemProcesses) HoldersUnder(dir string) (map[string]int, error) {
-	if nativeProcesses != nil {
-		return nativeHoldersUnder(dir)
-	}
+func (lsofProcessFiles) holdersUnder(dir string) (map[string]int, error) {
 	if err := canRead("lsof"); err != nil {
 		return map[string]int{}, err
 	}
@@ -352,8 +382,7 @@ func parseHolders(out string, asked map[string]string) map[string]int {
 // parseHoldersNamed is parseHolders with name giving the path each open
 // file is reported as, or false for a file nobody asked about.
 func parseHoldersNamed(out string, name func(open string) (string, bool)) map[string]int {
-	held := map[string]int{}
-	byAgent := map[string]bool{}
+	held := newFileHolders()
 	pid, command := 0, ""
 	for _, line := range strings.Split(out, "\n") {
 		if field, ok := strings.CutPrefix(line, "p"); ok {
@@ -363,14 +392,30 @@ func parseHoldersNamed(out string, name func(open string) (string, bool)) map[st
 			command = field
 		} else if open, ok := strings.CutPrefix(line, "n"); ok {
 			path, ok := name(open)
-			if !ok || pid <= 0 || command == "sqlite3" || (byAgent[path] && !agentCommands[command]) {
-				continue
+			if ok {
+				held.add(path, pid, command)
 			}
-			held[path] = pid
-			byAgent[path] = agentCommands[command]
 		}
 	}
-	return held
+	return held.pids
+}
+
+type fileHolders struct {
+	pids    map[string]int
+	byAgent map[string]bool
+}
+
+func newFileHolders() fileHolders {
+	return fileHolders{pids: map[string]int{}, byAgent: map[string]bool{}}
+}
+
+func (h fileHolders) add(path string, pid int, command string) {
+	agent := agentCommands[command]
+	if pid <= 0 || command == "sqlite3" || (h.byAgent[path] && !agent) {
+		return
+	}
+	h.pids[path] = pid
+	h.byAgent[path] = agent
 }
 
 // agentCommands are the process names an agent runs as: cursor-agent
