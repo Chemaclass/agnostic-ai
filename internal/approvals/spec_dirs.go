@@ -1,6 +1,7 @@
 package approvals
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // RuleProjectConfig names the ask when a project config file, whose
@@ -61,6 +63,26 @@ func SpecSources(dir string) ([]string, error) {
 // specSources returns the sources.* folders path names. found is nil
 // when path does not exist and empty, not nil, when it names none.
 func specSources(path string) ([]string, error) {
+	sources, err := readSources(path)
+	if sources == nil || err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, key := range specSourceKeys {
+		text, err := sourcePath(path, sources, key)
+		if err != nil {
+			return nil, err
+		}
+		if text != "" {
+			out = append(out, text)
+		}
+	}
+	return out, nil
+}
+
+// readSources returns the sources block of the config file at path:
+// nil when the file does not exist, empty when it sets none.
+func readSources(path string) (map[string]any, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -74,19 +96,68 @@ func specSources(path string) ([]string, error) {
 	if err := yaml.Unmarshal(data, &file); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
-	out := []string{}
-	for _, key := range specSourceKeys {
-		value, set := file.Sources[key]
-		if !set || value == nil {
-			continue
-		}
-		text, ok := value.(string)
-		if !ok {
-			return nil, fmt.Errorf("%s: sources.%s is not a path", path, key)
-		}
-		if text != "" {
-			out = append(out, text)
-		}
+	if file.Sources == nil {
+		return map[string]any{}, nil
 	}
-	return out, nil
+	return file.Sources, nil
+}
+
+func sourcePath(path string, sources map[string]any, key string) (string, error) {
+	value, set := sources[key]
+	if !set || value == nil {
+		return "", nil
+	}
+	text, ok := value.(string)
+	if !ok {
+		return "", fmt.Errorf("%s: sources.%s is not a path", path, key)
+	}
+	return text, nil
+}
+
+// ProjectProtected reads the protected blocks of the settings specs
+// that sync in root loads: the folder sources.settings names, or
+// .agnostic-ai/settings, and the local .agnostic-ai/local/settings. A
+// root without a project config has none. A config or spec that does
+// not read is an error, so the gate asks.
+func ProjectProtected(root string) ([]spec.ProtectGroup, error) {
+	base := filepath.Join(root, config.ConfigFileName)
+	sources, err := readSources(base)
+	if sources == nil && err == nil {
+		base = filepath.Join(root, config.LegacyConfigFileName)
+		sources, err = readSources(base)
+	}
+	if sources == nil || err != nil {
+		return nil, err
+	}
+	settings, err := sourcePath(base, sources, "settings")
+	if err != nil {
+		return nil, err
+	}
+	local := filepath.Join(root, config.LocalOverrideFileName)
+	localSources, err := readSources(local)
+	if err != nil {
+		return nil, err
+	}
+	localSettings, err := sourcePath(local, localSources, "settings")
+	if err != nil {
+		return nil, err
+	}
+	settings = cmp.Or(localSettings, settings, config.SourceBaseDir+"/settings")
+	layers := []spec.Layer{
+		{Name: "project", Root: root, Sources: config.Sources{Settings: settings}},
+		{Name: "local", Root: filepath.Join(root, config.SourceBaseDir, "local"), Sources: config.Sources{Settings: "settings"}},
+	}
+	var groups []spec.ProtectGroup
+	for _, layer := range layers {
+		bundle, err := spec.LoadLayered([]spec.Layer{layer})
+		if err != nil {
+			return nil, err
+		}
+		found, err := spec.ProtectedPaths(bundle.Settings)
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, found...)
+	}
+	return groups, nil
 }

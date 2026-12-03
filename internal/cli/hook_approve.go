@@ -148,17 +148,24 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	native := approvals.NativeRequest(target, request)
 	decision := approvals.Decision{Outcome: approvals.Asked, Rule: approvals.RuleToolSettings}
 	if settingsOK {
-		projectDir := os.Getenv("CLAUDE_PROJECT_DIR")
-		decision = approvals.Decide(native, approvals.Policy{
-			Mode:         mode,
-			ProjectRoot:  approveProjectRoot(p.Cwd),
-			Home:         userHome,
-			AgnosticHome: source,
-			SpecSources:  approvals.SpecSources,
-			AlwaysAsk:    append(append([]string(nil), home.AlwaysAsk...), settings.Ask...),
-			RuleRoots:    append([]string{p.Cwd, projectDir}, settings.RuleRoots...),
-			Resolve:      approvals.ResolveLinks,
-		})
+		projectRoot := approveProjectRoot(p.Cwd)
+		protected, err := approvals.ProjectProtected(projectRoot)
+		if err != nil {
+			decision.Rule = approvals.RuleProtectedPath
+		} else {
+			projectDir := os.Getenv("CLAUDE_PROJECT_DIR")
+			decision = approvals.Decide(native, approvals.Policy{
+				Mode:         mode,
+				ProjectRoot:  projectRoot,
+				Protected:    protected,
+				Home:         userHome,
+				AgnosticHome: source,
+				SpecSources:  approvals.SpecSources,
+				AlwaysAsk:    append(append([]string(nil), home.AlwaysAsk...), settings.Ask...),
+				RuleRoots:    append([]string{p.Cwd, projectDir}, settings.RuleRoots...),
+				Resolve:      approvals.ResolveLinks,
+			})
+		}
 	}
 	logged := native
 	if logged.Call == "" {

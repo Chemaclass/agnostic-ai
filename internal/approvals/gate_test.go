@@ -1317,3 +1317,65 @@ func TestDecide_GrepToolGlobs(t *testing.T) {
 		})
 	}
 }
+
+func TestDecide_ShellWritesIntoProtectedPathAsk(t *testing.T) {
+	skipGateOnWindows(t)
+	t.Parallel()
+	p := testPolicy()
+	p.Protected = []spec.ProtectGroup{{Paths: []string{"generated"}, Decision: spec.ProtectDeny}}
+	for _, command := range []string{
+		"go test -coverprofile generated/c.out ./...",
+		"go test -coverprofile=generated/c.out ./...",
+		"go test -coverprofile ./generated/c.out ./...",
+		"go test -coverprofile " + testRoot + "/generated/c.out ./...",
+		"go test -coverprofile 'generated/c.out' ./...",
+		"go test -coverprofile \"generated\"/c.out ./...",
+		"go test -coverprofile Generated/c.out ./...",
+		"go test -coverprofile docs/../generated/c.out ./...",
+		"echo x > generated/a.txt",
+		"echo x >> generated/a.txt",
+		"echo x 2> generated/a.txt",
+		"echo x | tee generated/a.txt",
+		"cp main.go generated/a.go",
+		"mv main.go generated/",
+		"sed -i '' 's/a/b/' generated/a.txt",
+		"dd if=main.go of=generated/a.txt",
+		"cat <<EOF > generated/a.txt\nx\nEOF",
+		"echo x > $(echo generated)/a.txt",
+		"cd generated && echo x > a.txt",
+		"cd docs && go test -coverprofile ../generated/c.out ./...",
+		"ln -s generated out",
+		"touch generated",
+		"rm -r generated",
+	} {
+		t.Run(command, func(t *testing.T) {
+			if got := Decide(bash(command), p); got.Outcome != Asked {
+				t.Fatalf("got %+v, want asked", got)
+			}
+		})
+	}
+	wantDecision(t, Decide(bash("go test -coverprofile cover.out ./..."), p), "")
+	wantDecision(t, Decide(bash("go test -coverprofile generatedx/c.out ./..."), p), "")
+}
+
+func TestDecide_ShellWriteThroughLinkIntoProtectedPathAsks(t *testing.T) {
+	skipGateOnWindows(t)
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "generated"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "generated"), filepath.Join(root, "out")); err != nil {
+		t.Fatal(err)
+	}
+	p := testPolicy()
+	p.ProjectRoot = root
+	p.Resolve = ResolveLinks
+	p.Protected = []spec.ProtectGroup{{Paths: []string{"generated"}, Decision: spec.ProtectDeny}}
+	r := bash("go test -coverprofile out/c.out ./...")
+	r.Cwd = root
+	wantDecision(t, Decide(r, p), RuleProtectedPath)
+}
