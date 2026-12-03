@@ -32,8 +32,9 @@ func TestManifestSizeLimitHelperProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	silence(t)
-	if out, err := runCLI(t, "sync", "--gitignore=off", "--jobs=1"); err == nil {
-		t.Fatalf("sync under a %d byte limit succeeded:\n%s", n, out)
+	out, err := runCLI(t, "sync", "--gitignore=off", "--jobs=1")
+	if err == nil || !strings.Contains(err.Error()+out, "outputs.lock") {
+		t.Fatalf("sync under a %d byte limit: %v, want a failed manifest write\n%s", n, err, out)
 	}
 }
 

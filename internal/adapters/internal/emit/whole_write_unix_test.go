@@ -109,7 +109,7 @@ func TestWriteFile_LeavesAnUnchangedHardLinkedOutputAlone(t *testing.T) {
 	}
 }
 
-func TestWriteFile_ReplacesAFileItJustCreated(t *testing.T) {
+func TestWriteFile_RewritesAFileItCreatedThisRun(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "CLAUDE.md")
 	sess := NewSession()
 	sess.StartTransaction()
@@ -119,7 +119,7 @@ func TestWriteFile_ReplacesAFileItJustCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := sess.WriteFile(path, "second\n", false); err != nil {
-		t.Fatalf("the run's own new file read as hard linked: %v", err)
+		t.Fatalf("rewrite of the run's own new file: %v", err)
 	}
 }
 

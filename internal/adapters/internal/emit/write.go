@@ -403,6 +403,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			undo.content = existing
 			if info, statErr := cur.stat(); statErr == nil {
 				undo.mode = info.Mode().Perm()
+				undo.prior = info
 				prior = info
 			}
 		}
@@ -441,7 +442,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		pre, readErr := cur.bytes()
 		switch {
 		case readErr == nil:
-			undo = &txEntry{path: path, content: pre, mode: sourcePerm(cur.stat())}
+			undo = &txEntry{path: path, content: pre, mode: sourcePerm(cur.stat()), prior: prior}
 		case os.IsNotExist(readErr):
 			undo = &txEntry{path: path}
 		}
