@@ -46,6 +46,32 @@ func TestEmit_LegacyRulesFile_WritesConcatenated(t *testing.T) {
 	}
 }
 
+func TestEmit_LegacyRulesFile_KeepsLocalInstructionsWithAnIgnoringPeer(t *testing.T) {
+	testutil.TempCwd(t)
+	const local = "Keep the local setup instructions."
+	if err := os.MkdirAll(filepath.Dir(emit.ProjectLocalEntryPointPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(emit.ProjectLocalEntryPointPath, []byte(local+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{
+		Targets: []string{"codex", "cline"},
+		Outputs: map[string]config.Output{
+			"codex": {RulesFile: "AGENTS.md"},
+			"cline": {RulesFile: "AGENTS.md"},
+		},
+		Gitignore: config.Gitignore{Enabled: true, Commit: []string{"cline:instructions"}},
+	}
+	b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "setup", Body: "Keep setup short."}})
+	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, "AGENTS.md"); !strings.Contains(got, local) {
+		t.Errorf("Codex rules-file lost the local instructions:\n%s", got)
+	}
+}
+
 func TestEmit_AgentTOMLFile(t *testing.T) {
 	dir := testutil.TempCwd(t)
 

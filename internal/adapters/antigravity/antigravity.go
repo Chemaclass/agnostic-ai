@@ -216,6 +216,8 @@ var specVariablePaths = emit.VariablePaths{
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+func (Adapter) WritesRulesFile() bool { return true }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes per-rule files under .agents/rules/, each carrying the

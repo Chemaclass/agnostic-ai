@@ -163,6 +163,8 @@ var specVariablePaths = emit.VariablePaths{SkillsDir: defaultSkillsDir,
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+func (Adapter) WritesRulesFile() bool { return true }
+
 // NamespacedCommands reports that Gemini CLI reads `git/commit.toml` as
 // the command `git:commit`.
 func (Adapter) NamespacedCommands() bool { return true }

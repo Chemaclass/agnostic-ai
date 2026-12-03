@@ -1,10 +1,13 @@
 package adapters
 
 import (
+	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
-	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -41,21 +44,59 @@ func TestRulesFileWriters_MatchAdapters(t *testing.T) {
 				}
 			}
 			if writes != WritesRulesFile(name) || writes == IgnoresRulesFile(name) {
-				t.Errorf("adapter writes rules-file: %v, WritesRulesFile: %v, IgnoresRulesFile: %v; list every built-in in rulesFileWriters", writes, WritesRulesFile(name), IgnoresRulesFile(name))
+				t.Errorf("adapter writes rules-file: %v, WritesRulesFile: %v, IgnoresRulesFile: %v", writes, WritesRulesFile(name), IgnoresRulesFile(name))
 			}
 		})
 	}
 }
 
-// A name in the table that is not a built-in would hide an external
-// adapter's rules file.
 func TestRulesFileWriters_ListOnlyBuiltins(t *testing.T) {
-	for _, name := range emit.RulesFileTargets() {
+	for _, name := range RulesFileWriters() {
 		if _, ok := Get(name); !ok {
-			t.Errorf("rulesFileWriters names %s, which is not a built-in target", name)
+			t.Errorf("rules-file writers include external target %s", name)
 		}
 	}
 	if IgnoresRulesFile("acme") || WritesRulesFile("acme") {
 		t.Error("an external target must keep the key's meaning")
+	}
+}
+
+type declaringRulesFileAdapter struct{ Adapter }
+
+func (declaringRulesFileAdapter) Name() string          { return "rules-file-test" }
+func (declaringRulesFileAdapter) WritesRulesFile() bool { return true }
+
+func TestRulesFileWriters_UseTheRegisteredAdapterDeclaration(t *testing.T) {
+	a := declaringRulesFileAdapter{registry["aider"]}
+	registry[a.Name()] = a
+	t.Cleanup(func() { delete(registry, a.Name()) })
+
+	if !WritesRulesFile(a.Name()) || IgnoresRulesFile(a.Name()) {
+		t.Errorf("registered writer %s did not advertise rules-file support", a.Name())
+	}
+	if !slices.Contains(RulesFileWriters(), a.Name()) {
+		t.Errorf("rules-file writers omitted %s", a.Name())
+	}
+}
+
+func TestRulesFileSupportSnapshot(t *testing.T) {
+	path := filepath.Join("internal", "emit", "rules_file_support.txt")
+	var snapshot strings.Builder
+	snapshot.WriteString("# Generated from adapter declarations by TestRulesFileSupportSnapshot.\n")
+	for _, target := range Names() {
+		snapshot.WriteString(target + "\t" + strconv.FormatBool(WritesRulesFile(target)) + "\n")
+	}
+	want := snapshot.String()
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Error("standalone rules-file support differs from adapter declarations. Run UPDATE_GOLDEN=1 go test ./internal/adapters -run '^TestRulesFileSupportSnapshot$' from the repository root")
 	}
 }
