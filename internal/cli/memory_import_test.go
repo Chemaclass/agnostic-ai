@@ -555,6 +555,40 @@ func TestLockMemoryStore_WaitsForTheImportHoldingIt(t *testing.T) {
 	}
 }
 
+func TestMemoryIndex_WaitsForImportBeforeReading(t *testing.T) {
+	testutil.TempCwd(t)
+	source := t.TempDir()
+	const imported = "- [Tabs please](tabs.md): hand-written hook\n"
+	writeStore(t, source, map[string]string{memoryIndexFile: imported, "tabs.md": tabsFact})
+	writeStore(t, personalStore, map[string]string{memoryIndexFile: "# Personal memory\n", "ci.md": ciFact})
+	plan, err := planMemoryImport(source, personalStore, "imported", memoryImportPick{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockMemoryStore(personalStore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	importedResult := make(chan error, 1)
+	go func() {
+		defer unlock()
+		time.Sleep(150 * time.Millisecond)
+		importedResult <- plan.apply()
+	}()
+
+	out, err := runRoot(t, "memory", "index")
+	if importErr := <-importedResult; importErr != nil {
+		t.Fatalf("apply import: %v", importErr)
+	}
+	if err != nil {
+		t.Fatalf("memory index: %v\n%s", err, out)
+	}
+	want := "# Personal memory\n" + imported + "- [ci-ubuntu](ci.md): CI runs on Ubuntu\n"
+	if got := readFile(t, filepath.Join(personalStore, memoryIndexFile)); got != want {
+		t.Errorf("index after import and rebuild = %q, want %q", got, want)
+	}
+}
+
 func TestMemoryImport_BuildsAnIndexLineWhenTheSourceLineLooksLikeASecret(t *testing.T) {
 	native := importProject(t)
 	writeStore(t, native, map[string]string{

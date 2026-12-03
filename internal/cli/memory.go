@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
@@ -852,34 +853,14 @@ func newMemoryIndexCmd() *cobra.Command {
 			}
 			found := false
 			for _, s := range stores {
-				c, ok, err := loadMemoryStore(s)
+				state, err := rebuildMemoryStoreIndex(s, s.scope == "project" && readers.cfg != nil)
 				if err != nil {
 					return err
 				}
-				if created, err := createProjectIndex(s, c, ok, readers); err != nil {
-					return err
-				} else if created {
+				if state != "" {
 					found = true
-					status(s.indexPath(), fmt.Sprintf("created, %d fact%s", len(c.topics), plural(len(c.topics))))
-					continue
+					status(s.indexPath(), state)
 				}
-				if !ok {
-					continue
-				}
-				found = true
-				index := c.rebuildIndex()
-				current := ""
-				if len(c.index) > 0 {
-					current = strings.Join(c.index, "\n") + "\n"
-				}
-				if index == current {
-					status(c.indexPath(), "up to date")
-					continue
-				}
-				if err := os.WriteFile(c.indexPath(), []byte(index), 0o644); err != nil {
-					return fmt.Errorf("%s: %w", c.indexPath(), err)
-				}
-				status(c.indexPath(), fmt.Sprintf("rebuilt, %d fact%s", len(c.topics), plural(len(c.topics))))
 			}
 			if !found && outputFor(cmd).verbosity != levelQuiet {
 				cmd.Println(memoryNoStoreNotice(stores, shown))
@@ -889,26 +870,45 @@ func newMemoryIndexCmd() *cobra.Command {
 	}
 }
 
-// createProjectIndex writes the project index when the memory built-in
-// is on and the file is missing, so Claude Code's import of it and the
-// tools that list it find a file. It reports whether it wrote one.
-func createProjectIndex(s memoryStore, c memoryContents, loaded bool, readers memoryReaders) (bool, error) {
-	if s.scope != "project" || readers.cfg == nil {
-		return false, nil
+func rebuildMemoryStoreIndex(s memoryStore, createMissing bool) (string, error) {
+	if _, err := os.Stat(s.dir); errors.Is(err, fs.ErrNotExist) {
+		if !createMissing {
+			return "", nil
+		}
+		if err := os.MkdirAll(s.dir, 0o755); err != nil {
+			return "", fmt.Errorf("%s: %w", s.dir, err)
+		}
+	} else if err != nil {
+		return "", fmt.Errorf("%s: %w", s.dir, err)
 	}
-	if _, err := os.Stat(s.indexPath()); !errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+	unlock, err := lockMemoryStore(s.dir)
+	if err != nil {
+		return "", err
 	}
-	if !loaded {
-		c = memoryContents{memoryStore: s}
+	defer unlock()
+
+	c, ok, err := loadMemoryStore(s)
+	if err != nil || !ok {
+		return "", err
 	}
-	if err := os.MkdirAll(s.dir, 0o755); err != nil {
-		return false, fmt.Errorf("%s: %w", s.dir, err)
+	state := "rebuilt"
+	if createMissing {
+		if _, err := os.Stat(s.indexPath()); errors.Is(err, fs.ErrNotExist) {
+			state = "created"
+		}
 	}
-	if err := os.WriteFile(s.indexPath(), []byte(c.rebuildIndex()), 0o644); err != nil {
-		return false, fmt.Errorf("%s: %w", s.indexPath(), err)
+	current := ""
+	if len(c.index) > 0 {
+		current = strings.Join(c.index, "\n") + "\n"
 	}
-	return true, nil
+	index := c.rebuildIndex()
+	if state != "created" && index == current {
+		return "up to date", nil
+	}
+	if err := atomicfile.Write(s.indexPath(), []byte(index), 0o644); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s, %d fact%s", state, len(c.topics), plural(len(c.topics))), nil
 }
 
 func newMemoryListCmd() *cobra.Command {
