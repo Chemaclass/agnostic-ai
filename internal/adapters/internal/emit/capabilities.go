@@ -25,7 +25,9 @@ type Capabilities struct {
 	// trackedAgentFields that this adapter writes, or drops under a
 	// coverage note of its own. Every other tracked field an agent sets
 	// is reported by ReportUnsupported, so no target drops one silently.
-	AgentFields   []string
+	AgentFields []string
+	// AgentReadonly says the adapter translates portable readonly.
+	AgentReadonly bool
 	SkillFields   SkillFieldCoverage
 	CommandFields CommandFieldCoverage
 	// AgentFieldReasons replaces the default reason of a dropped
@@ -171,7 +173,9 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 // agents.
 func (notes *Notes) NoteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
 	notes.noteDroppedAgentFields(c, agents)
-	notes.NoteDroppedAgentReadonly(c.Target, agents)
+	if !c.AgentReadonly {
+		notes.NoteDroppedAgentReadonly(c.Target, agents)
+	}
 }
 
 func NoteDroppedAgentFields(c Capabilities, agents []spec.Entry) {
@@ -227,9 +231,6 @@ func hasToolName(value any) bool {
 }
 
 func (notes *Notes) NoteDroppedAgentReadonly(target string, agents []spec.Entry) {
-	if target == "claude" || target == "codex" || target == "cursor" || target == "factory" || target == "qwen" {
-		return
-	}
 	dropped := 0
 	for _, agent := range agents {
 		if _, portable := agent.Meta["readonly"]; !portable {
@@ -240,10 +241,6 @@ func (notes *Notes) NoteDroppedAgentReadonly(target string, agents []spec.Entry)
 		}
 	}
 	notes.FieldNoOp(target, spec.KindAgent, "readonly", dropped, "the agent file has no read-only mode")
-}
-
-func NoteDroppedAgentReadonly(target string, agents []spec.Entry) {
-	(*Notes)(nil).NoteDroppedAgentReadonly(target, agents)
 }
 
 func (notes *Notes) noteDroppedSettingsEffort(target string, settings []spec.Entry) {

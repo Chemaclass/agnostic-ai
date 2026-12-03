@@ -100,6 +100,7 @@ var caps = emit.Capabilities{
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindEnvironment},
 	AgentFields:    []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
+	AgentReadonly:  true,
 	SettingsFields: []string{"effort"},
 	Scope:          emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }

@@ -35,6 +35,7 @@ var caps = emit.Capabilities{
 	// EmitAgents notes permissionMode itself, on the user-level path too.
 	SettingsFields:    []string{"effort"},
 	AgentFields:       []string{"maxTurns", "background", "hooks", "permissionMode"},
+	AgentReadonly:     true,
 	SkillFields:       emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
 	AgentFieldReasons: map[string]string{"mcpServers": "Qwen requires inline server records; use x-qwen.mcpServers"},
 	Scope:             emit.ScopeCapabilities{Document: "QWEN.md"},

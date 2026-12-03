@@ -245,20 +245,16 @@ func TestFlushCapabilityWarnings_HintSuggestsDroppingUnusedTargets(t *testing.T)
 }
 
 func TestReportUnsupported_NotesDroppedReadonly(t *testing.T) {
-	for _, target := range []string{"claude", "codex", "cursor", "factory", "gemini", "copilot"} {
-		t.Run(target, func(t *testing.T) {
-			got := droppedAgentFieldNotes(t, Capabilities{Target: target},
-				spec.Entry{Name: "reviewer", Meta: map[string]any{"readonly": true}},
-				spec.Entry{Name: "writer", Meta: map[string]any{"readonly": false}},
-				spec.Entry{Name: "default"})
-			if target == "claude" || target == "codex" || target == "cursor" || target == "factory" {
-				if got != "" {
-					t.Errorf("supported readonly got note: %s", got)
-				}
-			} else if !strings.Contains(got, "`readonly` on 2 agents has no effect on "+target) {
-				t.Errorf("missing readonly coverage note: %s", got)
-			}
-		})
+	got := droppedAgentFieldNotes(t, Capabilities{Target: "gemini"},
+		spec.Entry{Name: "reviewer", Meta: map[string]any{"readonly": true}},
+		spec.Entry{Name: "writer", Meta: map[string]any{"readonly": false}},
+		spec.Entry{Name: "default"},
+		spec.Entry{Name: "target-only", Meta: map[string]any{"x-gemini": map[string]any{"readonly": true}}},
+		spec.Entry{Name: "cleared", Meta: map[string]any{"readonly": true, "x-gemini": map[string]any{"readonly": nil}}},
+	)
+	want := "`readonly` on 2 agents has no effect on gemini (the agent file has no read-only mode)"
+	if !strings.Contains(got, want) {
+		t.Errorf("missing readonly coverage note: %s", got)
 	}
 }
 
@@ -277,14 +273,11 @@ func TestReportUnsupported_NativeKeyUnderTargetBlockSilencesTheNote(t *testing.T
 	}
 }
 
-func TestNoteDroppedAgentReadonly_SkipsTargetsThatMapIt(t *testing.T) {
-	agents := []spec.Entry{{Kind: spec.KindAgent, Name: "ro", Meta: map[string]any{"readonly": true}}}
-	for target, want := range map[string]bool{"qwen": false, "claude": false, "aider": true} {
-		ResetCoverageNotes()
-		NoteDroppedAgentReadonly(target, agents)
-		if got := PendingCoverageNotesCount() > 0; got != want {
-			t.Errorf("%s: note = %v, want %v", target, got, want)
-		}
-		ResetCoverageNotes()
+func TestNoteDroppedAgentFields_UsesDeclaredReadonlySupport(t *testing.T) {
+	notes := NewNotes(nil)
+	caps := Capabilities{Target: "test-target", AgentReadonly: true}
+	notes.NoteDroppedAgentFields(caps, []spec.Entry{{Name: "reviewer", Meta: map[string]any{"readonly": true}}})
+	if got := notes.PendingCoverageNotes(); len(got) > 0 {
+		t.Errorf("supported readonly got notes: %v", got)
 	}
 }

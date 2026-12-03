@@ -184,6 +184,7 @@ var caps = emit.Capabilities{
 	Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindSettings},
 	// effort: frontmatter_policy.go notes the values outside the enum.
 	AgentFields:    []string{"effort", "mcpServers"},
+	AgentReadonly:  true,
 	SettingsFields: []string{"effort"},
 	// Factory reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
