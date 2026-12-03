@@ -448,6 +448,8 @@ func TestCompanionUpdateApp_RestoresAndRelaunchesOldAppWhenOpenFails(t *testing.
 	for _, rollbackFails := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rollback fails %t", rollbackFails), func(t *testing.T) {
 			app := testDownloadableApp(t, t.TempDir())
+			resultPath := filepath.Join(t.TempDir(), "companion-update-result-test.json")
+			t.Setenv(envCompanionUpdateResult, resultPath)
 			tools := tools
 			tools.rename = func(from, to string) error {
 				if rollbackFails && filepath.Base(from) == companionAsideName {
@@ -473,6 +475,10 @@ func TestCompanionUpdateApp_RestoresAndRelaunchesOldAppWhenOpenFails(t *testing.
 					if string(raw) == "new cli" {
 						return refused
 					}
+					want := companionUpdateRecord{"2.0.0", "app", "restarting", "updated-app-restored"}
+					if got, ok := readCompanionUpdateRecord(resultPath); !ok || got != want {
+						t.Errorf("result before the earlier app starts = %+v, %t, want %+v", got, ok, want)
+					}
 					return nil
 				},
 			}
@@ -481,6 +487,10 @@ func TestCompanionUpdateApp_RestoresAndRelaunchesOldAppWhenOpenFails(t *testing.
 				t.Errorf("error = %v, log = %s; want the launch failure", err, &out)
 			}
 			if rollbackFails {
+				want := companionUpdateRecord{"2.0.0", "app", "restarting", "restore-failed"}
+				if got, ok := readCompanionUpdateRecord(resultPath); !ok || got != want {
+					t.Errorf("result after failure = %+v, %t, want %+v", got, ok, want)
+				}
 				kept, ok := errors.AsType[companionKeptAside](err)
 				if !ok {
 					t.Fatalf("error = %v; want the saved app path", err)

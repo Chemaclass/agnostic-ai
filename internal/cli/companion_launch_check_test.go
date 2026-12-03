@@ -128,6 +128,9 @@ func TestInstallCompanion_RestoresTheEarlierAppWhenTheNewOneQuitsWhileItStarts(t
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
+			resultPath := filepath.Join(dir, "companion-update-result-test.json")
+			t.Setenv(envCompanionUpdateResult, resultPath)
+			beginCompanionUpdate("terminal", "2.0.0", "upgrading")
 			installed := installedCompanion(t, dir, "darwin")
 			tools := builtTools(t)
 			var asked int
@@ -135,6 +138,12 @@ func TestInstallCompanion_RestoresTheEarlierAppWhenTheNewOneQuitsWhileItStarts(t
 			var started []string
 			tools.start = func(path string, _ []string) error {
 				raw, _ := os.ReadFile(path)
+				if string(raw) == "the one that works" {
+					want := companionUpdateRecord{"2.0.0", "terminal", "restarting", "updated-app-restored"}
+					if got, ok := readCompanionUpdateRecord(resultPath); !ok || got != want {
+						t.Errorf("result before the earlier app starts = %+v, %t, want %+v", got, ok, want)
+					}
+				}
 				started = append(started, string(raw))
 				return nil
 			}

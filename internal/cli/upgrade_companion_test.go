@@ -353,14 +353,16 @@ func TestUpgradeCompanion_BlamesTheNewCLIWhenItCannotRun(t *testing.T) {
 
 func TestUpgradeCompanion_ConfirmsReleaseBeforeChangingInstall(t *testing.T) {
 	for _, tc := range []struct {
-		name, installed, latest, outcome string
+		name, installed, latest, log, outcome string
 	}{
-		{"matched", "1.0.0", "2.0.0", "Terminal update completed."},
-		{"changed", "1.0.0", "3.0.0", "Terminal update failed: release changed since confirmation:"},
-		{"unreachable", "1.0.0", "", "Terminal update failed: could not confirm release 2.0.0:"},
-		{"would downgrade", "3.0.0", "2.0.0", "Terminal update failed: release changed since confirmation:"},
+		{"matched", "1.0.0", "2.0.0", "Terminal update completed.", "success"},
+		{"changed", "1.0.0", "3.0.0", "Terminal update failed: release changed since confirmation:", "release-changed"},
+		{"unreachable", "1.0.0", "", "Terminal update failed: could not confirm release 2.0.0:", "release-unconfirmed"},
+		{"would downgrade", "3.0.0", "2.0.0", "Terminal update failed: release changed since confirmation:", "release-changed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			resultPath := filepath.Join(t.TempDir(), "companion-update-result-test.json")
+			t.Setenv(envCompanionUpdateResult, resultPath)
 			ran := false
 			deps := upgradeDeps{
 				detect: func(string) (upgradeInfo, error) {
@@ -375,8 +377,12 @@ func TestUpgradeCompanion_ConfirmsReleaseBeforeChangingInstall(t *testing.T) {
 			cmd.SetErr(&log)
 			err := cmd.Execute()
 			wantRun := tc.name == "matched"
-			if ran != wantRun || (err == nil) != wantRun || !strings.Contains(log.String(), tc.outcome) {
-				t.Errorf("ran %t, error %v, log %q; want ran %t and %q", ran, err, &log, wantRun, tc.outcome)
+			if ran != wantRun || (err == nil) != wantRun || !strings.Contains(log.String(), tc.log) {
+				t.Errorf("ran %t, error %v, log %q; want ran %t and %q", ran, err, &log, wantRun, tc.log)
+			}
+			want := companionUpdateRecord{"2.0.0", "terminal", "upgrading", tc.outcome}
+			if got, ok := readCompanionUpdateRecord(resultPath); !ok || got != want {
+				t.Errorf("result = %+v, %t, want %+v", got, ok, want)
 			}
 		})
 	}
