@@ -135,6 +135,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		notes = collectors[0]
 	}
 	cfg = cfg.WithAdditionalTargets(targets...)
+	noteUnterminatedMarkers(notes, body)
 	body = adapters.StripGeneratedAppendices(body)
 
 	entryPoint := func(t string) string {
@@ -884,4 +885,10 @@ func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
 		return adapters.VSCodeReadsRootAgents(cfg)
 	}
 	return adapters.VSCodeReadsRootAgentsNow(cfg)
+}
+
+func noteUnterminatedMarkers(notes *adapters.Notes, body string) {
+	for _, marker := range adapters.UnterminatedGeneratedMarkers(body) {
+		notes.Project(fmt.Sprintf("%s: %s has no end marker, so sync keeps the text after it; quote the marker in code or add its end marker", adapters.AgnosticEntryPointPath, marker))
+	}
 }

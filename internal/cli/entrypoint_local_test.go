@@ -267,3 +267,69 @@ func TestSync_LegacyRulesFileEntryPointWithoutRulesKeepsLocalInstructions(t *tes
 		})
 	}
 }
+
+func syncWithSharedInstructions(t *testing.T, shared, rule string) string {
+	t.Helper()
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex, gemini]\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\n"+rule)
+	writeAgnosticFile(t, shared)
+	writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), localInstructions)
+	out, err := runCLI(t, "sync")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	return out
+}
+
+func TestSync_KeepsInstructionsThatMentionAMarker(t *testing.T) {
+	start, end := adapters.LocalStartMarker, adapters.LocalEndMarker
+	cases := map[string]string{
+		"inline code": "# Team rules\nSync wraps private text in `" + start + "` markers.\n## Testing\nRun the unit tests.\n## Release\nTag from main only.\n",
+		"prose":       "# Team rules\nSync wraps private text in " + start + " markers.\n## Testing\nRun the unit tests.\n## Release\nTag from main only.\n",
+		"fenced pair": "# Team rules\n\n```markdown\n" + start + "\nRun the unit tests.\n" + end + "\n```\n\n## Release\nTag from main only.\n",
+	}
+	for name, shared := range cases {
+		t.Run(name, func(t *testing.T) {
+			syncWithSharedInstructions(t, shared, "Rule mentions `"+start+"` too.\n\nRule tail.\n")
+			for _, path := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, want := range []string{"Run the unit tests.", "Tag from main only.", "Local line."} {
+					if !strings.Contains(string(data), want) {
+						t.Errorf("%s lost %q:\n%s", path, want, data)
+					}
+				}
+			}
+			agents, _ := os.ReadFile("AGENTS.md")
+			if !strings.Contains(string(agents), "Rule tail.") {
+				t.Errorf("AGENTS.md lost the rule text after the marker:\n%s", agents)
+			}
+			if out, err := runCLI(t, "sync", "--check"); err != nil {
+				t.Errorf("sync --check after sync: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+func TestSync_NotesAStartMarkerWithoutEndAndKeepsTheText(t *testing.T) {
+	shared := "# Team rules\n\n" + adapters.LocalStartMarker + "\n\n## Testing\nRun the unit tests.\n"
+	out := syncWithSharedInstructions(t, shared, "Rule line.\n")
+	for _, path := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "Run the unit tests.") || !strings.Contains(string(data), "Local line.") {
+			t.Errorf("%s lost text after the unterminated marker:\n%s", path, data)
+		}
+	}
+	if !strings.Contains(out, adapters.AgnosticEntryPointPath+": "+adapters.LocalStartMarker+" has no end marker") {
+		t.Errorf("sync printed no note for the unterminated marker:\n%s", out)
+	}
+	if out, err := runCLI(t, "sync", "--check"); err != nil {
+		t.Errorf("sync --check after sync: %v\n%s", err, out)
+	}
+}

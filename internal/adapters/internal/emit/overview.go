@@ -95,38 +95,6 @@ func AppendTargetOverview(body, overview string) string {
 
 // StripTargetOverview removes the sentinel-marked overview block (markers
 // included) from body. Returns body unchanged when no block is present.
-// A start marker without an end marker drops everything from the start
-// marker on, which matches how a truncated generated block should heal
-// on the next sync.
 func StripTargetOverview(body string) string {
 	return stripMarkedBlock(body, OverviewStartMarker, OverviewEndMarker)
-}
-
-// stripMarkedBlock removes the block delimited by startMarker/endMarker
-// (markers included) from body. Returns body unchanged when startMarker
-// is absent. A start marker without an end marker drops everything from
-// the start marker on, which matches how a truncated generated block
-// should heal on the next sync.
-func stripMarkedBlock(body, startMarker, endMarker string) string {
-	before, after, ok := strings.Cut(body, startMarker)
-	if !ok {
-		return body
-	}
-	head := strings.TrimRight(before, "\n")
-	rest := after
-	_, after0, ok0 := strings.Cut(rest, endMarker)
-	if !ok0 {
-		if head == "" {
-			return ""
-		}
-		return head + "\n"
-	}
-	tail := strings.TrimLeft(after0, "\n")
-	if head == "" {
-		return tail
-	}
-	if tail == "" {
-		return head + "\n"
-	}
-	return head + "\n\n" + tail
 }

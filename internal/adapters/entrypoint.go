@@ -428,6 +428,19 @@ func StripGeneratedAppendices(body string) string {
 	return emit.StripGeneratedAppendices(body)
 }
 
+// MarkedBlockInner returns the text inside the first generated block
+// that startMarker and endMarker delimit in body (re-exported from the
+// emit layer).
+func MarkedBlockInner(body, startMarker, endMarker string) (string, bool) {
+	return emit.MarkedBlockInner(body, startMarker, endMarker)
+}
+
+// UnterminatedGeneratedMarkers returns each generated-block start marker
+// in body with no end marker (re-exported from the emit layer).
+func UnterminatedGeneratedMarkers(body string) []string {
+	return emit.UnterminatedGeneratedMarkers(body)
+}
+
 func StripBuiltinSkills(body string) string {
 	return emit.StripBuiltinSkills(body)
 }
