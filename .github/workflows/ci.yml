@@ -459,6 +459,14 @@ jobs:
           go-version-file: companion/go.mod
           cache-dependency-path: companion/go.sum
 
+      # editor_changes also selects the Companion on scheduled runs.
+      - name: Scan Companion Go dependencies
+        if: runner.os == 'Linux'
+        working-directory: companion
+        run: |
+          go list -m
+          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 -tags=production,private_mac_apis ./...
+
       - name: Vet and test
         working-directory: companion
         shell: bash

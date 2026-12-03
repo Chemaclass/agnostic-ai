@@ -2,6 +2,8 @@ module github.com/chemaclass/agnostic-ai/companion
 
 go 1.27.3
 
+toolchain go1.27.4
+
 require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
