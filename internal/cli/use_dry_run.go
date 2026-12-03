@@ -274,6 +274,7 @@ func loadPreviewProject(out runOutput) (*config.Config, spec.Bundle, error) {
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
+	resolveProjectMCPCommands(".", &b, out)
 	b.ApplyModelTiers(mapped.Models)
 	return &mapped, b, nil
 }

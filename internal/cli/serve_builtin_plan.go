@@ -244,6 +244,7 @@ func (p *builtinPlanner) renderOutputs() error {
 	if p.bundle, err = spec.LoadLayered(layers); err != nil {
 		return err
 	}
+	resolveProjectMCPCommands(p.root, &p.bundle, p.output)
 	p.bundle.ApplyModelTiers(cfg.Models)
 	scope := loadedProjectCheckScope(cfg, p.bundle)
 	scope.bundle.Hooks = slices.DeleteFunc(slices.Clone(scope.bundle.Hooks), func(hook spec.Entry) bool {

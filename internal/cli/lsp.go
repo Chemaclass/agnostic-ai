@@ -88,6 +88,7 @@ func lspLint(root string, searchAbove bool) (map[string][]lsp.Diagnostic, error)
 	if err != nil {
 		return lspLoadFailure(root, err)
 	}
+	b.ResolveMCPCommandCandidates(root)
 	b.ApplyModelTiers(cfg.Models)
 	findings := collectLintFindings(cfg.Targets, projectKindSupport(cfg), b)
 	findings = append(findings, lintCursorHookEvents(cfg, b.Hooks, cfg.Targets)...)

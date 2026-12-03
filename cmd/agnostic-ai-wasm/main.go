@@ -80,6 +80,9 @@ func render(_ js.Value, args []js.Value) any {
 	}
 
 	bundle := singleEntryBundleWASM(entry)
+	if issues := bundle.ResolveMCPCommandCandidates(""); len(issues) > 0 {
+		return jsError(fmt.Errorf("%s", issues[0].Message))
+	}
 	cfg := defaultPlaygroundConfig(targets)
 	if err := adapters.ValidateScopedRules(cfg, bundle, targets); err != nil {
 		return jsError(err)

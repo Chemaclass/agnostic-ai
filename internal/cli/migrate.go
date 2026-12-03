@@ -365,6 +365,7 @@ func (s migrationScope) loadSpecs() (spec.Bundle, []spec.Layer, error) {
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}
+	b.MCPs = b.AuthoredMCPs()
 	layers, err := resolveLayers(s.root, cfg)
 	return withoutBuiltinEntries(b), withoutBuiltinLayers(layers), err
 }

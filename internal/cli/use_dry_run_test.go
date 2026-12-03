@@ -183,6 +183,23 @@ func TestUseDryRun_AddsAToolToAnExistingProject(t *testing.T) {
 	assertUnchanged(t, before, useStateSnapshot(t, dir, home))
 }
 
+func TestUseDryRun_MCPCommandCandidatesUseConsumingProjectFiles(t *testing.T) {
+	useSyncedCodexProject(t)
+	writeFile(t, ".agnostic-ai/mcps/demo.yaml", importMCPCommandCandidates)
+	writeFile(t, "node_modules/.bin/demo", "")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+
+	out, err := useOutput(t, "use", "gemini", "--dry-run")
+	if err != nil {
+		t.Fatalf("use gemini --dry-run: %v\n%s", err, out)
+	}
+	if strings.Contains(filepath.ToSlash(out), ".codex/config.toml") {
+		t.Errorf("adding Gemini should keep the selected command in Codex's config:\n%s", out)
+	}
+}
+
 // useClaudeNativeFiles adds Claude's own config to a project.
 func useClaudeNativeFiles(t *testing.T) {
 	t.Helper()

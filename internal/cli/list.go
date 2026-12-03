@@ -57,6 +57,7 @@ path of a spec read from a file, the name and version of a built-in.`,
 			if err != nil {
 				return err
 			}
+			scope.bundle.MCPs = scope.bundle.AuthoredMCPs()
 			entries := scope.bundle.All()
 			if local {
 				entries = slices.DeleteFunc(slices.Clone(entries), func(e spec.Entry) bool { return e.Layer != layerNameProjectUser })
