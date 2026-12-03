@@ -34,8 +34,7 @@ func projectLayer(root string) Layer {
 
 func assertLinkRefused(t *testing.T, err error, link, target string) {
 	t.Helper()
-	var refusal *config.LinkRefusal
-	if !errors.As(err, &refusal) {
+	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
 		t.Fatalf("want a link refusal, got %v", err)
 	}
 	if !strings.Contains(err.Error(), link) || !strings.Contains(err.Error(), target) {

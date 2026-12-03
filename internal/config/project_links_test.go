@@ -224,8 +224,7 @@ func TestCheckLinkedRead_RefusesALinkOutsideEveryRoot(t *testing.T) {
 
 	for _, name := range []string{"abs.md", "rel.md", "git.md"} {
 		err := CheckLinkedRead(filepath.Join(rules, name), project)
-		var refusal *LinkRefusal
-		if !errors.As(err, &refusal) || !strings.Contains(err.Error(), name) {
+		if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: want a refusal naming the link, got %v", name, err)
 		}
 	}
