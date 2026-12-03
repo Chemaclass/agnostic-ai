@@ -113,7 +113,7 @@ func (e txEntry) undo() []error {
 		if err := restoreLink(e.link, e.path); err != nil {
 			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 		}
-	} else if err := atomicfile.WriteMode(e.path, e.content, mode); err != nil {
+	} else if err := atomicfile.WriteModeUnflushed(e.path, e.content, mode); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 	} else if e.prior != nil {
 		if err := keepOwner(e.path, e.prior); err != nil {

@@ -169,13 +169,15 @@ func parentGone(err error) bool {
 }
 
 // replaceFile swaps path for a new file holding data, so a failed write
-// leaves the old bytes. exact gives it mode even when it existed.
-// Benchmarks swap it.
+// leaves the old bytes. exact gives it mode even when it existed. It
+// skips the disk flush: at 7 to 10 ms per file on macOS, a sync of 20k
+// outputs would take minutes, and the in-place write it replaced never
+// flushed either. Benchmarks swap it.
 var replaceFile = func(path string, data []byte, mode os.FileMode, exact bool) error {
 	if exact {
-		return atomicfile.WriteMode(path, data, mode)
+		return atomicfile.WriteModeUnflushed(path, data, mode)
 	}
-	return atomicfile.Write(path, data, mode)
+	return atomicfile.WriteUnflushed(path, data, mode)
 }
 
 // writeFileAt replaces path whole, recreating the parent directory when a

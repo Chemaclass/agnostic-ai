@@ -1,17 +1,18 @@
 package emit
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // BenchmarkSyncWrites writes 200 outputs through one sync session.
 // Subjects: inplace is the earlier os.WriteFile over the file, replace is
-// the shipped whole replace with a disk sync, and unsynced replaces whole
-// with no disk sync. Cases: create writes 200 new files, update changes
+// the shipped whole replace without a disk flush, and flushed replaces
+// whole with a disk flush per file. Cases: create writes 200 new files, update changes
 // all 200, and resync changes 10 and finds 190 unchanged.
 func BenchmarkSyncWrites(b *testing.B) {
 	const outputs = 200
@@ -21,7 +22,7 @@ func BenchmarkSyncWrites(b *testing.B) {
 	}{
 		{"inplace", writeInPlace},
 		{"replace", replaceFile},
-		{"unsynced", replaceUnsynced},
+		{"flushed", replaceFlushed},
 	}
 	cases := []struct {
 		name    string
@@ -90,19 +91,9 @@ func writeInPlace(path string, data []byte, mode os.FileMode, exact bool) error 
 	return os.Chmod(path, mode)
 }
 
-func replaceUnsynced(path string, data []byte, mode os.FileMode, _ bool) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
+func replaceFlushed(path string, data []byte, mode os.FileMode, exact bool) error {
+	if exact {
+		return atomicfile.WriteMode(path, data, mode)
 	}
-	_, werr := tmp.Write(data)
-	if err := errors.Join(werr, tmp.Chmod(mode), tmp.Close()); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	return atomicfile.Write(path, data, mode)
 }

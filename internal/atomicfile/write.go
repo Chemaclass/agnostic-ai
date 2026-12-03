@@ -31,11 +31,35 @@ func Write(path string, data []byte, defaultMode fs.FileMode) error {
 // WriteMode is Write, but the file gets exactly mode, whatever its
 // earlier mode and the umask.
 func WriteMode(path string, data []byte, mode fs.FileMode) error {
+	return writeMode(path, data, mode, true)
+}
+
+// WriteUnflushed is Write without saving the new file to disk before the
+// rename. A failed write still leaves the old bytes, but a power loss
+// right after may leave the file empty. It suits many files at once,
+// where a flush per file costs milliseconds each.
+func WriteUnflushed(path string, data []byte, defaultMode fs.FileMode) error {
+	target, mode, exists, err := resolve(path, defaultMode)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := replaceFlush(target, data, mode, exists, false); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// WriteModeUnflushed is WriteMode without the flush WriteUnflushed skips.
+func WriteModeUnflushed(path string, data []byte, mode fs.FileMode) error {
+	return writeMode(path, data, mode, false)
+}
+
+func writeMode(path string, data []byte, mode fs.FileMode, flush bool) error {
 	target, _, _, err := resolve(path, mode)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	if err := replace(target, data, mode, true); err != nil {
+	if err := replaceFlush(target, data, mode, true, flush); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
@@ -54,7 +78,7 @@ func Replace(path string, data []byte, mode fs.FileMode) error {
 // appears only once its bytes are on disk. It fails with fs.ErrExist when
 // path exists, even if another process creates it during the call.
 func Create(path string, data []byte, mode fs.FileMode) error {
-	tmp, err := writeTemp(path, data, mode, true)
+	tmp, err := writeTemp(path, data, mode, true, true)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -74,7 +98,11 @@ func Create(path string, data []byte, mode fs.FileMode) error {
 }
 
 func replace(target string, data []byte, mode fs.FileMode, chmod bool) error {
-	tmp, err := writeTemp(target, data, mode, chmod)
+	return replaceFlush(target, data, mode, chmod, true)
+}
+
+func replaceFlush(target string, data []byte, mode fs.FileMode, chmod, flush bool) error {
+	tmp, err := writeTemp(target, data, mode, chmod, flush)
 	if err != nil {
 		return err
 	}
@@ -85,8 +113,9 @@ func replace(target string, data []byte, mode fs.FileMode, chmod bool) error {
 	return nil
 }
 
-// writeTemp writes data to a new file beside target, synced to disk.
-func writeTemp(target string, data []byte, mode fs.FileMode, chmod bool) (string, error) {
+// writeTemp writes data to a new file beside target, synced to disk
+// when flush is set.
+func writeTemp(target string, data []byte, mode fs.FileMode, chmod, flush bool) (string, error) {
 	tmp, err := createTemp(filepath.Dir(target), "."+filepath.Base(target), mode)
 	if err != nil {
 		return "", err
@@ -96,7 +125,11 @@ func writeTemp(target string, data []byte, mode fs.FileMode, chmod bool) (string
 	if chmod {
 		cerr = tmp.Chmod(mode)
 	}
-	if err := errors.Join(werr, cerr, tmp.Sync(), tmp.Close()); err != nil {
+	var serr error
+	if flush {
+		serr = tmp.Sync()
+	}
+	if err := errors.Join(werr, cerr, serr, tmp.Close()); err != nil {
 		_ = os.Remove(tmp.Name())
 		return "", err
 	}
