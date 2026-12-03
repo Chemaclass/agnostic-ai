@@ -614,6 +614,7 @@ func TestHookApprove_ProtectedPathResolution(t *testing.T) {
 	cases := []struct {
 		name    string
 		files   map[string]string
+		cwd     string
 		command string
 		want    approvals.Outcome
 	}{
@@ -642,6 +643,46 @@ func TestHookApprove_ProtectedPathResolution(t *testing.T) {
 			want:    approvals.Asked,
 		},
 		{
+			name:    "empty local sources",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\nsources:\n  settings: moved\n", "agnostic-ai.local.yaml": "sources: {}\n", ".agnostic-ai/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "empty local settings source",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\nsources:\n  settings: moved\n", "agnostic-ai.local.yaml": "sources:\n  settings: \"\"\n", ".agnostic-ai/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name: "local spec extends the project spec",
+			files: map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/settings/g.yaml": "protected:\n  paths: [generated]\n",
+				".agnostic-ai/local/settings/g.yaml": "protected:\n  decision: deny\n"},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name: "installed pack",
+			files: map[string]string{"agnostic-ai.yaml": "version: 1\n", "agnostic.packs.lock": "version: 1\npacks:\n  - name: pk\n",
+				".agnostic-ai/packs/pk/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "project in a folder of the checkout",
+			files:   map[string]string{"app/agnostic-ai.yaml": "version: 1\n", "app/.agnostic-ai/settings/g.yaml": protect},
+			cwd:     "app",
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "folder project leaves the root path alone",
+			files:   map[string]string{"app/agnostic-ai.yaml": "version: 1\n", "app/.agnostic-ai/settings/g.yaml": protect},
+			cwd:     "app",
+			command: "go test -coverprofile ../generated/c.out ./...",
+			want:    approvals.Approved,
+		},
+		{
 			name:    "spec that does not parse",
 			files:   map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/settings/g.yaml": "protected: [\n"},
 			command: "go test ./...",
@@ -666,7 +707,7 @@ func TestHookApprove_ProtectedPathResolution(t *testing.T) {
 			for name, content := range tc.files {
 				writeFile(t, filepath.Join(project, filepath.FromSlash(name)), content)
 			}
-			runApprove(t, "codex", recordedPayload(t, "codex", project, tc.command))
+			runApprove(t, "codex", recordedPayload(t, "codex", filepath.Join(project, tc.cwd), tc.command))
 			entries := approveLog(t, source)
 			if len(entries) != 1 || entries[0].Decision != tc.want {
 				t.Fatalf("log = %+v, want one %s line", entries, tc.want)
