@@ -195,6 +195,9 @@ const (
 )
 
 var caps = emit.Capabilities{
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Commands: []spec.ClaudeSyntax{spec.ClaudeArguments},
+	},
 	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint", "model"}, FiltersOverrides: true},
 	Target:        target,
 	Supports:      []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindIgnore, spec.KindSettings},
@@ -216,6 +219,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 var specVariablePaths = emit.VariablePaths{AgentsDir: defaultAgentsDir,
 	RulesDir: defaultSteeringDir,

@@ -18,6 +18,10 @@ const (
 )
 
 var caps = emit.Capabilities{
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Skills:   []spec.ClaudeSyntax{spec.ClaudeShell, spec.ClaudeArguments, spec.ClaudePositional},
+		Commands: []spec.ClaudeSyntax{spec.ClaudeShell, spec.ClaudeArguments, spec.ClaudePositional},
+	},
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindHook, spec.KindSettings, spec.KindMCP},
 	AgentFields:    []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode", "disallowedTools"},
@@ -31,6 +35,8 @@ type Adapter struct{}
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 var specVariablePaths = emit.VariablePaths{
 	SkillsDir:   defaultSkillsDir,

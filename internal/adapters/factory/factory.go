@@ -175,6 +175,9 @@ const (
 var droidHandBuiltKeys = []string{"name", "description", "model", "mcpServers", "effort", "reasoningEffort"}
 
 var caps = emit.Capabilities{
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Commands: []spec.ClaudeSyntax{spec.ClaudeArguments},
+	},
 	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "model"}},
 	SkillFields:   emit.SkillFieldCoverage{Handled: []string{manualOnlyField}},
 	Target:        target,
@@ -203,6 +206,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 var specVariablePaths = emit.VariablePaths{AgentsDir: defaultDroidsDir,
 	CommandsDir: defaultCommandsDir,

@@ -125,6 +125,9 @@ var (
 )
 
 var caps = emit.Capabilities{
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Commands: []spec.ClaudeSyntax{spec.ClaudeArguments, spec.ClaudePositional},
+	},
 	// Codex documents a skill sigil. It names no agent in a prompt, only spawn phrasing.
 	// https://learn.chatgpt.com/docs/agent-configuration/subagents.md
 	// https://learn.chatgpt.com/docs/build-skills.md#how-chatgpt-and-codex-use-skills
@@ -158,6 +161,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 var specVariablePaths = emit.VariablePaths{
 	SkillsDir: defaultSkillsDir,
