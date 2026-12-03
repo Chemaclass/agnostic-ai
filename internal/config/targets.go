@@ -179,7 +179,7 @@ func targetsBlockEnd(lines []string, key, value *yaml.Node) (int, error) {
 		}
 		if value.Style&yaml.FlowStyle != 0 {
 			last = max(last, value.Line)
-			for last <= len(lines) && !strings.Contains(lines[last-1], "]") {
+			for last <= len(lines) && !strings.Contains(withoutComment(lines[last-1]), "]") {
 				last++
 			}
 			if last > len(lines) {
@@ -188,6 +188,15 @@ func targetsBlockEnd(lines []string, key, value *yaml.Node) (int, error) {
 		}
 	}
 	return last, nil
+}
+
+func withoutComment(line string) string {
+	for i, r := range line {
+		if r == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
+			return line[:i]
+		}
+	}
+	return line
 }
 
 func renderTargetsBlock(targets []string, newline string) string {

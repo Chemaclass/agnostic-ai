@@ -160,6 +160,12 @@ func TestPersistTargets_Layouts(t *testing.T) {
 			want:    "version: 1\ntargets:\n  - claude\n  - codex\non-unsupported: warn\n",
 		},
 		{
+			name:    "multi-line flow style with a bracket in a comment",
+			initial: "version: 1\ntargets: [ # see [1]\n  claude\n  # see [2]\n]\non-unsupported: warn\n",
+			targets: []string{"claude", "codex"},
+			want:    "version: 1\ntargets:\n  - claude\n  - codex\non-unsupported: warn\n",
+		},
+		{
 			name:    "comment inside the block",
 			initial: "version: 1\ntargets:\n  # keep cursor off\n  - claude\n  - cursor\n# about warnings\non-unsupported: warn\n",
 			targets: []string{"claude", "codex"},
