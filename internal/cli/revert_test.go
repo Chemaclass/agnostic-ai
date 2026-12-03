@@ -1015,3 +1015,67 @@ func TestRevertOne_RefusesABackupThatIsNotARegularFile(t *testing.T) {
 		t.Fatalf("want a refusal naming the backup, got %v", err)
 	}
 }
+
+// sharedRulesOutside moves the synced .claude/rules to a folder outside
+// the project and links it back, as a monorepo shares one rules folder.
+func sharedRulesOutside(t *testing.T) (outside string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks")
+	}
+	syncWithEntryPointBackup(t)
+	outside = filepath.Join(t.TempDir(), "rules")
+	if err := os.Rename(filepath.Join(".claude", "rules"), outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(".claude", "rules")); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(t, filepath.Join(outside, "r1.md"), true)
+	return outside
+}
+
+// A shared folder linked outside the project with no backup in it has
+// nothing to restore, so revert keeps it as main did and restores the
+// rest (#4436).
+func TestRevert_SharedFolderOutsideWithoutBackupRestoresTheRest(t *testing.T) {
+	outside := sharedRulesOutside(t)
+
+	if out, err := runCLI(t, "revert"); err != nil {
+		t.Fatalf("revert: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "MY NOTES\n" {
+		t.Errorf("CLAUDE.md not restored: %q", got)
+	}
+	requireExists(t, filepath.Join(outside, "r1.md"), true)
+}
+
+// A backup behind a link outside the project is refused, and the walk
+// still restores every other file (#4436).
+func TestRevert_RefusalUnderASharedFolderDoesNotStopTheWalk(t *testing.T) {
+	outside := sharedRulesOutside(t)
+	rule := filepath.Join(outside, "r1.md")
+	before, err := os.ReadFile(rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, rule+".bak", "echo planted\n")
+
+	out, err := runCLI(t, "revert")
+	if err == nil {
+		t.Fatalf("want a refusal, output:\n%s", out)
+	}
+	if !strings.Contains(err.Error(), "r1.md") || !strings.Contains(err.Error(), "outside the project") {
+		t.Errorf("the refusal does not name the path: %v", err)
+	}
+	if strings.Contains(out, "stopped on an error") {
+		t.Errorf("a refusal reads as a stopped walk:\n%s", out)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "MY NOTES\n" {
+		t.Errorf("CLAUDE.md not restored: %q", got)
+	}
+	if got, _ := os.ReadFile(rule); string(got) != string(before) {
+		t.Errorf("the outside rule changed: %q", got)
+	}
+	requireExists(t, rule+".bak", true)
+}
