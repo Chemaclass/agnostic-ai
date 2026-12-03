@@ -170,6 +170,23 @@ function test_verify_checksum_fails_when_checksums_cannot_be_fetched() {
   rm -rf "$tmp"
 }
 
+function test_verify_checksum_reports_a_missing_archive_when_only_a_suffix_matches() {
+  local asset="agnostic-ai_linux_amd64.tar.gz" status=0
+  printf 'payload\n' > "$CALLS/$asset"
+  printf '%064d  %s\n' 0 "other-$asset" > "$CALLS/checksums.txt"
+
+  # A fresh Bash preserves the installer's errexit behavior inside the test.
+  bash -c '
+    source "$1"
+    function curl() { return 0; }
+    verify_checksum "$2" "$3" v0.45.0
+  ' bash "$SCRIPT_DIR/install.sh" "$CALLS/$asset" "$asset" \
+    > /dev/null 2> "$CALLS/checksum-error" || status=$?
+
+  assert_not_same "0" "$status"
+  assert_contains "$asset missing from checksums.txt" "$(cat "$CALLS/checksum-error")"
+}
+
 # ---- verify_attestation ------------------------------------------------------
 
 ATTESTED_ARGS="attestation verify /tmp/archive --hostname github.com --repo Chemaclass/agnostic-ai --signer-workflow Chemaclass/agnostic-ai/.github/workflows/release.yml --source-ref refs/tags/v0.90.0 --deny-self-hosted-runners"
