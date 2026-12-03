@@ -254,6 +254,14 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 			now = stringSliceFromAny(inherited)
 		}
 	}
+	if req.Key == "permissions.ask" {
+		// Dropping an ask rule the same file denies lets nothing run.
+		deny, denySet, _ := permissionListAt(after, "permissions.deny")
+		if inherited, ok := inheritedPermission(shared, file, "permissions.deny"); ok && !denySet {
+			deny = stringSliceFromAny(inherited)
+		}
+		was = slices.DeleteFunc(slices.Clone(was), func(rule string) bool { return slices.Contains(deny, rule) })
+	}
 	return &permissionEditPlan{view: view, file: file, before: original, after: after, loosens: permissionListLoosened(req.Key, was, now)}, nil
 }
 

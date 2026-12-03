@@ -279,3 +279,26 @@ func TestPermissionProof_UserModeClearComparesOnlyTheToolsTheSpecReaches(t *test
 		t.Fatalf("clearing the claude spec's acceptEdits to default = %d %s", code, body)
 	}
 }
+
+func TestPermissionProof_UserAskRuleKeptByADenyRuleNeedsNoProof(t *testing.T) {
+	silence(t)
+	root := editHome(t)
+	writeFile(t, filepath.Join(root, "settings", "native.yaml"), "name: native\npermissions:\n  ask: [edit, read]\n")
+	h := &editHandler{root: root, userLevel: true}
+	for _, body := range []map[string]any{
+		{"audience": "shared", "key": "permissions.deny", "rules": []string{"edit"}, "before": nil},
+		{"audience": "shared", "key": "permissions.ask", "rules": []string{"read"}, "before": []string{"edit", "read"}},
+	} {
+		if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusOK {
+			t.Fatalf("%v = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	body := map[string]any{"audience": "shared", "key": "permissions.ask", "rules": []string{}, "before": []string{"read"}}
+	if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusForbidden {
+		t.Fatalf("dropping an ask rule no deny rule covers = %d %s", rec.Code, rec.Body)
+	}
+	body = map[string]any{"audience": "shared", "key": "permissions.deny", "rules": []string{}, "before": []string{"edit"}}
+	if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusForbidden {
+		t.Fatalf("dropping a deny rule = %d %s", rec.Code, rec.Body)
+	}
+}
