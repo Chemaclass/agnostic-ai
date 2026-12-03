@@ -133,6 +133,7 @@ Body: `{audience, name, enabled, expected?}`, or `{audience: "personal", reset: 
 - `name` is a built-in coding tool. With `--scope user`, it is one `sync --scope user` can write.
 - `expected` is the shown boolean, or the shown list of tools that are on for reset. A changed value returns 409 without saving the requested change.
 - Turning off the last tool returns 400.
+- On a user-level server, a switch or reset that turns a tool on needs the companion's secret or the [session key](#post-api-session-unlock) when any user settings, hook, MCP server, agent, or skill spec would reach that tool, whatever it holds; rules and built-in specs do not count. Without it the answer is 403 and the file keeps its bytes.
 - Returns `{ok, file}`.
 
 ## `POST /api/edit/value`
@@ -141,6 +142,7 @@ Body: `{audience, path, key, value, expected?}`. `value` is a boolean, or `null`
 
 - `expected` is the shown boolean. A changed value returns 409 without saving the requested change.
 - The key already names the tool (`x-claude.verbose`), so a `target` other than `all` returns 400.
+- On a user-level server, any `x-<tool>.` key needs the companion's secret or the [session key](#post-api-session-unlock), whichever way it flips: a native switch can turn off a sandbox or a prompt. Without it the answer is 403 and the file keeps its bytes.
 
 ## `POST /api/edit/mcp`
 
@@ -207,6 +209,7 @@ Body: `{action, audience, path?, key, rules, before?, expected?}`.
 - Preview returns `schemaVersion: "permission-edit/v1"`, `file`, `key`, `audience`, `before`, `rules`, `diff`, `expected`, and `syncCommand`.
 - A personal `permissions.deny` or `permissions.ask` preview includes `dropped` when the new list leaves out shared rules from the selected spec.
 - Apply requires the preview's `expected`, rechecks its inputs, saves only the source file, and returns the preview fields with `ok: true`.
+- On a user-level server, an apply that adds an `allow` rule or drops an `ask` or `deny` rule needs the companion's secret or the [session key](#post-api-session-unlock); without it the answer is 403 and the file keeps its bytes. A personal list counts against the shared list it replaces. Dropping an `ask` rule that sync still denies needs no proof; a personal `deny` list replaces the shared one, so a shared `deny` rule it leaves out does not count. Rules compare as text, so narrowing an allow rule, such as `shell` to `shell(git status)`, also needs proof. Previews and other stricter edits need no proof.
 - Personal saves use the Git-ignore check.
 
 ## `POST /api/edit/protected`
@@ -230,6 +233,7 @@ Body: `{audience, path?, key, target?, value, expected?}` for `model`, `effort`,
 - A tool with no effort setting returns 400.
 - When a model tier gives the spec its effort, one tool's effort returns 422, because a spec value turns the tier's effort off for every tool.
 - Session retention takes only `all`.
+- On a user-level server, a `permissions.default-mode` that runs something without asking that the mode before it did not needs the companion's secret or the [session key](#post-api-session-unlock); without it the answer is 403 and the file keeps its bytes. The check follows Claude Code's [permission modes](https://code.claude.com/docs/en/permission-modes): `default`, `manual` (its alias) and `dontAsk` (which denies what would ask) run nothing extra, `acceptEdits` runs edits, `plan` runs shell commands that auto mode's checker approves, `auto` runs both, and `bypassPermissions` runs everything unchecked. CodeBuddy's [permission modes](https://www.codebuddy.ai/docs/cli/permission-modes) match, except that CodeBuddy has no `manual` and its `plan` keeps the mode it started from, so for CodeBuddy the check can ask for proof where none is needed. So `default` to `plan`, and `plan` to `acceptEdits` and back, need proof; `bypassPermissions` to `plan`, or any mode to `dontAsk`, do not. A cleared mode counts as the one sync then writes, so clearing needs no proof unless it brings back a looser mode from another spec.
 - With `all`, a field that is already a per-tool map gets its `default` entry.
 - `null` clears the value at that address, or resets your override with `audience: personal`.
 - A map left with only `default` goes back to a single value. The exception is a personal file over a shared per-tool map. There a single value would replace the whole shared map, so it stays `{default: x}`.
@@ -330,7 +334,7 @@ Body: `{"key", "value", "expected"}` with `Content-Type: application/json`. A us
 
 Body: `{"action": "plan"}` or `{"action": "apply", "id"}`. A user-level server only, and it needs the companion's secret or the session key: a sync installs hooks. Without it the answer is 403.
 
-- `plan` runs `sync --scope user --plan --json` and replies `{id, files: [{path, change, target, keys}], commands, notes}`. `commands` lists every user hook and MCP server command, as `hook <name>: <command>` or `MCP server <name>: <env> <command and args> (in <cwd>)`, or the server's `url`, so a page can show what will run. The list holds every pending user-level change, not only approvals.
+- `plan` runs `sync --scope user --plan --json` and replies `{id, files: [{path, change, target, keys}], commands, permissions, notes}`. `commands` lists every user hook and MCP server command, as `hook <name>: <command>` or `MCP server <name>: <env> <command and args> (in <cwd>)`, or the server's `url`, so a page can show what will run. `permissions` lists the permission mode and every permission rule the tools get, as `permissions.default-mode: <mode>` or `permissions.<list>: <rule>`, so a staged `bypassPermissions` shows as itself. The list holds every pending user-level change, not only approvals.
 - `apply` plans again. The `id` covers the content of every change, not only the file list, so a source edit after the plan, even one that leaves the same files, answers 409 with the new plan. The sync then writes only the changes that plan holds. Otherwise it runs `sync --scope user` and replies `{written, notes, settings}`. When the sync wrote the Codex hooks file, `notes` says to trust it in Codex's `/hooks`.
 - A sync that fails answers 422 with `{error, command}`, where `command` is the one to run by hand.
 

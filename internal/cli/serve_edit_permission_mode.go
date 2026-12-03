@@ -74,11 +74,7 @@ func (h *editHandler) checkPermissionModeShadow(file, key string) error {
 		return err
 	}
 	settings := scope.bundle.Settings
-	at := slices.IndexFunc(settings, func(e spec.Entry) bool {
-		return resolvedAbs(e.Path) == resolvedAbs(file) ||
-			e.Base != nil && resolvedAbs(e.Base.Path) == resolvedAbs(file) ||
-			!overview.LocalLayer(e) && resolvedAbs(filepath.Join(h.root, overview.SettingsOverlayPath(h.userLevel, e.Name))) == resolvedAbs(file)
-	})
+	at := slices.IndexFunc(settings, func(e spec.Entry) bool { return h.settingsEntryReads(e, file) })
 	if at < 0 {
 		return nil
 	}
@@ -91,4 +87,12 @@ func (h *editHandler) checkPermissionModeShadow(file, key string) error {
 		}
 	}
 	return nil
+}
+
+// settingsEntryReads says whether a loaded settings spec takes values
+// from file: its own path, its base, or its personal overlay.
+func (h *editHandler) settingsEntryReads(e spec.Entry, file string) bool {
+	return resolvedAbs(e.Path) == resolvedAbs(file) ||
+		e.Base != nil && resolvedAbs(e.Base.Path) == resolvedAbs(file) ||
+		!overview.LocalLayer(e) && resolvedAbs(filepath.Join(h.root, overview.SettingsOverlayPath(h.userLevel, e.Name))) == resolvedAbs(file)
 }

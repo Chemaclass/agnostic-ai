@@ -327,7 +327,7 @@ export class EditError extends Error {
 export async function postEdit(path: string, body: unknown): Promise<{ file?: string }> {
   let res: Response
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(body) })
   } catch {
     throw new EditError('Could not reach the server to save the change.')
   }
@@ -352,7 +352,7 @@ export async function editPermissions(body: PermissionEditRequest) {
   let res: Response
   try {
     res = await fetch(API.editPermissions, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...sessionHeaders() }, body: JSON.stringify(body),
     })
   } catch {
     throw new EditError('Could not reach the server to save the rules.')

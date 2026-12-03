@@ -222,6 +222,7 @@ func runUserSync(cmd *cobra.Command, o userSyncOptions) error {
 	}
 	if pin, ok := cmd.Context().Value(userSyncPinKey{}).(*userSyncPin); ok {
 		pin.commands = plan.syncCommands()
+		pin.permissions = plan.syncPermissions()
 	}
 	if err := run.checkPin(cmd.Context()); err != nil {
 		return err

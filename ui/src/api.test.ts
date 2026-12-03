@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadOverview, serverRecoveryHint } from './api'
+import { editPermissions, loadOverview, postEdit, serverRecoveryHint } from './api'
+import { API } from './contract'
 
 describe('restarting an unreachable server', () => {
   it('gives installed clients the command for their scope', () => {
@@ -33,5 +34,22 @@ describe('overview load failures', () => {
 
     await expect(loadOverview({ kind: 'api' })).rejects.toMatchObject({ status: 500, hint: undefined })
     await expect(loadOverview({ kind: 'api' })).rejects.toMatchObject({ status: 200, hint: undefined })
+  })
+})
+
+describe('permission edits on a user-level page', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('send the session key, so an unlocked page can loosen permissions', async () => {
+    vi.stubGlobal('window', { sessionStorage: { getItem: (key: string) => (key === 'agnostic-ai.session' ? 'k1' : null) } })
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true, file: 'settings/permissions.yaml' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'refused' }), { status: 403 }))
+    vi.stubGlobal('fetch', fetch)
+
+    await postEdit(API.editField, { audience: 'shared', key: 'permissions.default-mode', value: 'acceptEdits', expected: null })
+    await expect(editPermissions({ action: 'apply', audience: 'shared', key: 'permissions.allow', rules: ['Bash(*)'], before: null, expected: 'x' })).rejects.toMatchObject({ status: 403 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [, init] of fetch.mock.calls) expect((init as RequestInit).headers).toMatchObject({ 'X-Agnostic-Ai-Session': 'k1' })
   })
 })

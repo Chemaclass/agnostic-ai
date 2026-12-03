@@ -48,6 +48,9 @@ type permissionEditPlan struct {
 	file   string
 	before editFileSnapshot
 	after  []byte
+	// loosens says whether the new list adds an allow rule or drops an
+	// ask or deny rule, counting a list the file inherits.
+	loosens bool
 }
 
 type permissionEditConflict struct{ error }
@@ -61,7 +64,7 @@ func writePermissionEditError(w http.ResponseWriter, err error, status int, prob
 	writeEditJSON(w, status, editError{Error: err.Error(), Problems: problems})
 }
 
-func (h *editHandler) servePermissions(w http.ResponseWriter, body []byte) {
+func (h *editHandler) servePermissions(w http.ResponseWriter, body []byte, trusted bool) {
 	var req permissionEditRequest
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
@@ -86,6 +89,10 @@ func (h *editHandler) servePermissions(w http.ResponseWriter, body []byte) {
 	}
 	if req.Action == "preview" {
 		writeEditJSON(w, http.StatusOK, plan.view)
+		return
+	}
+	if plan.loosens && !trusted {
+		writeEditJSON(w, http.StatusForbidden, editError{Error: permissionsProofMessage})
 		return
 	}
 	if !h.applyPreviewedEdit(w, where, req.Expected, plan.preview(), func() (previewedEdit, error) {
@@ -179,7 +186,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	if err != nil {
 		return nil, err
 	}
-	file, scaffold, paths, shared, err := h.permissionSource(where, req.Path, req.Key)
+	file, scaffold, paths, loaded, err := h.permissionSource(where, req.Path, req.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +227,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 		view.SyncCommand += " --scope user"
 	}
 	view.Diff = previewDiff(view.File, view.File+" (before)", view.File+" (proposed)", string(original.data), string(after), original.info == nil, 2048)
-	if where == audiencePersonal && shared != nil && rules != nil && (req.Key == "permissions.deny" || req.Key == "permissions.ask") {
+	if shared := sharedSettingsSpec(loaded); where == audiencePersonal && shared != nil && rules != nil && (req.Key == "permissions.deny" || req.Key == "permissions.ask") {
 		view.Dropped = droppedProjectRules(shared.Meta, req.Key, rules)
 	}
 	hash := sha256.New()
@@ -238,7 +245,27 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 		return nil, err
 	}
 	view.Expected = hex.EncodeToString(hash.Sum(nil))
-	return &permissionEditPlan{view: view, file: file, before: original, after: after}, nil
+	was, now := before, rules
+	if inherited, ok := inheritedPermission(loaded, file, req.Key); ok {
+		if !present {
+			was = stringSliceFromAny(inherited)
+		}
+		if rules == nil {
+			now = stringSliceFromAny(inherited)
+		}
+	}
+	if req.Key == "permissions.ask" {
+		// Dropping an ask rule that sync still denies lets nothing run.
+		deny, denySet, _ := permissionListAt(after, "permissions.deny")
+		if inherited, ok := inheritedPermission(loaded, file, "permissions.deny"); ok && !denySet {
+			deny = stringSliceFromAny(inherited)
+		}
+		if overlaid, ok := overlaidPermission(loaded, file, "permissions.deny"); ok {
+			deny = stringSliceFromAny(overlaid)
+		}
+		was = slices.DeleteFunc(slices.Clone(was), func(rule string) bool { return slices.Contains(deny, rule) })
+	}
+	return &permissionEditPlan{view: view, file: file, before: original, after: after, loosens: permissionListLoosened(req.Key, was, now)}, nil
 }
 
 // droppedProjectRules are the rules of the project's key list in meta
