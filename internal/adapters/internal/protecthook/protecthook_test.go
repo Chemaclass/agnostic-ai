@@ -256,7 +256,6 @@ func TestLinks_BlockAnEditThroughALinkIntoAProtectedPath(t *testing.T) {
 			run := editFile(t, script, root, file)
 			if run.Code != 2 || !strings.Contains(run.Stderr, "which is protected (generated). Generated. Do not edit it.") {
 				t.Errorf("exit = %d, stderr = %q; want the edit blocked naming generated", run.Code, run.Stderr)
-
 			}
 		})
 	}
