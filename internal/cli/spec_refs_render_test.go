@@ -95,6 +95,54 @@ func TestSync_NotesTargetsThatRenderTheNeutralPhrase(t *testing.T) {
 	}
 }
 
+func TestSync_NeutralReferenceNotesCountManagedRules(t *testing.T) {
+	for _, tc := range []struct {
+		name, unmanaged, want string
+		withoutPush           bool
+	}{
+		{name: "all managed", want: "2 rules"},
+		{name: "unrelated unmanaged output", unmanaged: "unrelated.md", want: "2 rules"},
+		{name: "unmanaged scoped document", unmanaged: "services/api/AGENTS.md", want: "1 rule"},
+		{name: "only unmanaged rules carry references", unmanaged: "services/api/AGENTS.md", withoutPush: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			push := specRefsProject(t)
+			if tc.withoutPush {
+				if err := os.Remove(push); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := "version: 1\ntargets: [codex]\n"
+			if tc.unmanaged != "" {
+				cfg += "sync:\n  unmanaged: [" + tc.unmanaged + "]\n"
+			}
+			writeFile(t, "agnostic-ai.yaml", cfg)
+			writeFile(t, "services/api/main.go", "package main\n")
+			writeFile(t, ".agnostic-ai/rules/api.md", "---\nname: api\nscope: services/api\n---\n\nRun {{$AGENT:reviewer}} and {{$SKILL:commit}}.\n")
+			writeFile(t, ".agnostic-ai/rules/web.md", "---\nname: web\nscope: services/web\nglobs: \"*.ts\"\n---\n\nRun {{$AGENT:reviewer}} and {{$SKILL:commit}}.\n")
+			out, err := runCLI(t, "sync", "--dry-run")
+			if err != nil {
+				t.Fatalf("sync: %v\n%s", err, out)
+			}
+			if !strings.Contains(out, `scoped rule "web" skipped`) {
+				t.Errorf("want the skipped web rule note in:\n%s", out)
+			}
+			if tc.want == "" {
+				if strings.Contains(out, "has no effect on codex") {
+					t.Errorf("want no neutral reference note in:\n%s", out)
+				}
+				return
+			}
+			for _, keyword := range []string{"AGENT", "SKILL"} {
+				want := "`{{$" + keyword + ":<name>}}` on " + tc.want + " has no effect on codex"
+				if strings.Count(out, want) != 1 {
+					t.Errorf("want one %q in:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
 // Several tools read a nested AGENTS.md, so a scoped rule there takes
 // the neutral phrase instead of failing on per-tool text.
 func TestSync_ScopedRuleInASharedAGENTSMdUsesTheNeutralPhrase(t *testing.T) {

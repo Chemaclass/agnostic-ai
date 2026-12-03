@@ -41,16 +41,16 @@ func PrepareScopedRules(b spec.Bundle, cfg *config.Config, target string) (spec.
 // scope's review section, from ReviewSectionsInto, into that scope's
 // AGENTS.md, creating the file when no rule lands there.
 func PrepareScopedDocuments(b spec.Bundle, cfg *config.Config, target string, reviews map[string]string) (spec.Bundle, []CapturedFile, error) {
-	return PrepareScopedDocumentsInto(nil, b, cfg, target, reviews)
+	return PrepareScopedDocumentsInto(nil, b, cfg, target, reviews, nil)
 }
 
 // PrepareScopedDocumentsInto is PrepareScopedDocuments recording its
 // notes into n and reporting rule destinations when requested.
-func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
-	return prepareScopedDocuments(n, DiscardNotes, b, cfg, target, reviews, routes...)
+func PrepareScopedDocumentsInto(n *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, skipped func(spec.Entry), routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
+	return prepareScopedDocuments(n, DiscardNotes, b, cfg, target, reviews, skipped, routes...)
 }
 
-func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
+func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config.Config, target string, reviews map[string]string, skipped func(spec.Entry), routes ...func(string, ...spec.Entry)) (spec.Bundle, []CapturedFile, error) {
 	out := b
 	out.Rules = nil
 	grouped := map[string][]spec.Entry{}
@@ -99,13 +99,13 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 		_, portableGlobs := original.Meta["globs"]
 		_, portablePaths := original.Meta["paths"]
 		if len(nativeTargets) > 0 && !portableGlobs && !portablePaths {
-			if err := unsupportedScope(n, cfg, target, r, "target-native selectors for "+strings.Join(nativeTargets, ", ")+" have no portable selector for "+target); err != nil {
+			if err := unsupportedScope(n, cfg, skipped, target, r, "target-native selectors for "+strings.Join(nativeTargets, ", ")+" have no portable selector for "+target); err != nil {
 				return out, nil, err
 			}
 			continue
 		}
 		if target == "grok" {
-			rules, err := grokScopedRules(n, cfg, r, original, scope)
+			rules, err := grokScopedRules(n, cfg, skipped, r, original, scope)
 			if err != nil {
 				return out, nil, err
 			}
@@ -146,21 +146,21 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 			continue
 		}
 		if target == "continue" && emptySelectorList(r.Meta["globs"]) {
-			if err := unsupportedScope(n, cfg, target, r, "empty native globs cannot safely express a directory scope"); err != nil {
+			if err := unsupportedScope(n, cfg, skipped, target, r, "empty native globs cannot safely express a directory scope"); err != nil {
 				return out, nil, err
 			}
 			continue
 		}
 		doc := configuredScopeDocument(cfg, target)
 		if doc == "" && !ScopeCapabilitiesFor(target).Filters {
-			if err := unsupportedScope(n, cfg, target, r, "no verified native directory or file-scoped instructions"); err != nil {
+			if err := unsupportedScope(n, cfg, skipped, target, r, "no verified native directory or file-scoped instructions"); err != nil {
 				return out, nil, err
 			}
 			continue
 		}
 		patterns, err := targetScopePatterns(r, scope, target)
 		if err != nil {
-			if err = unsupportedScope(n, cfg, target, r, err.Error()); err != nil {
+			if err = unsupportedScope(n, cfg, skipped, target, r, err.Error()); err != nil {
 				return out, nil, err
 			}
 			continue
@@ -185,7 +185,7 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 		if doc != "" {
 			directories, err := scopeDirectories(patterns)
 			if err != nil {
-				if err := unsupportedScope(n, cfg, target, r, err.Error()); err != nil {
+				if err := unsupportedScope(n, cfg, skipped, target, r, err.Error()); err != nil {
 					return out, nil, err
 				}
 				continue
@@ -251,7 +251,7 @@ func prepareScopedDocuments(n, codexGlobNotes *Notes, b spec.Bundle, cfg *config
 // grokScopedRules returns the rules Grok receives for r: the original when it
 // selects no files, otherwise one copy per directory its selectors name. A
 // selector Grok cannot place in a directory is reported as unsupported.
-func grokScopedRules(n *Notes, cfg *config.Config, r, original spec.Entry, scope string) ([]spec.Entry, error) {
+func grokScopedRules(n *Notes, cfg *config.Config, skipped func(spec.Entry), r, original spec.Entry, scope string) ([]spec.Entry, error) {
 	patterns, err := scopePatterns(r, scope)
 	if err != nil {
 		return nil, fmt.Errorf("%s: grok scope: %w", r.Path, err)
@@ -261,7 +261,7 @@ func grokScopedRules(n *Notes, cfg *config.Config, r, original spec.Entry, scope
 	}
 	directories, err := scopeDirectories(patterns)
 	if err != nil {
-		return nil, unsupportedScope(n, cfg, "grok", r, err.Error())
+		return nil, unsupportedScope(n, cfg, skipped, "grok", r, err.Error())
 	}
 	rules := make([]spec.Entry, 0, len(directories))
 	for _, directory := range directories {
@@ -380,7 +380,10 @@ func emptySelectorList(value any) bool {
 	}
 }
 
-func unsupportedScope(n *Notes, cfg *config.Config, target string, r spec.Entry, reason string) error {
+func unsupportedScope(n *Notes, cfg *config.Config, skipped func(spec.Entry), target string, r spec.Entry, reason string) error {
+	if skipped != nil {
+		skipped(r)
+	}
 	message := fmt.Sprintf("%s: %s: scoped rule %q skipped (%s); use a supported target or simplify its selectors", r.Path, target, r.Name, reason)
 	switch cfg.OnUnsupported {
 	case OnUnsupportedError:
@@ -688,7 +691,8 @@ func expectedScopeRules(cfg *config.Config, rules []spec.Entry, target, path, sc
 // that otherwise renders its own form. A target with no forms is noted
 // where its bundle is expanded.
 func noteSharedDocumentRefs(n *Notes, cfg *config.Config, target string, grouped map[string][]spec.Entry) {
-	if len(RefForms[target]) == 0 {
+	forms := RefForms[target]
+	if len(forms) == 0 || TargetVarPaths[target][VarRulesDir] == "" {
 		return
 	}
 	counts := map[string]int{}
@@ -704,7 +708,9 @@ func noteSharedDocumentRefs(n *Notes, cfg *config.Config, target string, grouped
 			seen[r.Name] = true
 			keywords := map[string]bool{}
 			for _, m := range RefPattern.FindAllStringSubmatch(r.Body, -1) {
-				keywords[m[1]] = true
+				if forms[m[1]] != "" {
+					keywords[m[1]] = true
+				}
 			}
 			for k := range keywords {
 				counts[k]++
