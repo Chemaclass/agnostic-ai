@@ -78,10 +78,10 @@ const (
 	defaultMCPFile     = ".cursor/mcp.json"
 	// defaultReviewFile is the Bugbot basename; each file lands inside a
 	// `.cursor/` dir (root or per scope), the location Bugbot reads.
-	defaultReviewFile  = "BUGBOT.md"
-	defaultEnvironFile = ".cursor/environment.json"
-	defaultIgnoreFile  = ".cursorignore"
-	defaultHooksFile   = ".cursor/hooks.json"
+	defaultReviewFile     = "BUGBOT.md"
+	NativeEnvironmentPath = ".cursor/environment.json"
+	defaultIgnoreFile     = ".cursorignore"
+	defaultHooksFile      = ".cursor/hooks.json"
 )
 
 // reviewCharLimit is Bugbot's per-file cap: "Each rule is truncated at
@@ -125,6 +125,7 @@ var caps = emit.Capabilities{
 	},
 	// Cursor reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
+	CommandFields:       emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}, FiltersOverrides: true},
 	Scope:               emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
@@ -148,6 +149,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
@@ -516,7 +519,7 @@ func emitEnvironment(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryR
 	if err != nil {
 		return fmt.Errorf("cursor environment: %w", err)
 	}
-	path := emit.OutputEnvironmentFile(cfg, target, defaultEnvironFile)
+	path := emit.OutputEnvironmentFile(cfg, target, NativeEnvironmentPath)
 	return sess.WriteFile(path, string(raw)+"\n", dryRun)
 }
 
@@ -591,3 +594,13 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.cursor/mcp.js
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://cursor.com/docs/mcp#config-interpolation
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollarEnv,
+		Headers: spec.EnvRefDollarEnv,
+		URL:     spec.EnvRefDollarEnv,
+		Args:    spec.EnvRefDollarEnv,
+	}
+}

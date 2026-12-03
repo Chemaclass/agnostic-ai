@@ -180,6 +180,31 @@ func TestAppMenu_NoCommandMeansNoUpdateEntry(t *testing.T) {
 	}
 }
 
+func TestGetUpdate_ReportsTheRunningCompanionVersion(t *testing.T) {
+	for _, tc := range []struct {
+		name, version, wantState string
+		commands                 *appCommands
+	}{
+		{"before the first check", "0.101.0", updateIdle, &appCommands{current: updateStatus{State: updateIdle}}},
+		{"unavailable", "0.102.0", updateUnavailable, nil},
+		{"development build", "", updateIdle, &appCommands{current: updateStatus{State: updateIdle, Current: "0.101.0"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withVersion(t, tc.version)
+			s := &shell{appCommands: tc.commands}
+			rec := httptest.NewRecorder()
+			s.routes(&inbox{}, fstest.MapFS{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/update", nil))
+			var got updateStatus
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); rec.Code != http.StatusOK || err != nil {
+				t.Fatalf("GET /api/update = %d %s, parse error %v", rec.Code, rec.Body, err)
+			}
+			if got.State != tc.wantState || got.Current != tc.version {
+				t.Errorf("GET /api/update = %+v, want state %q and current %q", got, tc.wantState, tc.version)
+			}
+		})
+	}
+}
+
 func TestTerminalUpdate_OffersTheLatestReleaseTheCommandReports(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -601,6 +626,36 @@ func TestStartUpdate_FollowsTheStepsAndNamesTheFailure(t *testing.T) {
 	}
 	if label := updateLabel("Check for updates", got); label != "Update to v0.97.0" {
 		t.Errorf("after a failure the entry reads %q", label)
+	}
+}
+
+func TestStartUpdate_UsesTheStructuredFailureInsteadOfTheLog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake updater is a shell script")
+	}
+	withVersion(t, "0.96.0")
+	s, feed, _ := updateShell(t, "0.97.0", nil)
+	s.appCommands.checkUpdates(t.Context())
+	const script = `#!/bin/sh
+if [ -n "${AGNOSTIC_AI_COMPANION_UPDATE_RESULT:-}" ]; then
+    umask 077
+    printf '%s\n' '{"version":"0.97.0","install":"app","step":"verifying","outcome":"signature-invalid"}' > "$AGNOSTIC_AI_COMPANION_UPDATE_RESULT"
+fi
+printf '%s\n' 'Earlier download diagnostic: checksum mismatch.' 'The signer verification rejected the new app.' >&2
+exit 1
+`
+	if err := os.WriteFile(s.appCommands.command, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if rec := post(s, "/api/update/start"); rec.Code != http.StatusNoContent {
+		t.Fatalf("POST /api/update/start = %d %s", rec.Code, rec.Body)
+	}
+
+	waitFor(t, "the update to fail", func() bool { return feed.last().State == updateFailed })
+	got := feed.last()
+	if got.Version != "0.97.0" || got.Reason != "the downloaded app failed its signature check" || got.Log != s.appCommands.logPath() {
+		t.Errorf("failed status = %+v, want the signature failure for the offered release with the log path", got)
 	}
 }
 

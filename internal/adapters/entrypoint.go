@@ -182,7 +182,7 @@ func RefuseSpecs(name string, b spec.Bundle, cfg *config.Config) error {
 	if err != nil {
 		return nil
 	}
-	own, _, err = emit.PrepareScopedDocumentsInto(emit.DiscardNotes, own, cfg, name, nil)
+	own, _, err = emit.PrepareScopedDocumentsInto(emit.DiscardNotes, own, cfg, name, nil, nil)
 	if err != nil {
 		return nil
 	}

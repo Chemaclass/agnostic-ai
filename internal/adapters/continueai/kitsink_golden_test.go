@@ -29,7 +29,7 @@ func TestKitSink_GoldenSnapshot(t *testing.T) {
 		},
 	}
 	b := kitSinkBundle()
-	b.MCPs = emit.RewriteMCPEnvRefs(target, Adapter{}.MCPLaunchView(), b.MCPs)
+	b.MCPs = Adapter{}.MCPEnvRefForms().RewriteMCPEnvRefs(target, Adapter{}.MCPLaunchView(), b.MCPs, nil)
 	if err := New().Emit(emit.NewSession(), b, cfg, false); err != nil {
 		t.Fatalf("emit: %v", err)
 	}

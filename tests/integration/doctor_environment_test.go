@@ -77,16 +77,27 @@ func TestDoctorEnvironment_ReportsExistingNativeSetupWithoutSpecs(t *testing.T) 
 	dir := t.TempDir()
 	binary := builtBinary(t)
 	handoffGit(t, dir, "init", "-q")
-	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [cursor, copilot, claude]\n")
+	writeProjectFile(t, dir, "agnostic-ai.yaml", "version: 1\ntargets: [cursor, copilot, claude, openhands, amp, ellipsis]\n")
 	writeProjectFile(t, dir, ".cursor/environment.json", `{"install":"npm ci"}`)
 	writeProjectFile(t, dir, ".github/workflows/copilot-setup-steps.yml", "jobs: {}\n")
 	writeProjectFile(t, dir, ".claude/settings.json", `{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"sh setup.sh"}]}]}}`)
+	for _, path := range []string{".openhands/setup.sh", ".agents/setup", ".amp/services.yaml", ".ellipsis/environments/dev.yaml"} {
+		writeProjectFile(t, dir, path, "# native environment\n")
+	}
 	handoffGit(t, dir, "add", ".cursor/environment.json")
 	out, err := ellipsisCommand(t, binary, dir, "doctor", "environment")
 	if err != nil {
 		t.Fatalf("doctor environment: %v\n%s", err, out)
 	}
-	for _, want := range []string{".cursor/environment.json (tracked)", ".github/workflows/copilot-setup-steps.yml (untracked)", ".claude/settings.json (untracked)"} {
+	for _, want := range []string{
+		".cursor/environment.json (tracked)",
+		".github/workflows/copilot-setup-steps.yml (untracked)",
+		".claude/settings.json (untracked)",
+		".openhands/setup.sh (untracked)",
+		".agents/setup (untracked)",
+		".amp/services.yaml (untracked)",
+		".ellipsis/environments/dev.yaml (untracked)",
+	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q:\n%s", want, out)
 		}

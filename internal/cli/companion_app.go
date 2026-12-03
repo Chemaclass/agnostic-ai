@@ -264,13 +264,16 @@ func sameCompanionSigner(ctx context.Context, installed, built string) error {
 	return runCompanionAppTool(ctx, "codesign", "--verify", "--deep", "--strict", "-R="+requirement, built)
 }
 
-func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) error {
+func updateCompanionApp(ctx context.Context, out io.Writer, app, version string, tools companionTools, deps companionAppDeps) (err error) {
 	// Both flags are checked before the app is looked at, so a bad
 	// version is named whether or not the app is there.
 	if err := checkCompanionUpdateFlags(app, version); err != nil {
 		return err
 	}
 	version, _ = stableReleaseVersion(version)
+	update := beginCompanionUpdate("app", version, "downloading")
+	defer func() { update.finish(err) }()
+	ctx = trackCompanionUpdate(ctx, update)
 	resolved, err := resolvedCompanionApp(app)
 	if err != nil {
 		return err
@@ -287,7 +290,7 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 	}
 	staging, err := os.MkdirTemp(filepath.Dir(app), ".companion-update-")
 	if err != nil {
-		return fmt.Errorf("%s cannot be updated where it is (%w). Move the app to Applications, open it from there, then update", app, err)
+		return updateError("app-location-unwritable", fmt.Errorf("%s cannot be updated where it is (%w). Move the app to Applications, open it from there, then update", app, err))
 	}
 	keep := false
 	defer func() {
@@ -295,12 +298,13 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 			_ = os.RemoveAll(staging)
 		}
 	}()
-	// The companion shows these lines as its update steps.
+	// Older companions also use these lines as update steps.
 	_, _ = fmt.Fprintf(out, "Downloading agnostic-ai %s.\n", version)
 	built, err := deps.prepare(ctx, out, version, staging)
 	if err != nil {
 		return fmt.Errorf("prepare %s: %w", app, err)
 	}
+	update.write("verifying", "running")
 	candidate, err := downloadableCompanionApp(built)
 	if err != nil {
 		return fmt.Errorf("prepare %s: %w", app, err)
@@ -310,9 +314,9 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 		return fmt.Errorf("%s: expected the downloaded app inside %s", built, staging)
 	}
 	if err := deps.sameSigner(ctx, app, built); errors.Is(err, errInstalledUnpinned) {
-		return fmt.Errorf("%w. Download the new disk image by hand once", err)
+		return updateError("installed-signer-unpinned", fmt.Errorf("%w. Download the new disk image by hand once", err))
 	} else if err != nil {
-		return fmt.Errorf("%s is not signed by this project: %w", built, err)
+		return updateError("signer-mismatch", fmt.Errorf("%s is not signed by this project: %w", built, err))
 	}
 	if err := deps.runBuilt(ctx, candidate, version); err != nil {
 		return fmt.Errorf("prepare %s: %w", app, err)
@@ -321,6 +325,7 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 		return fmt.Errorf("update %s: %w", app, err)
 	}
 	ctx = context.WithoutCancel(ctx)
+	update.write("restarting", "running")
 	_, _ = fmt.Fprintln(out, "Restarting the companion.")
 	if _, err := endCompanion(ctx, tools, installed.programAt(app)); err != nil {
 		return err
@@ -330,10 +335,16 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 		_, _ = fmt.Fprintln(out, "Could not replace the companion app.")
 		if _, kept := errors.AsType[companionKeptAside](err); kept {
 			keep = true
+			update.write("restarting", "restore-failed")
 			_, _ = fmt.Fprintf(out, "Could not restore the earlier companion. %v\n", err)
 			return err
 		}
-		return errors.Join(fmt.Errorf("replace %s: %w", app, err), restartEarlierCompanion(out, app, deps.start))
+		update.write("restarting", "replacement-kept")
+		restartErr := restartEarlierCompanion(out, app, deps.start)
+		if restartErr != nil {
+			update.write("restarting", "earlier-app-start-failed")
+		}
+		return errors.Join(fmt.Errorf("replace %s: %w", app, err), restartErr)
 	}
 	_, _ = fmt.Fprintln(out, "Swapped the companion app.")
 	if err := launchUpdatedCompanion(ctx, out, tools, candidate.programAt(app), func() error { return deps.start(app) }); err != nil {
@@ -347,13 +358,20 @@ func updateCompanionApp(ctx context.Context, out io.Writer, app, version string,
 		if restoreErr != nil {
 			keep = true
 			kept := companionKeptAside{err: errors.Join(launchErr, restoreErr), aside: aside, installed: app}
+			update.write("restarting", "restore-failed")
 			_, _ = fmt.Fprintf(out, "Could not restore the earlier companion. %v\n", kept)
 			return kept
 		}
 		_, _ = fmt.Fprintln(out, "Restored the earlier companion.")
-		return errors.Join(launchErr, restartEarlierCompanion(out, app, deps.start))
+		update.write("restarting", "updated-app-restored")
+		restartErr := restartEarlierCompanion(out, app, deps.start)
+		if restartErr != nil {
+			update.write("restarting", "earlier-app-start-failed")
+		}
+		return errors.Join(launchErr, restartErr)
 	}
 	// Only mark completion once the new app stays up.
+	update.write("restarting", "success")
 	_, _ = fmt.Fprintln(out, "Replaced the companion app.")
 	_, err = fmt.Fprintf(out, "Updated %s to %s and started it again.\n", app, version)
 	return err
@@ -374,6 +392,7 @@ func prepareCompanionApp(ctx context.Context, out io.Writer, version, staging st
 	if err != nil {
 		return "", err
 	}
+	trackedCompanionUpdate(ctx).write("verifying", "running")
 	_, _ = fmt.Fprintln(out, "Checking the downloaded app.")
 	image := filepath.Join(staging, companionAsset(program, arch, "dmg"))
 	if err := os.WriteFile(image, data, 0600); err != nil {
@@ -400,7 +419,7 @@ func prepareCompanionApp(ctx context.Context, out io.Writer, version, staging st
 		return "", err
 	}
 	if err := runCompanionAppTool(ctx, "codesign", "--verify", "--deep", "--strict", app); err != nil {
-		return "", err
+		return "", updateError("signature-invalid", err)
 	}
 	return app, nil
 }
@@ -414,7 +433,7 @@ func runBuiltCompanionApp(ctx context.Context, layout companionAppLayout, versio
 		return err
 	}
 	if got != version {
-		return fmt.Errorf("%s: companion version %q, expected %s", layout.path, got, version)
+		return updateError("version-mismatch", fmt.Errorf("%s: companion version %q, expected %s", layout.path, got, version))
 	}
 	return nil
 }

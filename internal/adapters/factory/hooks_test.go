@@ -241,7 +241,7 @@ func TestEmit_Hooks_CommandRegexSplitsGroups(t *testing.T) {
 			"x-factory": map[string]any{"commandRegex": "^git "},
 		}},
 		{Kind: spec.KindHook, Name: "plain", Meta: map[string]any{
-			"event": "PreToolUse", "matcher": "Execute", "command": "./guard.sh",
+			"event": "PreToolUse", "matcher": "Execute", "command": "./unfiltered.sh",
 		}},
 	}
 	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
@@ -250,6 +250,10 @@ func TestEmit_Hooks_CommandRegexSplitsGroups(t *testing.T) {
 	got := adaptertest.ReadFile(t, filepath.Join(dir, ".factory/hooks.json"))
 	if strings.Count(got, `"matcher"`) != 2 || strings.Count(got, `"commandRegex"`) != 1 || !strings.Contains(got, `"^git "`) {
 		t.Errorf("want one plain group and one group with commandRegex:\n%s", got)
+	}
+	plain, filtered := strings.Index(got, "./unfiltered.sh"), strings.Index(got, "./guard.sh")
+	if plain < 0 || filtered <= plain {
+		t.Errorf("want the plain group before the regex group:\n%s", got)
 	}
 }
 

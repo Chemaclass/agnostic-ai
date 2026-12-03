@@ -32,7 +32,7 @@ func companionReleaseChecksum(checksums []byte, goarch, extension string) (progr
 func downloadVerifiedCompanionAsset(ctx context.Context, out io.Writer, client *http.Client, baseURL, version, goarch, extension string, verify provenanceCheck) (string, []byte, error) {
 	checksums, err := downloadReleaseAssetContext(ctx, client, releaseAssetURL(baseURL, version, "checksums.txt"), maxChecksumsFile)
 	if err != nil {
-		return "", nil, fmt.Errorf("checksums.txt: %w", err)
+		return "", nil, updateError("download-failed", fmt.Errorf("checksums.txt: %w", err))
 	}
 	program, want, err := companionReleaseChecksum(checksums, goarch, extension)
 	if err != nil {
@@ -41,10 +41,10 @@ func downloadVerifiedCompanionAsset(ctx context.Context, out io.Writer, client *
 	asset := companionAsset(program, goarch, extension)
 	data, err := downloadReleaseAssetContext(ctx, client, releaseAssetURL(baseURL, version, asset), 128<<20)
 	if err != nil {
-		return "", nil, fmt.Errorf("%s: %w", asset, err)
+		return "", nil, updateError("download-failed", fmt.Errorf("%s: %w", asset, err))
 	}
 	if sha256.Sum256(data) != want {
-		return "", nil, fmt.Errorf("%s: checksum mismatch", asset)
+		return "", nil, updateError("checksum-mismatch", fmt.Errorf("%s: checksum mismatch", asset))
 	}
 	if err := checkReleaseProvenance(out, data, asset, version, verify); err != nil {
 		return "", nil, err

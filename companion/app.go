@@ -89,13 +89,13 @@ const updateID = "update"
 // checkForUpdatesID is the switch for the check the companion makes on its own.
 const checkForUpdatesID = "checkForUpdates"
 
-// The steps of an update, from the lines companion update-app prints.
 const (
 	updateDownloading = "downloading"
 	updateVerifying   = "verifying"
 	updateRestarting  = "restarting"
 )
 
+// TODO: Remove the legacy log matching after one release.
 var updateStepLines = []struct{ prefix, step string }{
 	{"Downloading agnostic-ai ", updateDownloading},
 	{"Checking the downloaded app.", updateVerifying},
@@ -351,12 +351,13 @@ func cliRelease(ctx context.Context, command, current string, refresh, app bool)
 	return next, nil
 }
 
-// updateStatus is the update entry's state; a companion that finds no agnostic-ai command has none.
 func (s *shell) updateStatus() updateStatus {
-	if s.appCommands == nil {
-		return updateStatus{State: updateUnavailable}
+	status := updateStatus{State: updateUnavailable}
+	if s.appCommands != nil {
+		status = s.appCommands.status()
 	}
-	return s.appCommands.status()
+	status.Current = version
+	return status
 }
 
 // runUpdate answers the update entry in the right-click menu: the list
@@ -627,14 +628,11 @@ func (c *appCommands) check(ctx context.Context, asked bool) {
 	}
 }
 
-// update replaces the app with next; the caller holds busy. The panel
-// follows the steps the updater writes to its log.
 func (c *appCommands) logPath() string {
 	return filepath.Join(filepath.Dir(c.shell.settingsPath), "companion-update.log")
 }
 
-// Update commands log their outcomes before exiting. An earlier app
-// may also see the inferred failure of an interrupted disk image swap.
+// TODO: Remove the legacy log markers and readers after one release.
 const (
 	restartingLine = "Restarting the companion."
 	replacedLine   = "Replaced the companion app."
@@ -643,7 +641,7 @@ const (
 	shownLine      = "The companion showed this failure."
 )
 
-func failedUpdateAfterRestart(path string, terminalInstall bool) updateStatus {
+func legacyFailedUpdateAfterRestart(path string, terminalInstall bool) updateStatus {
 	idle := updateStatus{State: updateIdle}
 	raw, err := os.ReadFile(path)
 	text := string(raw)
@@ -726,54 +724,74 @@ func npmUpdateDidNotStart(log string) bool {
 
 func (c *appCommands) update(next string) {
 	path := c.logPath()
+	dir := filepath.Dir(path)
 	offered := c.status()
 	fallback := offered.Command
 	targetedNPM := c.app == "" && fallback != "" && fallback != upgradeCommand
 	if c.app == "" && fallback == "" {
 		fallback = upgradeCommand
 	}
-	// agnostic-ai upgrade names no steps the panel follows.
+	// Terminal installs use the generic update message.
 	step := ""
 	if c.app != "" {
 		step = updateDownloading
 	}
 	c.setStatus(updateStatus{State: updateUpdating, Version: next, Step: step})
-	var file *os.File
-	failed := func(reason string, checkAgain bool) {
+	file, err := openUpdateLog(path)
+	var attempt updateAttempt
+	markShown := func() {
+		if attempt.File != "" {
+			if _, err := attempt.markShown(dir); err != nil {
+				log.Print(err)
+			}
+		}
 		if file != nil {
 			_, _ = fmt.Fprintln(file, shownLine)
 		}
+	}
+	failed := func(reason string, checkAgain bool) {
+		markShown()
 		status := updateStatus{State: updateFailed, Version: next, Reason: reason, Log: path, Manual: checkAgain}
 		if !checkAgain {
 			status.Command, status.CommandShell = fallback, offered.CommandShell
 		}
 		c.setStatus(status)
 	}
-	// Append, so the updater and this companion never write over each other.
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|os.O_APPEND, 0o600)
+	releaseChanged := func(reason string) {
+		markShown()
+		c.setStatus(updateStatus{State: updateIdle, Result: updateReleaseChanged, Reason: reason, Log: path})
+	}
 	if err != nil {
-		file = nil
 		log.Print(err)
 		failed("the update log could not be written", false)
 		return
 	}
 	defer func() { _ = file.Close() }()
+	attempt, err = newUpdateAttempt(dir, next, updateInstall(c.app == ""), targetedNPM)
+	if err != nil {
+		log.Print(err)
+		failed("the update result could not be written", false)
+		return
+	}
 	// The updater must survive the companion ending while it replaces the
 	// app, so it writes to the log file and never to a pipe.
 	command := exec.Command(c.command, "companion", "update-app", "--app", c.app, "--version", next)
+	env := append(os.Environ(), updateResultEnv+"="+attempt.path(dir))
+	header := ""
 	if c.app == "" {
 		command = exec.Command(c.command, "upgrade", "--companion-confirmed-release", next)
-		command.Env = append(os.Environ(), "PATH="+packageManagerPath(os.Getenv("PATH")), "AGNOSTIC_AI_COMPANION_UPDATE=1")
-		header := terminalTarget + next + ".\n"
+		env = append(env, "PATH="+packageManagerPath(os.Getenv("PATH")), "AGNOSTIC_AI_COMPANION_UPDATE=1")
+		header = terminalTarget + next + ".\n"
 		if targetedNPM {
 			header += npmTargetLine + "\n"
 		}
-		if _, err := file.WriteString(header); err != nil {
-			log.Print(err)
-			failed("the update log could not be written", false)
-			return
-		}
 	}
+	if _, err := file.WriteString(header + attempt.logMarker() + "\n"); err != nil {
+		log.Print(err)
+		failed("the update log could not be written", false)
+		return
+	}
+	command.Env = env
 	detached(command)
 	command.Stdout, command.Stderr = file, file
 	if err := command.Start(); err != nil {
@@ -788,12 +806,21 @@ func (c *appCommands) update(next string) {
 	for {
 		select {
 		case err := <-done:
-			out, _ := os.ReadFile(path)
-			text := string(out)
-			if err != nil {
+			result, structured := attempt.result(dir)
+			if structured {
+				if reason := result.confirmationFailure(); reason != "" {
+					releaseChanged(reason)
+					return
+				}
+				if err != nil || result.failed() {
+					failed(result.reason(), targetedNPM && result.Outcome != "npm-not-started")
+					return
+				}
+			} else if err != nil {
+				out, _ := os.ReadFile(path)
+				text := string(out)
 				if reason := terminalConfirmationFailure(text); reason != "" {
-					_, _ = fmt.Fprintln(file, shownLine)
-					c.setStatus(updateStatus{State: updateIdle, Result: updateReleaseChanged, Reason: reason, Log: path})
+					releaseChanged(reason)
 					return
 				}
 				failed(updateFailureReason(text, updateStep(text)), targetedNPM && !npmUpdateDidNotStart(text))
@@ -806,8 +833,13 @@ func (c *appCommands) update(next string) {
 			if step == "" {
 				continue
 			}
-			out, _ := os.ReadFile(path)
-			if now := updateStep(string(out)); now != step {
+			result, structured := attempt.result(dir)
+			now := result.Step
+			if !structured {
+				out, _ := os.ReadFile(path)
+				now = updateStep(string(out))
+			}
+			if now != step && (now == updateDownloading || now == updateVerifying || now == updateRestarting) {
 				step = now
 				c.setStatus(updateStatus{State: updateUpdating, Version: next, Step: step})
 			}

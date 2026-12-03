@@ -10,6 +10,7 @@ import (
 const target = "pi"
 
 var caps = emit.Capabilities{
+	CommandFields:  emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "model"}, FiltersOverrides: true},
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindRule, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindSettings},
 	SettingsFields: []string{"effort"},
@@ -22,6 +23,8 @@ type Adapter struct{}
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {

@@ -37,6 +37,7 @@ func existingCompanionPaths(paths []string) ([]string, error) {
 }
 
 func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companionTools, dir string, build companionBuild, installed, built, target, staging string, legacy []string, login companionRenameLogin) (bool, error) {
+	update := trackedCompanionUpdate(ctx)
 	oldBundle := legacyCompanionBundle(dir)
 	oldBundleProgram := ""
 	if build.goos == "darwin" {
@@ -65,6 +66,7 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 	}
 	var ran bool
 	canAskEarlier := false
+	update.write("restarting", "running")
 	if installed != "" {
 		ran, err = endCompanion(ctx, tools, installed)
 		canAskEarlier = err == nil
@@ -95,12 +97,20 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 		if filesErr == nil && len(swap.moved) > 0 {
 			_, _ = fmt.Fprintln(out, "Restored the earlier companion.")
 		}
+		outcome := companionOutcome(cause)
+		if outcome == "failed" {
+			outcome = "install-failed"
+		}
+		if filesErr != nil {
+			outcome = "restore-failed"
+		}
+		update.write("restarting", outcome)
 		_, _ = fmt.Fprintf(out, "Could not install the updated companion: %v\n", cause)
 		var startErr error
 		if ran && filesErr == nil {
-			startErr = startInstalledCompanion(tools, installed)
-			if startErr == nil {
-				_, _ = fmt.Fprintln(out, "Started the earlier companion.")
+			startErr = restartEarlierCompanion(out, installed, func(program string) error { return startInstalledCompanion(tools, program) })
+			if startErr != nil {
+				update.write("restarting", "earlier-app-start-failed")
 			}
 		}
 		return kept, errors.Join(cause, filesErr, loginErr, startErr)
@@ -166,7 +176,8 @@ func migrateRenamedCompanion(ctx context.Context, out io.Writer, tools companion
 			err = start()
 		}
 		if err != nil {
-			return restore(err)
+			_, _ = fmt.Fprintln(out, "Could not start the updated companion.")
+			return restore(updateError("updated-app-restored", err))
 		}
 	}
 	_, _ = fmt.Fprintf(out, "✓ Installed %s\n", target)

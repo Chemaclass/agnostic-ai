@@ -118,6 +118,7 @@ const (
 )
 
 var caps = emit.Capabilities{
+	CommandFields:       emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint", "model"}},
 	Target:              target,
 	Supports:            []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindIgnore, spec.KindSettings},
 	AgentFields:         []string{"maxTurns"},
@@ -161,6 +162,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) NamespacedCommands() bool { return true }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
@@ -533,3 +536,15 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// https://geminicli.com/docs/reference/configuration: every string value in settings.json, defaults included
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+		Reading:  spec.EnvRefReading{Unbraced: true, Percent: true},
+	}
+}

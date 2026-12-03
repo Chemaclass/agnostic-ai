@@ -9,78 +9,28 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-type mcpEnvRefForms struct {
-	env, headers spec.EnvRefSyntax
-	// url and args are the forms the tool expands in a remote server's
-	// `url` and in each element of a stdio server's `args`.
-	url, args spec.EnvRefSyntax
-	// defaults marks a tool that documents `${NAME:-default}`.
-	defaults bool
-	// reading lists the other forms the tool expands, which import
-	// reads back.
-	reading spec.EnvRefReading
-}
-
-// mcpEnvRefTargets lists the reference form each target's vendor
-// documents for MCP `env` and `headers` values (#1619), and for `url`
-// and `args` (#1633). A target or field not listed documents none, so a
-// reference there is left out with a note rather than written as text
-// the tool never expands. Codex forwards env and header variables by
-// name instead; see forwardCodexMCPEnvRefs.
-//
-// A `${NAME:-default}` is left out where the tool documents no default,
-// not narrowed to `${NAME}`: the default may be what lets the server
-// start, and Factory fails a connection on an unset variable.
-var mcpEnvRefTargets = map[string]mcpEnvRefForms{
-	"codebuddy": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, defaults: true},
-
-	// Pi 1.4.0 mcp.md documents expansion in env and headers only.
-	"pi": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar},
-	// url, args: https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json
-	"claude": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, defaults: true},
-	// url, args: ResolvedURL and ResolvedArgs in https://github.com/charmbracelet/crush/blob/bdcf796cb1ff241b0eb18139071d46a84dc1ee91/internal/config/config.go
-	"crush": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, defaults: true, reading: spec.EnvRefReading{Unbraced: true}},
-	// url, args: expand_mcp_variables in https://github.com/OpenHands/software-agent-sdk/blob/35410b3af87e672b0264ba711755053c9d517bef/openhands-sdk/openhands/sdk/skills/utils.py
-	"openhands": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, defaults: true},
-	"grok":      {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, defaults: true},
-	"factory":   {env: spec.EnvRefDollar, headers: spec.EnvRefDollar},
-	"kiro":      {env: spec.EnvRefDollar, headers: spec.EnvRefDollar},
-	// https://geminicli.com/docs/reference/configuration: every string value in settings.json, defaults included
-	"qwen":   {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, reading: spec.EnvRefReading{Unbraced: true}},
-	"gemini": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar, url: spec.EnvRefDollar, args: spec.EnvRefDollar, defaults: true, reading: spec.EnvRefReading{Unbraced: true, Percent: true}},
-	// url: https://ampcode.com/docs/customize/mcp
-	"amp": {headers: spec.EnvRefDollar, url: spec.EnvRefDollar},
-	// url, args: https://cursor.com/docs/mcp#config-interpolation
-	"cursor": {env: spec.EnvRefDollarEnv, headers: spec.EnvRefDollarEnv, url: spec.EnvRefDollarEnv, args: spec.EnvRefDollarEnv},
-	// url, args: https://docs.devin.ai/desktop/cascade/mcp#config-interpolation
-	"windsurf": {env: spec.EnvRefDollarEnv, headers: spec.EnvRefDollarEnv, url: spec.EnvRefDollarEnv, args: spec.EnvRefDollarEnv},
-	// url, args: https://opencode.ai/docs/config#variables
-	"opencode": {env: spec.EnvRefBraceEnv, headers: spec.EnvRefBraceEnv, url: spec.EnvRefBraceEnv, args: spec.EnvRefBraceEnv},
-	// env, headers: "`${NAME}` in `headers` or `env` reads the secret `NAME` when the session starts" (https://www.ellipsis.dev/docs/environments/schema#add-an-mcp-server). The page names no form for url or args.
-	"ellipsis": {env: spec.EnvRefDollar, headers: spec.EnvRefDollar},
-	// https://docs.continue.dev/guides/configuring-models-rules-tools#working-with-secrets
-	// args: https://docs.continue.dev/customize/deep-dives/mcp#how-to-work-with-secrets-in-mcp-servers
-	// url: fillTemplateVariables over the whole file in https://github.com/continuedev/continue/blob/5522c6f44ca0ac3528b37244818fbfa39b5af470/packages/config-yaml/src/load/unroll.ts
-	"continue": {env: spec.EnvRefSecrets, headers: spec.EnvRefSecrets, url: spec.EnvRefSecrets, args: spec.EnvRefSecrets},
+type MCPEnvRefForms struct {
+	Env, Headers, URL, Args spec.EnvRefSyntax
+	Defaults                bool
+	Reading                 spec.EnvRefReading
 }
 
 // ReadMCPEnvRefs rewrites target's own reference form in a native
 // server's `env`, `headers`, `url`, and `args` values back to the spec's
 // `${NAME}`, in place. A literal url or argument stays as it is.
-func ReadMCPEnvRefs(target string, server map[string]any) {
-	forms := mcpEnvRefTargets[target]
+func (forms MCPEnvRefForms) ReadMCPEnvRefs(server map[string]any) {
 	for _, f := range forms.fields() {
 		values := f.values(server)
 		for key, v := range values {
 			if s, ok := v.(string); ok {
-				values[key] = f.syntax.Read(s, forms.reading)
+				values[key] = f.syntax.Read(s, forms.Reading)
 			}
 		}
 	}
 	// `%NAME%` is documented for Gemini `env` only.
-	reading := spec.EnvRefReading{Unbraced: forms.reading.Unbraced}
+	reading := spec.EnvRefReading{Unbraced: forms.Reading.Unbraced}
 	for _, field := range mcpLaunchFields {
-		syntax := forms.launchSyntax(field)
+		syntax := forms.LaunchSyntax(field)
 		if v, ok := server[field]; ok && syntax != spec.EnvRefNone {
 			server[field] = mapLaunchValue(v, func(s string) string { return syntax.ReadLaunch(s, reading) })
 		}
@@ -95,15 +45,14 @@ func ReadMCPEnvRefs(target string, server map[string]any) {
 // of X. Call it on the server as the target wrote it, before
 // ReadMCPEnvRefs or any step that turns the target's own form into
 // `${NAME}`.
-func EscapeMCPLiterals(target string, server map[string]any) {
-	forms := mcpEnvRefTargets[target]
+func (forms MCPEnvRefForms) EscapeMCPLiterals(server map[string]any) {
 	escaper := func(syntax spec.EnvRefSyntax) func(string) string {
 		if syntax == spec.EnvRefDollar {
 			return spec.EscapeEnvRefEscapes
 		}
 		return spec.EscapeEnvRefs
 	}
-	syntax := map[string]spec.EnvRefSyntax{"env": forms.env, "headers": forms.headers, "requestOptions.headers": forms.headers}
+	syntax := map[string]spec.EnvRefSyntax{"env": forms.Env, "headers": forms.Headers, "requestOptions.headers": forms.Headers}
 	for _, name := range mcpRefFields {
 		escape := escaper(syntax[name])
 		values := (mcpEnvRefField{name: name}).values(server)
@@ -115,22 +64,21 @@ func EscapeMCPLiterals(target string, server map[string]any) {
 	}
 	for _, field := range mcpLaunchFields {
 		if v, ok := server[field]; ok {
-			server[field] = mapLaunchValue(v, escaper(forms.launchSyntax(field)))
+			server[field] = mapLaunchValue(v, escaper(forms.LaunchSyntax(field)))
 		}
 	}
 }
 
 // MCPFieldReadsDollarRefs reports whether target expands a plain
 // `${NAME}` in an MCP `env`, `headers`, `url`, or `args` value.
-func MCPFieldReadsDollarRefs(target, field string) bool {
-	forms := mcpEnvRefTargets[target]
+func (forms MCPEnvRefForms) MCPFieldReadsDollarRefs(field string) bool {
 	switch field {
 	case "env":
-		return forms.env == spec.EnvRefDollar
+		return forms.Env == spec.EnvRefDollar
 	case "headers":
-		return forms.headers == spec.EnvRefDollar
+		return forms.Headers == spec.EnvRefDollar
 	}
-	return forms.launchSyntax(field) == spec.EnvRefDollar
+	return forms.LaunchSyntax(field) == spec.EnvRefDollar
 }
 
 type mcpEnvRefField struct {
@@ -138,10 +86,10 @@ type mcpEnvRefField struct {
 	syntax spec.EnvRefSyntax
 }
 
-func (f mcpEnvRefForms) fields() []mcpEnvRefField {
-	fields := []mcpEnvRefField{{"env", f.env}, {"headers", f.headers}}
-	if f.headers == spec.EnvRefSecrets {
-		fields = append(fields, mcpEnvRefField{"requestOptions.headers", f.headers})
+func (f MCPEnvRefForms) fields() []mcpEnvRefField {
+	fields := []mcpEnvRefField{{"env", f.Env}, {"headers", f.Headers}}
+	if f.Headers == spec.EnvRefSecrets {
+		fields = append(fields, mcpEnvRefField{"requestOptions.headers", f.Headers})
 	}
 	return fields
 }
@@ -175,28 +123,24 @@ func (f mcpEnvRefField) setValues(block, values map[string]any) {
 // holds such a reference is left out whole, since dropping one argument
 // changes the command. Neither
 // the slice nor its Meta maps are mutated.
-func RewriteMCPEnvRefs(target string, view MCPLaunchView, mcps []spec.Entry) []spec.Entry {
-	return (*Notes)(nil).RewriteMCPEnvRefs(target, view, mcps)
-}
-
-func (notes *Notes) RewriteMCPEnvRefs(target string, view MCPLaunchView, mcps []spec.Entry) []spec.Entry {
+func (forms MCPEnvRefForms) RewriteMCPEnvRefs(target string, view MCPLaunchView, mcps []spec.Entry, notes *Notes) []spec.Entry {
 	out := make([]spec.Entry, 0, len(mcps))
 	for _, e := range mcps {
-		if field, token, why, ok := unwritableLaunchRef(target, view, e.Meta); ok {
+		if field, token, why, ok := forms.unwritableLaunchRef(target, view, e.Meta); ok {
 			notes.FieldNoOp(target, spec.KindMCP, field, 1,
 				fmt.Sprintf("server %s reads %s in `%s`: %s, so sync leaves the server out instead of writing the reference as text. Write %s to pass the text through", e.Name, token.Display(), field, why, escapedDisplay(token)))
 			notes.EntryOmitted(target, spec.KindMCP, e.Name)
 			continue
 		}
 		if hasMCPEnvRef(e.Meta) || hasMCPEnvRef(xBlock(e.Meta, target)) {
-			meta := notes.rewriteMCPEnvRefBlock(target, e.Name, e.Meta)
+			meta := notes.rewriteMCPEnvRefBlock(forms, target, e.Name, e.Meta)
 			if x := xBlock(e.Meta, target); x != nil {
-				meta[XPrefix+target] = notes.rewriteMCPEnvRefBlock(target, e.Name, x)
+				meta[XPrefix+target] = notes.rewriteMCPEnvRefBlock(forms, target, e.Name, x)
 			}
 			e.Meta = meta
 		}
 		if hasLaunchRef(e.Meta) || hasLaunchRef(xBlock(e.Meta, target)) {
-			e.Meta = rewriteLaunchRefs(target, e.Meta)
+			e.Meta = forms.rewriteLaunchRefs(target, e.Meta)
 		}
 		e.Meta = decodeMCPEscapes(target, e.Meta)
 		out = append(out, e)
@@ -220,21 +164,15 @@ func MCPLaunchField(meta map[string]any) string {
 	return "url"
 }
 
-// MCPLaunchRefSyntax returns the reference form target expands in an
-// MCP `url` or `args` value, EnvRefNone when it documents none.
-func MCPLaunchRefSyntax(target, field string) spec.EnvRefSyntax {
-	return mcpEnvRefTargets[target].launchSyntax(field)
-}
-
 // mcpLaunchFields are the fields that say where a server runs, as
 // opposed to the credentials in `env` and `headers`.
 var mcpLaunchFields = []string{"url", "args"}
 
-func (f mcpEnvRefForms) launchSyntax(field string) spec.EnvRefSyntax {
+func (f MCPEnvRefForms) LaunchSyntax(field string) spec.EnvRefSyntax {
 	if field == "url" {
-		return f.url
+		return f.URL
 	}
-	return f.args
+	return f.Args
 }
 
 // launchStrings returns the url, or each string argument.
@@ -353,16 +291,15 @@ func (v MCPLaunchView) emittedLaunchValues(target string, meta map[string]any) m
 
 // unwritableLaunchRef returns the first reference in the url or args
 // target's writer emits that target cannot write.
-func unwritableLaunchRef(target string, view MCPLaunchView, meta map[string]any) (string, spec.EnvRefToken, string, bool) {
-	forms := mcpEnvRefTargets[target]
+func (forms MCPEnvRefForms) unwritableLaunchRef(target string, view MCPLaunchView, meta map[string]any) (string, spec.EnvRefToken, string, bool) {
 	values := view.emittedLaunchValues(target, meta)
 	for _, field := range mcpLaunchFields {
 		for _, s := range values[field] {
 			for _, t := range launchRefs(s) {
 				switch {
-				case forms.launchSyntax(field) == spec.EnvRefNone:
+				case forms.LaunchSyntax(field) == spec.EnvRefNone:
 					return field, t, "this tool documents no environment reference in that field", true
-				case t.HasDefault && !forms.defaults:
+				case t.HasDefault && !forms.Defaults:
 					return field, t, "this tool documents no default value for a reference", true
 				}
 			}
@@ -371,13 +308,12 @@ func unwritableLaunchRef(target string, view MCPLaunchView, meta map[string]any)
 	return "", spec.EnvRefToken{}, "", false
 }
 
-func rewriteLaunchRefs(target string, meta map[string]any) map[string]any {
-	forms := mcpEnvRefTargets[target]
+func (forms MCPEnvRefForms) rewriteLaunchRefs(target string, meta map[string]any) map[string]any {
 	rewrite := func(block map[string]any) map[string]any {
 		out := maps.Clone(block)
 		for _, field := range mcpLaunchFields {
 			if v, ok := block[field]; ok {
-				out[field] = mapLaunchValue(v, forms.launchSyntax(field).WriteLaunch)
+				out[field] = mapLaunchValue(v, forms.LaunchSyntax(field).WriteLaunch)
 			}
 		}
 		return out
@@ -465,13 +401,12 @@ func hasMCPEnvRef(block map[string]any) bool {
 	return false
 }
 
-func (notes *Notes) rewriteMCPEnvRefBlock(target, server string, block map[string]any) map[string]any {
+func (notes *Notes) rewriteMCPEnvRefBlock(forms MCPEnvRefForms, target, server string, block map[string]any) map[string]any {
 	out := maps.Clone(block)
 	if target == "codex" {
 		notes.forwardCodexMCPEnvRefs(server, out)
 		return out
 	}
-	forms := mcpEnvRefTargets[target]
 	for _, f := range forms.fields() {
 		values := f.values(block)
 		if values == nil {
@@ -497,14 +432,14 @@ func (notes *Notes) rewriteMCPEnvRefBlock(target, server string, block map[strin
 
 // unwritable returns the first token in value that syntax cannot write,
 // and why.
-func (f mcpEnvRefForms) unwritable(syntax spec.EnvRefSyntax, value string) (spec.EnvRefToken, string, bool) {
+func (f MCPEnvRefForms) unwritable(syntax spec.EnvRefSyntax, value string) (spec.EnvRefToken, string, bool) {
 	for _, t := range spec.EnvRefTokens(value) {
 		switch {
 		case !t.Known():
 			return t, "only `${NAME}` and `${NAME:-default}` are environment references in a spec", true
 		case syntax == spec.EnvRefNone:
 			return t, "this field has no environment reference form", true
-		case t.HasDefault && !f.defaults:
+		case t.HasDefault && !f.Defaults:
 			return t, "this tool documents no default value for a reference", true
 		}
 	}

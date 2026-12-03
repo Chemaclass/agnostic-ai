@@ -80,3 +80,13 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[
 }
 
 func ValidateMCP(mcps []spec.Entry) error { _, err := mcpServers(mcps); return err }
+
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}

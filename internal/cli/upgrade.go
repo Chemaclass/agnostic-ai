@@ -218,7 +218,12 @@ accepted for compatibility.`,
 			run := deps
 			run.expectedLatest = confirmedRelease
 			run.quiet = outputFor(cmd).verbosity < levelDefault
+			var update *companionUpdateResult
+			if confirmedRelease != "" {
+				update = beginCompanionUpdate("terminal", confirmedRelease, "upgrading")
+			}
 			err := runUpgradeWithDeps(out, checkOnly, want, cmd.Root().Version, run)
+			update.finishTerminal(err)
 			if run.expectedLatest != "" {
 				if err != nil {
 					_, _ = fmt.Fprintf(out, "Terminal update failed: %v\n", err)
@@ -274,10 +279,10 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 			if err == nil {
 				err = errNoPublishedRelease
 			}
-			return fmt.Errorf("could not confirm release %s: %w", deps.expectedLatest, err)
+			return updateError("release-unconfirmed", fmt.Errorf("could not confirm release %s: %w", deps.expectedLatest, err))
 		}
 		if !stableRelease(info.Version) || latest != deps.expectedLatest || newerStableRelease(info.Version, latest) {
-			return fmt.Errorf("release changed since confirmation: approved %s, latest %s, installed %s", deps.expectedLatest, latest, info.Version)
+			return updateError("release-changed", fmt.Errorf("release changed since confirmation: approved %s, latest %s, installed %s", deps.expectedLatest, latest, info.Version))
 		}
 	}
 	want := requestedVersion
@@ -373,13 +378,21 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 	}
 	if info.NPMPrefix != "" {
 		if err := runNPMUpgrade(out, info.NPMPrefix); err != nil {
-			return fmt.Errorf("upgrade: install in npm prefix %s: %w", info.NPMPrefix, err)
+			failure := fmt.Errorf("upgrade: install in npm prefix %s: %w", info.NPMPrefix, err)
+			if missing, ok := errors.AsType[*exec.Error](err); ok && missing.Name == "npm" && errors.Is(err, exec.ErrNotFound) {
+				return updateError("npm-not-started", failure)
+			}
+			return failure
 		}
 		return nil
 	}
 	_, _ = fmt.Fprintf(status, "\n→ %s\n", info.Command)
 	if err := deps.run(out, info.Command); err != nil {
-		return fmt.Errorf("upgrade: run %s: %w", info.Command, err)
+		failure := fmt.Errorf("upgrade: run %s: %w", info.Command, err)
+		if exit, ok := errors.AsType[*exec.ExitError](err); errors.Is(err, exec.ErrNotFound) || ok && exit.ExitCode() == 127 {
+			return updateError("package-manager-unavailable", failure)
+		}
+		return failure
 	}
 	return nil
 }

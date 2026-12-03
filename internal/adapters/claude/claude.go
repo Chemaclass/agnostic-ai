@@ -48,12 +48,12 @@
 package claude
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claudehooks"
@@ -842,14 +842,9 @@ func ruleMetaWithPaths(meta map[string]any, keys []string) (map[string]any, []st
 // preferred come first in that order; the remainder follow canonical
 // lifecycle order; new events not in either land at the tail in
 // first-seen order.
-//
-// Returns nil when no hooks emit.
 func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collectors ...*emit.Notes) *emit.OrderedJSON {
 	notes := emit.FirstNotes(collectors)
-	doc := emit.NewOrderedJSON()
-	type matcherKey struct{ event, matcher string }
-	byKey := map[matcherKey][]claudehooks.CommandEntry{}
-	keyOrder := []matcherKey{}
+	var groups emit.HookGroups[string, claudehooks.CommandEntry]
 	onceNoOp := 0
 	var emittedHooks []spec.Entry
 	for _, h := range hooks {
@@ -866,65 +861,23 @@ func hookSettingsJSONWithOrder(hooks []spec.Entry, preferred []string, collector
 			onceNoOp++
 		}
 		emittedHooks = append(emittedHooks, h)
-		k := matcherKey{event: event, matcher: matcher}
-		if _, seen := byKey[k]; !seen {
-			keyOrder = append(keyOrder, k)
+		for _, handler := range handlers {
+			groups.Add(event, matcher, handler)
 		}
-		byKey[k] = append(byKey[k], handlers...)
 	}
 	NoteFailClosedNoOps(emittedHooks, notes)
 	NoteHookEventNoOps(emittedHooks, notes)
 	notes.FieldNoOp(target, spec.KindHook, "once", onceNoOp,
 		"Claude Code only honors once for hooks declared in skill frontmatter; a settings.json or agent-frontmatter hook keeps running every time")
-	byEvent := map[string][]claudehooks.Group{}
-	eventOrder := []string{}
-	for _, k := range keyOrder {
-		if _, seen := byEvent[k.event]; !seen {
-			eventOrder = append(eventOrder, k.event)
-		}
-		byEvent[k.event] = append(byEvent[k.event], claudehooks.Group{Matcher: k.matcher, Hooks: byKey[k]})
-	}
-	for event, groups := range byEvent {
-		sort.SliceStable(groups, func(i, j int) bool { return groups[i].Matcher < groups[j].Matcher })
-		byEvent[event] = groups
-	}
-	for _, event := range mergePreferredAndLifecycle(preferred, eventOrder) {
-		if _, ok := byEvent[event]; !ok {
-			continue
-		}
+	lifecycle := slices.Concat(preferred, hookEventLifecycleOrder)
+	order, byEvent := emit.OrderedHookGroups(groups, lifecycle, cmp.Compare[string], func(matcher string, handlers []claudehooks.CommandEntry) claudehooks.Group {
+		return claudehooks.Group{Matcher: matcher, Hooks: handlers}
+	})
+	doc := emit.NewOrderedJSON()
+	for _, event := range order {
 		_ = doc.Set(event, byEvent[event])
 	}
 	return doc
-}
-
-// mergePreferredAndLifecycle returns the union of preferred and seen
-// in the order: preferred-list-order first (those that appear in seen),
-// then canonical lifecycle order for the remainder.
-func mergePreferredAndLifecycle(preferred, seen []string) []string {
-	if len(preferred) == 0 {
-		return emit.OrderByLifecycle(seen, hookEventLifecycleOrder)
-	}
-	have := map[string]bool{}
-	for _, e := range seen {
-		have[e] = true
-	}
-	out := make([]string, 0, len(seen))
-	emitted := map[string]bool{}
-	for _, e := range preferred {
-		if have[e] && !emitted[e] {
-			out = append(out, e)
-			emitted[e] = true
-		}
-	}
-	// Remainder via canonical lifecycle.
-	var rest []string
-	for _, e := range seen {
-		if !emitted[e] {
-			rest = append(rest, e)
-		}
-	}
-	out = append(out, emit.OrderByLifecycle(rest, hookEventLifecycleOrder)...)
-	return out
 }
 
 // The `.claude/settings.json` hook wire structs (matcher groups and
@@ -1062,3 +1015,14 @@ func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, coll
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}
