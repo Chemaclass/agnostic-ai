@@ -415,3 +415,96 @@ func TestFillCPU_RetriesRoundedMacBirthWhenOwnershipCanBeReadAgain(t *testing.T)
 		})
 	}
 }
+
+func TestFillCPU_WaitsForAFreshPairAfterALongGap(t *testing.T) {
+	now := time.Unix(100, 0)
+	var samples int
+	scanner := &Scanner{
+		Now: func() time.Time { return now },
+		Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
+			samples++
+			return ProcessUsageSample{TakenAt: now, Processes: map[int]ProcessUsageReading{
+				10: {Started: 10, BornAt: time.Unix(1, 0), Own: time.Duration(samples) * time.Second},
+			}}
+		}},
+	}
+	ref := Ref{Tool: ToolClaude, ID: "working"}
+	var read uint64
+	scan := func() View {
+		read++
+		view := View{
+			cpuRead: read, cpuRoots: map[Ref]cpuRoot{ref: {pid: 10, observedAt: now}},
+			Conversations: []Conversation{{Tool: ref.Tool, ID: ref.ID, Activity: ActivityWorking}},
+		}
+		scanner.FillCPU(&view)
+		return view
+	}
+	scan()
+	now = now.Add(cpuSampleInterval)
+	if view := scan(); view.CPUTotalPercent != 20 {
+		t.Fatalf("paired sample = %d%%, want 20%%", view.CPUTotalPercent)
+	}
+	now = now.Add(time.Minute)
+	if view := scan(); view.CPUTotalPercent != 0 || view.Conversations[0].CPUPercent != 0 {
+		t.Errorf("sample after a minute's gap = %d%%, want none until a fresh pair", view.CPUTotalPercent)
+	}
+	now = now.Add(cpuSampleInterval)
+	if view := scan(); view.CPUTotalPercent != 20 {
+		t.Errorf("fresh pair = %d%%, want 20%%", view.CPUTotalPercent)
+	}
+}
+
+func TestFillCPU_NewSessionEndsTheRetryWait(t *testing.T) {
+	now := time.Unix(100, 0)
+	scanner := &Scanner{
+		Now: func() time.Time { return now },
+		Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
+			return ProcessUsageSample{TakenAt: now, Instant: true, Processes: map[int]ProcessUsageReading{
+				20: {BornAt: time.Unix(1, 0), Percent: 40},
+			}}
+		}},
+	}
+	gone := Ref{Tool: ToolClaude, ID: "gone"}
+	started := Ref{Tool: ToolClaude, ID: "started"}
+	view := View{cpuRead: 1, cpuRoots: map[Ref]cpuRoot{gone: {pid: 10, observedAt: now}}}
+	scanner.FillCPU(&view)
+	if view.CPURefreshSeconds != 30 {
+		t.Fatalf("unobserved session refresh = %d, want 30", view.CPURefreshSeconds)
+	}
+	now = now.Add(cpuSampleInterval)
+	view = View{
+		cpuRead: 2, cpuRoots: map[Ref]cpuRoot{gone: {pid: 10, observedAt: now}, started: {pid: 20, observedAt: now}},
+		Conversations: []Conversation{{Tool: started.Tool, ID: started.ID, Activity: ActivityWorking}},
+	}
+	scanner.FillCPU(&view)
+	if view.CPURefreshSeconds != 5 || view.Conversations[0].CPUPercent != 40 {
+		t.Errorf("new working session: refresh %d, CPU %d%%, want 5 and 40%%", view.CPURefreshSeconds, view.Conversations[0].CPUPercent)
+	}
+}
+
+func TestFillCPU_LateViewTakesTheCachedSample(t *testing.T) {
+	now := time.Unix(100, 0)
+	var samples int
+	scanner := &Scanner{
+		Now: func() time.Time { return now },
+		Processes: cpuSampleProcesses{read: func() ProcessUsageSample {
+			samples++
+			return ProcessUsageSample{TakenAt: now, Instant: true, Processes: map[int]ProcessUsageReading{
+				10: {BornAt: time.Unix(1, 0), Percent: 30},
+			}}
+		}},
+	}
+	ref := Ref{Tool: ToolClaude, ID: "working"}
+	viewOf := func(read uint64) View {
+		return View{
+			cpuRead: read, cpuRoots: map[Ref]cpuRoot{ref: {pid: 10, observedAt: now}},
+			Conversations: []Conversation{{Tool: ref.Tool, ID: ref.ID, Activity: ActivityWorking}},
+		}
+	}
+	newer, late := viewOf(2), viewOf(1)
+	scanner.FillCPU(&newer)
+	scanner.FillCPU(&late)
+	if late.CPUTotalPercent != 30 || late.Conversations[0].CPUPercent != 30 || samples != 1 {
+		t.Errorf("late view = %d%% total, %d%% row after %d samples, want 30%% from one sample", late.CPUTotalPercent, late.Conversations[0].CPUPercent, samples)
+	}
+}

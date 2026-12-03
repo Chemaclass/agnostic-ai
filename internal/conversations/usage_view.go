@@ -1,6 +1,7 @@
 package conversations
 
 import (
+	"maps"
 	"math"
 	"runtime"
 	"slices"
@@ -12,15 +13,18 @@ import (
 const (
 	cpuSampleInterval = 5 * time.Second
 	cpuRetryInterval  = 30 * time.Second
+	// An older previous sample would average over a hidden tab or a sleep.
+	cpuPairMaxAge = 2 * cpuSampleInterval
 )
 
 type cpuUsageCache struct {
-	at      time.Time
-	retryAt time.Time
-	last    ProcessUsageSample
-	usage   cpuUsage
-	sampled map[Ref]int
-	ready   map[Ref]int
+	at         time.Time
+	retryAt    time.Time
+	retryRoots map[Ref]int
+	last       ProcessUsageSample
+	usage      cpuUsage
+	sampled    map[Ref]int
+	ready      map[Ref]int
 }
 
 type cpuRoot struct {
@@ -59,6 +63,9 @@ func (s *Scanner) FillCPU(view *View) {
 	defer s.cpuMu.Unlock()
 	defer func() { view.CPURefreshSeconds = s.cpu.refreshSeconds() }()
 	if view.cpuRead < s.cpuApplied {
+		if !s.cpu.at.IsZero() && maps.Equal(view.rootPIDs(), s.cpu.sampled) {
+			s.cpu.fill(view)
+		}
 		return
 	}
 	s.cpuApplied = view.cpuRead
@@ -67,7 +74,7 @@ func (s *Scanner) FillCPU(view *View) {
 		return
 	}
 	now := s.Now()
-	if now.Before(s.cpu.retryAt) {
+	if now.Before(s.cpu.retryAt) && maps.Equal(view.rootPIDs(), s.cpu.retryRoots) {
 		return
 	}
 	for ref, pid := range s.cpu.sampled {
@@ -77,14 +84,17 @@ func (s *Scanner) FillCPU(view *View) {
 		}
 	}
 	if !view.hasCPUProcess() {
-		s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
+		s.cpu = view.cpuRetry(now)
 		return
 	}
 	if bucket := now.Truncate(cpuSampleInterval); !bucket.Equal(s.cpu.at) {
+		if bucket.Sub(s.cpu.at) > cpuPairMaxAge {
+			s.cpu.last, s.cpu.sampled = ProcessUsageSample{}, nil
+		}
 		s.cpu.at = bucket
 		sample, err := s.Processes.Usage(s.cpu.last)
 		if err != nil {
-			s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
+			s.cpu = view.cpuRetry(now)
 			return
 		}
 		s.cpu.usage = newCPUUsage(s.cpu.last, sample)
@@ -104,7 +114,7 @@ func (s *Scanner) FillCPU(view *View) {
 			}
 		}
 		if len(s.cpu.sampled) == 0 && !confirmingBirth {
-			s.cpu = cpuUsageCache{retryAt: now.Add(cpuRetryInterval)}
+			s.cpu = view.cpuRetry(now)
 			return
 		}
 		s.cpu.retryAt = time.Time{}
@@ -120,6 +130,18 @@ func (cache cpuUsageCache) fill(view *View) {
 	view.fillCPU(cache.usage, cores, func(ref Ref, root cpuRoot) bool {
 		return cache.sampled[ref] == root.pid && (cache.last.Instant || cache.ready[ref] == root.pid)
 	})
+}
+
+func (v *View) cpuRetry(now time.Time) cpuUsageCache {
+	return cpuUsageCache{retryAt: now.Add(cpuRetryInterval), retryRoots: v.rootPIDs()}
+}
+
+func (v *View) rootPIDs() map[Ref]int {
+	pids := make(map[Ref]int, len(v.cpuRoots))
+	for ref, root := range v.cpuRoots {
+		pids[ref] = root.pid
+	}
+	return pids
 }
 
 func (v *View) hasCPUProcess() bool {
