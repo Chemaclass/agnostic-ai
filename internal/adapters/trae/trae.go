@@ -233,6 +233,11 @@ var specVariablePaths = emit.VariablePaths{
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+// The setting records Trae's "Include AGENTS.md in the context" switch.
+func (Adapter) LoadsEntryPointRules(cfg *config.Config) bool {
+	return cfg != nil && cfg.Outputs[target].RulesMode == "entry-point"
+}
+
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }

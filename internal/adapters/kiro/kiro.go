@@ -228,6 +228,8 @@ var specVariablePaths = emit.VariablePaths{AgentsDir: defaultAgentsDir,
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+func (Adapter) LoadsEntryPointRules(*config.Config) bool { return true }
+
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }

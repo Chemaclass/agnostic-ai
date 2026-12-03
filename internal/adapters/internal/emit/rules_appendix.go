@@ -80,52 +80,8 @@ func StripGeneratedAppendices(body string) string {
 	return restoreImportInlines(StripBuiltinSkills(StripAgentsAppendix(StripRulesAppendix(StripReviewSection(StripLocalInstructions(StripMemoryBlock(StripTargetOverview(StripModelTiers(body)))))))))
 }
 
-// entryPointFirstTargets write rule files of their own and also load
-// their root entry point in every session by default. When that file
-// carries the inlined rules block, an always-on rule file holding the
-// same text would load it twice, so they leave it to the entry point
-// (#1224):
-//
-//   - cline: AGENTS.md is a detected rule source whose toggle starts on,
-//     like a .clinerules/ file's (Cline's rule-helpers.ts).
-//   - kiro: AGENTS.md files "do not support inclusion modes and are
-//     always included".
-//   - qoder: the IDE reads AGENTS.md with "No additional configuration";
-//     rules win only a conflict, and a skipped copy cannot conflict.
-//   - kilo: AGENTS.md "cannot be individually disabled".
-//   - augment: the IDE always includes a root AGENTS.md, and Auggie
-//     ranks it above `.augment/rules/`.
-//   - cursor: the CLI "reads AGENTS.md and CLAUDE.md at the project
-//     root ... and applies them as rules alongside .cursor/rules". It
-//     writes no entry point; another target writes AGENTS.md (#3230).
-//   - windsurf: Devin reads AGENTS.md "as always-on rules" next to
-//     `.devin/rules/` (#3230).
-//
-// trae reads AGENTS.md only after "Include AGENTS.md in the context" is
-// switched on under Settings > Rules & Memories, which the user declares
-// with `outputs.trae.rules-mode: entry-point`.
-var entryPointFirstTargets = map[string]bool{
-	"codebuddy": true,
-	"cline":     true,
-	"kiro":      true,
-	"qoder":     true,
-	"kilo":      true,
-	"augment":   true,
-	"cursor":    true,
-	"windsurf":  true,
-}
-
-// TraeReadsEntryPoint reports whether the user declared Trae's "Include
-// AGENTS.md in the context" switch on (`outputs.trae.rules-mode:
-// entry-point`). Trae's docs give no default and tell the user to turn
-// it on, so it counts as off until declared.
-func TraeReadsEntryPoint(cfg *config.Config) bool {
-	return cfg != nil && cfg.Outputs["trae"].RulesMode == "entry-point"
-}
-
-func loadsEntryPointRules(cfg *config.Config, target string) bool {
-	return entryPointFirstTargets[target] || target == "trae" && TraeReadsEntryPoint(cfg)
-}
+// LoadsEntryPointRulesFor reads adapter declarations from the registry.
+var LoadsEntryPointRulesFor func(*config.Config, string) bool
 
 // RootInstructionsPath returns the conventional root instructions file
 // target reads at session start, or "" when an output override moves it
@@ -146,11 +102,10 @@ func RootInstructionsPath(cfg *config.Config, target string) string {
 // inlines into the entry point target reads, when target may load that
 // block in place of its own always-on rule files: target itself or a
 // configured reader of the same file. Returns "" when target keeps its
-// rule files: it is not in entryPointFirstTargets, its entry point is
-// not the conventional root file its tool reads, or sync does not write
-// that file. Mirrors the reader grouping in internal/cli/entrypoint.go.
+// rule files or there is no configured inliner for the managed root file
+// it reads. Mirrors the reader grouping in internal/cli/entrypoint.go.
 func EntryPointRuleInliner(cfg *config.Config, target string) string {
-	if cfg == nil || !loadsEntryPointRules(cfg, target) || HasLegacyRulesFile(cfg, target) {
+	if cfg == nil || LoadsEntryPointRulesFor == nil || !LoadsEntryPointRulesFor(cfg, target) || HasLegacyRulesFile(cfg, target) {
 		return ""
 	}
 	path := RootInstructionsPath(cfg, target)

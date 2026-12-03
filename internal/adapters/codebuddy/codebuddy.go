@@ -55,6 +55,8 @@ func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePat
 
 func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
 
+func (Adapter) LoadsEntryPointRules(*config.Config) bool { return true }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {
 	return []string{"minimal", "low", "medium", "high", "xhigh", "max"}
