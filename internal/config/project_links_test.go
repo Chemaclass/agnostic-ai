@@ -49,3 +49,74 @@ func TestCheckBookkeepingPath_AllowsALinkedSpecFolderOnlyWhenItHoldsSpecs(t *tes
 		t.Errorf("a ledger linked elsewhere must be refused, got %v", err)
 	}
 }
+
+// irregularInfo reports a link as Go reports a Windows junction since Go
+// 1.23: ModeIrregular, not ModeSymlink.
+type irregularInfo struct{ os.FileInfo }
+
+func (i irregularInfo) Mode() os.FileMode {
+	return i.FileInfo.Mode()&^os.ModeSymlink | os.ModeIrregular
+}
+
+func TestCheckProjectLinks_RefusesAJunctionOutsideTheProject(t *testing.T) {
+	project, outside := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	junction := filepath.Join(project, ".claude")
+	if err := os.Symlink(outside, junction); err != nil {
+		t.Fatal(err)
+	}
+	prior := lstat
+	t.Cleanup(func() { lstat = prior })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := prior(name)
+		if err == nil && name == junction {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	err := CheckProjectLinks(project, filepath.Join(junction, "x.md"), "write", false)
+	if err == nil || !strings.Contains(err.Error(), "outside the project") {
+		t.Fatalf("want a refusal through the junction, got %v", err)
+	}
+}
+
+func TestCheckProjectLinks_AnIrregularFileThatIsNoLinkStaysPlain(t *testing.T) {
+	project, _ := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	placeholder := filepath.Join(project, "cloud.md")
+	if err := os.WriteFile(placeholder, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prior := lstat
+	t.Cleanup(func() { lstat = prior })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := prior(name)
+		if err == nil && name == placeholder {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	if err := CheckProjectLinks(project, placeholder, "write", false); err != nil {
+		t.Fatalf("an irregular file that is no link was refused: %v", err)
+	}
+}
+
+// DirectoryAlias makes a junction on Windows and a link elsewhere, so
+// Windows runs check a real junction.
+func TestCheckProjectLinks_DirectoryAliasOutsideIsRefusedAndInsideAllowed(t *testing.T) {
+	project, outside := t.TempDir(), t.TempDir()
+	testutil.DirectoryAlias(t, outside, filepath.Join(project, "out"))
+	if err := os.Mkdir(filepath.Join(project, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DirectoryAlias(t, filepath.Join(project, "shared"), filepath.Join(project, "in"))
+
+	if err := CheckProjectLinks(project, filepath.Join(project, "out", "x.md"), "write", false); err == nil {
+		t.Error("a write through an alias leading outside the project was allowed")
+	}
+	if err := CheckProjectLinks(project, filepath.Join(project, "in", "x.md"), "write", false); err != nil {
+		t.Errorf("a write through an alias inside the project was refused: %v", err)
+	}
+}

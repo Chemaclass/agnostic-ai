@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// lstat is os.Lstat, swapped in tests to report a Windows junction.
+var lstat = os.Lstat
+
 // maxLinkHops matches the limit most systems put on links followed while
 // opening one path.
 const maxLinkHops = 40
@@ -162,17 +165,24 @@ func resolvePath(path, within string) (real, firstLink string, err error) {
 			continue
 		}
 		next := filepath.Join(cur, part)
-		info, err := os.Lstat(next)
-		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		info, err := lstat(next)
+		if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
 			cur = next
 			continue
 		}
-		if hops++; hops > maxLinkHops {
-			return "", "", errors.New("too many links")
-		}
+		// Since Go 1.23 a Windows junction reports ModeIrregular, not
+		// ModeSymlink, yet the system follows it and Readlink reads it.
+		// Other irregular entries fail Readlink and stay plain parts.
 		target, err := os.Readlink(next)
 		if err != nil {
+			if info.Mode()&fs.ModeSymlink == 0 {
+				cur = next
+				continue
+			}
 			return "", "", err
+		}
+		if hops++; hops > maxLinkHops {
+			return "", "", errors.New("too many links")
 		}
 		if firstLink == "" && within != "" && pathWithin(within, next) {
 			firstLink = next
