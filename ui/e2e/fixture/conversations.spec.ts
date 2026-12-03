@@ -110,6 +110,23 @@ test.describe('conversations', () => {
     await expect(collection).toContainText('Saved native chat', { timeout: 10_000 })
   })
 
+  test('keeps asking through several still-listing answers and a search', async ({ page }) => {
+    let answers = 0
+    await mockServer(page, opened, () => {
+      answers++
+      const openCodeCatalog = answers > 3
+        ? { sessions: [{ sessionId: 'native-session', cwd: '/work/repo', title: 'Saved native chat' }] }
+        : { sessions: [], note: 'Still listing OpenCode sessions. Refresh in a moment.', loading: true }
+      return { json: { ...conversations, openCodeCatalog } }
+    })
+    await page.goto('/')
+    const collection = page.getByRole('region', { name: /Saved OpenCode sessions/ })
+    await expect(collection).toContainText('Still listing')
+    await page.getByRole('searchbox', { name: 'Search conversations' }).fill('repo')
+    await page.getByRole('searchbox', { name: 'Search conversations' }).fill('')
+    await expect(collection).toContainText('Saved native chat', { timeout: 20_000 })
+  })
+
   test('does not replay saved OpenCode sessions when a new server fails to answer', async ({ page }) => {
     let available = true
     await mockServer(page, opened, () => available ? { json: { ...conversations, openCodeCatalog: { sessions: [

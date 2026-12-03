@@ -362,9 +362,9 @@ export function ConversationsPage() {
   const catalogLoading = app.source.kind === 'api' && pages[0]?.openCodeCatalog?.loading === true
   useEffect(() => {
     if (!catalogLoading) return
-    const timer = window.setTimeout(refreshWhileWorking, CATALOG_RETRY_MS)
-    return () => window.clearTimeout(timer)
-  }, [catalogLoading, refresh])
+    const timer = window.setInterval(refreshWhileWorking, CATALOG_RETRY_MS)
+    return () => window.clearInterval(timer)
+  }, [catalogLoading])
 
   if (needsServer) {
     return (
