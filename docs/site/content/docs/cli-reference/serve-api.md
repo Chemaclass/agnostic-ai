@@ -209,7 +209,7 @@ Body: `{action, audience, path?, key, rules, before?, expected?}`.
 - Preview returns `schemaVersion: "permission-edit/v1"`, `file`, `key`, `audience`, `before`, `rules`, `diff`, `expected`, and `syncCommand`.
 - A personal `permissions.deny` or `permissions.ask` preview includes `dropped` when the new list leaves out shared rules from the selected spec.
 - Apply requires the preview's `expected`, rechecks its inputs, saves only the source file, and returns the preview fields with `ok: true`.
-- On a user-level server, an apply that adds an `allow` rule or drops an `ask` or `deny` rule needs the companion's secret or the [session key](#post-api-session-unlock); without it the answer is 403 and the file keeps its bytes. A personal list counts against the shared list it replaces. Dropping an `ask` rule that the same file also lists under `deny` needs no proof. Rules compare as text, so narrowing an allow rule, such as `shell` to `shell(git status)`, also needs proof. Previews and other stricter edits need no proof.
+- On a user-level server, an apply that adds an `allow` rule or drops an `ask` or `deny` rule needs the companion's secret or the [session key](#post-api-session-unlock); without it the answer is 403 and the file keeps its bytes. A personal list counts against the shared list it replaces. Dropping an `ask` rule that sync still denies needs no proof; a personal `deny` list replaces the shared one, so a shared `deny` rule it leaves out does not count. Rules compare as text, so narrowing an allow rule, such as `shell` to `shell(git status)`, also needs proof. Previews and other stricter edits need no proof.
 - Personal saves use the Git-ignore check.
 
 ## `POST /api/edit/protected`
