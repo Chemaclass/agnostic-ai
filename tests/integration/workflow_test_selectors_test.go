@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -89,7 +90,7 @@ func workflowTestSelector(line string) (pkg, pattern string, err error) {
 		return "", "", nil
 	}
 	if !closed || (rest != "" && !strings.ContainsRune(" \t\r", rune(rest[0]))) {
-		return "", "", fmt.Errorf("expected a single-quoted literal -run value")
+		return "", "", errors.New("expected a single-quoted literal -run value")
 	}
 	for _, arg := range strings.Fields(args[:run[0]] + " " + rest) {
 		if !strings.HasPrefix(arg, "./") {
@@ -97,12 +98,12 @@ func workflowTestSelector(line string) (pkg, pattern string, err error) {
 		}
 		path := filepath.Clean(filepath.FromSlash(arg))
 		if pkg != "" || !filepath.IsLocal(path) || strings.Contains(arg, "...") {
-			return "", "", fmt.Errorf("literal -run requires one repository-relative package")
+			return "", "", errors.New("literal -run requires one repository-relative package")
 		}
 		pkg = path
 	}
 	if pkg == "" {
-		return "", "", fmt.Errorf("literal -run requires one repository-relative package")
+		return "", "", errors.New("literal -run requires one repository-relative package")
 	}
 	return pkg, pattern, nil
 }
