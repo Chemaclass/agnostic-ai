@@ -8,6 +8,7 @@ import { execCommand } from "./process";
 import { createDiagnosticSession, diagnosticFailure } from "./diagnosticClient";
 import { SourceDiagnostics } from "./sourceDiagnostics";
 import { TargetDiscovery } from "./targetDiscovery";
+import { DEFAULT_BINARY, TerminalAction, terminalCommand } from "./terminal";
 
 import {
   NavigationPlan,
@@ -116,8 +117,6 @@ function initSourceDiagnostics(
 // Process helpers
 // ---------------------------------------------------------------------------
 
-const DEFAULT_BINARY = "agnostic-ai";
-
 function binary(): string {
   return (
     vscode.workspace
@@ -134,7 +133,7 @@ function projectRoot(): string | undefined {
   );
 }
 
-function runInTerminal(args: string): void {
+function runInTerminal(action: TerminalAction): void {
   const cwd = projectRoot();
   if (!cwd) {
     vscode.window.showErrorMessage(
@@ -142,11 +141,18 @@ function runInTerminal(args: string): void {
     );
     return;
   }
+  const command = terminalCommand(binary(), action, vscode.env.shell);
+  if (command === undefined) {
+    void vscode.window.showErrorMessage(
+      "agnostic-ai: cannot quote the configured binary path for this terminal profile.",
+    );
+    return;
+  }
   const term = vscode.window.createTerminal({
     name: "agnostic-ai",
     cwd,
   });
-  term.sendText(`${binary()} ${args}`, true);
+  term.sendText(command, true);
   term.show();
 }
 
