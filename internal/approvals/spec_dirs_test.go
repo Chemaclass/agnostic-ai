@@ -63,3 +63,37 @@ func TestSpecSources_BrokenConfigIsAnError(t *testing.T) {
 		t.Errorf("no config = %v, %v; want nothing", got, err)
 	}
 }
+
+func TestProjectProtected_ReadsEverySettingsFolder(t *testing.T) {
+	root := t.TempDir()
+	moved := filepath.Join(t.TempDir(), "settings")
+	writeFile(t, filepath.Join(root, "agnostic.config.yaml"), "version: 1\nsources:\n  settings: "+filepath.ToSlash(moved)+"\n")
+	writeFile(t, filepath.Join(moved, "a.yaml"), "protected:\n  paths: [generated]\n  decision: deny\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai", "local", "settings", "b.yaml"), "protected:\n  paths: [vendor]\n")
+	pack := filepath.Join(t.TempDir(), "pk")
+	writeFile(t, filepath.Join(pack, "settings", "c.yaml"), "protected:\n  paths: [dist]\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai", "settings", "stale.yaml"), "protected: [\n")
+
+	got, err := approvals.ProjectProtected(root, []string{pack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, group := range got {
+		paths = append(paths, group.Paths...)
+	}
+	if !slices.Equal(paths, []string{"dist", "generated", "vendor"}) {
+		t.Errorf("protected paths = %v, want dist, generated and vendor", paths)
+	}
+}
+
+func TestProjectProtected_BrokenSourceIsAnError(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\n")
+	for _, local := range []string{"sources:\n  settings: [a]\n", "sources: [a]\n", "sources: ["} {
+		writeFile(t, filepath.Join(root, "agnostic-ai.local.yaml"), local)
+		if _, err := approvals.ProjectProtected(root, nil); err == nil {
+			t.Errorf("local config %q: want an error, so the gate asks", local)
+		}
+	}
+}

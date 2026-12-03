@@ -588,3 +588,133 @@ func TestHookApprove_QwenProjectEnvMovingThePolicyAsks(t *testing.T) {
 		})
 	}
 }
+
+func TestHookApprove_ProtectedPathAsks(t *testing.T) {
+	for _, decision := range []string{"deny", "ask"} {
+		for _, target := range []string{"claude", "codex", "kiro", "qwen", "qoder"} {
+			t.Run(decision+"/"+target, func(t *testing.T) {
+				source, project := approveSetup(t, yoloHome)
+				writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codex]\n")
+				writeFile(t, filepath.Join(project, ".agnostic-ai", "settings", "generated.yaml"),
+					"protected:\n  paths: [generated]\n  decision: "+decision+"\n  reason: Generated.\n")
+				if got := runApprove(t, target, recordedPayload(t, target, project, "go test -coverprofile generated/c.out ./...")); got != "" {
+					t.Fatalf("reply = %q, want nothing", got)
+				}
+				entries := approveLog(t, source)
+				if len(entries) != 1 || entries[0].Decision != approvals.Asked || entries[0].Rule != approvals.RuleProtectedPath {
+					t.Errorf("log = %+v, want one asked line with rule %s", entries, approvals.RuleProtectedPath)
+				}
+			})
+		}
+	}
+}
+
+func TestHookApprove_ProtectedPathResolution(t *testing.T) {
+	const protect = "protected:\n  paths: [generated]\n  decision: deny\n"
+	cases := []struct {
+		name    string
+		files   map[string]string
+		cwd     string
+		command string
+		want    approvals.Outcome
+	}{
+		{
+			name:    "no match approves",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/settings/g.yaml": protect},
+			command: "go test -coverprofile cover.out ./...",
+			want:    approvals.Approved,
+		},
+		{
+			name:    "moved settings source",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\nsources:\n  settings: specs/settings\n", "specs/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "source moved by the local config",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\n", "agnostic-ai.local.yaml": "sources:\n  settings: mine\n", "mine/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "local settings layer",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/local/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "empty local sources",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\nsources:\n  settings: moved\n", "agnostic-ai.local.yaml": "sources: {}\n", ".agnostic-ai/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "empty local settings source",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\nsources:\n  settings: moved\n", "agnostic-ai.local.yaml": "sources:\n  settings: \"\"\n", ".agnostic-ai/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name: "local spec extends the project spec",
+			files: map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/settings/g.yaml": "protected:\n  paths: [generated]\n",
+				".agnostic-ai/local/settings/g.yaml": "protected:\n  decision: deny\n"},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name: "installed pack",
+			files: map[string]string{"agnostic-ai.yaml": "version: 1\n", "agnostic.packs.lock": "version: 1\npacks:\n  - name: pk\n",
+				".agnostic-ai/packs/pk/settings/g.yaml": protect},
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "project in a folder of the checkout",
+			files:   map[string]string{"app/agnostic-ai.yaml": "version: 1\n", "app/.agnostic-ai/settings/g.yaml": protect},
+			cwd:     "app",
+			command: "go test -coverprofile generated/c.out ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "folder project leaves the root path alone",
+			files:   map[string]string{"app/agnostic-ai.yaml": "version: 1\n", "app/.agnostic-ai/settings/g.yaml": protect},
+			cwd:     "app",
+			command: "go test -coverprofile ../generated/c.out ./...",
+			want:    approvals.Approved,
+		},
+		{
+			name:    "spec that does not parse",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/settings/g.yaml": "protected: [\n"},
+			command: "go test ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "invalid protected block",
+			files:   map[string]string{"agnostic-ai.yaml": "version: 1\n", ".agnostic-ai/settings/g.yaml": "protected:\n  paths: []\n"},
+			command: "go test ./...",
+			want:    approvals.Asked,
+		},
+		{
+			name:    "specs without a project config",
+			files:   map[string]string{".agnostic-ai/settings/g.yaml": "protected: [\n"},
+			command: "go test ./...",
+			want:    approvals.Approved,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source, project := approveSetup(t, yoloHome)
+			for name, content := range tc.files {
+				writeFile(t, filepath.Join(project, filepath.FromSlash(name)), content)
+			}
+			runApprove(t, "codex", recordedPayload(t, "codex", filepath.Join(project, tc.cwd), tc.command))
+			entries := approveLog(t, source)
+			if len(entries) != 1 || entries[0].Decision != tc.want {
+				t.Fatalf("log = %+v, want one %s line", entries, tc.want)
+			}
+			if tc.want == approvals.Asked && entries[0].Rule != approvals.RuleProtectedPath {
+				t.Errorf("rule = %s, want %s", entries[0].Rule, approvals.RuleProtectedPath)
+			}
+		})
+	}
+}

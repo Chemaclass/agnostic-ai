@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -14,6 +16,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // claudeManagedDir is where Claude Code's managed settings live here.
@@ -148,17 +151,24 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	native := approvals.NativeRequest(target, request)
 	decision := approvals.Decision{Outcome: approvals.Asked, Rule: approvals.RuleToolSettings}
 	if settingsOK {
-		projectDir := os.Getenv("CLAUDE_PROJECT_DIR")
-		decision = approvals.Decide(native, approvals.Policy{
-			Mode:         mode,
-			ProjectRoot:  approveProjectRoot(p.Cwd),
-			Home:         userHome,
-			AgnosticHome: source,
-			SpecSources:  approvals.SpecSources,
-			AlwaysAsk:    append(append([]string(nil), home.AlwaysAsk...), settings.Ask...),
-			RuleRoots:    append([]string{p.Cwd, projectDir}, settings.RuleRoots...),
-			Resolve:      approvals.ResolveLinks,
-		})
+		projectRoot := approveProjectRoot(p.Cwd)
+		protected, err := approveProtected(p.Cwd, projectRoot)
+		if err != nil {
+			decision.Rule = approvals.RuleProtectedPath
+		} else {
+			projectDir := os.Getenv("CLAUDE_PROJECT_DIR")
+			decision = approvals.Decide(native, approvals.Policy{
+				Mode:         mode,
+				ProjectRoot:  projectRoot,
+				Protected:    protected,
+				Home:         userHome,
+				AgnosticHome: source,
+				SpecSources:  approvals.SpecSources,
+				AlwaysAsk:    append(append([]string(nil), home.AlwaysAsk...), settings.Ask...),
+				RuleRoots:    append([]string{p.Cwd, projectDir}, settings.RuleRoots...),
+				Resolve:      approvals.ResolveLinks,
+			})
+		}
 	}
 	logged := native
 	if logged.Call == "" {
@@ -249,6 +259,43 @@ func qwenUserDir(userHome string) (string, bool) {
 		return filepath.Join(userHome, ".qwen"), true
 	}
 	return dir, filepath.IsAbs(dir)
+}
+
+// approveProtected reads the protected paths of every project config
+// from cwd up to root, each anchored at root, since a project can sit in
+// a folder of its Git checkout.
+func approveProtected(cwd, root string) ([]spec.ProtectGroup, error) {
+	var groups []spec.ProtectGroup
+	for dir := filepath.Clean(cwd); ; dir = filepath.Dir(dir) {
+		rel, err := filepath.Rel(root, dir)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return groups, nil
+		}
+		lock, err := readPacksLock(dir)
+		if err != nil {
+			return nil, err
+		}
+		var packs []string
+		for _, pack := range lock.Packs {
+			packs = append(packs, filepath.Join(dir, packsDir, pack.Name))
+		}
+		found, err := approvals.ProjectProtected(dir, packs)
+		if err != nil {
+			return nil, err
+		}
+		for _, group := range found {
+			if rel != "." {
+				group.Paths = slices.Clone(group.Paths)
+				for i, path := range group.Paths {
+					group.Paths[i] = filepath.ToSlash(rel) + "/" + path
+				}
+			}
+			groups = append(groups, group)
+		}
+		if dir == root || filepath.Dir(dir) == dir {
+			return groups, nil
+		}
+	}
 }
 
 // approveProjectRoot is the root of the Git checkout that holds cwd, or
