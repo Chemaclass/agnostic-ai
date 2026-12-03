@@ -37,6 +37,12 @@
     "workspaceContains:agnostic-ai.yaml",
     "workspaceContains:agnostic.config.yaml"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "agnostic-ai runs the agnostic-ai command in the workspace, and Git can run commands from the workspace's own configuration. Trust the workspace to turn it on."
+    }
+  },
   "main": "./out/extension.js",
   "contributes": {
     "yamlValidation": [

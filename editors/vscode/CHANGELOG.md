@@ -5,6 +5,8 @@ in this file.
 
 ## 0.2.0 (unreleased)
 
+- The extension stays off in a workspace you have not trusted, so no check or language server runs the CLI there. It turns on when you trust the workspace (#4438).
+
 - CodeLens and the render picker share the CLI’s target list. Saved config changes refresh the list, and the render command reports CLI errors (#4346).
 
 - Problems shows lint findings for saved specs and project configuration. The configured CLI starts automatically, restarts when the project or binary changes, and stops on shutdown (#1983).
