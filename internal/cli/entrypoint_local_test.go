@@ -338,8 +338,9 @@ func TestImport_NeverCopiesProjectLocalInstructionsIntoTheSources(t *testing.T) 
 	const private = "PRIVATE-LOCAL-LINE"
 	local := adapters.LocalStartMarker
 	shapes := []struct {
-		name, shared, rule string
-		edit               func(string) string
+		name, shared, rule, local string
+		edit                      func(string) string
+		changesNatives            bool
 	}{
 		{name: "plain", shared: "# Team\n\nBody.\n", rule: "Rule line.\n"},
 		{name: "list item fence in a rule", shared: "# Team\n\nBody.\n", rule: "Steps:\n\n- ```sh\n  make test\n  ```\n\nRule tail.\n"},
@@ -350,6 +351,15 @@ func TestImport_NeverCopiesProjectLocalInstructionsIntoTheSources(t *testing.T) 
 		}},
 		{name: "start without end", shared: "# Team\n\nBody.\n", rule: "Rule line.\n", edit: func(s string) string {
 			return strings.ReplaceAll(s, adapters.LocalEndMarker+"\n", "")
+		}},
+		{name: "local file shows its own pair", shared: "# Team\n\nBody.\n", rule: "Rule line.\n",
+			local: private + "\n\n```md\n" + local + "\nx\n" + adapters.LocalEndMarker + "\n```\n\n" + private + "-B\n"},
+		{name: "local file shows its own end", shared: "# Team\n\nBody.\n", rule: "Rule line.\n",
+			local: private + "\n\n```md\n" + adapters.LocalEndMarker + "\n```\n\n" + private + "-B\n"},
+		{name: "rule shows the rules pair", shared: "# Team\n\nBody.\n",
+			rule: "Rule head.\n\n```\n" + adapters.RulesStartMarker + "\nx\n" + adapters.RulesEndMarker + "\n```\n\nRule tail.\n"},
+		{name: "unclosed fence and a fence added after the block", shared: "# Team\n\nExample:\n\n```sh\nmake test\n", rule: "Rule line.\n", changesNatives: true, edit: func(s string) string {
+			return s + "\n```\nafter\n```\n"
 		}},
 	}
 	natives := []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
@@ -365,7 +375,11 @@ func TestImport_NeverCopiesProjectLocalInstructionsIntoTheSources(t *testing.T) 
 					writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex, gemini]\n")
 					writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\n"+shape.rule)
 					writeAgnosticFile(t, shape.shared)
-					writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), private+"\n")
+					localText := shape.local
+					if localText == "" {
+						localText = private + "\n"
+					}
+					writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), localText)
 					if out, err := runCLI(t, "sync"); err != nil {
 						t.Fatalf("sync: %v\n%s", err, out)
 					}
@@ -406,10 +420,13 @@ func TestImport_NeverCopiesProjectLocalInstructionsIntoTheSources(t *testing.T) 
 						}
 						return nil
 					})
+					if shape.changesNatives {
+						return
+					}
 					for _, path := range natives {
 						data, _ := os.ReadFile(path)
-						if len(data) != len(synced[path]) {
-							t.Errorf("%s changed size %d to %d:\n%s", path, len(synced[path]), len(data), data)
+						if string(data) != synced[path] {
+							t.Errorf("%s changed after sync, import, sync:\nbefore:\n%s\nafter:\n%s", path, synced[path], data)
 						}
 					}
 				})
@@ -441,5 +458,25 @@ func TestSync_NotesAStartMarkerWithoutEndInARuleAndTheLocalFile(t *testing.T) {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("AGENTS.md lost %q:\n%s", want, data)
 		}
+	}
+}
+
+func TestImport_NotesALocalMarkerExampleItDrops(t *testing.T) {
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeAgnosticFile(t, "# Team\n\nLocal text looks like:\n\n```md\n"+adapters.LocalStartMarker+"\nexample\n"+adapters.LocalEndMarker+"\n```\n")
+	writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), "PRIVATE-LOCAL-LINE\n")
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	out, err := runCLI(t, "import", "codex", "--overwrite")
+	if err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "AGENTS.md: a local block inside a code example was dropped") {
+		t.Errorf("import printed no note for the dropped example:\n%s", out)
+	}
+	if data, _ := os.ReadFile(filepath.Join(".agnostic-ai", "AGNOSTIC_AI.md")); strings.Contains(string(data), "PRIVATE-LOCAL-LINE") {
+		t.Errorf("shared file holds the private line:\n%s", data)
 	}
 }

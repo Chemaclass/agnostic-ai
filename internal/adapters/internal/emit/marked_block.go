@@ -69,36 +69,99 @@ func scanMarkedLines(body, startMarker, endMarker string, reading markerReading)
 // left without an end.
 func markedBlocks(body, startMarker, endMarker string, reading markerReading) (blocks []markedBlock, unterminated int) {
 	lines := scanMarkedLines(body, startMarker, endMarker, reading)
-	open := -1
-	closeBlock := func(end, next int) {
-		start := lines[open]
-		inner := start.offset + strings.Index(start.text, startMarker) + len(startMarker)
-		blocks = append(blocks, markedBlock{start: start.offset, end: next, innerStart: inner, innerEnd: end})
-		open = -1
+	if reading == nativeFile {
+		return nativeBlocks(body, lines, startMarker != LocalStartMarker)
 	}
+	open := -1
 	for i := 0; i < len(lines); i++ {
 		line := lines[i]
 		switch {
 		case open >= 0 && line.isEnd:
-			closeBlock(line.offset, line.next)
-		case line.isStart && (open < 0 || reading == authoredText):
+			blocks = append(blocks, newMarkedBlock(lines[open], startMarker, line.offset, line.next))
+			open = -1
+		case line.isStart:
 			if open >= 0 {
 				unterminated++
 			}
 			open = i
 		case open < 0:
-			if closer := hidingFenceEnd(lines, i); closer > i {
+			if closer := closedFenceEnd(lines, i); closer > i {
 				i = closer
 			}
 		}
 	}
 	if open >= 0 {
 		unterminated++
-		if reading == nativeFile {
-			closeBlock(len(body), len(body))
-		}
 	}
 	return blocks, unterminated
+}
+
+// nativeBlocks reads a file sync wrote, where a block may hold text
+// that shows its own markers. Nested pairs are counted, and a block
+// ends at the last end marker before the next start. A start without
+// an end runs to the end of the file. The private local block ignores
+// code fences, so no fence can hide it and let its text reach the
+// sources.
+func nativeBlocks(body string, lines []markedLine, skipFences bool) (blocks []markedBlock, unterminated int) {
+	startMarker := ""
+	for i := 0; i < len(lines); i++ {
+		if !lines[i].isStart {
+			if skipFences {
+				if closer := hidingFenceEnd(lines, i); closer > i {
+					i = closer
+				}
+			}
+			continue
+		}
+		if startMarker == "" {
+			startMarker = strings.TrimSpace(lines[i].text)
+		}
+		depth, end := 0, -1
+		for j := i; j < len(lines) && end < 0; j++ {
+			switch {
+			case lines[j].isStart:
+				depth++
+			case lines[j].isEnd:
+				if depth--; depth == 0 {
+					end = j
+				}
+			}
+		}
+		if end < 0 {
+			unterminated++
+			blocks = append(blocks, newMarkedBlock(lines[i], startMarker, len(body), len(body)))
+			break
+		}
+		for k := end + 1; k < len(lines) && !lines[k].isStart; k++ {
+			if lines[k].isEnd {
+				end = k
+			}
+		}
+		blocks = append(blocks, newMarkedBlock(lines[i], startMarker, lines[end].offset, lines[end].next))
+		i = end
+	}
+	return blocks, unterminated
+}
+
+func newMarkedBlock(start markedLine, startMarker string, innerEnd, end int) markedBlock {
+	inner := start.offset + strings.Index(start.text, startMarker) + len(startMarker)
+	return markedBlock{start: start.offset, end: end, innerStart: inner, innerEnd: innerEnd}
+}
+
+// closedFenceEnd returns the closing line of a fenced code block opened
+// at line i, or -1 when line i opens none or the fence never closes.
+// Authored text treats every marker inside a closed fence as code.
+func closedFenceEnd(lines []markedLine, i int) int {
+	_, fence := openingCodeFence(fenceContent(lines[i].text))
+	if fence == "" {
+		return -1
+	}
+	for j := i + 1; j < len(lines); j++ {
+		if closesCodeFence(fenceContent(lines[j].text), fence) {
+			return j
+		}
+	}
+	return -1
 }
 
 // hidingFenceEnd returns the closing line of a fenced code block opened
@@ -164,6 +227,20 @@ func fenceContent(line string) string {
 		}
 		line = rest
 	}
+}
+
+// LocalBlockInCodeFence reports whether a native file holds a local
+// block that sits inside a code fence. Import drops such a block anyway,
+// so private text never reaches the sources, and it may be an example
+// the author meant to keep.
+func LocalBlockInCodeFence(body string) bool {
+	if !strings.Contains(body, LocalStartMarker) {
+		return false
+	}
+	lines := scanMarkedLines(body, LocalStartMarker, LocalEndMarker, nativeFile)
+	all, _ := nativeBlocks(body, lines, false)
+	outside, _ := nativeBlocks(body, lines, true)
+	return !slices.Equal(all, outside)
 }
 
 // MarkedBlockInner returns the text inside the first block startMarker

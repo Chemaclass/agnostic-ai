@@ -447,6 +447,12 @@ func UnterminatedNativeMarkers(body string) []string {
 	return emit.UnterminatedNativeMarkers(body)
 }
 
+// LocalBlockInCodeFence reports whether a native file holds a local
+// block that a code fence would hide (re-exported from the emit layer).
+func LocalBlockInCodeFence(body string) bool {
+	return emit.LocalBlockInCodeFence(body)
+}
+
 // StripAuthoredAppendices is StripGeneratedAppendices for authored text,
 // which keeps a marker it only mentions (re-exported from the emit layer).
 func StripAuthoredAppendices(body string) string {

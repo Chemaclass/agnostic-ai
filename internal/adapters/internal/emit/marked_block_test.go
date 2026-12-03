@@ -41,6 +41,7 @@ func TestStripAuthoredBlock_StripsBlocksOnTheirOwnLines(t *testing.T) {
 		{"stale start before block", "# A\n\n" + start + "\nkept\n\n" + start + "\nprivate\n" + end + "\n", "# A\n\n" + start + "\nkept\n"},
 		{"crlf", "# Shared\r\n\r\n" + start + "\r\n\r\nPrivate.\r\n\r\n" + end + "\r\n\r\n## After\r\n", "# Shared\r\n\r\n## After\r\n"},
 		{"crlf mention", "# Shared\r\nSee `" + start + "`.\r\n## After\r\n", "# Shared\r\nSee `" + start + "`.\r\n## After\r\n"},
+		{"start and end in separate fences", "A\n\n```\n" + start + "\n```\n\nTEAM\n\n```\n" + end + "\n```\n", "A\n\n```\n" + start + "\n```\n\nTEAM\n\n```\n" + end + "\n```\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,8 +59,11 @@ func TestStripGeneratedAppendices_ReadsNativeFilesLiberally(t *testing.T) {
 	block := start + "\n\nPRIVATE\n\n" + end + "\n"
 	cases := []struct{ name, body, want string }{
 		{"prose mention", "# A\nSee `" + start + "`.\n\n" + block, "# A\nSee `" + start + "`.\n"},
-		{"fenced example pair", "# A\n\n```\n" + start + "\nexample\n" + end + "\n```\n\n" + block, "# A\n\n```\n" + start + "\nexample\n" + end + "\n```\n"},
-		{"fenced start before block", "# A\n\n```\n" + start + "\n```\n\n" + block, "# A\n\n```\n" + start + "\n```\n"},
+		{"fenced example pair is dropped, never kept over the private block", "# A\n\n```\n" + start + "\nexample\n" + end + "\n```\n\n" + block, "# A\n\n```\n\n```\n"},
+		{"fenced start before block runs to the block end", "# A\n\n```\n" + start + "\n```\n\n" + block, "# A\n\n```\n"},
+		{"block shows its own pair in a fence", "# A\n\n" + start + "\n\nPRIVATE-A\n\n```md\n" + start + "\nx\n" + end + "\n```\n\nPRIVATE-B\n\n" + end + "\n", "# A\n"},
+		{"block shows its own end in a fence", "# A\n\n" + start + "\n\nPRIVATE-A\n\n```\n" + end + "\n```\n\nPRIVATE-B\n\n" + end + "\n", "# A\n"},
+		{"unclosed fence before block and a fence after it", "# A\n\n```sh\nmake\n\n" + block + "\n```\nafter\n```\n", "# A\n\n```sh\nmake\n\n```\nafter\n```\n"},
 		{"list item fence", "# A\n\n- ```sh\n  make test\n  ```\n\n" + block, "# A\n\n- ```sh\n  make test\n  ```\n"},
 		{"quoted fence", "# A\n\n> ```sh\n> make test\n> ```\n\n" + block, "# A\n\n> ```sh\n> make test\n> ```\n"},
 		{"unclosed fence", "# A\n\n```sh\nmake test\n\n" + block, "# A\n\n```sh\nmake test\n"},
@@ -126,5 +130,37 @@ func TestUnterminatedGeneratedMarkers(t *testing.T) {
 	want := []string{LocalStartMarker}
 	if got := UnterminatedGeneratedMarkers(body); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestStripMarkedBlock_RulesBlockThatShowsItsOwnPair(t *testing.T) {
+	t.Parallel()
+	start, end := RulesStartMarker, RulesEndMarker
+	body := "# A\n\n" + start + "\n\nRule head.\n\n```\n" + start + "\nx\n" + end + "\n```\n\nRule tail.\n\n" + end + "\n"
+	if got := stripMarkedBlock(body, start, end); got != "# A\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestLocalBlockInCodeFence(t *testing.T) {
+	t.Parallel()
+	start, end := LocalStartMarker, LocalEndMarker
+	block := start + "\n\nPRIVATE\n\n" + end + "\n"
+	cases := []struct {
+		name, body string
+		want       bool
+	}{
+		{"plain block", "# A\n\n" + block, false},
+		{"no block", "# A\n", false},
+		{"block that shows its own pair", "# A\n\n" + start + "\n```\n" + start + "\nx\n" + end + "\n```\n" + end + "\n", false},
+		{"fenced example in the shared text", "# A\n\n```\n" + start + "\nexample\n" + end + "\n```\n\n" + block, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := LocalBlockInCodeFence(tc.body); got != tc.want {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
