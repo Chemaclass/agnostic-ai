@@ -22,15 +22,15 @@ class AgnosticAiExecTest {
     }
 
     private fun printBytes(stdout: Int, stderr: Int, exit: Int = 0) = script(
-        "head -c $stdout /dev/zero | tr '\\\\0' 'o'\nhead -c $stderr /dev/zero | tr '\\\\0' 'e' >&2\nexit $exit",
+        "head -c $stdout /dev/zero | tr '\\0' 'o'\nhead -c $stderr /dev/zero | tr '\\0' 'e' >&2\nexit $exit",
     )
 
     @Test fun returnsOutputLargerThanThePipeOnBothStreams() {
         val cli = printBytes(200_000, 100_000, 3)
         val result = AgnosticAi.exec(cli.toString(), emptyList(), folder.root.toPath(), 20)
         assertEquals(3, result.exitCode)
-        assertEquals(200_000, result.stdout.length)
-        assertEquals(100_000, result.stderr.length)
+        assertEquals("o".repeat(200_000), result.stdout)
+        assertEquals("e".repeat(100_000), result.stderr)
         assertTrue(result.binaryFound)
     }
 
