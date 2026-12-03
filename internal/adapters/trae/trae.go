@@ -224,6 +224,15 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir:   defaultSkillsDir,
+	CommandsDir: defaultCommandsDir,
+	RulesDir:    defaultDir,
+	MCPFile:     defaultMCPFile,
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }

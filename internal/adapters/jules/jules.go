@@ -42,6 +42,8 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return nil }
+
 // Emit reports any spec kind Jules cannot carry and writes nothing:
 // rules reach Jules through the shared AGENTS.md entry-point that
 // `sync` writes centrally, and Jules has no other native file surface

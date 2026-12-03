@@ -157,6 +157,12 @@ func New() *Adapter { return &Adapter{} }
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
 
+var specVariablePaths = emit.VariablePaths{SkillsDir: defaultSkillsDir,
+	CommandsDir: defaultCommandsDir,
+	MCPFile:     defaultSettingsFile}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 // NamespacedCommands reports that Gemini CLI reads `git/commit.toml` as
 // the command `git:commit`.
 func (Adapter) NamespacedCommands() bool { return true }

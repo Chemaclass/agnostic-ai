@@ -7,10 +7,10 @@ import (
 
 func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
 	out := []emit.NativeArtifact{
-		{Label: "Rules", Location: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", ".codebuddy/rules")) + "/", Note: "conditional rules; always-on rules live in CODEBUDDY.md"},
-		{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", ".codebuddy/agents")) + "/"},
-		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".codebuddy/skills")) + "/"},
-		{Label: "Commands", Location: emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", ".codebuddy/commands")) + "/"},
+		{Label: "Rules", Location: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir)) + "/", Note: "conditional rules; always-on rules live in CODEBUDDY.md"},
+		{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", defaultAgentsDir)) + "/"},
+		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir)) + "/"},
+		{Label: "Commands", Location: emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir)) + "/"},
 		{Label: "Settings and hooks", Location: emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".codebuddy/settings.json"))},
 	}
 	if path := emit.OutputRootMCPFile(cfg, target); path != "" {

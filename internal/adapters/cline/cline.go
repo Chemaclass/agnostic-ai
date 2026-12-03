@@ -202,6 +202,14 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir: defaultSkillsDir,
+	AgentsDir: defaultAgentsDir,
+	RulesDir:  defaultRulesDir,
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes one .md per rule under the rules directory (default

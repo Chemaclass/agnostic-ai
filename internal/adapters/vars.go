@@ -70,7 +70,7 @@ func expandBundleVarsForEmit(b spec.Bundle, cfg *config.Config, target string, n
 			// entry point, where references take the neutral phrase.
 			if !slices.Contains(emits, kind) {
 				plain = nil
-			} else if kind == spec.KindRule && emit.TargetVarPaths[target][emit.VarRulesDir] == "" {
+			} else if kind == spec.KindRule && vals[emit.VarRulesDir] == "" {
 				plain = refKeywords(out[i].Body)
 			}
 			if n.Records() && (len(missing) > 0 || len(plain) > 0) {

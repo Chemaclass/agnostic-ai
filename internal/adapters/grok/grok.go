@@ -11,7 +11,14 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const target = "grok"
+const (
+	target             = "grok"
+	defaultAgentsDir   = ".grok/agents"
+	defaultSkillsDir   = ".grok/skills"
+	defaultCommandsDir = ".grok/commands"
+	defaultRulesDir    = ".grok/rules"
+	defaultMCPFile     = ".grok/config.toml"
+)
 
 var caps = emit.Capabilities{
 	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"model"}, FiltersOverrides: true},
@@ -27,10 +34,27 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return slices.Clone(caps.Supports) }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir:   defaultSkillsDir,
+	AgentsDir:   defaultAgentsDir,
+	CommandsDir: defaultCommandsDir,
+	RulesDir:    defaultRulesDir,
+	MCPFile:     defaultMCPFile,
+	Relative: map[string]string{
+		emit.VarSkillsDir:   "skills",
+		emit.VarAgentsDir:   "agents",
+		emit.VarCommandsDir: "commands",
+		emit.VarRulesDir:    "rules",
+		emit.VarMCPFile:     "config.toml",
+	},
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func rulesOpts(cfg *config.Config) emit.RulesDirOpts {
-	return emit.RulesDirOpts{Dir: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", ".grok/rules")), ScopeAtRoot: true, SkipAgents: true, SkipSkills: true, FormatRule: func(e spec.Entry) string { return emit.WithHeader(e.Body, emit.FormatMarkdown) }}
+	return emit.RulesDirOpts{Dir: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir)), ScopeAtRoot: true, SkipAgents: true, SkipSkills: true, FormatRule: func(e spec.Entry) string { return emit.WithHeader(e.Body, emit.FormatMarkdown) }}
 }
 
 // RefuseSpecs rejects rules the managed .gitignore would hide from Grok.
@@ -52,14 +76,14 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.RulesDirectory(b, opts, dryRun); err != nil {
 		return err
 	}
-	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", ".grok/agents")), dryRun); err != nil {
+	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", defaultAgentsDir)), dryRun); err != nil {
 		return err
 	}
-	if err := sess.WriteScopedSkillFoldersWith(b.Skills, emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".grok/skills")), dryRun, (Adapter{}).SkillMarkdown); err != nil {
+	if err := sess.WriteScopedSkillFoldersWith(b.Skills, emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir)), dryRun, (Adapter{}).SkillMarkdown); err != nil {
 		return err
 	}
 	for _, e := range b.Commands {
-		dir, err := emit.ScopedSkillsDir(e.Scope, emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", ".grok/commands")))
+		dir, err := emit.ScopedSkillsDir(e.Scope, emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir)))
 		if err != nil {
 			return err
 		}
@@ -70,7 +94,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := emitHooks(sess, b.Hooks, cfg, dryRun); err != nil {
 		return err
 	}
-	mcpPath := emit.OutputMCPFile(cfg, target, emit.OutputSubDir(cfg, target, "config.toml", ".grok/config.toml"))
+	mcpPath := emit.OutputMCPFile(cfg, target, emit.OutputSubDir(cfg, target, "config.toml", defaultMCPFile))
 	settingsPath := emit.OutputConfFile(cfg, target, mcpPath)
 	if settingsPath == mcpPath {
 		return emitConfig(sess, b.MCPs, b.Settings, mcpPath, dryRun)
@@ -126,7 +150,9 @@ func validateBundle(b spec.Bundle, collectors ...*emit.Notes) error {
 	return nil
 }
 
-func OutputPaths(cfg *config.Config) map[string]string { return emit.VarsFor(cfg, target) }
+func OutputPaths(cfg *config.Config) map[string]string {
+	return specVariablePaths.Resolve(cfg, target)
+}
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
