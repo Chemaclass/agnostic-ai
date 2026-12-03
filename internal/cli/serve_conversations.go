@@ -197,7 +197,7 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
 	// A search rereads every store, so it keeps the list's slower refresh
-	// and takes the CPU figures of whichever scan its stores ask for.
+	// and carries no CPU figures.
 	if cpuStamp := h.scanner.CPUStamp(); cpuStamp != "" && search == "" {
 		tagged += "\x00cpu\x00" + cpuStamp
 	}
@@ -225,7 +225,7 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// The worktree lookup starts git, so a 304 skips it.
 	opts := h.scanOptions(query.Get("editor"))
 	opts.Before, opts.Query, opts.Tool = before, search, tool
-	opts.CPU = true
+	opts.CPU = search == ""
 	var mail mailboxSnapshot
 	if hasMailbox {
 		mail = readMailboxSnapshot(r.Context(), store)
@@ -246,11 +246,8 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 		deliveryStamp := h.addMailboxSummaries(mail, &view, opts, deliveryQuery)
 		w.Header().Set("ETag", listTag(tagged+deliveryStamp, r))
 	}
-	if r.Context().Err() == nil {
+	if opts.CPU && r.Context().Err() == nil {
 		h.scanner.FillCPU(&view)
-		if search != "" {
-			view.CPURefreshSeconds = 0
-		}
 	}
 	writeEditJSON(w, http.StatusOK, view)
 }

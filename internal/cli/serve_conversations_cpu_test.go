@@ -98,8 +98,14 @@ func TestConversationsHandler_SearchKeepsItsTagAcrossCPUSamples(t *testing.T) {
 		return recorder
 	}
 	first := search("")
-	if view := decode(first); view.CPURefreshSeconds != 0 {
-		t.Errorf("search sampling = %v, want the 30 s list refresh", view.CPURefreshSeconds)
+	view := decode(first)
+	if view.CPURefreshSeconds != 0 || view.CPUTotalPercent != 0 || view.CPUCores != 0 {
+		t.Errorf("search sampling = %v, total = %d%%, cores = %d, want no CPU figures", view.CPURefreshSeconds, view.CPUTotalPercent, view.CPUCores)
+	}
+	for _, row := range view.Conversations {
+		if row.CPUPercent != 0 {
+			t.Errorf("search row %s showed %d%% CPU", row.ID, row.CPUPercent)
+		}
 	}
 	seconds.Store(5)
 	if rec := search(first.Header().Get("ETag")); rec.Code != http.StatusNotModified {
