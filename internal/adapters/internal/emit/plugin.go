@@ -50,7 +50,7 @@ func WritePluginManifests(sess *Session, roots []string, dryRun bool) error {
 			if _, err := os.Lstat(path); err == nil {
 				sess.Notes().Project(filepath.ToSlash(path) + ": kept existing plugin manifest because sync did not write it")
 				continue
-			} else if !os.IsNotExist(err) {
+			} else if !IsAbsent(err) {
 				return fmt.Errorf("%s: %w", path, err)
 			}
 		}
