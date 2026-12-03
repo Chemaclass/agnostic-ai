@@ -44,6 +44,7 @@ func readOpenCodeCatalog(parent context.Context, directory string, command func(
 	defer cancel()
 	cmd := command(ctx)
 	cmd.Dir = directory
+	ownCodexTree(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("open OpenCode ACP input: %w", err)
@@ -64,19 +65,17 @@ func readOpenCodeCatalog(parent context.Context, directory string, command func(
 	lines.Buffer(make([]byte, 4096), 4<<20)
 	rpc := catalogRPC{in: json.NewEncoder(in), out: lines}
 	rows, readErr := rpc.sessions(directory)
+	// The rows are complete once read, so the agent is stopped instead of
+	// awaited, and how it exits does not change them.
 	_ = in.Close()
-	if readErr != nil {
-		_ = cmd.Process.Kill()
-	}
-	stopErr := cmd.Wait()
-	if ctx.Err() != nil {
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	reapCodexTree(cmd)
+	if readErr != nil && ctx.Err() != nil {
 		return nil, fmt.Errorf("read OpenCode catalog: %w", ctx.Err())
 	}
 	if readErr != nil {
 		return nil, fmt.Errorf("read OpenCode catalog: %w", readErr)
-	}
-	if stopErr != nil {
-		return nil, fmt.Errorf("stop opencode acp: %w", stopErr)
 	}
 	return rows, nil
 }

@@ -74,6 +74,23 @@ func TestOpenCodeCatalog_StopsTheAgentOnCancellation(t *testing.T) {
 		t.Error("catalog returned without reaping the agent")
 	}
 }
+func TestOpenCodeCatalog_KeepsReadRowsWhenTheAgentDoesNotExit(t *testing.T) {
+	started := time.Now()
+	var agent *exec.Cmd
+	rows, err := readOpenCodeCatalog(context.Background(), t.TempDir(), func(ctx context.Context) *exec.Cmd {
+		agent = testOpenCode(t, "linger")(ctx)
+		return agent
+	})
+	if err != nil || len(rows) != 2 {
+		t.Errorf("lingering agent: %d rows, %v", len(rows), err)
+	}
+	if waited := time.Since(started); waited > 5*time.Second {
+		t.Errorf("waited %s for the agent to exit", waited)
+	}
+	if agent.ProcessState == nil {
+		t.Error("catalog returned without reaping the agent")
+	}
+}
 func TestOpenCodeCatalog_RejectsRepeatedCursors(t *testing.T) {
 	_, err := readOpenCodeCatalog(context.Background(), t.TempDir(), testOpenCode(t, "cycle"))
 	if err == nil || !strings.Contains(err.Error(), "cursor") {
@@ -107,6 +124,10 @@ func TestOpenCodeCatalogAgent(t *testing.T) {
 			Params  map[string]any `json:"params"`
 		}
 		if decoder.Decode(&r) != nil {
+			if mode == "linger" {
+				time.Sleep(time.Minute)
+				os.Exit(7)
+			}
 			os.Exit(0)
 		}
 		if mode == "wait" {
@@ -137,7 +158,7 @@ func TestOpenCodeCatalogAgent(t *testing.T) {
 				cursor = ""
 			}
 			if turn == 1 && r.Params["cursor"] == nil {
-				fmt.Fprintln(os.Stdout, `{"jsonrpc":"2.0","method":"_progress","params":{}}`)
+				_, _ = fmt.Fprintln(os.Stdout, `{"jsonrpc":"2.0","method":"_progress","params":{}}`)
 				result = map[string]any{"sessions": []any{map[string]any{"sessionId": "one", "cwd": dir, "title": "First chat", "updatedAt": "2026-12-01T10:00:00Z"}}, "nextCursor": cursor}
 			} else if turn == 2 && r.Params["cursor"] == cursor {
 				result = map[string]any{"sessions": []any{map[string]any{"sessionId": "one", "cwd": dir}, map[string]any{"sessionId": "two", "cwd": dir, "title": "Use password sample-value for the staging login"}, map[string]any{"sessionId": "outside", "cwd": filepath.Dir(dir)}}}
