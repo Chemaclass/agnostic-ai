@@ -151,6 +151,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".agents/hooks"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 const (
 	target           = "antigravity"
 	defaultRulesDir  = ".agents/rules"

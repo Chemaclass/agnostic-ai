@@ -63,6 +63,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "CLAUDE_PROJECT_DIR"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 const (
 	target             = "claude"
 	defaultDir         = ".claude"

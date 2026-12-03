@@ -9,6 +9,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "QWEN_PROJECT_DIR"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 // SettingsEffortLevels lists the values model.reasoningEffort accepts.
 func (Adapter) SettingsEffortLevels() []string {
 	return []string{"low", "medium", "high", "xhigh", "max"}

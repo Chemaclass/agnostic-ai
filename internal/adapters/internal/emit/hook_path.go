@@ -68,23 +68,34 @@ func projectRelativeHookPrefix(cmd string, at int) bool {
 	if cmd[at-1] != '/' {
 		return false
 	}
-	roots := []string{".", gitHookRoot, "$PWD", "${PWD}", "$(pwd)"}
-	for _, variable := range nativeHookRoots {
-		roots = append(roots, "$"+variable, "${"+variable+"}")
+	before := cmd[:at]
+	for _, root := range []string{".", gitHookRoot, "$PWD", "${PWD}", "$(pwd)"} {
+		if endsInProjectHookRoot(before, root) {
+			return true
+		}
 	}
-	for _, root := range roots {
-		for _, closer := range []string{"/", `"/`} {
-			before := cmd[:at]
-			if !strings.HasSuffix(before, root+closer) {
-				continue
-			}
-			rootStart := len(before) - len(root+closer)
-			if rootStart == 0 || strings.ContainsRune(hookWordBoundary, rune(cmd[rootStart-1])) {
-				return true
-			}
+	for variable := range hookProjectRootVariables {
+		if endsInProjectHookRoot(before, "$"+variable) || endsInProjectHookRoot(before, "${"+variable+"}") {
+			return true
 		}
 	}
 	return defaultedProjectRoot(cmd[:at-1])
+}
+
+func endsInProjectHookRoot(before, root string) bool {
+	if _, unquoted := hookRootAtEnd(before, root+"/"); unquoted {
+		return true
+	}
+	_, quoted := hookRootAtEnd(before, root+`"/`)
+	return quoted
+}
+
+func hookRootAtEnd(before, suffix string) (int, bool) {
+	if !strings.HasSuffix(before, suffix) {
+		return 0, false
+	}
+	start := len(before) - len(suffix)
+	return start, start == 0 || strings.ContainsRune(hookWordBoundary, rune(before[start-1]))
 }
 
 // defaultedProjectRoot reports whether before ends in a project root variable
@@ -98,35 +109,12 @@ func defaultedProjectRoot(before string) bool {
 	if start < 0 || (start > 0 && !strings.ContainsRune(hookWordBoundary, rune(before[start-1]))) {
 		return false
 	}
-	for _, variable := range nativeHookRoots {
+	for variable := range hookProjectRootVariables {
 		if strings.HasPrefix(before[start+2:], variable+"-") || strings.HasPrefix(before[start+2:], variable+":-") {
 			return true
 		}
 	}
 	return false
-}
-
-func HookScriptsDir(target string) string {
-	switch target {
-	case "kimi":
-		return ".kimi-code/hooks"
-	case "goose":
-		return ".agents/plugins/agnostic-ai/hooks"
-	case "copilot":
-		return ".github/hooks/scripts"
-	case "antigravity":
-		return ".agents/hooks"
-	case "windsurf":
-		return ".devin/hooks"
-	case "grok":
-		return ".grok/hook-scripts"
-	case "kiro":
-		return ".kiro/scripts"
-	case "cline":
-		return ".cline/hooks/scripts"
-	default:
-		return "." + target + "/hooks"
-	}
 }
 
 func RewriteNeutralHookPath(command, dir string, literal ...bool) string {

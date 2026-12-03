@@ -546,7 +546,7 @@ func TestEmit_KeepsPermissionRuleTheUserWroteWhenSpecDropsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range sess.StopDetailedRecording() {
-		if file.Path == filepath.Join(".grok", "config.toml") {
+		if filepath.Clean(file.Path) == filepath.Join(".grok", "config.toml") {
 			prior = file.Keys
 		}
 	}

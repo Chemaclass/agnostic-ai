@@ -13,18 +13,6 @@ import (
 const claudeProjectDir = "CLAUDE_PROJECT_DIR"
 const gitHookRoot = "$(git rev-parse --show-toplevel)"
 
-var nativeHookRoots = map[string]string{
-	"codebuddy": "CODEBUDDY_PROJECT_DIR",
-	"claude":    claudeProjectDir,
-	"grok":      claudeProjectDir,
-	"cursor":    claudeProjectDir,
-	"trae":      claudeProjectDir,
-	"gemini":    "GEMINI_PROJECT_DIR",
-	"qwen":      "QWEN_PROJECT_DIR",
-	"qoder":     "QODER_PROJECT_DIR",
-	"factory":   "FACTORY_PROJECT_DIR",
-}
-
 type hookRootReference struct {
 	start, end int
 	quoted     bool
@@ -153,15 +141,16 @@ func RewriteHookProjectRoot(command, target, root string, args []string) string 
 // rewriteHookProjectRoot asks for the root only when the command needs
 // it: finding it reads the working folder and walks up to `.git`.
 func rewriteHookProjectRoot(command, target string, projectRoot func() string, args []string) string {
-	if nativeHookRoots[target] == claudeProjectDir || len(args) > 0 {
+	nativeRoot := HookPathsFor(target).ProjectRootVariable
+	if nativeRoot == claudeProjectDir || len(args) > 0 {
 		return command
 	}
 	references, reason := hookRootReferences(command)
 	if reason != "" || len(references) == 0 {
 		return command
 	}
-	root := "${" + nativeHookRoots[target] + "}"
-	if nativeHookRoots[target] == "" {
+	root := "${" + nativeRoot + "}"
+	if nativeRoot == "" {
 		root = projectRoot()
 	}
 	if root == "" {
@@ -187,6 +176,7 @@ func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mod
 	if mode == OnUnsupportedSilent || target == "claude" {
 		return nil
 	}
+	nativeRoot := HookPathsFor(target).ProjectRootVariable
 	root := sync.OnceValue(projectHookRoot)
 	if userLevel {
 		root = func() string { return gitHookRoot }
@@ -226,12 +216,12 @@ func (notes *Notes) ReportHookProjectRoot(target string, hooks []spec.Entry, mod
 				switch {
 				case len(args) > 0:
 					reason = "exec-form root placeholders are not expanded by this target"
-				case nativeHookRoots[target] == claudeProjectDir:
+				case nativeRoot == claudeProjectDir:
 					continue
 				case reason != "":
 				case !hookPOSIXShell(meta):
 					reason = "a POSIX shell is required to translate the root reference"
-				case nativeHookRoots[target] == "" && root() == "":
+				case nativeRoot == "" && root() == "":
 					reason = "the project has no Git worktree root to resolve at runtime"
 				default:
 					continue

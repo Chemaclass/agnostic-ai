@@ -83,6 +83,35 @@ func TestEmit_HooksFileOverrideMovesManifestWithPlugin(t *testing.T) {
 	}
 }
 
+func TestEmit_CopiesSharedHookScriptWithAnotherToolsRoot(t *testing.T) {
+	testutil.TempCwd(t)
+	const body = "#!/bin/sh\nexit 0\n"
+	if err := os.MkdirAll(".agnostic-ai/scripts", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".agnostic-ai/scripts/guard.sh", []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bundle := spec.NewBundle([]spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+		"event":   "PreToolUse",
+		"command": `sh "$GEMINI_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`,
+	}}})
+	if err := New().Emit(emit.NewSession(), bundle, &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.ToSlash(filepath.Join(filepath.Dir(defaultHooksFile), "guard.sh"))
+	if got, err := os.ReadFile(path); err != nil || string(got) != body {
+		t.Errorf("copied script at %s = %q, %v", path, got, err)
+	}
+	config, err := os.ReadFile(defaultHooksFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(config), "$GEMINI_PROJECT_DIR/"+path) {
+		t.Errorf("hook does not refer to copied script %s:\n%s", path, config)
+	}
+}
+
 func TestEmit_HooksFileOverrideRequiresPluginLayout(t *testing.T) {
 	testutil.TempCwd(t)
 	cfg := &config.Config{Outputs: map[string]config.Output{"goose": {HooksFile: "custom/hooks.json"}}}

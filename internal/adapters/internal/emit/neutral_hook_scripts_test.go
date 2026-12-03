@@ -32,11 +32,15 @@ func TestRewriteNeutralHookPath_PreservesShellAndIgnoresOtherDirectories(t *test
 }
 
 func TestRewriteNeutralHookPath_TranslatesRootedSharedScripts(t *testing.T) {
-	for _, target := range []string{"gemini", "qoder", "factory"} {
-		t.Run(target, func(t *testing.T) {
+	for _, tc := range []struct{ target, variable string }{
+		{"gemini", "GEMINI_PROJECT_DIR"},
+		{"qoder", "QODER_PROJECT_DIR"},
+		{"factory", "FACTORY_PROJECT_DIR"},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
 			command := `sh "$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`
-			want := `sh "${` + nativeHookRoots[target] + `}/.` + target + `/hooks/guard.sh"`
-			if got := RewriteHookPath(command, target); got != want {
+			want := `sh "${` + tc.variable + `}/.` + tc.target + `/hooks/guard.sh"`
+			if got := RewriteHookPath(command, tc.target); got != want {
 				t.Errorf("rooted command = %q, want %q", got, want)
 			}
 		})
