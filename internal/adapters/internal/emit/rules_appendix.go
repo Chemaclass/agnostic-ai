@@ -120,15 +120,8 @@ func EntryPointRuleInliner(cfg *config.Config, target string) string {
 	return ""
 }
 
-// importRulesDir maps each target whose CLI auto-loads its entry-point
-// file but NOT its per-rule directory to that directory's default. These
-// targets emit one file per rule but the runtime never reads the folder,
-// so `outputs.<target>.rules-mode: import` wires the files into the
-// entry-point via `@`-import lines pointing at this dir. Claude is the
-// only such target today.
-var importRulesDir = map[string]struct{ sub, def string }{
-	"claude": {"rules", ".claude/rules"},
-}
+// RulesImportDirFor looks up the rule directory a target can import into its entry point.
+var RulesImportDirFor = func(*config.Config, string) string { return "" }
 
 // ImportsRulesIntoEntryPoint reports whether target wires its per-rule
 // files into its entry-point file via `@`-import lines, opted in with
@@ -137,7 +130,7 @@ var importRulesDir = map[string]struct{ sub, def string }{
 // legacy concatenated rules-file layout overrides it: that adapter owns
 // the entry-point write.
 func ImportsRulesIntoEntryPoint(cfg *config.Config, target string) bool {
-	if cfg == nil || importRulesDir[target].def == "" || HasLegacyRulesFile(cfg, target) {
+	if cfg == nil || RulesImportDirFor(cfg, target) == "" || HasLegacyRulesFile(cfg, target) {
 		return false
 	}
 	o, ok := cfg.Outputs[target]
@@ -155,7 +148,7 @@ func ImportsRulesIntoEntryPoint(cfg *config.Config, target string) bool {
 // `.claude/RULES.md` is on no documented Claude Code load path. Reuses
 // the rules sentinel markers so import strips the block on round-trip.
 func RenderLegacyRulesFileImportAppendix(cfg *config.Config, target string) string {
-	if importRulesDir[target].def == "" || LegacyRulesFileOwnsEntryPoint(cfg, target) {
+	if RulesImportDirFor(cfg, target) == "" || LegacyRulesFileOwnsEntryPoint(cfg, target) {
 		return ""
 	}
 	rulesFile := OutputRulesFile(cfg, target, "")
@@ -173,11 +166,10 @@ func RenderLegacyRulesFileImportAppendix(cfg *config.Config, target string) stri
 // no rules or the target does not support import mode. Reuses the rules
 // sentinel markers so import strips the block on round-trip.
 func RenderRulesImportAppendix(cfg *config.Config, target string, b spec.Bundle) string {
-	def := importRulesDir[target]
-	if def.def == "" || len(b.Rules) == 0 {
+	rulesDir := RulesImportDirFor(cfg, target)
+	if rulesDir == "" || len(b.Rules) == 0 {
 		return ""
 	}
-	rulesDir := OutputRulesDir(cfg, target, OutputSubDir(cfg, target, def.sub, def.def))
 	var sb strings.Builder
 	sb.WriteString("These rule files are loaded into context on every session:\n\n")
 	for _, r := range b.Rules {

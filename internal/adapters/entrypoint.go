@@ -53,6 +53,7 @@ func init() {
 	emit.RulesFileSupportFor = rulesFileSupportFor
 	emit.InlineRulesFor = inlineRulesFor
 	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
+	emit.RulesImportDirFor = rulesImportDirFor
 }
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
@@ -428,6 +429,15 @@ func withoutEntryPointRules(sess *Session, cfg *config.Config, b spec.Bundle, ta
 // entry-point file (re-exported from the emit layer).
 func RenderRulesAppendix(b spec.Bundle) string {
 	return emit.RenderRulesAppendix(b)
+}
+
+func rulesImportDirFor(cfg *config.Config, target string) string {
+	adapter, _ := Get(target)
+	importer, ok := adapter.(interface{ RulesImportDir(*config.Config) string })
+	if !ok {
+		return ""
+	}
+	return importer.RulesImportDir(cfg)
 }
 
 // ImportsRulesIntoEntryPoint reports whether target wires its per-rule
