@@ -219,7 +219,12 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 			if openCodeCatalog {
 				catalog = newOpenCodeCatalogCache(ctx)
 			}
-			return serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			if catalog != nil {
+				stop()
+				catalog.wait(2 * time.Second)
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringSliceVar(&allowedOrigins, "allow-origin", nil, "Additional exact browser origin allowed to call the API.")
