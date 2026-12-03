@@ -112,7 +112,13 @@ func (b companionBuild) downloads() bool {
 // installCompanion puts the companion in place: on macOS the one the
 // release ships, otherwise one built here. On macOS, loginEntries are
 // where a bare program an earlier install left kept its start at login.
-func installCompanion(ctx context.Context, out io.Writer, live bool, tools companionTools, dir string, build companionBuild, loginEntries []string) error {
+func installCompanion(ctx context.Context, out io.Writer, live bool, tools companionTools, dir string, build companionBuild, loginEntries []string) (err error) {
+	ctx = trackTerminalCompanionInstall(ctx)
+	defer func() {
+		if err != nil {
+			trackedCompanionUpdate(ctx).finish(err)
+		}
+	}()
 	if _, known := companionNeeds[build.goos]; !known {
 		return fmt.Errorf("the companion does not build on %s", build.goos)
 	}
@@ -256,6 +262,8 @@ func obtainCompanion(ctx context.Context, out io.Writer, live bool, tools compan
 // app place could not put back. restore, when set, puts the earlier app
 // back after the new one fails to start.
 func replaceInstalledCompanion(ctx context.Context, out io.Writer, tools companionTools, dir string, build companionBuild, installed, target, earlier string, place, restore func() error, loginEntries []string) (keepStaging bool, err error) {
+	update := trackedCompanionUpdate(ctx)
+	update.write("restarting", "running")
 	// Windows does not replace the file of a program that runs.
 	ran, err := endCompanion(ctx, tools, installed)
 	alone := err == nil
@@ -296,6 +304,13 @@ func replaceInstalledCompanion(ctx context.Context, out io.Writer, tools compani
 	// A companion that ran is started again whatever happened since: the
 	// one that is installed now, old or new. Write a failure before starting
 	// it, so a companion that opens immediately can read the result.
+	if err != nil {
+		outcome := "install-failed"
+		if keepStaging {
+			outcome = "restore-failed"
+		}
+		update.write("restarting", outcome)
+	}
 	if err != nil && os.Getenv(envCompanionUpdate) != "" {
 		_, _ = fmt.Fprintf(out, "Could not install the updated companion: %v\n", err)
 	}
@@ -303,10 +318,13 @@ func replaceInstalledCompanion(ctx context.Context, out io.Writer, tools compani
 	// Without an earlier app to put back, a slow new one is better left running.
 	if _, statErr := os.Stat(earlier); !swapped || restore == nil || statErr != nil {
 		if startErr := start(); startErr != nil {
+			if !keepStaging {
+				update.write("restarting", "updated-app-start-failed")
+			}
 			return keepStaging, errors.Join(err, startErr)
 		}
 	} else if startErr := launchUpdatedCompanion(ctx, out, tools, installed, start); startErr != nil {
-		kept, restartErr := restartEarlierInstalledCompanion(out, tools, dir, installed, restore, startErr)
+		kept, restartErr := restartEarlierInstalledCompanion(out, tools, dir, installed, restore, startErr, update)
 		return kept, errors.Join(err, restartErr)
 	}
 	if err == nil {
@@ -375,13 +393,15 @@ func companionStaysUp(ctx context.Context, out io.Writer, tools companionTools, 
 // restartEarlierInstalledCompanion puts the earlier app back after the new
 // one failed to start, and starts it. The CLI upgrade that came first stays.
 // The companion reads these lines from its update log.
-func restartEarlierInstalledCompanion(out io.Writer, tools companionTools, dir, installed string, restore func() error, startErr error) (keepStaging bool, err error) {
+func restartEarlierInstalledCompanion(out io.Writer, tools companionTools, dir, installed string, restore func() error, startErr error, update *companionUpdateResult) (keepStaging bool, err error) {
 	_, _ = fmt.Fprintln(out, "Could not start the updated companion.")
 	if restoreErr := restore(); errors.Is(restoreErr, errNoEarlierCompanion) {
+		update.write("restarting", "updated-app-start-failed")
 		return false, startErr
 	} else if restoreErr != nil {
 		_, kept := errors.AsType[companionKeptAside](restoreErr)
 		_, _ = fmt.Fprintf(out, "Could not restore the earlier companion. %v\n", restoreErr)
+		update.write("restarting", "restore-failed")
 		return kept, errors.Join(startErr, restoreErr)
 	}
 	_, _ = fmt.Fprintln(out, "Restored the earlier companion.")
@@ -390,8 +410,10 @@ func restartEarlierInstalledCompanion(out io.Writer, tools companionTools, dir, 
 	if os.Getenv(envCompanionUpdate) != "" {
 		_, _ = fmt.Fprintf(out, "Could not install the updated companion: %v\n", startErr)
 	}
+	update.write("restarting", "updated-app-restored")
 	if again := startInstalledCompanion(tools, installed); again != nil {
 		_, _ = fmt.Fprintln(out, "Could not start the earlier companion.")
+		update.write("restarting", "earlier-app-start-failed")
 		return false, errors.Join(startErr, fmt.Errorf("the earlier companion: %w", again))
 	}
 	_, _ = fmt.Fprintln(out, "Started the earlier companion.")

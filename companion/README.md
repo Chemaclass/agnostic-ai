@@ -62,6 +62,22 @@ If the CLI upgrade succeeds and the companion update fails, the CLI stays upgrad
 
 After upgrading directly through Homebrew or npm, run `agnostic-ai companion install`. On the next companion/server start, the panel shows a notice if their versions differ, with that command. Starting through `agnostic-ai companion` also prints a warning. A companion and server already running before an external upgrade can keep their old versions until restarted.
 
+When you choose **Update and restart**, the Companion starts the CLI with the path to a private result file beside `companion-update.log`. The current attempt records the file name, confirmed version and install type. The CLI writes a JSON object with `version`, `install` (`app` or `terminal`), `step` and `outcome`. A retry uses a new file, so a late result cannot replace the retry's status. The CLI records restoration before opening the earlier app so it can show the failure on startup.
+
+The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log keeps the technical details. The Companion uses these outcome codes for its messages.
+
+| What happened | Outcome codes |
+|---|---|
+| In progress or completed | `running`, `success` |
+| Confirmed release changed or could not be checked | `release-changed`, `release-unconfirmed` |
+| Download or verification failed | `download-failed`, `checksum-list-invalid`, `checksum-mismatch`, `provenance-invalid`, `signature-invalid`, `installed-signer-unpinned`, `signer-mismatch`, `version-mismatch` |
+| Package manager could not update | `package-not-published`, `package-manager-unavailable`, `npm-not-started` |
+| App could not be written or installed | `app-location-unwritable`, `install-failed`, `cli-upgraded-companion-failed` |
+| Replacement or restart failed | `replacement-kept`, `restore-failed`, `updated-app-start-failed`, `updated-app-restored`, `earlier-app-start-failed`, `cli-upgraded-companion-start-failed`, `current-cli-companion-start-failed` |
+| Other command failure | `failed` |
+
+During the first release with this result file, the Companion reads the older CLI's log if that CLI leaves the result file empty. Remove the fallback in the next release.
+
 ## Use it
 
 - **Drag** the circle anywhere. An open list follows it and keeps your search.
@@ -445,7 +461,8 @@ What you see is never older than this:
 - `frontend/panel-approvals.js`: the approvals rows' status line, the question before a looser mode, and Finish setup.
 - `frontend/`: the pages, in plain HTML, CSS and JavaScript with no build step.
   `menu.json` lists the settings both menus show, in order, so they cannot drift
-  apart. `model.js` holds the logic and has no DOM in it. `look.js` turns your
+  apart. `session-list.mjs` holds the shared rules for grouping and ranking sessions.
+  `model.js` applies those rules to the panel. `look.js` turns your
   settings and the companion's state into how the pages look, and
   `motion.js` applies them to each page.
 - `dev/`: the browser preview behind `make companion-preview` and `make companion-e2e`.

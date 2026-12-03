@@ -79,6 +79,8 @@ To remove a disk-image install, turn off **App > Start at login**, quit the app,
 
 ## Upgrade the companion {#upgrade-the-companion}
 
+The footer next to **All**, **Local** and **Cloud** shows the running Companion version. Builds without a release version show **dev**.
+
 In either menu, choose **App > Updates > Check for updates**. Automatic checks run at startup and once a day while the app runs. You can check manually with automatic checks off.
 
 | How you installed | How to update |
@@ -92,7 +94,7 @@ If the menu offers a manual update, use **Release page** or **Copy command** whe
 {% <details summary="Update failures and macOS signing"> %}
 Move the disk-image app to a writable location such as **Applications** before updating. The updater verifies the release and requires the same signer as the installed app. If the signer changes, install the new disk image by hand. Grant Accessibility again after switching between a disk-image install and a terminal install.
 
-If a macOS replacement fails to start, the updater tries to restore the previous app. The disk-image updater writes to `~/Library/Application Support/agnostic-ai/companion-update.log`. If a terminal update upgrades the CLI but fails to replace the companion, fix the reported error and run `agnostic-ai companion install` again.
+If a macOS replacement fails to start, the updater tries to restore the previous app. When the previous app reopens, the update list shows the recorded failure and the log path. The disk-image updater writes to `~/Library/Application Support/agnostic-ai/companion-update.log`. If a terminal update upgrades the CLI but fails to replace the companion, fix the reported error and run `agnostic-ai companion install` again.
 
 Older disk images can update through v1.0.0 and for at least 30 days after the first renamed release, whichever is later. If an older app stops offering updates, replace it with the current disk image. Keep the app at the same path if you use its bundled CLI link.
 {% </details> %}
