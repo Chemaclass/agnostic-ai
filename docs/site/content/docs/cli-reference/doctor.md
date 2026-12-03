@@ -78,6 +78,7 @@ On a fresh CI runner, run `agnostic-ai doctor --checks project --check-reference
 | **Unmanaged config** | Markdown and TOML config with no generated-file marker, a `.cursor/mcp.json` that names a server no spec has, and files sync never writes (such as `.cursorrules` or `.github/prompts/*.prompt.md`) until import has written their spec, and an OpenCode or Copilot original while sync writes a copy the tool also loads. Grouped by the `import` source that adopts each. | No |
 | **User-owned** | [`sync.unmanaged`](@/docs/sync-settings.md#syncunmanaged) entries, left out of Unmanaged config. | Never |
 | **Names shared with the user level** | A project skill or agent sharing a name with one in `~/.agnostic-ai/`, and which wins per tool. | Never |
+| **Local specs kept out of committed files** | A `.agnostic-ai/local/` spec, or `local/AGNOSTIC_AI.md`, that [`gitignore.commit`](@/docs/sync-settings.md#commit-local) keeps out of committed files, with the targets. | Never |
 | **Instructions** | A hint when `AGNOSTIC_AI.md` still holds the long default text. | Never |
 | **Claude skill overrides** | Synced skills that Claude settings turn off or hide. See [below](#claude-skill-overrides). | Never |
 

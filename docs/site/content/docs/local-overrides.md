@@ -17,7 +17,7 @@ Answer in Spanish.
 
 Run `agnostic-ai sync`. The text extends the shared instructions.
 
-Generated instruction files are ignored by default. If your project commits them, your personal text lands in them too, so review before committing.
+Generated instruction files are ignored by default. If your project commits them with [`gitignore.commit`](@/docs/sync-settings.md#commit-local), your local text stays out of the committed files and reaches only the ignored ones.
 
 For personal configuration values, use `agnostic-ai.local.yaml` (see [configuration](@/docs/configuration.md#local-overrides)). In `agnostic-ai ui`, **Local** on **Settings** saves built-ins and settings fields as local overrides; see [saving for yourself](@/docs/cli-reference/serve.md#edit-scope).
 
