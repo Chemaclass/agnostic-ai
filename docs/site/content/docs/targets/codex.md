@@ -84,10 +84,10 @@ For a scoped rule, start a new session inside its directory. `agnostic-ai explai
 
 ## Protected paths
 
-A settings spec's `protected` block writes an `apply_patch` hook and `.codex/hooks/agnostic-ai-protect.sh`. It checks added, edited, deleted, and moved paths in a patch.
+A settings spec's `protected` block writes an `apply_patch` hook and `.codex/hooks/agnostic-ai-protect.sh`. It checks added, edited, deleted, and moved paths in a patch. A path that goes through a symbolic link is checked where the link points too.
 
 - `decision: ask` blocks and tells the agent to ask you. The hook cannot open an approval prompt.
-- The guard needs trusted hooks, `sh`, and `awk`.
+- The guard needs trusted hooks, `sh`, and `awk`. Following a link to a file also needs `readlink`; without it, that edit is blocked.
 - It does not see shell commands that write files.
 - On Windows without `sh`, the hook cannot start and the edit goes through.
 

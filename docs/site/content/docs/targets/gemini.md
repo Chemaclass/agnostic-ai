@@ -97,7 +97,7 @@ Gemini CLI edits its own memory files and cannot be stopped, so it would save te
 
 ## Protected paths
 
-Enforced (hook). Gemini CLI's policy engine can deny `write_file` and `replace`, but its workspace tier "is currently non-functional" ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). So sync writes `.gemini/hooks/agnostic-ai-protect.sh` and a `BeforeTool` hook on `^(write_file|replace)$` in `.gemini/settings.json`. For a protected `tool_input.file_path`, the script exits 2 with the reason on stderr. Gemini CLI then blocks the call and shows the reason ([hooks reference](https://geminicli.com/docs/hooks/reference/)). The script needs only `sh` and `awk`.
+Enforced (hook). Gemini CLI's policy engine can deny `write_file` and `replace`, but its workspace tier "is currently non-functional" ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). So sync writes `.gemini/hooks/agnostic-ai-protect.sh` and a `BeforeTool` hook on `^(write_file|replace)$` in `.gemini/settings.json`. For a protected `tool_input.file_path`, the script exits 2 with the reason on stderr. Gemini CLI then blocks the call and shows the reason ([hooks reference](https://geminicli.com/docs/hooks/reference/)). The script needs only `sh` and `awk`, plus `readlink` to follow a link to a file.
 
 {% <details summary="Details: ask, shell commands, script failures, odd paths"> %}
 - `decision: ask` also blocks and tells the agent to ask.
@@ -105,6 +105,7 @@ Enforced (hook). Gemini CLI's policy engine can deny `write_file` and `replace`,
 - The hook does not catch shell commands that write files.
 - Gemini CLI lets an edit through on exit 1 or a timeout, so the script blocks when it cannot run: no `awk`, an unreadable project root, or an `awk` failure.
 - It ignores case and reads `\` as a path separator.
+- It checks a path that goes through a symbolic link where the link points too.
 - It checks a path with a leading `@` both ways, because Gemini CLI strips the `@`.
 - `replace` searches the workspace for a relative path missing from the project root. The hook blocks that call and asks for the full path.
 - On Windows it needs `sh` on `PATH` (Git for Windows has one). Without it the edit goes through.

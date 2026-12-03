@@ -38,8 +38,9 @@ type Reader struct {
 	Awk string
 }
 
-// Render writes the hook for groups. It needs only sh and awk: a
-// session may have neither jq nor the agnostic-ai binary on PATH. A
+// Render writes the hook for groups. It needs only sh and awk, plus
+// readlink to follow a link to a file or a dangling link: a session may
+// have neither jq nor the agnostic-ai binary on PATH. A
 // hook that fails or times out lets the edit through, so every failure
 // exits 2 and the decoding stays linear. The awk program sits in single
 // quotes, so patterns and reasons are escaped for an awk string and
@@ -67,10 +68,11 @@ func Render(r Reader, groups []spec.ProtectGroup) string {
 	out.WriteString("#!/bin/sh\n")
 	out.WriteString(emit.HeaderBlock(emit.FormatShell))
 	fmt.Fprintf(&out, "# Blocks %s to the protected paths in settings specs.\n", r.Edits)
-	out.WriteString("# Needs only a POSIX shell and awk. Exit 2 blocks the edit; stderr says why.\n")
+	out.WriteString("# Needs a POSIX shell and awk, plus readlink for a link to a file. Exit 2 blocks the edit; stderr says why.\n")
 	fmt.Fprintf(&out, "# %s lets an edit through when a hook fails, so every failure exits 2.\n", r.Tool)
 	out.WriteString(preamble)
 	out.WriteString(strings.ReplaceAll(rootLookup, "@DIR@", shellQuote("/"+strings.Trim(r.Dir, "/"))))
+	out.WriteString(resolver)
 	out.WriteString("awk '")
 	out.WriteString(strings.ReplaceAll(program, "'", `'\''`))
 	out.WriteString("' 1>&2\n")
@@ -140,6 +142,88 @@ AGNOSTIC_AI_LOGICAL_CWD=$(pwd -L) || fail "the working directory is not readable
 export AGNOSTIC_AI_ROOT AGNOSTIC_AI_LOGICAL_ROOT AGNOSTIC_AI_CWD AGNOSTIC_AI_LOGICAL_CWD
 `
 
+// resolver is the sh program awk runs, with a batch of edited
+// absolute paths as arguments, since awk cannot follow links. For each
+// path it prints the physical form of its longest existing prefix,
+// keeps the rest as written, and ends it with "\003". Missing folders
+// undone by .. drop out, since a tool that creates them lands back
+// where it started, and the walk goes on from there. It moves its own
+// working directory with cd -P to read a physical folder without a
+// subshell per path. A dangling link is followed to its target, read
+// relative to the link's physical folder, and a chain longer than 40
+// links reads as /, which no project contains. The program sits in
+// single quotes, so it holds none.
+const resolver = `AGNOSTIC_AI_RESOLVE='for p do
+  rest= hops=0
+  while :; do
+    if [ -d "$p" ]; then
+      cd -P -- "$p" 2>/dev/null || exit 1
+      p=${PWD%/}
+      case $rest in
+      */..|*/../*)
+        r=$rest rest=
+        while [ -n "$r" ]; do
+          r=${r#/} x=${r%%/*}
+          r=${r#"$x"}
+          case $x in
+          ""|.) ;;
+          ..)
+            if [ -z "$rest" ]; then
+              r=/..$r
+              break
+            fi
+            rest=${rest%/*}
+            ;;
+          *)
+            if [ -z "$rest" ] && { [ -e "$p/$x" ] || [ -L "$p/$x" ]; }; then
+              r=/$x$r
+              break
+            fi
+            rest=$rest/$x
+            ;;
+          esac
+        done
+        p=$p$rest$r rest=
+        [ -n "$p" ] || p=/
+        ;;
+      *)
+        [ -n "$p" ] || p=/
+        break
+        ;;
+      esac
+    elif [ -L "$p" ]; then
+      hops=$((hops + 1))
+      if [ "$hops" -gt 40 ]; then
+        p=/ rest=
+        break
+      fi
+      t=$(readlink "$p") || exit 1
+      case $t in
+      /*) ;;
+      *)
+        cd -P -- "${p%/*}/" 2>/dev/null || exit 1
+        t=$PWD/$t
+        ;;
+      esac
+      p=$t$rest rest=
+    elif [ -e "$p" ]; then
+      cd -P -- "${p%/*}/" 2>/dev/null || exit 1
+      p=${PWD%/}/${p##*/}
+      break
+    else
+      case $p in
+      /*/*) ;;
+      *) break ;;
+      esac
+      rest=/${p##*/}$rest
+      p=${p%/*}
+    fi
+  done
+  printf "%s%s\003" "$p" "$rest"
+done'
+export AGNOSTIC_AI_RESOLVE
+`
+
 // status maps awk's exit: 0 allows, 2 blocks with the reasons awk
 // printed, and anything else is a failure that blocks.
 const status = `status=$?
@@ -177,30 +261,87 @@ function under(abs,    lower) {
   if (index(lower, tolower(lroot) "/") == 1) return substr(abs, length(lroot) + 2)
   return ""
 }
-function relative(p,    abs, rel, i) {
+function absolute(p,    abs, i) {
   p = drive(p)
   if (substr(p, 1, 1) == "/") abs = clean(p); else abs = clean(cwd "/" p)
-  rel = under(abs)
-  for (i = 1; rel == "" && i <= nalias; i++) {
-    if (index(tolower(abs), tolower(alias[i]) "/") == 1) rel = under(clean(cwd "/" substr(abs, length(alias[i]) + 2)))
+  if (under(abs) != "") return abs
+  for (i = 1; i <= nalias; i++) {
+    if (index(tolower(abs), tolower(alias[i]) "/") == 1) return clean(cwd "/" substr(abs, length(alias[i]) + 2))
   }
-  return rel
+  return abs
 }
-function check(p,    rel, cand, i) {
-  rel = relative(p)
-  if (rel == "" || (rel in seen)) return
-  seen[rel] = 1
+function written(p) {
+  p = drive(p)
+  if (substr(p, 1, 1) == "/") return p
+  return cwd "/" p
+}
+function resolve(    i, n, args) {
+  for (i = 1; i <= npaths; i++) {
+    if (index(raw[i], "\003")) {
+      block("an edited path holds a control character the protect hook cannot check, so it blocked this edit")
+      return
+    }
+    lookups[++nlookups] = raw[i]
+    lookup[i] = lookupEnd[i] = nlookups
+    if (edited[i] != raw[i]) {
+      lookups[++nlookups] = edited[i]
+      lookupEnd[i] = nlookups
+    }
+  }
+  RS = "\003"
+  args = ""
+  for (n = 1; n <= nlookups; n++) {
+    args = args " " quote(lookups[n])
+    if (length(args) > 32000 || n == nlookups) {
+      if (!batch(args, n)) return
+      args = ""
+    }
+  }
+  resolved = 1
+}
+function quote(s,    out, i) {
+  out = ""
+  while ((i = index(s, "'")) > 0) {
+    out = out substr(s, 1, i - 1) "'\\''"
+    s = substr(s, i + 1)
+  }
+  return "'" out s "'"
+}
+function batch(args, last,    cmd, line) {
+  cmd = "sh -c \"$AGNOSTIC_AI_RESOLVE\" sh" args
+  while ((cmd | getline line) > 0) physical[++nphysical] = clean(drive(line))
+  close(cmd)
+  if (nphysical == last) return 1
+  block("the links in the edited paths could not be resolved, so the protect hook blocked this edit")
+  return 0
+}
+function rule(rel,    cand, i) {
   cand = tolower(rel)
   while (1) {
-    for (i = 1; i <= npat; i++) {
-      if (cand ~ pat[i]) {
-        block(rel " is protected (" txt[i] "). " why[grp[i]])
-        return
-      }
-    }
-    if (index(cand, "/") == 0) return
+    for (i = 1; i <= npat; i++) if (cand ~ pat[i]) return i
+    if (index(cand, "/") == 0) return 0
     sub(/\/[^\/]*$/, "", cand)
   }
+}
+function check(abs, k,    rel, to, i, j) {
+  rel = under(abs)
+  if (rel != "" && (i = rule(rel))) {
+    report(rel " is protected (" txt[i] "). " why[grp[i]])
+    return
+  }
+  if (!resolved) return
+  for (j = lookup[k]; j <= lookupEnd[k]; j++) {
+    to = under(physical[j])
+    if (to != "" && to != rel && (i = rule(to))) {
+      report((rel != "" ? rel : abs) " resolves to " to ", which is protected (" txt[i] "). " why[grp[i]])
+      return
+    }
+  }
+}
+function report(message) {
+  if (message in seen) return
+  seen[message] = 1
+  block(message)
 }
 function block(message) {
   blocked[++nblocked] = "agnostic-ai: " message
@@ -259,7 +400,12 @@ $0 == "" { text("\001"); plain = 1; next }
 }
 END {
   finish()
-  for (i = 1; i <= npaths; i++) check(paths[i])
+  for (i = 1; i <= npaths; i++) {
+    edited[i] = absolute(paths[i])
+    raw[i] = written(paths[i])
+  }
+  resolve()
+  for (i = 1; i <= npaths; i++) check(edited[i], i)
   for (i = 1; i <= nblocked; i++) print blocked[i]
   if (nblocked > 0) exit 2
 }
