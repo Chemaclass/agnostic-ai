@@ -129,9 +129,7 @@
 package junie
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -344,7 +342,7 @@ func entryPointBody(cfg *config.Config) (string, error) {
 	if err == nil {
 		return emit.EntryPointView(cfg, []string{target}, emit.AgnosticEntryPointPath, emit.StripHeader(string(data)))
 	}
-	if !errors.Is(err, fs.ErrNotExist) {
+	if !emit.IsAbsent(err) {
 		return "", fmt.Errorf("%s: %w", emit.AgnosticEntryPointPath, err)
 	}
 	return emit.EntryPointBody(), nil
