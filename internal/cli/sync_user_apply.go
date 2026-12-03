@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // pruneEmptyUserDirs removes directories a removal left empty, such as
@@ -186,14 +188,12 @@ func applyUserChanges(writes []userWrite, removals []string, backup bool, guards
 	a := &userApply{backup: backup, guards: guards}
 	for _, w := range writes {
 		if err := a.write(w); err != nil {
-			a.rollback()
-			return nil, err
+			return nil, errors.Join(err, a.rollback())
 		}
 	}
 	for _, path := range removals {
 		if err := a.remove(path); err != nil {
-			a.rollback()
-			return nil, err
+			return nil, errors.Join(err, a.rollback())
 		}
 	}
 	return a.linked, nil
@@ -214,22 +214,34 @@ type userPrior struct {
 	data   []byte
 	mode   fs.FileMode
 	absent bool
+	// wrote is what the run put at a path that was absent.
+	wrote []byte
 	// link is the text of a symlink removed at path.
 	link string
 }
 
-func (a *userApply) rollback() {
+func (a *userApply) rollback() error {
+	var errs []error
 	for _, p := range slices.Backward(a.done) {
-		if p.link != "" {
-			_ = os.Symlink(p.link, p.path)
-			continue
+		if err := p.undo(); err != nil {
+			errs = append(errs, fmt.Errorf("could not undo %s, it is left changed: %w", p.path, err))
 		}
-		if p.absent {
-			_ = os.Remove(p.path)
-		} else {
-			_ = os.WriteFile(p.path, p.data, p.mode)
-			_ = os.Chmod(p.path, p.mode.Perm())
+	}
+	return errors.Join(errs...)
+}
+
+func (p userPrior) undo() error {
+	switch {
+	case p.link != "":
+		return os.Symlink(p.link, p.path)
+	case p.absent:
+		// Another tool may have written the file since; keep its bytes.
+		if current, err := os.ReadFile(p.path); err != nil || !bytes.Equal(current, p.wrote) {
+			return nil
 		}
+		return os.Remove(p.path)
+	default:
+		return replaceUserFile(p.path, p.data, p.mode.Perm())
 	}
 }
 
@@ -247,15 +259,11 @@ func (a *userApply) keepBackup(path string, data []byte, mode fs.FileMode) error
 	if info, err := os.Stat(bak); err == nil {
 		oldMode = info.Mode()
 	}
-	a.done = append(a.done, userPrior{path: bak, data: old, mode: oldMode, absent: absent})
-	if err := os.WriteFile(bak, data, mode.Perm()); err != nil {
+	// The copy of a private file must be private too.
+	if err := replaceUserFile(bak, data, mode.Perm()); err != nil {
 		return fmt.Errorf("backup %s: %w", path, err)
 	}
-	// An existing .bak keeps its own mode on write; the copy of a
-	// private file must be private too.
-	if err := os.Chmod(bak, mode.Perm()); err != nil {
-		return fmt.Errorf("backup %s: %w", path, err)
-	}
+	a.done = append(a.done, userPrior{path: bak, data: old, mode: oldMode, absent: absent, wrote: data})
 	return nil
 }
 
@@ -283,7 +291,6 @@ func (a *userApply) write(w userWrite) error {
 		}
 		a.linked = append(a.linked, "wrote through symlink "+w.path+" -> "+target)
 	}
-	a.done = append(a.done, userPrior{path: target, data: old, mode: mode, absent: absent})
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return fmt.Errorf("create directory for %s: %w", w.path, err)
 	}
@@ -292,34 +299,16 @@ func (a *userApply) write(w userWrite) error {
 			return err
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(target), ".agnostic-ai-global-*")
-	if err != nil {
-		return fmt.Errorf("create temporary file for %s: %w", w.path, err)
-	}
-	tmpName := tmp.Name()
 	// A user's own file, such as an MCP config holding API keys at
 	// 0600, keeps its permission bits.
 	perm := w.mode
 	if (!w.owned || w.keepMode) && !absent {
 		perm = mode.Perm()
 	}
-	writeErr := func() error {
-		defer func() { _ = os.Remove(tmpName) }()
-		if _, err := tmp.Write(w.data); err != nil {
-			return err
-		}
-		if err := tmp.Chmod(perm); err != nil {
-			return err
-		}
-		if err := tmp.Close(); err != nil {
-			return err
-		}
-		return os.Rename(tmpName, target)
-	}()
-	if writeErr != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write %s: %w", w.path, writeErr)
+	if err := replaceUserFile(target, w.data, perm); err != nil {
+		return err
 	}
+	a.done = append(a.done, userPrior{path: target, data: old, mode: mode, absent: absent, wrote: w.data})
 	return nil
 }
 
@@ -349,10 +338,10 @@ func (a *userApply) remove(path string) error {
 			return err
 		}
 	}
-	a.done = append(a.done, userPrior{path: path, data: data, mode: info.Mode()})
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("remove managed %s: %w", path, err)
 	}
+	a.done = append(a.done, userPrior{path: path, data: data, mode: info.Mode()})
 	return nil
 }
 
@@ -375,15 +364,19 @@ func (a *userApply) removeLink(path string) error {
 				return err
 			}
 		}
-		a.done = append(a.done, userPrior{path: target, data: data, mode: targetInfo.Mode()})
 		if err := os.Remove(target); err != nil {
 			return fmt.Errorf("remove managed %s: %w", target, err)
 		}
+		a.done = append(a.done, userPrior{path: target, data: data, mode: targetInfo.Mode()})
 		a.linked = append(a.linked, "removed "+target+" and its symlink "+path)
 	}
-	a.done = append(a.done, userPrior{path: path, link: text})
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("remove managed %s: %w", path, err)
 	}
+	a.done = append(a.done, userPrior{path: path, link: text})
 	return nil
 }
+
+var replaceUserFileOnDisk = atomicfile.Replace
+
+var replaceUserFile = replaceUserFileOnDisk
