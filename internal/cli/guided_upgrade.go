@@ -87,7 +87,7 @@ func automaticUpgradeAllowed(cmd *cobra.Command, version string, interactive boo
 			return false
 		}
 	}
-	if userScopeSet(cmd) {
+	if cmd.CommandPath() == "agnostic-ai conversations catalog" || userScopeSet(cmd) {
 		return false
 	}
 	if f := cmd.Flags().Lookup("format"); f != nil && f.Value.String() == "json" {

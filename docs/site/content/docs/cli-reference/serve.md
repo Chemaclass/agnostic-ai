@@ -62,6 +62,7 @@ agnostic-ai serve --api-only
 | `--open` | Open the URL in a browser. |
 | `--scope user` | Serve the user configuration. |
 | `--no-installed` | Skip comparing generated files with disk. |
+| `--opencode-catalog` | Show saved [OpenCode sessions](@/docs/cli-reference/conversations.md#conversations-catalog) in Conversations. Off by default. |
 | `--cloud-sessions` | Also list Claude Code and Codex cloud sessions. Needs `--scope user`. Off by default. |
 
 {% <details summary="Details: flag behavior"> %}

@@ -39,11 +39,11 @@ func newServeCmd() *cobra.Command {
 
 func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 	var (
-		addr, dir, uiDir, switchBack           string
-		open, userLevel, noInstalled, apiOnly  bool
-		stopWithStdin, cloudSessions, noUnlock bool
-		requireCompanionSecret                 bool
-		allowedOrigins                         []string
+		addr, dir, uiDir, switchBack            string
+		open, userLevel, noInstalled, apiOnly   bool
+		stopWithStdin, cloudSessions, noUnlock  bool
+		requireCompanionSecret, openCodeCatalog bool
+		allowedOrigins                          []string
 	)
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -210,7 +210,21 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 					defer stopLive()
 				}
 			}
-			return serveUntilInterrupted(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			ctx, stop := signal.NotifyContext(ctx, serveSignals(signal.Ignored)...)
+			defer stop()
+			var catalog *openCodeCatalogCache
+			if openCodeCatalog {
+				catalog = newOpenCodeCatalogCache(ctx)
+			}
+			err = serveUntilStopped(ctx, ln, newServeMux(src.load, opts, serveMuxOptions{output: outputFor(cmd), compareInstalled: !noInstalled, switches: switches, cloudSessions: cloudSessions, openCodeCatalog: catalog, stuckShellAfter: stuckShellAfter, companion: companion, session: session}))
+			if catalog != nil {
+				stop()
+				catalog.wait(2 * time.Second)
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringSliceVar(&allowedOrigins, "allow-origin", nil, "Additional exact browser origin allowed to call the API.")
@@ -231,6 +245,7 @@ func newServeCmdWithBrowser(browser func(string) error) *cobra.Command {
 	// ignore the secret and leave its routes open rejects the flag instead.
 	cmd.Flags().BoolVar(&requireCompanionSecret, "require-companion-secret", false, "Refuse to start without the companion's secret in the environment.")
 	_ = cmd.Flags().MarkHidden("require-companion-secret")
+	cmd.Flags().BoolVar(&openCodeCatalog, "opencode-catalog", false, "List saved OpenCode sessions in Conversations using the installed OpenCode ACP agent.")
 	cmd.Flags().BoolVar(&cloudSessions, "cloud-sessions", false, "Also list Claude Code cloud sessions and Codex cloud threads: reads each tool's own sign-in on this machine and asks its cloud at most once a minute. Needs --scope user.")
 	return cmd
 }
@@ -298,6 +313,7 @@ type serveMuxOptions struct {
 	// cloudSessions also lists Claude Code cloud sessions and Codex cloud
 	// threads. Without it nothing reads the sign-in or leaves this machine.
 	cloudSessions   bool
+	openCodeCatalog *openCodeCatalogCache
 	stuckShellAfter *time.Duration
 	// companion is the secret of the companion that started the server.
 	companion companionSecret
@@ -338,14 +354,7 @@ func serveSignals(ignored func(os.Signal) bool) []os.Signal {
 	return signals
 }
 
-// serveUntilInterrupted serves on ln until the context ends or the
-// process receives an interrupt, then shuts down gracefully.
-func serveUntilInterrupted(ctx context.Context, ln net.Listener, handler http.Handler) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	ctx, stop := signal.NotifyContext(ctx, serveSignals(signal.Ignored)...)
-	defer stop()
+func serveUntilStopped(ctx context.Context, ln net.Listener, handler http.Handler) error {
 	srv := newServeServer(handler)
 	srv.RegisterOnShutdown(trackFreshConns(srv).close)
 	served := make(chan error, 1)

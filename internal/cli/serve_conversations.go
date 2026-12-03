@@ -101,6 +101,7 @@ var deleteRefusalStatus = map[conversations.DeleteRefusal]int{
 type conversationsHandler struct {
 	root      string
 	userLevel bool
+	openCode  *openCodeCatalogCache
 	scanner   *conversations.Scanner
 	launcher  conversations.Launcher
 	// worktrees lists a project's Git worktrees; nil skips them.
@@ -196,6 +197,14 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// one more scan instead of a list that missed a write made meanwhile.
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
+	catalogPage := h.openCode != nil && before.IsZero() && tool == ""
+	var catalogDirectory string
+	if catalogPage {
+		if !h.userLevel {
+			catalogDirectory = h.projectRoot()
+		}
+		tagged += "\x00opencode:" + h.openCode.stamp(catalogDirectory)
+	}
 	// A search rereads every store, so it keeps the list's slower refresh
 	// and carries no CPU figures.
 	if cpuStamp := h.scanner.CPUStamp(); cpuStamp != "" && search == "" {
@@ -232,6 +241,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 		opts.NeedsYou = mail.conflicted()
 	}
 	view := h.scanner.ScanStamped(r.Context(), opts, stamp)
+	if catalogPage {
+		view.OpenCodeCatalog = h.openCode.list(r.Context(), catalogDirectory, search)
+	}
 	if h.approvals != nil {
 		folder := ""
 		if len(opts.Within) > 0 {
@@ -603,18 +615,26 @@ func (h *conversationsHandler) scanOptions(editor string) conversations.ScanOpti
 	if h.userLevel {
 		return opts
 	}
-	root, err := filepath.Abs(h.root)
-	if err != nil {
+	root := h.projectRoot()
+	if root == "" {
 		return opts
-	}
-	if resolved, err := filepath.EvalSymlinks(root); err == nil {
-		root = resolved
 	}
 	opts.Within = []string{root}
 	if h.worktrees != nil {
 		opts.Within = append(opts.Within, h.worktrees(root)...)
 	}
 	return opts
+}
+
+func (h *conversationsHandler) projectRoot() string {
+	root, err := filepath.Abs(h.root)
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
+	return root
 }
 
 const worktreeTimeout = 3 * time.Second
