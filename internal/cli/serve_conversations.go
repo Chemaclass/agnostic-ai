@@ -198,10 +198,12 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
 	catalogPage := h.openCode != nil && before.IsZero() && tool == ""
-	var catalogMinute time.Time
+	var catalogDirectory string
 	if catalogPage {
-		catalogMinute = h.scanner.Now().Truncate(time.Minute)
-		tagged += "\x00opencode:" + h.openCode.instance + ":" + catalogMinute.UTC().Format(time.RFC3339)
+		if !h.userLevel {
+			catalogDirectory = h.projectRoot()
+		}
+		tagged += "\x00opencode:" + h.openCode.stamp(catalogDirectory)
 	}
 	companion := h.companion.allows(r)
 	if h.approvals != nil {
@@ -234,14 +236,7 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	}
 	view := h.scanner.ScanStamped(r.Context(), opts, stamp)
 	if catalogPage {
-		directory := ""
-		if !h.userLevel {
-			directory = h.root
-			if len(opts.Within) > 0 {
-				directory = opts.Within[0]
-			}
-		}
-		view.OpenCodeCatalog = h.openCode.list(r.Context(), directory, catalogMinute, search)
+		view.OpenCodeCatalog = h.openCode.list(r.Context(), catalogDirectory, search)
 	}
 	if h.approvals != nil {
 		folder := ""
@@ -611,18 +606,26 @@ func (h *conversationsHandler) scanOptions(editor string) conversations.ScanOpti
 	if h.userLevel {
 		return opts
 	}
-	root, err := filepath.Abs(h.root)
-	if err != nil {
+	root := h.projectRoot()
+	if root == "" {
 		return opts
-	}
-	if resolved, err := filepath.EvalSymlinks(root); err == nil {
-		root = resolved
 	}
 	opts.Within = []string{root}
 	if h.worktrees != nil {
 		opts.Within = append(opts.Within, h.worktrees(root)...)
 	}
 	return opts
+}
+
+func (h *conversationsHandler) projectRoot() string {
+	root, err := filepath.Abs(h.root)
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
+	return root
 }
 
 const worktreeTimeout = 3 * time.Second

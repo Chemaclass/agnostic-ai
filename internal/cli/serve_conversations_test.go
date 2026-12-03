@@ -205,28 +205,34 @@ func ids(view conversations.View) string {
 	return strings.Join(list, ",")
 }
 
+func testOpenCodeCatalog(read func(context.Context, string) ([]conversations.OpenCodeSession, error)) *openCodeCatalogCache {
+	cache := newOpenCodeCatalogCache(context.Background())
+	cache.read = read
+	return cache
+}
+
 func TestConversationsHandler_OptInOpenCodeMetadataLeavesConversationActionsSeparate(t *testing.T) {
 	h, _, root := conversationsFixture(t, false)
 	ordinary := listConversations(t, h)
 	if ordinary.OpenCodeCatalog != nil || len(ordinary.Conversations) == 0 {
 		t.Fatalf("ordinary catalog = %+v", ordinary)
 	}
-	reads := 0
-	h.openCode = &openCodeCatalogCache{read: func(_ context.Context, directory string) ([]conversations.OpenCodeSession, error) {
-		reads++
+	var reads atomic.Int32
+	h.openCode = testOpenCodeCatalog(func(_ context.Context, directory string) ([]conversations.OpenCodeSession, error) {
+		reads.Add(1)
 		if directory != root {
 			t.Errorf("catalog directory = %q, want %q", directory, root)
 		}
 		return []conversations.OpenCodeSession{{ID: "saved", Directory: root, Title: "Demo chat"}}, nil
-	}}
+	})
 	for range 2 {
 		view := listConversations(t, h)
 		if view.OpenCodeCatalog == nil || len(view.OpenCodeCatalog.Sessions) != 1 || view.OpenCodeCatalog.Sessions[0].ID != "saved" || len(view.Conversations) != len(ordinary.Conversations) {
 			t.Fatalf("catalog = %+v, ordinary conversations = %d", view.OpenCodeCatalog, len(view.Conversations))
 		}
 	}
-	if reads != 1 {
-		t.Errorf("started %d catalog reads in one minute", reads)
+	if reads.Load() != 1 {
+		t.Errorf("started %d catalog reads before the refresh period", reads.Load())
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath+"?q=unrelated", nil))
@@ -239,8 +245,7 @@ func TestConversationsHandler_OptInOpenCodeMetadataLeavesConversationActionsSepa
 func TestOpenCodeCatalog_OneServerCannotRevalidateAnotherServersResult(t *testing.T) {
 	h, _, _ := conversationsFixture(t, true)
 	start := func() {
-		h.openCode = newOpenCodeCatalogCache(context.Background())
-		h.openCode.read = func(context.Context, string) ([]conversations.OpenCodeSession, error) { return nil, nil }
+		h.openCode = testOpenCodeCatalog(func(context.Context, string) ([]conversations.OpenCodeSession, error) { return nil, nil })
 	}
 	get := func(tag string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
@@ -262,46 +267,102 @@ func TestOpenCodeCatalog_OneServerCannotRevalidateAnotherServersResult(t *testin
 	}
 }
 
-func TestOpenCodeCatalog_CancellationStopsTheReadAndThrottlesRestarts(t *testing.T) {
-	readCtx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	started := make(chan struct{})
+func TestOpenCodeCatalog_ALeavingRequesterDoesNotCancelTheSharedRead(t *testing.T) {
+	requester, leave := context.WithCancel(context.Background())
+	release := make(chan struct{})
+	var canceled atomic.Bool
+	cache := testOpenCodeCatalog(func(ctx context.Context, _ string) ([]conversations.OpenCodeSession, error) {
+		select {
+		case <-ctx.Done():
+			canceled.Store(true)
+			return nil, ctx.Err()
+		case <-release:
+			return []conversations.OpenCodeSession{{ID: "saved", Directory: "/project"}}, nil
+		}
+	})
+	cache.firstWait = time.Minute
 	done := make(chan *conversations.OpenCodeCatalogView, 1)
-	cache := openCodeCatalogCache{read: func(ctx context.Context, _ string) ([]conversations.OpenCodeSession, error) {
-		close(started)
-		<-ctx.Done()
-		return nil, ctx.Err()
-	}}
-	minute := time.Now().Truncate(time.Minute)
-	go func() { done <- cache.list(readCtx, "", minute, "") }()
-	<-started
-	cancel()
+	go func() { done <- cache.list(requester, "", "") }()
+	leave()
 	if view := <-done; view != nil {
-		t.Errorf("canceled request received %+v", view)
+		t.Errorf("requester that left received %+v", view)
 	}
-	if view := cache.list(context.Background(), "", minute, ""); view == nil || !strings.Contains(view.Note, "interrupted") {
-		t.Errorf("next read within the minute = %+v", view)
+	close(release)
+	view := cache.list(context.Background(), "", "")
+	if canceled.Load() || view == nil || view.Note != "" || len(view.Sessions) != 1 {
+		t.Errorf("after a requester left: canceled %v, view %+v", canceled.Load(), view)
 	}
+}
+
+func TestOpenCodeCatalog_AHungAgentDoesNotHoldTheList(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	cache := testOpenCodeCatalog(func(context.Context, string) ([]conversations.OpenCodeSession, error) {
+		<-release
+		return nil, nil
+	})
+	cache.firstWait = 10 * time.Millisecond
+	listed := make(chan *conversations.OpenCodeCatalogView, 1)
+	go func() { listed <- cache.list(context.Background(), "", "") }()
+	select {
+	case view := <-listed:
+		if view == nil || !strings.Contains(view.Note, "Still listing") || view.Sessions == nil {
+			t.Errorf("list during a hung read = %+v", view)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a hung agent held the list")
+	}
+}
+
+func TestOpenCodeCatalog_ServesTheLastListWhileRefreshing(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	calls := make(chan chan struct{}, 2)
+	cache := testOpenCodeCatalog(func(context.Context, string) ([]conversations.OpenCodeSession, error) {
+		release := make(chan struct{})
+		calls <- release
+		<-release
+		return []conversations.OpenCodeSession{{ID: "row", Directory: "/project"}}, nil
+	})
+	cache.now = func() time.Time { return now }
+	first := cache.stamp("")
+	close(<-calls)
+	if view := cache.list(context.Background(), "", ""); view == nil || len(view.Sessions) != 1 {
+		t.Fatalf("first list = %+v", view)
+	}
+	listed := cache.stamp("")
+	if listed == first {
+		t.Error("a finished read kept the catalog tag")
+	}
+	now = now.Add(time.Minute)
+	if again := cache.stamp(""); again != listed || len(calls) != 0 {
+		t.Errorf("a read one minute later: tag %q, want %q, %d new reads", again, listed, len(calls))
+	}
+	now = now.Add(openCodeCatalogRefresh)
+	cache.stamp("")
+	refreshing := <-calls
+	if view := cache.list(context.Background(), "", ""); view == nil || len(view.Sessions) != 1 {
+		t.Errorf("list during a refresh = %+v", view)
+	}
+	close(refreshing)
 }
 
 func TestOpenCodeCatalog_ServerShutdownCancelsTheAgentRead(t *testing.T) {
 	lifetime, stop := context.WithCancel(context.Background())
 	defer stop()
 	started := make(chan struct{})
-	done := make(chan *conversations.OpenCodeCatalogView, 1)
-	cache := openCodeCatalogCache{lifetime: lifetime, read: func(ctx context.Context, _ string) ([]conversations.OpenCodeSession, error) {
+	finished := make(chan struct{})
+	cache := newOpenCodeCatalogCache(lifetime)
+	cache.read = func(ctx context.Context, _ string) ([]conversations.OpenCodeSession, error) {
+		defer close(finished)
 		close(started)
 		<-ctx.Done()
 		return nil, ctx.Err()
-	}}
-	go func() { done <- cache.list(context.Background(), "", time.Now().Truncate(time.Minute), "") }()
+	}
+	cache.stamp("")
 	<-started
 	stop()
 	select {
-	case view := <-done:
-		if view == nil || view.Note == "" {
-			t.Errorf("after shutdown = %+v", view)
-		}
+	case <-finished:
 	case <-time.After(2 * time.Second):
 		t.Fatal("server shutdown left a catalog read running")
 	}
@@ -309,12 +370,12 @@ func TestOpenCodeCatalog_ServerShutdownCancelsTheAgentRead(t *testing.T) {
 
 func TestConversationsHandler_UnavailableOpenCodeLeavesOrdinaryRowsUsable(t *testing.T) {
 	h, _, _ := conversationsFixture(t, true)
-	h.openCode = &openCodeCatalogCache{read: func(_ context.Context, directory string) ([]conversations.OpenCodeSession, error) {
+	h.openCode = testOpenCodeCatalog(func(_ context.Context, directory string) ([]conversations.OpenCodeSession, error) {
 		if directory != "" {
 			t.Errorf("user catalog requested project %q", directory)
 		}
 		return nil, errors.New("agent does not support session/list")
-	}}
+	})
 	view := listConversations(t, h)
 	if view.OpenCodeCatalog == nil || !strings.Contains(view.OpenCodeCatalog.Note, "does not support") || len(view.Conversations) == 0 {
 		t.Errorf("unavailable view = %+v", view)
