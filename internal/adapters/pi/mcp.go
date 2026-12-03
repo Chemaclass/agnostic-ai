@@ -134,3 +134,11 @@ func (Adapter) CheckedUserMCPServers(entries []spec.Entry, collectors ...*emit.N
 }
 
 func (Adapter) MCPLaunchView() emit.MCPLaunchView { return emit.MCPLaunchView{Resolved: true} }
+
+// Pi 1.4.0 mcp.md documents expansion in env and headers only.
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollar,
+		Headers: spec.EnvRefDollar,
+	}
+}

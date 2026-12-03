@@ -586,3 +586,13 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.cursor/mcp.js
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://cursor.com/docs/mcp#config-interpolation
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollarEnv,
+		Headers: spec.EnvRefDollarEnv,
+		URL:     spec.EnvRefDollarEnv,
+		Args:    spec.EnvRefDollarEnv,
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -244,5 +245,38 @@ func TestMCPEnvRefs_DefaultsAndUnknownTokens(t *testing.T) {
 				t.Errorf("a note must not print a default value:\n%s", notes.String())
 			}
 		})
+	}
+}
+
+type customMCPFormsAdapter struct{ Adapter }
+
+func (customMCPFormsAdapter) Name() string { return "custom-mcp-forms" }
+
+func (customMCPFormsAdapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{Env: spec.EnvRefBraceEnv, Args: spec.EnvRefDollarEnv}
+}
+
+func TestMCPEnvRefs_UseRegisteredAdapterFormsForImportAndSync(t *testing.T) {
+	a := customMCPFormsAdapter{registry["claude"]}
+	registry[a.Name()] = a
+	t.Cleanup(func() { delete(registry, a.Name()) })
+
+	native := func() map[string]any {
+		return map[string]any{"command": "tool", "args": []any{"${env:FLAG}"}, "env": map[string]any{
+			"TOKEN": "{env:TOKEN}", "LITERAL": "${LITERAL}",
+		}}
+	}
+	server := native()
+	EscapeMCPLiterals(a.Name(), server)
+	ReadMCPEnvRefs(a.Name(), server)
+	want := map[string]any{"command": "tool", "args": []any{"${FLAG}"}, "env": map[string]any{
+		"TOKEN": "${TOKEN}", "LITERAL": "$${LITERAL}",
+	}}
+	if !reflect.DeepEqual(server, want) {
+		t.Errorf("imported server = %#v, want %#v", server, want)
+	}
+	out := rewriteMCPRefs(a, []spec.Entry{{Kind: spec.KindMCP, Name: "tool", Meta: want}})
+	if len(out) != 1 || !reflect.DeepEqual(out[0].Meta, native()) {
+		t.Errorf("emitted servers = %#v, want original native server", out)
 	}
 }

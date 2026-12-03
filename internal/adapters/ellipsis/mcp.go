@@ -263,3 +263,11 @@ func reportOmitted(omitted []serverProblem, mode string, collectors ...*emit.Not
 	}
 	return nil
 }
+
+// env, headers: "`${NAME}` in `headers` or `env` reads the secret `NAME` when the session starts" (https://www.ellipsis.dev/docs/environments/schema#add-an-mcp-server). The page names no form for url or args.
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollar,
+		Headers: spec.EnvRefDollar,
+	}
+}

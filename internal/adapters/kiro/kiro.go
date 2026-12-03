@@ -498,3 +498,10 @@ func withFrontmatter(front map[string]any, keys []string, body string) string {
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollar,
+		Headers: spec.EnvRefDollar,
+	}
+}

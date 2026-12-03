@@ -454,3 +454,13 @@ func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://opencode.ai/docs/config#variables
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefBraceEnv,
+		Headers: spec.EnvRefBraceEnv,
+		URL:     spec.EnvRefBraceEnv,
+		Args:    spec.EnvRefBraceEnv,
+	}
+}
