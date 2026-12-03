@@ -157,3 +157,36 @@ func TestCheckProjectLinks_AnIrregularEntryWithUnreadableLinkDataIsRefused(t *te
 		}
 	}
 }
+
+func TestIsLink_CountsAJunctionAndFailsClosedOnUnreadableData(t *testing.T) {
+	project, outside := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	junction := filepath.Join(project, "junction")
+	if err := os.Symlink(outside, junction); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(project, "plain")
+	if err := os.Mkdir(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	priorLstat, priorReadlink := lstat, readlink
+	t.Cleanup(func() { lstat, readlink = priorLstat, priorReadlink })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := priorLstat(name)
+		if err == nil && (name == junction || name == plain) {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+	if !IsLink(junction) {
+		t.Error("a junction is not reported as a link")
+	}
+	readlink = func(string) (string, error) { return "", syscall.EINVAL }
+	if IsLink(plain) {
+		t.Error("an irregular entry that is no link was reported as one")
+	}
+	readlink = func(string) (string, error) { return "", syscall.EACCES }
+	if !IsLink(plain) {
+		t.Error("an entry with unreadable link data was not treated as a link")
+	}
+}

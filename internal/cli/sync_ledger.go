@@ -353,10 +353,10 @@ func editedSince(path, sum string) bool {
 }
 
 // underSymlinkedDir reports whether any directory between path and the
-// working directory is a symlink.
+// working directory is a link or a Windows junction.
 func underSymlinkedDir(path string) bool {
 	for dir := filepath.Dir(path); dir != "." && dir != "/" && dir != ""; dir = filepath.Dir(dir) {
-		if fi, err := os.Lstat(dir); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		if config.IsLink(dir) {
 			return true
 		}
 	}
