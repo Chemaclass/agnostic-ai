@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1078,4 +1079,35 @@ func TestRevert_RefusalUnderASharedFolderDoesNotStopTheWalk(t *testing.T) {
 		t.Errorf("the outside rule changed: %q", got)
 	}
 	requireExists(t, rule+".bak", true)
+}
+
+func TestRevertCmd_ABackupThatIsNoFileStillRevertsTheOthers(t *testing.T) {
+	syncWithEntryPointBackup(t)
+	rule := ""
+	_ = filepath.WalkDir(".claude/rules", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && rule == "" {
+			rule = p
+		}
+		return nil
+	})
+	if rule == "" {
+		t.Skip("fixture emits no rule file")
+	}
+	if err := os.Mkdir(rule+".bak", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runCLI(t, "revert", "-t", "claude")
+	if err == nil {
+		t.Fatalf("want a non-zero exit, output:\n%s", out)
+	}
+	if strings.Contains(err.Error()+out, "stopped on an error") {
+		t.Errorf("the walk stopped:\n%v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "MY NOTES\n" {
+		t.Errorf("CLAUDE.md not restored: %q", got)
+	}
+	if !strings.Contains(err.Error()+out, rule+".bak") {
+		t.Errorf("the path is not reported:\n%v\n%s", err, out)
+	}
 }

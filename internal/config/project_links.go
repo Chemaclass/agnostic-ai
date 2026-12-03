@@ -27,6 +27,10 @@ func refuse(format string, args ...any) error {
 	return &LinkRefusal{msg: fmt.Sprintf(format, args...)}
 }
 
+// Refuse returns a LinkRefusal with the given message, for a caller
+// whose own check turns a path away the way a link check does.
+func Refuse(format string, args ...any) error { return refuse(format, args...) }
+
 // CheckProjectLinks refuses to verb path, inside the project at root,
 // when a link along it leads outside root or into a Git folder: a cloned
 // repository can commit such links in its output folders to plant Git

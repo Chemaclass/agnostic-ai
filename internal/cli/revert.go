@@ -595,7 +595,7 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 			return "", err
 		}
 		if info, err := os.Stat(bak); err == nil && !info.Mode().IsRegular() {
-			return "", fmt.Errorf("refusing to read %s: it is not a regular file", bak)
+			return "", config.Refuse("refusing to read %s: it is not a regular file", bak)
 		}
 		data, err = os.ReadFile(bak)
 	}
