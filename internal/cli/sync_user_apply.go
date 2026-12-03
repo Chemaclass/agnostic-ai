@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // pruneEmptyUserDirs removes directories a removal left empty, such as
@@ -174,7 +176,7 @@ func removedUserFiles(old, next []string, writes ...userWrite) []string {
 
 func removalChangedSincePlan(guards map[string]*diskSnapshot, path string, data []byte) error {
 	if guard, ok := guards[path]; ok && (guard.absent || !bytes.Equal(guard.data, data)) {
-		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; nothing was written, so rerun the sync", path)
+		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; rerun the sync", path)
 	}
 	return nil
 }
@@ -186,14 +188,12 @@ func applyUserChanges(writes []userWrite, removals []string, backup bool, guards
 	a := &userApply{backup: backup, guards: guards}
 	for _, w := range writes {
 		if err := a.write(w); err != nil {
-			a.rollback()
-			return nil, err
+			return nil, errors.Join(err, a.rollback())
 		}
 	}
 	for _, path := range removals {
 		if err := a.remove(path); err != nil {
-			a.rollback()
-			return nil, err
+			return nil, errors.Join(err, a.rollback())
 		}
 	}
 	return a.linked, nil
@@ -214,26 +214,60 @@ type userPrior struct {
 	data   []byte
 	mode   fs.FileMode
 	absent bool
+	// wrote is what the run put at path; removed marks a path it deleted.
+	wrote   []byte
+	removed bool
 	// link is the text of a symlink removed at path.
 	link string
+	// backupOf is the path whose .bak copy this entry wrote.
+	backupOf string
+	// dir marks a folder the run created.
+	dir bool
 }
 
-func (a *userApply) rollback() {
+func (a *userApply) rollback() error {
+	var errs []error
+	left := map[string]bool{}
 	for _, p := range slices.Backward(a.done) {
-		if p.link != "" {
-			_ = os.Symlink(p.link, p.path)
+		// The .bak of a file left changed is the only copy of its
+		// bytes from before the run.
+		if p.backupOf != "" && left[p.backupOf] {
+			errs = append(errs, fmt.Errorf("kept %s, it holds %s as it was before the run", p.path, p.backupOf))
 			continue
 		}
-		if p.absent {
-			_ = os.Remove(p.path)
-		} else {
-			_ = os.WriteFile(p.path, p.data, p.mode)
-			_ = os.Chmod(p.path, p.mode.Perm())
+		if err := p.undo(); err != nil {
+			left[p.path] = true
+			errs = append(errs, fmt.Errorf("could not undo %s, it is left changed: %w", p.path, err))
 		}
 	}
+	return errors.Join(errs...)
 }
 
-func (a *userApply) keepBackup(path string, data []byte, mode fs.FileMode) error {
+func (p userPrior) undo() error {
+	if p.dir {
+		// A folder that holds anything stays, and so does its content.
+		_ = os.Remove(p.path)
+		return nil
+	}
+	if p.link != "" {
+		return os.Symlink(p.link, p.path)
+	}
+	current, err := os.ReadFile(p.path)
+	gone := errors.Is(err, fs.ErrNotExist)
+	switch {
+	case p.absent && gone:
+		return nil
+	case err != nil && (!p.removed || !gone):
+		return err
+	case p.removed != gone || !bytes.Equal(current, p.wrote):
+		return errors.New("another tool wrote it during the run")
+	case p.absent:
+		return os.Remove(p.path)
+	}
+	return replaceUserFile(p.path, p.data, p.mode.Perm())
+}
+
+func (a *userApply) keepBackup(path, of string, data []byte, mode fs.FileMode) error {
 	bak := path + ".bak"
 	if info, err := os.Lstat(bak); err == nil && !info.Mode().IsRegular() {
 		return fmt.Errorf("backup %s: %s is not a regular file; move it aside and rerun", path, bak)
@@ -247,15 +281,11 @@ func (a *userApply) keepBackup(path string, data []byte, mode fs.FileMode) error
 	if info, err := os.Stat(bak); err == nil {
 		oldMode = info.Mode()
 	}
-	a.done = append(a.done, userPrior{path: bak, data: old, mode: oldMode, absent: absent})
-	if err := os.WriteFile(bak, data, mode.Perm()); err != nil {
+	// The copy of a private file must be private too.
+	if err := replaceUserFile(bak, data, mode.Perm()); err != nil {
 		return fmt.Errorf("backup %s: %w", path, err)
 	}
-	// An existing .bak keeps its own mode on write; the copy of a
-	// private file must be private too.
-	if err := os.Chmod(bak, mode.Perm()); err != nil {
-		return fmt.Errorf("backup %s: %w", path, err)
-	}
+	a.done = append(a.done, userPrior{path: bak, data: old, mode: oldMode, absent: absent, wrote: data, backupOf: of})
 	return nil
 }
 
@@ -269,7 +299,7 @@ func (a *userApply) write(w userWrite) error {
 		return nil
 	}
 	if w.planned != nil && (w.planned.absent != absent || !bytes.Equal(w.planned.data, old)) {
-		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; nothing was written, so rerun the sync", w.path)
+		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; rerun the sync", w.path)
 	}
 	mode := fs.FileMode(0o644)
 	if info, statErr := os.Stat(w.path); statErr == nil {
@@ -283,44 +313,48 @@ func (a *userApply) write(w userWrite) error {
 		}
 		a.linked = append(a.linked, "wrote through symlink "+w.path+" -> "+target)
 	}
-	a.done = append(a.done, userPrior{path: target, data: old, mode: mode, absent: absent})
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := a.mkdirAll(filepath.Dir(target)); err != nil {
 		return fmt.Errorf("create directory for %s: %w", w.path, err)
 	}
 	if a.backup && !absent {
-		if err := a.keepBackup(w.path, old, mode); err != nil {
+		if err := a.keepBackup(w.path, target, old, mode); err != nil {
 			return err
 		}
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(target), ".agnostic-ai-global-*")
-	if err != nil {
-		return fmt.Errorf("create temporary file for %s: %w", w.path, err)
-	}
-	tmpName := tmp.Name()
 	// A user's own file, such as an MCP config holding API keys at
 	// 0600, keeps its permission bits.
 	perm := w.mode
 	if (!w.owned || w.keepMode) && !absent {
 		perm = mode.Perm()
 	}
-	writeErr := func() error {
-		defer func() { _ = os.Remove(tmpName) }()
-		if _, err := tmp.Write(w.data); err != nil {
-			return err
-		}
-		if err := tmp.Chmod(perm); err != nil {
-			return err
-		}
-		if err := tmp.Close(); err != nil {
-			return err
-		}
-		return os.Rename(tmpName, target)
-	}()
-	if writeErr != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write %s: %w", w.path, writeErr)
+	if err := replaceUserFile(target, w.data, perm); err != nil {
+		return err
 	}
+	a.done = append(a.done, userPrior{path: target, data: old, mode: mode, absent: absent, wrote: w.data})
 	return nil
+}
+
+// mkdirAll creates dir and records each folder it created, outermost
+// first, so the undo removes the deepest first.
+func (a *userApply) mkdirAll(dir string) error {
+	var missing []string
+	for d := dir; filepath.Dir(d) != d; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		missing = append(missing, d)
+	}
+	for _, d := range slices.Backward(missing) {
+		err := os.Mkdir(d, 0o755)
+		if err == nil {
+			a.done = append(a.done, userPrior{path: d, dir: true})
+			continue
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+	}
+	return os.MkdirAll(dir, 0o755)
 }
 
 func (a *userApply) remove(path string) error {
@@ -345,14 +379,14 @@ func (a *userApply) remove(path string) error {
 		return fmt.Errorf("stat managed %s: %w", path, err)
 	}
 	if a.backup {
-		if err := a.keepBackup(path, data, info.Mode()); err != nil {
+		if err := a.keepBackup(path, path, data, info.Mode()); err != nil {
 			return err
 		}
 	}
-	a.done = append(a.done, userPrior{path: path, data: data, mode: info.Mode()})
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("remove managed %s: %w", path, err)
 	}
+	a.done = append(a.done, userPrior{path: path, data: data, mode: info.Mode(), removed: true})
 	return nil
 }
 
@@ -371,19 +405,31 @@ func (a *userApply) removeLink(path string) error {
 			return err
 		}
 		if a.backup {
-			if err := a.keepBackup(path, data, targetInfo.Mode()); err != nil {
+			if err := a.keepBackup(path, target, data, targetInfo.Mode()); err != nil {
 				return err
 			}
 		}
-		a.done = append(a.done, userPrior{path: target, data: data, mode: targetInfo.Mode()})
 		if err := os.Remove(target); err != nil {
 			return fmt.Errorf("remove managed %s: %w", target, err)
 		}
+		a.done = append(a.done, userPrior{path: target, data: data, mode: targetInfo.Mode(), removed: true})
 		a.linked = append(a.linked, "removed "+target+" and its symlink "+path)
 	}
-	a.done = append(a.done, userPrior{path: path, link: text})
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("remove managed %s: %w", path, err)
 	}
+	a.done = append(a.done, userPrior{path: path, link: text})
 	return nil
 }
+
+// replaceUserFileOnDisk puts every file on disk before it takes its
+// path, so a crash never leaves a short file beside the state or a backup
+// that records it. It refuses a file another tool created since the check.
+func replaceUserFileOnDisk(path string, data []byte, mode fs.FileMode) error {
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return atomicfile.Replace(path, data, mode)
+	}
+	return atomicfile.Create(path, data, mode)
+}
+
+var replaceUserFile = replaceUserFileOnDisk
