@@ -76,6 +76,40 @@ type Config struct {
 	Memory        MemoryConfig         `yaml:"memory,omitempty"         json:"memory,omitempty"`
 	Conversations ConversationsConfig  `yaml:"conversations,omitempty" json:"conversations,omitzero"`
 	Approvals     ApprovalsConfig      `yaml:"approvals,omitempty"      json:"approvals,omitzero"`
+
+	sharedOnly *sharedOnlyKinds
+}
+
+// sharedOnlyKinds is shared by pointer, so copies of a Config compute
+// the kinds once.
+type sharedOnlyKinds struct {
+	once    sync.Once
+	compute func() map[string][]string
+	kinds   map[string][]string
+}
+
+// SharedOnlyKinds returns the gitignore.commit kinds whose specs reach
+// target's outputs from the shared layers alone: the kinds committed for
+// it, plus any kind SetSharedOnlyKinds found writing into a committed
+// file.
+func (c *Config) SharedOnlyKinds(target string) []string {
+	if s := c.sharedOnly; s != nil {
+		s.once.Do(func() { s.kinds = s.compute() })
+		if kinds, ok := s.kinds[target]; ok {
+			return kinds
+		}
+	}
+	return c.Gitignore.CommitKinds(target)
+}
+
+// SetSharedOnlyKinds sets compute to find SharedOnlyKinds per target on
+// first use, since it renders every target. A nil compute clears it.
+func (c *Config) SetSharedOnlyKinds(compute func() map[string][]string) {
+	if compute == nil {
+		c.sharedOnly = nil
+		return
+	}
+	c.sharedOnly = &sharedOnlyKinds{compute: compute}
 }
 
 // VerifyConfig defines the external command that re-clears generated AI

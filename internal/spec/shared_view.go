@@ -1,0 +1,91 @@
+package spec
+
+import (
+	"slices"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
+)
+
+// LocalLayerName is the layer the git-ignored `.agnostic-ai/local/`
+// folder of a project loads as.
+const LocalLayerName = "local"
+
+// WithoutLocal returns b with the entries of each gitignore.commit kind
+// in kinds as the shared layers define them: a local layer entry gives
+// way to the spec it extends, and one that extends none drops out. A
+// committed output then never carries personal text. tiers resolve the
+// model of a spec it brings back, as the loader resolved the rest.
+func (b Bundle) WithoutLocal(kinds []string, tiers map[string]config.ModelTier) Bundle {
+	for _, kind := range kinds {
+		if entries := b.commitKindEntries(kind); entries != nil {
+			*entries = sharedEntries(*entries, tiers)
+		}
+	}
+	return b
+}
+
+// LocalEntries returns the local layer entries of the gitignore.commit
+// kinds in kinds.
+func (b Bundle) LocalEntries(kinds []string) []Entry {
+	var out []Entry
+	for _, kind := range kinds {
+		entries := b.commitKindEntries(kind)
+		if entries == nil {
+			continue
+		}
+		for _, e := range *entries {
+			if e.Layer == LocalLayerName {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
+func (b *Bundle) commitKindEntries(kind string) *[]Entry {
+	switch kind {
+	case config.GitignoreInstructions:
+		return &b.Rules
+	case "agents":
+		return &b.Agents
+	case "skills":
+		return &b.Skills
+	case "commands":
+		return &b.Commands
+	case "hooks":
+		return &b.Hooks
+	case "mcps":
+		return &b.MCPs
+	case "settings":
+		return &b.Settings
+	case "reviews":
+		return &b.Reviews
+	case "environments":
+		return &b.Environments
+	case "ignores":
+		return &b.Ignores
+	}
+	return nil
+}
+
+func sharedEntries(entries []Entry, tiers map[string]config.ModelTier) []Entry {
+	if !slices.ContainsFunc(entries, func(e Entry) bool { return e.Layer == LocalLayerName }) {
+		return entries
+	}
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		if e.Layer != LocalLayerName {
+			out = append(out, e)
+			continue
+		}
+		if e.Base == nil {
+			continue
+		}
+		base := *e.Base
+		if slices.Contains([]Kind{KindAgent, KindSkill, KindCommand, KindSettings}, base.Kind) {
+			base.applyModelTier(tiers)
+		}
+		out = append(out, base)
+	}
+	return out
+}

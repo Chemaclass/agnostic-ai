@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -86,8 +87,12 @@ func EntryPointView(cfg *config.Config, readers []string, source, text string) (
 }
 
 // LocalInstructionsView returns ProjectLocalEntryPointPath as readers see
-// it (see EntryPointView), or "" when the file is absent or blank.
+// it (see EntryPointView), or "" when the file is absent or blank, or
+// when gitignore.commit keeps the instructions of a reader in Git.
 func LocalInstructionsView(cfg *config.Config, readers []string) (string, error) {
+	if CommitsKind(cfg, config.GitignoreInstructions, readers...) {
+		return "", nil
+	}
 	local, err := ReadLocalInstructions()
 	if err != nil || local == "" {
 		return "", err
@@ -146,4 +151,15 @@ func allSupportFileImports(readers []string) bool {
 		}
 	}
 	return len(readers) > 0
+}
+
+// CommitsKind reports whether gitignore.commit keeps the outputs of the
+// commit kind in Git for any of targets.
+func CommitsKind(cfg *config.Config, kind string, targets ...string) bool {
+	if cfg == nil {
+		return false
+	}
+	return slices.ContainsFunc(targets, func(t string) bool {
+		return slices.Contains(cfg.Gitignore.CommitKinds(t), kind)
+	})
 }

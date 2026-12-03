@@ -263,6 +263,26 @@ It expands to these kinds for each configured target. Targets missing here get n
 
 The block sits between `# >>> agnostic-ai (managed) >>>` and `# <<< agnostic-ai (managed) <<<`. Lines outside it stay.
 
+### Committed files hold shared specs only {#commit-local}
+
+Sync builds every committed file from the shared sources: built-ins, packs, and the project's own specs. Your [local overrides](@/docs/local-overrides.md) never reach a committed file, so a sync leaves `git status` clean:
+
+- A local spec of a committed kind is left out of that target's committed files. A local spec that changes a shared one leaves the shared version there.
+- A local spec that would add a new committed file, such as `.claude/rules/<name>.md`, is skipped. Sync does not write that file.
+- `.agnostic-ai/local/AGNOSTIC_AI.md` stays out of a committed entry file.
+- A local spec of another kind that writes into a committed file, such as a settings spec in `.claude/settings.json` beside committed hooks, is left out of that file too.
+- Ignored outputs still get your local specs. A path only your local specs add is ignored through `.git/info/exclude`, so the committed `.gitignore` does not change.
+
+Sync prints one line naming each local spec it kept out, and `doctor` lists them. `sync --check` compares committed files with the shared build, so your local specs never fail CI or a pre-commit check.
+
+Committed files also ship in package archives (`git archive`, a Composer dist, `npm pack`). To keep them out, mark them `export-ignore` in `.gitattributes`:
+
+```text
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore
+/.claude/ export-ignore
+```
+
 ### Claude Code worktrees
 
 A new Claude Code worktree has no gitignored files. Claude Code copies the ones that [`.worktreeinclude`](https://code.claude.com/docs/en/worktrees#copy-gitignored-files-into-worktrees) lists.

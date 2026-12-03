@@ -145,6 +145,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		return err
 	}
 	warnOwnSpecs(cfg, b, effectiveTargets, out)
+	noteKeptLocalSpecs(cfg, b, effectiveTargets, out)
 	shared, err := planSharedSkills(cfg, renders, effectiveTargets)
 	if err != nil {
 		return err

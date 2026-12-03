@@ -188,6 +188,11 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 	tiers := adapters.RenderModelTiers(cfg.Models)
 	files := make([]entryPointFile, 0, len(order))
 	for _, path := range order {
+		committed := adapters.CommitsKind(cfg, config.GitignoreInstructions, consumers[path]...)
+		pathBundle := b
+		if committed {
+			pathBundle = b.WithoutLocal(config.GitignoreCommitKinds(), cfg.Models)
+		}
 		content, imports, err := entryPointViewWithImports(cfg, path, consumers[path], body)
 		if err != nil {
 			return nil, err
@@ -197,7 +202,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		plain := !cfg.Sync.TargetOverview
 		unchanged := content
 		if inliners := pathRuleInliners(cfg, consumers[path]); len(inliners) > 0 {
-			inlined, left := withoutPartialBuiltinRules(b, consumers[path])
+			inlined, left := withoutPartialBuiltinRules(pathBundle, consumers[path])
 			if !cfg.IsUnmanaged(path) {
 				notePartialBuiltinRules(notes, path, left, consumers[path], inliners)
 			}
@@ -213,19 +218,19 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 			content = adapters.AppendRulesAppendix(content, rulesAppendix)
 			layers = append(layers, instructionLayer{Name: "rules", Text: rulesAppendix, Sources: ruleInstructionSources(adapters.EntryPointRules(inlined, inliners[0], cfg))})
 		} else if importer := pathRulesImporter(cfg, consumers[path]); importer != "" {
-			content = adapters.AppendRulesAppendix(content, adapters.RenderRulesImportAppendix(cfg, importer, adapters.EntryPointRules(b, importer, cfg)))
+			content = adapters.AppendRulesAppendix(content, adapters.RenderRulesImportAppendix(cfg, importer, adapters.EntryPointRules(pathBundle, importer, cfg)))
 		} else if importer := pathLegacyRulesFileImporter(cfg, consumers[path]); importer != "" {
 			content = adapters.AppendRulesAppendix(content, adapters.RenderLegacyRulesFileImportAppendix(cfg, importer))
 		}
 		plain = plain && content == unchanged
 		if slices.Contains(consumers[path], "codex") {
-			if section := adapters.RootReviewSectionFor(notes, b, cfg, targets...); section != "" {
+			if section := adapters.RootReviewSectionFor(notes, pathBundle, cfg, targets...); section != "" {
 				plain = false
 				content = adapters.AppendReviewSection(content, section)
-				layers = append(layers, instructionLayer{Name: "reviews", Text: section, Sources: reviewInstructionSources(cfg, b, targets...)})
+				layers = append(layers, instructionLayer{Name: "reviews", Text: section, Sources: reviewInstructionSources(cfg, pathBundle, targets...)})
 			}
 		}
-		if local != "" {
+		if local != "" && !committed {
 			localView, imports, err := entryPointViewWithImports(cfg, path, consumers[path], local)
 			if err != nil {
 				return nil, err
@@ -252,7 +257,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 			content = adapters.AppendTargetOverview(content, adapters.RenderTargetOverview(sections))
 		}
 		if slices.Contains(consumers[path], "codebuddy") {
-			source, err := codebuddy.RootInstructionSource(b.For("codebuddy").Rules)
+			source, err := codebuddy.RootInstructionSource(pathBundle.For("codebuddy").Rules)
 			if err != nil {
 				return nil, err
 			}
@@ -360,7 +365,11 @@ func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, lo
 			agentsAt = i
 		}
 	}
+	claudeCommitted := adapters.CommitsKind(cfg, config.GitignoreInstructions, "claude")
 	if claudeAt >= 0 && agentsAt < 0 && files[claudeAt].plain && claudeOwnsAgentsCompanion(cfg) {
+		if claudeCommitted {
+			local = ""
+		}
 		// The project keeps its instructions in AGENTS.md, CLAUDE.md
 		// imports it, and no other target writes AGENTS.md: Claude Code's
 		// sync writes it, so an edit to AGENTS.md keeps reaching Claude.
@@ -370,6 +379,17 @@ func importAgentsFromClaude(cfg *config.Config, files []entryPointFile, body, lo
 		return files, nil
 	}
 	agents := files[agentsAt]
+	if local != "" {
+		// A committed CLAUDE.md decides on the shared text alone, so the
+		// local text never changes its shape. A committed AGENTS.md
+		// lacks the local text an ignored CLAUDE.md still needs.
+		switch agentsCommitted := adapters.CommitsKind(cfg, config.GitignoreInstructions, agents.Readers...); {
+		case claudeCommitted:
+			local = ""
+		case agentsCommitted:
+			return files, nil
+		}
+	}
 	parts := []string{"@AGENTS.md"}
 	var companionLayers []instructionLayer
 	for i, text := range []string{body, local} {

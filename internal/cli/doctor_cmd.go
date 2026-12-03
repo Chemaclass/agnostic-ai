@@ -338,6 +338,7 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 	}
 	reportLegacyDefaultInstructions(cmd)
 	reportUserNameClashes(cmd, scope.bundle, cfg)
+	reportKeptLocalSpecs(cmd, cfg, scope.bundle)
 	// Stop on sync's hand-written file guards before the first --fix write.
 	if opts.fix {
 		if err := guardRenders(readLedger("."), cfg, scope.bundle, opts.targets, doctorHandWrittenGuard(cfg, scope.bundle, opts), outputFor(cmd)); err != nil {
