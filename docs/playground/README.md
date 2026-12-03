@@ -2,7 +2,7 @@
 
 [All docs](../README.md) · [Contributor setup](../../CONTRIBUTING.md)
 
-Edit a spec and see the configuration for five coding tools as you type. Tabs are disabled when a tool does not support the selected spec kind. Follow the link to see other supported tools.
+Edit a spec and see the configuration for four coding tools as you type. Tabs are disabled when a tool does not support the selected spec kind. Follow the link to see other supported tools.
 
 The playground runs Go code as WebAssembly in your browser. A static web host can serve it.
 
@@ -24,7 +24,7 @@ Open http://127.0.0.1:8080/playground/ to load the playground with the Zola site
 |------|---------|
 | `index.html` | Two panels: spec input on the left, generated files on the right. |
 | `style.css` | Layout + dark/light theme. |
-| `playground.js` | Connects seven spec kinds and five demo targets, links to the rest, disables tabs for unsupported kinds, and waits briefly after typing before generating output. |
+| `playground.js` | Connects seven spec kinds and four demo targets, links to the rest, disables tabs for unsupported kinds, and waits briefly after typing before generating output. |
 | `wasm_exec.js` | JavaScript helper for Go's browser code. Generated and ignored by Git. |
 | `agnostic-ai.wasm` | Built from `cmd/agnostic-ai-wasm`. Generated and ignored by Git. |
 

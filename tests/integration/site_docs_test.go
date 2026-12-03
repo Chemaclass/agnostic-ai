@@ -325,7 +325,7 @@ func TestSiteDocs_PlaygroundDemoesWellKnownTargets(t *testing.T) {
 	for _, m := range regexp.MustCompile(`"([a-z]+)"`).FindAllStringSubmatch(match[1], -1) {
 		demo = append(demo, m[1])
 	}
-	if want := []string{"claude", "codex", "copilot", "gemini", "cursor"}; !slices.Equal(demo, want) {
+	if want := []string{"claude", "codex", "copilot", "gemini"}; !slices.Equal(demo, want) {
 		t.Errorf("playground demoes %v, want %v", demo, want)
 	}
 	registered := map[string]bool{}

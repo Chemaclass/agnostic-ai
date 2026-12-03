@@ -133,7 +133,7 @@ const KINDS = {
 const SPEC_FORMAT_URL = "../docs/spec-format/";
 
 // A demo renders a few well-known targets; the rest link to the full target list.
-const DEMO_TARGETS = ["claude", "codex", "copilot", "gemini", "cursor"];
+const DEMO_TARGETS = ["claude", "codex", "copilot", "gemini"];
 const TARGETS_URL = "../docs/targets/";
 
 const $ = (id) => document.getElementById(id);
