@@ -181,7 +181,7 @@ func refuseLoosening(edit func([]byte) ([]byte, error), loosens func(before, aft
 }
 
 // targetsLoosen builds the check that a user-level targets edit turns on
-// a tool that a user spec able to carry behaviour reaches. The edited
+// a tool that a user spec able to carry behavior reaches. The edited
 // file's list falls back to the default list for the shared config and
 // to the shared list for the personal one. Specs load only when a tool
 // turns on, and specs that fail to load count as loosening.
