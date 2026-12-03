@@ -578,6 +578,12 @@ func restorePerm(path, bak string) (os.FileMode, error) {
 // Returns the action taken: "restore", "remove", "preserve", or "skip".
 func revertOne(path string, dryRun, force bool) (string, error) {
 	bak := path + ".bak"
+	if err := config.CheckProjectLinks(".", bak, "read", false); err != nil {
+		return "", err
+	}
+	if info, err := os.Stat(bak); err == nil && !info.Mode().IsRegular() {
+		return "", fmt.Errorf("refusing to read %s: it is not a regular file", bak)
+	}
 	data, err := os.ReadFile(bak)
 	switch {
 	case err == nil:
@@ -626,6 +632,9 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		return "preserve", nil
 	}
 
+	if err := config.CheckProjectLinks(".", path, "remove", true); err != nil {
+		return "", err
+	}
 	if dryRun {
 		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 			return "skip", nil

@@ -950,3 +950,68 @@ func TestRevert_DryRunReportsTheLinkRefusal(t *testing.T) {
 		t.Errorf("the refusal does not say where the link leads:\n%v\n%s", err, out)
 	}
 }
+
+func TestRevertOne_ForceRefusesRemovalThroughAFolderLinkedOutside(t *testing.T) {
+	outside := linkedOutputProject(t)
+	if err := os.Symlink(outside, ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(outside, "x.md")
+	writeFile(t, victim, "keep\n")
+
+	for _, dryRun := range []bool{true, false} {
+		action, err := revertOne(filepath.Join(".claude", "x.md"), dryRun, true)
+		if err == nil || action == "remove" {
+			t.Fatalf("dryRun=%v: action %q, err %v; want a refusal", dryRun, action, err)
+		}
+	}
+	requireExists(t, victim, true)
+}
+
+func TestRevertOne_ForceStillRemovesALinkAtThePath(t *testing.T) {
+	outside := linkedOutputProject(t)
+	victim := filepath.Join(outside, "victim.rc")
+	writeFile(t, victim, "keep\n")
+	if err := os.Symlink(victim, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+
+	if action, err := revertOne("CLAUDE.md", false, true); err != nil || action != "remove" {
+		t.Fatalf("action %q, err %v", action, err)
+	}
+	requireExists(t, victim, true)
+	if _, err := os.Lstat("CLAUDE.md"); err == nil {
+		t.Error("the link was not removed")
+	}
+}
+
+func TestRevertOne_RefusesABackupLinkedOutsideTheProject(t *testing.T) {
+	outside := linkedOutputProject(t)
+	key := filepath.Join(outside, "id_key")
+	writeFile(t, key, "PRIVATE KEY\n")
+	writeFile(t, "CLAUDE.md", "generated\n")
+	if err := os.Symlink(key, "CLAUDE.md.bak"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := revertOne("CLAUDE.md", false, false)
+	if err == nil || !strings.Contains(err.Error(), "CLAUDE.md.bak") {
+		t.Fatalf("want a refusal naming the backup, got %v", err)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "generated\n" {
+		t.Errorf("the key was copied in: %q", got)
+	}
+}
+
+func TestRevertOne_RefusesABackupThatIsNotARegularFile(t *testing.T) {
+	linkedOutputProject(t)
+	writeFile(t, "CLAUDE.md", "generated\n")
+	if err := os.Mkdir("CLAUDE.md.bak", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := revertOne("CLAUDE.md", false, false)
+	if err == nil || !strings.Contains(err.Error(), "CLAUDE.md.bak") {
+		t.Fatalf("want a refusal naming the backup, got %v", err)
+	}
+}
