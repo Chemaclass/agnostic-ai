@@ -101,6 +101,7 @@ var deleteRefusalStatus = map[conversations.DeleteRefusal]int{
 type conversationsHandler struct {
 	root      string
 	userLevel bool
+	openCode  *openCodeCatalogCache
 	scanner   *conversations.Scanner
 	launcher  conversations.Launcher
 	// worktrees lists a project's Git worktrees; nil skips them.
@@ -196,6 +197,19 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// one more scan instead of a list that missed a write made meanwhile.
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
+	catalogPage := h.openCode != nil && before.IsZero() && tool == ""
+	var catalogDirectory string
+	if catalogPage {
+		if !h.userLevel {
+			catalogDirectory = h.projectRoot()
+		}
+		tagged += "\x00opencode:" + h.openCode.stamp(catalogDirectory)
+	}
+	// A search rereads every store, so it keeps the list's slower refresh
+	// and carries no CPU figures.
+	if cpuStamp := h.scanner.CPUStamp(); cpuStamp != "" && search == "" {
+		tagged += "\x00cpu\x00" + cpuStamp
+	}
 	companion := h.companion.allows(r)
 	if h.approvals != nil {
 		tagged += "\x00" + h.approvals.stamp(r.URL.RawQuery)
@@ -220,12 +234,16 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// The worktree lookup starts git, so a 304 skips it.
 	opts := h.scanOptions(query.Get("editor"))
 	opts.Before, opts.Query, opts.Tool = before, search, tool
+	opts.CPU = search == ""
 	var mail mailboxSnapshot
 	if hasMailbox {
 		mail = readMailboxSnapshot(r.Context(), store)
 		opts.NeedsYou = mail.conflicted()
 	}
 	view := h.scanner.ScanStamped(r.Context(), opts, stamp)
+	if catalogPage {
+		view.OpenCodeCatalog = h.openCode.list(r.Context(), catalogDirectory, search)
+	}
 	if h.approvals != nil {
 		folder := ""
 		if len(opts.Within) > 0 {
@@ -239,6 +257,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	if hasMailbox {
 		deliveryStamp := h.addMailboxSummaries(mail, &view, opts, deliveryQuery)
 		w.Header().Set("ETag", listTag(tagged+deliveryStamp, r))
+	}
+	if opts.CPU && r.Context().Err() == nil {
+		h.scanner.FillCPU(&view)
 	}
 	writeEditJSON(w, http.StatusOK, view)
 }
@@ -594,18 +615,26 @@ func (h *conversationsHandler) scanOptions(editor string) conversations.ScanOpti
 	if h.userLevel {
 		return opts
 	}
-	root, err := filepath.Abs(h.root)
-	if err != nil {
+	root := h.projectRoot()
+	if root == "" {
 		return opts
-	}
-	if resolved, err := filepath.EvalSymlinks(root); err == nil {
-		root = resolved
 	}
 	opts.Within = []string{root}
 	if h.worktrees != nil {
 		opts.Within = append(opts.Within, h.worktrees(root)...)
 	}
 	return opts
+}
+
+func (h *conversationsHandler) projectRoot() string {
+	root, err := filepath.Abs(h.root)
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
+	return root
 }
 
 const worktreeTimeout = 3 * time.Second

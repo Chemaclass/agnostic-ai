@@ -323,7 +323,7 @@ func RulesInEntryPoint(cfg *config.Config, b spec.Bundle, target string) map[str
 	vals := emit.VarsFor(cfg, target)
 	for i := range own {
 		own[i].Body, _ = emit.ExpandVars(own[i].Body, vals)
-		own[i].Body, _ = emit.ExpandRefs(own[i].Body, emit.RefForms[target])
+		own[i].Body, _ = emit.ExpandRefs(own[i].Body, referenceFormsFor(target))
 	}
 	skipped := entryPointRules(cfg, b, target, own)
 	names := make(map[string]bool, len(skipped))
@@ -426,6 +426,37 @@ func AppendRulesAppendix(body, appendix string) string {
 // from the emit layer).
 func StripGeneratedAppendices(body string) string {
 	return emit.StripGeneratedAppendices(body)
+}
+
+// MarkedBlockInner returns the text inside the first generated block
+// that startMarker and endMarker delimit in body (re-exported from the
+// emit layer).
+func MarkedBlockInner(body, startMarker, endMarker string) (string, bool) {
+	return emit.MarkedBlockInner(body, startMarker, endMarker)
+}
+
+// UnterminatedGeneratedMarkers returns each generated-block start marker
+// in authored body with no end marker (re-exported from the emit layer).
+func UnterminatedGeneratedMarkers(body string) []string {
+	return emit.UnterminatedGeneratedMarkers(body)
+}
+
+// UnterminatedNativeMarkers returns each generated-block start marker in
+// a native file with no end marker (re-exported from the emit layer).
+func UnterminatedNativeMarkers(body string) []string {
+	return emit.UnterminatedNativeMarkers(body)
+}
+
+// LocalBlockInCodeFence reports whether a native file holds a local
+// block that a code fence would hide (re-exported from the emit layer).
+func LocalBlockInCodeFence(body string) bool {
+	return emit.LocalBlockInCodeFence(body)
+}
+
+// StripAuthoredAppendices is StripGeneratedAppendices for authored text,
+// which keeps a marker it only mentions (re-exported from the emit layer).
+func StripAuthoredAppendices(body string) string {
+	return emit.StripAuthoredAppendices(body)
 }
 
 func StripBuiltinSkills(body string) string {

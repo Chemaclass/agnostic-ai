@@ -200,8 +200,9 @@ const (
 var commandFrontmatterKeys = []string{"name", "description"}
 
 var caps = emit.Capabilities{
-	Target:   target,
-	Supports: []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindCommand, spec.KindMCP, spec.KindHook, spec.KindIgnore},
+	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint", "model"}},
+	Target:        target,
+	Supports:      []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindCommand, spec.KindMCP, spec.KindHook, spec.KindIgnore},
 	AgentFieldReasons: map[string]string{
 		"mcpServers": "Trae writes an agent MCP list only from x-trae.mcpServers",
 	},
@@ -218,6 +219,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

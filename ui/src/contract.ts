@@ -966,6 +966,8 @@ export interface Conversation {
   activity?: ConversationActivity
   /** When the current turn started, if known. Set only while working. */
   workingSince?: string
+  /** CPU used by this session and its processes. 100 is one full core. */
+  cpuPercent?: number
   /** What a `waiting` conversation waits for, when its tool says; absent when the kind is unknown. */
   waiting?: ConversationWaiting
   /** Set with a `waiting` activity that the server read from silence, not from the tool: when the tool last wrote. Local Codex never says it waits, so a turn that wrote nothing for five minutes is taken to wait. Absent for a wait the tool reported. */
@@ -1058,10 +1060,22 @@ export interface ConversationsView {
   matches?: number
   /** How many conversations are `blocked` or `unread`, across every age and tool the server lists, whatever the page or the search. */
   needsYou?: number
+  /** The server is sampling local working sessions, including before the first result is ready. */
+  cpuRefreshSeconds?: number
+  /** CPU used by every known working local session. 100 is one full core. */
+  cpuTotalPercent?: number
+  /** The number of CPU cores used to calculate the whole-machine share. */
+  cpuCores?: number
   /** Why the marks file could not be read or written; rows then carry no marks. */
   marksNote?: string
   /** Why a tool's cloud conversations are missing, on a server started with --cloud-sessions; rows then hold none of them. */
   cloudNote?: string
+  openCodeCatalog?: {
+    sessions: { sessionId: string; cwd: string; title?: string; updatedAt?: string }[]
+    note?: string
+    /** The server's first read has not finished; asking again soon returns its rows. */
+    loading?: boolean
+  }
   mailboxWarning?: string
   /** File claims of every session, listed or not: claimed paths, claims whose session is gone, and active conflicts. Absent when no claim and no conflict exists. */
   mailboxClaims?: { paths: number; stale: number; conflicts: number }

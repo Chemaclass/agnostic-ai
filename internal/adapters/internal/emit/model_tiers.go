@@ -50,7 +50,7 @@ func AppendModelTiers(body, block string) string {
 	if block == "" {
 		return body
 	}
-	body = strings.TrimRight(StripModelTiers(body), "\n")
+	body = strings.TrimRight(stripAuthoredBlock(body, ModelTiersStartMarker, ModelTiersEndMarker), "\n")
 	if body == "" {
 		return block
 	}

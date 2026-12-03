@@ -44,7 +44,7 @@ func AppendReviewSection(body, section string) string {
 	if section == "" {
 		return body
 	}
-	body = StripReviewSection(body)
+	body = stripAuthoredBlock(body, ReviewsStartMarker, ReviewsEndMarker)
 	return strings.TrimRight(body, "\n") + "\n\n" + section
 }
 

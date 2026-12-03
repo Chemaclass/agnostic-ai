@@ -598,7 +598,7 @@ func (s *Scanner) placeLive(results []sourceResult, readTable func() ([]ProcessI
 	for r := range results {
 		for i := range results[r].conversations {
 			c := &results[r].conversations[i]
-			if c.Open.Kind == RouteFocus && c.process != nil {
+			if c.Open.Kind == RouteFocus && c.process != nil && c.process.PID > 0 {
 				live = append(live, c)
 			}
 			if c.Tool == ToolCodex && c.App == AppCLI && c.StartedAt != "" {
@@ -607,7 +607,7 @@ func (s *Scanner) placeLive(results []sourceResult, readTable func() ([]ProcessI
 		}
 		for i := range results[r].unlisted {
 			c := &results[r].unlisted[i]
-			if c.Open.Kind == RouteFocus && c.process != nil {
+			if c.Open.Kind == RouteFocus && c.process != nil && c.process.PID > 0 {
 				liveHelpers = append(liveHelpers, c)
 			}
 		}

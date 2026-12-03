@@ -344,8 +344,7 @@ func RenderMemoryBlock(entryPath, personalIndex string) string {
 // imports a personal index: RenderMemoryBlock writes the project index
 // first and a personal one after it.
 func MemoryBlockImportsPersonal(body string) bool {
-	_, block, _ := strings.Cut(body, MemoryStartMarker)
-	block, _, _ = strings.Cut(block, MemoryEndMarker)
+	block, _ := MarkedBlockInner(body, MemoryStartMarker, MemoryEndMarker)
 	return strings.Count(block, "\n@") > 1
 }
 
@@ -395,7 +394,7 @@ func AppendMemoryBlock(body, block string) string {
 	if block == "" {
 		return body
 	}
-	body = strings.TrimRight(StripMemoryBlock(body), "\n")
+	body = strings.TrimRight(stripAuthoredBlock(body, MemoryStartMarker, MemoryEndMarker), "\n")
 	if body == "" {
 		return block
 	}

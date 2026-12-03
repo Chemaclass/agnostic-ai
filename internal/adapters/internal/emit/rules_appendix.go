@@ -58,7 +58,7 @@ func AppendRulesAppendix(body, appendix string) string {
 	if appendix == "" {
 		return body
 	}
-	body = StripRulesAppendix(body)
+	body = stripAuthoredBlock(body, RulesStartMarker, RulesEndMarker)
 	return strings.TrimRight(body, "\n") + "\n\n" + appendix
 }
 
