@@ -141,6 +141,59 @@ func TestApplyUserChanges_UndoKeepsTheBackupOfAFileItCannotRestore(t *testing.T)
 	}
 }
 
+func TestApplyUserChanges_UndoRemovesFoldersTheRunCreated(t *testing.T) {
+	root := t.TempDir()
+	created := filepath.Join(root, "a", "b", "SKILL.md")
+	failing := filepath.Join(root, "failing.json")
+	writeFile(t, failing, "{}\n")
+	stubReplaceUserFile(t, func(path string, data []byte, mode fs.FileMode) error {
+		if path == failing {
+			return errors.New("disk full")
+		}
+		return replaceUserFileOnDisk(path, data, mode)
+	})
+
+	writes := []userWrite{
+		{path: created, data: []byte("skill\n"), mode: 0o644},
+		{path: failing, data: []byte("{\"b\": 2}\n"), mode: 0o644},
+	}
+	if _, err := applyUserChanges(writes, nil, false, nil); err == nil || strings.Contains(err.Error(), "could not undo") {
+		t.Fatalf("the failing write must stop the run and undo cleanly: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "a")); !os.IsNotExist(err) {
+		t.Errorf("a folder the run created must be removed: %v", err)
+	}
+}
+
+func TestApplyUserChanges_UndoKeepsACreatedFolderAnotherToolFilled(t *testing.T) {
+	root := t.TempDir()
+	created := filepath.Join(root, "a", "b", "SKILL.md")
+	other := filepath.Join(root, "a", "other.md")
+	failing := filepath.Join(root, "failing.json")
+	writeFile(t, failing, "{}\n")
+	stubReplaceUserFile(t, func(path string, data []byte, mode fs.FileMode) error {
+		if path == failing {
+			writeFile(t, other, "tool\n")
+			return errors.New("disk full")
+		}
+		return replaceUserFileOnDisk(path, data, mode)
+	})
+
+	writes := []userWrite{
+		{path: created, data: []byte("skill\n"), mode: 0o644},
+		{path: failing, data: []byte("{\"b\": 2}\n"), mode: 0o644},
+	}
+	if _, err := applyUserChanges(writes, nil, false, nil); err == nil || strings.Contains(err.Error(), "could not undo") {
+		t.Fatalf("a folder holding another file is not an undo failure: %v", err)
+	}
+	if got := readFile(t, other); got != "tool\n" {
+		t.Errorf("other = %q", got)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "a", "b")); !os.IsNotExist(err) {
+		t.Errorf("the empty folder the run created must be removed: %v", err)
+	}
+}
+
 func TestApplyUserChanges_StopAfterAWriteDoesNotSayNothingWasWritten(t *testing.T) {
 	dir := t.TempDir()
 	first := filepath.Join(dir, "first.json")

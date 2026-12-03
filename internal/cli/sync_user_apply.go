@@ -221,6 +221,8 @@ type userPrior struct {
 	link string
 	// backupOf is the path whose .bak copy this entry wrote.
 	backupOf string
+	// dir marks a folder the run created.
+	dir bool
 }
 
 func (a *userApply) rollback() error {
@@ -242,6 +244,11 @@ func (a *userApply) rollback() error {
 }
 
 func (p userPrior) undo() error {
+	if p.dir {
+		// A folder that holds anything stays, and so does its content.
+		_ = os.Remove(p.path)
+		return nil
+	}
 	if p.link != "" {
 		return os.Symlink(p.link, p.path)
 	}
@@ -306,7 +313,7 @@ func (a *userApply) write(w userWrite) error {
 		}
 		a.linked = append(a.linked, "wrote through symlink "+w.path+" -> "+target)
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := a.mkdirAll(filepath.Dir(target)); err != nil {
 		return fmt.Errorf("create directory for %s: %w", w.path, err)
 	}
 	if a.backup && !absent {
@@ -325,6 +332,25 @@ func (a *userApply) write(w userWrite) error {
 	}
 	a.done = append(a.done, userPrior{path: target, data: old, mode: mode, absent: absent, wrote: w.data})
 	return nil
+}
+
+// mkdirAll creates dir and records each folder it created, outermost
+// first, so the undo removes the deepest first.
+func (a *userApply) mkdirAll(dir string) error {
+	var missing []string
+	for d := dir; filepath.Dir(d) != d; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		missing = append(missing, d)
+	}
+	err := os.MkdirAll(dir, 0o755)
+	for _, d := range slices.Backward(missing) {
+		if _, statErr := os.Lstat(d); statErr == nil {
+			a.done = append(a.done, userPrior{path: d, dir: true})
+		}
+	}
+	return err
 }
 
 func (a *userApply) remove(path string) error {
