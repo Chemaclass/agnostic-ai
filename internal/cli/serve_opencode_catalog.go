@@ -13,6 +13,7 @@ import (
 
 const (
 	openCodeCatalogRefresh   = 5 * time.Minute
+	openCodeCatalogRetry     = 30 * time.Second
 	openCodeCatalogFirstWait = 2 * time.Second
 )
 
@@ -28,7 +29,7 @@ type openCodeCatalogCache struct {
 	mu        sync.Mutex
 	directory string
 	value     *conversations.OpenCodeCatalogView
-	readAt    time.Time
+	fresh     time.Time
 	version   int
 	reading   chan struct{}
 }
@@ -77,10 +78,10 @@ func (c *openCodeCatalogCache) list(ctx context.Context, directory string, searc
 
 func (c *openCodeCatalogCache) refresh(directory string) {
 	if directory != c.directory {
-		c.directory, c.value, c.readAt = directory, nil, time.Time{}
+		c.directory, c.value, c.fresh = directory, nil, time.Time{}
 		c.version++
 	}
-	if c.reading != nil || c.lifetime.Err() != nil || (c.value != nil && c.now().Sub(c.readAt) < openCodeCatalogRefresh) {
+	if c.reading != nil || c.lifetime.Err() != nil || (c.value != nil && c.now().Before(c.fresh)) {
 		return
 	}
 	done := make(chan struct{})
@@ -97,12 +98,37 @@ func (c *openCodeCatalogCache) refresh(directory string) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if c.lifetime.Err() == nil && directory == c.directory {
-			c.value, c.readAt = &view, c.now()
-			c.version++
+			switch {
+			case err == nil:
+				c.value, c.fresh = &view, c.now().Add(openCodeCatalogRefresh)
+				c.version++
+			case c.value == nil || c.value.Note != "":
+				c.value, c.fresh = &view, c.now().Add(openCodeCatalogRetry)
+				c.version++
+			default:
+				c.fresh = c.now().Add(openCodeCatalogRetry)
+			}
 		}
 		c.reading = nil
 		close(done)
 	}()
+}
+
+// wait gives a read in flight up to limit to end, so the agent it
+// started is stopped before the server exits.
+func (c *openCodeCatalogCache) wait(limit time.Duration) {
+	c.mu.Lock()
+	reading := c.reading
+	c.mu.Unlock()
+	if reading == nil {
+		return
+	}
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-reading:
+	case <-timer.C:
+	}
 }
 
 func matchingOpenCodeSessions(rows []conversations.OpenCodeSession, words []string) []conversations.OpenCodeSession {

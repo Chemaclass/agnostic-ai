@@ -346,6 +346,51 @@ func TestOpenCodeCatalog_ServesTheLastListWhileRefreshing(t *testing.T) {
 	close(refreshing)
 }
 
+func TestOpenCodeCatalog_AFailedRefreshKeepsTheLastRowsAndRetriesSoon(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	reads := make(chan error, 3)
+	cache := testOpenCodeCatalog(func(context.Context, string) ([]conversations.OpenCodeSession, error) {
+		if err := <-reads; err != nil {
+			return nil, err
+		}
+		return []conversations.OpenCodeSession{{ID: "row", Directory: "/project"}}, nil
+	})
+	cache.now = func() time.Time { return now }
+	reads <- nil
+	if view := cache.list(context.Background(), "", ""); view == nil || len(view.Sessions) != 1 {
+		t.Fatalf("first list = %+v", view)
+	}
+	now = now.Add(openCodeCatalogRefresh)
+	reads <- context.DeadlineExceeded
+	cache.stamp("")
+	cache.wait(time.Second)
+	if view := cache.list(context.Background(), "", ""); view == nil || len(view.Sessions) != 1 || view.Note != "" {
+		t.Errorf("list after a failed refresh = %+v", view)
+	}
+	now = now.Add(openCodeCatalogRetry)
+	reads <- nil
+	cache.stamp("")
+	cache.wait(time.Second)
+	if len(reads) != 0 {
+		t.Error("a failed refresh was not retried")
+	}
+}
+
+func TestOpenCodeCatalog_WaitGivesUpOnAHungRead(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	cache := testOpenCodeCatalog(func(context.Context, string) ([]conversations.OpenCodeSession, error) {
+		<-release
+		return nil, nil
+	})
+	cache.stamp("")
+	started := time.Now()
+	cache.wait(20 * time.Millisecond)
+	if waited := time.Since(started); waited > time.Second {
+		t.Errorf("wait took %s", waited)
+	}
+}
+
 func TestOpenCodeCatalog_ServerShutdownCancelsTheAgentRead(t *testing.T) {
 	lifetime, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -361,9 +406,10 @@ func TestOpenCodeCatalog_ServerShutdownCancelsTheAgentRead(t *testing.T) {
 	cache.stamp("")
 	<-started
 	stop()
+	cache.wait(2 * time.Second)
 	select {
 	case <-finished:
-	case <-time.After(2 * time.Second):
+	default:
 		t.Fatal("server shutdown left a catalog read running")
 	}
 }
