@@ -107,6 +107,53 @@ func TestWriteFile_LeavesAnUnchangedHardLinkedOutputAlone(t *testing.T) {
 	}
 }
 
+func TestWriteFile_KeepsAHandEditWhoseBackupIsAHardLinkToIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "SKILL.md")
+	writeModeFile(t, path, "hand edit\n", 0o644)
+	if err := os.Link(path, path+".bak"); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	sess := NewSession()
+	sess.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
+	sess.StartTransaction()
+
+	if err := sess.WriteFile(path, "generated twice\n", false); err != nil {
+		t.Fatalf("a hand edit kept by its backup must not stop sync: %v", err)
+	}
+	if got := sess.BackupBlockedEdits(); len(got) != 1 || got[0] != path {
+		t.Errorf("kept edits = %v, want %s", got, path)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "hand edit\n" {
+		t.Errorf("content = %q, want the hand edit", got)
+	}
+}
+
+func TestRollback_RemovesTheBackupOfARefusedHardLinkedEdit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "SKILL.md")
+	writeModeFile(t, path, "hand edit\n", 0o644)
+	if err := os.Link(path, filepath.Join(dir, "notes.md")); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	sess := NewSession()
+	sess.BackUpEditsSince(map[string]string{path: ContentSum("generated\n")})
+	sess.StartTransaction()
+
+	if err := sess.WriteFile(path, "generated twice\n", false); err == nil || !strings.Contains(err.Error(), "hard link") {
+		t.Fatalf("err = %v, want the hard-link refusal", err)
+	}
+	if err := sess.Rollback(); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+
+	if _, err := os.Lstat(path + ".bak"); !os.IsNotExist(err) {
+		t.Errorf("the refused run left its backup: %v", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "hand edit\n" {
+		t.Errorf("content = %q, want the hand edit", got)
+	}
+}
+
 func TestWriteFile_RewritesAFileItCreatedThisRun(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "CLAUDE.md")
 	sess := NewSession()
