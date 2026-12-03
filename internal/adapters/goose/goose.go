@@ -93,6 +93,8 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 var specVariablePaths = emit.VariablePaths{AgentsDir: defaultAgentsDir,
 	SkillsDir: defaultSkillsDir}
 

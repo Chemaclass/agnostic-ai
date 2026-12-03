@@ -138,6 +138,8 @@ func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePat
 
 func (Adapter) WritesRulesFile() bool { return true }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {

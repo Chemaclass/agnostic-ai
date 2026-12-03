@@ -49,7 +49,10 @@ func ConventionalEntryPointPaths() []string {
 	return emit.ConventionalEntryPointPaths()
 }
 
-func init() { emit.RulesFileSupportFor = rulesFileSupportFor }
+func init() {
+	emit.RulesFileSupportFor = rulesFileSupportFor
+	emit.InlineRulesFor = inlineRulesFor
+}
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
 	adapter, builtin := Get(target)
@@ -306,6 +309,12 @@ func IsAgentsCompanion(text string) bool {
 // layer).
 func InlinesRulesIntoEntryPoint(target string) bool {
 	return emit.InlinesRulesIntoEntryPoint(target)
+}
+
+func inlineRulesFor(target string) bool {
+	adapter, _ := Get(target)
+	inliner, ok := adapter.(interface{ InlinesRulesIntoEntryPoint() bool })
+	return ok && inliner.InlinesRulesIntoEntryPoint()
 }
 
 // EntryPointRuleInliner returns the target whose inlined rules block

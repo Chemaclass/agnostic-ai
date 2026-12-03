@@ -80,11 +80,16 @@ func TestRulesFileWriters_UseTheRegisteredAdapterDeclaration(t *testing.T) {
 }
 
 func TestRulesFileSupportSnapshot(t *testing.T) {
-	path := filepath.Join("internal", "emit", "rules_file_support.txt")
+	assertAdapterFlagSnapshot(t, "rules_file_support.txt", WritesRulesFile)
+}
+
+func assertAdapterFlagSnapshot(t *testing.T, name string, value func(string) bool) {
+	t.Helper()
+	path := filepath.Join("internal", "emit", name)
 	var snapshot strings.Builder
-	snapshot.WriteString("# Generated from adapter declarations by TestRulesFileSupportSnapshot.\n")
+	snapshot.WriteString("# Generated from adapter declarations by " + t.Name() + ".\n")
 	for _, target := range Names() {
-		snapshot.WriteString(target + "\t" + strconv.FormatBool(WritesRulesFile(target)) + "\n")
+		snapshot.WriteString(target + "\t" + strconv.FormatBool(value(target)) + "\n")
 	}
 	want := snapshot.String()
 	if os.Getenv("UPDATE_GOLDEN") == "1" {
@@ -97,6 +102,6 @@ func TestRulesFileSupportSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != want {
-		t.Error("standalone rules-file support differs from adapter declarations. Run UPDATE_GOLDEN=1 go test ./internal/adapters -run '^TestRulesFileSupportSnapshot$' from the repository root")
+		t.Errorf("%s differs from adapter declarations. Run UPDATE_GOLDEN=1 go test ./internal/adapters -run '^%s$' from the repository root", name, t.Name())
 	}
 }

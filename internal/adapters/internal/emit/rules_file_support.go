@@ -13,7 +13,11 @@ var standaloneRulesFileSupport string
 var RulesFileSupportFor = standaloneRulesFileSupportFor
 
 func standaloneRulesFileSupportFor(target string) (writes, builtin bool) {
-	for line := range strings.SplitSeq(standaloneRulesFileSupport, "\n") {
+	return standaloneAdapterFlag(standaloneRulesFileSupport, target)
+}
+
+func standaloneAdapterFlag(snapshot, target string) (value, builtin bool) {
+	for line := range strings.SplitSeq(snapshot, "\n") {
 		if name, flag, ok := strings.Cut(line, "\t"); ok && name == target {
 			return flag == "true", true
 		}

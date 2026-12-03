@@ -58,6 +58,8 @@ func (Adapter) SpecVariablePaths() *emit.VariablePaths { return nil }
 
 func (Adapter) WritesRulesFile() bool { return true }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, asset string) bool {
 	if asset != "" {
 		return false
