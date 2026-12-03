@@ -85,7 +85,7 @@ func TestEditInheritedBooleanWritesOnlyLocalOverride(t *testing.T) {
 	local := filepath.Join(source, "local", "settings", "native.yaml")
 	original := "# personal\nx-claude:\n    alwaysThinkingEnabled: true # keep\n"
 	writeFile(t, local, original)
-	w := postEdit(t, newEditHandler(source, true), editValuePath, `{"audience":"personal","path":"local/settings/native.yaml","key":"x-claude.verbose","value":true}`, nil)
+	w := postEdit(t, provenUserEditHandler(source), editValuePath, `{"audience":"personal","path":"local/settings/native.yaml","key":"x-claude.verbose","value":true}`, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -387,7 +387,7 @@ func TestEditInheritedFalseRemainsAfterSharedValueChanges(t *testing.T) {
 	local := filepath.Join(source, "local", "settings", "native.yaml")
 	original := "# my choice\nx-claude:\n    alwaysThinkingEnabled: true # keep\n"
 	writeFile(t, local, original)
-	w := postEdit(t, newEditHandler(source, true), editValuePath, `{"audience":"personal","path":"local/settings/native.yaml","key":"x-claude.verbose","value":false}`, nil)
+	w := postEdit(t, provenUserEditHandler(source), editValuePath, `{"audience":"personal","path":"local/settings/native.yaml","key":"x-claude.verbose","value":false}`, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -482,7 +482,7 @@ func TestEditInheritedBooleanInTrailingCommaFlowMapIsPersisted(t *testing.T) {
 	before, _ := os.ReadFile(shared)
 	local := filepath.Join(source, "local", "settings", "native.yaml")
 	writeFile(t, local, "x-claude: {alwaysThinkingEnabled: true,} # keep\n")
-	w := postEdit(t, newEditHandler(source, true), editValuePath, `{"audience":"personal","path":"local/settings/native.yaml","key":"x-claude.verbose","value":true}`, nil)
+	w := postEdit(t, provenUserEditHandler(source), editValuePath, `{"audience":"personal","path":"local/settings/native.yaml","key":"x-claude.verbose","value":true}`, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -535,7 +535,7 @@ func TestEditErrorsRedactPathsAndValidationProblems(t *testing.T) {
 		t.Errorf("path response=%d %s", w.Code, w.Body)
 	}
 	calls := 0
-	h := &editHandler{root: source, userLevel: true, validate: func() ([]string, error) {
+	h := &editHandler{root: source, userLevel: true, proven: func(*http.Request) bool { return true }, validate: func() ([]string, error) {
 		calls++
 		if calls == 2 {
 			return []string{"invalid rule \"shell(echo " + token + ")\""}, nil

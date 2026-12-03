@@ -61,7 +61,7 @@ func TestEditValue_RejectsStalePersonalReset(t *testing.T) {
 	source := editHome(t)
 	file := filepath.Join(source, "local", "settings", "native.yaml")
 	writeFile(t, file, "name: native\nx-claude:\n  verbose: true\n")
-	rec := postEdit(t, newEditHandler(source, true), editValuePath, `{"audience":"personal","path":"settings/native.yaml","key":"x-claude.verbose","value":null,"expected":false}`, nil)
+	rec := postEdit(t, provenUserEditHandler(source), editValuePath, `{"audience":"personal","path":"settings/native.yaml","key":"x-claude.verbose","value":null,"expected":false}`, nil)
 	if rec.Code != http.StatusConflict {
 		t.Errorf("status = %d, want 409: %s", rec.Code, rec.Body)
 	}
@@ -74,7 +74,7 @@ func TestEditValue_RejectsStalePersonalReset(t *testing.T) {
 func TestEditExpected_AcceptsMatchingValuesAndRejectsInvalidInput(t *testing.T) {
 	silence(t)
 	source := editHome(t)
-	h := newEditHandler(source, true)
+	h := provenUserEditHandler(source)
 	for _, tc := range []struct {
 		path, body string
 		status     int

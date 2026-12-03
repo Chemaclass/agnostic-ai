@@ -62,7 +62,7 @@ func TestEditHandler_SwitchesABuiltinAndKeepsComments(t *testing.T) {
 func TestEditHandler_FlipsABooleanInASettingsSpec(t *testing.T) {
 	silence(t)
 	source := editHome(t)
-	h := newEditHandler(source, true)
+	h := provenUserEditHandler(source)
 	if rec := postEdit(t, h, editValuePath, `{"audience":"shared","path":"settings/native.yaml","key":"x-claude.verbose","value":true}`, nil); rec.Code != http.StatusOK {
 		t.Fatalf("flip = %d %s", rec.Code, rec.Body)
 	}

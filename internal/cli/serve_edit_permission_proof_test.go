@@ -12,6 +12,12 @@ import (
 
 func proveAllEdits(h *editHandler) { h.proven = func(*http.Request) bool { return true } }
 
+func provenUserEditHandler(root string) *editHandler {
+	h := newEditHandler(root, true)
+	proveAllEdits(h)
+	return h
+}
+
 func TestPermissionProof_UserModeLooseningNeedsProof(t *testing.T) {
 	original := "name: defaults\npermissions:\n  default-mode: default\n"
 	h, _, source := userModeHandler(t, original)
@@ -201,5 +207,43 @@ func TestPermissionModeLoosened(t *testing.T) {
 		if got := permissionModeLoosened(c.before, c.after); got != c.want {
 			t.Errorf("%q -> %q = %v; want %v", c.before, c.after, got, c.want)
 		}
+	}
+}
+
+func TestPermissionProof_UserModeClearComparesWithTheOtherSpecs(t *testing.T) {
+	h, _, source := userModeHandler(t, "")
+	writeFile(t, filepath.Join(source, "settings", "aaa.yaml"), "name: aaa\npermissions:\n  default-mode: bypassPermissions\n")
+	later := filepath.Join(source, "settings", "zzz.yaml")
+	original := "name: zzz\npermissions:\n  default-mode: plan\n"
+	writeFile(t, later, original)
+	code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "path": "settings/zzz.yaml", "value": nil, "expected": "plan"})
+	if code != http.StatusForbidden {
+		t.Fatalf("clearing the later plan mode over an earlier bypassPermissions = %d %s", code, body)
+	}
+	if got := readProjectFile(t, later); got != original {
+		t.Fatalf("a refused clear changed the file: %q", got)
+	}
+	writeFile(t, filepath.Join(source, "settings", "aaa.yaml"), "name: aaa\npermissions:\n  default-mode: default\n")
+	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "path": "settings/zzz.yaml", "value": nil, "expected": "plan"}); code != http.StatusOK {
+		t.Fatalf("clearing over an earlier default = %d %s", code, body)
+	}
+}
+
+func TestPermissionProof_UserNativeSwitchNeedsProof(t *testing.T) {
+	silence(t)
+	source := editHome(t)
+	file := filepath.Join(source, "settings", "native.yaml")
+	original := readProjectFile(t, file)
+	h := newEditHandler(source, true)
+	body := `{"audience":"shared","path":"settings/native.yaml","key":"x-claude.verbose","value":true}`
+	if rec := postEdit(t, h, editValuePath, body, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("native switch without proof = %d %s", rec.Code, rec.Body)
+	}
+	if got := readProjectFile(t, file); got != original {
+		t.Fatalf("a refused switch changed the file: %q", got)
+	}
+	proveAllEdits(h)
+	if rec := postEdit(t, h, editValuePath, body, nil); rec.Code != http.StatusOK {
+		t.Fatalf("native switch with proof = %d %s", rec.Code, rec.Body)
 	}
 }

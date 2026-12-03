@@ -323,6 +323,11 @@ func (h *editHandler) serveValue(w http.ResponseWriter, body []byte) (editPlan, 
 	if expected {
 		plan.edit = recheckedEdit(plan.file, req.Key, recheck, rebuild)
 	}
+	if h.userLevel && strings.HasPrefix(req.Key, "x-") {
+		// A native switch can turn off a sandbox or a prompt, and telling
+		// which way is safer differs per tool and key.
+		plan.loosens = func([]byte, []byte) bool { return true }
+	}
 	return plan, true
 }
 

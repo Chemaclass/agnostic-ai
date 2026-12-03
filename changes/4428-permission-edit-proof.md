@@ -1,3 +1,3 @@
 ### General
 
-- A user-level page or the companion's server now needs the companion or a page opened with `agnostic-ai view --scope user` to loosen permissions: a looser default permission mode, a new allow rule, or a dropped ask or deny rule. **Finish setup…** also lists the permission mode and rules the sync writes (#4428).
+- On a user-level server, an edit that can let your AI tools do more without asking now needs a tab opened with `agnostic-ai view --scope user` or the companion's **Dashboard**: a looser default permission mode, a new allow rule, a dropped ask or deny rule, or a change to a tool's native switch. Other local programs get a 403. **Finish setup…** also lists the permission mode and rules the sync writes (#4428).

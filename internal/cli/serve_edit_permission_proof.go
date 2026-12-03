@@ -11,7 +11,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const permissionsProofMessage = "This change lets your AI tools do more without asking, so it needs the companion or a page opened with agnostic-ai view --scope user. You can also edit the spec file by hand."
+const permissionsProofMessage = "This change can let your AI tools do more without asking, so it needs a tab opened with agnostic-ai view --scope user or the companion's Dashboard. You can also edit the spec file by hand."
 
 // errPermissionsNeedProof stops a user-level edit that loosens
 // permissions when the request carries no proof.
@@ -63,17 +63,25 @@ func inheritedPermission(shared *spec.Entry, file, key string) (any, bool) {
 }
 
 // permissionModeLoosens builds the check that an edit of the mode in the
-// served permission source loosens it.
+// served permission source loosens it. An unset mode stands for what
+// sync then writes: the shared spec's for a personal file, else the mode
+// the other loaded specs give each tool.
 func (h *editHandler) permissionModeLoosens(where editAudience, shown string) (func(before, after []byte) bool, error) {
 	file, _, _, shared, err := h.permissionSource(where, shown, overview.PermissionModeKey)
 	if err != nil {
 		return nil, err
 	}
-	fallback := "default"
-	if value, ok := inheritedPermission(shared, file, overview.PermissionModeKey); ok {
-		fallback, _ = value.(string)
+	fallbacks, err := h.otherPermissionModes(file)
+	if err != nil {
+		return nil, err
 	}
-	modeIn := func(data []byte) string {
+	if value, ok := inheritedPermission(shared, file, overview.PermissionModeKey); ok {
+		mode, _ := value.(string)
+		for target := range fallbacks {
+			fallbacks[target] = mode
+		}
+	}
+	modeIn := func(data []byte, fallback string) string {
 		var doc map[string]any
 		if yaml.Unmarshal(data, &doc) != nil {
 			return ""
@@ -89,7 +97,37 @@ func (h *editHandler) permissionModeLoosens(where editAudience, shown string) (f
 		mode, _ := value.(string)
 		return mode
 	}
-	return func(before, after []byte) bool { return permissionModeLoosened(modeIn(before), modeIn(after)) }, nil
+	return func(before, after []byte) bool {
+		for _, fallback := range fallbacks {
+			if permissionModeLoosened(modeIn(before, fallback), modeIn(after, fallback)) {
+				return true
+			}
+		}
+		return false
+	}, nil
+}
+
+// otherPermissionModes is, per tool that applies the mode, the mode the
+// loaded settings specs other than file give it, or default.
+func (h *editHandler) otherPermissionModes(file string) (map[string]string, error) {
+	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	if err != nil {
+		return nil, err
+	}
+	others := slices.DeleteFunc(slices.Clone(scope.bundle.Settings), func(e spec.Entry) bool { return h.settingsEntryReads(e, file) })
+	modes := map[string]string{"": "default"}
+	for _, target := range scope.targets {
+		f := userTargets[target].settings
+		if f.permissionMode == "" {
+			continue
+		}
+		delete(modes, "")
+		modes[target] = "default"
+		if set := userPermissionSettings(target, f, others); len(set) > 0 {
+			modes[target], _ = set[0].value.(string)
+		}
+	}
+	return modes, nil
 }
 
 // refuseLoosening wraps edit so it fails when the result loosens.

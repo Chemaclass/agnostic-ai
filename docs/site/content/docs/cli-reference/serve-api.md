@@ -141,6 +141,7 @@ Body: `{audience, path, key, value, expected?}`. `value` is a boolean, or `null`
 
 - `expected` is the shown boolean. A changed value returns 409 without saving the requested change.
 - The key already names the tool (`x-claude.verbose`), so a `target` other than `all` returns 400.
+- On a user-level server, any `x-<tool>.` key needs the companion's secret or the [session key](#post-api-session-unlock), whichever way it flips: a native switch can turn off a sandbox or a prompt. Without it the answer is 403 and the file keeps its bytes.
 
 ## `POST /api/edit/mcp`
 
