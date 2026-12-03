@@ -102,7 +102,7 @@ Publishing, network access, destructive commands, credentials, and edits to tool
 | Edits to Git config, `.git/`, `.github/workflows/`, shell profiles, tool settings and hooks, `agnostic-ai.yaml`, or anything under `$AGNOSTIC_AI_HOME` | Could change what the hook trusts |
 | Edits to tool, login agent, or `bin` folders under your home, even when the session runs there, such as `~/.claude`, `~/Library/LaunchAgents`, and `~/go/bin` | Could change how tools run |
 | Edits to agent, hook, MCP, or settings specs under `.agnostic-ai/` or in folders set by `sources` in a config above the edited file. An unreadable config or one that names its own folder as a source makes every edit ask | Sync can turn these specs into hooks, servers, or permission modes, including an agent's `x-claude` `hooks` or `permissionMode` |
-| Reads or edits of a [protected path](@/docs/spec-format/settings.md#protected-paths) from the project's settings specs, by any tool or shell command, with `decision: ask` or `deny`. A settings spec or config that does not read makes every call ask | The project asked to guard it |
+| Edits of a [protected path](@/docs/spec-format/settings.md#protected-paths) from the project's settings specs, with `decision: ask` or `deny`, and shell commands that name one, read or write. A settings spec or config that does not read makes every call ask | The project asked to guard it; the hook cannot tell a shell read from a write |
 | Commands that name `AGNOSTIC_AI_` settings | Could change the policy |
 | MCP tools, web fetch and search, or tools such as `AskUserQuestion` | The hook has no check for these tools |
 | A match in `always-ask` | Your own rule |
