@@ -141,6 +141,37 @@ func TestApplyUserChanges_UndoKeepsTheBackupOfAFileItCannotRestore(t *testing.T)
 	}
 }
 
+func TestApplyUserChanges_StopAfterAWriteDoesNotSayNothingWasWritten(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.json")
+	shared := filepath.Join(dir, "shared.json")
+	removed := filepath.Join(dir, "removed.json")
+	writeFile(t, shared, "{\"tool\": true}\n")
+	writeFile(t, removed, "{\"tool\": true}\n")
+
+	for name, run := range map[string]func() error{
+		"write": func() error {
+			writes := []userWrite{
+				{path: first, data: []byte("{\"a\": 1}\n"), mode: 0o644},
+				{path: shared, data: []byte("{\"b\": 2}\n"), mode: 0o644, planned: &diskSnapshot{data: []byte("{}\n")}},
+			}
+			_, err := applyUserChanges(writes, nil, false, nil)
+			return err
+		},
+		"removal": func() error {
+			writes := []userWrite{{path: first, data: []byte("{\"a\": 1}\n"), mode: 0o644}}
+			guards := map[string]*diskSnapshot{removed: {data: []byte("{}\n")}}
+			_, err := applyUserChanges(writes, []string{removed}, false, guards)
+			return err
+		},
+	} {
+		err := run()
+		if err == nil || !strings.Contains(err.Error(), "changed while sync ran") || strings.Contains(err.Error(), "nothing was written") {
+			t.Errorf("%s: err = %v, want the stop without \"nothing was written\"", name, err)
+		}
+	}
+}
+
 func TestApplyUserChanges_UndoRemovesAFileTheRunCreated(t *testing.T) {
 	dir := t.TempDir()
 	created := filepath.Join(dir, "created.json")

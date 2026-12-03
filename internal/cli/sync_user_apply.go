@@ -176,7 +176,7 @@ func removedUserFiles(old, next []string, writes ...userWrite) []string {
 
 func removalChangedSincePlan(guards map[string]*diskSnapshot, path string, data []byte) error {
 	if guard, ok := guards[path]; ok && (guard.absent || !bytes.Equal(guard.data, data)) {
-		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; nothing was written, so rerun the sync", path)
+		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; rerun the sync", path)
 	}
 	return nil
 }
@@ -292,7 +292,7 @@ func (a *userApply) write(w userWrite) error {
 		return nil
 	}
 	if w.planned != nil && (w.planned.absent != absent || !bytes.Equal(w.planned.data, old)) {
-		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; nothing was written, so rerun the sync", w.path)
+		return fmt.Errorf("%s changed while sync ran, likely written by the tool itself; rerun the sync", w.path)
 	}
 	mode := fs.FileMode(0o644)
 	if info, statErr := os.Stat(w.path); statErr == nil {
