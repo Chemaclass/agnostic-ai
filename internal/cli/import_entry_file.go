@@ -3,6 +3,7 @@ package cli
 import (
 	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 )
@@ -11,6 +12,52 @@ import (
 // holds the entry files it already skipped so each is noted once.
 // Sequential use only, like importRunSources.
 var importAllSkippedEntryFiles map[string]bool
+
+// importAllRoot is the project `import all` runs in, set with
+// importAllSkippedEntryFiles.
+var importAllRoot string
+
+// skippedByImportAll reports whether `import all` skips path, a native
+// file or, with dir, a folder: one that does not resolve inside root.
+// It notes each skipped path once. A named import follows the link, so
+// outside `import all` nothing is skipped.
+func skippedByImportAll(root, path string, dir bool) bool {
+	if importAllSkippedEntryFiles == nil {
+		return false
+	}
+	kind := "file"
+	if dir {
+		if dirInside(root, path) {
+			return false
+		}
+		kind = "folder"
+	} else if regularFileInside(root, path) {
+		return false
+	}
+	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
+		importAllSkippedEntryFiles[path] = true
+		importRunOutput().summaryf("  ! skipped %s: not a %s inside the project; import that tool by name to follow the link\n", path, kind)
+	}
+	return true
+}
+
+// dirInside reports whether path resolves, through any links, to a
+// folder inside root.
+func dirInside(root, path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	if info, err := os.Stat(resolved); err != nil || !info.IsDir() {
+		return false
+	}
+	_, inside := resolvedInside(root, resolved)
+	return inside
+}
 
 // readEntryFile reads a project file an importer copies into the sources.
 // Under `import all`, which runs on detection alone, a file that is not a
@@ -41,7 +88,7 @@ func readEntryFile(root, path string) ([]byte, error) {
 // such as the code review section, whose source may be gone even when
 // the body is not.
 func readProjectEntryFile(root, path string) ([]byte, error) {
-	if importAllSkippedEntryFiles == nil || regularFileInside(root, path) {
+	if !skippedByImportAll(root, path, false) {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -53,10 +100,6 @@ func readProjectEntryFile(root, path string) ([]byte, error) {
 			importRunOutput().summaryf("  ! %s: a local block inside a code example was dropped so private text stays out of the shared files; to keep the example, write the marker in inline code\n", path)
 		}
 		return []byte(adapters.StripModelTiers(adapters.StripLocalInstructions(string(data)))), nil
-	}
-	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
-		importAllSkippedEntryFiles[path] = true
-		importRunOutput().summaryf("  ! skipped %s: not a file inside the project; import that tool by name to follow the link\n", path)
 	}
 	return nil, fs.ErrNotExist
 }

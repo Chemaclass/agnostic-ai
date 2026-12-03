@@ -724,11 +724,8 @@ func copyTree(src, dst string) error {
 		// A link is read through, so one that leaves the pack would
 		// copy a file the pack does not hold, from anywhere on disk.
 		if d.Type()&fs.ModeSymlink != 0 {
-			if err := config.CheckProjectLinks(src, path, "copy", false); err != nil {
-				if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
-					return err
-				}
-				return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", path, src), err: err}
+			if err := checkPackLink(src, path, path, src); err != nil {
+				return err
 			}
 		}
 		// Stat follows a linked file, whose own mode says nothing.
@@ -749,6 +746,39 @@ func copyTree(src, dst string) error {
 			return fmt.Errorf("%s: %w", target, err)
 		}
 		return nil
+	})
+}
+
+// checkPackLink refuses the link at path, inside the pack at root, when
+// it leads outside root or into a Git folder. name and pack spell the
+// link and the pack for the message.
+func checkPackLink(root, path, name, pack string) error {
+	err := config.CheckProjectLinks(root, path, "copy", false)
+	if err == nil {
+		return nil
+	}
+	if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
+		return err
+	}
+	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", name, pack), err: err}
+}
+
+// checkClonedPackLinks walks a pack fetched from source into dest and
+// refuses it when a link in it leads outside it, as a local copy does,
+// since sync would read the linked file into its output.
+func checkClonedPackLinks(source, dest string) error {
+	return filepath.WalkDir(dest, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !config.IsLink(path) {
+			return nil
+		}
+		rel, err := filepath.Rel(dest, path)
+		if err != nil {
+			return err
+		}
+		return checkPackLink(dest, path, filepath.ToSlash(rel), source)
 	})
 }
 
@@ -776,6 +806,9 @@ func gitClone(source, ref, dest string) (string, error) {
 	}
 	if err := os.RemoveAll(filepath.Join(dest, ".git")); err != nil {
 		return "", fmt.Errorf("strip .git: %w", err)
+	}
+	if err := checkClonedPackLinks(source, dest); err != nil {
+		return "", err
 	}
 	return strings.TrimSpace(sha), nil
 }
@@ -823,6 +856,9 @@ func gitFetchCommit(source, sha, dest string) (string, error) {
 	}
 	if err := os.RemoveAll(filepath.Join(dest, ".git")); err != nil {
 		return "", fmt.Errorf("strip .git: %w", err)
+	}
+	if err := checkClonedPackLinks(source, dest); err != nil {
+		return "", err
 	}
 	return sha, nil
 }
@@ -1198,6 +1234,7 @@ func resolvePacksLayers(projectRoot string) []spec.Layer {
 			Root:     root,
 			Sources:  defaultLayerSources(),
 			RuleRoot: projectRoot,
+			ReadRoot: root,
 		})
 	}
 	if missing {

@@ -190,3 +190,48 @@ func TestIsLink_CountsAJunctionAndFailsClosedOnUnreadableData(t *testing.T) {
 		t.Error("an entry with unreadable link data was not treated as a link")
 	}
 }
+
+func TestCheckLinkedRead_RefusesALinkOutsideEveryRoot(t *testing.T) {
+	project, outside := linkProject(t)
+	shared := t.TempDir()
+	for path, body := range map[string]string{
+		filepath.Join(outside, "creds"):        "secret",
+		filepath.Join(project, "docs", "x.md"): "inside",
+		filepath.Join(shared, "y.md"):          "shared",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".git", "config"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rules := filepath.Join(project, "rules")
+	if err := os.Mkdir(rules, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join(outside, "creds"), filepath.Join(rules, "abs.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "..", filepath.Base(outside), "creds"), filepath.Join(rules, "rel.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "docs", "x.md"), filepath.Join(rules, "in.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join("..", ".git", "config"), filepath.Join(rules, "git.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join(shared, "y.md"), filepath.Join(rules, "shared.md"))
+
+	for _, name := range []string{"abs.md", "rel.md", "git.md"} {
+		err := CheckLinkedRead(filepath.Join(rules, name), project)
+		if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: want a refusal naming the link, got %v", name, err)
+		}
+	}
+	if err := CheckLinkedRead(filepath.Join(rules, "in.md"), project); err != nil {
+		t.Errorf("a link inside the project was refused: %v", err)
+	}
+	if err := CheckLinkedRead(filepath.Join(rules, "shared.md"), project, shared); err != nil {
+		t.Errorf("a link into another allowed root was refused: %v", err)
+	}
+}

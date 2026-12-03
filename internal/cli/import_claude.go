@@ -480,7 +480,7 @@ func copyMarkdownDir(srcDir, dstDir string) (int, error) {
 // wrote. A native file with the flat name of a namespaced command spec
 // goes to that spec.
 func copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
-	if !dirExists(srcDir) {
+	if !dirExists(srcDir) || skippedByImportAll(importAllRoot, srcDir, true) {
 		return nil, nil
 	}
 	entries, err := os.ReadDir(srcDir)
@@ -494,6 +494,9 @@ func copyMarkdownDirTo(srcDir, dstDir string) ([]string, error) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
+		if skippedByImportAll(importAllRoot, src, false) {
+			continue
+		}
 		dst := filepath.Join(dstDir, e.Name())
 		keepName := ""
 		stem := strings.TrimSuffix(e.Name(), ".md")
@@ -559,6 +562,9 @@ func flatCommandSpecs(dir string) map[string]flatCommandSpec {
 // provenance header is stripped per file. Caller ensures srcDir exists.
 func copyMarkdownTree(srcDir, dstDir string) (int, error) {
 	count := 0
+	if skippedByImportAll(importAllRoot, srcDir, true) {
+		return 0, nil
+	}
 	err := filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return fmt.Errorf("%s: %w", path, walkErr)
@@ -570,7 +576,7 @@ func copyMarkdownTree(srcDir, dstDir string) (int, error) {
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		if syncedRuleHasSource(path, rel, dstDir) {
+		if syncedRuleHasSource(path, rel, dstDir) || skippedByImportAll(importAllRoot, path, false) {
 			return nil
 		}
 		if err := copyMarkdownFile(path, filepath.Join(dstDir, rel)); err != nil {

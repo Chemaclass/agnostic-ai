@@ -70,6 +70,8 @@ The lockfile comes from the repository, so `update` checks every entry before it
 
 A local directory starts with `./`, `../`, `/` or `file://`. A bare name such as `mypack` is read as a Git host, so `packs add mypack` stops and asks for `./mypack` when that folder exists. A local directory takes no `@ref`: an `@` in its path is part of the path. The copy keeps each file's permission bits and leaves out `.git`. A link inside the pack is copied as the file it points to; `add` and `update` stop, and keep the installed pack, when a link leads outside the pack folder.
 
+The link rule holds for a pack from Git too: `add` and `update` stop, and keep the installed pack and the lockfile, when the fetched pack holds a link leading outside it or into a `.git` folder. `sync` stops on such a link in a pack an older version installed, and names it.
+
 ## Pack layout
 
 A pack has the standard source layout at its root:

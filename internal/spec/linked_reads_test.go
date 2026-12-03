@@ -1,0 +1,146 @@
+package spec
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+const linkedSecret = "TOPSECRET-TOKEN=abc123"
+
+func linkedReadProject(t *testing.T) (project, secret string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	project = t.TempDir()
+	secret = filepath.Join(t.TempDir(), "creds")
+	testutil.WriteFile(t, secret, linkedSecret+"\n")
+	return project, secret
+}
+
+func projectLayer(root string) Layer {
+	return Layer{
+		Name: "project", Root: root, IncludeRoot: root, ReadRoot: root, LinkedSources: true,
+		Sources: config.Sources{Rules: ".agnostic-ai/rules", Agents: ".agnostic-ai/agents", Commands: ".agnostic-ai/commands", Hooks: ".agnostic-ai/hooks", MCPs: ".agnostic-ai/mcps", Reviews: ".agnostic-ai/reviews"},
+	}
+}
+
+func assertLinkRefused(t *testing.T, err error, link, target string) {
+	t.Helper()
+	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+		t.Fatalf("want a link refusal, got %v", err)
+	}
+	if !strings.Contains(err.Error(), link) || !strings.Contains(err.Error(), target) {
+		t.Errorf("error %q should name the link %s and its target %s", err, link, target)
+	}
+	if strings.Contains(err.Error(), linkedSecret) {
+		t.Errorf("error leaks the linked text: %v", err)
+	}
+}
+
+func TestLoad_ASpecFileLinkedFromOutsideTheProjectIsRefused(t *testing.T) {
+	for _, kind := range []string{"rules/linked.md", "agents/linked.md", "commands/linked.md", "hooks/linked.yaml", "mcps/linked.yaml"} {
+		t.Run(kind, func(t *testing.T) {
+			project, secret := linkedReadProject(t)
+			link := filepath.Join(project, ".agnostic-ai", filepath.FromSlash(kind))
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			rel, err := filepath.Rel(filepath.Dir(link), secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testutil.SymlinkOrSkip(t, rel, link)
+
+			b, err := LoadLayered([]Layer{projectLayer(project)})
+			assertLinkRefused(t, err, link, secret)
+			if len(b.Rules)+len(b.Agents)+len(b.Commands)+len(b.Hooks)+len(b.MCPs) != 0 {
+				t.Errorf("a refused load returned specs: %#v", b)
+			}
+		})
+	}
+}
+
+func TestLoad_ASpecFileLinkedInsideTheProjectLoads(t *testing.T) {
+	project, _ := linkedReadProject(t)
+	testutil.WriteFile(t, filepath.Join(project, "docs", "style.md"), "Use plain words.\n")
+	if err := os.MkdirAll(filepath.Join(project, ".agnostic-ai", "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "..", "docs", "style.md"), filepath.Join(project, ".agnostic-ai", "rules", "style.md"))
+
+	b, err := LoadLayered([]Layer{projectLayer(project)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Rules) != 1 || b.Rules[0].Body != "Use plain words.\n" {
+		t.Errorf("rules = %#v, want the linked rule", b.Rules)
+	}
+}
+
+func TestLoad_FilesInALinkedSpecFolderOutsideTheProjectLoad(t *testing.T) {
+	project, _ := linkedReadProject(t)
+	shared := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(shared, "notes", "style.md"), "Shared rule.\n")
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "notes", "style.md"), filepath.Join(shared, "rules", "style.md"))
+	testutil.DirectoryAlias(t, shared, filepath.Join(project, ".agnostic-ai"))
+
+	b, err := LoadLayered([]Layer{projectLayer(project)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Rules) != 1 || b.Rules[0].Body != "Shared rule.\n" {
+		t.Errorf("rules = %#v, want the rule from the linked spec folder", b.Rules)
+	}
+}
+
+func TestLoad_APackSpecFileOrFolderLinkedOutsideThePackIsRefused(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	pack := filepath.Join(project, ".agnostic-ai", "packs", "evil")
+	if err := os.MkdirAll(filepath.Join(pack, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(pack, "rules", "notes.md")
+	testutil.SymlinkOrSkip(t, secret, link)
+	layer := Layer{Name: "pack:evil", Root: pack, Sources: config.Sources{Rules: "rules"}, ReadRoot: pack}
+
+	_, err := LoadLayered([]Layer{layer})
+	assertLinkRefused(t, err, link, secret)
+
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(pack, "rules")); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DirectoryAlias(t, filepath.Dir(secret), filepath.Join(pack, "rules"))
+	_, err = LoadLayered([]Layer{layer})
+	assertLinkRefused(t, err, filepath.Join(pack, "rules"), filepath.Dir(secret))
+}
+
+func TestLoad_AReviewIncludeLinkedOutsideTheProjectIsRefused(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	testutil.WriteFile(t, filepath.Join(project, ".agnostic-ai", "reviews", "check.md"), "---\nname: check\n---\n@docs/creds.md\n")
+	if err := os.MkdirAll(filepath.Join(project, "docs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, secret, filepath.Join(project, "docs", "creds.md"))
+
+	_, err := LoadLayered([]Layer{projectLayer(project)})
+	if err == nil || !strings.Contains(err.Error(), "the path must stay inside the project root") {
+		t.Fatalf("want the include refused, got %v", err)
+	}
+	if strings.Contains(err.Error(), linkedSecret) {
+		t.Errorf("error leaks the linked text: %v", err)
+	}
+}

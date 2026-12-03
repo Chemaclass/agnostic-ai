@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -105,6 +106,44 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 	}
 	name, _ := filepath.Rel(realRoot, link)
 	return refuse("refusing to %s %s: %s is a link, and the path leads to %s, %s", verb, path, name, real, where)
+}
+
+// CheckLinkedRead refuses to read path when following its links lands
+// outside every folder in roots, or inside a Git folder below one of
+// them: a cloned repository or a pack can hold a spec file that is a
+// link to the user's own files, which sync would copy into its output.
+// Each root is resolved first, so a root that is itself a link counts
+// at its target.
+func CheckLinkedRead(path string, roots ...string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	real, _, err := resolvePath(abs, "")
+	if err != nil {
+		return refuse("refusing to read %s: %v", path, err)
+	}
+	var allowed []string
+	for _, root := range roots {
+		absRoot, err := filepath.Abs(root)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", path, err)
+		}
+		if !slices.ContainsFunc(allowed, func(a string) bool { return pathWithin(a, absRoot) }) {
+			allowed = append(allowed, absRoot)
+		}
+		realRoot, _, err := resolvePath(absRoot, "")
+		if err != nil {
+			return refuse("refusing to read %s: %v", path, err)
+		}
+		if isWithin(realRoot, real) {
+			if inGitFolder(realRoot, real) {
+				return refuse("refusing to read %s: it leads to %s, inside a Git folder", path, real)
+			}
+			return nil
+		}
+	}
+	return refuse("refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
 }
 
 // bookkeepingSource checks a bookkeeping file at clean, rel to the

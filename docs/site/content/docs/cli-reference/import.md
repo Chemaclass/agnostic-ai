@@ -33,7 +33,7 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 {% <details summary="import all, entry files, and what user-level import reads"> %}
 
 - `import all` detects tools from config files and directories. A detected tool with no importer prints `skipping <tool>`. `all` cannot combine with other sources.
-- An entry file or skill folder that links outside the project is skipped with a `skipped <path>` note. When you name the tool (`import claude`), import follows an entry file link.
+- An entry file, skill folder, or command, agent or rule file or folder that links outside the project is skipped with a `skipped <path>` note. When you name the tool (`import claude`), import follows an entry file, command, agent or rule link.
 - Unedited sync output is skipped, so `import all` right after `sync` changes nothing.
 - `import all` (and `init --from all`) reads a root `AGENTS.md` last. It adds each `##` section that `.agnostic-ai/AGNOSTIC_AI.md` lacks and reports `merged <n> sections from AGENTS.md`. With no tool detected:
   - A hand-written root `AGENTS.md` becomes `.agnostic-ai/AGNOSTIC_AI.md` (`seeded from AGENTS.md`).
