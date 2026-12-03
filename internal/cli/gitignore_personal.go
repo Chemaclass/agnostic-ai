@@ -117,6 +117,7 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		if err != nil {
 			return nil, nil, err
 		}
+		teamBundle.ResolveMCPCommandCandidates(importProjectFilesRoot(root))
 		teamBundle.ApplyModelTiers(teamCfg.Models)
 		teamRenders = newTargetRenders(teamCfg, teamBundle)
 	}

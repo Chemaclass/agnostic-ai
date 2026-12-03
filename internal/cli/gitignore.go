@@ -541,7 +541,8 @@ func committedOutputs(cfg *config.Config, b spec.Bundle, targets []string) (map[
 				add(adapters.EntryPointPath(cfg, t))
 				add(adapters.SharedInstructionsMirror(t))
 			}
-			files, err := captureAdapterFiles(sess, adapter, bundleOfKind(b, kind, t), cfg)
+			shared := b.WithoutLocal([]string{kind}, cfg.Models)
+			files, err := captureAdapterFiles(sess, adapter, bundleOfKind(shared, kind, t), cfg)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %s: %w", kind, t, err)
 			}

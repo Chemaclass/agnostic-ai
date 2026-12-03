@@ -138,9 +138,18 @@ func changesCommitted(with, without []adapters.CapturedFile, committed map[strin
 	for _, f := range without {
 		before[f.Path] = f.Content
 	}
-	return slices.ContainsFunc(with, func(f adapters.CapturedFile) bool {
+	for _, f := range with {
 		_, listed := committed[normalizeGitignorePath(f.Path)]
 		content, ok := before[f.Path]
-		return listed && (!ok || content != f.Content)
-	})
+		if listed && (!ok || content != f.Content) {
+			return true
+		}
+		delete(before, f.Path)
+	}
+	for path := range before {
+		if _, listed := committed[normalizeGitignorePath(path)]; listed {
+			return true
+		}
+	}
+	return false
 }

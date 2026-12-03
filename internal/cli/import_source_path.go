@@ -71,6 +71,18 @@ func importOriginalSourcePath(path string) string {
 	return path
 }
 
+// importProjectFilesRoot locates project files omitted from an import preview.
+func importProjectFilesRoot(root string) string {
+	if len(importSourceCopies) == 0 {
+		return root
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return root
+	}
+	return importOriginalSourcePath(abs)
+}
+
 // absoluteImportSourceDirs lists the absolute source directories of cfg
 // once each, a parent before the directories inside it.
 func absoluteImportSourceDirs(cfg *config.Config) []string {

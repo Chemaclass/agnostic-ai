@@ -13,6 +13,11 @@ type Bundle struct {
 	Reviews      []Entry
 	Environments []Entry
 	Ignores      []Entry
+	// MCPCommandCandidateIssues keeps source diagnostics even when an
+	// overriding entry hides the declaration or sync omits the server.
+	MCPCommandCandidateIssues []MCPCommandCandidateIssue
+	authoredMCPs              []Entry
+	sharedMCPs                []Entry
 	// Shadowed holds entries dropped because a peer in the same layer
 	// declared the same name. They reach no target; `lint` reports them
 	// (#582). Cross-layer overrides are intentional and never listed here.
@@ -47,6 +52,7 @@ func NewBundle(entries []Entry) Bundle {
 			b.Ignores = append(b.Ignores, e)
 		}
 	}
+	b.MCPCommandCandidateIssues = mcpCommandIssues(b.MCPs, nil, false)
 	return b
 }
 

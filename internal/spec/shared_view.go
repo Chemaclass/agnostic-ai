@@ -17,6 +17,10 @@ const LocalLayerName = "local"
 // model of a spec it brings back, as the loader resolved the rest.
 func (b Bundle) WithoutLocal(kinds []string, tiers map[string]config.ModelTier) Bundle {
 	for _, kind := range kinds {
+		if kind == "mcps" && b.sharedMCPs != nil {
+			b.MCPs = b.sharedMCPs
+			continue
+		}
 		if entries := b.commitKindEntries(kind); entries != nil {
 			*entries = sharedEntries(*entries, tiers)
 		}
@@ -27,6 +31,7 @@ func (b Bundle) WithoutLocal(kinds []string, tiers map[string]config.ModelTier) 
 // LocalEntries returns the local layer entries of the gitignore.commit
 // kinds in kinds.
 func (b Bundle) LocalEntries(kinds []string) []Entry {
+	b.MCPs = b.AuthoredMCPs()
 	var out []Entry
 	for _, kind := range kinds {
 		entries := b.commitKindEntries(kind)

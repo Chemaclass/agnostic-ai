@@ -278,6 +278,15 @@ func lintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 		findings = slices.DeleteFunc(findings, func(f lintFinding) bool { return f.Code == "LINT038" })
 		findings = append(findings, lintUserRuleFindings(scope.bundle.Rules, scope.targets)...)
 		findings = append(findings, lintUserSettingsFindings(scope.bundle.Settings, scope.targets)...)
+		for _, e := range scope.bundle.MCPs {
+			if _, declared := e.Meta[spec.MCPCommandCandidatesField]; !declared {
+				continue
+			}
+			if slices.ContainsFunc(findings, func(f lintFinding) bool { return f.Path == e.Path && f.Code == "LINT071" }) {
+				continue
+			}
+			findings = append(findings, lintFinding{Code: "LINT071", Severity: lintError, Path: e.Path, Message: "`command-candidates` applies to project specs. Set `command` for user sync."})
+		}
 	}
 	findings = append(findings, budget...)
 	findings = append(findings, lintGitignoreCommitTargets(scope.cfg, gitignoreCommitSource("."))...)
@@ -343,7 +352,9 @@ func lintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 // and the LSP call it so the two cannot report different sets: before this
 // existed the LSP silently lacked the newest rule.
 func collectLintFindings(targets []string, support kindSupport, b spec.Bundle) []lintFinding {
-	entries := b.All()
+	authored := b
+	authored.MCPs = b.AuthoredMCPs()
+	entries := authored.All()
 
 	// Shadowed entries lost a same-layer name clash and reach no target.
 	// They are absent from All(), so LINT003 only sees the clash when they
@@ -371,12 +382,15 @@ func collectLintFindings(targets []string, support kindSupport, b spec.Bundle) [
 	findings = append(findings, lintNearMissKeys(entries, targets)...)
 	findings = append(findings, lintAgentDescriptions(entries, targets)...)
 	findings = append(findings, lintMCPMissingRequiredField(b.MCPs, targets...)...)
-	findings = append(findings, lintMCPNonJSONValues(b.MCPs)...)
-	for _, issue := range mcpRootsIssues(b.MCPs) {
+	for _, issue := range b.MCPCommandCandidateIssues {
+		findings = append(findings, lintFinding{Code: "LINT071", Severity: lintError, Path: issue.Path, Message: issue.Message})
+	}
+	findings = append(findings, lintMCPNonJSONValues(authored.MCPs)...)
+	for _, issue := range mcpRootsIssues(authored.MCPs) {
 		findings = append(findings, lintFinding{Code: "LINT060", Severity: lintError, Path: issue.Path, Message: issue.Message})
 	}
 	findings = append(findings, lintMCPToolRefs(targets, support, b.MCPs)...)
-	findings = append(findings, lintMCPLiterals(b.MCPs)...)
+	findings = append(findings, lintMCPLiterals(authored.MCPs)...)
 	findings = append(findings, lintAgentFileCredentials(b, targets)...)
 	findings = append(findings, lintMCPCredentials(withoutEntries(b.MCPs, agentFileMCPs(b, targets)))...)
 	findings = append(findings, lintEnvironmentRequirements(b.Environments)...)
@@ -430,7 +444,7 @@ func hasHandler(e spec.Entry) bool {
 	if e.Kind != spec.KindMCP {
 		return false
 	}
-	for _, k := range []string{"command", "prompt", "server", "tool", "url", "agent"} {
+	for _, k := range []string{"command", spec.MCPCommandCandidatesField, "prompt", "server", "tool", "url", "agent"} {
 		if v, ok := e.Meta[k]; ok && v != nil && v != "" {
 			return true
 		}
@@ -599,6 +613,9 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 	}
 	var out []lintFinding
 	for _, e := range mcps {
+		if _, hasCandidates := e.Meta[spec.MCPCommandCandidatesField]; hasCandidates {
+			continue
+		}
 		// Every MCP builder drops a nameless entry before it reads the
 		// transport, so there is no missing field to report. A spec
 		// loaded from a file always has one, derived from the filename.

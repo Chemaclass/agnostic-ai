@@ -42,6 +42,7 @@ func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 		return err
 	}
 	report := explainLayersOutput{Version: "1", Command: "explain", Sources: []explainLayerSource{}}
+	bundle.MCPs = bundle.AuthoredMCPs()
 	for _, e := range bundle.All() {
 		if e.Kind == selected.Kind && e.Name == selected.Name {
 			report.Spec = entrySourceRef(e)

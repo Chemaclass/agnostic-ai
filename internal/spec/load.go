@@ -64,6 +64,7 @@ func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) 
 		if err != nil {
 			return Bundle{}, err
 		}
+		b.MCPCommandCandidateIssues = mcpCommandIssues(lb.MCPs, b.MCPCommandCandidateIssues, layer.Extends)
 		for _, m := range []struct {
 			into *[]Entry
 			from []Entry

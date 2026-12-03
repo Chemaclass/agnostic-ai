@@ -4,6 +4,7 @@
   "description": "YAML frontmatter for agnostic-ai spec files (agents, skills, rules, hooks, MCPs).",
   "type": "object",
   "additionalProperties": true,
+  "not": { "required": ["command", "command-candidates"] },
   "properties": {
     "name": {
       "type": "string",
@@ -93,6 +94,31 @@
     "command": {
       "type": "string",
       "description": "Shell command (hooks) or executable to launch (MCP stdio)."
+    },
+    "command-candidates": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered launch options for a project stdio MCP server. Use this field in place of command.",
+      "items": {
+        "type": "object",
+        "required": ["command"],
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Bare command or path under the project root without parent traversal."
+          },
+          "args": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "when-exists": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File under the project root that enables this entry."
+          }
+        }
+      }
     },
     "type": {
       "type": "string",

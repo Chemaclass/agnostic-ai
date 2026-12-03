@@ -70,6 +70,7 @@ const TITLES: Record<string, string> = {
   LINT068: 'A folder has a name close to a spec folder, so its specs reach no tool.',
   LINT067: 'Shared memory is on, but its project list is missing, so tools load nothing.',
   LINT070: 'A hook uses an event Cursor does not have, so sync leaves it out of Cursor\'s hooks file.',
+  LINT071: 'An MCP server has an invalid list of commands to try.',
   'lint-incomplete': 'The check stopped before it finished, so some findings may be missing.',
   'nested-claude-copy': 'Claude Code loads this text twice, from this file and from a rule.',
   'merged-claude-hooks': 'Claude Code runs these hook commands twice.',
