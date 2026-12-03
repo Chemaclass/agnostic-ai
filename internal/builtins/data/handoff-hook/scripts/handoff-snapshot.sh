@@ -234,7 +234,7 @@ handoff_write_snapshot() {
     "${handoff_owner%/}/"*) handoff_relative=${handoff_path#"${handoff_owner%/}/"} ;;
     *) return 1 ;;
   esac
-  (CDPATH= cd "$handoff_owner" && git check-ignore -q -- "$handoff_relative") || return 1
+  (CDPATH= cd "$handoff_owner" && git -c core.fsmonitor=false check-ignore -q -- "$handoff_relative") || return 1
   [ ! -L "$handoff_path" ] || return 1
   if [ "$2" = task ] && [ -e "$handoff_path" ]; then
     [ -f "$handoff_path" ] || return 1
@@ -246,7 +246,7 @@ handoff_write_snapshot() {
   handoff_temp=$(mktemp "$handoff_path.XXXXXX") || return 1
   handoff_detached=" | detached: false"
   [ "$handoff_branch_status" -ne 1 ] || handoff_detached=" | detached: true"
-  if ! (CDPATH= cd "$handoff_owner" && git check-ignore -q -- "${handoff_temp#"${handoff_owner%/}/"}") ||
+  if ! (CDPATH= cd "$handoff_owner" && git -c core.fsmonitor=false check-ignore -q -- "${handoff_temp#"${handoff_owner%/}/"}") ||
      ! printf "# Automatic handoff
 tool: %s | date: %s | branch: %s | head: %s
 worktree: %s%s
@@ -281,7 +281,7 @@ handoff_snapshot() {
     *) return 1 ;;
   esac
   handoff_date=$(date -u "+%Y-%m-%dT%H:%M:%SZ") || return 1
-  handoff_status=$(git status --short) || return 1
+  handoff_status=$(git -c core.fsmonitor=false status --short) || return 1
   handoff_commits=$(git -c log.showSignature=false --no-pager log -5 --format=%s) || return 1
   case "$handoff_tool" in
     claude|codex|gemini|qoder|factory) ;;

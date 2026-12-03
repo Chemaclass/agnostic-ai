@@ -219,7 +219,7 @@ handoff_task_notice() {
            "${handoff_main%/}/"*) handoff_shared_relative=${handoff_candidate#"${handoff_main%/}/"} ;;
            *) false ;;
          esac &&
-         (CDPATH= cd "$handoff_main" && git check-ignore -q -- "$handoff_shared_relative/handoff.md"); then
+         (CDPATH= cd "$handoff_main" && git -c core.fsmonitor=false check-ignore -q -- "$handoff_shared_relative/handoff.md"); then
         handoff_shared=$handoff_candidate
       fi
     fi
@@ -230,7 +230,7 @@ handoff_task_notice() {
     handoff_seen=" "
     for handoff_file in "$handoff_shared"/*.md; do
       [ -f "$handoff_file" ] && [ ! -L "$handoff_file" ] || continue
-      (CDPATH= cd "$handoff_main" && git check-ignore -q -- "$handoff_shared_relative/${handoff_file##*/}") || continue
+      (CDPATH= cd "$handoff_main" && git -c core.fsmonitor=false check-ignore -q -- "$handoff_shared_relative/${handoff_file##*/}") || continue
       handoff_header=$(sed -n "2{p;q;}" "$handoff_file") || continue
       handoff_entry_key || continue
       case "$handoff_seen" in *" $handoff_key "*) continue ;; esac
@@ -258,7 +258,7 @@ handoff_task_notice() {
         handoff_slug=${handoff_file##*/}
         handoff_slug=${handoff_slug%.md}
         case "$handoff_slug" in *[!A-Za-z0-9._-]*) continue ;; esac
-        (CDPATH= cd "$handoff_ignore_root" && git check-ignore -q -- "$handoff_ignore_prefix${handoff_file##*/}") || continue
+        (CDPATH= cd "$handoff_ignore_root" && git -c core.fsmonitor=false check-ignore -q -- "$handoff_ignore_prefix${handoff_file##*/}") || continue
         handoff_title=$(sed -n "1{p;q;}" "$handoff_file") || continue
         case "$handoff_kind:$handoff_title" in manual:"# Handoff"|auto:"# Automatic handoff") ;; *) continue ;; esac
         handoff_header=$(sed -n "2{p;q;}" "$handoff_file") || continue

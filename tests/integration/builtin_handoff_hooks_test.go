@@ -168,6 +168,40 @@ func TestBuiltinHandoffHooks(t *testing.T) {
 		t.Parallel()
 		scriptLifecycle(t, true)
 	})
+	t.Run("claude-scripts-skip-repository-fsmonitor", func(t *testing.T) {
+		t.Parallel()
+		dir := project(t)
+		handoffInitGit(t, dir)
+		handoffWrite(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\nbuiltins: [handoff-hook]\n")
+		run(t, dir, "sync", "--gitignore=off")
+		handlers := handoffReadHandlersFor(t, dir, "claude")
+		linked := filepath.Join(t.TempDir(), "linked")
+		handoffGit(t, dir, "worktree", "add", "-b", "fsmonitor", linked)
+		handoffWrite(t, filepath.Join(linked, "agnostic-ai.yaml"), fixture)
+		handoffSetenv(t, "GIT_CONFIG_COUNT", "0")
+		marker := filepath.Join(t.TempDir(), "fsmonitor-ran")
+		handoffGit(t, dir, "config", "core.fsmonitor", "touch "+handoffShellQuote(filepath.ToSlash(marker))+"; true")
+		handoffGit(t, linked, "status", "--short")
+		if _, err := os.Stat(marker); err != nil {
+			t.Skipf("this Git does not run core.fsmonitor commands: %v", err)
+		}
+		payload, err := json.Marshal(map[string]string{"cwd": linked})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range []string{"PreCompact", "SessionStart"} {
+			if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			out := handoffExecute(t, "claude", handlers[event], t.TempDir(), string(payload), "foreign", "")
+			if _, err := os.Stat(marker); err == nil {
+				t.Errorf("%s hook ran the repository's core.fsmonitor command: %s", event, out)
+			}
+		}
+		if !strings.Contains(handoffRead(t, filepath.Join(linked, ".agnostic-ai", "local", "HANDOFF.auto.md")), "branch: fsmonitor") {
+			t.Error("PreCompact hook did not write the snapshot")
+		}
+	})
 
 	t.Run("claude-command-source-and-native-input", func(t *testing.T) {
 		t.Parallel()
@@ -1104,7 +1138,7 @@ awk 'BEGIN { print "\\u"; if ("x" ~ /^[^"\\]+$/) print "matched" }'`}
 				marker := filepath.Join(shim, "failure-hit")
 				mark := "printf '%s\\n' " + handoffShellQuote(mode) + " > " + handoffShellQuote(filepath.ToSlash(marker)) + "\n"
 				if mode == "status" || mode == "symbolic-ref" {
-					script := "#!/bin/sh\nif [ \"$1\" = " + handoffShellQuote(mode) + " ]; then\n" + mark + "exit 128\nfi\nexec " + handoffShellQuote(filepath.ToSlash(realGit)) + " \"$@\"\n"
+					script := "#!/bin/sh\nsubcommand=$1\nif [ \"$1\" = -c ]; then subcommand=$3; fi\nif [ \"$subcommand\" = " + handoffShellQuote(mode) + " ]; then\n" + mark + "exit 128\nfi\nexec " + handoffShellQuote(filepath.ToSlash(realGit)) + " \"$@\"\n"
 					handoffWrite(t, filepath.Join(shim, "git"), script)
 					if err := os.Chmod(filepath.Join(shim, "git"), 0o755); err != nil {
 						t.Fatal(err)

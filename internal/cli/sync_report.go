@@ -514,7 +514,7 @@ func gitRmCached(root string, paths []string) (removed []string, err error) {
 // `:` from being read as a glob or a magic pathspec.
 func rmCached(root string, paths []string) error {
 	args := append([]string{"--no-optional-locks", "--literal-pathspecs", "rm", "--cached", "--quiet", "--"}, paths...)
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", gitquery.Args(args...)...)
 	cmd.Dir = root
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
@@ -592,7 +592,7 @@ func runGitWithin(root string, timeout time.Duration, args ...string) (string, b
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "--literal-pathspecs"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"--no-optional-locks", "--literal-pathspecs"}, args...)...)...)
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

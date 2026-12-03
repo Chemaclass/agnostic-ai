@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // guardStoreFromGit keeps facts that were private to a tool out of Git. It
@@ -42,7 +43,7 @@ func storeGitExclusion(store, here string) (pattern string, recheck func() error
 		return "", nil, err
 	}
 	repo := existingAncestor(store)
-	if out, err := exec.Command("git", "-C", repo, "ls-files", "--", store).Output(); err == nil && len(bytes.TrimSpace(out)) > 0 {
+	if out, err := exec.Command("git", gitquery.Args("-C", repo, "ls-files", "--", store)...).Output(); err == nil && len(bytes.TrimSpace(out)) > 0 {
 		return "", nil, fmt.Errorf("%s holds files Git tracks, so imported facts would reach a commit; untrack them with `git rm -r --cached %s`", filepath.ToSlash(store), filepath.ToSlash(store))
 	}
 	// Import writes facts, the index, its record, its lock, and temporary
@@ -59,7 +60,7 @@ func storeGitExclusion(store, here string) (pattern string, recheck func() error
 	if !trackable() {
 		return "", nil, nil
 	}
-	top, err := exec.Command("git", "-C", repo, "rev-parse", "--show-toplevel").Output()
+	top, err := exec.Command("git", gitquery.Args("-C", repo, "rev-parse", "--show-toplevel")...).Output()
 	if err != nil {
 		return "", nil, fmt.Errorf("%s: %w", repo, err)
 	}
@@ -67,7 +68,7 @@ func storeGitExclusion(store, here string) (pattern string, recheck func() error
 	if here != "" {
 		args = append([]string{"-C", here}, args...)
 	}
-	cur, err := exec.Command("git", args...).Output()
+	cur, err := exec.Command("git", gitquery.Args(args...)...).Output()
 	if err != nil || canonicalDir(strings.TrimSpace(string(cur))) != canonicalDir(strings.TrimSpace(string(top))) {
 		return "", nil, fmt.Errorf("%s: the Git repository in %s would track it; ignore the folder there first", filepath.ToSlash(store), strings.TrimSpace(string(top)))
 	}
@@ -118,7 +119,7 @@ func effectiveMemoryPath(path string) (string, error) {
 // new file at path: Git reports the path as not ignored. Outside a
 // repository it reports false.
 func gitWouldTrack(dir, path string) bool {
-	err := exec.Command("git", "-C", dir, "check-ignore", "-q", path).Run()
+	err := exec.Command("git", gitquery.Args("-C", dir, "check-ignore", "-q", path)...).Run()
 	var exit *exec.ExitError
 	return errors.As(err, &exit) && exit.ExitCode() == 1
 }

@@ -208,7 +208,7 @@ func sameWorktreePath(a, b string) bool {
 }
 
 func worktreeGit(repo string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+	cmd := exec.Command("git", gitquery.Args(append([]string{"-C", repo}, args...)...)...)
 	cmd.Env = worktreeGitEnvironment(os.Environ())
 	out, err := cmd.CombinedOutput()
 	if err != nil {

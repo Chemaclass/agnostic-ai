@@ -279,7 +279,7 @@ func reconciliationTree(revision, dir string, skillsOnly bool) (map[string]strin
 // message included. No error wraps the exit status of Git, which must
 // not become the exit status of the CLI.
 func resolveReconciliationRevision(rev, flag string) (string, error) {
-	cmd := exec.Command("git", "--no-optional-locks", "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+	cmd := exec.Command("git", gitquery.Args("--no-optional-locks", "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
@@ -306,7 +306,7 @@ func resolveReconciliationRevision(rev, flag string) (string, error) {
 // reported as text, not wrapped: the exit status of git, such as 128 for
 // an unknown revision, must not become the exit status of the CLI.
 func reconciliationGit(args ...string) ([]byte, error) {
-	cmd := exec.Command("git", append([]string{"--no-optional-locks"}, args...)...)
+	cmd := exec.Command("git", gitquery.Args(append([]string{"--no-optional-locks"}, args...)...)...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	data, err := cmd.Output()

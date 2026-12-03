@@ -19,6 +19,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // The two states `sync --check --against` compares: what is staged for the
@@ -839,7 +840,7 @@ func (t *againstTree) ignored(paths []string) (map[string]bool, error) {
 	}
 	// --no-index skips the index lookup that costs most of the run; a
 	// tracked path is never ignored, which the filter below keeps.
-	cmd := exec.Command("git", "check-ignore", "--no-index", "-z", "--stdin")
+	cmd := exec.Command("git", gitquery.Args("check-ignore", "--no-index", "-z", "--stdin")...)
 	cmd.Env = isolatedGitEnv()
 	cmd.Stdin = &stdin
 	var stdout, stderr bytes.Buffer
@@ -950,7 +951,7 @@ func (t *againstTree) trackedUnmanaged(cfg *config.Config) ([]unmanagedFinding, 
 		stdin.WriteString(p)
 		stdin.WriteByte(0)
 	}
-	cmd := exec.Command("git", "check-ignore", "--no-index", "-z", "--stdin")
+	cmd := exec.Command("git", gitquery.Args("check-ignore", "--no-index", "-z", "--stdin")...)
 	cmd.Env = isolatedGitEnv()
 	cmd.Stdin = &stdin
 	var stdout, stderr bytes.Buffer
@@ -1019,7 +1020,7 @@ func againstHint(ref string) string {
 func gitInput(dir string, env []string, stdin string, args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), againstGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args(args...)...)
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(stdin)
@@ -1036,7 +1037,7 @@ func gitInput(dir string, env []string, stdin string, args ...string) error {
 func gitOutput(dir string, env []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), againstGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args(args...)...)
 	cmd.Dir = dir
 	cmd.Env = env
 	var stdout, stderr bytes.Buffer
