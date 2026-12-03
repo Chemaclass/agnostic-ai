@@ -42,6 +42,8 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return nil }
 
 // Emit reports any spec kind Jules cannot carry and writes nothing:

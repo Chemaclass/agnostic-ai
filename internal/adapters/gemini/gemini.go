@@ -165,6 +165,8 @@ func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePat
 
 func (Adapter) WritesRulesFile() bool { return true }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 // NamespacedCommands reports that Gemini CLI reads `git/commit.toml` as
 // the command `git:commit`.
 func (Adapter) NamespacedCommands() bool { return true }

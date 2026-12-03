@@ -47,6 +47,8 @@ var specVariablePaths = emit.VariablePaths{
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {
 	return []string{"minimal", "low", "medium", "high", "xhigh", "max"}

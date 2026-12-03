@@ -168,6 +168,8 @@ func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePat
 
 func (Adapter) WritesRulesFile() bool { return true }
 
+func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
