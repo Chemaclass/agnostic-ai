@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // txEntry records the pre-write state of one file for transaction rollback.
@@ -109,10 +111,8 @@ func (e txEntry) undo() []error {
 		if err := restoreLink(e.link, e.path); err != nil {
 			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 		}
-	} else if err := os.WriteFile(e.path, e.content, mode); err != nil {
+	} else if err := atomicfile.WriteMode(e.path, e.content, mode); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
-	} else if err := os.Chmod(e.path, mode); err != nil {
-		errs = append(errs, fmt.Errorf("rollback %s mode: %w", e.path, err))
 	}
 	return errs
 }

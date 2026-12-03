@@ -28,6 +28,19 @@ func Write(path string, data []byte, defaultMode fs.FileMode) error {
 	return nil
 }
 
+// WriteMode is Write, but the file gets exactly mode, whatever its
+// earlier mode and the umask.
+func WriteMode(path string, data []byte, mode fs.FileMode) error {
+	target, _, _, err := resolve(path, mode)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := replace(target, data, mode, true); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
 // Replace writes data over path with exactly mode, whatever the umask. It
 // does not follow a symlink at path: the link itself is replaced.
 func Replace(path string, data []byte, mode fs.FileMode) error {
