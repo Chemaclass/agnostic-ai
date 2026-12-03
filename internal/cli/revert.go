@@ -581,6 +581,9 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 	data, err := os.ReadFile(bak)
 	switch {
 	case err == nil:
+		if err := config.CheckProjectLinks(".", path, "restore", false); err != nil {
+			return "", err
+		}
 		if dryRun {
 			return "restore", nil
 		}

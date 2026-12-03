@@ -833,3 +833,120 @@ func TestRevert_QuietKeepsAdapterWarningsOutOfSharedWriter(t *testing.T) {
 		t.Errorf("quiet revert emitted adapter warning: stderr=%q shared=%q", stderr, shared.String())
 	}
 }
+
+func linkedOutputProject(t *testing.T) (outside string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks")
+	}
+	base := t.TempDir()
+	outside = filepath.Join(base, "outside")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(base, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, project)
+	return outside
+}
+
+// A link output must not carry a restore out of the project (#4436).
+func TestRevertOne_RefusesAFileLinkedOutsideTheProject(t *testing.T) {
+	outside := linkedOutputProject(t)
+	victim := filepath.Join(outside, "victim.rc")
+	writeFile(t, victim, "original user file\n")
+	if err := os.Symlink(victim, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md.bak", "echo planted\n")
+
+	for _, dryRun := range []bool{true, false} {
+		action, err := revertOne("CLAUDE.md", dryRun, false)
+		if err == nil || action == "restore" {
+			t.Fatalf("dryRun=%v: action %q, err %v; want a refusal", dryRun, action, err)
+		}
+		if !strings.Contains(err.Error(), "CLAUDE.md") || !strings.Contains(err.Error(), "victim.rc") {
+			t.Errorf("the refusal does not name the link and where it leads: %v", err)
+		}
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "original user file\n" {
+		t.Errorf("the outside file changed: %q", got)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+func TestRevertOne_RefusesAFolderLinkedOutsideTheProject(t *testing.T) {
+	outside := linkedOutputProject(t)
+	if err := os.Symlink(outside, ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(outside, "rule.md.bak"), "echo planted\n")
+
+	if _, err := revertOne(filepath.Join(".claude", "rule.md"), false, false); err == nil {
+		t.Fatal("expected a refusal")
+	}
+	requireExists(t, filepath.Join(outside, "rule.md"), false)
+	requireExists(t, filepath.Join(outside, "rule.md.bak"), true)
+}
+
+func TestRevertOne_RefusesAFileLinkedIntoAGitFolder(t *testing.T) {
+	linkedOutputProject(t)
+	if err := os.MkdirAll(filepath.Join(".git", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(".git", "hooks", "pre-commit")
+	writeFile(t, hook, "original\n")
+	if err := os.Symlink(hook, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md.bak", "echo planted\n")
+
+	if _, err := revertOne("CLAUDE.md", false, false); err == nil {
+		t.Fatal("expected a refusal")
+	}
+	if got, _ := os.ReadFile(hook); string(got) != "original\n" {
+		t.Errorf("the hook changed: %q", got)
+	}
+}
+
+func TestRevertOne_RestoresThroughALinkInsideTheProject(t *testing.T) {
+	linkedOutputProject(t)
+	if err := os.MkdirAll("shared", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("shared", ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(".claude", "rule.md")
+	writeFile(t, path, "generated\n")
+	writeFile(t, path+".bak", "mine\n")
+
+	if action, err := revertOne(path, false, false); err != nil || action != "restore" {
+		t.Fatalf("action %q, err %v", action, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join("shared", "rule.md")); string(got) != "mine\n" {
+		t.Errorf("not restored: %q", got)
+	}
+}
+
+func TestRevert_DryRunReportsTheLinkRefusal(t *testing.T) {
+	outside := linkedOutputProject(t)
+	victim := filepath.Join(outside, "victim.rc")
+	writeFile(t, victim, "original user file\n")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	if err := os.Symlink(victim, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md.bak", "echo planted\n")
+	silence(t)
+
+	out, err := runCLI(t, "revert", "--dry-run", "-t", "claude")
+	if err == nil || strings.Contains(out, "restore: CLAUDE.md") {
+		t.Fatalf("err %v, output:\n%s", err, out)
+	}
+	if !strings.Contains(err.Error()+out, "victim.rc") {
+		t.Errorf("the refusal does not say where the link leads:\n%v\n%s", err, out)
+	}
+}
