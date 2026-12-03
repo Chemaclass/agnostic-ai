@@ -154,6 +154,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".cline/hooks/scripts"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 const (
 	target           = "cline"
 	defaultRulesDir  = ".clinerules"

@@ -15,6 +15,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".grok/hook-scripts", ProjectRootVariable: "CLAUDE_PROJECT_DIR"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 // HookEvents is the docs.x.ai hooks Events table plus StopCancelled,
 // which the page omits but Grok 1.0.4 added ("New StopCancelled hook
 // event", xai-grok-shell changelogs/1.0.4.md) and xai-grok-hooks

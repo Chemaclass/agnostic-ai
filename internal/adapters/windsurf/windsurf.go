@@ -190,6 +190,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".devin/hooks"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 const (
 	target     = "windsurf"
 	defaultDir = ".devin/rules"

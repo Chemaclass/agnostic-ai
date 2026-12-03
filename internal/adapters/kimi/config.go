@@ -13,6 +13,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ScriptsDir: ".kimi-code/hooks"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 func emitConfig(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	return emitConfigForPlatform(sess, b, cfg, dryRun, runtime.GOOS)
 }

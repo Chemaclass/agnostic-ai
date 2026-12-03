@@ -11,6 +11,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var hookPaths = emit.DeclareHookPaths(target, emit.HookPaths{ProjectRootVariable: "FACTORY_PROJECT_DIR"})
+
+func (Adapter) HookPaths() emit.HookPaths { return hookPaths }
+
 const defaultHooksFile = ".factory/hooks.json"
 
 // hookLifecycle is the event order docs.factory.com/harness/hooks' own

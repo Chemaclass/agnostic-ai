@@ -193,18 +193,18 @@ func neutralHookRoot(command string, start int) (int, bool) {
 	if start == 0 || command[start-1] != '/' {
 		return start, true
 	}
-	roots := []string{".", gitHookRoot}
-	for _, variable := range nativeHookRoots {
-		roots = append(roots, "$"+variable, "${"+variable+"}")
-	}
-	for _, root := range roots {
-		prefix := root + "/"
-		if !strings.HasSuffix(command[:start], prefix) {
-			continue
+	before := command[:start]
+	for _, root := range []string{".", gitHookRoot} {
+		if rootAt, ok := hookRootAtEnd(before, root+"/"); ok {
+			return rootAt, true
 		}
-		before := start - len(prefix)
-		if before == 0 || strings.ContainsRune(" \t\r\n\"';|&()", rune(command[before-1])) {
-			return before, true
+	}
+	for variable := range hookProjectRootVariables {
+		if rootAt, ok := hookRootAtEnd(before, "$"+variable+"/"); ok {
+			return rootAt, true
+		}
+		if rootAt, ok := hookRootAtEnd(before, "${"+variable+"}/"); ok {
+			return rootAt, true
 		}
 	}
 	return start, false

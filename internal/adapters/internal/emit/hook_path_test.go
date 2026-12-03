@@ -2,6 +2,16 @@ package emit
 
 import "testing"
 
+func TestHookPaths_DefaultForUndeclaredTarget(t *testing.T) {
+	const target = "external-test"
+	command := RewriteHookDirectories(`sh "$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/guard.sh"`, target)
+	got := RewriteHookProjectRoot(command, target, gitHookRoot, nil)
+	want := `sh "$(git rev-parse --show-toplevel)/.external-test/hooks/guard.sh"`
+	if got != want {
+		t.Errorf("external hook = %q, want %q", got, want)
+	}
+}
+
 func TestRewriteUserHookPath_GrokKeepsNativeDirectPaths(t *testing.T) {
 	for _, tc := range []struct{ name, dir, want string }{
 		{"short Windows name", "C:/Users/RUNNER~1/hooks", "C:/Users/RUNNER~1/hooks/guard.sh"},
