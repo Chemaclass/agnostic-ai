@@ -18,29 +18,30 @@ const CommandSkillPreamble = "This skill is a command. Run it only when the user
 
 var claudeSyntaxOrder = []spec.ClaudeSyntax{spec.ClaudeShell, spec.ClaudeArguments, spec.ClaudePositional}
 
-// claudeSyntaxExpanders lists, per spec kind, the targets whose own docs
-// show them expanding a ClaudeSyntax in that kind's file at project scope.
-var claudeSyntaxExpanders = map[spec.Kind]map[string][]spec.ClaudeSyntax{
-	spec.KindSkill: {
-		"codebuddy": claudeSyntaxOrder,
-		"claude":    claudeSyntaxOrder,
-	},
-	spec.KindCommand: {
-		"codebuddy": claudeSyntaxOrder,
-		"claude":    claudeSyntaxOrder,
-		"opencode":  claudeSyntaxOrder,
-		"codex":     {spec.ClaudeArguments, spec.ClaudePositional},
-		"factory":   {spec.ClaudeArguments},
-		"augment":   {spec.ClaudeArguments},
-		"kiro":      {spec.ClaudeArguments},
-		"pi":        {spec.ClaudeArguments, spec.ClaudePositional},
-	},
+// ClaudeSyntaxSupport lists what a tool expands in project skill and command bodies.
+type ClaudeSyntaxSupport struct {
+	Skills   []spec.ClaudeSyntax
+	Commands []spec.ClaudeSyntax
 }
+
+func (s ClaudeSyntaxSupport) forKind(kind spec.Kind) []spec.ClaudeSyntax {
+	switch kind {
+	case spec.KindSkill:
+		return s.Skills
+	case spec.KindCommand:
+		return s.Commands
+	default:
+		return nil
+	}
+}
+
+// ClaudeSyntaxFor looks up declarations in the adapter registry.
+var ClaudeSyntaxFor = func(string) ClaudeSyntaxSupport { return ClaudeSyntaxSupport{} }
 
 // ExpandsClaudeSyntax reports whether target expands syntax in a spec of
 // kind the way Claude Code does.
 func ExpandsClaudeSyntax(target string, kind spec.Kind, syntax spec.ClaudeSyntax) bool {
-	return slices.Contains(claudeSyntaxExpanders[kind][target], syntax)
+	return slices.Contains(ClaudeSyntaxFor(target).forKind(kind), syntax)
 }
 
 // ReportClaudeBodySyntax raises one field no-op note per ClaudeSyntax
@@ -50,7 +51,7 @@ func ExpandsClaudeSyntax(target string, kind spec.Kind, syntax spec.ClaudeSyntax
 // in a command written as a skill only get the note, since its preamble
 // carries the arguments.
 func (notes *Notes) ReportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string) error {
-	return notes.reportClaudeBodySyntax(target, kind, entries, mode, false)
+	return notes.reportClaudeBodySyntax(target, kind, entries, mode, ClaudeSyntaxFor(target).forKind(kind), false)
 }
 
 func ReportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string) error {
@@ -65,19 +66,19 @@ func (notes *Notes) ReportUserSkillSyntax(target string, entries []spec.Entry, m
 			trusted = trusted || filepath.Clean(dir) == filepath.Join(home, root, "skills")
 		}
 	}
-	return notes.reportClaudeBodySyntax(target, spec.KindSkill, entries, mode, trusted)
+	return notes.reportClaudeBodySyntax(target, spec.KindSkill, entries, mode, ClaudeSyntaxFor(target).Skills, trusted)
 }
 
 func ReportUserSkillSyntax(target string, entries []spec.Entry, mode, home, dir string) error {
 	return (*Notes)(nil).ReportUserSkillSyntax(target, entries, mode, home, dir)
 }
 
-func (notes *Notes) reportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string, inlineShell bool) error {
+func (notes *Notes) reportClaudeBodySyntax(target string, kind spec.Kind, entries []spec.Entry, mode string, expands []spec.ClaudeSyntax, inlineShell bool) error {
 	if mode == OnUnsupportedSilent {
 		return nil
 	}
 	for _, syntax := range claudeSyntaxOrder {
-		if ExpandsClaudeSyntax(target, kind, syntax) {
+		if slices.Contains(expands, syntax) {
 			continue
 		}
 		var locations []string

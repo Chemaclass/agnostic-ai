@@ -20,6 +20,7 @@ type Capabilities struct {
 	// Supports lists the spec kinds this adapter emits natively.
 	Supports       []spec.Kind
 	Scope          ScopeCapabilities
+	ClaudeSyntax   ClaudeSyntaxSupport
 	ReferenceForms map[string]string
 	// AgentFields lists the portable agent fields from
 	// trackedAgentFields that this adapter writes, or drops under a
@@ -142,7 +143,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 			notes.NoteDroppedSkillFields(c.Target, skills, c.SkillFields)
 		})
 		if err := sess.reportEntryCoverage(b.Skills, mode, func(skills []spec.Entry) error {
-			return notes.ReportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode)
+			return notes.reportClaudeBodySyntax(c.Target, spec.KindSkill, skills, mode, c.ClaudeSyntax.Skills, false)
 		}); err != nil {
 			return err
 		}
@@ -152,7 +153,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 			notes.noteDroppedCommandFields(c, commands)
 		})
 		if err := sess.reportEntryCoverage(b.Commands, mode, func(commands []spec.Entry) error {
-			return notes.ReportClaudeBodySyntax(c.Target, spec.KindCommand, commands, mode)
+			return notes.reportClaudeBodySyntax(c.Target, spec.KindCommand, commands, mode, c.ClaudeSyntax.Commands, false)
 		}); err != nil {
 			return err
 		}

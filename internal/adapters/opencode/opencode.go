@@ -74,6 +74,9 @@ const (
 var commandFrontmatterKeys = []string{"description", "agent", "model", "subtask", "subagent"}
 
 var caps = emit.Capabilities{
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Commands: []spec.ClaudeSyntax{spec.ClaudeShell, spec.ClaudeArguments, spec.ClaudePositional},
+	},
 	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}},
 	Target:        target,
 	Supports:      []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindHook},
@@ -112,6 +115,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 func (Adapter) WritesRulesFile() bool { return true }
 

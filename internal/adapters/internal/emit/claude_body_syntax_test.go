@@ -136,3 +136,19 @@ func TestReportUnsupported_NotesClaudeSyntaxInSkillsAndCommands(t *testing.T) {
 		t.Error("on-unsupported: error must fail on Claude-only body syntax")
 	}
 }
+
+func TestReportUnsupported_UsesDeclaredCommandSyntax(t *testing.T) {
+	caps := Capabilities{
+		Target:       "test-target",
+		Supports:     []spec.Kind{spec.KindCommand},
+		ClaudeSyntax: ClaudeSyntaxSupport{Commands: []spec.ClaudeSyntax{spec.ClaudeArguments}},
+	}
+	command := spec.Entry{Kind: spec.KindCommand, Name: "fix", Path: "commands/fix.md", Body: "Fix $ARGUMENTS.\n"}
+	notes := NewNotes(nil)
+	if err := ReportUnsupported(caps, spec.Bundle{Commands: []spec.Entry{command}}, OnUnsupportedWarn, NewSession(notes)); err != nil {
+		t.Fatal(err)
+	}
+	if got := notes.PendingCoverageNotes(); len(got) > 0 {
+		t.Errorf("declared argument syntax got notes: %v", got)
+	}
+}

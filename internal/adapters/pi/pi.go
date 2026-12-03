@@ -18,6 +18,9 @@ const (
 )
 
 var caps = emit.Capabilities{
+	ClaudeSyntax: emit.ClaudeSyntaxSupport{
+		Commands: []spec.ClaudeSyntax{spec.ClaudeArguments, spec.ClaudePositional},
+	},
 	CommandFields:  emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "model"}, FiltersOverrides: true},
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindRule, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindSettings},
@@ -31,6 +34,8 @@ type Adapter struct{}
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 func (Adapter) WritesRulesFile() bool { return true }
 
