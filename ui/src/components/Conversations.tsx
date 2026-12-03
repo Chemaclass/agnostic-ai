@@ -24,6 +24,7 @@ const SEARCH_NOTE = 'Search covers every conversation, loaded or not.'
 // How long typing pauses before the search goes to the server.
 const SEARCH_PAUSE_MS = 300
 const WORKING_REFRESH_MS = 30_000
+const CATALOG_RETRY_MS = 3_000
 
 const MOCK_OPEN_MESSAGE = 'Mock data: opening a conversation needs agnostic-ai view running.'
 
@@ -355,6 +356,12 @@ export function ConversationsPage() {
     const timer = window.setInterval(refreshWhileWorking, WORKING_REFRESH_MS)
     return () => window.clearInterval(timer)
   }, [refreshWorking])
+  const catalogLoading = app.source.kind === 'api' && pages[0]?.openCodeCatalog?.loading === true
+  useEffect(() => {
+    if (!catalogLoading) return
+    const timer = window.setTimeout(refreshWhileWorking, CATALOG_RETRY_MS)
+    return () => window.clearTimeout(timer)
+  }, [catalogLoading, refresh])
 
   if (needsServer) {
     return (

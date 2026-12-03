@@ -95,6 +95,21 @@ test.describe('conversations', () => {
     await expect(page.getByRole('heading', { name: 'Conversations', exact: true })).toBeVisible()
   })
 
+  test('asks again while the server is still listing OpenCode sessions', async ({ page }) => {
+    let listed = false
+    await mockServer(page, opened, () => {
+      const openCodeCatalog = listed
+        ? { sessions: [{ sessionId: 'native-session', cwd: '/work/repo', title: 'Saved native chat' }] }
+        : { sessions: [], note: 'Still listing OpenCode sessions. Refresh in a moment.', loading: true }
+      listed = true
+      return { json: { ...conversations, openCodeCatalog } }
+    })
+    await page.goto('/')
+    const collection = page.getByRole('region', { name: /Saved OpenCode sessions/ })
+    await expect(collection).toContainText('Still listing')
+    await expect(collection).toContainText('Saved native chat', { timeout: 10_000 })
+  })
+
   test('does not replay saved OpenCode sessions when a new server fails to answer', async ({ page }) => {
     let available = true
     await mockServer(page, opened, () => available ? { json: { ...conversations, openCodeCatalog: { sessions: [

@@ -67,7 +67,7 @@ func (c *openCodeCatalogCache) list(ctx context.Context, directory string, searc
 		c.mu.Unlock()
 	}
 	if value == nil {
-		return &conversations.OpenCodeCatalogView{Sessions: []conversations.OpenCodeSession{}, Note: "Still listing OpenCode sessions. Refresh in a moment."}
+		return &conversations.OpenCodeCatalogView{Sessions: []conversations.OpenCodeSession{}, Note: "Still listing OpenCode sessions. Refresh in a moment.", Loading: true}
 	}
 	view := *value
 	if words := strings.Fields(strings.ToLower(search)); len(words) > 0 {

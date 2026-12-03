@@ -15,6 +15,7 @@ import (
 type OpenCodeCatalogView struct {
 	Sessions []OpenCodeSession `json:"sessions"`
 	Note     string            `json:"note,omitempty"`
+	Loading  bool              `json:"loading,omitempty"`
 }
 
 type OpenCodeSession struct {

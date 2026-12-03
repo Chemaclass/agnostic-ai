@@ -306,7 +306,7 @@ func TestOpenCodeCatalog_AHungAgentDoesNotHoldTheList(t *testing.T) {
 	go func() { listed <- cache.list(context.Background(), "", "") }()
 	select {
 	case view := <-listed:
-		if view == nil || !strings.Contains(view.Note, "Still listing") || view.Sessions == nil {
+		if view == nil || !strings.Contains(view.Note, "Still listing") || !view.Loading || view.Sessions == nil {
 			t.Errorf("list during a hung read = %+v", view)
 		}
 	case <-time.After(2 * time.Second):

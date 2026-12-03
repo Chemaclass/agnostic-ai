@@ -290,6 +290,7 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
         return sessionId && cwd ? [{ sessionId, cwd, title: text(row.title), updatedAt: text(row.updatedAt) }] : []
       }),
       note: text(catalog.note),
+      ...(catalog.loading === true ? { loading: true } : {}),
     } } : {}),
     tools: arr(v.tools).map(normalizeConversationSource),
     conversations: arr(v.conversations).map(normalizeConversation),

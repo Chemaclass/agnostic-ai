@@ -1065,6 +1065,8 @@ export interface ConversationsView {
   openCodeCatalog?: {
     sessions: { sessionId: string; cwd: string; title?: string; updatedAt?: string }[]
     note?: string
+    /** The server's first read has not finished; asking again soon returns its rows. */
+    loading?: boolean
   }
   mailboxWarning?: string
   /** File claims of every session, listed or not: claimed paths, claims whose session is gone, and active conflicts. Absent when no claim and no conflict exists. */
