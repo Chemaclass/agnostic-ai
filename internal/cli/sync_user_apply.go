@@ -344,13 +344,17 @@ func (a *userApply) mkdirAll(dir string) error {
 		}
 		missing = append(missing, d)
 	}
-	err := os.MkdirAll(dir, 0o755)
 	for _, d := range slices.Backward(missing) {
-		if _, statErr := os.Lstat(d); statErr == nil {
+		err := os.Mkdir(d, 0o755)
+		if err == nil {
 			a.done = append(a.done, userPrior{path: d, dir: true})
+			continue
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return err
 		}
 	}
-	return err
+	return os.MkdirAll(dir, 0o755)
 }
 
 func (a *userApply) remove(path string) error {
