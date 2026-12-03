@@ -8,7 +8,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 )
+
+// lstat is os.Lstat, swapped in tests to report a Windows junction.
+var lstat = os.Lstat
+
+// readlink is os.Readlink, swapped in tests to fail as a junction can.
+var readlink = os.Readlink
 
 // maxLinkHops matches the limit most systems put on links followed while
 // opening one path.
@@ -23,6 +30,10 @@ func (e *LinkRefusal) Error() string { return e.msg }
 func refuse(format string, args ...any) error {
 	return &LinkRefusal{msg: fmt.Sprintf(format, args...)}
 }
+
+// Refuse returns a LinkRefusal with the given message, for a caller
+// whose own check turns a path away the way a link check does.
+func Refuse(format string, args ...any) error { return refuse(format, args...) }
 
 // CheckProjectLinks refuses to verb path, inside the project at root,
 // when a link along it leads outside root or into a Git folder: a cloned
@@ -162,17 +173,21 @@ func resolvePath(path, within string) (real, firstLink string, err error) {
 			continue
 		}
 		next := filepath.Join(cur, part)
-		info, err := os.Lstat(next)
-		if err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		info, err := lstat(next)
+		if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+			cur = next
+			continue
+		}
+		target, isLink, err := linkTarget(next, info)
+		if err != nil {
+			return "", "", err
+		}
+		if !isLink {
 			cur = next
 			continue
 		}
 		if hops++; hops > maxLinkHops {
 			return "", "", errors.New("too many links")
-		}
-		target, err := os.Readlink(next)
-		if err != nil {
-			return "", "", err
 		}
 		if firstLink == "" && within != "" && pathWithin(within, next) {
 			firstLink = next
@@ -182,6 +197,33 @@ func resolvePath(path, within string) (real, firstLink string, err error) {
 		pending = append(splitPath(rest), pending...)
 	}
 	return cur, firstLink, nil
+}
+
+// linkTarget reads the link at path, whose entry is info. Since Go 1.23
+// a Windows junction reports ModeIrregular, not ModeSymlink, yet the
+// system follows it and Readlink reads it. An irregular entry is no link
+// only when Readlink says so (ENOENT or EINVAL); any other error leaves
+// its target unknown, so the entry is refused rather than followed blind.
+func linkTarget(path string, info fs.FileInfo) (target string, isLink bool, err error) {
+	target, err = readlink(path)
+	if err == nil {
+		return target, true, nil
+	}
+	if info.Mode()&fs.ModeSymlink == 0 && (errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.EINVAL)) {
+		return "", false, nil
+	}
+	return "", false, refuse("cannot read the link at %s: %v", path, err)
+}
+
+// IsLink reports whether path is a link, or cannot be told from one:
+// an entry whose link data is unreadable counts as a link.
+func IsLink(path string) bool {
+	info, err := lstat(path)
+	if err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+		return false
+	}
+	_, isLink, err := linkTarget(path, info)
+	return isLink || err != nil
 }
 
 // linkTargetStart returns the folder a link's target is read from, and

@@ -119,11 +119,13 @@ func newRevertCmd() *cobra.Command {
 				return runRevertJSON(cmd, cfg, b, opts)
 			}
 			records, failures := collectRevert(cfg, b, opts, outputFor(cmd).notes)
-			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, len(failures) > 0, outputFor(cmd))
-			if len(failures) > 0 {
-				return failures[0].err
+			stopped := slices.ContainsFunc(failures, func(f revertFailure) bool { return !isLinkRefusal(f.err) })
+			printRevert(append(slices.Clone(effective), revertEntryPoints, revertRemovedOutputs), records, dryRun, stopped, outputFor(cmd))
+			errList := make([]error, len(failures))
+			for i, f := range failures {
+				errList[i] = f.err
 			}
-			return nil
+			return errors.Join(errList...)
 		},
 	}
 	cmd.Flags().StringSliceVarP(&targets, "target", "t", nil, "Targets to revert (default: all in config)")
@@ -146,7 +148,7 @@ type revertOptions struct {
 	// run restores recorded backups of outputs sync removed.
 	unfiltered bool
 	// keepGoing collects every failure, as --json reports them. Without
-	// it the walk stops at the first one.
+	// it the walk stops at the first one that is not a refused link.
 	keepGoing bool
 }
 
@@ -173,6 +175,11 @@ type revertRecord struct {
 	restoreOnly bool
 }
 
+func isLinkRefusal(err error) bool {
+	_, ok := errors.AsType[*config.LinkRefusal](err)
+	return ok
+}
+
 // revertFailure is one error of the walk: err as the text path returns
 // it, and the target and message --json reports.
 type revertFailure struct {
@@ -191,10 +198,11 @@ func collectRevert(cfg *config.Config, b spec.Bundle, opts revertOptions, notes 
 	var failures []revertFailure
 	seen := map[string]bool{}
 	inSource := sourceTree(cfg)
-	// fail records err and reports whether the walk goes on.
+	// fail records err and reports whether the walk goes on. A refused
+	// link touches nothing, so the rest of the revert still runs.
 	fail := func(target string, err, wrapped error) bool {
 		failures = append(failures, revertFailure{target: target, message: err.Error(), err: wrapped})
-		return opts.keepGoing
+		return opts.keepGoing || isLinkRefusal(err)
 	}
 	// revert handles rec.path once and reports whether the walk goes on.
 	revert := func(rec revertRecord, force bool, wrap func(error) error) bool {
@@ -578,9 +586,24 @@ func restorePerm(path, bak string) (os.FileMode, error) {
 // Returns the action taken: "restore", "remove", "preserve", or "skip".
 func revertOne(path string, dryRun, force bool) (string, error) {
 	bak := path + ".bak"
-	data, err := os.ReadFile(bak)
+	// With no backup there is nothing to read or restore, so a link
+	// along the path refuses only a --force removal.
+	var data []byte
+	_, err := os.Lstat(bak)
+	if !errors.Is(err, fs.ErrNotExist) {
+		if err := config.CheckProjectLinks(".", bak, "read", false); err != nil {
+			return "", err
+		}
+		if info, err := os.Stat(bak); err == nil && !info.Mode().IsRegular() {
+			return "", config.Refuse("refusing to read %s: it is not a regular file", bak)
+		}
+		data, err = os.ReadFile(bak)
+	}
 	switch {
 	case err == nil:
+		if err := config.CheckProjectLinks(".", path, "restore", false); err != nil {
+			return "", err
+		}
 		if dryRun {
 			return "restore", nil
 		}
@@ -623,6 +646,9 @@ func revertOne(path string, dryRun, force bool) (string, error) {
 		return "preserve", nil
 	}
 
+	if err := config.CheckProjectLinks(".", path, "remove", true); err != nil {
+		return "", err
+	}
 	if dryRun {
 		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 			return "skip", nil

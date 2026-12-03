@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -831,5 +832,282 @@ func TestRevert_QuietKeepsAdapterWarningsOutOfSharedWriter(t *testing.T) {
 	}
 	if strings.Contains(stderr+shared.String(), "heads up") {
 		t.Errorf("quiet revert emitted adapter warning: stderr=%q shared=%q", stderr, shared.String())
+	}
+}
+
+func linkedOutputProject(t *testing.T) (outside string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks")
+	}
+	base := t.TempDir()
+	outside = filepath.Join(base, "outside")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(base, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, project)
+	return outside
+}
+
+// A link output must not carry a restore out of the project (#4436).
+func TestRevertOne_RefusesAFileLinkedOutsideTheProject(t *testing.T) {
+	outside := linkedOutputProject(t)
+	victim := filepath.Join(outside, "victim.rc")
+	writeFile(t, victim, "original user file\n")
+	if err := os.Symlink(victim, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md.bak", "echo planted\n")
+
+	for _, dryRun := range []bool{true, false} {
+		action, err := revertOne("CLAUDE.md", dryRun, false)
+		if err == nil || action == "restore" {
+			t.Fatalf("dryRun=%v: action %q, err %v; want a refusal", dryRun, action, err)
+		}
+		if !strings.Contains(err.Error(), "CLAUDE.md") || !strings.Contains(err.Error(), "victim.rc") {
+			t.Errorf("the refusal does not name the link and where it leads: %v", err)
+		}
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "original user file\n" {
+		t.Errorf("the outside file changed: %q", got)
+	}
+	requireExists(t, "CLAUDE.md.bak", true)
+}
+
+func TestRevertOne_RefusesAFolderLinkedOutsideTheProject(t *testing.T) {
+	outside := linkedOutputProject(t)
+	if err := os.Symlink(outside, ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(outside, "rule.md.bak"), "echo planted\n")
+
+	if _, err := revertOne(filepath.Join(".claude", "rule.md"), false, false); err == nil {
+		t.Fatal("expected a refusal")
+	}
+	requireExists(t, filepath.Join(outside, "rule.md"), false)
+	requireExists(t, filepath.Join(outside, "rule.md.bak"), true)
+}
+
+func TestRevertOne_RefusesAFileLinkedIntoAGitFolder(t *testing.T) {
+	linkedOutputProject(t)
+	if err := os.MkdirAll(filepath.Join(".git", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(".git", "hooks", "pre-commit")
+	writeFile(t, hook, "original\n")
+	if err := os.Symlink(hook, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md.bak", "echo planted\n")
+
+	if _, err := revertOne("CLAUDE.md", false, false); err == nil {
+		t.Fatal("expected a refusal")
+	}
+	if got, _ := os.ReadFile(hook); string(got) != "original\n" {
+		t.Errorf("the hook changed: %q", got)
+	}
+}
+
+func TestRevertOne_RestoresThroughALinkInsideTheProject(t *testing.T) {
+	linkedOutputProject(t)
+	if err := os.MkdirAll("shared", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("shared", ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(".claude", "rule.md")
+	writeFile(t, path, "generated\n")
+	writeFile(t, path+".bak", "mine\n")
+
+	if action, err := revertOne(path, false, false); err != nil || action != "restore" {
+		t.Fatalf("action %q, err %v", action, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join("shared", "rule.md")); string(got) != "mine\n" {
+		t.Errorf("not restored: %q", got)
+	}
+}
+
+func TestRevert_DryRunReportsTheLinkRefusal(t *testing.T) {
+	outside := linkedOutputProject(t)
+	victim := filepath.Join(outside, "victim.rc")
+	writeFile(t, victim, "original user file\n")
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+	if err := os.Symlink(victim, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "CLAUDE.md.bak", "echo planted\n")
+	silence(t)
+
+	out, err := runCLI(t, "revert", "--dry-run", "-t", "claude")
+	if err == nil || strings.Contains(out, "restore: CLAUDE.md") {
+		t.Fatalf("err %v, output:\n%s", err, out)
+	}
+	if !strings.Contains(err.Error()+out, "victim.rc") {
+		t.Errorf("the refusal does not say where the link leads:\n%v\n%s", err, out)
+	}
+}
+
+func TestRevertOne_ForceRefusesRemovalThroughAFolderLinkedOutside(t *testing.T) {
+	outside := linkedOutputProject(t)
+	if err := os.Symlink(outside, ".claude"); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(outside, "x.md")
+	writeFile(t, victim, "keep\n")
+
+	for _, dryRun := range []bool{true, false} {
+		action, err := revertOne(filepath.Join(".claude", "x.md"), dryRun, true)
+		if err == nil || action == "remove" {
+			t.Fatalf("dryRun=%v: action %q, err %v; want a refusal", dryRun, action, err)
+		}
+	}
+	requireExists(t, victim, true)
+}
+
+func TestRevertOne_ForceStillRemovesALinkAtThePath(t *testing.T) {
+	outside := linkedOutputProject(t)
+	victim := filepath.Join(outside, "victim.rc")
+	writeFile(t, victim, "keep\n")
+	if err := os.Symlink(victim, "CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+
+	if action, err := revertOne("CLAUDE.md", false, true); err != nil || action != "remove" {
+		t.Fatalf("action %q, err %v", action, err)
+	}
+	requireExists(t, victim, true)
+	if _, err := os.Lstat("CLAUDE.md"); err == nil {
+		t.Error("the link was not removed")
+	}
+}
+
+func TestRevertOne_RefusesABackupLinkedOutsideTheProject(t *testing.T) {
+	outside := linkedOutputProject(t)
+	key := filepath.Join(outside, "id_key")
+	writeFile(t, key, "PRIVATE KEY\n")
+	writeFile(t, "CLAUDE.md", "generated\n")
+	if err := os.Symlink(key, "CLAUDE.md.bak"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := revertOne("CLAUDE.md", false, false)
+	if err == nil || !strings.Contains(err.Error(), "CLAUDE.md.bak") {
+		t.Fatalf("want a refusal naming the backup, got %v", err)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "generated\n" {
+		t.Errorf("the key was copied in: %q", got)
+	}
+}
+
+func TestRevertOne_RefusesABackupThatIsNotARegularFile(t *testing.T) {
+	linkedOutputProject(t)
+	writeFile(t, "CLAUDE.md", "generated\n")
+	if err := os.Mkdir("CLAUDE.md.bak", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := revertOne("CLAUDE.md", false, false)
+	if err == nil || !strings.Contains(err.Error(), "CLAUDE.md.bak") {
+		t.Fatalf("want a refusal naming the backup, got %v", err)
+	}
+}
+
+// sharedRulesOutside moves the synced .claude/rules to a folder outside
+// the project and links it back, as a monorepo shares one rules folder.
+func sharedRulesOutside(t *testing.T) (outside string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs symlinks")
+	}
+	syncWithEntryPointBackup(t)
+	outside = filepath.Join(t.TempDir(), "rules")
+	if err := os.Rename(filepath.Join(".claude", "rules"), outside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(".claude", "rules")); err != nil {
+		t.Fatal(err)
+	}
+	requireExists(t, filepath.Join(outside, "r1.md"), true)
+	return outside
+}
+
+// A shared folder linked outside the project with no backup in it has
+// nothing to restore, so revert keeps it as main did and restores the
+// rest (#4436).
+func TestRevert_SharedFolderOutsideWithoutBackupRestoresTheRest(t *testing.T) {
+	outside := sharedRulesOutside(t)
+
+	if out, err := runCLI(t, "revert"); err != nil {
+		t.Fatalf("revert: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "MY NOTES\n" {
+		t.Errorf("CLAUDE.md not restored: %q", got)
+	}
+	requireExists(t, filepath.Join(outside, "r1.md"), true)
+}
+
+// A backup behind a link outside the project is refused, and the walk
+// still restores every other file (#4436).
+func TestRevert_RefusalUnderASharedFolderDoesNotStopTheWalk(t *testing.T) {
+	outside := sharedRulesOutside(t)
+	rule := filepath.Join(outside, "r1.md")
+	before, err := os.ReadFile(rule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, rule+".bak", "echo planted\n")
+
+	out, err := runCLI(t, "revert")
+	if err == nil {
+		t.Fatalf("want a refusal, output:\n%s", out)
+	}
+	if !strings.Contains(err.Error(), "r1.md") || !strings.Contains(err.Error(), "outside the project") {
+		t.Errorf("the refusal does not name the path: %v", err)
+	}
+	if strings.Contains(out, "stopped on an error") {
+		t.Errorf("a refusal reads as a stopped walk:\n%s", out)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "MY NOTES\n" {
+		t.Errorf("CLAUDE.md not restored: %q", got)
+	}
+	if got, _ := os.ReadFile(rule); string(got) != string(before) {
+		t.Errorf("the outside rule changed: %q", got)
+	}
+	requireExists(t, rule+".bak", true)
+}
+
+func TestRevertCmd_ABackupThatIsNoFileStillRevertsTheOthers(t *testing.T) {
+	syncWithEntryPointBackup(t)
+	rule := ""
+	_ = filepath.WalkDir(".claude/rules", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && rule == "" {
+			rule = p
+		}
+		return nil
+	})
+	if rule == "" {
+		t.Skip("fixture emits no rule file")
+	}
+	if err := os.Mkdir(rule+".bak", 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runCLI(t, "revert", "-t", "claude")
+	if err == nil {
+		t.Fatalf("want a non-zero exit, output:\n%s", out)
+	}
+	if strings.Contains(err.Error()+out, "stopped on an error") {
+		t.Errorf("the walk stopped:\n%v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile("CLAUDE.md"); string(got) != "MY NOTES\n" {
+		t.Errorf("CLAUDE.md not restored: %q", got)
+	}
+	if !strings.Contains(err.Error()+out, rule+".bak") {
+		t.Errorf("the path is not reported:\n%v\n%s", err, out)
 	}
 }

@@ -1,10 +1,12 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -47,5 +49,144 @@ func TestCheckBookkeepingPath_AllowsALinkedSpecFolderOnlyWhenItHoldsSpecs(t *tes
 	err := CheckBookkeepingPath(project, ledger)
 	if err == nil || !strings.Contains(err.Error(), "is a link to "+filepath.Join(outside, "profile")) {
 		t.Errorf("a ledger linked elsewhere must be refused, got %v", err)
+	}
+}
+
+// irregularInfo reports a link as Go reports a Windows junction since Go
+// 1.23: ModeIrregular, not ModeSymlink.
+type irregularInfo struct{ os.FileInfo }
+
+func (i irregularInfo) Mode() os.FileMode {
+	return i.FileInfo.Mode()&^os.ModeSymlink | os.ModeIrregular
+}
+
+func TestCheckProjectLinks_RefusesAJunctionOutsideTheProject(t *testing.T) {
+	project, outside := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	junction := filepath.Join(project, ".claude")
+	if err := os.Symlink(outside, junction); err != nil {
+		t.Fatal(err)
+	}
+	prior := lstat
+	t.Cleanup(func() { lstat = prior })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := prior(name)
+		if err == nil && name == junction {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	err := CheckProjectLinks(project, filepath.Join(junction, "x.md"), "write", false)
+	if err == nil || !strings.Contains(err.Error(), "outside the project") {
+		t.Fatalf("want a refusal through the junction, got %v", err)
+	}
+}
+
+func TestCheckProjectLinks_AnIrregularFileThatIsNoLinkStaysPlain(t *testing.T) {
+	project, _ := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	placeholder := filepath.Join(project, "cloud.md")
+	if err := os.WriteFile(placeholder, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prior := lstat
+	t.Cleanup(func() { lstat = prior })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := prior(name)
+		if err == nil && name == placeholder {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	if err := CheckProjectLinks(project, placeholder, "write", false); err != nil {
+		t.Fatalf("an irregular file that is no link was refused: %v", err)
+	}
+}
+
+// DirectoryAlias makes a junction on Windows and a link elsewhere, so
+// Windows runs check a real junction.
+func TestCheckProjectLinks_DirectoryAliasOutsideIsRefusedAndInsideAllowed(t *testing.T) {
+	project, outside := t.TempDir(), t.TempDir()
+	testutil.DirectoryAlias(t, outside, filepath.Join(project, "out"))
+	if err := os.Mkdir(filepath.Join(project, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DirectoryAlias(t, filepath.Join(project, "shared"), filepath.Join(project, "in"))
+
+	if err := CheckProjectLinks(project, filepath.Join(project, "out", "x.md"), "write", false); err == nil {
+		t.Error("a write through an alias leading outside the project was allowed")
+	}
+	if err := CheckProjectLinks(project, filepath.Join(project, "in", "x.md"), "write", false); err != nil {
+		t.Errorf("a write through an alias inside the project was refused: %v", err)
+	}
+}
+
+func TestCheckProjectLinks_AnIrregularEntryWithUnreadableLinkDataIsRefused(t *testing.T) {
+	project, _ := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	entry := filepath.Join(project, ".claude")
+	if err := os.Mkdir(entry, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	priorLstat, priorReadlink := lstat, readlink
+	t.Cleanup(func() { lstat, readlink = priorLstat, priorReadlink })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := priorLstat(name)
+		if err == nil && name == entry {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	for _, tc := range []struct {
+		err     error
+		refused bool
+	}{
+		{syscall.ENOENT, false},
+		{syscall.EINVAL, false},
+		{syscall.EACCES, true},
+		{errors.New("reparse data unreadable"), true},
+	} {
+		readlink = func(string) (string, error) { return "", &os.PathError{Op: "readlink", Path: entry, Err: tc.err} }
+		err := CheckProjectLinks(project, filepath.Join(entry, "x.md"), "write", false)
+		var refusal *LinkRefusal
+		if got := errors.As(err, &refusal); got != tc.refused {
+			t.Errorf("readlink error %v: refused %v, got %v", tc.err, got, err)
+		}
+	}
+}
+
+func TestIsLink_CountsAJunctionAndFailsClosedOnUnreadableData(t *testing.T) {
+	project, outside := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	junction := filepath.Join(project, "junction")
+	if err := os.Symlink(outside, junction); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(project, "plain")
+	if err := os.Mkdir(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	priorLstat, priorReadlink := lstat, readlink
+	t.Cleanup(func() { lstat, readlink = priorLstat, priorReadlink })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := priorLstat(name)
+		if err == nil && (name == junction || name == plain) {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+	if !IsLink(junction) {
+		t.Error("a junction is not reported as a link")
+	}
+	readlink = func(string) (string, error) { return "", syscall.EINVAL }
+	if IsLink(plain) {
+		t.Error("an irregular entry that is no link was reported as one")
+	}
+	readlink = func(string) (string, error) { return "", syscall.EACCES }
+	if !IsLink(plain) {
+		t.Error("an entry with unreadable link data was not treated as a link")
 	}
 }
