@@ -323,7 +323,7 @@ func RulesInEntryPoint(cfg *config.Config, b spec.Bundle, target string) map[str
 	vals := emit.VarsFor(cfg, target)
 	for i := range own {
 		own[i].Body, _ = emit.ExpandVars(own[i].Body, vals)
-		own[i].Body, _ = emit.ExpandRefs(own[i].Body, emit.RefForms[target])
+		own[i].Body, _ = emit.ExpandRefs(own[i].Body, referenceFormsFor(target))
 	}
 	skipped := entryPointRules(cfg, b, target, own)
 	names := make(map[string]bool, len(skipped))

@@ -113,10 +113,13 @@ const reviewOverBudgetReason = "Cursor Bugbot caps the BUGBOT.md files one revie
 const reviewTooLongSurface = "Bugbot's review in full"
 
 var caps = emit.Capabilities{
-	SkillFields: emit.SkillFieldCoverage{Markdown: skillMarkdown},
-	Target:      target,
-	Supports:    []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindReview, spec.KindEnvironment, spec.KindIgnore, spec.KindSettings},
-	AgentFields: []string{"background"},
+	// https://cursor.com/docs/subagents.md#explicit-invocation
+	// https://cursor.com/docs/skills.md
+	ReferenceForms: map[string]string{emit.RefAgent: "the %s subagent", emit.RefSkill: "/%s"},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: skillMarkdown},
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindReview, spec.KindEnvironment, spec.KindIgnore, spec.KindSettings},
+	AgentFields:    []string{"background"},
 	AgentFieldReasons: map[string]string{
 		"effort": `Cursor has no effort key; put it in the model id, e.g. model: {cursor: "claude-opus-5[effort=high]"}`,
 	},
@@ -150,6 +153,8 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
+
+func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
 func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels }
