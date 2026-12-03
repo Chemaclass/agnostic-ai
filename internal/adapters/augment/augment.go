@@ -214,6 +214,8 @@ var specVariablePaths = emit.VariablePaths{
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+func (Adapter) LoadsEntryPointRules(*config.Config) bool { return true }
+
 func (Adapter) WritesRulesFile() bool { return true }
 
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }

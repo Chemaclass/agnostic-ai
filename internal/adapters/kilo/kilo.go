@@ -260,6 +260,8 @@ func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
 
+func (Adapter) LoadsEntryPointRules(*config.Config) bool { return true }
+
 var specVariablePaths = emit.VariablePaths{SkillsDir: defaultSkillsDir,
 	AgentsDir: defaultAgentsDir,
 	RulesDir:  defaultRulesDir,

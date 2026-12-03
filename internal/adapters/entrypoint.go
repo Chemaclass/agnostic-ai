@@ -52,6 +52,7 @@ func ConventionalEntryPointPaths() []string {
 func init() {
 	emit.RulesFileSupportFor = rulesFileSupportFor
 	emit.InlineRulesFor = inlineRulesFor
+	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
 }
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
@@ -332,9 +333,15 @@ func RootInstructionsPath(cfg *config.Config, target string) string {
 }
 
 // TraeReadsEntryPoint reports whether the user declared that Trae reads
-// AGENTS.md (re-exported from the emit layer).
+// AGENTS.md.
 func TraeReadsEntryPoint(cfg *config.Config) bool {
-	return emit.TraeReadsEntryPoint(cfg)
+	return loadsEntryPointRules(cfg, "trae")
+}
+
+func loadsEntryPointRules(cfg *config.Config, target string) bool {
+	adapter, _ := Get(target)
+	reader, ok := adapter.(interface{ LoadsEntryPointRules(*config.Config) bool })
+	return ok && reader.LoadsEntryPointRules(cfg)
 }
 
 // RuleInEntryPoint reports whether target skips its own file for rule r
