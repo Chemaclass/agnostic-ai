@@ -157,13 +157,12 @@ func refuseLoosening(edit func([]byte) ([]byte, error), loosens func(before, aft
 // that runs more than default, an allow rule, or a native key under
 // x-<tool>. The edited file's list falls back to the default list for
 // the shared config and to the shared list for the personal one.
+// Specs load only when a tool turns on, and specs that fail to load
+// count as loosening.
 func (h *editHandler) targetsLoosen(where editAudience) (func(before, after []byte) bool, error) {
-	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
-	if err != nil {
-		return nil, err
-	}
 	fallback := h.defaultTargets()
 	if where == audiencePersonal {
+		var err error
 		if fallback, _, err = h.teamTargets(); err != nil {
 			return nil, err
 		}
@@ -174,15 +173,17 @@ func (h *editHandler) targetsLoosen(where editAudience) (func(before, after []by
 		}
 		return fallback
 	}
-	settings := scope.bundle.Settings
 	return func(before, after []byte) bool {
 		was := listIn(before)
-		for _, target := range listIn(after) {
-			if !slices.Contains(was, target) && userSettingsLoosen(target, settings) {
-				return true
-			}
+		added := slices.DeleteFunc(listIn(after), func(target string) bool { return slices.Contains(was, target) })
+		if len(added) == 0 {
+			return false
 		}
-		return false
+		scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+		if err != nil {
+			return true
+		}
+		return slices.ContainsFunc(added, func(target string) bool { return userSettingsLoosen(target, scope.bundle.Settings) })
 	}, nil
 }
 

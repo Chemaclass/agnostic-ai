@@ -357,3 +357,15 @@ func TestPermissionProof_UserEditTargetsResetThatBringsAToolBackNeedsProof(t *te
 		t.Fatalf("a refused reset changed the file: %q", got)
 	}
 }
+
+func TestPermissionProof_UserEditTargetsWithABrokenSpec(t *testing.T) {
+	h, _, source := userModeHandler(t, "name: bad\npermissions: [\n")
+	config := filepath.Join(source, "agnostic-ai.yaml")
+	writeFile(t, config, "version: 1\ntargets: [codebuddy]\n")
+	if rec := postEdit(t, h, editTargetsPath, `{"audience":"shared","name":"claude","enabled":true}`, nil); rec.Code == http.StatusOK {
+		t.Fatalf("enable without proof = %d %s", rec.Code, rec.Body)
+	}
+	if got := readProjectFile(t, config); got != "version: 1\ntargets: [codebuddy]\n" {
+		t.Fatalf("a refused enable changed the config: %q", got)
+	}
+}
