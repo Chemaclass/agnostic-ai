@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -1031,7 +1032,8 @@ func reportHook(out io.Writer, block hookBlock, path string, written hookWrite, 
 // (block.file): a new sh script when there is none, nothing when the
 // hook already holds block, and otherwise block appended to the hook.
 // Every refusal comes from planHook, before anything is written. The
-// hook is executable afterwards, or the error says it is not.
+// hook is replaced whole, so a failed write leaves the earlier one. It
+// is executable afterwards, or the error says it is not.
 func writeHookAt(dir string, block hookBlock) (hookWrite, error) {
 	written, content, err := planHook(dir, block)
 	if err != nil {
@@ -1042,8 +1044,8 @@ func writeHookAt(dir string, block hookBlock) (hookWrite, error) {
 	}
 	path := filepath.Join(dir, block.file)
 	if written != hookUnchanged {
-		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-			return 0, fmt.Errorf("%s: %w", path, err)
+		if err := atomicfile.Write(path, []byte(content), 0o755); err != nil {
+			return 0, err
 		}
 	}
 	return written, makeHookExecutable(path)
