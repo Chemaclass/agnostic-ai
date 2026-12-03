@@ -467,7 +467,7 @@ export function ConversationsPage() {
       })}
       {catalog && <section className="block conversation-group" aria-labelledby="opencode-catalog-title">
         <h2 id="opencode-catalog-title">Saved OpenCode sessions <span className="muted kind-count">{catalogCount}</span></h2>
-        <p className="muted">OpenCode 1.19.6 lists up to 100 sessions from its current project.</p>
+        <p className="muted">OpenCode lists up to 100 sessions from its current project.</p>
         {catalog.note ? <p>{catalog.note}</p> : catalogCount === 0 ? <p>No matching OpenCode sessions.</p> :
           <ul className="conversation-list">{catalog.sessions.map((session) => <li key={session.sessionId}>
             <strong>{session.title || session.sessionId}</strong>
