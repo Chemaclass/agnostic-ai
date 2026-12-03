@@ -125,7 +125,7 @@ func checkRewrite(before, after []byte, targets []string) error {
 	}
 	delete(was, "targets")
 	delete(now, "targets")
-	if !reflect.DeepEqual(was, now) {
+	if (len(was) > 0 || len(now) > 0) && !reflect.DeepEqual(was, now) {
 		return errors.New("rewritten config changed other keys")
 	}
 	return nil
@@ -136,6 +136,9 @@ func findTargetsNode(doc *yaml.Node) (key, value *yaml.Node, err error) {
 		return nil, nil, nil
 	}
 	root := doc.Content[0]
+	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" && root.Value == "" {
+		return nil, nil, nil
+	}
 	if root.Kind != yaml.MappingNode {
 		return nil, nil, errors.New("config must be a mapping")
 	}

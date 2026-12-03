@@ -225,6 +225,24 @@ func TestPersistTargets_Layouts(t *testing.T) {
 			targets: []string{"codex"},
 			want:    "version: 1\nsources:\n  targets:\n    - nested\n\ntargets:\n  - codex\n",
 		},
+		{
+			name:    "empty file",
+			initial: "",
+			targets: []string{"codex"},
+			want:    "\ntargets:\n  - codex\n",
+		},
+		{
+			name:    "only a comment",
+			initial: "# yaml-language-server: $schema=schema.json\n",
+			targets: []string{"codex"},
+			want:    "# yaml-language-server: $schema=schema.json\n\ntargets:\n  - codex\n",
+		},
+		{
+			name:    "only a document marker",
+			initial: "---\n",
+			targets: []string{"codex"},
+			want:    "---\n\ntargets:\n  - codex\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
