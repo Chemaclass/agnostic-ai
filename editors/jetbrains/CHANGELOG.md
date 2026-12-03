@@ -5,6 +5,7 @@ in this file.
 
 ## Unreleased
 
+- Sync, Render and the drift status bar no longer report a timeout when the CLI prints more than the pipe holds. The plugin now reads the output while the command runs (#4445).
 - The drift status bar runs no CLI command in a project you have not trusted. It shows `not trusted` and checks once you trust the project (#4438).
 - Read `agnostic-ai.yaml` as well as the legacy `agnostic.config.yaml`,
   preferring the new name like the CLI. Projects on the new name get root
