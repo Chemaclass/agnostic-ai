@@ -177,9 +177,10 @@ func refuseLoosening(edit func([]byte) ([]byte, error), loosens func(before, aft
 }
 
 // targetsLoosen builds the check that a user-level targets edit turns on
-// a tool the loaded settings specs let do more without asking: a mode
+// a tool the loaded specs let do more without asking: a settings mode
 // that runs more than default, an allow rule, or a native key under
-// x-<tool>. The edited file's list falls back to the default list for
+// x-<tool>, or a hook, MCP server, or agent that userSpecsActUnasked
+// counts. The edited file's list falls back to the default list for
 // the shared config and to the shared list for the personal one.
 // Specs load only when a tool turns on, and specs that fail to load
 // count as loosening.
@@ -207,7 +208,9 @@ func (h *editHandler) targetsLoosen(where editAudience) (func(before, after []by
 		if err != nil {
 			return true
 		}
-		return slices.ContainsFunc(added, func(target string) bool { return userSettingsLoosen(target, scope.bundle.Settings) })
+		return slices.ContainsFunc(added, func(target string) bool {
+			return userSettingsLoosen(target, scope.bundle.Settings) || userSpecsActUnasked(target, scope.bundle)
+		})
 	}, nil
 }
 
@@ -231,4 +234,42 @@ func userSettingsLoosen(target string, settings []spec.Entry) bool {
 	}
 	reaching := slices.DeleteFunc(slices.Clone(settings), func(e spec.Entry) bool { return !e.EmitsTo(target) })
 	return len(customUserSettings(target, f, reaching)) > 0
+}
+
+// userSpecsActUnasked says whether a hook, an MCP server, or an agent with
+// its own hooks or a mode that runs more than default reaches target at
+// user level. Built-in specs do not count.
+func userSpecsActUnasked(target string, bundle spec.Bundle) bool {
+	g, ok := userTargets[target]
+	if !ok {
+		return false
+	}
+	reaches := func(e spec.Entry) bool { return e.Layer != layerNameBuiltin && e.EmitsTo(target) }
+	if (g.hooks != "" || g.hooksDir != "") && slices.ContainsFunc(bundle.Hooks, reaches) {
+		return true
+	}
+	if g.mcp.path != "" && g.mcp.retired == "" && slices.ContainsFunc(bundle.MCPs, reaches) {
+		return true
+	}
+	return g.agents != "" && slices.ContainsFunc(bundle.Agents, func(e spec.Entry) bool { return reaches(e) && agentActsUnasked(e.Meta, target) })
+}
+
+// agentActsUnasked says whether agent fields, portable or under
+// x-<target>, give the agent hooks or a mode that runs more than default.
+func agentActsUnasked(meta map[string]any, target string) bool {
+	fields := []map[string]any{meta}
+	if native, ok := meta["x-"+target].(map[string]any); ok {
+		fields = append(fields, native)
+	}
+	for _, f := range fields {
+		if _, ok := f["hooks"]; ok {
+			return true
+		}
+		if mode, ok := f["permissionMode"]; ok {
+			if text, _ := mode.(string); permissionModeLoosened("default", text) {
+				return true
+			}
+		}
+	}
+	return false
 }
