@@ -329,9 +329,6 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		}
 		return nil
 	}
-	if err := refuseSharedOutput(cur, content, mode, enforceMode); err != nil {
-		return err
-	}
 	// A file already found there proves its folder exists, so an
 	// unchanged output costs no extra call.
 	ensureParent := func() error {
@@ -369,6 +366,10 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			s.txLog = append(s.txLog, txEntry{path: backupPath})
 			s.mu.Unlock()
 		}
+	}
+
+	if err := refuseSharedOutput(cur, content, mode, enforceMode); err != nil {
+		return err
 	}
 
 	// Detailed recording: inspect existing content to classify the action.
