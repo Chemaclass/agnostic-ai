@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
@@ -386,5 +387,25 @@ func TestUse_AQuietRunKeepsTheListAnEarlierQuietSyncLeft(t *testing.T) {
 	}
 	if strings.Contains(out, "gemini now reads") {
 		t.Errorf("the sync listed the tool a quiet use added:\n%s", out)
+	}
+}
+
+// A targets list with items at column 0 is valid YAML, so use keeps the
+// config loadable and holding exactly the old and new tool (#4409).
+func TestUse_KeepsAColumnZeroTargetsListLoadable(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets:\n- claude\n")
+
+	out, err := runCLI(t, "use", "codex")
+	if err != nil {
+		t.Fatalf("use codex: %v\n%s", err, out)
+	}
+
+	cfg, err := config.Load(".")
+	if err != nil {
+		t.Fatalf("config no longer loads: %v\n%s", err, readFile(t, "agnostic-ai.yaml"))
+	}
+	if !slices.Equal(cfg.Targets, []string{"claude", "codex"}) {
+		t.Errorf("targets = %v", cfg.Targets)
 	}
 }

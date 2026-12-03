@@ -1,9 +1,16 @@
 package config
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 // PersistTargets rewrites the `targets:` block in the project's base
@@ -11,7 +18,11 @@ import (
 // agnostic.config.yaml). Comments, header lines (e.g.
 // `yaml-language-server:`), and every other key are preserved. The
 // list is rendered with two-space indentation matching the format
-// written by `init`. The local-override file is never touched.
+// written by `init`. The block is found through the parsed YAML, so any
+// list indentation, flow style and CRLF line endings work. The rewrite is
+// parsed back before writing; when it does not hold exactly the requested
+// list the file is left untouched. The local-override file is never
+// touched.
 //
 // When the file has no `targets:` key, the block is appended at the
 // end. When `targets` is empty, the block is rewritten as an empty list
@@ -25,65 +36,127 @@ func PersistTargets(root string, targets []string) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	out := rewriteTargetsBlock(string(data), targets)
-	return os.WriteFile(path, []byte(out), 0o644)
+	out, err := rewriteTargetsBlock(data, targets)
+	if err != nil {
+		return fmt.Errorf("%s: cannot update targets automatically (%w); set targets to [%s] by hand",
+			path, err, strings.Join(targets, ", "))
+	}
+	if bytes.Equal(data, out) {
+		return nil
+	}
+	return atomicfile.Write(path, out, 0o644)
 }
 
-func rewriteTargetsBlock(content string, targets []string) string {
-	lines := strings.Split(content, "\n")
-	start, end := findTargetsBlock(lines)
-	block := renderTargetsBlock(targets)
-	if start < 0 {
-		if !strings.HasSuffix(content, "\n") {
-			content += "\n"
-		}
-		return content + "\n" + block
+func rewriteTargetsBlock(data []byte, targets []string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("parse config: %w", err)
 	}
-	out := make([]string, 0, len(lines)-(end-start)+1)
-	out = append(out, lines[:start]...)
-	out = append(out, strings.Split(block, "\n")...)
-	out = append(out, lines[end:]...)
-	return strings.Join(out, "\n")
+	newline := "\n"
+	if bytes.Contains(data, []byte("\r\n")) {
+		newline = "\r\n"
+	}
+	content := string(data)
+	var out string
+	key, value, err := findTargetsNode(&doc)
+	if err != nil {
+		return nil, err
+	}
+	if key == nil {
+		if content != "" && !strings.HasSuffix(content, "\n") {
+			content += newline
+		}
+		out = content + newline + renderTargetsBlock(targets, newline)
+	} else {
+		lines := strings.Split(content, "\n")
+		start := key.Line - 1
+		end, err := targetsBlockEnd(lines, key, value)
+		if err != nil {
+			return nil, err
+		}
+		block := strings.Split(strings.TrimSuffix(renderTargetsBlock(targets, "\n"), "\n"), "\n")
+		cr := strings.TrimSuffix(newline, "\n")
+		for i := range block {
+			if i < len(block)-1 || end < len(lines) {
+				block[i] += cr
+			}
+		}
+		merged := append(slices.Clone(lines[:start]), block...)
+		merged = append(merged, lines[end:]...)
+		out = strings.Join(merged, "\n")
+	}
+	var checked struct {
+		Targets []string `yaml:"targets"`
+	}
+	if err := yaml.Unmarshal([]byte(out), &checked); err != nil {
+		return nil, fmt.Errorf("parse rewritten config: %w", err)
+	}
+	if !slices.Equal(checked.Targets, targets) && (len(checked.Targets) > 0 || len(targets) > 0) {
+		return nil, errors.New("rewritten config does not hold the requested targets")
+	}
+	return []byte(out), nil
 }
 
-// findTargetsBlock locates the `targets:` line and the first line at or
-// before column 0 that is neither a list item nor blank — that boundary
-// marks the end of the block. Returns (-1, -1) when no `targets:` key
-// is present.
-func findTargetsBlock(lines []string) (start, end int) {
-	start = -1
-	for i, line := range lines {
-		if strings.HasPrefix(strings.TrimRight(line, " \t"), "targets:") &&
-			!strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			start = i
-			break
+func findTargetsNode(doc *yaml.Node) (key, value *yaml.Node, err error) {
+	if len(doc.Content) == 0 {
+		return nil, nil, nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil, nil, errors.New("config must be a mapping")
+	}
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Tag == "!!merge" {
+			return nil, nil, errors.New("config has merged root keys")
+		}
+		if root.Content[i].Value == "targets" {
+			if key != nil {
+				return nil, nil, errors.New("config has duplicate targets keys")
+			}
+			key, value = root.Content[i], root.Content[i+1]
 		}
 	}
-	if start < 0 {
-		return -1, -1
+	if key != nil && (value.Anchor != "" || value.Kind == yaml.AliasNode ||
+		(value.Kind != yaml.SequenceNode && value.Tag != "!!null")) {
+		return nil, nil, errors.New("targets is not a plain list")
 	}
-	end = len(lines)
-	for i := start + 1; i < len(lines); i++ {
-		trim := strings.TrimSpace(lines[i])
-		if trim == "" {
-			continue
-		}
-		if strings.HasPrefix(lines[i], "  -") || strings.HasPrefix(lines[i], "\t-") {
-			continue
-		}
-		end = i
-		break
-	}
-	return start, end
+	return key, value, nil
 }
 
-func renderTargetsBlock(targets []string) string {
+// targetsBlockEnd returns the index one past the last line of the targets
+// entry, so comments after the final item stay with the text that follows.
+func targetsBlockEnd(lines []string, key, value *yaml.Node) (int, error) {
+	last := key.Line
+	if value.Kind == yaml.SequenceNode {
+		for _, item := range value.Content {
+			if item.Kind != yaml.ScalarNode {
+				return 0, errors.New("targets holds a non-text item")
+			}
+			last = max(last, item.Line)
+		}
+		if value.Style&yaml.FlowStyle != 0 {
+			last = max(last, value.Line)
+			for last <= len(lines) && !strings.Contains(lines[last-1], "]") {
+				last++
+			}
+			if last > len(lines) {
+				return 0, errors.New("targets list is not closed")
+			}
+		}
+	}
+	return last, nil
+}
+
+func renderTargetsBlock(targets []string, newline string) string {
+	if len(targets) == 0 {
+		return "targets: []" + newline
+	}
 	var sb strings.Builder
 	sb.WriteString("targets:")
 	for _, t := range targets {
-		sb.WriteString("\n  - ")
+		sb.WriteString(newline + "  - ")
 		sb.WriteString(t)
 	}
-	sb.WriteString("\n")
+	sb.WriteString(newline)
 	return sb.String()
 }
