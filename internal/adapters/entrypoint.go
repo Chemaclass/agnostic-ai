@@ -49,6 +49,14 @@ func ConventionalEntryPointPaths() []string {
 	return emit.ConventionalEntryPointPaths()
 }
 
+func init() { emit.RulesFileSupportFor = rulesFileSupportFor }
+
+func rulesFileSupportFor(target string) (writes, builtin bool) {
+	adapter, builtin := Get(target)
+	writer, ok := adapter.(interface{ WritesRulesFile() bool })
+	return ok && writer.WritesRulesFile(), builtin
+}
+
 // WritesRulesFile reports whether target's adapter writes
 // outputs.<target>.rules-file (re-exported from the emit layer).
 func WritesRulesFile(target string) bool {
@@ -63,9 +71,15 @@ func IgnoresRulesFile(target string) bool {
 }
 
 // RulesFileWriters returns, sorted, the targets that write
-// outputs.<target>.rules-file (re-exported from the emit layer).
+// outputs.<target>.rules-file.
 func RulesFileWriters() []string {
-	return emit.RulesFileWriters()
+	var writers []string
+	for _, target := range Names() {
+		if WritesRulesFile(target) {
+			writers = append(writers, target)
+		}
+	}
+	return writers
 }
 
 // HasLegacyRulesFile reports whether the user opted into the legacy

@@ -98,6 +98,8 @@ var specVariablePaths = emit.VariablePaths{AgentsDir: defaultAgentsDir,
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
+func (Adapter) WritesRulesFile() bool { return true }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 // Emit writes one skill folder per skill spec under `.agents/skills/`,
