@@ -112,7 +112,7 @@ func SkillDirectoryWriters(cfg *config.Config) map[string][]string {
 // per-adapter code.
 func EmitWithProvenance(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	defer emit.ProvenanceFor(cfg, a.Name())()
-	if cfg != nil && len(cfg.Sync.Unmanaged) > 0 && sess.Notes().Records() {
+	if sess.Notes().Records() {
 		defer sess.TrackEntryNotes()()
 	}
 	prepared, files, err := prepareEmit(sess, a, b, cfg)
@@ -195,7 +195,7 @@ func prepareEmit(sess *Session, a Adapter, b spec.Bundle, cfg *config.Config) (s
 	// reports notes only for the scoped AGENTS.md files it writes. The
 	// root section's notes come with the instructions file that holds it.
 	reviews := reviewSections(emit.DiscardNotes, b, cfg, []string{a.Name()}, sess.RecordEntryDestination)
-	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviews, sess.RecordEntryDestination)
+	prepared, files, err := emit.PrepareScopedDocumentsInto(notes, own, cfg, a.Name(), reviews, sess.RecordSkippedEntry, sess.RecordEntryDestination)
 	if err != nil {
 		return spec.Bundle{}, nil, err
 	}

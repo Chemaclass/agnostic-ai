@@ -22,7 +22,7 @@ func TestCodexGlobRules_FallbackNamesAlwaysLoadedRule(t *testing.T) {
 			notes := NewNotes(&buf)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "deployment", Path: "rules/deployment.md", Body: "Deploy safely.", Meta: map[string]any{"globs": selector}}})
 			cfg := &config.Config{Targets: []string{"codex"}, OnUnsupported: "warn"}
-			out, files, err := PrepareScopedDocumentsInto(notes, b, cfg, "codex", nil)
+			out, files, err := PrepareScopedDocumentsInto(notes, b, cfg, "codex", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestCodexGlobRules_RootDeliveryRemainsIntentional(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			notes := NewNotes(io.Discard)
 			b := spec.NewBundle([]spec.Entry{{Kind: spec.KindRule, Name: "rule", Body: "Keep convention.", Meta: tc.meta}})
-			out, files, err := PrepareScopedDocumentsInto(notes, b, &tc.cfg, "codex", nil)
+			out, files, err := PrepareScopedDocumentsInto(notes, b, &tc.cfg, "codex", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

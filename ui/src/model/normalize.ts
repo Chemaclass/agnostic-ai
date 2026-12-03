@@ -133,6 +133,10 @@ function normalizeToolCatalog(raw: unknown): ToolCatalog {
   }
 }
 
+function positiveInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
@@ -244,6 +248,7 @@ function normalizeConversation(raw: unknown): Conversation {
   return {
     ...(c as unknown as Conversation),
     activity: isActivity(c.activity) ? c.activity : undefined,
+    cpuPercent: positiveInteger(c.cpuPercent),
     // Anything but a time string reads as a wait the tool reported.
     quietSince: typeof c.quietSince === 'string' && !Number.isNaN(Date.parse(c.quietSince)) ? c.quietSince : undefined,
     deleteUnsupported: typeof c.deleteUnsupported === 'string' && c.deleteUnsupported !== '' ? c.deleteUnsupported : undefined,
@@ -282,6 +287,9 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
     ...(typeof v.matches === 'number' ? { matches: v.matches } : {}),
     ...(typeof v.needsYou === 'number' && Number.isSafeInteger(v.needsYou) && v.needsYou >= 0 ? { needsYou: v.needsYou } : {}),
     ...(typeof v.cloudNote === 'string' && v.cloudNote !== '' ? { cloudNote: v.cloudNote } : {}),
+    cpuRefreshSeconds: v.cpuRefreshSeconds === 5 || v.cpuRefreshSeconds === 30 ? v.cpuRefreshSeconds : undefined,
+    cpuTotalPercent: positiveInteger(v.cpuTotalPercent),
+    cpuCores: positiveInteger(v.cpuCores),
     ...(Array.isArray(catalog.sessions) ? { openCodeCatalog: {
       sessions: catalog.sessions.flatMap((rawRow) => {
         const row = obj(rawRow)

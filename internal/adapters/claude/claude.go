@@ -89,6 +89,9 @@ var (
 )
 
 var caps = emit.Capabilities{
+	// https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly
+	// https://code.claude.com/docs/en/skills#control-who-invokes-a-skill
+	ReferenceForms: map[string]string{emit.RefAgent: "the %s subagent", emit.RefSkill: "/%s"},
 	SkillFields:    emit.SkillFieldCoverage{Markdown: (Adapter{}).SkillMarkdown},
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindEnvironment},
@@ -109,6 +112,8 @@ func (Adapter) Name() string { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
+
+func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
 
 func (Adapter) GitignoreHints(cfg *config.Config) []string {
 	// gitignore patterns are always forward-slashed, so normalize the
@@ -1010,3 +1015,14 @@ func mergeHooksInto(doc *emit.OrderedJSON, path string, hooks []spec.Entry, coll
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:      spec.EnvRefDollar,
+		Headers:  spec.EnvRefDollar,
+		URL:      spec.EnvRefDollar,
+		Args:     spec.EnvRefDollar,
+		Defaults: true,
+	}
+}

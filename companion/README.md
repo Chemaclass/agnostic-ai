@@ -62,6 +62,22 @@ If the CLI upgrade succeeds and the companion update fails, the CLI stays upgrad
 
 After upgrading directly through Homebrew or npm, run `agnostic-ai companion install`. On the next companion/server start, the panel shows a notice if their versions differ, with that command. Starting through `agnostic-ai companion` also prints a warning. A companion and server already running before an external upgrade can keep their old versions until restarted.
 
+When you choose **Update and restart**, the Companion starts the CLI with the path to a private result file beside `companion-update.log`. The current attempt records the file name, confirmed version and install type. The CLI writes a JSON object with `version`, `install` (`app` or `terminal`), `step` and `outcome`. A retry uses a new file, so a late result cannot replace the retry's status. The CLI records restoration before opening the earlier app so it can show the failure on startup.
+
+The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log keeps the technical details. The Companion uses these outcome codes for its messages.
+
+| What happened | Outcome codes |
+|---|---|
+| In progress or completed | `running`, `success` |
+| Confirmed release changed or could not be checked | `release-changed`, `release-unconfirmed` |
+| Download or verification failed | `download-failed`, `checksum-list-invalid`, `checksum-mismatch`, `provenance-invalid`, `signature-invalid`, `installed-signer-unpinned`, `signer-mismatch`, `version-mismatch` |
+| Package manager could not update | `package-not-published`, `package-manager-unavailable`, `npm-not-started` |
+| App could not be written or installed | `app-location-unwritable`, `install-failed`, `cli-upgraded-companion-failed` |
+| Replacement or restart failed | `replacement-kept`, `restore-failed`, `updated-app-start-failed`, `updated-app-restored`, `earlier-app-start-failed`, `cli-upgraded-companion-start-failed`, `current-cli-companion-start-failed` |
+| Other command failure | `failed` |
+
+During the first release with this result file, the Companion reads the older CLI's log if that CLI leaves the result file empty. Remove the fallback in the next release.
+
 ## Use it
 
 - **Drag** the circle anywhere. An open list follows it and keeps your search.
@@ -79,6 +95,8 @@ After upgrading directly through Homebrew or npm, run `agnostic-ai companion ins
   `shop/api` and `billing/api`. Hover a row for its full folder path and any title that was cut off.
 - A working chat or subagent shows how long its current turn has run when the
   start time is known. Otherwise the row shows how recently it was updated.
+- Working chats with a known local process show their CPU use, including
+  their child processes. The footer's load is a share of all processor cores.
 - Under its title, a row shows the agent's latest reply in one line: the
   question it asks you, or the start of its last message. Local Claude Code,
   Codex and Cursor chats show it. Cloud sessions do not yet.

@@ -79,3 +79,13 @@ func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[
 	notes := emit.FirstNotes(collectors)
 	return buildMCPServers(mcps, notes)
 }
+
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollar,
+		Headers: spec.EnvRefDollar,
+		URL:     spec.EnvRefDollar,
+		Args:    spec.EnvRefDollar,
+		Reading: spec.EnvRefReading{Unbraced: true},
+	}
+}

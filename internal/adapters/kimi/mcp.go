@@ -92,7 +92,7 @@ func (Adapter) PrepareMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes
 }
 func (Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes) []spec.Entry {
 	notes := emit.FirstNotes(collectors)
-	out := notes.RewriteMCPEnvRefs(target, (Adapter{}).MCPLaunchView(), (Adapter{}).PrepareMCPReferences(mcps, notes))
+	out := (emit.MCPEnvRefForms{}).RewriteMCPEnvRefs(target, (Adapter{}).MCPLaunchView(), (Adapter{}).PrepareMCPReferences(mcps, notes), notes)
 	for i := range out {
 		for _, key := range []string{"command", "cwd"} {
 			if s, ok := out[i].Meta[key].(string); ok {

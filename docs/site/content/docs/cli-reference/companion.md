@@ -94,7 +94,7 @@ If the menu offers a manual update, use **Release page** or **Copy command** whe
 {% <details summary="Update failures and macOS signing"> %}
 Move the disk-image app to a writable location such as **Applications** before updating. The updater verifies the release and requires the same signer as the installed app. If the signer changes, install the new disk image by hand. Grant Accessibility again after switching between a disk-image install and a terminal install.
 
-If a macOS replacement fails to start, the updater tries to restore the previous app. The disk-image updater writes to `~/Library/Application Support/agnostic-ai/companion-update.log`. If a terminal update upgrades the CLI but fails to replace the companion, fix the reported error and run `agnostic-ai companion install` again.
+If a macOS replacement fails to start, the updater tries to restore the previous app. When the previous app reopens, the update list shows the recorded failure and the log path. The disk-image updater writes to `~/Library/Application Support/agnostic-ai/companion-update.log`. If a terminal update upgrades the CLI but fails to replace the companion, fix the reported error and run `agnostic-ai companion install` again.
 
 Older disk images can update through v1.0.0 and for at least 30 days after the first renamed release, whichever is later. If an older app stops offering updates, replace it with the current disk image. Keep the app at the same path if you use its bundled CLI link.
 {% </details> %}
@@ -125,6 +125,10 @@ To answer supported Claude Code and Codex requests in the list, enable [**Answer
 ## How it reads conversations {#how-it-reads}
 
 The app starts a local [`agnostic-ai serve`](@/docs/cli-reference/serve.md) process with user scope and checks for list changes every five seconds. It uses your [user-level configuration](@/docs/global-configuration.md). A Finder launch uses the default configuration folder unless its environment sets `AGNOSTIC_AI_HOME`.
+
+### Agent CPU use {#agent-cpu}
+
+When the server knows a working chat's local process, its row shows how much CPU it uses. A reading of 100% is one full core. Tests and other processes the chat starts count toward its row, including work for its subagents. The footer shows the total as a share of all cores. Search results show no CPU figures, and the File claims button takes precedence in the footer.
 
 ## Cloud sessions {#claude-code-cloud-sessions}
 

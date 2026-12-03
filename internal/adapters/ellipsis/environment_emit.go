@@ -18,7 +18,11 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const environmentDir = ".ellipsis/environments"
+const NativeEnvironmentDir = ".ellipsis/environments"
+
+func NativeEnvironmentPath(name string) string {
+	return path.Join(NativeEnvironmentDir, name+".yaml")
+}
 
 // plannedFile is a file the adapter has fully rendered and not yet
 // written, so a problem in one file stops both.
@@ -89,7 +93,7 @@ func planEnvironment(b spec.Bundle, cfg *config.Config, collectors ...*emit.Note
 }
 
 func deployedEnvironment(cfg *config.Config, name string) (*plannedFile, string, error) {
-	expected := emit.OutputEnvironmentFile(cfg, target, path.Join(environmentDir, name+".yaml"))
+	expected := emit.OutputEnvironmentFile(cfg, target, NativeEnvironmentPath(name))
 	if name != "" {
 		if file, linked := readDeployedEnvironment(expected); file != nil {
 			return file, linked, nil
@@ -154,7 +158,7 @@ func buildEnvironment(env *environmentConfig, b spec.Bundle, cfg *config.Config,
 	noteEnvironmentNoOps(b.Environments, notes)
 	portable := mergeEnvironments(b.Environments)
 	problems := hookConflicts(env, portable)
-	filePath := emit.OutputEnvironmentFile(cfg, target, path.Join(environmentDir, env.name+".yaml"))
+	filePath := emit.OutputEnvironmentFile(cfg, target, NativeEnvironmentPath(env.name))
 	if problem := environmentPathProblem(filePath); problem != "" {
 		problems = append(problems, problem)
 	}

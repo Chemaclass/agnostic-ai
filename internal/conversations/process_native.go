@@ -66,7 +66,11 @@ func holdersByHalves(paths []string, list func(group []string) ([]int, error)) (
 			return err
 		}
 		if len(group) == 1 {
-			held[group[0]] = pids[0]
+			pid := pids[0]
+			if len(pids) > 1 && isCodexWriterLock(group[0]) {
+				pid = 0 // Restart Manager reports all holders without identifying the writer.
+			}
+			held[group[0]] = pid
 			return nil
 		}
 		if err := find(group[:len(group)/2]); err != nil {

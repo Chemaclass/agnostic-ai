@@ -78,10 +78,10 @@ const (
 	defaultMCPFile     = ".cursor/mcp.json"
 	// defaultReviewFile is the Bugbot basename; each file lands inside a
 	// `.cursor/` dir (root or per scope), the location Bugbot reads.
-	defaultReviewFile  = "BUGBOT.md"
-	defaultEnvironFile = ".cursor/environment.json"
-	defaultIgnoreFile  = ".cursorignore"
-	defaultHooksFile   = ".cursor/hooks.json"
+	defaultReviewFile     = "BUGBOT.md"
+	NativeEnvironmentPath = ".cursor/environment.json"
+	defaultIgnoreFile     = ".cursorignore"
+	defaultHooksFile      = ".cursor/hooks.json"
 )
 
 // reviewCharLimit is Bugbot's per-file cap: "Each rule is truncated at
@@ -113,15 +113,19 @@ const reviewOverBudgetReason = "Cursor Bugbot caps the BUGBOT.md files one revie
 const reviewTooLongSurface = "Bugbot's review in full"
 
 var caps = emit.Capabilities{
-	SkillFields: emit.SkillFieldCoverage{Markdown: skillMarkdown},
-	Target:      target,
-	Supports:    []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindReview, spec.KindEnvironment, spec.KindIgnore, spec.KindSettings},
-	AgentFields: []string{"background"},
+	// https://cursor.com/docs/subagents.md#explicit-invocation
+	// https://cursor.com/docs/skills.md
+	ReferenceForms: map[string]string{emit.RefAgent: "the %s subagent", emit.RefSkill: "/%s"},
+	SkillFields:    emit.SkillFieldCoverage{Markdown: skillMarkdown},
+	Target:         target,
+	Supports:       []spec.Kind{spec.KindAgent, spec.KindSkill, spec.KindRule, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindReview, spec.KindEnvironment, spec.KindIgnore, spec.KindSettings},
+	AgentFields:    []string{"background"},
 	AgentFieldReasons: map[string]string{
 		"effort": `Cursor has no effort key; put it in the model id, e.g. model: {cursor: "claude-opus-5[effort=high]"}`,
 	},
 	// Cursor reads inherit and claude-* model ids, not Claude's aliases.
 	ForeignClaudeModels: emit.ClaudeModelAliases,
+	CommandFields:       emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}, FiltersOverrides: true},
 	Scope:               emit.ScopeCapabilities{ReadsAgentsMD: true, Filters: true},
 }
 
@@ -146,7 +150,11 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
+
+func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }
 
 // ForeignClaudeModels lists the Claude model names the agent `model` key cannot load.
 func (Adapter) ForeignClaudeModels() []string { return caps.ForeignClaudeModels }
@@ -511,7 +519,7 @@ func emitEnvironment(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryR
 	if err != nil {
 		return fmt.Errorf("cursor environment: %w", err)
 	}
-	path := emit.OutputEnvironmentFile(cfg, target, defaultEnvironFile)
+	path := emit.OutputEnvironmentFile(cfg, target, NativeEnvironmentPath)
 	return sess.WriteFile(path, string(raw)+"\n", dryRun)
 }
 
@@ -586,3 +594,13 @@ const userMCPDisabledReason = "a disabled server is left out of ~/.cursor/mcp.js
 
 // AgentCoverage names the agent fields this target writes.
 func (Adapter) AgentCoverage() emit.Capabilities { return caps }
+
+// url, args: https://cursor.com/docs/mcp#config-interpolation
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Env:     spec.EnvRefDollarEnv,
+		Headers: spec.EnvRefDollarEnv,
+		URL:     spec.EnvRefDollarEnv,
+		Args:    spec.EnvRefDollarEnv,
+	}
+}

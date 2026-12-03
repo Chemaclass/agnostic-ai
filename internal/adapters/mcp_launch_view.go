@@ -11,6 +11,13 @@ type mcpLaunchViewer interface {
 	MCPLaunchView() emit.MCPLaunchView
 }
 
+func mcpEnvRefForms(a Adapter) emit.MCPEnvRefForms {
+	if provider, ok := a.(interface{ MCPEnvRefForms() emit.MCPEnvRefForms }); ok {
+		return provider.MCPEnvRefForms()
+	}
+	return emit.MCPEnvRefForms{}
+}
+
 // rewriteMCPRefs writes mcps' references in a's own form, checking only
 // the url and args a's MCP writer emits.
 func rewriteMCPRefs(a Adapter, mcps []spec.Entry, collectors ...*Notes) []spec.Entry {
@@ -24,5 +31,5 @@ func rewriteMCPRefs(a Adapter, mcps []spec.Entry, collectors ...*Notes) []spec.E
 	if v, ok := a.(mcpLaunchViewer); ok {
 		view = v.MCPLaunchView()
 	}
-	return notes.RewriteMCPEnvRefs(a.Name(), view, mcps)
+	return mcpEnvRefForms(a).RewriteMCPEnvRefs(a.Name(), view, mcps, notes)
 }

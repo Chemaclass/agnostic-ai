@@ -70,3 +70,11 @@ var mcpBuiltKeys = []string{
 func (Adapter) MCPLaunchView() emit.MCPLaunchView {
 	return emit.MCPLaunchView{Passthrough: emit.LaunchPassthrough(mcpBuiltKeys...)}
 }
+
+// url: https://ampcode.com/docs/customize/mcp
+func (Adapter) MCPEnvRefForms() emit.MCPEnvRefForms {
+	return emit.MCPEnvRefForms{
+		Headers: spec.EnvRefDollar,
+		URL:     spec.EnvRefDollar,
+	}
+}
