@@ -113,7 +113,7 @@ func NoteCodexGlobFallbacks(notes *Notes, b spec.Bundle, cfg *config.Config, con
 		return
 	}
 	b.Rules = rules
-	_, _, _ = prepareScopedDocuments(DiscardNotes, notes, b, cfg, "codex", nil)
+	_, _, _ = prepareScopedDocuments(DiscardNotes, notes, b, cfg, "codex", nil, nil)
 }
 
 // codexGlobFallbackCandidate reports whether r, as codex reads it, can

@@ -46,7 +46,15 @@ func (s *Session) RecordEntryDestination(path string, entries ...spec.Entry) {
 	if s.unmanaged.Load() == nil {
 		return
 	}
-	managed := !s.IsUnmanaged(path)
+	s.recordManaged(!s.IsUnmanaged(path), entries...)
+}
+
+// RecordSkippedEntry records that the emitter drops the entry, so no file manages it.
+func (s *Session) RecordSkippedEntry(entry spec.Entry) {
+	s.recordManaged(false, entry)
+}
+
+func (s *Session) recordManaged(managed bool, entries ...spec.Entry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.entryNotes == nil {

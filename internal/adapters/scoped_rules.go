@@ -116,7 +116,7 @@ func ValidateScopedRules(cfg *config.Config, b spec.Bundle, requested []string) 
 	planned := make(map[string][]emit.CapturedFile, len(targets))
 	for _, target := range targets {
 		resolved[target] = expandBundleVars(b.For(target), cfg, target, emit.DiscardNotes)
-		p, files, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, resolved[target], cfg, target, reviews)
+		p, files, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, resolved[target], cfg, target, reviews, nil)
 		if err != nil {
 			return err
 		}
@@ -273,7 +273,7 @@ func AgentsCompanionPaths(cfg *config.Config, b spec.Bundle, targets []string) (
 	if !slices.Contains(targets, "claude") {
 		return nil, nil
 	}
-	prepared, _, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, expandBundleVars(b.For("claude"), cfg, "claude", emit.DiscardNotes), cfg, "claude", nil)
+	prepared, _, err := emit.PrepareScopedDocumentsInto(emit.DiscardNotes, expandBundleVars(b.For("claude"), cfg, "claude", emit.DiscardNotes), cfg, "claude", nil, nil)
 	if err != nil {
 		return nil, err
 	}
