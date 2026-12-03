@@ -2,6 +2,7 @@ package protecthook_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,13 +14,14 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// fileReader takes the one path in a {"file": "..."} payload.
+// fileReader takes every path in a {"file": "..."} payload, which may
+// repeat the key.
 const fileReader = `function start() { buf = "" }
 function text(s) { buf = buf s }
-function finish(    p) {
-  if (match(buf, /"file":"[^"]*"/)) {
-    p = substr(buf, RSTART + 8, RLENGTH - 9)
-    paths[++npaths] = p
+function finish() {
+  while (match(buf, /"file":"[^"]*"/)) {
+    paths[++npaths] = substr(buf, RSTART + 8, RLENGTH - 9)
+    buf = substr(buf, RSTART + RLENGTH)
   }
 }
 `
@@ -230,15 +232,19 @@ func TestLinks_BlockAnEditThroughALinkIntoAProtectedPath(t *testing.T) {
 		"dangling.txt": "generated/sub/new.txt",
 		"sub/d.txt":    "../generated/new.txt",
 		"deep/alias":   "../sub",
+		"gsub":         "generated/sub",
 		"back":         filepath.Join(outside, "back"),
 	})
 	if err := os.Symlink(filepath.Join(root, "generated"), filepath.Join(outside, "back")); err != nil {
 		t.Fatal(err)
 	}
+	touch(t, filepath.Join(root, "generated", "sub", "b.txt"))
 	for name, file := range map[string]string{
 		"linked folder":                         "gen/a.txt",
 		"absolute form":                         filepath.Join(root, "gen", "a.txt"),
 		"new file under the linked folder":      "gen/new.txt",
+		"parent of a linked folder":             "gsub/../a.txt",
+		"new file in the parent of a link":      "gsub/../new.txt",
 		"quote in the link":                     "q'gen/a.txt",
 		"file link":                             "b.txt",
 		"dangling link":                         "dangling.txt",
@@ -280,5 +286,34 @@ func TestLinks_KeepTheOutcomeWithoutALinkIntoAProtectedPath(t *testing.T) {
 	want := "agnostic-ai: generated/a.txt is protected (generated). Generated. Do not edit it.\n"
 	if run.Code != 2 || run.Stderr != want {
 		t.Errorf("exit = %d, stderr = %q; want %q", run.Code, run.Stderr, want)
+	}
+}
+
+// A path holding a byte that the resolver uses to end each path is
+// blocked, since its links cannot be checked.
+func TestLinks_BlockAPathTheResolverCannotTell(t *testing.T) {
+	root, script := linkProject(t, nil)
+	run := hooktest.RunAll(t, script, root, []byte(`{"file":"a\u0003b.txt"}`))
+	if run.Code != 2 || !strings.Contains(run.Stderr, "control character") {
+		t.Errorf("exit = %d, stderr = %q; want the edit blocked", run.Code, run.Stderr)
+	}
+}
+
+// Thousands of paths, more than one command line holds, are resolved in
+// batches: unprotected ones pass, and a link at the end is still caught.
+func TestLinks_ResolveManyPathsInBatches(t *testing.T) {
+	root, script := linkProject(t, map[string]string{"gen": "generated"})
+	var payload strings.Builder
+	payload.WriteString("{")
+	for i := range 3000 {
+		fmt.Fprintf(&payload, `"file":"src/some/deeper/folder/file-%04d.txt",`, i)
+	}
+	allowed := payload.String() + "}"
+	if run := hooktest.RunAll(t, script, root, []byte(allowed)); run.Code != 0 {
+		t.Errorf("exit = %d, stderr = %q; want the edits allowed", run.Code, run.Stderr)
+	}
+	run := hooktest.RunAll(t, script, root, []byte(payload.String()+`"file":"gen/a.txt"}`))
+	if run.Code != 2 || !strings.Contains(run.Stderr, "gen/a.txt resolves to generated/a.txt") {
+		t.Errorf("exit = %d, stderr = %q; want gen/a.txt blocked", run.Code, run.Stderr)
 	}
 }

@@ -38,8 +38,9 @@ type Reader struct {
 	Awk string
 }
 
-// Render writes the hook for groups. It needs only sh and awk: a
-// session may have neither jq nor the agnostic-ai binary on PATH. A
+// Render writes the hook for groups. It needs only sh and awk, plus
+// readlink to follow a link to a file or a dangling link: a session may
+// have neither jq nor the agnostic-ai binary on PATH. A
 // hook that fails or times out lets the edit through, so every failure
 // exits 2 and the decoding stays linear. The awk program sits in single
 // quotes, so patterns and reasons are escaped for an awk string and
@@ -67,7 +68,7 @@ func Render(r Reader, groups []spec.ProtectGroup) string {
 	out.WriteString("#!/bin/sh\n")
 	out.WriteString(emit.HeaderBlock(emit.FormatShell))
 	fmt.Fprintf(&out, "# Blocks %s to the protected paths in settings specs.\n", r.Edits)
-	out.WriteString("# Needs only a POSIX shell and awk. Exit 2 blocks the edit; stderr says why.\n")
+	out.WriteString("# Needs a POSIX shell and awk, plus readlink for a link to a file. Exit 2 blocks the edit; stderr says why.\n")
 	fmt.Fprintf(&out, "# %s lets an edit through when a hook fails, so every failure exits 2.\n", r.Tool)
 	out.WriteString(preamble)
 	out.WriteString(strings.ReplaceAll(rootLookup, "@DIR@", shellQuote("/"+strings.Trim(r.Dir, "/"))))
@@ -141,18 +142,21 @@ AGNOSTIC_AI_LOGICAL_CWD=$(pwd -L) || fail "the working directory is not readable
 export AGNOSTIC_AI_ROOT AGNOSTIC_AI_LOGICAL_ROOT AGNOSTIC_AI_CWD AGNOSTIC_AI_LOGICAL_CWD
 `
 
-// resolver is the sh program awk runs once, with every edited path as
-// an argument, since awk cannot follow links. For each path it prints
-// the physical form of its longest existing prefix, keeps the rest as
-// written, and ends it with "\003". A dangling link is followed to its
-// target, read relative to the link's physical folder, and a chain
-// longer than 40 links reads as /, which no project contains. The
-// program sits in single quotes, so it holds none.
+// resolver is the sh program awk runs, with a batch of edited
+// absolute paths as arguments, since awk cannot follow links. For each
+// path it prints the physical form of its longest existing prefix,
+// keeps the rest as written, and ends it with "\003". It moves its own
+// working directory with cd -P to read a physical folder without a
+// subshell per path. A dangling link is followed to its target, read
+// relative to the link's physical folder, and a chain longer than 40
+// links reads as /, which no project contains. The program sits in
+// single quotes, so it holds none.
 const resolver = `AGNOSTIC_AI_RESOLVE='for p do
   rest= hops=0
   while :; do
     if [ -d "$p" ]; then
-      p=$(cd -P -- "$p" && pwd -P) || exit 1
+      cd -P -- "$p" 2>/dev/null || exit 1
+      p=$PWD
       break
     elif [ -L "$p" ]; then
       hops=$((hops + 1))
@@ -163,12 +167,15 @@ const resolver = `AGNOSTIC_AI_RESOLVE='for p do
       t=$(readlink "$p") || exit 1
       case $t in
       /*) ;;
-      *) t=$(cd -P -- "${p%/*}/" && pwd -P)/$t || exit 1 ;;
+      *)
+        cd -P -- "${p%/*}/" 2>/dev/null || exit 1
+        t=$PWD/$t
+        ;;
       esac
       p=$t$rest rest=
     elif [ -e "$p" ]; then
-      d=$(cd -P -- "${p%/*}/" && pwd -P) || exit 1
-      p=${d%/}/${p##*/}
+      cd -P -- "${p%/*}/" 2>/dev/null || exit 1
+      p=${PWD%/}/${p##*/}
       break
     else
       case $p in
@@ -230,19 +237,44 @@ function absolute(p,    abs, i) {
   }
   return abs
 }
-function resolve(    cmd, n, line) {
-  if (npaths == 0) return
-  cmd = "sh -c \"$AGNOSTIC_AI_RESOLVE\" sh"
-  for (n = 1; n <= npaths; n++) cmd = cmd " '" restore(edited[n], "'", "'\\''") "'"
+function written(p) {
+  p = drive(p)
+  if (substr(p, 1, 1) == "/") return p
+  return cwd "/" p
+}
+function resolve(    i, args) {
+  for (i = 1; i <= npaths; i++) {
+    if (index(raw[i], "\003")) {
+      block("an edited path holds a control character the protect hook cannot check, so it blocked this edit")
+      return
+    }
+  }
   RS = "\003"
-  n = 0
-  while ((cmd | getline line) > 0) physical[++n] = clean(drive(line))
-  close(cmd)
-  if (n != npaths) {
-    block("the links in the edited paths could not be resolved, so the protect hook blocked this edit")
-    return
+  args = ""
+  for (i = 1; i <= npaths; i++) {
+    args = args " " quote(raw[i])
+    if (length(args) > 32000 || i == npaths) {
+      if (!batch(args, i)) return
+      args = ""
+    }
   }
   resolved = 1
+}
+function quote(s,    out, i) {
+  out = ""
+  while ((i = index(s, "'")) > 0) {
+    out = out substr(s, 1, i - 1) "'\\''"
+    s = substr(s, i + 1)
+  }
+  return "'" out s "'"
+}
+function batch(args, last,    cmd, line) {
+  cmd = "sh -c \"$AGNOSTIC_AI_RESOLVE\" sh" args
+  while ((cmd | getline line) > 0) physical[++nphysical] = clean(drive(line))
+  close(cmd)
+  if (nphysical == last) return 1
+  block("the links in the edited paths could not be resolved, so the protect hook blocked this edit")
+  return 0
 }
 function rule(rel,    cand, i) {
   cand = tolower(rel)
@@ -322,7 +354,10 @@ $0 == "" { text("\001"); plain = 1; next }
 }
 END {
   finish()
-  for (i = 1; i <= npaths; i++) edited[i] = absolute(paths[i])
+  for (i = 1; i <= npaths; i++) {
+    edited[i] = absolute(paths[i])
+    raw[i] = written(paths[i])
+  }
   resolve()
   for (i = 1; i <= npaths; i++) check(edited[i], physical[i])
   for (i = 1; i <= nblocked; i++) print blocked[i]
