@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -287,5 +288,65 @@ func TestPersistTargets_RefusesUnprovableRewrite(t *testing.T) {
 				t.Errorf("file changed:\n%s", got)
 			}
 		})
+	}
+}
+
+func TestPersistTargets_RefusesWhatItCannotRewriteInPlace(t *testing.T) {
+	for name, initial := range map[string]string{
+		"flow-style root":     "{version: 1, targets: [claude], on-unsupported: warn}\n",
+		"key not at column 0": "version: 1\n targets: [claude]\n",
+		"lone CR breaks":      "version: 1\rtargets:\r  - a\r",
+		"next line break":     "version: 1\u0085targets:\u0085  - a\u0085",
+		"line separator":      "version: 1 targets: [a] ",
+		"byte order mark":     "\xef\xbb\xbftargets: [claude]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeConfig(t, dir, initial)
+
+			err := config.PersistTargets(dir, []string{"codex"})
+
+			if err == nil || !strings.Contains(err.Error(), "[codex]") {
+				t.Fatalf("expected a refusal naming the list, got %v", err)
+			}
+			if got := readConfig(t, dir); got != initial {
+				t.Errorf("file changed: %q", got)
+			}
+		})
+	}
+}
+
+func TestPersistTargets_LineEndingComesFromTheTargetsLine(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, "version: 1\r\ntargets:\n- claude\non-unsupported: warn\n")
+
+	if err := config.PersistTargets(dir, []string{"codex"}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "version: 1\r\ntargets:\n  - codex\non-unsupported: warn\n"
+	if got := readConfig(t, dir); got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+}
+
+func TestPersistTargets_FailedWriteKeepsPreviousBytes(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("directory permissions do not block writes here")
+	}
+	dir := t.TempDir()
+	initial := "version: 1\ntargets:\n- claude\n"
+	writeConfig(t, dir, initial)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	if err := config.PersistTargets(dir, []string{"codex"}); err == nil {
+		t.Fatal("expected the write to fail")
+	}
+
+	if got := readConfig(t, dir); got != initial {
+		t.Errorf("file changed: %q", got)
 	}
 }

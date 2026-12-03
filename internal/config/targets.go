@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -52,11 +53,14 @@ func rewriteTargetsBlock(data []byte, targets []string) ([]byte, error) {
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		return nil, fmt.Errorf("parse config: %w", err)
 	}
+	content := string(data)
+	if strings.ContainsAny(strings.ReplaceAll(content, "\r\n", ""), "\r\u0085\u2028\u2029") {
+		return nil, errors.New("config uses line breaks other than LF and CRLF")
+	}
 	newline := "\n"
 	if bytes.Contains(data, []byte("\r\n")) {
 		newline = "\r\n"
 	}
-	content := string(data)
 	var out string
 	key, value, err := findTargetsNode(&doc)
 	if err != nil {
@@ -74,6 +78,17 @@ func rewriteTargetsBlock(data []byte, targets []string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if start < 0 || start >= end || end > len(lines) {
+			return nil, errors.New("targets block is outside the file")
+		}
+		if start == 0 && strings.HasPrefix(content, "\ufeff") {
+			return nil, errors.New("targets shares its line with a byte order mark")
+		}
+		if strings.HasSuffix(lines[start], "\r") {
+			newline = "\r\n"
+		} else {
+			newline = "\n"
+		}
 		block := strings.Split(strings.TrimSuffix(renderTargetsBlock(targets, "\n"), "\n"), "\n")
 		cr := strings.TrimSuffix(newline, "\n")
 		for i := range block {
@@ -85,16 +100,35 @@ func rewriteTargetsBlock(data []byte, targets []string) ([]byte, error) {
 		merged = append(merged, lines[end:]...)
 		out = strings.Join(merged, "\n")
 	}
+	if err := checkRewrite(data, []byte(out), targets); err != nil {
+		return nil, err
+	}
+	return []byte(out), nil
+}
+
+func checkRewrite(before, after []byte, targets []string) error {
 	var checked struct {
 		Targets []string `yaml:"targets"`
 	}
-	if err := yaml.Unmarshal([]byte(out), &checked); err != nil {
-		return nil, fmt.Errorf("parse rewritten config: %w", err)
+	if err := yaml.Unmarshal(after, &checked); err != nil {
+		return fmt.Errorf("parse rewritten config: %w", err)
 	}
 	if !slices.Equal(checked.Targets, targets) && (len(checked.Targets) > 0 || len(targets) > 0) {
-		return nil, errors.New("rewritten config does not hold the requested targets")
+		return errors.New("rewritten config does not hold the requested targets")
 	}
-	return []byte(out), nil
+	var was, now map[string]any
+	if err := yaml.Unmarshal(before, &was); err != nil {
+		return fmt.Errorf("parse config: %w", err)
+	}
+	if err := yaml.Unmarshal(after, &now); err != nil {
+		return fmt.Errorf("parse rewritten config: %w", err)
+	}
+	delete(was, "targets")
+	delete(now, "targets")
+	if !reflect.DeepEqual(was, now) {
+		return errors.New("rewritten config changed other keys")
+	}
+	return nil
 }
 
 func findTargetsNode(doc *yaml.Node) (key, value *yaml.Node, err error) {
@@ -104,6 +138,9 @@ func findTargetsNode(doc *yaml.Node) (key, value *yaml.Node, err error) {
 	root := doc.Content[0]
 	if root.Kind != yaml.MappingNode {
 		return nil, nil, errors.New("config must be a mapping")
+	}
+	if root.Style&yaml.FlowStyle != 0 {
+		return nil, nil, errors.New("config is written in flow style")
 	}
 	for i := 0; i < len(root.Content); i += 2 {
 		if root.Content[i].Tag == "!!merge" {
@@ -115,6 +152,9 @@ func findTargetsNode(doc *yaml.Node) (key, value *yaml.Node, err error) {
 			}
 			key, value = root.Content[i], root.Content[i+1]
 		}
+	}
+	if key != nil && key.Column != 1 {
+		return nil, nil, errors.New("targets key is not at the start of its line")
 	}
 	if key != nil && (value.Anchor != "" || value.Kind == yaml.AliasNode ||
 		(value.Kind != yaml.SequenceNode && value.Tag != "!!null")) {
