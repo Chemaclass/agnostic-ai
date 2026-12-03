@@ -302,3 +302,58 @@ func TestPermissionProof_UserAskRuleKeptByADenyRuleNeedsNoProof(t *testing.T) {
 		t.Fatalf("dropping a deny rule = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenSpecsLoosenTheTool(t *testing.T) {
+	cases := []struct{ name, spec string }{
+		{"mode", "name: perms\npermissions:\n  default-mode: bypassPermissions\n"},
+		{"allow rule", "name: perms\npermissions:\n  allow: [shell]\n"},
+		{"native switch", "name: perms\nx-claude:\n  sandbox:\n    enabled: false\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h, _, source := userModeHandler(t, "")
+			config := filepath.Join(source, "agnostic-ai.yaml")
+			original := "version: 1\ntargets: [codebuddy]\n"
+			writeFile(t, config, original)
+			writeFile(t, filepath.Join(source, "settings", "perms.yaml"), c.spec)
+			body := `{"audience":"shared","name":"claude","enabled":true}`
+			if rec := postEdit(t, h, editTargetsPath, body, nil); rec.Code != http.StatusForbidden {
+				t.Fatalf("enable without proof = %d %s", rec.Code, rec.Body)
+			}
+			if got := readProjectFile(t, config); got != original {
+				t.Fatalf("a refused enable changed the config: %q", got)
+			}
+			proveAllEdits(h)
+			if rec := postEdit(t, h, editTargetsPath, body, nil); rec.Code != http.StatusOK {
+				t.Fatalf("enable with proof = %d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+}
+
+func TestPermissionProof_UserEditTargetsEnableNeedsNoProofForAPlainTool(t *testing.T) {
+	h, _, source := userModeHandler(t, "name: perms\ntargets: [codebuddy]\npermissions:\n  default-mode: bypassPermissions\n  allow: [shell]\n")
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [codebuddy]\n")
+	for _, body := range []string{
+		`{"audience":"shared","name":"claude","enabled":true}`,
+		`{"audience":"shared","name":"claude","enabled":true}`,
+		`{"audience":"shared","name":"codebuddy","enabled":false}`,
+	} {
+		if rec := postEdit(t, h, editTargetsPath, body, nil); rec.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestPermissionProof_UserEditTargetsResetThatBringsAToolBackNeedsProof(t *testing.T) {
+	h, _, source := userModeHandler(t, "name: perms\npermissions:\n  default-mode: bypassPermissions\n")
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codebuddy]\n")
+	local := filepath.Join(source, "local", "agnostic-ai.yaml")
+	writeFile(t, local, "targets: [codebuddy]\n")
+	if rec := postEdit(t, h, editTargetsPath, `{"audience":"personal","reset":true}`, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("reset without proof = %d %s", rec.Code, rec.Body)
+	}
+	if got := readProjectFile(t, local); got != "targets: [codebuddy]\n" {
+		t.Fatalf("a refused reset changed the file: %q", got)
+	}
+}

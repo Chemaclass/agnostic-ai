@@ -263,6 +263,9 @@ func (h *editHandler) serveTargetsToggle(w http.ResponseWriter, body []byte) (ed
 	if err == nil {
 		plan.file, plan.edit, err = rebuild()
 	}
+	if err == nil && h.userLevel {
+		plan.loosens, err = h.targetsLoosen(audience)
+	}
 	if err == nil && expected {
 		team, local := h.builtinsConfigFiles()
 		plan.sourceGuard, err = watchEditSources([]string{team, local}, plan.file, label)

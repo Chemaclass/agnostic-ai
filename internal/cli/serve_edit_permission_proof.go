@@ -151,3 +151,59 @@ func refuseLoosening(edit func([]byte) ([]byte, error), loosens func(before, aft
 		return out, err
 	}
 }
+
+// targetsLoosen builds the check that a user-level targets edit turns on
+// a tool the loaded settings specs let do more without asking: a mode
+// that runs more than default, an allow rule, or a native key under
+// x-<tool>. The edited file's list falls back to the default list for
+// the shared config and to the shared list for the personal one.
+func (h *editHandler) targetsLoosen(where editAudience) (func(before, after []byte) bool, error) {
+	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
+	if err != nil {
+		return nil, err
+	}
+	fallback := h.defaultTargets()
+	if where == audiencePersonal {
+		if fallback, _, err = h.teamTargets(); err != nil {
+			return nil, err
+		}
+	}
+	listIn := func(data []byte) []string {
+		if list, err := configList(data, "targets"); err == nil && list != nil {
+			return *list
+		}
+		return fallback
+	}
+	settings := scope.bundle.Settings
+	return func(before, after []byte) bool {
+		was := listIn(before)
+		for _, target := range listIn(after) {
+			if !slices.Contains(was, target) && userSettingsLoosen(target, settings) {
+				return true
+			}
+		}
+		return false
+	}, nil
+}
+
+// userSettingsLoosen says whether settings give target, at user level, a
+// mode that runs more than default, an allow rule, or a native key.
+func userSettingsLoosen(target string, settings []spec.Entry) bool {
+	g, ok := userTargets[target]
+	if !ok {
+		return false
+	}
+	f := g.settings
+	for _, mode := range userPermissionSettings(target, f, settings) {
+		if text, _ := mode.value.(string); permissionModeLoosened("default", text) {
+			return true
+		}
+	}
+	if f.permissionLists {
+		if rules, err := userPermissionRules(target, settings, "silent"); err != nil || len(rules["allow"]) > 0 {
+			return true
+		}
+	}
+	reaching := slices.DeleteFunc(slices.Clone(settings), func(e spec.Entry) bool { return !e.EmitsTo(target) })
+	return len(customUserSettings(target, f, reaching)) > 0
+}
