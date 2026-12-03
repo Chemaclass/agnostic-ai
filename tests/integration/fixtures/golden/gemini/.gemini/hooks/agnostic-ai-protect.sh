@@ -45,8 +45,23 @@ AGNOSTIC_AI_RESOLVE='for p do
   while :; do
     if [ -d "$p" ]; then
       cd -P -- "$p" 2>/dev/null || exit 1
-      p=$PWD
-      break
+      p=${PWD%/}
+      x=${rest#/} x=${x%%/*}
+      case $rest in
+      "/$x/.."|"/$x/../"*)
+        hops=$((hops + 1))
+        if [ "$hops" -gt 40 ]; then
+          p=/ rest=
+          break
+        fi
+        p=$p${rest#"/$x/.."} rest=
+        [ -n "$p" ] || p=/
+        ;;
+      *)
+        [ -n "$p" ] || p=/
+        break
+        ;;
+      esac
     elif [ -L "$p" ]; then
       hops=$((hops + 1))
       if [ "$hops" -gt 40 ]; then
@@ -114,19 +129,25 @@ function written(p) {
   if (substr(p, 1, 1) == "/") return p
   return cwd "/" p
 }
-function resolve(    i, args) {
+function resolve(    i, n, args) {
   for (i = 1; i <= npaths; i++) {
     if (index(raw[i], "\003")) {
       block("an edited path holds a control character the protect hook cannot check, so it blocked this edit")
       return
     }
+    lookups[++nlookups] = raw[i]
+    lookup[i] = lookupEnd[i] = nlookups
+    if (edited[i] != raw[i]) {
+      lookups[++nlookups] = edited[i]
+      lookupEnd[i] = nlookups
+    }
   }
   RS = "\003"
   args = ""
-  for (i = 1; i <= npaths; i++) {
-    args = args " " quote(raw[i])
-    if (length(args) > 32000 || i == npaths) {
-      if (!batch(args, i)) return
+  for (n = 1; n <= nlookups; n++) {
+    args = args " " quote(lookups[n])
+    if (length(args) > 32000 || n == nlookups) {
+      if (!batch(args, n)) return
       args = ""
     }
   }
@@ -156,18 +177,25 @@ function rule(rel,    cand, i) {
     sub(/\/[^\/]*$/, "", cand)
   }
 }
-function check(abs, real,    rel, to, i) {
+function check(abs, k,    rel, to, i, j) {
   rel = under(abs)
-  to = resolved ? under(real) : ""
-  if ((rel "/" to) in seen) return
-  seen[rel "/" to] = 1
   if (rel != "" && (i = rule(rel))) {
-    block(rel " is protected (" txt[i] "). " why[grp[i]])
+    report(rel " is protected (" txt[i] "). " why[grp[i]])
     return
   }
-  if (to != "" && to != rel && (i = rule(to))) {
-    block((rel != "" ? rel : abs) " resolves to " to ", which is protected (" txt[i] "). " why[grp[i]])
+  if (!resolved) return
+  for (j = lookup[k]; j <= lookupEnd[k]; j++) {
+    to = under(physical[j])
+    if (to != "" && to != rel && (i = rule(to))) {
+      report((rel != "" ? rel : abs) " resolves to " to ", which is protected (" txt[i] "). " why[grp[i]])
+      return
+    }
   }
+}
+function report(message) {
+  if (message in seen) return
+  seen[message] = 1
+  block(message)
 }
 function block(message) {
   blocked[++nblocked] = "agnostic-ai: " message
@@ -296,7 +324,7 @@ END {
     raw[i] = written(paths[i])
   }
   resolve()
-  for (i = 1; i <= npaths; i++) check(edited[i], physical[i])
+  for (i = 1; i <= npaths; i++) check(edited[i], i)
   for (i = 1; i <= nblocked; i++) print blocked[i]
   if (nblocked > 0) exit 2
 }

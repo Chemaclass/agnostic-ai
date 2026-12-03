@@ -234,6 +234,7 @@ func TestLinks_BlockAnEditThroughALinkIntoAProtectedPath(t *testing.T) {
 		"deep/alias":   "../sub",
 		"gsub":         "generated/sub",
 		"back":         filepath.Join(outside, "back"),
+		"out":          outside,
 	})
 	if err := os.Symlink(filepath.Join(root, "generated"), filepath.Join(outside, "back")); err != nil {
 		t.Fatal(err)
@@ -251,6 +252,9 @@ func TestLinks_BlockAnEditThroughALinkIntoAProtectedPath(t *testing.T) {
 		"relative link in a linked folder":      "deep/alias/d.txt",
 		"link out of and back into the project": "back/a.txt",
 		"outside path linking into the project": filepath.Join(outside, "back", "new.txt"),
+		"missing folder then .. into a link":    "missing/../gen/new.txt",
+		"link out then .. back into a link":     "out/../gen/a.txt",
+		"missing folder then .. after a link":   "missing/../gsub/../new.txt",
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := editFile(t, script, root, file)
