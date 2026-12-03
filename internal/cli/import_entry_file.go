@@ -46,6 +46,12 @@ func readProjectEntryFile(root, path string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		for _, marker := range adapters.UnterminatedNativeMarkers(string(data)) {
+			importRunOutput().summaryf("  ! %s: %s has no end marker; import drops the text after it\n", path, marker)
+		}
+		if adapters.LocalBlockInCodeFence(string(data)) {
+			importRunOutput().summaryf("  ! %s: a local block inside a code example was dropped so private text stays out of the shared files; to keep the example, write the marker in inline code\n", path)
+		}
 		return []byte(adapters.StripModelTiers(adapters.StripLocalInstructions(string(data)))), nil
 	}
 	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
