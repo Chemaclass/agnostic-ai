@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 )
 
 func TestApplyUserChanges_FailedWriteLeavesTheTargetUntouched(t *testing.T) {
@@ -425,5 +427,36 @@ func TestReplaceUserFileOnDisk_CreatesNewFilesWithTheirModeAndReplacesOldOnes(t 
 	}
 	if data, _ := os.ReadFile(path); string(data) != "again" {
 		t.Errorf("replaced file holds %q", data)
+	}
+}
+
+func TestApplyUserChanges_RefusesAFileAnotherToolCreatedSinceTheCheck(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.json")
+	late := filepath.Join(dir, "late.json")
+	stubReplaceUserFile(t, func(path string, data []byte, mode fs.FileMode) error {
+		if path == late {
+			writeFile(t, late, "{\"tool\": true}\n")
+			return atomicfile.Create(path, data, mode)
+		}
+		return replaceUserFileOnDisk(path, data, mode)
+	})
+
+	writes := []userWrite{
+		{path: first, data: []byte("{\"a\": 1}\n"), mode: 0o644},
+		{path: late, data: []byte("{\"b\": 2}\n"), mode: 0o644},
+	}
+	_, err := applyUserChanges(writes, nil, false, nil)
+	if !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("want the run to stop on the file that appeared: %v", err)
+	}
+	if got := readFile(t, late); got != "{\"tool\": true}\n" {
+		t.Errorf("the other tool's file = %q", got)
+	}
+	if _, err := os.Lstat(first); !os.IsNotExist(err) {
+		t.Errorf("a file the run created must be removed: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("leftover files: %v", entries)
 	}
 }

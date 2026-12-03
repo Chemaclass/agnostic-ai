@@ -37,10 +37,46 @@ func Replace(path string, data []byte, mode fs.FileMode) error {
 	return nil
 }
 
+// Create writes data to a new file at path with exactly mode. The file
+// appears only once its bytes are on disk. It fails with fs.ErrExist when
+// path exists, even if another process creates it during the call.
+func Create(path string, data []byte, mode fs.FileMode) error {
+	tmp, err := writeTemp(path, data, mode, true)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	defer os.Remove(tmp)
+	err = os.Link(tmp, path)
+	if err != nil && !errors.Is(err, fs.ErrExist) {
+		// Some file systems have no hard links; check, then rename.
+		if _, statErr := os.Lstat(path); !errors.Is(statErr, fs.ErrNotExist) {
+			return fmt.Errorf("%s: %w", path, fs.ErrExist)
+		}
+		err = rename(tmp, path)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
 func replace(target string, data []byte, mode fs.FileMode, chmod bool) error {
-	tmp, err := createTemp(filepath.Dir(target), "."+filepath.Base(target), mode)
+	tmp, err := writeTemp(target, data, mode, chmod)
 	if err != nil {
 		return err
+	}
+	if err := rename(tmp, target); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// writeTemp writes data to a new file beside target, synced to disk.
+func writeTemp(target string, data []byte, mode fs.FileMode, chmod bool) (string, error) {
+	tmp, err := createTemp(filepath.Dir(target), "."+filepath.Base(target), mode)
+	if err != nil {
+		return "", err
 	}
 	_, werr := tmp.Write(data)
 	var cerr error
@@ -49,13 +85,9 @@ func replace(target string, data []byte, mode fs.FileMode, chmod bool) error {
 	}
 	if err := errors.Join(werr, cerr, tmp.Sync(), tmp.Close()); err != nil {
 		_ = os.Remove(tmp.Name())
-		return err
+		return "", err
 	}
-	if err := rename(tmp.Name(), target); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	return nil
+	return tmp.Name(), nil
 }
 
 // createTemp opens a new file the way os.WriteFile creates one, so the
