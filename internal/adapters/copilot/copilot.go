@@ -170,7 +170,7 @@ const (
 )
 
 var caps = emit.Capabilities{
-	// These forms apply to Copilot CLI.
+	// These forms apply to Copilot CLI; the cloud agent documents neither.
 	// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli
 	// https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills
 	ReferenceForms: map[string]string{emit.RefAgent: "the %s agent", emit.RefSkill: "the /%s skill"},

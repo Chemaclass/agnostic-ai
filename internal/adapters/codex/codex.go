@@ -125,7 +125,7 @@ var (
 )
 
 var caps = emit.Capabilities{
-	// Codex documents a skill sigil and uses neutral phrasing for agents.
+	// Codex documents a skill sigil. It names no agent in a prompt, only spawn phrasing.
 	// https://learn.chatgpt.com/docs/agent-configuration/subagents.md
 	// https://learn.chatgpt.com/docs/build-skills.md#how-chatgpt-and-codex-use-skills
 	ReferenceForms: map[string]string{emit.RefSkill: "$%s"},
