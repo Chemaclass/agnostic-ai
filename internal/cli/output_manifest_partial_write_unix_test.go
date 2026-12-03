@@ -28,9 +28,7 @@ func TestManifestSizeLimitHelperProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: n, Max: n}); err != nil {
-		t.Fatal(err)
-	}
+	limitFileSize(t, n)
 	silence(t)
 	out, err := runCLI(t, "sync", "--gitignore=off", "--jobs=1")
 	if err == nil || !strings.Contains(err.Error()+out, "outputs.lock") {
@@ -80,4 +78,22 @@ func TestSync_ManifestSurvivesAWriteThatFailsPartway(t *testing.T) {
 	if !ok || !adapters.MatchesSum(after, sum) {
 		t.Errorf("ledger sum %q (listed %v) does not match the manifest on disk", sum, ok)
 	}
+}
+
+// limitFileSize caps the size of files this process writes until the test
+// ends, so the coverage data written at exit still fits.
+func limitFileSize(t *testing.T, n uint64) {
+	t.Helper()
+	var prev syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &prev); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: n, Max: prev.Max}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &prev); err != nil {
+			t.Error(err)
+		}
+	})
 }

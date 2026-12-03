@@ -24,9 +24,7 @@ func TestPartialWriteHelperProcess(t *testing.T) {
 	if dir == "" {
 		t.Skip("helper process")
 	}
-	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: 128, Max: 128}); err != nil {
-		t.Fatal(err)
-	}
+	limitFileSize(t, 128)
 	sess := NewSession()
 	sess.StartTransaction()
 	sess.StartDetailedRecording()
@@ -207,3 +205,21 @@ func (fakeInfo) Mode() fs.FileMode  { return 0o644 }
 func (fakeInfo) ModTime() time.Time { return time.Time{} }
 func (fakeInfo) IsDir() bool        { return false }
 func (f fakeInfo) Sys() any         { return f.sys }
+
+// limitFileSize caps the size of files this process writes until the test
+// ends, so the coverage data written at exit still fits.
+func limitFileSize(t *testing.T, n uint64) {
+	t.Helper()
+	var prev syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &prev); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &syscall.Rlimit{Cur: n, Max: prev.Max}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &prev); err != nil {
+			t.Error(err)
+		}
+	})
+}
