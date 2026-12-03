@@ -1,0 +1,3 @@
+### General
+
+- A generated-block marker named in `AGNOSTIC_AI.md`, a rule, or a code example no longer cuts the rest of the instructions from every tool. Sync strips a block only when its start and end markers stand on their own lines outside code, and notes a start marker that has no end instead of dropping the text after it. Import still drops a generated block whose markers are indented or whose end is missing, and notes a missing end. A block whose text shows its own markers ends at its real end marker, and import looks for the local block inside code fences too, so private local text stays out of the shared sources. When that drops a code example of the local markers, import prints a note (#4435).

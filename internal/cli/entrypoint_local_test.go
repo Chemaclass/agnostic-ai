@@ -267,3 +267,216 @@ func TestSync_LegacyRulesFileEntryPointWithoutRulesKeepsLocalInstructions(t *tes
 		})
 	}
 }
+
+func syncWithSharedInstructions(t *testing.T, shared, rule string) string {
+	t.Helper()
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex, gemini]\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\n"+rule)
+	writeAgnosticFile(t, shared)
+	writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), localInstructions)
+	out, err := runCLI(t, "sync")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	return out
+}
+
+func TestSync_KeepsInstructionsThatMentionAMarker(t *testing.T) {
+	start, end := adapters.LocalStartMarker, adapters.LocalEndMarker
+	cases := map[string]string{
+		"inline code": "# Team rules\nSync wraps private text in `" + start + "` markers.\n## Testing\nRun the unit tests.\n## Release\nTag from main only.\n",
+		"prose":       "# Team rules\nSync wraps private text in " + start + " markers.\n## Testing\nRun the unit tests.\n## Release\nTag from main only.\n",
+		"fenced pair": "# Team rules\n\n```markdown\n" + start + "\nRun the unit tests.\n" + end + "\n```\n\n## Release\nTag from main only.\n",
+	}
+	for name, shared := range cases {
+		t.Run(name, func(t *testing.T) {
+			syncWithSharedInstructions(t, shared, "Rule mentions `"+start+"` too.\n\nRule tail.\n")
+			for _, path := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, want := range []string{"Run the unit tests.", "Tag from main only.", "Local line."} {
+					if !strings.Contains(string(data), want) {
+						t.Errorf("%s lost %q:\n%s", path, want, data)
+					}
+				}
+			}
+			agents, _ := os.ReadFile("AGENTS.md")
+			if !strings.Contains(string(agents), "Rule tail.") {
+				t.Errorf("AGENTS.md lost the rule text after the marker:\n%s", agents)
+			}
+			if out, err := runCLI(t, "sync", "--check"); err != nil {
+				t.Errorf("sync --check after sync: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+func TestSync_NotesAStartMarkerWithoutEndAndKeepsTheText(t *testing.T) {
+	shared := "# Team rules\n\n" + adapters.LocalStartMarker + "\n\n## Testing\nRun the unit tests.\n"
+	out := syncWithSharedInstructions(t, shared, "Rule line.\n")
+	for _, path := range []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "Run the unit tests.") || !strings.Contains(string(data), "Local line.") {
+			t.Errorf("%s lost text after the unterminated marker:\n%s", path, data)
+		}
+	}
+	if !strings.Contains(out, adapters.AgnosticEntryPointPath+": "+adapters.LocalStartMarker+" has no end marker") {
+		t.Errorf("sync printed no note for the unterminated marker:\n%s", out)
+	}
+	if out, err := runCLI(t, "sync", "--check"); err != nil {
+		t.Errorf("sync --check after sync: %v\n%s", err, out)
+	}
+}
+
+func TestImport_NeverCopiesProjectLocalInstructionsIntoTheSources(t *testing.T) {
+	const private = "PRIVATE-LOCAL-LINE"
+	local := adapters.LocalStartMarker
+	shapes := []struct {
+		name, shared, rule, local string
+		edit                      func(string) string
+		changesNatives            bool
+	}{
+		{name: "plain", shared: "# Team\n\nBody.\n", rule: "Rule line.\n"},
+		{name: "list item fence in a rule", shared: "# Team\n\nBody.\n", rule: "Steps:\n\n- ```sh\n  make test\n  ```\n\nRule tail.\n"},
+		{name: "unclosed fence in the body", shared: "# Team\n\nExample:\n\n```sh\nmake test\n", rule: "Rule line.\n"},
+		{name: "indented markers", shared: "# Team\n\nBody.\n", rule: "Rule line.\n", edit: func(s string) string {
+			s = strings.ReplaceAll(s, local, "  "+local)
+			return strings.ReplaceAll(s, adapters.LocalEndMarker, "  "+adapters.LocalEndMarker)
+		}},
+		{name: "start without end", shared: "# Team\n\nBody.\n", rule: "Rule line.\n", edit: func(s string) string {
+			return strings.ReplaceAll(s, adapters.LocalEndMarker+"\n", "")
+		}},
+		{name: "local file shows its own pair", shared: "# Team\n\nBody.\n", rule: "Rule line.\n",
+			local: private + "\n\n```md\n" + local + "\nx\n" + adapters.LocalEndMarker + "\n```\n\n" + private + "-B\n"},
+		{name: "local file shows its own end", shared: "# Team\n\nBody.\n", rule: "Rule line.\n",
+			local: private + "\n\n```md\n" + adapters.LocalEndMarker + "\n```\n\n" + private + "-B\n"},
+		{name: "rule shows the rules pair", shared: "# Team\n\nBody.\n",
+			rule: "Rule head.\n\n```\n" + adapters.RulesStartMarker + "\nx\n" + adapters.RulesEndMarker + "\n```\n\nRule tail.\n"},
+		{name: "unclosed fence and a fence added after the block", shared: "# Team\n\nExample:\n\n```sh\nmake test\n", rule: "Rule line.\n", changesNatives: true, edit: func(s string) string {
+			return s + "\n```\nafter\n```\n"
+		}},
+	}
+	natives := []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
+	for _, shape := range shapes {
+		for _, tool := range []string{"codex", "claude", "gemini", "all"} {
+			for _, overwrite := range []bool{false, true} {
+				name := shape.name + "/" + tool
+				if overwrite {
+					name += "/overwrite"
+				}
+				t.Run(name, func(t *testing.T) {
+					testutil.TempCwd(t)
+					writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex, gemini]\n")
+					writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\n"+shape.rule)
+					writeAgnosticFile(t, shape.shared)
+					localText := shape.local
+					if localText == "" {
+						localText = private + "\n"
+					}
+					writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), localText)
+					if out, err := runCLI(t, "sync"); err != nil {
+						t.Fatalf("sync: %v\n%s", err, out)
+					}
+					synced := map[string]string{}
+					for _, path := range natives {
+						data, err := os.ReadFile(path)
+						if err != nil {
+							t.Fatal(err)
+						}
+						synced[path] = string(data)
+						if shape.edit != nil {
+							writeFile(t, path, shape.edit(string(data)))
+						}
+					}
+					args := []string{"import", tool}
+					if overwrite {
+						args = append(args, "--overwrite")
+					}
+					out, err := runCLI(t, args...)
+					if err != nil {
+						t.Fatalf("import: %v\n%s", err, out)
+					}
+					if shape.name == "start without end" && !strings.Contains(out, local+" has no end marker; import drops the text after it") {
+						t.Errorf("import printed no note for the start without end:\n%s", out)
+					}
+					if out, err := runCLI(t, "sync"); err != nil {
+						t.Fatalf("second sync: %v\n%s", err, out)
+					}
+					_ = filepath.WalkDir(".agnostic-ai", func(path string, d fs.DirEntry, err error) error {
+						if err == nil && d.IsDir() && path == filepath.FromSlash(defaultProjectUser) {
+							return filepath.SkipDir
+						}
+						if err != nil || d.IsDir() {
+							return err
+						}
+						if data, _ := os.ReadFile(path); strings.Contains(string(data), private) {
+							t.Errorf("%s holds the private line:\n%s", path, data)
+						}
+						return nil
+					})
+					if shape.changesNatives {
+						return
+					}
+					for _, path := range natives {
+						data, _ := os.ReadFile(path)
+						if string(data) != synced[path] {
+							t.Errorf("%s changed after sync, import, sync:\nbefore:\n%s\nafter:\n%s", path, synced[path], data)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestSync_NotesAStartMarkerWithoutEndInARuleAndTheLocalFile(t *testing.T) {
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\nSteps:\n"+adapters.RulesStartMarker+"\nRule tail.\n")
+	writeAgnosticFile(t, "# Team\n")
+	writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), adapters.LocalStartMarker+"\nLocal tail.\n")
+	out, err := runCLI(t, "sync")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		".agnostic-ai/rules/r1.md: " + adapters.RulesStartMarker + " has no end marker",
+		adapters.ProjectLocalEntryPointPath + ": " + adapters.LocalStartMarker + " has no end marker",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("sync printed no %q note:\n%s", want, out)
+		}
+	}
+	data, _ := os.ReadFile("AGENTS.md")
+	for _, want := range []string{"Rule tail.", "Local tail."} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("AGENTS.md lost %q:\n%s", want, data)
+		}
+	}
+}
+
+func TestImport_NotesALocalMarkerExampleItDrops(t *testing.T) {
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeAgnosticFile(t, "# Team\n\nLocal text looks like:\n\n```md\n"+adapters.LocalStartMarker+"\nexample\n"+adapters.LocalEndMarker+"\n```\n")
+	writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), "PRIVATE-LOCAL-LINE\n")
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	out, err := runCLI(t, "import", "codex", "--overwrite")
+	if err != nil {
+		t.Fatalf("import: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "AGENTS.md: a local block inside a code example was dropped") {
+		t.Errorf("import printed no note for the dropped example:\n%s", out)
+	}
+	if data, _ := os.ReadFile(filepath.Join(".agnostic-ai", "AGNOSTIC_AI.md")); strings.Contains(string(data), "PRIVATE-LOCAL-LINE") {
+		t.Errorf("shared file holds the private line:\n%s", data)
+	}
+}

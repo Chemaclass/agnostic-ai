@@ -527,6 +527,9 @@ func openInTab(ctx context.Context, launcher Launcher, app, command string) tabO
 // another tab in front says where the session is instead. A session
 // that ended since the scan resumes as an ended one does.
 func focusTerminal(ctx context.Context, c Conversation, processes Processes, launcher Launcher) OpenReply {
+	if c.Tool == ToolCodex && c.process != nil && c.process.PID == 0 {
+		return OpenReply{Message: "Several processes hold this Codex thread open. Switch to its terminal."}
+	}
 	if c.process == nil {
 		return resumeTerminal(ctx, c, launcher)
 	}

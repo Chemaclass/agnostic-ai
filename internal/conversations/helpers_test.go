@@ -334,6 +334,9 @@ func TestCodexWorkingSubagents_ListsWorkingDirectSubagentsAndFocusesTheirProcess
 	if got := helpersJSON(t, rows[0].Helpers); got != compactJSON(t, want) {
 		t.Errorf("a parent lists its direct subagent, named by its nickname when it has no title:\n%s", got)
 	}
+	if got := rows[0].Helpers; len(got) != 1 || got[0].cpuRoot.pid != 10 || !got[0].cpuRoot.observedAt.Equal(scanner.Now()) {
+		t.Errorf("the subagent's lock holder must be available to its parent's CPU sample, got %+v", got)
+	}
 	if rows[1].Helpers != nil {
 		t.Errorf("a subagent no process holds has finished and is not listed, actual %s", asJSON(t, rows[1].Helpers))
 	}

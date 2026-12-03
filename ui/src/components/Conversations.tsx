@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
 import { formatTime, plural } from '../model/format'
@@ -24,6 +24,7 @@ const SEARCH_NOTE = 'Search covers every conversation, loaded or not.'
 // How long typing pauses before the search goes to the server.
 const SEARCH_PAUSE_MS = 300
 const WORKING_REFRESH_MS = 30_000
+const CATALOG_RETRY_MS = 3_000
 
 const MOCK_OPEN_MESSAGE = 'Mock data: opening a conversation needs agnostic-ai view running.'
 
@@ -54,6 +55,7 @@ export function ConversationsPage() {
   const { editor: chosen, template } = useEditorChoice()
   const editor = effectiveEditor(chosen, template)
   const cacheKey = firstPageKey(app.source, editor)
+  const mountedCatalog = useRef<{ navigation: ConversationsView; full: ConversationsView }>(undefined)
   const [pages, setPages] = useState<ConversationsView[]>(() => {
     const cached = firstPages.get(cacheKey)
     return cached ? [cached] : []
@@ -190,7 +192,9 @@ export function ConversationsPage() {
     // Only the list without a search is kept for a quick return.
     // A write can change older weeks even when the first page still looks the same.
     const forced = forceFresh.current
-    const cached = searched ? undefined : firstPages.get(cacheKey)
+    const navigationPage = searched ? undefined : firstPages.get(cacheKey)
+    const mounted = mountedCatalog.current
+    const cached = mounted && navigationPage === mounted.navigation ? mounted.full : navigationPage
     if (!timed && cached && !forced) setPages((current) => current[0] === cached ? current : [cached])
     if (!timed) setSearching(searched !== '')
     const previous = timed && !forced ? lastFirstPage.current : undefined
@@ -216,7 +220,11 @@ export function ConversationsPage() {
         if (forced) forceFresh.current = false
         deferredRefresh.current = undefined
         const page = kept ?? loaded.data
-        if (!searched) firstPages.set(cacheKey, page)
+        if (!searched) {
+          const navigation = page.openCodeCatalog ? { ...page, openCodeCatalog: undefined } : page
+          mountedCatalog.current = page.openCodeCatalog ? { navigation, full: page } : undefined
+          firstPages.set(cacheKey, navigation)
+        }
         if (kept && first) {
           const refreshed = new Set(first.conversations.map(rowKey))
           setPages((current) => [kept, ...current.slice(1).map((week) => ({
@@ -343,11 +351,20 @@ export function ConversationsPage() {
   const liveLocal = matching.some(({ live, tool, app }) => live &&
     (tool === 'claude' || tool === 'codex') && app !== 'cloud' && app !== 'chat' && app !== 'cowork')
   const refreshWorking = app.source.kind === 'api' && (nextMinute !== undefined || liveLocal)
+  const cpuRefreshSeconds = app.source.kind === 'api' ? pages[0]?.cpuRefreshSeconds : undefined
+  const refreshInterval = cpuRefreshSeconds ? cpuRefreshSeconds * 1000 : refreshWorking ? WORKING_REFRESH_MS : undefined
+  const retryPending = cpuRefreshSeconds === 30 && firstPending
   useEffect(() => {
-    if (!refreshWorking) return
-    const timer = window.setInterval(refreshWhileWorking, WORKING_REFRESH_MS)
+    if (refreshInterval === undefined || retryPending) return
+    const timer = window.setInterval(refreshWhileWorking, refreshInterval)
     return () => window.clearInterval(timer)
-  }, [refreshWorking])
+  }, [refreshInterval, retryPending])
+  const catalogLoading = app.source.kind === 'api' && pages[0]?.openCodeCatalog?.loading === true
+  useEffect(() => {
+    if (!catalogLoading) return
+    const timer = window.setInterval(refreshWhileWorking, CATALOG_RETRY_MS)
+    return () => window.clearInterval(timer)
+  }, [catalogLoading])
 
   if (needsServer) {
     return (
@@ -374,14 +391,18 @@ export function ConversationsPage() {
   const names = new Map(rows.map((row) => [rowKey(row), row.title]))
   const groups = groupConversations(matching, now, renaming)
   const matches = pages[0]?.matches
+  const cpuLoad = query.trim() === '' ? conversationCPULoad(pages[0]) : undefined
   const filtered = tool !== 'all' || place !== 'all'
   const queryMatchesPage = query.trim() === displayedQuery
   const searchFailed = error !== undefined && searched === query.trim()
   const pendingSearch = !searchFailed && (searching || !queryMatchesPage)
   const bulkReady = queryMatchesPage && query.trim() === searched && !searching
-  const status = searchFailed && !queryMatchesPage ? 'Search could not finish.' : conversationSearchStatus(pendingSearch, matches, matching.length, rows.length, filtered)
+  const catalog = tool === 'all' && place !== 'cloud' ? pages[0]?.openCodeCatalog : undefined
+  const catalogCount = catalog?.sessions.length ?? 0
+  const loadedCount = rows.length + (pages[0]?.openCodeCatalog?.sessions.length ?? 0)
+  const status = searchFailed && !queryMatchesPage ? 'Search could not finish.' : conversationSearchStatus(pendingSearch, matches === undefined ? undefined : matches + catalogCount, matching.length + catalogCount, loadedCount, filtered)
   const emptyMessage = next && (filtered || matches !== 0) ? 'No matches in the loaded weeks. Load the week before to check older conversations.' : 'No conversation matches.'
-  const noMatches = loaded && queryMatchesPage && !pendingSearch && groups.length === 0
+  const noMatches = catalogCount === 0 && loaded && queryMatchesPage && !pendingSearch && groups.length === 0
   const emptyList = noMatches && !filtered && !query.trim()
   const notes = missingToolNotes(pages.at(-1)?.tools ?? [])
   const missingSources = notes.length > 0 && <ul className="conversation-source-notes">{notes.map((note) => <li key={note}>{note}</li>)}</ul>
@@ -395,10 +416,10 @@ export function ConversationsPage() {
   const verdict = loaded ? conversationsVerdict(rows, now, next !== undefined, pages[0]?.needsYou) : <span aria-hidden="true">{skeletonBar('conversations-skeleton-verdict')}</span>
   return (
     <>
-      <PageHeader title={TITLE} verdict={emptyList ? undefined : verdict}>
+      <PageHeader title={TITLE} verdict={emptyList || (rows.length === 0 && catalogCount > 0) ? undefined : verdict}>
         <p className="page-facts">
           {loaded ? <>
-            <span className="page-fact">{plural(rows.length, 'conversation')} loaded{next ? ' so far' : ''}</span>
+            <span className="page-fact">{plural(loadedCount, 'conversation')} loaded{next ? ' so far' : ''}</span>
             <span className="page-fact">{INTRO}</span>
           </> : skeletonBar('conversations-skeleton-facts')}
           {canOpen && <button type="button" className="button" aria-disabled={refreshBusy || undefined} aria-busy={firstPending || undefined} onClick={refreshList}>Refresh</button>}
@@ -455,6 +476,17 @@ export function ConversationsPage() {
           </section>
         )
       })}
+      {catalog && <section className="block conversation-group" aria-labelledby="opencode-catalog-title">
+        <h2 id="opencode-catalog-title">Saved OpenCode sessions <span className="muted kind-count">{catalogCount}</span></h2>
+        <p className="muted">OpenCode lists up to 100 sessions from its current project.</p>
+        {catalog.note ? <p>{catalog.note}</p> : catalogCount === 0 ? <p>No matching OpenCode sessions.</p> :
+          <ul className="conversation-list">{catalog.sessions.map((session) => <li key={session.sessionId}>
+            <strong>{session.title || session.sessionId}</strong>
+            <div className="muted">{session.cwd}{session.title && <> · <code>{session.sessionId}</code></>}
+              {session.updatedAt && <> · <time dateTime={session.updatedAt}>{formatTime(session.updatedAt)}</time></>}
+            </div>
+          </li>)}</ul>}
+      </section>}
       {loaded && <div className="conversations-more">
         <div ref={sentinel} className="conversations-sentinel" aria-hidden="true" />
         {older.state === 'failed' && <Notice tone="error" title="Could not load the week before." details={older.error.message} />}
@@ -473,6 +505,7 @@ export function ConversationsPage() {
         {showEndNote && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
+        {cpuLoad && <p className="conversations-end conversation-cpu-total" title="Agent CPU use as a share of all cores.">{cpuLoad}</p>}
       </div>}
     </>
   )
@@ -712,6 +745,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
   const place = conversationPlaceLabel(conversation)
   const toolLabel = conversationToolLabel(conversation)
   const time = conversationTime(conversation, now)
+  const cpu = conversationCPU(conversation)
   const activityBadge = conversation.live && !conversation.state && !reason ? liveBadge(conversation, now) : undefined
   const originalGroup = inPinnedGroup && !reason ? conversationGroupOf(conversation) : undefined
   const showState = originalGroup !== undefined || (conversation.state === 'active' && conversation.unread)
@@ -738,6 +772,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
           {conversation.folder && <span className="conversation-folder" title={conversation.folder}>{baseName(conversation.folder)}</span>}
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}
           <time dateTime={time.dateTime} title={formatTime(time.dateTime)}>{time.label}</time>
+          {cpu && <span className="conversation-cpu" title="Session CPU use. 100% is one core.">{cpu}</span>}
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />

@@ -39,7 +39,7 @@ func ReadLocalInstructions() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", ProjectLocalEntryPointPath, err)
 	}
-	return strings.TrimSpace(StripGeneratedAppendices(StripHeader(string(data)))), nil
+	return strings.TrimSpace(StripAuthoredAppendices(StripHeader(string(data)))), nil
 }
 
 // AppendLocalInstructions returns body with local wrapped in the local
@@ -51,7 +51,7 @@ func AppendLocalInstructions(body, local string) string {
 		return body
 	}
 	block := LocalStartMarker + "\n\n" + local + "\n\n" + LocalEndMarker + "\n"
-	body = strings.TrimRight(StripLocalInstructions(body), "\n")
+	body = strings.TrimRight(stripAuthoredBlock(body, LocalStartMarker, LocalEndMarker), "\n")
 	if body == "" {
 		return block
 	}
