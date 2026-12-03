@@ -1,0 +1,205 @@
+package cli
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func proveAllEdits(h *editHandler) { h.proven = func(*http.Request) bool { return true } }
+
+func TestPermissionProof_UserModeLooseningNeedsProof(t *testing.T) {
+	original := "name: defaults\npermissions:\n  default-mode: default\n"
+	h, _, source := userModeHandler(t, original)
+	file := filepath.Join(source, "settings", "defaults.yaml")
+	for _, mode := range []string{"acceptEdits", "auto", "dontAsk", "bypassPermissions"} {
+		code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": mode, "expected": "default"})
+		if code != http.StatusForbidden || !strings.Contains(body, "agnostic-ai view --scope user") {
+			t.Errorf("%s without proof = %d %s", mode, code, body)
+		}
+	}
+	if got := readProjectFile(t, file); got != original {
+		t.Fatalf("a refused save changed the file: %q", got)
+	}
+	proveAllEdits(h)
+	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": "bypassPermissions", "expected": "default"}); code != http.StatusOK {
+		t.Fatalf("with proof = %d %s", code, body)
+	}
+	if got := permissionModeIn(t, file); got != "bypassPermissions" {
+		t.Fatalf("default-mode = %v", got)
+	}
+}
+
+func TestPermissionProof_UserModeOnAnEmptyHomeNeedsProof(t *testing.T) {
+	h, _, source := userModeHandler(t, "")
+	code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "target": "all", "value": "bypassPermissions", "expected": nil})
+	if code != http.StatusForbidden {
+		t.Fatalf("save = %d %s", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(source, "settings", "permissions.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("a refused save created the spec: %v", err)
+	}
+}
+
+func TestPermissionProof_UserModeTighteningNeedsNoProof(t *testing.T) {
+	h, _, source := userModeHandler(t, "name: defaults\npermissions:\n  default-mode: bypassPermissions\n")
+	file := filepath.Join(source, "settings", "defaults.yaml")
+	steps := []struct {
+		value    any
+		expected any
+	}{{"auto", "bypassPermissions"}, {"acceptEdits", "auto"}, {nil, "acceptEdits"}, {"plan", nil}, {"default", "plan"}}
+	for _, step := range steps {
+		if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": step.value, "expected": step.expected}); code != http.StatusOK {
+			t.Fatalf("%v = %d %s", step.value, code, body)
+		}
+	}
+	if got := permissionModeIn(t, file); got != "default" {
+		t.Fatalf("default-mode = %v", got)
+	}
+}
+
+func TestPermissionProof_UserPersonalModeComparesWithTheSharedMode(t *testing.T) {
+	h, _, source := userModeHandler(t, "name: defaults\npermissions:\n  default-mode: bypassPermissions\n")
+	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "personal", "value": "plan", "expected": nil}); code != http.StatusOK {
+		t.Fatalf("tighten = %d %s", code, body)
+	}
+	local := filepath.Join(source, "local", "settings", "defaults.yaml")
+	saved := readProjectFile(t, local)
+	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "personal", "value": nil, "expected": "plan"}); code != http.StatusForbidden {
+		t.Fatalf("clearing back to the shared bypassPermissions = %d %s", code, body)
+	}
+	if got := readProjectFile(t, local); got != saved {
+		t.Fatalf("a refused clear changed the file: %q", got)
+	}
+}
+
+func TestPermissionProof_UserListLooseningNeedsProof(t *testing.T) {
+	silence(t)
+	original := "name: defaults\npermissions:\n  allow: [read]\n  ask: [edit]\n  deny: [shell(rm -rf *)]\n"
+	cases := []struct {
+		name, key string
+		rules     []string
+		before    []string
+	}{
+		{"add allow", "permissions.allow", []string{"read", "Bash(*)"}, []string{"read"}},
+		{"swap allow", "permissions.allow", []string{"Bash(*)"}, []string{"read"}},
+		{"drop ask", "permissions.ask", nil, []string{"edit"}},
+		{"drop deny", "permissions.deny", []string{}, []string{"shell(rm -rf *)"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := editHome(t)
+			file := filepath.Join(root, "settings", "native.yaml")
+			writeFile(t, file, original)
+			h := &editHandler{root: root, userLevel: true}
+			body := map[string]any{"audience": "shared", "key": c.key, "rules": c.rules, "before": c.before}
+			proposed := permissionPreviewRequest(t, h, body)
+			if rec := permissionApplyRequest(t, h, body, proposed); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "agnostic-ai view --scope user") {
+				t.Fatalf("apply without proof = %d %s", rec.Code, rec.Body)
+			}
+			if got := readProjectFile(t, file); got != original {
+				t.Fatalf("a refused apply changed the file: %q", got)
+			}
+			proveAllEdits(h)
+			if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusOK {
+				t.Fatalf("apply with proof = %d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+}
+
+func TestPermissionProof_UserListTighteningNeedsNoProof(t *testing.T) {
+	silence(t)
+	root := editHome(t)
+	file := filepath.Join(root, "settings", "native.yaml")
+	writeFile(t, file, "name: defaults\npermissions:\n  allow: [read, edit]\n")
+	h := &editHandler{root: root, userLevel: true}
+	for _, body := range []map[string]any{
+		{"audience": "shared", "key": "permissions.deny", "rules": []string{"shell(rm -rf *)"}, "before": nil},
+		{"audience": "shared", "key": "permissions.ask", "rules": []string{"shell(git push:*)"}, "before": nil},
+		{"audience": "shared", "key": "permissions.allow", "rules": []string{"read"}, "before": []string{"read", "edit"}},
+		{"audience": "shared", "key": "permissions.allow", "rules": nil, "before": []string{"read"}},
+	} {
+		if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusOK {
+			t.Fatalf("%v = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	got := readProjectFile(t, file)
+	if strings.Contains(got, "allow") || !strings.Contains(got, "shell(rm -rf *)") || !strings.Contains(got, "shell(git push:*)") {
+		t.Fatalf("file = %q", got)
+	}
+}
+
+func TestPermissionProof_UserPersonalListComparesWithTheSharedList(t *testing.T) {
+	silence(t)
+	root := editHome(t)
+	writeFile(t, filepath.Join(root, "settings", "native.yaml"), "name: native\npermissions:\n  deny: [shell(rm -rf *)]\n")
+	h := &editHandler{root: root, userLevel: true}
+	body := map[string]any{"audience": "personal", "path": "settings/native.yaml", "key": "permissions.deny", "rules": []string{"edit"}, "before": nil}
+	if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusForbidden {
+		t.Fatalf("a personal deny list without the shared rule = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(root, "local", "settings", "native.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("a refused apply wrote the local file: %v", err)
+	}
+	body["rules"] = []string{"shell(rm -rf *)", "edit"}
+	if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusOK {
+		t.Fatalf("a personal deny list that keeps the shared rule = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPermissionProof_SyncPlanNamesTheModeAndRules(t *testing.T) {
+	silence(t)
+	h, source := settingsFixture(t, "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(source, "settings", "permissions.yaml"), "name: permissions\npermissions:\n  default-mode: bypassPermissions\n  allow: [Bash(*)]\n")
+	plan := func() (string, []string) {
+		rec := postEdit(t, h, settingsSyncPath, `{"action":"plan"}`, withSecret(settingsTestSecret))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("plan = %d %s", rec.Code, rec.Body)
+		}
+		var got struct {
+			ID          string   `json:"id"`
+			Permissions []string `json:"permissions"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.ID, got.Permissions
+	}
+	id, permissions := plan()
+	for _, want := range []string{"permissions.default-mode: bypassPermissions", "permissions.allow: Bash(*)"} {
+		if !slices.Contains(permissions, want) {
+			t.Errorf("plan permissions = %q; want %q", permissions, want)
+		}
+	}
+	writeFile(t, filepath.Join(source, "settings", "permissions.yaml"), "name: permissions\npermissions:\n  default-mode: acceptEdits\n  allow: [Bash(*)]\n")
+	if again, _ := plan(); again == id {
+		t.Error("the plan id stayed the same when the mode changed")
+	}
+}
+
+func TestPermissionModeLoosened(t *testing.T) {
+	for _, c := range []struct {
+		before, after string
+		want          bool
+	}{
+		{"default", "plan", false},
+		{"bypassPermissions", "default", false},
+		{"manual", "default", false},
+		{"dontAsk", "dontAsk", false},
+		{"default", "acceptEdits", true},
+		{"plan", "default", false},
+		{"default", "dontAsk", true},
+		{"dontAsk", "plan", true},
+		{"", "plan", true},
+		{"default", "yolo", true},
+	} {
+		if got := permissionModeLoosened(c.before, c.after); got != c.want {
+			t.Errorf("%q -> %q = %v; want %v", c.before, c.after, got, c.want)
+		}
+	}
+}

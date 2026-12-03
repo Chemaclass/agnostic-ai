@@ -103,6 +103,9 @@ type editPlan struct {
 	edit        func([]byte) ([]byte, error)
 	sourceGuard func() error
 	audience    editAudience
+	// loosens says whether the edit lets tools do more without asking,
+	// which a user-level request may only do with proof.
+	loosens func(before, after []byte) bool
 }
 
 // fileEdit builds the edit of one file.
@@ -128,11 +131,16 @@ func (h *editHandler) editRoute(action func(http.ResponseWriter, []byte), proofF
 }
 
 func (h *editHandler) planRoute(plan func(http.ResponseWriter, []byte) (editPlan, bool)) http.HandlerFunc {
-	return h.editRoute(func(w http.ResponseWriter, body []byte) {
-		if planned, ok := plan(w, body); ok {
-			h.applyPlan(w, planned)
+	return h.trustedRoute(func(w http.ResponseWriter, body []byte, trusted bool) {
+		planned, ok := plan(w, body)
+		if !ok {
+			return
 		}
-	}, false)
+		if planned.loosens != nil && !trusted {
+			planned.edit = refuseLoosening(planned.edit, planned.loosens)
+		}
+		h.applyPlan(w, planned)
+	})
 }
 
 // provenApply allows previews, and an apply only with proof.
@@ -365,6 +373,12 @@ func (h *editHandler) serveField(w http.ResponseWriter, body []byte) (editPlan, 
 		writeEditJSON(w, http.StatusBadRequest, editError{Error: err.Error()})
 		return editPlan{}, false
 	}
+	if addr.key == overview.PermissionModeKey && h.userLevel {
+		if plan.loosens, err = h.permissionModeLoosens(plan.audience, req.Path); err != nil {
+			writeEditJSON(w, http.StatusBadRequest, editError{Error: err.Error()})
+			return editPlan{}, false
+		}
+	}
 	if len(req.Expected) > 0 {
 		plan.edit = expectFieldValue(addr, expected, bytes.Equal(bytes.TrimSpace(req.Value), []byte("null")), inheritedFieldText(plan.audience, chosen, plan.file, addr), plan.edit)
 	}
@@ -391,6 +405,10 @@ func (h *editHandler) applyPlan(w http.ResponseWriter, plan editPlan) {
 	if problems, err := h.applyValidatedWithPrepare(plan.file, plan.edit, prepare, sourceGuard); err != nil {
 		if _, ok := errors.AsType[personalGitError](err); ok {
 			writeEditJSON(w, http.StatusBadRequest, editError{Error: err.Error()})
+			return
+		}
+		if errors.Is(err, errPermissionsNeedProof) {
+			writeEditJSON(w, http.StatusForbidden, editError{Error: permissionsProofMessage})
 			return
 		}
 		if _, ok := errors.AsType[staleToggleError](err); ok {

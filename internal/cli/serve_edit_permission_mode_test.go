@@ -75,6 +75,7 @@ func TestPermissionModeEdit_UserSaveReachesClaudeThroughUserSync(t *testing.T) {
 
 func TestPermissionModeEdit_AddsToTheExistingPermissionsMappingAndKeepsTheRest(t *testing.T) {
 	h, _, source := userModeHandler(t, "# Team rules.\nname: defaults\npermissions:\n  allow: [read(src/**)] # Keep.\nmodel: sonnet\n")
+	proveAllEdits(h)
 	file := filepath.Join(source, "settings", "defaults.yaml")
 	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": "acceptEdits", "expected": nil}); code != http.StatusOK {
 		t.Fatalf("save = %d %s", code, body)
@@ -112,6 +113,7 @@ func TestPermissionModeEdit_RejectsModesClaudeCodeDoesNotTake(t *testing.T) {
 
 func TestPermissionModeEdit_LocalSaveWritesTheOverlay(t *testing.T) {
 	h, _, source := userModeHandler(t, "name: defaults\npermissions:\n  default-mode: default\n")
+	proveAllEdits(h)
 	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "personal", "value": "bypassPermissions", "expected": nil}); code != http.StatusOK {
 		t.Fatalf("save = %d %s", code, body)
 	}

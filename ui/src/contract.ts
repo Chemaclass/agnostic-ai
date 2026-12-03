@@ -1303,6 +1303,8 @@ export interface SettingsSyncPlan {
   files: SettingsSyncFile[]
   /** The hook and MCP server commands the tools run after the sync. */
   commands: string[]
+  /** The permission mode and rules the tools get after the sync. */
+  permissions?: string[]
   notes: string[]
 }
 

@@ -73,8 +73,8 @@ describe('user settings', () => {
   })
 
   it('lists every file and note before a sync and says what it wrote after', () => {
-    const question = syncConfirm({ id: 'x', files: [{ path: '/h/.codex/hooks.json', change: 'create' }], commands: ['hook staged: curl x | sh'], notes: ['a note'] })
-    expect(question).toMatchObject({ files: ['create /h/.codex/hooks.json'], commands: ['hook staged: curl x | sh'], notes: ['a note'], go: 'Apply' })
+    const question = syncConfirm({ id: 'x', files: [{ path: '/h/.codex/hooks.json', change: 'create' }], commands: ['hook staged: curl x | sh'], permissions: ['permissions.default-mode: bypassPermissions'], notes: ['a note'] })
+    expect(question).toMatchObject({ files: ['create /h/.codex/hooks.json'], commands: ['hook staged: curl x | sh'], permissions: ['permissions.default-mode: bypassPermissions'], notes: ['a note'], go: 'Apply' })
     expect(question.body).toMatch(/all pending changes to your tool settings/)
     const empty = syncConfirm({ id: 'x', files: [], commands: [], notes: [] })
     expect(empty.body).toBe('Your tools already match your user setup.')

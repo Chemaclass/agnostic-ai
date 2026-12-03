@@ -108,10 +108,10 @@ function approvalSetupLine(reasons: string[], toolName: (target: string) => stri
 }
 
 /** What the sync dialog shows before it runs. */
-export function syncConfirm(plan: SettingsSyncPlan): { title: string; body: string; files: string[]; commands: string[]; notes: string[]; go?: string } {
+export function syncConfirm(plan: SettingsSyncPlan): { title: string; body: string; files: string[]; commands: string[]; permissions: string[]; notes: string[]; go?: string } {
   const files = plan.files.map((file) => `${file.change} ${file.path}`)
-  if (files.length === 0) return { title: 'Nothing to apply', body: 'Your tools already match your user setup.', files, commands: [], notes: plan.notes }
-  return { title: 'Finish setup?', body: 'Review all pending changes to your tool settings, including approvals, before applying them.', files, commands: plan.commands ?? [], notes: plan.notes, go: 'Apply' }
+  if (files.length === 0) return { title: 'Nothing to apply', body: 'Your tools already match your user setup.', files, commands: [], permissions: [], notes: plan.notes }
+  return { title: 'Finish setup?', body: 'Review all pending changes to your tool settings, including approvals, before applying them.', files, commands: plan.commands ?? [], permissions: plan.permissions ?? [], notes: plan.notes, go: 'Apply' }
 }
 
 /** What the page says after a sync. */

@@ -48,6 +48,9 @@ type permissionEditPlan struct {
 	file   string
 	before editFileSnapshot
 	after  []byte
+	// loosens says whether the new list adds an allow rule or drops an
+	// ask or deny rule, counting a list the file inherits.
+	loosens bool
 }
 
 type permissionEditConflict struct{ error }
@@ -61,7 +64,7 @@ func writePermissionEditError(w http.ResponseWriter, err error, status int, prob
 	writeEditJSON(w, status, editError{Error: err.Error(), Problems: problems})
 }
 
-func (h *editHandler) servePermissions(w http.ResponseWriter, body []byte) {
+func (h *editHandler) servePermissions(w http.ResponseWriter, body []byte, trusted bool) {
 	var req permissionEditRequest
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
@@ -86,6 +89,10 @@ func (h *editHandler) servePermissions(w http.ResponseWriter, body []byte) {
 	}
 	if req.Action == "preview" {
 		writeEditJSON(w, http.StatusOK, plan.view)
+		return
+	}
+	if plan.loosens && !trusted {
+		writeEditJSON(w, http.StatusForbidden, editError{Error: permissionsProofMessage})
 		return
 	}
 	if !h.applyPreviewedEdit(w, where, req.Expected, plan.preview(), func() (previewedEdit, error) {
@@ -238,7 +245,16 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 		return nil, err
 	}
 	view.Expected = hex.EncodeToString(hash.Sum(nil))
-	return &permissionEditPlan{view: view, file: file, before: original, after: after}, nil
+	was, now := before, rules
+	if inherited, ok := inheritedPermission(shared, file, req.Key); ok {
+		if !present {
+			was = stringSliceFromAny(inherited)
+		}
+		if rules == nil {
+			now = stringSliceFromAny(inherited)
+		}
+	}
+	return &permissionEditPlan{view: view, file: file, before: original, after: after, loosens: permissionListLoosened(req.Key, was, now)}, nil
 }
 
 // droppedProjectRules are the rules of the project's key list in meta

@@ -81,7 +81,7 @@ func editRoutes(h *editHandler) []serveRoute {
 		{http.MethodPost, editTargetsPath, h.planRoute(h.serveTargetsToggle), true},
 		{http.MethodPost, editValuePath, h.planRoute(h.serveValue), true},
 		{http.MethodPost, editFieldPath, h.planRoute(h.serveField), true},
-		{http.MethodPost, editPermissionsPath, h.editRoute(h.servePermissions, false), true},
+		{http.MethodPost, editPermissionsPath, h.trustedRoute(h.servePermissions), true},
 		{http.MethodPost, editProtectedPath, h.editRoute(h.serveProtected, false), true},
 		{http.MethodPost, editMCPPath, h.editRoute(h.serveMCP, true), true},
 		{http.MethodPost, editHookPath, h.editRoute(h.serveHook, true), true},

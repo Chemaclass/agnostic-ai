@@ -16,6 +16,7 @@ interface Question {
   body: string
   files?: string[]
   commands?: string[]
+  permissions?: string[]
   notes?: string[]
   go?: string
   run?: () => void | Promise<void>
@@ -238,6 +239,12 @@ function UserSettingsPage() {
             <>
               <p>Your tools will then run these commands:</p>
               <ul className="user-settings-files">{question.commands.map((command) => <li key={command}><code>{command}</code></li>)}</ul>
+            </>
+          )}
+          {question.permissions && question.permissions.length > 0 && (
+            <>
+              <p>Your tools will then use these permissions:</p>
+              <ul className="user-settings-files">{question.permissions.map((permission) => <li key={permission}><code>{permission}</code></li>)}</ul>
             </>
           )}
           {question.notes?.map((note) => <p key={note} className="muted">{note}</p>)}

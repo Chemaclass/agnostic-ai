@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/overview"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -24,6 +25,9 @@ type userSyncPin struct {
 	// commands are the hook and MCP server commands the run installs, so
 	// a confirm can show what will run, not only which files change.
 	commands []string
+	// permissions are the permission mode and rules the run gives the
+	// tools, so a confirm shows what they may do without asking.
+	permissions []string
 }
 
 type userSyncPinKey struct{}
@@ -77,16 +81,7 @@ func (r userRun) fingerprint() string {
 func (p *userPlan) syncCommands() []string {
 	commands := []string{}
 	add := func(label string, lines map[string][]string, order []string, all int) {
-		for _, line := range order {
-			on := lines[line]
-			entry := label + ": " + line
-			if len(on) != all {
-				entry = label + " (" + strings.Join(on, ", ") + "): " + line
-			}
-			if !slices.Contains(commands, entry) {
-				commands = append(commands, entry)
-			}
-		}
+		commands = appendTargetLines(commands, label, lines, order, all)
 	}
 	for _, hook := range p.bundle.Hooks {
 		if hook.Layer == "builtin" {
@@ -129,6 +124,59 @@ func (p *userPlan) syncCommands() []string {
 		add("MCP server "+server.Name, lines, order, len(p.targets))
 	}
 	return commands
+}
+
+// syncPermissions lists, as "<field>: <value>", the permission mode and
+// each permission rule this plan gives its targets. A line only some
+// targets get names them, unless every target does.
+func (p *userPlan) syncPermissions() []string {
+	permissions := []string{}
+	lines, order := targetLines(p.targets, func(target string) []string {
+		f := userTargets[target].settings
+		if f.permissionMode == "" {
+			return nil
+		}
+		var modes []string
+		for _, mode := range userPermissionSettings(target, f, p.bundle.Settings) {
+			modes = append(modes, fmt.Sprint(mode.value))
+		}
+		return modes
+	})
+	permissions = appendTargetLines(permissions, overview.PermissionModeKey, lines, order, len(p.targets))
+	for _, list := range spec.PermissionLists {
+		lines, order := targetLines(p.targets, func(target string) []string {
+			if !userTargets[target].settings.permissionLists {
+				return nil
+			}
+			rules, err := userPermissionRules(target, p.bundle.Settings, "silent")
+			if err != nil {
+				return nil
+			}
+			shown := make([]string, 0, len(rules[list]))
+			for _, rule := range rules[list] {
+				shown = append(shown, preview.RedactRule(rule))
+			}
+			return shown
+		})
+		permissions = appendTargetLines(permissions, "permissions."+list, lines, order, len(p.targets))
+	}
+	return permissions
+}
+
+// appendTargetLines adds each line as "<label>: <line>", naming the
+// targets that get it unless all of them do.
+func appendTargetLines(out []string, label string, lines map[string][]string, order []string, all int) []string {
+	for _, line := range order {
+		on := lines[line]
+		entry := label + ": " + line
+		if len(on) != all {
+			entry = label + " (" + strings.Join(on, ", ") + "): " + line
+		}
+		if !slices.Contains(out, entry) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 func vibeMCPPreviewRecord(record any) any {
