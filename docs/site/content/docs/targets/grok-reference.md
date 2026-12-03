@@ -50,6 +50,7 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 - Only `permissions.allow`, `permissions.ask`, and `permissions.deny` are written, to `[permission]`.
 - `x-grok.permission` and `x-grok.plugins` carry native project configuration.
 - Existing MCP servers and unrelated keys are kept.
+- A permission rule already in `config.toml` stays the user's when a spec repeats it: sync removes only the rules it added once a spec stops producing them. A rule an earlier version already recorded as its own stays recorded that way.
 - Unsupported: project model, effort, permission default mode, session retention.
 - Ignore, review, and environment specs have no native output.
 - User scope: portable [voice settings](@/docs/spec-format/settings-reference.md#voice-dictation) write `ui.voice_capture_mode` and `ui.voice_stt_language`. Grok has no dictation on/off key.
