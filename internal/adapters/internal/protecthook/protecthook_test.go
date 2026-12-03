@@ -1,6 +1,7 @@
 package protecthook_test
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -177,5 +178,107 @@ func TestRootLookup_AllowsUnprotectedEdits(t *testing.T) {
 	run := hooktest.RunAll(t, writeHook(t, root, ".codex/hooks", hookDirs[2]), root, []byte(`{"file":"other.txt"}`))
 	if run.Code != 0 {
 		t.Errorf("exit = %d, stderr = %q; want the edit allowed", run.Code, run.Stderr)
+	}
+}
+
+// linkProject is a project that protects generated/, holds
+// generated/a.txt, and has the links named in links, each pointing at
+// its target as written.
+func linkProject(t *testing.T, links map[string]string) (root, script string) {
+	t.Helper()
+	root = t.TempDir()
+	touch(t, filepath.Join(root, "generated", "a.txt"))
+	for link, target := range links {
+		path := filepath.Join(root, filepath.FromSlash(link))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script = protecthook.Render(protecthook.Reader{Edits: "test edits", Tool: "Test", Dir: ".codex/hooks", Awk: fileReader},
+		[]spec.ProtectGroup{{Paths: []string{"generated"}, Reason: "Generated.", Decision: spec.ProtectDeny}})
+	path := filepath.Join(root, ".codex", "hooks", protecthook.ScriptName)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return root, path
+}
+
+func editFile(t *testing.T, script, cwd, file string) hooktest.Result {
+	t.Helper()
+	payload, err := json.Marshal(map[string]string{"file": file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return hooktest.RunAll(t, script, cwd, payload)
+}
+
+// An edit through a link into a protected folder is blocked like the
+// same edit written to the folder, whether the link is the folder, a
+// file, dangling, or relative inside a linked folder.
+func TestLinks_BlockAnEditThroughALinkIntoAProtectedPath(t *testing.T) {
+	outside := t.TempDir()
+	root, script := linkProject(t, map[string]string{
+		"gen":          "generated",
+		"q'gen":        "generated",
+		"b.txt":        "generated/a.txt",
+		"dangling.txt": "generated/sub/new.txt",
+		"sub/d.txt":    "../generated/new.txt",
+		"deep/alias":   "../sub",
+		"back":         filepath.Join(outside, "back"),
+	})
+	if err := os.Symlink(filepath.Join(root, "generated"), filepath.Join(outside, "back")); err != nil {
+		t.Fatal(err)
+	}
+	for name, file := range map[string]string{
+		"linked folder":                         "gen/a.txt",
+		"absolute form":                         filepath.Join(root, "gen", "a.txt"),
+		"new file under the linked folder":      "gen/new.txt",
+		"quote in the link":                     "q'gen/a.txt",
+		"file link":                             "b.txt",
+		"dangling link":                         "dangling.txt",
+		"relative link in a linked folder":      "deep/alias/d.txt",
+		"link out of and back into the project": "back/a.txt",
+		"outside path linking into the project": filepath.Join(outside, "back", "new.txt"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			run := editFile(t, script, root, file)
+			if run.Code != 2 || !strings.Contains(run.Stderr, "which is protected (generated). Generated. Do not edit it.") {
+				t.Errorf("exit = %d, stderr = %q; want the edit blocked naming generated", run.Code, run.Stderr)
+
+			}
+		})
+	}
+}
+
+// A link out of the project, a link loop, and a path with no link keep
+// the outcome and the message they had before links were followed.
+func TestLinks_KeepTheOutcomeWithoutALinkIntoAProtectedPath(t *testing.T) {
+	outside := t.TempDir()
+	root, script := linkProject(t, map[string]string{
+		"out":   outside,
+		"loop1": "loop2",
+		"loop2": "loop1",
+	})
+	for name, file := range map[string]string{
+		"link out of the project": "out/generated/a.txt",
+		"link loop":               "loop1/a.txt",
+		"plain path":              "other.txt",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if run := editFile(t, script, root, file); run.Code != 0 {
+				t.Errorf("exit = %d, stderr = %q; want the edit allowed", run.Code, run.Stderr)
+			}
+		})
+	}
+	run := editFile(t, script, root, "generated/a.txt")
+	want := "agnostic-ai: generated/a.txt is protected (generated). Generated. Do not edit it.\n"
+	if run.Code != 2 || run.Stderr != want {
+		t.Errorf("exit = %d, stderr = %q; want %q", run.Code, run.Stderr, want)
 	}
 }

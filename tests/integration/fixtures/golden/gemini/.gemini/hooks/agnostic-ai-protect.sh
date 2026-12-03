@@ -40,6 +40,40 @@ AGNOSTIC_AI_LOGICAL_ROOT=$(cd -- "$root" && pwd -L) || fail "the project root is
 AGNOSTIC_AI_CWD=$(pwd -P) || fail "the working directory is not readable"
 AGNOSTIC_AI_LOGICAL_CWD=$(pwd -L) || fail "the working directory is not readable"
 export AGNOSTIC_AI_ROOT AGNOSTIC_AI_LOGICAL_ROOT AGNOSTIC_AI_CWD AGNOSTIC_AI_LOGICAL_CWD
+AGNOSTIC_AI_RESOLVE='for p do
+  rest= hops=0
+  while :; do
+    if [ -d "$p" ]; then
+      p=$(cd -P -- "$p" && pwd -P) || exit 1
+      break
+    elif [ -L "$p" ]; then
+      hops=$((hops + 1))
+      if [ "$hops" -gt 40 ]; then
+        p=/ rest=
+        break
+      fi
+      t=$(readlink "$p") || exit 1
+      case $t in
+      /*) ;;
+      *) t=$(cd -P -- "${p%/*}/" && pwd -P)/$t || exit 1 ;;
+      esac
+      p=$t$rest rest=
+    elif [ -e "$p" ]; then
+      d=$(cd -P -- "${p%/*}/" && pwd -P) || exit 1
+      p=${d%/}/${p##*/}
+      break
+    else
+      case $p in
+      /*/*) ;;
+      *) break ;;
+      esac
+      rest=/${p##*/}$rest
+      p=${p%/*}
+    fi
+  done
+  printf "%s%s\003" "$p" "$rest"
+done'
+export AGNOSTIC_AI_RESOLVE
 awk 'function clean(p,    n, parts, i, k, out, stack) {
   n = split(p, parts, "/")
   k = 0
@@ -62,29 +96,48 @@ function under(abs,    lower) {
   if (index(lower, tolower(lroot) "/") == 1) return substr(abs, length(lroot) + 2)
   return ""
 }
-function relative(p,    abs, rel, i) {
+function absolute(p,    abs, i) {
   p = drive(p)
   if (substr(p, 1, 1) == "/") abs = clean(p); else abs = clean(cwd "/" p)
-  rel = under(abs)
-  for (i = 1; rel == "" && i <= nalias; i++) {
-    if (index(tolower(abs), tolower(alias[i]) "/") == 1) rel = under(clean(cwd "/" substr(abs, length(alias[i]) + 2)))
+  if (under(abs) != "") return abs
+  for (i = 1; i <= nalias; i++) {
+    if (index(tolower(abs), tolower(alias[i]) "/") == 1) return clean(cwd "/" substr(abs, length(alias[i]) + 2))
   }
-  return rel
+  return abs
 }
-function check(p,    rel, cand, i) {
-  rel = relative(p)
-  if (rel == "" || (rel in seen)) return
-  seen[rel] = 1
+function resolve(    cmd, n, line) {
+  if (npaths == 0) return
+  cmd = "sh -c \"$AGNOSTIC_AI_RESOLVE\" sh"
+  for (n = 1; n <= npaths; n++) cmd = cmd " '\''" restore(edited[n], "'\''", "'\''\\'\'''\''") "'\''"
+  RS = "\003"
+  n = 0
+  while ((cmd | getline line) > 0) physical[++n] = clean(drive(line))
+  close(cmd)
+  if (n != npaths) {
+    block("the links in the edited paths could not be resolved, so the protect hook blocked this edit")
+    return
+  }
+  resolved = 1
+}
+function rule(rel,    cand, i) {
   cand = tolower(rel)
   while (1) {
-    for (i = 1; i <= npat; i++) {
-      if (cand ~ pat[i]) {
-        block(rel " is protected (" txt[i] "). " why[grp[i]])
-        return
-      }
-    }
-    if (index(cand, "/") == 0) return
+    for (i = 1; i <= npat; i++) if (cand ~ pat[i]) return i
+    if (index(cand, "/") == 0) return 0
     sub(/\/[^\/]*$/, "", cand)
+  }
+}
+function check(abs, real,    rel, to, i) {
+  rel = under(abs)
+  to = resolved ? under(real) : ""
+  if ((rel "/" to) in seen) return
+  seen[rel "/" to] = 1
+  if (rel != "" && (i = rule(rel))) {
+    block(rel " is protected (" txt[i] "). " why[grp[i]])
+    return
+  }
+  if (to != "" && to != rel && (i = rule(to))) {
+    block((rel != "" ? rel : abs) " resolves to " to ", which is protected (" txt[i] "). " why[grp[i]])
   }
 }
 function block(message) {
@@ -209,7 +262,9 @@ $0 == "" { text("\001"); plain = 1; next }
 }
 END {
   finish()
-  for (i = 1; i <= npaths; i++) check(paths[i])
+  for (i = 1; i <= npaths; i++) edited[i] = absolute(paths[i])
+  resolve()
+  for (i = 1; i <= npaths; i++) check(edited[i], physical[i])
   for (i = 1; i <= nblocked; i++) print blocked[i]
   if (nblocked > 0) exit 2
 }
