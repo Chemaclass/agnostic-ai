@@ -77,7 +77,7 @@ func reportKeptLocalSpecs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle)
 	cmd.Println()
 	cmd.Println("Local specs kept out of committed files:")
 	for _, k := range kept {
-		cmd.Printf("  ~ %s: left out of the files gitignore.commit keeps in Git for %s; ignored files still carry it\n", k.Path, strings.Join(k.Targets, ", "))
+		cmd.Printf("  ~ %s: left out of the files gitignore.commit keeps in Git for %s\n", k.Path, strings.Join(k.Targets, ", "))
 	}
 }
 
@@ -85,15 +85,22 @@ func reportKeptLocalSpecs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle)
 // whose local specs stay out of its outputs: the kinds gitignore.commit
 // lists for it, and each other kind whose output shares a file with a
 // committed one, such as a settings spec writing the hooks file, or a
-// rule of another target writing a committed scoped AGENTS.md. A render
-// that fails here fails the sync itself, which reports it.
+// rule of another target writing a committed scoped AGENTS.md. Finding
+// them renders every target, so it waits for the first render. A render
+// that fails there fails the sync itself, which reports it.
 func keepLocalOutOfCommitted(cfg *config.Config, b spec.Bundle) {
+	cfg.SetSharedOnlyKinds(nil)
 	if len(cfg.Gitignore.Commit) == 0 || len(b.LocalEntries(config.GitignoreCommitKinds())) == 0 {
 		return
 	}
+	plain := *cfg
+	cfg.SetSharedOnlyKinds(func() map[string][]string { return sharedOnlyKinds(&plain, b) })
+}
+
+func sharedOnlyKinds(cfg *config.Config, b spec.Bundle) map[string][]string {
 	committed, err := committedOutputs(cfg, b, cfg.Targets)
 	if err != nil {
-		return
+		return nil
 	}
 	shared := map[string][]string{}
 	sess := adapters.NewPredictingSession()
@@ -121,7 +128,7 @@ func keepLocalOutOfCommitted(cfg *config.Config, b spec.Bundle) {
 		}
 		shared[t] = kinds
 	}
-	cfg.SetSharedOnlyKinds(shared)
+	return shared
 }
 
 // changesCommitted reports whether a committed path differs between two
