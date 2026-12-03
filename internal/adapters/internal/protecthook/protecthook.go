@@ -168,10 +168,19 @@ const resolver = `AGNOSTIC_AI_RESOLVE='for p do
           case $x in
           ""|.) ;;
           ..)
+            if [ -z "$rest" ]; then
+              r=/..$r
+              break
+            fi
             rest=${rest%/*}
-            [ -n "$rest" ] || break
             ;;
-          *) rest=$rest/$x ;;
+          *)
+            if [ -z "$rest" ] && { [ -e "$p/$x" ] || [ -L "$p/$x" ]; }; then
+              r=/$x$r
+              break
+            fi
+            rest=$rest/$x
+            ;;
           esac
         done
         p=$p$rest$r rest=
