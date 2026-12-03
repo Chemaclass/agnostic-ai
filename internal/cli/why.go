@@ -235,6 +235,10 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		return whyOutput{}, false
 	}
 	target := consumers[0]
+	committed := adapters.CommitsKind(cfg, config.GitignoreInstructions, consumers...)
+	if committed {
+		b = b.WithoutLocal(config.GitignoreCommitKinds(), cfg.Models)
+	}
 	var rules []spec.Entry
 	if inliners := pathRuleInliners(cfg, consumers); len(inliners) > 0 {
 		target = inliners[0]
@@ -248,6 +252,9 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		rules = adapters.EntryPointRules(b, importer, cfg).Rules
 	}
 	local, _ := adapters.ReadLocalInstructions()
+	if committed {
+		local = ""
+	}
 	block, _ := memoryBlockFor(cfg, rel, consumers)
 	memory := block != ""
 	appended := len(rules) > 0 || local != "" || memory || cfg.Sync.TargetOverview

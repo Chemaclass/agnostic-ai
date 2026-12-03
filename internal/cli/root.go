@@ -270,6 +270,7 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 		return nil, spec.Bundle{}, err
 	}
 	b.ApplyModelTiers(cfg.Models)
+	keepLocalOutOfCommitted(cfg, b)
 	return cfg, b, nil
 }
 

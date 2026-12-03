@@ -18,7 +18,7 @@ import (
 const (
 	personalExcludeStart = "# >>> agnostic-ai (personal) "
 	personalExcludeEnd   = "# <<< agnostic-ai (personal) "
-	personalExcludeNote  = "# Outputs only " + config.LocalOverrideFileName + " adds, and backups the managed block does not list. Run `agnostic-ai sync` to refresh."
+	personalExcludeNote  = "# Outputs only " + config.LocalOverrideFileName + " or " + defaultProjectUser + "/ adds, and backups the managed block does not list. Run `agnostic-ai sync` to refresh."
 )
 
 // personalSplitBlock is splitManagedBlock with the team's built-ins read
@@ -98,7 +98,7 @@ func previousPersonalLocked(root string, guard *gitexclude.Guard) ([]string, err
 // personal while the team does not write it, as an edited output
 // --keep-edits leaves behind does.
 func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, team, prev, targets, recorded []string, noLedger bool) (block, personal []string, err error) {
-	same := sameBuiltins(team, cfg.Builtins)
+	same := sameBuiltins(team, cfg.Builtins) && len(renders.b.LocalEntries(config.GitignoreCommitKinds())) == 0
 	if same && len(prev) == 0 {
 		block, err := syncManagedBlock(root, cfg, renders, targets, recorded, noLedger)
 		return block, nil, err
@@ -112,6 +112,7 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		if err != nil {
 			return nil, nil, err
 		}
+		layers = slices.DeleteFunc(layers, func(l spec.Layer) bool { return l.Name == layerNameProjectUser })
 		teamBundle, err := spec.LoadLayered(layers)
 		if err != nil {
 			return nil, nil, err

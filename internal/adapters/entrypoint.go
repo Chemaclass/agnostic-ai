@@ -256,6 +256,12 @@ func ReadLocalInstructions() (string, error) {
 	return emit.ReadLocalInstructions()
 }
 
+// CommitsKind reports whether gitignore.commit keeps the outputs of the
+// commit kind in Git for any of targets.
+func CommitsKind(cfg *config.Config, kind string, targets ...string) bool {
+	return emit.CommitsKind(cfg, kind, targets...)
+}
+
 // AppendLocalInstructions appends the sentinel-marked local block to
 // body, replacing any earlier one (re-exported from the emit layer).
 func AppendLocalInstructions(body, local string) string {

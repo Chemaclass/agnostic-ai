@@ -76,6 +76,24 @@ type Config struct {
 	Memory        MemoryConfig         `yaml:"memory,omitempty"         json:"memory,omitempty"`
 	Conversations ConversationsConfig  `yaml:"conversations,omitempty" json:"conversations,omitzero"`
 	Approvals     ApprovalsConfig      `yaml:"approvals,omitempty"      json:"approvals,omitzero"`
+
+	sharedOnly map[string][]string
+}
+
+// SharedOnlyKinds returns the gitignore.commit kinds whose specs reach
+// target's outputs from the shared layers alone: the kinds committed for
+// it, plus any kind SetSharedOnlyKinds found writing into a committed
+// file.
+func (c *Config) SharedOnlyKinds(target string) []string {
+	if kinds, ok := c.sharedOnly[target]; ok {
+		return kinds
+	}
+	return c.Gitignore.CommitKinds(target)
+}
+
+// SetSharedOnlyKinds records SharedOnlyKinds per target.
+func (c *Config) SetSharedOnlyKinds(kinds map[string][]string) {
+	c.sharedOnly = kinds
 }
 
 // VerifyConfig defines the external command that re-clears generated AI

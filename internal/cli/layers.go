@@ -14,7 +14,7 @@ import (
 
 const (
 	layerNameProject     = "project"
-	layerNameProjectUser = "local"
+	layerNameProjectUser = spec.LocalLayerName
 	// layerNameUser and layerNameUserLocal are the layers of the user
 	// home and of its local/ folder.
 	layerNameUser      = "user"
