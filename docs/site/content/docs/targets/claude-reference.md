@@ -71,6 +71,21 @@ Claude Code skips a server named `workspace`, `claude-in-chrome`, `computer-use`
 | Remote | `type`, `url`, `headers`; also `headersHelper` and `oauth` for HTTP, SSE, and WS |
 | Either | `timeout` (milliseconds per tool call; values below 1000 ignored), `roots` |
 
+### Stdio commands from subfolders
+
+Claude Code can find the project's `.mcp.json` from a subfolder. It starts the server in the folder where you opened Claude Code. Open Claude Code at the project root when the executable or its inputs need relative paths from that root.
+
+If the server can run from any working directory, use an absolute executable path. To share the spec across checkouts, set `PHEL_PROJECT_ROOT` to the absolute checkout path in the environment where you start Claude Code. Use the variable in the MCP spec.
+
+```yaml
+name: phel
+type: stdio
+command: "${PHEL_PROJECT_ROOT}/vendor/bin/phel"
+args: [mcp]
+```
+
+Claude Code expands the variable when it loads `.mcp.json`. [MCP environment variable expansion](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json)
+
 `alwaysLoad` and `bareElicitationCapability` preserve explicit true and false; `x-claude` overrides them. They are Claude-only fields. See the [MCP reference](https://code.claude.com/docs/en/mcp) for their native behavior.
 
 Remote OAuth keeps `clientId`, `callbackPort`, `authServerMetadataUrl`, and space-separated `scopes`. Sync never writes `oauth.clientSecret`; Claude Code keeps it in the system keychain.
