@@ -166,8 +166,8 @@ verify_checksum() {
   curl -fsSL -o "$sums" "$(download_url "$version" checksums.txt)" \
     || { die "checksums.txt unavailable for $version, so $asset cannot be verified"; return 1; }
 
-  expected="$(grep " $asset\$" "$sums" | awk '{print $1}')"
-  [[ -n "$expected" ]] || die "$asset missing from checksums.txt"
+  expected="$(awk -v asset="$asset" '$2 == asset {print $1}' "$sums")"
+  [[ -n "$expected" ]] || { die "$asset missing from checksums.txt"; return 1; }
 
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$archive" | awk '{print $1}')"
