@@ -145,9 +145,9 @@ export AGNOSTIC_AI_ROOT AGNOSTIC_AI_LOGICAL_ROOT AGNOSTIC_AI_CWD AGNOSTIC_AI_LOG
 // resolver is the sh program awk runs, with a batch of edited
 // absolute paths as arguments, since awk cannot follow links. For each
 // path it prints the physical form of its longest existing prefix,
-// keeps the rest as written, and ends it with "\003". A missing folder
-// followed by .. drops out, since a tool that creates the folder lands
-// back where it started, and the walk goes on. It moves its own
+// keeps the rest as written, and ends it with "\003". Missing folders
+// undone by .. drop out, since a tool that creates them lands back
+// where it started, and the walk goes on from there. It moves its own
 // working directory with cd -P to read a physical folder without a
 // subshell per path. A dangling link is followed to its target, read
 // relative to the link's physical folder, and a chain longer than 40
@@ -159,15 +159,22 @@ const resolver = `AGNOSTIC_AI_RESOLVE='for p do
     if [ -d "$p" ]; then
       cd -P -- "$p" 2>/dev/null || exit 1
       p=${PWD%/}
-      x=${rest#/} x=${x%%/*}
       case $rest in
-      "/$x/.."|"/$x/../"*)
-        hops=$((hops + 1))
-        if [ "$hops" -gt 40 ]; then
-          p=/ rest=
-          break
-        fi
-        p=$p${rest#"/$x/.."} rest=
+      */..|*/../*)
+        r=$rest rest=
+        while [ -n "$r" ]; do
+          r=${r#/} x=${r%%/*}
+          r=${r#"$x"}
+          case $x in
+          ""|.) ;;
+          ..)
+            rest=${rest%/*}
+            [ -n "$rest" ] || break
+            ;;
+          *) rest=$rest/$x ;;
+          esac
+        done
+        p=$p$rest$r rest=
         [ -n "$p" ] || p=/
         ;;
       *)

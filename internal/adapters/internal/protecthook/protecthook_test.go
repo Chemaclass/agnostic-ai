@@ -241,20 +241,22 @@ func TestLinks_BlockAnEditThroughALinkIntoAProtectedPath(t *testing.T) {
 	}
 	touch(t, filepath.Join(root, "generated", "sub", "b.txt"))
 	for name, file := range map[string]string{
-		"linked folder":                         "gen/a.txt",
-		"absolute form":                         filepath.Join(root, "gen", "a.txt"),
-		"new file under the linked folder":      "gen/new.txt",
-		"parent of a linked folder":             "gsub/../a.txt",
-		"new file in the parent of a link":      "gsub/../new.txt",
-		"quote in the link":                     "q'gen/a.txt",
-		"file link":                             "b.txt",
-		"dangling link":                         "dangling.txt",
-		"relative link in a linked folder":      "deep/alias/d.txt",
-		"link out of and back into the project": "back/a.txt",
-		"outside path linking into the project": filepath.Join(outside, "back", "new.txt"),
-		"missing folder then .. into a link":    "missing/../gen/new.txt",
-		"link out then .. back into a link":     "out/../gen/a.txt",
-		"missing folder then .. after a link":   "missing/../gsub/../new.txt",
+		"linked folder":                          "gen/a.txt",
+		"absolute form":                          filepath.Join(root, "gen", "a.txt"),
+		"new file under the linked folder":       "gen/new.txt",
+		"parent of a linked folder":              "gsub/../a.txt",
+		"new file in the parent of a link":       "gsub/../new.txt",
+		"quote in the link":                      "q'gen/a.txt",
+		"file link":                              "b.txt",
+		"dangling link":                          "dangling.txt",
+		"relative link in a linked folder":       "deep/alias/d.txt",
+		"link out of and back into the project":  "back/a.txt",
+		"outside path linking into the project":  filepath.Join(outside, "back", "new.txt"),
+		"missing folder then .. into a link":     "missing/../gen/new.txt",
+		"link out then .. back into a link":      "out/../gen/a.txt",
+		"missing folder then .. after a link":    "missing/../gsub/../new.txt",
+		"missing folders then .. with odd parts": "m1/m2/./../..//gsub/../new.txt",
+		"many missing folders then ..":           strings.Repeat("m/../", 41) + "gsub/../new.txt",
 	} {
 		t.Run(name, func(t *testing.T) {
 			run := editFile(t, script, root, file)
