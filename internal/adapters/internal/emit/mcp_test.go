@@ -1002,7 +1002,7 @@ func TestMCPDocument_CopilotNativeClientSettings(t *testing.T) {
 	for _, transport := range []string{"stdio", "http", "sse"} {
 		t.Run(transport, func(t *testing.T) {
 			meta := map[string]any{"type": transport, "command": "server", "url": "https://example.invalid/mcp", "x-copilot": map[string]any{"oauthClientId": "client", "cwd": "/tmp", "timeout": 45000, "oauth": map[string]any{"clientId": "editor"}}}
-			got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras())
+			got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras(nil))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1027,6 +1027,11 @@ func TestMCPDocument_CopilotNativeClientSettings(t *testing.T) {
 }
 
 func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
+	enums := map[string][]string{
+		"deferTools":     {"never"},
+		"filterMapping":  {"markdown"},
+		"oauthGrantType": {"client_credentials"},
+	}
 	extras := map[string]any{
 		"oauthClientId": "abc", "oauthScopes": []any{"read"}, "oauthPublicClient": false,
 		"oauthGrantType": "client_credentials", "deferTools": "never", "filterMapping": "markdown",
@@ -1034,7 +1039,7 @@ func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
 	}
 	build := func(transport string, x map[string]any) map[string]any {
 		meta := map[string]any{"type": transport, "command": "server", "url": "https://example.invalid/mcp", "x-copilot": x}
-		got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras())
+		got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras(enums))
 		if err != nil {
 			t.Fatal(err)
 		}

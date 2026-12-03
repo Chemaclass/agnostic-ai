@@ -286,6 +286,12 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	return emitMCP(sess, b, cfg, dryRun)
 }
 
+var copilotMCPEnums = map[string][]string{
+	"deferTools":     {"auto", "never"},
+	"filterMapping":  {"none", "markdown", "hidden_characters"},
+	"oauthGrantType": {"authorization_code", "client_credentials"},
+}
+
 // emitMCP writes the two Copilot MCP files, plus the workspace-root
 // copy when outputs.copilot.root-mcp-file is set. They carry the same
 // servers under different wrappers, because they have different
@@ -311,14 +317,14 @@ func emitMCP(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool)
 	// Code's own MCP reference documents no such per-server key, and
 	// `.vscode/mcp.json` above is its file.
 	if err := sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,
-		emit.OutputCLIMCPFile(cfg, target, defaultCLIMCPFile), dryRun, emit.WithCopilotCLIMCPExtras()); err != nil {
+		emit.OutputCLIMCPFile(cfg, target, defaultCLIMCPFile), dryRun, emit.WithCopilotCLIMCPExtras(copilotMCPEnums)); err != nil {
 		return err
 	}
 	root := emit.OutputRootMCPFile(cfg, target)
 	if root == "" {
 		return nil
 	}
-	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap, root, dryRun, emit.WithCopilotCLIMCPExtras())
+	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap, root, dryRun, emit.WithCopilotCLIMCPExtras(copilotMCPEnums))
 }
 
 // mcpDisabledNoOpReason explains, in the flushed coverage note, why
@@ -569,7 +575,7 @@ func renderInstruction(e spec.Entry, applyTo string) string {
 func (Adapter) UserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	notes := emit.FirstNotes(collectors)
 	mcps = notes.DropMCPDisabled(target, mcps, userMCPDisabledReason)
-	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras())
+	servers := notes.BuildMCPServersMap(mcps, emit.MCPSchemaServersMap, emit.WithCopilotCLIMCPExtras(copilotMCPEnums))
 	// The CLI reference marks `tools` required on every server, and "*"
 	// is its documented default for all tools.
 	for _, raw := range servers {

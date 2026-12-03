@@ -7,6 +7,9 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+// MCPCommandListFor looks up whether the adapter accepts a list of command words.
+var MCPCommandListFor = func(string) bool { return false }
+
 // RunnableMCPs returns the MCP servers target can start or connect to,
 // and records one note naming the ones left out. A spec with neither a
 // command nor a url used to reach some tools as an empty entry, such as
@@ -59,8 +62,7 @@ func unusableMCP(target string, e spec.Entry) bool {
 			return false
 		}
 	case []any:
-		// Only Vibe reads a command written as a list of words.
-		if commandListTargets[target] && len(command) > 0 {
+		if len(command) > 0 && MCPCommandListFor(target) {
 			return false
 		}
 	}
@@ -71,7 +73,3 @@ func unusableMCP(target string, e spec.Entry) bool {
 	}
 	return true
 }
-
-// commandListTargets names the targets whose adapter reads an MCP
-// command written as a list of words.
-var commandListTargets = map[string]bool{"vibe": true}
