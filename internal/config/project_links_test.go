@@ -1,10 +1,12 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -118,5 +120,40 @@ func TestCheckProjectLinks_DirectoryAliasOutsideIsRefusedAndInsideAllowed(t *tes
 	}
 	if err := CheckProjectLinks(project, filepath.Join(project, "in", "x.md"), "write", false); err != nil {
 		t.Errorf("a write through an alias inside the project was refused: %v", err)
+	}
+}
+
+func TestCheckProjectLinks_AnIrregularEntryWithUnreadableLinkDataIsRefused(t *testing.T) {
+	project, _ := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	entry := filepath.Join(project, ".claude")
+	if err := os.Mkdir(entry, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	priorLstat, priorReadlink := lstat, readlink
+	t.Cleanup(func() { lstat, readlink = priorLstat, priorReadlink })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := priorLstat(name)
+		if err == nil && name == entry {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	for _, tc := range []struct {
+		err     error
+		refused bool
+	}{
+		{syscall.ENOENT, false},
+		{syscall.EINVAL, false},
+		{syscall.EACCES, true},
+		{errors.New("reparse data unreadable"), true},
+	} {
+		readlink = func(string) (string, error) { return "", &os.PathError{Op: "readlink", Path: entry, Err: tc.err} }
+		err := CheckProjectLinks(project, filepath.Join(entry, "x.md"), "write", false)
+		var refusal *LinkRefusal
+		if got := errors.As(err, &refusal); got != tc.refused {
+			t.Errorf("readlink error %v: refused %v, got %v", tc.err, got, err)
+		}
 	}
 }
