@@ -93,3 +93,42 @@ func TestCommandOverrideFilterers_MatchWhatEachToolWrites(t *testing.T) {
 		})
 	}
 }
+
+// syncedCommandNotes syncs one command to target alone and returns the
+// notes sync printed.
+func syncedCommandNotes(t *testing.T, target, frontmatter string) string {
+	t.Helper()
+	dir := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: ["+target+"]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "commands", "fix.md"),
+		"---\nname: fix\ndescription: fix an issue\n"+frontmatter+"---\nbody\n")
+	out, err := runCLI(t, "sync", "--gitignore=off")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	return out
+}
+
+// TestCommandFieldNotes_FollowEachAdaptersDeclaration runs the real note
+// path for adapters on both sides of the override filter and checks the
+// notes against what the adapter declares.
+func TestCommandFieldNotes_FollowEachAdaptersDeclaration(t *testing.T) {
+	overrides := "x-%s:\n  " + strings.ReplaceAll(strings.TrimSuffix(parityCommandFields, "\n"), "\n", "\n  ") + "\n"
+	for _, target := range []string{"cursor", "qwen"} {
+		t.Run(target, func(t *testing.T) {
+			filters := slices.Contains(adapters.CommandOverrideFilterers(), target)
+			topLevel := syncedCommandNotes(t, target, parityCommandFields)
+			underOverride := syncedCommandNotes(t, target, strings.Replace(overrides, "%s", target, 1))
+			for _, field := range []string{"argument-hint", "model", "allowed-tools"} {
+				note := "`" + field + "` on 1 command has no effect on " + target
+				dropped := slices.Contains(adapters.CommandFieldDroppers(field), target)
+				if got := strings.Contains(topLevel, note); got != dropped {
+					t.Errorf("%s: top-level %s note printed = %v, declared dropped = %v\n%s", target, field, got, dropped, topLevel)
+				}
+				if got := strings.Contains(underOverride, note); got != (dropped && filters) {
+					t.Errorf("%s: x-%s %s note printed = %v, declared dropped = %v, filters = %v\n%s", target, target, field, got, dropped, filters, underOverride)
+				}
+			}
+		})
+	}
+}

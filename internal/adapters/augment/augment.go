@@ -184,6 +184,7 @@ const (
 )
 
 var caps = emit.Capabilities{
+	CommandFields:  emit.CommandFieldCoverage{Dropped: []string{"allowed-tools"}},
 	Target:         target,
 	Supports:       []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindIgnore, spec.KindSettings},
 	AgentFields:    []string{"effort"},
@@ -201,6 +202,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

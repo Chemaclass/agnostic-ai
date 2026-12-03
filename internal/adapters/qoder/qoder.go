@@ -141,10 +141,11 @@ const (
 )
 
 var caps = emit.Capabilities{
-	Target:      target,
-	Supports:    []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindSettings},
-	AgentFields: []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode"},
-	Scope:       emit.ScopeCapabilities{Filters: true, ListSelectors: true},
+	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint", "model"}},
+	Target:        target,
+	Supports:      []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindMCP, spec.KindHook, spec.KindCommand, spec.KindSettings},
+	AgentFields:   []string{"effort", "mcpServers", "maxTurns", "background", "hooks", "permissionMode"},
+	Scope:         emit.ScopeCapabilities{Filters: true, ListSelectors: true},
 }
 
 // Adapter emits Qoder configs.
@@ -157,6 +158,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

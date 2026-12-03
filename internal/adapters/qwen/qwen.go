@@ -29,8 +29,9 @@ const (
 )
 
 var caps = emit.Capabilities{
-	Target:   target,
-	Supports: []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindHook, spec.KindSettings, spec.KindIgnore},
+	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint", "model"}},
+	Target:        target,
+	Supports:      []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindSkill, spec.KindCommand, spec.KindMCP, spec.KindHook, spec.KindSettings, spec.KindIgnore},
 	// EmitAgents notes permissionMode itself, on the user-level path too.
 	SettingsFields:    []string{"effort"},
 	AgentFields:       []string{"maxTurns", "background", "hooks", "permissionMode"},
@@ -48,6 +49,8 @@ func (Adapter) Name() string { return target }
 // command `git:commit`.
 func (Adapter) NamespacedCommands() bool  { return true }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
