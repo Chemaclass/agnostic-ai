@@ -21,17 +21,11 @@ const stillActive = 259
 type windowsProcesses struct{}
 
 func (windowsProcesses) processes() ([]ProcessInfo, error) {
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil, fmt.Errorf("process snapshot: %w", err)
-	}
-	defer func() { _ = windows.CloseHandle(snapshot) }()
 	var table []ProcessInfo
-	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
-	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+	err := visitWindowsProcesses(func(entry *windows.ProcessEntry32) {
 		started, runs := processStarted(entry.ProcessID)
 		if !runs {
-			continue
+			return
 		}
 		table = append(table, ProcessInfo{
 			PID:     int(entry.ProcessID),
@@ -39,31 +33,64 @@ func (windowsProcesses) processes() ([]ProcessInfo, error) {
 			Started: started,
 			Command: withoutExe(windows.UTF16ToString(entry.ExeFile[:])),
 		})
-	}
-	if !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
-		return nil, fmt.Errorf("process snapshot: %w", err)
+	})
+	if err != nil {
+		return nil, err
 	}
 	return table, nil
+}
+
+func visitWindowsProcesses(visit func(*windows.ProcessEntry32)) error {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return fmt.Errorf("process snapshot: %w", err)
+	}
+	defer func() { _ = windows.CloseHandle(snapshot) }()
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		visit(&entry)
+	}
+	if !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+		return fmt.Errorf("process snapshot: %w", err)
+	}
+	return nil
 }
 
 // processStarted is the creation time of pid, empty for a process this
 // user may not ask, such as a system service. runs is false for one that
 // has exited but whose handle another process still keeps open.
 func processStarted(pid uint32) (started string, runs bool) {
+	times, runs := readWindowsProcessTimes(pid)
+	if times.created == 0 {
+		return "", runs
+	}
+	return filetimeText(times.created), runs
+}
+
+type windowsProcessTimes struct {
+	created, kernel, user uint64
+}
+
+func readWindowsProcessTimes(pid uint32) (windowsProcessTimes, bool) {
 	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return "", true
+		return windowsProcessTimes{}, true
 	}
 	defer func() { _ = windows.CloseHandle(process) }()
+	var created, exited, kernel, user windows.Filetime
+	timingErr := windows.GetProcessTimes(process, &created, &exited, &kernel, &user)
 	var code uint32
 	if windows.GetExitCodeProcess(process, &code) == nil && code != stillActive {
-		return "", false
+		return windowsProcessTimes{}, false
 	}
-	var created, exited, kernel, user windows.Filetime
-	if windows.GetProcessTimes(process, &created, &exited, &kernel, &user) != nil {
-		return "", true
+	if timingErr != nil {
+		return windowsProcessTimes{}, true
 	}
-	return filetimeText(uint64(created.HighDateTime)<<32 | uint64(created.LowDateTime)), true
+	return windowsProcessTimes{filetimeTicks(created), filetimeTicks(kernel), filetimeTicks(user)}, true
+}
+
+func filetimeTicks(value windows.Filetime) uint64 {
+	return uint64(value.HighDateTime)<<32 | uint64(value.LowDateTime)
 }
 
 func (windowsProcesses) args(pids []int) map[int]string {

@@ -1076,6 +1076,88 @@ test.describe('conversations by week', () => {
     expect(mocks.views).toHaveLength(before + 3)
   })
 
+  test('samples CPU every five seconds when offered and restores the ordinary refresh', async ({ page }) => {
+    await page.clock.install({ time: NOW })
+    await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
+    const data = { ...structuredClone(conversations), cpuRefreshSeconds: 5, cpuCores: 10, cpuTotalPercent: 0 }
+    const [chat] = data.conversations
+    chat.workingSince = NOW.toISOString()
+    const mocks = await mockServer(page, opened, () => ({ json: data }), false)
+    await page.goto('/')
+    const working = row(page, chat.title)
+    const cpu = working.locator('.conversation-cpu')
+    const total = page.locator('.conversation-cpu-total')
+    await expect(working).toBeVisible()
+    await expect(cpu).toHaveCount(0)
+    await expect(total).toHaveCount(0)
+    const initial = mocks.views.length
+
+    chat.cpuPercent = 180
+    data.cpuTotalPercent = 620
+    await page.clock.runFor(4999)
+    expect(mocks.views).toHaveLength(initial)
+    await page.clock.runFor(1)
+    await expect(cpu).toContainText('180%')
+    await expect(total).toContainText('load 62%')
+    expect(mocks.views).toHaveLength(initial + 1)
+
+    data.cpuTotalPercent = 720
+    await page.clock.runFor(5000)
+    await expect(total).toContainText('load 72%')
+    await expect(cpu).toContainText('180%')
+
+    const search = page.getByRole('searchbox', { name: 'Search conversations' })
+    await search.fill('Add a Conversations')
+    await expect(total).toHaveCount(0)
+    await page.clock.runFor(300)
+    await expect(page.locator('.section-search-status')).toHaveText('1 conversation matches.')
+    await search.fill('')
+    await page.clock.runFor(300)
+    await expect(page.locator('.section-search-status')).toBeEmpty()
+    await expect(total).toContainText('load 72%')
+
+    data.cpuRefreshSeconds = 0
+    delete chat.cpuPercent
+    data.cpuTotalPercent = 0
+    await page.clock.runFor(5000)
+    await expect(cpu).toHaveCount(0)
+    await expect(total).toHaveCount(0)
+    const ordinary = mocks.views.length
+    await page.clock.runFor(5000)
+    expect(mocks.views).toHaveLength(ordinary)
+    await page.clock.runFor(25_000)
+    await expect.poll(() => mocks.views.length).toBe(ordinary + 1)
+  })
+
+  test('retries CPU when the current page has no working row', async ({ page }) => {
+    await page.clock.install({ time: NOW })
+    await page.clock.pauseAt(new Date(NOW.getTime() + 1000))
+    const data = { ...structuredClone(conversations), conversations: [], cpuRefreshSeconds: 30, cpuCores: 10, cpuTotalPercent: 0 }
+    let completeRetry: (() => void) | undefined
+    const mocks = await mockServer(page, opened, async () => {
+      if (completeRetry === undefined) {
+        completeRetry = () => {}
+      } else if (data.cpuRefreshSeconds === 30) {
+        await new Promise<void>((resolve) => { completeRetry = resolve })
+      }
+      return { json: data }
+    }, false)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Conversations', exact: true })).toBeVisible()
+    const initial = mocks.views.length
+    await page.clock.runFor(30_000)
+    await expect.poll(() => mocks.views.length).toBe(initial + 1)
+    await page.clock.runFor(5000)
+    completeRetry?.()
+    await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled()
+    data.cpuRefreshSeconds = 5
+    data.cpuTotalPercent = 620
+    await page.clock.runFor(29_999)
+    expect(mocks.views).toHaveLength(initial + 1)
+    await page.clock.runFor(1)
+    await expect(page.locator('.conversation-cpu-total')).toContainText('load 62%')
+  })
+
   test('discovers a new turn on a visible idle row and keeps loaded history', async ({ page }) => {
     await page.clock.install({ time: NOW })
     await page.clock.pauseAt(new Date(NOW.getTime() + 1000))

@@ -44,6 +44,10 @@ type fakeProcesses struct {
 	tableFails bool
 }
 
+func (fakeProcesses) Usage(ProcessUsageSample) (ProcessUsageSample, error) {
+	return ProcessUsageSample{}, nil
+}
+
 func (f fakeProcesses) ClaudeParents(pids []int) (map[int]string, error) {
 	parents := map[int]string{}
 	if f.environmentFails {
