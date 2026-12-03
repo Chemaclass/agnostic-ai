@@ -150,6 +150,16 @@ A generated path that git tracks and ignores was usually committed before the ma
 </details>
 
 <details>
+<summary>Failed writes and hard links</summary>
+
+- Sync writes each changed output to a new file beside it, saves that file to disk, then moves it into place. A write that fails partway, as on a full disk, leaves the output with its old bytes. A failed run puts back the outputs it already changed the same way.
+- Sync refuses to change an output that has another hard link and names the path, since replacing it would leave the other name with the old text. Remove the other link, or replace it with a copy.
+- Sync refuses to change an output another user owns. Run as root, it changes the file and gives it back to its owner.
+- An output reached through a symlink inside the project stays a symlink: sync replaces the file it points to.
+
+</details>
+
+<details>
 <summary>Removing leftover files</summary>
 
 - `sync` records output paths and checksums in `.agnostic-ai/.sync-state`. A `.sync-state` from a newer agnostic-ai stops every command that writes, such as `sync` and `doctor --fix`, until you upgrade. `status`, `why`, and `doctor` warn.
