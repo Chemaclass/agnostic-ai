@@ -142,6 +142,7 @@ var caps = emit.Capabilities{
 	Supports: []spec.Kind{spec.KindAgent, spec.KindRule, spec.KindSkill, spec.KindHook, spec.KindMCP, spec.KindCommand, spec.KindSettings, spec.KindReview, spec.KindEnvironment},
 	// effort: effort.go notes the integer budgets it cannot write.
 	AgentFields:         []string{"effort"},
+	AgentReadonly:       true,
 	SettingsFields:      []string{"effort"},
 	ForeignClaudeModels: emit.ClaudeModelNames,
 	Scope:               emit.ScopeCapabilities{Document: "AGENTS.md"},
