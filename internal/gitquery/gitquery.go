@@ -23,10 +23,11 @@ func isolateGitCommand(cmd *exec.Cmd) *exec.Cmd {
 }
 
 // Args puts the options every Git call needs before args. They stop Git
-// from running the command a repository names as core.fsmonitor in its
-// own config, which a plain status read would otherwise start.
+// from running a command the repository names in its own config: the
+// core.fsmonitor command on a status read, and gpg.program on a log of a
+// signed commit when log.showSignature is on.
 func Args(args ...string) []string {
-	return append([]string{"-c", "core.fsmonitor=false"}, args...)
+	return append([]string{"-c", "core.fsmonitor=false", "-c", "log.showSignature=false"}, args...)
 }
 
 // IsolatedEnv drops the variables that point Git at another repository,
