@@ -331,7 +331,7 @@ func enclosingProject(dir string) (string, bool) {
 	top := ""
 	// A git hook or rebase --exec sets GIT_DIR and GIT_WORK_TREE; the walk
 	// needs the repository around dir, not the one they name.
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel")
+	cmd := exec.Command("git", gitquery.Args("-C", dir, "rev-parse", "--show-toplevel")...)
 	cmd.Env = gitquery.IsolatedEnv(os.Environ())
 	if out, err := cmd.Output(); err == nil {
 		top, _ = filepath.EvalSymlinks(strings.TrimSpace(string(out)))

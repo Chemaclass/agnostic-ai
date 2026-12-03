@@ -116,7 +116,7 @@ func gitIgnoredUntracked(root string, paths []string) map[string]bool {
 	// --literal-pathspecs, which runGit sets, makes check-ignore fail.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "--stdin", "-z")
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args("-C", root, "check-ignore", "--stdin", "-z")...)
 	cmd.Env = gitquery.IsolatedEnv(os.Environ())
 	cmd.Stdin = strings.NewReader(strings.Join(slices.Sorted(maps.Keys(want)), "\x00") + "\x00")
 	// Exit 1 means none is ignored; any failure leaves the set empty.

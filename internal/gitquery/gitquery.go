@@ -17,8 +17,16 @@ import (
 )
 
 func isolateGitCommand(cmd *exec.Cmd) *exec.Cmd {
+	cmd.Args = append(cmd.Args[:1:1], Args(cmd.Args[1:]...)...)
 	cmd.Env = append(cmd.Env, IsolatedEnv(os.Environ())...)
 	return cmd
+}
+
+// Args puts the options every Git call needs before args. They stop Git
+// from running the command a repository names as core.fsmonitor in its
+// own config, which a plain status read would otherwise start.
+func Args(args ...string) []string {
+	return append([]string{"-c", "core.fsmonitor=false"}, args...)
 }
 
 // IsolatedEnv drops the variables that point Git at another repository,

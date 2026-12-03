@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/markdown"
 )
 
@@ -646,11 +647,11 @@ const worktreeTimeout = 3 * time.Second
 func gitWorktrees(root string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), worktreeTimeout)
 	defer cancel()
-	prefix, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--show-prefix").Output()
+	prefix, err := exec.CommandContext(ctx, "git", gitquery.Args("-C", root, "rev-parse", "--show-prefix")...).Output()
 	if err != nil {
 		return nil
 	}
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "worktree", "list", "--porcelain").Output()
+	out, err := exec.CommandContext(ctx, "git", gitquery.Args("-C", root, "worktree", "list", "--porcelain")...).Output()
 	if err != nil {
 		return nil
 	}

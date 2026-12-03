@@ -17,6 +17,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
 )
 
@@ -162,7 +163,7 @@ func handoffCommitID(head string) bool {
 var handoffGitRun = func(root, stdin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), againstGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-optional-locks", "-c", "core.fsmonitor=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"--no-optional-locks"}, args...)...)...)
 	cmd.Dir, cmd.Env = root, isolatedGitEnv()
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)

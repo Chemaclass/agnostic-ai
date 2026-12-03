@@ -17,6 +17,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // hookBlock is the part of a git hook install-hook owns. Its sentinel
@@ -501,7 +502,7 @@ func resolveHookProject(dir string) (hookProject, error) {
 // white space, which would turn a folder named " app" into its
 // sibling "app".
 func gitShowPrefix(dir string) (string, error) {
-	out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-prefix").Output()
+	out, err := exec.Command("git", gitquery.Args("-C", dir, "rev-parse", "--show-prefix")...).Output()
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse --show-prefix in %s: %w", dir, err)
 	}
@@ -707,7 +708,7 @@ func gitHooksDir(dir string, block hookBlock) (string, error) {
 // gitHooksPathSetting returns core.hooksPath and the config file that
 // sets it, or empty strings when it is unset.
 func gitHooksPathSetting(dir string) (string, string) {
-	out, err := exec.Command("git", "-C", dir, "config", "--show-origin", "core.hooksPath").Output()
+	out, err := exec.Command("git", gitquery.Args("-C", dir, "config", "--show-origin", "core.hooksPath")...).Output()
 	if err != nil {
 		return "", ""
 	}
@@ -737,7 +738,7 @@ func hasProjectCheck(content string) bool {
 }
 
 func gitRevParse(dir string, args ...string) (string, error) {
-	out, err := exec.Command("git", append([]string{"-C", dir, "rev-parse"}, args...)...).Output()
+	out, err := exec.Command("git", gitquery.Args(append([]string{"-C", dir, "rev-parse"}, args...)...)...).Output()
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse %s in %s: %w", strings.Join(args, " "), dir, err)
 	}
@@ -888,7 +889,7 @@ func installSharedHook(dir string, block hookBlock, out, warn io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := exec.Command("git", "-C", top, "config", "core.hooksPath", sharedHooksPath).Run(); err != nil {
+	if err := exec.Command("git", gitquery.Args("-C", top, "config", "core.hooksPath", sharedHooksPath)...).Run(); err != nil {
 		return fmt.Errorf("git config core.hooksPath: %w", err)
 	}
 	reportHook(out, block, hookDisplayPath(dir, filepath.Join(top, sharedHooksPath, block.file)), written, " (core.hooksPath → "+sharedHooksPath+")")

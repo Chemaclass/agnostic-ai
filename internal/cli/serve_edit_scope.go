@@ -460,7 +460,7 @@ func (h *editHandler) keepPersonalOutOfGitLocked(file string, guard *gitexclude.
 }
 
 func outsideGit(dir string) bool {
-	cmd := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
+	cmd := exec.Command("git", gitquery.Args("-C", dir, "rev-parse", "--is-inside-work-tree")...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, err := cmd.CombinedOutput()
 	if err == nil || !strings.HasPrefix(string(out), "fatal: not a git repository") {
@@ -519,7 +519,7 @@ func gitTracks(path string) bool {
 			return false
 		}
 	}
-	return exec.Command("git", "-C", dir, "ls-files", "--error-unmatch", "--", ":(icase,literal)"+path).Run() == nil
+	return exec.Command("git", gitquery.Args("-C", dir, "ls-files", "--error-unmatch", "--", ":(icase,literal)"+path)...).Run() == nil
 }
 
 func settingsOverlayScaffold(name string) string {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // configFileNameMigration renames the legacy agnostic.config.yaml to
@@ -67,7 +68,7 @@ var configFileNameMigration = specMigration{
 func gitIgnores(root, name string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "check-ignore", "-q", "--", name)
+	cmd := exec.CommandContext(ctx, "git", gitquery.Args("--no-optional-locks", "check-ignore", "-q", "--", name)...)
 	cmd.Dir = root
 	return cmd.Run() == nil
 }

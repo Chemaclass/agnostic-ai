@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // runMemorySeeds copies, for each seed an adapter queued this sync, the
@@ -55,7 +56,7 @@ func preparePersonalMemorySync(root string, cfg *config.Config, outputs ...runOu
 		return
 	}
 	if !cfg.RepoPersonalMemory() {
-		if raw, err := exec.Command("git", "-C", root, "worktree", "list", "--porcelain").Output(); err == nil {
+		if raw, err := exec.Command("git", gitquery.Args("-C", root, "worktree", "list", "--porcelain")...).Output(); err == nil {
 			count := 0
 			for _, entry := range strings.Split(strings.TrimSpace(string(raw)), "\n\n") {
 				lines := strings.Split(entry, "\n")
