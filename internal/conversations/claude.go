@@ -442,6 +442,9 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 // it, or a new terminal.
 func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess, isLive bool, editor editorApp) {
 	resume := resumeIn(c.Folder, "claude --resume "+c.ID)
+	if isLive {
+		c.cpuPID = process.PID
+	}
 	c.App = AppCLI
 	switch {
 	case jobID != "":

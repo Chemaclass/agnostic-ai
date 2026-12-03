@@ -18,14 +18,16 @@ type Capabilities struct {
 	// Target is the adapter name used in user-facing messages.
 	Target string
 	// Supports lists the spec kinds this adapter emits natively.
-	Supports []spec.Kind
-	Scope    ScopeCapabilities
+	Supports       []spec.Kind
+	Scope          ScopeCapabilities
+	ReferenceForms map[string]string
 	// AgentFields lists the portable agent fields from
 	// trackedAgentFields that this adapter writes, or drops under a
 	// coverage note of its own. Every other tracked field an agent sets
 	// is reported by ReportUnsupported, so no target drops one silently.
-	AgentFields []string
-	SkillFields SkillFieldCoverage
+	AgentFields   []string
+	SkillFields   SkillFieldCoverage
+	CommandFields CommandFieldCoverage
 	// AgentFieldReasons replaces the default reason of a dropped
 	// tracked field when the target has a more specific one, such as
 	// a native key that takes a different shape.
@@ -145,7 +147,7 @@ func ReportUnsupported(c Capabilities, b spec.Bundle, mode string, sessions ...*
 	}
 	if c.supports(spec.KindCommand) {
 		sess.ReportEntryNotes(b.Commands, func(commands []spec.Entry) {
-			notes.noteDroppedCommandFields(c.Target, commands)
+			notes.noteDroppedCommandFields(c, commands)
 		})
 		if err := sess.reportEntryCoverage(b.Commands, mode, func(commands []spec.Entry) error {
 			return notes.ReportClaudeBodySyntax(c.Target, spec.KindCommand, commands, mode)

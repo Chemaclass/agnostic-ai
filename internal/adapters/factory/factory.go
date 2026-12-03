@@ -175,8 +175,9 @@ const (
 var droidHandBuiltKeys = []string{"name", "description", "model", "mcpServers", "effort", "reasoningEffort"}
 
 var caps = emit.Capabilities{
-	SkillFields: emit.SkillFieldCoverage{Handled: []string{manualOnlyField}},
-	Target:      target,
+	CommandFields: emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "model"}},
+	SkillFields:   emit.SkillFieldCoverage{Handled: []string{manualOnlyField}},
+	Target:        target,
 	// KindRule is declared even though this adapter never writes a
 	// rules file itself: Droid CLI reads project rules exclusively
 	// from the shared AGENTS.md entry-point sync writes centrally.
@@ -199,6 +200,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

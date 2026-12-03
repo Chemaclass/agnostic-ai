@@ -236,6 +236,7 @@ var scannedSkillTrees = map[string]bool{
 }
 
 var caps = emit.Capabilities{
+	CommandFields:        emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "argument-hint"}},
 	Target:               target,
 	Supports:             []spec.Kind{spec.KindRule, spec.KindAgent, spec.KindMCP, spec.KindSkill, spec.KindCommand, spec.KindIgnore, spec.KindSettings, spec.KindHook},
 	AgentFields:          []string{"maxTurns"},
@@ -256,6 +257,8 @@ func New() *Adapter { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 

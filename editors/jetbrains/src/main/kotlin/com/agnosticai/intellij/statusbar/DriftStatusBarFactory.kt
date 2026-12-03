@@ -10,6 +10,8 @@ import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.ide.impl.isTrusted
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
@@ -57,6 +59,12 @@ private class DriftWidget(private val project: Project) :
 
     override fun install(statusBar: StatusBar) {
         this.statusBar = statusBar
+        ApplicationManager.getApplication().messageBus.connect(this)
+            .subscribe(TrustedProjectsListener.TOPIC, object : TrustedProjectsListener {
+                override fun onProjectTrusted(project: Project) {
+                    if (project === this@DriftWidget.project) scheduleRefresh(0)
+                }
+            })
         scheduleRefresh(0)
     }
 
@@ -66,13 +74,15 @@ private class DriftWidget(private val project: Project) :
 
     private fun scheduleRefresh(delayMillis: Int) {
         if (alarm.isDisposed) return
+        alarm.cancelAllRequests()
         alarm.addRequest({ refresh() }, delayMillis)
     }
 
     private fun refresh() {
         val root = AgnosticAi.projectRoot(project) ?: return
-        val res = AgnosticAi.exec(listOf("sync", "--check", "--json"), root, timeoutSeconds = 15)
-        val (newText, newTooltip) = driftStatus(res)
+        val (newText, newTooltip) = driftRefresh(project.isTrusted()) {
+            AgnosticAi.exec(listOf("sync", "--check", "--json"), root, timeoutSeconds = 15)
+        }
         text = newText
         tooltip = newTooltip
         ApplicationManager.getApplication().invokeLater { statusBar?.updateWidget(ID()) }
@@ -80,6 +90,11 @@ private class DriftWidget(private val project: Project) :
         scheduleRefresh(TimeUnit.SECONDS.toMillis(secs.toLong()).toInt())
     }
 }
+
+internal val untrustedDriftStatus = "agnostic-ai: not trusted" to "Trust this project to check drift"
+
+internal fun driftRefresh(trusted: Boolean, check: () -> AgnosticAi.ExecResult): Pair<String, String> =
+    if (trusted) driftStatus(check()) else untrustedDriftStatus
 
 internal fun driftStatus(res: AgnosticAi.ExecResult): Pair<String, String> {
     if (!res.binaryFound) {

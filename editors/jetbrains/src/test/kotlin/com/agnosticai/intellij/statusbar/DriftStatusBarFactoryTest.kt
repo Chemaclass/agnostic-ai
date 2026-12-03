@@ -5,6 +5,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DriftStatusBarFactoryTest {
+    @Test fun untrustedProjectRunsNoCheck() {
+        var calls = 0
+
+        val status = driftRefresh(trusted = false) {
+            calls++
+            checkResult(exitCode = 0)
+        }
+
+        assertEquals(0, calls)
+        assertEquals("agnostic-ai: not trusted" to "Trust this project to check drift", status)
+    }
+
+    @Test fun trustedProjectRunsTheCheck() {
+        assertEquals(
+            "agnostic-ai: in sync" to "All target files are up to date",
+            driftRefresh(trusted = true) { checkResult(exitCode = 0) },
+        )
+    }
+
     @Test fun errorsWithoutWritesShowCheckFailure() {
         val errors = """[{"target":"agnostic-ai","message":"rules/testing.md: unknown field alwaysApplies; use alwaysApply"}]"""
 

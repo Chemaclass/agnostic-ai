@@ -165,12 +165,17 @@ type View struct {
 	MailboxClaims *MailboxClaims `json:"mailboxClaims,omitempty"`
 	// ApprovalsMode is the loosest active approvals mode for the list.
 	// It is empty when no approvals route is active.
-	ApprovalsMode string         `json:"approvalsMode,omitempty"`
-	Tools         []Source       `json:"tools"`
-	Conversations []Conversation `json:"conversations"`
+	ApprovalsMode     string         `json:"approvalsMode,omitempty"`
+	CPUCores          int            `json:"cpuCores,omitempty"`
+	CPUTotalPercent   int            `json:"cpuTotalPercent,omitempty"`
+	CPURefreshSeconds int            `json:"cpuRefreshSeconds,omitempty"`
+	Tools             []Source       `json:"tools"`
+	Conversations     []Conversation `json:"conversations"`
 	// Pinned is ScanOptions.NeedsYou: rows that need the person whatever
 	// their state.
-	Pinned map[Ref]bool `json:"-"`
+	Pinned   map[Ref]bool `json:"-"`
+	cpuRoots map[Ref]cpuRoot
+	cpuRead  uint64
 }
 
 // NeedsYouAnyway reports whether row counts in NeedsYou for a reason
@@ -225,6 +230,7 @@ type Conversation struct {
 	Live         bool     `json:"live,omitempty"`
 	Activity     Activity `json:"activity,omitempty"`
 	WorkingSince string   `json:"workingSince,omitempty"`
+	CPUPercent   int      `json:"cpuPercent,omitempty"`
 	// WorkingSubagents counts native tasks with a live owner and an unfinished
 	// lifecycle. Nil means unavailable; zero means no working subagents.
 	WorkingSubagents *int `json:"workingSubagents,omitempty"`
@@ -280,7 +286,9 @@ type Conversation struct {
 	ClaimConflicts []MailboxConflict `json:"claimConflicts,omitempty"`
 
 	// process is the live process that holds it, for a focus route.
-	process *liveProcess
+	process         *liveProcess
+	cpuPID          int
+	cpuOutsideScope bool
 	// placed is where that session shows, when its terminal was found.
 	placed *placement
 	// lastTab is the tab an ended session, or a Claude Code background
