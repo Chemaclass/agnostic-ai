@@ -99,14 +99,14 @@ import (
 )
 
 const (
-	target           = "amp"
-	defaultOutFile   = "AGENTS.md"
-	defaultSkillsDir = ".agents/skills"
-	defaultMCPFile   = ".amp/settings.json"
-	defaultSetupFile = ".agents/setup"
-	defaultEnvFile   = ".amp/services.yaml"
-	legacyOutFile    = "AGENT.md"
-	ampMCPKey        = "amp.mcpServers"
+	target             = "amp"
+	defaultOutFile     = "AGENTS.md"
+	defaultSkillsDir   = ".agents/skills"
+	defaultMCPFile     = ".amp/settings.json"
+	NativeSetupPath    = ".agents/setup"
+	NativeServicesPath = ".amp/services.yaml"
+	legacyOutFile      = "AGENT.md"
+	ampMCPKey          = "amp.mcpServers"
 	// retiredCommandsDir is where agents landed before Amp removed
 	// custom commands. Swept, never written.
 	retiredCommandsDir = ".agents/commands"

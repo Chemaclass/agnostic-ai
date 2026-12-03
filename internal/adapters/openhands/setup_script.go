@@ -52,7 +52,7 @@ func emitSetupScript(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 	if install == "" {
 		return nil
 	}
-	path := emit.OutputSetupFile(cfg, target, defaultSetupFile)
+	path := emit.OutputSetupFile(cfg, target, NativeSetupPath)
 	return sess.WriteFile(path, renderSetupScript(install), dryRun)
 }
 

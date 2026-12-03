@@ -34,7 +34,7 @@ func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 		return err
 	}
 	if install != "" {
-		path := emit.OutputSetupFile(cfg, target, defaultSetupFile)
+		path := emit.OutputSetupFile(cfg, target, NativeSetupPath)
 		if err := sess.WriteExecutableFile(path, renderSetupScript(install), dryRun); err != nil {
 			return err
 		}
@@ -47,7 +47,7 @@ func emitEnvironment(sess *emit.Session, envs []spec.Entry, cfg *config.Config, 
 	if err != nil {
 		return fmt.Errorf("amp services: %w", err)
 	}
-	path := emit.OutputEnvironmentFile(cfg, target, defaultEnvFile)
+	path := emit.OutputEnvironmentFile(cfg, target, NativeServicesPath)
 	return sess.WriteFile(path, emit.WithHeader(string(raw), emit.FormatYAML), dryRun)
 }
 
