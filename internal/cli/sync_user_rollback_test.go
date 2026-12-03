@@ -100,11 +100,44 @@ func TestApplyUserChanges_UndoKeepsAFileAnotherToolRewrote(t *testing.T) {
 		{path: created, data: []byte("{\"a\": 1}\n"), mode: 0o644},
 		{path: failing, data: []byte("{\"b\": 2}\n"), mode: 0o644},
 	}
-	if _, err := applyUserChanges(writes, nil, false, nil); err == nil {
-		t.Fatal("the failing write must stop the run")
+	_, err := applyUserChanges(writes, nil, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "could not undo "+created) {
+		t.Fatalf("error must name the file another tool wrote: %v", err)
 	}
 	if got := readFile(t, created); got != "{\"tool\": true}\n" {
 		t.Errorf("a file another tool wrote must survive the undo: %q", got)
+	}
+}
+
+func TestApplyUserChanges_UndoKeepsTheBackupOfAFileItCannotRestore(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.json")
+	failing := filepath.Join(dir, "failing.json")
+	writeFile(t, first, "ORIGINAL\n")
+	writeFile(t, failing, "{}\n")
+	stubReplaceUserFile(t, func(path string, data []byte, mode fs.FileMode) error {
+		if path == failing {
+			if err := os.WriteFile(first, []byte("TOOL\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("disk full")
+		}
+		return replaceUserFileOnDisk(path, data, mode)
+	})
+
+	writes := []userWrite{
+		{path: first, data: []byte("SYNC\n"), mode: 0o644},
+		{path: failing, data: []byte("{\"b\": 2}\n"), mode: 0o644},
+	}
+	_, err := applyUserChanges(writes, nil, true, nil)
+	if err == nil || !strings.Contains(err.Error(), "could not undo "+first) || !strings.Contains(err.Error(), first+".bak") {
+		t.Fatalf("error must name the file left changed and its backup: %v", err)
+	}
+	if got := readFile(t, first); got != "TOOL\n" {
+		t.Errorf("the undo must keep the tool's bytes: %q", got)
+	}
+	if got := readFile(t, first+".bak"); got != "ORIGINAL\n" {
+		t.Errorf("the backup must keep the bytes from before the run: %q", got)
 	}
 }
 

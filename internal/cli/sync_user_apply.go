@@ -219,12 +219,22 @@ type userPrior struct {
 	removed bool
 	// link is the text of a symlink removed at path.
 	link string
+	// backupOf is the path whose .bak copy this entry wrote.
+	backupOf string
 }
 
 func (a *userApply) rollback() error {
 	var errs []error
+	left := map[string]bool{}
 	for _, p := range slices.Backward(a.done) {
+		// The .bak of a file left changed is the only copy of its
+		// bytes from before the run.
+		if p.backupOf != "" && left[p.backupOf] {
+			errs = append(errs, fmt.Errorf("kept %s, it holds %s as it was before the run", p.path, p.backupOf))
+			continue
+		}
 		if err := p.undo(); err != nil {
+			left[p.path] = true
 			errs = append(errs, fmt.Errorf("could not undo %s, it is left changed: %w", p.path, err))
 		}
 	}
@@ -250,7 +260,7 @@ func (p userPrior) undo() error {
 	return replaceUserFile(p.path, p.data, p.mode.Perm())
 }
 
-func (a *userApply) keepBackup(path string, data []byte, mode fs.FileMode) error {
+func (a *userApply) keepBackup(path, of string, data []byte, mode fs.FileMode) error {
 	bak := path + ".bak"
 	if info, err := os.Lstat(bak); err == nil && !info.Mode().IsRegular() {
 		return fmt.Errorf("backup %s: %s is not a regular file; move it aside and rerun", path, bak)
@@ -268,7 +278,7 @@ func (a *userApply) keepBackup(path string, data []byte, mode fs.FileMode) error
 	if err := replaceUserFile(bak, data, mode.Perm()); err != nil {
 		return fmt.Errorf("backup %s: %w", path, err)
 	}
-	a.done = append(a.done, userPrior{path: bak, data: old, mode: oldMode, absent: absent, wrote: data})
+	a.done = append(a.done, userPrior{path: bak, data: old, mode: oldMode, absent: absent, wrote: data, backupOf: of})
 	return nil
 }
 
@@ -300,7 +310,7 @@ func (a *userApply) write(w userWrite) error {
 		return fmt.Errorf("create directory for %s: %w", w.path, err)
 	}
 	if a.backup && !absent {
-		if err := a.keepBackup(w.path, old, mode); err != nil {
+		if err := a.keepBackup(w.path, target, old, mode); err != nil {
 			return err
 		}
 	}
@@ -339,7 +349,7 @@ func (a *userApply) remove(path string) error {
 		return fmt.Errorf("stat managed %s: %w", path, err)
 	}
 	if a.backup {
-		if err := a.keepBackup(path, data, info.Mode()); err != nil {
+		if err := a.keepBackup(path, path, data, info.Mode()); err != nil {
 			return err
 		}
 	}
@@ -365,7 +375,7 @@ func (a *userApply) removeLink(path string) error {
 			return err
 		}
 		if a.backup {
-			if err := a.keepBackup(path, data, targetInfo.Mode()); err != nil {
+			if err := a.keepBackup(path, target, data, targetInfo.Mode()); err != nil {
 				return err
 			}
 		}
