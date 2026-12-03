@@ -150,8 +150,7 @@ func recordRenderGitCalls(t *testing.T) string {
 	}
 	bin := t.TempDir()
 	log := filepath.Join(bin, "calls")
-	wrapper := `#!/bin/sh
-case "$1" in
+	wrapper := "#!/bin/sh\n" + gitSubcommandShell + `case "$subcommand" in
 read-tree)
 	case "$GIT_INDEX_FILE" in
 	*agnostic-ai-history-config-*) ;;

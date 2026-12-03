@@ -400,11 +400,9 @@ func TestEditPersonal_HTTPConflictAfterGitExclusion(t *testing.T) {
 				pattern = "/.agnostic-ai/local/\n"
 			}
 			dir := t.TempDir()
-			script := `#!/bin/sh
-"$AGNOSTIC_TEST_REAL_GIT" "$@"
+			script := "#!/bin/sh\n" + gitSubcommandShell + `"$AGNOSTIC_TEST_REAL_GIT" "$@"
 result=$?
-case " $* " in *" check-ignore "*) ignore=1 ;; *) ignore= ;; esac
-if [ -n "$ignore" ] && [ "$result" -eq 0 ] && [ ! -e "$AGNOSTIC_TEST_MARKER" ]; then
+if [ "$subcommand" = check-ignore ] && [ "$result" -eq 0 ] && [ ! -e "$AGNOSTIC_TEST_MARKER" ]; then
   printf '# changed during Git protection\n' > "$AGNOSTIC_TEST_SOURCE"
   : > "$AGNOSTIC_TEST_MARKER"
 fi
