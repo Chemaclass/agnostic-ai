@@ -10,6 +10,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
+var nativeHookHandlerKeys = []string{"if", "once", "async", "asyncRewake", "shell"}
+
+func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
+
 // Claude's non-command handlers share filters and timeout fields, but
 // never inherit command-only options such as args, shell, or async.
 func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []claudehooks.CommandEntry {
