@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestStripGeneratedAppendices_MarkerMentions(t *testing.T) {
+func TestStripAuthoredAppendices_MarkerMentions(t *testing.T) {
 	t.Parallel()
 	start, end := LocalStartMarker, LocalEndMarker
 	cases := map[string]string{
@@ -16,19 +16,20 @@ func TestStripGeneratedAppendices_MarkerMentions(t *testing.T) {
 		"indented":    "# Rules\n\n    " + start + "\n    private\n    " + end + "\n\n## Testing\n",
 		"end only":    "# Rules\n\n" + end + "\n\n## Testing\nRun the tests.\n",
 		"start only":  "# Rules\n\n" + start + "\n\n## Testing\nRun the tests.\n",
+		"list fence":  "# Rules\n\n- ```md\n  " + start + "\n  ```\n\n" + start + "\n\n## Testing\n",
 		"other pairs": "# Rules\n\nUse `" + RulesStartMarker + "` and `" + MemoryEndMarker + "`.\n\n## Testing\n",
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if got := StripGeneratedAppendices(body); got != body {
+			if got := StripAuthoredAppendices(body); got != body {
 				t.Errorf("got %q, want unchanged", got)
 			}
 		})
 	}
 }
 
-func TestStripMarkedBlock_StripsBlocksOnTheirOwnLines(t *testing.T) {
+func TestStripAuthoredBlock_StripsBlocksOnTheirOwnLines(t *testing.T) {
 	t.Parallel()
 	start, end := LocalStartMarker, LocalEndMarker
 	cases := []struct{ name, body, want string }{
@@ -44,7 +45,33 @@ func TestStripMarkedBlock_StripsBlocksOnTheirOwnLines(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := stripMarkedBlock(tc.body, start, end); got != tc.want {
+			if got := stripAuthoredBlock(tc.body, start, end); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStripGeneratedAppendices_ReadsNativeFilesLiberally(t *testing.T) {
+	t.Parallel()
+	start, end := LocalStartMarker, LocalEndMarker
+	block := start + "\n\nPRIVATE\n\n" + end + "\n"
+	cases := []struct{ name, body, want string }{
+		{"prose mention", "# A\nSee `" + start + "`.\n\n" + block, "# A\nSee `" + start + "`.\n"},
+		{"fenced example pair", "# A\n\n```\n" + start + "\nexample\n" + end + "\n```\n\n" + block, "# A\n\n```\n" + start + "\nexample\n" + end + "\n```\n"},
+		{"fenced start before block", "# A\n\n```\n" + start + "\n```\n\n" + block, "# A\n\n```\n" + start + "\n```\n"},
+		{"list item fence", "# A\n\n- ```sh\n  make test\n  ```\n\n" + block, "# A\n\n- ```sh\n  make test\n  ```\n"},
+		{"quoted fence", "# A\n\n> ```sh\n> make test\n> ```\n\n" + block, "# A\n\n> ```sh\n> make test\n> ```\n"},
+		{"unclosed fence", "# A\n\n```sh\nmake test\n\n" + block, "# A\n\n```sh\nmake test\n"},
+		{"fence closed inside a block", "# A\n\n```sh\n\n" + start + "\n\n```\nPRIVATE\n" + end + "\n", "# A\n\n```sh\n"},
+		{"indented markers", "# A\n\n  " + start + "\nPRIVATE\n  " + end + "\n", "# A\n"},
+		{"start without end", "# A\n\n" + start + "\nPRIVATE\n", "# A\n"},
+		{"stale start before block", "# A\n\n" + start + "\nstale\n\n" + block, "# A\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := StripGeneratedAppendices(tc.body); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
@@ -70,6 +97,14 @@ func TestAppendLocalInstructions_DoesNotStackAfterUnterminatedStart(t *testing.T
 	once := AppendLocalInstructions(body, "Prefer tabs.")
 	if twice := AppendLocalInstructions(once, "Prefer tabs."); twice != once {
 		t.Errorf("block stacked on repeated append:\nonce  %q\ntwice %q", once, twice)
+	}
+}
+
+func TestUnterminatedNativeMarkers(t *testing.T) {
+	t.Parallel()
+	body := "# A\n  " + LocalStartMarker + "\nPRIVATE\n"
+	if got := UnterminatedNativeMarkers(body); !reflect.DeepEqual(got, []string{LocalStartMarker}) {
+		t.Errorf("got %v", got)
 	}
 }
 

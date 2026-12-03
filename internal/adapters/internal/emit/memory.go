@@ -394,7 +394,7 @@ func AppendMemoryBlock(body, block string) string {
 	if block == "" {
 		return body
 	}
-	body = strings.TrimRight(StripMemoryBlock(body), "\n")
+	body = strings.TrimRight(stripAuthoredBlock(body, MemoryStartMarker, MemoryEndMarker), "\n")
 	if body == "" {
 		return block
 	}

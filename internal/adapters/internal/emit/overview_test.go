@@ -71,11 +71,12 @@ func TestStripTargetOverview_NoBlockUnchanged(t *testing.T) {
 	}
 }
 
-func TestStripTargetOverview_KeepsTextAfterUnterminatedStart(t *testing.T) {
+func TestStripTargetOverview_TruncatedBlockHeals(t *testing.T) {
 	t.Parallel()
-	body := "# Conventions\n\n" + OverviewStartMarker + "\nno end marker"
-	if got := StripTargetOverview(body); got != body {
-		t.Errorf("got %q, want unchanged", got)
+	body := "# Conventions\n\n" + OverviewStartMarker + "\ntruncated, no end marker"
+	got := StripTargetOverview(body)
+	if got != "# Conventions\n" {
+		t.Errorf("got %q, want body without truncated block", got)
 	}
 }
 

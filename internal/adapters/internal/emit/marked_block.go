@@ -18,52 +18,158 @@ var generatedBlockMarkers = [][2]string{
 	{builtinSkillsStartMarker, builtinSkillsEndMarker},
 }
 
+// markerReading says how a marker scan treats text it cannot place.
+// Authored text risks losing the author's words, so a block needs a
+// start at column 0 and an end, and an end closes the nearest start.
+// A native file risks leaking generated or private text into the
+// sources, so a marker may be indented, the first start runs to the
+// next end, and a start without an end runs to the end of the file.
+type markerReading int
+
+const (
+	authoredText markerReading = iota
+	nativeFile
+)
+
 type markedBlock struct {
 	start, end           int
 	innerStart, innerEnd int
 }
 
-// markedBlocks finds the blocks sync writes: a start marker line closed
-// by a later end marker line, each marker alone on its line and outside
-// fenced code. A marker inside prose or code is a mention, and an end
-// pairs with the nearest start before it, so a start without an end
-// never claims the text after it. Fences are not tracked inside a
-// block, so an unclosed fence in generated text cannot hide its end.
-func markedBlocks(body, startMarker, endMarker string) (blocks []markedBlock, unterminated int) {
-	var fence string
-	open, openStart, openInner := false, 0, 0
+type markedLine struct {
+	text           string
+	offset, next   int
+	isStart, isEnd bool
+}
+
+func scanMarkedLines(body, startMarker, endMarker string, reading markerReading) []markedLine {
+	var lines []markedLine
 	offset := 0
-	for _, raw := range strings.SplitAfter(body, "\n") {
-		next := offset + len(raw)
-		line := strings.TrimRight(raw, "\r\n")
+	for raw := range strings.SplitAfterSeq(body, "\n") {
+		text := strings.TrimRight(raw, "\r\n")
+		marker := strings.TrimRight(text, " \t")
+		if reading == nativeFile {
+			marker = strings.TrimLeft(marker, " \t")
+		}
+		lines = append(lines, markedLine{
+			text:    text,
+			offset:  offset,
+			next:    offset + len(raw),
+			isStart: marker == startMarker,
+			isEnd:   marker == endMarker,
+		})
+		offset += len(raw)
+	}
+	return lines
+}
+
+// markedBlocks finds the blocks startMarker and endMarker delimit in
+// body: each marker alone on its line, outside fenced code. A marker in
+// prose or inline code is a mention. unterminated counts the starts
+// left without an end.
+func markedBlocks(body, startMarker, endMarker string, reading markerReading) (blocks []markedBlock, unterminated int) {
+	lines := scanMarkedLines(body, startMarker, endMarker, reading)
+	open := -1
+	closeBlock := func(end, next int) {
+		start := lines[open]
+		inner := start.offset + strings.Index(start.text, startMarker) + len(startMarker)
+		blocks = append(blocks, markedBlock{start: start.offset, end: next, innerStart: inner, innerEnd: end})
+		open = -1
+	}
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		switch {
-		case fence != "":
-			if closesCodeFence(line, fence) {
-				fence = ""
-			}
-		case strings.TrimRight(line, " \t") == startMarker:
-			if open {
+		case open >= 0 && line.isEnd:
+			closeBlock(line.offset, line.next)
+		case line.isStart && (open < 0 || reading == authoredText):
+			if open >= 0 {
 				unterminated++
 			}
-			open, openStart, openInner = true, offset, offset+len(startMarker)
-		case strings.TrimRight(line, " \t") == endMarker && open:
-			blocks = append(blocks, markedBlock{start: openStart, end: next, innerStart: openInner, innerEnd: offset})
-			open = false
-		case !open:
-			_, fence = openingCodeFence(line)
+			open = i
+		case open < 0:
+			if closer := hidingFenceEnd(lines, i); closer > i {
+				i = closer
+			}
 		}
-		offset = next
 	}
-	if open {
+	if open >= 0 {
 		unterminated++
+		if reading == nativeFile {
+			closeBlock(len(body), len(body))
+		}
 	}
 	return blocks, unterminated
 }
 
-// MarkedBlockInner returns the text between the first well-formed
-// startMarker and endMarker block in body (see markedBlocks).
+// hidingFenceEnd returns the closing line of a fenced code block opened
+// at line i, or -1 when line i opens none. A fence that never closes is
+// no fence. Nor is one that holds a start marker whose end comes after
+// the fence with no other start between: that marker begins a real
+// block, and the fence closer came from inside it.
+func hidingFenceEnd(lines []markedLine, i int) int {
+	_, fence := openingCodeFence(fenceContent(lines[i].text))
+	if fence == "" {
+		return -1
+	}
+	closer := -1
+	for j := i + 1; j < len(lines); j++ {
+		if closesCodeFence(fenceContent(lines[j].text), fence) {
+			closer = j
+			break
+		}
+	}
+	if closer < 0 {
+		return -1
+	}
+	pending := false
+	for _, line := range lines[i+1 : closer] {
+		switch {
+		case line.isStart:
+			pending = true
+		case line.isEnd:
+			pending = false
+		}
+	}
+	if !pending {
+		return closer
+	}
+	for _, line := range lines[closer+1:] {
+		if line.isStart {
+			return closer
+		}
+		if line.isEnd {
+			return -1
+		}
+	}
+	return closer
+}
+
+// fenceContent drops the blockquote and list item prefixes and the
+// indent before a line's content, so a fence inside a list item or a
+// quote opens and closes like one at column 0.
+func fenceContent(line string) string {
+	for {
+		rest := strings.TrimLeft(line, " \t")
+		switch {
+		case strings.HasPrefix(rest, ">"):
+			rest = rest[1:]
+		case len(rest) > 1 && strings.ContainsRune("-*+", rune(rest[0])) && (rest[1] == ' ' || rest[1] == '\t'):
+			rest = rest[2:]
+		default:
+			digits := len(rest) - len(strings.TrimLeft(rest, "0123456789"))
+			if digits == 0 || digits > 9 || len(rest) < digits+2 || !strings.ContainsRune(".)", rune(rest[digits])) || (rest[digits+1] != ' ' && rest[digits+1] != '\t') {
+				return rest
+			}
+			rest = rest[digits+2:]
+		}
+		line = rest
+	}
+}
+
+// MarkedBlockInner returns the text inside the first block startMarker
+// and endMarker delimit in a native file (see markerReading).
 func MarkedBlockInner(body, startMarker, endMarker string) (string, bool) {
-	blocks, _ := markedBlocks(body, startMarker, endMarker)
+	blocks, _ := markedBlocks(body, startMarker, endMarker, nativeFile)
 	if len(blocks) == 0 {
 		return "", false
 	}
@@ -71,23 +177,46 @@ func MarkedBlockInner(body, startMarker, endMarker string) (string, bool) {
 }
 
 // UnterminatedGeneratedMarkers returns each generated-block start marker
-// that sits alone on a line of body with no end marker after it. Sync
+// alone on a line of authored body with no end marker after it. Sync
 // keeps the text after such a marker.
 func UnterminatedGeneratedMarkers(body string) []string {
+	return unterminatedMarkers(body, authoredText)
+}
+
+// UnterminatedNativeMarkers returns each generated-block start marker in
+// a native file with no end marker after it. Import drops the text
+// after such a marker.
+func UnterminatedNativeMarkers(body string) []string {
+	return unterminatedMarkers(body, nativeFile)
+}
+
+func unterminatedMarkers(body string, reading markerReading) []string {
 	var found []string
 	for _, pair := range generatedBlockMarkers {
-		if _, open := markedBlocks(body, pair[0], pair[1]); open > 0 {
+		if _, open := markedBlocks(body, pair[0], pair[1], reading); open > 0 {
 			found = append(found, pair[0])
 		}
 	}
 	return found
 }
 
-// stripMarkedBlock removes every well-formed startMarker and endMarker
-// block (markers included) from body, see markedBlocks. Returns body
-// unchanged when there is none.
+// stripMarkedBlock removes every block startMarker and endMarker
+// delimit in a native file (markers included).
 func stripMarkedBlock(body, startMarker, endMarker string) string {
-	blocks, _ := markedBlocks(body, startMarker, endMarker)
+	return stripBlocks(body, startMarker, endMarker, nativeFile)
+}
+
+// stripAuthoredBlock removes every block startMarker and endMarker
+// delimit in authored text, or in a body sync rendered from it.
+func stripAuthoredBlock(body, startMarker, endMarker string) string {
+	return stripBlocks(body, startMarker, endMarker, authoredText)
+}
+
+func stripBlocks(body, startMarker, endMarker string, reading markerReading) string {
+	if !strings.Contains(body, startMarker) {
+		return body
+	}
+	blocks, _ := markedBlocks(body, startMarker, endMarker, reading)
 	if len(blocks) == 0 {
 		return body
 	}
@@ -111,4 +240,14 @@ func joinAroundBlock(head, tail, newline string) string {
 		return head + newline
 	}
 	return head + newline + newline + tail
+}
+
+// StripAuthoredAppendices is StripGeneratedAppendices for authored text:
+// a marker the author only mentions, or a start without an end, keeps
+// the text around it.
+func StripAuthoredAppendices(body string) string {
+	for _, pair := range generatedBlockMarkers {
+		body = stripAuthoredBlock(body, pair[0], pair[1])
+	}
+	return restoreImportInlines(body)
 }

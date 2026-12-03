@@ -333,3 +333,113 @@ func TestSync_NotesAStartMarkerWithoutEndAndKeepsTheText(t *testing.T) {
 		t.Errorf("sync --check after sync: %v\n%s", err, out)
 	}
 }
+
+func TestImport_NeverCopiesProjectLocalInstructionsIntoTheSources(t *testing.T) {
+	const private = "PRIVATE-LOCAL-LINE"
+	local := adapters.LocalStartMarker
+	shapes := []struct {
+		name, shared, rule string
+		edit               func(string) string
+	}{
+		{name: "plain", shared: "# Team\n\nBody.\n", rule: "Rule line.\n"},
+		{name: "list item fence in a rule", shared: "# Team\n\nBody.\n", rule: "Steps:\n\n- ```sh\n  make test\n  ```\n\nRule tail.\n"},
+		{name: "unclosed fence in the body", shared: "# Team\n\nExample:\n\n```sh\nmake test\n", rule: "Rule line.\n"},
+		{name: "indented markers", shared: "# Team\n\nBody.\n", rule: "Rule line.\n", edit: func(s string) string {
+			s = strings.ReplaceAll(s, local, "  "+local)
+			return strings.ReplaceAll(s, adapters.LocalEndMarker, "  "+adapters.LocalEndMarker)
+		}},
+		{name: "start without end", shared: "# Team\n\nBody.\n", rule: "Rule line.\n", edit: func(s string) string {
+			return strings.ReplaceAll(s, adapters.LocalEndMarker+"\n", "")
+		}},
+	}
+	natives := []string{"CLAUDE.md", "AGENTS.md", "GEMINI.md"}
+	for _, shape := range shapes {
+		for _, tool := range []string{"codex", "claude", "gemini", "all"} {
+			for _, overwrite := range []bool{false, true} {
+				name := shape.name + "/" + tool
+				if overwrite {
+					name += "/overwrite"
+				}
+				t.Run(name, func(t *testing.T) {
+					testutil.TempCwd(t)
+					writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude, codex, gemini]\n")
+					writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\n"+shape.rule)
+					writeAgnosticFile(t, shape.shared)
+					writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), private+"\n")
+					if out, err := runCLI(t, "sync"); err != nil {
+						t.Fatalf("sync: %v\n%s", err, out)
+					}
+					synced := map[string]string{}
+					for _, path := range natives {
+						data, err := os.ReadFile(path)
+						if err != nil {
+							t.Fatal(err)
+						}
+						synced[path] = string(data)
+						if shape.edit != nil {
+							writeFile(t, path, shape.edit(string(data)))
+						}
+					}
+					args := []string{"import", tool}
+					if overwrite {
+						args = append(args, "--overwrite")
+					}
+					out, err := runCLI(t, args...)
+					if err != nil {
+						t.Fatalf("import: %v\n%s", err, out)
+					}
+					if shape.name == "start without end" && !strings.Contains(out, local+" has no end marker; import drops the text after it") {
+						t.Errorf("import printed no note for the start without end:\n%s", out)
+					}
+					if out, err := runCLI(t, "sync"); err != nil {
+						t.Fatalf("second sync: %v\n%s", err, out)
+					}
+					_ = filepath.WalkDir(".agnostic-ai", func(path string, d fs.DirEntry, err error) error {
+						if err == nil && d.IsDir() && path == filepath.FromSlash(defaultProjectUser) {
+							return filepath.SkipDir
+						}
+						if err != nil || d.IsDir() {
+							return err
+						}
+						if data, _ := os.ReadFile(path); strings.Contains(string(data), private) {
+							t.Errorf("%s holds the private line:\n%s", path, data)
+						}
+						return nil
+					})
+					for _, path := range natives {
+						data, _ := os.ReadFile(path)
+						if len(data) != len(synced[path]) {
+							t.Errorf("%s changed size %d to %d:\n%s", path, len(synced[path]), len(data), data)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestSync_NotesAStartMarkerWithoutEndInARuleAndTheLocalFile(t *testing.T) {
+	testutil.TempCwd(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\n")
+	writeFile(t, filepath.Join(".agnostic-ai", "rules", "r1.md"), "---\nname: r1\n---\nSteps:\n"+adapters.RulesStartMarker+"\nRule tail.\n")
+	writeAgnosticFile(t, "# Team\n")
+	writeFile(t, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md"), adapters.LocalStartMarker+"\nLocal tail.\n")
+	out, err := runCLI(t, "sync")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		".agnostic-ai/rules/r1.md: " + adapters.RulesStartMarker + " has no end marker",
+		adapters.ProjectLocalEntryPointPath + ": " + adapters.LocalStartMarker + " has no end marker",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("sync printed no %q note:\n%s", want, out)
+		}
+	}
+	data, _ := os.ReadFile("AGENTS.md")
+	for _, want := range []string{"Rule tail.", "Local tail."} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("AGENTS.md lost %q:\n%s", want, data)
+		}
+	}
+}

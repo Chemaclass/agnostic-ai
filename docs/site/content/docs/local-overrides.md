@@ -180,7 +180,7 @@ Answer in Spanish. Run `make test` before every commit.
 
 - A legacy [`outputs.<target>.rules-file`](@/docs/configuration-reference.md#entry-point-files) that names the entry point gets the block too, after the rule bodies.
 - `::target` fences and `@path` imports work as in the [shared file](@/docs/configuration-reference.md#per-target-paragraphs).
-- A marker counts only on its own line, outside code, with its end marker after it. A marker named in prose or code stays as written, and sync notes a start marker that has no end and keeps the text after it.
+- A marker counts only on its own line, outside code, with its end marker after it. A marker named in prose or code stays as written, and sync notes a start marker that has no end and keeps the text after it. Import reads a tool's file the safe way round: an indented marker still counts, and a start with no end drops the rest of the file, with a note, so the local text never reaches the shared sources.
 
 In the user folder, `local/AGNOSTIC_AI.md` comes last in the managed instructions block, after the shared instructions and rules.
 

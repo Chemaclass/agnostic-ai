@@ -436,9 +436,21 @@ func MarkedBlockInner(body, startMarker, endMarker string) (string, bool) {
 }
 
 // UnterminatedGeneratedMarkers returns each generated-block start marker
-// in body with no end marker (re-exported from the emit layer).
+// in authored body with no end marker (re-exported from the emit layer).
 func UnterminatedGeneratedMarkers(body string) []string {
 	return emit.UnterminatedGeneratedMarkers(body)
+}
+
+// UnterminatedNativeMarkers returns each generated-block start marker in
+// a native file with no end marker (re-exported from the emit layer).
+func UnterminatedNativeMarkers(body string) []string {
+	return emit.UnterminatedNativeMarkers(body)
+}
+
+// StripAuthoredAppendices is StripGeneratedAppendices for authored text,
+// which keeps a marker it only mentions (re-exported from the emit layer).
+func StripAuthoredAppendices(body string) string {
+	return emit.StripAuthoredAppendices(body)
 }
 
 func StripBuiltinSkills(body string) string {
