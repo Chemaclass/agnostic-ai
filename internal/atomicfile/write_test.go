@@ -196,3 +196,47 @@ func TestWrite_DotDotInDanglingLinkAppliesAfterLinkedFolder(t *testing.T) {
 		t.Error("wrote outside the project")
 	}
 }
+
+func TestWriteUnflushed_ReplacesWholeAndKeepsModes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permission bits differ on Windows")
+	}
+	dir := t.TempDir()
+	path, held := filepath.Join(dir, "kept"), filepath.Join(dir, "held")
+	if err := os.WriteFile(path, []byte("old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(path, held); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+	exact := filepath.Join(dir, "exact")
+	if err := os.WriteFile(exact, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := WriteUnflushed(path, []byte("new\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteModeUnflushed(exact, []byte("new\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := os.ReadFile(held); string(got) != "old\n" {
+		t.Errorf("old file was rewritten in place: %q", got)
+	}
+	for p, want := range map[string]os.FileMode{path: 0o600, exact: 0o755} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := os.ReadFile(p); string(got) != "new\n" {
+			t.Errorf("%s = %q", filepath.Base(p), got)
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("%s mode = %v, want %v", filepath.Base(p), info.Mode().Perm(), want)
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 3 {
+		t.Errorf("folder holds %d entries, want 3 and no temp file", len(entries))
+	}
+}

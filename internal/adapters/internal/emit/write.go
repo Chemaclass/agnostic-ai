@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -167,8 +168,20 @@ func parentGone(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.EINVAL)
 }
 
-// writeFileAt writes content to path, recreating the parent directory
-// when a concurrent prune removed it between mkdirAll and the write.
+// replaceFile swaps path for a new file holding data, so a failed write
+// leaves the old bytes. exact gives it mode even when it existed. It
+// skips the disk flush: at 7 to 10 ms per file on macOS, a sync of 20k
+// outputs would take minutes, and the in-place write it replaced never
+// flushed either. Benchmarks swap it.
+var replaceFile = func(path string, data []byte, mode os.FileMode, exact bool) error {
+	if exact {
+		return atomicfile.WriteModeUnflushed(path, data, mode)
+	}
+	return atomicfile.WriteUnflushed(path, data, mode)
+}
+
+// writeFileAt replaces path whole, recreating the parent directory when a
+// concurrent prune removed it between mkdirAll and the write.
 //
 // `sync --jobs` runs one target's empty-directory prune alongside
 // another target's write into the same shared directory. Codex sweeps
@@ -182,26 +195,52 @@ func parentGone(err error) bool {
 func writeFileAt(path, content string, mode os.FileMode, enforceMode bool) error {
 	ownershipReads.RLock()
 	defer ownershipReads.RUnlock()
-	err := os.WriteFile(path, []byte(content), mode)
-	if err == nil {
-		if enforceMode {
-			return os.Chmod(path, mode)
-		}
-		return nil
-	}
-	if !parentGone(err) {
+	err := replaceFile(path, []byte(content), mode, enforceMode)
+	if err == nil || !parentGone(err) {
 		return err
 	}
 	if mkErr := mkdirAll(filepath.Dir(path), dirPerm); mkErr != nil {
 		return err
 	}
-	if err := os.WriteFile(path, []byte(content), mode); err != nil {
-		return err
+	return replaceFile(path, []byte(content), mode, enforceMode)
+}
+
+// publish writes content to path, then logs undo for rollback, so a
+// write that fails leaves nothing to undo. prior is the file the write
+// replaced, nil when it is new.
+func (s *Session) publish(path, content string, mode os.FileMode, enforceMode bool, prior fs.FileInfo, undo *txEntry) error {
+	if err := writeFileAt(path, content, mode, enforceMode); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
 	}
-	if enforceMode {
-		return os.Chmod(path, mode)
+	if undo != nil {
+		s.mu.Lock()
+		s.txLog = append(s.txLog, *undo)
+		s.mu.Unlock()
+	}
+	if prior != nil {
+		if err := keepOwner(path, prior); err != nil {
+			return fmt.Errorf("write %s: %w", path, err)
+		}
 	}
 	return nil
+}
+
+// refuseSharedOutput refuses to change a file that a replace by rename
+// would split from its other names or take from its owner. It runs
+// before the write, so the file's own state decides.
+func refuseSharedOutput(cur *onDisk, content string, mode os.FileMode, enforceMode bool) error {
+	info, err := cur.stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	reason := sharedOutput(info)
+	if reason == "" {
+		return nil
+	}
+	if existing, err := cur.bytes(); err == nil && string(existing) == content && (!enforceMode || cur.hasPerm(mode)) {
+		return nil
+	}
+	return fmt.Errorf("refusing to update %s: %s, and sync replaces outputs whole; %s", cur.path, reason, sharedOutputHint(reason))
 }
 
 func (s *Session) writeFileWithMode(path, content string, mode os.FileMode, enforceMode, dryRun bool) error {
@@ -331,6 +370,10 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		}
 	}
 
+	if err := refuseSharedOutput(cur, content, mode, enforceMode); err != nil {
+		return err
+	}
+
 	// Detailed recording: inspect existing content to classify the action.
 	if detailing {
 		existing, err := cur.bytes()
@@ -356,22 +399,21 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			}
 			s.noteBackup(path)
 		}
-		// Log pre-write state for rollback (only for actual writes, not skips).
-		if transacting {
-			var pre []byte
-			var preMode os.FileMode
-			if action == "update" {
-				pre = existing
-				if info, statErr := cur.stat(); statErr == nil {
-					preMode = info.Mode().Perm()
-				}
+		var prior fs.FileInfo
+		undo := &txEntry{path: path}
+		if action == "update" {
+			undo.content = existing
+			if info, statErr := cur.stat(); statErr == nil {
+				undo.mode = info.Mode().Perm()
+				undo.prior = info
+				prior = info
 			}
-			s.mu.Lock()
-			s.txLog = append(s.txLog, txEntry{path: path, content: pre, mode: preMode})
-			s.mu.Unlock()
 		}
-		if err := writeFileAt(path, content, mode, enforceMode); err != nil {
-			return fmt.Errorf("write %s: %w", path, err)
+		if !transacting {
+			undo = nil
+		}
+		if err := s.publish(path, content, mode, enforceMode, prior, undo); err != nil {
+			return err
 		}
 		s.mu.Lock()
 		s.detailed = append(s.detailed, WrittenFile{Path: path, Bytes: len(content), Action: action, Sum: ContentSum(content), Backup: backupPath})
@@ -393,27 +435,23 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 			s.noteBackup(path)
 		}
 	}
-	// Log pre-write state for rollback.
+	var prior fs.FileInfo
+	if info, statErr := cur.stat(); statErr == nil {
+		prior = info
+	}
+	var undo *txEntry
 	if transacting {
 		pre, readErr := cur.bytes()
-		info, statErr := cur.stat()
-		s.mu.Lock()
 		switch {
 		case readErr == nil:
-			preMode := filePerm
-			if statErr == nil {
-				preMode = info.Mode().Perm()
-			}
-			s.txLog = append(s.txLog, txEntry{path: path, content: pre, mode: preMode})
+			undo = &txEntry{path: path, content: pre, mode: sourcePerm(cur.stat()), prior: prior}
 		case os.IsNotExist(readErr):
-			s.txLog = append(s.txLog, txEntry{path: path, content: nil})
+			undo = &txEntry{path: path}
 		}
 		// Other read errors: skip logging; the write below will also fail.
-		s.mu.Unlock()
 	}
-
-	if err := writeFileAt(path, content, mode, enforceMode); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
+	if err := s.publish(path, content, mode, enforceMode, prior, undo); err != nil {
+		return err
 	}
 	if editBackup {
 		s.mu.Lock()
