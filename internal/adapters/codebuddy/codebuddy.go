@@ -9,7 +9,13 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const target = "codebuddy"
+const (
+	target             = "codebuddy"
+	defaultSkillsDir   = ".codebuddy/skills"
+	defaultAgentsDir   = ".codebuddy/agents"
+	defaultCommandsDir = ".codebuddy/commands"
+	defaultRulesDir    = ".codebuddy/rules"
+)
 
 var caps = emit.Capabilities{
 	Target:         target,
@@ -25,6 +31,21 @@ type Adapter struct{}
 func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
+
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir:   defaultSkillsDir,
+	AgentsDir:   defaultAgentsDir,
+	CommandsDir: defaultCommandsDir,
+	RulesDir:    defaultRulesDir,
+	Relative: map[string]string{
+		emit.VarSkillsDir:   "skills",
+		emit.VarAgentsDir:   "agents",
+		emit.VarCommandsDir: "commands",
+		emit.VarRulesDir:    "rules",
+	},
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) SettingsEffortLevels() []string {
@@ -44,19 +65,19 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	if err := sess.RulesDirectory(spec.Bundle{Rules: rules}, emit.RulesDirOpts{Dir: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", ".codebuddy/rules")), FormatRule: ruleMarkdown, SkipAgents: true, SkipSkills: true}, dryRun); err != nil {
+	if err := sess.RulesDirectory(spec.Bundle{Rules: rules}, emit.RulesDirOpts{Dir: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir)), FormatRule: ruleMarkdown, SkipAgents: true, SkipSkills: true}, dryRun); err != nil {
 		return err
 	}
-	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", ".codebuddy/agents")), dryRun); err != nil {
+	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", defaultAgentsDir)), dryRun); err != nil {
 		return err
 	}
-	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".codebuddy/skills"))
+	skillsDir := emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir))
 	for _, s := range b.Skills {
 		if err := sess.WriteSkillFolderWith(s, skillsDir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
 	}
-	commandsDir := emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", ".codebuddy/commands"))
+	commandsDir := emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir))
 	for _, c := range b.Commands {
 		if err := sess.WriteFile(filepath.Join(commandsDir, c.Name+".md"), emit.WithHeader(commandMarkdown(c), emit.FormatMarkdown), dryRun); err != nil {
 			return err

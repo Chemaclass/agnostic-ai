@@ -13,7 +13,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const target = "vibe"
+const (
+	target            = "vibe"
+	defaultAgentsDir  = ".vibe/agents"
+	defaultSkillsDir  = ".vibe/skills"
+	defaultConfigFile = ".vibe/config.toml"
+)
 
 var caps = emit.Capabilities{
 	Target:      target,
@@ -28,6 +33,15 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir:       defaultSkillsDir,
+	AgentsDir:       defaultAgentsDir,
+	MCPFile:         defaultConfigFile,
+	MCPUsesConfFile: true,
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
@@ -38,14 +52,14 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	sess.Notes().FieldNoOp(target, spec.KindSettings, "permissions", emit.SpecsWithPermissions(b.Settings), "use native x-vibe.tools permission tables")
-	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, ".vibe/agents"), dryRun); err != nil {
+	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, defaultAgentsDir), dryRun); err != nil {
 		return err
 	}
 	for _, s := range b.Skills {
 		if err := validateSkill(s); err != nil {
 			return err
 		}
-		dir, err := emit.ScopedSkillsDir(s.Scope, emit.OutputSkillsDir(cfg, target, ".vibe/skills"))
+		dir, err := emit.ScopedSkillsDir(s.Scope, emit.OutputSkillsDir(cfg, target, defaultSkillsDir))
 		if err != nil {
 			return err
 		}

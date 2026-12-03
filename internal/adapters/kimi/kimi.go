@@ -12,7 +12,12 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const target = "kimi"
+const (
+	target           = "kimi"
+	defaultAgentsDir = ".kimi-code/agents"
+	defaultSkillsDir = ".kimi-code/skills"
+	defaultMCPFile   = ".kimi-code/mcp.json"
+)
 
 var caps = emit.Capabilities{
 	Target:         target,
@@ -28,19 +33,25 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{SkillsDir: defaultSkillsDir,
+	AgentsDir: defaultAgentsDir,
+	MCPFile:   defaultMCPFile}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRun bool) error {
 	if err := emit.ReportUnsupported(caps, b, cfg.OnUnsupported, sess); err != nil {
 		return err
 	}
-	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, ".kimi-code/agents"), dryRun); err != nil {
+	if err := (Adapter{}).EmitAgents(sess, b.Agents, emit.OutputAgentsDir(cfg, target, defaultAgentsDir), dryRun); err != nil {
 		return err
 	}
 	for _, s := range b.Skills {
 		if err := validateSkill(s); err != nil {
 			return err
 		}
-		dir := emit.OutputSkillsDir(cfg, target, ".kimi-code/skills")
+		dir := emit.OutputSkillsDir(cfg, target, defaultSkillsDir)
 		if err := sess.WriteSkillFolderWith(s, dir, (Adapter{}).SkillMarkdown(s), dryRun); err != nil {
 			return err
 		}
@@ -53,7 +64,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		return err
 	}
 	if len(servers) > 0 {
-		if err := sess.MergeJSONFileNested(emit.OutputMCPFile(cfg, target, ".kimi-code/mcp.json"), map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {
+		if err := sess.MergeJSONFileNested(emit.OutputMCPFile(cfg, target, defaultMCPFile), map[string]any{"mcpServers": servers}, []string{"mcpServers"}, dryRun); err != nil {
 			return err
 		}
 	}
@@ -112,7 +123,7 @@ func (Adapter) SkillMarkdown(s spec.Entry) string {
 	return emit.Frontmatter(out) + "\n" + strings.TrimSpace(s.Body) + "\n"
 }
 func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
-	out := []emit.NativeArtifact{{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, ".kimi-code/agents") + "/"}, {Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, ".kimi-code/skills") + "/"}, {Label: "MCP servers", Location: emit.OutputMCPFile(cfg, target, ".kimi-code/mcp.json")}}
+	out := []emit.NativeArtifact{{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, defaultAgentsDir) + "/"}, {Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, defaultSkillsDir) + "/"}, {Label: "MCP servers", Location: emit.OutputMCPFile(cfg, target, defaultMCPFile)}}
 	if conf := emit.OutputConfFile(cfg, target, ""); conf != "" {
 		out = append(out, emit.NativeArtifact{Label: "Settings and hooks", Location: conf, Note: "explicit KIMI_CODE_HOME profile"})
 	}

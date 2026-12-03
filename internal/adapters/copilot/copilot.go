@@ -208,6 +208,16 @@ func (Adapter) ProtectedPaths() (enforcement, reason string) {
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir:               defaultSkillsDir,
+	AgentsDir:               defaultAgentsDir,
+	RulesDir:                defaultInstructionsDir,
+	MCPFile:                 defaultMCPFile,
+	RulesUseInstructionsDir: true,
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
 
 func (Adapter) ReferenceForms() map[string]string { return caps.ReferenceForms }

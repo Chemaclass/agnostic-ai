@@ -191,6 +191,13 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{SkillsDir: defaultSkillsDir,
+	AgentsDir:   defaultAgentsDir,
+	CommandsDir: defaultCommandsDir,
+	MCPFile:     defaultMCPFile}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 // SettingsEffortLevels accepts any string: Junie's config page lists no
 // effort values and points to model selection instead.
 func (Adapter) SettingsEffortLevels() []string { return nil }

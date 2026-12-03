@@ -30,6 +30,11 @@ func writeDocument(sess *emit.Session, path string, doc map[string]any, has bool
 	}
 	return sess.WriteFile(path, emit.WithHeader(body, emit.FormatTOML), dryRun)
 }
+func configPaths(cfg *config.Config) (conf, mcp string) {
+	conf = emit.OutputConfFile(cfg, target, defaultConfigFile)
+	return conf, emit.OutputMCPFile(cfg, target, conf)
+}
+
 func prepareConfig(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes) (map[string]any, []map[string]any, error) {
 	notes := emit.FirstNotes(collectors)
 	doc := map[string]any{}
@@ -43,8 +48,7 @@ func prepareConfig(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes)
 	if err != nil {
 		return nil, nil, err
 	}
-	conf := emit.OutputConfFile(cfg, target, ".vibe/config.toml")
-	mcp := emit.OutputMCPFile(cfg, target, conf)
+	conf, mcp := configPaths(cfg)
 	if conf == mcp && len(servers) > 0 {
 		doc["mcp_servers"] = servers
 	}
@@ -54,8 +58,7 @@ func prepareConfig(b spec.Bundle, cfg *config.Config, collectors ...*emit.Notes)
 	return doc, servers, nil
 }
 func emitConfig(sess *emit.Session, doc map[string]any, servers []map[string]any, cfg *config.Config, dryRun bool) error {
-	conf := emit.OutputConfFile(cfg, target, ".vibe/config.toml")
-	mcp := emit.OutputMCPFile(cfg, target, conf)
+	conf, mcp := configPaths(cfg)
 	if conf == mcp {
 		return writeDocument(sess, conf, doc, len(doc) > 0, dryRun)
 	}

@@ -7,9 +7,9 @@ import (
 
 func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
 	return []emit.NativeArtifact{
-		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".pi/skills")) + "/"},
-		{Label: "Commands", Location: emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "prompts", ".pi/prompts")) + "/"},
-		{Label: "MCP servers", Location: emit.OutputMCPFile(cfg, target, emit.OutputSubDir(cfg, target, "mcp.json", ".pi/mcp.json"))},
+		{Label: "Skills", Location: skillsDir(cfg) + "/"},
+		{Label: "Commands", Location: commandsDir(cfg) + "/"},
+		{Label: "MCP servers", Location: mcpPath(cfg)},
 		{Label: "Settings", Location: emit.OutputConfFile(cfg, target, emit.OutputSubDir(cfg, target, "settings.json", ".pi/settings.json"))},
 	}
 }

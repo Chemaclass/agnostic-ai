@@ -60,6 +60,8 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return nil }
+
 // Emit writes `.ellipsis/code-review.yaml` when review specs and a
 // complete reviewer setting both reach the target, and the selected
 // environment file when x-ellipsis.environment names one. A file with a

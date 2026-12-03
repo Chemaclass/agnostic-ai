@@ -10,155 +10,45 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// TargetVarPaths declares, per target, the directory or file each spec
-// variable resolves to. A kind is listed only when the target has a
-// dedicated surface for it. Several targets flatten agents into their
-// rules directory with a filename prefix (continue, trae, windsurf) or
-// render them as commands (gemini); naming those
-// AGENTS_DIR would point users at a directory that is not an agents
-// directory, so they are left out and the variable stays unresolved.
-//
-// TestTargetVarPaths_MatchRealEmission keeps this honest: every entry
-// here must be where the adapter actually writes that kind.
-var TargetVarPaths = map[string]map[string]string{
-	"codebuddy": {VarSkillsDir: ".codebuddy/skills", VarAgentsDir: ".codebuddy/agents", VarCommandsDir: ".codebuddy/commands", VarRulesDir: ".codebuddy/rules"},
-
-	"pi": {
-		VarSkillsDir: ".pi/skills", VarCommandsDir: ".pi/prompts", VarMCPFile: ".pi/mcp.json",
-	},
-	"claude": {
-		VarSkillsDir: ".claude/skills", VarAgentsDir: ".claude/agents",
-		VarCommandsDir: ".claude/commands", VarRulesDir: ".claude/rules",
-		VarMCPFile: ".mcp.json",
-	},
-	"kimi": {VarSkillsDir: ".kimi-code/skills", VarAgentsDir: ".kimi-code/agents", VarMCPFile: ".kimi-code/mcp.json"},
-	"vibe": {VarSkillsDir: ".vibe/skills", VarAgentsDir: ".vibe/agents", VarMCPFile: ".vibe/config.toml"},
-	"codex": {
-		VarSkillsDir: ".agents/skills", VarAgentsDir: ".codex/agents",
-		VarMCPFile: ".codex/config.toml",
-	},
-	"qwen": {VarSkillsDir: ".qwen/skills", VarAgentsDir: ".qwen/agents", VarCommandsDir: ".qwen/commands", VarRulesDir: ".qwen/rules", VarMCPFile: ".qwen/settings.json"},
-	"gemini": {
-		VarSkillsDir: ".gemini/skills", VarCommandsDir: ".gemini/commands",
-		VarMCPFile: ".gemini/settings.json",
-	},
-	"cursor": {
-		VarSkillsDir: ".cursor/skills", VarAgentsDir: ".cursor/agents",
-		VarCommandsDir: ".cursor/commands", VarRulesDir: ".cursor/rules",
-		VarMCPFile: ".cursor/mcp.json",
-	},
-	"copilot": {
-		VarSkillsDir: ".github/skills", VarAgentsDir: ".github/agents",
-		VarRulesDir: ".github/instructions", VarMCPFile: ".vscode/mcp.json",
-	},
-	"cline": {
-		VarSkillsDir: ".cline/skills", VarAgentsDir: ".cline/agents",
-		VarRulesDir: ".clinerules",
-	},
-	"windsurf": {
-		VarSkillsDir: ".agents/skills", VarRulesDir: ".devin/rules",
-		VarMCPFile: ".devin/mcp_config.json",
-	},
-	"continue": {
-		VarRulesDir: ".continue/rules",
-	},
-	// No COMMANDS_DIR: Amp documents no file surface for commands, so
-	// the adapter skips that kind with a warning (#553).
-	"amp": {
-		VarSkillsDir: ".agents/skills", VarMCPFile: ".amp/settings.json",
-	},
-	"zed": {
-		VarSkillsDir: ".agents/skills", VarMCPFile: ".zed/settings.json",
-	},
-	"warp": {
-		VarSkillsDir: ".agents/skills", VarMCPFile: ".warp/.mcp.json",
-	},
-	"opencode": {
-		VarSkillsDir: ".opencode/skills", VarAgentsDir: ".opencode/agents",
-		VarCommandsDir: ".opencode/commands", VarMCPFile: "opencode.json",
-	},
-	"antigravity": {
-		VarSkillsDir: ".agents/skills", VarAgentsDir: ".agents/agents", VarRulesDir: ".agents/rules",
-		VarMCPFile: ".agents/mcp_config.json",
-	},
-	"junie": {
-		VarSkillsDir: ".junie/skills", VarAgentsDir: ".junie/agents",
-		VarCommandsDir: ".junie/commands", VarMCPFile: ".junie/mcp/mcp.json",
-	},
-	"kiro": {
-		VarAgentsDir: ".kiro/agents", VarRulesDir: ".kiro/steering",
-		VarMCPFile: ".kiro/settings/mcp.json",
-	},
-	"crush": {
-		VarSkillsDir: ".agents/skills", VarMCPFile: "crush.json",
-	},
-	"trae": {
-		VarSkillsDir: ".trae/skills", VarCommandsDir: ".trae/commands",
-		VarRulesDir: ".trae/rules", VarMCPFile: ".trae/mcp.json",
-	},
-	"augment": {
-		VarSkillsDir: ".agents/skills", VarAgentsDir: ".augment/agents",
-		VarCommandsDir: ".augment/commands", VarRulesDir: ".augment/rules",
-	},
-	"qoder": {
-		VarSkillsDir: ".qoder/skills", VarAgentsDir: ".qoder/agents",
-		VarRulesDir: ".qoder/rules", VarMCPFile: ".qoder/settings.json",
-	},
-	"openhands": {
-		VarSkillsDir: ".agents/skills", VarAgentsDir: ".agents/agents",
-	},
-	"grok": {VarSkillsDir: ".grok/skills", VarAgentsDir: ".grok/agents", VarCommandsDir: ".grok/commands", VarRulesDir: ".grok/rules", VarMCPFile: ".grok/config.toml"},
-	"factory": {
-		VarAgentsDir: ".factory/droids", VarCommandsDir: ".factory/commands",
-		VarMCPFile: ".factory/mcp.json",
-	},
-	"kilo": {
-		VarSkillsDir: ".agents/skills", VarAgentsDir: ".kilo/agents",
-		VarRulesDir: ".kilo/rules", VarMCPFile: "kilo.jsonc",
-	},
-	// aider and jules carry every spec kind in one entry-point document
-	// and have no per-kind directory to point at.
-	"aider": {},
-	"jules": {},
-	"goose": {VarAgentsDir: ".agents/agents", VarSkillsDir: ".agents/skills"},
-	// ellipsis writes one review file and no per-kind directory.
-	"ellipsis": {},
+type VariablePaths struct {
+	SkillsDir               string
+	AgentsDir               string
+	CommandsDir             string
+	RulesDir                string
+	MCPFile                 string
+	Relative                map[string]string
+	RulesUseInstructionsDir bool
+	MCPUsesConfFile         bool
 }
 
-// dirRelativeVars maps each *_DIR variable to its sub-directory under
-// the target's output dir, for the targets that honor
-// `outputs.<target>.dir`, so spec variables follow the adapter's
-// relocated output paths.
-var dirRelativeVars = map[string]map[string]string{
-	"codebuddy": {VarSkillsDir: "skills", VarAgentsDir: "agents", VarCommandsDir: "commands", VarRulesDir: "rules"},
-	"grok":      {VarSkillsDir: "skills", VarAgentsDir: "agents", VarCommandsDir: "commands", VarRulesDir: "rules", VarMCPFile: "config.toml"},
-	"pi":        {VarSkillsDir: "skills", VarCommandsDir: "prompts", VarMCPFile: "mcp.json"},
-	"claude": {
-		VarSkillsDir: "skills", VarAgentsDir: "agents",
-		VarCommandsDir: "commands", VarRulesDir: "rules",
-	},
-}
+var SpecVariablePathsFor = func(string) *VariablePaths { return nil }
 
-// rulesDirIsInstructionsDir lists targets whose native name for the
-// rules directory is `instructions-dir`. Copilot writes
-// `*.instructions.md` and reads `outputs.copilot.instructions-dir`, so
-// `{{rules_dir}}` must resolve from that key; `rules-dir` would expand
-// to a directory the sync never writes to.
-var rulesDirIsInstructionsDir = map[string]bool{"copilot": true}
-
-// VarsFor resolves the variable table for target, letting an
-// outputs.<target>.<field> override win over the declared default so a
-// spec body and the emitted tree never disagree about where files land.
+// VarsFor resolves the spec variable paths declared by the target adapter.
 func VarsFor(cfg *config.Config, target string) map[string]string {
-	declared := TargetVarPaths[target]
-	if len(declared) == 0 {
+	return SpecVariablePathsFor(target).Resolve(cfg, target)
+}
+
+func (p *VariablePaths) Resolve(cfg *config.Config, target string) map[string]string {
+	if p == nil {
 		return nil
 	}
-	out := make(map[string]string, len(declared))
-	subs := dirRelativeVars[target]
-	for name, fallback := range declared {
-		if sub, ok := subs[name]; ok {
-			fallback = OutputSubDir(cfg, target, sub, fallback)
+	var out map[string]string
+	for _, field := range [...]struct{ name, path string }{
+		{VarSkillsDir, p.SkillsDir},
+		{VarAgentsDir, p.AgentsDir},
+		{VarCommandsDir, p.CommandsDir},
+		{VarRulesDir, p.RulesDir},
+		{VarMCPFile, p.MCPFile},
+	} {
+		name, fallback := field.name, field.path
+		if fallback == "" {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]string)
+		}
+		if subpath, ok := p.Relative[name]; ok {
+			fallback = OutputSubDir(cfg, target, subpath, fallback)
 		}
 		switch name {
 		case VarSkillsDir:
@@ -168,13 +58,13 @@ func VarsFor(cfg *config.Config, target string) map[string]string {
 		case VarCommandsDir:
 			out[name] = OutputCommandsDir(cfg, target, fallback)
 		case VarRulesDir:
-			if rulesDirIsInstructionsDir[target] {
+			if p.RulesUseInstructionsDir {
 				out[name] = OutputInstructionsDir(cfg, target, fallback)
 				break
 			}
 			out[name] = OutputRulesDir(cfg, target, fallback)
 		case VarMCPFile:
-			if target == "vibe" {
+			if p.MCPUsesConfFile {
 				fallback = OutputConfFile(cfg, target, fallback)
 			}
 			out[name] = OutputMCPFile(cfg, target, fallback)

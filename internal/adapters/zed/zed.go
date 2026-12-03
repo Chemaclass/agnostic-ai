@@ -95,6 +95,13 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir: defaultSkillsDir,
+	MCPFile:   defaultMCPFile,
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 func (Adapter) HookEvents() []string { return []string{worktreeCreateEvent} }
 
 func (Adapter) RendersSpecFile(e spec.Entry, cfg *config.Config, _ string) bool {

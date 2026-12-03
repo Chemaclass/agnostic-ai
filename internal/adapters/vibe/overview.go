@@ -6,10 +6,11 @@ import (
 )
 
 func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
+	_, mcp := configPaths(cfg)
 	return []emit.NativeArtifact{
-		{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, ".vibe/agents") + "/"},
-		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, ".vibe/skills") + "/"},
-		{Label: "MCP servers", Location: emit.OutputMCPFile(cfg, target, emit.OutputConfFile(cfg, target, ".vibe/config.toml")), Note: "mcp_servers array"},
+		{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, defaultAgentsDir) + "/"},
+		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, defaultSkillsDir) + "/"},
+		{Label: "MCP servers", Location: mcp, Note: "mcp_servers array"},
 		{Label: "Hooks", Location: emit.OutputHooksFile(cfg, target, ".vibe/hooks.toml")},
 	}
 }

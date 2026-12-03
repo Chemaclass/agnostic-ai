@@ -7,7 +7,15 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-const target = "pi"
+const (
+	target             = "pi"
+	skillsSubdir       = "skills"
+	commandsSubdir     = "prompts"
+	mcpFilename        = "mcp.json"
+	defaultSkillsDir   = ".pi/skills"
+	defaultCommandsDir = ".pi/prompts"
+	defaultMCPFile     = ".pi/mcp.json"
+)
 
 var caps = emit.Capabilities{
 	CommandFields:  emit.CommandFieldCoverage{Dropped: []string{"allowed-tools", "model"}, FiltersOverrides: true},
@@ -24,6 +32,31 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir:   defaultSkillsDir,
+	CommandsDir: defaultCommandsDir,
+	MCPFile:     defaultMCPFile,
+	Relative: map[string]string{
+		emit.VarSkillsDir:   skillsSubdir,
+		emit.VarCommandsDir: commandsSubdir,
+		emit.VarMCPFile:     mcpFilename,
+	},
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
+func skillsDir(cfg *config.Config) string {
+	return emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, skillsSubdir, defaultSkillsDir))
+}
+
+func commandsDir(cfg *config.Config) string {
+	return emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, commandsSubdir, defaultCommandsDir))
+}
+
+func mcpPath(cfg *config.Config) string {
+	return emit.OutputMCPFile(cfg, target, emit.OutputSubDir(cfg, target, mcpFilename, defaultMCPFile))
+}
+
 func (Adapter) CommandFieldCoverage() emit.CommandFieldCoverage { return caps.CommandFields }
 
 func (Adapter) ScopeCapabilities() emit.ScopeCapabilities { return caps.Scope }
@@ -39,10 +72,10 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	if err := writeSkills(sess, b.Skills, emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", ".pi/skills")), dryRun); err != nil {
+	if err := writeSkills(sess, b.Skills, skillsDir(cfg), dryRun); err != nil {
 		return err
 	}
-	if err := emitCommands(sess, b.Commands, emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "prompts", ".pi/prompts")), dryRun); err != nil {
+	if err := emitCommands(sess, b.Commands, commandsDir(cfg), dryRun); err != nil {
 		return err
 	}
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
@@ -53,7 +86,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 		for name, server := range servers {
 			projectServers[name] = emit.OrderSensitiveJSON(server)
 		}
-		if err := sess.MergeJSONFileNested(emit.OutputMCPFile(cfg, target, emit.OutputSubDir(cfg, target, "mcp.json", ".pi/mcp.json")), map[string]any{"mcpServers": projectServers}, []string{"mcpServers"}, dryRun); err != nil {
+		if err := sess.MergeJSONFileNested(mcpPath(cfg), map[string]any{"mcpServers": projectServers}, []string{"mcpServers"}, dryRun); err != nil {
 			return err
 		}
 	}

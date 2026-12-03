@@ -100,6 +100,13 @@ func (Adapter) Name() string { return target }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+var specVariablePaths = emit.VariablePaths{
+	SkillsDir: defaultSkillsDir,
+	MCPFile:   defaultMCPFile,
+}
+
+func (Adapter) SpecVariablePaths() *emit.VariablePaths { return &specVariablePaths }
+
 // Emit writes one native skill folder per skill under .agents/skills/
 // and a merged crush.json for MCP servers and lifecycle hooks. The
 // project-root AGENTS.md (with rule bodies inlined) is written by
