@@ -863,6 +863,7 @@ Usage:
   agnostic-ai conversations [command]
 
 Available Commands:
+  catalog     List saved session metadata from an explicitly selected source.
   start       Start a new conversation in a new terminal tab, linked to this one.
 
 Flags:
@@ -880,6 +881,7 @@ Usage:
   agnostic-ai conversations [command]
 
 Available Commands:
+  catalog     List saved session metadata from an explicitly selected source.
   start       Start a new conversation in a new terminal tab, linked to this one.
 
 Global Flags:
@@ -888,6 +890,37 @@ Global Flags:
   -v, --verbose count    Increase output verbosity
 
 Use "agnostic-ai conversations [command] --help" for more information about a command.
+=== agnostic-ai conversations catalog --help ===
+Read saved session metadata for this directory. The OpenCode prototype starts an installed OpenCode ACP agent, requests its list, and writes JSON. It never opens a chat.
+
+Usage:
+  agnostic-ai conversations catalog [flags]
+
+Examples:
+  agnostic-ai conversations catalog --opencode
+
+Flags:
+  -h, --help       help for catalog
+      --opencode   Read OpenCode session metadata through the installed opencode executable
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai conversations catalog usage ===
+Usage:
+  agnostic-ai conversations catalog [flags]
+
+Examples:
+  agnostic-ai conversations catalog --opencode
+
+Flags:
+      --opencode   Read OpenCode session metadata through the installed opencode executable
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
 === agnostic-ai conversations run --help ===
 Run a one-time brief in the tab that start opened.
 
@@ -3684,6 +3717,7 @@ Flags:
   -h, --help                   help for serve
       --no-installed           Skip comparing the generated files with disk.
       --open                   Open the served URL in a browser.
+      --opencode-catalog       List saved OpenCode sessions in Conversations using the installed OpenCode ACP agent.
       --scope string           Where the specs live: project or user. user: Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
       --ui string              Override the bundled web interface with this directory.
 
@@ -3719,6 +3753,7 @@ Flags:
       --dir string             Project directory to read. (default ".")
       --no-installed           Skip comparing the generated files with disk.
       --open                   Open the served URL in a browser.
+      --opencode-catalog       List saved OpenCode sessions in Conversations using the installed OpenCode ACP agent.
       --scope string           Where the specs live: project or user. user: Serve the user-level configuration sync --scope user uses, in $AGNOSTIC_AI_HOME (default ~/.agnostic-ai). (default "project")
       --ui string              Override the bundled web interface with this directory.
 

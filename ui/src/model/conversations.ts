@@ -138,7 +138,7 @@ export function conversationCPULoad(view: Pick<ConversationsView, 'cpuTotalPerce
 export function sameFirstPage(a: ConversationsView, b: ConversationsView): boolean {
   if (a.cloudNote !== b.cloudNote || a.cpuRefreshSeconds !== b.cpuRefreshSeconds ||
     a.cpuTotalPercent !== b.cpuTotalPercent || a.cpuCores !== b.cpuCores) return false
-  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.next !== undefined])
+  const shown = (view: ConversationsView) => JSON.stringify([view.tools, view.conversations, view.needsYou, view.openCodeCatalog, view.next !== undefined])
   return shown(a) === shown(b)
 }
 

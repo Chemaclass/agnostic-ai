@@ -19,6 +19,7 @@ type serveRoute struct {
 
 func newServeRoutes(load authority.Loader, opts authority.HandlerOptions, muxOpts serveMuxOptions) ([]serveRoute, http.Handler) {
 	chats := newConversationsHandler(opts.Root, opts.UserLevel)
+	chats.openCode = muxOpts.openCodeCatalog
 	chats.stuckShellAfter = muxOpts.stuckShellAfter
 	chats.companion = muxOpts.companion
 	opts.ScanningSince = chats.scanner.ScanningSince

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +19,36 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
+
+func TestConversationCatalog_OpenCodeIsExplicitAndCanBeMissing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	cmd := newConversationsCmd()
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"catalog"})
+	if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), "--opencode") {
+		t.Fatalf("disabled catalog: %v, %s", err, out.String())
+	}
+	cmd.SetArgs([]string{"catalog", "--opencode"})
+	if err := cmd.Execute(); err == nil || !errors.Is(err, exec.ErrNotFound) {
+		t.Errorf("missing OpenCode: got %v, want executable not found", err)
+	}
+}
+
+func TestConversationCatalog_SkipsInteractiveUpgrade(t *testing.T) {
+	for _, name := range []string{"CI", envNoUpdateCheck, envUpgradeInProgress, "AGNOSTIC_AI_TARGET"} {
+		t.Setenv(name, "")
+	}
+	root := NewRootCmd("1.0.0")
+	cmd, _, err := root.Find([]string{"conversations", "catalog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if automaticUpgradeAllowed(cmd, "1.0.0", true) {
+		t.Error("metadata listing offered an installation")
+	}
+}
 
 func fakeStartConversation(t *testing.T, err error) *[]conversations.StartRequest {
 	t.Helper()

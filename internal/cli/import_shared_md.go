@@ -21,13 +21,9 @@ import (
 // when no rules block is present: hand-authored entry-points and legacy
 // concatenated rules-files slice in full.
 func reduceToGeneratedRules(body string) string {
-	_, after, ok := strings.Cut(body, adapters.RulesStartMarker)
+	inner, ok := adapters.MarkedBlockInner(body, adapters.RulesStartMarker, adapters.RulesEndMarker)
 	if !ok {
 		return body
-	}
-	inner := after
-	if end := strings.Index(inner, adapters.RulesEndMarker); end >= 0 {
-		inner = inner[:end]
 	}
 	return inner
 }
@@ -39,14 +35,7 @@ func reduceToGeneratedRules(body string) string {
 // "block present but empty" apart from "no block at all", so an absent
 // start marker reports as no content instead.
 func extractMarkedBlock(body, start, end string) string {
-	_, after, ok := strings.Cut(body, start)
-	if !ok {
-		return ""
-	}
-	inner := after
-	if j := strings.Index(inner, end); j >= 0 {
-		inner = inner[:j]
-	}
+	inner, _ := adapters.MarkedBlockInner(body, start, end)
 	return inner
 }
 

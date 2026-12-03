@@ -135,7 +135,11 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 		notes = collectors[0]
 	}
 	cfg = cfg.WithAdditionalTargets(targets...)
-	body = adapters.StripGeneratedAppendices(body)
+	noteUnterminatedMarkers(notes, adapters.AgnosticEntryPointPath, body)
+	body = adapters.StripAuthoredAppendices(body)
+	for _, rule := range b.Rules {
+		noteUnterminatedMarkers(notes, rule.Path, rule.Body)
+	}
 
 	entryPoint := func(t string) string {
 		if adapters.LegacyRulesFileOwnsEntryPoint(cfg, t) {
@@ -179,6 +183,7 @@ func renderEntryPointFiles(cfg *config.Config, b spec.Bundle, targets []string, 
 	if err != nil {
 		return nil, err
 	}
+	noteUnterminatedMarkers(notes, adapters.ProjectLocalEntryPointPath, local)
 
 	tiers := adapters.RenderModelTiers(cfg.Models)
 	files := make([]entryPointFile, 0, len(order))
@@ -884,4 +889,10 @@ func vscodeReadsRootAgents(cfg *config.Config, run []string) bool {
 		return adapters.VSCodeReadsRootAgents(cfg)
 	}
 	return adapters.VSCodeReadsRootAgentsNow(cfg)
+}
+
+func noteUnterminatedMarkers(notes *adapters.Notes, path, body string) {
+	for _, marker := range adapters.UnterminatedGeneratedMarkers(body) {
+		notes.Project(fmt.Sprintf("%s: %s has no end marker, so sync keeps the text after it; quote the marker in code or add its end marker", filepath.ToSlash(path), marker))
+	}
 }

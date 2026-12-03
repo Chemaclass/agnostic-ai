@@ -275,6 +275,7 @@ function normalizeConversationSource(raw: unknown): ConversationSource {
 
 export function normalizeConversationsView(raw: unknown): ConversationsView {
   const v = obj(raw)
+  const catalog = obj(v.openCodeCatalog)
   return {
     // Another version still renders; loadConversations reports it as a schema warning.
     schemaVersion: text(v.schemaVersion) as ConversationsView['schemaVersion'],
@@ -289,6 +290,16 @@ export function normalizeConversationsView(raw: unknown): ConversationsView {
     cpuRefreshSeconds: v.cpuRefreshSeconds === 5 || v.cpuRefreshSeconds === 30 ? v.cpuRefreshSeconds : undefined,
     cpuTotalPercent: positiveInteger(v.cpuTotalPercent),
     cpuCores: positiveInteger(v.cpuCores),
+    ...(Array.isArray(catalog.sessions) ? { openCodeCatalog: {
+      sessions: catalog.sessions.flatMap((rawRow) => {
+        const row = obj(rawRow)
+        const sessionId = text(row.sessionId)
+        const cwd = text(row.cwd)
+        return sessionId && cwd ? [{ sessionId, cwd, title: text(row.title), updatedAt: text(row.updatedAt) }] : []
+      }),
+      note: text(catalog.note),
+      ...(catalog.loading === true ? { loading: true } : {}),
+    } } : {}),
     tools: arr(v.tools).map(normalizeConversationSource),
     conversations: arr(v.conversations).map(normalizeConversation),
   }

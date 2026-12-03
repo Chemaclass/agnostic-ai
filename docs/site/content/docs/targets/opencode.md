@@ -25,6 +25,8 @@ import = "@/docs/targets/opencode-reference.md"
 
 # OpenCode (`opencode`)
 
+To list saved chats for the current directory, use [conversations catalog](@/docs/cli-reference/conversations.md#conversations-catalog).
+
 ## Native mappings {#native-mappings .legacy-anchor}
 
 ## OpenCode V2 hooks {#opencode-v2-hooks .legacy-anchor}
