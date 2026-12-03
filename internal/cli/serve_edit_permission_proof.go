@@ -61,14 +61,38 @@ func permissionListLoosened(key string, before, after []string) bool {
 	return slices.ContainsFunc(before, func(rule string) bool { return !slices.Contains(after, rule) })
 }
 
+// sharedSettingsSpec is the shared spec a loaded settings spec is or
+// overlays, nil for a personal spec with no shared one.
+func sharedSettingsSpec(loaded *spec.Entry) *spec.Entry {
+	switch {
+	case loaded == nil:
+		return nil
+	case loaded.Base != nil:
+		return loaded.Base
+	case !overview.LocalLayer(*loaded):
+		return loaded
+	}
+	return nil
+}
+
 // inheritedPermission is the value of key a file falls back to when it
 // does not set it: the shared spec's for a personal or extending file,
 // none for the shared file itself.
-func inheritedPermission(shared *spec.Entry, file, key string) (any, bool) {
+func inheritedPermission(loaded *spec.Entry, file, key string) (any, bool) {
+	shared := sharedSettingsSpec(loaded)
 	if shared == nil || resolvedAbs(shared.Path) == resolvedAbs(file) {
 		return nil, false
 	}
 	return overview.SettingsFieldValue(shared.Meta, key)
+}
+
+// overlaidPermission is the value of key a personal file sets over the
+// shared file, which sync then writes whatever the shared file holds.
+func overlaidPermission(loaded *spec.Entry, file, key string) (any, bool) {
+	if loaded == nil || loaded.Base == nil || resolvedAbs(loaded.Path) == resolvedAbs(file) || !overview.LocalSets(*loaded, key) {
+		return nil, false
+	}
+	return overview.SettingsFieldValue(loaded.LocalMeta, key)
 }
 
 // permissionModeLoosens builds the check that an edit of the mode in the
@@ -76,7 +100,7 @@ func inheritedPermission(shared *spec.Entry, file, key string) (any, bool) {
 // sync then writes: the shared spec's for a personal file, else the mode
 // the other loaded specs give each tool.
 func (h *editHandler) permissionModeLoosens(where editAudience, shown string) (func(before, after []byte) bool, error) {
-	file, _, _, shared, err := h.permissionSource(where, shown, overview.PermissionModeKey)
+	file, _, _, loaded, err := h.permissionSource(where, shown, overview.PermissionModeKey)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +108,7 @@ func (h *editHandler) permissionModeLoosens(where editAudience, shown string) (f
 	if err != nil {
 		return nil, err
 	}
-	if value, ok := inheritedPermission(shared, file, overview.PermissionModeKey); ok {
+	if value, ok := inheritedPermission(loaded, file, overview.PermissionModeKey); ok {
 		mode, _ := value.(string)
 		for target := range fallbacks {
 			fallbacks[target] = mode

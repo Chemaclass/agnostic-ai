@@ -15,8 +15,8 @@ import (
 const permissionCreatedSpec = fieldCreatedMarker + "name: permissions\ndescription: Permission rules.\n"
 
 // permissionSource is the file an edit of key writes for where, its
-// scaffold, the files the edit reads, and the shared spec the file is
-// or overlays; nil when no spec is loaded yet.
+// scaffold, the files the edit reads, and the loaded spec that reads the
+// file; nil when no spec is loaded yet.
 func (h *editHandler) permissionSource(where editAudience, shown, key string) (string, string, []string, *spec.Entry, error) {
 	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
 	if err != nil {
@@ -55,14 +55,7 @@ func (h *editHandler) permissionSource(where editAudience, shown, key string) (s
 			return "", "", nil, nil, err
 		}
 		paths = append(paths, filepath.Join(h.root, overview.SettingsOverlayPath(h.userLevel, chosen.Name)))
-		var shared *spec.Entry
-		switch {
-		case chosen.Base != nil:
-			shared = chosen.Base
-		case !overview.LocalLayer(chosen):
-			shared = &chosen
-		}
-		return file, scaffold, paths, shared, nil
+		return file, scaffold, paths, &chosen, nil
 	}
 	if len(scope.bundle.Settings) != 0 || shown != edit.Path {
 		return "", "", nil, nil, fmt.Errorf("%s is not an editable settings spec of this configuration", shown)

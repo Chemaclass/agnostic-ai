@@ -303,6 +303,23 @@ func TestPermissionProof_UserAskRuleKeptByADenyRuleNeedsNoProof(t *testing.T) {
 	}
 }
 
+func TestPermissionProof_UserAskRuleDeniedOnlyInTheSharedFileNeedsProofWhenThePersonalFileClearsDeny(t *testing.T) {
+	silence(t)
+	root := editHome(t)
+	file := filepath.Join(root, "settings", "native.yaml")
+	original := "name: native\npermissions:\n  allow: [edit]\n  ask: [edit]\n  deny: [edit]\n"
+	writeFile(t, file, original)
+	writeFile(t, filepath.Join(root, "local", "settings", "native.yaml"), "permissions:\n  deny: []\n")
+	h := &editHandler{root: root, userLevel: true}
+	body := map[string]any{"audience": "shared", "path": "settings/native.yaml", "key": "permissions.ask", "rules": []string{}, "before": []string{"edit"}}
+	if rec := permissionApplyRequest(t, h, body, permissionPreviewRequest(t, h, body)); rec.Code != http.StatusForbidden {
+		t.Fatalf("dropping an ask rule only the overlaid deny list covers = %d %s", rec.Code, rec.Body)
+	}
+	if got := readProjectFile(t, file); got != original {
+		t.Fatalf("a refused apply changed the file: %q", got)
+	}
+}
+
 func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenSpecsLoosenTheTool(t *testing.T) {
 	cases := []struct{ name, spec string }{
 		{"mode", "name: perms\npermissions:\n  default-mode: bypassPermissions\n"},

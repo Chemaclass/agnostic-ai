@@ -186,7 +186,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	if err != nil {
 		return nil, err
 	}
-	file, scaffold, paths, shared, err := h.permissionSource(where, req.Path, req.Key)
+	file, scaffold, paths, loaded, err := h.permissionSource(where, req.Path, req.Key)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 		view.SyncCommand += " --scope user"
 	}
 	view.Diff = previewDiff(view.File, view.File+" (before)", view.File+" (proposed)", string(original.data), string(after), original.info == nil, 2048)
-	if where == audiencePersonal && shared != nil && rules != nil && (req.Key == "permissions.deny" || req.Key == "permissions.ask") {
+	if shared := sharedSettingsSpec(loaded); where == audiencePersonal && shared != nil && rules != nil && (req.Key == "permissions.deny" || req.Key == "permissions.ask") {
 		view.Dropped = droppedProjectRules(shared.Meta, req.Key, rules)
 	}
 	hash := sha256.New()
@@ -246,7 +246,7 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 	}
 	view.Expected = hex.EncodeToString(hash.Sum(nil))
 	was, now := before, rules
-	if inherited, ok := inheritedPermission(shared, file, req.Key); ok {
+	if inherited, ok := inheritedPermission(loaded, file, req.Key); ok {
 		if !present {
 			was = stringSliceFromAny(inherited)
 		}
@@ -255,10 +255,13 @@ func (h *editHandler) permissionPlan(req permissionEditRequest, where editAudien
 		}
 	}
 	if req.Key == "permissions.ask" {
-		// Dropping an ask rule the same file denies lets nothing run.
+		// Dropping an ask rule that sync still denies lets nothing run.
 		deny, denySet, _ := permissionListAt(after, "permissions.deny")
-		if inherited, ok := inheritedPermission(shared, file, "permissions.deny"); ok && !denySet {
+		if inherited, ok := inheritedPermission(loaded, file, "permissions.deny"); ok && !denySet {
 			deny = stringSliceFromAny(inherited)
+		}
+		if overlaid, ok := overlaidPermission(loaded, file, "permissions.deny"); ok {
+			deny = stringSliceFromAny(overlaid)
 		}
 		was = slices.DeleteFunc(slices.Clone(was), func(rule string) bool { return slices.Contains(deny, rule) })
 	}
