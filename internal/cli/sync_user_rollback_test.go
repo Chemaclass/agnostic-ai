@@ -409,3 +409,21 @@ func assertUntouched(t *testing.T, path string, before os.FileInfo, want string)
 		t.Errorf("%s = %q", path, got)
 	}
 }
+
+func TestReplaceUserFileOnDisk_CreatesNewFilesWithTheirModeAndReplacesOldOnes(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "new.json")
+	if err := replaceUserFileOnDisk(path, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
+		t.Errorf("new file mode = %v, %v", info.Mode().Perm(), err)
+	}
+	if err := replaceUserFileOnDisk(path, []byte("again"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "again" {
+		t.Errorf("replaced file holds %q", data)
+	}
+}

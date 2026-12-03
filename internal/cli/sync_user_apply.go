@@ -418,6 +418,24 @@ func (a *userApply) removeLink(path string) error {
 	return nil
 }
 
-var replaceUserFileOnDisk = atomicfile.Replace
+// replaceUserFileOnDisk syncs a replaced file to disk before renaming it
+// over the old one, so a crash never leaves a shortened file. A new file
+// has no old content to lose, so it skips that slow step. It refuses a
+// file another tool created since the check.
+func replaceUserFileOnDisk(path string, data []byte, mode fs.FileMode) error {
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return atomicfile.Replace(path, data, mode)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	if err := errors.Join(werr, f.Chmod(mode), f.Close()); err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
 
 var replaceUserFile = replaceUserFileOnDisk
