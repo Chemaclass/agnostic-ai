@@ -1,12 +1,15 @@
 package integration
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Local tool pins must match the workflow that uses each tool.
@@ -125,6 +128,33 @@ func TestZolaPin_MatchesWorkflows(t *testing.T) {
 		if local != workflow {
 			t.Errorf("Makefile pins Zola %s but %s pins %s; bump them together so local, CI and Pages builds match",
 				local, path, workflow)
+		}
+	}
+}
+
+func TestPagesWorkflow_KeepsDeployPermissionsOutOfBuild(t *testing.T) {
+	data, err := os.ReadFile(filepath.FromSlash(pagesWorkflowPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Permissions map[string]string      `yaml:"permissions"`
+		Jobs        map[string]workflowJob `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatalf("parse %s: %v", pagesWorkflowPath, err)
+	}
+
+	for _, scope := range []struct {
+		name      string
+		got, want map[string]string
+	}{
+		{"workflow", workflow.Permissions, map[string]string{"contents": "read"}},
+		{"build", workflow.Jobs["build"].Permissions, map[string]string{"contents": "read", "attestations": "read"}},
+		{"deploy", workflow.Jobs["deploy"].Permissions, map[string]string{"pages": "write", "id-token": "write"}},
+	} {
+		if !maps.Equal(scope.got, scope.want) {
+			t.Errorf("%s %s permissions = %v, want %v", pagesWorkflowPath, scope.name, scope.got, scope.want)
 		}
 	}
 }
