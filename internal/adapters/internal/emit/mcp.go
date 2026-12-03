@@ -3,6 +3,7 @@ package emit
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -51,6 +52,7 @@ type mcpOptions struct {
 	vscodeExtras     bool
 	factoryExtras    bool
 	copilotCLIExtras bool
+	copilotCLIEnums  map[string][]string
 }
 
 // WithCopilotCLIMCPExtras turns on native client settings and the `tools` allowlist
@@ -76,8 +78,11 @@ type mcpOptions struct {
 // sub-tables carrying `output_token_limit` and `approval_mode`, not a
 // list of names. Sharing this would put one shape under the other's
 // key.
-func WithCopilotCLIMCPExtras() MCPOption {
-	return func(o *mcpOptions) { o.copilotCLIExtras = true }
+func WithCopilotCLIMCPExtras(enums map[string][]string) MCPOption {
+	return func(o *mcpOptions) {
+		o.copilotCLIExtras = true
+		o.copilotCLIEnums = enums
+	}
 }
 
 // WithCursorMCPExtras turns on Cursor-only MCP fields (`envFile` on
@@ -445,7 +450,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 			out["timeout"] = timeout
 		}
 		for _, key := range []string{"deferTools", "filterMapping"} {
-			if v := stringField(e.Meta, key); copilotMCPEnums[key][v] {
+			if v := stringField(e.Meta, key); slices.Contains(o.copilotCLIEnums[key], v) {
 				out[key] = v
 			}
 		}
@@ -470,7 +475,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 			if scopes, ok := strictStringSlice(e.Meta, "oauthScopes"); ok {
 				out["oauthScopes"] = scopes
 			}
-			if grant := stringField(e.Meta, "oauthGrantType"); copilotMCPEnums["oauthGrantType"][grant] {
+			if grant := stringField(e.Meta, "oauthGrantType"); slices.Contains(o.copilotCLIEnums["oauthGrantType"], grant) {
 				out["oauthGrantType"] = grant
 			}
 			if v, ok := e.Meta["oauthPublicClient"].(bool); ok {
@@ -487,14 +492,6 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		addFactoryMCPFields(out, e.Meta, transport)
 	}
 	return out
-}
-
-// copilotMCPEnums lists the string values Copilot CLI documents for its
-// enum-typed server fields (docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference).
-var copilotMCPEnums = map[string]map[string]bool{
-	"deferTools":     {"auto": true, "never": true},
-	"filterMapping":  {"none": true, "markdown": true, "hidden_characters": true},
-	"oauthGrantType": {"authorization_code": true, "client_credentials": true},
 }
 
 // wholeNumber reads an integer-valued number, rejecting fractions.

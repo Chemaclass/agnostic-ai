@@ -68,6 +68,8 @@ func emitConfig(sess *emit.Session, doc map[string]any, servers []map[string]any
 	return writeDocument(sess, mcp, map[string]any{"mcp_servers": servers}, len(servers) > 0, dryRun)
 }
 
+func (Adapter) AcceptsMCPCommandList() bool { return true }
+
 func (Adapter) UserMCPArrayRecords(mcps []spec.Entry, collectors ...*emit.Notes) ([]map[string]any, error) {
 	notes := emit.FirstNotes(collectors)
 	var records []map[string]any
