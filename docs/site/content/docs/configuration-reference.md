@@ -33,7 +33,7 @@ See [one store per repository](@/docs/memory.md#one-store-per-repository) for wh
 
 ## `sources`
 
-Sync skips missing directories. Paths follow the [path rules](#path-semantics). A source root can be a directory symlink (macOS, Linux) or junction (Windows); sync does not follow links below it.
+Sync skips missing directories. Paths follow the [path rules](#path-semantics). A source root can be a directory symlink (macOS, Linux) or junction (Windows); sync does not follow links to folders below it. A spec file may be a link only when it leads inside the project or inside its source root: sync stops on one that leads elsewhere, or into a `.git` folder, and names the link and its target. Review `@path` lines follow the same rule.
 
 | Field | Default | Description |
 |-------|---------|-------------|
@@ -313,7 +313,7 @@ Notes that start with a target name, such as `note: codex: outputs.codex.config.
 - A link that stays inside the project, such as `CLAUDE.md` linked to `AGENTS.md`, still works.
 - `sync --scope user` follows linked dotfiles as before.
 - A linked `.agnostic-ai` folder keeps the sync lock and ledger only when it holds `AGNOSTIC_AI.md`.
-- A source root can be a directory symlink (macOS, Linux) or junction (Windows). Sync does not follow links below it.
+- A source root can be a directory symlink (macOS, Linux) or junction (Windows). Sync does not follow links to folders below it, and stops on a spec file that links outside the project and its source root.
 
 </details>
 

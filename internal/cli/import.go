@@ -395,8 +395,8 @@ func importAll(root string, cfg *config.Config) error {
 	for _, t := range unsupported {
 		_, _ = fmt.Fprintf(os.Stdout, "- skipping %s: detected, but there is no importer for it\n", t)
 	}
-	importAllSkippedEntryFiles = map[string]bool{}
-	defer func() { importAllSkippedEntryFiles = nil }()
+	importAllSkippedEntryFiles, importAllRoot = map[string]bool{}, root
+	defer func() { importAllSkippedEntryFiles, importAllRoot = nil, "" }()
 	if len(detected) == 0 {
 		folded, err := foldRootAgentsMainFile(root)
 		if err != nil {

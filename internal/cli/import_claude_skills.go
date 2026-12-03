@@ -74,7 +74,7 @@ func preserveClaudeReadonly(existing, imported *yaml.Node) {
 // into `.codex/`.
 func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 	src := filepath.Join(root, layout.agents)
-	if !dirExists(src) {
+	if !dirExists(src) || skippedByImportAll(root, src, true) {
 		return 0, nil
 	}
 	entries, err := os.ReadDir(src)
@@ -89,6 +89,9 @@ func importClaudeAgents(root, dstDir string, layout claudeLayout) (int, error) {
 			continue
 		}
 		srcPath := filepath.Join(src, e.Name())
+		if skippedByImportAll(root, srcPath, false) {
+			continue
+		}
 		data, err := os.ReadFile(srcPath)
 		if err != nil {
 			return count, fmt.Errorf("read %s: %w", srcPath, err)

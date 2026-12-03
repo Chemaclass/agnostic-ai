@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -27,7 +28,11 @@ func resolveIncludes(body, root string) (string, error) {
 		if !filepath.IsLocal(filepath.FromSlash(ref)) {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root", ref)
 		}
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ref)))
+		path := filepath.Join(root, filepath.FromSlash(ref))
+		if err := config.CheckLinkedRead(path, root); err != nil {
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
+		}
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 		}

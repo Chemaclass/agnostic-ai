@@ -66,10 +66,12 @@ func resolveLayers(projectRoot string, cfg *config.Config) ([]spec.Layer, error)
 // the configurable source paths from cfg.
 func resolveProjectLayer(projectRoot string, cfg *config.Config) spec.Layer {
 	return spec.Layer{
-		Name:        layerNameProject,
-		Root:        projectRoot,
-		Sources:     cfg.Sources,
-		IncludeRoot: projectRoot,
+		Name:          layerNameProject,
+		Root:          projectRoot,
+		Sources:       cfg.Sources,
+		IncludeRoot:   projectRoot,
+		ReadRoot:      projectRoot,
+		LinkedSources: true,
 	}
 }
 

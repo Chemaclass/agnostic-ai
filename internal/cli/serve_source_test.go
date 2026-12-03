@@ -117,10 +117,10 @@ func TestServeSource_RefusesASpecWhoseSymlinkLeadsOutside(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
-	if files, _, err := sourceFiles(false); err != nil || files[absSlash(t, link)] != "rule" {
-		t.Fatalf("the loader should list the linked rule: %v %v", files, err)
+	if _, _, err := sourceFiles(false); err == nil || !strings.Contains(err.Error(), "refusing to read") {
+		t.Fatalf("the loader should refuse the linked rule: %v", err)
 	}
-	getSource(t, srv, absSlash(t, link), http.StatusNotFound)
+	getSource(t, srv, absSlash(t, link), http.StatusInternalServerError)
 }
 
 func TestServeSource_ServesRulesFromAnAbsoluteSourceOutsideTheProject(t *testing.T) {
@@ -138,7 +138,7 @@ func TestServeSource_ServesRulesFromAnAbsoluteSourceOutsideTheProject(t *testing
 	if err := os.Symlink(outside, link); err != nil {
 		t.Skip("symlinks unavailable:", err)
 	}
-	getSource(t, srv, absSlash(t, link), http.StatusNotFound)
+	getSource(t, srv, absSlash(t, link), http.StatusInternalServerError)
 }
 
 func TestServeSource_ServesRulesFromALinkedSourceFolder(t *testing.T) {
@@ -161,7 +161,7 @@ func TestServeSource_ServesRulesFromALinkedSourceFolder(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(external, "linked.md")); err != nil {
 		t.Fatal(err)
 	}
-	getSource(t, srv, absSlash(t, filepath.Join(rules, "linked.md")), http.StatusNotFound)
+	getSource(t, srv, absSlash(t, filepath.Join(rules, "linked.md")), http.StatusInternalServerError)
 }
 
 func TestServeSource_RefusesABuiltinSpec(t *testing.T) {

@@ -120,11 +120,11 @@ func TestWalkSourceRoot_FileRootKeepsLexicalMetadata(t *testing.T) {
 func TestLoad_LinkedSourceDanglingRootIsEmptyAndCycleReportsPath(t *testing.T) {
 	testutil.Chdir(t, t.TempDir())
 	testutil.DirectoryAlias(t, "cycle-b", "cycle-a")
-	if entries, err := walkDir("cycle-a", ".md", KindRule, parseMarkdown); err != nil || len(entries) != 0 {
+	if entries, err := walkDir("cycle-a", ".md", KindRule, parseMarkdown, nil); err != nil || len(entries) != 0 {
 		t.Errorf("dangling root: entries=%v err=%v, want empty source", entries, err)
 	}
 	testutil.DirectoryAlias(t, "cycle-a", "cycle-b")
-	_, err := walkDir("cycle-a", ".md", KindRule, parseMarkdown)
+	_, err := walkDir("cycle-a", ".md", KindRule, parseMarkdown, nil)
 	var pathErr *fs.PathError
 	if err == nil || !errors.As(err, &pathErr) || pathErr.Path != "cycle-a" {
 		t.Errorf("cycle error = %v, want configured lexical path", err)
