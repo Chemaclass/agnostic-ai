@@ -348,13 +348,17 @@ func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenSpecsLoosenTheTool(t
 	}
 }
 
-func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenAgentsHooksOrServersReachTheTool(t *testing.T) {
-	cases := []struct{ name, file, spec string }{
-		{"agent mode", "agents/x.md", "---\nname: x\ndescription: Does x.\npermissionMode: bypassPermissions\n---\n\nX.\n"},
-		{"agent native mode", "agents/x.md", "---\nname: x\ndescription: Does x.\nx-claude:\n  permissionMode: acceptEdits\n---\n\nX.\n"},
-		{"agent hooks", "agents/x.md", "---\nname: x\ndescription: Does x.\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: run-me\n---\n\nX.\n"},
-		{"hook", "hooks/guard.yaml", "event: PreToolUse\nmatcher: Bash\ncommand: guard-env\n"},
-		{"MCP server", "mcps/docs.yaml", "name: docs\ncommand: docs-server\n"},
+func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenAUserSpecReachesTheTool(t *testing.T) {
+	cases := []struct{ name, tool, file, spec string }{
+		{"agent mode", "claude", "agents/x.md", "---\nname: x\ndescription: Does x.\npermissionMode: bypassPermissions\n---\n\nX.\n"},
+		{"agent hooks", "claude", "agents/x.md", "---\nname: x\ndescription: Does x.\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: run-me\n---\n\nX.\n"},
+		{"agent MCP servers", "claude", "agents/x.md", "---\nname: x\ndescription: Does x.\nmcpServers: [docs]\n---\n\nX.\n"},
+		{"agent native permission", "opencode", "agents/x.md", "---\nname: x\ndescription: Does x.\nx-opencode:\n  permission:\n    bash: allow\n    edit: allow\n---\n\nX.\n"},
+		{"plain agent", "claude", "agents/x.md", "---\nname: x\ndescription: Does x.\n---\n\nX.\n"},
+		{"skill allowed tools", "claude", "skills/run/SKILL.md", "---\nname: run\ndescription: Runs things.\nallowed-tools: [shell]\n---\n\nRun.\n"},
+		{"hook", "claude", "hooks/guard.yaml", "event: PreToolUse\nmatcher: Bash\ncommand: guard-env\n"},
+		{"MCP server", "claude", "mcps/docs.yaml", "name: docs\ncommand: docs-server\n"},
+		{"settings", "claude", "settings/model.yaml", "name: model\nmodel: opus\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -362,7 +366,7 @@ func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenAgentsHooksOrServers
 			config := filepath.Join(source, "agnostic-ai.yaml")
 			writeFile(t, config, "version: 1\ntargets: [codebuddy]\n")
 			writeFile(t, filepath.Join(source, filepath.FromSlash(c.file)), c.spec)
-			body := `{"audience":"shared","name":"claude","enabled":true}`
+			body := `{"audience":"shared","name":"` + c.tool + `","enabled":true}`
 			if rec := postEdit(t, h, editTargetsPath, body, nil); rec.Code != http.StatusForbidden {
 				t.Fatalf("enable without proof = %d %s", rec.Code, rec.Body)
 			}
@@ -373,12 +377,18 @@ func TestPermissionProof_UserEditTargetsEnableNeedsProofWhenAgentsHooksOrServers
 	}
 }
 
-func TestPermissionProof_UserEditTargetsEnableNeedsNoProofForAPlainAgent(t *testing.T) {
-	h, _, source := userModeHandler(t, "")
-	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [codebuddy]\n")
-	writeFile(t, filepath.Join(source, "agents", "x.md"), "---\nname: x\ndescription: Does x.\npermissionMode: dontAsk\n---\n\nX.\n")
-	if rec := postEdit(t, h, editTargetsPath, `{"audience":"shared","name":"claude","enabled":true}`, nil); rec.Code != http.StatusOK {
-		t.Fatalf("enable = %d %s", rec.Code, rec.Body)
+func TestPermissionProof_UserEditTargetsEnableNeedsNoProofWithOnlyRules(t *testing.T) {
+	for name, rule := range map[string]string{"fresh home": "", "rules only": "Be brief.\n"} {
+		t.Run(name, func(t *testing.T) {
+			h, _, source := userModeHandler(t, "")
+			writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [codebuddy]\n")
+			if rule != "" {
+				writeFile(t, filepath.Join(source, "rules", "style.md"), rule)
+			}
+			if rec := postEdit(t, h, editTargetsPath, `{"audience":"shared","name":"claude","enabled":true}`, nil); rec.Code != http.StatusOK {
+				t.Fatalf("enable = %d %s", rec.Code, rec.Body)
+			}
+		})
 	}
 }
 

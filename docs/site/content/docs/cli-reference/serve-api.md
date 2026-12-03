@@ -133,7 +133,7 @@ Body: `{audience, name, enabled, expected?}`, or `{audience: "personal", reset: 
 - `name` is a built-in coding tool. With `--scope user`, it is one `sync --scope user` can write.
 - `expected` is the shown boolean, or the shown list of tools that are on for reset. A changed value returns 409 without saving the requested change.
 - Turning off the last tool returns 400.
-- On a user-level server, a switch or reset that turns a tool on needs the companion's secret or the [session key](#post-api-session-unlock) when a user spec would reach that tool: settings with a mode that runs more than `default`, an allow rule, or a key under `x-<tool>`; any hook or MCP server; or an agent with its own `hooks` or a `permissionMode` that runs more than `default`. Built-in specs do not count. Without it the answer is 403 and the file keeps its bytes.
+- On a user-level server, a switch or reset that turns a tool on needs the companion's secret or the [session key](#post-api-session-unlock) when any user settings, hook, MCP server, agent, or skill spec would reach that tool, whatever it holds; rules and built-in specs do not count. Without it the answer is 403 and the file keeps its bytes.
 - Returns `{ok, file}`.
 
 ## `POST /api/edit/value`
