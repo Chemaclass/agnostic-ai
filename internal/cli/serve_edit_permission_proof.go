@@ -17,11 +17,19 @@ const permissionsProofMessage = "This change can let your AI tools do more witho
 // permissions when the request carries no proof.
 var errPermissionsNeedProof = errors.New("loosening permissions needs proof")
 
-// permissionModeOrder ranks the modes from most to least asking; the
-// modes that ask before every change share a rank. dontAsk has none: it
-// denies what no rule allows, so any move to or from it counts as
-// loosening.
-var permissionModeOrder = map[string]int{"plan": 0, "default": 0, "manual": 0, "acceptEdits": 1, "auto": 2, "bypassPermissions": 3}
+// permissionModeRuns is, per mode, what Claude Code runs without asking
+// beyond reads, as https://code.claude.com/docs/en/permission-modes
+// lists it. manual is an alias of default, and dontAsk denies what
+// would ask. plan runs shell commands the auto mode checker approves.
+var permissionModeRuns = map[string][]string{
+	"default":           nil,
+	"manual":            nil,
+	"dontAsk":           nil,
+	"acceptEdits":       {"edits"},
+	"plan":              {"commands"},
+	"auto":              {"edits", "commands"},
+	"bypassPermissions": {"edits", "commands", "unchecked"},
+}
 
 // trustedRoute is editRoute for an edit that checks itself whether it
 // loosens permissions: the action learns whether the request may.
@@ -33,14 +41,15 @@ func (h *editHandler) trustedRoute(action func(http.ResponseWriter, []byte, bool
 }
 
 // permissionModeLoosened says whether moving from one mode to another
-// asks less. An empty or unknown mode loosens.
+// runs something without asking that the first mode did not. An empty
+// or unknown mode loosens.
 func permissionModeLoosened(before, after string) bool {
 	if before == after && before != "" {
 		return false
 	}
-	from, knownFrom := permissionModeOrder[before]
-	to, knownTo := permissionModeOrder[after]
-	return !knownFrom || !knownTo || to > from
+	from, knownFrom := permissionModeRuns[before]
+	to, knownTo := permissionModeRuns[after]
+	return !knownFrom || !knownTo || slices.ContainsFunc(to, func(run string) bool { return !slices.Contains(from, run) })
 }
 
 // permissionListLoosened says whether replacing a rule list adds an allow

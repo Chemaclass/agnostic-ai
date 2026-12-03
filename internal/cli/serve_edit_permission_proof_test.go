@@ -22,7 +22,7 @@ func TestPermissionProof_UserModeLooseningNeedsProof(t *testing.T) {
 	original := "name: defaults\npermissions:\n  default-mode: default\n"
 	h, _, source := userModeHandler(t, original)
 	file := filepath.Join(source, "settings", "defaults.yaml")
-	for _, mode := range []string{"acceptEdits", "auto", "dontAsk", "bypassPermissions"} {
+	for _, mode := range []string{"acceptEdits", "plan", "auto", "bypassPermissions"} {
 		code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": mode, "expected": "default"})
 		if code != http.StatusForbidden || !strings.Contains(body, "agnostic-ai view --scope user") {
 			t.Errorf("%s without proof = %d %s", mode, code, body)
@@ -57,8 +57,17 @@ func TestPermissionProof_UserModeTighteningNeedsNoProof(t *testing.T) {
 	steps := []struct {
 		value    any
 		expected any
-	}{{"auto", "bypassPermissions"}, {"acceptEdits", "auto"}, {nil, "acceptEdits"}, {"plan", nil}, {"default", "plan"}}
+	}{{"auto", "bypassPermissions"}, {"acceptEdits", "auto"}, {nil, "acceptEdits"}, {"dontAsk", nil}, {"manual", "dontAsk"}, {"bypassPermissions", "manual"}}
 	for _, step := range steps {
+		if step.value == "bypassPermissions" {
+			proveAllEdits(h)
+		}
+		if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": step.value, "expected": step.expected}); code != http.StatusOK {
+			t.Fatalf("%v = %d %s", step.value, code, body)
+		}
+		h.proven = nil
+	}
+	for _, step := range []struct{ value, expected string }{{"plan", "bypassPermissions"}, {"default", "plan"}} {
 		if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": step.value, "expected": step.expected}); code != http.StatusOK {
 			t.Fatalf("%v = %d %s", step.value, code, body)
 		}
@@ -193,14 +202,23 @@ func TestPermissionModeLoosened(t *testing.T) {
 		before, after string
 		want          bool
 	}{
-		{"default", "plan", false},
 		{"bypassPermissions", "default", false},
+		{"bypassPermissions", "plan", false},
+		{"auto", "plan", false},
 		{"manual", "default", false},
 		{"dontAsk", "dontAsk", false},
-		{"default", "acceptEdits", true},
+		{"default", "dontAsk", false},
+		{"dontAsk", "manual", false},
+		{"acceptEdits", "dontAsk", false},
 		{"plan", "default", false},
-		{"default", "dontAsk", true},
+		{"plan", "dontAsk", false},
+		{"default", "acceptEdits", true},
+		{"default", "plan", true},
 		{"dontAsk", "plan", true},
+		{"plan", "acceptEdits", true},
+		{"acceptEdits", "plan", true},
+		{"plan", "auto", true},
+		{"auto", "bypassPermissions", true},
 		{"", "plan", true},
 		{"default", "yolo", true},
 	} {

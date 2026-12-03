@@ -47,6 +47,7 @@ func userModeHandler(t *testing.T, settings string) (*editHandler, string, strin
 
 func TestPermissionModeEdit_UserSaveReachesClaudeThroughUserSync(t *testing.T) {
 	h, home, source := userModeHandler(t, "")
+	proveAllEdits(h)
 	code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "value": "plan", "expected": nil})
 	if code != http.StatusOK || !strings.Contains(body, "settings/permissions.yaml") {
 		t.Fatalf("save = %d %s", code, body)
