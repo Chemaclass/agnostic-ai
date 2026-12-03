@@ -196,7 +196,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	// one more scan instead of a list that missed a write made meanwhile.
 	stamp := h.scanner.TakeStamp()
 	tagged := stamp.Tag
-	if cpuStamp := h.scanner.CPUStamp(); cpuStamp != "" {
+	// A search rereads every store, so it keeps the list's slower refresh
+	// and takes the CPU figures of whichever scan its stores ask for.
+	if cpuStamp := h.scanner.CPUStamp(); cpuStamp != "" && search == "" {
 		tagged += "\x00cpu\x00" + cpuStamp
 	}
 	companion := h.companion.allows(r)
@@ -246,6 +248,9 @@ func (h *conversationsHandler) view(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Context().Err() == nil {
 		h.scanner.FillCPU(&view)
+		if search != "" {
+			view.CPURefreshSeconds = 0
+		}
 	}
 	writeEditJSON(w, http.StatusOK, view)
 }

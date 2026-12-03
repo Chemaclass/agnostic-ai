@@ -69,6 +69,44 @@ func TestConversationsHandler_RefreshesCPUWithUnchangedStores(t *testing.T) {
 	}
 }
 
+func TestConversationsHandler_SearchKeepsItsTagAcrossCPUSamples(t *testing.T) {
+	handler, _, _ := conversationsFixture(t, true)
+	start := time.Date(2026, 11, 7, 8, 0, 5, 0, time.UTC)
+	var seconds atomic.Int64
+	handler.scanner.Now = func() time.Time { return start.Add(time.Duration(seconds.Load()) * time.Second) }
+	var reads int
+	handler.scanner.Processes = workingCPUProcesses{
+		runningProcesses: runningProcesses{pid: 4242},
+		read: func() conversations.ProcessUsageSample {
+			reads++
+			return conversations.ProcessUsageSample{Instant: true, Processes: map[int]conversations.ProcessUsageReading{
+				4242: {BornAt: start.Add(-time.Hour), Percent: 20},
+			}}
+		},
+	}
+	writeTestFile(t, filepath.Join(handler.scanner.Stores.ClaudeDir, "sessions", "4242.json"), `{"pid":4242,"sessionId":"`+inProject+`","status":"busy"}`)
+
+	get, decode := cpuListRequests(t, handler)
+	if view := decode(get("")); view.CPURefreshSeconds != 5 {
+		t.Fatalf("list sampling = %v, want 5", view.CPURefreshSeconds)
+	}
+	search := func(tag string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, "/api/views/conversations?q=project", nil)
+		request.Header.Set("If-None-Match", tag)
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	first := search("")
+	if view := decode(first); view.CPURefreshSeconds != 0 {
+		t.Errorf("search sampling = %v, want the 30 s list refresh", view.CPURefreshSeconds)
+	}
+	seconds.Store(5)
+	if rec := search(first.Header().Get("ETag")); rec.Code != http.StatusNotModified {
+		t.Errorf("search after a CPU interval gave status %d, want 304", rec.Code)
+	}
+}
+
 func cpuListRequests(t *testing.T, handler http.Handler) (func(string) *httptest.ResponseRecorder, func(*httptest.ResponseRecorder) conversations.View) {
 	t.Helper()
 	get := func(tag string) *httptest.ResponseRecorder {
