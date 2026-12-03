@@ -524,3 +524,43 @@ func TestEmit_RejectsNonStringHeadersHelper(t *testing.T) {
 		t.Errorf("invalid helper wrote config: %v", err)
 	}
 }
+
+func TestEmit_KeepsPermissionRuleTheUserWroteWhenSpecDropsIt(t *testing.T) {
+	testutil.TempCwd(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	if err := os.MkdirAll(".grok", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(".grok/config.toml", []byte("[permission]\nallow = [\"Bash(ls)\", \"Bash(git status)\"]\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	var prior []emit.MergedKey
+	emit.PriorMergedKeys = func(string) []emit.MergedKey { return prior }
+	t.Cleanup(func() { emit.PriorMergedKeys = nil })
+	sess := emit.NewSession()
+	sess.StartDetailedRecording()
+	settings := spec.NewBundle([]spec.Entry{{Kind: spec.KindSettings, Name: "permissions", Meta: map[string]any{"permissions": map[string]any{"allow": []any{"Bash(ls)", "Bash(pwd)"}}}}})
+	if err := New().Emit(sess, settings, visibleConfig(), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range sess.StopDetailedRecording() {
+		if file.Path == filepath.Join(".grok", "config.toml") {
+			prior = file.Keys
+		}
+	}
+	if len(prior) == 0 {
+		t.Fatal("sync recorded no claim in config.toml")
+	}
+	if _, _, err := emit.NewSession().ReleaseMergedTOML(filepath.Join(".grok", "config.toml"), prior, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(".grok/config.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"Bash(ls)"`) || !strings.Contains(string(data), `"Bash(git status)"`) || strings.Contains(string(data), "Bash(pwd)") {
+		t.Errorf("dropping the spec did not leave exactly the user's rules:\n%s", data)
+	}
+}

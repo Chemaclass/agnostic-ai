@@ -49,14 +49,25 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 		if value.MergeList {
 			current, _ := tomlMapValue(doc, value.Path)
 			list := tomlStrings(current)
-			own := tomlStrings(value.Value)
-			for _, item := range own {
+			claimed := PriorClaimedItems(path, value.Path)
+			for _, item := range tomlStrings(value.Value) {
+				sum := canonicalValueSum(item, item)
+				// A rule the user wrote first stays theirs, so it outlives
+				// the spec that repeats it.
+				if slices.Contains(list, item) && !slices.Contains(claimed, sum) {
+					continue
+				}
 				if !slices.Contains(list, item) {
 					list = append(list, item)
 				}
-				key.Items = append(key.Items, canonicalValueSum(item, item))
+				if !slices.Contains(key.Items, sum) {
+					key.Items = append(key.Items, sum)
+				}
 			}
 			setTOMLMapValue(doc, value.Path, list)
+			if key.Items == nil {
+				continue
+			}
 		} else {
 			setTOMLMapValue(doc, value.Path, value.Value)
 			key.Sum = canonicalValueSum(value.Value, "")
