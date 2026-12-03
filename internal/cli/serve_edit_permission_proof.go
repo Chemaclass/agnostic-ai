@@ -116,18 +116,20 @@ func (h *editHandler) permissionModeLoosens(where editAudience, shown string) (f
 	}, nil
 }
 
-// otherPermissionModes is, per tool that applies the mode, the mode the
-// loaded settings specs other than file give it, or default.
+// otherPermissionModes is, per tool that applies the mode and that file
+// reaches, the mode the loaded settings specs other than file give it,
+// or default. A file not loaded yet may reach every tool.
 func (h *editHandler) otherPermissionModes(file string) (map[string]string, error) {
 	scope, err := loadCheckScope(h.userLevel, h.output.orDefault())
 	if err != nil {
 		return nil, err
 	}
 	others := slices.DeleteFunc(slices.Clone(scope.bundle.Settings), func(e spec.Entry) bool { return h.settingsEntryReads(e, file) })
+	at := slices.IndexFunc(scope.bundle.Settings, func(e spec.Entry) bool { return h.settingsEntryReads(e, file) })
 	modes := map[string]string{"": "default"}
 	for _, target := range scope.targets {
 		f := userTargets[target].settings
-		if f.permissionMode == "" {
+		if f.permissionMode == "" || at >= 0 && !scope.bundle.Settings[at].EmitsTo(target) {
 			continue
 		}
 		delete(modes, "")

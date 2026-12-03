@@ -265,3 +265,17 @@ func TestPermissionProof_UserNativeSwitchNeedsProof(t *testing.T) {
 		t.Fatalf("native switch with proof = %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestPermissionProof_UserModeClearComparesOnlyTheToolsTheSpecReaches(t *testing.T) {
+	h, _, source := userModeHandler(t, "")
+	writeFile(t, filepath.Join(source, "agnostic-ai.yaml"), "version: 1\ntargets: [claude, codebuddy]\n")
+	writeFile(t, filepath.Join(source, "settings", "aaa.yaml"), "name: aaa\ntargets: [codebuddy]\npermissions:\n  default-mode: bypassPermissions\n")
+	later := filepath.Join(source, "settings", "zzz.yaml")
+	writeFile(t, later, "name: zzz\ntargets: [claude]\npermissions:\n  default-mode: acceptEdits\n")
+	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "path": "settings/zzz.yaml", "value": "bypassPermissions", "expected": "acceptEdits"}); code != http.StatusForbidden {
+		t.Fatalf("loosening the claude spec = %d %s", code, body)
+	}
+	if code, body := permissionModeRequest(t, h, map[string]any{"audience": "shared", "path": "settings/zzz.yaml", "value": nil, "expected": "acceptEdits"}); code != http.StatusOK {
+		t.Fatalf("clearing the claude spec's acceptEdits to default = %d %s", code, body)
+	}
+}
