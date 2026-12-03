@@ -21,6 +21,10 @@ var errPermissionsNeedProof = errors.New("loosening permissions needs proof")
 // beyond reads, as https://code.claude.com/docs/en/permission-modes
 // lists it. manual is an alias of default, and dontAsk denies what
 // would ask. plan runs shell commands the auto mode checker approves.
+// https://www.codebuddy.ai/docs/cli/permission-modes agrees for every
+// mode but two: CodeBuddy has no manual, and its plan keeps the mode it
+// started from, so ranking plan as Claude Code does only asks for proof
+// more often there.
 var permissionModeRuns = map[string][]string{
 	"default":           nil,
 	"manual":            nil,
