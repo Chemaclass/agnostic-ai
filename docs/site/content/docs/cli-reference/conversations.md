@@ -13,7 +13,7 @@ For actions on a listed conversation, see the [Conversations API](@/docs/cli-ref
 
 ## conversations catalog
 
-Start `agnostic-ai serve --opencode-catalog` to see **Saved OpenCode sessions** on the Conversations page. A project server asks for that project's directory. A user server omits the directory filter. OpenCode 1.19.6 still uses its current project. Start a project server in another repository to list its sessions. The server reads once per minute when someone visits the list. An unavailable agent leaves the other chats usable.
+Start `agnostic-ai serve --opencode-catalog` to see **Saved OpenCode sessions** on the Conversations page. A project server asks for that project's root directory only, so sessions from the project's other Git worktrees do not appear. A user server omits the directory filter. OpenCode 1.19.6 still uses its current project. Start a project server in another repository to list its sessions. The list shows the last read and starts a new one in the background when that read is more than five minutes old, so a slow agent never holds the page. An unavailable agent leaves the other chats usable.
 
 Run `agnostic-ai conversations catalog --opencode` in a project to print a JSON array of its OpenCode sessions. Each row has a session ID and working directory. The last update time appears when OpenCode supplies it. The catalog withholds titles that may contain a credential.
 
