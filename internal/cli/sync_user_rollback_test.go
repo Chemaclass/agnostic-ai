@@ -140,3 +140,155 @@ func stubReplaceUserFile(t *testing.T, replace func(string, []byte, fs.FileMode)
 	replaceUserFile = replace
 	t.Cleanup(func() { replaceUserFile = replaceUserFileOnDisk })
 }
+
+func TestApplyUserChanges_UndoNamesACreatedFileItCannotRead(t *testing.T) {
+	dir := t.TempDir()
+	created := filepath.Join(dir, "created.json")
+	failing := filepath.Join(dir, "failing.json")
+	writeFile(t, failing, "{}\n")
+	stubReplaceUserFile(t, func(path string, data []byte, mode fs.FileMode) error {
+		if path == failing {
+			if err := os.Remove(created); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(created, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("disk full")
+		}
+		return replaceUserFileOnDisk(path, data, mode)
+	})
+
+	writes := []userWrite{
+		{path: created, data: []byte("{\"a\": 1}\n"), mode: 0o644},
+		{path: failing, data: []byte("{\"b\": 2}\n"), mode: 0o644},
+	}
+	_, err := applyUserChanges(writes, nil, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "could not undo "+created) {
+		t.Fatalf("error must name the created file it could not check: %v", err)
+	}
+}
+
+func TestApplyUserChanges_UndoKeepsAnExistingFileAnotherToolRewrote(t *testing.T) {
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first.json")
+	failing := filepath.Join(dir, "failing.json")
+	writeFile(t, first, "{}\n")
+	writeFile(t, failing, "{}\n")
+	stubReplaceUserFile(t, func(path string, data []byte, mode fs.FileMode) error {
+		if path == failing {
+			if err := os.WriteFile(first, []byte("{\"tool\": true}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("disk full")
+		}
+		return replaceUserFileOnDisk(path, data, mode)
+	})
+
+	writes := []userWrite{
+		{path: first, data: []byte("{\"a\": 1}\n"), mode: 0o644},
+		{path: failing, data: []byte("{\"b\": 2}\n"), mode: 0o644},
+	}
+	_, err := applyUserChanges(writes, nil, false, nil)
+	if err == nil || !strings.Contains(err.Error(), "could not undo "+first) {
+		t.Fatalf("error must name the file another tool rewrote: %v", err)
+	}
+	if got := readFile(t, first); got != "{\"tool\": true}\n" {
+		t.Errorf("the undo must keep the tool's bytes: %q", got)
+	}
+}
+
+func TestApplyUserChanges_FailedBackupLeavesTheOldBackupUntouched(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	bak := path + ".bak"
+	writeFile(t, path, "{\"a\": 1}\n")
+	writeFile(t, bak, "{\"old\": true}\n")
+	before := agedFile(t, bak)
+	stubReplaceUserFile(t, func(p string, data []byte, mode fs.FileMode) error {
+		if p == bak && string(data) == "{\"a\": 1}\n" {
+			return errors.New("disk full")
+		}
+		return replaceUserFileOnDisk(p, data, mode)
+	})
+
+	writes := []userWrite{{path: path, data: []byte("{\"b\": 2}\n"), mode: 0o644}}
+	if _, err := applyUserChanges(writes, nil, true, nil); err == nil {
+		t.Fatal("a failed backup must stop the write")
+	}
+	assertUntouched(t, bak, before, "{\"old\": true}\n")
+	if got := readFile(t, path); got != "{\"a\": 1}\n" {
+		t.Errorf("file = %q", got)
+	}
+}
+
+func TestApplyUserChanges_FailedRemovalLeavesTheFileUntouched(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder the process cannot write")
+	}
+	dir := filepath.Join(t.TempDir(), "skills")
+	path := filepath.Join(dir, "SKILL.md")
+	writeFile(t, path, "skill\n")
+	before := agedFile(t, path)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	_, err := applyUserChanges(nil, []string{path}, false, nil)
+	if err == nil || strings.Contains(err.Error(), "could not undo") {
+		t.Fatalf("the removal must fail with nothing to undo: %v", err)
+	}
+	assertUntouched(t, path, before, "skill\n")
+}
+
+func TestApplyUserChanges_FailedLinkRemovalRestoresOnlyTheTarget(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a folder the process cannot write")
+	}
+	link, target := symlinkedUserTestFile(t, "{}\n")
+	dir := filepath.Dir(link)
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	guards := map[string]*diskSnapshot{link: {data: []byte("{}\n")}}
+
+	_, err := applyUserChanges(nil, []string{link}, false, guards)
+	if err == nil || strings.Contains(err.Error(), "could not undo") {
+		t.Fatalf("the link removal must fail and the target come back: %v", err)
+	}
+	if got := readFile(t, target); got != "{}\n" {
+		t.Errorf("target = %q", got)
+	}
+	if got, err := os.Readlink(link); err != nil || got != target {
+		t.Errorf("the symlink must stay: %q, %v", got, err)
+	}
+}
+
+func agedFile(t *testing.T, path string) os.FileInfo {
+	t.Helper()
+	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
+func assertUntouched(t *testing.T, path string, before os.FileInfo, want string) {
+	t.Helper()
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) || !after.ModTime().Equal(before.ModTime()) {
+		t.Errorf("%s must not be rewritten", path)
+	}
+	if got := readFile(t, path); got != want {
+		t.Errorf("%s = %q", path, got)
+	}
+}

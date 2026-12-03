@@ -214,8 +214,9 @@ type userPrior struct {
 	data   []byte
 	mode   fs.FileMode
 	absent bool
-	// wrote is what the run put at a path that was absent.
-	wrote []byte
+	// wrote is what the run put at path; removed marks a path it deleted.
+	wrote   []byte
+	removed bool
 	// link is the text of a symlink removed at path.
 	link string
 }
@@ -231,18 +232,22 @@ func (a *userApply) rollback() error {
 }
 
 func (p userPrior) undo() error {
-	switch {
-	case p.link != "":
+	if p.link != "" {
 		return os.Symlink(p.link, p.path)
-	case p.absent:
-		// Another tool may have written the file since; keep its bytes.
-		if current, err := os.ReadFile(p.path); err != nil || !bytes.Equal(current, p.wrote) {
-			return nil
-		}
-		return os.Remove(p.path)
-	default:
-		return replaceUserFile(p.path, p.data, p.mode.Perm())
 	}
+	current, err := os.ReadFile(p.path)
+	gone := errors.Is(err, fs.ErrNotExist)
+	switch {
+	case p.absent && gone:
+		return nil
+	case err != nil && (!p.removed || !gone):
+		return err
+	case p.removed != gone || !bytes.Equal(current, p.wrote):
+		return errors.New("another tool wrote it during the run")
+	case p.absent:
+		return os.Remove(p.path)
+	}
+	return replaceUserFile(p.path, p.data, p.mode.Perm())
 }
 
 func (a *userApply) keepBackup(path string, data []byte, mode fs.FileMode) error {
@@ -341,7 +346,7 @@ func (a *userApply) remove(path string) error {
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("remove managed %s: %w", path, err)
 	}
-	a.done = append(a.done, userPrior{path: path, data: data, mode: info.Mode()})
+	a.done = append(a.done, userPrior{path: path, data: data, mode: info.Mode(), removed: true})
 	return nil
 }
 
@@ -367,7 +372,7 @@ func (a *userApply) removeLink(path string) error {
 		if err := os.Remove(target); err != nil {
 			return fmt.Errorf("remove managed %s: %w", target, err)
 		}
-		a.done = append(a.done, userPrior{path: target, data: data, mode: targetInfo.Mode()})
+		a.done = append(a.done, userPrior{path: target, data: data, mode: targetInfo.Mode(), removed: true})
 		a.linked = append(a.linked, "removed "+target+" and its symlink "+path)
 	}
 	if err := os.Remove(path); err != nil {
