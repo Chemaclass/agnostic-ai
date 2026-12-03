@@ -664,7 +664,6 @@ func TestWriteHookAt_KeepsTheHookWhenTheWriteFails(t *testing.T) {
 	for name, tc := range map[string]struct {
 		hookMode, dirMode os.FileMode
 	}{
-		"read-only hook":         {0o555, 0o755},
 		"read-only hooks folder": {0o755, 0o555},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -740,5 +739,32 @@ func TestWriteHookAt_AppendsThroughALinkInsideTheRepository(t *testing.T) {
 	}
 	if got := readHook(t, target); !strings.Contains(got, "echo mine") || !strings.Contains(got, projectHook.sentinel) {
 		t.Errorf("linked file lacks the old lines or the block:\n%s", got)
+	}
+}
+
+func TestWriteHookAt_LeavesTheOtherNameOfAHardLinkedHookAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no execute bit on Windows")
+	}
+	const mine = "#!/bin/sh\necho mine\n"
+	dir := setupGitRepo(t)
+	hooksDir := filepath.Join(dir, ".git", "hooks")
+	script := filepath.Join(dir, "pc.sh")
+	if err := os.WriteFile(script, []byte(mine), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(hooksDir, "pre-commit")
+	if err := os.Link(script, hook); err != nil {
+		t.Skipf("hard links unavailable: %v", err)
+	}
+
+	if _, err := writeHookAt(hooksDir, projectHook); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHook(t, script); got != mine {
+		t.Errorf("the other name changed:\n%s", got)
+	}
+	if got := readHook(t, hook); !strings.Contains(got, "echo mine") || !strings.Contains(got, projectHook.sentinel) {
+		t.Errorf("hook lacks the old lines or the block:\n%s", got)
 	}
 }
