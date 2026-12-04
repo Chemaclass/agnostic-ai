@@ -22,6 +22,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -303,20 +304,8 @@ func sameSettingsFile(a, b string) bool {
 	return samePath(resolvedPath(a), resolvedPath(b)) || sameFile(a, b)
 }
 
-// resolvedPath is path made absolute with its folder's links resolved,
-// so a file that does not exist yet still compares by location.
 func resolvedPath(path string) string {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return path
-	}
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		return real
-	}
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-		return filepath.Join(dir, filepath.Base(abs))
-	}
-	return abs
+	return filealias.ResolvedPath(path)
 }
 
 // collectClaudeSkillOverrides returns one report per settings file that

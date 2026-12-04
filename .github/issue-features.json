@@ -260,6 +260,7 @@
           "scope": "Install, update and remove the Companion.",
           "paths": [
             "internal/cli/companion*.go",
+            "internal/companionapp/",
             "companion/app.go"
           ]
         }

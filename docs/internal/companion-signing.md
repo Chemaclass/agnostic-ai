@@ -20,7 +20,7 @@ The companion needs Accessibility access to paste into a terminal. macOS ties th
 
 | Install path | Certificate | Where the key lives | Code |
 |---|---|---|---|
-| `agnostic-ai companion install` | One made on each Mac on the first install, named `agnostic-ai companion (this Mac)` | `signer.keychain-db` in the companion folder (`~/Library/Application Support/agnostic-ai/companion/`), with `signer.cer` beside it | `internal/cli/companion_sign_darwin.go` |
+| `agnostic-ai companion install` | One made on each Mac on the first install, named `agnostic-ai companion (this Mac)` | `signer.keychain-db` in the companion folder (`~/Library/Application Support/agnostic-ai/companion/`), with `signer.cer` beside it | `internal/companionapp/companion_sign_darwin.go` |
 | Release disk image (`.dmg`) | The project certificate, named `agnostic-ai companion release` | The GitHub secret `COMPANION_SIGNING_P12`, and private copies kept by maintainers | `scripts/companion-sign.sh`, `.github/workflows/release.yml` |
 
 Grant Accessibility again when switching between the disk image and the terminal installer. They use different certificates. Uninstalling deletes the per-Mac certificate, and the next terminal install makes a new one.
@@ -149,7 +149,7 @@ The remaining Mac desktop checks are the panel update for both install types, th
 Run the test on macOS from the repository root.
 
 ```bash
-go test ./internal/cli -run '^TestCompanionUpdateApp_RefusesADifferentMacSignerBeforeReplacement$' -count=1
+go test ./internal/companionapp -run '^TestCompanionUpdateApp_RefusesADifferentMacSignerBeforeReplacement$' -count=1
 ```
 
 The test signs two temporary app bundles with separate certificates and verifies each with macOS `codesign`. It supplies the local candidate directly to the updater in place of a release download. The updater must report a signer refusal before it runs a candidate binary, quits the installed app, moves a bundle, or starts an app. The test compares every file in the installed bundle before and after. A manual install from Finder and its new Accessibility grant are separate desktop checks.

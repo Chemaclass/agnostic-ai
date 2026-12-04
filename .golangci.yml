@@ -99,7 +99,7 @@ linters:
         text: ' - (root|projectRoot) always receives "\."'
       # goos is runtime.GOOS, so it looks constant only on Linux; a nolint
       # there would be unused on the other systems.
-      - path: internal/cli/companion_stop\.go
+      - path: internal/companionapp/companion_stop\.go
         linters:
           - unparam
         text: stopCompanionCommand - goos always receives

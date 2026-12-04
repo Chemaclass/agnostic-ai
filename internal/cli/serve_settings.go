@@ -21,6 +21,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/mailbox"
@@ -139,7 +140,7 @@ type settingsHandler struct {
 }
 
 func newSettingsHandler(userLevel bool, reader *approvalsReader, marks func() string, secret companionSecret, version string) *settingsHandler {
-	h := &settingsHandler{userLevel: userLevel, reader: reader, marks: marks, secret: secret, version: version, syncReplyWait: settingsSyncReplyTimeout, now: time.Now, companionDir: companionDir}
+	h := &settingsHandler{userLevel: userLevel, reader: reader, marks: marks, secret: secret, version: version, syncReplyWait: settingsSyncReplyTimeout, now: time.Now, companionDir: companionapp.Dir}
 	h.runSync = h.runInProcess
 	return h
 }

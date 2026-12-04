@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -48,14 +49,14 @@ func TestRefreshCompanionForUpgrade_QuietTakesBothStreamsAtOnce(t *testing.T) {
 func TestUpgradeCommand_QuietKeepsTheProvenanceResult(t *testing.T) {
 	prev := verbosity
 	t.Cleanup(func() { verbosity = prev })
-	t.Setenv(verifyAttestationEnv, "")
+	t.Setenv(companionapp.VerifyAttestationEnv, "")
 	unchecked := func(out io.Writer) error {
-		return checkReleaseProvenance(out, []byte("archive"), "asset.tar.gz", "2.0.0", func(string, string) error {
-			return provenanceUnchecked{reason: "the GitHub CLI (gh) is not installed"}
+		return companionapp.CheckReleaseProvenance(out, []byte("archive"), "asset.tar.gz", "2.0.0", func(string, string) error {
+			return companionapp.ProvenanceUnchecked{Reason: "the GitHub CLI (gh) is not installed"}
 		})
 	}
 	verified := func(out io.Writer) error {
-		return checkReleaseProvenance(out, []byte("archive"), "asset.tar.gz", "2.0.0", func(string, string) error { return nil })
+		return companionapp.CheckReleaseProvenance(out, []byte("archive"), "asset.tar.gz", "2.0.0", func(string, string) error { return nil })
 	}
 	const uncheckedLine = "Build provenance not checked: the GitHub CLI (gh) is not installed. The checksum matched.\n"
 	const verifiedLine = "Build provenance verified with gh attestation verify.\n"

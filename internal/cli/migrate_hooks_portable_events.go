@@ -9,6 +9,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -108,17 +109,8 @@ func portableHookTargetsNote(s migrationScope) string {
 	return "portable hooks reach " + reach + " today; " + andList(missing) + " skip them until their mapping lands"
 }
 
-// andList joins names as "a, b, and c".
 func andList(names []string) string {
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return names[0]
-	case 2:
-		return names[0] + " and " + names[1]
-	}
-	return strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
+	return preview.AndList(names)
 }
 
 func planHooksPortableEvents(s migrationScope) ([]migrationChange, []migrationSkip, error) {

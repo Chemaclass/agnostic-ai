@@ -14,15 +14,14 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 const envNoUpdateCheck = "AGNOSTIC_AI_NO_UPDATE_CHECK"
 const envUpgradeInProgress = "AGNOSTIC_AI_UPGRADE_IN_PROGRESS"
 
-type upgradeOffer struct {
-	Latest string
-}
+type upgradeOffer = companionapp.Offer
 
 type guidedUpgradeDeps struct {
 	manualInstall func(string, string) string
@@ -98,7 +97,7 @@ func automaticUpgradeAllowed(cmd *cobra.Command, version string, interactive boo
 
 func defaultGuidedUpgradeDeps() guidedUpgradeDeps {
 	return guidedUpgradeDeps{
-		check:         cachedUpgradeOffer,
+		check:         companionapp.CachedUpgradeOffer,
 		manualInstall: guidedNPMUpgradeHint,
 		project: func() (string, error) {
 			if err := refuseUserSource(".", "upgrade user specs separately"); err != nil {

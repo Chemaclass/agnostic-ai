@@ -77,7 +77,7 @@ func newHandoffCmd() *cobra.Command {
 			for _, note := range handoffs {
 				head := note.head
 				if handoffCommitID(head) {
-					head = shortRevision(head)
+					head = gitquery.ShortRevision(head)
 				}
 				dir, file := filepath.Split(handoffShownPath(shown, note.path))
 				if _, err := fmt.Fprintf(out, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", handoffShortTask(note.branch), handoffShownPath(shown, note.worktree), head, note.dirty, note.date, note.status, note.pr, dir+handoffShortTask(file)); err != nil {
@@ -140,7 +140,7 @@ func handoffShortTask(name string) string {
 	if !ok || !handoffCommitID(commit) {
 		return name
 	}
-	return "detached-" + shortRevision(commit) + rest[len(commit):]
+	return "detached-" + gitquery.ShortRevision(commit) + rest[len(commit):]
 }
 
 // handoffCommitID reports whether head, a value read from a note, looks

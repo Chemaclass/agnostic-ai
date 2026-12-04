@@ -11,7 +11,10 @@ import (
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 )
+
+const companionSettingsFile = companionapp.SettingsFile
 
 // Companion app switches POST /api/settings takes. They change how the
 // companion looks and need no proof, except turning off update checks.
@@ -32,7 +35,7 @@ var companionSwitchFields = map[string]string{
 
 // companionStateFile is what a running companion writes beside its
 // settings and removes as it quits.
-const companionStateFile = "companion-state.json"
+const companionStateFile = companionapp.StateFile
 
 // companionLockTries bounds the wait for the companion's settings lock to
 // about 2 seconds, as the companion waits for it.
@@ -109,7 +112,7 @@ func runningCompanion(path string) (*settingsCompanionLive, bool) {
 	if json.Unmarshal(raw, &state) != nil {
 		return nil, false
 	}
-	if !companionProcessRuns(state.PID) || !companionStateFresh(path) {
+	if !companionapp.ProcessRuns(state.PID) || !companionStateFresh(path) {
 		return nil, false
 	}
 	return &state.settingsCompanionLive, true

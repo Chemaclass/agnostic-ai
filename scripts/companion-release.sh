@@ -224,7 +224,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$work/companion.iconset"
-cp "$root/internal/cli/companion-icon.png" "$work/companion.iconset/icon_512x512.png"
+cp "$root/internal/companionapp/companion-icon.png" "$work/companion.iconset/icon_512x512.png"
 iconutil -c icns "$work/companion.iconset" -o "$work/companion.icns"
 
 (cd "$root/companion" && download_modules)

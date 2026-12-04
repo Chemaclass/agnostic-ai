@@ -8,33 +8,24 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
-// Repository + distribution coordinates. Kept as package-level constants
-// so a fork or rename only touches this block.
 const (
-	repoOwner       = "Chemaclass"
-	repoName        = "agnostic-ai"
-	binaryName      = "agnostic-ai"
+	repoOwner       = companionapp.RepoOwner
+	repoName        = companionapp.RepoName
+	binaryName      = companionapp.BinaryName
 	tapPackage      = repoOwner + "/tap/" + repoName
 	wingetPackage   = repoOwner + "." + repoName
-	releasesHTMLURL = "https://github.com/" + repoOwner + "/" + repoName + "/releases"
-	releasesBaseURL = releasesHTMLURL + "/download"
-	// releasesLatestURL is the HTML endpoint, not api.github.com. The API
-	// allows 60 unauthenticated requests per hour per IP, which shared
-	// egress (CI runners, VPNs, an office) exhausts without anyone doing
-	// anything wrong. This one 302s straight to the tag page and carries
-	// no API rate limit.
-	releasesLatestURL = releasesHTMLURL + "/latest"
-	userAgent         = repoName + "-upgrade"
+	releasesHTMLURL = companionapp.ReleasesHTMLURL
+	releasesBaseURL = companionapp.ReleasesBaseURL
 )
 
 // installMethod identifies how the running agnostic-ai binary was
@@ -131,7 +122,7 @@ type upgradeDeps struct {
 }
 
 func defaultUpgradeDeps() upgradeDeps {
-	return upgradeDeps{detect: detectUpgrade, run: execShell, install: installReleaseBinary, companion: defaultUpgradeCompanionDeps()}
+	return upgradeDeps{detect: detectUpgrade, run: execShell, install: companionapp.InstallReleaseBinary, companion: defaultUpgradeCompanionDeps()}
 }
 
 func newUpgradeCmdWithDeps(deps upgradeDeps) *cobra.Command {
@@ -146,7 +137,7 @@ func newUpgradeCmdWithDeps(deps upgradeDeps) *cobra.Command {
 		Use:     "upgrade",
 		Aliases: []string{"update"},
 		Args: func(cmd *cobra.Command, args []string) error {
-			if len(args) > 0 && releaseVersionRE.MatchString(args[0]) {
+			if len(args) > 0 && companionapp.ValidReleaseVersion(args[0]) {
 				return fmt.Errorf("unknown command %q for %q; did you mean --version %s?", args[0], cmd.CommandPath(), args[0])
 			}
 			return cobra.NoArgs(cmd, args)
@@ -218,12 +209,12 @@ accepted for compatibility.`,
 			run := deps
 			run.expectedLatest = confirmedRelease
 			run.quiet = outputFor(cmd).verbosity < levelDefault
-			var update *companionUpdateResult
+			var update *companionapp.UpdateResult
 			if confirmedRelease != "" {
-				update = beginCompanionUpdate("terminal", confirmedRelease, "upgrading")
+				update = companionapp.BeginUpdate("terminal", confirmedRelease, "upgrading")
 			}
 			err := runUpgradeWithDeps(out, checkOnly, want, cmd.Root().Version, run)
-			update.finishTerminal(err)
+			finishTerminalUpgrade(update, err)
 			if run.expectedLatest != "" {
 				if err != nil {
 					_, _ = fmt.Fprintf(out, "Terminal update failed: %v\n", err)
@@ -245,19 +236,27 @@ accepted for compatibility.`,
 	return cmd
 }
 
-// releaseVersionRE matches the release tags this repo publishes. The
-// value is interpolated into a release asset URL, so anything else is
-// refused here rather than downloaded as a 404 the user has to decode.
-var releaseVersionRE = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
-
 // normalizeReleaseVersion validates a --version tag and returns it in the
 // prefix-less form the release URL builder and version comparisons use.
 func normalizeReleaseVersion(tag string) (string, error) {
 	trimmed := strings.TrimSpace(tag)
-	if !releaseVersionRE.MatchString(trimmed) {
+	if !companionapp.ValidReleaseVersion(trimmed) {
 		return "", fmt.Errorf("upgrade: %q is not a release version; pass one like v0.56.1 (see %s)", tag, releasesHTMLURL)
 	}
 	return strings.TrimPrefix(trimmed, "v"), nil
+}
+
+func finishTerminalUpgrade(result *companionapp.UpdateResult, err error) {
+	if result == nil {
+		return
+	}
+	_, unpublished := errors.AsType[cliNotYetPublished](err)
+	companionFailure, reinstall := errors.AsType[*companionUpgradeError](err)
+	failure := companionapp.TerminalFailure{PackageNotPublished: unpublished, CompanionUpgrade: reinstall}
+	if reinstall {
+		failure.CLICurrent = companionFailure.cliCurrent
+	}
+	result.FinishTerminal(err, failure)
 }
 
 func runUpgrade(out io.Writer, checkOnly bool, currentVersion string) error {
@@ -277,12 +276,12 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 		if !ok {
 			err := info.LatestError
 			if err == nil {
-				err = errNoPublishedRelease
+				err = companionapp.ErrNoPublishedRelease
 			}
-			return updateError("release-unconfirmed", fmt.Errorf("could not confirm release %s: %w", deps.expectedLatest, err))
+			return companionapp.UpdateError("release-unconfirmed", fmt.Errorf("could not confirm release %s: %w", deps.expectedLatest, err))
 		}
 		if !stableRelease(info.Version) || latest != deps.expectedLatest || newerStableRelease(info.Version, latest) {
-			return updateError("release-changed", fmt.Errorf("release changed since confirmation: approved %s, latest %s, installed %s", deps.expectedLatest, latest, info.Version))
+			return companionapp.UpdateError("release-changed", fmt.Errorf("release changed since confirmation: approved %s, latest %s, installed %s", deps.expectedLatest, latest, info.Version))
 		}
 	}
 	want := requestedVersion
@@ -385,7 +384,7 @@ func runDetectedUpgrade(out io.Writer, checkOnly, keepNewer bool, requestedVersi
 		if err := runNPMUpgrade(out, info.NPMPrefix); err != nil {
 			failure := fmt.Errorf("upgrade: install in npm prefix %s: %w", info.NPMPrefix, err)
 			if missing, ok := errors.AsType[*exec.Error](err); ok && missing.Name == "npm" && errors.Is(err, exec.ErrNotFound) {
-				return updateError("npm-not-started", failure)
+				return companionapp.UpdateError("npm-not-started", failure)
 			}
 			return failure
 		}
@@ -395,7 +394,7 @@ func runDetectedUpgrade(out io.Writer, checkOnly, keepNewer bool, requestedVersi
 	if err := deps.run(out, info.Command); err != nil {
 		failure := fmt.Errorf("upgrade: run %s: %w", info.Command, err)
 		if exit, ok := errors.AsType[*exec.ExitError](err); errors.Is(err, exec.ErrNotFound) || ok && exit.ExitCode() == 127 {
-			return updateError("package-manager-unavailable", failure)
+			return companionapp.UpdateError("package-manager-unavailable", failure)
 		}
 		return failure
 	}
@@ -479,7 +478,7 @@ func detectUpgrade(currentVersion string) (upgradeInfo, error) {
 	if err != nil {
 		return upgradeInfo{}, err
 	}
-	if latest, err := fetchLatestRelease(2 * time.Second); err == nil {
+	if latest, err := companionapp.FetchLatestRelease(2 * time.Second); err == nil {
 		info.Latest = latest
 	} else {
 		info.LatestError = err
@@ -657,73 +656,6 @@ func sameDir(a, b string) bool {
 		return false
 	}
 	return filepath.Clean(ap) == filepath.Clean(bp)
-}
-
-// Resolution failures the user can act on, kept as sentinels so callers
-// and tests can tell "GitHub throttled us" from "there is no release".
-var (
-	errReleaseRateLimited = errors.New("github is rate limiting this network; wait a minute and retry, or pin a version")
-	errNoPublishedRelease = errors.New("no published release found")
-)
-
-// fetchLatestRelease resolves the tag of the latest published release.
-// Best-effort: a network failure returns an error and the caller proceeds
-// without a "Latest" hint.
-func fetchLatestRelease(timeout time.Duration) (string, error) {
-	return fetchLatestReleaseFrom(releasesLatestURL, timeout)
-}
-
-// fetchLatestReleaseFrom is the testable form of fetchLatestRelease. It
-// accepts an explicit URL so tests can point at an httptest.Server.
-//
-// The tag is the Location header of a single 302, so the redirect is
-// deliberately not followed: the page behind it is a few hundred kilobytes
-// of HTML, and the default client would fetch all of it to tell us
-// something we already have. A User-Agent is set because GitHub answers
-// unidentified clients with 403 under load.
-func fetchLatestReleaseFrom(url string, timeout time.Duration) (string, error) {
-	client := &http.Client{
-		Timeout:       timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", url, err)
-	}
-	req.Header.Set("User-Agent", userAgent)
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", url, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	switch {
-	case resp.StatusCode == http.StatusForbidden, resp.StatusCode == http.StatusTooManyRequests:
-		return "", fmt.Errorf("%s: %w", url, errReleaseRateLimited)
-	case resp.StatusCode == http.StatusNotFound:
-		return "", fmt.Errorf("%s: %w", url, errNoPublishedRelease)
-	case resp.StatusCode < 300 || resp.StatusCode > 399:
-		return "", fmt.Errorf("%s: unexpected response %s", url, resp.Status)
-	}
-
-	tag := tagFromReleaseLocation(resp.Header.Get("Location"))
-	if tag == "" {
-		return "", fmt.Errorf("%s: %w", url, errNoPublishedRelease)
-	}
-	return tag, nil
-}
-
-// tagFromReleaseLocation pulls the tag out of a /releases/tag/<tag>
-// redirect target, in the prefix-less form version comparisons use. It
-// returns "" for any location that is not a tag page, which is what a
-// repository with no releases redirects to.
-func tagFromReleaseLocation(location string) string {
-	const marker = "/releases/tag/"
-	i := strings.LastIndex(location, marker)
-	if i < 0 {
-		return ""
-	}
-	return strings.TrimPrefix(strings.TrimSpace(location[i+len(marker):]), "v")
 }
 
 func versionsEqual(a, b string) bool {
