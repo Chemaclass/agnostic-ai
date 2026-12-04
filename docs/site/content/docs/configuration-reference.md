@@ -318,6 +318,7 @@ Notes that start with a target name, such as `note: codex: outputs.codex.config.
 - Every Git call the CLI makes turns off `core.fsmonitor` and `log.showSignature`, so reading a cloned repository starts no program its Git config names.
 - A source root can be a directory symlink (macOS, Linux) or junction (Windows). Sync does not follow links to folders below it, and stops on a spec file that links outside the project and its source root.
 - Sync does not check where a source folder itself leads: a `sources` path or a folder link may point outside the project. See [`sources`](#sources).
+- Every command that loads the config, and the approvals check, stops when `agnostic-ai.yaml`, `agnostic.config.yaml` or `agnostic-ai.local.yaml` is a link leading outside the project or into a `.git` folder, and names the link and its target before it parses the file. A config file linked to another file inside the project still loads.
 
 </details>
 

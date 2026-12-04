@@ -315,6 +315,19 @@ func topLevelNode(path, key string) (*yaml.Node, error) {
 	return topLevelNodeOf(path, data, key)
 }
 
+// projectTopLevelNode is topLevelNode for a project config file, read
+// under ReadConfigFile's link rule with its folder as the project.
+func projectTopLevelNode(path, key string) (*yaml.Node, error) {
+	data, err := ReadConfigFile(filepath.Dir(path), path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return topLevelNodeOf(path, data, key)
+}
+
 // topLevelNodeOf is topLevelNode on data read from path.
 func topLevelNodeOf(path string, data []byte, key string) (*yaml.Node, error) {
 	var doc map[string]yaml.Node
@@ -352,7 +365,7 @@ func projectAskFrom(dir string) (string, error) {
 	for {
 		for _, name := range projectConfigNames {
 			path := filepath.Join(dir, name)
-			node, err := approvalsNode(path)
+			node, err := projectTopLevelNode(path, "approvals")
 			if err != nil {
 				return "", err
 			}
@@ -405,7 +418,7 @@ func ProjectApprovalsIssues(root string) ([]ApprovalsIssue, error) {
 	var issues []ApprovalsIssue
 	for _, name := range projectConfigNames {
 		path := filepath.Join(root, name)
-		builtins, err := topLevelNode(path, "builtins")
+		builtins, err := projectTopLevelNode(path, "builtins")
 		if err != nil {
 			return nil, err
 		}
@@ -416,7 +429,7 @@ func ProjectApprovalsIssues(root string) ([]ApprovalsIssue, error) {
 				}
 			}
 		}
-		node, err := approvalsNode(path)
+		node, err := projectTopLevelNode(path, "approvals")
 		if err != nil {
 			return nil, err
 		}

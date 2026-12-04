@@ -55,9 +55,9 @@ func persistRequiresWith(root, version, schema string, write func(string, []byte
 	}
 	var edits []requiresEdit
 	for i, path := range paths {
-		data, err := os.ReadFile(path)
+		data, err := ReadConfigFile(root, path)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, err
 		}
 		out, err := rewriteRequires(data, version, schema, i == 0)
 		if err != nil {
