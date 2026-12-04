@@ -272,6 +272,7 @@ Sync builds every committed file from the shared sources: built-ins, packs, and 
 - `.agnostic-ai/local/AGNOSTIC_AI.md` stays out of a committed entry file.
 - A local spec of another kind that writes into a committed file, such as a settings spec in `.claude/settings.json` beside committed hooks, is left out of that file too.
 - Ignored outputs still get your local specs. A path only your local specs add is ignored through `.git/info/exclude`, so the committed `.gitignore` does not change.
+- Claude's project settings and permission ownership record follow this rule when only local permissions add them. Their backup paths follow the same rule.
 
 Sync prints one line naming each local spec it kept out, and `doctor` lists them. `sync --check` compares committed files with the shared build, so your local specs never fail CI or a pre-commit check.
 

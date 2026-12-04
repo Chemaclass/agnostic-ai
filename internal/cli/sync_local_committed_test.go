@@ -161,16 +161,45 @@ func TestDoctor_NamesALocalSpecKeptOutOfCommittedFiles(t *testing.T) {
 // and expects a sync that leaves git status clean and the probe only in
 // ignored files.
 func TestSync_LocalSpecsNeverReachACommittedFile(t *testing.T) {
+	localPermissions := map[string]string{".agnostic-ai/local/settings/personal.yaml": "permissions:\n  allow:\n    - Bash(PRIVATE-PROBE-TEXT:*)\n"}
+	permissionFiles := []string{".claude/settings.json", ".claude/.agnostic-ai-permissions.json"}
 	cases := []struct {
 		name, config string
 		shared       map[string]string
 		local        map[string]string
+		personal     []string
+		teamOutputs  []string
 	}{
+		{
+			name:     "local permissions with Claude cloud files committed",
+			config:   "targets: [claude]\ngitignore:\n  enabled: true\n  commit: [cloud]\n",
+			local:    localPermissions,
+			personal: permissionFiles,
+		},
+		{
+			name:     "local permissions with instructions committed",
+			config:   "targets: [claude]\ngitignore:\n  enabled: true\n  commit: [instructions]\n",
+			local:    localPermissions,
+			personal: permissionFiles,
+		},
+		{
+			name:     "local Claude permissions with another cloud target",
+			config:   "targets: [claude, codex]\ngitignore:\n  enabled: true\n  commit: [cloud]\n",
+			local:    localPermissions,
+			personal: permissionFiles,
+		},
+		{
+			name:        "local permissions alongside shared permissions",
+			config:      "targets: [claude]\ngitignore:\n  enabled: true\n  commit: [instructions]\n",
+			shared:      map[string]string{".agnostic-ai/settings/team.yaml": "permissions:\n  allow: [Bash(TEAM-PERMISSION-PROBE)]\n"},
+			local:       localPermissions,
+			teamOutputs: permissionFiles,
+		},
 		{
 			name:   "a settings spec beside committed hooks",
 			config: "targets: [claude]\ngitignore:\n  enabled: true\n  commit: [cloud]\n",
 			shared: map[string]string{".agnostic-ai/hooks/fmt.yaml": "name: fmt\nevent: PostToolUse\nmatcher: Edit\ncommand: echo hi\n"},
-			local:  map[string]string{".agnostic-ai/local/settings/personal.yaml": "permissions:\n  allow:\n    - Bash(PRIVATE-PROBE-TEXT:*)\n"},
+			local:  localPermissions,
 		},
 		{
 			name:   "a scoped review in a committed scoped AGENTS.md",
@@ -220,6 +249,32 @@ func TestSync_LocalSpecsNeverReachACommittedFile(t *testing.T) {
 			if out, err := cmd.CombinedOutput(); err != nil || len(out) > 0 {
 				t.Errorf("git status after sync with local specs: %v\n%s", err, out)
 			}
+			if len(tc.personal) > 0 {
+				exclude := readFile(t, filepath.Join(dir, ".git", "info", "exclude"))
+				include := readFile(t, filepath.Join(dir, worktreeIncludeFile))
+				managed := managedBlockLines(readFile(t, filepath.Join(dir, ".gitignore")))
+				for _, path := range tc.personal {
+					if got := readFile(t, path); !strings.Contains(got, "PRIVATE-PROBE-TEXT") {
+						t.Errorf("local permission was not written to %s", path)
+					}
+					for _, entry := range []string{"/" + path, "/" + path + ".bak"} {
+						if !strings.Contains(exclude, "\n"+entry+"\n") || blockCovers(managed, entry) || strings.Contains(include, entry) {
+							t.Errorf("%s should occur only in the personal exclusion file", entry)
+						}
+					}
+				}
+			}
+			if len(tc.teamOutputs) > 0 {
+				managed := managedBlockLines(readFile(t, filepath.Join(dir, ".gitignore")))
+				for _, path := range tc.teamOutputs {
+					if !blockCovers(managed, "/"+path) {
+						t.Errorf("the shared output %s is missing from the managed ignore block", path)
+					}
+					if got := readFile(t, path); !strings.Contains(got, "TEAM-PERMISSION-PROBE") || !strings.Contains(got, "PRIVATE-PROBE-TEXT") {
+						t.Errorf("shared and local permissions should both reach the ignored %s", path)
+					}
+				}
+			}
 			for _, probe := range []string{localProbe, "PRIVATE-PROBE-TEXT"} {
 				for _, hit := range grepTree(t, dir, probe) {
 					if !gitIgnored(t, dir, hit) {
@@ -231,5 +286,34 @@ func TestSync_LocalSpecsNeverReachACommittedFile(t *testing.T) {
 				t.Errorf("sync --check with local specs: %v", err)
 			}
 		})
+	}
+}
+
+func TestSync_RemovingSharedClaudePermissionsStillCleansTheNativeSettings(t *testing.T) {
+	dir, _ := gitRepo(t)
+	testutil.Chdir(t, dir)
+	silence(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\ngitignore:\n  enabled: true\n  commit: [instructions]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "Shared instructions.\n")
+	const source = ".agnostic-ai/settings/team.yaml"
+	const path = ".claude/settings.json"
+	writeFile(t, source, "permissions:\n  allow: [Bash(TEAM-PERMISSION-PROBE)]\n")
+	writeFile(t, path, "{\"model\":\"manual\"}\n")
+	execCLI(t, "sync")
+	if got := readFile(t, path); !strings.Contains(got, "TEAM-PERMISSION-PROBE") {
+		t.Fatal("sync did not write the shared permission")
+	}
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	execCLI(t, "sync")
+	if got := readFile(t, path); strings.Contains(got, "TEAM-PERMISSION-PROBE") || !strings.Contains(got, "manual") {
+		t.Errorf("shared permission cleanup changed the wrong keys:\n%s", got)
+	}
+	if managed := managedBlockLines(readFile(t, ".gitignore")); !blockCovers(managed, "/"+path) {
+		t.Errorf("the cleanup write disappeared from the managed ignore block: %v", managed)
+	}
+	if err := syncCheckErr(t); err != nil {
+		t.Errorf("sync --check after shared permission cleanup: %v", err)
 	}
 }

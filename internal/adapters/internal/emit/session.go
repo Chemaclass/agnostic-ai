@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,6 +30,8 @@ type CapturedFile struct {
 	Content string
 	// GeneratedOnly asks repair to use the same ownership guard as sync.
 	GeneratedOnly bool `json:"-"`
+	// CleanupOnly is a write to retire previous output, without new input for the file.
+	CleanupOnly bool `json:"-"`
 	// Merged, Keys, and Released carry a merged JSON write's claims, as
 	// WrittenFile does, so `doctor --fix` can record what it writes.
 	Merged   bool
@@ -686,6 +689,18 @@ func (s *Session) StopCapture() []CapturedFile {
 	out := s.captured
 	s.captured = nil
 	return out
+}
+
+// MarkCleanupOnly marks the latest captured write of path for ignore planning.
+func (s *Session) MarkCleanupOnly(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, file := range slices.Backward(s.captured) {
+		if file.Path == path {
+			s.captured[i].CleanupOnly = true
+			return
+		}
+	}
 }
 
 // CapturedRemovals returns the removals recorded since the last

@@ -406,9 +406,10 @@ func withBackups(outputs []string, committed map[string]struct{}) []string {
 	return out
 }
 
-// renderedOutputs returns the paths targets write, rendered in memory:
-// each adapter's files and its entry point. A target that does not
-// resolve or render is skipped, so it never fails the sync.
+// renderedOutputs returns the paths targets produce, rendered in memory:
+// each adapter's files and its entry point. Cleanup writes are carried by
+// the sync ledger and do not establish that the current sources own a path.
+// A target that fails to resolve or render is skipped.
 func renderedOutputs(cfg *config.Config, renders *targetRenders, targets []string) []string {
 	var out []string
 	for _, t := range targets {
@@ -421,7 +422,9 @@ func renderedOutputs(cfg *config.Config, renders *targetRenders, targets []strin
 			continue
 		}
 		for _, f := range render.files {
-			out = append(out, f.Path)
+			if !f.CleanupOnly {
+				out = append(out, f.Path)
+			}
 		}
 		if path := adapters.EntryPointPath(cfg, t); path != "" && !cfg.IsUnmanaged(path) {
 			out = append(out, path)
