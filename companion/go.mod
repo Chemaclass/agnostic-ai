@@ -14,5 +14,5 @@ require (
 
 require (
 	github.com/wailsapp/wails/v3 v3.1.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 )
