@@ -272,7 +272,9 @@ func resolvePath(path, within string) (real, firstLink string, err error) {
 		if hops++; hops > maxLinkHops {
 			return "", "", errors.New("too many links")
 		}
-		if firstLink == "" && within != "" && pathWithin(within, next) {
+		// The link's folder may spell within another way, as letter
+		// case or a macOS firmlink can, so it is compared by identity.
+		if firstLink == "" && within != "" && (pathWithin(within, next) || isWithin(within, cur)) {
 			firstLink = next
 		}
 		var rest string
