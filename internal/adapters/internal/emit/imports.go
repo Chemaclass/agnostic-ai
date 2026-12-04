@@ -3,10 +3,11 @@ package emit
 import (
 	_ "embed"
 	"fmt"
-	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -115,9 +116,9 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 			out.WriteString(line)
 			continue
 		}
-		data, err := os.ReadFile(ref)
+		data, err := config.ReadImportedFile(filepath.FromSlash(ref), ".")
 		if err != nil {
-			return "", nil, fmt.Errorf("%s: %w", ref, err)
+			return "", nil, err
 		}
 		start := out.Len()
 		fmt.Fprintf(&out, importInlineStartFmt+"\n%s\n"+importInlineEnd, ref, strings.TrimRight(string(data), "\n"))
