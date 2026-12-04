@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,14 +38,105 @@ func runUpgradeVersion(t *testing.T, installed string, args ...string) (out stri
 			return nil
 		},
 	}
+	out, err = executeUpgradeWithTestDeps(installed, deps, args...)
+	return out, installedVersion, runs, err
+}
+
+func executeUpgradeWithTestDeps(installed string, deps upgradeDeps, args ...string) (string, error) {
 	root := &cobra.Command{Use: "agnostic-ai", Version: installed, SilenceUsage: true}
 	root.AddCommand(newUpgradeCmdWithDeps(deps))
 	root.SetArgs(append([]string{"upgrade"}, args...))
 	var buf bytes.Buffer
 	root.SetOut(&buf)
 	root.SetErr(&buf)
-	err = root.Execute()
-	return buf.String(), installedVersion, runs, err
+	err := root.Execute()
+	return buf.String(), err
+}
+
+func TestUpgrade_StandaloneVersionOrder(t *testing.T) {
+	tests := []struct {
+		name, installed, requested, install, status string
+	}{
+		{
+			name: "ahead release candidate", installed: "v0.102.0-rc.1",
+			status: "Installed version v0.102.0-rc.1 is newer than the latest release (0.101.0).",
+		},
+		{
+			name: "ahead pseudo-version", installed: "0.101.1-0.20261203000000-a1b2c3d4e5f6",
+			status: "is newer than the latest release (0.101.0).",
+		},
+		{
+			name: "ahead stable version", installed: "0.101.1",
+			status: "is newer than the latest release (0.101.0).",
+		},
+		{name: "earlier stable version", installed: "0.100.0", install: "0.101.0", status: "Upgraded "},
+		{name: "release candidate of latest", installed: "0.101.0-rc.1", install: "0.101.0", status: "Upgraded "},
+		{
+			name: "pseudo-version of latest", installed: "v0.101.0-0.20261203000000-a1b2c3d4e5f6",
+			install: "0.101.0", status: "Upgraded ",
+		},
+		{name: "unversioned development build", installed: "(devel)", install: "0.101.0", status: "Upgraded "},
+		{
+			name: "equal release", installed: "v0.101.0",
+			status: "Already on latest (0.101.0). No binary update needed.",
+		},
+		{
+			name: "explicit downgrade", installed: "0.102.0-rc.1", requested: "v0.100.0",
+			install: "0.100.0", status: "Installed 0.100.0 at ",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "agnostic-ai")
+			const original = "original binary bytes"
+			if err := os.WriteFile(path, []byte(original), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			var installs []string
+			companionChecks := 0
+			deps := upgradeDeps{
+				detect: func(version string) (upgradeInfo, error) {
+					return upgradeInfo{Path: path, Method: installBinary, Version: version, Latest: "0.101.0"}, nil
+				},
+				install: func(_ io.Writer, target, version, _ string, _ *http.Client) error {
+					installs = append(installs, version)
+					return os.WriteFile(target, []byte(version), 0o700)
+				},
+				companion: &upgradeCompanionDeps{installed: func() (bool, error) {
+					companionChecks++
+					return false, nil
+				}},
+			}
+			var args []string
+			if tc.requested != "" {
+				args = []string{"--version", tc.requested}
+			}
+			out, err := executeUpgradeWithTestDeps(tc.installed, deps, args...)
+			if err != nil || !strings.Contains(out, tc.status) {
+				t.Errorf("upgrade returned %v, want output containing %q:\n%s", err, tc.status, out)
+			}
+			var wantInstalls []string
+			wantBytes := original
+			if tc.install != "" {
+				wantInstalls = []string{tc.install}
+				wantBytes = tc.install
+			}
+			if !slices.Equal(installs, wantInstalls) {
+				t.Errorf("installer calls = %v, want %v", installs, wantInstalls)
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || string(data) != wantBytes {
+				t.Errorf("binary has %q, want %q (read error %v)", data, wantBytes, err)
+			}
+			wantCompanionChecks := 1
+			if tc.install == "" && !versionsEqual(tc.installed, "0.101.0") {
+				wantCompanionChecks = 0
+			}
+			if companionChecks != wantCompanionChecks {
+				t.Errorf("companion checks = %d, want %d", companionChecks, wantCompanionChecks)
+			}
+		})
+	}
 }
 
 // A pinned project names a version the installed CLI is ahead of. The

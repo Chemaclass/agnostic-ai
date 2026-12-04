@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"regexp"
 	"strings"
 	"time"
 
@@ -35,6 +36,14 @@ func newerStableRelease(latest, current string) bool {
 	}
 	allowed, _ := r.Allows(current)
 	return allowed
+}
+
+var reportedVersionRE = regexp.MustCompile(`^v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
+
+func aheadOfLatestStable(installed, latest string) bool {
+	match := reportedVersionRE.FindStringSubmatch(strings.TrimSpace(installed))
+	// Any prerelease of the latest stable release's version sorts below it.
+	return match != nil && newerStableRelease(match[1], strings.TrimSpace(latest))
 }
 
 func fetchUpgradeOffer(current string) (upgradeOffer, error) {
