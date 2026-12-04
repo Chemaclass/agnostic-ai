@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -116,10 +117,11 @@ func newSyncCmd() *cobra.Command {
 // removals adds the files an empty targets list removes. keepEdits leaves
 // edited merged files out of the leftovers, as the sync would.
 type previewOptions struct {
-	output    runOutput
-	tree      *againstTree
-	removals  func([]driftReport) ([]driftReport, error)
-	keepEdits bool
+	output            runOutput
+	tree              *againstTree
+	removals          func([]driftReport) ([]driftReport, error)
+	keepEdits         bool
+	sharedOutputCheck *adapters.Session
 }
 
 // previewDrift runs the steps every sync preview shares, in order: reset
@@ -144,7 +146,11 @@ func previewDrift(cfg *config.Config, bundle spec.Bundle, targets []string, back
 			if len(readers) == 0 {
 				readers = readerCfg.Targets
 			}
-			return keepHandWrittenMCPFiles(renders, readerCfg, readers, ledger.state.Outputs, backup, false)
+			unledgered := unledgeredMCPFiles(renders, readerCfg, readers, ledger.state.Outputs)
+			if opts.sharedOutputCheck != nil {
+				editGuardFor(opts.keepEdits, ledger.state).backingUpMCPFiles(unledgered).apply(opts.sharedOutputCheck)
+			}
+			return keepHandWrittenMCPOutputs(readerCfg, unledgered, backup, false)
 		}
 	}
 	reports, err := collectGuardedDrift(ledger, cfg, bundle, targets, nil, gitignoreFlag, guard, out)
@@ -552,7 +558,25 @@ func (r syncRun) dispatch() error {
 
 func (r syncRun) preview(opts previewOptions) ([]driftReport, syncDrops, error, error) {
 	opts.output = r.output
-	return previewDrift(r.cfg, r.bundle, r.effective, r.f.backup, r.f.gitignoreFlag, r.ledger(), opts)
+	if opts.tree == nil && (r.f.check || r.f.dryRun) {
+		opts.sharedOutputCheck = newMainSession(r.cfg, false, editGuard{}, r.output)
+	}
+	reports, drops, notesErr, err := previewDrift(r.cfg, r.bundle, r.effective, r.f.backup, r.f.gitignoreFlag, r.ledger(), opts)
+	if err != nil || opts.sharedOutputCheck == nil {
+		return reports, drops, notesErr, err
+	}
+	for _, report := range reports {
+		for _, file := range report.changed() {
+			if err := opts.sharedOutputCheck.PreviewSharedOutput(file); err != nil {
+				refusal := fmt.Errorf("sync will refuse this output: %w", err)
+				if r.f.jsonOut {
+					return nil, drops, errors.Join(notesErr, refusal), nil
+				}
+				return nil, drops, notesErr, refusal
+			}
+		}
+	}
+	return reports, drops, notesErr, nil
 }
 
 // plan prints per-target counts, and with --check still gates, so a CI

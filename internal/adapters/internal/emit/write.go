@@ -232,6 +232,34 @@ func unchangedSharedOutput(cur *onDisk, content string, mode os.FileMode, enforc
 	return false, fmt.Errorf("refusing to update %s: %s, and sync replaces outputs whole; %s", cur.path, reason, sharedOutputHint(reason))
 }
 
+// PreviewSharedOutput checks a captured project output without writing it.
+func (s *Session) PreviewSharedOutput(file CapturedFile) error {
+	defer lockPath(file.Path)()
+	return s.previewSharedOutput(&onDisk{path: file.Path}, file.Content, file.Merged)
+}
+
+func (s *Session) previewSharedOutput(cur *onDisk, content string, merged bool) error {
+	_, refusal := unchangedSharedOutput(cur, content, 0, false)
+	if refusal == nil {
+		return nil
+	}
+	if err := s.resolvePriorOutput(cur.path); err != nil {
+		return err
+	}
+	if _, keep := s.keepsEdit(cur.path, content); keep {
+		return nil
+	}
+	if err := s.checkProjectPath(cur.path, "write", false); err != nil {
+		return err
+	}
+	if !merged {
+		if _, keep := s.planEditBackup(cur, content); keep {
+			return nil
+		}
+	}
+	return refusal
+}
+
 func (s *Session) writeFileWithMode(path, content string, mode os.FileMode, enforceMode, dryRun bool) error {
 	return s.writeFile(path, content, mode, enforceMode, dryRun, false)
 }
@@ -295,6 +323,11 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return nil
 	}
 	if dryRun {
+		if s.projectRoot != "" {
+			if err := s.previewSharedOutput(cur, content, false); err != nil {
+				return err
+			}
+		}
 		s.dryRunPrintf("--- %s ---\n%s\n", path, preview.Display(path, content).Text)
 		return nil
 	}

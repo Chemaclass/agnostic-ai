@@ -13,11 +13,14 @@ func (s *Session) PlanEditBackup(path, content string) (backup string, kept bool
 	if err := s.resolvePriorOutput(path); err != nil {
 		return "", false
 	}
-	cur := &onDisk{path: path}
+	return s.planEditBackup(&onDisk{path: path}, content)
+}
+
+func (s *Session) planEditBackup(cur *onDisk, content string) (backup string, kept bool) {
 	if !s.backsUpEdit(cur, content) {
 		return "", false
 	}
-	backup = path + ".bak"
+	backup = cur.path + ".bak"
 	// The write claims the backup name exclusively, so anything there,
 	// a dangling link included, takes it.
 	if _, err := os.Lstat(backup); err != nil {

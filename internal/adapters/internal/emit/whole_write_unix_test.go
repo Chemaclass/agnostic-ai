@@ -107,6 +107,28 @@ func TestWriteFile_LeavesAnUnchangedHardLinkedOutputAlone(t *testing.T) {
 	}
 }
 
+func TestPreviewSharedOutput_KeepsAnEditedTargetBeforeCheckingItsLink(t *testing.T) {
+	project, outside := linkProject(t)
+	const path = "CLAUDE.md"
+	native := filepath.Join(outside, "fixture.md")
+	writeModeFile(t, native, "hand edit\n", 0o644)
+	if err := os.Link(native, filepath.Join(outside, "peer.md")); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	testutil.SymlinkOrSkip(t, native, path)
+	file := CapturedFile{Path: path, Content: "new render\n"}
+
+	sess := NewSession()
+	sess.SetProjectRoot(project)
+	err := sess.PreviewSharedOutput(file)
+	wantLinkRefusal(t, err, path, "outside the project")
+
+	sess.KeepEditsSince(map[string]string{path: ContentSum("earlier render\n")})
+	if err := sess.PreviewSharedOutput(file); err != nil {
+		t.Errorf("keeping the edited output preview returned %v", err)
+	}
+}
+
 func TestWriteFile_KeepsAHandEditWhoseBackupIsAHardLinkToIt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "SKILL.md")
 	writeModeFile(t, path, "hand edit\n", 0o644)

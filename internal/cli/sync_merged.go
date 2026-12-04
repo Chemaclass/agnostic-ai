@@ -483,12 +483,16 @@ func printMergedRewrites(prev syncStateFile, written []string, keepEdits bool, u
 		}
 		if sess == nil {
 			sess = mergedPreviewSession(unmanaged)
+			editGuardFor(keepEdits, prev).apply(sess)
 		}
 		fate, content, err := previewMergedFate(sess, prev, p, keepEdits)
 		if err != nil {
 			return err
 		}
 		if fate == fateRewritten {
+			if err := sess.PreviewSharedOutput(adapters.CapturedFile{Path: p, Content: content}); err != nil {
+				return err
+			}
 			fmt.Printf("--- %s ---\n%s\n", p, preview.Display(p, content).Text)
 		}
 	}
