@@ -50,6 +50,16 @@ done
 printf '%s\n' "$*" >>"$FAKE_CURL_LOG.args"
 cat >>"$FAKE_CURL_LOG.stdin"
 echo call >>"$FAKE_CURL_LOG.calls"
+if [ -n "${FAKE_CURL_WAIT_FOR_CALLS:-}" ]; then
+  deadline=$((SECONDS + 10))
+  while [ "$(grep -c . "$FAKE_CURL_LOG.calls")" -lt "$FAKE_CURL_WAIT_FOR_CALLS" ]; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      : >"$FAKE_CURL_LOG.barrier-timeout"
+      exit 1
+    fi
+    sleep 0.05
+  done
+fi
 code="${FAKE_CURL_CODE:-200}"
 if [ "${FAKE_CURL_FAIL_CALL:-}" = "$(wc -l <"$FAKE_CURL_LOG.calls" | tr -d ' ')" ]; then
   code="$FAKE_CURL_FAIL_CODE"
@@ -381,8 +391,10 @@ cat "$1" >"$2"
 EOF
   chmod +x "$FIXTURES/bin/cp"
   local out code
-  out=$(FAKE_CURL_CODE=401 JEV_JOBS=4 triage "$RUN")
+  # Wait for the whole batch to reach curl before any job can publish a fatal marker.
+  out=$(FAKE_CURL_WAIT_FOR_CALLS=3 FAKE_CURL_CODE=401 JEV_JOBS=4 triage "$RUN")
   code=$?
+  assert_file_not_exists "$FAKE_CURL_LOG.barrier-timeout"
   assert_equals 0 "$code"
   assert_contains "(HTTP 401)" "$out"
   assert_equals 3 "$(wc -l <"$FAKE_CURL_LOG.calls" | tr -d ' ')"
