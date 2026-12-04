@@ -6,6 +6,117 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
+## v0.102.0 - 2026-12-04
+
+### Highlights
+
+- **Breaking:** `sync` stops on a spec file linking outside the project or into `.git`. Replace it with a file or a link inside the project (#4429, #4441).
+- **Breaking:** `sync` refuses to change an output that has another hard link or that another user owns, and names the path (#4272, #4470, #4471).
+- `sync`, `sync --scope user`, `install-hook` and `memory index` replace files whole, so a failed write leaves no file cut short (#4272, #4410, #4411, #4412).
+- Protected paths hold in `yolo` mode and through symbolic links in the Codex and Gemini CLI protect hooks (#4439, #4440).
+- `packs apply` installs a pack's MCP servers and skills into project tool files without adopting agnostic-ai (#4398).
+
+### General
+
+#### Sync and recovery
+
+- `sync` replaces each changed output whole, so a failed write, as on a full disk, no longer leaves an output or `.agnostic-ai/outputs.lock` cut short (#4272).
+- A failed `sync --scope user` puts back only the files it changed, keeps a file another tool wrote meanwhile, and names any it could not restore (#4410).
+- A failed `memory index` keeps the previous `MEMORY.md`, and the rebuild waits for imports into the same store (#4411).
+- `install-hook` replaces an existing Git hook whole, leaves a hard link's other name unchanged, and fails on a read-only hooks folder (#4412).
+- Interrupted pack installs keep the installed pack and lockfile, and the next add or update removes incomplete staging folders (#4413).
+
+#### Links and protected paths
+
+- **Breaking:** Spec loads stop on a project or pack spec link outside the project or into `.git`, and `packs add` and `packs update` refuse one (#4429, #4441).
+- **Breaking:** `sync` refuses an output with another hard link or owner and names the path; `--dry-run` and `--check` report it (#4272, #4470, #4471).
+- `revert` refuses to restore or remove through a link leading outside the project or into `.git`, names the path, and still reverts every other file (#4436).
+- `import all` skips a command, agent or rule file or folder that links outside the project, with one `skipped <path>` note each (#4430).
+- `new` refuses existing file links and keeps spec creation inside the project or an explicitly selected source folder (#4447).
+
+#### Permissions, Git and local files
+
+- In `yolo` mode, the approvals hook asks about an edit or shell command that names a path the project's settings specs protect (#4440).
+- On a user-level server, an edit that loosens approvals needs a tab from `agnostic-ai view --scope user` or the Companion **Dashboard** (#4428).
+- Read-only checks such as `sync --check` no longer run commands that a repository names in its own Git config (#4437).
+- Local-only Claude permissions keep their settings and backup paths in `.git/info/exclude` (#4473).
+- Specs in `.agnostic-ai/local/` stay out of every file `gitignore.commit` keeps in Git, so a sync with local overrides leaves `git status` clean (#4402).
+
+#### Packs, MCP, specs and import
+
+- Add `packs apply` to install a pack's MCP servers and skills into project tool files without adopting agnostic-ai (#4398).
+- Stdio MCP specs can list launch commands in order, sync picks the first that matches the project's files, and lint checks Vibe support (#4396, #4484).
+- Import reads Zed and CodeBuddy files with comments and trailing commas, and keeps equivalent imported specs byte for byte (#4331, #4336).
+- A generated-block marker named in `AGNOSTIC_AI.md`, a rule or a code example no longer cuts the rest of the instructions from every tool (#4435).
+- The note about plain agent and skill references counts only the rules sync writes (#4406).
+
+#### Conversations and Companion
+
+- Companion and web client show how long a working turn has run and its CPU use, plus total agent load (#4326, #4350).
+- The web client and Companion share session grouping rules and show quiet times of two weeks or more in weeks (#4345).
+- The Companion reads a result file from the CLI to report update failures, including when it restores and reopens the earlier app (#4340).
+- Detect open terminal sessions on Linux using `/proc`, with `lsof` as a fallback (#4342).
+- Resuming conversations refuses paths with a backslash and apostrophe, and VS Code terminal commands run binaries whose path has spaces (#4433, #4446).
+
+#### Install, upgrade and editors
+
+- `agnostic-ai use` and the first-sync picker keep `agnostic-ai.yaml` valid for any `targets` list style, and replace the file in one step (#4454).
+- VS Code and JetBrains offer the same render targets as `agnostic-ai status --json`, including local overrides (#4346).
+- `install.sh` names the archive whose checksum is missing, and `upgrade` keeps standalone binaries ahead of the latest stable release (#4432, #4434).
+- Lint reads the sync record once per run, and project hooks reuse successful version checks while the installed binary stays the same (#4416, #4417).
+- On Windows, OpenCode catalog reads and Codex renames stop the helper and its child processes when they finish or time out (#4459).
+
+### By tool
+
+#### Codex
+
+- The protect hook follows symbolic links, so an `apply_patch` edit through a link into a protected folder is blocked (#4439).
+- The protect hook keeps literal backslashes in file names on macOS and Linux and reads backslashes as separators in Git Bash on Windows (#4475).
+- The protect hook checks complete Unicode file names and recognizes whitespace around patch headers (#4476).
+
+#### Gemini CLI
+
+- The protect hook follows symbolic links, so a `write_file` or `replace` through a link into a protected folder is blocked (#4439).
+- The protected-path hook reads multiline edit payloads on macOS and Linux (#4474).
+- The protect hook keeps literal backslashes in file names on macOS and Linux and reads backslashes as separators in Git Bash on Windows (#4475).
+
+#### JetBrains
+
+- The status bar shows `check failed` and displays the error messages on hover when `sync --check` reports errors (#4347).
+- The drift status bar runs no CLI command in an untrusted project, shows `not trusted`, and starts checking once you trust it (#4438).
+- Sync, Render and the drift status bar no longer report a false timeout when the CLI prints more than the pipe holds (#4445).
+
+#### Grok
+
+- Sync keeps the generated header off hand-written project configs and warns when the TOML merge drops comments (#4442).
+- `sync` no longer deletes a permission rule you wrote in `.grok/config.toml` when a spec that also listed it drops it (#4443).
+
+#### Companion
+
+- On Windows, the Companion saves settings while the web interface reads them (#4341).
+- The panel footer shows the installed Companion version next to All, Local and Cloud (#4351).
+
+#### Claude Code
+
+- Import quotes skill descriptions with a colon followed by a space so the portable skill passes validation (#4349).
+
+#### OpenCode
+
+- See saved OpenCode chats in Conversations with `agnostic-ai serve --opencode-catalog`, or print them with `conversations catalog --opencode` (#4352).
+
+#### Copilot
+
+- Sync reports invalid MCP option values and lists what Copilot CLI accepts (#4450).
+
+#### Qoder
+
+- Sync reads `if`, `async`, `asyncRewake`, `shell`, and `once` from `x-qoder` hook overrides (#4451).
+
+### Site
+
+- The playground shows both the Goose hook configuration and its plugin manifest (#4393).
+- The playground renders Junie rules in `.junie/AGENTS.md` (#4480).
+
 ## v0.101.0 - 2026-12-02
 
 ### Highlights

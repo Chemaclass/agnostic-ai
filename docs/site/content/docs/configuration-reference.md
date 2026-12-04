@@ -313,6 +313,7 @@ Notes that start with a target name, such as `note: codex: outputs.codex.config.
 - A link that stays inside the project, such as `CLAUDE.md` linked to `AGENTS.md`, still works.
 - `sync --scope user` follows linked dotfiles as before.
 - A linked `.agnostic-ai` folder keeps the sync lock and ledger only when it holds `AGNOSTIC_AI.md`.
+- Every Git call the CLI makes turns off `core.fsmonitor` and `log.showSignature`, so reading a cloned repository starts no program its Git config names.
 - A source root can be a directory symlink (macOS, Linux) or junction (Windows). Sync does not follow links to folders below it, and stops on a spec file that links outside the project and its source root.
 
 </details>
