@@ -55,6 +55,8 @@ func (Adapter) WritesRulesFile() bool { return true }
 
 func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }
 
+func (Adapter) PathRuleEntryPoint() string { return defaultOutFile }
+
 var specVariablePaths = emit.VariablePaths{
 	SkillsDir:   defaultSkillsDir,
 	AgentsDir:   defaultAgentsDir,

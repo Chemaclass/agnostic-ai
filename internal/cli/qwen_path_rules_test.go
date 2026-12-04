@@ -48,6 +48,24 @@ func TestQwen_PathRulesUseNativeRulesDirectory(t *testing.T) {
 	}
 }
 
+func TestQwen_PathRulesStayInOverriddenEntryPoint(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [qwen]\noutputs:\n  qwen:\n    file: PROJECT.md\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai/rules/react.md"), "---\nname: react\nglobs: [\"src/**/*.tsx\"]\n---\nUse function components.\n")
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	if root := readFile(t, filepath.Join(dir, "PROJECT.md")); !strings.Contains(root, "Use function components.") {
+		t.Errorf("PROJECT.md lacks the path rule:\n%s", root)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".qwen/rules/react.md")); !os.IsNotExist(err) {
+		t.Errorf("path rule must stay in PROJECT.md only: %v", err)
+	}
+	if out, err := runCLI(t, "sync", "--check"); err != nil {
+		t.Fatalf("sync --check: %v\n%s", err, out)
+	}
+}
+
 func TestQwen_ImportRejectsRuleFileNamedLikeAnInlinedRule(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [qwen]\n")

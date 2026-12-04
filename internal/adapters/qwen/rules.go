@@ -10,8 +10,9 @@ import (
 
 func emitPathRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, dryRun bool) error {
 	dir := emit.OutputRulesDir(cfg, target, defaultRulesDir)
+	entry := (Adapter{}).PathRuleEntryPoint()
 	for _, r := range rules {
-		patterns := emit.PathRulePatterns(cfg, target, r)
+		patterns := emit.PathRulePatterns(cfg, target, entry, r)
 		if patterns == nil {
 			continue
 		}

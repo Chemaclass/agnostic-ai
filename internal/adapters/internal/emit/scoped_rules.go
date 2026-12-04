@@ -571,6 +571,7 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 		cfg = configs[0]
 	}
 	b = b.For(target)
+	pathRuleEntryPoint := PathRuleEntryPointFor(target)
 	rules := make([]spec.Entry, 0, len(b.Rules))
 	for _, r := range b.Rules {
 		nativeTargets := r.NativeRuleTargets()
@@ -587,7 +588,7 @@ func EntryPointRules(b spec.Bundle, target string, configs ...*config.Config) sp
 				continue
 			}
 		}
-		if PathRulePatterns(cfg, target, r) != nil {
+		if PathRulePatterns(cfg, target, pathRuleEntryPoint, r) != nil {
 			continue
 		}
 		scope, err := spec.RuleScope(resolved)
