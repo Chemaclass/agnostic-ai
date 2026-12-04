@@ -292,6 +292,7 @@ test('an npm failure with no current command offers the release and a new check 
 
   const missingCLI = updateMessageOf({ ...update, result: 'command-missing' })
   assert.match(missingCLI.text, /Repair that installation or reopen the companion from it/)
+  assert.doesNotMatch(missingCLI.text, /npm/)
   assert.equal(missingCLI.releasePage, true)
   assert.equal(missingCLI.retry, undefined)
   assert.equal(missingCLI.command, undefined)

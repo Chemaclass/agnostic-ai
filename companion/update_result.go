@@ -54,7 +54,7 @@ func newUpdateAttempt(dir, next, install string, targetedNPM bool) (updateAttemp
 		_ = os.Remove(file.Name())
 		return updateAttempt{}, err
 	}
-	previous, _ := readUpdateAttempt(dir)
+	previous := readUpdateAttempt(dir)
 	if err := attempt.save(dir); err != nil {
 		_ = os.Remove(file.Name())
 		return updateAttempt{}, err
@@ -66,15 +66,16 @@ func newUpdateAttempt(dir, next, install string, targetedNPM bool) (updateAttemp
 	return attempt, nil
 }
 
-func readUpdateAttempt(dir string) (attempt updateAttempt, exists bool) {
+func readUpdateAttempt(dir string) updateAttempt {
 	data, err := readUpdateRecord(filepath.Join(dir, updateAttemptFile))
 	if err != nil {
-		return updateAttempt{}, !errors.Is(err, os.ErrNotExist)
+		return updateAttempt{}
 	}
+	var attempt updateAttempt
 	if json.Unmarshal(data, &attempt) != nil || !attempt.valid() {
-		return updateAttempt{}, true
+		return updateAttempt{}
 	}
-	return attempt, true
+	return attempt
 }
 
 func (a updateAttempt) valid() bool {
@@ -151,20 +152,17 @@ func readUpdateRecord(path string) ([]byte, error) {
 	return data, nil
 }
 
-func (a updateAttempt) result(dir string) (updateResult, bool) {
+// result is empty until the updater writes a record for this attempt.
+func (a updateAttempt) result(dir string) updateResult {
 	data, err := readUpdateRecord(a.path(dir))
 	if err != nil {
-		return updateResult{}, true
-	}
-	// An older updater leaves the result file empty.
-	if len(data) == 0 {
-		return updateResult{}, false
+		return updateResult{}
 	}
 	var result updateResult
 	if json.Unmarshal(data, &result) != nil || result.Version != a.Version || result.Install != a.Install {
-		return updateResult{}, true
+		return updateResult{}
 	}
-	return result, true
+	return result
 }
 
 func (r updateResult) confirmationFailure() string {
@@ -252,19 +250,17 @@ func (r updateResult) failedAfterRestart(next string, terminal bool) bool {
 
 func failedUpdateAfterRestart(path string, terminal bool) updateStatus {
 	dir := filepath.Dir(path)
-	attempt, exists := readUpdateAttempt(dir)
-	if !exists || attempt.valid() && !attempt.ownsLog(path) {
-		return legacyFailedUpdateAfterRestart(path, terminal)
-	}
+	attempt := readUpdateAttempt(dir)
 	idle := updateStatus{State: updateIdle}
-	if attempt.Install != updateInstall(terminal) || newerRelease(version, attempt.Version) || attempt.shown(dir) {
+	if !attempt.valid() || attempt.Install != updateInstall(terminal) || newerRelease(version, attempt.Version) || attempt.shown(dir) {
 		return idle
 	}
-	result, structured := attempt.result(dir)
-	if !structured {
-		return legacyFailedUpdateAfterRestart(path, terminal)
-	}
+	result := attempt.result(dir)
 	if !result.failedAfterRestart(attempt.Version, terminal) {
+		return idle
+	}
+	// A log without this attempt's marker belongs to a later update by an older companion.
+	if !attempt.ownsLog(path) {
 		return idle
 	}
 	marked, err := attempt.markShown(dir)
