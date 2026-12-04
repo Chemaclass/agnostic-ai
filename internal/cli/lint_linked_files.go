@@ -5,13 +5,14 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // lintLinkedFiles flags each project file sync refuses to read because a
 // link along it leads outside the project, into a Git folder, or to a
-// file Git ignores (LINT053, error). It reads the instructions files, then renders each selected
+// file Git ignores (LINT053, error). It reads the instructions files and renders them, then renders each selected
 // built-in target as sync does, so the readers are sync's own: a file a
 // new reader takes is reported with no change here. A target stops at
 // its first refused file, as sync does. A file several targets or
@@ -39,6 +40,12 @@ func lintLinkedFiles(cfg *config.Config, targets []string, b spec.Bundle) []lint
 	}
 	_, err := refusedInstructions(".")
 	add(err)
+	// The instructions files sync renders inline their `@path` lines for
+	// readers that cannot follow them, through sync's own reader.
+	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
+		_, err = renderEntryPointFiles(cfg, b, targets, header.Strip(string(data)))
+		add(err)
+	}
 	builtin := adapters.Names()
 	for _, target := range targets {
 		// An external adapter is a program sync runs, not a reader of

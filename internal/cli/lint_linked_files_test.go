@@ -214,3 +214,23 @@ func TestLint_ReportsAnOverlayLinkedToAFileGitIgnores(t *testing.T) {
 		t.Errorf("lint does not report the link to the ignored file once, or prints its text: %v\n%s", err, got)
 	}
 }
+
+// An `@path` line that sync inlines through a link leading outside the
+// project stops sync, so lint reports it as such, not as a budget it
+// cannot measure.
+func TestLint_ReportsAnInlinedImportLinkedOutOfTheProject(t *testing.T) {
+	root, secret := instructionsProject(t)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\nsync:\n  resolve-imports: inline\n")
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n@docs/notes.md\n")
+	link := filepath.Join(root, "docs", "notes.md")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, secret, link)
+	target, err := filepath.EvalSymlinks(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertLintReportsLink(t, root, "docs/notes.md", target)
+}
