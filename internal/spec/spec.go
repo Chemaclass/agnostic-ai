@@ -125,8 +125,9 @@ type Entry struct {
 	Assets *[]AssetFile
 	// readRoots are the folders a file read for this entry must resolve
 	// inside, as its layer set them for the load. Read it through
-	// ReadAsset.
-	readRoots []string
+	// ReadAsset. A pointer, because every word of Entry costs the binary
+	// several kilobytes.
+	readRoots *[]string
 	// ModelTier names the `models:` tier the spec's `model` resolved
 	// through, or "" for a literal model. See Bundle.ApplyModelTiers.
 	ModelTier string
@@ -175,7 +176,7 @@ func (e Entry) ReadAsset(path string) ([]byte, error) {
 	if e.readRoots == nil {
 		return os.ReadFile(path)
 	}
-	return config.ReadLinkedFile(path, e.readRoots...)
+	return config.ReadLinkedFile(path, *e.readRoots...)
 }
 
 // Description returns the entry's description from frontmatter, or "" if
