@@ -54,8 +54,9 @@ function mixed(now) {
       minutesAgo: 2,
       reply: 'Should I run the migration on the staging copy first?',
     }),
-    conversation(now, 'codex', 'reply-1', 'Draft the release notes', 'unread', { minutesAgo: 12, reply: 'The draft is ready in CHANGES.md, with one section per area.' }),
-    conversation(now, 'claude', 'work-1', 'Refactor the search index', 'working', { minutesAgo: 0, reply: 'Moving the tokenizer into its own package.' }),
+    // Two rows say what their latest turn runs on, as the tool recorded it.
+    { ...conversation(now, 'codex', 'reply-1', 'Draft the release notes', 'unread', { minutesAgo: 12, reply: 'The draft is ready in CHANGES.md, with one section per area.' }), model: 'gpt-6.2-sol', effort: 'ultra' },
+    { ...conversation(now, 'claude', 'work-1', 'Refactor the search index', 'working', { minutesAgo: 0, reply: 'Moving the tokenizer into its own package.' }), model: 'claude-opus-5-5', effort: 'high' },
     conversation(now, 'cursor', 'active-1', 'Fix the login redirect', 'active', { folder: '/Users/you/Code/shop', minutesAgo: 180 }),
     conversation(now, 'claude', 'active-2', 'Plan the sync dry run', 'active', { minutesAgo: 300 }),
     conversation(now, 'claude', 'cloud-1', 'Write the onboarding guide', 'active', { app: 'cloud', minutesAgo: 60 }),
@@ -166,7 +167,7 @@ function approvals(now) {
       ...conversation(now, 'claude', 'approve-mcp', 'Rider lifecycle gaps in Notion', 'blocked', { folder: '/Users/you/Code/glue', minutesAgo: 4, reply: 'Pulling the rider pages to compare stages.' }),
       ...permission('mcp__bfe9f18c-b8fd-43ae-b28d-268779cd446a__notion-fetch', 'Notion fetch'),
       workingSubagents: 2,
-      helpers: [helper('agent-pages', 'Read the rider pages', 1), helper('agent-stages', 'List the stages', 2)],
+      helpers: [{ ...helper('agent-pages', 'Read the rider pages', 1), model: 'claude-sonnet-5-5', effort: 'low' }, helper('agent-stages', 'List the stages', 2)],
     },
     {
       ...conversation(now, 'claude', 'question', 'SFTP write: discussion', 'blocked', { folder: '/Users/you/Code/shop', minutesAgo: 6, reply: 'Should the upload overwrite existing files?' }),

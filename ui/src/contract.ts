@@ -922,6 +922,10 @@ export interface ConversationHelper {
   kind?: string
   /** A Claude Code subagent's latest message, as one line, like a conversation's `reply`. Read from the last 256 KB of its transcript; omitted before it wrote one, when it may hold a credential, or when its latest message is further back. */
   reply?: string
+  /** The model a Claude Code subagent's latest turn ran on, from its transcript; omitted when it names none. */
+  model?: string
+  /** The effort of a Claude Code subagent's latest turn, from its transcript; omitted when it names none. */
+  effort?: string
   /** `waiting`: a Claude Code subagent ended its turn while background work it started, such as a shell, still runs, and wakes when that work reports. It is not counted in `workingSubagents`. A helper that finished is not listed. */
   state: 'working' | 'waiting'
   /** When the subagent started working, if known. */
@@ -960,6 +964,10 @@ export interface Conversation {
   reply?: string
   /** Fields left out because they may hold a credential. */
   withheld?: Array<'title' | 'opening' | 'prompt' | 'reply'>
+  /** The model the latest turn ran on, as the tool recorded it, such as `claude-opus-5-5`; omitted when it recorded none. */
+  model?: string
+  /** The reasoning effort of the latest turn, as the tool recorded it, such as `high`; omitted when it recorded none. */
+  effort?: string
   /** A process or editor window has it open right now. */
   live?: boolean
   /** Set for a live conversation whose tool reports it. */

@@ -18,6 +18,8 @@
       "title": "Add a Conversations page to the local UI",
       "folder": "/Users/you/Products/agnostic-ai",
       "branch": "motechfr/conversations-tab",
+      "model": "claude-opus-5-5",
+      "effort": "high",
       "startedAt": "2026-11-07T13:48:00Z",
       "updatedAt": "2026-11-07T15:24:00Z",
       "opening": [

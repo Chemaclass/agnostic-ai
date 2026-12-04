@@ -13,10 +13,11 @@ group = "Reference"
 
 In the [conversations response](@/docs/cli-reference/conversations-api.md#get-api-views-conversations), `helpers` lists active helpers started by the conversation. These include native Claude Code and Codex subagents, Claude Code agent team teammates, and `codex exec` runs started from local Claude Code. Each helper is listed under its conversation, without a row of its own. Its `state` is `working`, or `waiting` for a Claude Code subagent that [waits on its own background work](#waiting-helpers). The field is omitted if no helper works or waits, or their states cannot be read.
 
-Each helper has `{tool, id, title, kind?, reply?, state, updatedAt, workingSince?, parentId?, reach?, parentName?}`. The tool supplies `kind`, such as `Explore`. If the tool gives no `title`, or the title may hold a credential, `title` is an empty string.
+Each helper has `{tool, id, title, kind?, reply?, model?, effort?, state, updatedAt, workingSince?, parentId?, reach?, parentName?}`. The tool supplies `kind`, such as `Explore`. If the tool gives no `title`, or the title may hold a credential, `title` is an empty string.
 
 For Claude Code subagents, `reply` is the latest message in one line, read from the last 256 KB of the transcript. A later message addressed to the helper, such as one from a teammate, leaves the reply in place. The field is omitted if the helper has not replied, the reply may hold a credential, or the last reply is outside those 256 KB.
 
+- `model` and `effort` are what a Claude Code subagent's latest turn ran on, read from its transcript. Either is left out when the transcript names none.
 - `workingSince` is the helper's current turn start time in RFC 3339, when the transcript or native task events give it.
 - `parentId` is the `id` of the helper that started this one. The list stays flat; a client builds the tree. The parent may be missing from the list, such as one that finished.
 - `reach` says how to reach the helper's own view: `pane` (a terminal pane of its own), `rows` (the agent rows below its conversation's prompt), `nested` (inside another helper; `parentName` names it), or `codex-threads` (Codex's `/subagents` command). Pane ids and terminals stay out of the reply.

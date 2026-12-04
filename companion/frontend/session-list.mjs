@@ -297,3 +297,37 @@ export function compactAge(elapsed) {
   if (elapsed < 2 * WEEK) return { count: Math.floor(elapsed / DAY), unit: 'day' }
   return { count: Math.floor(elapsed / WEEK), unit: 'week' }
 }
+
+const CLAUDE_MODEL = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/
+const GPT_MODEL = /^gpt-(\d+(?:\.\d+)?)-(sol|terra|astra|luna)$/
+
+/** @param {string} word */
+const capitalized = (word) => word.charAt(0).toUpperCase() + word.slice(1)
+
+/**
+ * A model id as a short name: claude-opus-5-5 reads "Opus 5.5", gpt-6.2-sol "Sol 6.2"; an id it does not know reads as is.
+ * @param {string} id
+ * @returns {string}
+ */
+export function shortModelOf(id) {
+  const claude = CLAUDE_MODEL.exec(id)
+  if (claude) return `${capitalized(claude[1])} ${claude[2]}${claude[3] ? '.' + claude[3] : ''}`
+  const gpt = GPT_MODEL.exec(id)
+  if (gpt) return `${capitalized(gpt[2])} ${gpt[1]}`
+  return id
+}
+
+/**
+ * What a session or subagent runs on, as its tool recorded it: `label` is "Opus 5.5 · high" for the meta line, from
+ * `short` (the model's short name) and `effort`; `full` names the whole model id and the effort for a tooltip and a screen
+ * reader. Undefined when neither is known.
+ * @param {{ model?: string, effort?: string }} row
+ * @returns {{ label: string, full: string, short?: string, effort?: string } | undefined}
+ */
+export function runsOnOf({ model, effort }) {
+  if (!model && !effort) return undefined
+  const short = model ? shortModelOf(model) : undefined
+  const label = [short, effort].filter(Boolean).join(' · ')
+  const full = [model && `Model ${model}`, effort && `${effort} effort`].filter(Boolean).join(', ')
+  return { label, full: capitalized(full), ...(short ? { short } : {}), ...(effort ? { effort } : {}) }
+}
