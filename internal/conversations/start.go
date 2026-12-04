@@ -108,6 +108,9 @@ func (s Starter) Start(ctx context.Context, req StartRequest) (StartReply, error
 		if hasControl(value) {
 			return StartReply{}, fmt.Errorf("the %s %q holds a control character, which a terminal would act on as it is typed; nothing started", what, value)
 		}
+		if ambiguousTerminalPath(shellSystem, value) {
+			return StartReply{}, fmt.Errorf("the %s %s", what, ambiguousTerminalPathReason)
+		}
 	}
 	brief := strings.TrimSpace(req.Brief)
 	if brief == "" {

@@ -30,17 +30,22 @@ func openClaudeBackground(ctx context.Context, c Conversation, processes Process
 	}
 	command := attachCommand(c.Folder, job.ShortID)
 	table, err := processes.Table()
+	if err == nil {
+		if viewer, ok := attachedViewer(table, processes, job); ok {
+			reply := switchToHost(ctx, viewerFolder(viewer, processes), viewer, processes, launcher, "")
+			// claude attach starts no second copy, so a switch that did not
+			// show the session still offers it.
+			if !reply.Opened {
+				reply.Command = command
+			}
+			return reply
+		}
+	}
+	if command == "" {
+		return OpenReply{Message: ambiguousTerminalFolder}
+	}
 	if err != nil {
 		return OpenReply{Message: fmt.Sprintf("It runs as a Claude Code background session, and the terminals that show it could not be looked for (%v). Run this command in a terminal.", err), Command: command}
-	}
-	if viewer, ok := attachedViewer(table, processes, job); ok {
-		reply := switchToHost(ctx, viewerFolder(viewer, processes), viewer, processes, launcher, "")
-		// claude attach starts no second copy, so a switch that did not
-		// show the session still offers it.
-		if !reply.Opened {
-			reply.Command = command
-		}
-		return reply
 	}
 	app := ""
 	if c.lastTab != nil {
@@ -81,13 +86,16 @@ func jobOfSession(jobs []ClaudeJob, sessionID string) (ClaudeJob, bool) {
 
 // attachCommand runs claude attach in folder. The session does not
 // need the folder, which only sets where the tab's shell is left, so a
-// folder with control characters is left out.
+// folder with control characters is left out. An ambiguous path gives no line.
 func attachCommand(folder, shortID string) string {
-	attach := "claude attach " + shortID
-	if folder == "" || hasControl(folder) {
-		return attach
+	if ambiguousTerminalPath(shellSystem, folder) {
+		return ""
 	}
-	return "cd " + shellQuote(folder) + " && " + attach
+	attach := "claude attach " + shortID
+	if line := posixResumeLine(folder, attach); line != "" {
+		return line
+	}
+	return attach
 }
 
 // attachedViewer finds a terminal that already shows job: a claude

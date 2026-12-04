@@ -103,6 +103,14 @@ func hasControl(text string) bool {
 	return strings.IndexFunc(text, func(r rune) bool { return r < 0x20 || (r >= 0x7f && r <= 0x9f) }) >= 0
 }
 
+// Unix terminal profiles can use shells with different single-quote escapes.
+func ambiguousTerminalPath(goos, path string) bool {
+	return goos != "windows" && strings.Contains(path, `\'`)
+}
+
+const ambiguousTerminalPathReason = "contains a backslash followed by a single quote, which some shells read differently"
+const ambiguousTerminalFolder = "Cannot open the session in a new terminal because its folder name " + ambiguousTerminalPathReason + "."
+
 // errAutomationDenied means macOS refused to let the server control a
 // terminal app; the person allows it once per app in System Settings.
 var errAutomationDenied = errors.New("macOS blocked controlling the app")
@@ -224,6 +232,9 @@ func Open(ctx context.Context, c Conversation, processes Processes, launcher Lau
 func openRoute(ctx context.Context, c Conversation, processes Processes, launcher Launcher) OpenReply {
 	if c.App == AppCloud || c.Tool == ToolChatGPT {
 		return openCloud(ctx, c, launcher)
+	}
+	if ambiguousTerminalPath(shellSystem, c.Folder) {
+		c.Open.Command = ""
 	}
 	switch c.Open.Kind {
 	case RouteLink:
@@ -440,6 +451,9 @@ func allowControl(verb, app, then string) string {
 // last ran in. Its old tab is never typed into: a shell waiting in a
 // builtin such as read looks the same as one at its prompt.
 func resumeTerminal(ctx context.Context, c Conversation, launcher Launcher) OpenReply {
+	if ambiguousTerminalPath(shellSystem, c.Folder) {
+		return OpenReply{Message: ambiguousTerminalFolder}
+	}
 	app := ""
 	if c.lastTab != nil {
 		app = c.lastTab.App
@@ -535,6 +549,9 @@ func focusTerminal(ctx context.Context, c Conversation, processes Processes, lau
 	}
 	alive, err := processes.AliveAmong([]ProcessRef{{PID: c.process.PID, ProcStart: c.process.ProcStart}})
 	if err != nil {
+		if ambiguousTerminalPath(shellSystem, c.Folder) {
+			return OpenReply{Message: ambiguousTerminalFolder}
+		}
 		return OpenReply{Message: livenessUnknownMessage, Command: c.Open.Command}
 	}
 	if !alive[c.process.PID] {
