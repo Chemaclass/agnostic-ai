@@ -249,6 +249,7 @@ Working chats show a gyroscope and can show [CPU use](@/docs/cli-reference/compa
 | Unfolded list | A tree: each subagent under the one that started it, one step further in. Newest first on each level, five at the top at most, then "+N more". |
 | "▾ 2 subagents" under a subagent | Folds the subagents it started. |
 | Subagent row | Gyroscope, title, a Claude Code subagent's latest message when it wrote one, tool, type if any, age. A teammate's type is its name. |
+| Waiting subagent row | A still ring in place of the gyroscope, and "waiting on background work" in place of the age. |
 
 A click on a subagent row:
 
@@ -274,7 +275,8 @@ On macOS the notice appears beside the circle as soon as the switch finishes, ev
 - When the server counts working subagents but cannot list them, the count sits on the subagents line instead.
 - The list starts folded. Which chats are unfolded, and which subagents are folded shut, is kept until the companion quits.
 - A subagent whose parent finished, or whose parents lead back to it, sits at the top of the tree.
-- Only working subagents are listed and counted. A finished one leaves, and the toggle goes away once none works.
+- Working subagents are listed and counted. A finished one leaves, and the toggle goes away once none is listed.
+- A Claude Code subagent that ended its turn while a background shell or subagent it started still runs stays listed as waiting. The toggle counts it; it adds no gyroscope to the chat and does not keep an idle parent in Working. It works again when that work reports to it.
 - When Claude Code removes a teammate from its team, the teammate and its subagents leave Working.
 - `codex exec` runs count among them while they run.
 - With animation off, or the system's Reduce Motion on, the indicator stays still with its heading and worker count visible. See [Animate companion](@/docs/cli-reference/companion.md#menus).

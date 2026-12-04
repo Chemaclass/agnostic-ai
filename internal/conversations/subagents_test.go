@@ -399,3 +399,215 @@ func TestClaudeWorkingSubagents_UnreadableSubagentResultsKeepTheCountUnknown(t *
 		})
 	}
 }
+
+// waitingAgent drives one background subagent, "waiter", through the
+// parent transcript and its own, and reads how the session lists it.
+type waitingAgent struct {
+	t       *testing.T
+	scanner *Scanner
+	file    string
+	own     string
+	session liveSession
+	clock   time.Time
+}
+
+func newWaitingAgent(t *testing.T) *waitingAgent {
+	t.Helper()
+	scanner, stores := testScanner(t, nil, fakeProcesses{})
+	file := filepath.Join(stores.ClaudeDir, "projects", "demo", idSafari+".jsonl")
+	write(t, file, "")
+	started, _ := time.Parse(time.RFC3339, workerTime)
+	scanner.Now = func() time.Time { return started.Add(time.Hour) }
+	agent := &waitingAgent{
+		t: t, scanner: scanner, file: file, clock: started,
+		own:     filepath.Join(claudeSubagentsDir(file), "agent-waiter.jsonl"),
+		session: liveSession{startedAt: started.Add(-time.Minute).UnixMilli()},
+	}
+	write(t, agent.own, "")
+	write(t, filepath.Join(claudeSubagentsDir(file), "agent-waiter.meta.json"), `{"agentType":"general-purpose","description":"Run the full gate","toolUseId":"call-waiter","finished":true}`)
+	agent.parent(workerDispatch("call-waiter"))
+	agent.parent(workerResult("call-waiter", obj{"status": "async_launched", "agentId": "waiter"}))
+	return agent
+}
+
+// write appends an event one second after the last one.
+func (a *waitingAgent) write(path string, event obj) {
+	a.t.Helper()
+	a.clock = a.clock.Add(time.Second)
+	event["timestamp"] = a.clock.Format(time.RFC3339)
+	appendWorkerEvent(a.t, path, event)
+}
+
+func (a *waitingAgent) parent(event obj) { a.t.Helper(); a.write(a.file, event) }
+
+func (a *waitingAgent) agent(event obj) {
+	a.t.Helper()
+	event["isSidechain"] = true
+	a.write(a.own, event)
+}
+
+func (a *waitingAgent) startsShell(call, task string) {
+	a.t.Helper()
+	a.agent(obj{"type": "assistant", "message": obj{"stop_reason": "tool_use", "content": []obj{{"type": "tool_use", "name": "Bash", "id": call, "input": obj{"command": "make ci-local", "run_in_background": true}}}}})
+	a.agent(workerResult(call, obj{"backgroundTaskId": task}))
+}
+
+func (a *waitingAgent) endsTurn() {
+	a.t.Helper()
+	a.agent(obj{"type": "assistant", "message": obj{"stop_reason": "end_turn", "content": []obj{{"type": "text", "text": "The gate is running."}}}})
+}
+
+func taskNotification(id, status, rest string) string {
+	return "<task-notification>\n<task-id>" + id + "</task-id>\n<status>" + status + "</status>\n" + rest + "</task-notification>"
+}
+
+// notifies is the notification Claude Code queues in the parent when the
+// agent stops. It reads `completed` whether or not the agent still waits.
+func (a *waitingAgent) notifies(status, summary string) {
+	a.t.Helper()
+	rest := "<summary>" + summary + "</summary>\n"
+	if summary == summaryWaiting {
+		rest += "<note>This agent stopped with background work of its own still running. It may resume on its own when that work completes or reports.</note>\n"
+	}
+	a.parent(obj{"type": "queue-operation", "operation": "enqueue", "content": taskNotification("waiter", status, rest)})
+}
+
+// shellReports is the shell's own notification, which wakes the agent.
+func (a *waitingAgent) shellReports(task string) {
+	a.t.Helper()
+	a.agent(obj{"type": "user", "isMeta": true, "origin": obj{"kind": "task-notification"}, "message": obj{"content": "[SYSTEM NOTIFICATION - NOT USER INPUT]\n\n" + taskNotification(task, "completed", "")}})
+}
+
+func (a *waitingAgent) expect(state helperState, working int) {
+	a.t.Helper()
+	work, _ := a.scanner.claudeWorkOf(a.file, a.session)
+	if work == nil {
+		a.t.Fatal("work is unknown")
+	}
+	helpers := a.scanner.claudeHelpers(a.file, work, map[string]bool{})
+	var got helperState
+	if len(helpers) == 1 && helpers[0].ID == "waiter" {
+		got = helpers[0].State
+	} else if len(helpers) != 0 {
+		a.t.Fatalf("helpers = %s", helpersJSON(a.t, helpers))
+	}
+	if got != state || work.count() != working {
+		a.t.Fatalf("state = %q with %d working, want %q with %d", got, work.count(), state, working)
+	}
+	if state == helperWaiting && helpers[0].WorkingSince != "" {
+		a.t.Fatalf("a waiting subagent has no working time, actual %q", helpers[0].WorkingSince)
+	}
+}
+
+const (
+	summaryWaiting  = `Agent "Run the full gate" is waiting on its own background work`
+	summaryFinished = `Agent "Run the full gate" finished`
+)
+
+func TestClaudeHelpers_ASubagentWaitingOnItsOwnShellStaysListedUntilItFinishes(t *testing.T) {
+	agent := newWaitingAgent(t)
+	agent.expect(helperWorking, 1)
+	agent.startsShell("shell-call", "shell-1")
+	agent.expect(helperWorking, 1)
+	agent.endsTurn()
+	agent.expect(helperWaiting, 0)
+	agent.notifies("completed", summaryWaiting)
+	agent.expect(helperWaiting, 0)
+	// The shell's report wakes the agent, with nothing new in the parent.
+	agent.shellReports("shell-1")
+	agent.expect(helperWorking, 1)
+	agent.endsTurn()
+	agent.notifies("completed", summaryFinished)
+	agent.expect("", 0)
+}
+
+func TestClaudeHelpers_AWaitingSubagentWorksAgainOnceResumed(t *testing.T) {
+	agent := newWaitingAgent(t)
+	agent.startsShell("shell-call", "shell-1")
+	agent.endsTurn()
+	agent.notifies("completed", summaryWaiting)
+	agent.expect(helperWaiting, 0)
+	agent.parent(obj{"type": "assistant", "message": obj{"content": []obj{{"type": "tool_use", "name": "SendMessage", "id": "message"}}}})
+	agent.parent(workerResult("message", obj{"success": true, "resumedAgentId": "waiter"}))
+	agent.expect(helperWorking, 1)
+	// It ends that turn with the shell still running, and waits again.
+	agent.endsTurn()
+	agent.expect(helperWaiting, 0)
+}
+
+func TestClaudeHelpers_ASubagentStopsWaitingWhenItsWorkIsGoneOrItIsStopped(t *testing.T) {
+	t.Run("the session's queue reports the shell", func(t *testing.T) {
+		agent := newWaitingAgent(t)
+		agent.startsShell("shell-call", "shell-1")
+		agent.endsTurn()
+		agent.notifies("completed", summaryWaiting)
+		agent.parent(obj{"type": "queue-operation", "operation": "enqueue", "content": taskNotification("shell-1", "killed", "")})
+		agent.expect("", 0)
+	})
+	t.Run("the agent stopped its shell before it ended", func(t *testing.T) {
+		agent := newWaitingAgent(t)
+		agent.startsShell("shell-call", "shell-1")
+		agent.agent(obj{"type": "assistant", "message": obj{"stop_reason": "tool_use", "content": []obj{{"type": "tool_use", "name": "TaskStop", "id": "stop"}}}})
+		agent.agent(workerResult("stop", obj{"task_id": "shell-1"}))
+		agent.endsTurn()
+		agent.notifies("completed", summaryFinished)
+		agent.expect("", 0)
+	})
+	t.Run("the agent is killed while its shell runs", func(t *testing.T) {
+		agent := newWaitingAgent(t)
+		agent.startsShell("shell-call", "shell-1")
+		agent.endsTurn()
+		agent.notifies("killed", `Agent "Run the full gate" was stopped by Claude`)
+		agent.expect("", 0)
+	})
+	t.Run("a finished agent started no background work", func(t *testing.T) {
+		agent := newWaitingAgent(t)
+		agent.endsTurn()
+		agent.expect(helperWorking, 1)
+		agent.notifies("completed", summaryFinished)
+		agent.expect("", 0)
+	})
+}
+
+func TestClaudeHelpers_ASubagentWaitsOnABackgroundSubagentItStarted(t *testing.T) {
+	agent := newWaitingAgent(t)
+	nested := filepath.Join(claudeSubagentsDir(agent.file), "agent-nested.jsonl")
+	write(t, nested, "")
+	write(t, filepath.Join(claudeSubagentsDir(agent.file), "agent-nested.meta.json"), `{"agentType":"reviewer","description":"Review the diff","toolUseId":"call-nested","parentAgentId":"waiter"}`)
+	agent.agent(obj{"type": "assistant", "message": obj{"stop_reason": "tool_use", "content": []obj{{"type": "tool_use", "name": "Agent", "id": "call-nested"}}}})
+	agent.agent(workerResult("call-nested", obj{"status": "async_launched", "agentId": "nested"}))
+	agent.endsTurn()
+	agent.notifies("completed", summaryWaiting)
+	states := func() string {
+		t.Helper()
+		work, _ := agent.scanner.claudeWorkOf(agent.file, agent.session)
+		var listed []string
+		for _, h := range agent.scanner.claudeHelpers(agent.file, work, map[string]bool{}) {
+			listed = append(listed, h.ID+"="+string(h.State))
+		}
+		slices.Sort(listed)
+		return fmt.Sprint(listed, work.count())
+	}
+	if got := states(); got != "[nested=working waiter=waiting] 1" {
+		t.Fatalf("while the nested subagent works: %s", got)
+	}
+	agent.parent(obj{"type": "queue-operation", "operation": "enqueue", "content": taskNotification("nested", "completed", "")})
+	if got := states(); got != "[] 0" {
+		t.Fatalf("once the nested subagent finished: %s", got)
+	}
+}
+
+func TestClaudeHelpers_TheNoteDecidesOnlyForWorkTheTranscriptDoesNotTrace(t *testing.T) {
+	agent := newWaitingAgent(t)
+	agent.agent(obj{"type": "assistant", "message": obj{"stop_reason": "tool_use", "content": []obj{{"type": "tool_use", "name": "Monitor", "id": "watch"}}}})
+	agent.agent(obj{"type": "user", "toolUseResult": obj{"taskId": "monitor-1"}, "message": obj{"content": []obj{{"type": "tool_result", "tool_use_id": "watch"}}}})
+	agent.endsTurn()
+	agent.expect(helperWorking, 1)
+	agent.notifies("completed", summaryWaiting)
+	agent.expect(helperWaiting, 0)
+	agent.shellReports("monitor-1")
+	agent.expect(helperWorking, 1)
+	agent.endsTurn()
+	agent.notifies("completed", summaryFinished)
+	agent.expect("", 0)
+}

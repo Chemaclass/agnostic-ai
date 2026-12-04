@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, workingHelpersOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -611,9 +611,9 @@ async function answerHeld(held, key, decision) {
   }, SETTLE_MS)
 }
 
-/** The line under the meta line while subagents work: "▸ 3 subagents", or their count when the server lists none of them. */
+/** The line under the meta line while subagents work or wait on their own background work: "▸ 3 subagents", or the working count when the server lists none of them. */
 function subagentsLine(conversation, key) {
-  if (workingHelpersOf(conversation).length > 0) {
+  if (listedHelpersOf(conversation).length > 0) {
     const line = element('div', 'subagents')
     line.append(helpersToggle(conversation, key))
     return line
@@ -700,10 +700,11 @@ function rowId(key) {
   return 'row-' + key.replace(/[^A-Za-z0-9_-]/g, '-')
 }
 
-/** A subagent's mark: the working gyroscope, since only working subagents are listed. */
-function helperMark() {
-  const mark = element('span', 'state is-working')
+/** A subagent's mark: the working gyroscope, or a still dot while it waits on its own background work. */
+function helperMark(helper) {
+  const mark = element('span', 'state is-' + (helper.state === 'waiting' ? 'waiting' : 'working'))
   mark.setAttribute('aria-hidden', 'true')
+  if (helper.state === 'waiting') return mark
   mark.style.setProperty('--work-phase', `-${performance.now()}ms`)
   mark.append(workSystem())
   return mark
@@ -770,7 +771,7 @@ function helperRow(conversation, helper, now) {
   text.append(meta)
   if (state.pick) row.title = 'Paste the copied text into the chat it runs in'
   else row.title = helperTooltipOf(helper)
-  row.append(helperMark(), text)
+  row.append(helperMark(helper), text)
   row.addEventListener('click', () => {
     if (!mailbox.composing) {
       if (state.pick) chooseRow(conversation)
@@ -1000,7 +1001,7 @@ function draw({ force } = { force: false }) {
   const reasons = view.conversations.map((conversation) => quietNoteOf(conversation, now))
   const workingTimes = view.conversations.map((conversation) => {
     const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
-    const helpers = state.helpersOpen.has(keyOf(conversation)) ? workingHelpersOf(conversation) : []
+    const helpers = state.helpersOpen.has(keyOf(conversation)) ? listedHelpersOf(conversation) : []
     return [time, ...helpers.map((helper) => workingTimeOf(helper.state, helper.workingSince, now))]
   })
   const shellAges = view.conversations.flatMap((conversation) => {
@@ -1040,7 +1041,7 @@ function draw({ force } = { force: false }) {
         threads.id = 'threads-' + threads.dataset.row
         list.append(threads)
       }
-      if (workingHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
+      if (listedHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
         list.append(helperList(conversation, keyOf(conversation), now))
       }
     }

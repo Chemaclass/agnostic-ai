@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -624,6 +624,13 @@ describe('subagents', () => {
     expect(helperRows(conversation({ helpers: many }), false)).toMatchObject({ more: 2 })
     expect(helperRows(conversation({ helpers: many }), false).rows.map((row) => row.id)).toEqual(['a0', 'a1', 'a2', 'a3', 'a4'])
     expect(helperRows(conversation({ helpers: many }), true)).toMatchObject({ more: 0, rows: { length: HELPERS_SHOWN + 2 } })
+  })
+
+  it('keeps a subagent that waits on its own background work listed, and says so in place of a time', () => {
+    const waiting = helper({ id: 'waits', state: 'waiting', kind: 'Explore', updatedAt: minutesAgo(4), workingSince: minutesAgo(9) })
+    expect(helperRows(conversation({ helpers: [helper({ id: 'works' }), waiting] }), false).rows.map((row) => row.id)).toEqual(['works', 'waits'])
+    expect(helperDetails(waiting, NOW)).toBe('Claude Code · Explore · waiting on background work')
+    expect(nextWorkingMinute([conversation({ helpers: [waiting] })], NOW)).toBeUndefined()
   })
 
   it('names a subagent with no title and leaves plain agent types out of its details', () => {

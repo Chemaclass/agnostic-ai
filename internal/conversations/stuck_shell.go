@@ -75,7 +75,11 @@ func (events *claudeWorkerEvents) recordShellResult(call claudeShellCall, result
 	var value struct {
 		TaskID string `json:"backgroundTaskId"`
 	}
-	if call.async && json.Unmarshal(result, &value) == nil && value.TaskID != "" {
+	if json.Unmarshal(result, &value) != nil || value.TaskID == "" {
+		return
+	}
+	events.startBackground(value.TaskID, false)
+	if call.async {
 		call.answered = when
 		events.backgroundShells = append(events.backgroundShells, call)
 	}
@@ -201,7 +205,8 @@ func (s *Scanner) showShellGroups(c *Conversation, parent ProcessInfo, children 
 	if c.WorkingSubagents == nil {
 		return
 	}
-	otherWork := c.mainWorking || len(c.Helpers) > 0 || *c.WorkingSubagents > 0
+	// A helper that waits on its own shell is no work beside that shell.
+	otherWork := c.mainWorking || *c.WorkingSubagents > 0 || slices.ContainsFunc(c.Helpers, func(h helper) bool { return h.State == helperWorking })
 	for _, child := range children {
 		if !shellGroup(parent, child) {
 			continue
