@@ -22,9 +22,12 @@ type UpdateRecord struct {
 	Outcome string `json:"outcome"`
 }
 
+// UpdateResult keeps the record the result file holds in last and the
+// newest record asked for in want. They differ while a write has failed.
 type UpdateResult struct {
 	path string
 	last UpdateRecord
+	want UpdateRecord
 }
 
 func companionUpdateResultPath() string {
@@ -41,26 +44,38 @@ func BeginUpdate(install, version, step string) *UpdateResult {
 	if path == "" {
 		return nil
 	}
-	result := &UpdateResult{path: path, last: UpdateRecord{Version: version, Install: install}}
+	record := UpdateRecord{Version: version, Install: install}
+	result := &UpdateResult{path: path, last: record, want: record}
 	result.write(step, "running")
 	return result
 }
 
 func (r *UpdateResult) write(step, outcome string) {
-	if r == nil || r.last.Step == step && r.last.Outcome == outcome {
+	if r == nil {
 		return
 	}
-	r.last.Step, r.last.Outcome = step, outcome
-	data, _ := json.Marshal(r.last)
+	r.want.Step, r.want.Outcome = step, outcome
+	if r.want == r.last {
+		return
+	}
+	data, _ := json.Marshal(r.want)
 	if err := atomicfile.Replace(r.path, data, 0o600); err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "Write Companion update result: %v\n", err)
+		return
 	}
+	r.last = r.want
 }
 
+// finish records how the update ended. It also retries an outcome whose write failed.
 func (r *UpdateResult) finish(err error) {
-	if r != nil && r.last.Outcome == "running" {
-		r.write(r.last.Step, companionOutcome(err))
+	if r == nil {
+		return
 	}
+	outcome := r.want.Outcome
+	if outcome == "running" {
+		outcome = companionOutcome(err)
+	}
+	r.write(r.want.Step, outcome)
 }
 
 func ReadUpdateRecord(path string) (record UpdateRecord, ok bool) {
@@ -100,7 +115,7 @@ func trackTerminalCompanionInstall(ctx context.Context) context.Context {
 	if !ok || record.Install != "terminal" || record.Step != "upgrading" || record.Outcome != "running" {
 		return ctx
 	}
-	return trackCompanionUpdate(ctx, &UpdateResult{path: path, last: record})
+	return trackCompanionUpdate(ctx, &UpdateResult{path: path, last: record, want: record})
 }
 
 type companionUpdateError struct {
@@ -145,15 +160,16 @@ func (r *UpdateResult) FinishTerminal(err error, failure TerminalFailure) {
 	if r == nil {
 		return
 	}
+	// The companion install this upgrade started writes to the same file.
 	if last, ok := ReadUpdateRecord(r.path); ok && last.Version == r.last.Version && last.Install == r.last.Install {
-		r.last = last
+		r.last, r.want = last, last
 	}
 	outcome := updateOutcome(err, failure.PackageNotPublished)
-	if err != nil && r.last.Outcome != "running" && r.last.Outcome != "success" {
-		outcome = r.last.Outcome
+	if err != nil && r.want.Outcome != "running" && r.want.Outcome != "success" {
+		outcome = r.want.Outcome
 	}
-	if err != nil && r.last.Step == "restarting" {
-		switch r.last.Outcome {
+	if err != nil && r.want.Step == "restarting" {
+		switch r.want.Outcome {
 		case "replacement-kept", "restore-failed", "updated-app-restored", "earlier-app-start-failed":
 			return
 		}
@@ -168,5 +184,5 @@ func (r *UpdateResult) FinishTerminal(err error, failure TerminalFailure) {
 			outcome = "cli-upgraded-companion-failed"
 		}
 	}
-	r.write(r.last.Step, outcome)
+	r.write(r.want.Step, outcome)
 }
