@@ -737,6 +737,16 @@ test.describe('conversations', () => {
     expect(mocks.opens.map((open) => open.body)).toEqual([{ tool: 'claude', id: 'c3b8e0d2-61f4-4a9e-8d27-5e0f9a1b7c64', editor: 'cursor', helper: 'agentgate' }])
   })
 
+  test('lists a waiting subagent under a chat where nothing works', async ({ page }) => {
+    const waits = structuredClone(conversations)
+    waits.conversations[1].workingSubagents = 0
+    waits.conversations[1].helpers = [{ tool: 'claude', id: 'agentgate', title: 'Run the full gate', state: 'waiting', updatedAt: '2026-11-07T14:52:00Z' }]
+    await mockServer(page, opened, () => ({ json: waits }))
+    await page.goto('/')
+    const subagents = row(page, 'Plan the sync --scope user dry run').getByRole('list', { name: 'Subagents' }).getByRole('listitem')
+    await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · waiting on background work'])
+  })
+
   test('shows five subagents and a button for the rest', async ({ page }) => {
     const many = structuredClone(conversations)
     many.conversations[1].helpers = Array.from({ length: 7 }, (_, index) => ({ tool: 'claude', id: `agent${index}`, title: `Subagent ${index}`, state: 'working', updatedAt: `2026-11-07T14:5${index}:00Z` }))

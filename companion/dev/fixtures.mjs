@@ -678,6 +678,12 @@ export const FIXTURES = {
             helper('agent-gate', 'Run the full gate', 4, 'waiting', { kind: 'general-purpose', reply: 'The full gate is running.' }),
           ],
         },
+        {
+          // Nothing works here: the chat's turn ended and its only subagent waits.
+          ...conversation(now, 'claude', 'waiting-2', 'Cut the release', 'active', { minutesAgo: 3 }),
+          workingSubagents: 0,
+          helpers: [helper('agent-ci', 'Watch the CI run', 3, 'waiting', { kind: 'general-purpose' })],
+        },
       ]
     },
   },

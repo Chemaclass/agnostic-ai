@@ -595,6 +595,26 @@ func TestClaudeHelpers_ASubagentWaitsOnABackgroundSubagentItStarted(t *testing.T
 	if got := states(); got != "[] 0" {
 		t.Fatalf("once the nested subagent finished: %s", got)
 	}
+	// Its report wakes the waiter, which then finishes.
+	agent.shellReports("nested")
+	if got := states(); got != "[waiter=working] 1" {
+		t.Fatalf("once the nested subagent's report woke it: %s", got)
+	}
+	agent.endsTurn()
+	agent.notifies("completed", summaryFinished)
+	if got := states(); got != "[] 0" {
+		t.Fatalf("once the waiter finished: %s", got)
+	}
+}
+
+func TestClaudeHelpers_AWakeInTheSameInstantAsTheNotificationCounts(t *testing.T) {
+	agent := newWaitingAgent(t)
+	agent.startsShell("shell-call", "shell-1")
+	agent.endsTurn()
+	agent.notifies("completed", summaryWaiting)
+	agent.clock = agent.clock.Add(-time.Second)
+	agent.shellReports("shell-1")
+	agent.expect(helperWorking, 1)
 }
 
 func TestClaudeHelpers_TheNoteDecidesOnlyForWorkTheTranscriptDoesNotTrace(t *testing.T) {

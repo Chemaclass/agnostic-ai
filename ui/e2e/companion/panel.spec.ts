@@ -4075,6 +4075,13 @@ test('a subagent that waits on its own background shell stays under its chat wit
   await expect(waiting.locator('.reply')).toHaveText('The full gate is running.')
   await expect(helpers.locator('.state.is-working > .work-system')).toHaveCount(1)
   await expect(waiting).toHaveAttribute('title', 'Open the chat it runs in, and show how to reach this subagent')
+
+  // An idle chat whose only subagent waits still lists it, with nothing orbiting its mark.
+  const idle = row(page, 'Cut the release')
+  await expect(idle.locator('.work-worker')).toHaveCount(0)
+  await expect(idle.locator('.worker-count')).toHaveCount(0)
+  await idle.getByRole('button', { name: '▸ 1 subagent' }).click()
+  await expect(page.locator('.helper-row').filter({ hasText: 'Watch the CI run' }).locator('.meta')).toHaveText('Claude Code · waiting on background work')
 })
 
 test('a chat folds its working subagents out under it, newest first, five at most, and each opens where it lives', async ({ page }) => {

@@ -276,7 +276,7 @@ On macOS the notice appears beside the circle as soon as the switch finishes, ev
 - The list starts folded. Which chats are unfolded, and which subagents are folded shut, is kept until the companion quits.
 - A subagent whose parent finished, or whose parents lead back to it, sits at the top of the tree.
 - Working subagents are listed and counted. A finished one leaves, and the toggle goes away once none is listed.
-- A Claude Code subagent that ended its turn while a background shell or subagent it started still runs stays listed as waiting. The toggle counts it; it adds no gyroscope to the chat and does not keep an idle parent in Working. It works again when that work reports to it.
+- A Claude Code subagent that ended its turn while a background shell or subagent it started still runs stays listed as waiting. The toggle counts it; it adds no gyroscope to the chat and does not keep an idle parent in Working. It works again when that work reports to it. When nothing else works and its shell passes the [forgotten shell](#stop-a-forgotten-shell) time, the chat shows that warning as for any other shell.
 - When Claude Code removes a teammate from its team, the teammate and its subagents leave Working.
 - `codex exec` runs count among them while they run.
 - With animation off, or the system's Reduce Motion on, the indicator stays still with its heading and worker count visible. See [Animate companion](@/docs/cli-reference/companion.md#menus).

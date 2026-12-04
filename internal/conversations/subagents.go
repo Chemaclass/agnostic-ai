@@ -456,7 +456,7 @@ func claudeAgentStates(tasks map[string]nativeTaskEvent, turns map[string]*claud
 		turn := own.own
 		since := own.ownKnown && turn.at.After(state.at)
 		switch {
-		case state.completed && since && turn.working:
+		case state.completed && own.ownKnown && turn.working && !turn.at.Before(state.at):
 			// Its background work reported and woke it; the parent hears
 			// of that only when the new turn ends.
 			state = nativeTaskEvent{working: true, resumed: true, at: turn.at}
