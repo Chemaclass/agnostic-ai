@@ -1579,7 +1579,7 @@ export function updateMessageOf(update) {
   if (update.result === 'release-changed') return { text: update.reason, log: update.log }
   if (update.result === 'command-missing') {
     return {
-      text: 'The selected npm CLI could not run. Repair that installation or reopen the companion from it, then check for updates again.',
+      text: 'The agnostic-ai command that updates this companion could not run. Repair that installation or reopen the companion from it, then check for updates again.',
       log: update.log,
       releasePage: true,
     }

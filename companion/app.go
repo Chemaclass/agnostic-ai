@@ -95,13 +95,6 @@ const (
 	updateRestarting  = "restarting"
 )
 
-// TODO: Remove the legacy log matching after one release.
-var updateStepLines = []struct{ prefix, step string }{
-	{"Downloading agnostic-ai ", updateDownloading},
-	{"Checking the downloaded app.", updateVerifying},
-	{"Restarting the companion.", updateRestarting},
-}
-
 // What a check someone asked for found, when it found no release to offer.
 const (
 	updateLatest         = "latest"
@@ -162,67 +155,6 @@ var separateCommands = standaloneCandidates
 
 // terminalOneClick says agnostic-ai upgrade can replace and restart the companion here.
 var terminalOneClick = runtime.GOOS == "darwin"
-
-// updateStep is the last step the update log names.
-func updateStep(log string) string {
-	step := updateDownloading
-	for line := range strings.Lines(log) {
-		for _, known := range updateStepLines {
-			if strings.HasPrefix(line, known.prefix) {
-				step = known.step
-			}
-		}
-	}
-	return step
-}
-
-// updateFailureReason says in plain words why an update stopped at step.
-func updateFailureReason(log, step string) string {
-	switch {
-	case strings.Contains(log, "Could not restore the earlier companion."):
-		return "the earlier companion could not be restored. See the log for its saved location"
-	case strings.Contains(log, "Could not start the earlier companion."):
-		return "the earlier companion could not restart. Open it again"
-	case strings.Contains(log, "Could not start the updated companion.") && strings.Contains(log, "Restored the earlier companion."):
-		return "the updated companion could not start, so the earlier one was restored"
-	case strings.Contains(log, "Could not start the updated companion."):
-		return "the updated companion could not restart"
-	case strings.Contains(log, "Could not replace the companion app."):
-		return "the new app could not replace the earlier one, which was kept"
-	case strings.Contains(log, "CLI upgrade succeeded, but companion update failed:"):
-		if strings.Contains(log, "start the companion:") {
-			return "the CLI was upgraded, but the companion could not restart"
-		}
-		return "the CLI was upgraded, but the companion update failed"
-	case strings.Contains(log, "Could not install the updated companion:"):
-		return "the companion could not finish installing the update"
-	case strings.Contains(log, "companion update failed:") && strings.Contains(log, "start the companion:"):
-		return "the companion could not restart"
-	case strings.Contains(log, "does not serve"):
-		return "the package manager does not serve the new version yet. Try again later"
-	case strings.Contains(log, "executable file not found") || strings.Contains(log, "command not found"):
-		return "the package manager could not run from the companion"
-	case strings.Contains(log, "checksum mismatch"):
-		return "the download did not match its checksum"
-	case strings.Contains(log, "build provenance did not verify"):
-		return "the download's build provenance did not verify"
-	case strings.Contains(log, "the app that runs is not signed with a project certificate"):
-		return "the app that runs is not signed by this project. Download the new disk image by hand once"
-	case strings.Contains(log, "is not signed by this project"):
-		return "the download is not signed by this project"
-	case strings.Contains(log, "codesign"):
-		return "the downloaded app failed its signature check"
-	case strings.Contains(log, "companion version") || strings.Contains(log, ", got "):
-		return "the download is not the version it should be"
-	case strings.Contains(log, "Move the app to Applications"):
-		return "the app is not in a folder that can be updated. Move it to Applications, open it from there, then update"
-	case strings.Contains(log, "invalid checksum for"):
-		return "the release's checksum list could not be read"
-	case step == updateDownloading && (strings.Contains(log, `Get "https://`) || strings.Contains(log, ": download")):
-		return "the release could not be downloaded. Check your connection"
-	}
-	return "the update command failed"
-}
 
 // updateLabel names the update entry in its state; model.js updateLabelOf says the same in the list.
 func updateLabel(base string, status updateStatus) string {
@@ -632,96 +564,6 @@ func (c *appCommands) logPath() string {
 	return filepath.Join(filepath.Dir(c.shell.settingsPath), "companion-update.log")
 }
 
-// TODO: Remove the legacy log markers and readers after one release.
-const (
-	restartingLine = "Restarting the companion."
-	replacedLine   = "Replaced the companion app."
-	terminalTarget = "Updating the terminal companion to "
-	npmTargetLine  = "Updating with a verified npm prefix."
-	shownLine      = "The companion showed this failure."
-)
-
-func legacyFailedUpdateAfterRestart(path string, terminalInstall bool) updateStatus {
-	idle := updateStatus{State: updateIdle}
-	raw, err := os.ReadFile(path)
-	text := string(raw)
-	if err != nil || strings.Contains(text, shownLine) {
-		return idle
-	}
-	var next string
-	var terminal bool
-	for line := range strings.Lines(text) {
-		line = strings.TrimSpace(line)
-		if named, ok := strings.CutPrefix(line, "Downloading agnostic-ai "); ok {
-			next = strings.TrimSuffix(named, ".")
-		}
-		if named, ok := strings.CutPrefix(line, terminalTarget); ok {
-			terminal = true
-			next = strings.TrimSuffix(named, ".")
-		}
-	}
-	if _, valid := stableReleaseVersion(next); !valid || terminal != terminalInstall || newerRelease(version, next) {
-		return idle
-	}
-	if terminal {
-		if !strings.Contains(text, "Terminal update failed:") && !strings.Contains(text, "Could not install the updated companion:") {
-			return idle
-		}
-	} else {
-		if !strings.Contains(text, restartingLine) || strings.Contains(text, replacedLine) {
-			return idle
-		}
-		// Older updaters did not report explicit outcomes. Running the
-		// target version is evidence that their replacement worked.
-		if !newerRelease(next, version) && !strings.Contains(text, "Could not start the updated companion.") {
-			return idle
-		}
-	}
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return idle
-	}
-	_, err = fmt.Fprintln(file, shownLine)
-	if closeErr := file.Close(); err != nil || closeErr != nil {
-		return idle
-	}
-	if reason := terminalConfirmationFailure(text); terminal && reason != "" {
-		return updateStatus{State: updateIdle, Result: updateReleaseChanged, Reason: reason, Log: path}
-	}
-	status := updateStatus{State: updateFailed, Version: next, Reason: updateFailureReason(text, updateRestarting), Log: path}
-	if terminal {
-		first, rest, _ := strings.Cut(text, "\n")
-		marker, _, _ := strings.Cut(rest, "\n")
-		status.Manual = strings.HasPrefix(first, terminalTarget) && marker == npmTargetLine
-		if !status.Manual {
-			status.Command = upgradeCommand
-		}
-	}
-	return status
-}
-func terminalConfirmationFailure(text string) string {
-	switch {
-	case strings.Contains(text, "Terminal update failed: release changed since confirmation:"):
-		return "The release changed. Check for updates again."
-	case strings.Contains(text, "Terminal update failed: could not confirm release "):
-		return "Could not confirm the release. Check for updates again."
-	default:
-		return ""
-	}
-}
-
-// Only the CLI's final result can show npm never started.
-func npmUpdateDidNotStart(log string) bool {
-	var outcome string
-	for line := range strings.Lines(log) {
-		if strings.HasPrefix(line, "Terminal update failed: ") {
-			outcome = strings.TrimSuffix(line, "\n")
-		}
-	}
-	return strings.HasPrefix(outcome, "Terminal update failed: upgrade: install in npm prefix ") &&
-		strings.HasSuffix(outcome, `: exec: "npm": executable file not found in $PATH`)
-}
-
 func (c *appCommands) update(next string) {
 	path := c.logPath()
 	dir := filepath.Dir(path)
@@ -744,9 +586,6 @@ func (c *appCommands) update(next string) {
 			if _, err := attempt.markShown(dir); err != nil {
 				log.Print(err)
 			}
-		}
-		if file != nil {
-			_, _ = fmt.Fprintln(file, shownLine)
 		}
 	}
 	failed := func(reason string, checkAgain bool) {
@@ -777,16 +616,11 @@ func (c *appCommands) update(next string) {
 	// app, so it writes to the log file and never to a pipe.
 	command := exec.Command(c.command, "companion", "update-app", "--app", c.app, "--version", next)
 	env := append(os.Environ(), updateResultEnv+"="+attempt.path(dir))
-	header := ""
 	if c.app == "" {
 		command = exec.Command(c.command, "upgrade", "--companion-confirmed-release", next)
 		env = append(env, "PATH="+packageManagerPath(os.Getenv("PATH")), "AGNOSTIC_AI_COMPANION_UPDATE=1")
-		header = terminalTarget + next + ".\n"
-		if targetedNPM {
-			header += npmTargetLine + "\n"
-		}
 	}
-	if _, err := file.WriteString(header + attempt.logMarker() + "\n"); err != nil {
+	if _, err := file.WriteString(attempt.logMarker() + "\n"); err != nil {
 		log.Print(err)
 		failed("the update log could not be written", false)
 		return
@@ -806,24 +640,16 @@ func (c *appCommands) update(next string) {
 	for {
 		select {
 		case err := <-done:
-			result, structured := attempt.result(dir)
-			if structured {
-				if reason := result.confirmationFailure(); reason != "" {
-					releaseChanged(reason)
-					return
-				}
-				if err != nil || result.failed() {
-					failed(result.reason(), targetedNPM && result.Outcome != "npm-not-started")
-					return
-				}
-			} else if err != nil {
-				out, _ := os.ReadFile(path)
-				text := string(out)
-				if reason := terminalConfirmationFailure(text); reason != "" {
-					releaseChanged(reason)
-					return
-				}
-				failed(updateFailureReason(text, updateStep(text)), targetedNPM && !npmUpdateDidNotStart(text))
+			result := attempt.result(dir)
+			if reason := result.confirmationFailure(); reason != "" {
+				releaseChanged(reason)
+				return
+			}
+			if err != nil || result.failed() {
+				// A terminal updater that recorded nothing may have refused a
+				// release that changed, so retrying the same offer cannot work.
+				unrecorded := c.app == "" && result.Outcome == ""
+				failed(result.reason(), unrecorded || targetedNPM && result.Outcome != "npm-not-started")
 				return
 			}
 			// The updater restarts the companion; one still running here was left out.
@@ -833,12 +659,7 @@ func (c *appCommands) update(next string) {
 			if step == "" {
 				continue
 			}
-			result, structured := attempt.result(dir)
-			now := result.Step
-			if !structured {
-				out, _ := os.ReadFile(path)
-				now = updateStep(string(out))
-			}
+			now := attempt.result(dir).Step
 			if now != step && (now == updateDownloading || now == updateVerifying || now == updateRestarting) {
 				step = now
 				c.setStatus(updateStatus{State: updateUpdating, Version: next, Step: step})
