@@ -1248,6 +1248,16 @@ export function helpersToggleOf(conversation, open) {
   return `${open ? '▾' : '▸'} ${total} subagent${total === 1 ? '' : 's'}${levels}`
 }
 
+/**
+ * How many working subagents orbit a chat's dot: the same working helpers its toggle counts,
+ * Codex runs started by Claude Code included. Only a response without a helper list uses the
+ * native count, which leaves out `codex exec` runs.
+ */
+export function workingHelperCountOf(conversation) {
+  if (conversation.helpers !== undefined) return workingHelpersOf(conversation).length
+  return conversation.workingSubagents ?? 0
+}
+
 /** The toggle under a subagent that started others: "▾ 2 subagents" while they show, counting every level under it. */
 export function subtreeToggleOf(node, open) {
   const countOf = (n) => n.children.reduce((sum, child) => sum + 1 + countOf(child), 0)

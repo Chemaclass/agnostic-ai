@@ -656,9 +656,9 @@ export const FIXTURES = {
           ],
         },
         {
-          // The server sends only working subagents; a finished one that still came is not shown.
+          // A finished helper is not shown, and no orbit stays behind for a stale native count.
           ...conversation(now, 'codex', 'helpers-2', 'Plan the migration', 'active', { minutesAgo: 20 }),
-          workingSubagents: 0,
+          workingSubagents: 1,
           helpers: [helper('codex', 'sub-1', 'Aquinas', 25, 'explorer', 'finished')],
         },
       ]

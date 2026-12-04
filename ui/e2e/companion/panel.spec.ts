@@ -4065,9 +4065,9 @@ test('a chat folds its working subagents out under it, newest first, five at mos
   const parent = row(page, 'Rename chats')
   const toggle = parent.getByRole('button', { name: '▸ 7 subagents' })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  // The toggle takes the place of the count; the parent's mini orbits stay.
+  // Four native subagents and three codex exec runs: the orbit counts all seven, like the toggle.
   await expect(parent.locator('.worker-count')).toHaveCount(0)
-  await expect(parent.locator('.work-worker')).toHaveCount(4)
+  await expect(parent.locator('.work-worker')).toHaveCount(7)
   await expect(page.locator('.helper-row')).toHaveCount(0)
 
   await toggle.click()
@@ -4232,6 +4232,8 @@ test('a chat whose subagents all finished shows no subagent toggle', async ({ pa
   await expect(done).toBeVisible()
   await expect(done.locator('.helpers-toggle')).toHaveCount(0)
   await expect(done.locator('.worker-count')).toHaveCount(0)
+  await expect(done.locator('.work-worker')).toHaveCount(0)
+  await expect(done).not.toHaveClass(/has-workers/)
 })
 
 test('Enter on a subagent control opens nothing but what it names, even with its chat selected', async ({ page }) => {
