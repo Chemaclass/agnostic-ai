@@ -239,7 +239,7 @@ func TestPacksRemove_OutsideAProjectNamesItButStillRemovesAStrayPack(t *testing.
 
 	// An older version installed packs in such a folder.
 	writeFile(t, filepath.Join("pk", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
-	if err := runPacksAdd(".", "./pk", "", &bytes.Buffer{}); err != nil {
+	if err := runPacksAdd(t.Context(), ".", "./pk", "", &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := runCLI(t, "packs", "remove", "pk"); err != nil {

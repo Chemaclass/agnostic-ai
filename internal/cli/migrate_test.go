@@ -27,7 +27,7 @@ func migrationFixture(t *testing.T, id string) string {
 		t.Fatalf("migration %s has no fixture at testdata/migrate/%s: %v", id, id, err)
 	}
 	dir := testutil.TempCwd(t)
-	if err := copyTree(src, dir); err != nil {
+	if err := copyTree(t.Context(), src, dir); err != nil {
 		t.Fatal(err)
 	}
 	return dir
@@ -87,7 +87,7 @@ func TestMigrate_EveryUserMigrationKeepsSyncedOutputAndIsIdempotent(t *testing.T
 			if _, err := os.Stat(src); err != nil {
 				t.Fatalf("migration %s has no user fixture at testdata/migrate-global/%s; mark it ProjectOnly if the user source never had its old form: %v", m.ID, m.ID, err)
 			}
-			if err := copyTree(src, source); err != nil {
+			if err := copyTree(t.Context(), src, source); err != nil {
 				t.Fatal(err)
 			}
 			silence(t)
@@ -121,7 +121,7 @@ func userMigrationFixture(t *testing.T, id string) string {
 		t.Fatal(err)
 	}
 	_, source := userAgentTestHome(t)
-	if err := copyTree(src, source); err != nil {
+	if err := copyTree(t.Context(), src, source); err != nil {
 		t.Fatal(err)
 	}
 	silence(t)
@@ -216,7 +216,7 @@ func TestMigrate_UserRewritesTheHomeAndLocalLayerAndKeepsModes(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, source := userAgentTestHome(t)
-	if err := copyTree(src, source); err != nil {
+	if err := copyTree(t.Context(), src, source); err != nil {
 		t.Fatal(err)
 	}
 	silence(t)

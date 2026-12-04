@@ -21,7 +21,7 @@ func TestPacksAdd_SaysReinstalledForAnInstalledPack(t *testing.T) {
 
 	var out bytes.Buffer
 	for range 2 {
-		if err := runPacksAdd(root, src, "", &out); err != nil {
+		if err := runPacksAdd(t.Context(), root, src, "", &out); err != nil {
 			t.Fatalf("add: %v", err)
 		}
 	}
@@ -41,7 +41,7 @@ func TestPacksAdd_SaysReinstalledForAnInstalledPack(t *testing.T) {
 
 func TestPacksAdd_AMissingFolderNamesTheErrorOnce(t *testing.T) {
 	root := testutil.TempCwd(t)
-	err := runPacksAdd(root, "./nope", "", &bytes.Buffer{})
+	err := runPacksAdd(t.Context(), root, "./nope", "", &bytes.Buffer{})
 	if err == nil || strings.Count(err.Error(), "nope") != 1 {
 		t.Errorf("add ./nope: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestPacksAdd_ALocalPathKeepsItsAtSign(t *testing.T) {
 	writeFile(t, filepath.Join(root, "my@pack", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
 
 	var out bytes.Buffer
-	if err := runPacksAdd(root, "./my@pack", "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, "./my@pack", "", &out); err != nil {
 		t.Fatalf("add ./my@pack: %v", err)
 	}
 	lock, err := readPacksLock(root)
@@ -79,7 +79,7 @@ func TestPacksAdd_ALocalPathKeepsItsAtSign(t *testing.T) {
 
 	// A path with a ref that worked before still installs the folder.
 	writeFile(t, filepath.Join(root, "plain", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
-	if err := runPacksAdd(root, "./plain@v1", "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, "./plain@v1", "", &out); err != nil {
 		t.Fatalf("add ./plain@v1: %v", err)
 	}
 	if !dirExists(filepath.Join(root, packsDir, "plain")) {
@@ -97,7 +97,7 @@ func TestPacksAdd_ALocalPackKeepsExecuteBitsAndDropsItsGitFolder(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(root, "mypack", ".git", "HEAD"), "ref: refs/heads/main\n")
 
-	if err := runPacksAdd(root, "./mypack", "", &bytes.Buffer{}); err != nil {
+	if err := runPacksAdd(t.Context(), root, "./mypack", "", &bytes.Buffer{}); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	installed := filepath.Join(root, packsDir, "mypack")
@@ -125,7 +125,7 @@ func TestPacksAdd_ABareLocalFolderAsksForDotSlash(t *testing.T) {
 
 	for _, source := range []string{"mypack", "my@pack", "mypack@v1"} {
 		want := "./" + strings.TrimSuffix(source, "@v1")
-		err := runPacksAdd(root, source, "", &bytes.Buffer{})
+		err := runPacksAdd(t.Context(), root, source, "", &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), "is a local folder; write "+want) {
 			t.Errorf("add %s: err = %v, want the hint to write %s", source, err, want)
 		}
@@ -138,12 +138,15 @@ func TestPacksAdd_ABareLocalFolderAsksForDotSlash(t *testing.T) {
 func TestPacksUpdate_AnUnknownNameFailsWhenNoPackIsInstalled(t *testing.T) {
 	root := testutil.TempCwd(t)
 	var out bytes.Buffer
-	err := runPacksUpdate(root, "nope", false, &out)
+	err := runPacksUpdate(t.Context(), root, "nope", false, &out)
 	if err == nil || !strings.Contains(err.Error(), `"nope" not installed`) {
 		t.Errorf("update nope with no lockfile: err = %v, out = %q", err, out.String())
 	}
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Errorf("update with no name and no packs should pass: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, defaultBaseDir)); !os.IsNotExist(err) {
+		t.Errorf("update with no pack state changed the project, stat error = %v", err)
 	}
 }
 
@@ -184,7 +187,7 @@ func TestPacks_AddAndRemoveNameTheSyncThatFollows(t *testing.T) {
 	writeFile(t, filepath.Join(root, "pk", "rules", "r.md"), "---\ndescription: r\n---\nR.\n")
 
 	var out bytes.Buffer
-	if err := runPacksAdd(root, "./pk", "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, "./pk", "", &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := out.String(); !strings.HasPrefix(got, "✓ added pk; run agnostic-ai sync ") {
@@ -205,7 +208,7 @@ func TestGitClone_AFailedCloneHidesTheExitStatus(t *testing.T) {
 	}
 	silence(t)
 	missing := filepath.Join(t.TempDir(), "no-such-repo")
-	_, err := gitClone("file://"+filepath.ToSlash(missing), "", filepath.Join(t.TempDir(), "dest"))
+	_, err := gitClone(t.Context(), "file://"+filepath.ToSlash(missing), "", filepath.Join(t.TempDir(), "dest"))
 	var exit *exec.ExitError
 	if err == nil || err.Error() != "git clone failed (see the git output above)" || !errors.As(err, &exit) {
 		t.Errorf("gitClone of a missing repository: %v", err)
@@ -232,7 +235,7 @@ func TestPacksAdd_AMissingNestedPathNeverInstallsItsPrefix(t *testing.T) {
 	writeFile(t, filepath.Join(root, "team", "rules", "r.md"), "---\ndescription: r\n---\nTeam.\n")
 	writeFile(t, filepath.Join(root, "mine", "rules", "r.md"), "---\ndescription: r\n---\nMine.\n")
 	var out bytes.Buffer
-	if err := runPacksAdd(root, "./mine", "rules", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, "./mine", "rules", &out); err != nil {
 		t.Fatal(err)
 	}
 	lockBefore, err := os.ReadFile(filepath.Join(root, packsLockfile))
@@ -240,7 +243,7 @@ func TestPacksAdd_AMissingNestedPathNeverInstallsItsPrefix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = runPacksAdd(root, "./team@work/rules", "", &out)
+	err = runPacksAdd(t.Context(), root, "./team@work/rules", "", &out)
 	if err == nil || !strings.Contains(err.Error(), "./team@work/rules does not exist") {
 		t.Fatalf("add ./team@work/rules: err = %v, want the whole path reported missing", err)
 	}
@@ -262,7 +265,7 @@ func TestPacksAdd_RefusesASourceWithAPasswordBeforeAnyWrite(t *testing.T) {
 		"https://bot:s3cret@example.com/org/repo@v1",
 		"ssh://bot:s3cret@example.com/org/repo",
 	} {
-		err := runPacksAdd(root, source, "", &bytes.Buffer{})
+		err := runPacksAdd(t.Context(), root, source, "", &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), "password for host example.com") || !strings.Contains(err.Error(), "credential helper") {
 			t.Errorf("add of a source with a password: err = %v", err)
 		}
@@ -352,7 +355,7 @@ func TestSourcePassword_EverySourceFormIsCheckedAndMasked(t *testing.T) {
 			if !c.secret {
 				continue
 			}
-			err := runPacksAdd(root, source, "", &bytes.Buffer{})
+			err := runPacksAdd(t.Context(), root, source, "", &bytes.Buffer{})
 			if err == nil || !strings.Contains(err.Error(), "user name or password for host example.com") {
 				t.Errorf("add %q: err = %v, want the credential refusal", source, err)
 			} else if strings.Contains(err.Error(), "cret") || strings.Contains(err.Error(), "bot") || strings.Contains(err.Error(), "org/repo") {
@@ -386,7 +389,7 @@ func TestPacksUpdate_ALinkOutOfALocalPackFailsAndKeepsTheInstall(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	var out bytes.Buffer
-	if err := runPacksAdd(root, "./pk", "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, "./pk", "", &out); err != nil {
 		t.Fatalf("add with a link inside the pack: %v", err)
 	}
 	installed := filepath.Join(root, packsDir, "pk")
@@ -406,8 +409,8 @@ func TestPacksUpdate_ALinkOutOfALocalPackFailsAndKeepsTheInstall(t *testing.T) {
 	}
 
 	for name, run := range map[string]func() error{
-		"update": func() error { return runPacksUpdate(root, "pk", false, &out) },
-		"add":    func() error { return runPacksAdd(root, "./pk", "", &out) },
+		"update": func() error { return runPacksUpdate(t.Context(), root, "pk", false, &out) },
+		"add":    func() error { return runPacksAdd(t.Context(), root, "./pk", "", &out) },
 	} {
 		err := run()
 		if err == nil || !strings.Contains(err.Error(), "leak.md is a link that leads outside the pack folder") {

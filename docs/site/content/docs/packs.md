@@ -50,7 +50,9 @@ agnostic-ai packs remove superpowers
 <details>
 <summary>What update refuses to install</summary>
 
-The lockfile comes from the repository, so `update` checks every entry before it changes any file. It stops on a pack name that starts with a dot or is not a single folder name, and on a Git source other than `https://`, `ssh://`, `git@host:path`, or a host path such as `github.com/foo/bar`. It skips a pack from a local folder outside the project and prints the `packs add` command that refreshes it; `packs update <name>` stops with that command instead. `packs add` refuses the same names and Git sources.
+The lockfile comes from the repository, so `update` checks every entry before fetching replacements. It stops on a pack name that starts with a dot or is not a single folder name, and on a Git source other than `https://`, `ssh://`, `git@host:path`, or a host path such as `github.com/foo/bar`. It skips a pack from a local folder outside the project and prints the `packs add` command that refreshes it; `packs update <name>` stops with that command instead. `packs add` refuses the same names and Git sources.
+
+If you interrupt a fetch, the installed pack and its lockfile entry stay as they were. The next `packs add` or `packs update` clears abandoned staging folders and restores a saved previous pack when it can identify the destination and that folder is missing. If recovery needs your help, the error names the folder with the saved pack.
 
 </details>
 

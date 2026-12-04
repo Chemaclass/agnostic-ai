@@ -14,10 +14,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
-func runOwnedWorktreeSetup(ctx context.Context, cmd *exec.Cmd) error {
+func runOwnedCommand(ctx context.Context, cmd *exec.Cmd) error {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
-		return fmt.Errorf("create setup job: %w", err)
+		return fmt.Errorf("create process job: %w", err)
 	}
 	defer func() { _ = windows.CloseHandle(job) }()
 	if err := ownedprocess.SetJobLimit(job, windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE); err != nil {
@@ -29,7 +29,7 @@ func runOwnedWorktreeSetup(ctx context.Context, cmd *exec.Cmd) error {
 	stop := func() error {
 		ownership.Lock()
 		defer ownership.Unlock()
-		return terminateWorktreeSetupJob(job, cmd, assigned)
+		return terminateCommandJob(job, cmd, assigned)
 	}
 	cmd.Cancel = stop
 	ownership.Lock()
@@ -58,7 +58,7 @@ func runOwnedWorktreeSetup(ctx context.Context, cmd *exec.Cmd) error {
 	return nil
 }
 
-func terminateWorktreeSetupJob(job windows.Handle, cmd *exec.Cmd, assigned bool) error {
+func terminateCommandJob(job windows.Handle, cmd *exec.Cmd, assigned bool) error {
 	jobErr := windows.TerminateJobObject(job, 1)
 	if assigned && jobErr == nil {
 		return nil
