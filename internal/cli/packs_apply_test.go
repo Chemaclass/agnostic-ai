@@ -258,7 +258,8 @@ func TestUse_AdoptsUnrelatedEntriesAndDefersSyncWhileAppliedEntriesRemain(t *tes
 		t.Fatalf("preview adoption: %v\n%s\n%s", previewErr, previewOutput, preview)
 	}
 	wantPackAdoptionSteps(t, preview)
-	if !strings.Contains(preview, "would create agnostic-ai.yaml") || !strings.Contains(preview, ".agnostic-ai/mcps/other.yaml") || strings.Contains(preview, "sync plan:") {
+	otherSpec := filepath.Join(".agnostic-ai", "mcps", "other.yaml")
+	if !strings.Contains(preview, "would create agnostic-ai.yaml") || !strings.Contains(preview, otherSpec) || strings.Contains(preview, "sync plan:") {
 		t.Errorf("expected config and import plans with deferred sync:\n%s", preview)
 	}
 	assertPackAdoptionFiles(t, before)
@@ -273,7 +274,7 @@ func TestUse_AdoptsUnrelatedEntriesAndDefersSyncWhileAppliedEntriesRemain(t *tes
 	if got := readFile(t, "agnostic-ai.yaml"); !strings.Contains(got, "claude") {
 		t.Errorf("adoption did not configure Claude: %s", got)
 	}
-	if got := readFile(t, ".agnostic-ai/mcps/other.yaml"); !strings.Contains(got, "fixture-other") {
+	if got := readFile(t, otherSpec); !strings.Contains(got, "fixture-other") {
 		t.Errorf("adoption did not import the unrelated server: %s", got)
 	}
 	mustNotExist(t, ".agnostic-ai/mcps/library-demo.yaml", ".agnostic-ai/skills/guide")
