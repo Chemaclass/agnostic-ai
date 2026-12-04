@@ -18,7 +18,7 @@ func TestUpdateAttempt_ReplacesCurrentMetadataWhileAReaderIsOpen(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = reader.Close() })
 	second := startResultAttempt(t, dir, "0.98.0", updateAppInstall, false)
-	if got, _ := readUpdateAttempt(dir); got != second {
+	if got := readUpdateAttempt(dir); got != second {
 		t.Errorf("current attempt = %+v, want %+v", got, second)
 	}
 	data, err := io.ReadAll(reader)
