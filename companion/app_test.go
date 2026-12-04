@@ -132,16 +132,23 @@ func TestAppMenu_OffersUpdatesAndInstallAboveHideAndQuit(t *testing.T) {
 
 // fakeTerminalCommand is the agnostic-ai command a terminal-installed
 // companion runs: a script that answers update-status with status and
-// fails upgrade with failure. It returns the file that holds each call's arguments.
-func fakeTerminalCommand(t *testing.T, status, failure string) (calls string) {
+// fails upgrade, recording outcome for 0.97.0 when one is given. It
+// returns the file that holds each call's arguments.
+func fakeTerminalCommand(t *testing.T, status, outcome string) (calls string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake command is a shell script")
 	}
 	dir := t.TempDir()
 	command, calls := filepath.Join(dir, binaryName), filepath.Join(dir, "calls")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> %s\nif [ \"$1\" = companion ]; then printf '%%s\\n' %s; exit 0; fi\nprintf '%%s\\n' %s >&2\nexit 1\n",
-		shellQuote(calls), shellQuote(status), shellQuote(failure))
+	record := ""
+	if outcome != "" {
+		record = fmt.Sprintf(`{"version":"0.97.0","install":"terminal","step":"upgrading","outcome":%q}`, outcome)
+	}
+	script := fmt.Sprintf("#!/bin/sh\necho \"$@\" >> %s\nif [ \"$1\" = companion ]; then printf '%%s\\n' %s; exit 0; fi\n"+
+		"if [ -n %s ]; then printf '%%s\\n' %s > \"$AGNOSTIC_AI_COMPANION_UPDATE_RESULT\"; fi\n"+
+		"echo 'A diagnostic whose wording can change.' >&2\nexit 1\n",
+		shellQuote(calls), shellQuote(status), shellQuote(record), shellQuote(record))
 	if err := os.WriteFile(command, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +275,7 @@ func TestTerminalUpdate_OffersTheSelectedNPMCommandOrPackageManagerGuidance(t *t
 			t.Cleanup(func() { terminalOneClick = previous })
 			terminalOneClick = tc.macOS
 			payload := fmt.Sprintf(`{"installed":"0.96.0","latest":"0.97.0","method":%q,"command":%q,"oneClick":%t,"confirmsRelease":true}`, tc.method, tc.command, tc.oneClick)
-			calls := fakeTerminalCommand(t, payload, "npm: command not found")
+			calls := fakeTerminalCommand(t, payload, "")
 			s, _, _, _ := menuShell(t)
 			s.appCommands.checkUpdates(t.Context())
 
@@ -298,9 +305,10 @@ func TestTerminalUpdate_AnNPMFailureKeepsTheCommandOnlyBeforeNPMStarts(t *testin
 	for _, tc := range []struct {
 		name, outcome, command string
 	}{
-		{"npm missing", `upgrade: install in npm prefix /tmp/npm prefix A: exec: "npm": executable file not found in $PATH`, targeted},
-		{"npm exited", "upgrade: install in npm prefix /tmp/npm prefix A: exit status 1", ""},
-		{"companion refresh failed", "CLI upgrade succeeded, but companion update failed: start the companion: open failed. Retry with: agnostic-ai companion install", ""},
+		{"npm missing", "npm-not-started", targeted},
+		{"npm exited", "failed", ""},
+		{"companion refresh failed", "cli-upgraded-companion-start-failed", ""},
+		{"an updater that records no result", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withVersion(t, "0.96.0")
@@ -308,7 +316,7 @@ func TestTerminalUpdate_AnNPMFailureKeepsTheCommandOnlyBeforeNPMStarts(t *testin
 			t.Cleanup(func() { terminalOneClick = previous })
 			terminalOneClick = true
 			payload := fmt.Sprintf(`{"installed":"0.96.0","latest":"0.97.0","method":"npm","command":%q,"oneClick":true,"confirmsRelease":true}`, targeted)
-			fakeTerminalCommand(t, payload, "Terminal update failed: "+tc.outcome)
+			fakeTerminalCommand(t, payload, tc.outcome)
 			s, _, _, _ := menuShell(t)
 			s.appCommands.checkUpdates(t.Context())
 			done := make(chan updateStatus, 1)
@@ -327,8 +335,8 @@ func TestTerminalUpdate_AnNPMFailureKeepsTheCommandOnlyBeforeNPMStarts(t *testin
 					t.Errorf("failed status = %+v; want command %q and manual=%t", got, tc.command, tc.command == "")
 				}
 				raw, _ := os.ReadFile(got.Log)
-				if !strings.HasPrefix(string(raw), terminalTarget+"0.97.0.\n"+npmTargetLine+"\n") {
-					t.Errorf("log = %q; want the npm update marker at the start", raw)
+				if !strings.HasPrefix(string(raw), "Companion update attempt: "+updateResultPrefix) {
+					t.Errorf("log = %q; want the attempt marker at the start", raw)
 				}
 			case <-time.After(5 * time.Second):
 				t.Error("update did not fail")
@@ -342,11 +350,9 @@ func TestTerminalUpdate_RecoveryForTargetedNPMRequiresAFreshCheck(t *testing.T) 
 	fakeTerminalCommand(t, `{"installed":"0.96.0","latest":"0.97.0","method":"npm","oneClick":false}`, "")
 	s, _, _, _ := menuShell(t)
 	path := s.appCommands.logPath()
-	log := "Updating the terminal companion to 0.97.0.\nUpdating with a verified npm prefix.\n" +
-		"Terminal update failed: CLI upgrade succeeded, but companion update failed: start the companion: open failed.\n"
-	if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dir := filepath.Dir(path)
+	attempt := startResultAttempt(t, dir, "0.97.0", updateTerminalInstall, true)
+	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, "upgrading", "cli-upgraded-companion-start-failed"})
 	s.appCommands.current = failedUpdateAfterRestart(path, true)
 	got := s.updateStatus()
 	if got.State != updateFailed || got.Version != "0.97.0" || !got.Manual || got.Command != "" || got.Log != path {
@@ -399,13 +405,30 @@ func TestTerminalUpdate_SaysWhenUpgradeLeftTheCompanionRunning(t *testing.T) {
 	}
 }
 
+func TestTerminalUpdate_AFailureWithNoResultRequiresAFreshCheck(t *testing.T) {
+	withVersion(t, "0.96.0")
+	fakeTerminalCommand(t, `{"installed":"0.96.0","latest":"0.97.0","method":"homebrew","oneClick":true,"confirmsRelease":true}`, "")
+	s, _, _, _ := menuShell(t)
+	s.appCommands.current = updateStatus{State: updateAvailable, Version: "0.97.0"}
+
+	s.appCommands.update("0.97.0")
+
+	got := s.updateStatus()
+	if got.State != updateFailed || got.Reason != "the update command failed" || !got.Manual || got.Command != "" || got.Log == "" {
+		t.Errorf("status = %+v; want a failure with the log that needs a new check", got)
+	}
+	if rec := post(s, "/api/update/start"); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "check for updates again") {
+		t.Errorf("start = %d %s; want a conflict requiring a new check", rec.Code, rec.Body)
+	}
+}
+
 func TestTerminalUpdate_RunsUpgradeAndNamesThePackageManagerDelay(t *testing.T) {
 	previous := terminalOneClick
 	t.Cleanup(func() { terminalOneClick = previous })
 	terminalOneClick = true
 	withVersion(t, "0.96.0")
 	calls := fakeTerminalCommand(t, `{"installed":"0.96.0","latest":"0.97.0","method":"homebrew","oneClick":true,"confirmsRelease":true}`,
-		"Error: the CLI is still 0.96.0: Homebrew does not serve 0.97.0 yet. Run agnostic-ai upgrade again later")
+		"package-not-published")
 	s, _, _, _ := menuShell(t)
 	s.appCommands.checkUpdates(t.Context())
 	done := make(chan updateStatus, 8)
@@ -600,7 +623,17 @@ func TestStartUpdate_FollowsTheStepsAndNamesTheFailure(t *testing.T) {
 	}
 	s, feed, _ := updateShell(t, "0.97.0", nil)
 	s.appCommands.checkUpdates(t.Context())
-	script := "#!/bin/sh\necho 'Downloading agnostic-ai 0.97.0.'\nsleep 0.4\necho 'Checking the downloaded app.'\nsleep 0.4\necho 'codesign: invalid signature' >&2\nexit 1\n"
+	const script = `#!/bin/sh
+record() {
+    printf '{"version":"0.97.0","install":"app","step":"%s","outcome":"%s"}\n' "$1" "$2" > "$AGNOSTIC_AI_COMPANION_UPDATE_RESULT"
+}
+sleep 0.4
+record verifying running
+sleep 0.4
+record verifying signature-invalid
+echo 'A diagnostic whose wording can change.' >&2
+exit 1
+`
 	if err := os.WriteFile(s.appCommands.command, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -626,77 +659,6 @@ func TestStartUpdate_FollowsTheStepsAndNamesTheFailure(t *testing.T) {
 	}
 	if label := updateLabel("Check for updates", got); label != "Update to v0.97.0" {
 		t.Errorf("after a failure the entry reads %q", label)
-	}
-}
-
-func TestStartUpdate_UsesTheStructuredFailureInsteadOfTheLog(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake updater is a shell script")
-	}
-	withVersion(t, "0.96.0")
-	s, feed, _ := updateShell(t, "0.97.0", nil)
-	s.appCommands.checkUpdates(t.Context())
-	const script = `#!/bin/sh
-if [ -n "${AGNOSTIC_AI_COMPANION_UPDATE_RESULT:-}" ]; then
-    umask 077
-    printf '%s\n' '{"version":"0.97.0","install":"app","step":"verifying","outcome":"signature-invalid"}' > "$AGNOSTIC_AI_COMPANION_UPDATE_RESULT"
-fi
-printf '%s\n' 'Earlier download diagnostic: checksum mismatch.' 'The signer verification rejected the new app.' >&2
-exit 1
-`
-	if err := os.WriteFile(s.appCommands.command, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-
-	if rec := post(s, "/api/update/start"); rec.Code != http.StatusNoContent {
-		t.Fatalf("POST /api/update/start = %d %s", rec.Code, rec.Body)
-	}
-
-	waitFor(t, "the update to fail", func() bool { return feed.last().State == updateFailed })
-	got := feed.last()
-	if got.Version != "0.97.0" || got.Reason != "the downloaded app failed its signature check" || got.Log != s.appCommands.logPath() {
-		t.Errorf("failed status = %+v, want the signature failure for the offered release with the log path", got)
-	}
-}
-
-func TestUpdateFailureReason_NamesTheCheckInPlainWords(t *testing.T) {
-	for _, tc := range []struct{ log, step, want string }{
-		{"prepare /A.app: agnostic-companion_darwin_arm64.dmg: checksum mismatch", updateDownloading, "the download did not match its checksum"},
-		{"x.dmg: build provenance did not verify: gh said no", updateDownloading, "the download's build provenance did not verify"},
-		{"codesign: exit status 1", updateVerifying, "the downloaded app failed its signature check"},
-		{`/A.app: companion version "0.96.0", expected 0.97.0`, updateVerifying, "the download is not the version it should be"},
-		{`checksums.txt: Get "https://github.com/x/checksums.txt": dial tcp: lookup github.com: no such host`, updateDownloading, "the release could not be downloaded. Check your connection"},
-		{"x.dmg: download: 404 Not Found", updateDownloading, "the release could not be downloaded. Check your connection"},
-		{"/Volumes/Agnostic Companion/Agnostic Companion.app cannot be updated where it is (read-only file system). Move the app to Applications, open it from there, then update", updateDownloading, "the app is not in a folder that can be updated. Move it to Applications, open it from there, then update"},
-		{"/A/.companion-update-1/Agnostic Companion.app is not signed by this project: codesign: exit status 3", updateVerifying, "the download is not signed by this project"},
-		{"/A.app: the app that runs is not signed with a project certificate. Download the new disk image by hand once", updateVerifying, "the app that runs is not signed by this project. Download the new disk image by hand once"},
-		{"checksums.txt: invalid checksum for x.dmg", updateDownloading, "the release's checksum list could not be read"},
-		{"x.dmg: v0.1.0 predates build provenance, which starts at v0.50.0", updateDownloading, "the update command failed"},
-		{"replace /A.app: permission denied", updateRestarting, "the update command failed"},
-		{"Restarting the companion.\nCould not replace the companion app.\nStarted the earlier companion.\nError: replace /A.app: permission denied", updateRestarting, "the new app could not replace the earlier one, which was kept"},
-		{"Restarting the companion.\nSwapped the companion app.\nCould not start the updated companion.\nRestored the earlier companion.\nStarted the earlier companion.\n", updateRestarting, "the updated companion could not start, so the earlier one was restored"},
-		{"Restarting the companion.\nSwapped the companion app.\nCould not start the updated companion.\n", updateRestarting, "the updated companion could not restart"},
-		{"Restarting the companion.\nCould not replace the companion app.\nCould not start the earlier companion.\n", updateRestarting, "the earlier companion could not restart. Open it again"},
-		{"Restarting the companion.\nSwapped the companion app.\nCould not start the updated companion.\nRestored the earlier companion.\nCould not start the earlier companion.\n", updateRestarting, "the earlier companion could not restart. Open it again"},
-		{"Restarting the companion.\nCould not replace the companion app.\nCould not restore the earlier companion. rename failed\n", updateRestarting, "the earlier companion could not be restored. See the log for its saved location"},
-		{"→ brew update && brew upgrade --cask Chemaclass/tap/agnostic-ai\nsh: brew: command not found\nError: upgrade: run brew: exit status 127", updateDownloading, "the package manager could not run from the companion"},
-	} {
-		if got := updateFailureReason(tc.log, tc.step); got != tc.want {
-			t.Errorf("updateFailureReason(%q) = %q; want %q", tc.log, got, tc.want)
-		}
-	}
-}
-
-func TestUpdateStep_IsTheLastStepTheLogNames(t *testing.T) {
-	for _, tc := range []struct{ log, want string }{
-		{"", updateDownloading},
-		{"Downloading agnostic-ai 0.97.0.\n", updateDownloading},
-		{"Downloading agnostic-ai 0.97.0.\nBuild provenance verified.\nChecking the downloaded app.\n", updateVerifying},
-		{"Downloading agnostic-ai 0.97.0.\nChecking the downloaded app.\nRestarting the companion.\n", updateRestarting},
-	} {
-		if got := updateStep(tc.log); got != tc.want {
-			t.Errorf("updateStep(%q) = %q; want %q", tc.log, got, tc.want)
-		}
 	}
 }
 
@@ -775,67 +737,18 @@ func TestDiskImageUpdate_AManualCheckAsksTheCLIToRefresh(t *testing.T) {
 	}
 }
 
-func TestFailedUpdateAfterRestart_ShowsARollbackOnceOnTheNextStart(t *testing.T) {
-	withVersion(t, "0.96.0")
-	for _, tc := range []struct {
-		name, log string
-		want      updateStatus
-	}{
-		{"rollback", "Downloading agnostic-ai 0.97.0.\nChecking the downloaded app.\nRestarting the companion.\nError: replace /A.app: permission denied\n",
-			updateStatus{State: updateFailed, Version: "0.97.0", Reason: "the update command failed"}},
-		{"finished", "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nReplaced the companion app.\n", updateStatus{State: updateIdle}},
-		{"failed before the restart", "Downloading agnostic-ai 0.97.0.\nError: checksum mismatch\n", updateStatus{State: updateIdle}},
-		{"no log", "", updateStatus{State: updateIdle}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "companion-update.log")
-			if tc.log != "" {
-				if err := os.WriteFile(path, []byte(tc.log), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.want.State == updateFailed {
-				tc.want.Log = path
-			}
-
-			if got := failedUpdateAfterRestart(path, false); got != tc.want {
-				t.Errorf("first start = %+v; want %+v", got, tc.want)
-			}
-			if got := failedUpdateAfterRestart(path, false); got.State != updateIdle {
-				t.Errorf("second start = %+v; want idle", got)
-			}
-		})
-	}
-}
-
 func TestFailedUpdateAfterRestart_StaysThroughTheAutomaticCheckAtStart(t *testing.T) {
 	withVersion(t, "0.96.0")
 	s, _ := bundledScript(t, `{"installed":"0.96.0","latest":"0.97.0","method":"binary","oneClick":true,"image":true}`)
-	log := "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nError: replace /A.app: permission denied\n"
-	if err := os.WriteFile(s.appCommands.logPath(), []byte(log), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	dir := filepath.Dir(s.appCommands.logPath())
+	attempt := startResultAttempt(t, dir, "0.97.0", updateAppInstall, false)
+	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, updateRestarting, "replacement-kept"})
 	s.appCommands.current = failedUpdateAfterRestart(s.appCommands.logPath(), s.appCommands.app == "")
 
 	s.appCommands.checkUpdates(t.Context())
 
-	if got := s.updateStatus(); got.State != updateFailed || got.Reason != "the update command failed" {
+	if got := s.updateStatus(); got.State != updateFailed || got.Reason != "the new app could not replace the earlier one, which was kept" {
 		t.Errorf("after the start check, status = %+v; want the failure kept", got)
-	}
-}
-
-func TestFailedUpdateAfterRestart_IgnoresAnUpdateNotNewerThanThisVersion(t *testing.T) {
-	for _, running := range []string{"0.97.0", "0.98.0", "0.100.0"} {
-		t.Run(running, func(t *testing.T) {
-			withVersion(t, running)
-			path := filepath.Join(t.TempDir(), "companion-update.log")
-			if err := os.WriteFile(path, []byte("Downloading agnostic-ai 0.97.0.\nRestarting the companion.\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if got := failedUpdateAfterRestart(path, false); got.State != updateIdle {
-				t.Errorf("status = %+v; want idle", got)
-			}
-		})
 	}
 }
 
@@ -852,20 +765,20 @@ func TestTerminalUpdate_DoesNotOfferAReleaseOlderThanTheInstalledCLI(t *testing.
 func TestFailedUpdateAfterRestart_UsesExplicitOutcomes(t *testing.T) {
 	withVersion(t, "0.97.0")
 	for _, tc := range []struct {
-		name, log, reason, command string
+		name, install, step, outcome, reason, command string
 	}{
-		{"failed DMG restore", "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nSwapped the companion app.\nCould not start the updated companion.\nCould not restore the earlier companion.\n", "the earlier companion could not be restored. See the log for its saved location", ""},
-		{"terminal launch failed", "Updating the terminal companion to 0.97.0.\nTerminal update failed: CLI upgrade succeeded, but companion update failed: start the companion: open failed\n", "the CLI was upgraded, but the companion could not restart", upgradeCommand},
-		{"terminal launch restored", "Updating the terminal companion to 0.97.0.\nCould not start the updated companion.\nRestored the earlier companion.\nCould not install the updated companion: start the companion: open failed\nStarted the earlier companion.\n", "the updated companion could not start, so the earlier one was restored", upgradeCommand},
-		{"terminal upgrade finished", "Updating the terminal companion to 0.97.0.\nTerminal update completed.\n", "", ""},
-		{"terminal upgrade in progress", "Updating the terminal companion to 0.97.0.\n", "", ""},
+		{"failed DMG restore", updateAppInstall, updateRestarting, "restore-failed", "the earlier companion could not be restored. See the log for its saved location", ""},
+		{"terminal launch failed", updateTerminalInstall, "upgrading", "cli-upgraded-companion-start-failed", "the CLI was upgraded, but the companion could not restart", upgradeCommand},
+		{"terminal launch restored", updateTerminalInstall, "upgrading", "updated-app-restored", "the updated companion could not start, so the earlier one was restored", upgradeCommand},
+		{"terminal upgrade finished", updateTerminalInstall, "upgrading", "success", "", ""},
+		{"terminal upgrade in progress", updateTerminalInstall, "upgrading", "running", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "companion-update.log")
-			if err := os.WriteFile(path, []byte(tc.log), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			terminal := strings.HasPrefix(tc.log, terminalTarget)
+			dir := t.TempDir()
+			path := filepath.Join(dir, "companion-update.log")
+			attempt := startResultAttempt(t, dir, "0.97.0", tc.install, false)
+			writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, tc.step, tc.outcome})
+			terminal := tc.install == updateTerminalInstall
 			if wrong := failedUpdateAfterRestart(path, !terminal); wrong.State != updateIdle {
 				t.Errorf("other install type got status %+v; want idle", wrong)
 			}
@@ -883,15 +796,15 @@ func TestFailedUpdateAfterRestart_UsesExplicitOutcomes(t *testing.T) {
 
 func TestFailedUpdateAfterRestart_SaysWhetherTheEarlierAppWasKeptOrRestored(t *testing.T) {
 	withVersion(t, "0.96.0")
-	for _, tc := range []struct{ name, log, reason string }{
-		{"swap failed", "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nCould not replace the companion app.\nStarted the earlier companion.\n", "the new app could not replace the earlier one, which was kept"},
-		{"rolled back", "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nSwapped the companion app.\nCould not start the updated companion.\nRestored the earlier companion.\nStarted the earlier companion.\n", "the updated companion could not start, so the earlier one was restored"},
+	for _, tc := range []struct{ outcome, reason string }{
+		{"replacement-kept", "the new app could not replace the earlier one, which was kept"},
+		{"updated-app-restored", "the updated companion could not start, so the earlier one was restored"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "companion-update.log")
-			if err := os.WriteFile(path, []byte(tc.log), 0o600); err != nil {
-				t.Fatal(err)
-			}
+		t.Run(tc.outcome, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "companion-update.log")
+			attempt := startResultAttempt(t, dir, "0.97.0", updateAppInstall, false)
+			writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, updateRestarting, tc.outcome})
 			if got := failedUpdateAfterRestart(path, false); got.State != updateFailed || got.Version != "0.97.0" || got.Reason != tc.reason || got.Log != path {
 				t.Errorf("status = %+v; want %q with the log path", got, tc.reason)
 			}
@@ -936,7 +849,7 @@ func TestTerminalUpdate_LegacyCLIUsesCopyCommand(t *testing.T) {
 
 func TestTerminalUpdate_ClearsTheOfferWhenTheReleaseChanges(t *testing.T) {
 	withVersion(t, "0.96.0")
-	fakeTerminalCommand(t, `{}`, "Terminal update failed: release changed since confirmation: approved 0.97.0, latest 0.98.0")
+	fakeTerminalCommand(t, `{}`, "release-changed")
 	s, _, _, _ := menuShell(t)
 	var last updateStatus
 	s.tellUpdate = func(status updateStatus) { last = status }

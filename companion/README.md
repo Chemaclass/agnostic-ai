@@ -76,8 +76,6 @@ The steps are `downloading`, `verifying`, `upgrading` and `restarting`. The log 
 | Replacement or restart failed | `replacement-kept`, `restore-failed`, `updated-app-start-failed`, `updated-app-restored`, `earlier-app-start-failed`, `cli-upgraded-companion-start-failed`, `current-cli-companion-start-failed` |
 | Other command failure | `failed` |
 
-During the first release with this result file, the Companion reads the older CLI's log if that CLI leaves the result file empty. Remove the fallback in the next release.
-
 ## Use it
 
 - **Drag** the circle anywhere. An open list follows it and keeps your search.

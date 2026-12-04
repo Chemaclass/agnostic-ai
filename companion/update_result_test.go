@@ -42,21 +42,51 @@ func TestFailedUpdateAfterRestart_UsesOnlyTheCurrentStructuredAttempt(t *testing
 	}
 }
 
-func TestFailedUpdateAfterRestart_RecoversALegacyAttemptAfterAStructuredOne(t *testing.T) {
+func TestFailedUpdateAfterRestart_IgnoresTheLogOfAnUpdaterThatWroteNoResult(t *testing.T) {
+	withVersion(t, "0.96.0")
+	const appLog = "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nCould not replace the companion app.\n"
+	const terminalLog = "Updating the terminal companion to 0.97.0.\nCould not install the updated companion: archive is missing\n"
+	for _, tc := range []struct {
+		name, log, attempt string
+		terminal           bool
+	}{
+		{name: "app with an empty result", log: appLog, attempt: updateAppInstall},
+		{name: "terminal with an empty result", log: terminalLog, attempt: updateTerminalInstall, terminal: true},
+		{name: "app with no attempt", log: appLog},
+		{name: "terminal with no attempt", log: terminalLog, terminal: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "companion-update.log")
+			log := tc.log
+			if tc.attempt != "" {
+				log = startResultAttempt(t, dir, "0.97.0", tc.attempt, false).logMarker() + "\n" + log
+			}
+			if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := failedUpdateAfterRestart(path, tc.terminal); got != (updateStatus{State: updateIdle}) {
+				t.Errorf("status = %+v, want idle", got)
+			}
+		})
+	}
+}
+
+func TestFailedUpdateAfterRestart_IgnoresAnAttemptWhoseLogAnotherUpdateReplaced(t *testing.T) {
 	withVersion(t, "0.96.0")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "companion-update.log")
 	attempt := startResultAttempt(t, dir, "0.97.0", updateTerminalInstall, false)
-	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, "upgrading", "success"})
-	if _, err := attempt.markShown(dir); err != nil {
+	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, "upgrading", "install-failed"})
+	if err := os.WriteFile(path, []byte("Updating the terminal companion to 0.98.0.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(terminalTarget+"0.98.0.\nCould not install the updated companion: archive is missing\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if got := failedUpdateAfterRestart(path, true); got != (updateStatus{State: updateIdle}) {
+		t.Errorf("status = %+v, want idle", got)
 	}
-	got := failedUpdateAfterRestart(path, true)
-	if got.State != updateFailed || got.Version != "0.98.0" {
-		t.Errorf("legacy attempt after reinstall = %+v, want the 0.98.0 failure", got)
+	if attempt.shown(dir) {
+		t.Error("the replaced attempt was marked as shown")
 	}
 }
 
