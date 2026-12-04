@@ -422,7 +422,7 @@ func markSkillOverrideEntries(report *skillOverrideReport, set map[string]bool, 
 // sets in skillOverrides to its string value. Sync and lint report an
 // overlay that does not parse.
 func claudeOverlaySkillOverrides() map[string]string {
-	data, err := os.ReadFile(claudeOverlayPath("."))
+	data, err := adapters.ReadOverlay(claudeOverlayPath("."))
 	if err != nil {
 		return nil
 	}
