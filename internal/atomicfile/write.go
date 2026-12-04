@@ -44,7 +44,8 @@ func WriteMode(path string, data []byte, mode fs.FileMode) error {
 // WriteUnflushed is Write without saving the new file to disk before the
 // rename. A failed write still leaves the old bytes, but a power loss
 // right after may leave the file empty. It suits many files at once,
-// where a flush per file costs milliseconds each.
+// where a flush per file costs milliseconds each; Flush then saves them
+// together.
 func WriteUnflushed(path string, data []byte, defaultMode fs.FileMode) error {
 	return WritePreparedUnflushed(path, data, defaultMode, false, nil)
 }
