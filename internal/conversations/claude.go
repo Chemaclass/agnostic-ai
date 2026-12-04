@@ -108,15 +108,12 @@ type runsOn struct {
 // visit keeps the values of an agent line, both from the same line. A
 // synthetic line, such as an API error, names no model the session runs on.
 func (r *runsOn) visit(line claudeLine) {
-	if line.Type != "assistant" || line.IsSidechain != r.subagent || line.Message == nil || line.Message.Model == "<synthetic>" {
+	if line.Type != "assistant" || line.IsSidechain != r.subagent || line.Message == nil {
 		return
 	}
-	effort := firstNonEmpty(line.Effort, line.PerTurnEffort)
-	if line.Message.Model != "" {
-		r.model, r.effort = line.Message.Model, effort
-		return
+	if model := line.Message.Model; model != "" && model != "<synthetic>" {
+		r.model, r.effort = model, firstNonEmpty(line.Effort, line.PerTurnEffort)
 	}
-	setLast(&r.effort, effort)
 }
 
 // fromPerson reports whether a user line is the person's own: a
@@ -521,6 +518,10 @@ func (s *Scanner) claudeMeta(file string) (claudeMeta, bool) {
 			meta.pending = replies.waitingCall()
 			meta.workingSince = replies.workingSince
 		}
+	}
+	// A compaction can leave the last agent line beyond the look back.
+	if meta.ran.model == "" {
+		meta.ran = s.claude[file].meta.ran
 	}
 	if meta.cwd == "" || meta.entrypoint == "" {
 		streamClaudeMetadata(file, &meta)

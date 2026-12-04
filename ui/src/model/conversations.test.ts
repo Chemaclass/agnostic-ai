@@ -640,9 +640,11 @@ describe('subagents', () => {
   })
 
   it('shortens the model ids it knows, shows others as is, and names nothing when neither value is known', () => {
-    expect(runsOnOf({ model: 'claude-opus-5-5', effort: 'high' })).toEqual({ label: 'Opus 5.5 · high', full: 'Model claude-opus-5-5, high effort', model: 'Opus 5.5', effort: 'high' })
+    expect(runsOnOf({ model: 'claude-opus-5-5', effort: 'high' })).toEqual({ label: 'Opus 5.5 · high', full: 'Model claude-opus-5-5, high effort', short: 'Opus 5.5', effort: 'high' })
     expect(runsOnOf({ model: 'claude-haiku-5-5-20261001' })?.label).toBe('Haiku 5.5')
     expect(runsOnOf({ model: 'gpt-6.2-sol', effort: 'ultra' })?.label).toBe('Sol 6.2 · ultra')
+    expect(runsOnOf({ model: 'gpt-6-astra', effort: 'low' })?.label).toBe('Astra 6 · low')
+    expect(runsOnOf({ model: 'gpt-6.2-luna' })?.label).toBe('Luna 6.2')
     expect(runsOnOf({ model: 'gpt-5-mini' })?.label).toBe('gpt-5-mini')
     expect(runsOnOf({ effort: 'high' })).toEqual({ label: 'high', full: 'High effort', effort: 'high' })
     expect(runsOnOf({})).toBeUndefined()
@@ -660,6 +662,7 @@ describe('subagents', () => {
     expect(helperOpenRequest(parent, helper({ tool: 'codex', id: 'thread' }), 'zed')).toEqual({ tool: 'codex', id: 'thread', editor: 'zed' })
     expect(helperTooltip(helper({}))).toBe('Open the chat it runs in, and show how to reach this subagent')
     expect(helperTooltip(helper({ tool: 'codex' }))).toBe('Open this Codex thread')
+    expect(helperTooltip(helper({ model: 'claude-sonnet-5-5', effort: 'low' }))).toBe('Open the chat it runs in, and show how to reach this subagent\nModel claude-sonnet-5-5, low effort')
   })
 
   it('keeps only subagents that name a known tool and an id', () => {

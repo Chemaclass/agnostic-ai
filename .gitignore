@@ -211,3 +211,6 @@ WARP.md
 
 # TypeScript build caches.
 *.tsbuildinfo
+
+# Python bytecode caches.
+__pycache__/

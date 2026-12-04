@@ -3303,7 +3303,8 @@ test('only Needs you offers mark all as read, and its rows do not repeat the hea
 test('a row names the model and effort of its latest turn, and the folder outlasts the model in a narrow panel', async ({ page }) => {
   await openPanel(page)
   const working = row(page, 'Refactor the search index')
-  await expect(working.locator('.meta-model')).toHaveText(' · Opus 5.5 · high')
+  await expect(working.locator('.meta-model')).toHaveText(' · Opus 5.5')
+  await expect(working.locator('.meta-effort')).toHaveText(' · high')
   await expect(working).toHaveAttribute('data-tooltip', /\nModel claude-opus-5-5, high effort$/)
   await expect(working).toHaveAttribute('aria-description', /Model claude-opus-5-5, high effort/)
   await expect(row(page, 'Approve the database migration').locator('.meta-model')).toHaveCount(0)
@@ -3311,12 +3312,14 @@ test('a row names the model and effort of its latest turn, and the folder outlas
   await page.setViewportSize({ width: 340, height: 624 })
   const folder = working.locator('.meta-text')
   const model = working.locator('.meta-model')
+  const effort = working.locator('.meta-effort')
   const [folderBox, modelBox, modelScroll] = await Promise.all([
     folder.evaluate((node) => ({ shown: node.clientWidth, full: node.scrollWidth })),
     model.evaluate((node) => ({ shown: node.clientWidth, full: node.scrollWidth })),
     model.evaluate((node) => node.scrollWidth > node.clientWidth),
   ])
   expect(modelScroll, 'the model shortens first').toBe(true)
+  expect(await effort.evaluate((node) => node.scrollWidth <= node.clientWidth), 'the effort stays whole').toBe(true)
   expect(folderBox.shown, `the folder keeps its width while the model shortens (model ${modelBox.shown}/${modelBox.full})`).toBe(folderBox.full)
 })
 

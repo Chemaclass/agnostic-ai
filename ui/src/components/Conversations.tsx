@@ -769,7 +769,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
             <span className="sr-only">{badge.description}</span>
           </Badge>}
           <span className="conversation-tool" title={`${toolLabel}, ${appLabel(conversation.app)}`}>{toolLabel}<span className="sr-only">, {appLabel(conversation.app)}</span></span>
-          {ran && <span className="conversation-model" title={ran.full}><span aria-hidden="true">{ran.model && <span className="conversation-model-label">{ran.model}</span>}{ran.model && ran.effort && ' · '}{ran.effort}</span><span className="sr-only">{ran.full}</span></span>}
+          {ran && <span className="conversation-model" title={ran.full}><span aria-hidden="true">{ran.short && <span className="conversation-model-label">{ran.short}</span>}{ran.short && ran.effort && ' · '}{ran.effort}</span><span className="sr-only">{ran.full}</span></span>}
           {place && <span className="conversation-place">{place}</span>}
           {conversation.folder && <span className="conversation-folder" title={conversation.folder}>{baseName(conversation.folder)}</span>}
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}

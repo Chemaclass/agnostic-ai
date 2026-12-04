@@ -320,7 +320,7 @@ function claimChip(conversation, text) {
   return chip
 }
 
-/** `runsOn`, when known, follows the tool and is the first part to shorten in a narrow panel. */
+/** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
 function appendDetails(meta, details, time, chip, cpu, runsOn) {
   if (!time && !chip && !cpu && !runsOn) {
     meta.append(details.join(' · '))
@@ -329,7 +329,9 @@ function appendDetails(meta, details, time, chip, cpu, runsOn) {
   meta.classList.add('has-parts')
   if (runsOn) {
     const [tool, ...rest] = details
-    meta.append(element('span', 'meta-tool', tool), element('span', 'meta-model', ' · ' + runsOn.label))
+    meta.append(element('span', 'meta-tool', tool))
+    if (runsOn.short) meta.append(element('span', 'meta-model', ' · ' + runsOn.short))
+    if (runsOn.effort) meta.append(element('span', 'meta-effort', ' · ' + runsOn.effort))
     if (rest.length > 0) meta.append(element('span', 'meta-text', ' · ' + rest.join(' · ')))
   } else {
     meta.append(element('span', 'meta-text', details.join(' · ')))

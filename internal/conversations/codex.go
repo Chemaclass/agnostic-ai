@@ -627,8 +627,8 @@ func newestNumbered(dir string, pattern *regexp.Regexp) string {
 }
 
 // codexRanOnPage sets the model and effort of the page's Codex rows from
-// the end of each rollout, read once while the rollout stays the same.
-// A live row was read with its turn.
+// the end of each rollout, read once while the rollout and the thread
+// index stay the same. A live row was read with its turn.
 func (s *Scanner) codexRanOnPage(page []Conversation) {
 	for i := range page {
 		c := &page[i]
@@ -636,31 +636,40 @@ func (s *Scanner) codexRanOnPage(page []Conversation) {
 			continue
 		}
 		ran := c.indexRan
-		if _, err := os.Stat(c.rollout); c.rollout == "" || err != nil {
+		stamp := fileStamp(c.rollout)
+		entry, known := s.codexRan[c.rollout]
+		switch {
+		case c.rollout == "" || stamp == fileStamp(""):
 			delete(s.codexRan, c.rollout)
-		} else if stamp := fileStamp(c.rollout); s.codexRan[c.rollout].stamp == stamp {
-			ran = s.codexRan[c.rollout].value
-		} else {
+		case known && entry.stamp == stamp && entry.value.index == c.indexRan:
+			ran = entry.value.ran
+		default:
 			ran = s.keepCodexRan(c.rollout, stamp, codexTurnOf(c.rollout).ran, c.indexRan)
 		}
 		c.Model, c.Effort = ran.model, ran.effort
 	}
 }
 
-// keepCodexRan records what a rollout read at stamp runs on. A tail with
-// no turn context, as late in a long turn, keeps the value read before,
-// or else the thread index's.
+// codexRanEntry is what a rollout runs on, and the thread index's value
+// when that was read.
+type codexRanEntry struct {
+	ran, index runsOn
+}
+
+// keepCodexRan records what a rollout read at stamp runs on. Many tails
+// hold no turn context: those keep the value read before while the thread
+// index names the same one, or else take the index's.
 func (s *Scanner) keepCodexRan(rollout, stamp string, tail, index runsOn) runsOn {
 	ran := tail
-	if ran == (runsOn{}) {
-		ran = s.codexRan[rollout].value
+	if before := s.codexRan[rollout].value; ran == (runsOn{}) && before.index == index {
+		ran = before.ran
 	}
 	if ran == (runsOn{}) {
 		ran = index
 	}
 	if s.codexRan == nil {
-		s.codexRan = map[string]cached[runsOn]{}
+		s.codexRan = map[string]cached[codexRanEntry]{}
 	}
-	s.codexRan[rollout] = cached[runsOn]{stamp: stamp, value: ran}
+	s.codexRan[rollout] = cached[codexRanEntry]{stamp: stamp, value: codexRanEntry{ran: ran, index: index}}
 	return ran
 }

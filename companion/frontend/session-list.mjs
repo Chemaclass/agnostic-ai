@@ -295,7 +295,7 @@ export function compactAge(elapsed) {
 }
 
 const CLAUDE_MODEL = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/
-const GPT_MODEL = /^gpt-(\d+(?:\.\d+)?)-(sol|terra)$/
+const GPT_MODEL = /^gpt-(\d+(?:\.\d+)?)-(sol|terra|astra|luna)$/
 
 /** @param {string} word */
 const capitalized = (word) => word.charAt(0).toUpperCase() + word.slice(1)
@@ -315,15 +315,15 @@ export function shortModelOf(id) {
 
 /**
  * What a session or subagent runs on, as its tool recorded it: `label` is "Opus 5.5 · high" for the meta line, from
- * `model` (the short name) and `effort`; `full` names the whole model id and the effort for a tooltip and a screen
+ * `short` (the model's short name) and `effort`; `full` names the whole model id and the effort for a tooltip and a screen
  * reader. Undefined when neither is known.
  * @param {{ model?: string, effort?: string }} row
- * @returns {{ label: string, full: string, model?: string, effort?: string } | undefined}
+ * @returns {{ label: string, full: string, short?: string, effort?: string } | undefined}
  */
 export function runsOnOf({ model, effort }) {
   if (!model && !effort) return undefined
   const short = model ? shortModelOf(model) : undefined
   const label = [short, effort].filter(Boolean).join(' · ')
   const full = [model && `Model ${model}`, effort && `${effort} effort`].filter(Boolean).join(', ')
-  return { label, full: capitalized(full), ...(short ? { model: short } : {}), ...(effort ? { effort } : {}) }
+  return { label, full: capitalized(full), ...(short ? { short } : {}), ...(effort ? { effort } : {}) }
 }

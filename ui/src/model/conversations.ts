@@ -436,7 +436,8 @@ export function helperOpenRequest(parent: Conversation, helper: ConversationHelp
 }
 
 export function helperTooltip(helper: ConversationHelper): string {
-  return helper.tool === 'codex' ? 'Open this Codex thread' : 'Open the chat it runs in, and show how to reach this subagent'
+  const open = helper.tool === 'codex' ? 'Open this Codex thread' : 'Open the chat it runs in, and show how to reach this subagent'
+  return [open, runsOnOf(helper)?.full].filter(Boolean).join('\n')
 }
 
 export function isConversationProcessRef(value: unknown): value is ConversationProcessRef {

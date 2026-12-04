@@ -2468,12 +2468,13 @@ button:focus-visible {
 
 .meta-time,
 .meta-cpu,
-.meta-tool {
+.meta-tool,
+.meta-effort {
   flex: none;
   white-space: pre;
 }
 
-/* The model gives way before the folder in a narrow panel. */
+/* The model name gives way before the folder in a narrow panel. */
 .meta-model {
   flex-shrink: 10000;
   min-width: 0;

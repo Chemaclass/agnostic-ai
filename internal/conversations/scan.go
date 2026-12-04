@@ -112,7 +112,7 @@ type Scanner struct {
 	claudeAgentTails map[string]cached[claudeAgentTail]
 	codexWorkers     map[string]*nativeLog[codexTurn]
 	// codexRan holds the model and effort of the rollouts pages showed.
-	codexRan          map[string]cached[runsOn]
+	codexRan          map[string]cached[codexRanEntry]
 	cursorAgents      map[string]cached[cursorAgentMeta]
 	cursorTranscripts map[string]cached[texts]
 	// cursorSlugs caches the folders each cursor-agent project slug

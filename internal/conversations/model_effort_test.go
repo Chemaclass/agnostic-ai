@@ -48,8 +48,9 @@ func TestClaudeMeta_KeepsTheModelAndEffortOfTheLatestTurn(t *testing.T) {
 		t.Errorf("after a switch the row must show the latest turn, actual %+v", meta.ran)
 	}
 
-	write(t, file, prompt+agentTurn(t, "", ""))
-	if meta, _ := scanner.claudeMeta(file); meta.ran != (runsOn{}) {
+	bare := filepath.Join(stores.ClaudeDir, "projects", "demo", "bare.jsonl")
+	write(t, bare, prompt+agentTurn(t, "", ""))
+	if meta, _ := scanner.claudeMeta(bare); meta.ran != (runsOn{}) {
 		t.Errorf("a transcript without the fields must leave both empty, actual %+v", meta.ran)
 	}
 }
@@ -177,5 +178,116 @@ func TestScan_FallsBackToTheCodexIndexWhenTheRolloutTailHoldsNoTurnContext(t *te
 
 	if c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), id); c.Model != "gpt-6.2-sol" || c.Effort != "xhigh" {
 		t.Errorf("a fresh scanner whose tail read finds no turn context must use the index, actual %q %q", c.Model, c.Effort)
+	}
+}
+
+func TestScan_ShowsTheModelAndEffortOfAClaudeCodeSession(t *testing.T) {
+	scanner, stores := testScanner(t, nil, fakeProcesses{})
+	file := filepath.Join(stores.ClaudeDir, "projects", "demo", idSafari+".jsonl")
+	perTurn := jsonLine(t, obj{"type": "assistant", "timestamp": "2026-11-14T09:00:00Z", "perTurnEffort": "max", "message": obj{"role": "assistant", "model": "claude-opus-5-5", "content": []obj{{"type": "text", "text": "Done."}}}})
+	write(t, file, jsonLine(t, typedPrompt("Fix the parser"))+perTurn)
+
+	if c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), idSafari); c.Model != "claude-opus-5-5" || c.Effort != "max" {
+		t.Errorf("the row must carry the model and the effort set for one turn, actual %q %q", c.Model, c.Effort)
+	}
+}
+
+func TestClaudeMeta_KeepsTheModelWhenACompactionPushesItBeyondTheLookBack(t *testing.T) {
+	scanner, stores := testScanner(t, nil, fakeProcesses{})
+	scanner.claude = map[string]claudeCacheEntry{}
+	file := filepath.Join(stores.ClaudeDir, "projects", "demo", idSafari+".jsonl")
+	start := jsonLine(t, typedPrompt("Fix the parser")) + agentTurn(t, "claude-opus-5-5", "high")
+	write(t, file, start)
+	scanner.claudeMeta(file)
+
+	write(t, file, start+jsonLine(t, toolResultLine(strings.Repeat("x", claudeReplyWindow+claudeWindow))))
+
+	if meta, _ := scanner.claudeMeta(file); meta.ran != (runsOn{model: "claude-opus-5-5", effort: "high"}) {
+		t.Errorf("a read that finds no agent line must keep the value read before, actual %+v", meta.ran)
+	}
+}
+
+func TestCodexRan_ReadsARolloutAgainOnlyWhenItChanges(t *testing.T) {
+	scanner, _ := testScanner(t, nil, fakeProcesses{})
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	turn := func(model string) string {
+		return fmt.Sprintf(`{"type":"turn_context","payload":{"model":%q,"effort":"high"}}`, model) + "\n"
+	}
+	write(t, path, turn("gpt-6.2-sol"))
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := []Conversation{{Tool: ToolCodex, ID: "a", rollout: path}}
+	scanner.codexRanOnPage(page)
+
+	// Same size and time: the scanner must not notice the new content.
+	write(t, path, turn("gpt-6.2-air"))
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	scanner.codexRanOnPage(page)
+	if page[0].Model != "gpt-6.2-sol" {
+		t.Errorf("an unchanged rollout must not be read again, actual %q", page[0].Model)
+	}
+
+	write(t, path, turn("gpt-6.2-sol")+turn("gpt-6.2-terra"))
+	scanner.codexRanOnPage(page)
+	if page[0].Model != "gpt-6.2-terra" {
+		t.Errorf("a changed rollout must be read again, actual %q", page[0].Model)
+	}
+}
+
+func TestCodexRan_TakesTheIndexValueOnceItChanges(t *testing.T) {
+	scanner, _ := testScanner(t, nil, fakeProcesses{})
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	before, after := runsOn{model: "gpt-6.2-sol", effort: "high"}, runsOn{model: "gpt-6.2-terra", effort: "low"}
+
+	scanner.keepCodexRan(path, "1", runsOn{model: "gpt-6.2-sol", effort: "ultra"}, before)
+	if ran := scanner.keepCodexRan(path, "2", runsOn{}, before); ran.effort != "ultra" {
+		t.Errorf("an unchanged index must keep the value read from the rollout, actual %+v", ran)
+	}
+	if ran := scanner.keepCodexRan(path, "3", runsOn{}, after); ran != after {
+		t.Errorf("a changed index is newer than the value read before, actual %+v", ran)
+	}
+}
+
+func TestScan_ShowsTheIndexValueOfALiveCodexThreadWithNoTurnContext(t *testing.T) {
+	const live, gone = "99999999-9999-4999-8999-999999999999", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	codexDir := filepath.Join(t.TempDir(), ".codex")
+	rollout := func(id string) string {
+		return filepath.Join(codexDir, "sessions", "2026", "11", "07", "rollout-"+id+".jsonl")
+	}
+	thread := func(id string) string {
+		return fmt.Sprintf(`{"id":%q,"cwd":"/tmp/app","created_at_ms":1762500000000,"updated_at_ms":1762510000000,"originator":"codex-tui","source":"cli","name":"Thread","rollout_path":%q,"model":"gpt-6.2-sol","reasoning_effort":"xhigh"}`, id, rollout(id))
+	}
+	threads := []string{thread(live), thread(gone)}
+	scanner, stores := testScanner(t, func(_ context.Context, db, query string) ([]json.RawMessage, error) {
+		var rows []json.RawMessage
+		if filepath.Base(db) == "state_5.sqlite" && strings.Contains(query, "FROM threads") {
+			for _, row := range threads {
+				rows = append(rows, json.RawMessage(row))
+			}
+		}
+		return rows, nil
+	}, fakeProcesses{held: map[string]int{live + ".lock": 1}})
+	stores.CodexDir = codexDir
+	scanner.Stores = stores
+	write(t, filepath.Join(codexDir, "state_5.sqlite"), "")
+	write(t, filepath.Join(codexDir, "thread-writer-locks", live+".lock"), "")
+	write(t, rollout(live), `{"type":"event_msg","payload":{"type":"task_started"}}`+"\n")
+	write(t, rollout(gone), `{"type":"turn_context","payload":{"model":"gpt-6.2-terra","effort":"low"}}`+"\n")
+
+	if c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), live); c.Model != "gpt-6.2-sol" || c.Effort != "xhigh" {
+		t.Errorf("a live thread whose tail holds no turn context must use the index, actual %q %q", c.Model, c.Effort)
+	}
+	if _, ok := scanner.codexRan[rollout(gone)]; !ok {
+		t.Fatal("the closed thread on the page must be cached")
+	}
+
+	threads = threads[:1]
+	scanner.Scan(context.Background(), ScanOptions{})
+	if _, ok := scanner.codexRan[rollout(gone)]; ok {
+		t.Error("a thread that left the index must leave the cache")
 	}
 }
