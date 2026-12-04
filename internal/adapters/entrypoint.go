@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -29,9 +30,8 @@ func SharedInstructionsMirror(target string) string {
 // (re-exported from the emit layer).
 const ProjectLocalEntryPointPath = emit.ProjectLocalEntryPointPath
 
-// EntryPointPath returns the project-relative entry-point file for
-// target, honoring outputs.<target>.file. Returns "" for targets
-// without an entry-point convention.
+// EntryPointPath returns the project-relative entry-point file for target,
+// honoring outputs.<target>.file even when the target has no default path.
 func EntryPointPath(cfg *config.Config, target string) string {
 	return emit.EntryPointPath(cfg, target)
 }
@@ -46,7 +46,13 @@ func EntryPointReaders(cfg *config.Config, target string) []string {
 // entry-point files across every known target, sorted. Used by import to
 // detect a sibling entry-point that sync would overwrite.
 func ConventionalEntryPointPaths() []string {
-	return emit.ConventionalEntryPointPaths()
+	paths := make(map[string]struct{})
+	for target := range registry {
+		if path := defaultEntryPointPathFor(target); path != "" {
+			paths[path] = struct{}{}
+		}
+	}
+	return slices.Sorted(maps.Keys(paths))
 }
 
 func init() {
@@ -56,6 +62,16 @@ func init() {
 	emit.RulesImportDirFor = rulesImportDirFor
 	emit.FileImportSupportFor = fileImportSupportFor
 	emit.PathRuleEntryPointFor = pathRuleEntryPointFor
+	emit.DefaultEntryPointPathFor = defaultEntryPointPathFor
+}
+
+func defaultEntryPointPathFor(target string) string {
+	adapter, _ := Get(target)
+	declaration, ok := adapter.(interface{ DefaultEntryPointPath() string })
+	if !ok {
+		return ""
+	}
+	return declaration.DefaultEntryPointPath()
 }
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {

@@ -2,7 +2,6 @@ package emit
 
 import (
 	"path/filepath"
-	"slices"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
@@ -14,76 +13,8 @@ import (
 // hand-edit propagates through `agnostic-ai import` to every consumer.
 const AgnosticEntryPointPath = ".agnostic-ai/AGNOSTIC_AI.md"
 
-// entryPointPaths maps target name to the conventional root entry-point
-// file for that target. Targets absent from the map have no entry-point
-// (they emit only per-file artifacts under their own directory, e.g.
-// cursor's .cursor/rules/<name>.mdc).
-//
-// zed is the one target whose path is not the vendor's preferred file.
-// Zed reads "the first matching file in this list"
-// (zed.dev/docs/ai/instructions), first match wins with no merge:
-// `.rules`, `.cursorrules`, `.windsurfrules`, `.clinerules`,
-// `.github/copilot-instructions.md`, `AGENT.md`, `AGENTS.md`,
-// `CLAUDE.md`, `GEMINI.md`. AGENTS.md sits at rank 7, behind copilot's
-// entry-point at rank 5, and that file carries the pointer body only
-// (copilot delivers rules through `.github/instructions/`, so it is
-// absent from inlineRulesTargets). Enabling both targets handed Zed a
-// file with no rule bodies in it and every rule silently stopped
-// applying (#624). `.rules` is rank 1, so nothing agnostic-ai emits
-// can outrank it. See TestVendorLookupOrder_WinningFileCarriesRules.
-var entryPointPaths = map[string]string{
-	"codebuddy":   "CODEBUDDY.md",
-	"claude":      "CLAUDE.md",
-	"codex":       "AGENTS.md",
-	"vibe":        "AGENTS.md",
-	"kimi":        ".kimi-code/AGENTS.md",
-	"amp":         "AGENTS.md",
-	"warp":        "AGENTS.md",
-	"cline":       "AGENTS.md",
-	"windsurf":    "AGENTS.md",
-	"junie":       "AGENTS.md",
-	"kiro":        "AGENTS.md",
-	"crush":       "AGENTS.md",
-	"trae":        "AGENTS.md",
-	"jules":       "AGENTS.md",
-	"goose":       "AGENTS.md",
-	"augment":     "AGENTS.md",
-	"qoder":       "AGENTS.md",
-	"pi":          "AGENTS.md",
-	"openhands":   "AGENTS.md",
-	"factory":     "AGENTS.md",
-	"kilo":        "AGENTS.md",
-	"opencode":    "AGENTS.md",
-	"gemini":      "GEMINI.md",
-	"qwen":        "QWEN.md",
-	"aider":       "CONVENTIONS.md",
-	"zed":         ".rules",
-	"copilot":     CopilotInstructionsFile,
-	"antigravity": ".agents/AGENTS.md",
-}
-
-// ConventionalEntryPointPaths returns the distinct conventional root
-// entry-point files across every known target (CLAUDE.md, AGENTS.md,
-// GEMINI.md, ...), sorted for stable output. Output-path overrides are
-// ignored: the set drives import's detection of a hand-authored sibling
-// entry-point that sync would otherwise overwrite (#415).
-func ConventionalEntryPointPaths() []string {
-	seen := make(map[string]struct{}, len(entryPointPaths))
-	out := make([]string, 0, len(entryPointPaths))
-	for _, p := range entryPointPaths {
-		if _, ok := seen[p]; ok {
-			continue
-		}
-		seen[p] = struct{}{}
-		out = append(out, p)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// EntryPointPath returns the project-relative entry-point file for
-// target, respecting outputs.<target>.file overrides. Returns "" when
-// the target has no entry-point convention.
+// EntryPointPath returns the project-relative entry-point file for target,
+// honoring outputs.<target>.file even when the target has no default path.
 func EntryPointPath(cfg *config.Config, target string) string {
 	if cfg != nil {
 		if o, ok := cfg.Outputs[target]; ok && o.File != "" {
@@ -101,7 +32,7 @@ func EntryPointPath(cfg *config.Config, target string) string {
 			}
 		}
 	}
-	return entryPointPaths[target]
+	return DefaultEntryPointPathFor(target)
 }
 
 // HasLegacyRulesFile reports whether the user opted into the legacy

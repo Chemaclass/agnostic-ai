@@ -2,6 +2,7 @@ package emit
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -54,11 +55,9 @@ func TestVendorLookupOrder_EntryPointIsRead(t *testing.T) {
 }
 
 // TestVendorLookupOrder_WinningFileCarriesRules is the regression guard
-// for #624. entryPointPaths and inlineRulesTargets are independent maps,
-// so a target that is in the first but not the second writes a
-// pointer-only file, and that file can outrank the file carrying the
-// rule bodies in a vendor's lookup order. The vendor then reads the
-// pointer and stops, and every rule silently stops applying.
+// for #624. A pointer-only entry point can outrank the file carrying
+// the rule bodies. The vendor reads the first file and stops, so those
+// rules never apply.
 //
 // Each vendor is paired with every other target because the hazard needs
 // only two enabled targets to bite: whichever pair a user enables, the
@@ -114,9 +113,11 @@ func sortedVendors() []string {
 }
 
 func sortedTargets() []string {
-	out := make([]string, 0, len(entryPointPaths))
-	for t := range entryPointPaths {
-		out = append(out, t)
+	var out []string
+	for line := range strings.SplitSeq(standaloneEntryPointPaths, "\n") {
+		if target, path, ok := strings.Cut(line, "\t"); ok && path != "" {
+			out = append(out, target)
+		}
 	}
 	slices.Sort(out)
 	return out

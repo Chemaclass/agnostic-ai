@@ -36,6 +36,8 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) DefaultEntryPointPath() string { return "CODEBUDDY.md" }
+
 func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 var specVariablePaths = emit.VariablePaths{

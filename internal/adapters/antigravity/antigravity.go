@@ -168,13 +168,7 @@ const (
 	// the matching outputs.antigravity.* key). See the package doc.
 	legacyRulesDir  = ".agent/rules"
 	legacySkillsDir = ".agent/skills"
-	// defaultEntryPointFile and legacyEntryPointFile mirror the
-	// EntryPointPath map in internal/adapters/internal/emit/entrypoint.go
-	// (adapter packages cannot import each other's private state, so the
-	// literal is duplicated the way legacyRulesDir already is). sync
-	// writes defaultEntryPointFile centrally; Emit only sweeps the
-	// pre-#1114 legacy path aside once it carries the agnostic-ai
-	// provenance marker. See the package doc.
+	// Sync writes the default centrally. Emit only migrates generated files at the legacy path.
 	defaultEntryPointFile = ".agents/AGENTS.md"
 	legacyEntryPointFile  = ".agent/AGENTS.md"
 	// defaultAgentsDir is Antigravity's workspace subagent path:
@@ -204,6 +198,8 @@ func New() *Adapter { return &Adapter{} }
 
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
+
+func (Adapter) DefaultEntryPointPath() string { return defaultEntryPointFile }
 
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 

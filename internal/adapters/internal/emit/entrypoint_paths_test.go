@@ -53,3 +53,45 @@ func TestEntryPointPath_MatchesVendorReadPath(t *testing.T) {
 		}
 	}
 }
+
+func TestEntryPointPath_KimiSelectsTheFirstManagedPeer(t *testing.T) {
+	cfg := &config.Config{
+		Targets: []string{"kimi", "acme", "codex"},
+		Outputs: map[string]config.Output{"acme": {File: "./AGENTS.md"}},
+	}
+	if got := EntryPointPath(cfg, "kimi"); got != "./AGENTS.md" {
+		t.Errorf("Kimi path = %q, want the first peer's original spelling", got)
+	}
+	cfg.Outputs["acme"] = config.Output{File: "agents.md"}
+	if got := EntryPointPath(cfg, "kimi"); got != "AGENTS.md" {
+		t.Errorf("Kimi path = %q, want the next peer's exact AGENTS.md", got)
+	}
+	cfg.Sync.Unmanaged = []string{"AGENTS.md"}
+	if got := EntryPointPath(cfg, "kimi"); got != ".kimi-code/AGENTS.md" {
+		t.Errorf("Kimi path with an unmanaged peer = %q, want .kimi-code/AGENTS.md", got)
+	}
+	cfg.Sync.Unmanaged = nil
+	cfg.Outputs["kimi"] = config.Output{File: "./KIMI.md"}
+	if got := EntryPointPath(cfg, "kimi"); got != "./KIMI.md" {
+		t.Errorf("Kimi override = %q, want ./KIMI.md", got)
+	}
+}
+
+func TestEntryPointPath_KeepsOverridesForTargetsWithoutADefault(t *testing.T) {
+	for _, target := range []string{"acme", "continue", "cursor"} {
+		if got := EntryPointPath(nil, target); got != "" {
+			t.Errorf("%s default = %q, want none", target, got)
+		}
+		cfg := &config.Config{Outputs: map[string]config.Output{target: {File: "./PROJECT.md"}}}
+		if got := EntryPointPath(cfg, target); got != "./PROJECT.md" {
+			t.Errorf("%s override = %q, want ./PROJECT.md", target, got)
+		}
+		wantReader := ""
+		if target == "cursor" {
+			wantReader = "AGENTS.md"
+		}
+		if got := RootInstructionsPath(cfg, target); got != wantReader {
+			t.Errorf("%s reader = %q, want %q", target, got, wantReader)
+		}
+	}
+}

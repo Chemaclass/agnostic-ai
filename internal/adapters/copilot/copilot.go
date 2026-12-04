@@ -200,6 +200,8 @@ func New() *Adapter { return &Adapter{} }
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
 
+func (Adapter) DefaultEntryPointPath() string { return emit.CopilotInstructionsFile }
+
 // ProtectedPaths explains why protected paths stay advisory: Copilot's
 // permission rules live only in device-level MDM settings.
 func (Adapter) ProtectedPaths() (enforcement, reason string) {

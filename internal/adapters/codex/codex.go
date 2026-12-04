@@ -160,6 +160,8 @@ func New() *Adapter { return &Adapter{} }
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
 
+func (Adapter) DefaultEntryPointPath() string { return "AGENTS.md" }
+
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
