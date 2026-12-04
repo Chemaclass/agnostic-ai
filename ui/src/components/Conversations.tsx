@@ -928,7 +928,7 @@ function StopShellDialog({ conversation, shell, now, onClose, onResult }: { conv
   )
 }
 
-// Working subagents sit under their chat, newest first. Showing the rest
+// Subagents that work, or wait on their own background work, sit under their chat, newest first. Showing the rest
 // moves the focus to the first one it shows, as its button goes away.
 function Helpers({ conversation, now, pending, onOpen }: { conversation: Conversation; now: Date; pending: boolean; onOpen: (helper: ConversationHelper) => void }) {
   const [showAll, setShowAll] = useState(false)
@@ -943,7 +943,7 @@ function Helpers({ conversation, now, pending, onOpen }: { conversation: Convers
   if (rows.length === 0) return null
   return (
     <div className="conversation-helpers">
-      <ul aria-label="Working subagents">
+      <ul aria-label="Subagents">
         {rows.map((helper, index) => (
           <li key={`${helper.tool}:${helper.id}`}>
             <button ref={index === HELPERS_SHOWN ? firstShown : undefined} type="button" className="conversation-helper" title={helperTooltip(helper)} aria-disabled={pending || undefined} onClick={() => onOpen(helper)}>

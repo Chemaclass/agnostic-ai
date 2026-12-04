@@ -1,6 +1,6 @@
 // The Conversations page groups and nests rows by what needs attention.
 
-import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, runsOnOf, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.mjs'
+import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf as conversationKey, listedHelpersOf, PLAIN_KINDS, runsOnOf, TOOL_LABELS } from '../../../companion/frontend/session-list.mjs'
 import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
 import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell } from '../contract'
 import { plural } from './format'
@@ -403,9 +403,9 @@ export function needsYouReason(conversation: Conversation, now: Date, nameOf?: C
   }
 }
 
-/** The working subagents a chat shows, newest first, and how many more a "Show N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all. */
+/** The subagents a chat shows, those that work and those that wait on their own background work, newest first, and how many more a "Show N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all. */
 export function helperRows(conversation: Conversation, showAll: boolean): { rows: ConversationHelper[]; more: number } {
-  const ordered = workingHelpersOf(conversation).sort(newestFirst)
+  const ordered = listedHelpersOf(conversation).sort(newestFirst)
   if (showAll || ordered.length <= HELPERS_SHOWN) return { rows: ordered, more: 0 }
   return { rows: ordered.slice(0, HELPERS_SHOWN), more: ordered.length - HELPERS_SHOWN }
 }
@@ -415,12 +415,13 @@ export function helperTitle(helper: ConversationHelper): string {
   return helper.title === '' ? 'Untitled subagent' : helper.title
 }
 
-/** "Claude Code · Explore · 12 min ago": the subagent's tool, its agent type when that says something, and how long it has been working or when it last wrote. */
+/** "Claude Code · Explore · 12 min ago": the subagent's tool, its agent type when that says something, and how long it has been working or when it last wrote. One that waits on its own background work says so in place of the time. */
 export function helperDetails(helper: ConversationHelper, now: Date): string {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
   const ran = runsOnOf(helper)
   if (ran) parts.push(ran.label)
+  if (helper.state === 'waiting') return [...parts, HELPER_WAITING_LABEL].join(' · ')
   const elapsed = helper.state === 'working' ? workingElapsed(helper.workingSince, now) : undefined
   parts.push(elapsed === undefined ? relativeTime(helper.updatedAt, now) : workingTime(elapsed))
   return parts.join(' · ')

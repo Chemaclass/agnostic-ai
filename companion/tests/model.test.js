@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, workingHelpersOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -827,7 +827,18 @@ test('offers a resume command only for a Claude Code cloud session with a comman
 
 const helper = (id, state, minutesAgo, extra = {}) => ({ tool: 'claude', id, title: id, state, updatedAt: new Date(Date.parse('2026-11-09T12:00:00Z') - minutesAgo * 60000).toISOString(), ...extra })
 
-test('the subagent toggle counts working subagents only, in plain words, and says whether it is unfolded', () => {
+test('a subagent waiting on its own background work stays listed, is counted with the working ones, and says so', () => {
+  const now = Date.parse('2026-11-09T12:00:00Z')
+  const waiting = helper('h2', 'waiting', 4, { kind: 'Explore', workingSince: '2026-11-09T11:50:00Z' })
+  const mixed = row('a', 'working', { helpers: [helper('h1', 'working', 1), waiting, helper('h3', 'finished', 3)] })
+  assert.deepEqual(listedHelpersOf(mixed).map((h) => h.id), ['h1', 'h2'])
+  assert.equal(helpersToggleOf(mixed, false), '▸ 2 subagents')
+  assert.deepEqual(helperRowsOf(mixed, false).rows.map((node) => node.helper.id), ['h1', 'h2'])
+  assert.equal(helperDetailsOf(waiting, now), 'Claude Code · Explore · waiting on background work')
+  assert.equal(helperDetailsOf(waiting, now, { includeTime: false }), 'Claude Code · Explore')
+})
+
+test('the subagent toggle leaves finished subagents out, in plain words, and says whether it is unfolded', () => {
   assert.equal(helpersToggleOf(row('a', 'working', { helpers: [helper('h', 'working', 1)] }), false), '▸ 1 subagent')
   const mixed = row('a', 'working', { helpers: [helper('h1', 'working', 1), helper('h2', 'working', 2), helper('h3', 'finished', 3)] })
   assert.equal(helpersToggleOf(mixed, false), '▸ 2 subagents')
@@ -836,9 +847,9 @@ test('the subagent toggle counts working subagents only, in plain words, and say
 
 test('a finished subagent leaves the list; a chat whose subagents all finished lists none', () => {
   const done = row('a', 'working', { helpers: [helper('h1', 'finished', 1), helper('h2', 'finished', 2)] })
-  assert.deepEqual(workingHelpersOf(done), [])
+  assert.deepEqual(listedHelpersOf(done), [])
   assert.deepEqual(helperRowsOf(done, true), { rows: [], more: 0 })
-  assert.deepEqual(workingHelpersOf(row('b', 'working')), [], 'a chat without the field lists none')
+  assert.deepEqual(listedHelpersOf(row('b', 'working')), [], 'a chat without the field lists none')
 })
 
 test('shows working subagents newest first, five at most until all are asked for', () => {

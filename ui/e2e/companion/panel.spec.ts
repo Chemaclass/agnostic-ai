@@ -4092,6 +4092,30 @@ test('working turn times advance while the same chat and subagent stay on screen
   await expect(helper.locator('.meta')).toHaveText('Claude Code · Explore · working 1m')
 })
 
+test('a subagent that waits on its own background shell stays under its chat with a still mark and says so', async ({ page }) => {
+  await openPanel(page, 'helper-waiting')
+  const parent = row(page, 'Fix the outside link')
+  // The toggle counts both; only the one that works orbits the chat's mark.
+  await expect(parent.locator('.work-worker')).toHaveCount(1)
+  await parent.getByRole('button', { name: '▸ 2 subagents' }).click()
+  const helpers = page.locator('.helper-row')
+  await expect(helpers.locator('.title')).toHaveText(['Review the diff', 'Run the full gate'])
+  await expect(helpers.locator('.meta')).toHaveText(['Claude Code · reviewer · 1m', 'Claude Code · waiting on background work'])
+  const waiting = helpers.filter({ hasText: 'Run the full gate' })
+  await expect(waiting.locator('.state')).toHaveClass('state is-waiting')
+  await expect(waiting.locator('.work-system')).toHaveCount(0)
+  await expect(waiting.locator('.reply')).toHaveText('The full gate is running.')
+  await expect(helpers.locator('.state.is-working > .work-system')).toHaveCount(1)
+  await expect(waiting).toHaveAttribute('title', 'Open the chat it runs in, and show how to reach this subagent')
+
+  // An idle chat whose only subagent waits still lists it, with nothing orbiting its mark.
+  const idle = row(page, 'Cut the release')
+  await expect(idle.locator('.work-worker')).toHaveCount(0)
+  await expect(idle.locator('.worker-count')).toHaveCount(0)
+  await idle.getByRole('button', { name: '▸ 1 subagent' }).click()
+  await expect(page.locator('.helper-row').filter({ hasText: 'Watch the CI run' }).locator('.meta')).toHaveText('Claude Code · waiting on background work')
+})
+
 test('a chat folds its working subagents out under it, newest first, five at most, and each opens where it lives', async ({ page }) => {
   await openPanel(page, 'helpers')
   const parent = row(page, 'Rename chats')

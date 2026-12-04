@@ -912,7 +912,7 @@ export interface ConversationRoute {
   link?: string
 }
 
-/** An agent a conversation started that is no row of its own and still works. A Claude Code subagent runs inside its conversation and has no route of its own; a Codex one opens with `POST /api/conversations/open` and its own `tool` and `id`. */
+/** An agent a conversation started that is no row of its own and has not finished. A Claude Code subagent runs inside its conversation and has no route of its own; a Codex one opens with `POST /api/conversations/open` and its own `tool` and `id`. */
 export interface ConversationHelper {
   tool: ConversationTool
   id: string
@@ -926,8 +926,8 @@ export interface ConversationHelper {
   model?: string
   /** The effort of a Claude Code subagent's latest turn, from its transcript; omitted when it names none. */
   effort?: string
-  /** Always `working`: a helper that finished is not listed. */
-  state: 'working'
+  /** `waiting`: a Claude Code subagent ended its turn while background work it started, such as a shell, still runs, and wakes when that work reports. It is not counted in `workingSubagents`. A helper that finished is not listed. */
+  state: 'working' | 'waiting'
   /** When the subagent started working, if known. */
   workingSince?: string
   updatedAt: string
@@ -980,9 +980,9 @@ export interface Conversation {
   waiting?: ConversationWaiting
   /** Set with a `waiting` activity that the server read from silence, not from the tool: when the tool last wrote. Local Codex never says it waits, so a turn that wrote nothing for five minutes is taken to wait. Absent for a wait the tool reported. */
   quietSince?: string
-  /** Native working subagents; omitted when activity cannot be established. */
+  /** Native working subagents, without those in `helpers` that wait on their own background work; omitted when activity cannot be established. */
   workingSubagents?: number
-  /** The agents this conversation started that are no rows of their own and still work: its native subagents, and the Codex runs a local Claude Code session started with `codex exec`. Omitted when none works or their states are unknown. */
+  /** The agents this conversation started that are no rows of their own and have not finished: its native subagents, and the Codex runs a local Claude Code session started with `codex exec`. Omitted when none works or waits, or their states are unknown. */
   helpers?: ConversationHelper[]
   stuckShells?: StuckShell[]
   /** The process of a live Claude Code session in a terminal on this computer, which POST /api/conversations/stop-session can end. */

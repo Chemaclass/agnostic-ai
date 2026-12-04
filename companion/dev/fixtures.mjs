@@ -665,6 +665,29 @@ export const FIXTURES = {
       ]
     },
   },
+  'helper-waiting': {
+    label: 'A subagent that ended its turn and waits on its own background shell, beside one that works',
+    conversations: (now) => {
+      const helper = (id, title, minutesAgo, state, extra = {}) => ({ tool: 'claude', id, title, state, updatedAt: new Date(now - minutesAgo * MINUTE).toISOString(), ...extra })
+      return [
+        {
+          ...conversation(now, 'claude', 'waiting-1', 'Fix the outside link', 'working', { minutesAgo: 0 }),
+          // The waiting subagent is listed and not counted as working.
+          workingSubagents: 1,
+          helpers: [
+            helper('agent-review', 'Review the diff', 1, 'working', { kind: 'reviewer' }),
+            helper('agent-gate', 'Run the full gate', 4, 'waiting', { kind: 'general-purpose', reply: 'The full gate is running.' }),
+          ],
+        },
+        {
+          // Nothing works here: the chat's turn ended and its only subagent waits.
+          ...conversation(now, 'claude', 'waiting-2', 'Cut the release', 'active', { minutesAgo: 3 }),
+          workingSubagents: 0,
+          helpers: [helper('agent-ci', 'Watch the CI run', 3, 'waiting', { kind: 'general-purpose' })],
+        },
+      ]
+    },
+  },
   'subagent-tree': {
     label: 'Teammates and subagents as a tree: a pane teammate, a teammate with three levels under it, and a lost parent',
     conversations: (now) => {

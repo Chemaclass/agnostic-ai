@@ -669,12 +669,12 @@ test.describe('conversations', () => {
     const mocks = await mockServer(page, () => ({ json: { opened: true, message } }))
     await page.goto('/')
     const plan = row(page, 'Plan the sync --scope user dry run')
-    const subagents = plan.getByRole('list', { name: 'Working subagents' }).getByRole('listitem')
+    const subagents = plan.getByRole('list', { name: 'Subagents' }).getByRole('listitem')
     await expect(subagents).toHaveCount(2)
     await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Draft the dry run tests', 'Find every caller of writeGlobal'])
     await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · 33 min ago', 'Claude Code · Explore · 38 min ago'])
     await expect(page.locator('li.conversation')).toHaveCount(9)
-    await expect(row(page, 'Add a Conversations page to the local UI').getByRole('list', { name: 'Working subagents' })).toHaveCount(0)
+    await expect(row(page, 'Add a Conversations page to the local UI').getByRole('list', { name: 'Subagents' })).toHaveCount(0)
 
     const explore = plan.getByRole('button', { name: /^Find every caller of writeGlobal/ })
     await expect(explore).toHaveAttribute('title', 'Open the chat it runs in, and show how to reach this subagent')
@@ -724,13 +724,40 @@ test.describe('conversations', () => {
     await expect(working.getByRole('button', { name: 'Copy command for Review the parser' })).toBeVisible()
   })
 
+  test('keeps a subagent that waits on its own background shell listed, and says so', async ({ page }) => {
+    const waits = structuredClone(conversations)
+    waits.conversations[1].workingSubagents = 1
+    waits.conversations[1].helpers = [
+      { tool: 'claude', id: 'agentreview', title: 'Review the diff', kind: 'reviewer', state: 'working', updatedAt: '2026-11-07T14:58:00Z' },
+      { tool: 'claude', id: 'agentgate', title: 'Run the full gate', state: 'waiting', updatedAt: '2026-11-07T14:52:00Z' },
+    ]
+    const mocks = await mockServer(page, opened, () => ({ json: waits }))
+    await page.goto('/')
+    const plan = row(page, 'Plan the sync --scope user dry run')
+    const subagents = plan.getByRole('list', { name: 'Subagents' }).getByRole('listitem')
+    await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Review the diff', 'Run the full gate'])
+    await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · reviewer · 32 min ago', 'Claude Code · waiting on background work'])
+    await plan.getByRole('button', { name: /^Run the full gate/ }).click()
+    expect(mocks.opens.map((open) => open.body)).toEqual([{ tool: 'claude', id: 'c3b8e0d2-61f4-4a9e-8d27-5e0f9a1b7c64', editor: 'cursor', helper: 'agentgate' }])
+  })
+
+  test('lists a waiting subagent under a chat where nothing works', async ({ page }) => {
+    const waits = structuredClone(conversations)
+    waits.conversations[1].workingSubagents = 0
+    waits.conversations[1].helpers = [{ tool: 'claude', id: 'agentgate', title: 'Run the full gate', state: 'waiting', updatedAt: '2026-11-07T14:52:00Z' }]
+    await mockServer(page, opened, () => ({ json: waits }))
+    await page.goto('/')
+    const subagents = row(page, 'Plan the sync --scope user dry run').getByRole('list', { name: 'Subagents' }).getByRole('listitem')
+    await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · waiting on background work'])
+  })
+
   test('shows five subagents and a button for the rest', async ({ page }) => {
     const many = structuredClone(conversations)
     many.conversations[1].helpers = Array.from({ length: 7 }, (_, index) => ({ tool: 'claude', id: `agent${index}`, title: `Subagent ${index}`, state: 'working', updatedAt: `2026-11-07T14:5${index}:00Z` }))
     await mockServer(page, opened, () => ({ json: many }))
     await page.goto('/')
     const plan = row(page, 'Plan the sync --scope user dry run')
-    const subagents = plan.getByRole('list', { name: 'Working subagents' }).getByRole('listitem')
+    const subagents = plan.getByRole('list', { name: 'Subagents' }).getByRole('listitem')
     await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Subagent 6', 'Subagent 5', 'Subagent 4', 'Subagent 3', 'Subagent 2'])
     await plan.getByRole('button', { name: 'Show 2 more subagents' }).click()
     await expect(subagents).toHaveCount(7)

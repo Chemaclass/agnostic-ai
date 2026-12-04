@@ -34,12 +34,16 @@ export const TOOL_LABELS = {
 export const HELPERS_SHOWN = 5
 export const PLAIN_KINDS = new Set(['general-purpose', 'default'])
 
+/** What a subagent's details say in place of a time while it waits on background work it started. */
+export const HELPER_WAITING_LABEL = 'waiting on background work'
+
 /**
+ * The subagents a chat lists: those that work, and those that ended their turn and wait on background work of their own.
  * @template {{ state: string }} T
  * @param {{ helpers?: readonly T[] }} conversation
  */
-export function workingHelpersOf(conversation) {
-  return (conversation.helpers ?? []).filter((helper) => helper.state === 'working')
+export function listedHelpersOf(conversation) {
+  return (conversation.helpers ?? []).filter((helper) => helper.state === 'working' || helper.state === 'waiting')
 }
 
 /** @param {SessionRef} row */

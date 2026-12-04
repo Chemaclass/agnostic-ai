@@ -1,9 +1,9 @@
 // What the list shows, worked out from the rows the shell sends. No DOM here.
 
 export { runsOnOf, shortModelOf } from './session-list.mjs'
-import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, runsOnOf, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.mjs'
+import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf, listedHelpersOf, needsPersonOf, pinnedOf, PLAIN_KINDS, runsOnOf, stateGroupOf, TOOL_LABELS } from './session-list.mjs'
 
-export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, workingHelpersOf }
+export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, listedHelpersOf }
 
 const GROUP_TITLES = {
   pinned: 'Pinned',
@@ -1248,7 +1248,8 @@ export function cpuPercentOf({ activity, app, cpuPercent, live, state, workingSu
 
 /**
  * The toggle on the line under a chat's meta line: "▸ 3 subagents", "▾ 1 subagent" while unfolded, and
- * "▸ 4 subagents, 2 levels" when some run inside others. It counts working subagents only.
+ * "▸ 4 subagents, 2 levels" when some run inside others. It counts the listed subagents: those that work and
+ * those that wait on their own background work.
  */
 export function helpersToggleOf(conversation, open) {
   const { total, depth } = helperTreeOf(conversation)
@@ -1264,13 +1265,13 @@ export function subtreeToggleOf(node, open) {
 }
 
 /**
- * A chat's working subagents as a tree: each under the subagent that started it, newest first on each level.
+ * A chat's listed subagents as a tree: each under the subagent that started it, newest first on each level.
  * One whose parent is not listed, or whose parents lead back to it, sits at the top. No depth limit.
  * Returns the top nodes, each `{ helper, children }`, the total, and how many levels deep the tree goes.
  */
 export function helperTreeOf(conversation) {
-  const working = workingHelpersOf(conversation).sort(byAge)
-  const byId = new Map(working.map((helper) => [helper.id, helper]))
+  const listed = listedHelpersOf(conversation).sort(byAge)
+  const byId = new Map(listed.map((helper) => [helper.id, helper]))
   /** The parent a helper hangs under, or undefined for the top: one in a cycle of parents sits at the top. */
   const parentOf = (helper) => {
     const parent = byId.get(helper.parentId)
@@ -1281,15 +1282,15 @@ export function helperTreeOf(conversation) {
     }
     return parent
   }
-  const nodes = new Map(working.map((helper) => [helper.id, { helper, children: [] }]))
+  const nodes = new Map(listed.map((helper) => [helper.id, { helper, children: [] }]))
   const roots = []
-  for (const helper of working) {
+  for (const helper of listed) {
     const parent = parentOf(helper)
     if (parent) nodes.get(parent.id).children.push(nodes.get(helper.id))
     else roots.push(nodes.get(helper.id))
   }
   const depthOf = (node) => 1 + Math.max(0, ...node.children.map(depthOf))
-  return { roots, total: working.length, depth: Math.max(0, ...roots.map(depthOf)) }
+  return { roots, total: listed.length, depth: Math.max(0, ...roots.map(depthOf)) }
 }
 
 /** Newest first. */
@@ -1298,7 +1299,7 @@ function byAge(a, b) {
 }
 
 /**
- * The top working subagents a chat shows unfolded, newest first, each with the subagents under it, and how many
+ * The top listed subagents a chat shows unfolded, newest first, each with the subagents under it, and how many
  * more top ones a "+N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all.
  * Each row is `{ helper, children }`, as helperTreeOf gives.
  */
@@ -1318,13 +1319,16 @@ export function helperReplyOf(helper) {
   return replyOf(helper)
 }
 
-/** "Claude Code · Explore · Sonnet 5.5 · low · 1m": the subagent's tool, type, model, effort, and age or current turn duration. */
+/**
+ * "Claude Code · Explore · Sonnet 5.5 · low · 1m": the subagent's tool, type, model, effort, and age or current turn
+ * duration. One that waits on its own background work says so in place of the time.
+ */
 export function helperDetailsOf(helper, now, { includeTime = true } = {}) {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
   const runsOn = runsOnOf(helper)
   if (runsOn) parts.push(runsOn.label)
-  if (includeTime) parts.push(workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
+  if (includeTime) parts.push(helper.state === 'waiting' ? HELPER_WAITING_LABEL : workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
   return parts.join(' · ')
 }
 
