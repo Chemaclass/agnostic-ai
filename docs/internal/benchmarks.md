@@ -143,6 +143,37 @@ scripts/bench-commands.sh --project-mailbox \
 
 To measure Unix process replacement separately, build an experimental binary from the cache candidate with only the final launch changed to `exec` in the project directory. Keep the executable, arguments, environment and inherited streams the same. Run it as `--candidate` with the ordinary cache candidate as `--baseline`. Check cancellation, signal exit status and errors when starting the command separately before considering that change for release.
 
+## Built-in mailbox shell probe
+
+Run the shell probe benchmark on Unix with Python 3.9 or newer and Node.js on `PATH`. Use a binary built from current main.
+
+```sh
+bench_output=$(mktemp -d)
+python3 scripts/bench-project-mailbox.py --shell-probe \
+  --baseline /absolute/path/to/agnostic-ai --runs 15 \
+  --samples-file "$bench_output/samples.json"
+```
+
+- `status-quo` runs the frozen Codex user-prompt hook command, including executable discovery, `project --help`, and `exec`.
+- `proposed` runs the same mailbox hook first and probes for `project --help` only after a failure.
+- `baseline` invokes `project -- hook mailbox --target codex` directly with the same project, stdin, and target environment.
+
+The native lane puts a copy of the binary on `PATH`. The source npm lane puts the same binary behind the repository launcher at `node_modules/.bin/agnostic-ai`. Add `--published-project /absolute/path/to/npm-project` to also measure an existing npm installation. The published lane keeps its packaged binary, so compare subjects within each lane.
+
+Each lane uses an empty mailbox in a temporary project and warms each subject once. The sample order rotates and each timed call must exit zero with both output streams empty. The table prints the median and range in microseconds per call. The JSON file keeps samples in round order for paired differences.
+
+Measured on December 4, 2026 on Darwin arm64 with Go 1.27.4 and Node 26.13.1. The native and source npm lanes used main at `ea2cf4b69`, which includes the probe cache. The published lane used `agnostic-ai@0.101.0`. Each lane ran 15 paired rounds. [Measurement notes](https://github.com/Chemaclass/agnostic-ai/issues/4449)
+
+| Launcher | Status quo median (µs) | Proposed median (µs) | Direct baseline median (µs) | Median paired saving (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 41,195 | 34,619 | 24,216 | 6,842 |
+| Source npm | 527,554 | 352,914 | 345,786 | 170,904 |
+| Published npm | 843,989 | 674,845 | 666,968 | 156,067 |
+
+The shipped hook keeps the shell probe. On native v0.82.0, both forms exit 1 and print the upgrade message. The run-first form also exposes the older parser error. Removing `exec` can affect signal and timeout handling. Autosync's silent fallback and Windows PowerShell behavior need separate verification before changing those hooks.
+
+On v0.82.0 the run-first failure path added a median 5,618 µs over 15 native pairs (range 4,247 to 8,490 µs). Combining that penalty with the 6,842 µs native success saving gives a timing crossover near 55% failures (`saving / (saving + penalty)`). This estimate uses two native versions and applies only to the measured paths.
+
 ## What it covers
 
 | Benchmark | Path |
