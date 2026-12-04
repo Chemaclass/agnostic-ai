@@ -86,6 +86,7 @@ For a scoped rule, start a new session inside its directory. `agnostic-ai explai
 
 A settings spec's `protected` block writes an `apply_patch` hook and `.codex/hooks/agnostic-ai-protect.sh`. It checks added, edited, deleted, and moved paths in a patch. A path that goes through a symbolic link is checked where the link points too.
 
+- The hook keeps Unicode file names intact and ignores the same trailing whitespace in patch headers as Codex.
 - `decision: ask` blocks and tells the agent to ask you. The hook cannot open an approval prompt.
 - The guard needs trusted hooks, `sh`, and `awk`. Following a link to a file also needs `readlink`; without it, that edit is blocked.
 - The hook treats `\` as a path separator in Git Bash on Windows and as part of the name on macOS and Linux.

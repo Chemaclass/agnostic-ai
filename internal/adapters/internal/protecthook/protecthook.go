@@ -378,8 +378,10 @@ function unicode(h,    v, i, d) {
   if (v == 0) return "\003"
   if (v == 34) return "\002"
   if (v == 92) return "\001"
-  if (v >= 128) return "\200"
-  return sprintf("%c", v)
+  if (v < 128) return sprintf("%c", v)
+  if (v < 2048) return sprintf("%c%c", 192 + int(v / 64), 128 + v % 64)
+  if (v >= 55296 && v <= 57343) return "\200"
+  return sprintf("%c%c%c", 224 + int(v / 4096), 128 + int(v / 64) % 64, 128 + v % 64)
 }
 `
 
