@@ -45,6 +45,8 @@ func updateInstall(terminal bool) string {
 }
 
 func newUpdateAttempt(dir, next, install string, targetedNPM bool) (updateAttempt, error) {
+	// Listed before this attempt's file exists, so the sweep cannot take it.
+	stale := updateResultFiles(dir)
 	file, err := os.CreateTemp(dir, updateResultPrefix+"*.json")
 	if err != nil {
 		return updateAttempt{}, err
@@ -54,16 +56,28 @@ func newUpdateAttempt(dir, next, install string, targetedNPM bool) (updateAttemp
 		_ = os.Remove(file.Name())
 		return updateAttempt{}, err
 	}
-	previous := readUpdateAttempt(dir)
 	if err := attempt.save(dir); err != nil {
 		_ = os.Remove(file.Name())
 		return updateAttempt{}, err
 	}
-	if previous.File != "" {
-		_ = os.Remove(previous.path(dir))
-		_ = os.Remove(previous.shownPath(dir))
+	// An updater from an earlier attempt can write its result late, so
+	// more than the previous attempt's files can be left.
+	for _, path := range stale {
+		_ = os.Remove(path)
 	}
 	return attempt, nil
+}
+
+func updateResultFiles(dir string) []string {
+	entries, _ := os.ReadDir(dir)
+	var paths []string
+	for _, entry := range entries {
+		name := strings.TrimSuffix(entry.Name(), ".shown")
+		if entry.Type().IsRegular() && (updateAttempt{File: name}).named() {
+			paths = append(paths, filepath.Join(dir, entry.Name()))
+		}
+	}
+	return paths
 }
 
 func readUpdateAttempt(dir string) updateAttempt {
@@ -78,8 +92,12 @@ func readUpdateAttempt(dir string) updateAttempt {
 	return attempt
 }
 
+func (a updateAttempt) named() bool {
+	return a.File == filepath.Base(a.File) && strings.HasPrefix(a.File, updateResultPrefix) && strings.HasSuffix(a.File, ".json")
+}
+
 func (a updateAttempt) valid() bool {
-	if a.File != filepath.Base(a.File) || !strings.HasPrefix(a.File, updateResultPrefix) || !strings.HasSuffix(a.File, ".json") {
+	if !a.named() {
 		return false
 	}
 	_, stable := stableReleaseVersion(a.Version)
@@ -165,16 +183,41 @@ func (a updateAttempt) result(dir string) updateResult {
 	return result
 }
 
+// The outcome codes are listed in README.md; a test keeps both in step.
+var updateConfirmationFailures = map[string]string{
+	"release-changed":     "The release changed. Check for updates again.",
+	"release-unconfirmed": "Could not confirm the release. Check for updates again.",
+}
+
+var updateFailureReasons = map[string]string{
+	"app-location-unwritable":             "the app is not in a folder that can be updated. Move it to Applications, open it from there, then update",
+	"download-failed":                     "the release could not be downloaded. Check your connection",
+	"checksum-list-invalid":               "the release's checksum list could not be read",
+	"checksum-mismatch":                   "the download did not match its checksum",
+	"provenance-invalid":                  "the download's build provenance did not verify",
+	"signature-invalid":                   "the downloaded app failed its signature check",
+	"installed-signer-unpinned":           "the app that runs is not signed by this project. Download the new disk image by hand once",
+	"signer-mismatch":                     "the download is not signed by this project",
+	"version-mismatch":                    "the download is not the version it should be",
+	"replacement-kept":                    "the new app could not replace the earlier one, which was kept",
+	"restore-failed":                      "the earlier companion could not be restored. See the log for its saved location",
+	"updated-app-start-failed":            "the updated companion could not restart",
+	"updated-app-restored":                "the updated companion could not start, so the earlier one was restored",
+	"earlier-app-start-failed":            "the earlier companion could not restart. Open it again",
+	"install-failed":                      "the companion could not finish installing the update",
+	"package-not-published":               "the package manager does not serve the new version yet. Try again later",
+	"package-manager-unavailable":         "the package manager could not run from the companion",
+	"npm-not-started":                     "the package manager could not run from the companion",
+	"cli-upgraded-companion-failed":       "the CLI was upgraded, but the companion update failed",
+	"cli-upgraded-companion-start-failed": "the CLI was upgraded, but the companion could not restart",
+	"current-cli-companion-start-failed":  "the companion could not restart",
+}
+
 func (r updateResult) confirmationFailure() string {
-	if r.Install == updateTerminalInstall {
-		switch r.Outcome {
-		case "release-changed":
-			return "The release changed. Check for updates again."
-		case "release-unconfirmed":
-			return "Could not confirm the release. Check for updates again."
-		}
+	if r.Install != updateTerminalInstall {
+		return ""
 	}
-	return ""
+	return updateConfirmationFailures[r.Outcome]
 }
 
 func (r updateResult) failed() bool {
@@ -182,58 +225,23 @@ func (r updateResult) failed() bool {
 }
 
 func (r updateResult) reason() string {
-	switch r.Outcome {
-	case "app-location-unwritable":
-		return "the app is not in a folder that can be updated. Move it to Applications, open it from there, then update"
-	case "download-failed":
-		return "the release could not be downloaded. Check your connection"
-	case "checksum-list-invalid":
-		return "the release's checksum list could not be read"
-	case "checksum-mismatch":
-		return "the download did not match its checksum"
-	case "provenance-invalid":
-		return "the download's build provenance did not verify"
-	case "signature-invalid":
-		return "the downloaded app failed its signature check"
-	case "installed-signer-unpinned":
-		return "the app that runs is not signed by this project. Download the new disk image by hand once"
-	case "signer-mismatch":
-		return "the download is not signed by this project"
-	case "version-mismatch":
-		return "the download is not the version it should be"
-	case "replacement-kept":
-		return "the new app could not replace the earlier one, which was kept"
-	case "restore-failed":
-		return "the earlier companion could not be restored. See the log for its saved location"
-	case "updated-app-start-failed":
-		return "the updated companion could not restart"
-	case "updated-app-restored":
-		return "the updated companion could not start, so the earlier one was restored"
-	case "earlier-app-start-failed":
-		return "the earlier companion could not restart. Open it again"
-	case "install-failed":
-		return "the companion could not finish installing the update"
-	case "package-not-published":
-		return "the package manager does not serve the new version yet. Try again later"
-	case "package-manager-unavailable", "npm-not-started":
-		return "the package manager could not run from the companion"
-	case "cli-upgraded-companion-failed":
-		return "the CLI was upgraded, but the companion update failed"
-	case "cli-upgraded-companion-start-failed":
-		return "the CLI was upgraded, but the companion could not restart"
-	case "current-cli-companion-start-failed":
-		return "the companion could not restart"
-	default:
-		return "the update command failed"
+	if reason, known := updateFailureReasons[r.Outcome]; known {
+		return reason
 	}
+	return "the update command failed"
 }
 
 func (r updateResult) failedAfterRestart(next string, terminal bool) bool {
-	if r.Outcome == "" || r.Outcome == "success" {
+	switch r.Outcome {
+	case "", "success":
 		return false
+	case "running":
+		// The updater reached the restart, yet the earlier version runs:
+		// it failed, even if it could not record how.
+		return r.Step == updateRestarting && newerRelease(next, version)
 	}
 	if terminal {
-		return r.Outcome != "running"
+		return true
 	}
 	if r.Step != updateRestarting {
 		return false
