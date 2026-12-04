@@ -34,6 +34,8 @@ A Claude Code background subagent can end its turn while a background shell or s
 - Claude Code notifies the session with the same `completed` status as for a subagent that finished, so the server reads the subagent's own transcript: the background shells and subagents it started, and whether each has ended.
 - It is `working` again once that work reports to it or the session sends it a message, and leaves the list once it finishes, is stopped, or the work it waits on is gone.
 - For background work the transcript does not trace, such as a Monitor, the notification's note decides, until the subagent's next turn.
+- The companion shows a waiting helper with a still ring and "waiting on background work" in place of its age, and counts it in the subagents toggle.
+- A waiting helper does not keep an idle conversation in `working`. Its shell still counts for [`stuckShells`](@/docs/cli-reference/conversations-shell-api.md) once nothing else works.
 
 ## Open a helper {#open-a-helper}
 
