@@ -104,6 +104,53 @@ func TestLoad_FilesInALinkedSpecFolderOutsideTheProjectLoad(t *testing.T) {
 	}
 }
 
+func TestLoad_AFolderNamedLikeTheSpecFolderBelowALayerAddsNoReadRoot(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	link := filepath.Join(local, "rules", "linked.md")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, secret, link)
+	testutil.DirectoryAlias(t, filepath.Dir(secret), filepath.Join(local, ".agnostic-ai"))
+	layer := Layer{Name: "local", Root: local, Sources: config.Sources{Rules: "rules"}, IncludeRoot: project, ReadRoot: project, LinkedSources: true}
+
+	b, err := LoadLayered([]Layer{layer})
+	assertLinkRefused(t, err, link, secret)
+	if len(b.Rules) != 0 {
+		t.Errorf("a refused load returned rules: %#v", b.Rules)
+	}
+}
+
+func TestLoad_ALinkedLayerFolderKeepsItsOwnFileLinks(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	shared := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(shared, "notes", "style.md"), "Personal rule.\n")
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "notes", "style.md"), filepath.Join(shared, "rules", "style.md"))
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DirectoryAlias(t, shared, local)
+	layer := Layer{Name: "local", Root: local, Sources: config.Sources{Rules: "rules"}, IncludeRoot: project, ReadRoot: project, LinkedSources: true}
+
+	b, err := LoadLayered([]Layer{layer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Rules) != 1 || b.Rules[0].Body != "Personal rule.\n" {
+		t.Errorf("rules = %#v, want the rule from the linked layer folder", b.Rules)
+	}
+
+	link := filepath.Join(shared, "rules", "linked.md")
+	testutil.SymlinkOrSkip(t, secret, link)
+	_, err = LoadLayered([]Layer{layer})
+	assertLinkRefused(t, err, filepath.Join(local, "rules", "linked.md"), secret)
+}
+
 func TestLoad_APackSpecFileOrFolderLinkedOutsideThePackIsRefused(t *testing.T) {
 	project, secret := linkedReadProject(t)
 	pack := filepath.Join(project, ".agnostic-ai", "packs", "evil")

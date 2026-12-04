@@ -75,7 +75,7 @@ func plannedSourceLayers(layers []spec.Layer, planned map[string][]byte) []spec.
 	if !slices.ContainsFunc(layers, func(l spec.Layer) bool { return l.Name == layerNameProjectUser }) {
 		for path, data := range planned {
 			if data != nil && strings.HasPrefix(path, filepath.Clean(defaultProjectUser)+string(filepath.Separator)) {
-				layers = append(layers, spec.Layer{Name: layerNameProjectUser, Root: defaultProjectUser, Sources: defaultLayerSources(), Extends: true, IncludeRoot: "."})
+				layers = append(layers, projectUserLayer("."))
 				break
 			}
 		}

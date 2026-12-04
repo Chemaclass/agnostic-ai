@@ -33,7 +33,7 @@ See [one store per repository](@/docs/memory.md#one-store-per-repository) for wh
 
 ## `sources`
 
-Sync skips missing directories. Paths follow the [path rules](#path-semantics). A source root can be a directory symlink (macOS, Linux) or junction (Windows); sync does not follow links to folders below it. A spec file may be a link only when it leads inside the project or inside its source root: sync stops on one that leads elsewhere, or into a `.git` folder, and names the link and its target. Review `@path` lines follow the same rule. Files in the personal `.agnostic-ai/local/` folder are not checked.
+Sync skips missing directories. Paths follow the [path rules](#path-semantics). A source root can be a directory symlink (macOS, Linux) or junction (Windows); sync does not follow links to folders below it. A spec file may be a link only when it leads inside the project or inside its source root: sync stops on one that leads elsewhere, or into a `.git` folder, and names the link and its target. Review `@path` lines follow the same rule. Spec files in the personal `.agnostic-ai/local/` folder follow it too, whether or not Git tracks them: to reuse a personal spec kept outside the project, copy it in, link the whole folder (`.agnostic-ai/local`, or a source folder such as `.agnostic-ai/local/rules`), or keep it in your [user configuration](#global-configuration).
 
 | Field | Default | Description |
 |-------|---------|-------------|
