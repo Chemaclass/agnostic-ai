@@ -80,7 +80,7 @@ func newPacksCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newPacksAddCmd(), newPacksRemoveCmd(), newPacksListCmd(), newPacksUpdateCmd())
+	cmd.AddCommand(newPacksAddCmd(), newPacksApplyCmd(), newPacksRemoveCmd(), newPacksListCmd(), newPacksUpdateCmd())
 	return cmd
 }
 

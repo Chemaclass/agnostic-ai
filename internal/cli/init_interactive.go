@@ -219,7 +219,7 @@ var targetMarkers = map[string][]string{
 	"gemini":      {".gemini", "GEMINI.md"},
 	"qwen":        {".qwen", "QWEN.md"},
 	"cursor":      {".cursor"},
-	"copilot":     {".github/copilot-instructions.md", ".github/instructions", ".github/copilot/settings.json"},
+	"copilot":     {".github/copilot-instructions.md", ".github/instructions", ".github/copilot/settings.json", copilotCLIMCPFile},
 	"aider":       {".aider.conf.yml", ".aider.conf.yaml"},
 	"cline":       {".cline", ".clinerules"},
 	"windsurf":    {".devin", ".windsurf"},
@@ -281,12 +281,12 @@ func detectExistingTargets(root string) []string {
 	return filterToCanonicalOrder(picked)
 }
 
-// rootFileMarkers are the entry files that count as markers. Unlike the
+// rootFileMarkers are config files that count as markers. Unlike the
 // tool directories, they are ordinary names a project may symlink, so a
 // link that leaves the project does not count: detection alone never
 // widens what `import all` reads. Importers apply the same rule to their
 // entry-file reads under `import all` (readEntryFile).
-var rootFileMarkers = map[string]bool{"CLAUDE.md": true, "GEMINI.md": true}
+var rootFileMarkers = map[string]bool{"CLAUDE.md": true, "GEMINI.md": true, copilotCLIMCPFile: true}
 
 // markerPresent reports whether marker exists under root. A root entry
 // file must be a regular file, or a symlink that resolves to one inside

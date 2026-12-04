@@ -239,7 +239,7 @@ func walkToolFiles(root, tool string, visit func(rel string, data func() ([]byte
 // .mcp.json, from the constants and settings the importer itself uses.
 var importInputFiles = map[string]func(cfg *config.Config) []string{
 	"claude":      func(*config.Config) []string { return []string{claudeMCPFile} },
-	"copilot":     func(*config.Config) []string { return []string{copilotMCPFile} },
+	"copilot":     func(*config.Config) []string { return []string{copilotMCPFile, copilotCLIMCPFile} },
 	"openhands":   func(*config.Config) []string { return []string{openhandsMCPFile} },
 	"antigravity": func(cfg *config.Config) []string { return []string{antigravityMCPFileFromCfg(cfg)} },
 	"codebuddy":   func(*config.Config) []string { return []string{".mcp.json", "mcp.json"} },

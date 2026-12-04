@@ -255,6 +255,13 @@ func importClaudeSkills(root, dstDir string, layout claudeLayout, skillRefs map[
 		if !ok {
 			continue
 		}
+		skip, err := skipAppliedPackSkill(filepath.Join(src, e.Name()))
+		if err != nil {
+			return count, err
+		}
+		if skip {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(skillSrc, "SKILL.md")); errors.Is(err, fs.ErrNotExist) {
 			continue
 		} else if err != nil {

@@ -37,6 +37,8 @@ func newUseCmd() *cobra.Command {
 			"When the project has no agnostic-ai.yaml yet, use creates it for the named tools and " +
 			"the tools it detects, and imports the instructions, skills, agents, hooks, and MCP " +
 			"servers they already have.\n\n" +
+			"When an applied pack still owns native entries, use imports the other entries and " +
+			"postpones sync. It shows how to remove the applied entries and install the pack before syncing.\n\n" +
 			"The sync writes each target's native files from .agnostic-ai/, replacing what they " +
 			"held; files under sync.unmanaged are left alone. A new project also gets a managed " +
 			".gitignore block. Without a terminal that block ignores the generated files; set " +
@@ -73,11 +75,21 @@ func newUseCmd() *cobra.Command {
 			if dryRun {
 				return previewUse(cmd, tools)
 			}
-			lock, err := acquireLedgerLock(".", "use")
+			lock, err := openProjectLock(".", "use")
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
+			if err := readLedger(".").refuseNewer(); err != nil {
+				return err
+			}
+			appliedPacks, err := liveAppliedPackNames(".")
+			if err != nil {
+				return err
+			}
+			if err := ensureManagedGitignore("."); err != nil {
+				return fmt.Errorf("ignore project lock: %w", err)
+			}
 			// The targets before this run, none when it starts the project.
 			var before []string
 			if cfg, err := config.Load("."); err == nil {
@@ -86,6 +98,10 @@ func newUseCmd() *cobra.Command {
 			added, imported, err := useTools(cmd, tools)
 			if err != nil {
 				return err
+			}
+			if len(appliedPacks) > 0 {
+				outputFor(cmd).keptf("%s\n", appliedPackSyncDeferred(appliedPacks))
+				return nil
 			}
 			listedBefore := readStateFile(".").Listed
 			// Always sync, a no-op when nothing changed, so a run that

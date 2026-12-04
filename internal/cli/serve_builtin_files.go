@@ -183,7 +183,8 @@ func (s builtinProjectSnapshot) check(root string) error {
 		return errors.New("project inputs or output files changed; refresh and preview again")
 	}
 	for path, before := range s.files {
-		if before.info != nil && (!os.SameFile(before.info, now.files[path].info) || !before.info.ModTime().Equal(now.files[path].info.ModTime())) {
+		after := now.files[path].info
+		if before.info != nil && (!os.SameFile(before.info, after) || !before.info.ModTime().Equal(after.ModTime()) || !sameSettingsFileMetadata(before.info, after)) {
 			return fmt.Errorf("%s: changed since preview; refresh and preview again", path)
 		}
 	}
@@ -213,12 +214,17 @@ type builtinJournal struct {
 }
 
 func applyBuiltinFiles(root string, changes []builtinFileChange, beforeWrite func(string) error) (builtinJournal, error) {
-	var journal builtinJournal
 	anchored, err := os.OpenRoot(root)
 	if err != nil {
-		return journal, fmt.Errorf("%s: %w", root, err)
+		return builtinJournal{}, fmt.Errorf("%s: %w", root, err)
 	}
 	defer func() { _ = anchored.Close() }()
+	return applyBuiltinFilesAt(root, anchored, changes, beforeWrite)
+}
+
+func applyBuiltinFilesAt(root string, anchored *os.Root, changes []builtinFileChange, beforeWrite func(string) error) (builtinJournal, error) {
+	var journal builtinJournal
+	var err error
 	journal.rootInfo, err = anchored.Stat(".")
 	if err != nil {
 		return journal, fmt.Errorf("%s: %w", root, err)
@@ -244,7 +250,7 @@ func applyBuiltinFiles(root string, changes []builtinFileChange, beforeWrite fun
 			return journal, err
 		}
 		if change.remove {
-			if err := checkBuiltinParents(anchored, change.Path, journal.parents, false); err != nil {
+			if err := checkBuiltinRemoval(anchored, journal.parents, change); err != nil {
 				return journal, err
 			}
 			if err := anchored.Remove(change.Path); err != nil {
@@ -286,7 +292,7 @@ func applyBuiltinFiles(root string, changes []builtinFileChange, beforeWrite fun
 		if change.mode != 0 {
 			mode = change.mode
 		}
-		written, err := replaceBuiltinFile(anchored, journal.parents, change.Path, change.before, change.after, mode)
+		written, err := replaceBuiltinFile(anchored, journal.parents, change.Path, change.before, change.after, mode, change.prepare)
 		if err != nil {
 			return journal, err
 		}
@@ -325,7 +331,7 @@ func (j builtinJournal) rollback(root string) (builtinJournal, error) {
 			}
 		} else {
 			var err error
-			after, err = replaceBuiltinFile(anchored, j.parents, written.change.Path, written.after, written.change.before.data, written.change.before.info.Mode().Perm())
+			after, err = replaceBuiltinFile(anchored, j.parents, written.change.Path, written.after, written.change.before.data, written.change.before.info.Mode().Perm(), written.change.prepare)
 			if err != nil {
 				failures = append(failures, err)
 				continue
@@ -446,7 +452,8 @@ func sameBuiltinFile(a, b editFileSnapshot) bool {
 	if a.info == nil || b.info == nil {
 		return a.info == nil && b.info == nil
 	}
-	return bytes.Equal(a.data, b.data) && a.info.Mode() == b.info.Mode() && os.SameFile(a.info, b.info) && a.info.ModTime().Equal(b.info.ModTime())
+	return bytes.Equal(a.data, b.data) && a.info.Mode() == b.info.Mode() && os.SameFile(a.info, b.info) &&
+		a.info.ModTime().Equal(b.info.ModTime()) && sameSettingsFileMetadata(a.info, b.info)
 }
 
 func (j builtinJournal) openRoot(path string) (*os.Root, error) {

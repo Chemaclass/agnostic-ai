@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
@@ -35,9 +36,17 @@ func readJSONCMapAt(srcPath, mapKey string) (map[string]any, error) {
 }
 
 func readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, error) {
-	doc, found, err := readNativeJSON[map[string]any](srcPath, jsonc)
+	data, found, err := readNativeJSONBytes(srcPath, false)
 	if err != nil || !found {
 		return nil, err
+	}
+	plain := data
+	if jsonc {
+		plain, _ = adapters.StripJSONC(data)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(plain, &doc); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", srcPath, err)
 	}
 	v, ok := doc[mapKey]
 	if !ok {
@@ -47,8 +56,15 @@ func readJSONMapAtWith(srcPath, mapKey string, jsonc bool) (map[string]any, erro
 	if !ok {
 		return nil, nil
 	}
+	skipped, err := skipAppliedPackMCPs(srcPath, mapKey, data)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]any{}
 	for k, val := range m {
+		if skipped[k] {
+			continue
+		}
 		sub, ok := val.(map[string]any)
 		if !ok {
 			continue

@@ -1,0 +1,28 @@
+{
+  "pack": "demo",
+  "dryRun": true,
+  "targets": [
+    {
+      "target": "claude",
+      "files": [
+        ".claude/skills/demo/SKILL.md",
+        ".mcp.json"
+      ],
+      "entries": [
+        {
+          "path": ".mcp.json",
+          "name": "example",
+          "action": "add",
+          "command": "demo",
+          "args": [
+            "mcp"
+          ]
+        },
+        {
+          "path": ".claude/skills/demo",
+          "action": "add"
+        }
+      ]
+    }
+  ]
+}

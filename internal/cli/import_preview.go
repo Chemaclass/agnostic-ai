@@ -279,6 +279,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	if err != nil {
 		return rec, fmt.Errorf("copy project for preview: %w", err)
 	}
+	defer holdAppliedImportPreviewFiles(shadow, copied.files)()
 
 	// Deferred after the cleanup above, so it runs first: the copy is
 	// left before it is removed.
