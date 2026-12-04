@@ -1,6 +1,6 @@
 package cli
 
-import "gopkg.in/yaml.v3"
+import "go.yaml.in/yaml/v3"
 
 // specFields names the frontmatter a target writes for one spec kind.
 // Import uses it to tell two cases apart that look identical on disk: a

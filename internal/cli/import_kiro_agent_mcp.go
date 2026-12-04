@@ -5,7 +5,7 @@ import (
 	"os"
 	"reflect"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // kiroAgentTimeoutKeys are the per-server limits Kiro reads in agent
