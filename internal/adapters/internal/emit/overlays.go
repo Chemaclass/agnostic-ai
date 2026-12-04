@@ -1,9 +1,13 @@
 package emit
 
 import (
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // KnownOverlay is one path under `.agnostic-ai/overlays/` that a target
@@ -44,6 +48,31 @@ func registerOverlay(o KnownOverlay) {
 func Overlay(target, name string) string {
 	registerOverlay(KnownOverlay{Target: target, Name: name})
 	return path.Join(agnosticOverlayDir, name)
+}
+
+// ReadOverlay reads a file sync reads by name from the project, such as
+// an overlay, under the rule spec files follow for links: a cloned
+// repository can commit one as a link to the user's own files, which
+// sync would merge into a tool's config. It must resolve inside the
+// project, the spec folder or the overlays folder, where one of those
+// that is itself a link counts at its target, as a linked source folder
+// does. A helper folder below the overlays folder is no such root. A
+// missing file is fs.ErrNotExist and a link that leads elsewhere a
+// *config.LinkRefusal.
+func ReadOverlay(path string) ([]byte, error) {
+	return config.ReadLinkedFile(path, ".", config.SourceBaseDir, agnosticOverlayDir)
+}
+
+// ReadNamedFile is ReadOverlay for a file the config names by path,
+// which must resolve inside the project or the spec folder. An absolute
+// path the config writes outside the project is read as it was: no link
+// put it there, and the config could name the link's target as well.
+func ReadNamedFile(path string) ([]byte, error) {
+	path = filepath.Clean(path)
+	if filepath.IsAbs(path) && config.UnsafeProjectPathIn(".", path) {
+		return os.ReadFile(path)
+	}
+	return config.ReadLinkedFile(path, ".", config.SourceBaseDir)
 }
 
 // KnownOverlays returns every overlay a target reads, sorted by name.

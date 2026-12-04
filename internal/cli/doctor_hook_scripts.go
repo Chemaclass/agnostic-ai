@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // hookScriptVariant records one body of a same-named hook script captured
@@ -69,7 +72,7 @@ type divergentHookScript struct {
 // root whose bodies differ across tools. captured reports whether any
 // per-tool script exists at all.
 func collectDivergentHookScripts(root string) (divergent []divergentHookScript, captured bool, err error) {
-	variants, err := collectHookScriptVariants(filepath.Join(root, agnosticScriptsDir))
+	variants, err := collectHookScriptVariants(root, filepath.Join(root, agnosticScriptsDir))
 	if err != nil {
 		return nil, false, err
 	}
@@ -89,9 +92,11 @@ func collectDivergentHookScripts(root string) (divergent []divergentHookScript, 
 }
 
 // collectHookScriptVariants returns basename → variants list for every
-// per-tool hook script captured under root. Returns an empty map (no
-// error) when root does not exist.
-func collectHookScriptVariants(root string) (map[string][]hookScriptVariant, error) {
+// per-tool hook script captured under root, the scripts folder of
+// project. Returns an empty map (no error) when root does not exist. A
+// script that is a link leading outside the project is left out, as
+// sync refuses it.
+func collectHookScriptVariants(project, root string) (map[string][]hookScriptVariant, error) {
 	out := map[string][]hookScriptVariant{}
 	entries, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
@@ -114,7 +119,10 @@ func collectHookScriptVariants(root string) (map[string][]hookScriptVariant, err
 				continue
 			}
 			path := filepath.Join(toolDir, f.Name())
-			data, err := os.ReadFile(path)
+			data, err := config.ReadLinkedFile(path, project, filepath.Join(project, config.SourceBaseDir))
+			if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+				continue
+			}
 			if err != nil {
 				return nil, fmt.Errorf("read %s: %w", path, err)
 			}
