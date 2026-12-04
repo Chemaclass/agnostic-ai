@@ -12,11 +12,12 @@ import (
 
 func TestMergeTOMLFile_CapturesMergedValuesAndKeepsNativeFile(t *testing.T) {
 	testutil.TempCwd(t)
-	const before = "[plugins]\nenabled = ['manual']\n"
+	const before = "# a native comment\n[plugins]\nenabled = ['manual']\n"
 	if err := os.WriteFile("config.toml", []byte(before), 0600); err != nil {
 		t.Fatal(err)
 	}
-	sess := NewSession()
+	var warnings strings.Builder
+	sess := NewSession(NewNotes(&warnings))
 	sess.StartCapture()
 	if err := sess.MergeTOMLFile("config.toml", []TOMLValue{{Path: []string{"model"}, Value: "fast"}}, false); err != nil {
 		t.Fatal(err)
@@ -27,6 +28,107 @@ func TestMergeTOMLFile_CapturesMergedValuesAndKeepsNativeFile(t *testing.T) {
 	}
 	if data, err := os.ReadFile("config.toml"); err != nil || string(data) != before {
 		t.Errorf("capture changed the native file: %v", err)
+	}
+	if warnings.Len() > 0 {
+		t.Errorf("capture warned about dropping comments: %s", &warnings)
+	}
+}
+
+func TestMergeTOMLFile_ReportsOnlyRealCommentLoss(t *testing.T) {
+	for _, tc := range []struct {
+		name, before string
+		warn         bool
+	}{
+		{name: "full line", before: "# my notes\nmodel = 'manual'\n", warn: true},
+		{name: "trailing", before: "model = 'manual' # my notes\n", warn: true},
+		{name: "after multiline closing quotes", before: "model = '''manual'''' # my notes\n", warn: true},
+		{name: "quoted hashes", before: "\"#key\" = \"a \\\"#hash\\\"\"\nmodel = '''line\n#literal\n'''\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			const path = "config.toml"
+			if err := os.WriteFile(path, []byte(tc.before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var warnings strings.Builder
+			sess := NewSession(NewNotes(&warnings))
+			values := []TOMLValue{{Path: []string{"plugins", "enabled"}, Value: true}}
+			if err := sess.MergeTOMLFile(path, values, true); err != nil {
+				t.Fatal(err)
+			}
+			if warnings.Len() > 0 {
+				t.Errorf("dry run warned about dropping comments: %s", &warnings)
+			}
+			for range 2 {
+				if err := sess.MergeTOMLFile(path, values, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const note = "config.toml: comments are not preserved across a sync"
+			count := strings.Count(warnings.String(), note)
+			wantWarnings := 0
+			if tc.warn {
+				wantWarnings = 1
+			}
+			if count != wantWarnings || strings.Count(warnings.String(), "\n") != wantWarnings {
+				t.Errorf("want %d comment warnings, got %q", wantWarnings, warnings.String())
+			}
+			got := mustRead(t, path)
+			if strings.Contains(string(got), ProvenanceMarker) || !strings.Contains(string(got), "enabled = true") {
+				t.Errorf("unexpected merged TOML:\n%s", got)
+			}
+			beforeDoc, err := parseTOMLMap(path, []byte(tc.before))
+			if err != nil {
+				t.Fatal(err)
+			}
+			afterDoc, err := parseTOMLMap(path, got)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if afterDoc["model"] != beforeDoc["model"] {
+				t.Errorf("model changed from %q to %q", beforeDoc["model"], afterDoc["model"])
+			}
+		})
+	}
+}
+
+func TestMergeTOMLFile_RemovesOldStampFromRecordedNativeFile(t *testing.T) {
+	testutil.TempCwd(t)
+	const path = "config.toml"
+	if err := os.WriteFile(path, []byte(WithHeader("model = 'manual'\n", FormatTOML)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	previousRecorded, previousCreated := PriorMergedRecorded, PriorMergedCreated
+	PriorMergedRecorded = func(string) bool { return true }
+	PriorMergedCreated = func(string) bool { return false }
+	t.Cleanup(func() { PriorMergedRecorded, PriorMergedCreated = previousRecorded, previousCreated })
+	var warnings strings.Builder
+	sess := NewSession(NewNotes(&warnings))
+	if err := sess.MergeTOMLFile(path, []TOMLValue{{Path: []string{"plugins", "enabled"}, Value: true}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(mustRead(t, path)); strings.Contains(got, ProvenanceMarker) || !strings.Contains(got, `model = "manual"`) {
+		t.Errorf("old stamp or lost native key: %s", got)
+	}
+	if warnings.Len() > 0 {
+		t.Errorf("removing only the generated stamp warned about comment loss: %s", &warnings)
+	}
+}
+
+func TestReleaseMergedTOML_KeepsNativeKeysInAnOldStampedFile(t *testing.T) {
+	testutil.TempCwd(t)
+	const path = "config.toml"
+	before := WithHeader("model = 'manual'\n[mcp_servers.docs]\ncommand = 'tool'\n", FormatTOML)
+	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys := []MergedKey{{Path: []string{"mcp_servers", "docs"}, Sum: canonicalValueSum(map[string]any{"command": "tool"}, "")}}
+	result, edited, err := NewSession().ReleaseMergedTOML(path, keys, false, false, false)
+	if err != nil || result != MergedStripped || len(edited) != 0 {
+		t.Fatalf("release = %v, %v, %v", result, edited, err)
+	}
+	if got := string(mustRead(t, path)); got != "model = \"manual\"\n" {
+		t.Errorf("release did not leave only the native key: %q", got)
 	}
 }
 

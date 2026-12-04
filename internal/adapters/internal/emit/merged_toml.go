@@ -30,6 +30,7 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 	if err != nil && !IsAbsent(err) {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	absent := IsAbsent(err)
 	doc, err := parseTOMLMap(path, data)
 	if err != nil {
 		return err
@@ -82,11 +83,81 @@ func (s *Session) MergeTOMLFile(path string, values []TOMLValue, dryRun bool) er
 			keys = append(keys, key)
 		}
 	}
-	content, err := renderTOMLMap(path, doc, true)
+	body, stamped := splitTOMLProvenance(data)
+	provenance := absent || stamped
+	if PriorMergedRecorded != nil && PriorMergedRecorded(path) {
+		// Earlier versions also stamped files the user created.
+		provenance = absent || PriorMergedCreated != nil && PriorMergedCreated(path)
+	}
+	content, err := renderTOMLMap(path, doc, provenance)
 	if err != nil {
 		return err
 	}
-	return s.writeMerged(path, content, keys, released, dryRun)
+	if err := s.writeMerged(path, content, keys, released, dryRun); err != nil {
+		return err
+	}
+	s.warnDroppedTOMLComments(path, body, content, dryRun)
+	return nil
+}
+
+func splitTOMLProvenance(data []byte) (body string, stamped bool) {
+	text := string(data)
+	first, rest, _ := strings.Cut(text, "\n")
+	if strings.TrimSuffix(first, "\r") == strings.TrimSuffix(header.Line(header.FormatTOML), "\n") {
+		return rest, true
+	}
+	return text, false
+}
+
+func (s *Session) warnDroppedTOMLComments(path, before, content string, dryRun bool) {
+	if dryRun || s.IsCapturing() || !hasTOMLComment(before) {
+		return
+	}
+	// An unmanaged path or kept edit can return successfully without a write.
+	if after, err := os.ReadFile(path); err == nil && string(after) == content {
+		s.Notes().warnDroppedComments(path)
+	}
+}
+
+func hasTOMLComment(text string) bool {
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '#':
+			return true
+		case '\'', '"':
+			i = endTOMLString(text, i)
+		}
+	}
+	return false
+}
+
+// TOML allows one or two literal quotes at the end of a triple-quoted string.
+func endTOMLString(text string, i int) int {
+	quote := text[i]
+	triple := func(at int) bool { return at+2 < len(text) && text[at+1] == quote && text[at+2] == quote }
+	multiline := triple(i)
+	if multiline {
+		i += 2
+	}
+	for i++; i < len(text); i++ {
+		if quote == '"' && text[i] == '\\' {
+			i++
+			continue
+		}
+		if text[i] != quote {
+			continue
+		}
+		if !multiline {
+			return i
+		}
+		if triple(i) {
+			for i+1 < len(text) && text[i+1] == quote {
+				i++
+			}
+			return i
+		}
+	}
+	return i
 }
 
 func parseTOMLMap(path string, data []byte) (map[string]any, error) {
@@ -251,7 +322,8 @@ func (s *Session) ReleaseMergedTOML(path string, keys []MergedKey, created, forc
 		}
 		return MergedRemoved, nil, nil
 	}
-	if changed || header.Has(string(data)) {
+	body, stamped := splitTOMLProvenance(data)
+	if changed || stamped {
 		content, err := renderTOMLMap(path, doc, false)
 		if err != nil {
 			return MergedKept, nil, err
@@ -259,6 +331,7 @@ func (s *Session) ReleaseMergedTOML(path string, keys []MergedKey, created, forc
 		if err := s.WriteFile(path, content, dryRun); err != nil {
 			return MergedKept, nil, err
 		}
+		s.warnDroppedTOMLComments(path, body, content, dryRun)
 		changed = true
 	}
 	if len(edited) > 0 {
