@@ -1,6 +1,6 @@
 package cli
 
-import "gopkg.in/yaml.v3"
+import "go.yaml.in/yaml/v3"
 
 func preserveOpencodeSkillPolicy(existing, imported *yaml.Node) {
 	index := mappingIndex(existing, "x-opencode")

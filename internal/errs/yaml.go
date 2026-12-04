@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// contextParserProblems are the gopkg.in/yaml.v3 parser errors raised
-// inside an open context, such as an unclosed `[`. For these the library
+// contextParserProblems are the YAML parser errors raised inside an
+// open context, such as an unclosed `[`. For these the library
 // names a 0-based line: where the context starts or, when that is the
 // first line, where the problem was found. Scanner errors name the right
 // line.

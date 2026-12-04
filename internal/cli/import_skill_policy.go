@@ -1,6 +1,6 @@
 package cli
 
-import "gopkg.in/yaml.v3"
+import "go.yaml.in/yaml/v3"
 
 // windsurfSkillFields is the Agent Skills baseline plus Devin's triggers,
 // whose absence can also mean the folder is shared with another target.

@@ -1,6 +1,6 @@
 package spec
 
-import "gopkg.in/yaml.v3"
+import "go.yaml.in/yaml/v3"
 
 // LiteralTag marks a value in a top-level map, such as an MCP `env` or
 // `headers` value, as a plain setting rather than a secret:

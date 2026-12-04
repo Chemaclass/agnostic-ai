@@ -3,7 +3,7 @@ package emit
 import (
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Document renders a markdown document with optional YAML frontmatter

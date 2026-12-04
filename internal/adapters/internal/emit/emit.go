@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // ContentSum returns the hex sha256 of content, the fingerprint the sync

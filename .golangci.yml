@@ -59,7 +59,15 @@ linters:
     - copyloopvar
     - unconvert
     - usestdlibvars
+    - depguard
   settings:
+    depguard:
+      rules:
+        maintained-yaml:
+          list-mode: lax
+          deny:
+            - pkg: 'gopkg.in/yaml.v3$'
+              desc: Use go.yaml.in/yaml/v3 instead.
     modernize:
       disable:
         # omitzero would change JSON output.

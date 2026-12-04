@@ -3,7 +3,7 @@ package cli
 import (
 	"os"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // outputKeySource returns the config file that sets outputs.<target>.<key>:
