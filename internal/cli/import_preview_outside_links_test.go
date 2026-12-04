@@ -49,6 +49,12 @@ func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 			native: map[string]string{".codex/config.toml": "model = \"o3\"\n"},
 		},
 		{
+			name:   "claude settings overlay",
+			source: "claude",
+			link:   ".agnostic-ai/overlays/claude.settings.json",
+			native: map[string]string{".claude/settings.json": "{\"model\": \"opus\"}\n"},
+		},
+		{
 			name:   "spec file in a source folder linked inside the project",
 			source: "claude",
 			link:   "docs/rules/foo.md",
@@ -162,7 +168,7 @@ func TestLocalImportGuardSave_RefusesAnOverlayLinkedOutOfTheProject(t *testing.T
 		t.Fatal(err)
 	}
 	testutil.SymlinkOrSkip(t, secret, overlay)
-	g := &localImportGuard{root: root, overlays: map[string]spec.Kind{overlay: spec.KindSettings}}
+	g := &localImportGuard{overlays: map[string]spec.Kind{overlay: spec.KindSettings}}
 
 	saved := map[string]*savedImportFile{}
 	var dirs []string
