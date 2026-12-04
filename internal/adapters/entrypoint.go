@@ -293,6 +293,11 @@ func ReadInstructionsFile(root, rel string) ([]byte, error) {
 	return emit.ReadInstructionsFile(root, rel)
 }
 
+// ReadOverlay reads a file under `.agnostic-ai/overlays/` of the project
+// in the working folder, refusing a link that leads outside it
+// (re-exported from emit).
+func ReadOverlay(path string) ([]byte, error) { return emit.ReadOverlay(path) }
+
 // ReadLocalInstructions returns the trimmed text of the project-local
 // `.agnostic-ai/local/AGNOSTIC_AI.md`, or "" when absent (re-exported
 // from the emit layer).
