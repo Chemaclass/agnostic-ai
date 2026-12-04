@@ -354,7 +354,8 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if err != nil {
 		return err
 	}
-	if !overlayOK && !hasHooks && !hasConfig && !hasSpec && len(custom) == 0 && !policy.active && !owned.Exists() && !retiredOnDisk {
+	cleanupOnly := !overlayOK && !hasHooks && !hasConfig && !hasSpec && len(custom) == 0 && !policy.active && !retiredOnDisk
+	if cleanupOnly && !owned.Exists() {
 		return nil
 	}
 	doc := overlay
@@ -464,8 +465,13 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 			return fmt.Errorf("claude settings: marshal %s: %w", k, err)
 		}
 	}
-	if err := owned.Record(sess, docPermissions(doc), keep, generated, dryRun); err != nil {
+	permissions := docPermissions(doc)
+	if err := owned.Record(sess, permissions, keep, generated, dryRun); err != nil {
 		return err
+	}
+	owns := emit.OwnedRulesOf(permissions, keep, generated)
+	if owned.Exists() && len(owns) == 0 {
+		sess.MarkCleanupOnly(filepath.Join(dir, OwnedPermissionsFile))
 	}
 	rejected, err := policy.apply(sess, doc, dryRun)
 	if err != nil {
@@ -481,7 +487,6 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	}
 	// The owned-rules record is the whole truth for the rule lists: a list
 	// with none of sync's rules left releases what an earlier sync claimed.
-	owns := emit.OwnedRulesOf(docPermissions(doc), keep, generated)
 	for _, list := range emit.PermissionLists() {
 		if rules := owns[list]; len(rules) > 0 {
 			claimed = append(claimed, emit.MergedKey{Path: []string{"permissions", list}, Items: rules})
@@ -513,7 +518,13 @@ func writeSettings(sess *emit.Session, hooks, settings, mcps []spec.Entry, dir s
 	if err != nil {
 		return err
 	}
-	return sess.WriteMergedJSON(path, string(raw)+"\n", claimed, released, dryRun)
+	if err := sess.WriteMergedJSON(path, string(raw)+"\n", claimed, released, dryRun); err != nil {
+		return err
+	}
+	if cleanupOnly {
+		sess.MarkCleanupOnly(path)
+	}
+	return nil
 }
 
 // releasedHookKeys gives up hook paths removed while rendering the current specs.
