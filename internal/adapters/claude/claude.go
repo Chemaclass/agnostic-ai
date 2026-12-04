@@ -764,6 +764,8 @@ func loadSettingsOverlay() (*emit.OrderedJSON, bool, error) {
 
 func (Adapter) RulesImportDir(cfg *config.Config) string { return projectRulesDir(cfg) }
 
+func (Adapter) SupportsFileImports() bool { return true }
+
 func projectRulesDir(cfg *config.Config) string {
 	return emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir))
 }

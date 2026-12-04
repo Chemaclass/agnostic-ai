@@ -568,6 +568,35 @@ func TestEmit_RulesFileOverrideConcatenates(t *testing.T) {
 	}
 }
 
+func TestEmit_LegacyEntryPointPreservesLocalFileImports(t *testing.T) {
+	check := func(t *testing.T, output config.Output) {
+		t.Helper()
+		testutil.TempCwd(t)
+		testutil.WriteFile(t, emit.ProjectLocalEntryPointPath, "Local notes.\n\n@notes.md\n")
+		cfg := &config.Config{
+			Targets: []string{"claude"},
+			Outputs: map[string]config.Output{"claude": output},
+			Sync:    config.SyncConfig{ResolveImports: emit.ImportModeStrip},
+		}
+		if err := New().Emit(emit.NewSession(), spec.Bundle{}, cfg, false); err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(output.RulesFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(got), "\n@notes.md\n") {
+			t.Errorf("%s lost the local import line:\n%s", output.RulesFile, got)
+		}
+	}
+	t.Run("default entry point", func(t *testing.T) {
+		check(t, config.Output{RulesFile: "CLAUDE.md"})
+	})
+	t.Run("entry point override", func(t *testing.T) {
+		check(t, config.Output{File: "local-instructions.md", RulesFile: "local-instructions.md"})
+	})
+}
+
 func TestEmit_RulesFileNestsRuleHeadingsUnderTheirSection(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
