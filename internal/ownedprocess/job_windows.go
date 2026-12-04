@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 	"unsafe"
 
@@ -11,8 +12,13 @@ import (
 )
 
 func SetJobLimit(job windows.Handle, flags uint32) error {
+	return setJobLimit(job, flags, 0)
+}
+
+func setJobLimit(job windows.Handle, flags, activeLimit uint32) error {
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	info.BasicLimitInformation.LimitFlags = flags
+	info.BasicLimitInformation.ActiveProcessLimit = activeLimit
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		return fmt.Errorf("set owned job limits: %w", err)
 	}
@@ -31,7 +37,21 @@ func AssignJob(job windows.Handle, pid uint32) error {
 	return nil
 }
 
-func ResumeProcess(pid uint32) error {
+func ResumeProcess(pid uint32) error { return resumeProcess(pid, 0) }
+
+func ResumeOwnedProcess(process *os.Process) error {
+	var resumeErr error
+	if err := process.WithHandle(func(handle uintptr) {
+		resumeErr = resumeProcess(uint32(process.Pid), windows.Handle(handle))
+	}); err != nil {
+		return fmt.Errorf("open owned process for resume: %w", err)
+	}
+	return resumeErr
+}
+
+var getProcessIDOfThread = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessIdOfThread")
+
+func resumeProcess(pid uint32, process windows.Handle) error {
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
 	if err != nil {
 		return fmt.Errorf("find suspended owned thread: %w", err)
@@ -54,11 +74,27 @@ func ResumeProcess(pid uint32) error {
 	if threadID == 0 {
 		return fmt.Errorf("suspended owned process %d has no thread", pid)
 	}
-	thread, err := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, threadID)
+	thread, err := windows.OpenThread(windows.THREAD_SUSPEND_RESUME|windows.THREAD_QUERY_LIMITED_INFORMATION, false, threadID)
 	if err != nil {
 		return fmt.Errorf("open suspended owned thread: %w", err)
 	}
 	defer func() { _ = windows.CloseHandle(thread) }()
+	owner, _, ownerErr := getProcessIDOfThread.Call(uintptr(thread))
+	if owner == 0 {
+		return fmt.Errorf("verify suspended owned thread: %w", ownerErr)
+	}
+	if uint32(owner) != pid {
+		return fmt.Errorf("thread %d no longer belongs to process %d", threadID, pid)
+	}
+	if process != 0 {
+		state, err := windows.WaitForSingleObject(process, 0)
+		if err != nil {
+			return fmt.Errorf("check suspended owned process before resume: %w", err)
+		}
+		if state != uint32(windows.WAIT_TIMEOUT) {
+			return fmt.Errorf("suspended owned process %d exited before resume", pid)
+		}
+	}
 	count, err := windows.ResumeThread(thread)
 	if err != nil {
 		return fmt.Errorf("resume owned thread: %w", err)

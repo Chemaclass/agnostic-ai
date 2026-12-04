@@ -85,16 +85,15 @@ func (a *codexAppServer) SetName(ctx context.Context, threadID, name string) err
 	if err != nil {
 		return &RenameError{Tool: ToolCodex, Reason: RenameUnexpected, Cause: err}
 	}
+	defer func() { _ = stdin.Close() }()
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return &RenameError{Tool: ToolCodex, Reason: RenameUnexpected, Cause: err}
 	}
-	// The app-server runs in a process group of its own, so the deadline
-	// stops it and every program it started, and Wait gives up on a
-	// program that outlives the kill.
-	ownCodexTree(cmd)
+	defer func() { _ = stdout.Close() }()
 	cmd.WaitDelay = codexWaitDelay
-	if err := cmd.Start(); err != nil {
+	reap, err := startConversationProcess(ctx, cmd)
+	if err != nil {
 		return &RenameError{Tool: ToolCodex, Reason: RenameNoProgram, Cause: err}
 	}
 	// A program the app-server started can keep its output open after
@@ -107,7 +106,9 @@ func (a *codexAppServer) SetName(ctx context.Context, threadID, name string) err
 	// Once its input closes the app-server exits; how it exits says
 	// nothing about the name, which its reply already settled.
 	_ = cmd.Wait()
-	reapCodexTree(cmd)
+	if err := reap(); err != nil {
+		return errors.Join(talkErr, fmt.Errorf("stop Codex app-server: %w", err))
+	}
 	return talkErr
 }
 

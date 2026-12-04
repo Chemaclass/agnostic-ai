@@ -1,14 +1,15 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package conversations
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+)
 
-// ownCodexTree keeps the default cancel off Unix, which kills the
-// app-server; a program it started is left to WaitDelay and to the
-// closed output.
-func ownCodexTree(*exec.Cmd) {}
-
-// reapCodexTree leaves programs the app-server started alone off Unix,
-// which has no process group to kill.
-func reapCodexTree(*exec.Cmd) {}
+func startConversationProcess(_ context.Context, cmd *exec.Cmd) (func() error, error) {
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	return func() error { return nil }, nil
+}
