@@ -105,7 +105,7 @@ Enforced (hook). Gemini CLI's policy engine can deny `write_file` and `replace`,
 - The hook does not catch shell commands that write files.
 - Gemini CLI lets an edit through on exit 1 or a timeout, so the script blocks when it cannot run: no `awk`, an unreadable project root, or an `awk` failure.
 - The same path rules apply when the edit contains multiple lines of text.
-- It ignores case and reads `\` as a path separator.
+- It ignores case. It treats `\` as a path separator in Git Bash on Windows and as part of the name on macOS and Linux.
 - It checks a path that goes through a symbolic link where the link points too.
 - It checks a path with a leading `@` both ways, because Gemini CLI strips the `@`.
 - `replace` searches the workspace for a relative path missing from the project root. The hook blocks that call and asks for the full path.

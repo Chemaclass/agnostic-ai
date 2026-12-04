@@ -7,6 +7,11 @@
 LC_ALL=C
 export LC_ALL
 unset CDPATH
+case ${OSTYPE-} in
+  msys*|cygwin*) AGNOSTIC_AI_WINDOWS_PATHS=1 ;;
+  *) AGNOSTIC_AI_WINDOWS_PATHS=0 ;;
+esac
+export AGNOSTIC_AI_WINDOWS_PATHS
 fail() {
   printf 'agnostic-ai: %s, so the protect hook blocked this edit.\n' "$1" >&2
   exit 2
@@ -122,7 +127,7 @@ awk 'function clean(p,    n, parts, i, k, out, stack) {
   return out
 }
 function drive(p) {
-  if (p ~ /^[A-Za-z]:\//) return "/" tolower(substr(p, 1, 1)) substr(p, 3)
+  if (windowsPaths && p ~ /^[A-Za-z]:\//) return "/" tolower(substr(p, 1, 1)) substr(p, 3)
   return p
 }
 function under(abs,    lower) {
@@ -229,6 +234,9 @@ function restore(p, code, text,    parts, n, i, out) {
   for (i = 2; i <= n; i++) out = out text parts[i]
   return out
 }
+function pathText(p) {
+  return restore(p, "\001", windowsPaths ? "/" : "\\")
+}
 function unicode(h,    v, i, d) {
   v = 0
   for (i = 1; i <= 4; i++) {
@@ -261,7 +269,7 @@ function header(l, marker,    at, before, p, c, odd) {
     before = substr(before, 1, length(before) - 1)
   }
   if (before != "" && c != "\"") return
-  p = restore(stringAt(l, at + length(marker)), "\001", "/")
+  p = pathText(stringAt(l, at + length(marker)))
   sub(/[ \t]+$/, "", p)
   while (p != "") {
     c = substr(p, length(p), 1)
@@ -325,7 +333,7 @@ function finish() {
 function line(l) {
   if (!havecwd && match(l, /"cwd"[ \t]*:[ \t]*"/)) {
     havecwd = 1
-    addAlias(restore(stringAt(l, RSTART + RLENGTH), "\001", "/"))
+    addAlias(pathText(stringAt(l, RSTART + RLENGTH)))
   }
   header(l, "*** Add File: ")
   header(l, "*** Update File: ")
@@ -333,6 +341,7 @@ function line(l) {
   header(l, "*** Move to: ")
 }
 BEGIN {
+  windowsPaths = ENVIRON["AGNOSTIC_AI_WINDOWS_PATHS"] == "1"
   RS = "\\"
   esc["\""] = "\002"; esc["/"] = "/"; esc["t"] = "\t"; esc["r"] = "\r"; esc["f"] = "\f"; esc["b"] = "\b"; esc["n"] = "\n"
   root = drive(ENVIRON["AGNOSTIC_AI_ROOT"])

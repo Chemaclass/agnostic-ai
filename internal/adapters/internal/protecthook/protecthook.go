@@ -97,6 +97,11 @@ func awkString(s string) string {
 const preamble = `LC_ALL=C
 export LC_ALL
 unset CDPATH
+case ${OSTYPE-} in
+  msys*|cygwin*) AGNOSTIC_AI_WINDOWS_PATHS=1 ;;
+  *) AGNOSTIC_AI_WINDOWS_PATHS=0 ;;
+esac
+export AGNOSTIC_AI_WINDOWS_PATHS
 fail() {
   printf 'agnostic-ai: %s, so the protect hook blocked this edit.\n' "$1" >&2
   exit 2
@@ -237,9 +242,9 @@ fail "awk stopped with status $status"
 
 // sharedAwk resolves and matches paths. Paths compare without regard
 // to case, since the checkout may sit on a case-insensitive file
-// system, and a backslash reads as a separator. An absolute path under
-// the payload's cwd, or under $PWD, is resolved from the physical cwd,
-// so a symlinked checkout still matches.
+// system. Only Windows treats a backslash as a separator. An absolute
+// path under the payload's cwd, or under $PWD, is resolved from the
+// physical cwd, so a symlinked checkout still matches.
 const sharedAwk = `function clean(p,    n, parts, i, k, out, stack) {
   n = split(p, parts, "/")
   k = 0
@@ -253,7 +258,7 @@ const sharedAwk = `function clean(p,    n, parts, i, k, out, stack) {
   return out
 }
 function drive(p) {
-  if (p ~ /^[A-Za-z]:\//) return "/" tolower(substr(p, 1, 1)) substr(p, 3)
+  if (windowsPaths && p ~ /^[A-Za-z]:\//) return "/" tolower(substr(p, 1, 1)) substr(p, 3)
   return p
 }
 function under(abs,    lower) {
@@ -360,6 +365,9 @@ function restore(p, code, text,    parts, n, i, out) {
   for (i = 2; i <= n; i++) out = out text parts[i]
   return out
 }
+function pathText(p) {
+  return restore(p, "\001", windowsPaths ? "/" : "\\")
+}
 function unicode(h,    v, i, d) {
   v = 0
   for (i = 1; i <= 4; i++) {
@@ -380,6 +388,7 @@ function unicode(h,    v, i, d) {
 // linear in awks where gsub or UTF-8 indexing is not. LC_ALL=C makes
 // every awk read bytes.
 const mainAwk = `BEGIN {
+  windowsPaths = ENVIRON["AGNOSTIC_AI_WINDOWS_PATHS"] == "1"
   RS = "\\"
   esc["\""] = "\002"; esc["/"] = "/"; esc["t"] = "\t"; esc["r"] = "\r"; esc["f"] = "\f"; esc["b"] = "\b"; esc["n"] = "\n"
   root = drive(ENVIRON["AGNOSTIC_AI_ROOT"])

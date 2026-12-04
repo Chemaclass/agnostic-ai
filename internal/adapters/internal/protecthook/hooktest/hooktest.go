@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 )
 
 // Result is one hook run's exit code and output.
@@ -82,9 +84,12 @@ func CPUTime() time.Duration { return time.Duration(cpuNanos.Load()) }
 
 // RunAll runs script from dir with payload on stdin under every
 // runtime and fails the test when they disagree.
-func RunAll(t *testing.T, script, dir string, payload []byte) Result {
+func RunAll(t *testing.T, script, dir string, payload []byte, env ...string) Result {
 	t.Helper()
 	runtimes := Runtimes(t)
+	for i := range runtimes {
+		runtimes[i].Env = append(runtimes[i].Env, env...)
+	}
 	first := Run(t, runtimes[0], script, dir, payload)
 	for _, rt := range runtimes[1:] {
 		if got := Run(t, rt, script, dir, payload); got != first {
@@ -92,6 +97,33 @@ func RunAll(t *testing.T, script, dir string, payload []byte) Result {
 		}
 	}
 	return first
+}
+
+// RunWindowsSeparators uses Git Bash on Windows and exercises the same
+// separator rules under the available shells on other systems.
+func RunWindowsSeparators(t *testing.T, script, dir string, input []byte) Result {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		return RunAll(t, script, dir, input, "OSTYPE=msys")
+	}
+
+	bash := hookrun.Argv("claude", runtime.GOOS, hookrun.Handler{Shell: "bash"})[0]
+	if !filepath.IsAbs(bash) || !strings.EqualFold(filepath.Base(bash), "bash.exe") {
+		const message = "native separator tests require Git for Windows Bash"
+		if os.Getenv("CI") != "" || os.Getenv("GITHUB_ACTIONS") == "true" {
+			t.Fatal(message)
+		}
+		t.Skip(message)
+	}
+	env := slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		key, _, _ := strings.Cut(variable, "=")
+		return strings.EqualFold(key, "OSTYPE")
+	})
+	run := hookrun.Run([]string{bash, filepath.ToSlash(script)}, dir, env, input, 15*time.Second)
+	if run.StartErr != nil || run.TimedOut {
+		t.Fatalf("run Git Bash hook: start error %v, timeout %t", run.StartErr, run.TimedOut)
+	}
+	return Result{Code: run.Exit, Stdout: run.Stdout, Stderr: run.Stderr}
 }
 
 // Run runs script under rt from dir with payload on stdin.

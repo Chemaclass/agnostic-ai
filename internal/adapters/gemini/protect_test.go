@@ -200,7 +200,6 @@ func TestProtectHook_BlocksWriteFileAndReplaceOnAProtectedPath(t *testing.T) {
 		"write_file case variant":  {"write_file", writeFile(".GITHUB/Workflows/ci.yml"), []string{".GITHUB/Workflows/ci.yml is protected"}},
 		"replace case variant":     {"replace", replaceIn("Composer.LOCK"), []string{"Composer.LOCK is protected"}},
 		"write_file dot segments":  {"write_file", writeFile("src/../composer.lock"), []string{"composer.lock is protected"}},
-		"write_file backslashes":   {"write_file", writeFile(`.github\workflows\ci.yml`), []string{".github/workflows/ci.yml is protected"}},
 		"write_file at prefix":     {"write_file", writeFile("@composer.lock"), []string{"composer.lock is protected"}},
 		"write_file at absolute":   {"write_file", writeFile("@" + filepath.Join(root, "composer.lock")), []string{"composer.lock is protected"}},
 		"write_file NUL byte":      {"write_file", writeFile("composer\x00.lock"), []string{"composer.lock is protected"}},
@@ -217,6 +216,28 @@ func TestProtectHook_BlocksWriteFileAndReplaceOnAProtectedPath(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestProtectHook_NormalizesWindowsSeparators(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+
+	input := geminiPayload(t, root, "write_file", writeFile(`notes\archive\draft.md`))
+	run := hooktest.RunWindowsSeparators(t, protectScript(root), root, input)
+
+	if run.Code != 2 || run.Stdout != "" || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q; want the Windows path blocked on stderr", run.Code, run.Stdout, run.Stderr)
+	}
+}
+
+func TestProtectHook_PreservesLiteralBackslashes(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+	path := `notes/archive/volume\draft.md`
+
+	run := runProtectHook(t, root, "write_file", writeFile(path))
+
+	if run.Code != 2 || !strings.Contains(run.Stderr, path+" is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the literal path blocked", run.Code, run.Stderr)
 	}
 }
 

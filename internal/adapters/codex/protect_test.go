@@ -102,17 +102,22 @@ func runProtectHook(t *testing.T, root, cwd, patch string) hooktest.Result {
 // under every sh and awk it finds and fails when they disagree.
 func runProtectHookReporting(t *testing.T, root, dir, reported, patch string) hooktest.Result {
 	t.Helper()
+	return hooktest.RunAll(t, protectScript(root), dir, codexPayload(t, reported, patch))
+}
+
+func codexPayload(t *testing.T, cwd, patch string) []byte {
+	t.Helper()
 	payload, err := json.Marshal(map[string]any{
 		"session_id":      "s",
 		"hook_event_name": "PreToolUse",
-		"cwd":             reported,
+		"cwd":             cwd,
 		"tool_name":       "apply_patch",
 		"tool_input":      map[string]any{"command": patch},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return hooktest.RunAll(t, protectScript(root), dir, payload)
+	return payload
 }
 
 func protectScript(root string) string {
@@ -315,12 +320,24 @@ func TestProtectHook_MatchesPathsWithoutRegardToCase(t *testing.T) {
 }
 
 func TestProtectHook_ReadsBackslashesAsPathSeparators(t *testing.T) {
-	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{".github/**"}}))
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
 
-	run := runProtectHook(t, root, root, "*** Begin Patch\n*** Add File: .github\\workflows\\ci.yml\n+x\n*** End Patch")
+	patch := "*** Begin Patch\n*** Add File: notes\\archive\\draft.md\n+Fixture note.\n*** End Patch"
+	run := hooktest.RunWindowsSeparators(t, protectScript(root), root, codexPayload(t, root, patch))
 
-	if run.Code != 2 || !strings.Contains(run.Stderr, ".github/workflows/ci.yml is protected") {
-		t.Fatalf("exit = %d, stderr = %q; want the backslash path blocked", run.Code, run.Stderr)
+	if run.Code != 2 || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the Windows path blocked", run.Code, run.Stderr)
+	}
+}
+
+func TestProtectHook_PreservesLiteralBackslashes(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+	path := `notes/archive/volume\draft.md`
+
+	run := runProtectHook(t, root, root, "*** Begin Patch\n*** Add File: "+path+"\n+Fixture note.\n*** End Patch")
+
+	if run.Code != 2 || !strings.Contains(run.Stderr, path+" is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the literal path blocked", run.Code, run.Stderr)
 	}
 }
 
