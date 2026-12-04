@@ -229,6 +229,7 @@ func TestProtectHook_AllowsEditsOutsideProtectedPaths(t *testing.T) {
 		input map[string]any
 	}{
 		"write_file":            {"write_file", writeFile("docs/read me.md")},
+		"write_file multiline":  {"write_file", map[string]any{"file_path": "docs/release-notes.md", "content": "# Notes\n\nUpdated examples.\n"}},
 		"write_file nested":     {"write_file", writeFile("sub/composer.lock")},
 		"replace":               {"replace", replaceIn("src/a b.go")},
 		"replace absolute":      {"replace", replaceIn(filepath.Join(root, "src", "a b.go"))},
@@ -240,6 +241,39 @@ func TestProtectHook_AllowsEditsOutsideProtectedPaths(t *testing.T) {
 			run := runProtectHook(t, root, c.tool, c.input)
 			if run.Code != 0 || run.Stderr != "" {
 				t.Fatalf("exit = %d, stderr = %q; want 0 and no output", run.Code, run.Stderr)
+			}
+		})
+	}
+}
+
+func TestProtectReader_ReadsPathFromMultilinePayload(t *testing.T) {
+	root := t.TempDir()
+	const path = "docs/release-notes.md"
+	touch(t, root, path)
+	script := protectScript(root)
+	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Observe parser output in a fixture with no protected paths.
+	reader := protecthook.Reader{Edits: "fixture edits", Tool: "Gemini CLI", Dir: ".gemini/hooks", Awk: toolInputReaderAwk + `
+END {
+  if (nnamed != 1 || named[1] != "docs/release-notes.md") block("did not read the documentation path")
+}
+`}
+	if err := os.WriteFile(script, []byte(protecthook.Render(reader, nil)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, fixture := range []struct{ name, content string }{
+		{"line break", "Release notes\nUpdated examples."},
+		{"blank line", "Release notes\n\nUpdated examples."},
+		{"CRLF", "Release notes\r\nUpdated examples."},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			input := writeFile(path)
+			input["content"] = fixture.content
+			run := runProtectHook(t, root, "write_file", input)
+			if run.Code != 0 || run.Stderr != "" {
+				t.Errorf("exit = %d, stderr = %q; want 0 and no output", run.Code, run.Stderr)
 			}
 		})
 	}

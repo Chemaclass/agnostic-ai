@@ -113,6 +113,8 @@ func renderProtectScript(groups []spec.ProtectGroup) string {
 // Decoding keeps structural quotes literal, so a key spelled inside a
 // string value never matches. Only those values are copied: other
 // strings, such as write_file content, stream past.
+// Use a regular expression delimiter because macOS awk also splits on
+// newlines with a one-character string delimiter.
 //
 // Gemini CLI strips NUL bytes from file_path, and drops a leading @ and
 // the slashes after it when the literal path does not exist, so the
@@ -126,7 +128,7 @@ const toolInputReaderAwk = `function start() {
   want["file_path"] = 1; want["cwd"] = 1; want["tool_name"] = 1
 }
 function text(s,    n, parts, i) {
-  n = split(s, parts, "\"")
+  n = split(s, parts, /"/)
   for (i = 1; i <= n; i++) {
     if (i > 1) { if (instr) closed(); else opened() }
     if (instr) absorb(parts[i]); else between(parts[i])
