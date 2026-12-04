@@ -260,6 +260,10 @@ func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.
 	if host, found := sourcePassword(source); found && sourceHasPath(source) {
 		return sourceCredentialError(host)
 	}
+	if strings.Contains(ref, "//") {
+		return errors.New("packs add: write the ref after the folder, as in host/org/repo//folder@v1.2.0")
+	}
+	src = trimSourceFolder(src)
 	if name == "" {
 		name = derivePackName(src)
 	}
@@ -639,6 +643,9 @@ func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string)
 		return sha, nil
 	}
 	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		return "", err
+	}
+	if _, refused := errors.AsType[*packRefusedError](err); refused {
 		return "", err
 	}
 	// A server on the old wire protocol refuses a fetch by commit unless

@@ -70,6 +70,9 @@ func parsePackApplyOrigin(source, root string) (packApplyOrigin, error) {
 		if _, secret := sourcePassword(remote); secret {
 			return origin, errors.New("packs apply: remove credentials from the Git source and use a Git credential helper or SSH")
 		}
+		if _, _, hasFolder := splitSourceFolder(remote); hasFolder || strings.Contains(ref, "//") {
+			return origin, errors.New("packs apply: a folder inside a Git repository (//) is not read yet; clone the repository and pass the folder as ./path")
+		}
 		if strings.HasPrefix(ref, "-") || !validPackApplyRemote(remote) {
 			return origin, errors.New("packs apply: expected a Git repository URL (HTTPS or SSH) or an explicit local folder beginning with ./")
 		}

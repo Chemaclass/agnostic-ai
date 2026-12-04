@@ -26,8 +26,36 @@ func splitSourceFolder(source string) (repo, folder string, ok bool) {
 	if at < 0 {
 		return source, "", false
 	}
-	return source[:start+at], source[start+at+len("//"):], true
+	repo = source[:start+at]
+	// "https://host//org/repo" names no repository before its "//", so
+	// it goes to Git whole, as it always has.
+	hasRepo := sourceHasPath(repo)
+	if strings.HasPrefix(repo, "git@") {
+		hasRepo = isSCPLikeSource(repo)
+	}
+	if !hasRepo {
+		return source, "", false
+	}
+	return repo, source[start+at+len("//"):], true
 }
+
+// trimSourceFolder drops the slashes that end the folder of a
+// "repo//folder" source, so the lockfile records one spelling.
+func trimSourceFolder(source string) string {
+	repo, folder, ok := splitSourceFolder(source)
+	if !ok {
+		return source
+	}
+	return repo + "//" + strings.TrimRight(folder, "/")
+}
+
+// packRefusedError is a pack that was fetched and then refused for what
+// it holds, which fetching it again, or at another commit, would not
+// change.
+type packRefusedError struct{ err error }
+
+func (e *packRefusedError) Error() string { return e.err.Error() }
+func (e *packRefusedError) Unwrap() error { return e.err }
 
 // checkSourceFolder refuses a folder that could name anything but a
 // folder below the repository root, or that Git could read as an option.
@@ -63,8 +91,9 @@ func checkSourceFolder(folder string) error {
 // fetchGitPack fills dest with the pack that source names. fetch gets the
 // repository, without its Git folder, into the folder it is given. For a
 // "repo//folder" source that is a scratch folder beside dest, in the
-// staging folder that installPack removes, and only the folder is copied
-// into dest.
+// staging folder that installPack removes, and only the folder is moved
+// into dest. A link in the pack is kept as a link, as in a pack from a
+// repository root, and refused when it leads outside the pack.
 func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, into string) (string, error)) (string, error) {
 	repo, folder, hasFolder := splitSourceFolder(source)
 	if !hasFolder {
@@ -72,10 +101,13 @@ func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, int
 		if err != nil {
 			return "", err
 		}
-		return sha, checkClonedPackLinks(source, dest)
+		if err := checkClonedPackLinks(source, dest); err != nil {
+			return "", &packRefusedError{err}
+		}
+		return sha, nil
 	}
 	if err := checkSourceFolder(folder); err != nil {
-		return "", err
+		return "", &packRefusedError{err}
 	}
 	scratch := filepath.Join(filepath.Dir(dest), packStageRepoDir)
 	if err := os.RemoveAll(scratch); err != nil {
@@ -85,15 +117,18 @@ func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, int
 	if err != nil {
 		return "", err
 	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	pack, err := resolveSourceFolder(scratch, folder, source)
 	if err != nil {
-		return "", err
+		return "", &packRefusedError{err}
 	}
 	if err := checkClonedPackLinks(source, pack); err != nil {
-		return "", err
+		return "", &packRefusedError{err}
 	}
-	if err := copyTree(ctx, pack, dest); err != nil {
-		return "", err
+	if err := os.Rename(pack, dest); err != nil {
+		return "", fmt.Errorf("%s: move the folder %s into the pack: %w", source, folder, err)
 	}
 	return sha, nil
 }
