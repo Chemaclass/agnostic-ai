@@ -10,9 +10,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
 // switchPath finds or starts the server for the other configuration:
@@ -106,7 +107,7 @@ func (p switchPeer) command() string {
 }
 
 func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shellquote.POSIX(s)
 }
 
 func (h *switchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

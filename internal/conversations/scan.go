@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
 // pageSpan is how far back one page of the list reaches.
@@ -934,7 +936,7 @@ func extensionEditor(home, extension, chosen string) editorApp {
 
 // shellQuote quotes a path for a POSIX shell.
 func shellQuote(path string) string {
-	return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'"
+	return shellquote.POSIX(path)
 }
 
 // resumeIn runs command in folder, or as is when the folder is unknown.

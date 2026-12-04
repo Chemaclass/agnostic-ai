@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 )
 
 // geminiAdvisoryEvents ignore decision and continue (docs/hooks/reference.md).
@@ -89,7 +91,7 @@ func posixQuote(s string) string {
 	if plainWord(s, "_-./:@%+=,") {
 		return s
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shellquote.POSIX(s)
 }
 
 // powershellQuote mirrors escapeShellArg in shell-utils.ts.

@@ -1,6 +1,10 @@
 package emit
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
+)
 
 // hookSiblingPrefixes enumerates the per-tool hook directories the
 // rewriter recognizes. Anything outside this list is treated as user
@@ -138,7 +142,7 @@ func rewriteHookPathPrefix(command, prefix, dir string, directPath bool, literal
 			case '"':
 				directory = strings.NewReplacer("\\", "\\\\", "$", "\\$", "`", "\\`", "\"", "\\\"").Replace(directory)
 			case '\'':
-				directory = strings.ReplaceAll(directory, "'", "'\\''")
+				directory = shellquote.EscapePOSIXSingleQuoted(directory)
 			default:
 				directory = ShellQuote(directory)
 			}
