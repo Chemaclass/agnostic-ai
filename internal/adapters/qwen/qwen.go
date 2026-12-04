@@ -46,6 +46,8 @@ type Adapter struct{}
 func New() *Adapter          { return &Adapter{} }
 func (Adapter) Name() string { return target }
 
+func (Adapter) DefaultEntryPointPath() string { return defaultOutFile }
+
 // NamespacedCommands reports that Qwen Code reads `git/commit.md` as the
 // command `git:commit`.
 func (Adapter) NamespacedCommands() bool  { return true }

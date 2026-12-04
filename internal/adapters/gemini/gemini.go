@@ -157,6 +157,8 @@ func New() *Adapter { return &Adapter{} }
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
 
+func (Adapter) DefaultEntryPointPath() string { return "GEMINI.md" }
+
 var specVariablePaths = emit.VariablePaths{SkillsDir: defaultSkillsDir,
 	CommandsDir: defaultCommandsDir,
 	MCPFile:     defaultSettingsFile}

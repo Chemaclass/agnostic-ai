@@ -33,6 +33,8 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) DefaultEntryPointPath() string { return ".kimi-code/AGENTS.md" }
+
 func (Adapter) WritesRulesFile() bool { return true }
 
 func (Adapter) InlinesRulesIntoEntryPoint() bool { return true }

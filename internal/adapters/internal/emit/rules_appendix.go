@@ -92,7 +92,7 @@ func RootInstructionsPath(cfg *config.Config, target string) string {
 		return "AGENTS.md"
 	}
 	path := EntryPointPath(cfg, target)
-	if path == "" || path != entryPointPaths[target] {
+	if path == "" || path != DefaultEntryPointPathFor(target) {
 		return ""
 	}
 	return path

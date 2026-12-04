@@ -93,6 +93,9 @@ func New() *Adapter { return &Adapter{} }
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
 
+// .rules comes first in Zed's lookup order, ahead of Copilot's instruction file.
+func (Adapter) DefaultEntryPointPath() string { return ".rules" }
+
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) WritesRulesFile() bool { return true }

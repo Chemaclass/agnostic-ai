@@ -52,6 +52,8 @@ func New() *Adapter { return &Adapter{} }
 // Name returns the target identifier.
 func (Adapter) Name() string { return target }
 
+func (Adapter) DefaultEntryPointPath() string { return defaultOutFile }
+
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
 func (Adapter) SpecVariablePaths() *emit.VariablePaths { return nil }

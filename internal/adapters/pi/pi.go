@@ -35,6 +35,8 @@ func New() *Adapter                       { return &Adapter{} }
 func (Adapter) Name() string              { return target }
 func (Adapter) Capabilities() []spec.Kind { return caps.Supports }
 
+func (Adapter) DefaultEntryPointPath() string { return "AGENTS.md" }
+
 func (Adapter) ClaudeSyntaxSupport() emit.ClaudeSyntaxSupport { return caps.ClaudeSyntax }
 
 func (Adapter) WritesRulesFile() bool { return true }
