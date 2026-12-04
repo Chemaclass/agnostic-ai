@@ -45,7 +45,6 @@ func readOpenCodeCatalog(parent context.Context, directory string, command func(
 	defer cancel()
 	cmd := command(ctx)
 	cmd.Dir = directory
-	ownCodexTree(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("open OpenCode ACP input: %w", err)
@@ -56,7 +55,8 @@ func readOpenCodeCatalog(parent context.Context, directory string, command func(
 		return nil, fmt.Errorf("open OpenCode ACP output: %w", err)
 	}
 	defer func() { _ = out.Close() }()
-	if err := cmd.Start(); err != nil {
+	reap, err := startConversationProcess(ctx, cmd)
+	if err != nil {
 		return nil, fmt.Errorf("start opencode acp: %w", err)
 	}
 	stop := context.AfterFunc(ctx, func() { _ = out.Close(); _ = in.Close() })
@@ -71,9 +71,12 @@ func readOpenCodeCatalog(parent context.Context, directory string, command func(
 	_ = in.Close()
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
-	reapCodexTree(cmd)
+	reapErr := reap()
 	if readErr != nil && ctx.Err() != nil {
-		return nil, fmt.Errorf("read OpenCode catalog: %w", ctx.Err())
+		readErr = ctx.Err()
+	}
+	if reapErr != nil {
+		readErr = errors.Join(readErr, reapErr)
 	}
 	if readErr != nil {
 		return nil, fmt.Errorf("read OpenCode catalog: %w", readErr)
