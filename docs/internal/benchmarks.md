@@ -19,7 +19,7 @@ go test -timeout 30m -run '^$' -bench . -benchmem ./...
 ```
 
 At 100 and 500 specs, `BenchmarkCompare`, `BenchmarkGraph`, and
-`BenchmarkLint` run once per invocation, and one run can differ from the
+`BenchmarkLint` can run once per sample, and one run can differ from the
 next by up to 3x. To compare a change, run each side with `-count=6` and
 read the two outputs with `benchstat`.
 
@@ -122,7 +122,8 @@ make test-shell
 | `BenchmarkExplainContext` | `explain --context` for Claude and Codex, without and with `--file`, against a synced tree: each rule rendered alone to find its output. Baselines are one render of the whole bundle and one render of one rule; `µs/rule` divides the command's time by the rule count. |
 | `BenchmarkExplainFile` | `explain --file` for Claude and Codex against a synced tree, with the same baselines as `BenchmarkExplainContext`. |
 | `BenchmarkImportWalks` | Import in a project of 1,000 and 8,000 directories: the OpenCode skill import and `import` over codex, cursor, warp, opencode, and factory in one run, against one bare directory walk. `walks/op` counts the whole-project walks one run made. |
-| `BenchmarkLint` | The full project `lint` report, the source-spec checks `doctor` also runs. |
+| `BenchmarkLint` | The full project `lint` report, with and without holding the sync record. See [Lint sync record](#lint-sync-record). |
+| `BenchmarkLintVSCodeProjection` | The held lint report's projection of the two files VS Code reads. See [VS Code input projection](#vs-code-input-projection). |
 | `BenchmarkValidate` | Every issue `validate` reports (`validate`), and the cost of rendering every target, which its case-only collision check adds where letter case does not count (`render`). |
 | `BenchmarkAgentPermission` | Build one Kilo agent permission map: compiling each wildcard pattern on every comparison versus the per-pattern cache, cold and warm, and a matcher with no regular expression, across narrow and wide tool lists with and without project rules. |
 | `BenchmarkFrontmatter` | Render one frontmatter block: encoding each value alone versus encoding the whole map once with `FrontmatterStyled`, and plain `yaml.Marshal`, for agent, skill, and styled metadata. |
@@ -156,6 +157,42 @@ numbers are comparable across runs on the same machine.
   concatenates every entry into one buffer before hashing. It sets the lower bound for comparison.
 
 Before changing frequently run production code, add a `proposed` sub-benchmark beside these two. Run all three to find when the proposed version becomes faster. Keep the benchmark after the proposal closes so later runtime or compiler changes can be measured against it.
+
+## Lint sync record
+
+`BenchmarkLint` times the same report twice on a synced project with Copilot enabled. `status-quo` lets render callbacks read `.sync-state` on demand. `proposed` reads it once for the report. `BenchmarkSyncCheck` gives the cost of a full render and compare at the same spec counts.
+
+```bash
+go test ./internal/cli -run '^$' -bench '^(BenchmarkLint|BenchmarkSyncCheck)$/^specs=(100|500)$' -benchtime=200ms -count=6 -benchmem
+```
+
+Record `µs/call` for all three subjects at each size. Divide `ns/op` by 1,000.
+
+The after-edit hook and doctor's spec health section use the same report. `why` uses the ledger it already read to render the trace and show the last sync time. For a newer ledger version, `why` checks the timestamp against the raw file because the version error can mask a decode error.
+
+Profile the held report to see how much time the VS Code projection still takes.
+
+```bash
+lint_profile_dir=$(mktemp -d)
+go test ./internal/cli -run '^$' -bench '^BenchmarkLint$/^specs=500$/^proposed$' -benchtime=5x \
+  -cpuprofile "$lint_profile_dir/cpu.pprof" -o "$lint_profile_dir/cli.test"
+go tool pprof -top -cum -focus 'lintScopeReport|collectLintScopeReport' \
+  "$lint_profile_dir/cli.test" "$lint_profile_dir/cpu.pprof"
+```
+
+## VS Code input projection
+
+`BenchmarkLintVSCodeProjection` uses the synced all-target fixture at 100 and 500 specs. Claude writes `.github/copilot-instructions.md` through a `rules-file` override, and Copilot's own entry point moves to `COPILOT.md`. The fixture exercises prediction of an adapter-written input alongside the root `AGENTS.md`.
+
+- `status-quo` runs the full projection with the sync record already held, as in `lint`.
+- `proposed` renders only the fixture's known writers of either native input. It retains the full target configuration, reruns collision planning and collects the projected bytes. An untimed full render supplies the writer set. The benchmark checks the two inputs against the full projection before timing.
+- `baseline` reads the matching files from the entry points already rendered by the caller. It misses the instructions Claude writes for Copilot.
+
+```bash
+go test ./internal/cli -run '^$' -bench '^BenchmarkLintVSCodeProjection$/^specs=(100|500)$/^(status-quo|proposed|baseline)$' -benchtime=200ms -count=3 -benchmem
+```
+
+The timer starts after initial sync, project loading, the record hold, and the caller's entry-point render. The limited render measures the cost when writer identities are already known. It excludes the full render used to find those writers. Real projects can change which adapter writes either path through output overrides and need collision checks that include other outputs. The benchmark does not establish a general replacement for those checks.
 
 ## Git outside a repository
 

@@ -28,6 +28,7 @@ package cli
 //   - BenchmarkExplainContext:    `explain --context`, one emit per rule.
 //   - BenchmarkExplainFile:       `explain --file`, one emit per rule.
 //   - BenchmarkLint:              the full project `lint` report.
+//   - BenchmarkLintVSCodeProjection: the VS Code input projection within lint.
 //   - BenchmarkValidate:          `validate`, and the render its case
 //     collision check adds.
 //   - BenchmarkWatchResync:       one `sync --watch` event, three subjects.
@@ -454,8 +455,8 @@ func benchAdapter(b *testing.B, target string) adapters.Adapter {
 	return adapter
 }
 
-// BenchmarkLint measures the full project `lint` report, the same pass
-// `doctor` runs for spec health.
+// BenchmarkLint measures the full project report with and without holding
+// the sync record. BenchmarkSyncCheck measures a full render and compare.
 func BenchmarkLint(b *testing.B) {
 	for _, n := range benchSpecCounts {
 		b.Run(fmt.Sprintf("specs=%d", n), func(b *testing.B) {
@@ -464,14 +465,25 @@ func BenchmarkLint(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			b.ReportAllocs()
-			b.ResetTimer()
-			for range b.N {
-				findings, _, err := lintScopeReport(scope)
-				if err != nil {
-					b.Fatal(err)
-				}
-				benchIntSink = len(findings)
+			for _, subject := range []struct {
+				name   string
+				report func(checkScope) ([]lintFinding, int, error)
+			}{
+				{"status-quo", collectLintScopeReport},
+				{"proposed", lintScopeReport},
+			} {
+				b.Run(subject.name, func(b *testing.B) {
+					resetBenchBuffers()
+					b.ReportAllocs()
+					b.ResetTimer()
+					for range b.N {
+						findings, _, err := subject.report(scope)
+						if err != nil {
+							b.Fatal(err)
+						}
+						benchIntSink = len(findings)
+					}
+				})
 			}
 		})
 	}

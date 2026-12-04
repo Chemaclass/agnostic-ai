@@ -20,7 +20,7 @@ type vscodeBudgetFiles struct {
 // one of the native paths. A context estimate must not run an external tool.
 func projectedVSCodeFiles(cfg *config.Config, b spec.Bundle, files []entryPointFile) (vscodeBudgetFiles, error) {
 	var result vscodeBudgetFiles
-	state := readStateFile(".")
+	state := priorStateFile()
 	builtins := *cfg
 	builtins.Targets = slices.DeleteFunc(slices.Clone(cfg.Targets), func(t string) bool {
 		_, builtin := adapters.Get(t)

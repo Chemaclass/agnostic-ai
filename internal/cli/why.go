@@ -85,7 +85,9 @@ func newWhyCmd() *cobra.Command {
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			readLedger(".").warnNewer()
+			ledger := readLedger(".")
+			ledger.warnNewer()
+			defer holdCaptureState(ledger.state)()
 			cfg, bundle, err := loadProject(".", outputFor(cmd))
 			if err != nil {
 				return err
@@ -94,6 +96,7 @@ func newWhyCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			report.LastSync = lastSyncTimestamp(ledger)
 			if format == "json" {
 				return emitWhyJSON(cmd, report)
 			}
@@ -109,8 +112,7 @@ func newWhyCmd() *cobra.Command {
 
 // traceFile resolves the user-supplied path against every adapter in the
 // registry. Returns the matching target, the source specs that contribute
-// to the file, the outputs.<target>.* keys used to derive the path, and
-// the last sync timestamp.
+// to the file and the outputs.<target>.* keys used to derive the path.
 func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot string) (whyOutput, error) {
 	resolved, rel, err := normalizeInputPath(input, projectRoot)
 	if err != nil {
@@ -134,7 +136,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	// spelling (its mirror links to the root AGENTS.md) does not own an
 	// entry point a configured target writes.
 	if target != "" && !slices.Contains(cfg.Targets, target) && filepath.ToSlash(filepath.Clean(hit.Path)) != filepath.ToSlash(filepath.Clean(rel)) {
-		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
+		if report, ok := traceEntryPointFile(rel, cfg, b); ok {
 			return whyOnDisk(report, rel, projectRoot), nil
 		}
 	}
@@ -145,7 +147,7 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		// file that only shares the leaf name (Junie's `.junie/AGENTS.md`
 		// mirror versus the root `AGENTS.md`) is a different file: it is
 		// offered as a suggestion, never traced.
-		if report, ok := traceEntryPointFile(rel, cfg, b, projectRoot); ok {
+		if report, ok := traceEntryPointFile(rel, cfg, b); ok {
 			return whyOnDisk(report, rel, projectRoot), nil
 		}
 		// Checked after the adapter lookup: a source directory can also
@@ -182,7 +184,6 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		OutputKeys: outputKeysUsed(cfg, target, hit),
 		Readers:    whyReaders(rel, cfg, b),
 		Sources:    sources,
-		LastSync:   lastSyncTimestamp(projectRoot),
 	}
 	return whyOnDisk(out, rel, projectRoot), nil
 }
@@ -224,7 +225,7 @@ func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
 // Returns false when rel is no configured target's managed entry point.
 // The file is credited to the target whose rules it carries, or else to
 // its first reader in `targets` order.
-func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectRoot string) (whyOutput, bool) {
+func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle) (whyOutput, bool) {
 	var consumers []string
 	for _, t := range cfg.Targets {
 		if p := managedEntryPoint(cfg, t); p != "" && samePath(p, rel) {
@@ -281,7 +282,6 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle, projectR
 		Readers:    whyReaders(rel, cfg, b),
 		OutputKeys: nil,
 		Sources:    sources,
-		LastSync:   lastSyncTimestamp(projectRoot),
 	}, true
 }
 
@@ -639,21 +639,24 @@ func outputKeysUsed(cfg *config.Config, target string, hit adapters.CapturedFile
 	return keys
 }
 
-// lastSyncTimestamp returns the synced_at field from .agnostic-ai/.sync-state
-// formatted as RFC3339, or nil when the state file is absent or unreadable.
-func lastSyncTimestamp(projectRoot string) *string {
-	data, err := os.ReadFile(stateFilePath(projectRoot))
-	if err != nil {
+func lastSyncTimestamp(ledger ledgerSnapshot) *string {
+	syncedAt, _ := readSyncState(ledger, nil)
+	if ledger.refuseNewer() != nil {
+		// A newer ledger's version error can mask a JSON decode error.
+		data, err := os.ReadFile(ledger.path)
+		if err != nil {
+			return nil
+		}
+		var raw syncStateFile
+		if err := json.Unmarshal(data, &raw); err != nil {
+			return nil
+		}
+		syncedAt = &raw.SyncedAt
+	}
+	if syncedAt == nil || syncedAt.IsZero() {
 		return nil
 	}
-	var s syncStateFile
-	if err := json.Unmarshal(data, &s); err != nil {
-		return nil
-	}
-	if s.SyncedAt.IsZero() {
-		return nil
-	}
-	formatted := s.SyncedAt.UTC().Format(time.RFC3339)
+	formatted := syncedAt.UTC().Format(time.RFC3339)
 	return &formatted
 }
 

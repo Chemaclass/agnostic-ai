@@ -269,6 +269,13 @@ func lintScopeFindings(scope checkScope) ([]lintFinding, error) {
 // lintScopeReport is lintScopeFindings plus the number of coverage notes
 // coverage.accept matched, which doctor reports from the same emission.
 func lintScopeReport(scope checkScope) ([]lintFinding, int, error) {
+	if !scope.userLevel {
+		defer holdCaptureState(priorStateFile())()
+	}
+	return collectLintScopeReport(scope)
+}
+
+func collectLintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 	budget, err := lintBudgetFindings(scope)
 	if err != nil {
 		return nil, 0, err
