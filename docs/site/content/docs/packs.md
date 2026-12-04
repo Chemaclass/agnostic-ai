@@ -110,6 +110,8 @@ A pack has the standard source layout at its root:
 
 Leave out any directory you do not need. Spec front matter follows the [spec format](@/docs/spec-format/_index.md).
 
+[Ship agent support with your library](@/docs/ship-agent-support.md).
+
 ## Lockfile
 
 `agnostic.packs.lock` sits at the project root:
