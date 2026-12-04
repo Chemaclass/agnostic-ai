@@ -1,0 +1,318 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+const gitPackFolderSource = gitPackSource + "//sub/pack"
+
+func (r *gitPackRemote) commitFolder(body string) string {
+	r.t.Helper()
+	writeFile(r.t, filepath.Join(r.dir, "README.md"), "library\n")
+	writeFile(r.t, filepath.Join(r.dir, "rules", "root.md"), "root\n")
+	writeFile(r.t, filepath.Join(r.dir, "sub", "pack", "rules", "x.md"), body)
+	r.git("add", "-A")
+	r.git("commit", "--quiet", "-m", body)
+	return r.git("rev-parse", "HEAD")
+}
+
+func installedFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		files = append(files, filepath.ToSlash(rel))
+		return err
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", dir, err)
+	}
+	return files
+}
+
+func TestSplitSourceFolder(t *testing.T) {
+	cases := []struct {
+		in, repo, folder, ref string
+	}{
+		{"https://host/org/repo", "https://host/org/repo", "", ""},
+		{"https://host/org/repo//a/b@v1", "https://host/org/repo", "a/b", "v1"},
+		{"ssh://git@host/org/repo//a", "ssh://git@host/org/repo", "a", ""},
+		{"git@host:org/repo//a@main", "git@host:org/repo", "a", "main"},
+		{"github.com/org/repo//a", "github.com/org/repo", "a", ""},
+		{"github.com/org/repo.git//a@x/b@feature/y", "github.com/org/repo.git", "a@x/b", "feature/y"},
+		{"./local//x", "./local//x", "", ""},
+		{"file:///abs//x", "file:///abs//x", "", ""},
+	}
+	for _, c := range cases {
+		src, ref := splitAddSource(c.in)
+		repo, folder, _ := splitSourceFolder(src)
+		if repo != c.repo || folder != c.folder || ref != c.ref {
+			t.Errorf("%q split into (%q, %q, %q), want (%q, %q, %q)", c.in, repo, folder, ref, c.repo, c.folder, c.ref)
+		}
+	}
+}
+
+func TestDerivePackName_AGitFolderNamesThePack(t *testing.T) {
+	for in, want := range map[string]string{
+		"github.com/acme/lib//agents/pack":         "pack",
+		"git@github.com:acme/lib//agents/pack":     "pack",
+		"https://gitlab.com/acme/lib.git//agents/": "agents",
+	} {
+		if got := derivePackName(in); got != want {
+			t.Errorf("derivePackName(%q)=%q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPacksAdd_AGitFolderInstallsOnlyThatFolder(t *testing.T) {
+	remote := newGitPackRemote(t)
+	sha := remote.commitFolder("v1")
+	root := testutil.TempCwd(t)
+
+	var out bytes.Buffer
+	if err := runPacksAdd(t.Context(), root, gitPackFolderSource, "demo", &out); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+
+	if got := installedFiles(t, filepath.Join(root, packsDir, "demo")); len(got) != 1 || got[0] != "rules/x.md" {
+		t.Errorf("installed files = %v, want only rules/x.md", got)
+	}
+	lock, err := os.ReadFile(filepath.Join(root, packsLockfile))
+	if err != nil || !strings.Contains(string(lock), "source: "+gitPackFolderSource+"\n") {
+		t.Errorf("lockfile must record the folder in source (err=%v):\n%s", err, lock)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(root, packsDir)); len(entries) != 1 {
+		t.Errorf("packs folder holds %d entries, want only the pack", len(entries))
+	}
+	var list bytes.Buffer
+	if err := runPacksList(root, &list); err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if want := "demo\t" + gitPackFolderSource + "@HEAD (" + short(sha) + ")\n"; list.String() != want {
+		t.Errorf("list = %q, want %q", list.String(), want)
+	}
+}
+
+func TestPacksAdd_AGitFolderAtARefIsNamedAfterTheFolder(t *testing.T) {
+	remote := newGitPackRemote(t)
+	remote.commitFolder("v1")
+	remote.git("tag", "--no-sign", "v1")
+	remote.commitFolder("later")
+	root := testutil.TempCwd(t)
+
+	var out bytes.Buffer
+	if err := runPacksAdd(t.Context(), root, gitPackFolderSource+"@v1", "", &out); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+
+	got, err := os.ReadFile(filepath.Join(root, packsDir, "pack", "rules", "x.md"))
+	if err != nil || string(got) != "v1" {
+		t.Errorf("installed %q (err=%v), want the tagged folder under the name pack", got, err)
+	}
+}
+
+func TestPacksUpdate_AGitFolderIsReinstalledAtTheRecordedCommit(t *testing.T) {
+	remote := newGitPackRemote(t)
+	pinned := remote.commitFolder("v1")
+	root := testutil.TempCwd(t)
+	var out bytes.Buffer
+	if err := runPacksAdd(t.Context(), root, gitPackFolderSource, "demo", &out); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	moved := remote.commitFolder("moved")
+	installed := filepath.Join(root, packsDir, "demo")
+
+	if err := runPacksUpdate(t.Context(), root, "demo", false, &out); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(installed, "rules", "x.md")); string(got) != "v1" {
+		t.Errorf("update installed %q, want the recorded commit's v1", got)
+	}
+	if got := lockedSha(t, root); got != pinned {
+		t.Errorf("lock sha = %s, want %s", got, pinned)
+	}
+
+	if err := runPacksUpdate(t.Context(), root, "", true, &out); err != nil {
+		t.Fatalf("update --latest: %v", err)
+	}
+	if got := installedFiles(t, installed); len(got) != 1 || got[0] != "rules/x.md" {
+		t.Errorf("installed files = %v, want only rules/x.md", got)
+	}
+	if got, _ := os.ReadFile(filepath.Join(installed, "rules", "x.md")); string(got) != "moved" {
+		t.Errorf("update --latest installed %q, want moved", got)
+	}
+	lock, err := readPacksLock(root)
+	if err != nil || len(lock.Packs) != 1 || lock.Packs[0].Sha != moved || lock.Packs[0].Source != gitPackFolderSource {
+		t.Errorf("lock = %+v (err=%v), want sha %s and the folder kept in source", lock, err, moved)
+	}
+}
+
+func TestPacksUpdate_AGitFolderFallsBackToTheRefOverProtocolV0(t *testing.T) {
+	remote := newGitPackRemote(t, "[protocol]\n\tversion = 0\n")
+	pinned := remote.commitFolder("v1")
+	remote.git("tag", "--no-sign", "-a", "-m", "v1", "v1")
+	remote.commitFolder("later")
+	root := testutil.TempCwd(t)
+	writeLock(t, root, packEntry{Name: "demo", Source: gitPackFolderSource, Ref: "v1", Sha: pinned})
+
+	var out bytes.Buffer
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if got := installedFiles(t, filepath.Join(root, packsDir, "demo")); len(got) != 1 || got[0] != "rules/x.md" {
+		t.Errorf("installed files = %v, want only rules/x.md", got)
+	}
+}
+
+func TestPacks_AGitFolderThatLeavesTheRepositoryIsRefusedBeforeAnyWrite(t *testing.T) {
+	for _, folder := range []string{"../x", "a/../../x", "/etc", `\etc`, "-x", "a/-x", "C:/x", "", "a//b", "./a", `a\..\b`} {
+		t.Run(folder, func(t *testing.T) {
+			source := gitPackSource + "//" + folder
+			t.Run("add", func(t *testing.T) {
+				root := testutil.TempCwd(t)
+				var out bytes.Buffer
+				err := runPacksAdd(t.Context(), root, source, "demo", &out)
+				if err == nil || !strings.Contains(err.Error(), "folder") {
+					t.Fatalf("err = %v, want a refusal that names the folder", err)
+				}
+				if entries, _ := os.ReadDir(root); len(entries) != 0 {
+					t.Errorf("a refused add wrote %d entries into the project", len(entries))
+				}
+			})
+			t.Run("update", func(t *testing.T) {
+				root := testutil.TempCwd(t)
+				writeLock(t, root,
+					packEntry{Name: "a-local", Source: "./local"},
+					packEntry{Name: "demo", Source: source, Sha: strings.Repeat("0", 40)})
+				writeFile(t, filepath.Join(root, "local", "rules", "x.md"), "new\n")
+				writeFile(t, filepath.Join(root, packsDir, "a-local", "rules", "x.md"), "old\n")
+				var out bytes.Buffer
+				err := runPacksUpdate(t.Context(), root, "", false, &out)
+				if err == nil || !strings.Contains(err.Error(), "folder") {
+					t.Fatalf("err = %v, want a refusal that names the folder", err)
+				}
+				if got, _ := os.ReadFile(filepath.Join(root, packsDir, "a-local", "rules", "x.md")); string(got) != "old\n" {
+					t.Errorf("update changed another pack before refusing the entry: %q", got)
+				}
+			})
+		})
+	}
+}
+
+func TestPacks_AGitFolderThatIsALinkOutOfTheRepositoryIsRefused(t *testing.T) {
+	remote := newGitPackRemote(t)
+	pinned := remote.commitFolder("v1")
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "rules", "secret.md"), "secret\n")
+	if err := os.RemoveAll(filepath.Join(remote.dir, "sub", "pack")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(remote.dir, "sub", "pack")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	remote.git("add", "-A")
+	remote.git("commit", "--quiet", "-m", "link")
+	if remote.git("ls-files", "-s", "sub/pack")[:6] != "120000" {
+		t.Skip("this Git does not record links")
+	}
+
+	t.Run("add", func(t *testing.T) {
+		root := testutil.TempCwd(t)
+		var out bytes.Buffer
+		err := runPacksAdd(t.Context(), root, gitPackFolderSource, "demo", &out)
+		if err == nil || !strings.Contains(err.Error(), "outside the repository") {
+			t.Fatalf("err = %v, want a refusal of the link", err)
+		}
+		if _, err := os.Stat(filepath.Join(root, packsDir, "demo")); !os.IsNotExist(err) {
+			t.Errorf("a refused add installed the pack, stat err=%v", err)
+		}
+		if _, err := os.Stat(filepath.Join(root, packsLockfile)); !os.IsNotExist(err) {
+			t.Errorf("a refused add wrote the lockfile, stat err=%v", err)
+		}
+	})
+
+	t.Run("update keeps the installed pack", func(t *testing.T) {
+		root := testutil.TempCwd(t)
+		writeLock(t, root, packEntry{Name: "demo", Source: gitPackFolderSource, Sha: pinned})
+		writeFile(t, filepath.Join(root, packsDir, "demo", "rules", "x.md"), "installed\n")
+		before, _ := os.ReadFile(filepath.Join(root, packsLockfile))
+
+		var out bytes.Buffer
+		err := runPacksUpdate(t.Context(), root, "", true, &out)
+		if err == nil || !strings.Contains(err.Error(), "outside the repository") {
+			t.Fatalf("err = %v, want a refusal of the link", err)
+		}
+		if got := installedFiles(t, filepath.Join(root, packsDir, "demo")); len(got) != 1 || got[0] != "rules/x.md" {
+			t.Errorf("installed files = %v, want the pack as it was", got)
+		}
+		if after, _ := os.ReadFile(filepath.Join(root, packsLockfile)); !bytes.Equal(before, after) {
+			t.Errorf("lockfile changed after a refused update:\n%s", after)
+		}
+		if entries, _ := os.ReadDir(filepath.Join(root, packsDir)); len(entries) != 1 {
+			t.Errorf("a refused update left %d entries in the packs folder, want only the pack", len(entries))
+		}
+	})
+}
+
+func TestPacksAdd_AFileLinkOutOfAGitFolderIsRefused(t *testing.T) {
+	remote := newGitPackRemote(t)
+	remote.commitFolder("v1")
+	if err := os.Symlink(filepath.Join("..", "..", "..", "README.md"), filepath.Join(remote.dir, "sub", "pack", "rules", "leak.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	remote.git("add", "-A")
+	remote.git("commit", "--quiet", "-m", "link")
+	if remote.git("ls-files", "-s", "sub/pack/rules/leak.md")[:6] != "120000" {
+		t.Skip("this Git does not record links")
+	}
+	root := testutil.TempCwd(t)
+
+	var out bytes.Buffer
+	err := runPacksAdd(t.Context(), root, gitPackFolderSource, "demo", &out)
+
+	if err == nil || !strings.Contains(err.Error(), "rules/leak.md") || !strings.Contains(err.Error(), gitPackFolderSource) {
+		t.Fatalf("err = %v, want a refusal that names the link and the source", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, packsDir, "demo")); !os.IsNotExist(err) {
+		t.Errorf("a refused add installed the pack, stat err=%v", err)
+	}
+}
+
+func TestPacksAdd_AGitFolderTheRepositoryLacksIsNamed(t *testing.T) {
+	remote := newGitPackRemote(t)
+	remote.commitFolder("v1")
+	root := testutil.TempCwd(t)
+
+	var out bytes.Buffer
+	err := runPacksAdd(t.Context(), root, gitPackSource+"//sub/missing", "demo", &out)
+
+	if err == nil || !strings.Contains(err.Error(), "sub/missing") || strings.Contains(err.Error(), root) {
+		t.Fatalf("err = %v, want one that names the folder and no staging path", err)
+	}
+}
+
+func TestPacksUpdate_AnInterruptedGitFolderInstallIsCleanedUp(t *testing.T) {
+	root := testutil.TempCwd(t)
+	stage := filepath.Join(root, packsDir, packStagePrefix+"123456")
+	writeFile(t, filepath.Join(stage, packStageRepoDir, "README.md"), "library\n")
+	writeFile(t, filepath.Join(stage, "new", "rules", "x.md"), "v1\n")
+	writeFile(t, filepath.Join(root, "local", "rules", "x.md"), "v1\n")
+	writeLock(t, root, packEntry{Name: "local", Source: "./local"})
+
+	var out bytes.Buffer
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if _, err := os.Stat(stage); !os.IsNotExist(err) {
+		t.Errorf("the interrupted staging folder is still there, stat err=%v", err)
+	}
+}

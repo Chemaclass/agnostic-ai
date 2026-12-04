@@ -111,14 +111,22 @@ Add @ref to a Git source to install a tag or branch, as in
 github.com/org/repo@v1.2.0. Without it the default branch is installed.
 A local folder takes no ref, and must start with ./, ../, / or file://.
 
+Add //folder after a Git repository to install only that folder, as in
+github.com/org/repo//agents/pack@v1.2.0. The folder is a path inside the
+repository: it cannot start with a slash or hold "..".
+
 The pack is named after the last part of the source, without a .git
-suffix; --name sets another name. Adding a pack that is already
+suffix; --name sets another name, which is the better choice for a
+folder with a common name such as pack. Adding a pack that is already
 installed reinstalls it.`,
 		Example: `  # Install a pack at a tag
   agnostic-ai packs add github.com/obra/superpowers@v6.4.2
 
   # Install the default branch over ssh
   agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install the folder agents/pack of a library's repository
+  agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
 
   # Install from a local directory, under another name
   agnostic-ai packs add ./path/to/pack --name team-rules`,
@@ -552,6 +560,12 @@ func checkLockedSource(root, source string) error {
 	if isLocalSource(source) {
 		return checkLocalSource(root, source)
 	}
+	source, folder, hasFolder := splitSourceFolder(source)
+	if hasFolder {
+		if err := checkSourceFolder(folder); err != nil {
+			return err
+		}
+	}
 	switch {
 	case strings.HasPrefix(source, "https://"), strings.HasPrefix(source, "ssh://"):
 		return nil
@@ -798,10 +812,17 @@ func checkClonedPackLinks(source, dest string) error {
 	})
 }
 
-// gitClone clones source at ref into dest using the system git binary
-// and returns the resolved HEAD commit. When ref is empty the default
-// branch is fetched.
+// gitClone installs the pack of source at ref into dest and returns the
+// resolved HEAD commit. When ref is empty the default branch is fetched.
 func gitClone(ctx context.Context, source, ref, dest string) (string, error) {
+	return fetchGitPack(ctx, source, dest, func(repo, into string) (string, error) {
+		return gitCloneRepo(ctx, repo, ref, into)
+	})
+}
+
+// gitCloneRepo clones the repository source at ref into dest using the
+// system git binary, strips its Git folder and returns the HEAD commit.
+func gitCloneRepo(ctx context.Context, source, ref, dest string) (string, error) {
 	if strings.HasPrefix(source, "-") {
 		return "", fmt.Errorf("source %q must not start with -", source)
 	}
@@ -826,9 +847,6 @@ func gitClone(ctx context.Context, source, ref, dest string) (string, error) {
 	if err := os.RemoveAll(filepath.Join(dest, ".git")); err != nil {
 		return "", fmt.Errorf("strip .git: %w", err)
 	}
-	if err := checkClonedPackLinks(source, dest); err != nil {
-		return "", err
-	}
 	return strings.TrimSpace(sha), nil
 }
 
@@ -847,9 +865,15 @@ func gitSourceURL(source string) string {
 	return source
 }
 
-// gitFetchCommit fetches exactly one commit into dest and fails when the
-// remote no longer has it.
+// gitFetchCommit installs the pack of source at exactly one commit into
+// dest and fails when the remote no longer has it.
 func gitFetchCommit(ctx context.Context, source, sha, dest string) (string, error) {
+	return fetchGitPack(ctx, source, dest, func(repo, into string) (string, error) {
+		return gitFetchRepoCommit(ctx, repo, sha, into)
+	})
+}
+
+func gitFetchRepoCommit(ctx context.Context, source, sha, dest string) (string, error) {
 	if !isCommitHash(sha) {
 		return "", fmt.Errorf("%q is not a commit hash", sha)
 	}
@@ -875,9 +899,6 @@ func gitFetchCommit(ctx context.Context, source, sha, dest string) (string, erro
 	}
 	if err := os.RemoveAll(filepath.Join(dest, ".git")); err != nil {
 		return "", fmt.Errorf("strip .git: %w", err)
-	}
-	if err := checkClonedPackLinks(source, dest); err != nil {
-		return "", err
 	}
 	return sha, nil
 }

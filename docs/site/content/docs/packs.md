@@ -73,7 +73,7 @@ agnostic-ai packs remove superpowers
 <details>
 <summary>What update refuses to install</summary>
 
-The lockfile comes from the repository, so `update` checks every entry before fetching replacements. It stops on a pack name that starts with a dot or is not a single folder name, and on a Git source other than `https://`, `ssh://`, `git@host:path`, or a host path such as `github.com/foo/bar`. It skips a pack from a local folder outside the project and prints the `packs add` command that refreshes it; `packs update <name>` stops with that command instead. `packs add` refuses the same names and Git sources.
+The lockfile comes from the repository, so `update` checks every entry before fetching replacements. It stops on a pack name that starts with a dot or is not a single folder name, on a Git source other than `https://`, `ssh://`, `git@host:path`, or a host path such as `github.com/foo/bar`, and on a [folder after `//`](#sources) that is not a path inside the repository. It skips a pack from a local folder outside the project and prints the `packs add` command that refreshes it; `packs update <name>` stops with that command instead. `packs add` refuses the same names and Git sources.
 
 If you interrupt a fetch, the installed pack and its lockfile entry stay as they were. The next `packs add` or `packs update` clears abandoned staging folders and restores a saved previous pack when it can identify the destination and that folder is missing. If recovery needs your help, the error names the folder with the saved pack.
 
@@ -89,11 +89,20 @@ If you interrupt a fetch, the installed pack and its lockfile entry stay as they
 | Git URL          | `github.com/foo/bar`, `gitlab.com/x` |
 | Git URL with a tag or branch | `github.com/foo/bar@v1.2.0`          |
 | Git over SSH     | `git@github.com:foo/bar`, `ssh://git@host/foo/bar`, each with an optional `@ref` |
+| Folder inside a Git repository | `github.com/acme/lib//agents/pack@v1.2.0`, `git@github.com:acme/lib//agents/pack` |
 | Local directory  | `./local/pack`, `file:///abs/path`   |
 
 `packs add` refuses an `http` or `https` source with a user name or password in it, such as `https://TOKEN@host/org/repo` or `user:token@host/org/repo`, because the lockfile would record the token. Use a Git credential helper or an SSH source. An SSH source keeps its user name, as in `git@host:org/repo`; only a password in it is refused. A lockfile that already holds such a source still updates, and `packs list` shows the user part as `***`.
 
 A local directory starts with `./`, `../`, `/` or `file://`. A bare name such as `mypack` is read as a Git host, so `packs add mypack` stops and asks for `./mypack` when that folder exists. A local directory takes no `@ref`: an `@` in its path is part of the path. The copy keeps each file's permission bits and leaves out `.git`. A link inside the pack is copied as the file it points to; `add` and `update` stop, and keep the installed pack, when a link leads outside the pack folder.
+
+Write `//` and a folder after a Git repository to install only that folder, for a library that keeps its pack next to its code. The pack is named after the last folder, so pass `--name` when that is a common name such as `pack`:
+
+```bash
+agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
+```
+
+The folder is a path inside the repository. `add` and `update` stop before changing a file when it is empty, starts with a slash or a drive letter, holds `..`, or has a part that starts with `-`. They also stop when the folder is a link that leads outside the repository, or when a link inside it leads outside the folder: a pack in a folder cannot read the rest of its repository. A local directory takes no `//`: it can already point at any folder.
 
 The link rule holds for a pack from Git too: `add` and `update` stop, and keep the installed pack and the lockfile, when the fetched pack holds a link leading outside it or into a `.git` folder. `sync` stops on such a link in a pack an older version installed, and names it.
 
@@ -126,6 +135,17 @@ packs:
     ref: v6.4.2
     sha: 8ca22dba9a94f28898bbce59f2537ff4d87c747d
 ```
+
+A pack from a folder inside a repository keeps the folder in `source`:
+
+```yaml
+  - name: acme
+    source: github.com/acme/lib//agents/pack
+    ref: v1.2.0
+    sha: 5f1c9e0b7a3d4c2e8f6a1b0d9c8e7f6a5b4c3d2e
+```
+
+An older agnostic-ai reads the whole source as the repository, so its `packs update` fails in Git and installs nothing.
 
 Commit it so teammates and CI install the same commits. The packs folder stays out of Git, so a fresh clone has the lockfile but no packs: run `agnostic-ai packs update` there before `sync`. Until then, `sync`, `sync --check`, `doctor --fix`, `use`, and `upgrade --requires` stop and name the missing packs instead of removing the files those packs generated. A lockfile that does not parse stops them too.
 
