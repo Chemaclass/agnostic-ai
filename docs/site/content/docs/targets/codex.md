@@ -88,6 +88,7 @@ A settings spec's `protected` block writes an `apply_patch` hook and `.codex/hoo
 
 - `decision: ask` blocks and tells the agent to ask you. The hook cannot open an approval prompt.
 - The guard needs trusted hooks, `sh`, and `awk`. Following a link to a file also needs `readlink`; without it, that edit is blocked.
+- The hook treats `\` as a path separator in Git Bash on Windows and as part of the name on macOS and Linux.
 - It does not see shell commands that write files.
 - On Windows without `sh`, the hook cannot start and the edit goes through.
 

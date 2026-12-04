@@ -82,9 +82,12 @@ func CPUTime() time.Duration { return time.Duration(cpuNanos.Load()) }
 
 // RunAll runs script from dir with payload on stdin under every
 // runtime and fails the test when they disagree.
-func RunAll(t *testing.T, script, dir string, payload []byte) Result {
+func RunAll(t *testing.T, script, dir string, payload []byte, env ...string) Result {
 	t.Helper()
 	runtimes := Runtimes(t)
+	for i := range runtimes {
+		runtimes[i].Env = append(runtimes[i].Env, env...)
+	}
 	first := Run(t, runtimes[0], script, dir, payload)
 	for _, rt := range runtimes[1:] {
 		if got := Run(t, rt, script, dir, payload); got != first {

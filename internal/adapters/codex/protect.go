@@ -98,7 +98,7 @@ function header(l, marker,    at, before, p, c, odd) {
     before = substr(before, 1, length(before) - 1)
   }
   if (before != "" && c != "\"") return
-  p = restore(stringAt(l, at + length(marker)), "\001", "/")
+  p = pathText(stringAt(l, at + length(marker)))
   sub(/[ \t]+$/, "", p)
   while (p != "") {
     c = substr(p, length(p), 1)
@@ -162,7 +162,7 @@ function finish() {
 function line(l) {
   if (!havecwd && match(l, /"cwd"[ \t]*:[ \t]*"/)) {
     havecwd = 1
-    addAlias(restore(stringAt(l, RSTART + RLENGTH), "\001", "/"))
+    addAlias(pathText(stringAt(l, RSTART + RLENGTH)))
   }
   header(l, "*** Add File: ")
   header(l, "*** Update File: ")

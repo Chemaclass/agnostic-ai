@@ -95,9 +95,9 @@ func runProtectHook(t *testing.T, root, tool string, input map[string]any) hookt
 	return runProtectHookReporting(t, root, root, tool, input)
 }
 
-func runProtectHookReporting(t *testing.T, root, reported, tool string, input map[string]any) hooktest.Result {
+func runProtectHookReporting(t *testing.T, root, reported, tool string, input map[string]any, env ...string) hooktest.Result {
 	t.Helper()
-	run := hooktest.RunAll(t, protectScript(root), root, geminiPayload(t, reported, tool, input))
+	run := hooktest.RunAll(t, protectScript(root), root, geminiPayload(t, reported, tool, input), env...)
 	if run.Stdout != "" {
 		t.Errorf("stdout = %q; Gemini CLI reads stdout before stderr, so it must stay empty", run.Stdout)
 	}
@@ -200,7 +200,6 @@ func TestProtectHook_BlocksWriteFileAndReplaceOnAProtectedPath(t *testing.T) {
 		"write_file case variant":  {"write_file", writeFile(".GITHUB/Workflows/ci.yml"), []string{".GITHUB/Workflows/ci.yml is protected"}},
 		"replace case variant":     {"replace", replaceIn("Composer.LOCK"), []string{"Composer.LOCK is protected"}},
 		"write_file dot segments":  {"write_file", writeFile("src/../composer.lock"), []string{"composer.lock is protected"}},
-		"write_file backslashes":   {"write_file", writeFile(`.github\workflows\ci.yml`), []string{".github/workflows/ci.yml is protected"}},
 		"write_file at prefix":     {"write_file", writeFile("@composer.lock"), []string{"composer.lock is protected"}},
 		"write_file at absolute":   {"write_file", writeFile("@" + filepath.Join(root, "composer.lock")), []string{"composer.lock is protected"}},
 		"write_file NUL byte":      {"write_file", writeFile("composer\x00.lock"), []string{"composer.lock is protected"}},
@@ -217,6 +216,27 @@ func TestProtectHook_BlocksWriteFileAndReplaceOnAProtectedPath(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestProtectHook_NormalizesWindowsSeparators(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+
+	run := runProtectHookReporting(t, root, root, "write_file", writeFile(`notes\archive\draft.md`), "OSTYPE=msys")
+
+	if run.Code != 2 || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the Windows path blocked", run.Code, run.Stderr)
+	}
+}
+
+func TestProtectHook_PreservesLiteralBackslashes(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+	path := `notes/archive/volume\draft.md`
+
+	run := runProtectHook(t, root, "write_file", writeFile(path))
+
+	if run.Code != 2 || !strings.Contains(run.Stderr, path+" is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the literal path blocked", run.Code, run.Stderr)
 	}
 }
 

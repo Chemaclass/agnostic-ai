@@ -159,7 +159,7 @@ function closed() {
 }
 function store(k, v,    s) {
   if (toolong) { block("the " k " is longer than the 4096 bytes the hook checks. Use a shorter path."); return }
-  v = restore(restore(v, "\002", "\""), "\001", "/")
+  v = pathText(restore(v, "\002", "\""))
   if (k == "cwd") { if (!havecwd) { havecwd = 1; addAlias(v) } return }
   if (k == "tool_name") { if (!havetool) { havetool = 1; tool = v } return }
   v = restore(v, "\003", "")

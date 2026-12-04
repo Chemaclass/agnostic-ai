@@ -7,6 +7,11 @@
 LC_ALL=C
 export LC_ALL
 unset CDPATH
+case ${OSTYPE-} in
+  msys*|cygwin*) AGNOSTIC_AI_WINDOWS_PATHS=1 ;;
+  *) AGNOSTIC_AI_WINDOWS_PATHS=0 ;;
+esac
+export AGNOSTIC_AI_WINDOWS_PATHS
 fail() {
   printf 'agnostic-ai: %s, so the protect hook blocked this edit.\n' "$1" >&2
   exit 2
@@ -122,7 +127,7 @@ awk 'function clean(p,    n, parts, i, k, out, stack) {
   return out
 }
 function drive(p) {
-  if (p ~ /^[A-Za-z]:\//) return "/" tolower(substr(p, 1, 1)) substr(p, 3)
+  if (windowsPaths && p ~ /^[A-Za-z]:\//) return "/" tolower(substr(p, 1, 1)) substr(p, 3)
   return p
 }
 function under(abs,    lower) {
@@ -229,6 +234,9 @@ function restore(p, code, text,    parts, n, i, out) {
   for (i = 2; i <= n; i++) out = out text parts[i]
   return out
 }
+function pathText(p) {
+  return restore(p, "\001", windowsPaths ? "/" : "\\")
+}
 function unicode(h,    v, i, d) {
   v = 0
   for (i = 1; i <= 4; i++) {
@@ -277,7 +285,7 @@ function closed() {
 }
 function store(k, v,    s) {
   if (toolong) { block("the " k " is longer than the 4096 bytes the hook checks. Use a shorter path."); return }
-  v = restore(restore(v, "\002", "\""), "\001", "/")
+  v = pathText(restore(v, "\002", "\""))
   if (k == "cwd") { if (!havecwd) { havecwd = 1; addAlias(v) } return }
   if (k == "tool_name") { if (!havetool) { havetool = 1; tool = v } return }
   v = restore(v, "\003", "")
@@ -311,6 +319,7 @@ function finish(    i, p, s) {
   }
 }
 BEGIN {
+  windowsPaths = ENVIRON["AGNOSTIC_AI_WINDOWS_PATHS"] == "1"
   RS = "\\"
   esc["\""] = "\002"; esc["/"] = "/"; esc["t"] = "\t"; esc["r"] = "\r"; esc["f"] = "\f"; esc["b"] = "\b"; esc["n"] = "\n"
   root = drive(ENVIRON["AGNOSTIC_AI_ROOT"])

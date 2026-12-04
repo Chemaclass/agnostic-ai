@@ -100,7 +100,7 @@ func runProtectHook(t *testing.T, root, cwd, patch string) hooktest.Result {
 // runProtectHookReporting runs the hook from dir with a payload whose cwd
 // field is reported, which Codex may spell through a symlink. It runs
 // under every sh and awk it finds and fails when they disagree.
-func runProtectHookReporting(t *testing.T, root, dir, reported, patch string) hooktest.Result {
+func runProtectHookReporting(t *testing.T, root, dir, reported, patch string, env ...string) hooktest.Result {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
 		"session_id":      "s",
@@ -112,7 +112,7 @@ func runProtectHookReporting(t *testing.T, root, dir, reported, patch string) ho
 	if err != nil {
 		t.Fatal(err)
 	}
-	return hooktest.RunAll(t, protectScript(root), dir, payload)
+	return hooktest.RunAll(t, protectScript(root), dir, payload, env...)
 }
 
 func protectScript(root string) string {
@@ -315,12 +315,24 @@ func TestProtectHook_MatchesPathsWithoutRegardToCase(t *testing.T) {
 }
 
 func TestProtectHook_ReadsBackslashesAsPathSeparators(t *testing.T) {
-	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{".github/**"}}))
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
 
-	run := runProtectHook(t, root, root, "*** Begin Patch\n*** Add File: .github\\workflows\\ci.yml\n+x\n*** End Patch")
+	patch := "*** Begin Patch\n*** Add File: notes\\archive\\draft.md\n+Fixture note.\n*** End Patch"
+	run := runProtectHookReporting(t, root, root, root, patch, "OSTYPE=msys")
 
-	if run.Code != 2 || !strings.Contains(run.Stderr, ".github/workflows/ci.yml is protected") {
-		t.Fatalf("exit = %d, stderr = %q; want the backslash path blocked", run.Code, run.Stderr)
+	if run.Code != 2 || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the Windows path blocked", run.Code, run.Stderr)
+	}
+}
+
+func TestProtectHook_PreservesLiteralBackslashes(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+	path := `notes/archive/volume\draft.md`
+
+	run := runProtectHook(t, root, root, "*** Begin Patch\n*** Add File: "+path+"\n+Fixture note.\n*** End Patch")
+
+	if run.Code != 2 || !strings.Contains(run.Stderr, path+" is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the literal path blocked", run.Code, run.Stderr)
 	}
 }
 
