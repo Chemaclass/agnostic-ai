@@ -366,3 +366,45 @@ func TestDoctor_LeavesAClaudeOverlayLinkedOutOfTheProjectUnread(t *testing.T) {
 		t.Errorf("doctor read the linked overlay: %v", got)
 	}
 }
+
+// A full path inside the project is a project file like its relative
+// spelling, so a link there that leads outside stops sync too.
+func TestSync_StopsOnAnExecPoliciesFileNamedByAFullPathLinkedOutOfTheProject(t *testing.T) {
+	root, secret := instructionsProject(t)
+	writeFile(t, secret, "- pattern: ["+linkedMarker+"]\n  decision: forbidden\n")
+	link := filepath.Join(root, "policies.yaml")
+	testutil.SymlinkOrSkip(t, secret, link)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\noutputs:\n  codex:\n    exec-policies-file: "+link+"\n")
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n")
+
+	assertInstructionsRefused(t, runSync(t, "--gitignore=off"), root, link, secret)
+}
+
+// A personal folder linked outside the project loads, as its spec files
+// do, so a policies file the config names in it loads too.
+func TestSync_KeepsAnExecPoliciesFileInALinkedLocalFolder(t *testing.T) {
+	root, _ := instructionsProject(t)
+	shared := filepath.Join(t.TempDir(), "local")
+	writeFile(t, filepath.Join(shared, "policies.yaml"), "- pattern: [Inside the project]\n  decision: forbidden\n")
+	testutil.SymlinkOrSkip(t, shared, filepath.Join(root, config.SourceBaseDir, "local"))
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\noutputs:\n  codex:\n    exec-policies-file: .agnostic-ai/local/policies.yaml\n")
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n")
+
+	if err := runSync(t, "--gitignore=off"); err != nil {
+		t.Fatalf("sync with a linked local folder: %v", err)
+	}
+	assertOverlayReached(t, root, overlayFile{output: ".codex/rules/default.rules"})
+}
+
+func TestSync_KeepsAnExecPoliciesFileNamedByAFullPathInsideTheProject(t *testing.T) {
+	root, _ := instructionsProject(t)
+	named := filepath.Join(root, "policies.yaml")
+	writeFile(t, named, "- pattern: [Inside the project]\n  decision: forbidden\n")
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\noutputs:\n  codex:\n    exec-policies-file: "+named+"\n")
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n")
+
+	if err := runSync(t, "--gitignore=off"); err != nil {
+		t.Fatalf("sync with a full path inside the project: %v", err)
+	}
+	assertOverlayReached(t, root, overlayFile{output: ".codex/rules/default.rules"})
+}

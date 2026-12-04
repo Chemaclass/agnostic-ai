@@ -64,15 +64,37 @@ func ReadOverlay(path string) ([]byte, error) {
 }
 
 // ReadNamedFile is ReadOverlay for a file the config names by path,
-// which must resolve inside the project or the spec folder. An absolute
-// path the config writes outside the project is read as it was: no link
-// put it there, and the config could name the link's target as well.
+// which must resolve inside the project, the spec folder, the personal
+// folder or the overlays folder. An absolute path the config writes
+// outside the project is read as it was: no link put it there, and the
+// config could name the link's target as well. A full path inside the
+// project is a project file, link or not.
 func ReadNamedFile(path string) ([]byte, error) {
 	path = filepath.Clean(path)
-	if filepath.IsAbs(path) && config.UnsafeProjectPathIn(".", path) {
+	if filepath.IsAbs(path) && !spelledInsideProject(path) {
 		return os.ReadFile(path)
 	}
-	return config.ReadLinkedFile(path, ".", config.SourceBaseDir)
+	return config.ReadLinkedFile(path, ".", config.SourceBaseDir, filepath.Join(config.SourceBaseDir, "local"), agnosticOverlayDir)
+}
+
+// spelledInsideProject reports whether the absolute path p names a place
+// under the working directory as written, before any link in it is
+// followed. The directory counts under its own spelling and its target.
+func spelledInsideProject(p string) bool {
+	root, err := filepath.Abs(".")
+	if err != nil {
+		return false
+	}
+	roots := []string{root}
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		roots = append(roots, real)
+	}
+	for _, r := range roots {
+		if rel, err := filepath.Rel(r, p); err == nil && !config.EscapesProject(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 // KnownOverlays returns every overlay a target reads, sorted by name.
