@@ -100,19 +100,24 @@ func runProtectHook(t *testing.T, root, cwd, patch string) hooktest.Result {
 // runProtectHookReporting runs the hook from dir with a payload whose cwd
 // field is reported, which Codex may spell through a symlink. It runs
 // under every sh and awk it finds and fails when they disagree.
-func runProtectHookReporting(t *testing.T, root, dir, reported, patch string, env ...string) hooktest.Result {
+func runProtectHookReporting(t *testing.T, root, dir, reported, patch string) hooktest.Result {
+	t.Helper()
+	return hooktest.RunAll(t, protectScript(root), dir, codexPayload(t, reported, patch))
+}
+
+func codexPayload(t *testing.T, cwd, patch string) []byte {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
 		"session_id":      "s",
 		"hook_event_name": "PreToolUse",
-		"cwd":             reported,
+		"cwd":             cwd,
 		"tool_name":       "apply_patch",
 		"tool_input":      map[string]any{"command": patch},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return hooktest.RunAll(t, protectScript(root), dir, payload, env...)
+	return payload
 }
 
 func protectScript(root string) string {
@@ -318,7 +323,7 @@ func TestProtectHook_ReadsBackslashesAsPathSeparators(t *testing.T) {
 	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
 
 	patch := "*** Begin Patch\n*** Add File: notes\\archive\\draft.md\n+Fixture note.\n*** End Patch"
-	run := runProtectHookReporting(t, root, root, root, patch, "OSTYPE=msys")
+	run := hooktest.RunWindowsSeparators(t, protectScript(root), root, codexPayload(t, root, patch))
 
 	if run.Code != 2 || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
 		t.Errorf("exit = %d, stderr = %q; want the Windows path blocked", run.Code, run.Stderr)

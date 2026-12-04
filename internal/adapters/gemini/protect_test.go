@@ -95,9 +95,9 @@ func runProtectHook(t *testing.T, root, tool string, input map[string]any) hookt
 	return runProtectHookReporting(t, root, root, tool, input)
 }
 
-func runProtectHookReporting(t *testing.T, root, reported, tool string, input map[string]any, env ...string) hooktest.Result {
+func runProtectHookReporting(t *testing.T, root, reported, tool string, input map[string]any) hooktest.Result {
 	t.Helper()
-	run := hooktest.RunAll(t, protectScript(root), root, geminiPayload(t, reported, tool, input), env...)
+	run := hooktest.RunAll(t, protectScript(root), root, geminiPayload(t, reported, tool, input))
 	if run.Stdout != "" {
 		t.Errorf("stdout = %q; Gemini CLI reads stdout before stderr, so it must stay empty", run.Stdout)
 	}
@@ -222,10 +222,11 @@ func TestProtectHook_BlocksWriteFileAndReplaceOnAProtectedPath(t *testing.T) {
 func TestProtectHook_NormalizesWindowsSeparators(t *testing.T) {
 	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
 
-	run := runProtectHookReporting(t, root, root, "write_file", writeFile(`notes\archive\draft.md`), "OSTYPE=msys")
+	input := geminiPayload(t, root, "write_file", writeFile(`notes\archive\draft.md`))
+	run := hooktest.RunWindowsSeparators(t, protectScript(root), root, input)
 
-	if run.Code != 2 || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
-		t.Errorf("exit = %d, stderr = %q; want the Windows path blocked", run.Code, run.Stderr)
+	if run.Code != 2 || run.Stdout != "" || !strings.Contains(run.Stderr, "notes/archive/draft.md is protected") {
+		t.Errorf("exit = %d, stdout = %q, stderr = %q; want the Windows path blocked on stderr", run.Code, run.Stdout, run.Stderr)
 	}
 }
 
