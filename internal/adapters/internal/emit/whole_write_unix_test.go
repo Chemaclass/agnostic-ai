@@ -202,6 +202,58 @@ func TestSharedOutput_NamesAnotherUsersFile(t *testing.T) {
 	}
 }
 
+func TestWriteFile_PreservesSharedGroupOnReplaceAndRollback(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("group preservation must work without root")
+	}
+	groups, err := os.Getgroups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "CLAUDE.md")
+	writeModeFile(t, path, "before\n", 0o660)
+	inherited := statOf(t, path).Sys().(*syscall.Stat_t)
+	group := -1
+	for _, gid := range groups {
+		if gid != os.Getegid() && gid != int(inherited.Gid) {
+			group = gid
+			break
+		}
+	}
+	if group < 0 {
+		t.Skip("needs a supplementary group that a new file does not inherit")
+	}
+	if err := os.Chown(path, -1, group); err != nil {
+		t.Skipf("cannot set a test file to the supplementary group: %v", err)
+	}
+	before := statOf(t, path)
+	session := NewSession()
+	session.StartTransaction()
+	session.StartDetailedRecording()
+	if err := session.WriteFile(path, "after\n", false); err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(before, statOf(t, path)) {
+		t.Error("updated output was not replaced")
+	}
+	check := func(content string) {
+		t.Helper()
+		if got, err := os.ReadFile(path); err != nil || string(got) != content {
+			t.Errorf("content = %q (%v), want %q", got, err, content)
+		}
+		info := statOf(t, path)
+		owner := info.Sys().(*syscall.Stat_t)
+		if int(owner.Uid) != os.Geteuid() || int(owner.Gid) != group || info.Mode().Perm() != 0o660 {
+			t.Errorf("owner:group/mode = %d:%d/%o, want %d:%d/660", owner.Uid, owner.Gid, info.Mode().Perm(), os.Geteuid(), group)
+		}
+	}
+	check("after\n")
+	if err := session.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	check("before\n")
+}
+
 func TestWriteFile_UpdatesTheTargetOfAnInProjectLink(t *testing.T) {
 	project, _ := linkProject(t)
 	writeModeFile(t, filepath.Join(project, "AGENTS.md"), "old\n", 0o640)

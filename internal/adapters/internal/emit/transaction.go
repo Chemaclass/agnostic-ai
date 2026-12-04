@@ -14,7 +14,7 @@ import (
 // txEntry records the pre-write state of one file for transaction rollback.
 // content is nil when the file did not exist before the write. link is the
 // target of a symlink the transaction removed from path. prior is the
-// file a write replaced, so undo can give its owner back.
+// file a write replaced, so undo can restore its owner and group.
 type txEntry struct {
 	path    string
 	content []byte
@@ -113,12 +113,8 @@ func (e txEntry) undo() []error {
 		if err := restoreLink(e.link, e.path); err != nil {
 			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 		}
-	} else if err := atomicfile.WriteModeUnflushed(e.path, e.content, mode); err != nil {
+	} else if err := atomicfile.WritePreparedUnflushed(e.path, e.content, mode, true, preserveOutputOwner(e.prior)); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
-	} else if e.prior != nil {
-		if err := keepOwner(e.path, e.prior); err != nil {
-			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
-		}
 	}
 	return errs
 }

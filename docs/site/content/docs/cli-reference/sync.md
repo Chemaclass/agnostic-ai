@@ -150,11 +150,11 @@ A generated path that git tracks and ignores was usually committed before the ma
 </details>
 
 <details>
-<summary>Failed writes and hard links</summary>
+<summary>Failed writes and shared outputs</summary>
 
 - Sync writes each changed output to a new file beside it, then moves it into place. A write that fails partway, as on a full disk, leaves the output with its old bytes. A failed run puts back the outputs it already changed the same way. Sync does not wait for each file to reach the disk, so a power cut right after a sync can still leave an output empty, as before.
 - Sync refuses to change an output that has another hard link and names the path, since replacing it would leave the other name with the old text. Remove the other link, or replace it with a copy. Windows has no such check.
-- Sync refuses to change an output another user owns. Run as root, it changes the file and gives it back to its owner.
+- On Unix, sync preserves an output's owner and group when it replaces the file. If it cannot keep the group, the old file stays in place. A non-root user cannot replace an output another user owns even if the group can write it. Ask the owner to sync, or list the path in `sync.unmanaged` to keep it.
 - An output reached through a symlink inside the project stays a symlink: sync replaces the file it points to.
 
 </details>

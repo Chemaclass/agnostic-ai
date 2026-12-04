@@ -2,10 +2,13 @@
 
 package emit
 
-import "io/fs"
+import (
+	"io/fs"
+	"os"
+)
 
 func sharedOutput(fs.FileInfo) string { return "" }
 
 func sharedOutputHint(string) string { return "" }
 
-func keepOwner(string, fs.FileInfo) error { return nil }
+func preserveOutputOwner(fs.FileInfo) func(*os.File) error { return nil }

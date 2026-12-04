@@ -1,6 +1,7 @@
 package atomicfile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -238,5 +239,39 @@ func TestWriteUnflushed_ReplacesWholeAndKeepsModes(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 3 {
 		t.Errorf("folder holds %d entries, want 3 and no temp file", len(entries))
+	}
+}
+
+func TestWritePreparedUnflushed_KeepsTheOriginalWhenPreparationFails(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "owned")
+	if err := os.WriteFile(path, []byte("before\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected := errors.New("fixture metadata rejected")
+	err = WritePreparedUnflushed(path, []byte("after\n"), 0o644, true, func(staged *os.File) error {
+		info, err := staged.Stat()
+		if err != nil || os.SameFile(info, before) {
+			t.Errorf("preparation needs the open replacement, got %v (%v)", info, err)
+		}
+		return rejected
+	})
+	if !errors.Is(err, rejected) {
+		t.Errorf("write error = %v, want the preparation failure", err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "before\n" {
+		t.Errorf("original file = %q (%v), want its old bytes", got, err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || !os.SameFile(info, before) || info.Mode() != before.Mode() {
+		t.Errorf("original file identity or mode changed: %v (%v)", info, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 {
+		t.Errorf("folder entries = %v (%v), want only the original file", entries, err)
 	}
 }

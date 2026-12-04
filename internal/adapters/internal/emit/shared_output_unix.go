@@ -3,6 +3,7 @@
 package emit
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"syscall"
@@ -34,15 +35,36 @@ func sharedOutputHint(reason string) string {
 	if reason == hardLinked {
 		return "remove the other link, or replace it with a copy, then sync again"
 	}
-	return "sync as its owner, or take ownership of it"
+	return "ask its owner to run sync, or list the path in sync.unmanaged to keep it"
 }
 
-// keepOwner gives path back the owner and group of prior, which a
-// replace by rename as root changes.
-func keepOwner(path string, prior fs.FileInfo) error {
-	st, ok := prior.Sys().(*syscall.Stat_t)
-	if !ok || os.Geteuid() != 0 {
+func preserveOutputOwner(prior fs.FileInfo) func(*os.File) error {
+	if prior == nil || !prior.Mode().IsRegular() {
 		return nil
 	}
-	return os.Chown(path, int(st.Uid), int(st.Gid))
+	owner, ok := prior.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	return func(replacement *os.File) error {
+		euid := os.Geteuid()
+		if euid != 0 && int(owner.Uid) != euid {
+			return fmt.Errorf("preserve output owner: %s; %s: %w", foreignOwner, sharedOutputHint(foreignOwner), fs.ErrPermission)
+		}
+		info, err := replacement.Stat()
+		if err != nil {
+			return fmt.Errorf("inspect replacement ownership: %w", err)
+		}
+		if staged, ok := info.Sys().(*syscall.Stat_t); ok && staged.Uid == owner.Uid && staged.Gid == owner.Gid {
+			return nil
+		}
+		uid := -1
+		if euid == 0 {
+			uid = int(owner.Uid)
+		}
+		if err := replacement.Chown(uid, int(owner.Gid)); err != nil {
+			return fmt.Errorf("preserve output owner and group %d: %w", owner.Gid, err)
+		}
+		return nil
+	}
 }

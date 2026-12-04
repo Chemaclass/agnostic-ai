@@ -173,12 +173,7 @@ func parentGone(err error) bool {
 // skips the disk flush: at 7 to 10 ms per file on macOS, a sync of 20k
 // outputs would take minutes, and the in-place write it replaced never
 // flushed either. Benchmarks swap it.
-var replaceFile = func(path string, data []byte, mode os.FileMode, exact bool) error {
-	if exact {
-		return atomicfile.WriteModeUnflushed(path, data, mode)
-	}
-	return atomicfile.WriteUnflushed(path, data, mode)
-}
+var replaceFile = atomicfile.WritePreparedUnflushed
 
 // writeFileAt replaces path whole, recreating the parent directory when a
 // concurrent prune removed it between mkdirAll and the write.
@@ -192,24 +187,25 @@ var replaceFile = func(path string, data []byte, mode os.FileMode, exact bool) e
 // argument` on macOS. The prune is correct and the write is correct;
 // only their interleaving is wrong, and recreating the parent is the
 // cheap half of that fix. See pruneEmptiedDirs for the other half.
-func writeFileAt(path, content string, mode os.FileMode, enforceMode bool) error {
+func writeFileAt(path, content string, mode os.FileMode, enforceMode bool, prior fs.FileInfo) error {
 	ownershipReads.RLock()
 	defer ownershipReads.RUnlock()
-	err := replaceFile(path, []byte(content), mode, enforceMode)
+	prepare := preserveOutputOwner(prior)
+	err := replaceFile(path, []byte(content), mode, enforceMode, prepare)
 	if err == nil || !parentGone(err) {
 		return err
 	}
 	if mkErr := mkdirAll(filepath.Dir(path), dirPerm); mkErr != nil {
 		return err
 	}
-	return replaceFile(path, []byte(content), mode, enforceMode)
+	return replaceFile(path, []byte(content), mode, enforceMode, prepare)
 }
 
 // publish writes content to path, then logs undo for rollback, so a
 // write that fails leaves nothing to undo. prior is the file the write
 // replaced, nil when it is new.
 func (s *Session) publish(path, content string, mode os.FileMode, enforceMode bool, prior fs.FileInfo, undo *txEntry) error {
-	if err := writeFileAt(path, content, mode, enforceMode); err != nil {
+	if err := writeFileAt(path, content, mode, enforceMode, prior); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	if undo != nil {
@@ -217,30 +213,23 @@ func (s *Session) publish(path, content string, mode os.FileMode, enforceMode bo
 		s.txLog = append(s.txLog, *undo)
 		s.mu.Unlock()
 	}
-	if prior != nil {
-		if err := keepOwner(path, prior); err != nil {
-			return fmt.Errorf("write %s: %w", path, err)
-		}
-	}
 	return nil
 }
 
-// refuseSharedOutput refuses to change a file that a replace by rename
-// would split from its other names or take from its owner. It runs
-// before the write, so the file's own state decides.
-func refuseSharedOutput(cur *onDisk, content string, mode os.FileMode, enforceMode bool) error {
+// unchangedSharedOutput lets a shared output through only if it needs no replacement.
+func unchangedSharedOutput(cur *onDisk, content string, mode os.FileMode, enforceMode bool) (bool, error) {
 	info, err := cur.stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil
+		return false, nil
 	}
 	reason := sharedOutput(info)
 	if reason == "" {
-		return nil
+		return false, nil
 	}
 	if existing, err := cur.bytes(); err == nil && string(existing) == content && (!enforceMode || cur.hasPerm(mode)) {
-		return nil
+		return true, nil
 	}
-	return fmt.Errorf("refusing to update %s: %s, and sync replaces outputs whole; %s", cur.path, reason, sharedOutputHint(reason))
+	return false, fmt.Errorf("refusing to update %s: %s, and sync replaces outputs whole; %s", cur.path, reason, sharedOutputHint(reason))
 }
 
 func (s *Session) writeFileWithMode(path, content string, mode os.FileMode, enforceMode, dryRun bool) error {
@@ -370,8 +359,12 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		}
 	}
 
-	if err := refuseSharedOutput(cur, content, mode, enforceMode); err != nil {
+	unchanged, err := unchangedSharedOutput(cur, content, mode, enforceMode)
+	if err != nil {
 		return err
+	}
+	if unchanged && !detailing {
+		return nil
 	}
 
 	// Detailed recording: inspect existing content to classify the action.

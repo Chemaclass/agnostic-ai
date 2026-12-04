@@ -18,7 +18,7 @@ func BenchmarkSyncWrites(b *testing.B) {
 	const outputs = 200
 	subjects := []struct {
 		name  string
-		write func(string, []byte, os.FileMode, bool) error
+		write func(string, []byte, os.FileMode, bool, func(*os.File) error) error
 	}{
 		{"inplace", writeInPlace},
 		{"replace", replaceFile},
@@ -84,14 +84,14 @@ func ruleBody(i int, version string) string {
 	return fmt.Sprintf("---\ndescription: rule %d\n---\n\nKeep rule %d short and %s.\n", i, i, version)
 }
 
-func writeInPlace(path string, data []byte, mode os.FileMode, exact bool) error {
+func writeInPlace(path string, data []byte, mode os.FileMode, exact bool, _ func(*os.File) error) error {
 	if err := os.WriteFile(path, data, mode); err != nil || !exact {
 		return err
 	}
 	return os.Chmod(path, mode)
 }
 
-func replaceFlushed(path string, data []byte, mode os.FileMode, exact bool) error {
+func replaceFlushed(path string, data []byte, mode os.FileMode, exact bool, _ func(*os.File) error) error {
 	if exact {
 		return atomicfile.WriteMode(path, data, mode)
 	}
