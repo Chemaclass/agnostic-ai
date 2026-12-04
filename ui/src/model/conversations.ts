@@ -122,18 +122,52 @@ export function mergePages(pages: Pick<ConversationsView, 'conversations'>[]): C
   return [...rows.values()].sort(newestFirst)
 }
 
-export function conversationCPU({ activity, app, cpuPercent, live, state, workingSubagents }: Conversation): string | undefined {
+/** A working local row's CPU reading, where 100 is one core; undefined when it is under 1% of the machine. */
+function measuredCPU({ activity, app, cpuPercent, live, state, workingSubagents }: Conversation, cores: number | undefined): number | undefined {
   const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
   if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
   if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
-  return cpuPercent !== undefined && cpuPercent > 0 ? `${cpuPercent}%` : undefined
+  if (!cpuPercent || !cores) return undefined
+  return cpuPercent >= cores ? cpuPercent : undefined
 }
 
-export function conversationCPULoad(view: Pick<ConversationsView, 'cpuTotalPercent' | 'cpuCores'> | undefined): string | undefined {
+/** A figure that shows never reads as 0.0 cores, which a machine with few cores would give. */
+const shownCoreTenths = (percent: number) => Math.max(Math.round(percent / 10), 1)
+const coresText = (tenths: number) => (tenths / 10).toFixed(1)
+const ofCores = (tenths: number, cores: number) => `${coresText(tenths)} of ${cores} ${cores === 1 ? 'core' : 'cores'}`
+
+/** The row and the total share one unit: a share of the whole machine. */
+export function conversationCPU(conversation: Conversation, cores: number | undefined): string | undefined {
+  const used = measuredCPU(conversation, cores)
+  return used === undefined || !cores ? undefined : `CPU ${Math.round(used / cores)}%`
+}
+
+export function conversationCPUTooltip(conversation: Conversation, cores: number | undefined): string | undefined {
+  const used = measuredCPU(conversation, cores)
+  if (used === undefined || !cores) return undefined
+  const all = shownCoreTenths(used)
+  const own = Math.min(conversation.cpuAgentPercent ?? 0, used)
+  // The agent takes its share of the shown total, so the two parts always add up to it.
+  const agent = Math.round(all * own / used)
+  return `${ofCores(all, cores)}. Agent ${coresText(agent)}, commands it started ${coresText(all - agent)}.`
+}
+
+type CPUTotals = Pick<ConversationsView, 'cpuTotalPercent' | 'cpuCores'> | undefined
+
+function cpuTotalShare(view: CPUTotals): number {
   const { cpuTotalPercent, cpuCores } = view ?? {}
-  if (!cpuTotalPercent || !cpuCores) return undefined
-  const load = Math.round(cpuTotalPercent / cpuCores)
-  return load >= 1 ? `load ${load}%` : undefined
+  if (!cpuTotalPercent || !cpuCores) return 0
+  return Math.round(cpuTotalPercent / cpuCores)
+}
+
+export function conversationCPULoad(view: CPUTotals): string | undefined {
+  const share = cpuTotalShare(view)
+  return share >= 1 ? `agents CPU ${share}%` : undefined
+}
+
+export function conversationCPULoadTooltip(view: CPUTotals): string | undefined {
+  if (!view?.cpuTotalPercent || !view.cpuCores || cpuTotalShare(view) < 1) return undefined
+  return `All working sessions use ${ofCores(shownCoreTenths(view.cpuTotalPercent), view.cpuCores)}. Other programs are not counted.`
 }
 
 /** Whether two first pages have the same visible content, ignoring when they were read. */

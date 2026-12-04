@@ -1185,18 +1185,22 @@ test.describe('conversations by week', () => {
     const initial = mocks.views.length
 
     chat.cpuPercent = 180
+    chat.cpuAgentPercent = 12
     data.cpuTotalPercent = 620
     await page.clock.runFor(4999)
     expect(mocks.views).toHaveLength(initial)
     await page.clock.runFor(1)
-    await expect(cpu).toContainText('180%')
-    await expect(total).toContainText('load 62%')
+    await expect(cpu).toHaveText('CPU 18%')
+    await expect(cpu).toHaveAttribute('title', '1.8 of 10 cores. Agent 0.1, commands it started 1.7.')
+    await expect(total).toHaveText('agents CPU 62%')
+    await expect(total).toHaveAttribute('title', 'All working sessions use 6.2 of 10 cores. Other programs are not counted.')
     expect(mocks.views).toHaveLength(initial + 1)
 
+    chat.cpuPercent = 280
     data.cpuTotalPercent = 720
     await page.clock.runFor(5000)
-    await expect(total).toContainText('load 72%')
-    await expect(cpu).toContainText('180%')
+    await expect(total).toHaveText('agents CPU 72%')
+    await expect(cpu).toHaveText('CPU 28%')
 
     const search = page.getByRole('searchbox', { name: 'Search conversations' })
     await search.fill('Add a Conversations')
@@ -1206,10 +1210,11 @@ test.describe('conversations by week', () => {
     await search.fill('')
     await page.clock.runFor(300)
     await expect(page.locator('.section-search-status')).toBeEmpty()
-    await expect(total).toContainText('load 72%')
+    await expect(total).toHaveText('agents CPU 72%')
 
     data.cpuRefreshSeconds = 0
     delete chat.cpuPercent
+    delete chat.cpuAgentPercent
     data.cpuTotalPercent = 0
     await page.clock.runFor(5000)
     await expect(cpu).toHaveCount(0)
@@ -1247,7 +1252,7 @@ test.describe('conversations by week', () => {
     await page.clock.runFor(29_999)
     expect(mocks.views).toHaveLength(initial + 1)
     await page.clock.runFor(1)
-    await expect(page.locator('.conversation-cpu-total')).toContainText('load 62%')
+    await expect(page.locator('.conversation-cpu-total')).toHaveText('agents CPU 62%')
   })
 
   test('discovers a new turn on a visible idle row and keeps loaded history', async ({ page }) => {

@@ -172,6 +172,147 @@ func TestView_FillsScopeCPURegardlessOfPageAndSkipsUnknownRows(t *testing.T) {
 	}
 }
 
+func TestView_SplitsTheAgentFromTheCommandsItStarted(t *testing.T) {
+	busy := Ref{Tool: ToolClaude, ID: "busy"}
+	quiet := Ref{Tool: ToolClaude, ID: "quiet"}
+	capped := Ref{Tool: ToolCodex, ID: "capped"}
+	born, observed := time.Unix(1, 0), time.Unix(2, 0)
+	view := View{
+		Conversations: []Conversation{
+			{Tool: busy.Tool, ID: busy.ID, Activity: ActivityWorking},
+			{Tool: quiet.Tool, ID: quiet.ID, Activity: ActivityWorking},
+			{Tool: capped.Tool, ID: capped.ID, Activity: ActivityWorking},
+		},
+		cpuRoots: map[Ref]cpuRoot{
+			busy:   {pid: 10, observedAt: observed},
+			quiet:  {pid: 20, observedAt: observed},
+			capped: {pid: 30, observedAt: observed},
+		},
+	}
+	sample := ProcessUsageSample{Instant: true, Processes: map[int]ProcessUsageReading{
+		10: {BornAt: born, Percent: 6}, 11: {Parent: 10, BornAt: born, Percent: 200}, 12: {Parent: 11, BornAt: born, Percent: 74},
+		20: {BornAt: born, Percent: 0.4}, 21: {Parent: 20, BornAt: born, Percent: 30},
+		30: {BornAt: born, Percent: 450},
+	}}
+	view.fillCPU(newCPUUsage(ProcessUsageSample{}, sample), 4, func(Ref, cpuRoot) bool { return true })
+	for i, want := range []struct{ all, agent int }{{280, 6}, {30, 0}, {400, 400}} {
+		row := view.Conversations[i]
+		if row.CPUPercent != want.all || row.CPUAgentPercent != want.agent {
+			t.Errorf("%s CPU = %d%% with the agent at %d%%, want %d%% and %d%%", row.ID, row.CPUPercent, row.CPUAgentPercent, want.all, want.agent)
+		}
+		if row.CPUAgentPercent > row.CPUPercent || view.CPUTotalPercent < row.CPUPercent {
+			t.Errorf("%s agent %d%%, row %d%%, total %d%% are out of order", row.ID, row.CPUAgentPercent, row.CPUPercent, view.CPUTotalPercent)
+		}
+	}
+	raw, err := json.Marshal(view.Conversations[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "cpuAgentPercent") {
+		t.Errorf("row with an idle agent process still carries the agent figure: %s", raw)
+	}
+}
+
+func TestView_LeavesOutTheAgentFigureWithoutARowFigure(t *testing.T) {
+	ref := Ref{Tool: ToolClaude, ID: "session"}
+	born, observed := time.Unix(1, 0), time.Unix(2, 0)
+	sample := ProcessUsageSample{Instant: true, Processes: map[int]ProcessUsageReading{10: {BornAt: born, Percent: 40}}}
+	for _, test := range []struct {
+		name string
+		row  Conversation
+		root cpuRoot
+	}{
+		{"not working", Conversation{Tool: ref.Tool, ID: ref.ID, Activity: ActivityWaiting}, cpuRoot{pid: 10, observedAt: observed}},
+		{"unknown process", Conversation{Tool: ref.Tool, ID: ref.ID, Activity: ActivityWorking}, cpuRoot{pid: 99, observedAt: observed}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			view := View{Conversations: []Conversation{test.row}, cpuRoots: map[Ref]cpuRoot{ref: test.root}}
+			view.fillCPU(newCPUUsage(ProcessUsageSample{}, sample), 4, func(Ref, cpuRoot) bool { return true })
+			if row := view.Conversations[0]; row.CPUPercent != 0 || row.CPUAgentPercent != 0 {
+				t.Errorf("CPU = %d%% with the agent at %d%%, want neither", row.CPUPercent, row.CPUAgentPercent)
+			}
+		})
+	}
+}
+
+func TestView_AgentFigureLeavesOutFinishedChildrenOnTheCounterPath(t *testing.T) {
+	ref := Ref{Tool: ToolClaude, ID: "session"}
+	first := time.Unix(10, 0)
+	root := cpuRoot{pid: 10, observedAt: first}
+	before := ProcessUsageSample{TakenAt: first, ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 10, BornAt: first.Add(-time.Minute), Own: time.Second},
+		11: {Parent: 10, Started: 11, BornAt: first.Add(-time.Second), Own: 800 * time.Millisecond},
+	}}
+	current := ProcessUsageSample{TakenAt: first.Add(time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 10, BornAt: first.Add(-time.Minute), Own: 1100 * time.Millisecond, Reaped: time.Second},
+	}}
+	view := View{
+		Conversations: []Conversation{{Tool: ref.Tool, ID: ref.ID, Activity: ActivityWorking}},
+		cpuRoots:      map[Ref]cpuRoot{ref: root},
+	}
+	view.fillCPU(newCPUUsage(before, current), 4, func(Ref, cpuRoot) bool { return true })
+	if row := view.Conversations[0]; row.CPUPercent != 30 || row.CPUAgentPercent != 10 {
+		t.Errorf("CPU = %d%% with the agent at %d%%, want 30%% with the finished child and 10%% without it", row.CPUPercent, row.CPUAgentPercent)
+	}
+
+	view.Conversations[0].CPUPercent, view.Conversations[0].CPUAgentPercent = 0, 0
+	view.fillCPU(newCPUUsage(ProcessUsageSample{}, current), 4, func(Ref, cpuRoot) bool { return true })
+	if row := view.Conversations[0]; row.CPUPercent != 0 || row.CPUAgentPercent != 0 {
+		t.Errorf("first reading CPU = %d%% with the agent at %d%%, want neither", row.CPUPercent, row.CPUAgentPercent)
+	}
+}
+
+func TestView_AgentFigureUsesTheRootsOwnTimeWithoutReapedCounters(t *testing.T) {
+	ref := Ref{Tool: ToolClaude, ID: "session"}
+	first := time.Unix(10, 0)
+	born := first.Add(-time.Minute)
+	before := ProcessUsageSample{TakenAt: first, Processes: map[int]ProcessUsageReading{
+		10: {Started: 10, BornAt: born, Own: time.Second},
+		11: {Parent: 10, Started: 11, BornAt: born, Own: time.Second},
+	}}
+	current := ProcessUsageSample{TakenAt: first.Add(time.Second), Processes: map[int]ProcessUsageReading{
+		10: {Started: 10, BornAt: born, Own: 1200 * time.Millisecond},
+		11: {Parent: 10, Started: 11, BornAt: born, Own: 2500 * time.Millisecond},
+	}}
+	view := View{
+		Conversations: []Conversation{{Tool: ref.Tool, ID: ref.ID, Activity: ActivityWorking}},
+		cpuRoots:      map[Ref]cpuRoot{ref: {pid: 10, observedAt: first}},
+	}
+	view.fillCPU(newCPUUsage(before, current), 4, func(Ref, cpuRoot) bool { return true })
+	if row := view.Conversations[0]; row.CPUPercent != 170 || row.CPUAgentPercent != 20 {
+		t.Errorf("CPU = %d%% with the agent at %d%%, want 170%% and 20%%", row.CPUPercent, row.CPUAgentPercent)
+	}
+}
+
+func TestView_TotalIsNeverBelowARowWhenAnotherTreeLosesAnOrphan(t *testing.T) {
+	busy := Ref{Tool: ToolClaude, ID: "busy"}
+	orphaned := Ref{Tool: ToolClaude, ID: "orphaned"}
+	first := time.Unix(100, 0)
+	born := first.Add(-time.Minute)
+	// Process 22 leaves its tree when 21 exits, so its earlier time is subtracted and never reaped by 20.
+	before := ProcessUsageSample{TakenAt: first, ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 10, BornAt: born, Own: time.Second},
+		20: {Started: 20, BornAt: born, Own: time.Second},
+		21: {Parent: 20, Started: 21, BornAt: born, Own: 100 * time.Millisecond},
+		22: {Parent: 21, Started: 22, BornAt: born, Own: 2 * time.Second},
+	}}
+	current := ProcessUsageSample{TakenAt: first.Add(time.Second), ReapsChildren: true, Processes: map[int]ProcessUsageReading{
+		10: {Started: 10, BornAt: born, Own: 4 * time.Second},
+		20: {Started: 20, BornAt: born, Own: 1100 * time.Millisecond, Reaped: 100 * time.Millisecond},
+	}}
+	view := View{
+		Conversations: []Conversation{
+			{Tool: busy.Tool, ID: busy.ID, Activity: ActivityWorking},
+			{Tool: orphaned.Tool, ID: orphaned.ID, Activity: ActivityWorking},
+		},
+		cpuRoots: map[Ref]cpuRoot{busy: {pid: 10, observedAt: first}, orphaned: {pid: 20, observedAt: first}},
+	}
+	view.fillCPU(newCPUUsage(before, current), 8, func(Ref, cpuRoot) bool { return true })
+	if row := view.Conversations[0]; row.CPUPercent != 300 || view.CPUTotalPercent < row.CPUPercent {
+		t.Errorf("busy row = %d%%, total = %d%%, want a 300%% row and a total at least as large", row.CPUPercent, view.CPUTotalPercent)
+	}
+}
+
 func TestView_SharedProcessStaysInTheTotalWhenAThreadStarts(t *testing.T) {
 	first := Ref{Tool: ToolCodex, ID: "first"}
 	second := Ref{Tool: ToolCodex, ID: "second"}

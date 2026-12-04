@@ -253,6 +253,7 @@ function normalizeConversation(raw: unknown): Conversation {
     ...(c as unknown as Conversation),
     activity: isActivity(c.activity) ? c.activity : undefined,
     cpuPercent: positiveInteger(c.cpuPercent),
+    cpuAgentPercent: positiveInteger(c.cpuAgentPercent),
     model: named(c.model),
     effort: named(c.effort),
     // Anything but a time string reads as a wait the tool reported.

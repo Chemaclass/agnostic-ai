@@ -345,14 +345,14 @@ const CPU_USAGE = { cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10 }
 
 function cpuSessions(now) {
   const workingSince = new Date(now - MINUTE).toISOString()
-  const working = (row, cpuPercent) => ({ ...row, activity: 'working', workingSince, cpuPercent })
+  const working = (row, cpuPercent, cpuAgentPercent) => ({ ...row, activity: 'working', workingSince, cpuPercent, cpuAgentPercent })
   return [
     ...mixed(now).map(row => row.id === 'work-1' ? {
-      ...working(row, 180),
+      ...working(row, 180, 12),
       helpers: [{ tool: 'claude', id: 'cpu-helper', title: 'Find tokenizer call sites', state: 'working', updatedAt: row.updatedAt }],
     } : row),
-    working(conversation(now, 'claude', 'cpu-build', 'Build the desktop bundle', 'working'), 280),
-    working(conversation(now, 'claude', 'cpu-test', 'Run the full test suite', 'working'), 160),
+    working(conversation(now, 'claude', 'cpu-build', 'Build the desktop bundle', 'working'), 280, 20),
+    working(conversation(now, 'claude', 'cpu-test', 'Run the full test suite', 'working'), 160, 8),
   ]
 }
 

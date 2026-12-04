@@ -128,7 +128,7 @@ The app starts a local [`agnostic-ai serve`](@/docs/cli-reference/serve.md) proc
 
 ### Agent CPU use {#agent-cpu}
 
-When the server knows a working chat's local process, its row shows how much CPU it uses. A reading of 100% is one full core. Tests and other processes the chat starts count toward its row, including work for its subagents. The footer shows the total as a share of all cores. Search results show no CPU figures, and the File claims button takes precedence in the footer.
+When the server knows a working chat's local process, its row shows the share of the whole machine it uses, such as `CPU 28%`. Tests and other processes the chat starts count toward its row, including work for its subagents. Hover the figure for the cores in use, split between the agent and the commands it started: `2.8 of 10 cores. Agent 0.1, commands it started 2.7.` The footer shows the total for all working chats in the same unit, such as `agents CPU 62%`. Other programs on the machine are not counted. Search results show no CPU figures, and the File claims button takes precedence in the footer.
 
 ## Cloud sessions {#claude-code-cloud-sessions}
 

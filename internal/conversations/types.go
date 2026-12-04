@@ -236,6 +236,9 @@ type Conversation struct {
 	Activity     Activity `json:"activity,omitempty"`
 	WorkingSince string   `json:"workingSince,omitempty"`
 	CPUPercent   int      `json:"cpuPercent,omitempty"`
+	// CPUAgentPercent is the part of CPUPercent the session's own process
+	// used, without the commands it started.
+	CPUAgentPercent int `json:"cpuAgentPercent,omitempty"`
 	// WorkingSubagents counts native tasks with a live owner and an unfinished
 	// lifecycle. Nil means unavailable; zero means no working subagents.
 	WorkingSubagents *int `json:"workingSubagents,omitempty"`
