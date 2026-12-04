@@ -68,6 +68,8 @@ A stdio server needs `command` or `command-candidates`. A remote server needs `u
 | `roots` | no | empty | List of `{uri, name}` objects, for tools with MCP roots. Dropped for Codex. |
 | `agent-only` | no | `false` | Keep the server out of every MCP file. See [Agent-only servers](#agent-only). |
 
+For Vibe, `command` can be a list such as `[echo, serve]`. Use a text command and put the remaining words in `args` when the server also needs to run on other targets. Lint names the targets that cannot use the list.
+
 {% <details summary="Details: names, types, timeouts and roots"> %}
 - `name`: package-style slashes, such as `npm:@modelcontextprotocol/server-sequential.thinking`, are percent-encoded in filenames and kept in configs.
 - `name` on Windows: import refuses a server whose spec file name would hold a colon, which a name with a colon and no slash does. See [path semantics](@/docs/configuration.md#path-semantics).
