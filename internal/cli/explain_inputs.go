@@ -95,7 +95,11 @@ func projectInputs(cfg *config.Config) ([]string, error) {
 	if cfg.Sync.ResolveImports == "inline" {
 		for _, f := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
 			if data, err := adapters.ReadInstructionsFile(".", f); err == nil {
-				add(spec.IncludeRefs(string(data)))
+				// Sync refuses an import that leaves the project through
+				// a link, so it is no input.
+				add(slices.DeleteFunc(spec.IncludeRefs(string(data)), func(ref string) bool {
+					return config.CheckLinkedRead(ref, ".") != nil
+				}))
 			}
 		}
 	}

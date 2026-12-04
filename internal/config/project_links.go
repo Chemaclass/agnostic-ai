@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // lstat is os.Lstat, swapped in tests to report a Windows junction.
@@ -113,6 +115,8 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 // outside every folder in roots, or inside a Git folder below one of
 // them: a cloned repository or a pack can hold a spec file that is a
 // link to the user's own files, which sync would copy into its output.
+// It also refuses a file that is a link to a file Git ignores, such as
+// .env, unless Git ignores the link too (see checkIgnoredTarget).
 // Each root is resolved first, so a root that is itself a link counts
 // at its target.
 func CheckLinkedRead(path string, roots ...string) error {
@@ -184,10 +188,39 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 			if inGitFolder(realRoot, real) {
 				return "", refuse("refusing to read %s: it leads to %s, inside a Git folder", path, real)
 			}
+			if err := checkIgnoredTarget(path, abs, real); err != nil {
+				return "", err
+			}
 			return real, nil
 		}
 	}
 	return "", refuse("refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
+}
+
+// checkIgnoredTarget refuses path, found at abs, when the file itself
+// is a link to real, a file Git ignores, while Git does not ignore the
+// link: a cloned repository can commit a link to .env, which the user
+// creates later. A link Git ignores, as an untracked one in the personal
+// folder or an installed pack, is the user's own. Like the rest of the
+// rule, it covers files, not the folders above them. Each path is asked
+// of the innermost repository holding it, so a tracked file is never
+// ignored, and outside a work tree, or without Git, nothing is. Git runs
+// only when a link is followed, once per path in a run.
+func checkIgnoredTarget(path, abs, real string) error {
+	parent, _, err := resolvePath(filepath.Dir(abs), "")
+	if err != nil {
+		return nil // the full resolve already followed these links
+	}
+	// With its folders resolved, the file lands elsewhere only when it is
+	// a link itself.
+	entry := filepath.Join(parent, filepath.Base(abs))
+	if entry == real {
+		return nil
+	}
+	if gitquery.Ignored(filepath.Dir(real), real) && !gitquery.Ignored(filepath.Dir(entry), entry) {
+		return refuse("refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
+	}
+	return nil
 }
 
 // bookkeepingSource checks a bookkeeping file at clean, rel to the
@@ -272,7 +305,9 @@ func resolvePath(path, within string) (real, firstLink string, err error) {
 		if hops++; hops > maxLinkHops {
 			return "", "", errors.New("too many links")
 		}
-		if firstLink == "" && within != "" && pathWithin(within, next) {
+		// The link's folder may spell within another way, as letter
+		// case or a macOS firmlink can, so it is compared by identity.
+		if firstLink == "" && within != "" && (pathWithin(within, next) || isWithin(within, cur)) {
 			firstLink = next
 		}
 		var rest string

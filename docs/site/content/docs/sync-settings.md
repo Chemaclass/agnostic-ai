@@ -73,6 +73,8 @@ Controls standalone `@path` lines in `AGNOSTIC_AI.md` for tools that cannot reso
 | `strip` | Nothing: the line is dropped. |
 | `inline` | The file's content. A missing file fails the sync. |
 
+An `inline` path may leave the project by its spelling, such as `@../CONVENTIONS.md` or an absolute path, so a project inside a larger repository can import a file above it. Sync stops on a path that leaves the project through a link, or leads into a `.git` folder inside the project, and names the link and where it leads, as it does for [spec files](@/docs/configuration-reference.md#sources). This covers `.agnostic-ai/AGNOSTIC_AI.md`, `.agnostic-ai/local/AGNOSTIC_AI.md` and the Junie guidelines file. `explain --inputs` leaves such a path out.
+
 ```yaml
 sync:
   resolve-imports: inline
