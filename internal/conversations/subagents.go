@@ -570,6 +570,9 @@ func (s *Scanner) claudeAgentMetaOf(path string) claudeAgentMeta {
 type claudeAgentTail struct {
 	reply        string
 	workingSince time.Time
+	// ran is read from the transcript, since the meta file names an alias
+	// such as sonnet, or inherit.
+	ran runsOn
 }
 
 func (s *Scanner) claudeAgentTailOf(path string) claudeAgentTail {
@@ -605,19 +608,23 @@ func readClaudeAgentTail(path string) claudeAgentTail {
 		return claudeAgentTail{}
 	}
 	var replies claudeReplies
+	var ran runsOn
 	for _, window := range []int64{claudeWindow, claudeReplyWindow} {
 		tail, err := readTail(f, info.Size(), window)
 		if err != nil {
 			return claudeAgentTail{}
 		}
-		replies = claudeReplies{subagent: true}
-		eachClaudeLineWithout(tail, toolResultTokens, replies.visit)
+		replies, ran = claudeReplies{subagent: true}, runsOn{subagent: true}
+		eachClaudeLineWithout(tail, toolResultTokens, func(line claudeLine) {
+			replies.visit(line)
+			ran.visit(line)
+		})
 		if replies.known || window >= info.Size() {
 			break
 		}
 	}
 	reply, _ := agentSaid(replies.message, replies.message, "")
-	return claudeAgentTail{reply: reply, workingSince: replies.workingSince}
+	return claudeAgentTail{reply: reply, workingSince: replies.workingSince, ran: ran}
 }
 
 // claudeHelpers lists a live session's native subagents and teammates
@@ -664,6 +671,8 @@ func (s *Scanner) claudeHelpers(file string, work *claudeWork, seen map[string]b
 			Tool: ToolClaude, ID: id, Kind: meta.AgentType, State: helperWorking,
 			Title:        s.helperTitle(firstNonEmpty(meta.Description, meta.Name), ""),
 			Reply:        s.shown.get(texts{reply: tail.reply}).reply,
+			Model:        tail.ran.model,
+			Effort:       tail.ran.effort,
 			UpdatedAt:    stamp(info.ModTime()),
 			WorkingSince: formatWorkingSince(started, now),
 			Reach:        reachRows,

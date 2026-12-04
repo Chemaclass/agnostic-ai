@@ -107,7 +107,7 @@ Only one chat can take text? It goes straight there. Change the shortcut under *
 
 ## Copy a session ID {#copy-a-session-id}
 
-Right-click a chat to **Copy session ID**. This copies its exact ID, including cloud IDs, and keeps its state and marks.
+Right-click a chat to **Copy session ID**. This copies its exact ID, cloud IDs included, and keeps state and marks.
 
 ## Message another session {#message-another-session}
 
@@ -188,8 +188,8 @@ A row shows the title, the agent's latest reply in one line, and a meta line. A 
 
 | Part | What it shows |
 |------|---------------|
-| Reason line | Under the title in Needs you: why the chat needs you. See the reasons below. |
-| Meta line | Tool, where it runs when not here (Cloud, Chat, Cowork or Shared), folder, age, paths claimed. |
+| Reason line | Under the title in Needs you: why the chat is there. Reasons below. |
+| Meta line | Tool, the latest turn's model and effort when recorded, where it runs when not here (Cloud, Chat, Cowork or Shared), folder, age, paths claimed. |
 | Reply line | The agent's question, or the start of its last message. |
 | Approval pill | Orange, replaces the reply line while a call waits for approval. |
 | Approval reason | Under the pill, why [approvals](@/docs/cli-reference/companion.md#approvals) left the request to you. |
@@ -245,10 +245,10 @@ Working chats show a gyroscope and can show [CPU use](@/docs/cli-reference/compa
 
 | Part | What it shows |
 |------|---------------|
-| "▸ 3 subagents" | A line under the meta line. Click it to unfold. With subagents inside others it says how deep, as in "▸ 4 subagents, 2 levels". |
+| "▸ 3 subagents" | Under the meta line. Click to unfold. Nested subagents add the depth, as in "▸ 4 subagents, 2 levels". |
 | Unfolded list | A tree: each subagent under the one that started it, one step further in. Newest first on each level, five at the top at most, then "+N more". |
 | "▾ 2 subagents" under a subagent | Folds the subagents it started. |
-| Subagent row | Gyroscope, title, a Claude Code subagent's latest message when it wrote one, tool, type if any, age. A teammate's type is its name. |
+| Subagent row | Gyroscope, title, a Claude Code subagent's latest message when it wrote one, tool, type if any, model and effort, age. A teammate's type is its name. |
 
 A click on a subagent row:
 

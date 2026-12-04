@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -634,6 +634,22 @@ describe('subagents', () => {
     expect(helperDetails(helper({ kind: 'default', tool: 'codex' }), NOW)).toBe('Codex · 1 min ago')
   })
 
+  it('adds the model and effort a subagent runs on to its details', () => {
+    expect(helperDetails(helper({ kind: 'reviewer', model: 'claude-sonnet-5-5', effort: 'low', updatedAt: minutesAgo(12) }), NOW)).toBe('Claude Code · reviewer · Sonnet 5.5 · low · 12 min ago')
+    expect(helperDetails(helper({ kind: 'reviewer', effort: 'low', updatedAt: minutesAgo(12) }), NOW)).toBe('Claude Code · reviewer · low · 12 min ago')
+  })
+
+  it('shortens the model ids it knows, shows others as is, and names nothing when neither value is known', () => {
+    expect(runsOnOf({ model: 'claude-opus-5-5', effort: 'high' })).toEqual({ label: 'Opus 5.5 · high', full: 'Model claude-opus-5-5, high effort', short: 'Opus 5.5', effort: 'high' })
+    expect(runsOnOf({ model: 'claude-haiku-5-5-20261001' })?.label).toBe('Haiku 5.5')
+    expect(runsOnOf({ model: 'gpt-6.2-sol', effort: 'ultra' })?.label).toBe('Sol 6.2 · ultra')
+    expect(runsOnOf({ model: 'gpt-6-astra', effort: 'low' })?.label).toBe('Astra 6 · low')
+    expect(runsOnOf({ model: 'gpt-6.2-luna' })?.label).toBe('Luna 6.2')
+    expect(runsOnOf({ model: 'gpt-5-mini' })?.label).toBe('gpt-5-mini')
+    expect(runsOnOf({ effort: 'high' })).toEqual({ label: 'high', full: 'High effort', effort: 'high' })
+    expect(runsOnOf({})).toBeUndefined()
+  })
+
   it('shows a working subagent’s own running time', () => {
     const working = helper({ kind: 'Explore', workingSince: minutesAgo(62) })
     expect(helperDetails(working, NOW)).toBe('Claude Code · Explore · working 1h 2m')
@@ -646,6 +662,7 @@ describe('subagents', () => {
     expect(helperOpenRequest(parent, helper({ tool: 'codex', id: 'thread' }), 'zed')).toEqual({ tool: 'codex', id: 'thread', editor: 'zed' })
     expect(helperTooltip(helper({}))).toBe('Open the chat it runs in, and show how to reach this subagent')
     expect(helperTooltip(helper({ tool: 'codex' }))).toBe('Open this Codex thread')
+    expect(helperTooltip(helper({ model: 'claude-sonnet-5-5', effort: 'low' }))).toBe('Open the chat it runs in, and show how to reach this subagent\nModel claude-sonnet-5-5, low effort')
   })
 
   it('keeps only subagents that name a known tool and an id', () => {

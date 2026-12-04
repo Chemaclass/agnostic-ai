@@ -580,10 +580,10 @@ func codexStateStore(t *testing.T, stores Stores, ids ...string) {
 	path := filepath.Join(stores.CodexDir, "state_5.sqlite")
 	_ = os.Remove(path)
 	script := `CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT, created_at_ms INTEGER, updated_at_ms INTEGER, originator TEXT, source TEXT,
-  git_branch TEXT, name TEXT, title TEXT, first_user_message TEXT, rollout_path TEXT, archived INTEGER, archived_at INTEGER, thread_source TEXT);`
+  git_branch TEXT, name TEXT, title TEXT, first_user_message TEXT, rollout_path TEXT, archived INTEGER, archived_at INTEGER, thread_source TEXT, model TEXT, reasoning_effort TEXT);`
 	var scriptSb583 strings.Builder
 	for _, id := range ids {
-		fmt.Fprintf(&scriptSb583, `INSERT INTO threads VALUES ('%s', '/tmp/app', 1794045600000, 1794049200000, 'codex-tui', 'cli', '', 'Plan', '', 'Plan it', '%s', 0, 0, 'user');`, id, codexRollout(stores, id))
+		fmt.Fprintf(&scriptSb583, `INSERT INTO threads VALUES ('%s', '/tmp/app', 1794045600000, 1794049200000, 'codex-tui', 'cli', '', 'Plan', '', 'Plan it', '%s', 0, 0, 'user', NULL, NULL);`, id, codexRollout(stores, id))
 	}
 	script += scriptSb583.String()
 	if err := os.MkdirAll(stores.CodexDir, 0o755); err != nil {
@@ -605,7 +605,7 @@ func TestScan_PrunesAndKeepsCodexMarksFromARealIndex(t *testing.T) {
 		write(t, codexRollout(p.stores, id), "{}\n")
 	}
 	codexStateStore(t, p.stores, keptID, goneID)
-	sqliteExec(t, filepath.Join(p.stores.CodexDir, "state_5.sqlite"), `INSERT INTO threads VALUES ('`+unknownPath+`', '/tmp/app', 1794045600000, 1794049200000, 'codex-tui', 'cli', '', 'Plan', '', 'Plan it', '', 0, 0, 'user');`)
+	sqliteExec(t, filepath.Join(p.stores.CodexDir, "state_5.sqlite"), `INSERT INTO threads VALUES ('`+unknownPath+`', '/tmp/app', 1794045600000, 1794049200000, 'codex-tui', 'cli', '', 'Plan', '', 'Plan it', '', 0, 0, 'user', NULL, NULL);`)
 	markAll(t, p.scanner, ToolCodex, keptID, goneID, unknownPath)
 	p.scan(t, context.Background())
 
