@@ -1,15 +1,16 @@
 import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
-import { CallError, GivenUp, askApprovals, checkForUpdates, deleteConversation, hideCompanion, hidePanel, markConversation, openConversation, openDashboard, openReleasePage, quitCompanion, readAppearance, readClipboard, readInbox, readMenu, readMailboxSettings, readPreferences, readUpdate, renameConversation, readLateOpenNotice, dismissLateOpenNotice, saveAnimate, saveCheckForUpdates, saveDimWhenIdle, saveMailboxSettings, saveSendShortcut, saveShortcut, saveSmallCompanion, saveStartAtLogin, sendClipboard, showPanel, peekPanel, startUpdate, stopSession, stopShell, readKeptShells, keepShell, forgetShells } from '/api.js'
-import { currentShellOf, finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, shellWarningOf, stateIconOf, stopShellDetailsOf, stopShellWarningOf, stoppedShellOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, companionApprovalsNeedSetup, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, installedVersionOf, keyOf, lateNoticeReplaces, subtreeToggleOf, keycapsOf, menuRowsOf, neighbour, offersUpdate, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, refusedShortcutOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startedFromOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, updateBadgeOf, updateConfirmOf, updateFeed, updateMessageOf, viewIn, workingHelpersOf, stopSessionConfirmOf, stoppedSessionOf } from '/model.js'
+import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
+import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, workingHelpersOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
 import { PENDING_CHANGED, pendingOf } from '/model.js'
 import { CLAIM_HELP, claimChipOf, helpOf, needsPersonOf } from '/model.js'
 import { openDocs } from '/api.js'
-import { approvalsMenu } from '/panel-approvals.js'
+import { confirmPanel } from '/panel-confirm.js'
+import { menuPanel } from '/panel-menu.js'
 
 const card = document.getElementById('card')
 const queryInput = document.getElementById('query')
@@ -492,7 +493,7 @@ function shellLine(conversation, shell, label, now, stacked) {
   line.classList.toggle('is-stacked', stacked)
   const buttons = element('span', 'shell-actions')
   if (!shell.keptUntil) buttons.append(shellButton(shell, 'Keep running', 'Keep running: ' + command, () => keepRunning(conversation, shell)))
-  buttons.append(shellButton(shell, 'Stop', 'Stop shell: ' + command, () => openStopShell(conversation, shell)))
+  buttons.append(shellButton(shell, 'Stop', 'Stop shell: ' + command, () => confirmations.openStopShell(conversation, shell)))
   line.append(buttons)
   return line
 }
@@ -1488,9 +1489,7 @@ function show(reply, problem) {
   const press = handoff.press
   if (press?.dragging && !press.cancelled) aimHandoff(press.at.x, press.at.y, { refresh: true })
   keepRowMenuCurrent()
-  keepDeleteConfirmCurrent()
-  keepStopSessionCurrent()
-  keepStopShellCurrent()
+  confirmations.keepCurrent()
 }
 
 /** The latest late open can show a failure or a hint until dismissed. */
@@ -1672,7 +1671,7 @@ async function sendFromAnywhere(from) {
     return
   }
   // The keys being recorded reached the shell as the send shortcut: they belong to the new shortcut, not a send.
-  if (settings.recording !== undefined) return
+  if (settingsPanel.recording) return
   clearTimeout(searchTimer)
   queryInput.value = ''
   clearButton.hidden = true
@@ -2212,139 +2211,32 @@ rowMenu.addEventListener('keydown', (event) => {
   items[(at + step + items.length) % items.length].focus()
 })
 
-/** A question keeps the keys: Tab goes round its controls. */
-function holdTab(dialog) {
-  dialog.addEventListener('keydown', (event) => {
-    if (event.key !== 'Tab') return
-    event.preventDefault()
-    const controls = [...dialog.querySelectorAll(':is(button, select, [tabindex="0"]):not(:disabled, [hidden])')]
-    const at = controls.indexOf(document.activeElement)
-    const next = event.shiftKey ? (at <= 0 ? controls.length - 1 : at - 1) : (at + 1) % controls.length
-    controls[next]?.focus()
-  })
-}
-
-// Quit asks first: it ends the program, and the shortcut with it.
-
-const quitConfirm = document.getElementById('quit-confirm')
-const quitCancel = document.getElementById('quit-cancel')
-
-function openQuitConfirm() {
-  quitConfirm.hidden = false
-  quitCancel.focus()
-}
-
-function closeQuitConfirm() {
-  quitConfirm.hidden = true
-  queryInput.focus()
-}
-
-quitCancel.addEventListener('click', closeQuitConfirm)
-document.getElementById('quit-hide').addEventListener('click', () => {
-  closeQuitConfirm()
-  hideCompanion().catch(sayFailure)
+const confirmations = confirmPanel({
+  focusSearch: () => queryInput.focus(),
+  rows: () => shownView()?.conversations,
+  afterChange,
+  say,
+  sayFailure,
+  showOpenFailure,
+  cancelPinMove,
+  shellKeyOf,
+  shellStops: state.shellStops,
+  redraw: () => draw({ force: true }),
+  forgetStoppedShell: (shellKey) => forgetKept(state.keptShells.filter((record) => shellKeyOf(record) === shellKey)),
 })
-// The app can end before its answer arrives.
-document.getElementById('quit-go').addEventListener('click', () => quitCompanion().catch(() => {}))
-document.addEventListener('mousedown', (event) => {
-  if (!quitConfirm.hidden && !quitConfirm.contains(event.target)) closeQuitConfirm()
-})
-holdTab(quitConfirm)
-
-// Delete permanently
-
-const deleteConfirm = document.getElementById('delete-confirm')
-const deleteTitle = document.getElementById('delete-title')
-const deleteDetails = document.getElementById('delete-details')
-const deleteBody = document.getElementById('delete-body')
-const deleteCancel = document.getElementById('delete-cancel')
-const deleteGo = document.getElementById('delete-go')
-/** The conversation the confirmation asks about; undefined while none shows. */
-let deleteFor
 
 menuItems.delete.addEventListener('click', () => {
   const conversation = rowMenuTarget('delete')
   closeRowMenu()
-  if (!conversation) {
-    queryInput.focus()
-    return
-  }
-  const confirm = deleteConfirmOf(conversation, Date.now(), folderNamesOf(shownView().conversations.map((row) => row.folder)))
-  if (confirm.unsupported) {
-    // Nothing is sent: the server already said this chat cannot be deleted from here.
-    showOpenFailure({ message: confirm.unsupported }, NOTICES.cannotDelete)
-    queryInput.focus()
-    return
-  }
-  deleteFor = conversation
-  deleteTitle.textContent = confirm.title
-  deleteDetails.textContent = confirm.details
-  deleteBody.textContent = confirm.body
-  deleteGo.disabled = false
-  deleteConfirm.hidden = false
-  deleteCancel.focus()
+  if (conversation) confirmations.openDeleteConfirm(conversation)
+  else queryInput.focus()
 })
-
-function closeDeleteConfirm() {
-  deleteConfirm.hidden = true
-  deleteFor = undefined
-  queryInput.focus()
-}
-
-/** A new list that no longer offers Delete for the row, such as one where it was written in again, closes the confirmation. */
-function keepDeleteConfirmCurrent() {
-  if (deleteConfirm.hidden || !deleteFor || deleteGo.disabled) return
-  const key = keyOf(deleteFor)
-  const current = shownView()?.conversations.find((conversation) => keyOf(conversation) === key)
-  if (current && rowMenuOf(current).includes('delete') && !current.deleteUnsupported) return
-  closeDeleteConfirm()
-}
-
-deleteCancel.addEventListener('click', closeDeleteConfirm)
-document.addEventListener('mousedown', (event) => {
-  if (!deleteConfirm.hidden && !deleteConfirm.contains(event.target)) closeDeleteConfirm()
-})
-holdTab(deleteConfirm)
-deleteGo.addEventListener('click', async () => {
-  const conversation = deleteFor
-  if (!conversation) return
-  deleteGo.disabled = true
-  cancelPinMove(keyOf(conversation))
-  let reply
-  let version
-  try {
-    ({ body: reply, version } = await deleteConversation(conversation))
-  } catch (error) {
-    if (!(error instanceof CallError)) throw error
-    closeDeleteConfirm()
-    // A refusal can list what is still on disk.
-    showOpenFailure({ message: error.message }, NOTICES.notDeleted)
-    await afterChange()
-    return
-  }
-  closeDeleteConfirm()
-  const { message, note: problem } = deletedOf(reply)
-  if (problem) showOpenFailure({ message: message + ' ' + problem }, NOTICES.notTidied)
-  else say(message)
-  await afterChange(version)
-})
-
-const stopShellDialog = document.getElementById('stop-shell-dialog')
-const stopShellChoice = document.getElementById('stop-shell-choice')
-const stopShellCommand = document.getElementById('stop-shell-command')
-const stopShellDetails = document.getElementById('stop-shell-details')
-const stopShellCancel = document.getElementById('stop-shell-cancel')
-const stopShellGo = document.getElementById('stop-shell-go')
-let stopShellFor
-let stoppingShell = false
-
-const stopShellWorking = document.getElementById('stop-shell-working')
 
 menuItems['stop-shell'].addEventListener('click', () => {
   const conversation = rowMenuTarget('stop-shell')
   closeRowMenu()
   queryInput.focus()
-  if (conversation) openStopShell(conversation)
+  if (conversation) confirmations.openStopShell(conversation)
 })
 
 menuItems['ask-shell-again'].addEventListener('click', () => {
@@ -2354,182 +2246,11 @@ menuItems['ask-shell-again'].addEventListener('click', () => {
   if (conversation) forgetKept(keptShellsOfRow(conversation, state.keptShells))
 })
 
-/** The stop confirm, on the shell a line's Stop chose, or with a picker when the row has several and none was chosen. */
-function openStopShell(conversation, chosen) {
-  if (stoppingShell) return
-  const shells = stuckShellsOf(conversation)
-  const now = Date.now()
-  stopShellFor = { conversation, shells }
-  stopShellChoice.replaceChildren(new Option('Choose a shell', ''))
-  shells.forEach((shell, index) => {
-    stopShellChoice.add(new Option(shellWarningOf(shell, now) + ' (PID ' + shell.pid + ')', String(index)))
-  })
-  const selected = chosen ?? (shells.length === 1 ? shells[0] : undefined)
-  stopShellChoice.hidden = selected !== undefined
-  const working = stopShellWarningOf(conversation)
-  stopShellWorking.hidden = !working
-  stopShellWorking.textContent = working ?? ''
-  showShellChoice(selected)
-  stopShellDialog.hidden = false
-  stopShellCancel.focus()
-}
-
-function showShellChoice(shell) {
-  stopShellFor.selected = shell
-  stopShellCommand.hidden = !shell
-  stopShellCommand.textContent = shell ? shellCommandOf(shell) : ''
-  stopShellDetails.hidden = !shell
-  stopShellDetails.textContent = shell ? stopShellDetailsOf(shell, Date.now()) : ''
-  stopShellGo.disabled = !shell
-}
-
-function closeStopShell() {
-  stopShellDialog.hidden = true
-  stopShellFor = undefined
-  queryInput.focus()
-}
-
-function stopShellRow() {
-  const key = keyOf(stopShellFor.conversation)
-  return shownView()?.conversations.find((conversation) => keyOf(conversation) === key)
-}
-
-function shellChanged() {
-  closeStopShell()
-  showOpenFailure({ message: 'The shell changed. Check the list and choose it again.' }, NOTICES.shellNotStopped)
-}
-
-function keepStopShellCurrent() {
-  if (!stopShellFor || stoppingShell) return
-  const row = stopShellRow()
-  const { selected, shells } = stopShellFor
-  if (selected ? currentShellOf(row, selected) : shells.some((shell) => currentShellOf(row, shell))) return
-  shellChanged()
-}
-
-stopShellChoice.addEventListener('change', () => {
-  if (!stopShellFor) return
-  const choice = stopShellChoice.value
-  const shell = choice === '' ? undefined : stopShellFor.shells[Number(choice)]
-  if (shell && !currentShellOf(stopShellRow(), shell)) {
-    shellChanged()
-    return
-  }
-  showShellChoice(shell)
-})
-stopShellCancel.addEventListener('click', closeStopShell)
-document.addEventListener('mousedown', (event) => {
-  if (!stopShellDialog.hidden && !stopShellDialog.contains(event.target)) closeStopShell()
-})
-holdTab(stopShellDialog)
-stopShellGo.addEventListener('click', async () => {
-  if (!stopShellFor?.selected || stoppingShell) return
-  const { conversation, selected } = stopShellFor
-  if (!currentShellOf(stopShellRow(), selected)) {
-    shellChanged()
-    return
-  }
-  stoppingShell = true
-  stopShellGo.disabled = true
-  stopShellChoice.disabled = true
-  const shellKey = shellKeyOf(selected)
-  const key = keyOf(conversation)
-  state.shellStops.set(shellKey, { key, stopping: true })
-  draw({ force: true })
-  let result
-  try {
-    result = await stopShell(conversation, selected)
-  } catch (error) {
-    if (!(error instanceof CallError)) throw error
-    showOpenFailure({ message: error.message }, NOTICES.shellNotStopped)
-  } finally {
-    stoppingShell = false
-    stopShellChoice.disabled = false
-    state.shellStops.delete(shellKey)
-    if (stopShellFor) closeStopShell()
-  }
-  if (result) {
-    const message = stoppedShellOf(result.body)
-    const problem = Boolean(result.body.stillRunning?.length)
-    state.shellStops.set(shellKey, { key, text: message, problem, version: result.version })
-    // A stopped shell is done with, even where the next list cannot say it is gone.
-    forgetKept(state.keptShells.filter((record) => shellKeyOf(record) === shellKey))
-    if (problem) showOpenFailure({ message }, NOTICES.shellProcessesLeft)
-    else say(message)
-  }
-  draw({ force: true })
-  await afterChange(result?.version)
-})
-
-// Stop chat ends a live local Claude Code chat's process, after a question.
-
-const stopSessionConfirm = document.getElementById('stop-session-confirm')
-const stopSessionCancel = document.getElementById('stop-session-cancel')
-const stopSessionGo = document.getElementById('stop-session-go')
-/** Each question has its own identity while a stop reply is on its way. */
-let stopSessionFor
-
 menuItems['stop-session'].addEventListener('click', () => {
   const conversation = rowMenuTarget('stop-session')
   closeRowMenu()
-  if (!conversation) {
-    queryInput.focus()
-    return
-  }
-  const { title, body } = stopSessionConfirmOf(conversation)
-  stopSessionFor = { conversation }
-  document.getElementById('stop-session-title').textContent = title
-  document.getElementById('stop-session-body').textContent = body
-  stopSessionGo.disabled = false
-  stopSessionConfirm.hidden = false
-  stopSessionCancel.focus()
-})
-
-function closeStopSession() {
-  stopSessionConfirm.hidden = true
-  stopSessionFor = undefined
-  queryInput.focus()
-}
-
-const sameProcess = (a, b) => a?.pid === b?.pid && a?.procStart === b?.procStart
-
-/** A new list where the chat no longer runs here, or runs in another process, closes the question. */
-function keepStopSessionCurrent() {
-  if (stopSessionConfirm.hidden || !stopSessionFor || stopSessionGo.disabled) return
-  const { conversation } = stopSessionFor
-  const key = keyOf(conversation)
-  const current = shownView()?.conversations.find((conversation) => keyOf(conversation) === key)
-  if (current?.live && current.stoppable && sameProcess(current.stoppable, conversation.stoppable)) return
-  closeStopSession()
-}
-
-stopSessionCancel.addEventListener('click', closeStopSession)
-document.addEventListener('mousedown', (event) => {
-  if (!stopSessionConfirm.hidden && !stopSessionConfirm.contains(event.target)) closeStopSession()
-})
-holdTab(stopSessionConfirm)
-stopSessionGo.addEventListener('click', async () => {
-  keepStopSessionCurrent()
-  const confirmation = stopSessionFor
-  if (!confirmation || stopSessionGo.disabled) return
-  const { conversation } = confirmation
-  stopSessionGo.disabled = true
-  let result
-  let version
-  try {
-    const response = await stopSession(conversation, conversation.stoppable)
-    result = stoppedSessionOf(response.body ?? {})
-    version = response.version
-  } catch (error) {
-    if (!(error instanceof CallError)) throw error
-    result = { message: error.message, problem: true }
-  } finally {
-    if (stopSessionFor === confirmation) closeStopSession()
-  }
-  const { message, problem } = result
-  if (problem) showOpenFailure({ message }, NOTICES.sessionNotStopped)
-  else say(message)
-  await afterChange(version)
+  if (conversation) confirmations.openStopSession(conversation)
+  else queryInput.focus()
 })
 
 /** A Mark all run is on its way, so another press does nothing. Each mark redraws the list, so the button cannot hold this. */
@@ -2585,520 +2306,22 @@ function clearSearch() {
 queryInput.addEventListener('input', searchSoon)
 queryInput.addEventListener('pointerdown', () => { tabToConversation = true })
 clearButton.addEventListener('click', clearSearch)
-// Settings
-
-const menu = document.getElementById('menu')
-const menuButton = document.getElementById('menu-button')
-const menuProblem = document.getElementById('menu-problem')
 const isMac = System.IsMac()
-
-const settings = {
-  /** menu.json, read on the first open. */
-  items: undefined,
-  metadata: undefined,
-  sections: new Map(),
-  updates: undefined,
-  /** Each row's control by its id in menu.json. */
-  controls: new Map(),
-  /** Each row's placed element by its id, to hide a row whose value could not be read. */
-  rows: new Map(),
-  /** What the shell last said: {shortcut, shortcutProblem?, startAtLogin, startAtLoginProblem?, checkForUpdates}. */
-  preferences: undefined,
-  /** How the pages look: {animate, dimWhenIdle, smallCompanion, presence}. */
-  appearance: undefined,
-  /** The server's mailbox settings: {approveAgentSends}. */
-  mailbox: undefined,
-  /** The server's settings document, which the approvals rows read; undefined when it could not be read. */
-  approvals: undefined,
-  /** The update entry: {state, version?}. */
-  update: { state: 'unavailable' },
-  /** The id of the shortcut the next key press becomes; undefined otherwise. */
-  recording: undefined,
-  /** Why the last change was refused; shown until the next change. */
-  refusal: undefined,
-}
-
-/** A setting the server keeps, such as mailbox approval, hides its row when it cannot be read. */
-function unreadSetting(error) {
-  if (!(error instanceof CallError)) throw error
-  return undefined
-}
-
-/** Saves one setting and shows what the shell now holds, or why it refused. */
-async function change(key, save) {
-  try {
-    settings[key] = await save()
-    settings.refusal = undefined
-  } catch (error) {
-    if (!(error instanceof CallError)) throw error
-    settings.refusal = error.message
-  }
-  drawSettings()
-}
-
-const flip = (id) => !menuRowsOf(settings.items, settings).find((row) => row.id === id).value
-
-const SAVE_SHORTCUT = { shortcut: saveShortcut, sendShortcut: saveSendShortcut }
-
-const approvalsRows = approvalsMenu({
-  changed: (doc) => {
-    settings.approvals = doc
-    if (!menu.hidden && settings.items) drawSettings()
+const settingsPanel = menuPanel({
+  element,
+  icon,
+  isMac,
+  queryInput,
+  list,
+  afterChange,
+  say,
+  sayFailure,
+  openQuitConfirm: confirmations.openQuitConfirm,
+  dismissRowMenuOutside: (event) => {
+    if (!rowMenu.hidden && !rowMenu.contains(event.target)) closeRowMenu()
   },
-  listChanged: afterChange,
-  row: (id) => (id === 'approvalsMode' ? menu.querySelector('.choice[aria-checked="true"]') : settings.controls.get(id)),
 })
 
-/** A click on a shortcut starts taking its new keys, or stops when it was already. */
-function record(id) {
-  settings.recording = settings.recording === id ? undefined : id
-  drawSettings()
-}
-
-const MENU_ACTIONS = {
-  animate: () => change('appearance', () => saveAnimate(flip('animate'))),
-  dimWhenIdle: () => change('appearance', () => saveDimWhenIdle(flip('dimWhenIdle'))),
-  smallCompanion: () => change('appearance', () => saveSmallCompanion(flip('smallCompanion'))),
-  startAtLogin: () => change('preferences', () => saveStartAtLogin(flip('startAtLogin'))),
-  approveAgentSends: () => change('mailbox', () => saveMailboxSettings({ approveAgentSends: flip('approveAgentSends') })),
-  approvalsMode: (event) => approvalsRows.choose(event.target.closest('[data-value]')?.dataset.value, () => menu.querySelector('.choice[aria-checked="true"]')),
-  approvalsCompanion: () => approvalsRows.save('approvals.companion', flip('approvalsCompanion'), !flip('approvalsCompanion')),
-  checkForUpdates: () => change('preferences', () => saveCheckForUpdates(flip('checkForUpdates'))),
-  shortcut: () => record('shortcut'),
-  sendShortcut: () => record('sendShortcut'),
-  keyboardShortcuts: (event) => openShortcutHelp(event.currentTarget).catch(sayFailure),
-  update: () => {
-    closeMenu()
-    if (offersUpdate(settings.update)) openUpdateConfirm()
-    else checkForUpdates().catch(sayFailure)
-  },
-  hide: () => hideCompanion().catch(sayFailure),
-  quit: () => {
-    closeMenu()
-    openQuitConfirm()
-  },
-}
-
-/** Builds the rows once, in menu.json order; drawSettings fills in their values. */
-function buildMenu(metadata) {
-  for (const section of metadata.sections) {
-    const group = element('div', 'menu-section')
-    const heading = element('h2', 'menu-heading', section.label)
-    heading.id = `menu-section-${section.id}`
-    group.setAttribute('role', 'group')
-    group.setAttribute('aria-labelledby', heading.id)
-    group.append(heading)
-    settings.sections.set(section.id, group)
-    menu.insertBefore(group, menuProblem)
-  }
-  for (const row of metadata.items) {
-    const act = MENU_ACTIONS[row.id]
-    if (!act) throw new Error(`the menu item ${row.id} has no action here`)
-    let control
-    let placed
-    if (row.kind === 'action') {
-      control = element('button', 'menu-item', row.label)
-      placed = control
-    } else if (row.kind === 'choice') {
-      const labelId = `menu-${row.id}-label`
-      const label = element('span', 'menu-label', row.label)
-      label.id = labelId
-      control = element('div', 'choices')
-      control.setAttribute('role', 'radiogroup')
-      control.setAttribute('aria-labelledby', labelId)
-      for (const choice of row.choices) {
-        const option = element('button', 'choice', choice.label)
-        option.type = 'button'
-        option.setAttribute('role', 'radio')
-        option.dataset.value = choice.value
-        control.append(option)
-      }
-      control.addEventListener('keydown', moveChoice)
-      placed = element('div', 'menu-row menu-choice')
-      placed.append(label, control)
-    } else {
-      const labelId = `menu-${row.id}-label`
-      const label = element('span', 'menu-label', row.label)
-      label.id = labelId
-      control = element('button', row.kind === 'switch' ? 'switch' : 'shortcut')
-      control.setAttribute('aria-labelledby', labelId)
-      if (row.kind === 'switch') {
-        control.setAttribute('role', 'switch')
-        control.append(element('span', ''))
-      }
-      placed = element('div', 'menu-row')
-      placed.append(label, control)
-    }
-    if (row.kind !== 'choice') control.type = 'button'
-    if (row.id === 'approvalsCompanion') {
-      const hint = element('p', 'menu-hint', row.hint)
-      hint.id = 'menu-approvals-companion-hint'
-      const status = element('span', 'menu-setup-state', 'Setup required')
-      status.id = 'menu-approvals-companion-state'
-      status.hidden = true
-      placed.classList.add('menu-row-with-hint')
-      placed.append(status, hint)
-      control.setAttribute('aria-describedby', hint.id)
-    } else if (row.hint) control.title = row.hint
-    control.addEventListener('click', act)
-    settings.controls.set(row.id, control)
-    settings.rows.set(row.id, placed)
-    const section = settings.sections.get(row.section)
-    if (row.id === 'update' || row.id === 'checkForUpdates') {
-      if (!settings.updates) {
-        const box = element('div', 'menu-updates')
-        const toggle = element('button', 'menu-item menu-updates-toggle', metadata.updatesLabel)
-        toggle.type = 'button'
-        toggle.setAttribute('aria-expanded', 'false')
-        const body = element('div', 'menu-updates-body')
-        body.id = 'menu-updates-body'
-        body.hidden = true
-        toggle.setAttribute('aria-controls', body.id)
-        toggle.append(icon('chevron', '0 0 8 8'))
-        toggle.addEventListener('click', () => {
-          body.hidden = !body.hidden
-          toggle.setAttribute('aria-expanded', String(!body.hidden))
-        })
-        box.append(toggle, body)
-        section.append(menuProblem, box)
-        settings.updates = { box, toggle, body }
-      }
-      settings.updates.body.append(placed)
-    } else {
-      section.append(placed)
-    }
-    if (row.id === 'approvalsCompanion') section.append(approvalsRows.box)
-  }
-}
-
-function drawSettings() {
-  const rows = menuRowsOf(settings.items, settings, isMac)
-  const visible = new Set(rows.filter((row) => !row.unavailable).map((row) => row.id))
-  for (const [id, placed] of settings.rows) placed.hidden = !visible.has(id)
-  for (const row of rows) {
-    const control = settings.controls.get(row.id)
-    if (!control) continue
-    if (row.unavailable) continue
-    if (row.kind === 'action') control.textContent = row.label
-    control.disabled = Boolean(row.disabled)
-    if (row.kind === 'switch') control.setAttribute('aria-checked', String(row.value))
-    if (row.id === 'approvalsCompanion') {
-      const pending = companionApprovalsNeedSetup(settings.approvals)
-      const status = document.getElementById('menu-approvals-companion-state')
-      status.hidden = !pending
-      const hint = 'menu-approvals-companion-hint'
-      control.setAttribute('aria-describedby', pending ? `${status.id} ${hint}` : hint)
-    }
-    if (row.kind === 'choice') {
-      for (const option of control.children) {
-        const chosen = option.dataset.value === row.value
-        option.setAttribute('aria-checked', String(chosen))
-        // One Tab stop for the group, on the chosen radio; the arrows move between them.
-        option.tabIndex = chosen ? 0 : -1
-      }
-    }
-    if (row.kind !== 'shortcut') continue
-    const recording = settings.recording === row.id
-    control.classList.toggle('is-recording', recording)
-    if (recording) {
-      control.replaceChildren('Press the new keys')
-    } else {
-      control.replaceChildren(...keycapsOf(row.value, isMac).map((keycap) => element('kbd', '', keycap)))
-    }
-  }
-  for (const [id, section] of settings.sections) {
-    section.hidden = !rows.some((row) => row.section === id && !row.unavailable)
-  }
-  if (settings.updates) settings.updates.box.hidden = !rows.some((row) => row.id === 'update')
-  const preferences = settings.preferences
-  const problems = settings.refusal !== undefined ? [settings.refusal] : [preferences.shortcutProblem, preferences.sendShortcutProblem, preferences.startAtLoginProblem].filter(Boolean)
-  menuProblem.hidden = problems.length === 0
-  menuProblem.textContent = problems.join('. ')
-}
-
-/** The arrow keys move the focus between a choice row's radios, as in any radio group; Space or Enter picks one. */
-function moveChoice(event) {
-  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
-  if (!step) return
-  const options = [...event.currentTarget.children]
-  const next = options[(options.indexOf(document.activeElement) + step + options.length) % options.length]
-  event.preventDefault()
-  event.stopPropagation()
-  for (const option of options) option.tabIndex = option === next ? 0 : -1
-  next.focus()
-}
-
-let menuRequest
-
-function closeMenu() {
-  menuRequest = undefined
-  menu.hidden = true
-  approvalsRows.closed()
-  settings.recording = undefined
-  settings.mailbox = undefined
-  menuButton.setAttribute('aria-expanded', 'false')
-}
-
-async function openMenu(focus, refusal) {
-  if (menuRequest) return
-  const request = menuRequest = {}
-  const readVersion = preferencesVersion
-  try {
-    const showRead = updates.since()
-    const [items, preferences, appearance, update] = await Promise.all([settings.metadata ?? readMenu(), readPreferences(), readAppearance(), readUpdate()])
-    if (request !== menuRequest) return
-    if (!settings.items) {
-      settings.metadata = items
-      settings.items = items.items
-      buildMenu(items)
-    }
-    if (readVersion === preferencesVersion) settings.preferences = preferences
-    settings.appearance = appearance
-    showRead(update)
-    settings.refusal = refusal
-    drawSettings()
-    menu.hidden = false
-    menuButton.setAttribute('aria-expanded', 'true')
-    if (refusal) menuProblem.focus()
-    else if (focus) settings.controls.get(focus)?.focus()
-
-    await Promise.all([
-      readMailboxSettings().catch(unreadSetting).then((mailbox) => {
-        if (request !== menuRequest) return
-        settings.mailbox = mailbox
-        drawSettings()
-      }),
-      approvalsRows.read().then(() => {
-        if (request === menuRequest) approvalsRows.opened()
-      }),
-    ])
-  } catch (error) {
-    if (request !== menuRequest) return
-    if (menu.hidden) menuRequest = undefined
-    sayFailure(error)
-  }
-}
-
-const shortcutHelp = document.getElementById('shortcut-help')
-const shortcutHelpClose = document.getElementById('shortcut-help-close')
-let shortcutHelpOpener
-let shortcutHelpRequest = 0
-let preferencesVersion = 0
-
-function helpRows(target, rows) {
-  target.replaceChildren(...rows.map((row) => {
-    const item = element('div', '')
-    const keys = element('span', 'shortcut-help-keys')
-    keys.append(...row.keys.map((key) => element('kbd', '', key)))
-    const label = element('dt', '', row.label)
-    label.append(keys)
-    item.append(label, element('dd', '', row.description))
-    return item
-  }))
-}
-
-function drawShortcutHelp() {
-  if (!settings.metadata || !settings.preferences) return
-  const globals = ['shortcut', 'sendShortcut'].map((id) => {
-    const label = settings.metadata.items.find((item) => item.id === id).label
-    const problem = settings.preferences[`${id}Problem`]
-    return {
-      label: problem ? `${label} (not active)` : label,
-      description: problem || (id === 'shortcut' ? 'Open the companion conversation list from another app.' : 'Open the conversation picker to send copied text from another app.'),
-      keys: keycapsOf(settings.preferences[id], isMac),
-    }
-  })
-  helpRows(document.getElementById('shortcut-help-global'), globals)
-  helpRows(document.getElementById('shortcut-help-panel'), shortcutHelpRowsOf(settings.metadata.shortcutHelp, isMac))
-}
-
-async function openShortcutHelp(opener = document.activeElement) {
-  const row = opener.closest('.row[data-key]')
-  const request = ++shortcutHelpRequest
-  const readVersion = preferencesVersion
-  shortcutHelpOpener = { node: opener, key: row?.dataset.key }
-  shortcutHelp.hidden = false
-  shortcutHelp.showModal()
-  shortcutHelpClose.focus()
-  try {
-    const [metadata, preferences] = await Promise.all([settings.metadata ?? readMenu(), readPreferences()])
-    if (request !== shortcutHelpRequest) return
-    settings.metadata = metadata
-    if (readVersion === preferencesVersion) settings.preferences = preferences
-    drawShortcutHelp()
-  } catch (error) {
-    if (request !== shortcutHelpRequest) return
-    closeShortcutHelp()
-    throw error
-  }
-}
-
-function closeShortcutHelp(restore = true) {
-  shortcutHelpRequest += 1
-  const opener = shortcutHelpOpener
-  shortcutHelpOpener = undefined
-  shortcutHelp.close()
-  shortcutHelp.hidden = true
-  if (!restore || !opener) return
-  const row = opener.key && list.querySelector(`.row[data-key="${CSS.escape(opener.key)}"]`)
-  const target = opener.node.isConnected ? opener.node : row ?? queryInput
-  target.focus({ preventScroll: true })
-  target.scrollIntoView({ block: 'nearest' })
-}
-
-shortcutHelpClose.addEventListener('click', () => closeShortcutHelp())
-shortcutHelp.addEventListener('cancel', (event) => {
-  event.preventDefault()
-  closeShortcutHelp()
-})
-holdTab(shortcutHelp)
-
-// Update: the question before it restarts, and each step after.
-
-const companionVersion = document.getElementById('companion-version')
-const companionVersionText = document.getElementById('companion-version-text')
-const companionVersionSpoken = document.getElementById('companion-version-spoken')
-const updateConfirm = document.getElementById('update-confirm')
-const updateCancel = document.getElementById('update-cancel')
-const updateStatus = document.getElementById('update-status')
-const updateText = document.getElementById('update-text')
-const updateLog = document.getElementById('update-log')
-const updateRetry = document.getElementById('update-retry')
-/** The status whose message was dismissed; a new status shows again. */
-let updateDismissed
-let updateCopyFallback
-
-const updateGo = document.getElementById('update-go')
-const updateCommand = document.getElementById('update-command')
-const updateStatusCommand = document.getElementById('update-status-command')
-const updateCopy = document.getElementById('update-copy')
-const updateRelease = document.getElementById('update-release')
-const updateStatusRelease = document.getElementById('update-status-release')
-
-let confirmedUpdate
-
-function openUpdateConfirm() {
-  confirmedUpdate = settings.update
-  const question = updateConfirmOf(confirmedUpdate)
-  document.getElementById('update-title').textContent = question.title
-  document.getElementById('update-body').textContent = question.body
-  updateCommand.hidden = !question.command
-  updateCommand.textContent = question.command ?? ''
-  updateGo.hidden = !question.go
-  updateGo.textContent = question.go ?? ''
-  updateRelease.hidden = !question.releasePage
-  updateConfirm.hidden = false
-  updateCancel.focus()
-}
-
-async function copyUpdateCommand(command, shell = 'a terminal') {
-  const update = JSON.stringify(settings.update)
-  try {
-    await navigator.clipboard.writeText(command)
-  } catch {
-    if (JSON.stringify(settings.update) !== update) return
-    const status = updateMessageOf(settings.update)
-    updateCopyFallback = status?.command === command ? status : { text: `Run this in ${shell} to update.`, command }
-    updateDismissed = undefined
-    drawUpdateStatus()
-    say('Could not copy it. Select the update command above and copy it by hand.', 'error')
-    return
-  }
-  say(`Copied ${command}. Paste it in ${shell}.`)
-}
-
-function closeUpdateConfirm() {
-  confirmedUpdate = undefined
-  updateConfirm.hidden = true
-  queryInput.focus()
-}
-
-function drawUpdateStatus() {
-  const message = updateCopyFallback ?? updateMessageOf(settings.update)
-  updateStatus.hidden = !message || JSON.stringify(settings.update) === updateDismissed
-  if (!message) return
-  updateText.textContent = message.text
-  updateLog.hidden = !message.log
-  updateLog.textContent = message.log ? `Details: ${message.log}` : ''
-  updateRetry.hidden = !message.retry
-  updateStatusCommand.hidden = updateCopy.hidden = !message.command
-  updateStatusCommand.textContent = message.command ?? ''
-  updateStatusRelease.hidden = !message.releasePage
-}
-
-updateCancel.addEventListener('click', closeUpdateConfirm)
-updateGo.addEventListener('click', () => {
-  const offered = confirmedUpdate
-  if (!offered) return
-  const { command, go } = updateConfirmOf(offered)
-  if (!go) return
-  closeUpdateConfirm()
-  if (command) copyUpdateCommand(command, offered.commandShell)
-  else startUpdate(offered.version).catch(sayFailure)
-})
-updateCopy.addEventListener('click', () => {
-  const command = updateStatusCommand.textContent
-  if (command) copyUpdateCommand(command, settings.update.commandShell)
-})
-updateRetry.addEventListener('click', () => startUpdate(settings.update.version).catch(sayFailure))
-updateRelease.addEventListener('click', () => {
-  closeUpdateConfirm()
-  openReleasePage().catch(sayFailure)
-})
-updateStatusRelease.addEventListener('click', () => openReleasePage().catch(sayFailure))
-document.getElementById('update-dismiss').addEventListener('click', () => {
-  updateDismissed = JSON.stringify(settings.update)
-  drawUpdateStatus()
-})
-document.addEventListener('mousedown', (event) => {
-  if (!updateConfirm.hidden && !updateConfirm.contains(event.target)) closeUpdateConfirm()
-})
-holdTab(updateConfirm)
-
-/** Updates the installed version, settings button, and update notice. */
-function showUpdate(update) {
-  if (confirmedUpdate && ['version', 'state', 'manual', 'command', 'commandShell', 'terminal'].some((key) => confirmedUpdate[key] !== update[key])) {
-    closeUpdateConfirm()
-  }
-  if (JSON.stringify(update) !== JSON.stringify(settings.update)) updateCopyFallback = undefined
-  settings.update = update
-  const installed = installedVersionOf(update)
-  companionVersionText.textContent = installed.text
-  companionVersionSpoken.textContent = installed.spoken
-  companionVersion.hidden = false
-  if (JSON.stringify(update) !== updateDismissed) updateDismissed = undefined
-  drawUpdateStatus()
-  const badge = updateBadgeOf(update)
-  menuButton.setAttribute('aria-label', badge ?? 'Settings')
-  menuButton.title = badge ?? 'Settings'
-  if (badge) menuButton.dataset.update = update.version
-  else delete menuButton.dataset.update
-}
-
-const updates = updateFeed(showUpdate)
-
-/** A change made in the right-click menu shows in an open menu at once. */
-function heard(key, value) {
-  if (key === 'preferences') preferencesVersion += 1
-  settings[key] = value
-  if (!menu.hidden) drawSettings()
-  if (key === 'preferences' && shortcutHelp.open) drawShortcutHelp()
-}
-
-menuButton.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()))
-document.addEventListener('mousedown', (event) => {
-  if (shortcutHelp.open) return
-  if (!rowMenu.hidden && !rowMenu.contains(event.target)) closeRowMenu()
-  if (!menuRequest || menu.contains(event.target) || menuButton.contains(event.target)) return
-  closeMenu()
-})
-Events.On('appearance', (event) => heard('appearance', event.data))
-Events.On('preferences', (event) => heard('preferences', event.data))
-Events.On('update', (event) => {
-  updates.event(event.data)
-  if (!menu.hidden && settings.items) drawSettings()
-})
-readUpdate().then(updates.since(), sayFailure)
 approvalsAsk.addEventListener('click', askAgain)
 const dashboardButton = document.getElementById('dashboard')
 dashboardButton.addEventListener('click', async () => {
@@ -3115,25 +2338,25 @@ dashboardButton.addEventListener('click', async () => {
 })
 
 document.addEventListener('keydown', (event) => {
-  if (shortcutHelp.open) {
+  if (settingsPanel.shortcutHelpOpen) {
     if (event.key === 'Escape') {
       event.preventDefault()
-      if (!confirmsCandidate(event)) closeShortcutHelp()
+      if (!confirmsCandidate(event)) settingsPanel.closeShortcutHelp()
     }
     return
   }
   if (event.key === 'Escape') {
     event.preventDefault()
     const closes = {
-      'quit-confirm': closeQuitConfirm,
-      'update-confirm': closeUpdateConfirm,
-      'delete-confirm': closeDeleteConfirm,
-      'stop-shell': closeStopShell,
-      'stop-session': closeStopSession,
+      'quit-confirm': confirmations.closeQuitConfirm,
+      'update-confirm': settingsPanel.closeUpdateConfirm,
+      'delete-confirm': confirmations.closeDeleteConfirm,
+      'stop-shell': confirmations.closeStopShell,
+      'stop-session': confirmations.closeStopSession,
       'row-menu': closeRowMenu,
       rename: escapeRename,
       settings: () => {
-        closeMenu()
+        settingsPanel.close()
         queryInput.focus()
       },
       pick: () => {
@@ -3145,45 +2368,33 @@ document.addEventListener('keydown', (event) => {
       search: clearSearch,
       panel: () => hidePanel().catch(sayFailure),
     }
-    closes[escapeTarget({ quitConfirmOpen: !quitConfirm.hidden, updateConfirmOpen: !updateConfirm.hidden, deleteConfirmOpen: !deleteConfirm.hidden, stopShellOpen: !stopShellDialog.hidden, stopSessionOpen: !stopSessionConfirm.hidden, rowMenuOpen: !rowMenu.hidden, renaming: state.renaming !== undefined, settingsOpen: Boolean(menuRequest), picking: state.pick !== undefined, mailboxOpen: mailbox.open, errorOpen: !toast.hidden && toast.dataset.tone === 'error', searching: queryInput.value !== '' })]()
+    closes[escapeTarget({ ...confirmations.escapeState(), updateConfirmOpen: settingsPanel.updateConfirmOpen, rowMenuOpen: !rowMenu.hidden, renaming: state.renaming !== undefined, settingsOpen: settingsPanel.requested, picking: state.pick !== undefined, mailboxOpen: mailbox.open, errorOpen: !toast.hidden && toast.dataset.tone === 'error', searching: queryInput.value !== '' })]()
     return
   }
   if (startsShortcutHelp(event, {
     listFocused: event.target === list || event.target.matches('.row'),
     editable: event.target.isContentEditable || Boolean(event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')),
-    blocked: Boolean(menuRequest) || !rowMenu.hidden || !deleteConfirm.hidden || !stopShellDialog.hidden || !stopSessionConfirm.hidden || !quitConfirm.hidden || !updateConfirm.hidden || Boolean(state.renaming) || state.pick !== undefined || mailbox.open || settings.recording !== undefined,
+    blocked: settingsPanel.requested || !rowMenu.hidden || confirmations.open || settingsPanel.updateConfirmOpen || Boolean(state.renaming) || state.pick !== undefined || mailbox.open || settingsPanel.recording,
     search: queryInput.value,
   })) {
     event.preventDefault()
-    openShortcutHelp().catch(sayFailure)
+    settingsPanel.openShortcutHelp().catch(sayFailure)
     return
   }
   if (event.target.closest('.mailbox-card') || event.target.closest('.mailbox-threads')) return
   // Menus and confirmations handle Enter and Space on their own controls.
-  if (!rowMenu.hidden || !deleteConfirm.hidden || !stopShellDialog.hidden || !stopSessionConfirm.hidden || !quitConfirm.hidden || !updateConfirm.hidden || state.renaming) return
-  if (togglesPick(event, isMac) && settings.recording === undefined) {
+  if (!rowMenu.hidden || confirmations.open || settingsPanel.updateConfirmOpen || state.renaming) return
+  if (togglesPick(event, isMac) && !settingsPanel.recording) {
     event.preventDefault()
     togglePick()
     return
   }
-  if (settings.recording !== undefined) {
-    // Every key belongs to the new shortcut until one is complete.
-    event.preventDefault()
-    const shortcut = shortcutOf(event, isMac)
-    if (shortcut === undefined) return
-    const save = SAVE_SHORTCUT[settings.recording]
-    settings.recording = undefined
-    const refused = refusedShortcutOf(shortcut, isMac)
-    if (refused) {
-      settings.refusal = refused
-      drawSettings()
-      return
-    }
-    change('preferences', () => save(shortcut))
+  if (settingsPanel.recording) {
+    settingsPanel.recordShortcut(event)
     return
   }
   // The list hides behind the open settings menu, so it takes no keys.
-  if (!menu.hidden) return
+  if (settingsPanel.visible) return
   if (!mailbox.composing && (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
     const conversation = activeConversation()
     if (!conversation) return
@@ -3243,17 +2454,11 @@ function opened(data) {
     card.classList.add('is-opening')
   }
   toast.hidden = true
-  closeShortcutHelp(false)
-  closeMenu()
+  settingsPanel.closeShortcutHelp(false)
+  settingsPanel.close()
   closeRowMenu()
-  deleteConfirm.hidden = true
-  deleteFor = undefined
-  stopShellDialog.hidden = true
-  stopShellFor = undefined
-  stopSessionConfirm.hidden = true
-  stopSessionFor = undefined
-  quitConfirm.hidden = true
-  updateConfirm.hidden = true
+  confirmations.reset()
+  settingsPanel.hideUpdateConfirm()
   state.renaming = undefined
   if (!state.returning) {
     state.activeKey = undefined
@@ -3336,36 +2541,29 @@ Events.On('panel-shown', (event) => opened(event.data))
 Events.On('panel-hidden', () => {
   listShown = false
   cancelPinMove()
-  closeMenu()
+  settingsPanel.close()
   hideTip()
 })
 Events.On('send-shown', (event) => sendFromAnywhere(event.data))
 // Quit in the right-click menu: the list opens on the question.
 Events.On('quit-asked', (event) => {
   opened(event.data)
-  openQuitConfirm()
+  confirmations.openQuitConfirm()
 })
 // Update to vX.Y.Z in the right-click menu, or a check that found one: the list opens on the question.
 Events.On('update-asked', async (event) => {
   opened(event.data)
-  const showRead = updates.since()
-  try {
-    showRead(await readUpdate())
-  } catch (error) {
-    sayFailure(error)
-    return
-  }
-  if (offersUpdate(settings.update)) openUpdateConfirm()
+  await settingsPanel.offerUpdate()
 })
 // Native settings opens on a refused change or the shortcut to edit.
 Events.On('settings-shown', (event) => {
   opened(event.data)
-  openMenu('shortcut', event.data?.refusal)
+  settingsPanel.open('shortcut', event.data?.refusal)
 })
 // Send copied text in the right-click menu: the same, on the send shortcut.
 Events.On('send-settings-shown', (event) => {
   opened(event.data)
-  openMenu('sendShortcut')
+  settingsPanel.open('sendShortcut')
 })
 async function showFirstAppPanel() {
   if (!new URLSearchParams(location.search).has('packaged')) return
