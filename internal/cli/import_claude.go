@@ -342,7 +342,7 @@ func claudeCompanionBody(root string) (body string, ok bool, err error) {
 // AGNOSTIC_AI.md is missing or has no ::target fence, and then changed is
 // nil. A file that cannot be read counts as changed.
 func companionChanged(root string) (changed []string, fenced bool) {
-	raw, err := os.ReadFile(filepath.Join(root, agnosticMainFile))
+	raw, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return nil, false
 	}
@@ -376,7 +376,11 @@ func mirrorBody(root, srcName, body string, alsoCaptured ...string) (mirrorResul
 func mirrorBodyAs(root, srcName, label, body string, alsoCaptured ...string) (mirrorResult, error) {
 	dst := filepath.Join(root, agnosticMainFile)
 	current := ""
-	if existing, readErr := os.ReadFile(dst); readErr == nil {
+	existing, readErr := adapters.ReadInstructionsFile(root, agnosticMainFile)
+	if _, refused := errors.AsType[*config.LinkRefusal](readErr); refused {
+		return mirrorAbsent, readErr
+	}
+	if readErr == nil {
 		current = header.Strip(string(existing))
 		// A fenced source renders a per-file view; when the imported entry
 		// point is exactly that view there is nothing new to capture.

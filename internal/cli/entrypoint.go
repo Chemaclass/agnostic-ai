@@ -734,12 +734,12 @@ func previewAgnosticBody() (string, error) {
 // rewritten; when absent the template is written to AGNOSTIC_AI.md without
 // the provenance header, since it is the file the user edits.
 func resolveAgnosticBody(sess *adapters.Session, dryRun bool) (string, error) {
-	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
+	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	if err == nil {
 		return header.Strip(string(data)), nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%s: %w", adapters.AgnosticEntryPointPath, err)
+		return "", err
 	}
 	body := adapters.EntryPointBody()
 	if err := sess.WriteFile(adapters.AgnosticEntryPointPath, body, dryRun); err != nil {

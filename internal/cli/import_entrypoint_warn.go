@@ -88,7 +88,7 @@ func entryPointCaptured(root, rel string) bool {
 	if err != nil {
 		return errors.Is(err, fs.ErrNotExist)
 	}
-	main, err := os.ReadFile(filepath.Join(root, agnosticMainFile))
+	main, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return false
 	}
@@ -141,13 +141,13 @@ func foldRootAgentsMainFile(root string) (bool, error) {
 		return false, nil
 	}
 	dst := filepath.Join(root, agnosticMainFile)
-	existing, err := os.ReadFile(dst)
+	existing, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && isEntryPointSeed(header.Strip(string(existing))) {
 		result, err := mirrorMainFile(root, claudeAgentsMainFile)
 		return result == mirrorWritten, err
 	}
 	if err != nil {
-		return false, fmt.Errorf("read %s: %w", dst, err)
+		return false, err
 	}
 	captured := string(existing)
 	body := uncapturedEntryBody(root, claudeAgentsMainFile, captured, string(data))

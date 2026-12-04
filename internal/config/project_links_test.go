@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -233,5 +234,130 @@ func TestCheckLinkedRead_RefusesALinkOutsideEveryRoot(t *testing.T) {
 	}
 	if err := CheckLinkedRead(filepath.Join(rules, "shared.md"), project, shared); err != nil {
 		t.Errorf("a link into another allowed root was refused: %v", err)
+	}
+}
+
+func TestReadLinkedFile_ReadsAFileInsideARootAndRefusesALinkOutOfIt(t *testing.T) {
+	project, outside := linkProject(t)
+	for path, body := range map[string]string{
+		filepath.Join(outside, "creds"):          "secret",
+		filepath.Join(project, "notes.md"):       "plain",
+		filepath.Join(project, "docs", "x.md"):   "inside",
+		filepath.Join(outside, "dir", "in.md"):   "through a folder",
+		filepath.Join(project, ".git", "config"): "git",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("docs", "x.md"), filepath.Join(project, "in.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join(outside, "creds"), filepath.Join(project, "out.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join(outside, "dir"), filepath.Join(project, "dir"))
+	testutil.SymlinkOrSkip(t, filepath.Join(".git", "config"), filepath.Join(project, "git.md"))
+	testutil.SymlinkOrSkip(t, "loop.md", filepath.Join(project, "loop.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join(outside, "not-there"), filepath.Join(project, "dangling.md"))
+
+	for name, want := range map[string]string{"notes.md": "plain", "in.md": "inside"} {
+		if got, err := ReadLinkedFile(filepath.Join(project, name), project); err != nil || string(got) != want {
+			t.Errorf("%s: got %q, %v, want %q", name, got, err, want)
+		}
+	}
+	for _, name := range []string{"out.md", filepath.Join("dir", "in.md"), "git.md", "loop.md", "dangling.md"} {
+		got, err := ReadLinkedFile(filepath.Join(project, name), project)
+		if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), name) || len(got) != 0 {
+			t.Errorf("%s: want a refusal naming the path and no data, got %q, %v", name, got, err)
+		}
+	}
+	if got, err := ReadLinkedFile(filepath.Join(project, "dir", "in.md"), project, filepath.Join(project, "dir")); err != nil || string(got) != "through a folder" {
+		t.Errorf("a file in a linked folder that is itself a root: got %q, %v", got, err)
+	}
+	testutil.SymlinkOrSkip(t, "not-there.md", filepath.Join(project, "dangling-inside.md"))
+	for _, name := range []string{"missing.md", "dangling-inside.md"} {
+		if _, err := ReadLinkedFile(filepath.Join(project, name), project); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: want fs.ErrNotExist, got %v", name, err)
+		}
+	}
+	if _, err := ReadLinkedFile(filepath.Join(project, "docs"), project); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a folder: want an error other than fs.ErrNotExist, got %v", err)
+	}
+}
+
+// A link that leads outside when the file is opened and inside when the
+// checks follow it must not hand over the outside file.
+func TestReadLinkedFile_RefusesALinkSwappedBetweenTheChecksAndTheOpen(t *testing.T) {
+	project, outside := linkProject(t)
+	for path, body := range map[string]string{
+		filepath.Join(outside, "creds"):    "secret",
+		filepath.Join(project, "notes.md"): "inside",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(project, "AGNOSTIC_AI.md")
+	testutil.SymlinkOrSkip(t, "notes.md", link)
+	relink := func(target string) {
+		if err := os.Remove(link); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prior := readlink
+	t.Cleanup(func() { readlink = prior })
+	// Both checks read a link that stays inside the project. In between,
+	// when the file is opened, it leads outside.
+	reads := 0
+	readlink = func(name string) (string, error) {
+		if filepath.Base(name) != filepath.Base(link) {
+			return prior(name)
+		}
+		reads++
+		if reads == 2 {
+			relink("notes.md")
+		}
+		target, err := prior(name)
+		if reads == 1 {
+			relink(filepath.Join(outside, "creds"))
+		}
+		return target, err
+	}
+
+	got, err := ReadLinkedFile(link, project)
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(got) != 0 || reads != 2 {
+		t.Errorf("want a refusal and no data after 2 checks, got %q, %v after %d", got, err, reads)
+	}
+}
+
+// A Windows junction links a folder, and reports as irregular, not as a
+// link: a file read through one is checked where the junction leads.
+func TestReadLinkedFile_RefusesAFileBelowAJunctionOutOfTheRoots(t *testing.T) {
+	project, outside := linkProject(t)
+	project, _ = filepath.EvalSymlinks(project)
+	if err := os.WriteFile(filepath.Join(outside, "AGNOSTIC_AI.md"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	junction := filepath.Join(project, "local")
+	testutil.SymlinkOrSkip(t, outside, junction)
+	prior := lstat
+	t.Cleanup(func() { lstat = prior })
+	lstat = func(name string) (os.FileInfo, error) {
+		info, err := prior(name)
+		if err == nil && name == junction {
+			return irregularInfo{info}, nil
+		}
+		return info, err
+	}
+
+	got, err := ReadLinkedFile(filepath.Join(junction, "AGNOSTIC_AI.md"), project)
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok || len(got) != 0 {
+		t.Errorf("want a refusal and no data, got %q, %v", got, err)
+	}
+	if got, err := ReadLinkedFile(filepath.Join(junction, "AGNOSTIC_AI.md"), project, junction); err != nil || string(got) != "secret" {
+		t.Errorf("a junction that is itself a root: got %q, %v", got, err)
 	}
 }
