@@ -223,6 +223,19 @@ func TestNewScopeUser_WritesToTheUserHomeFromAnyDirectory(t *testing.T) {
 	}
 }
 
+func TestNewScopeUser_WritesToALinkedUserSourceRoot(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	dotfiles := t.TempDir()
+	testutil.SymlinkOrSkip(t, dotfiles, source)
+
+	if _, _, err := runSplit(t, "new", "rule", "my-style", "--scope", "user"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dotfiles, "rules", "my-style.md")); err != nil {
+		t.Errorf("expected the new rule in the linked user source folder: %v", err)
+	}
+}
+
 func TestNewScopeUser_TakesOnlyTheKindsUserSyncLoads(t *testing.T) {
 	_, source := userAgentTestHome(t)
 	testutil.Chdir(t, t.TempDir())
