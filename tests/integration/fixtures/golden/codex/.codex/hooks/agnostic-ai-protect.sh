@@ -247,38 +247,26 @@ function unicode(h,    v, i, d) {
   if (v == 0) return "\003"
   if (v == 34) return "\002"
   if (v == 92) return "\001"
-  if (v >= 128) return "\200"
-  return sprintf("%c", v)
+  if (v < 128) return sprintf("%c", v)
+  if (v < 2048) return sprintf("%c%c", 192 + int(v / 64), 128 + v % 64)
+  if (v >= 55296 && v <= 57343) return "\200"
+  return sprintf("%c%c%c", 224 + int(v / 4096), 128 + int(v / 64) % 64, 128 + v % 64)
 }
-function trimmed(c) {
-  return c != "" && (index(" \t\v\f\r", c) > 0 || c >= "\200")
-}
-function control(c) {
-  return c != "" && (c < " " || c == "\177") && !trimmed(c)
-}
-function header(l, marker,    at, before, p, c, odd) {
+function header(l, marker,    at, before, p, odd) {
   at = index(l, marker)
   if (at == 0) return
   before = substr(l, 1, at - 1)
-  odd = 0
-  sub(/[ \t]+$/, "", before)
-  while (before != "") {
-    c = substr(before, length(before), 1)
-    if (control(c)) odd = 1
-    else if (!trimmed(c)) break
-    before = substr(before, 1, length(before) - 1)
+  if (match(before, headerEnd)) {
+    odd = substr(before, RSTART) ~ controlByte
+    before = substr(before, 1, RSTART - 1)
   }
-  if (before != "" && c != "\"") return
+  if (before != "" && substr(before, length(before), 1) != "\"") return
   p = pathText(stringAt(l, at + length(marker)))
-  sub(/[ \t]+$/, "", p)
-  while (p != "") {
-    c = substr(p, length(p), 1)
-    if (control(c)) odd = 1
-    else if (!trimmed(c)) break
-    p = substr(p, 1, length(p) - 1)
+  if (match(p, headerEnd)) {
+    if (substr(p, RSTART) ~ controlByte) odd = 1
+    p = substr(p, 1, RSTART - 1)
   }
-  if (control(substr(p, 1, 1))) odd = 1
-  if (odd) {
+  if (odd || p ~ controlStart) {
     block("the header for " p " has control characters the hook cannot check. Write the header without them.")
     return
   }
@@ -290,7 +278,12 @@ function stringAt(s, from,    p, end) {
   if (end > 0) p = substr(p, 1, end - 1)
   return restore(p, "\002", "\"")
 }
-function start() {
+function start(    space) {
+  space = "[ \t\n\v\f\r]|\302[\205\240]|\341\232\200|\342\200[\200-\212\250\251\257]|\342\201\237|\343\200\200"
+  controlByte = "[\001-\010\016-\037\177]"
+  controlStart = "^" controlByte
+  headerStart = "^(" space ")+"
+  headerEnd = "(" space "|" controlByte ")+$"
   first = 1
   fresh = 1
 }
@@ -306,12 +299,11 @@ function piece(s,    t, c) {
   if (skip) return
   if (fresh) {
     t = s
-    sub(/^[ \t]+/, "", t)
-    while (t != "" && trimmed(substr(t, 1, 1))) t = substr(t, 2)
+    sub(headerStart, "", t)
     if (t != "") {
       fresh = 0
       c = substr(t, 1, 1)
-      if (!first && c != "*" && c != "\"" && !control(c)) {
+      if (!first && c != "*" && c != "\"" && t !~ controlStart) {
         skip = 1
         cur = ""
         return

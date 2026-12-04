@@ -274,34 +274,47 @@ func TestProtectHook_CommandFindsTheScriptBelowTheGitRoot(t *testing.T) {
 	}
 }
 
-// Codex trims a header line with Rust's str::trim, which strips every
-// Unicode White_Space character (codex-rs apply-patch parser). The hook
-// must not let one of them carry a protected header past it, and blocks
-// when it cannot tell.
 func TestProtectHook_BlocksHeadersWrappedInAnyWhitespace(t *testing.T) {
 	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"composer.lock"}}))
 	for name, space := range map[string]string{
 		"form feed":           "\f",
 		"vertical tab":        "\v",
 		"carriage return":     "\r",
-		"next line":           "\u0085",
-		"no-break space":      " ",
-		"line separator":      " ",
-		"ideographic space":   "　",
-		"narrow no-break":     " ",
-		"form feed and space": "\f ",
+		"next line":           "\U00000085",
+		"no-break space":      "\U000000A0",
+		"ogham space mark":    "\U00001680",
+		"en quad":             "\U00002000",
+		"hair space":          "\U0000200A",
+		"line separator":      "\U00002028",
+		"paragraph separator": "\U00002029",
+		"narrow no-break":     "\U0000202F",
+		"medium math space":   "\U0000205F",
+		"ideographic space":   "\U00003000",
+		"mixed whitespace":    "\f \U00002028\U000000A0\t",
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, header := range []string{
 				space + "*** Update File: composer.lock",
 				"*** Update File: composer.lock" + space,
 			} {
-				run := runProtectHook(t, root, root, "*** Begin Patch\n"+header+"\n+x\n*** End Patch")
-				if run.Code != 2 {
-					t.Errorf("%q: exit = %d, stderr = %q; want 2", header, run.Code, run.Stderr)
+				run := runProtectHook(t, root, root, "*** Begin Patch\n"+header+"\n@@\n+Fixture note.\n*** End Patch")
+				if run.Code != 2 || !strings.Contains(run.Stderr, "composer.lock is protected") {
+					t.Errorf("%q: exit = %d, stderr = %q; want composer.lock blocked", header, run.Code, run.Stderr)
 				}
 			}
 		})
+	}
+}
+
+func TestProtectHook_PreservesUnicodeFileNames(t *testing.T) {
+	root := emitProtect(t, protectSettings(map[string]any{"paths": []any{"notes/archive/**"}}))
+	path := "notes/archive/draft-\U000000E9"
+	patch := "*** Begin Patch\n*** Add File: " + path + "\n+Fixture note.\n*** End Patch"
+
+	run := runProtectHook(t, root, root, patch)
+
+	if run.Code != 2 || !strings.Contains(run.Stderr, path+" is protected") {
+		t.Errorf("exit = %d, stderr = %q; want the full file name blocked", run.Code, run.Stderr)
 	}
 }
 
