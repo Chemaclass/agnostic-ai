@@ -210,6 +210,43 @@ func TestFlushOpen_RetriesAnInterruptedCallAndPassesOverAnUnsupportedOne(t *test
 	}
 }
 
+func TestFlush_RealCallsReachTheDriveAndPassOverWhatTheyCannotOpen(t *testing.T) {
+	dir := t.TempDir()
+	if reached, err := saveDrive(dir); !reached || err != nil {
+		t.Errorf("saveDrive on a folder = %v, %v, want reached, no error", reached, err)
+	}
+	if reached, err := saveDrive(filepath.Join(dir, "gone")); reached || err != nil {
+		t.Errorf("saveDrive on a missing folder = %v, %v, want not reached, no error", reached, err)
+	}
+	if os.Geteuid() == 0 {
+		return
+	}
+	locked := filepath.Join(dir, "locked")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // a folder needs the owner's search bit to be removed
+	if reached, err := saveDrive(locked); reached || err != nil {
+		t.Errorf("saveDrive on an unreadable folder = %v, %v, want not reached, no error", reached, err)
+	}
+}
+
+func TestSkipFlush_PassesOverMissingUnreadableAndUnsupportedOnly(t *testing.T) {
+	for _, err := range []error{
+		unix.ENOENT, unix.ENOTDIR, unix.ELOOP, unix.EACCES, unix.EPERM, unix.ENXIO,
+		unix.EINVAL, unix.ENOTSUP, unix.ENOTTY, unix.ENOSYS, unix.EROFS,
+	} {
+		if !skipFlush(err) {
+			t.Errorf("skipFlush(%v) = false, want it passed over", err)
+		}
+	}
+	for _, err := range []error{unix.EIO, unix.ENOSPC, unix.EDQUOT, unix.EINTR} {
+		if skipFlush(err) {
+			t.Errorf("skipFlush(%v) = true, want it reported", err)
+		}
+	}
+}
+
 func TestFlush_RealCallsSaveWrittenFilesWithoutError(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "new", "out.md")

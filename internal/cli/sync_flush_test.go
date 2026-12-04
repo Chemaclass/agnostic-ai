@@ -72,30 +72,56 @@ func TestSync_FlushesChangedOutputsBeforeRecordingThem(t *testing.T) {
 }
 
 func TestSync_FlushCoversRemovedOutputsAndBackups(t *testing.T) {
-	flushProject(t)
-	writeFile(t, ".agnostic-ai/skills/tidy/SKILL.md", "---\nname: tidy\ndescription: Tidy up\n---\nTidy.\n")
-	runSyncOK(t)
-	skill := filepath.ToSlash(filepath.Join(".claude", "skills", "tidy", "SKILL.md"))
-	if _, err := os.Stat(skill); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("CLAUDE.md", []byte("my own notes\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.RemoveAll(filepath.Join(".agnostic-ai", "skills")); err != nil {
-		t.Fatal(err)
-	}
-	calls := recordFlushes(t, nil)
+	for _, mode := range [][]string{nil, {"--json"}} {
+		t.Run(strings.Join(mode, ""), func(t *testing.T) {
+			flushProject(t)
+			writeFile(t, ".agnostic-ai/skills/tidy/SKILL.md", "---\nname: tidy\ndescription: Tidy up\n---\nTidy.\n")
+			runSyncOK(t)
+			skill := filepath.ToSlash(filepath.Join(".claude", "skills", "tidy", "SKILL.md"))
+			if _, err := os.Stat(skill); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile("CLAUDE.md", []byte("my own notes\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.RemoveAll(filepath.Join(".agnostic-ai", "skills")); err != nil {
+				t.Fatal(err)
+			}
+			calls := recordFlushes(t, nil)
 
-	runSyncOK(t)
+			runSyncOK(t, mode...)
 
-	if len(*calls) == 0 {
-		t.Fatal("sync did not flush")
+			if len(*calls) == 0 {
+				t.Fatal("sync did not flush")
+			}
+			for _, want := range []string{skill, "CLAUDE.md", "CLAUDE.md.bak"} {
+				if !slices.Contains((*calls)[0], want) {
+					t.Errorf("first flush = %v, want %s", (*calls)[0], want)
+				}
+			}
+		})
 	}
-	for _, want := range []string{skill, "CLAUDE.md", "CLAUDE.md.bak"} {
-		if !slices.Contains((*calls)[0], want) {
-			t.Errorf("first flush = %v, want %s", (*calls)[0], want)
-		}
+}
+
+func TestSync_FlushCoversAnOutputAnAdapterDeletesWhileItEmits(t *testing.T) {
+	for _, mode := range [][]string{nil, {"--json"}} {
+		t.Run(strings.Join(mode, ""), func(t *testing.T) {
+			testutil.Chdir(t, t.TempDir())
+			silence(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [cline]\n")
+			writeFile(t, ".agnostic-ai/rules/style.md", "Write short sentences.\n")
+			writeFile(t, ".clinerules", "")
+			calls := recordFlushes(t, nil)
+
+			runSyncOK(t, mode...)
+
+			if info, err := os.Stat(".clinerules"); err != nil || !info.IsDir() {
+				t.Fatalf(".clinerules after sync: %v, want the rules folder", err)
+			}
+			if len(*calls) == 0 || !slices.Contains((*calls)[0], ".clinerules") {
+				t.Errorf("flushes = %v, want the deleted .clinerules file in the first", *calls)
+			}
+		})
 	}
 }
 

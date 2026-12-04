@@ -99,7 +99,11 @@ func flushFolders(paths []string) []folder {
 		var below *uint64
 		for dir := filepath.Dir(path); !seen[dir]; dir = filepath.Dir(dir) {
 			var st unix.Stat_t
-			if err := unix.Stat(dir, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
+			err := unix.Stat(dir, &st)
+			for errors.Is(err, unix.EINTR) {
+				err = unix.Stat(dir, &st)
+			}
+			if err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
 				seen[dir] = true
 				continue
 			}

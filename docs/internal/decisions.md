@@ -494,15 +494,16 @@ A sync that succeeds and changed files saves them to disk before it returns, on 
 - Linux: one `syncfs` per file system that holds a changed file, then an `fsync` of the state file's folder.
 - Windows and other systems: no flush. None is implemented there.
 
-**Why:** Go's `File.Sync` on macOS empties the drive cache on every call, 5 to 10 ms per file, which is minutes for the 24,000 outputs of a 500-spec project. The drive cache only needs emptying once, after every file is with the drive: `fcntl(2)` says an `F_FULLFSYNC` also saves what was `fsync`'d on the same device before it. Flushing after the renames, from the list of changed paths the report already holds, keeps the write path untouched. An earlier prototype flushed each new file before its rename and measured 2 seconds on a third as many files.
+**Why:** Go's `File.Sync` on macOS empties the drive cache on every call, 5 to 10 ms per file, which is minutes for the 24,000 outputs that the 500-spec benchmark project writes for every target. The drive cache only needs emptying once, after every file is with the drive: `fcntl(2)` says an `F_FULLFSYNC` also saves what was `fsync`'d on the same device before it. Flushing after the renames, from the list of changed paths the report already holds, keeps the write path untouched. An earlier prototype flushed each new file before its rename and measured 2 seconds on a third as many files.
 
 The outputs go to disk before the state file is written, so after a flush that worked, a state file that outlives a power cut never names bytes that did not.
 
-**Measured:** see the numbers in [#4469](https://github.com/Chemaclass/agnostic-ai/issues/4469). On macOS a plain `fsync` of a file that was written, closed and renamed returns in about 2 microseconds, against 20 to 30 for a file still open, so the kernel has handed most bytes to the drive by the time the file is closed, and the `F_FULLFSYNC` does the saving.
+**Measured:** the sync times are in [#4469](https://github.com/Chemaclass/agnostic-ai/issues/4469). On macOS a plain `fsync` of a file that was written, closed and renamed returns in about 2 microseconds, against 20 to 30 for a file still open.
 
 **Accepted limits:**
 
 - No power cut was tested. The design rests on the documented behavior of `fsync`, `F_FULLFSYNC` and `syncfs`.
+- On macOS the plain `fsync` after the rename finds almost nothing left to do. The design assumes that is because the kernel hands a file's bytes to the drive when the file is closed, and that the `F_FULLFSYNC` then saves them. Nothing here proves it.
 - The promise covers a power cut after a sync that succeeded. A power cut during a sync can still leave an output empty, since each rename happens before the flush. A failed sync puts its outputs back without a flush.
 - When the flush fails, sync reports it and still writes the state file, so the next sync does not flush those outputs again.
 - A file or folder that cannot be opened for reading is passed over, and so is a file system that refuses `fsync` or the whole-drive flush, such as some network mounts. Sync does not report it.
