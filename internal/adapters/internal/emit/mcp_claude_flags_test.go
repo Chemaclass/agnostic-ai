@@ -62,7 +62,7 @@ func TestMCPDocument_OtherOptionsOmitClaudeBooleanFlags(t *testing.T) {
 	}{
 		{"shared", MCPSchemaServersMap, "mcpServers", nil},
 		{"vscode", MCPSchemaVSCodeServers, "servers", []MCPOption{WithVSCodeMCPExtras()}},
-		{"copilot-cli", MCPSchemaServersMap, "mcpServers", []MCPOption{WithCopilotCLIMCPExtras()}},
+		{"copilot-cli", MCPSchemaServersMap, "mcpServers", []MCPOption{WithCopilotCLIMCPExtras(nil)}},
 	}
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "enabled", Meta: map[string]any{"command": "example-server", "alwaysLoad": true, "bareElicitationCapability": true}},

@@ -47,6 +47,32 @@ func TestSyncUser_ExecFormHooksKeepArgs(t *testing.T) {
 	}
 }
 
+func TestSyncUser_QoderNativeHookOverrides(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "hooks", "guard.yaml"), `name: guard
+event: PreToolUse
+command: echo hi
+if: "Bash(pwd)"
+x-qoder:
+  if: "Bash(git *)"
+  async: "true"
+  asyncRewake: true
+  shell: bash
+  once: true
+`)
+	if _, _, err := runUserAgentTest("--only", "qoder"); err != nil {
+		t.Fatal(err)
+	}
+	handler := firstUserHandler(t, readUserJSON(t, filepath.Join(home, ".qoder", "settings.json")), "PreToolUse")
+	for key, want := range map[string]any{
+		"if": "Bash(git *)", "async": true, "asyncRewake": true, "shell": "bash", "once": true,
+	} {
+		if got := handler[key]; got != want {
+			t.Errorf("%s = %v, want %v", key, got, want)
+		}
+	}
+}
+
 func TestSyncUser_HandWrittenExecFormHookIsAdopted(t *testing.T) {
 	home, source := userAgentTestHome(t)
 	settings := filepath.Join(home, ".claude", "settings.json")

@@ -126,7 +126,7 @@ func (h *editHandler) mcpPreview(req mcpSpecRequest, where editAudience) (mcpSpe
 		return mcpSpecPreview{}, "", err
 	}
 	exists := func() error { return mcpEditConflict{mcpSpecExists(req.Name)} }
-	for _, entry := range scope.bundle.MCPs {
+	for _, entry := range scope.bundle.AuthoredMCPs() {
 		if strings.EqualFold(spec.MCPFileName(entry.Name), spec.MCPFileName(req.Name)) {
 			return mcpSpecPreview{}, "", exists()
 		}

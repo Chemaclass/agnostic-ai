@@ -1,9 +1,7 @@
 package emit
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -34,7 +32,7 @@ const (
 // nest.
 func ReadLocalInstructions() (string, error) {
 	data, err := os.ReadFile(ProjectLocalEntryPointPath)
-	if errors.Is(err, fs.ErrNotExist) {
+	if IsAbsent(err) {
 		return "", nil
 	}
 	if err != nil {

@@ -2,6 +2,7 @@ package junie
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -621,6 +622,27 @@ func TestEmit_EntryPointAppendsProjectLocalInstructions(t *testing.T) {
 	if strings.Contains(got, "Claude-only line.") {
 		t.Errorf("a claude-only fence leaked into junie:\n%s", got)
 	}
+}
+
+func TestEmit_EntryPointReportsInstructionReadErrors(t *testing.T) {
+	requireReadError := func(t *testing.T, path string) {
+		t.Helper()
+		testutil.TempCwd(t)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false)
+		pathErr, ok := errors.AsType[*os.PathError](err)
+		if !ok || pathErr.Path != path || errors.Is(err, os.ErrNotExist) {
+			t.Errorf("want a read error for %s, got %v", path, err)
+		}
+	}
+	t.Run("shared", func(t *testing.T) {
+		requireReadError(t, emit.AgnosticEntryPointPath)
+	})
+	t.Run("local", func(t *testing.T) {
+		requireReadError(t, emit.ProjectLocalEntryPointPath)
+	})
 }
 
 // writeFiles writes each path with its content, creating parent dirs.

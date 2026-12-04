@@ -63,7 +63,9 @@ or the CLI is too old, it says what to run instead.
 ## Settings
 
 - `agnostic-ai.binaryPath` (string, default `agnostic-ai`); point at a
-  specific install if multiple coexist.
+  specific install if multiple coexist. Sync, Sync check, Doctor fix, and
+  Status handle paths with spaces or apostrophes in Bash, Zsh, fish,
+  PowerShell, and Command Prompt.
 - `agnostic-ai.driftPollSeconds` (number, default `30`); how often the
   status bar refreshes the drift count.
 - `agnostic-ai.codeLens.enabled` (boolean, default `true`); toggle the

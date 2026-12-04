@@ -26,6 +26,14 @@ func extendEntry(base, over Entry) Entry {
 	out.Base, out.LocalMeta = &shared, over.Meta
 	base = withSharedDefaults(base, over)
 	out.Meta = mergeMeta(base.Meta, over.Meta)
+	if over.Kind == KindMCP {
+		switch {
+		case over.Meta["command"] != nil && over.Meta[MCPCommandCandidatesField] == nil:
+			delete(out.Meta, MCPCommandCandidatesField)
+		case over.Meta[MCPCommandCandidatesField] != nil && over.Meta["command"] == nil:
+			delete(out.Meta, "command")
+		}
+	}
 	out.MetaKeys = mergeMetaKeys(base.MetaKeys, over.MetaKeys, out.Meta)
 	out.NestedKeys = mergeNestedKeys(base.NestedKeys, over.NestedKeys, out.Meta)
 	out.MetaStyles = mergeMetaStyles(base.MetaStyles, over.MetaStyles, out.Meta)

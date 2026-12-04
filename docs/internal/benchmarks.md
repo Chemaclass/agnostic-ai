@@ -46,8 +46,24 @@ It prints `<ms>\t<exit>\t<command>` per command, fastest of the runs.
 script uses a separate copy of the project for the rows without `.sync-state`.
 The final three rows measure `status`, `doctor`, and `sync --dry-run`
 without `.sync-state`, as in a fresh checkout. A tracked hand-written
-Claude launch configuration checks whether history identifies generated files without changing
-which files count as generated.
+Claude launch configuration checks whether history identifies generated files. The no-ledger copy keeps Goose's generated plugin manifest on disk and leaves it out of the index, so the tracked leftover control is the VS Code settings file.
+
+## Timed hook commands
+
+The synced project has these rows. Each reads a checked-in JSON file from `scripts/bench-payloads/` on stdin.
+
+| Command | Payload | Fixture |
+|---|---|---|
+| `hook paths --target claude` | `edit-spec.json` | A write to the first generated rule spec. |
+| `hook mailbox --target codex` | `mailbox.json` | A prompt event for an empty mailbox. |
+| `hook guard after-edit --target claude` | `edit-spec.json` | A rule spec edit that runs lint. |
+| `hook guard after-edit --target claude` | `edit-note.json` | An edit to the fixture's `docs/bench-note.md`. |
+| `hook guard stop` | `stop.json` | A stop event that runs the drift check. |
+| `hook memory --target codex` | `memory.json` | A session start with a seeded project memory index. This hook reads the index from disk. |
+| `hook approve --target claude` | `approve.json` | A read request in ask mode. The runner fills in the absolute fixture directory. |
+| `project -- hook mailbox --target codex` | `mailbox.json` | The same empty mailbox through a local binary linked from `node_modules/.bin/agnostic-ai`. |
+
+Both runners link the measured binary into a disposable mailbox project and set the `package.json` pin from that binary's reported version. Each hook row expects exit 0. The runners use temporary tool configuration and temporary files. Setup and payload rendering stay outside timing. Perl's bundled `JSON::PP` encodes the approval payload so fixture paths containing spaces or quotes still work.
 
 ## Record and compare built binaries
 
@@ -81,7 +97,7 @@ Both binaries use the same active path. Before each call, the recorder restores 
 
 The retained fixture directory and hashes identify the input. Hashes cover directory permissions and file paths, types, permissions, and content. Both binary hashes are checked again before recording completes. Method `alternating-restored-tree-v3` identifies this protocol; older recordings cannot be compared with it.
 
-`baseline.json` and `candidate.json` retain every measured duration in milliseconds, command arguments, expected and actual exit codes, warm-ups, binary identity, fixture hashes, and environment metadata.
+`baseline.json` and `candidate.json` retain every measured duration in milliseconds, command arguments, expected and actual exit codes, warm-ups, binary identity, fixture hashes, and environment metadata. Hook rows also record their payload file name and the hash of its checked-in bytes.
 
 Recorded `doctor --json` must exit 1 with a version 1 report, no reported errors or lint errors, and exactly five untrusted fixture Codex hooks. The synced scenario must report no drift. The no-ledger scenario must report exactly one zero-byte leftover, `.vscode/settings.json` under target `unledgered`. Each doctor sample retains its scenario, checked hook count, and expected write records. Configuration/read failures, unknown hook trust, missing JSON, and unexpected hook findings abort recording.
 
@@ -89,7 +105,7 @@ Every other command must exit 0. Unexpected exits, setup errors, rejected doctor
 
 Comparison requires matching schema, measurement method, paired-session identity, environment (including compiler), fixture, command list, warm-up policy, and sample count. It rejects missing or malformed data and unexpected exits. Keep the pair from one recording session together; separate sessions do not prove alternation. A comparison returns success when its inputs are valid, regardless of timing differences.
 
-Pairs recorded with this method before the `import all` and `explain --context` rows were added still compare with each other.
+Pairs recorded before the hook rows still compare with each other. This includes pairs recorded before `import all` and `explain --context` were added.
 
 Each row shows sample count, median, minimum and maximum (the spread), candidate minus baseline in milliseconds, and that difference as a percentage of the baseline median. Positive differences mean more elapsed time. The raw samples remain in the JSON files. A range or slow sample is evidence to investigate, not a confirmed regression. Rerun anomalous observations as another complete paired session and retain both pairs with their exact commands, revisions, build flags, and machine label. These local measurements add no CI latency threshold or performance claim.
 

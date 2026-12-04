@@ -50,6 +50,10 @@ var hookLifecycle = []string{
 
 func (Adapter) HookEvents() []string { return slices.Clone(hookLifecycle) }
 
+var nativeHookHandlerKeys = []string{"if", "once", "async", "asyncRewake", "shell"}
+
+func (Adapter) NativeHookHandlerKeys() []string { return nativeHookHandlerKeys }
+
 // buildHooksBlock renders the `"hooks"` value merged into
 // `.qoder/settings.json`: `{"<Event>": [{"matcher": ..., "hooks":
 // [...]}]}`. docs.qoder.com/cli/hooks documents that identical nested

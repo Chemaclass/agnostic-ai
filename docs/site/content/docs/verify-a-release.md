@@ -24,7 +24,7 @@ The install scripts and `agnostic-ai upgrade` verify checksums. If you are signe
 
 ## Checksums
 
-`install.sh`, `install.ps1`, and `agnostic-ai upgrade` stop on a checksum mismatch, a missing `checksums.txt`, or a missing SHA-256 tool. To check by hand:
+`install.sh`, `install.ps1`, and `agnostic-ai upgrade` stop on a checksum mismatch, a missing `checksums.txt`, or a missing SHA-256 tool. `install.sh` names the archive if its entry is missing from `checksums.txt`. To check by hand:
 
 ```bash
 curl -fsSLO https://github.com/Chemaclass/agnostic-ai/releases/download/vX.Y.Z/agnostic-ai_linux_amd64.tar.gz

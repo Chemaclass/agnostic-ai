@@ -159,12 +159,19 @@ func literalArguments(key string, node *yaml.Node, v any) any {
 	}
 	switch value := v.(type) {
 	case []any:
-		if key != "args" || node.Kind != yaml.SequenceNode || len(node.Content) != len(value) {
+		if node.Kind != yaml.SequenceNode || len(node.Content) != len(value) {
 			return v
 		}
-		for i, item := range node.Content {
-			if plainNumberOrBool(item) {
-				value[i] = item.Value
+		switch key {
+		case "args":
+			for i, item := range node.Content {
+				if plainNumberOrBool(item) {
+					value[i] = item.Value
+				}
+			}
+		case MCPCommandCandidatesField:
+			for i, item := range node.Content {
+				value[i] = literalArguments("", item, value[i])
 			}
 		}
 	case map[string]any:

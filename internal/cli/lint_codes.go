@@ -134,7 +134,7 @@ var lintCodes = map[string]lintCode{
 	"LINT008": {
 		Severity: lintError,
 		Title:    "MCP server without command or url, or with an unknown type",
-		Cause:    "A stdio MCP server lacks `command:`, an `http`, `sse`, or `ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, or one of the aliases `local` (stdio), `streamable-http` and `remote` (http). `x-<target>` cannot set either reserved field.",
+		Cause:    "A stdio MCP server lacks `command:`, an `http`, `sse`, or `ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, or one of the aliases `local` (stdio), `streamable-http` and `remote` (http). `x-<target>` cannot set either reserved field. A command list is valid for Vibe. Lint warns when another enabled MCP target skips that list. Pi rejects the list and stops sync.",
 		Fix:      "Set `command:` for stdio servers or `url:` for remote ones at the top level of the MCP spec. Use one of the listed types.",
 	},
 	"LINT009": {
@@ -404,6 +404,12 @@ var lintCodes = map[string]lintCode{
 		Title:    "Hook event Cursor's hooks file does not have",
 		Cause:    "A hook reaches Cursor with an `event:` that `.cursor/hooks.json` does not take, such as Claude Code's `PreToolUse` where Cursor has `preToolUse`. Another target the hook reaches has the event, so `validate` passes it. Sync leaves the hook out of `.cursor/hooks.json` and prints a note, or stops with `on-unsupported: error`. When Claude Code gets the hook too, Cursor runs that copy from `.claude/settings.json` while its third-party hooks setting is on.",
 		Fix:      "Write `on:` and `match:` with a portable event, set `x-cursor.event` to a Cursor event, or add `target-exclude: cursor`.",
+	},
+	"LINT071": {
+		Severity: lintError,
+		Title:    "Invalid MCP command candidates",
+		Cause:    "An MCP server uses `command-candidates` at user scope, sets both launch fields, or has an invalid candidate list.",
+		Fix:      "Choose one launch field. Give each candidate a command and optional args. Use project-relative paths without `..`, and put a bare command without `when-exists` last.",
 	},
 	"LINT068": {
 		Severity: lintWarn,

@@ -1,6 +1,7 @@
 package emit
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 	"regexp"
@@ -18,17 +19,18 @@ const (
 	ImportModeInline      = "inline"
 )
 
-// fileImportTargets names targets whose CLI resolves `@path` file-import
-// lines in its entry-point file. They always receive the body verbatim;
-// the resolve-imports modes apply only to the rest.
-var fileImportTargets = map[string]bool{
-	"claude": true,
+//go:embed file_import_support.txt
+var standaloneFileImportSupport string
+
+var FileImportSupportFor = func(target string) bool {
+	supports, _ := standaloneAdapterFlag(standaloneFileImportSupport, target)
+	return supports
 }
 
 // SupportsFileImports reports whether target's CLI resolves `@path`
 // file-import lines in its entry-point file.
 func SupportsFileImports(target string) bool {
-	return fileImportTargets[target]
+	return FileImportSupportFor(target)
 }
 
 // Sentinel markers wrapping a resolved import in inline mode. The start

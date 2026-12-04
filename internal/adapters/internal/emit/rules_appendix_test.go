@@ -121,11 +121,22 @@ func TestRenderRulesImportAppendix_EmitsImportLines(t *testing.T) {
 func TestRenderRulesImportAppendix_HonorsRulesDirOverride(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{Outputs: map[string]config.Output{
-		"claude": {RulesMode: "import", RulesDir: ".claude/conventions"},
+		"claude": {RulesMode: "import", Dir: "custom/claude", RulesDir: ".claude/conventions"},
 	}}
 	got := RenderRulesImportAppendix(cfg, "claude", ruleBundle())
 	if !strings.Contains(got, "@.claude/conventions/r1.md") {
 		t.Errorf("import appendix ignored rules-dir override:\n%s", got)
+	}
+}
+
+func TestRenderRulesImportAppendix_UsesRelocatedClaudeDir(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Outputs: map[string]config.Output{
+		"claude": {RulesMode: "import", Dir: "custom/claude"},
+	}}
+	got := RenderRulesImportAppendix(cfg, "claude", ruleBundle())
+	if !strings.Contains(got, "@custom/claude/rules/r1.md") {
+		t.Errorf("import appendix ignored dir override:\n%s", got)
 	}
 }
 

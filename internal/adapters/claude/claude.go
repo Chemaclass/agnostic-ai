@@ -762,6 +762,14 @@ func loadSettingsOverlay() (*emit.OrderedJSON, bool, error) {
 	return doc, true, nil
 }
 
+func (Adapter) RulesImportDir(cfg *config.Config) string { return projectRulesDir(cfg) }
+
+func (Adapter) SupportsFileImports() bool { return true }
+
+func projectRulesDir(cfg *config.Config) string {
+	return emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir))
+}
+
 // writeRules emits rules per-file under `.claude/rules/<name>.md` by
 // default; Claude Code discovers every `.md` under that directory at
 // session start. Setting `outputs.claude.rules-file` switches back to
@@ -788,7 +796,7 @@ func writeRules(sess *emit.Session, rules []spec.Entry, cfg *config.Config, dryR
 		}
 		return sess.WriteEntryFile(rulesFile, content, dryRun, rules...)
 	}
-	rulesDir := emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir))
+	rulesDir := projectRulesDir(cfg)
 	scoped := map[string]*strings.Builder{}
 	for _, r := range rules {
 		path := filepath.Join(rulesDir, r.EffectiveScope(), r.Name+".md")

@@ -53,6 +53,8 @@ func init() {
 	emit.RulesFileSupportFor = rulesFileSupportFor
 	emit.InlineRulesFor = inlineRulesFor
 	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
+	emit.RulesImportDirFor = rulesImportDirFor
+	emit.FileImportSupportFor = fileImportSupportFor
 }
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
@@ -430,6 +432,15 @@ func RenderRulesAppendix(b spec.Bundle) string {
 	return emit.RenderRulesAppendix(b)
 }
 
+func rulesImportDirFor(cfg *config.Config, target string) string {
+	adapter, _ := Get(target)
+	importer, ok := adapter.(interface{ RulesImportDir(*config.Config) string })
+	if !ok {
+		return ""
+	}
+	return importer.RulesImportDir(cfg)
+}
+
 // ImportsRulesIntoEntryPoint reports whether target wires its per-rule
 // files into its entry-point via `@`-import lines (re-exported from the
 // emit layer).
@@ -504,6 +515,12 @@ func StripBuiltinSkills(body string) string {
 // layer).
 func SupportsFileImports(target string) bool {
 	return emit.SupportsFileImports(target)
+}
+
+func fileImportSupportFor(target string) bool {
+	adapter, _ := Get(target)
+	reader, ok := adapter.(interface{ SupportsFileImports() bool })
+	return ok && reader.SupportsFileImports()
 }
 
 type ImportSpan = emit.ImportSpan

@@ -140,7 +140,7 @@ func (g *importViewGuard) settle(root string) error {
 	defer importPreviewGit()()
 	state := readStateFile(root)
 	defer holdPriorState(root, state)()
-	v := &importToolView{cfg: cfg, after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
+	v := &importToolView{cfg: cfg, mcpRoot: importProjectFilesRoot(root), after: after, sums: state.OutputSums, specSums: state.SpecFileSums, entries: entryIndex(after)}
 	type candidate struct {
 		path  string
 		tools []adapters.Adapter
@@ -290,8 +290,17 @@ func (g *importViewGuard) carryBack(v *importToolView, path string, tools []adap
 	if old.Kind == spec.KindMCP {
 		now, _ = keepSyncedMCPEscapes(before, now, g.files[path].sources)
 	}
-	var hidden, unknown []string
+	var hidden, unknown, discard []string
 	for _, key := range missingKeys(path, before, now) {
+		if old.Kind == spec.KindMCP && key == spec.MCPCommandCandidatesField {
+			if v.keepsMCPLaunch(old, now) {
+				hidden = append(hidden, key)
+				discard = []string{"command", "args"}
+			} else {
+				unknown = append(unknown, key)
+			}
+			continue
+		}
 		if tool, ok := strings.CutPrefix(key, "x-"); ok && onlyDeleteMarkers(old.Meta[key]) && slices.Contains(g.files[path].sources, tool) {
 			// The importing tool's own markers say what its file lacks. One
 			// the file shows again is gone; one it still lacks stays.
@@ -310,7 +319,7 @@ func (g *importViewGuard) carryBack(v *importToolView, path string, tools []adap
 			hidden = append(hidden, key)
 		}
 	}
-	if merged, ok := mergeKeptYAML(path, before, now, hidden); ok {
+	if merged, ok := mergeKeptYAML(path, before, now, hidden, discard...); ok {
 		now = merged
 	} else {
 		unknown = append(unknown, hidden...)
@@ -321,6 +330,36 @@ func (g *importViewGuard) carryBack(v *importToolView, path string, tools []adap
 		}
 	}
 	return carriedLosses(path, before, now, unknown, presentKeys(path, now)), nil
+}
+
+// keepsMCPLaunch reports whether an import preserved the selected command and arguments.
+func (v *importToolView) keepsMCPLaunch(old spec.Entry, now []byte) bool {
+	if old.Meta["command"] != nil {
+		return false
+	}
+	current, err := entryWithBytes(old, now, v.cfg)
+	if err != nil {
+		return false
+	}
+	if transport, _ := current.Meta["type"].(string); transport != "" && transport != "stdio" && transport != "local" {
+		return false
+	}
+	b := spec.NewBundle([]spec.Entry{old})
+	if issues := b.ResolveMCPCommandCandidates(v.mcpRoot); len(issues) != 0 || len(b.MCPs) != 1 {
+		return false
+	}
+	chosen := b.MCPs[0].Meta
+	command, _ := current.Meta["command"].(string)
+	expected, _ := chosen["command"].(string)
+	args, isList := current.Meta["args"].([]any)
+	previousArgs, _ := chosen["args"].([]any)
+	if command == "" || command != expected || current.Meta["args"] != nil && !isList {
+		return false
+	}
+	return slices.EqualFunc(args, previousArgs, func(left, right any) bool {
+		arg, text := left.(string)
+		return text && arg == right
+	})
 }
 
 // shownMarkers lists the marker keys whose value now shows for tool: a
@@ -471,10 +510,8 @@ func topMapping(doc *yaml.Node) *yaml.Node {
 	return nil
 }
 
-// mergeKeptYAML returns now with the hidden keys of before put back in
-// before's order, and each comment of before on a key now still holds
-// put back on it. It reports false when the YAML does not parse.
-func mergeKeptYAML(path string, before, now []byte, hidden []string) ([]byte, bool) {
+// mergeKeptYAML drops replaced keys and restores hidden keys and comments in source order.
+func mergeKeptYAML(path string, before, now []byte, hidden []string, discard ...string) ([]byte, bool) {
 	beforeYAML, nowYAML := yamlPart(path, before), yamlPart(path, now)
 	if len(bytes.TrimSpace(beforeYAML)) == 0 {
 		return now, len(hidden) == 0
@@ -488,6 +525,12 @@ func mergeKeptYAML(path string, before, now []byte, hidden []string) ([]byte, bo
 		return nil, false
 	}
 	changed := false
+	for _, key := range discard {
+		if j := mappingIndex(into, key); j >= 0 {
+			into.Content = slices.Delete(into.Content, j, j+2)
+			changed = true
+		}
+	}
 	for i := 0; i+1 < len(from.Content); i += 2 {
 		key, value := from.Content[i], from.Content[i+1]
 		j := mappingIndex(into, key.Value)
@@ -586,21 +629,17 @@ func setImportDrops(path string, lost []string) {
 // loadImportProject loads the project as the running import sees it: a
 // preview reads source directories outside the project from their copies.
 func loadImportProject(root string) (*config.Config, spec.Bundle, error) {
-	cfg, b, err := loadProject(root, importRunOutput())
-	if err != nil || len(importSourceCopies) == 0 {
-		return cfg, b, err
+	if len(importSourceCopies) == 0 {
+		return loadProject(root, importRunOutput())
 	}
-	mapped := *cfg
-	mapped.Sources = importMappedSources(root, cfg.Sources)
-	layers, err := resolveLayers(root, &mapped)
-	if err != nil {
-		return nil, spec.Bundle{}, err
-	}
-	if b, err = spec.LoadLayered(layers); err != nil {
-		return nil, spec.Bundle{}, err
-	}
-	b.ApplyModelTiers(cfg.Models)
-	return cfg, b, nil
+	return loadProjectWithLoader(root, func(layers []spec.Layer) (spec.Bundle, error) {
+		for i, layer := range layers {
+			if layer.Name == layerNameProject {
+				layers[i].Sources = importMappedSources(root, layer.Sources)
+			}
+		}
+		return spec.LoadLayered(layers)
+	}, importRunOutput())
 }
 
 // importViewSpecDirs lists the spec directories the running import
@@ -628,6 +667,7 @@ func importViewSpecDirs(root string) []string {
 // tool's files still hold what sync put there.
 type importToolView struct {
 	cfg      *config.Config
+	mcpRoot  string
 	after    spec.Bundle
 	before   spec.Bundle
 	sums     map[string]string
@@ -849,6 +889,9 @@ func (v *importToolView) renderNothing(a adapters.Adapter) (map[string]string, e
 }
 
 func (v *importToolView) render(a adapters.Adapter, b spec.Bundle) (map[string]string, error) {
+	if issues := b.ResolveMCPCommandCandidates(v.mcpRoot); len(issues) > 0 {
+		return nil, fmt.Errorf("%s: %s", issues[0].Path, issues[0].Message)
+	}
 	captured, err := captureAdapterFiles(adapters.NewPredictingSession(), a, b, v.cfg)
 	if err != nil {
 		return nil, err

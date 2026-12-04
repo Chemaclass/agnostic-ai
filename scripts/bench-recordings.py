@@ -19,6 +19,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 SHELL = ROOT / 'scripts/bench-commands.sh'
+PAYLOADS = ROOT / 'scripts/bench-payloads'
 SCHEMA = 1
 METHOD = 'alternating-restored-tree-v3'
 NO_LEDGER_WRITE = {'target': 'unledgered', 'path': '.vscode/settings.json',
@@ -220,14 +221,15 @@ def isolated_environment(home):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(('AGNOSTIC_AI_', 'CLAUDE_', 'CODEX_', 'GIT_'))}
     for name, subdir in [('HOME', 'home'), ('USERPROFILE', 'home'), ('APPDATA', 'appdata'),
-                         ('LOCALAPPDATA', 'localappdata'), ('XDG_CONFIG_HOME', 'config'),
+                         ('LOCALAPPDATA', 'localappdata'), ('TMPDIR', 'tmp'), ('TMP', 'tmp'), ('TEMP', 'tmp'),
+                         ('XDG_CONFIG_HOME', 'config'),
                          ('XDG_CACHE_HOME', 'cache'), ('XDG_DATA_HOME', 'data'),
                          ('CODEX_HOME', 'codex'), ('CLAUDE_CONFIG_DIR', 'claude'),
                          ('AGNOSTIC_AI_HOME', 'agnostic')]:
         path = home / subdir
         path.mkdir(mode=0o700, parents=True, exist_ok=True)
         env[name] = str(path)
-    env.update(AGNOSTIC_AI_NO_UPDATE_CHECK='1', GIT_CONFIG_NOSYSTEM='1',
+    env.update(AGNOSTIC_AI_NO_UPDATE_CHECK='1', AGNOSTIC_AI_APPROVALS='ask', GIT_CONFIG_NOSYSTEM='1',
                GIT_CONFIG_GLOBAL=os.devnull, LC_ALL='C', TZ='UTC')
     return env
 
@@ -237,16 +239,36 @@ def command_plan():
     for mode in ('synced', 'no-ledger'):
         lines = shell_function('bench_commands_list', [mode]).stdout.decode().splitlines()
         for line in lines:
-            argv = line.split()
+            command, separator, payload = line.partition('\t')
+            argv = command.split()
             if argv == ['doctor']:
                 argv.append('--json')
-            plan.append({'mode': mode, 'argv': argv,
-                         'expected_exit': 1 if argv == ['doctor', '--json'] else 0})
+            item = {'mode': mode, 'argv': argv,
+                    'expected_exit': 1 if argv == ['doctor', '--json'] else 0}
+            if separator:
+                require(re.fullmatch(r'[a-z-]+\.json', payload), 'invalid fixture payload name')
+                item.update(payload=payload, payload_sha256=sha256(PAYLOADS / payload))
+            plan.append(item)
     return plan
 
 
 def command_signature(item):
-    return item['mode'], tuple(item['argv']), item['expected_exit']
+    return (item['mode'], tuple(item['argv']), item['expected_exit'],
+            item.get('payload'), item.get('payload_sha256'))
+
+
+def command_label(item):
+    label = ' '.join(item['argv'])
+    if 'payload' in item:
+        label += f" ({item['payload']})"
+    return label
+
+
+def run_timed_command(binary, item, cwd, env, payload):
+    return subprocess.run([str(binary), *item['argv']], cwd=cwd, env=env, input=payload,
+                          stdin=subprocess.DEVNULL if payload is None else None,
+                          stdout=subprocess.PIPE if item['argv'] in (['doctor', '--json'], ['sync', '--check']) else subprocess.DEVNULL,
+                          stderr=subprocess.PIPE, timeout=600)
 
 
 def expected_doctor_summary(mode):
@@ -335,23 +357,31 @@ def record(args):
         for result in records:
             result['fixture']['identities'] = identities
         active = output / 'active'
+        project_pins = [shell_function('bench_commands_project_pin', [binary], env).stdout.decode().strip()
+                        for binary in binaries]
         current_mode = None
         for index, item in enumerate(plan):
-            print(f"[{index + 1}/{len(plan)}] {item['mode']} / {' '.join(item['argv'])}",
+            print(f"[{index + 1}/{len(plan)}] {item['mode']} / {command_label(item)}",
                   file=sys.stderr, flush=True)
             if item['mode'] != current_mode:
                 if active.exists():
                     shutil.rmtree(active)
                 current_mode = item['mode']
+            project = item['argv'][0] == 'project'
+            cwd = active / '.bench-project-mailbox' if project else active
+            payload = (shell_function('bench_commands_payload', [item['payload'], cwd], env).stdout
+                       if 'payload' in item else None)
+            if payload is not None:
+                require(sha256(PAYLOADS / item['payload']) == item['payload_sha256'],
+                        'fixture payload changed during recording: ' + item['payload'])
             for iteration in range(args.runs + 1):
                 for side, binary in enumerate(binaries):
                     require(restore_tree(snapshots[item['mode']], active) == identities[item['mode']],
                             'active fixture differs from snapshot')
+                    if project:
+                        shell_function('bench_commands_project_fixture', [cwd, binary, project_pins[side]], env)
                     start = time.perf_counter_ns()
-                    result = subprocess.run([str(binary), *item['argv']], cwd=active, env=env,
-                                            stdout=subprocess.PIPE if item['argv'] in (['doctor', '--json'], ['sync', '--check']) else subprocess.DEVNULL,
-                                            stderr=subprocess.PIPE,
-                                            timeout=600)
+                    result = run_timed_command(binary, item, cwd, env, payload)
                     elapsed = (time.perf_counter_ns() - start) / 1_000_000
                     sample = {'milliseconds': elapsed, 'actual_exit': result.returncode}
                     records[side]['commands'][index]['warmups' if iteration == 0 else 'samples'].append(sample)
@@ -407,7 +437,12 @@ def validate(data):
                 and item['argv'] and all(isinstance(value, str) and value for value in item['argv']), 'invalid command identity')
         require(type(item.get('expected_exit')) is int and item['expected_exit'] in (0, 1), 'invalid expected exit')
         require(item['expected_exit'] == (1 if item['argv'] == ['doctor', '--json'] else 0), 'unexpected command exit policy')
-        keys.append((item['mode'], tuple(item['argv'])))
+        payload = item.get('payload')
+        digest = item.get('payload_sha256')
+        if 'payload' in item or 'payload_sha256' in item:
+            require(isinstance(payload, str) and re.fullmatch(r'[a-z-]+\.json', payload) and
+                    isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest), 'invalid payload identity')
+        keys.append((item['mode'], tuple(item['argv']), payload))
         for field, count in [('warmups', 1), ('samples', data['runs'])]:
             samples = item.get(field)
             require(isinstance(samples, list) and len(samples) == count, 'missing ' + field)
@@ -419,10 +454,10 @@ def validate(data):
                     require(sample.get('diagnostic') == expected_doctor_summary(item['mode']), 'unexpected doctor diagnostic')
                 require(type(sample.get('actual_exit')) is int and sample['actual_exit'] == item['expected_exit'], 'unexpected command exit')
     expected_plan = [command_signature(item) for item in command_plan()]
-    added_rows = {('synced', ('import', 'all'), 0),
-                  ('synced', ('explain', '--context', '--target', 'claude'), 0)}
-    legacy_plan = [row for row in expected_plan if row not in added_rows]
-    require([command_signature(item) for item in commands] in (expected_plan, legacy_plan),
+    before_hooks = [row for row in expected_plan if row[3] is None]
+    added_rows = {('import', 'all'), ('explain', '--context', '--target', 'claude')}
+    legacy_plan = [row for row in before_hooks if row[1] not in added_rows]
+    require([command_signature(item) for item in commands] in (expected_plan, before_hooks, legacy_plan),
             'incomplete or unsupported command list')
     require(len(set(keys)) == len(keys), 'duplicate commands')
     require(set(item[0] for item in keys) == {'synced', 'no-ledger'}, 'both fixture modes are required')
@@ -443,7 +478,7 @@ def compare(baseline, candidate):
         left = [sample['milliseconds'] for sample in before['samples']]
         right = [sample['milliseconds'] for sample in after['samples']]
         bm, cm = statistics.median(left), statistics.median(right)
-        rows.append(f"{before['mode']} / {' '.join(before['argv'])} | {len(left)} | "
+        rows.append(f"{before['mode']} / {command_label(before)} | {len(left)} | "
                     f'{bm:.3f} [{min(left):.3f},{max(left):.3f}] | '
                     f'{cm:.3f} [{min(right):.3f},{max(right):.3f}] | {cm-bm:+.3f} | {(cm/bm-1)*100:+.2f}%')
     return '\n'.join(rows)

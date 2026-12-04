@@ -124,12 +124,10 @@ func gitWouldTrack(dir, path string) bool {
 	return errors.As(err, &exit) && exit.ExitCode() == 1
 }
 
-// memoryStoreLockWait bounds how long import waits for another import
-// into the same store.
+// memoryStoreLockWait bounds how long a command waits for the store lock.
 const memoryStoreLockWait = 5 * time.Second
 
-// lockMemoryStore holds the lock file inside store until the returned
-// func runs, so two imports never append index lines at once.
+// lockMemoryStore serializes imports and index rebuilds in one store until the returned function runs.
 func lockMemoryStore(store string) (func(), error) {
 	path := filepath.Join(store, ".lock")
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)

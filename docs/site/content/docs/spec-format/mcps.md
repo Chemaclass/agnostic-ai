@@ -48,14 +48,15 @@ targets: [claude, codex]
 
 ## Fields
 
-A server needs `command` (stdio) or `url` (remote). Only [`agnostic-ai lint`](@/docs/cli-reference/check.md#lint) reports a missing one, or an unknown `type` (LINT008), so run it before `sync`.
+A stdio server needs `command` or `command-candidates`. A remote server needs `url`. [`agnostic-ai lint`](@/docs/cli-reference/check.md#lint) reports a missing launch field or an unknown `type` (LINT008).
 
 | Field | Required | Default | Description |
 |-------|----------|---------|-------------|
 | `name` | yes | none | Server identifier and key in the generated config, not the filename. |
 | `description` | no | empty | Free-form notes. Dropped for Codex, Grok, Junie, and Warp. |
 | `type` | no | `stdio` | `stdio`, `http`, `sse`, or `ws`. |
-| `command` | stdio only | none | Executable to launch. |
+| `command` | stdio only | none | Executable to launch. Set this or `command-candidates`. |
+| `command-candidates` | project stdio only | none | Ordered launch options. See [Choose a command](#command-candidates). |
 | `args` | no | empty | Argument list. An element can hold a [reference](#references-in-url-and-args). |
 | `env` | no | empty | Environment variables. Each value is a [reference](#environment-references) or a [plain setting marked `!literal`](#plain-settings). |
 | `url` | http, sse, ws | none | Endpoint URL. It can hold a [reference](#references-in-url-and-args). |
@@ -66,6 +67,8 @@ A server needs `command` (stdio) or `url` (remote). Only [`agnostic-ai lint`](@/
 | `disabled` | no | `false` | See [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target). |
 | `roots` | no | empty | List of `{uri, name}` objects, for tools with MCP roots. Dropped for Codex. |
 | `agent-only` | no | `false` | Keep the server out of every MCP file. See [Agent-only servers](#agent-only). |
+
+For Vibe, `command` can be a list such as `[echo, serve]`. Use a text command and put the remaining words in `args` when the server also needs to run on other targets. Lint names the targets that cannot use the list.
 
 {% <details summary="Details: names, types, timeouts and roots"> %}
 - `name`: package-style slashes, such as `npm:@modelcontextprotocol/server-sequential.thinking`, are percent-encoded in filenames and kept in configs.
@@ -78,6 +81,31 @@ A server needs `command` (stdio) or `url` (remote). Only [`agnostic-ai lint`](@/
 - `timeout`: [Crush](@/docs/targets/crush-reference.md#mcp) and [Pi](@/docs/targets/pi.md#native-mappings) read seconds, so sync divides by 1000. Crush rounds up to whole seconds.
 - `roots`: `uri` is required. Lint, `validate`, and sync refuse any other item, such as a plain string (LINT060).
 {% </details> %}
+
+## Choose a command {#command-candidates}
+
+A pack can share a stdio server across projects that install the same tool in different ways. This spec checks for a Composer install of Phel, then a PHAR download, then a global install.
+
+```yaml
+name: phel
+type: stdio
+command-candidates:
+  - command: ./vendor/bin/phel
+    args: [mcp]
+  - command: php
+    args: [phel.phar, mcp]
+    when-exists: phel.phar
+  - command: phel
+    args: [mcp]
+```
+
+Sync writes the first matching entry's command and arguments. It checks `when-exists` under the project root. With that field omitted, a relative command path matches when it points to a file under the root. A bare command with no file check always matches and belongs last. Sync leaves a server out and prints a warning when none of its entries match. `doctor` checks the selected command, including whether a bare command resolves on `PATH`.
+
+A same-name project spec replaces the pack spec. A `.agnostic-ai/local/mcps/` override can replace the inherited list with a single `command`. When a candidate matches, its own `args` supply the argument list.
+
+Use a single `command` for servers you sync at user scope.
+
+Run `sync` after installing project dependencies. A file added by `composer install` can change the selected entry, and `sync --check` reports the change even when Git ignores that file. Sync preserves the relative path you write. Claude Code 2.1.336 starts relative MCP commands from the launch directory, so open Claude Code at the project root for the example above. For other tools, check the launch directory by opening the project from a subfolder and testing the server. A Windows install that provides a `.bat` shim needs a candidate for its launcher and the shim path.
 
 ## Agent-only servers {#agent-only}
 

@@ -272,15 +272,34 @@ func TestMemoryIndex_PreservesExistingLinksAndIsIdempotent(t *testing.T) {
 		"new space.md": memoryFact("new space", "project", "new"),
 		"sub/deep.md":  "nested\n",
 	})
+	path := filepath.Join(store, memoryIndexFile)
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := strings.Replace(index, "- [Missing](gone.md): stale\n", "", 1) + "- [new space](new%20space.md): new\n"
 	for i := range 3 {
-		if out, err := runRoot(t, "memory", "index"); err != nil {
+		out, err := runRoot(t, "memory", "index")
+		if err != nil {
 			t.Fatalf("memory index: %v\n%s", err, out)
 		}
-		data, err := os.ReadFile(filepath.Join(store, "MEMORY.md"))
+		if i > 0 && !strings.Contains(out, "MEMORY.md: up to date") {
+			t.Errorf("run %d: missing up to date status in %q", i+1, out)
+		}
+		data, err := os.ReadFile(path)
 		if err != nil || string(data) != want {
 			t.Errorf("run %d: index = %q, err=%v, want %q", i+1, data, err, want)
 		}
+	}
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Mode().Perm() != before.Mode().Perm() {
+		t.Errorf("index mode = %v, want %v", after.Mode().Perm(), before.Mode().Perm())
 	}
 }
 

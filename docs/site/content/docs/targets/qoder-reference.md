@@ -76,6 +76,7 @@ Hooks merge under `hooks` in the same file ([Qoder hooks](https://docs.qoder.com
 - `event:` is copied as written. Listed events sort in Qoder's order, before unlisted ones.
 - `PreToolUse` and `PostToolUse` matchers use Claude Code's tool names (`Bash`, `Write`, `Edit`, `Read`, `Glob`, `Grep`, `mcp__server__tool`).
 - Command entries: `command`, `type: command`, and optional `args`, `timeout` (seconds, default 600), `statusMessage`, `async`, `asyncRewake`, `shell` (`bash` or `powershell`), `if` (a permission rule filter such as `Bash(git *)`), `once`.
+- Use `x-qoder` to override `if`, `async`, `asyncRewake`, `shell`, and `once` for Qoder. If an `if` or `shell` override has the wrong type, sync keeps the top-level value.
 - `args` runs without a shell: `command` is one program, each element one literal argument. Qoder then ignores `shell`; sync still writes both and adds a note.
 - `once` has no effect, and sync says so. Qoder honors it only for session-scoped hooks ([Hooks](https://docs.qoder.com/cli/hooks), [Subagent](https://docs.qoder.com/cli/subagent)); portable hooks go in settings.
 - HTTP handlers: `url`, optional `headers`, `allowedEnvVars`. Prompt handlers: `prompt`, optional `model`. Both keep filters, timeouts in seconds, and matcher groups.

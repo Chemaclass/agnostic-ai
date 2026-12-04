@@ -269,9 +269,16 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 	if err != nil {
 		return nil, spec.Bundle{}, err
 	}
+	resolveProjectMCPCommands(root, &b, out)
 	b.ApplyModelTiers(cfg.Models)
 	keepLocalOutOfCommitted(cfg, b)
 	return cfg, b, nil
+}
+
+func resolveProjectMCPCommands(root string, b *spec.Bundle, out runOutput) {
+	for _, issue := range b.ResolveMCPCommandCandidates(importProjectFilesRoot(root)) {
+		_, _ = fmt.Fprintf(out.err, "! %s: %s\n", issue.Path, issue.Message)
+	}
 }
 
 // loadValidConfig loads the project config with its layer sources and
