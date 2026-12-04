@@ -102,7 +102,7 @@ func refreshHookWorktree(cmd *cobra.Command, repo, worktree string) error {
 	setup.WaitDelay = 250 * time.Millisecond
 	setup.Env = worktreeGitEnvironment(os.Environ())
 	setup.Env = append(setup.Env, adapters.HookTargetEnv+"=claude")
-	if err := runOwnedWorktreeSetup(ctx, setup); err != nil {
+	if err := runOwnedCommand(ctx, setup); err != nil {
 		if ctx.Err() != nil {
 			err = errors.Join(err, ctx.Err())
 		}

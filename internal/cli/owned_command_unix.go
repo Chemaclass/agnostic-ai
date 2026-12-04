@@ -13,12 +13,12 @@ import (
 	"time"
 )
 
-func runOwnedWorktreeSetup(_ context.Context, cmd *exec.Cmd) error {
+func runOwnedCommand(_ context.Context, cmd *exec.Cmd) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stop := func() error {
 		_ = cmd.Process.Kill()
 		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
-			return fmt.Errorf("terminate setup process group: %w", err)
+			return fmt.Errorf("terminate process group: %w", err)
 		}
 		return nil
 	}
@@ -30,16 +30,16 @@ func runOwnedWorktreeSetup(_ context.Context, cmd *exec.Cmd) error {
 	if err == nil {
 		return nil
 	}
-	return errors.Join(err, stop(), awaitWorktreeSetupGroup(cmd.Process.Pid))
+	return errors.Join(err, stop(), awaitCommandGroup(cmd.Process.Pid))
 }
 
-func awaitWorktreeSetupGroup(group int) error {
+func awaitCommandGroup(group int) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	for {
 		out, err := exec.CommandContext(ctx, "ps", "-axo", "pgid=,stat=").Output()
 		if err != nil {
-			return fmt.Errorf("check setup process group %d: %w", group, err)
+			return fmt.Errorf("check process group %d: %w", group, err)
 		}
 		alive := false
 		for _, line := range strings.Split(string(out), "\n") {
@@ -58,7 +58,7 @@ func awaitWorktreeSetupGroup(group int) error {
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("setup process group %d did not stop: %w", group, ctx.Err())
+			return fmt.Errorf("process group %d did not stop: %w", group, ctx.Err())
 		case <-time.After(10 * time.Millisecond):
 		}
 	}

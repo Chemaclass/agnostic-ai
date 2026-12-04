@@ -78,7 +78,7 @@ func TestPacksLifecycle_LocalSource(t *testing.T) {
 	writeFile(t, filepath.Join(src, "agents", "y.md"), "---\nname: y\n---\nbody")
 
 	var out bytes.Buffer
-	if err := runPacksAdd(root, src, "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "", &out); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	if !strings.Contains(out.String(), "added go-rules") {
@@ -133,14 +133,14 @@ func TestPacksUpdate_LocalSource(t *testing.T) {
 	writeFile(t, filepath.Join(src, "rules", "x.md"), "---\nname: x\n---\nv1")
 
 	var out bytes.Buffer
-	if err := runPacksAdd(root, src, "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "", &out); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 
 	writeFile(t, filepath.Join(src, "rules", "x.md"), "---\nname: x\n---\nv2")
 
 	out.Reset()
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	got, _ := os.ReadFile(filepath.Join(root, packsDir, "go-rules", "rules", "x.md"))
@@ -154,14 +154,14 @@ func TestPacksAdd_FailedFetchPreservesInstalledPack(t *testing.T) {
 	src := filepath.Join(root, "source")
 	writeFile(t, filepath.Join(src, "rules", "x.md"), "original")
 	var out bytes.Buffer
-	if err := runPacksAdd(root, src, "p", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "p", &out); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(filepath.Join(root, packsLockfile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := runPacksAdd(root, filepath.Join(root, "missing"), "p", &out); err == nil {
+	if err := runPacksAdd(t.Context(), root, filepath.Join(root, "missing"), "p", &out); err == nil {
 		t.Fatal("expected fetch failure")
 	}
 	got, err := os.ReadFile(filepath.Join(root, packsDir, "p", "rules", "x.md"))
@@ -185,7 +185,7 @@ func TestPacksUpdate_FailedFetchKeepsPackAndRecordsEarlierUpdate(t *testing.T) {
 	writeFile(t, filepath.Join(root, packsDir, "a", "rules", "x.md"), "old")
 	writeFile(t, filepath.Join(root, packsDir, "b", "rules", "x.md"), "keep")
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", true, &out); err == nil {
+	if err := runPacksUpdate(t.Context(), root, "", true, &out); err == nil {
 		t.Fatal("expected missing ref to fail")
 	}
 	got, err := os.ReadFile(filepath.Join(root, packsDir, "b", "rules", "x.md"))
@@ -208,7 +208,7 @@ func TestPacksUpdate_FailedFetchKeepsPackAndRecordsEarlierUpdate(t *testing.T) {
 func TestInstallPack_RestoresPreviousPackWhenRecordingFails(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "p")
 	writeFile(t, filepath.Join(dest, "rule.md"), "old")
-	err := installPack(dest, func(staged string) (string, error) {
+	err := installPack(t.Context(), dest, func(staged string) (string, error) {
 		writeFile(t, filepath.Join(staged, "rule.md"), "new")
 		return "new", nil
 	}, func(string) error { return errors.New("cannot write lock") })
@@ -226,7 +226,7 @@ func TestPacksUpdate_LeavesPackAndLinkedLockUntouched(t *testing.T) {
 	src := filepath.Join(root, "source")
 	writeFile(t, filepath.Join(src, "rules", "x.md"), "old")
 	var out bytes.Buffer
-	if err := runPacksAdd(root, src, "p", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "p", &out); err != nil {
 		t.Fatal(err)
 	}
 	lockPath := filepath.Join(root, packsLockfile)
@@ -245,7 +245,7 @@ func TestPacksUpdate_LeavesPackAndLinkedLockUntouched(t *testing.T) {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
 	writeFile(t, filepath.Join(src, "rules", "x.md"), "new")
-	if err := runPacksUpdate(root, "p", false, &out); err == nil {
+	if err := runPacksUpdate(t.Context(), root, "p", false, &out); err == nil {
 		t.Fatal("expected linked lockfile to be refused")
 	}
 	got, err := os.ReadFile(filepath.Join(root, packsDir, "p", "rules", "x.md"))
@@ -264,7 +264,7 @@ func TestResolveLayers_PacksLayerInsertedBeforeProject(t *testing.T) {
 	writeFile(t, filepath.Join(src, "rules", "r.md"), "---\nname: r\n---\nb")
 
 	var out bytes.Buffer
-	if err := runPacksAdd(root, src, "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "", &out); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 
@@ -295,7 +295,7 @@ func TestResolveLayers_PackRuleFoldersUseConsumingProjectDirectories(t *testing.
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := runPacksAdd(root, src, "", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "", &out); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	layers, err := resolveLayers(root, &config.Config{Sources: defaultLayerSources()})
@@ -332,7 +332,7 @@ func TestPacksUpdateAndRemove_RefuseALockedNameOutsideThePacksFolder(t *testing.
 	testutil.Chdir(t, root)
 
 	var out bytes.Buffer
-	updateErr := runPacksUpdate(root, "", false, &out)
+	updateErr := runPacksUpdate(t.Context(), root, "", false, &out)
 	removeErr := runPacksRemove(root, "../../../victim", &out)
 
 	for name, err := range map[string]error{"update": updateErr, "remove": removeErr} {
@@ -429,7 +429,7 @@ func TestPacksUpdate_InstallsRecordedCommitAfterTagMoves(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Ref: "v1", Sha: pinned})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if got := installedRule(t, root); got != "v1" {
@@ -453,7 +453,7 @@ func TestPacksUpdate_ForcePushedBranch(t *testing.T) {
 		writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Ref: "main", Sha: pinned})
 
 		var out bytes.Buffer
-		if err := runPacksUpdate(root, "", false, &out); err != nil {
+		if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 			t.Fatalf("update: %v", err)
 		}
 		if got := installedRule(t, root); got != "pinned" {
@@ -475,7 +475,7 @@ func TestPacksUpdate_ForcePushedBranch(t *testing.T) {
 		before, _ := os.ReadFile(filepath.Join(root, packsLockfile))
 
 		var out bytes.Buffer
-		err := runPacksUpdate(root, "", false, &out)
+		err := runPacksUpdate(t.Context(), root, "", false, &out)
 		if err == nil || !strings.Contains(err.Error(), short(pinned)) || !strings.Contains(err.Error(), "--latest") {
 			t.Fatalf("err=%v, want a failure that names the recorded commit and --latest", err)
 		}
@@ -496,7 +496,7 @@ func TestPacksUpdate_RestoresAnnotatedTagOverProtocolV0(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Ref: "v1", Sha: pinned})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if got := installedRule(t, root); got != "v1" {
@@ -511,7 +511,7 @@ func TestPacksUpdate_FailedRestoreLeavesNoEmptyPack(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Ref: "main", Sha: strings.Repeat("0", 40)})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err == nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err == nil {
 		t.Fatal("expected update to fail for a commit the remote does not have")
 	}
 	if _, err := os.Stat(filepath.Join(root, packsDir, "p")); !os.IsNotExist(err) {
@@ -530,7 +530,7 @@ func TestPacksUpdate_LatestMovesToTheRefTipAndShowsBothCommits(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Ref: "v1", Sha: pinned})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", true, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", true, &out); err != nil {
 		t.Fatalf("update --latest: %v", err)
 	}
 	if got := installedRule(t, root); got != "moved" {
@@ -552,7 +552,7 @@ func TestPacksUpdate_RecordsCommitWhenLockfileHasNone(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if got := lockedSha(t, root); got != tip {
@@ -567,7 +567,7 @@ func TestPacksUpdate_RefusesRecordedShaThatIsNotACommitHash(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Sha: "+refs/*:refs/*"})
 
 	var out bytes.Buffer
-	err := runPacksUpdate(root, "", false, &out)
+	err := runPacksUpdate(t.Context(), root, "", false, &out)
 	if err == nil || !strings.Contains(err.Error(), "not a commit hash") {
 		t.Fatalf("err=%v, want a refusal of a sha that is not a commit hash", err)
 	}
@@ -575,7 +575,7 @@ func TestPacksUpdate_RefusesRecordedShaThatIsNotACommitHash(t *testing.T) {
 
 func writeLock(t *testing.T, root string, entries ...packEntry) {
 	t.Helper()
-	if err := writePacksLock(root, &packsLock{Version: 1, Packs: entries}); err != nil {
+	if err := writePacksLock(t.Context(), root, &packsLock{Version: 1, Packs: entries}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -592,7 +592,7 @@ func TestPacksUpdate_RefusesLockfileNameOutsidePacksDir(t *testing.T) {
 			writeLock(t, root, packEntry{Name: name, Source: "./payload"})
 
 			var out bytes.Buffer
-			err := runPacksUpdate(root, "", false, &out)
+			err := runPacksUpdate(t.Context(), root, "", false, &out)
 			if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("%q", name)) {
 				t.Fatalf("err=%v, want a refusal that names the entry %q", err, name)
 			}
@@ -616,7 +616,7 @@ func TestPacksUpdate_ChecksEveryEntryBeforeChangingAny(t *testing.T) {
 	)
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err == nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err == nil {
 		t.Fatal("expected update to refuse the lockfile")
 	}
 	got, _ := os.ReadFile(filepath.Join(root, packsDir, "a-good", "rules", "x.md"))
@@ -640,7 +640,7 @@ func TestPacksAdd_RefusesSymlinkedPacksDir(t *testing.T) {
 	testutil.Chdir(t, root)
 
 	var out bytes.Buffer
-	err := runPacksAdd(root, "./payload", "p", &out)
+	err := runPacksAdd(t.Context(), root, "./payload", "p", &out)
 	if err == nil || !strings.Contains(err.Error(), "links outside the project") {
 		t.Errorf("err=%v, want refusal of packs folder linking outside the project", err)
 	}
@@ -666,7 +666,7 @@ func TestPacksUpdate_RefusesSymlinkedPacksDir(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: "./payload"})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err == nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err == nil {
 		t.Fatal("expected update to refuse a packs folder that links outside the project")
 	}
 	if _, err := os.Stat(filepath.Join(outside, "p", "keep.txt")); err != nil {
@@ -690,7 +690,7 @@ func TestPacksUpdate_RefusesOptionLikeSourceBeforeGitRuns(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "p", Source: "--upload-pack=touch " + marker + ";://"})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err == nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err == nil {
 		t.Fatal("expected update to refuse a source that starts with -")
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
@@ -758,7 +758,7 @@ func TestPacksUpdate_AbsoluteLocalSourceInsideProjectWithDotRoot(t *testing.T) {
 	writeLock(t, ".", packEntry{Name: "p", Source: src}, packEntry{Name: "q", Source: "../" + filepath.Base(root) + "/shared/p"})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(".", "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), ".", "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	for _, name := range []string{"p", "q"} {
@@ -780,7 +780,7 @@ func TestPacksUpdate_SkipsOutsideLocalSourceAndUpdatesTheRest(t *testing.T) {
 	)
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if !strings.Contains(out.String(), "packs add '../elsewhere' --name 'far'") {
@@ -816,7 +816,7 @@ func TestPacksUpdate_RefusesLocalSourceOutsideProject(t *testing.T) {
 	for _, source := range []string{"../elsewhere", filepath.Join(parent, "elsewhere"), "file://" + filepath.Join(parent, "elsewhere")} {
 		writeLock(t, root, packEntry{Name: "p", Source: source})
 		var out bytes.Buffer
-		err := runPacksUpdate(root, "p", false, &out)
+		err := runPacksUpdate(t.Context(), root, "p", false, &out)
 		if err == nil || !strings.Contains(err.Error(), "--name 'p'") {
 			t.Errorf("source %q: err=%v, want a refusal that points to packs add", source, err)
 		}
@@ -856,7 +856,7 @@ func TestGitClone_RefusesOptionLikeSourceOrRef(t *testing.T) {
 		{"--upload-pack=x", ""},
 		{"https://example.com/p", "--upload-pack=x"},
 	} {
-		if _, err := gitClone(c.source, c.ref, filepath.Join(t.TempDir(), "dest")); err == nil || !strings.Contains(err.Error(), "must not start with -") {
+		if _, err := gitClone(t.Context(), c.source, c.ref, filepath.Join(t.TempDir(), "dest")); err == nil || !strings.Contains(err.Error(), "must not start with -") {
 			t.Errorf("gitClone(%q, %q) err=%v, want a refusal before git runs", c.source, c.ref, err)
 		}
 	}
@@ -891,7 +891,7 @@ func TestPacksUpdate_SkipNoticeQuotesLockfileValues(t *testing.T) {
 	writeLock(t, root, packEntry{Name: "x$(touch pwned)", Source: "../elsewhere"})
 
 	var out bytes.Buffer
-	if err := runPacksUpdate(root, "", false, &out); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if !strings.Contains(out.String(), "--name 'x$(touch pwned)'") {
@@ -904,7 +904,7 @@ func TestPacksUpdate_DotNameErrorPointsToPacksAdd(t *testing.T) {
 	writeLock(t, root, packEntry{Name: ".github", Source: "github.com/org/.github"})
 
 	var out bytes.Buffer
-	err := runPacksUpdate(root, "", false, &out)
+	err := runPacksUpdate(t.Context(), root, "", false, &out)
 	if err == nil || !strings.Contains(err.Error(), "--name") {
 		t.Errorf("err=%v, want a refusal that names packs add --name", err)
 	}
@@ -914,7 +914,7 @@ func TestPacksAdd_RefusesGitSourcesUpdateRefuses(t *testing.T) {
 	root := testutil.TempCwd(t)
 	for _, source := range []string{"http://example.com/pack", "git://example.com/pack", "-c"} {
 		var out bytes.Buffer
-		if err := runPacksAdd(root, source, "pack", &out); err == nil {
+		if err := runPacksAdd(t.Context(), root, source, "pack", &out); err == nil {
 			t.Errorf("packs add %q accepted, expected error", source)
 		}
 	}
@@ -926,7 +926,7 @@ func syncedPackProject(t *testing.T, root, src string) string {
 	t.Helper()
 	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
 	writeFile(t, filepath.Join(src, "rules", "team-style.md"), "---\nname: team-style\ndescription: Team style.\nalwaysApply: true\n---\nTeam style rule.\n")
-	if err := runPacksAdd(root, src, "team", &bytes.Buffer{}); err != nil {
+	if err := runPacksAdd(t.Context(), root, src, "team", &bytes.Buffer{}); err != nil {
 		t.Fatalf("add: %v", err)
 	}
 	if err := runSync(t); err != nil {
@@ -981,7 +981,7 @@ func TestSync_StopsWhenALockedPackIsMissing(t *testing.T) {
 		t.Fatalf("a refused command removed the pack output: %v", err)
 	}
 
-	if err := runPacksUpdate(root, "", false, &bytes.Buffer{}); err != nil {
+	if err := runPacksUpdate(t.Context(), root, "", false, &bytes.Buffer{}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
 	if err := runSync(t, "--check"); err != nil {

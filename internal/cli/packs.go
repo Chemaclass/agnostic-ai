@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,12 +10,15 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -138,7 +143,9 @@ installed reinstalls it.`,
 			if _, _, err := config.ResolveConfigPath("."); err != nil {
 				return err
 			}
-			return runPacksAdd(".", args[0], name, outputFor(cmd).statusWriter())
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return runPacksAdd(ctx, ".", args[0], name, outputFor(cmd).statusWriter())
 		},
 	}
 	cmd.Flags().StringVar(&name, "name", "", "Override the install directory name (default: derived from source)")
@@ -220,7 +227,9 @@ pack is copied again as it is now.`,
 			if len(args) == 1 {
 				only = args[0]
 			}
-			return runPacksUpdate(".", only, latest, outputFor(cmd).statusWriter())
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			return runPacksUpdate(ctx, ".", only, latest, outputFor(cmd).statusWriter())
 		},
 	}
 	cmd.Flags().BoolVar(&latest, "latest", false, "Move each pack to the newest commit of its recorded tag or branch and record it; it does not switch to a newer tag")
@@ -230,7 +239,7 @@ pack is copied again as it is now.`,
 // runPacksAdd installs one pack and updates the lockfile. Re-installing
 // an existing pack overwrites its directory and lockfile entry so an
 // `add` after a manual edit restores a clean state.
-func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
+func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.Writer) error {
 	name := nameOverride
 	src, ref := splitAddSource(source)
 	// Before any other error or write, so none can carry a credential.
@@ -266,6 +275,11 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 	if err := checkPacksDirInsideProject(root); err != nil {
 		return fmt.Errorf("packs add %q: %w", name, err)
 	}
+	projectLock, err := openProjectLock(root, "packs add")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = projectLock.Close() }()
 
 	lock, err := readPacksLock(root)
 	if err != nil {
@@ -276,11 +290,14 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 		verb = "reinstalled"
 	}
 	dest := filepath.Join(root, packsDir, name)
-	err = installPack(dest, func(staged string) (string, error) {
-		return fetchPack(src, ref, staged)
+	if err := recoverPackStaging(filepath.Dir(dest)); err != nil {
+		return fmt.Errorf("packs add: %w", err)
+	}
+	err = installPack(ctx, dest, func(staged string) (string, error) {
+		return fetchPack(ctx, src, ref, staged)
 	}, func(sha string) error {
 		lock.upsert(packEntry{Name: name, Source: src, Ref: ref, Sha: sha})
-		return writePacksLock(root, lock)
+		return writePacksLock(ctx, root, lock)
 	})
 	if err != nil {
 		return fmt.Errorf("packs add: %w", err)
@@ -293,6 +310,18 @@ func runPacksAdd(root, source, nameOverride string, out io.Writer) error {
 }
 
 func runPacksRemove(root, name string, out io.Writer) error {
+	if _, err := os.Lstat(filepath.Join(root, packsLockfile)); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("packs remove: %q not installed", name)
+	}
+	if err := checkPacksDirInsideProject(root); err != nil {
+		return fmt.Errorf("packs remove %q: %w", name, err)
+	}
+	projectLock, err := openProjectLock(root, "packs remove")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = projectLock.Close() }()
+
 	lock, err := readPacksLock(root)
 	if err != nil {
 		return err
@@ -303,15 +332,15 @@ func runPacksRemove(root, name string, out io.Writer) error {
 	if err := validatePackName(name); err != nil {
 		return fmt.Errorf("packs remove %q: %w", name, err)
 	}
-	if err := checkPacksDirInsideProject(root); err != nil {
-		return fmt.Errorf("packs remove %q: %w", name, err)
-	}
 	dest := filepath.Join(root, packsDir, name)
+	if err := recoverPackStaging(filepath.Dir(dest)); err != nil {
+		return fmt.Errorf("packs remove: %w", err)
+	}
 	if err := os.RemoveAll(dest); err != nil {
 		return fmt.Errorf("packs remove: %w", err)
 	}
 	lock.remove(name)
-	if err := writePacksLock(root, lock); err != nil {
+	if err := writePacksLock(context.Background(), root, lock); err != nil {
 		return err
 	}
 	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", name)
@@ -345,17 +374,28 @@ func runPacksList(root string, out io.Writer) error {
 	return nil
 }
 
-func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
+func runPacksUpdate(ctx context.Context, root, only string, latest bool, out io.Writer) error {
+	parent := filepath.Join(root, packsDir)
+	if _, err := os.Lstat(parent); errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(filepath.Join(root, packsLockfile)); errors.Is(err, fs.ErrNotExist) {
+			return reportEmptyPackUpdate(root, only, out)
+		}
+	}
+	if err := checkPacksDirInsideProject(root); err != nil {
+		return fmt.Errorf("packs update: %w", err)
+	}
+	projectLock, err := openProjectLock(root, "packs update")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = projectLock.Close() }()
+
 	lock, err := readPacksLock(root)
 	if err != nil {
 		return err
 	}
-	if len(lock.Packs) == 0 {
-		if only != "" {
-			return fmt.Errorf("packs update: %q not installed", only)
-		}
-		reportNoPacks(root, out, "update")
-		return nil
+	if err := recoverPackStaging(parent); err != nil {
+		return fmt.Errorf("packs update: %w", err)
 	}
 	skipped := map[string]bool{}
 	for _, p := range lock.Packs {
@@ -372,21 +412,24 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 			return fmt.Errorf("packs update %q: %w", p.Name, err)
 		}
 	}
+	if len(lock.Packs) == 0 {
+		return reportEmptyPackUpdate(root, only, out)
+	}
 	updated := 0
 	for _, p := range slices.Clone(lock.Packs) {
 		if (only != "" && p.Name != only) || skipped[p.Name] {
 			continue
 		}
-		dest := filepath.Join(root, packsDir, p.Name)
+		dest := filepath.Join(parent, p.Name)
 		var sha string
-		err := installPack(dest, func(staged string) (string, error) {
-			return fetchLockedPack(p, latest, staged)
+		err := installPack(ctx, dest, func(staged string) (string, error) {
+			return fetchLockedPack(ctx, p, latest, staged)
 		}, func(fetched string) error {
 			sha = fetched
 			updated := p
 			updated.Sha = fetched
 			lock.upsert(updated)
-			return writePacksLock(root, lock)
+			return writePacksLock(ctx, root, lock)
 		})
 		if err != nil {
 			return fmt.Errorf("packs update %s: %w", p.Name, err)
@@ -397,6 +440,14 @@ func runPacksUpdate(root, only string, latest bool, out io.Writer) error {
 	if only != "" && updated == 0 {
 		return fmt.Errorf("packs update: %q not installed", only)
 	}
+	return nil
+}
+
+func reportEmptyPackUpdate(root, only string, out io.Writer) error {
+	if only != "" {
+		return fmt.Errorf("packs update: %q not installed", only)
+	}
+	reportNoPacks(root, out, "update")
 	return nil
 }
 
@@ -448,54 +499,6 @@ func bareLocalFolder(candidates ...string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func installPack(dest string, fetch func(string) (string, error), record func(string) error) error {
-	parent := filepath.Dir(dest)
-	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return fmt.Errorf("mkdir %s: %w", parent, err)
-	}
-	tmp, err := os.MkdirTemp(parent, ".pack-*")
-	if err != nil {
-		return fmt.Errorf("stage %s: %w", dest, err)
-	}
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.RemoveAll(tmp)
-		}
-	}()
-	staged, backup := filepath.Join(tmp, "new"), filepath.Join(tmp, "previous")
-	sha, err := fetch(staged)
-	if err != nil {
-		return err
-	}
-	hadPrevious := false
-	if err := os.Rename(dest, backup); err == nil {
-		hadPrevious = true
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("save %s: %w", dest, err)
-	}
-	restore := func() error {
-		if err := os.RemoveAll(dest); err != nil {
-			cleanup = false
-			return fmt.Errorf("remove %s: %w; previous pack saved at %s", dest, err, backup)
-		}
-		if hadPrevious {
-			if err := os.Rename(backup, dest); err != nil {
-				cleanup = false
-				return fmt.Errorf("restore %s from %s: %w", dest, backup, err)
-			}
-		}
-		return nil
-	}
-	if err := os.Rename(staged, dest); err != nil {
-		return errors.Join(fmt.Errorf("install %s: %w", dest, err), restore())
-	}
-	if err := record(sha); err != nil {
-		return errors.Join(err, restore())
-	}
-	return nil
 }
 
 // checkLockedEntry refuses a lockfile entry that update does not trust,
@@ -613,21 +616,31 @@ func checkLocalSource(root, source string) error {
 // fetchLockedPack restores a Git pack at its recorded commit, so a moved
 // tag or a force-pushed branch cannot change what the project gets. With
 // latest, or when no commit is recorded yet, it fetches the ref's tip.
-func fetchLockedPack(p packEntry, latest bool, dest string) (string, error) {
+func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string) (string, error) {
 	if latest || p.Sha == "" || isLocalSource(p.Source) {
-		return fetchPack(p.Source, p.Ref, dest)
+		return fetchPack(ctx, p.Source, p.Ref, dest)
 	}
-	sha, err := gitFetchCommit(p.Source, p.Sha, dest)
+	sha, err := gitFetchCommit(ctx, p.Source, p.Sha, dest)
 	if err == nil {
 		return sha, nil
+	}
+	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		return "", err
 	}
 	// A server on the old wire protocol refuses a fetch by commit unless
 	// that commit is a branch or tag tip, so try the ref and keep it only
 	// when it still points at the recorded commit.
 	if isCommitHash(p.Sha) && os.RemoveAll(dest) == nil {
-		if tip, cloneErr := gitClone(p.Source, p.Ref, dest); cloneErr == nil && strings.EqualFold(tip, p.Sha) {
+		tip, cloneErr := gitClone(ctx, p.Source, p.Ref, dest)
+		if errors.Is(cloneErr, context.Canceled) {
+			return "", cloneErr
+		}
+		if cloneErr == nil && strings.EqualFold(tip, p.Sha) {
 			return p.Sha, nil
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	_ = os.RemoveAll(dest)
 	return "", fmt.Errorf("restore recorded commit %s: %w; run `agnostic-ai packs update --latest %s` to move to the newest commit of its ref", short(p.Sha), err, p.Name)
@@ -656,11 +669,11 @@ func reportPackUpdate(out io.Writer, p packEntry, sha string) {
 // fetchPack populates dest with the pack contents and returns the
 // resolved commit sha when the source is a Git URL. Local-directory
 // sources (file://, ./, ../, /) copy the tree and return an empty sha.
-func fetchPack(source, ref, dest string) (string, error) {
+func fetchPack(ctx context.Context, source, ref, dest string) (string, error) {
 	if isLocalSource(source) {
-		return "", copyTree(localPath(source), dest)
+		return "", copyTree(ctx, localPath(source), dest)
 	}
-	return gitClone(source, ref, dest)
+	return gitClone(ctx, source, ref, dest)
 }
 
 func isLocalSource(s string) bool {
@@ -690,7 +703,7 @@ type plainError struct {
 func (e *plainError) Error() string { return e.msg }
 func (e *plainError) Unwrap() error { return e.err }
 
-func copyTree(src, dst string) error {
+func copyTree(ctx context.Context, src, dst string) error {
 	info, err := os.Stat(src)
 	if errors.Is(err, fs.ErrNotExist) {
 		return &plainError{msg: src + " does not exist", err: err}
@@ -702,6 +715,9 @@ func copyTree(src, dst string) error {
 		return fmt.Errorf("%s: not a directory", src)
 	}
 	return filepath.WalkDir(src, func(path string, d os.DirEntry, walkErr error) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if walkErr != nil {
 			return walkErr
 		}
@@ -785,7 +801,7 @@ func checkClonedPackLinks(source, dest string) error {
 // gitClone clones source at ref into dest using the system git binary
 // and returns the resolved HEAD commit. When ref is empty the default
 // branch is fetched.
-func gitClone(source, ref, dest string) (string, error) {
+func gitClone(ctx context.Context, source, ref, dest string) (string, error) {
 	if strings.HasPrefix(source, "-") {
 		return "", fmt.Errorf("source %q must not start with -", source)
 	}
@@ -793,14 +809,17 @@ func gitClone(source, ref, dest string) (string, error) {
 		return "", fmt.Errorf("ref %q must not start with -", ref)
 	}
 	cloneURL := gitSourceURL(source)
-	if err := runCmd("git", gitCloneArgs(cloneURL, ref, dest)...); err != nil {
+	if err := runCmd(ctx, gitCloneArgs(cloneURL, ref, dest)...); err != nil {
+		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			return "", err
+		}
 		// Git already printed why it failed; its exit status adds nothing.
 		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return "", &plainError{msg: "git clone failed (see the git output above)", err: err}
 		}
 		return "", fmt.Errorf("git clone: %w", err)
 	}
-	sha, err := captureCmd(dest, "git", "rev-parse", "HEAD")
+	sha, err := captureCmd(ctx, dest, "rev-parse", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse: %w", err)
 	}
@@ -830,7 +849,7 @@ func gitSourceURL(source string) string {
 
 // gitFetchCommit fetches exactly one commit into dest and fails when the
 // remote no longer has it.
-func gitFetchCommit(source, sha, dest string) (string, error) {
+func gitFetchCommit(ctx context.Context, source, sha, dest string) (string, error) {
 	if !isCommitHash(sha) {
 		return "", fmt.Errorf("%q is not a commit hash", sha)
 	}
@@ -843,11 +862,11 @@ func gitFetchCommit(source, sha, dest string) (string, error) {
 		{"checkout", []string{"-C", dest, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"}},
 	}
 	for _, step := range steps {
-		if err := runCmd("git", step.args...); err != nil {
+		if err := runCmd(ctx, step.args...); err != nil {
 			return "", fmt.Errorf("git %s: %w", step.name, err)
 		}
 	}
-	got, err := captureCmd(dest, "git", "rev-parse", "HEAD")
+	got, err := captureCmd(ctx, dest, "rev-parse", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse: %w", err)
 	}
@@ -882,18 +901,25 @@ func isCommitHash(s string) bool {
 	return true
 }
 
-func runCmd(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+func runCmd(ctx context.Context, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runPackGit(ctx, cmd)
 }
 
-func captureCmd(dir, name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
+func captureCmd(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
-	out, err := cmd.Output()
-	return string(out), err
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	err := runPackGit(ctx, cmd)
+	return out.String(), err
+}
+
+func runPackGit(ctx context.Context, cmd *exec.Cmd) error {
+	cmd.WaitDelay = 250 * time.Millisecond
+	return errors.Join(runPackProcess(ctx, cmd), ctx.Err())
 }
 
 // splitSourceRef splits "github.com/foo/bar@v1.2.0" into
@@ -1087,7 +1113,7 @@ func lockedNameError(err error) error {
 // writePacksLock atomically rewrites agnostic.packs.lock. When the
 // resulting list is empty the file is removed so adding then removing a
 // pack leaves no residue.
-func writePacksLock(root string, lock *packsLock) error {
+func writePacksLock(ctx context.Context, root string, lock *packsLock) error {
 	path := filepath.Join(root, packsLockfile)
 	if len(lock.Packs) == 0 {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
@@ -1105,9 +1131,9 @@ func writePacksLock(root string, lock *packsLock) error {
 		return err
 	}
 	if snapshot.info == nil {
-		_, err = snapshot.replace(path, data, 0o644)
+		_, err = snapshot.replaceGuarded(path, data, ctx.Err, 0o644)
 	} else {
-		_, err = snapshot.replace(path, data)
+		_, err = snapshot.replaceGuarded(path, data, ctx.Err)
 	}
 	return err
 }

@@ -60,7 +60,7 @@ func TestPacksAdd_AGitPackWithALinkOutOfItIsRefused(t *testing.T) {
 	silence(t)
 	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
 	var out bytes.Buffer
-	if err := runPacksAdd(root, gitPackSource, "p", &out); err != nil {
+	if err := runPacksAdd(t.Context(), root, gitPackSource, "p", &out); err != nil {
 		t.Fatalf("add with a link inside the pack: %v", err)
 	}
 	installed := filepath.Join(root, packsDir, "p")
@@ -83,8 +83,8 @@ func TestPacksAdd_AGitPackWithALinkOutOfItIsRefused(t *testing.T) {
 	remote.git("tag", "--no-sign", "leak")
 
 	for name, run := range map[string]func() error{
-		"add":             func() error { return runPacksAdd(root, gitPackSource, "q", &out) },
-		"update --latest": func() error { return runPacksUpdate(root, "p", true, &out) },
+		"add":             func() error { return runPacksAdd(t.Context(), root, gitPackSource, "q", &out) },
+		"update --latest": func() error { return runPacksUpdate(t.Context(), root, "p", true, &out) },
 	} {
 		err := run()
 		if err == nil || !strings.Contains(err.Error(), "is a link that leads outside the pack folder") || !strings.Contains(err.Error(), "rules/") {
@@ -106,7 +106,7 @@ func TestPacksAdd_AGitPackWithALinkOutOfItIsRefused(t *testing.T) {
 	}
 
 	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Ref: "leak", Sha: remote.git("rev-parse", "HEAD")})
-	if err := runPacksUpdate(root, "p", false, &out); err == nil || !strings.Contains(err.Error(), "is a link that leads outside the pack folder") {
+	if err := runPacksUpdate(t.Context(), root, "p", false, &out); err == nil || !strings.Contains(err.Error(), "is a link that leads outside the pack folder") {
 		t.Fatalf("update to a locked commit with a link out of the pack: err = %v", err)
 	}
 	if got := installedRule(t, root); got != "v1" {

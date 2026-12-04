@@ -580,7 +580,7 @@ func TestBuiltins_PacksOverrideAndPersonalSpecsExtend(t *testing.T) {
 	pack := filepath.Join(t.TempDir(), "handoff-pack")
 	writeFile(t, filepath.Join(pack, "skills", "handoff.md"), "---\nname: handoff\ndescription: Pack handoff\n---\nPack body.\n")
 	var output bytes.Buffer
-	if err := runPacksAdd(dir, pack, "", &output); err != nil {
+	if err := runPacksAdd(t.Context(), dir, pack, "", &output); err != nil {
 		t.Fatal(err)
 	}
 	_, b, err := loadProject(dir)
