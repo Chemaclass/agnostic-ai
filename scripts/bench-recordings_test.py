@@ -60,12 +60,46 @@ class RecordingTests(unittest.TestCase):
     def test_recordings_made_before_import_and_context_rows_can_still_be_compared(self):
         for recording in (self.baseline, self.candidate):
             recording['commands'] = [command for command in recording['commands']
-                                     if command['argv'] not in (['import', 'all'],
-                                                                ['explain', '--context', '--target', 'claude'])]
+                                     if 'payload' not in command and command['argv'] not in (
+                                         ['import', 'all'], ['explain', '--context', '--target', 'claude'])]
         report = bench.compare(self.baseline, self.candidate)
         self.assertIn('synced / sync --check', report)
         with self.assertRaisesRegex(ValueError, 'incomparable command lists'):
             bench.compare(self.baseline, fixture('candidate'))
+
+    def test_recordings_made_before_the_hook_rows_can_still_be_compared(self):
+        for recording in (self.baseline, self.candidate):
+            recording['commands'] = [item for item in recording['commands'] if 'payload' not in item]
+        self.assertIn('synced / import all', bench.compare(self.baseline, self.candidate))
+
+    def test_hook_rows_keep_distinct_payload_identities(self):
+        plan = bench.command_plan()
+        hooks = [item for item in plan if 'payload' in item]
+        self.assertEqual(8, len(hooks))
+        edits = [item for item in hooks if item['argv'][:3] == ['hook', 'guard', 'after-edit']]
+        self.assertEqual({'edit-spec.json', 'edit-note.json'}, {item['payload'] for item in edits})
+        self.assertEqual(2, len({bench.command_signature(item) for item in edits}))
+        project = [item for item in hooks if item['argv'][:2] == ['project', '--']]
+        self.assertEqual(['mailbox.json'], [item['payload'] for item in project])
+        self.assertTrue(all(item['expected_exit'] == 0 and item['mode'] == 'synced' for item in hooks))
+        report = bench.compare(self.baseline, self.candidate)
+        self.assertIn('hook guard after-edit --target claude (edit-spec.json)', report)
+        item = next(item for item in self.candidate['commands'] if item.get('payload') == 'edit-spec.json')
+        item['payload_sha256'] = '0' * 64
+        with self.assertRaisesRegex(ValueError, 'command list'):
+            bench.compare(self.baseline, self.candidate)
+
+    def test_timed_command_receives_the_materialized_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cwd = Path(directory).resolve() / 'fixture "note"'
+            cwd.mkdir()
+            payload = bench.shell_function('bench_commands_payload', ['approve.json', cwd]).stdout
+            self.assertEqual(str(cwd), json.loads(payload)['cwd'])
+            item = {'argv': ['-c', 'import json, os, sys; data = json.load(sys.stdin); '
+                             'assert data["cwd"] == os.getcwd(); '
+                             'assert data["tool_name"] == "Read"']}
+            output = bench.run_timed_command(sys.executable, item, cwd, None, payload)
+            self.assertEqual(0, output.returncode, output.stderr.decode())
 
     def test_incomparable_metadata_is_rejected(self):
         for field in ('schema', 'method', 'session', 'environment', 'fixture', 'warmups', 'runs'):
