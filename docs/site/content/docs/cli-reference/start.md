@@ -173,7 +173,8 @@ agnostic-ai new rule my-style --scope user         # → ~/.agnostic-ai/rules/my
 Names are lowercase slugs (`[a-z0-9][a-z0-9-]*`). Replace the `TODO` description and body afterward; `lint` reports the placeholder description as LINT031.
 
 {% <details summary="Details: errors and empty templates"> %}
-- It errors if the destination exists.
+- Local destinations stay inside the project. Project destinations also stay there unless their `sources:` entry names an absolute folder elsewhere. With `--scope user`, the destination stays inside your user source folder, which can itself be a link.
+- An existing destination, including a symlink, stops creation. `--dry-run` checks the same destination rules.
 - Settings and environment templates hold only commented hints.
 - An ignore spec excludes no paths until you add patterns.
 {% </details> %}

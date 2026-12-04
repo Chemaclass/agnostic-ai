@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -118,6 +119,80 @@ func TestNew_HookEmitsYAML(t *testing.T) {
 	}
 }
 
+func TestNew_DryRunRefusesALinkAtTheDestination(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	path := filepath.Join(".agnostic-ai", "rules", "sample.md")
+	testutil.SymlinkOrSkip(t, "missing.md", path)
+
+	out, _, err := runSplit(t, "new", "rule", "sample", "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), path) || out != "" {
+		t.Errorf("want a refusal naming %s, got %v and %q", path, err, out)
+	}
+}
+
+func TestNew_DryRunRefusesASourceFolderLinkOutsideTheProject(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	folder := filepath.Join(".agnostic-ai", "rules")
+	testutil.SymlinkOrSkip(t, t.TempDir(), folder)
+
+	out, _, err := runSplit(t, "new", "rule", "sample", "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), folder) || !strings.Contains(err.Error(), "outside the project") || out != "" {
+		t.Errorf("want a project boundary refusal for %s, got %v and %q", folder, err, out)
+	}
+}
+
+func TestNew_DryRunRefusesAnAbsoluteProjectSourceLinkOutsideTheProject(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	folder := filepath.Join(dir, "rules")
+	writeFile(t, "agnostic-ai.yaml", fmt.Sprintf("version: 1\nsources:\n  rules: %q\n", filepath.ToSlash(folder)))
+	testutil.SymlinkOrSkip(t, t.TempDir(), folder)
+
+	out, _, err := runSplit(t, "new", "rule", "sample", "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), "outside the project") || out != "" {
+		t.Errorf("want a project boundary refusal for %s, got %v and %q", folder, err, out)
+	}
+}
+
+func TestNew_WritesToALinkedSourceInsideTheProject(t *testing.T) {
+	dir := setupEmptyProject(t)
+	testutil.Chdir(t, dir)
+	target := filepath.Join(dir, "shared-rules")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, target, filepath.Join(".agnostic-ai", "rules"))
+
+	if _, _, err := runSplit(t, "new", "rule", "sample"); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filepath.Join(target, "sample.md"))
+	if err != nil || string(body) != newSpecTemplate("rule", "sample") {
+		t.Errorf("want the original template, got %q and %v", body, err)
+	}
+}
+
+func TestNew_ExclusiveCreateKeepsAnExistingFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "sample.md")
+	place := newPlace{scope: specScopeProject, path: path, root: dir}
+	rel, err := place.checkedPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, "existing content")
+
+	if err := place.writeTemplate(rel, "new content"); !errors.Is(err, os.ErrExist) {
+		t.Errorf("want an exclusive create error, got %v", err)
+	}
+	body, err := os.ReadFile(path)
+	if err != nil || string(body) != "existing content" {
+		t.Errorf("want the existing content, got %q and %v", body, err)
+	}
+}
+
 func TestNew_ErrorsIfFileExists(t *testing.T) {
 	dir := setupEmptyProject(t)
 	testutil.Chdir(t, dir)
@@ -207,6 +282,43 @@ targets: [claude]
 	}
 	if _, err := os.Stat(filepath.Join(dir, "specs", "rules", "x.md")); err != nil {
 		t.Errorf("expected file under custom sources: %v", err)
+	}
+}
+
+func TestNew_HonorsAConfiguredAbsoluteSourceOutsideTheProject(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	source := filepath.Join(t.TempDir(), "library", "rules")
+	writeFile(t, "agnostic-ai.yaml", fmt.Sprintf("version: 1\nsources:\n  rules: %q\n", filepath.ToSlash(source)))
+	path := filepath.Join(source, "sample.md")
+
+	out, _, err := runSplit(t, "new", "rule", "sample", "--dry-run")
+	if err != nil || !strings.Contains(filepath.ToSlash(out), filepath.ToSlash(path)) {
+		t.Errorf("want a preview at %s, got %v and %q", path, err, out)
+	}
+	if _, err := os.Stat(source); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("preview created the source folder: %v", err)
+	}
+	if _, _, err := runSplit(t, "new", "rule", "sample"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, path); got != newSpecTemplate("rule", "sample") {
+		t.Errorf("want the original template at %s, got %q", path, got)
+	}
+}
+
+func TestNew_HonorsAConfiguredAbsoluteSourceThatIsALink(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	source := filepath.Join(t.TempDir(), "rules")
+	library := t.TempDir()
+	testutil.SymlinkOrSkip(t, library, source)
+	writeFile(t, "agnostic-ai.yaml", fmt.Sprintf("version: 1\nsources:\n  rules: %q\n", filepath.ToSlash(source)))
+
+	if _, _, err := runSplit(t, "new", "rule", "sample"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(library, "sample.md")
+	if got := readFile(t, path); got != newSpecTemplate("rule", "sample") {
+		t.Errorf("want the original template at %s, got %q", path, got)
 	}
 }
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 type newPlace struct {
 	scope string
 	path  string
+	root  string
 	// override is a local spec that edits a shared one of the same kind
 	// and name. It starts with the name only, since local fields merge
 	// into the shared ones.
@@ -41,7 +43,7 @@ func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, 
 		if path == "" {
 			return newPlace{}, errs.Coded(errs.CodeFlagConflict, "--scope %s has no %s specs; it takes: %s", specScopeUser, kind, strings.Join(userScopeKinds(), ", "))
 		}
-		return newPlace{scope: scope, path: path}, nil
+		return newPlace{scope: scope, path: path, root: source}, nil
 	}
 	if err := refuseUserSource(".", userHomeNewRemedy); err != nil {
 		return newPlace{}, err
@@ -55,7 +57,11 @@ func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, 
 		if err != nil {
 			return newPlace{}, err
 		}
-		return newPlace{scope: scope, path: path, cfg: cfg}, nil
+		root, err := newProjectWriteRoot(path)
+		if err != nil {
+			return newPlace{}, err
+		}
+		return newPlace{scope: scope, path: path, root: root, cfg: cfg}, nil
 	}
 	// A local spec merges into a lower one by kind and name, wherever
 	// that file sits, so the loaded specs decide what this one changes.
@@ -76,7 +82,7 @@ func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, 
 	if err != nil {
 		return newPlace{}, err
 	}
-	place := newPlace{scope: scope, path: path, cfg: cfg}
+	place := newPlace{scope: scope, path: path, root: ".", cfg: cfg}
 	for _, e := range bundle.All() {
 		if string(e.Kind) != kind || e.Name != name {
 			continue
@@ -88,6 +94,82 @@ func resolveNewPlace(scope, kind, name string, outputs ...runOutput) (newPlace, 
 		place.path = localPathOver(layers, kind, path, e)
 	}
 	return place, nil
+}
+
+// Select the root from the configured spelling before following any source links.
+func newProjectWriteRoot(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return ".", nil
+	}
+	project, err := filepath.Abs(".")
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	if _, inside := pathBelow(project, path); inside {
+		return ".", nil
+	}
+	if _, inside := pathBelow(resolveSymlinks(project), path); inside {
+		return ".", nil
+	}
+	return filepath.Dir(path), nil
+}
+
+func (p newPlace) checkedPath() (string, error) {
+	root, err := filepath.Abs(p.root)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", p.root, err)
+	}
+	path, err := filepath.Abs(p.path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", p.path, err)
+	}
+	realRoot := resolveSymlinks(root)
+	rel, inside := pathBelow(root, path)
+	if !inside {
+		rel, inside = pathBelow(realRoot, path)
+	}
+	if !inside || config.UnsafeProjectPath(rel) {
+		return "", config.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
+	}
+	if err := config.CheckProjectLinks(root, filepath.Join(root, rel), "write", true); err != nil {
+		return "", err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return "", fmt.Errorf("%s already exists", p.path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("%s: %w", p.path, err)
+	}
+	// Root refuses absolute symlinks, even those pointing inside it.
+	parent, inside := pathBelow(realRoot, resolveSymlinks(filepath.Dir(path)))
+	if !inside || config.UnsafeProjectPath(parent) {
+		return "", config.Refuse("refusing to write %s: use a path inside %s and outside Git folders", p.path, p.root)
+	}
+	return filepath.Join(parent, filepath.Base(path)), nil
+}
+
+func (p newPlace) writeTemplate(rel, body string) error {
+	if p.root != "." {
+		if err := os.MkdirAll(p.root, 0o755); err != nil {
+			return fmt.Errorf("mkdir %s: %w", p.root, err)
+		}
+	}
+	root, err := os.OpenRoot(p.root)
+	if err != nil {
+		return fmt.Errorf("%s: %w", p.root, err)
+	}
+	defer func() { _ = root.Close() }()
+	if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(p.path), err)
+	}
+	file, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return fmt.Errorf("write %s: %w", p.path, err)
+	}
+	_, writeErr := file.WriteString(body)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return fmt.Errorf("write %s: %w", p.path, err)
+	}
+	return nil
 }
 
 // localPathOver is where the local spec that changes base goes: the

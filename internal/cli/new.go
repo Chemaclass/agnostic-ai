@@ -170,8 +170,9 @@ func newNewCmd() *cobra.Command {
 			if dir != "" {
 				body = strings.Replace(body, "globs: \"**/*\"\nalwaysApply: true\n", yamlFrontmatterLine("scope", dir), 1)
 			}
-			if _, err := os.Stat(path); err == nil {
-				return fmt.Errorf("%s already exists", path)
+			rel, err := place.checkedPath()
+			if err != nil {
+				return err
 			}
 			if dryRun {
 				// The preview is the result, so --quiet keeps it.
@@ -180,11 +181,8 @@ func newNewCmd() *cobra.Command {
 				}
 				return nil
 			}
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", filepath.Dir(path), err)
-			}
-			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-				return fmt.Errorf("write %s: %w", path, err)
+			if err := place.writeTemplate(rel, body); err != nil {
+				return err
 			}
 			outputFor(cmd).summaryf("wrote %s\n", path)
 			printNewSpecHints(cmd, place, kind, path)
