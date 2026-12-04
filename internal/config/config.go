@@ -2,7 +2,9 @@ package config
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -579,7 +581,7 @@ func LoadWithSources(root string) (*Config, []string, error) {
 	if legacy {
 		warnLegacyOnce(basePath)
 	}
-	files, err := readConfigFiles(basePath, filepath.Join(root, LocalOverrideFileName))
+	files, err := readConfigFiles(root, basePath, filepath.Join(root, LocalOverrideFileName))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -715,9 +717,9 @@ func TeamBuiltins(root string) ([]string, error) {
 	var team struct {
 		Builtins []string `yaml:"builtins"`
 	}
-	data, err := os.ReadFile(path)
+	data, err := ReadConfigFile(root, path)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, err
 	}
 	if err := yaml.Unmarshal(data, &team); err != nil {
 		return nil, errs.Coded(errs.CodeConfigDecode, "parse %s: %w", path, errs.YAMLLine(err, data))
@@ -759,17 +761,18 @@ type configFile struct {
 	parsed bool
 }
 
-// readConfigFiles reads basePath and, when it exists, localPath.
-func readConfigFiles(basePath, localPath string) ([]*configFile, error) {
+// readConfigFiles reads basePath and, when it exists, localPath, both
+// config files of the project at root.
+func readConfigFiles(root, basePath, localPath string) ([]*configFile, error) {
 	paths := []string{basePath}
 	if fileExists(localPath) {
 		paths = append(paths, localPath)
 	}
 	files := make([]*configFile, len(paths))
 	for i, path := range paths {
-		data, err := os.ReadFile(path)
+		data, err := ReadConfigFile(root, path)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", path, err)
+			return nil, err
 		}
 		files[i] = &configFile{path: path, data: data}
 	}
@@ -1003,10 +1006,11 @@ func mergeNodes(dst, src *yaml.Node) {
 	}
 }
 
+// readYAMLMap reads path, a config file of the project in its folder.
 func readYAMLMap(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
+	data, err := ReadConfigFile(filepath.Dir(path), path)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, err
 	}
 	return (&configFile{path: path, data: data}).yamlMap()
 }
@@ -1044,6 +1048,20 @@ func deepMerge(dst, src map[string]any) {
 		}
 		dst[k] = sv
 	}
+}
+
+// ReadConfigFile reads path, a config file of the project at root, under
+// the rule sync applies to a spec file: a cloned repository can commit
+// agnostic-ai.yaml or agnostic-ai.local.yaml as a link to a file of the
+// user, whose values would steer the project and whose text a parse
+// error would quote. A link that leads outside root or into a Git folder
+// is refused before the file is parsed; a link inside root still reads.
+func ReadConfigFile(root, path string) ([]byte, error) {
+	data, err := ReadLinkedFile(path, root)
+	if _, opening := errors.AsType[*fs.PathError](err); opening {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return data, err
 }
 
 func fileExists(path string) bool {

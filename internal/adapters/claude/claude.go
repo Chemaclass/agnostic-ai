@@ -651,7 +651,11 @@ func detectSettingsIndent(settingsPath string) string {
 		settingsPath,
 	}
 	for _, p := range candidates {
-		data, err := os.ReadFile(p)
+		read := os.ReadFile
+		if p == settingsOverlayPath {
+			read = emit.ReadOverlay
+		}
+		data, err := read(p)
 		if err != nil {
 			continue
 		}
@@ -668,7 +672,7 @@ func detectSettingsIndent(settingsPath string) string {
 // the caller then appends `hooks` and falls back to canonical lifecycle
 // order.
 func loadCapturedHookOrder() claudehooks.Order {
-	data, err := os.ReadFile(hookEventsOverlayPath)
+	data, err := emit.ReadOverlay(hookEventsOverlayPath)
 	if err != nil {
 		return claudehooks.Order{}
 	}
@@ -761,12 +765,12 @@ func orderedConfigKeys(m map[string]any) []string {
 // under `.agnostic-ai/`, not a previously emitted output, so skipping it
 // would make previews and `sync --check` diverge from a real sync.
 func loadSettingsOverlay() (*emit.OrderedJSON, bool, error) {
-	data, err := os.ReadFile(settingsOverlayPath)
+	data, err := emit.ReadOverlay(settingsOverlayPath)
 	if emit.IsAbsent(err) {
 		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("read %s: %w", settingsOverlayPath, err)
+		return nil, false, err
 	}
 	doc := emit.NewOrderedJSON()
 	if err := json.Unmarshal(data, doc); err != nil {
