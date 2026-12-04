@@ -42,7 +42,8 @@ type usePreview struct {
 	imports importPreview
 	// sync are the files the sync would create, change or remove, in the
 	// shape "<verb> <path>".
-	sync []string
+	sync         []string
+	appliedPacks []string
 }
 
 // useGitignorePrompt asks whether a new project ignores the generated
@@ -120,6 +121,10 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
+	p.appliedPacks, err = liveAppliedPackNames(".")
+	if err != nil {
+		return err
+	}
 	var added, imported []string
 	err = withDiscardedStatus(func() error {
 		ctx := cmd.Context()
@@ -149,6 +154,14 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		_, path, _ := strings.Cut(line, " ")
 		return path == configFile
 	})
+	if len(p.appliedPacks) > 0 {
+		cfg, err := config.Load(".")
+		if err != nil {
+			return err
+		}
+		p.targets = cfg.Targets
+		return nil
+	}
 	out := outputFor(cmd)
 	cfg, b, err := loadPreviewProject(out)
 	if err != nil {
@@ -306,11 +319,15 @@ func (p *usePreview) print(w io.Writer, command string) error {
 	} else {
 		fmt.Fprintln(&buf, "import plan: no tool config to import")
 	}
-	fmt.Fprintln(&buf, "sync plan:")
-	for _, line := range p.sync {
-		fmt.Fprintf(&buf, "  would %s\n", line)
+	if len(p.appliedPacks) > 0 {
+		fmt.Fprintln(&buf, appliedPackSyncDeferred(p.appliedPacks))
+	} else {
+		fmt.Fprintln(&buf, "sync plan:")
+		for _, line := range p.sync {
+			fmt.Fprintf(&buf, "  would %s\n", line)
+		}
+		fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), plural(len(p.targets)))
 	}
-	fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), plural(len(p.targets)))
 	fmt.Fprintf(&buf, "nothing was written; run %s to write this plan\n", command)
 	_, err := w.Write(buf.Bytes())
 	return err

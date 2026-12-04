@@ -64,6 +64,7 @@ Set up agnostic-ai in this repository. Follow https://agnostic-ai.org/agent-setu
 - [Import an existing setup](https://agnostic-ai.org/docs/migration/) before the first sync. Afterward, `import` can suggest tools with new or edited files. An equivalent import keeps the existing spec's formatting. Zed settings, Zed tasks, and CodeBuddy settings can include comments and trailing commas.
 - [Choose what to share](https://agnostic-ai.org/docs/why-agnostic-ai/#what-to-add-and-when). Share rules, skills, agents, hooks, MCP servers, settings, and memory.
 - [Share an MCP server across install layouts](https://agnostic-ai.org/docs/spec-format/mcps/#command-candidates). Sync picks its command from the files present in each project.
+- [Apply a pack to an existing setup](https://agnostic-ai.org/docs/packs/#apply-to-a-project-without-agnostic-ai). Add its MCP servers and skills to local tool files without starting a project config.
 - [Test a hook](https://agnostic-ai.org/docs/cli-reference/hook-diagnostics/#codex-sample-events) with `agnostic-ai hook run`. For Codex compaction hooks, set the payload’s `trigger` to `manual` or `auto`.
 - Preview a spec in VS Code or JetBrains with the render targets from your project and local override. [Editor extensions](editors/)
 - [See what each tool reads](https://agnostic-ai.org/docs/targets/).

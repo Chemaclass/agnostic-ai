@@ -3265,6 +3265,7 @@ Examples:
 
 Available Commands:
   add         Install a spec pack from a Git URL or local directory.
+  apply       Add a pack's MCP servers and skills to local tool files.
   list        List installed spec packs.
   remove      Uninstall a spec pack.
   update      Reinstall packs at the commit recorded in the lockfile.
@@ -3305,6 +3306,7 @@ Examples:
 
 Available Commands:
   add         Install a spec pack from a Git URL or local directory.
+  apply       Add a pack's MCP servers and skills to local tool files.
   list        List installed spec packs.
   remove      Uninstall a spec pack.
   update      Reinstall packs at the commit recorded in the lockfile.
@@ -3374,6 +3376,49 @@ Examples:
 
 Flags:
       --name string   Override the install directory name (default: derived from source)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs apply --help ===
+Add a pack's MCP servers and skills to the project files of the selected tools. Takes a Git repository or explicit local folder, as packs add does. The default targets are detected from tool files in the project. Use packs add and sync in a project that already has an agnostic-ai config. Use --remove to remove the recorded entries that still match.
+
+Usage:
+  agnostic-ai packs apply <source> [flags]
+
+Examples:
+  agnostic-ai packs apply ./vendor/library/agents-pack --targets claude,codex,cursor
+  agnostic-ai packs apply ./vendor/library/agents-pack --dry-run
+  agnostic-ai packs apply ./vendor/library/agents-pack --remove
+
+Flags:
+      --dry-run           Preview the changes without writing
+      --force             Replace a different server with the same name
+  -h, --help              help for apply
+      --json              Print the result as JSON
+      --remove            Remove entries still matching the record for this source
+      --targets strings   Tool names separated by commas (default: detect from project files)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs apply usage ===
+Usage:
+  agnostic-ai packs apply <source> [flags]
+
+Examples:
+  agnostic-ai packs apply ./vendor/library/agents-pack --targets claude,codex,cursor
+  agnostic-ai packs apply ./vendor/library/agents-pack --dry-run
+  agnostic-ai packs apply ./vendor/library/agents-pack --remove
+
+Flags:
+      --dry-run           Preview the changes without writing
+      --force             Replace a different server with the same name
+      --json              Print the result as JSON
+      --remove            Remove entries still matching the record for this source
+      --targets strings   Tool names separated by commas (default: detect from project files)
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
@@ -4060,6 +4105,8 @@ Global Flags:
 Adds each named tool to targets in agnostic-ai.yaml, imports that tool's own existing config into .agnostic-ai/ first, syncs, and shows what the tool now reads. It does not start the tool.
 
 When the project has no agnostic-ai.yaml yet, use creates it for the named tools and the tools it detects, and imports the instructions, skills, agents, hooks, and MCP servers they already have.
+
+When an applied pack still owns native entries, use imports the other entries and postpones sync. It shows how to remove the applied entries and install the pack before syncing.
 
 The sync writes each target's native files from .agnostic-ai/, replacing what they held; files under sync.unmanaged are left alone. A new project also gets a managed .gitignore block. Without a terminal that block ignores the generated files; set gitignore.enabled: false in agnostic-ai.yaml to commit them.
 

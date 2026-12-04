@@ -282,6 +282,13 @@ func importSkillFoldersWith(root, srcDir, dstDir string, opts skillFolderImportO
 		if !ok {
 			continue
 		}
+		skip, err := skipAppliedPackSkill(filepath.Join(srcDir, e.Name()))
+		if err != nil {
+			return count, err
+		}
+		if skip {
+			continue
+		}
 		native := filepath.Join(skillSrc, "SKILL.md")
 		if copy, found := opts.WorkspaceCopies[filepath.Join(srcDir, e.Name())]; found &&
 			opts.Folders[copy.owner] != nil && opts.Folders[copy.owner].dst == copy.source {

@@ -21,8 +21,9 @@ import (
 // importViewGuard remembers each file an import run writes as it was
 // before the run, with the sources that wrote it.
 type importViewGuard struct {
-	source string
-	files  map[string]*importViewFile
+	source       string
+	files        map[string]*importViewFile
+	appliedPacks *importAppliedPacks
 	// nextSteps prints the post-import guidance once the guard has
 	// settled, so it reports the specs as the run leaves them.
 	nextSteps func()
@@ -96,8 +97,13 @@ func (g *importViewGuard) note(path string) {
 // wrote. When one was edited, the edit stays, and keys the tool never
 // shows and comments go back into it (see carryBack).
 func withImportViewGuard(root string, fn func() error) error {
+	appliedPacks, err := openImportAppliedPacks(root)
+	if err != nil {
+		return err
+	}
+	defer appliedPacks.close()
 	prior := importView
-	guard := &importViewGuard{files: map[string]*importViewFile{}}
+	guard := &importViewGuard{files: map[string]*importViewFile{}, appliedPacks: appliedPacks}
 	importView = guard
 	importDrops = map[string][]string{}
 	runErr := func() error {

@@ -22,13 +22,14 @@ import (
 )
 
 type builtinFileChange struct {
-	Path   string `json:"path"`
-	Action string `json:"action"`
-	Diff   string `json:"diff"`
-	before editFileSnapshot
-	after  []byte
-	remove bool
-	mode   os.FileMode
+	Path    string `json:"path"`
+	Action  string `json:"action"`
+	Diff    string `json:"diff"`
+	before  editFileSnapshot
+	after   []byte
+	remove  bool
+	mode    os.FileMode
+	prepare func(*os.File) error
 }
 
 type builtinChangePlan struct {

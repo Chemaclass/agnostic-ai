@@ -35,6 +35,29 @@ Checked on 2026-10-03. Each repo keeps its skills in a root `skills/` directory.
 
 </details>
 
+## Apply to a project without agnostic-ai
+
+Run `packs apply` from the project root to add a pack's MCP servers and skills to the tools already configured there.
+
+```bash
+agnostic-ai packs apply ./vendor/acme/agents-pack --targets claude,codex,cursor --dry-run
+agnostic-ai packs apply ./vendor/acme/agents-pack --targets claude,codex,cursor
+```
+
+Omit `--targets` to select tools from the project's native config files. Apply prints the targets, changes, and server commands. It writes MCP entries in supported JSON files and Codex's TOML config, then places skills in new native folders. Other formats and kinds are reported as skipped. Apply leaves the project's `.gitignore` and the pack's source files alone.
+
+For Copilot, apply writes the `mcpServers` object in `.github/mcp.json`. If that file uses a top-level server map, move those entries into `mcpServers` before applying a pack.
+
+Equal entries already in the project stay in place. A different server of the same name needs `--force` to replace it. Existing skill folders stay in place. Review the preview before applying a pack, since the coding tools can start the configured servers.
+
+Use the source or the pack name with `--remove`. Sync-owned files stay with sync. Entries that changed after apply stay where they are, and the result tells you which ones it kept.
+
+```bash
+agnostic-ai packs apply ./vendor/acme/agents-pack --remove
+```
+
+Apply uses `.agnostic-ai/applied/` to track the entries it wrote. When you adopt agnostic-ai with `use`, it imports your other entries and keeps the native files in place. Follow its output to remove the applied entries, run `packs add`, and sync the configured project. To automate apply, pass `--json`. Each target has a file list and entries with their actions. Apply exits 0 when it finishes and exits 1 on a conflict or other refusal.
+
 ## List, update, remove
 
 ```bash

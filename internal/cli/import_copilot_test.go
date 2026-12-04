@@ -206,6 +206,66 @@ func TestImportFromCopilot_ImportsMCP(t *testing.T) {
 	}
 }
 
+func TestImportFromCopilot_ImportsCLIMCPWithVSCodePrecedence(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, copilotMCPFile), `{"servers":{"shared":{"command":"vscode-server"}}}`)
+	writeFile(t, filepath.Join(dir, copilotCLIMCPFile), `{"mcpServers":{
+		"shared":{"command":"cli-shared"},
+		"cli-only":{"command":"cli-only-server"}
+	}}`)
+	if err := importFromCopilot(dir, rootSources(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(dir, "mcps", "shared.yaml")); !strings.Contains(got, "command: vscode-server") {
+		t.Errorf("the VS Code server should win a duplicate name: %s", got)
+	}
+	if got := readFile(t, filepath.Join(dir, "mcps", "cli-only.yaml")); !strings.Contains(got, "command: cli-only-server") {
+		t.Errorf("the CLI-only server was not imported: %s", got)
+	}
+}
+
+func TestPacksApply_AdoptsCopilotCLIAndKeepsUnrelatedServer(t *testing.T) {
+	makePackApplyFixture(t, false)
+	const original = `{"mcpServers":{"other":{"command":"fixture-other","args":["show"],"tools":["lookup"],"timeout":4500}}}`
+	writeFile(t, copilotCLIMCPFile, original)
+	runPackApplyFixture(t, packApplyFixtureSource, "--targets", "copilot")
+	before := snapshotFiles(t, copilotCLIMCPFile, appliedPackPath(packApplyFixtureName))
+
+	out, err := runCLI(t, "use", "copilot")
+	if err != nil {
+		t.Fatalf("adopt existing project: %v\n%s", err, out)
+	}
+	wantPackAdoptionSteps(t, out)
+	assertPackAdoptionFiles(t, before)
+	if got := readFile(t, filepath.Join(defaultBaseDir, "mcps", "other.yaml")); !strings.Contains(got, "fixture-other") {
+		t.Errorf("adoption did not import the unrelated server: %s", got)
+	}
+	mustNotExist(t, filepath.Join(defaultBaseDir, "mcps", packApplyFixtureMCP+".yaml"))
+
+	runPackApplyFixture(t, packApplyFixtureName, "--remove")
+	if got := readFile(t, copilotCLIMCPFile); got != original {
+		t.Errorf("removing the applied pack changed the unrelated server: %s", got)
+	}
+	execCLI(t, "packs", "add", packApplyFixtureSource)
+	execCLI(t, "sync")
+	wantPackApplyLaunch(t, copilotCLIMCPFile, "mcpServers", "other", "fixture-other", "show")
+	wantPackApplyLaunch(t, copilotCLIMCPFile, "mcpServers", packApplyFixtureMCP, "fixture-program", "show")
+	value, present, err := readPackApplyMCP([]byte(readFile(t, copilotCLIMCPFile)), packApplyMCP{path: copilotCLIMCPFile, container: "mcpServers", name: "other"})
+	if err != nil || !present {
+		t.Fatalf("read synced Copilot CLI server: present %t, %v", present, err)
+	}
+	var got struct {
+		Tools   []string `json:"tools"`
+		Timeout int      `json:"timeout"`
+	}
+	if err := json.Unmarshal(value, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Tools, []string{"lookup"}) || got.Timeout != 4500 {
+		t.Errorf("server fields = %+v, want the imported tools and timeout", got)
+	}
+}
+
 func TestImportFromCopilot_ImportsProjectModel(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, ".github", "copilot", "settings.json"), `{

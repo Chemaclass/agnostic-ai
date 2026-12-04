@@ -28,7 +28,7 @@ func snapshotBuiltinFile(root *os.Root, path string) (editFileSnapshot, error) {
 	}
 	defer func() { _ = file.Close() }()
 	opened, err := file.Stat()
-	if err != nil || !os.SameFile(info, opened) {
+	if err != nil || !os.SameFile(info, opened) || !sameSettingsFileMetadata(info, opened) {
 		return editFileSnapshot{}, fmt.Errorf("%s: changed while opening", path)
 	}
 	data, err := io.ReadAll(file)
@@ -39,7 +39,8 @@ func snapshotBuiltinFile(root *os.Root, path string) (editFileSnapshot, error) {
 	if err != nil {
 		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
 	}
-	if !os.SameFile(opened, after) || opened.Mode() != after.Mode() || opened.Size() != after.Size() || !opened.ModTime().Equal(after.ModTime()) {
+	if !os.SameFile(opened, after) || opened.Mode() != after.Mode() || opened.Size() != after.Size() ||
+		!opened.ModTime().Equal(after.ModTime()) || !sameSettingsFileMetadata(opened, after) {
 		return editFileSnapshot{}, fmt.Errorf("%s: changed while reading", path)
 	}
 	return editFileSnapshot{info: after, data: data}, nil
@@ -56,23 +57,58 @@ func checkBuiltinFile(root *os.Root, path string, before editFileSnapshot) error
 	return nil
 }
 
-func replaceBuiltinFile(root *os.Root, parents map[string]os.FileInfo, path string, before editFileSnapshot, data []byte, mode os.FileMode) (editFileSnapshot, error) {
+func openBuiltinPendingFile(root *os.Root, path string) (*os.File, string, error) {
+	var token [16]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return nil, "", fmt.Errorf("%s: create pending edit name: %w", path, err)
+	}
+	temporary := filepath.Join(filepath.Dir(path), ".agnostic-ai-edit-"+hex.EncodeToString(token[:]))
+	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: %w", path, err)
+	}
+	return file, temporary, nil
+}
+
+func checkBuiltinRemoval(root *os.Root, parents map[string]os.FileInfo, change builtinFileChange) error {
+	if err := checkBuiltinParents(root, change.Path, parents, false); err != nil {
+		return err
+	}
+	if change.prepare == nil {
+		return nil
+	}
+	// An unlink succeeds even if the group could not be restored on rollback.
+	file, temporary, err := openBuiltinPendingFile(root, change.Path)
+	if err != nil {
+		return err
+	}
+	prepareErr := change.prepare(file)
+	if err := errors.Join(prepareErr, file.Close(), root.Remove(temporary)); err != nil {
+		return fmt.Errorf("%s: check rollback before removal: %w", change.Path, err)
+	}
+	if err := checkBuiltinFile(root, change.Path, change.before); err != nil {
+		return err
+	}
+	return checkBuiltinParents(root, change.Path, parents, false)
+}
+
+func replaceBuiltinFile(root *os.Root, parents map[string]os.FileInfo, path string, before editFileSnapshot, data []byte, mode os.FileMode, prepare func(*os.File) error) (editFileSnapshot, error) {
 	if err := checkBuiltinParents(root, path, parents, false); err != nil {
 		return editFileSnapshot{}, err
 	}
 	if err := checkBuiltinFile(root, path, before); err != nil {
 		return editFileSnapshot{}, err
 	}
-	var token [16]byte
-	if _, err := rand.Read(token[:]); err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: create pending edit name: %w", path, err)
-	}
-	temporary := filepath.Join(filepath.Dir(path), ".agnostic-ai-edit-"+hex.EncodeToString(token[:]))
-	file, err := root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, temporary, err := openBuiltinPendingFile(root, path)
 	if err != nil {
-		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
+		return editFileSnapshot{}, err
 	}
 	defer func() { _ = file.Close(); _ = root.Remove(temporary) }()
+	if prepare != nil {
+		if err := prepare(file); err != nil {
+			return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
+		}
+	}
 	if err := file.Chmod(mode); err != nil {
 		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
 	}
@@ -90,7 +126,7 @@ func replaceBuiltinFile(root *os.Root, parents map[string]os.FileInfo, path stri
 	if err != nil {
 		return editFileSnapshot{}, fmt.Errorf("%s: pending edit: %w", path, err)
 	}
-	if !os.SameFile(info, pending) {
+	if !os.SameFile(info, pending) || !sameSettingsFileMetadata(info, pending) {
 		return editFileSnapshot{}, fmt.Errorf("%s: pending edit changed", path)
 	}
 	if err := checkBuiltinFile(root, path, before); err != nil {

@@ -28,6 +28,7 @@ var (
 	copilotChatmodesDir    = filepath.Join(".github", "chatmodes")
 	copilotHooksDir        = filepath.Join(".github", "hooks")
 	copilotMCPFile         = filepath.Join(".vscode", "mcp.json")
+	copilotCLIMCPFile      = filepath.Join(".github", "mcp.json")
 	copilotSettingsFile    = filepath.Join(".github", "copilot", "settings.json")
 )
 
@@ -53,8 +54,8 @@ const (
 // importFromCopilot reads an existing GitHub Copilot project
 // (`.github/copilot-instructions.md`, `.github/instructions/`,
 // `.github/chatmodes/`, `.github/prompts/`, every directory in copilotSkillsDirs,
-// `.github/copilot/settings.json`, and `.vscode/mcp.json`) under root
-// and writes specs into the configured source directories.
+// `.github/copilot/settings.json`, `.vscode/mcp.json`, and `.github/mcp.json`)
+// under root and writes specs into the configured source directories.
 func importFromCopilot(root string, src config.Sources, cfg *config.Config) error {
 	if err := mkdirAllSources(root, src.Rules, src.Agents, src.Skills, src.Commands, src.Hooks, src.MCPs, src.Settings); err != nil {
 		return err
@@ -534,8 +535,28 @@ func writeFrontmatter(meta map[string]any, body string) ([]byte, error) {
 	return []byte(out.String()), nil
 }
 
-// importCopilotMCP reads `.vscode/mcp.json` (VS Code's MCP shape:
-// `{servers: {name: {...}}}`) and writes one yaml per server.
+// importCopilotMCP reads both project files. A VS Code entry of the same
+// name keeps its existing import precedence.
 func importCopilotMCP(root, dstDir string) (int, error) {
-	return importJSONMCPMap("copilot", filepath.Join(root, copilotMCPFile), "servers", dstDir)
+	vscode, err := readJSONMapAt(filepath.Join(root, copilotMCPFile), "servers")
+	if err != nil {
+		return 0, err
+	}
+	var servers map[string]any
+	cliPath := filepath.Join(root, copilotCLIMCPFile)
+	if regularFileInside(root, cliPath) {
+		servers, err = readJSONMapAt(cliPath, "mcpServers")
+		if err != nil {
+			return 0, err
+		}
+	}
+	if servers == nil {
+		servers = vscode
+	} else {
+		maps.Copy(servers, vscode)
+	}
+	if len(servers) == 0 {
+		return 0, nil
+	}
+	return writeMCPYAMLs("copilot", servers, dstDir)
 }

@@ -82,6 +82,10 @@ func openProjectLock(root, command string) (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	return holdProjectLock(file, path, command)
+}
+
+func holdProjectLock(file *os.File, path, command string) (*os.File, error) {
 	if err := tryLockProjectFile(file); err != nil {
 		defer func() { _ = file.Close() }()
 		if !projectLockContended(err) {

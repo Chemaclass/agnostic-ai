@@ -484,6 +484,13 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			if !ok {
 				continue
 			}
+			skip, err := skipAppliedPackSkill(filepath.Join(srcDir, e.Name()))
+			if err != nil {
+				return count, err
+			}
+			if skip {
+				continue
+			}
 			skillMD, err := os.ReadFile(filepath.Join(skillSrc, "SKILL.md"))
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -897,6 +904,13 @@ func readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[
 	var doc codexConfigDoc
 	if _, err := toml.Decode(string(data), &doc); err != nil {
 		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	skipped, err := skipAppliedPackMCPs(path, "mcp_servers", data)
+	if err != nil {
+		return nil, nil, err
+	}
+	for name := range skipped {
+		delete(doc.MCPServers, name)
 	}
 	for _, event := range sortedMapKeys(doc.Hooks) {
 		for _, g := range doc.Hooks[event] {
