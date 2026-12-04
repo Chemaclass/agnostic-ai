@@ -26,13 +26,26 @@ var readlink = os.Readlink
 const maxLinkHops = 40
 
 // LinkRefusal is the error for a path whose links lead outside the
-// project or into a Git folder.
-type LinkRefusal struct{ msg string }
+// project or into a Git folder. Path is the file a read was refused
+// for, as the reader named it, and empty for any other refusal.
+type LinkRefusal struct {
+	msg  string
+	Path string
+}
 
 func (e *LinkRefusal) Error() string { return e.msg }
 
 func refuse(format string, args ...any) error {
 	return &LinkRefusal{msg: fmt.Sprintf(format, args...)}
+}
+
+// RefuseRead is Refuse for a read of path, which the refusal names as
+// its Path, for a reader whose own check turns a file away.
+func RefuseRead(path, format string, args ...any) error { return refuseRead(path, format, args...) }
+
+// refuseRead is refuse for a read of path.
+func refuseRead(path, format string, args ...any) error {
+	return &LinkRefusal{msg: fmt.Sprintf(format, args...), Path: path}
 }
 
 // Refuse returns a LinkRefusal with the given message, for a caller
@@ -155,7 +168,7 @@ func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
 		return nil, err
 	}
 	if checked, err := os.Stat(real); err != nil || !os.SameFile(opened, checked) {
-		return nil, refuse("refusing to read %s: it changed while it was read; run the command again", path)
+		return nil, refuseRead(path, "refusing to read %s: it changed while it was read; run the command again", path)
 	}
 	return io.ReadAll(file)
 }
@@ -169,7 +182,7 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 	}
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
-		return "", refuse("refusing to read %s: %v", path, err)
+		return "", refuseRead(path, "refusing to read %s: %v", path, err)
 	}
 	var allowed []string
 	for _, root := range roots {
@@ -182,11 +195,11 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 		}
 		realRoot, _, err := resolvePath(absRoot, "")
 		if err != nil {
-			return "", refuse("refusing to read %s: %v", path, err)
+			return "", refuseRead(path, "refusing to read %s: %v", path, err)
 		}
 		if isWithin(realRoot, real) {
 			if inGitFolder(realRoot, real) {
-				return "", refuse("refusing to read %s: it leads to %s, inside a Git folder", path, real)
+				return "", refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
 			}
 			if err := checkIgnoredTarget(path, abs, real); err != nil {
 				return "", err
@@ -194,7 +207,7 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 			return real, nil
 		}
 	}
-	return "", refuse("refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
+	return "", refuseRead(path, "refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
 }
 
 // checkIgnoredTarget refuses path, found at abs, when the file itself
@@ -218,7 +231,7 @@ func checkIgnoredTarget(path, abs, real string) error {
 		return nil
 	}
 	if gitquery.Ignored(filepath.Dir(real), real) && !gitquery.Ignored(filepath.Dir(entry), entry) {
-		return refuse("refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
+		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
 	}
 	return nil
 }

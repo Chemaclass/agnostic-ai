@@ -14,6 +14,10 @@ func lintCodexPermissions(targets []string, cfg *config.Config, b spec.Bundle) (
 		return nil, nil
 	}
 	mismatches, err := codex.PermissionPolicyDrift(b.For("codex").Settings, cfg)
+	if linkRefused(err) {
+		// LINT053 reports the refused file.
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("codex: %w", err)
 	}
