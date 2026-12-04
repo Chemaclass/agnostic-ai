@@ -274,27 +274,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		return dataStreamRefusal(path)
 	}
 	content = s.collisionWinner(path, content)
-	s.mu.Lock()
-	capturing := s.capturing
-	backup := s.backup
-	recording := s.recording
-	detailing := s.detailing
-	transacting := s.transacting
-	if capturing {
-		file := CapturedFile{Path: path, Content: content, GeneratedOnly: generatedOnly}
-		if enforceMode {
-			file.Mode = mode
-		}
-		s.captured = append(s.captured, file)
-	}
-	if recording {
-		s.recorded = append(s.recorded, path)
-	}
-	if _, watched := s.planned[path]; watched {
-		s.planned[path] = &content
-	}
-	s.mu.Unlock()
-
+	capturing, backup, detailing, transacting := s.recordWriteIntent(path, content, mode, enforceMode, generatedOnly)
 	if capturing {
 		return nil
 	}
@@ -485,6 +465,30 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		s.mu.Unlock()
 	}
 	return nil
+}
+
+func (s *Session) recordWriteIntent(path, content string, mode os.FileMode, enforceMode, generatedOnly bool) (capturing, backup, detailing, transacting bool) {
+	s.mu.Lock()
+	capturing = s.capturing
+	backup = s.backup
+	recording := s.recording
+	detailing = s.detailing
+	transacting = s.transacting
+	if capturing {
+		file := CapturedFile{Path: path, Content: content, GeneratedOnly: generatedOnly}
+		if enforceMode {
+			file.Mode = mode
+		}
+		s.captured = append(s.captured, file)
+	}
+	if recording {
+		s.recorded = append(s.recorded, path)
+	}
+	if _, watched := s.planned[path]; watched {
+		s.planned[path] = &content
+	}
+	s.mu.Unlock()
+	return capturing, backup, detailing, transacting
 }
 
 func (s *Session) refuseHandWrittenFile(cur *onDisk, content string) error {

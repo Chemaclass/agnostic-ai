@@ -307,7 +307,21 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			return fmt.Errorf("marshal %s key %s: %w", path, k, err)
 		}
 	}
-	released = append(released, s.dropStaleClaims(path, doc, func(keyPath []string) bool {
+	released = append(released, s.dropStaleJSONClaims(path, doc, keys, nested)...)
+	raw, err := MarshalJSONIndent(doc)
+	if err != nil {
+		return fmt.Errorf("marshal %s: %w", path, err)
+	}
+	if replacedHand {
+		if err := s.saveReplacedHandValue(path, dryRun); err != nil {
+			return err
+		}
+	}
+	return s.WriteMergedJSON(path, string(raw)+"\n", owned, released, dryRun)
+}
+
+func (s *Session) dropStaleJSONClaims(path string, doc *OrderedJSON, keys map[string]any, nested map[string]bool) [][]string {
+	return s.dropStaleClaims(path, doc, func(keyPath []string) bool {
 		value, set := keys[keyPath[0]]
 		if !set {
 			return false
@@ -330,17 +344,7 @@ func (s *Session) mergeJSONFile(path string, keys map[string]any, nested map[str
 			return set
 		}
 		return child
-	}, nil)...)
-	raw, err := MarshalJSONIndent(doc)
-	if err != nil {
-		return fmt.Errorf("marshal %s: %w", path, err)
-	}
-	if replacedHand {
-		if err := s.saveReplacedHandValue(path, dryRun); err != nil {
-			return err
-		}
-	}
-	return s.WriteMergedJSON(path, string(raw)+"\n", owned, released, dryRun)
+	}, nil)
 }
 
 // claimedUnder reports whether the last sync claimed key or a value
