@@ -134,7 +134,7 @@ var lintCodes = map[string]lintCode{
 	"LINT008": {
 		Severity: lintError,
 		Title:    "MCP server without command or url, or with an unknown type",
-		Cause:    "A stdio MCP server lacks `command:`, an `http`, `sse`, or `ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, or one of the aliases `local` (stdio), `streamable-http` and `remote` (http). `x-<target>` cannot set either reserved field.",
+		Cause:    "A stdio MCP server lacks `command:`, an `http`, `sse`, or `ws` one lacks `url:`, or `type:` is not `stdio`, `http`, `sse`, `ws`, or one of the aliases `local` (stdio), `streamable-http` and `remote` (http). `x-<target>` cannot set either reserved field. A command list is valid for Vibe. Lint warns when another enabled MCP target skips that list. Pi rejects the list and stops sync.",
 		Fix:      "Set `command:` for stdio servers or `url:` for remote ones at the top level of the MCP spec. Use one of the listed types.",
 	},
 	"LINT009": {

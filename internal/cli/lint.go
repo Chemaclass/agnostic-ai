@@ -636,6 +636,28 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 		if value, _ := e.Meta[field].(string); value != "" {
 			continue
 		}
+		if field == "command" {
+			accepted, skipped := mcpCommandListTargets(e, targets)
+			if accepted {
+				if len(skipped) > 0 {
+					severity := lintWarn
+					// Pi refuses a server without a text command or URL.
+					if slices.Contains(skipped, "pi") {
+						severity = lintError
+					}
+					out = append(out, lintFinding{
+						Code:     "LINT008",
+						Severity: severity,
+						Path:     e.Path,
+						Message: fmt.Sprintf(
+							"MCP server %q uses a list for `command:`. %s cannot use the list. Write the program as text and its arguments under `args:` to use it on those targets",
+							e.Name, strings.Join(skipped, ", "),
+						),
+					})
+				}
+				continue
+			}
+		}
 		if kind := wrongValueKind(e.Meta[field]); kind != "" && kind != "empty" {
 			fix := "write it as text"
 			if field == "command" && kind == "a list" {
@@ -663,6 +685,31 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 		})
 	}
 	return out
+}
+
+func mcpCommandListTargets(entry spec.Entry, targets []string) (accepted bool, skipped []string) {
+	words, _ := entry.Meta["command"].([]any)
+	if len(words) == 0 {
+		return false, nil
+	}
+	for i, word := range words {
+		text, ok := word.(string)
+		if !ok || i == 0 && strings.TrimSpace(text) == "" {
+			return false, nil
+		}
+	}
+	for _, target := range targets {
+		if _, ok := targetsSupportingKind[spec.KindMCP][target]; !ok || !entry.EmitsTo(target) {
+			continue
+		}
+		if adapters.AcceptsMCPCommandList(target) {
+			accepted = true
+		} else {
+			skipped = append(skipped, target)
+		}
+	}
+	slices.Sort(skipped)
+	return accepted, slices.Compact(skipped)
 }
 
 func onlyPiMCP(entry spec.Entry, targets []string) bool {
