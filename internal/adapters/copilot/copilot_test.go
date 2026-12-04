@@ -636,6 +636,46 @@ func TestEmit_NativeMCPClientSettingsKeepEditorShape(t *testing.T) {
 	}
 }
 
+func TestEmit_MCPInvalidOptionNoteIsSharedByCLIOutputs(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	var warnings strings.Builder
+	notes := emit.NewNotes(&warnings)
+	cfg := &config.Config{
+		OnUnsupported: "silent",
+		Outputs:       map[string]config.Output{"copilot": {RootMCPFile: ".mcp.json"}},
+	}
+	entries := []spec.Entry{{
+		Kind: spec.KindMCP,
+		Name: "srv",
+		Meta: map[string]any{"command": "server", "deferTools": "sometimes"},
+	}}
+	adapter := New()
+	if err := adapter.Emit(emit.NewSession(notes), spec.NewBundle(entries), cfg, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{".github/mcp.json", ".mcp.json", ".vscode/mcp.json"} {
+		if got := adaptertest.ReadFile(t, filepath.Join(dir, path)); strings.Contains(got, `"deferTools"`) {
+			t.Errorf("%s includes the rejected option: %s", path, got)
+		}
+	}
+	const want = `copilot: MCP "srv" deferTools "sometimes" must be one of auto, never`
+	notes.FlushCoverageNotes()
+	if got := warnings.String(); strings.Count(got, want) != 1 || strings.Count(got, "\n") != 1 {
+		t.Errorf("want one project note containing %q, got %q", want, got)
+	}
+
+	warnings.Reset()
+	servers := adapter.UserMCPServers(entries, notes)
+	server, ok := servers["srv"].(map[string]any)
+	if !ok || server["deferTools"] != nil || server["command"] != "server" {
+		t.Errorf("unexpected user server: %v", servers)
+	}
+	notes.FlushCoverageNotes()
+	if got := warnings.String(); strings.Count(got, want) != 1 || strings.Count(got, "\n") != 1 {
+		t.Errorf("want one user note containing %q, got %q", want, got)
+	}
+}
+
 func TestEmit_SkillPreapprovesOnlyEquivalentTools(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	notes := adaptertest.SwapNoteWarner(t)

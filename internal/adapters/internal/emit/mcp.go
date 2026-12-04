@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -449,11 +451,8 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		if timeout, ok := IntField(e.Meta, "timeout"); ok {
 			out["timeout"] = timeout
 		}
-		for _, key := range []string{"deferTools", "filterMapping"} {
-			if v := stringField(e.Meta, key); slices.Contains(o.copilotCLIEnums[key], v) {
-				out[key] = v
-			}
-		}
+		o.addCopilotMCPEnum(out, e, "deferTools")
+		o.addCopilotMCPEnum(out, e, "filterMapping")
 		if ms, ok := wholeNumber(e.Meta["slowConnectionThresholdMs"]); ok && ms > 0 && ms <= math.MaxInt32 {
 			out["slowConnectionThresholdMs"] = ms
 		}
@@ -475,9 +474,7 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 			if scopes, ok := strictStringSlice(e.Meta, "oauthScopes"); ok {
 				out["oauthScopes"] = scopes
 			}
-			if grant := stringField(e.Meta, "oauthGrantType"); slices.Contains(o.copilotCLIEnums["oauthGrantType"], grant) {
-				out["oauthGrantType"] = grant
-			}
+			o.addCopilotMCPEnum(out, e, "oauthGrantType")
 			if v, ok := e.Meta["oauthPublicClient"].(bool); ok {
 				out["oauthPublicClient"] = v
 			}
@@ -492,6 +489,20 @@ func buildServer(e spec.Entry, schema MCPSchema, o mcpOptions) map[string]any {
 		addFactoryMCPFields(out, e.Meta, transport)
 	}
 	return out
+}
+
+func (o mcpOptions) addCopilotMCPEnum(out map[string]any, e spec.Entry, key string) {
+	allowed := o.copilotCLIEnums[key]
+	value, ok := e.Meta[key].(string)
+	if !ok || len(allowed) == 0 {
+		return
+	}
+	if slices.Contains(allowed, value) {
+		out[key] = value
+		return
+	}
+	o.notes.Project(fmt.Sprintf("copilot: MCP %q %s %q must be one of %s, so no %s is written",
+		preview.RedactText(e.Name), key, preview.RedactText(value), strings.Join(allowed, ", "), key))
 }
 
 // wholeNumber reads an integer-valued number, rejecting fractions.
