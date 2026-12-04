@@ -459,10 +459,13 @@ func (s *Session) readExistingJSON(path string, dryRun bool) (*OrderedJSON, erro
 	}
 	doc.leadingBOM = bytes.HasPrefix(data, []byte("\xef\xbb\xbf"))
 	if hadComments && !s.IsCapturing() {
-		s.Notes().Warnf(
-			"%s: comments are not preserved across a sync; every key is kept, the comments are dropped\n", path)
+		s.Notes().warnDroppedComments(path)
 	}
 	return doc, nil
+}
+
+func (n *Notes) warnDroppedComments(path string) {
+	n.Warnf("%s: comments are not preserved across a sync; every key is kept, the comments are dropped\n", path)
 }
 
 // ProvenanceMarker is the substring agnostic-ai writes into every
