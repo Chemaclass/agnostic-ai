@@ -1027,10 +1027,12 @@ func TestMCPDocument_CopilotNativeClientSettings(t *testing.T) {
 }
 
 func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
+	var warnings strings.Builder
+	notes := NewNotes(&warnings)
 	enums := map[string][]string{
-		"deferTools":     {"never"},
-		"filterMapping":  {"markdown"},
-		"oauthGrantType": {"client_credentials"},
+		"deferTools":     {"auto", "never"},
+		"filterMapping":  {"none", "markdown", "hidden_characters"},
+		"oauthGrantType": {"authorization_code", "client_credentials"},
 	}
 	extras := map[string]any{
 		"oauthClientId": "abc", "oauthScopes": []any{"read"}, "oauthPublicClient": false,
@@ -1038,8 +1040,9 @@ func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
 		"slowConnectionThresholdMs": 5000, "disableToolCache": true, "oidc": true,
 	}
 	build := func(transport string, x map[string]any) map[string]any {
+		t.Helper()
 		meta := map[string]any{"type": transport, "command": "server", "url": "https://example.invalid/mcp", "x-copilot": x}
-		got, err := MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras(enums))
+		got, err := notes.MCPDocument([]spec.Entry{{Kind: spec.KindMCP, Name: "probe", Meta: meta}}, MCPSchemaServersMap, WithCopilotCLIMCPExtras(enums))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1074,6 +1077,11 @@ func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
 		if got["oauthPublicClient"] != false {
 			t.Errorf("false lost: %v", got)
 		}
+		for key := range enums {
+			if got[key] != extras[key] {
+				t.Errorf("%s %s = %v, want %v", transport, key, got[key], extras[key])
+			}
+		}
 	}
 	local := build("stdio", extras)
 	has(local, "disableToolCache", "deferTools", "filterMapping", "slowConnectionThresholdMs", "oidc")
@@ -1088,10 +1096,30 @@ func TestMCPDocument_CopilotNativeExtraServerFields(t *testing.T) {
 		t.Errorf("whole float dropped: %v", got)
 	}
 	lacks(build("http", map[string]any{"oauthScopes": []any{"read", 1}}), "oauthScopes")
+	lacks(build("stdio", map[string]any{"oauthGrantType": "password", "filterMapping": map[string]any{"tool": "none"}}), "oauthGrantType", "filterMapping")
+	notes.FlushCoverageNotes()
+	if warnings.Len() > 0 {
+		t.Errorf("unexpected notes for valid, non-text, or inapplicable options: %s", &warnings)
+	}
+	warnings.Reset()
 
 	bad := build("http", map[string]any{
-		"oauthScopes": []any{}, "oauthPublicClient": "no", "oauthGrantType": "password", "deferTools": "x",
-		"filterMapping": "other", "slowConnectionThresholdMs": 0, "oidc": "yes",
+		"oauthScopes": []any{}, "oauthPublicClient": "no", "oauthGrantType": "password", "deferTools": "sometimes",
+		"filterMapping": "other\nnext", "slowConnectionThresholdMs": 0, "oidc": "yes",
 	})
 	lacks(bad, "oauthScopes", "oauthPublicClient", "oauthGrantType", "deferTools", "filterMapping", "slowConnectionThresholdMs", "oidc")
+	notes.FlushCoverageNotes()
+	want := []string{
+		`copilot: MCP "probe" deferTools "sometimes" must be one of auto, never`,
+		`copilot: MCP "probe" filterMapping "other\nnext" must be one of none, markdown, hidden_characters`,
+		`copilot: MCP "probe" oauthGrantType "password" must be one of authorization_code, client_credentials`,
+	}
+	for _, line := range want {
+		if !strings.Contains(warnings.String(), line) {
+			t.Errorf("missing note %q in %s", line, &warnings)
+		}
+	}
+	if count := strings.Count(warnings.String(), "\n"); count != len(want) {
+		t.Errorf("got %d lines, want %d notes: %s", count, len(want), &warnings)
+	}
 }
