@@ -54,6 +54,7 @@ func init() {
 	emit.InlineRulesFor = inlineRulesFor
 	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
 	emit.RulesImportDirFor = rulesImportDirFor
+	emit.FileImportSupportFor = fileImportSupportFor
 }
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
@@ -514,6 +515,12 @@ func StripBuiltinSkills(body string) string {
 // layer).
 func SupportsFileImports(target string) bool {
 	return emit.SupportsFileImports(target)
+}
+
+func fileImportSupportFor(target string) bool {
+	adapter, _ := Get(target)
+	reader, ok := adapter.(interface{ SupportsFileImports() bool })
+	return ok && reader.SupportsFileImports()
 }
 
 type ImportSpan = emit.ImportSpan
