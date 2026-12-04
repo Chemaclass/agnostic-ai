@@ -85,6 +85,7 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 <summary>Source paths, entry points, and valid sources</summary>
 
 - An absolute source path keeps its own destination. Links at the destination are kept, also in dry-run. A dangling link fails with its path. A conflict or interrupt restores writes made through symlinks and hard links.
+- `--dry-run` stops on a spec or instructions file that is a link leading outside the project, as `sync` does, and names the link and where it leads. It also stops before it shows the current content of a file it would write in a spec folder, such as an overlay, when that file is a link leading outside the project and the spec folders, since a real import refuses to write through it. The plan never shows the linked text.
 - The search for nested config skips git-ignored directories, directories with their own `.git`, and `node_modules/`.
 - Each source adds to `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level instructions file that it lacks. A fenced `AGNOSTIC_AI.md` stays when the entry point matches what sync would write from it. Otherwise import overwrites it and warns.
 - If another entry point holds different hand-written content (an `AGENTS.md` next to `CLAUDE.md`), import warns that `sync` would overwrite it. Merge it into `.agnostic-ai/AGNOSTIC_AI.md` first. `import all` merges a root `AGENTS.md` itself, and there is no warning for a file a later source of the same run merges.

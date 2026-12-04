@@ -18,6 +18,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -277,6 +278,9 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	tree := loadImportTree(project)
 	copied, err := copyImportPreviewTree(project, shadow, tree, importPreviewKeeps(project))
 	if err != nil {
+		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			return rec, err
+		}
 		return rec, fmt.Errorf("copy project for preview: %w", err)
 	}
 	defer holdAppliedImportPreviewFiles(shadow, copied.files)()
@@ -373,7 +377,10 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 			return importPreview{}, fmt.Errorf("%s: %w", path, err)
 		}
 		e.after = after
-		before, err := os.ReadFile(config.ResolveSourcePath(project, native))
+		before, err := readImportPreviewBefore(project, config.ResolveSourcePath(project, native), specDirs)
+		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			return importPreview{}, err
+		}
 		switch {
 		case err == nil:
 			e.existed, e.before = true, before
@@ -393,6 +400,25 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		return preview.entries[i].path < preview.entries[j].path
 	})
 	return preview, nil
+}
+
+// readImportPreviewBefore reads the current bytes of the destination
+// file, which the preview prints. A file in a spec directory that is a
+// link leading outside the project and the spec directories is refused,
+// as sync refuses it and a real import refuses to write through it: the
+// copy may hold it as a plain file, as when a spec folder links to
+// another folder of the project, so only this read sees the link.
+func readImportPreviewBefore(project, file string, specDirs []string) ([]byte, error) {
+	if !inSpecDir(file, specDirs) {
+		return os.ReadFile(file)
+	}
+	roots := []string{project, filepath.Join(project, defaultProjectUser), filepath.Join(project, agnosticOverlayDir)}
+	for _, dir := range specDirs {
+		if dir = filepath.FromSlash(dir); filepath.IsAbs(dir) {
+			roots = append(roots, dir)
+		}
+	}
+	return config.ReadLinkedFile(file, roots...)
 }
 
 func importContentHolders(sources []string, proposals map[string][]byte, content []byte) []string {
@@ -531,6 +557,50 @@ type previewKeep struct {
 	// toolDirs are tool folder names such as `.cursor`, kept at any depth
 	// because sync writes scoped output into them.
 	toolDirs map[string]bool
+	// specs are the project-relative source directories sync loads spec
+	// files from, the local layer's included.
+	specs []previewSpecDir
+}
+
+// previewSpecDir is a source directory of one spec kind, slash-form and
+// relative to the project, with the layer folder its specs belong to.
+type previewSpecDir struct {
+	dir, layer string
+	kind       spec.Kind
+}
+
+// specFileExts is the extension of the spec files sync loads per kind.
+var specFileExts = map[spec.Kind]string{
+	spec.KindAgent: ".md", spec.KindSkill: ".md", spec.KindRule: ".md", spec.KindCommand: ".md",
+	spec.KindReview: ".md", spec.KindIgnore: ".md", spec.KindHook: ".yaml", spec.KindMCP: ".yaml",
+	spec.KindSettings: ".yaml", spec.KindEnvironment: ".yaml",
+}
+
+// linkRoots returns the folders sync lets the project file rel, in slash
+// form, lead into when it loads rel as a spec or instructions file, and
+// false for a file it does not load that way. A root that is a link
+// counts at its target.
+func (k previewKeep) linkRoots(rel string) ([]string, bool) {
+	if rel == adapters.AgnosticEntryPointPath || rel == adapters.ProjectLocalEntryPointPath {
+		return []string{".", path.Dir(rel), config.SourceBaseDir}, true
+	}
+	// The deepest matching folder wins, so nested sources give one answer.
+	var match *previewSpecDir
+	for i, d := range k.specs {
+		sub, ok := strings.CutPrefix(rel, d.dir+"/")
+		if !ok || path.Ext(rel) != specFileExts[d.kind] || (match != nil && len(d.dir) <= len(match.dir)) {
+			continue
+		}
+		// A skill folder's other files are assets sync never loads as specs.
+		if d.kind == spec.KindSkill && strings.Contains(sub, "/") && path.Base(sub) != "SKILL.md" {
+			continue
+		}
+		match = &k.specs[i]
+	}
+	if match == nil {
+		return nil, false
+	}
+	return []string{".", match.dir, match.layer, config.SourceBaseDir}, true
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -542,9 +612,9 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) {
+	add := func(p string) string {
 		if p == "" {
-			return
+			return ""
 		}
 		if filepath.IsAbs(p) {
 			rel, inside := pathBelow(projectAbs, p)
@@ -552,16 +622,18 @@ func importPreviewKeeps(project string) previewKeep {
 				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
-				return
+				return ""
 			}
 			p = rel
 		}
 		p = strings.TrimSuffix(filepath.ToSlash(filepath.Clean(p)), "/")
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
-			return
+			return ""
 		}
 		paths[p] = true
+		return p
 	}
+
 	tool := func(p string) {
 		if dir := firstSegment(p); strings.HasPrefix(dir, ".") {
 			keep.toolDirs[dir] = true
@@ -574,9 +646,13 @@ func importPreviewKeeps(project string) previewKeep {
 			tool(m)
 		}
 	}
-	s := cfg.Sources
-	for _, p := range []string{s.Agents, s.Skills, s.Rules, s.Hooks, s.MCPs, s.Commands, s.Settings, s.Reviews, s.Environments, s.Ignore} {
-		add(p)
+	for kind, dir := range sourceDirsByKind(cfg.Sources) {
+		if dir = add(dir); dir != "" {
+			keep.specs = append(keep.specs, previewSpecDir{dir: dir, layer: ".", kind: kind})
+		}
+	}
+	for kind, dir := range sourceDirsByKind(defaultLayerSources()) {
+		keep.specs = append(keep.specs, previewSpecDir{dir: defaultProjectUser + "/" + dir, layer: defaultProjectUser, kind: kind})
 	}
 	for _, t := range allTargets {
 		for _, a := range adapters.NativeArtifactsFor(t.Name, cfg) {
@@ -834,6 +910,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	if !info.IsDir() {
 		if outside {
+			if err := c.checkLinkedRead(target); err != nil {
+				return err
+			}
 			c.noteOutside(target)
 		}
 		return c.copyFile(resolved, target, info)
@@ -860,6 +939,30 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	c.detached, c.outside = true, c.outside || outside
 	return c.copyDir(resolved, target)
+}
+
+// checkLinkedRead refuses, as sync does, a project file at target in the
+// copy that is a link leading outside the project, when sync loads it as
+// a spec or instructions file under the link rule (see
+// config.CheckLinkedRead). Copied as a plain file, it would pass the
+// check in the copy. The copy runs from the project folder, so the
+// refusal names the file as sync does.
+func (c previewCopier) checkLinkedRead(target string) error {
+	if c.sourceCopy {
+		return nil
+	}
+	rel, err := filepath.Rel(c.dstRoot, target)
+	if err != nil {
+		return nil
+	}
+	roots, ok := c.keep.linkRoots(filepath.ToSlash(rel))
+	if !ok {
+		return nil
+	}
+	for i, root := range roots {
+		roots[i] = filepath.FromSlash(root)
+	}
+	return config.CheckLinkedRead(rel, roots...)
 }
 
 // copyDanglingLink keeps a link that points at nothing as a link that
