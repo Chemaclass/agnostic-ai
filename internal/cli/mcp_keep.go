@@ -55,8 +55,12 @@ func unledgeredMCPFiles(renders *targetRenders, cfg *config.Config, targets, led
 // --backup replaces the file when its `<path>.bak` is free, and
 // --keep-edits leaves out a file Git tracks with edits.
 func keepHandWrittenMCPFiles(renders *targetRenders, cfg *config.Config, targets, ledgered []string, backup, keepEdits bool) error {
+	return keepHandWrittenMCPOutputs(cfg, unledgeredMCPFiles(renders, cfg, targets, ledgered), backup, keepEdits)
+}
+
+func keepHandWrittenMCPOutputs(cfg *config.Config, files []unledgeredMCPFile, backup, keepEdits bool) error {
 	var stop handWrittenStop
-	for _, f := range unledgeredMCPFiles(renders, cfg, targets, ledgered) {
+	for _, f := range files {
 		if keepEdits {
 			if sum := committedSum(f.path); sum != "" && fileSum(f.path) != sum {
 				continue
