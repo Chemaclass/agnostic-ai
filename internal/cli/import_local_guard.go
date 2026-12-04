@@ -40,6 +40,8 @@ type localImportGuard struct {
 	cfg *config.Config
 	// source is the target the running importer reads, or "".
 	source string
+	// root is the project, absolute.
+	root string
 	// overlays maps an overlay file, absolute, to the kind whose specs
 	// sync renders into the native file the overlay captures.
 	overlays map[string]spec.Kind
@@ -166,12 +168,17 @@ func newLocalImportGuard(root string, cfg *config.Config) (*localImportGuard, er
 	if len(entries) == 0 && len(shared) == 0 {
 		return nil, nil
 	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", root, err)
+	}
 	g := &localImportGuard{
 		dirs:            map[string]spec.Kind{},
 		names:           map[spec.Kind]map[string]bool{},
 		hooks:           newHookOwners(local.Hooks, cfg),
 		sharedHooks:     newHookOwners(shared, cfg),
 		cfg:             cfg,
+		root:            absRoot,
 		overlays:        map[string]spec.Kind{},
 		skipped:         map[string]bool{},
 		builtinLabels:   builtinLabels,
@@ -310,7 +317,18 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
 	}
-	prior, err := os.ReadFile(abs)
+	read := os.ReadFile
+	if _, overlay := g.overlays[abs]; overlay {
+		// The rule sync reads an overlay under: inside the project, the
+		// spec folder or the overlays folder, each counted at its target.
+		read = func(path string) ([]byte, error) {
+			return config.ReadLinkedFile(path, g.root, filepath.Join(g.root, config.SourceBaseDir), filepath.Join(g.root, agnosticOverlayDir))
+		}
+	}
+	prior, err := read(abs)
+	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
 	}
