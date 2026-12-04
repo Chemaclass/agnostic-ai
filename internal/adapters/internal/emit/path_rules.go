@@ -7,16 +7,13 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
-// pathRuleTargets maps each target that lazy-loads `paths:` rules from its
-// own rules directory to the entry point that keeps its unscoped rules.
-// A moved entry point can have other readers, so rules stay inlined there.
-var pathRuleTargets = map[string]string{"qwen": "QWEN.md"}
+// PathRuleEntryPointFor looks up the native entry point of a target that lazy-loads path rules.
+var PathRuleEntryPointFor = func(string) string { return "" }
 
 // PathRulePatterns returns the file patterns target loads r for from its
-// rules directory, or nil when r belongs in the entry point.
-func PathRulePatterns(cfg *config.Config, target string, r spec.Entry) []string {
-	entry, ok := pathRuleTargets[target]
-	if !ok || HasLegacyRulesFile(cfg, target) || cfg != nil && EntryPointPath(cfg, target) != entry || r.EffectiveScope() != "" {
+// rules directory. A moved entry point can have other readers, so rules stay inlined there.
+func PathRulePatterns(cfg *config.Config, target, nativeEntryPoint string, r spec.Entry) []string {
+	if nativeEntryPoint == "" || HasLegacyRulesFile(cfg, target) || cfg != nil && EntryPointPath(cfg, target) != nativeEntryPoint || r.EffectiveScope() != "" {
 		return nil
 	}
 	m := ResolveMeta(r.Meta, target)

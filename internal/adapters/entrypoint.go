@@ -55,6 +55,7 @@ func init() {
 	emit.LoadsEntryPointRulesFor = loadsEntryPointRules
 	emit.RulesImportDirFor = rulesImportDirFor
 	emit.FileImportSupportFor = fileImportSupportFor
+	emit.PathRuleEntryPointFor = pathRuleEntryPointFor
 }
 
 func rulesFileSupportFor(target string) (writes, builtin bool) {
@@ -318,6 +319,15 @@ func inlineRulesFor(target string) bool {
 	adapter, _ := Get(target)
 	inliner, ok := adapter.(interface{ InlinesRulesIntoEntryPoint() bool })
 	return ok && inliner.InlinesRulesIntoEntryPoint()
+}
+
+func pathRuleEntryPointFor(target string) string {
+	adapter, _ := Get(target)
+	reader, ok := adapter.(interface{ PathRuleEntryPoint() string })
+	if !ok {
+		return ""
+	}
+	return reader.PathRuleEntryPoint()
 }
 
 // EntryPointRuleInliner returns the target whose inlined rules block
