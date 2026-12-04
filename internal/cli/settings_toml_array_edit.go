@@ -22,6 +22,8 @@ type tomlArrayRecord struct {
 	index int
 }
 
+type tomlArrayEdits struct{ remove, replace, add []string }
+
 func decodeTOMLDocument(path string, data []byte) (map[string]any, error) {
 	doc := map[string]any{}
 	if _, err := toml.Decode(strings.TrimPrefix(string(data), "\xef\xbb\xbf"), &doc); err != nil {
@@ -143,20 +145,20 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		}
 	}
 	m := userSettingsMerge{owned: map[string]any{}}
-	var remove, replace, add []string
+	var edits tomlArrayEdits
 	for _, name := range slices.Sorted(maps.Keys(want)) {
 		value := want[name]
 		have, present := current[name]
 		old, owned := previous[name]
 		switch {
 		case !present:
-			add = append(add, name)
+			edits.add = append(edits.add, name)
 		case sameSetting(have.value, value):
 			if !owned {
 				m.adopted = append(m.adopted, parent+"."+name)
 			}
 		case owned && sameSetting(have.value, old):
-			replace = append(replace, name)
+			edits.replace = append(edits.replace, name)
 		default:
 			return m, nil, fmt.Errorf("%s: %s.%s differs from the managed value; import it or make the spec match before syncing", path, parent, name)
 		}
@@ -170,12 +172,12 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 			if !sameSetting(have.value, old) {
 				return m, nil, fmt.Errorf("%s: %s.%s was edited outside agnostic-ai; import or remove it before syncing", path, parent, name)
 			}
-			remove = append(remove, name)
+			edits.remove = append(edits.remove, name)
 		} else {
 			delete(nextLayouts, name)
 		}
 	}
-	if len(remove)+len(replace)+len(add) == 0 {
+	if len(edits.remove)+len(edits.replace)+len(edits.add) == 0 {
 		return m, nextLayouts, nil
 	}
 	if inline {
@@ -183,7 +185,7 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 	}
 	result := slices.Clone(data)
 	// Reverse file order lets provenance hashes restore several appended entries.
-	slices.SortFunc(remove, func(a, b string) int { return current[b].spans[0].start - current[a].spans[0].start })
+	slices.SortFunc(edits.remove, func(a, b string) int { return current[b].spans[0].start - current[a].spans[0].start })
 	splice := func(name string, fragment []byte, removing bool) error {
 		now, _, err := scan(result)
 		if err != nil {
@@ -213,14 +215,14 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		}
 		return nil
 	}
-	for _, name := range remove {
+	for _, name := range edits.remove {
 		if err := splice(name, nil, true); err != nil {
 			return m, nil, err
 		}
 		delete(transitioned, name)
 		m.changes = append(m.changes, "remove [["+parent+"]] "+name)
 	}
-	for _, name := range replace {
+	for _, name := range edits.replace {
 		fragment, err := encodeTOMLArrayRecord(parent, want[name])
 		if err != nil {
 			return m, nil, err
@@ -234,7 +236,7 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		transitioned[name] = jsonRoundTrip(want[name])
 		m.changes = append(m.changes, "replace [["+parent+"]] "+name)
 	}
-	for _, name := range add {
+	for _, name := range edits.add {
 		fragment, err := encodeTOMLArrayRecord(parent, want[name])
 		if err != nil {
 			return m, nil, err
@@ -257,41 +259,8 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		transitioned[name] = jsonRoundTrip(want[name])
 		m.changes = append(m.changes, "add [["+parent+"]] "+name)
 	}
-	after, err := decodeTOMLDocument(path, result)
-	if err != nil {
+	if err := verifyTOMLArrayEdit(path, parent, result, original, current, want, edits); err != nil {
 		return m, nil, err
-	}
-	beforeRecords, err := nativeTOMLRecords(path, parent, original[parent])
-	if err != nil {
-		return m, nil, err
-	}
-	expected := []map[string]any{}
-	for i, r := range beforeRecords {
-		name := ""
-		for id, record := range current {
-			if record.index == i {
-				name = id
-				break
-			}
-		}
-		if slices.Contains(remove, name) {
-			continue
-		}
-		if slices.Contains(replace, name) {
-			r = want[name]
-		}
-		expected = append(expected, r)
-	}
-	for _, name := range add {
-		expected = append(expected, want[name])
-	}
-	if len(expected) > 0 {
-		original[parent] = expected
-	} else {
-		delete(original, parent)
-	}
-	if !sameSetting(original, after) {
-		return m, nil, fmt.Errorf("%s: editing [[%s]] changed unrelated TOML values; move entries to separate native tables first", path, parent)
 	}
 	final, _, err := scan(result)
 	if err != nil {
@@ -317,6 +286,46 @@ func mergeTOMLArrayRecords(path string, data []byte, parent string, want map[str
 		m.data = []byte{}
 	}
 	return m, nextLayouts, nil
+}
+
+func verifyTOMLArrayEdit(path, parent string, result []byte, original map[string]any, current map[string]tomlArrayRecord, want map[string]map[string]any, edits tomlArrayEdits) error {
+	after, err := decodeTOMLDocument(path, result)
+	if err != nil {
+		return err
+	}
+	beforeRecords, err := nativeTOMLRecords(path, parent, original[parent])
+	if err != nil {
+		return err
+	}
+	expected := []map[string]any{}
+	for i, r := range beforeRecords {
+		name := ""
+		for id, record := range current {
+			if record.index == i {
+				name = id
+				break
+			}
+		}
+		if slices.Contains(edits.remove, name) {
+			continue
+		}
+		if slices.Contains(edits.replace, name) {
+			r = want[name]
+		}
+		expected = append(expected, r)
+	}
+	for _, name := range edits.add {
+		expected = append(expected, want[name])
+	}
+	if len(expected) > 0 {
+		original[parent] = expected
+	} else {
+		delete(original, parent)
+	}
+	if !sameSetting(original, after) {
+		return fmt.Errorf("%s: editing [[%s]] changed unrelated TOML values; move entries to separate native tables first", path, parent)
+	}
+	return nil
 }
 
 func namedTOMLRecords(path string, records []map[string]any) (map[string]map[string]any, error) {

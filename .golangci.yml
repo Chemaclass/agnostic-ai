@@ -24,6 +24,8 @@ run:
 #   noctx 405 (357), contextcheck 17: needs a cancellation design first.
 #   prealloc 155, mirror 25: performance changes need a benchmark first.
 
+# funlen: 7 production functions over 200 lines before extraction.
+
 linters:
   default: none
   enable:
@@ -59,6 +61,7 @@ linters:
     - copyloopvar
     - unconvert
     - usestdlibvars
+    - funlen
     - depguard
   settings:
     depguard:
@@ -68,6 +71,10 @@ linters:
           deny:
             - pkg: 'gopkg.in/yaml.v3$'
               desc: Use go.yaml.in/yaml/v3 instead.
+    funlen:
+      lines: 210
+      statements: -1
+      ignore-comments: false
     modernize:
       disable:
         # omitzero would change JSON output.
@@ -94,6 +101,9 @@ linters:
   exclusions:
     generated: lax
     rules:
+      - path: _test\.go$
+        linters:
+          - funlen
       # Test helpers keep a fixed argument at each call so every test reads
       # on its own.
       - path: _test\.go

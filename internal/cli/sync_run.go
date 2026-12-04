@@ -283,31 +283,10 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 	// reports as a failed run but never undoes them (see writesCompleted
 	// above).
 	writesCompleted = true
-	base := specSums(cfg, b, cfg.Targets)
-	w.report.specs = diffSpecSums(specBaseline{prev.SpecSums, prev.SpecTargets}, base, bundleSpecKeys(b))
-	// A partial run leaves other targets on older specs; keep the old
-	// baseline so the run that updates them still names the change.
-	ledger.specSums, ledger.specTargets = prev.SpecSums, prev.SpecTargets
-	if coversAllConfiguredTargets(w.emitted, cfg.Targets) {
-		ledger.specSums, ledger.specTargets = base.sums, base.targets
-	}
+	w.recordSpecBaseline(&ledger, cfg, b, prev)
 	ledger.specFileSums = syncedSpecFileSums(root, prev.SpecFileSums, b, importProvenanceTargets(emits, targetSessions, mainSess), cfg)
 	ledger.importedFiles = prev.ImportedFiles
-	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr)
-	if untrackSkipped {
-		out.keptf("%s %s\n", out.bang(), untrackSkippedNote)
-	}
-	w.report.untracked = untracked
-	if len(untracked) > 0 && out.verbosity < levelDefault {
-		out.keptf("  %s %s\n", out.bang(), untrackPullAdvice)
-	}
-	if untrackErr != nil {
-		untrackErr = fmt.Errorf("untrack: %w", untrackErr)
-	}
-	w.report.trackedIgnored = trackedIgnored
-	if out.verbosity >= levelDefault {
-		w.report.pending = removeMatching(gitPending(root, w.report.changedPaths()), w.report.trackedIgnored)
-	}
+	untrackErr := w.reportGitChanges(root, cfg, ledger.outputs, applied, opts.untrack, sweepErr, out)
 	recordModelAliases(&ledger, prev.ModelAliases, w.emitted, printKept, out)
 	ledger.backups = backups
 	digest, notesDigest := drops.record(&ledger, w.emitted, !allTargets)
@@ -542,6 +521,36 @@ func (w *passWrites) untrackAfter(root string, cfg *config.Config, outputs []str
 	}
 	removed, err = gitRmCached(root, stillTracked)
 	return removeMatching(stillTracked, removed), removed, false, err
+}
+
+func (w *passWrites) recordSpecBaseline(ledger *syncLedger, cfg *config.Config, b spec.Bundle, prev syncStateFile) {
+	base := specSums(cfg, b, cfg.Targets)
+	w.report.specs = diffSpecSums(specBaseline{prev.SpecSums, prev.SpecTargets}, base, bundleSpecKeys(b))
+	// A partial run leaves other targets on older specs; keep the old
+	// baseline so the run that updates them still names the change.
+	ledger.specSums, ledger.specTargets = prev.SpecSums, prev.SpecTargets
+	if coversAllConfiguredTargets(w.emitted, cfg.Targets) {
+		ledger.specSums, ledger.specTargets = base.sums, base.targets
+	}
+}
+
+func (w *passWrites) reportGitChanges(root string, cfg *config.Config, outputs []string, links []skillLink, untrack bool, sweepErr error, out runOutput) error {
+	trackedIgnored, untracked, untrackSkipped, untrackErr := w.untrackAfter(root, cfg, outputs, links, untrack, sweepErr)
+	if untrackSkipped {
+		out.keptf("%s %s\n", out.bang(), untrackSkippedNote)
+	}
+	w.report.untracked = untracked
+	if len(untracked) > 0 && out.verbosity < levelDefault {
+		out.keptf("  %s %s\n", out.bang(), untrackPullAdvice)
+	}
+	if untrackErr != nil {
+		untrackErr = fmt.Errorf("untrack: %w", untrackErr)
+	}
+	w.report.trackedIgnored = trackedIgnored
+	if out.verbosity >= levelDefault {
+		w.report.pending = removeMatching(gitPending(root, w.report.changedPaths()), w.report.trackedIgnored)
+	}
+	return untrackErr
 }
 
 // fail returns err to stop a text pass. A JSON pass records it and goes

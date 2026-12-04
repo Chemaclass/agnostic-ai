@@ -27,10 +27,14 @@ const defaultBaseDir = ".agnostic-ai"
 //go:embed initdata/agents/* initdata/skills/* initdata/rules/* initdata/hooks/* initdata/mcps/* initdata/scripts/*
 var demoFS embed.FS
 
+type initFlags struct {
+	demo, all, dryRun, memory bool
+	gitignore                 switchValue
+	preset, fromCLI           string
+}
+
 func newInitCmd() *cobra.Command {
-	var demo, all, dryRun, memory bool
-	gitignore := switchValue(true)
-	var preset, fromCLI string
+	flags := initFlags{gitignore: switchValue(true)}
 	cmd := &cobra.Command{
 		Use:   "init [dir]",
 		Short: "Scaffold an agnostic-ai project in the current directory.",
@@ -103,187 +107,189 @@ func newInitCmd() *cobra.Command {
 		// --preset reads the same wherever init runs, and before the
 		// guided upgrade can ask anything in RunE.
 		PreRunE: func(*cobra.Command, []string) error {
-			if preset != "" {
-				if err := validatePresetName(preset); err != nil {
+			if flags.preset != "" {
+				if err := validatePresetName(flags.preset); err != nil {
 					return errs.Coded(errs.CodeFlagConflict, "%w", err)
 				}
 			}
 			// Checked up front like the preset: the import runs after the
 			// scaffold, and a typo there left a project the corrected
 			// run then refused as already existing.
-			if fromCLI != "" && fromCLI != "all" && !isKnownImportSource(fromCLI) {
+			if flags.fromCLI != "" && flags.fromCLI != "all" && !isKnownImportSource(flags.fromCLI) {
 				return errs.Coded(errs.CodeImportFileUnknown,
-					"unknown source: %q (supported: %s, all)", fromCLI, importSources())
+					"unknown source: %q (supported: %s, all)", flags.fromCLI, importSources())
 			}
 			return nil
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
-				return err
-			}
-			if _, _, missing := config.ResolveConfigPath("."); missing != nil {
-				if err := refuseNestedProject(""); err != nil {
-					return err
-				}
-			}
-			base := defaultBaseDir
-			if len(args) == 1 {
-				base = args[0]
-			}
-			if err := validateInitBase(base); err != nil {
-				return err
-			}
-			if err := checkScaffoldLinks(".", base, preset, demo, memory); err != nil {
-				return err
-			}
-			var piped []string
-			pipedRead := false
-			if !dryRun {
-				// Refuse before taking the lock when no lock file exists
-				// yet: taking it would create the specs folder and its
-				// .gitignore lines, and a refused init must leave the
-				// project as it found it. With a lock file present another
-				// command may be running, and the lock names it.
-				if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
-					if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
-						return err
-					}
-				}
-				// A piped target list is read before the lock is taken, so
-				// a name init rejects leaves no specs folder or .gitignore
-				// lines behind. A terminal is asked later, under the lock.
-				if !all && !stdinIsTerminal(cmd.InOrStdin()) {
-					var err error
-					if piped, err = selectTargetsForSync(cmd.InOrStdin(), nil); err != nil {
-						return err
-					}
-					pipedRead = true
-				}
-				lock, err := acquireProjectLock(".", "init")
-				if err != nil {
-					return err
-				}
-				defer func() { _ = lock.Close() }()
-				// Again under the lock, in case another init won the race.
-				// Stop before the target picker, which prompts or prints
-				// its choice for a project init will not write.
-				if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
-					return err
-				}
-			}
-			targets := allTargetNames()
-			if !all {
-				defaults, kind := initDefaultTargets(".")
-				picked := piped
-				if !pipedRead {
-					var err error
-					if picked, err = selectTargetsForSync(cmd.InOrStdin(), defaults); err != nil {
-						return err
-					}
-				}
-				targets = picked
-				if len(targets) == 0 {
-					targets = fallbackInitTargets(cmd.ErrOrStderr(), defaults, kind, outputFor(cmd))
-				}
-			}
-			gitignoreEnabled, gitignoreDefaulted, err := resolveGitignoreChoice(cmd, all, bool(gitignore))
-			if err != nil {
-				return err
-			}
-			if fromCLI == "" && !all && !dryRun {
-				fromCLI, err = offerExistingImport(".", stdinIsTerminal(cmd.InOrStdin()), promptImportExisting)
-				if err != nil {
-					return err
-				}
-			}
-			opts := scaffoldOptions{
-				output:           outputFor(cmd),
-				Root:             ".",
-				Base:             base,
-				Targets:          targets,
-				Preset:           preset,
-				Demo:             demo,
-				DryRun:           dryRun,
-				GitignoreEnabled: gitignoreEnabled,
-				MemoryEnabled:    memory,
-				ImportFollows:    fromCLI != "",
-				Version:          cmd.Root().Version,
-			}
-			// The import preview needs the scaffold a real run would write,
-			// and a real run stops on an existing project.
-			if dryRun && fromCLI != "" {
-				if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
-					return err
-				}
-			}
-			if err := scaffold(opts); err != nil {
-				return err
-			}
-			if gitignoreDefaulted && !dryRun && outputFor(cmd).verbosity >= levelDefault {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), gitignoreDefaultNote)
-			}
-			if gitignoreEnabled && !dryRun && outputFor(cmd).verbosity >= levelDefault {
-				for _, note := range ignoredOutputNotes(targets) {
-					_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
-				}
-			}
-			if release, stable := stableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !dryRun && outputFor(cmd).verbosity >= levelDefault {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
-			}
-			if fromCLI == "" {
-				return nil
-			}
-			if dryRun {
-				opts.DryRun = false
-				return dryRunImport([]string{fromCLI}, func() error { return scaffoldSilently(opts) }, false, outputFor(cmd))
-			}
-			cfg, err := config.Load(".")
-			if err != nil {
-				return fmt.Errorf("load config after init: %w", err)
-			}
-			run := func() error {
-				return withImportTree(".", func() error {
-					return withImportViewGuard(".", func() error {
-						return withLocalImportGuard(".", cfg, func() error {
-							return runImport(".", fromCLI, cfg)
-						})
-					})
-				})
-			}
-			importNextStepsPrinted = false
-			if err := runGuardedImport(false, func([]string) string {
-				return importOverwriteRemedy([]string{fromCLI})
-			}, run, outputFor(cmd)); err != nil {
-				return err
-			}
-			// The scaffold left its next steps to the import. An import
-			// that found no tool config prints none, so print them here:
-			// a successful init always ends with one block.
-			if !importNextStepsPrinted && outputFor(cmd).verbosity >= levelDefault {
-				printImportNextSteps(".")
-			}
-			return nil
-		},
+		RunE: flags.run,
 	}
-	cmd.Flags().BoolVar(&demo, "demo", false,
+	cmd.Flags().BoolVar(&flags.demo, "demo", false,
 		"Seed example specs, one per source folder plus the memory-curator skill.")
-	cmd.Flags().BoolVar(&memory, "memory", false,
+	cmd.Flags().BoolVar(&flags.memory, "memory", false,
 		"Enable shared memory; use repo mode in Git projects with managed ignores.")
-	cmd.Flags().BoolVarP(&all, "all", "a", false,
+	cmd.Flags().BoolVarP(&flags.all, "all", "a", false,
 		"Skip the target picker and enable every supported target.")
-	cmd.Flags().StringVar(&preset, "preset", "",
+	cmd.Flags().StringVar(&flags.preset, "preset", "",
 		"Seed stack-flavored starter specs (go, ts-react, python). Composes with --demo and --all.")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false,
+	cmd.Flags().BoolVar(&flags.dryRun, "dry-run", false,
 		"Print files that would be scaffolded without writing.")
-	cmd.Flags().StringVar(&fromCLI, "from", "",
+	cmd.Flags().StringVar(&flags.fromCLI, "from", "",
 		"After scaffolding, import existing config from this CLI (e.g. claude, cursor, all).")
-	cmd.Flags().Var(&gitignore, "gitignore",
+	cmd.Flags().Var(&flags.gitignore, "gitignore",
 		"on or off: on sets gitignore.enabled, so sync keeps a managed .gitignore block of every emitted target path; off commits generated outputs instead. Without the flag, init asks in a terminal.")
 	cmd.Flags().Lookup("gitignore").NoOptDefVal = "on"
 	_ = cmd.RegisterFlagCompletionFunc("preset", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return availablePresets(), cobra.ShellCompDirectiveNoFileComp
 	})
 	return cmd
+}
+
+func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
+	if err := refuseUserSource(".", userHomeSpecsRemedy); err != nil {
+		return err
+	}
+	if _, _, missing := config.ResolveConfigPath("."); missing != nil {
+		if err := refuseNestedProject(""); err != nil {
+			return err
+		}
+	}
+	base := defaultBaseDir
+	if len(args) == 1 {
+		base = args[0]
+	}
+	if err := validateInitBase(base); err != nil {
+		return err
+	}
+	if err := checkScaffoldLinks(".", base, flags.preset, flags.demo, flags.memory); err != nil {
+		return err
+	}
+	var piped []string
+	pipedRead := false
+	if !flags.dryRun {
+		// Refuse before taking the lock when no lock file exists
+		// yet: taking it would create the specs folder and its
+		// .gitignore lines, and a refused init must leave the
+		// project as it found it. With a lock file present another
+		// command may be running, and the lock names it.
+		if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
+			if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+				return err
+			}
+		}
+		// A piped target list is read before the lock is taken, so
+		// a name init rejects leaves no specs folder or .gitignore
+		// lines behind. A terminal is asked later, under the lock.
+		if !flags.all && !stdinIsTerminal(cmd.InOrStdin()) {
+			var err error
+			if piped, err = selectTargetsForSync(cmd.InOrStdin(), nil); err != nil {
+				return err
+			}
+			pipedRead = true
+		}
+		lock, err := acquireProjectLock(".", "init")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Close() }()
+		// Again under the lock, in case another init won the race.
+		// Stop before the target picker, which prompts or prints
+		// its choice for a project init will not write.
+		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+			return err
+		}
+	}
+	targets := allTargetNames()
+	if !flags.all {
+		defaults, kind := initDefaultTargets(".")
+		picked := piped
+		if !pipedRead {
+			var err error
+			if picked, err = selectTargetsForSync(cmd.InOrStdin(), defaults); err != nil {
+				return err
+			}
+		}
+		targets = picked
+		if len(targets) == 0 {
+			targets = fallbackInitTargets(cmd.ErrOrStderr(), defaults, kind, outputFor(cmd))
+		}
+	}
+	gitignoreEnabled, gitignoreDefaulted, err := resolveGitignoreChoice(cmd, flags.all, bool(flags.gitignore))
+	if err != nil {
+		return err
+	}
+	if flags.fromCLI == "" && !flags.all && !flags.dryRun {
+		flags.fromCLI, err = offerExistingImport(".", stdinIsTerminal(cmd.InOrStdin()), promptImportExisting)
+		if err != nil {
+			return err
+		}
+	}
+	opts := scaffoldOptions{
+		output:           outputFor(cmd),
+		Root:             ".",
+		Base:             base,
+		Targets:          targets,
+		Preset:           flags.preset,
+		Demo:             flags.demo,
+		DryRun:           flags.dryRun,
+		GitignoreEnabled: gitignoreEnabled,
+		MemoryEnabled:    flags.memory,
+		ImportFollows:    flags.fromCLI != "",
+		Version:          cmd.Root().Version,
+	}
+	// The import preview needs the scaffold a real run would write,
+	// and a real run stops on an existing project.
+	if flags.dryRun && flags.fromCLI != "" {
+		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+			return err
+		}
+	}
+	if err := scaffold(opts); err != nil {
+		return err
+	}
+	if gitignoreDefaulted && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), gitignoreDefaultNote)
+	}
+	if gitignoreEnabled && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+		for _, note := range ignoredOutputNotes(targets) {
+			_, _ = fmt.Fprintln(cmd.ErrOrStderr(), note)
+		}
+	}
+	if release, stable := stableReleaseVersion(opts.Version); stable && !gitignoreEnabled && !flags.dryRun && outputFor(cmd).verbosity >= levelDefault {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))
+	}
+	if flags.fromCLI == "" {
+		return nil
+	}
+	if flags.dryRun {
+		opts.DryRun = false
+		return dryRunImport([]string{flags.fromCLI}, func() error { return scaffoldSilently(opts) }, false, outputFor(cmd))
+	}
+	cfg, err := config.Load(".")
+	if err != nil {
+		return fmt.Errorf("load config after init: %w", err)
+	}
+	run := func() error {
+		return withImportTree(".", func() error {
+			return withImportViewGuard(".", func() error {
+				return withLocalImportGuard(".", cfg, func() error {
+					return runImport(".", flags.fromCLI, cfg)
+				})
+			})
+		})
+	}
+	importNextStepsPrinted = false
+	if err := runGuardedImport(false, func([]string) string {
+		return importOverwriteRemedy([]string{flags.fromCLI})
+	}, run, outputFor(cmd)); err != nil {
+		return err
+	}
+	// The scaffold left its next steps to the import. An import
+	// that found no tool config prints none, so print them here:
+	// a successful init always ends with one block.
+	if !importNextStepsPrinted && outputFor(cmd).verbosity >= levelDefault {
+		printImportNextSteps(".")
+	}
+	return nil
 }
 
 // validateInitBase refuses a [dir] the scaffold cannot use as written.
