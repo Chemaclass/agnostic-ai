@@ -154,7 +154,7 @@ func bundledOpenAIYAML(s spec.Entry) (map[string]any, error) {
 		return nil, nil
 	}
 	path := filepath.Join(s.SkillAssetDir(), filepath.FromSlash(OpenAIYAMLRel))
-	data, err := os.ReadFile(path)
+	data, err := s.ReadAsset(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

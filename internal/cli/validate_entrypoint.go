@@ -1,9 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
@@ -20,7 +21,11 @@ import (
 // adapter and passes. A missing file is not an issue: sync seeds it on
 // the first run.
 func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
-	data, err := os.ReadFile(filepath.Join(root, adapters.AgnosticEntryPointPath))
+	if rel, err := refusedInstructions(root); err != nil {
+		named := "refusing to read " + filepath.Join(root, filepath.FromSlash(rel)) + ": "
+		return []validationIssue{{Path: rel, Message: strings.TrimPrefix(err.Error(), named)}}
+	}
+	data, err := adapters.ReadInstructionsFile(root, adapters.AgnosticEntryPointPath)
 	if err != nil {
 		return nil
 	}
@@ -47,4 +52,17 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 		})
 	}
 	return out
+}
+
+// refusedInstructions returns the first instructions file of the project
+// at root that sync refuses to read because of where its links lead,
+// with the refusal.
+func refusedInstructions(root string) (string, error) {
+	for _, rel := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
+		_, err := adapters.ReadInstructionsFile(root, rel)
+		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			return rel, err
+		}
+	}
+	return "", nil
 }

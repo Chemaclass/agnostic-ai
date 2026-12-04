@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -42,21 +45,51 @@ func TestFailedUpdateAfterRestart_UsesOnlyTheCurrentStructuredAttempt(t *testing
 	}
 }
 
-func TestFailedUpdateAfterRestart_RecoversALegacyAttemptAfterAStructuredOne(t *testing.T) {
+func TestFailedUpdateAfterRestart_IgnoresTheLogOfAnUpdaterThatWroteNoResult(t *testing.T) {
+	withVersion(t, "0.96.0")
+	const appLog = "Downloading agnostic-ai 0.97.0.\nRestarting the companion.\nCould not replace the companion app.\n"
+	const terminalLog = "Updating the terminal companion to 0.97.0.\nCould not install the updated companion: archive is missing\n"
+	for _, tc := range []struct {
+		name, log, attempt string
+		terminal           bool
+	}{
+		{name: "app with an empty result", log: appLog, attempt: updateAppInstall},
+		{name: "terminal with an empty result", log: terminalLog, attempt: updateTerminalInstall, terminal: true},
+		{name: "app with no attempt", log: appLog},
+		{name: "terminal with no attempt", log: terminalLog, terminal: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "companion-update.log")
+			log := tc.log
+			if tc.attempt != "" {
+				log = startResultAttempt(t, dir, "0.97.0", tc.attempt, false).logMarker() + "\n" + log
+			}
+			if err := os.WriteFile(path, []byte(log), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := failedUpdateAfterRestart(path, tc.terminal); got != (updateStatus{State: updateIdle}) {
+				t.Errorf("status = %+v, want idle", got)
+			}
+		})
+	}
+}
+
+func TestFailedUpdateAfterRestart_IgnoresAnAttemptWhoseLogAnotherUpdateReplaced(t *testing.T) {
 	withVersion(t, "0.96.0")
 	dir := t.TempDir()
 	path := filepath.Join(dir, "companion-update.log")
 	attempt := startResultAttempt(t, dir, "0.97.0", updateTerminalInstall, false)
-	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, "upgrading", "success"})
-	if _, err := attempt.markShown(dir); err != nil {
+	writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, "upgrading", "install-failed"})
+	if err := os.WriteFile(path, []byte("Updating the terminal companion to 0.98.0.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(terminalTarget+"0.98.0.\nCould not install the updated companion: archive is missing\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if got := failedUpdateAfterRestart(path, true); got != (updateStatus{State: updateIdle}) {
+		t.Errorf("status = %+v, want idle", got)
 	}
-	got := failedUpdateAfterRestart(path, true)
-	if got.State != updateFailed || got.Version != "0.98.0" {
-		t.Errorf("legacy attempt after reinstall = %+v, want the 0.98.0 failure", got)
+	if attempt.shown(dir) {
+		t.Error("the replaced attempt was marked as shown")
 	}
 }
 
@@ -215,5 +248,128 @@ func writeUpdateResult(t *testing.T, path string, result updateResult) {
 	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFailedUpdateAfterRestart_AResultLeftRunningAtTheRestartIsAFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, current, install, step, want string
+	}{
+		{"terminal, the earlier version runs", "0.96.0", updateTerminalInstall, updateRestarting, updateFailed},
+		{"terminal, the new version runs", "0.97.0", updateTerminalInstall, updateRestarting, updateIdle},
+		{"terminal, still upgrading the CLI", "0.96.0", updateTerminalInstall, "upgrading", updateIdle},
+		{"app, the earlier version runs", "0.96.0", updateAppInstall, updateRestarting, updateFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withVersion(t, tc.current)
+			dir := t.TempDir()
+			path := filepath.Join(dir, "companion-update.log")
+			attempt := startResultAttempt(t, dir, "0.97.0", tc.install, false)
+			writeUpdateResult(t, attempt.path(dir), updateResult{attempt.Version, attempt.Install, tc.step, "running"})
+			terminal := tc.install == updateTerminalInstall
+
+			want := updateStatus{State: updateIdle}
+			if tc.want == updateFailed {
+				want = updateStatus{State: updateFailed, Version: "0.97.0", Reason: "the update command failed", Log: path}
+				if terminal {
+					want.Command = upgradeCommand
+				}
+			}
+			if got := failedUpdateAfterRestart(path, terminal); got != want {
+				t.Errorf("first start = %+v, want %+v", got, want)
+			}
+			if got := failedUpdateAfterRestart(path, terminal); got.State != updateIdle {
+				t.Errorf("second start = %+v, want idle", got)
+			}
+		})
+	}
+}
+
+func TestFailedUpdateAfterRestart_AMissingResultReadsLikeAnEmptyOne(t *testing.T) {
+	withVersion(t, "0.96.0")
+	dir := t.TempDir()
+	attempt := startResultAttempt(t, dir, "0.97.0", updateTerminalInstall, false)
+	if err := os.Remove(attempt.path(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if got := attempt.result(dir); got != (updateResult{}) {
+		t.Errorf("result = %+v, want none", got)
+	}
+	if got := failedUpdateAfterRestart(filepath.Join(dir, "companion-update.log"), true); got != (updateStatus{State: updateIdle}) {
+		t.Errorf("status = %+v, want idle", got)
+	}
+}
+
+func TestNewUpdateAttempt_RemovesTheResultFilesOfEveryEarlierAttempt(t *testing.T) {
+	dir := t.TempDir()
+	older := startResultAttempt(t, dir, "0.97.0", updateAppInstall, false)
+	previous := startResultAttempt(t, dir, "0.98.0", updateAppInstall, false)
+	// An updater from the older attempt writes its result late.
+	writeUpdateResult(t, older.path(dir), updateResult{older.Version, older.Install, updateRestarting, "restore-failed"})
+	for _, stale := range []updateAttempt{older, previous} {
+		if _, err := stale.markShown(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := filepath.Join(dir, "companion-update.log")
+	backup := older.path(dir) + ".backup"
+	for _, path := range []string{log, backup} {
+		if err := os.WriteFile(path, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folder := filepath.Join(dir, updateResultPrefix+"folder.json")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	current := startResultAttempt(t, dir, "0.99.0", updateAppInstall, false)
+
+	for _, path := range []string{older.path(dir), older.shownPath(dir), previous.path(dir), previous.shownPath(dir)} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stale %s: %v, want it removed", filepath.Base(path), err)
+		}
+	}
+	for _, path := range []string{current.path(dir), filepath.Join(dir, updateAttemptFile), log, backup, folder} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s: %v, want it kept", filepath.Base(path), err)
+		}
+	}
+	if got := readUpdateAttempt(dir); got != current {
+		t.Errorf("current attempt = %+v, want %+v", got, current)
+	}
+}
+
+func TestUpdateOutcomes_TheCompanionHandlesEveryDocumentedCodeAndNoOther(t *testing.T) {
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, table, found := strings.Cut(string(readme), "| What happened | Outcome codes |")
+	if !found {
+		t.Fatal("README.md has no outcome code table")
+	}
+	documented := map[string]bool{}
+	for line := range strings.Lines(strings.TrimLeft(table, "\r\n")) {
+		cells := strings.Split(strings.TrimSpace(line), "|")
+		if len(cells) != 4 {
+			break
+		}
+		for i, word := range strings.Split(cells[2], "`") {
+			if i%2 == 1 {
+				documented[word] = true
+			}
+		}
+	}
+	// The codes without a message of their own: two that are not failures, and the general failure.
+	handled := map[string]bool{"running": true, "success": true, "failed": true}
+	for code := range updateFailureReasons {
+		handled[code] = true
+	}
+	for code := range updateConfirmationFailures {
+		handled[code] = true
+	}
+	if !maps.Equal(handled, documented) {
+		t.Errorf("the Companion handles %v, README.md lists %v", slices.Sorted(maps.Keys(handled)), slices.Sorted(maps.Keys(documented)))
 	}
 }

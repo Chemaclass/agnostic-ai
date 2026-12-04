@@ -27,10 +27,10 @@ import (
 // or Git knows, so only those are exempt.
 func keepHandWrittenInstructions(cfg *config.Config, b spec.Bundle, targets, ledgered []string, backup, keepEdits bool) error {
 	captured := ""
-	if data, err := os.ReadFile(adapters.AgnosticEntryPointPath); err == nil {
+	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
 		captured = header.Strip(string(data))
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%s: %w", adapters.AgnosticEntryPointPath, err)
+		return err
 	}
 	files, err := renderEntryPointFiles(cfg, b, targets, captured)
 	if err != nil {

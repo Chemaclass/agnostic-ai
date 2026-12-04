@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -172,6 +174,77 @@ func TestSync_StopsOnAProjectSpecLinkedOutOfTheProject(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(root, ".claude", "rules", "linked.md")); err != nil || !strings.Contains(string(got), "Project notes.") {
 		t.Errorf("the rule linked inside the project was not synced: %q, %v", got, err)
+	}
+}
+
+func TestSync_StopsOnAPersonalSpecLinkedOutOfTheProject(t *testing.T) {
+	for _, kind := range []string{"rules/linked.md", "agents/linked.md", "commands/linked.md", "mcps/linked.yaml"} {
+		t.Run(kind, func(t *testing.T) {
+			secret := outsideSecret(t)
+			root := testutil.TempCwd(t)
+			silence(t)
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
+			link := filepath.Join(root, defaultProjectUser, filepath.FromSlash(kind))
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			rel, err := filepath.Rel(filepath.Dir(link), secret)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(rel, link); err != nil {
+				t.Fatal(err)
+			}
+
+			err = runSync(t, "--gitignore=off")
+			if err == nil || !strings.Contains(err.Error(), filepath.Join(defaultProjectUser, filepath.FromSlash(kind))) || !strings.Contains(err.Error(), secret) {
+				t.Fatalf("sync with a personal spec linked out of the project: err = %v", err)
+			}
+			if strings.Contains(err.Error(), linkedMarker) {
+				t.Errorf("the error leaks the linked text: %v", err)
+			}
+			assertNoMarker(t, root)
+		})
+	}
+}
+
+func TestSync_KeepsAPersonalSpecLinkedInsideTheProject(t *testing.T) {
+	outsideSecret(t)
+	root := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
+	writeFile(t, filepath.Join(root, "docs", "notes.md"), "Project notes.\n")
+	link := filepath.Join(root, defaultProjectUser, "rules", "linked.md")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "..", "..", "docs", "notes.md"), link); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runSync(t, "--gitignore=off"); err != nil {
+		t.Fatalf("sync with a personal rule linked inside the project: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(root, ".claude", "rules", "linked.md")); err != nil || !strings.Contains(string(got), "Project notes.") {
+		t.Errorf("the personal rule linked inside the project was not synced: %q, %v", got, err)
+	}
+}
+
+func TestPlannedSourceLayers_ThePersonalLayerAPlanStartsRefusesOutsideLinks(t *testing.T) {
+	secret := outsideSecret(t)
+	testutil.TempCwd(t)
+	link := filepath.Join(defaultProjectUser, "rules", "linked.md")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, link); err != nil {
+		t.Fatal(err)
+	}
+	planned := map[string][]byte{filepath.Join(defaultProjectUser, "settings", "claude.yaml"): []byte("target: claude\n")}
+
+	_, err := spec.LoadLayered(plannedSourceLayers(nil, planned))
+	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), secret) {
+		t.Errorf("want a link refusal that names %s, got %v", secret, err)
 	}
 }
 

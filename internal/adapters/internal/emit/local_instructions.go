@@ -2,7 +2,7 @@ package emit
 
 import (
 	"fmt"
-	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -26,17 +26,29 @@ const (
 	LocalEndMarker   = "<!-- agnostic-ai:local:end -->"
 )
 
+// ReadInstructionsFile reads rel, which is AgnosticEntryPointPath or
+// ProjectLocalEntryPointPath, in the project at root. A cloned
+// repository can commit either file as a link to the user's own files,
+// so the read follows the rule the loader applies to a spec file: the
+// path must resolve inside the project, the file's own folder or the
+// spec folder, where a folder that is itself a link counts at its
+// target. A missing file is fs.ErrNotExist.
+func ReadInstructionsFile(root, rel string) ([]byte, error) {
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	return config.ReadLinkedFile(path, root, filepath.Dir(path), filepath.Join(root, config.SourceBaseDir))
+}
+
 // ReadLocalInstructions returns the trimmed text of
 // ProjectLocalEntryPointPath, or "" when the file is absent or blank.
 // Any generated block pasted into it is dropped so the markers never
 // nest.
 func ReadLocalInstructions() (string, error) {
-	data, err := os.ReadFile(ProjectLocalEntryPointPath)
+	data, err := ReadInstructionsFile(".", ProjectLocalEntryPointPath)
 	if IsAbsent(err) {
 		return "", nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", ProjectLocalEntryPointPath, err)
+		return "", err
 	}
 	return strings.TrimSpace(StripAuthoredAppendices(StripHeader(string(data)))), nil
 }

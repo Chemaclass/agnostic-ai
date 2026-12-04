@@ -32,9 +32,9 @@ type Layer struct {
 	// link cannot copy an outside file into the output. Empty skips the
 	// check, as the user level does.
 	ReadRoot string
-	// LinkedSources lets a source folder, or the spec folder, that is
-	// itself a link lead outside ReadRoot; files then may resolve inside
-	// its target too.
+	// LinkedSources lets a source folder, Root, or the spec folder of
+	// ReadRoot, that is itself a link lead outside ReadRoot; files then
+	// may resolve inside its target too.
 	LinkedSources bool
 	// Files stands in for YAML spec files, keyed by the path the walk
 	// spells, so a preview loads planned bytes without writing them. A nil
@@ -119,7 +119,7 @@ func loadLayer(layer Layer) (Bundle, error) {
 		if layer.ReadRoot != "" {
 			readRoots = []string{layer.ReadRoot}
 			if layer.LinkedSources {
-				readRoots = append(readRoots, dir, filepath.Join(layer.Root, config.SourceBaseDir))
+				readRoots = append(readRoots, dir, layer.Root, filepath.Join(layer.ReadRoot, config.SourceBaseDir))
 			} else if err := config.CheckLinkedRead(dir, layer.ReadRoot); err != nil {
 				return Bundle{}, fmt.Errorf("load %s [%s]: %w", l.kind, layer.Name, err)
 			}
@@ -148,6 +148,9 @@ func loadLayer(layer Layer) (Bundle, error) {
 		for i := range entries {
 			entries[i].Layer = layer.Name
 			entries[i].bodyLayer = layer.Name
+			if readRoots != nil {
+				entries[i].readRoots = &readRoots
+			}
 		}
 		*l.into = entries
 	}

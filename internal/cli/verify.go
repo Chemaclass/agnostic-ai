@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -354,9 +353,9 @@ func captureVerifyFiles(cfg *config.Config, b spec.Bundle, target string, adapte
 		return nil, fmt.Errorf("verify %s: %w", target, err)
 	}
 
-	agnosticBody, err := os.ReadFile(adapters.AgnosticEntryPointPath)
+	agnosticBody, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", adapters.AgnosticEntryPointPath, err)
+		return nil, err
 	}
 	entryPointTargets := configuredEntryPointConsumers(cfg, []string{target})
 	entryPoints, err := renderEntryPointFiles(cfg, b, entryPointTargets, header.Strip(string(agnosticBody)))

@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, detailsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, workingHelpersOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -320,23 +320,32 @@ function claimChip(conversation, text) {
   return chip
 }
 
-function appendDetails(meta, details, time, chip, cpu) {
-  if (!time && !chip && !cpu) {
-    meta.append(details)
+/** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
+function appendDetails(meta, details, time, chip, cpu, cpuTitle, runsOn) {
+  if (!time && !chip && !cpu && !runsOn) {
+    meta.append(details.join(' · '))
     return
   }
   meta.classList.add('has-parts')
-  meta.append(element('span', 'meta-text', details))
+  if (runsOn) {
+    const [tool, ...rest] = details
+    meta.append(element('span', 'meta-tool', tool))
+    if (runsOn.short) meta.append(element('span', 'meta-model', ' · ' + runsOn.short))
+    if (runsOn.effort) meta.append(element('span', 'meta-effort', ' · ' + runsOn.effort))
+    if (rest.length > 0) meta.append(element('span', 'meta-text', ' · ' + rest.join(' · ')))
+  } else {
+    meta.append(element('span', 'meta-text', details.join(' · ')))
+  }
   if (time) meta.append(element('span', 'meta-time', ' · ' + time))
   if (cpu) {
     const usage = element('span', 'meta-cpu', ' · ' + cpu)
-    usage.title = 'Session CPU use. 100% is one core.'
+    usage.title = cpuTitle
     meta.append(usage)
   }
   if (chip) meta.append(chip)
 }
 
-function rowOf(conversation, order, folderNames, under, now) {
+function rowOf(conversation, order, folderNames, under, now, cores) {
   const key = keyOf(conversation)
   const needsYou = needsPersonOf(conversation)
   const pinned = pinnedOf(conversation)
@@ -393,8 +402,8 @@ function rowOf(conversation, order, folderNames, under, now) {
   } else {
     const claimed = claimChipOf(conversation)
     const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
-    const details = detailsOf(conversation, now, folderNames, { includeTime: !time })
-    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation))
+    const details = detailPartsOf(conversation, now, folderNames, { includeTime: !time })
+    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores), runsOnOf(conversation))
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)
@@ -611,9 +620,9 @@ async function answerHeld(held, key, decision) {
   }, SETTLE_MS)
 }
 
-/** The line under the meta line while subagents work: "▸ 3 subagents", or their count when the server lists none of them. */
+/** The line under the meta line while subagents work or wait on their own background work: "▸ 3 subagents", or the working count when the server lists none of them. */
 function subagentsLine(conversation, key) {
-  if (workingHelpersOf(conversation).length > 0) {
+  if (listedHelpersOf(conversation).length > 0) {
     const line = element('div', 'subagents')
     line.append(helpersToggle(conversation, key))
     return line
@@ -700,10 +709,11 @@ function rowId(key) {
   return 'row-' + key.replace(/[^A-Za-z0-9_-]/g, '-')
 }
 
-/** A subagent's mark: the working gyroscope, since only working subagents are listed. */
-function helperMark() {
-  const mark = element('span', 'state is-working')
+/** A subagent's mark: the working gyroscope, or a still dot while it waits on its own background work. */
+function helperMark(helper) {
+  const mark = element('span', 'state is-' + (helper.state === 'waiting' ? 'waiting' : 'working'))
   mark.setAttribute('aria-hidden', 'true')
+  if (helper.state === 'waiting') return mark
   mark.style.setProperty('--work-phase', `-${performance.now()}ms`)
   mark.append(workSystem())
   return mark
@@ -766,11 +776,11 @@ function helperRow(conversation, helper, now) {
   if (reply) text.append(element('span', 'reply', reply))
   const meta = element('span', 'meta')
   const time = workingTimeOf(helper.state, helper.workingSince, now)
-  appendDetails(meta, helperDetailsOf(helper, now, { includeTime: !time }), time)
+  appendDetails(meta, [helperDetailsOf(helper, now, { includeTime: !time })], time)
   text.append(meta)
   if (state.pick) row.title = 'Paste the copied text into the chat it runs in'
   else row.title = helperTooltipOf(helper)
-  row.append(helperMark(), text)
+  row.append(helperMark(helper), text)
   row.addEventListener('click', () => {
     if (!mailbox.composing) {
       if (state.pick) chooseRow(conversation)
@@ -954,7 +964,7 @@ function drawSummary(view, searching = false) {
   const search = searching || state.query !== ''
   const text = searching ? 'Searching…' : view ? summaryOf(view, state.query) : ''
   summary.setAttribute('aria-live', search ? 'polite' : 'off')
-  summary.title = !search && text ? 'Agent CPU use as a share of all cores.' : ''
+  summary.title = !search && text ? cpuTotalTooltipOf(view) : ''
   if (summary.textContent !== text) summary.textContent = text
 }
 
@@ -1000,7 +1010,7 @@ function draw({ force } = { force: false }) {
   const reasons = view.conversations.map((conversation) => quietNoteOf(conversation, now))
   const workingTimes = view.conversations.map((conversation) => {
     const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
-    const helpers = state.helpersOpen.has(keyOf(conversation)) ? workingHelpersOf(conversation) : []
+    const helpers = state.helpersOpen.has(keyOf(conversation)) ? listedHelpersOf(conversation) : []
     return [time, ...helpers.map((helper) => workingTimeOf(helper.state, helper.workingSince, now))]
   })
   const shellAges = view.conversations.flatMap((conversation) => {
@@ -1010,7 +1020,7 @@ function draw({ force } = { force: false }) {
   // The count covers weeks not read yet, so it waits for the last page.
   const stillSearching = state.query !== '' && state.readingOlder === state.query
   drawSummary(view, stillSearching)
-  const signature = JSON.stringify([view.conversations, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
+  const signature = JSON.stringify([view.conversations, view.cpuCores, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
   if (!force && signature === state.drawn) return
   state.drawn = signature
 
@@ -1032,7 +1042,7 @@ function draw({ force } = { force: false }) {
     list.append(groupHead(group, group === (waiting ?? pinned) ? toRead : undefined))
     if (isFolded(group)) continue
     for (const conversation of group.rows) {
-      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now))
+      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now, view.cpuCores))
       order += 1
       const threads = !state.pick && mailbox.rowsOf(conversation)
       if (threads) {
@@ -1040,7 +1050,7 @@ function draw({ force } = { force: false }) {
         threads.id = 'threads-' + threads.dataset.row
         list.append(threads)
       }
-      if (workingHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
+      if (listedHelpersOf(conversation).length > 0 && state.helpersOpen.has(keyOf(conversation))) {
         list.append(helperList(conversation, keyOf(conversation), now))
       }
     }

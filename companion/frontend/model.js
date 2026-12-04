@@ -1,8 +1,9 @@
 // What the list shows, worked out from the rows the shell sends. No DOM here.
 
-import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.mjs'
+export { runsOnOf, shortModelOf } from './session-list.mjs'
+import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf, listedHelpersOf, needsPersonOf, pinnedOf, PLAIN_KINDS, runsOnOf, stateGroupOf, TOOL_LABELS } from './session-list.mjs'
 
-export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, workingHelpersOf }
+export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, listedHelpersOf }
 
 const GROUP_TITLES = {
   pinned: 'Pinned',
@@ -496,6 +497,8 @@ export function shellsLeadOf(conversation, now, stopped = () => false) {
 export function rowTooltipOf(conversation, now) {
   const lines = [conversation.open.label]
   if (conversation.folder) lines.push(conversation.folder)
+  const runsOn = runsOnOf(conversation)
+  if (runsOn) lines.push(runsOn.full)
   const quiet = quietNoteOf(conversation, now)
   if (quiet) lines.push(quiet)
   const reply = replyOf(conversation)
@@ -1222,25 +1225,55 @@ function toolLabelOf(conversation) {
  * A chat reads "Claude · Chat · 2h".
  * `names` holds what folderNamesOf gave for the folders in view; without one the folder shows its last name.
  */
-export function detailsOf(conversation, now, names = new Map(), { includeTime = true } = {}) {
+export function detailsOf(conversation, now, names = new Map(), options = {}) {
+  return detailPartsOf(conversation, now, names, options).join(' · ')
+}
+
+/** The parts detailsOf joins, the tool first. */
+export function detailPartsOf(conversation, now, names = new Map(), { includeTime = true } = {}) {
   const parts = [toolLabelOf(conversation)]
   const place = conversation.cloud ? 'Shared' : PLACE_LABELS[conversation.app]
   if (place) parts.push(place)
   if (conversation.folder) parts.push(names.get(conversation.folder) ?? folderName(conversation.folder))
   if (includeTime) parts.push(workingTimeOf(conversation.activity, conversation.workingSince, now) ?? ago(conversation.updatedAt, now))
-  return parts.join(' · ')
+  return parts
 }
 
-export function cpuPercentOf({ activity, app, cpuPercent, live, state, workingSubagents }) {
+/** A working local row's CPU reading, where 100 is one core; undefined when it is under 1% of the machine. */
+function measuredCPUOf({ activity, app, cpuPercent, live, state, workingSubagents }, cores) {
   const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
   if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
   if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
-  return Number.isSafeInteger(cpuPercent) && cpuPercent > 0 ? `${cpuPercent}%` : undefined
+  if (!Number.isSafeInteger(cpuPercent) || !Number.isSafeInteger(cores) || cores <= 0) return undefined
+  return cpuPercent >= cores ? cpuPercent : undefined
+}
+
+/** A figure that shows never reads as 0.0 cores, which a machine with few cores would give. */
+const shownCoreTenths = (percent) => Math.max(Math.round(percent / 10), 1)
+const coresText = (tenths) => (tenths / 10).toFixed(1)
+const ofCores = (tenths, cores) => `${coresText(tenths)} of ${cores} ${cores === 1 ? 'core' : 'cores'}`
+
+/** The row and the footer share one unit: a share of the whole machine. */
+export function cpuPercentOf(conversation, cores) {
+  const used = measuredCPUOf(conversation, cores)
+  return used === undefined ? undefined : `CPU ${Math.round(used / cores)}%`
+}
+
+export function cpuTooltipOf(conversation, cores) {
+  const used = measuredCPUOf(conversation, cores)
+  if (used === undefined) return undefined
+  const { cpuAgentPercent } = conversation
+  const all = shownCoreTenths(used)
+  const own = Number.isSafeInteger(cpuAgentPercent) && cpuAgentPercent > 0 ? Math.min(cpuAgentPercent, used) : 0
+  // The agent takes its share of the shown total, so the two parts always add up to it.
+  const agent = Math.round(all * own / used)
+  return `${ofCores(all, cores)}. Agent ${coresText(agent)}, commands it started ${coresText(all - agent)}.`
 }
 
 /**
  * The toggle on the line under a chat's meta line: "▸ 3 subagents", "▾ 1 subagent" while unfolded, and
- * "▸ 4 subagents, 2 levels" when some run inside others. It counts working subagents only.
+ * "▸ 4 subagents, 2 levels" when some run inside others. It counts the listed subagents: those that work and
+ * those that wait on their own background work.
  */
 export function helpersToggleOf(conversation, open) {
   const { total, depth } = helperTreeOf(conversation)
@@ -1256,13 +1289,13 @@ export function subtreeToggleOf(node, open) {
 }
 
 /**
- * A chat's working subagents as a tree: each under the subagent that started it, newest first on each level.
+ * A chat's listed subagents as a tree: each under the subagent that started it, newest first on each level.
  * One whose parent is not listed, or whose parents lead back to it, sits at the top. No depth limit.
  * Returns the top nodes, each `{ helper, children }`, the total, and how many levels deep the tree goes.
  */
 export function helperTreeOf(conversation) {
-  const working = workingHelpersOf(conversation).sort(byAge)
-  const byId = new Map(working.map((helper) => [helper.id, helper]))
+  const listed = listedHelpersOf(conversation).sort(byAge)
+  const byId = new Map(listed.map((helper) => [helper.id, helper]))
   /** The parent a helper hangs under, or undefined for the top: one in a cycle of parents sits at the top. */
   const parentOf = (helper) => {
     const parent = byId.get(helper.parentId)
@@ -1273,15 +1306,15 @@ export function helperTreeOf(conversation) {
     }
     return parent
   }
-  const nodes = new Map(working.map((helper) => [helper.id, { helper, children: [] }]))
+  const nodes = new Map(listed.map((helper) => [helper.id, { helper, children: [] }]))
   const roots = []
-  for (const helper of working) {
+  for (const helper of listed) {
     const parent = parentOf(helper)
     if (parent) nodes.get(parent.id).children.push(nodes.get(helper.id))
     else roots.push(nodes.get(helper.id))
   }
   const depthOf = (node) => 1 + Math.max(0, ...node.children.map(depthOf))
-  return { roots, total: working.length, depth: Math.max(0, ...roots.map(depthOf)) }
+  return { roots, total: listed.length, depth: Math.max(0, ...roots.map(depthOf)) }
 }
 
 /** Newest first. */
@@ -1290,7 +1323,7 @@ function byAge(a, b) {
 }
 
 /**
- * The top working subagents a chat shows unfolded, newest first, each with the subagents under it, and how many
+ * The top listed subagents a chat shows unfolded, newest first, each with the subagents under it, and how many
  * more top ones a "+N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all.
  * Each row is `{ helper, children }`, as helperTreeOf gives.
  */
@@ -1310,11 +1343,16 @@ export function helperReplyOf(helper) {
   return replyOf(helper)
 }
 
-/** "Claude Code · Explore · 1m": the subagent's tool, type, and age or current turn duration. */
+/**
+ * "Claude Code · Explore · Sonnet 5.5 · low · 1m": the subagent's tool, type, model, effort, and age or current turn
+ * duration. One that waits on its own background work says so in place of the time.
+ */
 export function helperDetailsOf(helper, now, { includeTime = true } = {}) {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
-  if (includeTime) parts.push(workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
+  const runsOn = runsOnOf(helper)
+  if (runsOn) parts.push(runsOn.label)
+  if (includeTime) parts.push(helper.state === 'waiting' ? HELPER_WAITING_LABEL : workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
   return parts.join(' · ')
 }
 
@@ -1329,6 +1367,11 @@ export function helperOpenOf(parent, helper) {
 
 /** What a click on a subagent row does, by how it is reached. */
 export function helperTooltipOf(helper) {
+  const runsOn = runsOnOf(helper)
+  return [helperOpenTipOf(helper), runsOn?.full].filter(Boolean).join('\n')
+}
+
+function helperOpenTipOf(helper) {
   if (helper.tool === 'codex') return 'Open this Codex thread'
   if (helper.reach === 'pane') return 'Switch to its pane'
   return 'Open the chat it runs in, and show how to reach this subagent'
@@ -1428,11 +1471,19 @@ export function summaryOf(view, query) {
     return view.matches === 1 ? '1 conversation matches' : `${view.matches} conversations match`
   }
   if (claimsButtonOf(view).shown) return ''
-  const { cpuTotalPercent, cpuCores } = view
+  const share = cpuTotalShareOf(view)
+  return share ? `agents CPU ${share}%` : ''
+}
+
+function cpuTotalShareOf({ cpuTotalPercent, cpuCores }) {
   if (!Number.isSafeInteger(cpuTotalPercent) || cpuTotalPercent <= 0 ||
-    !Number.isSafeInteger(cpuCores) || cpuCores <= 0) return ''
-  const load = Math.round(cpuTotalPercent / cpuCores)
-  return load >= 1 ? `load ${load}%` : ''
+    !Number.isSafeInteger(cpuCores) || cpuCores <= 0) return 0
+  return Math.round(cpuTotalPercent / cpuCores)
+}
+
+export function cpuTotalTooltipOf(view) {
+  if (cpuTotalShareOf(view) < 1) return ''
+  return `All working sessions use ${ofCores(shownCoreTenths(view.cpuTotalPercent), view.cpuCores)}. Other programs are not counted.`
 }
 
 /** The row after or before `key` among `keys`; the first row when `key` is not listed. step is 1 or -1. */
@@ -1575,7 +1626,7 @@ export function updateMessageOf(update) {
   if (update.result === 'release-changed') return { text: update.reason, log: update.log }
   if (update.result === 'command-missing') {
     return {
-      text: 'The selected npm CLI could not run. Repair that installation or reopen the companion from it, then check for updates again.',
+      text: 'The agnostic-ai command that updates this companion could not run. Repair that installation or reopen the companion from it, then check for updates again.',
       log: update.log,
       releasePage: true,
     }

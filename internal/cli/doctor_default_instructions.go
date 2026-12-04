@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -15,7 +14,7 @@ import (
 // seeded. Every session loads that text, but the file belongs to the
 // user, so doctor points at it instead of rewriting it.
 func reportLegacyDefaultInstructions(cmd *cobra.Command) {
-	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
+	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	if err != nil {
 		return
 	}

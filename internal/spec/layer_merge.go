@@ -61,6 +61,11 @@ func extendEntry(base, over Entry) Entry {
 	if over.Kind == KindSkill && !skillShipsAssets(over.Path) {
 		out.AssetDir = base.SkillAssetDir()
 		out.Assets = base.Assets
+		// The rule travels with the folder: a flat base has none, so the
+		// files stay the extending skill's own.
+		if out.AssetDir != "" {
+			out.readRoots = base.readRoots
+		}
 	}
 	return out
 }

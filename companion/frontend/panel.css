@@ -1960,6 +1960,12 @@ button:focus-visible {
   height: 16px;
 }
 
+/* A subagent that waits on its own background work: a still ring in the gyroscope's place. */
+.helper-row .state.is-waiting {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--mark-faint);
+}
+
 .helper-row .state.is-working > .work-system {
   transform: scale(0.5);
   transform-origin: 0 0;
@@ -2467,8 +2473,23 @@ button:focus-visible {
 }
 
 .meta-time,
-.meta-cpu {
+.meta-cpu,
+.meta-tool,
+.meta-effort {
   flex: none;
+  white-space: pre;
+}
+
+/* The model name gives way before the folder in a narrow panel. */
+.meta-model {
+  flex-shrink: 10000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.meta.has-parts .meta-text {
   white-space: pre;
 }
 

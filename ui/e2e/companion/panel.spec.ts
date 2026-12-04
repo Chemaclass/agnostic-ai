@@ -48,24 +48,73 @@ test('the packaged panel opens once while conversations are still loading', asyn
 test('working session CPU leaves helper rows and the search or claims footer alone', async ({ page }) => {
   await openPanel(page, 'cpu-usage')
   const working = row(page, 'Refactor the search index')
-  await expect(working.locator('.meta-cpu')).toContainText('180%')
+  const usage = (title: string) => row(page, title).locator('.meta-cpu')
+  await expect(usage('Refactor the search index')).toHaveText(' · CPU 18%')
+  await expect(usage('Build the desktop bundle')).toHaveText(' · CPU 28%')
+  await expect(usage('Build the desktop bundle')).toHaveAttribute('title', '2.8 of 10 cores. Agent 0.2, commands it started 2.6.')
+  await expect(usage('Run the full test suite')).toHaveText(' · CPU 16%')
   await expect(page.locator('.meta-cpu')).toHaveCount(3)
   await working.getByRole('button', { name: '▸ 1 subagent' }).click()
   const helper = page.locator('.helper-row').filter({ hasText: 'Find tokenizer call sites' })
   await expect(helper).toBeVisible()
   await expect(helper.locator('.meta-cpu')).toHaveCount(0)
-  await expect(page.locator('#summary')).toHaveText('load 62%')
+  const summary = page.locator('#summary')
+  await expect(summary).toHaveText('agents CPU 62%')
+  await expect(summary).toHaveAttribute('title', 'All working sessions use 6.2 of 10 cores. Other programs are not counted.')
+  expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false)
+  await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
   await page.getByLabel('Search every conversation').fill('Refactor')
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(summary).toHaveText('1 conversation matches')
+  await expect(summary).toHaveAttribute('title', '')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
 
   await openPanel(page, 'cpu-usage-claims')
-  await expect(working.locator('.meta-cpu')).toContainText('180%')
+  await expect(working.locator('.meta-cpu')).toHaveText(' · CPU 18%')
   await expect(page.locator('#mailbox-open-claims')).toBeVisible()
   await expect(page.locator('#summary')).toBeEmpty()
   await page.getByLabel('Search every conversation').fill('Refactor')
   await expect(page.locator('#summary')).toHaveText('1 conversation matches')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
+})
+
+test('a new reading updates the session CPU and the footer together', async ({ page }) => {
+  await openPanel(page, 'cpu-usage')
+  const usage = row(page, 'Build the desktop bundle').locator('.meta-cpu')
+  const summary = page.locator('#summary')
+  await expect(usage).toHaveText(' · CPU 28%')
+  await expect(summary).toHaveText('agents CPU 62%')
+
+  const reading = { cpuPercent: 90, cpuAgentPercent: 10, cpuTotalPercent: 240, cpuCores: 10 }
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const view: ConversationsView = body.view
+    view.cpuTotalPercent = reading.cpuTotalPercent
+    view.cpuCores = reading.cpuCores
+    for (const chat of view.conversations) {
+      if (chat.id === 'cpu-build') Object.assign(chat, { cpuPercent: reading.cpuPercent, cpuAgentPercent: reading.cpuAgentPercent })
+    }
+    await route.fulfill({ response, json: body })
+  })
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(usage).toHaveText(' · CPU 9%')
+  await expect(usage).toHaveAttribute('title', '0.9 of 10 cores. Agent 0.1, commands it started 0.8.')
+  await expect(summary).toHaveText('agents CPU 24%')
+  await expect(summary).toHaveAttribute('title', 'All working sessions use 2.4 of 10 cores. Other programs are not counted.')
+
+  // Only the core count changes: the rows still follow the footer.
+  reading.cpuCores = 20
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(summary).toHaveText('agents CPU 12%')
+  await expect(usage).toHaveText(' · CPU 5%')
+
+  // The widest figure still fits beside the version.
+  Object.assign(reading, { cpuPercent: 1000, cpuTotalPercent: 1000, cpuCores: 10 })
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(summary).toHaveText('agents CPU 100%')
+  await expect(usage).toHaveText(' · CPU 100%')
+  expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false)
+  await expect(page.locator('#companion-version-text')).toBeVisible()
 })
 
 test('the footer names the installed Companion version before a check and after reopening', async ({ page }) => {
@@ -3296,8 +3345,40 @@ test('only Needs you offers mark all as read, and its rows do not repeat the hea
 
   await expect(row(page, 'Draft the release notes').locator('.needs-reason')).toHaveText('New reply')
   await expect(row(page, 'Approve the database migration').locator('.meta')).toHaveText('Claude Code · shop · 2m')
-  await expect(row(page, 'Draft the release notes').locator('.meta')).toHaveText('Codex · agnostic-ai · 12m')
-  await expect(row(page, 'Refactor the search index').locator('.meta')).toHaveText('Claude Code · agnostic-ai · now')
+  await expect(row(page, 'Draft the release notes').locator('.meta')).toHaveText('Codex · Sol 6.2 · ultra · agnostic-ai · 12m')
+  await expect(row(page, 'Refactor the search index').locator('.meta')).toHaveText('Claude Code · Opus 5.5 · high · agnostic-ai · now')
+})
+
+test('a row names the model and effort of its latest turn, and the folder outlasts the model in a narrow panel', async ({ page }) => {
+  await openPanel(page)
+  const working = row(page, 'Refactor the search index')
+  await expect(working.locator('.meta-model')).toHaveText(' · Opus 5.5')
+  await expect(working.locator('.meta-effort')).toHaveText(' · high')
+  await expect(working).toHaveAttribute('data-tooltip', /\nModel claude-opus-5-5, high effort$/)
+  await expect(working).toHaveAttribute('aria-description', /Model claude-opus-5-5, high effort/)
+  await expect(row(page, 'Approve the database migration').locator('.meta-model')).toHaveCount(0)
+
+  await page.setViewportSize({ width: 340, height: 624 })
+  const folder = working.locator('.meta-text')
+  const model = working.locator('.meta-model')
+  const effort = working.locator('.meta-effort')
+  const [folderBox, modelBox, modelScroll] = await Promise.all([
+    folder.evaluate((node) => ({ shown: node.clientWidth, full: node.scrollWidth })),
+    model.evaluate((node) => ({ shown: node.clientWidth, full: node.scrollWidth })),
+    model.evaluate((node) => node.scrollWidth > node.clientWidth),
+  ])
+  expect(modelScroll, 'the model shortens first').toBe(true)
+  expect(await effort.evaluate((node) => node.scrollWidth <= node.clientWidth), 'the effort stays whole').toBe(true)
+  expect(folderBox.shown, `the folder keeps its width while the model shortens (model ${modelBox.shown}/${modelBox.full})`).toBe(folderBox.full)
+})
+
+test('a working subagent names its model and effort', async ({ page }) => {
+  await openPanel(page, 'approvals')
+  const parent = row(page, 'Rider lifecycle gaps in Notion')
+  const subagent = page.locator('.helper-row').filter({ hasText: 'Read the rider pages' })
+  await parent.getByRole('button', { name: '▸ 2 subagents' }).click()
+  await expect(subagent.locator('.meta')).toContainText('Claude Code · Explore · Sonnet 5.5 · low')
+  await expect(subagent).toHaveAttribute('title', /\nModel claude-sonnet-5-5, low effort$/)
 })
 
 test('a new list while navigating keeps the highlighted row', async ({ page }) => {
@@ -4058,6 +4139,30 @@ test('working turn times advance while the same chat and subagent stay on screen
   await page.clock.fastForward(61_000)
   await expect(duration).toHaveText('· working 1m')
   await expect(helper.locator('.meta')).toHaveText('Claude Code · Explore · working 1m')
+})
+
+test('a subagent that waits on its own background shell stays under its chat with a still mark and says so', async ({ page }) => {
+  await openPanel(page, 'helper-waiting')
+  const parent = row(page, 'Fix the outside link')
+  // The toggle counts both; only the one that works orbits the chat's mark.
+  await expect(parent.locator('.work-worker')).toHaveCount(1)
+  await parent.getByRole('button', { name: '▸ 2 subagents' }).click()
+  const helpers = page.locator('.helper-row')
+  await expect(helpers.locator('.title')).toHaveText(['Review the diff', 'Run the full gate'])
+  await expect(helpers.locator('.meta')).toHaveText(['Claude Code · reviewer · 1m', 'Claude Code · waiting on background work'])
+  const waiting = helpers.filter({ hasText: 'Run the full gate' })
+  await expect(waiting.locator('.state')).toHaveClass('state is-waiting')
+  await expect(waiting.locator('.work-system')).toHaveCount(0)
+  await expect(waiting.locator('.reply')).toHaveText('The full gate is running.')
+  await expect(helpers.locator('.state.is-working > .work-system')).toHaveCount(1)
+  await expect(waiting).toHaveAttribute('title', 'Open the chat it runs in, and show how to reach this subagent')
+
+  // An idle chat whose only subagent waits still lists it, with nothing orbiting its mark.
+  const idle = row(page, 'Cut the release')
+  await expect(idle.locator('.work-worker')).toHaveCount(0)
+  await expect(idle.locator('.worker-count')).toHaveCount(0)
+  await idle.getByRole('button', { name: '▸ 1 subagent' }).click()
+  await expect(page.locator('.helper-row').filter({ hasText: 'Watch the CI run' }).locator('.meta')).toHaveText('Claude Code · waiting on background work')
 })
 
 test('a chat folds its working subagents out under it, newest first, five at most, and each opens where it lives', async ({ page }) => {

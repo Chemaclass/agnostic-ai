@@ -74,13 +74,43 @@ type claudeWorkerEvents struct {
 	// false before any line says so.
 	own      nativeTaskEvent
 	ownKnown bool
+	// background is the work this transcript's agent started that outlives
+	// its turn, by task id: true for a background subagent, false for a
+	// background shell. An entry stays after the work ends; the task
+	// events say whether it did.
+	background map[string]bool
 }
 
 type nativeTaskEvent struct {
 	working bool
 	resumed bool
+	// completed: the agent's stop was notified as `completed`. Claude Code
+	// says so both for an agent that finished and for one that waits on
+	// background work of its own.
+	completed bool
+	// saidWaiting: that notification's note says the agent waits on
+	// background work of its own.
+	saidWaiting bool
+	// waiting: the agent ended its turn and waits on background work it
+	// started. Set when a session's events are put together, never by a
+	// single line.
+	waiting bool
 	at      time.Time
 }
+
+func (events *claudeWorkerEvents) startBackground(id string, agent bool) {
+	if events.background == nil {
+		events.background = map[string]bool{}
+	}
+	events.background[id] = agent
+}
+
+// Statuses of a task notification that say the task no longer runs.
+var taskEndStatuses = []string{"completed", "failed", "killed", "stopped"}
+
+// How the note of a `completed` notification starts when the agent waits
+// on background work of its own. Nothing structured says so.
+const waitingNotePrefix = "This agent stopped with background work of its own still running"
 
 func newClaudeWorkerEvents() claudeWorkerEvents {
 	return claudeWorkerEvents{tasks: map[string]nativeTaskEvent{}, pending: map[string]bool{}, calls: map[string]string{}, teammates: map[string]claudeTeammate{}}
@@ -144,10 +174,26 @@ func (events *claudeWorkerEvents) visit(line []byte, startedAt int64) error {
 	}
 	if event.Type == "queue-operation" && event.Operation == "enqueue" && strings.HasPrefix(event.Content, "<task-notification>") {
 		id := notificationField(event.Content, "task-id")
-		switch notificationField(event.Content, "status") {
-		case "completed", "failed", "killed", "stopped":
-			events.tasks[id] = nativeTaskEvent{at: when}
+		if status := notificationField(event.Content, "status"); slices.Contains(taskEndStatuses, status) {
+			completed := status == "completed"
+			events.tasks[id] = nativeTaskEvent{
+				completed:   completed,
+				saidWaiting: completed && strings.HasPrefix(notificationField(event.Content, "note"), waitingNotePrefix),
+				at:          when,
+			}
 			delete(events.pending, notificationField(event.Content, "tool-use-id"))
+		}
+	}
+	// Claude Code hands a task notification to the agent that started the
+	// task as a line of its own, which starts that agent's next turn. Only
+	// the origin marks it: a prompt can quote the same tags.
+	if event.Type == "user" && event.Origin != nil && event.Origin.Kind == "task-notification" {
+		events.own, events.ownKnown = nativeTaskEvent{working: true, at: when}, true
+		if text, typed := claudeContentText(event.Message.Content); typed {
+			id := notificationField(text, "task-id")
+			if agent, started := events.background[id]; started && !agent && slices.Contains(taskEndStatuses, notificationField(text, "status")) {
+				events.tasks[id] = nativeTaskEvent{at: when}
+			}
 		}
 	}
 	var blocks []struct {
@@ -219,6 +265,7 @@ func (events *claudeWorkerEvents) visit(line []byte, startedAt int64) error {
 			}
 		} else if wasAgent && result.Status == "async_launched" && result.AgentID != "" {
 			events.tasks[result.AgentID] = nativeTaskEvent{working: true, at: when}
+			events.startBackground(result.AgentID, true)
 		} else if wasAgent && result.AgentID != "" {
 			events.tasks[result.AgentID] = nativeTaskEvent{at: when}
 		}
@@ -356,7 +403,8 @@ type claudeWork struct {
 	teammates map[string]claudeTeammateState
 }
 
-// count is how many subagents work.
+// count is how many subagents work. One that waits on its own background
+// work is listed and not counted.
 func (work *claudeWork) count() int {
 	count := len(work.pending)
 	for _, agent := range work.agents {
@@ -365,6 +413,80 @@ func (work *claudeWork) count() int {
 		}
 	}
 	return count
+}
+
+func (work *claudeWork) anyWaiting() bool {
+	for _, agent := range work.agents {
+		if agent.waiting {
+			return true
+		}
+	}
+	return false
+}
+
+// claudeAgentStates settles what each task event leaves open: whether an
+// agent that ended a turn finished or waits on background work it
+// started. Claude Code notifies both as `completed` and tells them apart
+// only in the notification's prose, so the agent's own transcript
+// decides: the shells and subagents it started in the background, and
+// whether each still runs. The note is believed only when that
+// transcript traced none of the work as running at the notification, as
+// with a Monitor, whose end no line records reliably. turns holds each
+// agent's own transcript.
+func claudeAgentStates(tasks map[string]nativeTaskEvent, turns map[string]*claudeWorkerEvents) map[string]nativeTaskEvent {
+	states := make(map[string]nativeTaskEvent, len(tasks))
+	settling := map[string]bool{}
+	var settle func(id string) nativeTaskEvent
+	settle = func(id string) nativeTaskEvent {
+		if state, settled := states[id]; settled {
+			return state
+		}
+		state := tasks[id]
+		own := turns[id]
+		// A stopped, failed or killed agent waits on nothing, and an agent
+		// that waits on itself through its own subagents is left as told.
+		if settling[id] {
+			return state
+		}
+		if own == nil || (!state.working && !state.completed) {
+			states[id] = state
+			return state
+		}
+		settling[id] = true
+		turn := own.own
+		since := own.ownKnown && turn.at.After(state.at)
+		switch {
+		case state.completed && own.ownKnown && turn.working && !turn.at.Before(state.at):
+			// Its background work reported and woke it; the parent hears
+			// of that only when the new turn ends.
+			state = nativeTaskEvent{working: true, resumed: true, at: turn.at}
+		case state.completed || (since && !turn.working):
+			waits, traced := false, false
+			for task, agent := range own.background {
+				end, ended := tasks[task]
+				if agent {
+					end = settle(task)
+					ended = !end.working && !end.waiting
+				}
+				waits = waits || !ended
+				traced = traced || !ended || end.at.After(state.at)
+			}
+			waits = waits || (state.saidWaiting && !traced)
+			switch {
+			case waits:
+				state = nativeTaskEvent{waiting: true, at: state.at}
+			case state.completed:
+				state = nativeTaskEvent{at: state.at}
+			}
+		}
+		delete(settling, id)
+		states[id] = state
+		return state
+	}
+	for id := range tasks {
+		settle(id)
+	}
+	return states
 }
 
 func (s *Scanner) claudeWorkingSubagents(file string, session liveSession) *int {
@@ -505,7 +627,13 @@ func (s *Scanner) claudeWorkOf(file string, session liveSession) (*claudeWork, [
 			}
 		}
 	}
-	maps.Copy(work.agents, tasks)
+	own := map[string]*claudeWorkerEvents{}
+	for path, log := range kept.logs {
+		if id, isAgent := agentOf[path]; isAgent {
+			own[id] = &log.value
+		}
+	}
+	maps.Copy(work.agents, claudeAgentStates(tasks, own))
 	for id, member := range members {
 		if stopped[id] {
 			continue
@@ -570,6 +698,9 @@ func (s *Scanner) claudeAgentMetaOf(path string) claudeAgentMeta {
 type claudeAgentTail struct {
 	reply        string
 	workingSince time.Time
+	// ran is read from the transcript, since the meta file names an alias
+	// such as sonnet, or inherit.
+	ran runsOn
 }
 
 func (s *Scanner) claudeAgentTailOf(path string) claudeAgentTail {
@@ -605,28 +736,33 @@ func readClaudeAgentTail(path string) claudeAgentTail {
 		return claudeAgentTail{}
 	}
 	var replies claudeReplies
+	var ran runsOn
 	for _, window := range []int64{claudeWindow, claudeReplyWindow} {
 		tail, err := readTail(f, info.Size(), window)
 		if err != nil {
 			return claudeAgentTail{}
 		}
-		replies = claudeReplies{subagent: true}
-		eachClaudeLineWithout(tail, toolResultTokens, replies.visit)
+		replies, ran = claudeReplies{subagent: true}, runsOn{subagent: true}
+		eachClaudeLineWithout(tail, toolResultTokens, func(line claudeLine) {
+			replies.visit(line)
+			ran.visit(line)
+		})
 		if replies.known || window >= info.Size() {
 			break
 		}
 	}
 	reply, _ := agentSaid(replies.message, replies.message, "")
-	return claudeAgentTail{reply: reply, workingSince: replies.workingSince}
+	return claudeAgentTail{reply: reply, workingSince: replies.workingSince, ran: ran}
 }
 
 // claudeHelpers lists a live session's native subagents and teammates
-// that work: from its subagents folder, those work names working and
-// those whose spawning call work names as waiting for its result, then
-// its pane teammates. A finished one is not listed. Nil work is
-// unknown, and lists none.
+// that have not finished: from its subagents folder, those work names
+// working, those whose spawning call work names as waiting for its
+// result, and those that wait on their own background work, then its
+// pane teammates. A finished one is not listed. Nil work is unknown, and
+// lists none.
 func (s *Scanner) claudeHelpers(file string, work *claudeWork, seen map[string]bool) []helper {
-	if work == nil || work.count() == 0 {
+	if work == nil || (work.count() == 0 && !work.anyWaiting()) {
 		return nil
 	}
 	dir := claudeSubagentsDir(file)
@@ -650,8 +786,12 @@ func (s *Scanner) claudeHelpers(file string, work *claudeWork, seen map[string]b
 		seen[metaPath] = true
 		meta := s.claudeAgentMetaOf(metaPath)
 		agent := work.agents[id]
-		if !agent.working && (meta.ToolUseID == "" || !work.pending[meta.ToolUseID]) {
+		if !agent.working && !agent.waiting && (meta.ToolUseID == "" || !work.pending[meta.ToolUseID]) {
 			continue
+		}
+		state := helperWorking
+		if agent.waiting {
+			state = helperWaiting
 		}
 		transcript := filepath.Join(dir, entry.Name())
 		seen[transcript] = true
@@ -660,10 +800,15 @@ func (s *Scanner) claudeHelpers(file string, work *claudeWork, seen map[string]b
 		if agent.working && (started.IsZero() || agent.resumed && agent.at.After(started)) {
 			started = agent.at
 		}
+		if agent.waiting {
+			started = time.Time{}
+		}
 		h := helper{
-			Tool: ToolClaude, ID: id, Kind: meta.AgentType, State: helperWorking,
+			Tool: ToolClaude, ID: id, Kind: meta.AgentType, State: state,
 			Title:        s.helperTitle(firstNonEmpty(meta.Description, meta.Name), ""),
 			Reply:        s.shown.get(texts{reply: tail.reply}).reply,
+			Model:        tail.ran.model,
+			Effort:       tail.ran.effort,
 			UpdatedAt:    stamp(info.ModTime()),
 			WorkingSince: formatWorkingSince(started, now),
 			Reach:        reachRows,

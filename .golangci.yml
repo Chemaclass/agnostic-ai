@@ -126,6 +126,10 @@ linters:
         linters:
           - unconvert
         source: 'uint64\(stat\.Dev\)'
+      - path: internal/atomicfile/flush_unix(_test)?\.go
+        linters:
+          - unconvert
+        source: 'uint64\(st\.Dev\)'
 
 formatters:
   enable:

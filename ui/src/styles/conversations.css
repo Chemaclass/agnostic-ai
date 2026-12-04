@@ -208,6 +208,22 @@
   overflow-wrap: anywhere;
 }
 
+/* A long model name gives way; the effort and the separator stay outside the clipped name. */
+
+.conversation-model {
+  display: inline-flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.conversation-model-label {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 18ch;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
 /* One line; `.block p` sets text-wrap, so this needs the extra class to win. */
 
 .conversation-body .conversation-reply,

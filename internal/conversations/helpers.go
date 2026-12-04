@@ -6,7 +6,7 @@ import (
 )
 
 // A helper is an agent a conversation started that is no row of its
-// own and still works: a Claude Code or Codex native subagent, or a
+// own and has not finished: a Claude Code or Codex native subagent, or a
 // Codex run a Claude Code session started with `codex exec`. Helpers
 // never become rows, and one that finished is not listed.
 //
@@ -26,7 +26,11 @@ type helper struct {
 	// Reply is a Claude Code subagent's latest message, as a row's
 	// reply; empty before it wrote one, when it may hold a credential, or
 	// when it is further back than claudeReplyWindow.
-	Reply        string      `json:"reply,omitempty"`
+	Reply string `json:"reply,omitempty"`
+	// Model and Effort are what a Claude Code subagent's latest turn ran
+	// on, from its transcript; empty when it records none.
+	Model        string      `json:"model,omitempty"`
+	Effort       string      `json:"effort,omitempty"`
 	State        helperState `json:"state"`
 	UpdatedAt    string      `json:"updatedAt"`
 	WorkingSince string      `json:"workingSince,omitempty"`
@@ -64,11 +68,17 @@ func (h helper) shownName() string {
 	return firstNonEmpty(h.name, h.Title, h.Kind)
 }
 
-// helperState is whether a helper still runs. Only working helpers are
-// listed, so it is always helperWorking; the API names it all the same.
+// helperState is what a listed helper does. One that finished is not
+// listed, so no state says so.
 type helperState string
 
-const helperWorking helperState = "working"
+const (
+	helperWorking helperState = "working"
+	// helperWaiting: a Claude Code subagent ended its turn while
+	// background work it started still runs, and wakes when that work
+	// reports. It is not counted as working.
+	helperWaiting helperState = "waiting"
+)
 
 // helperTitle is a helper's title, read like a row's: its own title, or
 // the first line of its first prompt. Empty when it may hold a credential.

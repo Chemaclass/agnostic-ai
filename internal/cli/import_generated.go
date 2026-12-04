@@ -22,7 +22,7 @@ func syncedSharedBody(root, path, data string) (synced, fenced bool) {
 	if !header.Has(data) || strings.Contains(data, adapters.RulesStartMarker) {
 		return false, false
 	}
-	raw, err := os.ReadFile(filepath.Join(root, agnosticMainFile))
+	raw, err := adapters.ReadInstructionsFile(root, agnosticMainFile)
 	if err != nil {
 		return false, false
 	}

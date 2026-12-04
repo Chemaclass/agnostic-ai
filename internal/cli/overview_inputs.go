@@ -263,7 +263,7 @@ func overviewDriftFindings(cfg *config.Config, b spec.Bundle, notes ...*adapters
 // does. A render that fails yields none; lint reports why.
 func overviewEntryPoints(cfg *config.Config, b spec.Bundle, notes ...*adapters.Notes) []entryPointFile {
 	body := adapters.EntryPointBody()
-	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
+	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	switch {
 	case err == nil:
 		body = header.Strip(string(data))
@@ -448,7 +448,7 @@ func projectNativeMCPServers(cfg *config.Config) []overview.NativeMCP {
 
 // projectInstructionDocuments describes the project's instructions file.
 func projectInstructionDocuments() []overview.Document {
-	return instructionDocuments([]instructionFile{{path: adapters.AgnosticEntryPointPath, layer: "project"}}, ".")
+	return instructionDocuments([]instructionFile{{path: adapters.AgnosticEntryPointPath, layer: "project", project: true}}, ".")
 }
 
 // userInstructionDocuments describes the user-level instructions file and its
@@ -463,6 +463,9 @@ func userInstructionDocuments(source string) []overview.Document {
 // instructionFile is one instructions file a configuration loads.
 type instructionFile struct {
 	path, layer string
+	// project marks a path relative to the project root, read under the
+	// project's rule for links.
+	project bool
 }
 
 // instructionDocuments describes each instructions file that exists, with
@@ -471,7 +474,11 @@ type instructionFile struct {
 func instructionDocuments(sources []instructionFile, root string) []overview.Document {
 	var docs []overview.Document
 	for _, src := range sources {
-		data, err := os.ReadFile(src.path)
+		read := os.ReadFile
+		if src.project {
+			read = func(rel string) ([]byte, error) { return adapters.ReadInstructionsFile(root, rel) }
+		}
+		data, err := read(src.path)
 		if err != nil {
 			continue
 		}

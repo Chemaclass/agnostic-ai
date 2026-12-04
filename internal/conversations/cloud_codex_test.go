@@ -386,7 +386,7 @@ func TestCodexActivity_ATurnThatWroteNothingForAWhileIsQuietSinceItsLastWrite(t 
 			{codexQuietSpan, ActivityWaiting, written},
 			{time.Hour, ActivityWaiting, written},
 		} {
-			got, quiet, _ := codexActivity(path, written.Add(tc.after))
+			got, quiet, _ := codexActivity(path, codexTurnOf(path), written.Add(tc.after))
 			if got != tc.want || !quiet.Equal(tc.quiet) {
 				t.Errorf("%s after its last write: %q quiet since %s, want %q quiet since %s", tc.after, got, quiet, tc.want, tc.quiet)
 			}
@@ -396,7 +396,7 @@ func TestCodexActivity_ATurnThatWroteNothingForAWhileIsQuietSinceItsLastWrite(t 
 		if err := os.Chtimes(path, resumed, resumed); err != nil {
 			t.Fatal(err)
 		}
-		if got, quiet, _ := codexActivity(path, resumed.Add(time.Minute)); got != ActivityWorking || !quiet.IsZero() {
+		if got, quiet, _ := codexActivity(path, codexTurnOf(path), resumed.Add(time.Minute)); got != ActivityWorking || !quiet.IsZero() {
 			t.Errorf("a new write: %q quiet since %s, want working and not quiet", got, quiet)
 		}
 	}
@@ -405,7 +405,7 @@ func TestCodexActivity_ATurnThatWroteNothingForAWhileIsQuietSinceItsLastWrite(t 
 	if err := os.WriteFile(path, []byte(`{"type":"event_msg","payload":{"type":"task_complete"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, quiet, _ := codexActivity(path, time.Now().Add(time.Hour)); got != "" || !quiet.IsZero() {
+	if got, quiet, _ := codexActivity(path, codexTurnOf(path), time.Now().Add(time.Hour)); got != "" || !quiet.IsZero() {
 		t.Errorf("between turns, however long ago: %q quiet since %s, want nothing", got, quiet)
 	}
 }

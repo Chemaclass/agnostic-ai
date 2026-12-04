@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -296,10 +297,16 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		ledger.listed = append(slices.Clone(ledger.listed), toList...)
 	}
 	release()
-	stateErr := writeStateFile(root, w.report.filesChanged(), digest, notesDigest, ledger)
-	if stateErr != nil {
-		stateErr = fmt.Errorf("sync wrote files but could not record them: %w", stateErr)
+	flushed := append(w.report.changedPaths(), w.report.deleted...)
+	for _, l := range applied {
+		if l.changed {
+			flushed = append(flushed, l.path)
+		}
 	}
+	flushed = append(flushed, sessionPaths(sessions, (*adapters.Session).Backups)...)
+	stateErr := recordSync(root, flushed, func() error {
+		return writeStateFile(root, w.report.filesChanged(), digest, notesDigest, ledger)
+	})
 	if out.verbosity == levelVerbose {
 		out.out = originalLog
 	}
@@ -1075,6 +1082,40 @@ func committedSum(path string) string {
 	return adapters.ContentSum(blob)
 }
 
+// flushOutputs and flushStateName save written files to disk. Tests swap
+// them.
+var (
+	flushOutputs   = atomicfile.Flush
+	flushStateName = atomicfile.FlushName
+)
+
+// recordSync saves the files a sync changed to disk, records them in the
+// state file, then saves that file's name; its bytes are saved as it is
+// written. The outputs go first, so that after a flush that worked, a
+// state file that outlives a power cut never names bytes that did not. A
+// sync that changed nothing flushes nothing: its earlier state file
+// still holds.
+func recordSync(root string, changed []string, record func() error) error {
+	var flushErr error
+	if len(changed) > 0 {
+		flushErr = flushOutputs(changed)
+	}
+	if err := record(); err != nil {
+		return errors.Join(unsaved(flushErr), fmt.Errorf("sync wrote files but could not record them: %w", err))
+	}
+	if len(changed) > 0 && flushErr == nil {
+		flushErr = flushStateName(stateFilePath(root))
+	}
+	return unsaved(flushErr)
+}
+
+func unsaved(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("sync wrote files but could not save them to disk: %w", err)
+}
+
 // syncBackups returns the backups sync made that still hold what it
 // wrote, plus the ones this run made, each with the sum of its bytes.
 func syncBackups(prior map[string]string, made []string) map[string]string {
@@ -1287,6 +1328,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 			out.Skipped = append(out.Skipped, fileRecord{Target: "agnostic-ai", Path: l.path, Action: "skip"})
 		}
 	}
+	var ignoresChanged []string
 	if gitignoreOn {
 		ignores, err := writeSyncIgnores(root, cfg, b, effectiveTargets, w.gitignore, applied, ledger, sweepErr, w.emitted, w.covers(cfg.Targets), prior.missing(), backups, runner)
 		if err != nil {
@@ -1296,6 +1338,7 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 			}
 			return undoSweep(mainSess, restore, err)
 		}
+		ignoresChanged = ignores.changed
 	}
 	mainSess.Commit()
 	runMemorySeeds(runner)
@@ -1358,9 +1401,16 @@ func runSyncJSON(cmd *cobra.Command, root string, prior ledgerSnapshot, project 
 	ledger.warningRecords, ledger.noteRecords = prev.WarningRecords, prev.NoteRecords
 	ledger.listed = carriedListed(prev)
 	release()
-	stateErr := writeStateFile(root, len(out.Writes), prev.WarningsDigest, prev.NotesDigest, ledger)
+	flushed := append(sessionPaths(sessions, (*adapters.Session).Backups), ignoresChanged...)
+	for _, rec := range out.Writes {
+		if rec.Action != "untracked" {
+			flushed = append(flushed, rec.Path)
+		}
+	}
+	stateErr := recordSync(root, flushed, func() error {
+		return writeStateFile(root, len(out.Writes), prev.WarningsDigest, prev.NotesDigest, ledger)
+	})
 	if stateErr != nil {
-		stateErr = fmt.Errorf("sync wrote files but could not record them: %w", stateErr)
 		out.addError(stateErr)
 	}
 	drops.syncDrops = pendingSyncDrops(runner.notes)

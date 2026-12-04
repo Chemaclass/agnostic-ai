@@ -323,3 +323,36 @@ func TestShowCommand_WithholdsOrMasksCredentialsAndKeepsLongCommands(t *testing.
 		}
 	})
 }
+
+func TestStuckShell_AHelperWaitingOnThatShellIsNoOtherWork(t *testing.T) {
+	if !canStopShells() {
+		t.Skip("this system does not read shells")
+	}
+	scanner, _, path, _ := forgottenShellScanner(t)
+	scanner.MarksPath = filepath.Join(scanner.Stores.Home, "marks.json")
+	if err := scanner.Mark(ToolClaude, idSafari, MarkSeen); err != nil {
+		t.Fatal(err)
+	}
+	helper := filepath.Join(claudeSubagentsDir(path), "agent-abc.jsonl")
+	write(t, helper, "")
+	write(t, filepath.Join(claudeSubagentsDir(path), "agent-abc.meta.json"), lines(obj{"description": "Run the preview", "agentType": "Faramir", "toolUseId": "call-abc"}))
+	appendWorkerEvent(t, path, workerDispatch("call-abc"))
+	appendWorkerEvent(t, path, workerResult("call-abc", obj{"status": "async_launched", "agentId": "abc"}))
+	at := func(event obj, seconds int) obj {
+		event["isSidechain"] = true
+		event["timestamp"] = "2026-11-14T09:00:0" + string(rune('0'+seconds)) + "Z"
+		return event
+	}
+	appendWorkerEvent(t, helper, at(agentLine(obj{"type": "tool_use", "name": "Bash", "id": "preview", "input": obj{"command": forgottenCommand, "run_in_background": true}}), 0))
+	appendWorkerEvent(t, helper, at(workerResult("preview", obj{"backgroundTaskId": "shell-1"}), 1))
+	appendWorkerEvent(t, helper, at(obj{"type": "assistant", "message": obj{"stop_reason": "end_turn", "content": []obj{textPart("The preview runs.")}}}, 2))
+
+	c := byID(t, scanner.Scan(context.Background(), ScanOptions{}), idSafari)
+
+	if len(c.Helpers) != 1 || c.Helpers[0].State != helperWaiting || c.WorkingSubagents == nil || *c.WorkingSubagents != 0 {
+		t.Fatalf("the helper waits on its shell and is not counted as working: %s, working %v", asJSON(t, c.Helpers), c.WorkingSubagents)
+	}
+	if len(c.StuckShells) != 1 || c.StuckShells[0].HelperID != "abc" || c.State != StateBlocked || c.Waiting == nil || c.Waiting.For != waitShell {
+		t.Errorf("a chat whose only work is a helper's old shell waits on that shell: %+v", c)
+	}
+}

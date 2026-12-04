@@ -1,9 +1,11 @@
 // The Conversations page groups and nests rows by what needs attention.
 
-import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.mjs'
+import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPER_WAITING_LABEL, HELPERS_SHOWN, keyOf as conversationKey, listedHelpersOf, PLAIN_KINDS, runsOnOf, TOOL_LABELS } from '../../../companion/frontend/session-list.mjs'
 import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
 import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell } from '../contract'
 import { plural } from './format'
+
+export { runsOnOf }
 
 const APP_LABELS = {
   cli: 'Terminal',
@@ -120,18 +122,52 @@ export function mergePages(pages: Pick<ConversationsView, 'conversations'>[]): C
   return [...rows.values()].sort(newestFirst)
 }
 
-export function conversationCPU({ activity, app, cpuPercent, live, state, workingSubagents }: Conversation): string | undefined {
+/** A working local row's CPU reading, where 100 is one core; undefined when it is under 1% of the machine. */
+function measuredCPU({ activity, app, cpuPercent, live, state, workingSubagents }: Conversation, cores: number | undefined): number | undefined {
   const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
   if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
   if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
-  return cpuPercent !== undefined && cpuPercent > 0 ? `${cpuPercent}%` : undefined
+  if (!cpuPercent || !cores) return undefined
+  return cpuPercent >= cores ? cpuPercent : undefined
 }
 
-export function conversationCPULoad(view: Pick<ConversationsView, 'cpuTotalPercent' | 'cpuCores'> | undefined): string | undefined {
+/** A figure that shows never reads as 0.0 cores, which a machine with few cores would give. */
+const shownCoreTenths = (percent: number) => Math.max(Math.round(percent / 10), 1)
+const coresText = (tenths: number) => (tenths / 10).toFixed(1)
+const ofCores = (tenths: number, cores: number) => `${coresText(tenths)} of ${cores} ${cores === 1 ? 'core' : 'cores'}`
+
+/** The row and the total share one unit: a share of the whole machine. */
+export function conversationCPU(conversation: Conversation, cores: number | undefined): string | undefined {
+  const used = measuredCPU(conversation, cores)
+  return used === undefined || !cores ? undefined : `CPU ${Math.round(used / cores)}%`
+}
+
+export function conversationCPUTooltip(conversation: Conversation, cores: number | undefined): string | undefined {
+  const used = measuredCPU(conversation, cores)
+  if (used === undefined || !cores) return undefined
+  const all = shownCoreTenths(used)
+  const own = Math.min(conversation.cpuAgentPercent ?? 0, used)
+  // The agent takes its share of the shown total, so the two parts always add up to it.
+  const agent = Math.round(all * own / used)
+  return `${ofCores(all, cores)}. Agent ${coresText(agent)}, commands it started ${coresText(all - agent)}.`
+}
+
+type CPUTotals = Pick<ConversationsView, 'cpuTotalPercent' | 'cpuCores'> | undefined
+
+function cpuTotalShare(view: CPUTotals): number {
   const { cpuTotalPercent, cpuCores } = view ?? {}
-  if (!cpuTotalPercent || !cpuCores) return undefined
-  const load = Math.round(cpuTotalPercent / cpuCores)
-  return load >= 1 ? `load ${load}%` : undefined
+  if (!cpuTotalPercent || !cpuCores) return 0
+  return Math.round(cpuTotalPercent / cpuCores)
+}
+
+export function conversationCPULoad(view: CPUTotals): string | undefined {
+  const share = cpuTotalShare(view)
+  return share >= 1 ? `agents CPU ${share}%` : undefined
+}
+
+export function conversationCPULoadTooltip(view: CPUTotals): string | undefined {
+  if (!view?.cpuTotalPercent || !view.cpuCores || cpuTotalShare(view) < 1) return undefined
+  return `All working sessions use ${ofCores(shownCoreTenths(view.cpuTotalPercent), view.cpuCores)}. Other programs are not counted.`
 }
 
 /** Whether two first pages have the same visible content, ignoring when they were read. */
@@ -401,9 +437,9 @@ export function needsYouReason(conversation: Conversation, now: Date, nameOf?: C
   }
 }
 
-/** The working subagents a chat shows, newest first, and how many more a "Show N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all. */
+/** The subagents a chat shows, those that work and those that wait on their own background work, newest first, and how many more a "Show N more" button hides: HELPERS_SHOWN at most, or every one once the person asked for all. */
 export function helperRows(conversation: Conversation, showAll: boolean): { rows: ConversationHelper[]; more: number } {
-  const ordered = workingHelpersOf(conversation).sort(newestFirst)
+  const ordered = listedHelpersOf(conversation).sort(newestFirst)
   if (showAll || ordered.length <= HELPERS_SHOWN) return { rows: ordered, more: 0 }
   return { rows: ordered.slice(0, HELPERS_SHOWN), more: ordered.length - HELPERS_SHOWN }
 }
@@ -413,10 +449,13 @@ export function helperTitle(helper: ConversationHelper): string {
   return helper.title === '' ? 'Untitled subagent' : helper.title
 }
 
-/** "Claude Code · Explore · 12 min ago": the subagent's tool, its agent type when that says something, and how long it has been working or when it last wrote. */
+/** "Claude Code · Explore · 12 min ago": the subagent's tool, its agent type when that says something, and how long it has been working or when it last wrote. One that waits on its own background work says so in place of the time. */
 export function helperDetails(helper: ConversationHelper, now: Date): string {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
+  const ran = runsOnOf(helper)
+  if (ran) parts.push(ran.label)
+  if (helper.state === 'waiting') return [...parts, HELPER_WAITING_LABEL].join(' · ')
   const elapsed = helper.state === 'working' ? workingElapsed(helper.workingSince, now) : undefined
   parts.push(elapsed === undefined ? relativeTime(helper.updatedAt, now) : workingTime(elapsed))
   return parts.join(' · ')
@@ -432,7 +471,8 @@ export function helperOpenRequest(parent: Conversation, helper: ConversationHelp
 }
 
 export function helperTooltip(helper: ConversationHelper): string {
-  return helper.tool === 'codex' ? 'Open this Codex thread' : 'Open the chat it runs in, and show how to reach this subagent'
+  const open = helper.tool === 'codex' ? 'Open this Codex thread' : 'Open the chat it runs in, and show how to reach this subagent'
+  return [open, runsOnOf(helper)?.full].filter(Boolean).join('\n')
 }
 
 export function isConversationProcessRef(value: unknown): value is ConversationProcessRef {

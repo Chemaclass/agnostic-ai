@@ -37,6 +37,16 @@ describe('normalizeConversationsView', () => {
     expect(conversationsVerdict(zero.conversations, now, false, zero.needsYou)).toBe('No chats need you.')
   })
 
+  it('keeps a model and effort only when they are text', () => {
+    const helper = { tool: 'claude', id: 'agent-1', title: 'Read', updatedAt: row.updatedAt }
+    const [named, odd] = normalizeConversationsView({ conversations: [
+      { ...row, id: 'named', model: 'claude-opus-5-5', effort: 'high', helpers: [{ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }] },
+      { ...row, id: 'odd', model: { id: 'x' }, effort: 3, helpers: [{ ...helper, model: ['x'], effort: '' }] },
+    ] }).conversations
+    expect([named.model, named.effort, named.helpers?.[0].model, named.helpers?.[0].effort]).toEqual(['claude-opus-5-5', 'high', 'claude-sonnet-5-5', 'low'])
+    expect([odd.model, odd.effort, odd.helpers?.[0].model, odd.helpers?.[0].effort]).toEqual([undefined, undefined, undefined, undefined])
+  })
+
   it('leaves absent or invalid counts absent for the older-server summary', () => {
     for (const needsYou of [undefined, null, '3', -1, 0.5, Infinity, NaN]) {
       const view = normalizeConversationsView({ needsYou, conversations: [{ ...row, live: true }] })
