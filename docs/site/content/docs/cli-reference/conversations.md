@@ -52,6 +52,8 @@ Started Claude Code in a new Ghostty tab in /Users/me/shop, linked to claude:2f0
 
 The brief must not be empty and must fit in 4096 bytes. Start it with the goal as one plain sentence: it becomes the new conversation's title.
 
+On macOS and Linux, the Companion withholds the resume command when the chat folder cannot be quoted safely. It can still focus an existing tab. `conversations start` checks the working folder and CLI path before writing the brief.
+
 ### Where it runs
 
 It works from Claude Code, Codex, and Cursor's terminal agent (`cursor-agent`). A Cursor editor chat is refused.

@@ -449,7 +449,10 @@ func claudeRoute(c *Conversation, entrypoint, jobID string, process liveProcess,
 	switch {
 	case jobID != "":
 		c.App = AppBackground
-		c.Open = Route{Kind: RouteTerminal, Label: "Open in Terminal", Command: "claude attach " + jobID}
+		c.Open = Route{Kind: RouteTerminal, Label: "Open in Terminal"}
+		if !ambiguousTerminalPath(shellSystem, c.Folder) {
+			c.Open.Command = "claude attach " + jobID
+		}
 	case entrypoint == "claude-vscode":
 		c.App = AppIDE
 		c.editor = &editor

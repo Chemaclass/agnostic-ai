@@ -940,8 +940,7 @@ func shellQuote(path string) string {
 }
 
 // resumeIn runs command in folder, or as is when the folder is unknown.
-// A folder with control characters gives no line: a person who copies
-// it would paste them into a terminal.
+// A folder that cannot safely be typed into the terminal gives no line.
 func resumeIn(folder, command string) string {
 	return resumeLine(shellSystem, folder, command)
 }
@@ -953,6 +952,9 @@ var shellSystem = runtime.GOOS
 // resumeLine is the line that runs command in folder, for the shell a
 // person on goos types in: PowerShell on Windows, a POSIX shell elsewhere.
 func resumeLine(goos, folder, command string) string {
+	if ambiguousTerminalPath(goos, folder) {
+		return ""
+	}
 	line := posixResumeLine(folder, command)
 	if goos == "windows" && line != "" {
 		return powerShellLine(line)
