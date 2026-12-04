@@ -12,8 +12,13 @@ import (
 )
 
 func SetJobLimit(job windows.Handle, flags uint32) error {
+	return setJobLimit(job, flags, 0)
+}
+
+func setJobLimit(job windows.Handle, flags, activeLimit uint32) error {
 	info := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	info.BasicLimitInformation.LimitFlags = flags
+	info.BasicLimitInformation.ActiveProcessLimit = activeLimit
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info))); err != nil {
 		return fmt.Errorf("set owned job limits: %w", err)
 	}

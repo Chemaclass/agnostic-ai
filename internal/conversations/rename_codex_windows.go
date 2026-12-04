@@ -38,23 +38,24 @@ func startConversationProcess(ctx context.Context, cmd *exec.Cmd) (func() error,
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
 	var ownership sync.Mutex
 	assigned := false
-	stop := func() error {
+	reapJob := func() error { return ownedprocess.CloseJob(job) }
+	stop := sync.OnceValue(func() error {
 		ownership.Lock()
 		defer ownership.Unlock()
 		var jobErr error
 		if assigned {
-			jobErr = windows.TerminateJobObject(job, 1)
+			reapJob, jobErr = ownedprocess.BeginJobExit(job)
 			if jobErr == nil {
 				return nil
 			}
-			jobErr = fmt.Errorf("terminate conversation job: %w", jobErr)
+			jobErr = fmt.Errorf("stop conversation job: %w", jobErr)
 		}
 		processErr := cmd.Process.Kill()
 		if errors.Is(processErr, os.ErrProcessDone) {
 			processErr = nil
 		}
 		return errors.Join(jobErr, processErr)
-	}
+	})
 	cmd.Cancel = stop
 	ownership.Lock()
 	if err := cmd.Start(); err != nil {
@@ -72,20 +73,13 @@ func startConversationProcess(ctx context.Context, cmd *exec.Cmd) (func() error,
 	}
 	ownership.Unlock()
 
-	closeJob := func() error {
-		err := ownedprocess.AwaitJob(job)
-		if closeErr := windows.CloseHandle(job); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("close conversation job: %w", closeErr))
-		}
-		return err
-	}
 	if err != nil {
 		stopErr := stop()
-		return nil, errors.Join(err, stopErr, cmd.Wait(), closeJob())
+		return nil, errors.Join(err, stopErr, cmd.Wait(), reapJob())
 	}
 	return func() error {
 		stopErr := stop()
-		return errors.Join(stopErr, closeJob())
+		return errors.Join(stopErr, reapJob())
 	}, nil
 }
 
