@@ -9,6 +9,7 @@
 #
 # Usage:
 #   scripts/bench-commands.sh [--bin <agnostic-ai>] [--specs N] [--runs N]
+#   scripts/bench-commands.sh --project-mailbox --baseline <bin> [--candidate <bin>] [--runs N]
 #
 # `import all` runs last because it writes specs into the fixture.
 #
@@ -127,6 +128,7 @@ bench_commands_main() {
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
     --record|--compare) exec python3 "$BENCH_COMMANDS_ROOT/scripts/bench-recordings.py" "$@" ;;
+    --project-mailbox) shift; exec python3 "$BENCH_COMMANDS_ROOT/scripts/bench-project-mailbox.py" "$@" ;;
     *) bench_commands_main "$@" ;;
   esac
 fi

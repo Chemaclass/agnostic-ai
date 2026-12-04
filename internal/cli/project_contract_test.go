@@ -38,7 +38,7 @@ func TestProjectContract_ExactPackagePin(t *testing.T) {
 			root := t.TempDir()
 			projectContractBinary(t, root, "0.81.0")
 			pkg := projectPackage{Dependencies: map[string]string{"agnostic-ai": tc.dependencies}, DevDependencies: map[string]string{"agnostic-ai": tc.devDependencies}}
-			_, err := resolveProjectBinary(root, pkg, tc.requires)
+			_, err := resolveProjectBinary(root, pkg, tc.requires, false)
 			if err == nil || !strings.Contains(err.Error(), "package.json") {
 				t.Errorf("exact package contract was ignored: %v", err)
 			}
@@ -250,7 +250,7 @@ func TestProjectProbe_ReportsFailedCommandError(t *testing.T) {
 				t.Fatal(err)
 			}
 			pkg := projectPackage{DevDependencies: map[string]string{"agnostic-ai": "0.82.0"}}
-			_, err := resolveProjectBinary(root, pkg, "")
+			_, err := resolveProjectBinary(root, pkg, "", false)
 			if tc.want == "" {
 				if err != nil {
 					t.Errorf("successful check rejected warning output: %v", err)

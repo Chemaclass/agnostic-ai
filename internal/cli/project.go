@@ -147,7 +147,7 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 	if _, err := projectExactPackagePin(pkg, cfg.Requires); err != nil {
 		return err
 	}
-	binary, resolveErr := resolveProjectBinary(root, pkg, cfg.Requires)
+	binary, resolveErr := resolveProjectBinary(root, pkg, cfg.Requires, len(args) > 1 && args[0] == "hook")
 	if _, ok := errors.AsType[*projectCapabilityError](resolveErr); ok {
 		return resolveErr
 	}
@@ -162,7 +162,7 @@ func runProject(cmd *cobra.Command, args []string, check, bootstrap bool, agains
 		if err := install.Run(); err != nil {
 			return fmt.Errorf("project bootstrap install: %w", err)
 		}
-		binary, resolveErr = resolveProjectBinary(root, pkg, cfg.Requires)
+		binary, resolveErr = resolveProjectBinary(root, pkg, cfg.Requires, false)
 	}
 	if resolveErr != nil {
 		return resolveErr
@@ -356,7 +356,7 @@ func readProjectPackage(root string) (projectPackage, error) {
 	return pkg, nil
 }
 
-func resolveProjectBinary(root string, pkg projectPackage, requires string) (projectBinary, error) {
+func resolveProjectBinary(root string, pkg projectPackage, requires string, cacheHookProbes bool) (projectBinary, error) {
 	pin, err := projectExactPackagePin(pkg, requires)
 	if err != nil {
 		return projectBinary{}, err
@@ -394,26 +394,20 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string) (pro
 	if len(binary.prefix) > 0 {
 		selected = binary.prefix[0]
 	}
+	var cache projectProbeCache
+	if cacheHookProbes {
+		cache = newProjectProbeCache(root, binary, selected)
+	}
+	version := cache.readVersion()
+	cached := version != ""
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	probe := exec.CommandContext(ctx, binary.path, append(binary.prefix, "--version")...)
-	probe.Dir = root
-	probe.Env = append(os.Environ(), envNoUpdateCheck+"=1")
-	probe.WaitDelay = 250 * time.Millisecond
-	var output, stderr projectProbeOutput
-	probe.Stdout, probe.Stderr = &output, &stderr
-	err = projectProbeError(ctx, probe.Run(), &stderr)
-	if err != nil {
-		return projectBinary{}, fmt.Errorf("project binary %s cannot report its version; run `agnostic-ai project --bootstrap`: %w", selected, err)
+	if !cached {
+		version, err = binary.probeVersion(ctx, root, selected)
+		if err != nil {
+			return projectBinary{}, err
+		}
 	}
-	if output.overflow {
-		return projectBinary{}, fmt.Errorf("project binary %s version output exceeds 64 KiB", selected)
-	}
-	fields := strings.Fields(output.buffer.String())
-	if len(fields) == 0 {
-		return projectBinary{}, fmt.Errorf("project binary %s reports no version; run `agnostic-ai project --bootstrap`", selected)
-	}
-	version := fields[len(fields)-1]
 	if pin != "" && !versionsEqual(pin, version) {
 		return projectBinary{}, fmt.Errorf("project binary %s is %s, but package.json pins agnostic-ai to %s; run `agnostic-ai project --bootstrap` (the lockfile must match the declared pin)", selected, version, pin)
 	}
@@ -426,6 +420,9 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string) (pro
 			return projectBinary{}, fmt.Errorf("project binary %s is %s, but requires %s; run `agnostic-ai project --bootstrap` (the lockfile must satisfy requires)", selected, version, requires)
 		}
 	}
+	if cached {
+		return binary, nil
+	}
 	capability := exec.CommandContext(ctx, binary.path, append(binary.prefix, "project", "--help")...)
 	var capabilityStderr projectProbeOutput
 	capability.Dir, capability.Stdout, capability.Stderr = root, io.Discard, &capabilityStderr
@@ -434,7 +431,28 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string) (pro
 	if err := projectProbeError(ctx, capability.Run(), &capabilityStderr); err != nil {
 		return projectBinary{}, &projectCapabilityError{selected: selected, err: err}
 	}
+	cache.saveVersion(binary, version)
 	return binary, nil
+}
+
+func (b projectBinary) probeVersion(ctx context.Context, root, selected string) (string, error) {
+	probe := exec.CommandContext(ctx, b.path, append(b.prefix, "--version")...)
+	probe.Dir = root
+	probe.Env = append(os.Environ(), envNoUpdateCheck+"=1")
+	probe.WaitDelay = 250 * time.Millisecond
+	var output, stderr projectProbeOutput
+	probe.Stdout, probe.Stderr = &output, &stderr
+	if err := projectProbeError(ctx, probe.Run(), &stderr); err != nil {
+		return "", fmt.Errorf("project binary %s cannot report its version; run `agnostic-ai project --bootstrap`: %w", selected, err)
+	}
+	if output.overflow {
+		return "", fmt.Errorf("project binary %s version output exceeds 64 KiB", selected)
+	}
+	fields := strings.Fields(output.buffer.String())
+	if len(fields) == 0 {
+		return "", fmt.Errorf("project binary %s reports no version; run `agnostic-ai project --bootstrap`", selected)
+	}
+	return fields[len(fields)-1], nil
 }
 
 func projectProbeError(ctx context.Context, err error, stderr *projectProbeOutput) error {
