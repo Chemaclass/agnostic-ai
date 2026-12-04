@@ -19,6 +19,8 @@ agnostic-ai upgrade --check              # show install details without updating
 agnostic-ai upgrade --version v0.92.0    # install a specific release
 ```
 
+For a standalone binary, `upgrade` keeps the installed version if it is newer than the latest stable release. This includes release candidates and development builds that report a newer version. Use `--version` to install a specific earlier release.
+
 `--check` looks up the latest release online and waits up to 2 seconds. When the lookup fails, it prints `Latest: unknown` with the reason.
 
 With `--quiet`, `upgrade` prints only `!` notes, errors, the build provenance result and the package manager's own output. A companion update prints only its `!` warnings and the build provenance result, or its full output when it fails. `--check` prints its report either way.
@@ -90,7 +92,7 @@ After updating through a package manager, run its installed CLI from the project
 
 A missing key is added only to the base config. When a range becomes a minimum, the command prints the value it replaced. If sync fails, the version changes stay: fix the problem and run `sync` again.
 
-`--requires` needs a stable release build. On a source build or a release candidate, install a stable release with `agnostic-ai upgrade`, or edit `requires` by hand. It also reads `agnostic.config.yaml` and cannot combine with `--check`, `--version`, or `--run`. Update user-level config and package-manager files with their own commands.
+`--requires` needs a stable release build. To move a source build or a release candidate to a specific stable release, use `agnostic-ai upgrade --version <tag>`. You can also edit `requires` by hand. It also reads `agnostic.config.yaml` and cannot combine with `--check`, `--version`, or `--run`. Update user-level config and package-manager files with their own commands.
 
 The config needs one root setting per line and a single-line `requires`. Before upgrading, expand a root `{...}`, YAML `<<` merges, or a `requires` shared through `&`/`*` or split across lines.
 

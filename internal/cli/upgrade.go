@@ -289,16 +289,17 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 	if want == "" {
 		want = info.Latest
 	}
-	willInstall := !checkOnly && (want == "" || !versionsEqual(info.Version, want))
+	keepNewer := !checkOnly && requestedVersion == "" && info.Method == installBinary && aheadOfLatestStable(info.Version, info.Latest)
+	willInstall := !checkOnly && !keepNewer && (want == "" || !versionsEqual(info.Version, want))
 	var installed bool
 	var companionErr error
 	if willInstall && deps.companion != nil {
 		installed, companionErr = deps.companion.installed()
 	}
-	if err := runDetectedUpgrade(out, checkOnly, requestedVersion, info, deps); err != nil {
+	if err := runDetectedUpgrade(out, checkOnly, keepNewer, requestedVersion, info, deps); err != nil {
 		return err
 	}
-	if checkOnly || deps.companion == nil {
+	if checkOnly || keepNewer || deps.companion == nil {
 		return nil
 	}
 	if !willInstall {
@@ -325,7 +326,7 @@ func runUpgradeWithDeps(out io.Writer, checkOnly bool, requestedVersion, current
 	return nil
 }
 
-func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, info upgradeInfo, deps upgradeDeps) error {
+func runDetectedUpgrade(out io.Writer, checkOnly, keepNewer bool, requestedVersion string, info upgradeInfo, deps upgradeDeps) error {
 	// status takes the lines --quiet drops. The --check report is that
 	// mode's whole job, so it prints either way.
 	status := out
@@ -358,6 +359,10 @@ func runDetectedUpgrade(out io.Writer, checkOnly bool, requestedVersion string, 
 		}
 		if err := requireLatestProvenance(info.Latest); err != nil {
 			return err
+		}
+		if keepNewer {
+			_, _ = fmt.Fprintf(status, "\nInstalled version %s is newer than the latest release (%s).\n", info.Version, info.Latest)
+			return nil
 		}
 		if err := downloadRelease(out, status, info.Path, info.Latest, deps); err != nil {
 			return err
