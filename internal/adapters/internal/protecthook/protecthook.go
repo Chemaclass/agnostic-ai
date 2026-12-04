@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -74,7 +75,7 @@ func Render(r Reader, groups []spec.ProtectGroup) string {
 	out.WriteString(strings.ReplaceAll(rootLookup, "@DIR@", shellQuote("/"+strings.Trim(r.Dir, "/"))))
 	out.WriteString(resolver)
 	out.WriteString("awk '")
-	out.WriteString(strings.ReplaceAll(program, "'", `'\''`))
+	out.WriteString(shellquote.EscapePOSIXSingleQuoted(program))
 	out.WriteString("' 1>&2\n")
 	out.WriteString(status)
 	return out.String()
@@ -83,7 +84,7 @@ func Render(r Reader, groups []spec.ProtectGroup) string {
 // shellQuote quotes s for sh, which also keeps it literal in a case
 // pattern and in a ${var%pattern} suffix.
 func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shellquote.POSIX(s)
 }
 
 func awkString(s string) string {

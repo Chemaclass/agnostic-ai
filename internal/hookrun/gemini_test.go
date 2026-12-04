@@ -103,6 +103,9 @@ func TestExpandCommand_GeminiReplacesProjectVariablesWithTheQuotedRoot(t *testin
 	if want := `sh '/a b'/x.sh '/a b' ${GEMINI_CWD}`; got != want {
 		t.Errorf("ExpandCommand = %q, want %q", got, want)
 	}
+	if got := ExpandCommand("gemini", "linux", `sh $GEMINI_PROJECT_DIR/x.sh`, "/a-b"); got != "sh /a-b/x.sh" {
+		t.Errorf("plain project root was quoted: %q", got)
+	}
 	if got := ExpandCommand("gemini", "windows", `& $GEMINI_PROJECT_DIR\x.ps1`, `C:\it's`); got != `& 'C:\it''s'\x.ps1` {
 		t.Errorf("PowerShell ExpandCommand = %q", got)
 	}

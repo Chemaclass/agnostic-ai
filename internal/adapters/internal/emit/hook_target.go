@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/shellquote"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -121,7 +122,7 @@ func SetHookTargetEnv(doc *OrderedJSON, target string, want bool) error {
 
 // ShellQuote quotes s as one POSIX shell word.
 func ShellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shellquote.POSIX(s)
 }
 
 // ExecFormCommand folds an exec-form hook's args into a shell-form
