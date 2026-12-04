@@ -261,7 +261,7 @@ func uncapturedInstructions(cfg *config.Config, target string) bool {
 		return false
 	}
 	captured := ""
-	if data, err := os.ReadFile(adapters.AgnosticEntryPointPath); err == nil {
+	if data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath); err == nil {
 		captured = header.Strip(string(data))
 	}
 	held, err := heldInstructions(captured)

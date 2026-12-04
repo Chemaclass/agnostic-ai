@@ -93,8 +93,8 @@ func projectInputs(cfg *config.Config) ([]string, error) {
 		add(refs)
 	}
 	if cfg.Sync.ResolveImports == "inline" {
-		for _, f := range []string{adapters.AgnosticEntryPointPath, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md")} {
-			if data, err := os.ReadFile(f); err == nil {
+		for _, f := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
+			if data, err := adapters.ReadInstructionsFile(".", f); err == nil {
 				add(spec.IncludeRefs(string(data)))
 			}
 		}

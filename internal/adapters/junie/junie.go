@@ -129,8 +129,6 @@
 package junie
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -340,12 +338,12 @@ func emitEntryPoint(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 // cannot follow `@path` lines, so sync.resolve-imports applies here as
 // in every central entry point.
 func entryPointBody(cfg *config.Config) (string, error) {
-	data, err := os.ReadFile(emit.AgnosticEntryPointPath)
+	data, err := emit.ReadInstructionsFile(".", emit.AgnosticEntryPointPath)
 	if err == nil {
 		return emit.EntryPointView(cfg, []string{target}, emit.AgnosticEntryPointPath, emit.StripHeader(string(data)))
 	}
 	if !emit.IsAbsent(err) {
-		return "", fmt.Errorf("%s: %w", emit.AgnosticEntryPointPath, err)
+		return "", err
 	}
 	return emit.EntryPointBody(), nil
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -115,35 +116,78 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 // Each root is resolved first, so a root that is itself a link counts
 // at its target.
 func CheckLinkedRead(path string, roots ...string) error {
+	_, err := linkedReadTarget(path, roots)
+	return err
+}
+
+// ReadLinkedFile reads path under CheckLinkedRead's rule, for a file
+// read by name instead of found by a walk: the whole path is checked,
+// link or not. A missing file is fs.ErrNotExist. The check runs before
+// the file is opened, so a pipe is turned away instead of waited on,
+// and again once it is open: the opened file must
+// be the one the check resolved, so a link swapped in between is refused
+// instead of read.
+func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
+	real, err := linkedReadTarget(path, roots)
+	if err != nil {
+		return nil, err
+	}
+	// Only what an open can wait on is turned away here. Since Go 1.23
+	// a Windows reparse point that is no link, as a cloud drive uses for
+	// a file it keeps online, reports as irregular, yet it reads.
+	if info, err := os.Stat(real); err == nil && info.Mode()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) != 0 {
+		return nil, fmt.Errorf("read %s: it is a pipe or a device, not a file", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	if real, err = linkedReadTarget(path, roots); err != nil {
+		return nil, err
+	}
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if checked, err := os.Stat(real); err != nil || !os.SameFile(opened, checked) {
+		return nil, refuse("refusing to read %s: it changed while it was read; run the command again", path)
+	}
+	return io.ReadAll(file)
+}
+
+// linkedReadTarget returns where path lands once its links are followed,
+// or the refusal CheckLinkedRead documents.
+func linkedReadTarget(path string, roots []string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return fmt.Errorf("read %s: %w", path, err)
+		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
-		return refuse("refusing to read %s: %v", path, err)
+		return "", refuse("refusing to read %s: %v", path, err)
 	}
 	var allowed []string
 	for _, root := range roots {
 		absRoot, err := filepath.Abs(root)
 		if err != nil {
-			return fmt.Errorf("read %s: %w", path, err)
+			return "", fmt.Errorf("read %s: %w", path, err)
 		}
 		if !slices.ContainsFunc(allowed, func(a string) bool { return pathWithin(a, absRoot) }) {
 			allowed = append(allowed, absRoot)
 		}
 		realRoot, _, err := resolvePath(absRoot, "")
 		if err != nil {
-			return refuse("refusing to read %s: %v", path, err)
+			return "", refuse("refusing to read %s: %v", path, err)
 		}
 		if isWithin(realRoot, real) {
 			if inGitFolder(realRoot, real) {
-				return refuse("refusing to read %s: it leads to %s, inside a Git folder", path, real)
+				return "", refuse("refusing to read %s: it leads to %s, inside a Git folder", path, real)
 			}
-			return nil
+			return real, nil
 		}
 	}
-	return refuse("refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
+	return "", refuse("refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
 }
 
 // bookkeepingSource checks a bookkeeping file at clean, rel to the

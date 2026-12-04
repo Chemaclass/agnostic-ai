@@ -518,7 +518,7 @@ func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []strin
 	rep := driftReport{Target: entryPointReportTarget}
 	sums := state.OutputSums
 
-	data, err := os.ReadFile(adapters.AgnosticEntryPointPath)
+	data, err := adapters.ReadInstructionsFile(".", adapters.AgnosticEntryPointPath)
 	var body string
 	if err == nil {
 		body = header.Strip(string(data))
@@ -530,7 +530,7 @@ func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []strin
 			Content: body,
 		})
 	} else {
-		return rep, fmt.Errorf("%s: %w", adapters.AgnosticEntryPointPath, err)
+		return rep, err
 	}
 
 	files, err := renderEntryPointFiles(cfg, b, targets, body, selectOutput(outputs).notes)
