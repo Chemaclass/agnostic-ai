@@ -167,14 +167,16 @@ test('waits for the refreshed rules before offering the next change', async ({ p
 
 test('returns focus to the saved rules once the refreshed rules arrive after Apply', async ({ page }) => {
   const { data } = await setup(page)
-  let release = () => {}
-  const held = new Promise<void>((resolve) => { release = resolve })
-  await page.route('**/api/views/overview', async (route) => { await held; await route.fulfill({ json: data }) })
   await addRule(page)
   const row = ask(page)
   await row.getByRole('textbox', { name: 'Ask first rules', exact: true }).fill('shell(git push *)')
   await row.getByRole('button', { name: 'Preview', exact: true }).click()
-  await row.getByRole('button', { name: 'Apply', exact: true }).click()
+  const apply = row.getByRole('button', { name: 'Apply', exact: true })
+  await expect(apply).toBeVisible()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/api/views/overview', async (route) => { await held; await route.fulfill({ json: data }) })
+  await apply.click()
   await expect(page.getByRole('list', { name: 'Saved Ask first rules' })).toHaveCount(0)
   release()
   await expect(page.getByRole('list', { name: 'Saved Ask first rules' })).toBeFocused()
