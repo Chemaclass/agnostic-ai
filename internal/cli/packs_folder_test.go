@@ -384,3 +384,34 @@ func TestPacksUpdate_AnInterruptedGitFolderInstallIsCleanedUp(t *testing.T) {
 		t.Errorf("the interrupted staging folder is still there, stat err=%v", err)
 	}
 }
+
+func TestPacksAdd_ALinkThatLeavesAGitPackOnceInstalledIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct{ source, link, target string }{
+		"folder pack, back through its own path":   {gitPackFolderSource, "sub/pack/rules/leak.md", "../../pack/rules/x.md"},
+		"root pack, back through the staging name": {gitPackSource, "rules/leak.md", "../../new/rules/root.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := newGitPackRemote(t)
+			remote.commitFolder("v1")
+			if err := os.Symlink(filepath.FromSlash(tc.target), filepath.Join(remote.dir, filepath.FromSlash(tc.link))); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			remote.git("add", "-A")
+			remote.git("commit", "--quiet", "-m", "link")
+			if remote.git("ls-files", "-s", tc.link)[:6] != "120000" {
+				t.Skip("this Git does not record links")
+			}
+			root := testutil.TempCwd(t)
+
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, tc.source, "demo", &out)
+
+			if err == nil || !strings.Contains(err.Error(), "rules/leak.md is a link that leads outside the pack folder") {
+				t.Fatalf("err = %v, want a refusal that names the link", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, packsDir, "demo")); !os.IsNotExist(err) {
+				t.Errorf("a refused add installed the pack, stat err=%v", err)
+			}
+		})
+	}
+}

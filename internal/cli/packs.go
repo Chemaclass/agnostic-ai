@@ -656,6 +656,9 @@ func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string)
 		if errors.Is(cloneErr, context.Canceled) {
 			return "", cloneErr
 		}
+		if _, refused := errors.AsType[*packRefusedError](cloneErr); refused {
+			return "", cloneErr
+		}
 		if cloneErr == nil && strings.EqualFold(tip, p.Sha) {
 			return p.Sha, nil
 		}
@@ -797,6 +800,10 @@ func checkPackLink(root, path, name, pack string) error {
 	if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
 		return err
 	}
+	return packLinkRefusal(name, pack, err)
+}
+
+func packLinkRefusal(name, pack string, err error) error {
 	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", name, pack), err: err}
 }
 
@@ -814,6 +821,17 @@ func checkClonedPackLinks(source, dest string) error {
 		rel, err := filepath.Rel(dest, path)
 		if err != nil {
 			return err
+		}
+		// The pack is moved after this check, so a link that climbs out
+		// and comes back by the folder's own name would point elsewhere
+		// once installed. Only a link that stays inside by its own text
+		// holds wherever the pack lands.
+		target, err := os.Readlink(path)
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.ToSlash(rel), err)
+		}
+		if filepath.IsAbs(target) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) {
+			return packLinkRefusal(filepath.ToSlash(rel), source, nil)
 		}
 		return checkPackLink(dest, path, filepath.ToSlash(rel), source)
 	})
