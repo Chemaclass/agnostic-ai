@@ -148,6 +148,7 @@ func loadLayer(layer Layer) (Bundle, error) {
 		for i := range entries {
 			entries[i].Layer = layer.Name
 			entries[i].bodyLayer = layer.Name
+			entries[i].readRoots = readRoots
 		}
 		*l.into = entries
 	}

@@ -8,11 +8,14 @@ package spec
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // Kind names a spec category.
@@ -120,6 +123,10 @@ type Entry struct {
 	// found them, so a skill emitted to many targets walks its folder
 	// once. Nil means a skill built without a listing, which walks it.
 	Assets *[]AssetFile
+	// readRoots are the folders a file read for this entry must resolve
+	// inside, as its layer set them for the load. Read it through
+	// ReadAsset.
+	readRoots []string
 	// ModelTier names the `models:` tier the spec's `model` resolved
 	// through, or "" for a literal model. See Bundle.ApplyModelTiers.
 	ModelTier string
@@ -157,6 +164,18 @@ func (e Entry) SkillAssetDir() string {
 		return filepath.Dir(e.Path)
 	}
 	return ""
+}
+
+// ReadAsset reads path, a file an adapter reads by name from the entry's
+// folder, under the rule the entry's layer set for links: the load
+// checks only the files it parses, and a file read later can be a link
+// to the user's own files too. An entry from a layer with no rule, or
+// built without a load, reads the file as it is.
+func (e Entry) ReadAsset(path string) ([]byte, error) {
+	if e.readRoots == nil {
+		return os.ReadFile(path)
+	}
+	return config.ReadLinkedFile(path, e.readRoots...)
 }
 
 // Description returns the entry's description from frontmatter, or "" if
