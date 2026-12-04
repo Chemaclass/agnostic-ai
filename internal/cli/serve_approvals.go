@@ -16,13 +16,13 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/ownedprocess"
 )
 
 const (
@@ -543,17 +543,8 @@ func newApprovalsReader() *approvalsReader {
 	}
 }
 
-// pidAlive reports whether a process with pid runs.
 func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = process.Signal(syscall.Signal(0))
-	return err == nil || errors.Is(err, syscall.EPERM)
+	return ownedprocess.PIDAlive(pid)
 }
 
 func approvalsActivated(tool, mode, home string) bool {

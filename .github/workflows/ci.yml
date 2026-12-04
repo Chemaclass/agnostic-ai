@@ -517,7 +517,7 @@ jobs:
       - name: Test the CLI's companion commands
         if: runner.os != 'macOS'
         shell: bash
-        run: go test -count=1 ./internal/cli/ -run 'Companion|Upgrade|MacOS|SessionBus|RunValue'
+        run: go test -count=1 ./internal/companionapp
 
   # The archive and signing steps can use most of the macOS build job's time.
   companion_cli_macos:
@@ -540,7 +540,7 @@ jobs:
 
       - name: Test the CLI's companion commands
         shell: bash
-        run: go test -count=1 ./internal/cli/ -run 'Companion|Upgrade|MacOS|SessionBus|RunValue'
+        run: go test -count=1 ./internal/companionapp
 
 
   opencode-hooks:
@@ -827,7 +827,7 @@ jobs:
             exit 0
           fi
 
-          if git diff --quiet "$base" "$head" -- companion/ scripts/companion-release.sh scripts/companion-sign.sh 'internal/cli/companion*' 'internal/cli/upgrade*' go.mod go.sum .golangci.yml .github/workflows/ci.yml; then
+          if git diff --quiet "$base" "$head" -- companion/ scripts/companion-release.sh scripts/companion-sign.sh internal/companionapp/ 'internal/cli/companion*' 'internal/cli/upgrade*' go.mod go.sum .golangci.yml .github/workflows/ci.yml; then
             echo "companion=false" >> "$GITHUB_OUTPUT"
           else
             echo "companion=true" >> "$GITHUB_OUTPUT"

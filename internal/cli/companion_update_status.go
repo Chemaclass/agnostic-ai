@@ -1,17 +1,17 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"runtime"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 )
 
 // companionUpdateStatus is what a terminal-installed companion reads to
@@ -31,16 +31,7 @@ type companionUpdateStatus struct {
 	ImageError string `json:"imageError,omitempty"`
 }
 
-// companionImage is whether the latest release lists this Mac's disk image,
-// or why that is unknown, and whether the release itself is a kept answer.
-type companionImage struct {
-	Listed bool
-	Err    error
-	// KeptAfterFailure says this run could not ask for the latest release
-	// and reports the last answer. CheckedAt is when that answer came, if known.
-	KeptAfterFailure bool
-	CheckedAt        time.Time
-}
+type companionImage = companionapp.Image
 
 func companionUpdateStatusOf(info upgradeInfo, image companionImage) (companionUpdateStatus, error) {
 	if info.Latest == "" {
@@ -53,7 +44,7 @@ func companionUpdateStatusOf(info upgradeInfo, image companionImage) (companionU
 	if !ok {
 		return companionUpdateStatus{}, fmt.Errorf("check latest release: %q is not a stable release", info.Latest)
 	}
-	oneClick := info.Method != installUnknown && (info.Method != installBinary || standalonePlatformError(runtime.GOOS) == nil)
+	oneClick := info.Method != installUnknown && (info.Method != installBinary || companionapp.StandalonePlatformError(runtime.GOOS) == nil)
 	command := info.Command
 	if info.Method == installNPM {
 		oneClick = info.NPMPrefix != ""
@@ -77,26 +68,6 @@ func writeCompanionUpdateStatus(out io.Writer, info upgradeInfo, image companion
 	return json.NewEncoder(out).Encode(status)
 }
 
-// companionImageListed says checksums.txt of version lists this Mac's
-// companion disk image, which the update needs.
-func companionImageListed(version string) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	checksums, err := downloadReleaseAssetContext(ctx, &http.Client{}, releaseAssetURL(releasesBaseURL, version, "checksums.txt"), maxChecksumsFile)
-	if err != nil {
-		return false, fmt.Errorf("checksums.txt: %w", err)
-	}
-	return companionImageInChecksums(checksums, machineArch())
-}
-
-func companionImageInChecksums(checksums []byte, goarch string) (bool, error) {
-	_, _, err := companionReleaseChecksum(checksums, goarch, "dmg")
-	if _, missing := errors.AsType[releaseAssetMissing](err); missing {
-		return false, nil
-	}
-	return err == nil, err
-}
-
 // detectCompanionUpdate is what update-status reports: the install, and
 // the latest release from the shared update cache.
 func detectCompanionUpdate(current string, refresh bool) (upgradeInfo, companionImage, error) {
@@ -104,7 +75,7 @@ func detectCompanionUpdate(current string, refresh bool) (upgradeInfo, companion
 	if err != nil {
 		return upgradeInfo{}, companionImage{}, err
 	}
-	path, err := upgradeCachePath()
+	path, err := companionapp.UpgradeCachePath()
 	if err != nil {
 		return upgradeInfo{}, companionImage{}, err
 	}
@@ -112,39 +83,15 @@ func detectCompanionUpdate(current string, refresh bool) (upgradeInfo, companion
 	// A terminal companion only needs the latest release. Keep image
 	// checks enabled for direct update-status calls.
 	if runtime.GOOS == "darwin" && os.Getenv("AGNOSTIC_AI_COMPANION_SKIP_IMAGE") != "1" {
-		image = companionImageListed
+		image = companionapp.ImageListed
 	}
 	keepImageOffer := os.Getenv("AGNOSTIC_AI_COMPANION_KEEP_IMAGE_OFFER") == "1"
-	latest, found, err := companionLatestAt(path, info.Version, time.Now(), refresh, keepImageOffer, fetchUpgradeOffer, image)
+	latest, found, err := companionapp.LatestAt(path, info.Version, time.Now(), refresh, keepImageOffer, companionapp.FetchUpgradeOffer, image)
 	info.Latest = latest
 	if latest == "" {
 		info.LatestError = err
 	}
 	return info, found, nil
-}
-
-// companionLatestAt is the latest release from the update cache at path,
-// and what the check found about it. With no release, err says why.
-func companionLatestAt(path, current string, now time.Time, refresh, keepImageOffer bool, fetch func(string) (upgradeOffer, error), image func(string) (bool, error)) (string, companionImage, error) {
-	// Read the time before the check, so it belongs to the answer a failed check keeps.
-	checkedAt := readUpgradeCache(path).CheckedAt
-	failed := false
-	latest, listed, err := companionUpdateCacheAt(path, current, now, refresh, keepImageOffer, func(current string) (upgradeOffer, error) {
-		offer, err := fetch(current)
-		failed = err != nil
-		return offer, err
-	}, image)
-	if latest == "" {
-		return "", companionImage{}, err
-	}
-	found := companionImage{Listed: listed, Err: err}
-	if failed {
-		found.KeptAfterFailure = true
-		if !checkedAt.After(now) {
-			found.CheckedAt = checkedAt
-		}
-	}
-	return latest, found, nil
 }
 
 // companionKeptLine is the last line of update-status when this run could

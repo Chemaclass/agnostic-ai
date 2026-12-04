@@ -10,10 +10,9 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-)
 
-// The companion sets this for an upgrade whose output is kept in its update log.
-const envCompanionUpdate = "AGNOSTIC_AI_COMPANION_UPDATE"
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
+)
 
 type upgradeCompanionDeps struct {
 	installed func() (bool, error)
@@ -57,23 +56,23 @@ func (e *companionUpgradeError) Unwrap() error { return e.cause }
 func defaultUpgradeCompanionDeps() *upgradeCompanionDeps {
 	return &upgradeCompanionDeps{
 		installed: func() (bool, error) {
-			dir, err := companionDir()
+			dir, err := companionapp.Dir()
 			if err != nil {
 				return false, err
 			}
-			_, found, err := companionInstalled(dir, runtime.GOOS)
+			_, found, err := companionapp.Installed(dir, runtime.GOOS)
 			return found, err
 		},
 		current: func() (string, bool, error) {
-			dir, err := companionDir()
+			dir, err := companionapp.Dir()
 			if err != nil {
 				return "", false, err
 			}
-			path, found, err := companionInstalled(dir, runtime.GOOS)
+			path, found, err := companionapp.Installed(dir, runtime.GOOS)
 			if err != nil || !found {
 				return "", found, err
 			}
-			builtFor, _ := companionBuiltFor(context.Background(), path)
+			builtFor, _ := companionapp.BuiltFor(context.Background(), path)
 			return builtFor, true, nil
 		},
 		run: runUpdatedBinary,
@@ -95,7 +94,7 @@ func refreshCompanionForUpgrade(out io.Writer, quiet bool, info upgradeInfo, ver
 		return err
 	}
 	for line := range strings.Lines(held.buf.String()) {
-		if strings.HasPrefix(line, "! ") || strings.HasPrefix(line, provenanceResultPrefix) {
+		if strings.HasPrefix(line, "! ") || strings.HasPrefix(line, companionapp.ProvenanceResultPrefix) {
 			_, _ = io.WriteString(out, line)
 		}
 	}

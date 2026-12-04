@@ -46,6 +46,14 @@ func IsolatedEnv(environ []string) []string {
 	return env
 }
 
+// ShortRevision keeps the first twelve characters of a revision.
+func ShortRevision(revision string) string {
+	if len(revision) > 12 {
+		return revision[:12]
+	}
+	return revision
+}
+
 // Layout is what Git reports about the repository around one folder.
 type Layout struct {
 	GitDir    string

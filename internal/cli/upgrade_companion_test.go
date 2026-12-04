@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 )
 
 func TestUpgradeCompanion_UsesUpdatedExecutableAfterBothInstallPaths(t *testing.T) {
@@ -362,7 +364,7 @@ func TestUpgradeCompanion_ConfirmsReleaseBeforeChangingInstall(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resultPath := filepath.Join(t.TempDir(), "companion-update-result-test.json")
-			t.Setenv(envCompanionUpdateResult, resultPath)
+			t.Setenv(companionapp.UpdateResultEnv, resultPath)
 			ran := false
 			deps := upgradeDeps{
 				detect: func(string) (upgradeInfo, error) {
@@ -380,8 +382,8 @@ func TestUpgradeCompanion_ConfirmsReleaseBeforeChangingInstall(t *testing.T) {
 			if ran != wantRun || (err == nil) != wantRun || !strings.Contains(log.String(), tc.log) {
 				t.Errorf("ran %t, error %v, log %q; want ran %t and %q", ran, err, &log, wantRun, tc.log)
 			}
-			want := companionUpdateRecord{"2.0.0", "terminal", "upgrading", tc.outcome}
-			if got, ok := readCompanionUpdateRecord(resultPath); !ok || got != want {
+			want := companionapp.UpdateRecord{Version: "2.0.0", Install: "terminal", Step: "upgrading", Outcome: tc.outcome}
+			if got, ok := companionapp.ReadUpdateRecord(resultPath); !ok || got != want {
 				t.Errorf("result = %+v, %t, want %+v", got, ok, want)
 			}
 		})

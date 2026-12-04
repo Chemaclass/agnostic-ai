@@ -2,12 +2,12 @@ package cli
 
 import (
 	"path/filepath"
-	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
 func pathBelow(base, path string) (string, bool) {
-	rel, err := filepath.Rel(base, path)
-	return rel, err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	return filealias.PathBelow(base, path)
 }
 
 // pathUnder joins name onto dir, or reports false when name is not a
