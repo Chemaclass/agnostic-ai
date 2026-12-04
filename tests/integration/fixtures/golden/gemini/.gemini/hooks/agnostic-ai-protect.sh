@@ -246,7 +246,7 @@ function start() {
   want["file_path"] = 1; want["cwd"] = 1; want["tool_name"] = 1
 }
 function text(s,    n, parts, i) {
-  n = split(s, parts, "\"")
+  n = split(s, parts, /"/)
   for (i = 1; i <= n; i++) {
     if (i > 1) { if (instr) closed(); else opened() }
     if (instr) absorb(parts[i]); else between(parts[i])
