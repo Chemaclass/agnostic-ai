@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Conversation, ConversationHelper, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import fixture from '../fixtures/conversations.mock.json'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationSearchStatus, conversationPlaceLabel, conversationTime, conversationToolLabel, needsYouReason, nextWorkingMinute, conversationsVerdict, helperDetails, helperOpenRequest, helperRows, helperTitle, helperTooltip, HELPERS_SHOWN, filterConversations, groupConversations, liveBadge, mergePages, missingToolNotes, relativeTime, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, chatText, toggleTool, toolChoices, withheldLabel } from './conversations'
 import { normalizeConversationsView } from './normalize'
 
 // Fixed local time for ages in the list.
@@ -194,38 +194,67 @@ describe('nested rows', () => {
 })
 
 describe('conversation CPU', () => {
-  it('labels positive one-core percentages only for working local sessions', () => {
-    const working = conversation({ live: true, activity: 'working', state: 'working', cpuPercent: 180 })
-    expect(conversationCPU(working)).toBe('180%')
-    expect(conversationCPU({ ...working, activity: undefined, workingSubagents: 1 })).toBe('180%')
-    expect(conversationCPU({ ...working, cloud: { id: 'shared-local', link: 'https://example.test' } })).toBe('180%')
+  it('labels a share of the machine only for working local sessions', () => {
+    const working = conversation({ live: true, activity: 'working', state: 'working', cpuPercent: 280 })
+    expect(conversationCPU(working, 10)).toBe('CPU 28%')
+    expect(conversationCPU({ ...working, activity: undefined, workingSubagents: 1 }, 10)).toBe('CPU 28%')
+    expect(conversationCPU({ ...working, cloud: { id: 'shared-local', link: 'https://example.test' } }, 10)).toBe('CPU 28%')
+    expect(conversationCPU({ ...working, cpuPercent: 10 }, 10)).toBe('CPU 1%')
     const hidden: Partial<Conversation>[] = [
-      { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
+      { app: 'cloud' }, { app: 'chat' }, { app: 'cowork' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
       { activity: undefined }, { state: 'blocked' }, { state: 'completed' }, { state: 'dormant' },
-      { cpuPercent: 0 }, { cpuPercent: undefined },
+      { cpuPercent: 0 }, { cpuPercent: undefined }, { cpuPercent: 9 },
     ]
-    for (const change of hidden) expect(conversationCPU({ ...working, ...change })).toBeUndefined()
+    for (const change of hidden) {
+      expect(conversationCPU({ ...working, ...change }, 10)).toBeUndefined()
+      expect(conversationCPUTooltip({ ...working, ...change }, 10)).toBeUndefined()
+    }
+    for (const cores of [undefined, 0]) {
+      expect(conversationCPU(working, cores)).toBeUndefined()
+      expect(conversationCPUTooltip(working, cores)).toBeUndefined()
+    }
+  })
+
+  it('splits the agent from the commands it started in the tooltip', () => {
+    const working = conversation({ live: true, activity: 'working', state: 'working', cpuPercent: 280 })
+    expect(conversationCPUTooltip({ ...working, cpuAgentPercent: 6 }, 10)).toBe('2.8 of 10 cores. Agent 0.1, commands it started 2.7.')
+    expect(conversationCPUTooltip({ ...working, cpuAgentPercent: 20 }, 10)).toBe('2.8 of 10 cores. Agent 0.2, commands it started 2.6.')
+    expect(conversationCPUTooltip(working, 10)).toBe('2.8 of 10 cores. Agent 0.0, commands it started 2.8.')
+    expect(conversationCPUTooltip({ ...working, cpuAgentPercent: 900 }, 10)).toBe('2.8 of 10 cores. Agent 2.8, commands it started 0.0.')
+    expect(conversationCPUTooltip({ ...working, cpuPercent: 80, cpuAgentPercent: 80 }, 1)).toBe('0.8 of 1 core. Agent 0.8, commands it started 0.0.')
+    expect(conversationCPU({ ...working, cpuPercent: 4 }, 4)).toBe('CPU 1%')
+    expect(conversationCPUTooltip({ ...working, cpuPercent: 4 }, 4)).toBe('0.1 of 4 cores. Agent 0.0, commands it started 0.1.')
+    expect(conversationCPUTooltip({ ...working, cpuPercent: 4, cpuAgentPercent: 4 }, 4)).toBe('0.1 of 4 cores. Agent 0.1, commands it started 0.0.')
   })
 
   it('rounds known total CPU to a share of the whole computer', () => {
-    expect(conversationCPULoad({ cpuTotalPercent: 620, cpuCores: 10 })).toBe('load 62%')
-    expect(conversationCPULoad({ cpuTotalPercent: 5, cpuCores: 10 })).toBe('load 1%')
+    expect(conversationCPULoad({ cpuTotalPercent: 620, cpuCores: 10 })).toBe('agents CPU 62%')
+    expect(conversationCPULoadTooltip({ cpuTotalPercent: 620, cpuCores: 10 })).toBe('All working sessions use 6.2 of 10 cores. Other programs are not counted.')
+    expect(conversationCPULoadTooltip({ cpuTotalPercent: 80, cpuCores: 1 })).toBe('All working sessions use 0.8 of 1 core. Other programs are not counted.')
+    expect(conversationCPULoad({ cpuTotalPercent: 5, cpuCores: 10 })).toBe('agents CPU 1%')
+    expect(conversationCPULoadTooltip({ cpuTotalPercent: 4, cpuCores: 4 })).toBe('All working sessions use 0.1 of 4 cores. Other programs are not counted.')
     expect(conversationCPULoad({ cpuTotalPercent: 4, cpuCores: 10 })).toBeUndefined()
+    expect(conversationCPULoadTooltip({ cpuTotalPercent: 4, cpuCores: 10 })).toBeUndefined()
     expect(conversationCPULoad({ cpuTotalPercent: 620 })).toBeUndefined()
+    expect(conversationCPULoadTooltip({ cpuTotalPercent: 620 })).toBeUndefined()
     expect(conversationCPULoad(undefined)).toBeUndefined()
+    expect(conversationCPULoadTooltip(undefined)).toBeUndefined()
   })
 
   it('normalizes positive integer CPU fields and supported refresh intervals', () => {
     const [row] = fixture.conversations
-    const raw = { ...fixture, cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10, conversations: [{ ...row, cpuPercent: 180 }] }
+    const raw = { ...fixture, cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10, conversations: [{ ...row, cpuPercent: 180, cpuAgentPercent: 12 }] }
     const known = normalizeConversationsView(raw)
     expect(known).toMatchObject({ cpuRefreshSeconds: 5, cpuTotalPercent: 620, cpuCores: 10 })
     expect(known.conversations[0].cpuPercent).toBe(180)
-    const unknown = normalizeConversationsView({ ...raw, cpuRefreshSeconds: 'yes', cpuTotalPercent: 1.5, cpuCores: 0, conversations: [{ ...row, cpuPercent: '180' }] })
+    expect(known.conversations[0].cpuAgentPercent).toBe(12)
+    const unknown = normalizeConversationsView({ ...raw, cpuRefreshSeconds: 'yes', cpuTotalPercent: 1.5, cpuCores: 0, conversations: [{ ...row, cpuPercent: '180', cpuAgentPercent: 1.5 }] })
     expect(unknown.cpuRefreshSeconds).toBeUndefined()
     expect(unknown.cpuTotalPercent).toBeUndefined()
     expect(unknown.cpuCores).toBeUndefined()
     expect(unknown.conversations[0].cpuPercent).toBeUndefined()
+    expect(unknown.conversations[0].cpuAgentPercent).toBeUndefined()
+    expect(normalizeConversationsView({ ...raw, conversations: [{ ...row, cpuAgentPercent: 0 }] }).conversations[0].cpuAgentPercent).toBeUndefined()
   })
 })
 

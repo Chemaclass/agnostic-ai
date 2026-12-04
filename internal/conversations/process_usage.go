@@ -113,6 +113,28 @@ func (usage cpuUsage) percent(roots []int) (float64, bool) {
 	return max(delta, 0) / float64(elapsed) * 100, true
 }
 
+// own is one process without its descendants or the children it reaped.
+func (usage cpuUsage) own(pid int) (float64, bool) {
+	reading, ok := usage.current.Processes[pid]
+	if !ok {
+		return 0, false
+	}
+	if usage.current.Instant {
+		return reading.Percent, true
+	}
+	elapsed := usage.current.TakenAt.Sub(usage.before.TakenAt)
+	if elapsed <= 0 || usage.before.TakenAt.IsZero() || usage.incomplete[pid] {
+		return 0, false
+	}
+	spent := reading.Own
+	if old := usage.before.Processes[pid]; sameUsageProcess(old, reading) {
+		spent -= old.Own
+	} else if !usage.bornDuring(reading) {
+		return 0, false
+	}
+	return float64(max(spent, 0)) / float64(elapsed) * 100, true
+}
+
 func (usage cpuUsage) bornDuring(reading ProcessUsageReading) bool {
 	return reading.BornAt.After(usage.before.TakenAt) && !reading.BornAt.After(usage.current.TakenAt)
 }

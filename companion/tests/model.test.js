@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -444,24 +444,50 @@ test('a working chat shows the time since its turn started', () => {
   assert.equal(detailsOf(chat, started + 62 * 60_000), 'Claude Code · working 1h 2m')
 })
 
-test('shows per-session CPU only for a proven working local row', () => {
-  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 180 })
-  assert.equal(cpuPercentOf(working), '180%')
-  assert.equal(cpuPercentOf({ ...working, activity: undefined, workingSubagents: 1 }), '180%')
-  assert.equal(cpuPercentOf({ ...working, cloud: { id: 'shared-local' } }), '180%')
+test('shows per-session CPU as a share of the machine, only for a proven working local row', () => {
+  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 280 })
+  assert.equal(cpuPercentOf(working, 10), 'CPU 28%')
+  assert.equal(cpuPercentOf({ ...working, activity: undefined, workingSubagents: 1 }, 10), 'CPU 28%')
+  assert.equal(cpuPercentOf({ ...working, cloud: { id: 'shared-local' } }, 10), 'CPU 28%')
+  assert.equal(cpuPercentOf({ ...working, cpuPercent: 10 }, 10), 'CPU 1%')
   for (const change of [
-    { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
+    { app: 'cloud' }, { app: 'chat' }, { app: 'cowork' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
     { activity: undefined }, { state: 'blocked' }, { state: 'completed' }, { state: 'dormant' },
-    { cpuPercent: 0 }, { cpuPercent: undefined }, { cpuPercent: '180' },
-  ]) assert.equal(cpuPercentOf({ ...working, ...change }), undefined)
+    { cpuPercent: 0 }, { cpuPercent: undefined }, { cpuPercent: '280' }, { cpuPercent: 9 },
+  ]) {
+    assert.equal(cpuPercentOf({ ...working, ...change }, 10), undefined)
+    assert.equal(cpuTooltipOf({ ...working, ...change }, 10), undefined)
+  }
+  for (const cores of [undefined, 0, -1, 2.5, '10']) {
+    assert.equal(cpuPercentOf(working, cores), undefined)
+    assert.equal(cpuTooltipOf(working, cores), undefined)
+  }
 })
 
-test('the Companion footer shows whole-machine CPU when search and file claims leave room', () => {
+test('the CPU tooltip splits the agent from the commands it started', () => {
+  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 280 })
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: 6 }, 10), '2.8 of 10 cores. Agent 0.1, commands it started 2.7.')
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: 20 }, 10), '2.8 of 10 cores. Agent 0.2, commands it started 2.6.')
+  assert.equal(cpuTooltipOf(working, 10), '2.8 of 10 cores. Agent 0.0, commands it started 2.8.')
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: '6' }, 10), '2.8 of 10 cores. Agent 0.0, commands it started 2.8.')
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: 900 }, 10), '2.8 of 10 cores. Agent 2.8, commands it started 0.0.')
+  assert.equal(cpuTooltipOf({ ...working, cpuPercent: 80, cpuAgentPercent: 80 }, 1), '0.8 of 1 core. Agent 0.8, commands it started 0.0.')
+  assert.equal(cpuPercentOf({ ...working, cpuPercent: 4 }, 4), 'CPU 1%')
+  assert.equal(cpuTooltipOf({ ...working, cpuPercent: 4 }, 4), '0.1 of 4 cores. Agent 0.0, commands it started 0.1.')
+  assert.equal(cpuTooltipOf({ ...working, cpuPercent: 4, cpuAgentPercent: 4 }, 4), '0.1 of 4 cores. Agent 0.1, commands it started 0.0.')
+})
+
+test('the Companion footer shows the working sessions\' CPU when search and file claims leave room', () => {
   const view = { conversations: [], cpuTotalPercent: 620, cpuCores: 10 }
-  assert.equal(summaryOf(view, ''), 'load 62%')
-  assert.equal(summaryOf({ ...view, cpuTotalPercent: 5 }, ''), 'load 1%')
+  assert.equal(summaryOf(view, ''), 'agents CPU 62%')
+  assert.equal(cpuTotalTooltipOf(view), 'All working sessions use 6.2 of 10 cores. Other programs are not counted.')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuTotalPercent: 80, cpuCores: 1 }), 'All working sessions use 0.8 of 1 core. Other programs are not counted.')
+  assert.equal(summaryOf({ ...view, cpuTotalPercent: 5 }, ''), 'agents CPU 1%')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuTotalPercent: 4, cpuCores: 4 }), 'All working sessions use 0.1 of 4 cores. Other programs are not counted.')
   assert.equal(summaryOf({ ...view, cpuTotalPercent: 4 }, ''), '')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuTotalPercent: 4 }), '')
   assert.equal(summaryOf({ ...view, cpuCores: 0 }, ''), '')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuCores: 0 }), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 0, conflicts: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, matches: 0 }, 'missing'), 'No conversation matches')

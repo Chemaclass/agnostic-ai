@@ -204,6 +204,11 @@ func (v *View) fillCPU(usage cpuUsage, cores int, ready func(Ref, cpuRoot) bool)
 		}
 		if percent, known := usage.percent(root.pids(usage.current)); known {
 			row.CPUPercent = shownCPU(percent, cores)
+			// A tree that lost an orphan between counter readings can pull the summed total under one row.
+			v.CPUTotalPercent = max(v.CPUTotalPercent, row.CPUPercent)
+			if agent, known := usage.own(root.pid); known {
+				row.CPUAgentPercent = min(shownCPU(agent, cores), row.CPUPercent)
+			}
 		}
 	}
 }

@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, detailPartsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -321,7 +321,7 @@ function claimChip(conversation, text) {
 }
 
 /** `runsOn`, when known, follows the tool. Its model name is the first part to shorten in a narrow panel. */
-function appendDetails(meta, details, time, chip, cpu, runsOn) {
+function appendDetails(meta, details, time, chip, cpu, cpuTitle, runsOn) {
   if (!time && !chip && !cpu && !runsOn) {
     meta.append(details.join(' · '))
     return
@@ -339,13 +339,13 @@ function appendDetails(meta, details, time, chip, cpu, runsOn) {
   if (time) meta.append(element('span', 'meta-time', ' · ' + time))
   if (cpu) {
     const usage = element('span', 'meta-cpu', ' · ' + cpu)
-    usage.title = 'Session CPU use. 100% is one core.'
+    usage.title = cpuTitle
     meta.append(usage)
   }
   if (chip) meta.append(chip)
 }
 
-function rowOf(conversation, order, folderNames, under, now) {
+function rowOf(conversation, order, folderNames, under, now, cores) {
   const key = keyOf(conversation)
   const needsYou = needsPersonOf(conversation)
   const pinned = pinnedOf(conversation)
@@ -403,7 +403,7 @@ function rowOf(conversation, order, folderNames, under, now) {
     const claimed = claimChipOf(conversation)
     const time = workingTimeOf(conversation.activity, conversation.workingSince, now)
     const details = detailPartsOf(conversation, now, folderNames, { includeTime: !time })
-    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation), runsOnOf(conversation))
+    appendDetails(meta, details, time, claimed && claimChip(conversation, claimed), cpuPercentOf(conversation, cores), cpuTooltipOf(conversation, cores), runsOnOf(conversation))
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)
@@ -964,7 +964,7 @@ function drawSummary(view, searching = false) {
   const search = searching || state.query !== ''
   const text = searching ? 'Searching…' : view ? summaryOf(view, state.query) : ''
   summary.setAttribute('aria-live', search ? 'polite' : 'off')
-  summary.title = !search && text ? 'Agent CPU use as a share of all cores.' : ''
+  summary.title = !search && text ? cpuTotalTooltipOf(view) : ''
   if (summary.textContent !== text) summary.textContent = text
 }
 
@@ -1020,7 +1020,7 @@ function draw({ force } = { force: false }) {
   // The count covers weeks not read yet, so it waits for the last page.
   const stillSearching = state.query !== '' && state.readingOlder === state.query
   drawSummary(view, stillSearching)
-  const signature = JSON.stringify([view.conversations, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
+  const signature = JSON.stringify([view.conversations, view.cpuCores, reasons, workingTimes, shellAges, [...state.shellStops], view.needsYou, view.matches, said, view.cloudNote, missingToolsNoteOf(state.view ?? view), state.query, state.activeKey, state.place, state.pick?.hash, stillSearching])
   if (!force && signature === state.drawn) return
   state.drawn = signature
 
@@ -1042,7 +1042,7 @@ function draw({ force } = { force: false }) {
     list.append(groupHead(group, group === (waiting ?? pinned) ? toRead : undefined))
     if (isFolded(group)) continue
     for (const conversation of group.rows) {
-      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now))
+      list.append(rowOf(conversation, order, folderNames, group.under.get(keyOf(conversation)), now, view.cpuCores))
       order += 1
       const threads = !state.pick && mailbox.rowsOf(conversation)
       if (threads) {

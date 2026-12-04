@@ -48,24 +48,73 @@ test('the packaged panel opens once while conversations are still loading', asyn
 test('working session CPU leaves helper rows and the search or claims footer alone', async ({ page }) => {
   await openPanel(page, 'cpu-usage')
   const working = row(page, 'Refactor the search index')
-  await expect(working.locator('.meta-cpu')).toContainText('180%')
+  const usage = (title: string) => row(page, title).locator('.meta-cpu')
+  await expect(usage('Refactor the search index')).toHaveText(' · CPU 18%')
+  await expect(usage('Build the desktop bundle')).toHaveText(' · CPU 28%')
+  await expect(usage('Build the desktop bundle')).toHaveAttribute('title', '2.8 of 10 cores. Agent 0.2, commands it started 2.6.')
+  await expect(usage('Run the full test suite')).toHaveText(' · CPU 16%')
   await expect(page.locator('.meta-cpu')).toHaveCount(3)
   await working.getByRole('button', { name: '▸ 1 subagent' }).click()
   const helper = page.locator('.helper-row').filter({ hasText: 'Find tokenizer call sites' })
   await expect(helper).toBeVisible()
   await expect(helper.locator('.meta-cpu')).toHaveCount(0)
-  await expect(page.locator('#summary')).toHaveText('load 62%')
+  const summary = page.locator('#summary')
+  await expect(summary).toHaveText('agents CPU 62%')
+  await expect(summary).toHaveAttribute('title', 'All working sessions use 6.2 of 10 cores. Other programs are not counted.')
+  expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false)
+  await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
   await page.getByLabel('Search every conversation').fill('Refactor')
-  await expect(page.locator('#summary')).toHaveText('1 conversation matches')
+  await expect(summary).toHaveText('1 conversation matches')
+  await expect(summary).toHaveAttribute('title', '')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
 
   await openPanel(page, 'cpu-usage-claims')
-  await expect(working.locator('.meta-cpu')).toContainText('180%')
+  await expect(working.locator('.meta-cpu')).toHaveText(' · CPU 18%')
   await expect(page.locator('#mailbox-open-claims')).toBeVisible()
   await expect(page.locator('#summary')).toBeEmpty()
   await page.getByLabel('Search every conversation').fill('Refactor')
   await expect(page.locator('#summary')).toHaveText('1 conversation matches')
   await expect(page.locator('#companion-version-text')).toHaveText('v0.101.0')
+})
+
+test('a new reading updates the session CPU and the footer together', async ({ page }) => {
+  await openPanel(page, 'cpu-usage')
+  const usage = row(page, 'Build the desktop bundle').locator('.meta-cpu')
+  const summary = page.locator('#summary')
+  await expect(usage).toHaveText(' · CPU 28%')
+  await expect(summary).toHaveText('agents CPU 62%')
+
+  const reading = { cpuPercent: 90, cpuAgentPercent: 10, cpuTotalPercent: 240, cpuCores: 10 }
+  await page.route('**/api/inbox', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    const view: ConversationsView = body.view
+    view.cpuTotalPercent = reading.cpuTotalPercent
+    view.cpuCores = reading.cpuCores
+    for (const chat of view.conversations) {
+      if (chat.id === 'cpu-build') Object.assign(chat, { cpuPercent: reading.cpuPercent, cpuAgentPercent: reading.cpuAgentPercent })
+    }
+    await route.fulfill({ response, json: body })
+  })
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(usage).toHaveText(' · CPU 9%')
+  await expect(usage).toHaveAttribute('title', '0.9 of 10 cores. Agent 0.1, commands it started 0.8.')
+  await expect(summary).toHaveText('agents CPU 24%')
+  await expect(summary).toHaveAttribute('title', 'All working sessions use 2.4 of 10 cores. Other programs are not counted.')
+
+  // Only the core count changes: the rows still follow the footer.
+  reading.cpuCores = 20
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(summary).toHaveText('agents CPU 12%')
+  await expect(usage).toHaveText(' · CPU 5%')
+
+  // The widest figure still fits beside the version.
+  Object.assign(reading, { cpuPercent: 1000, cpuTotalPercent: 1000, cpuCores: 10 })
+  expect((await page.request.post('/dev/arrive')).ok()).toBe(true)
+  await expect(summary).toHaveText('agents CPU 100%')
+  await expect(usage).toHaveText(' · CPU 100%')
+  expect(await summary.evaluate(node => node.scrollWidth > node.clientWidth)).toBe(false)
+  await expect(page.locator('#companion-version-text')).toBeVisible()
 })
 
 test('the footer names the installed Companion version before a check and after reopening', async ({ page }) => {

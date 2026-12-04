@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, typ
 import { CONVERSATIONS_NEED_SERVER, loadConversations, findConversation, markConversation, renameConversation, deleteConversation, openConversation, stopConversationShell, type ConversationOpenOutcome, type LoadedConversations } from '../api'
 import type { Conversation, ConversationHelper, ConversationOpenRequest, ConversationMarkRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationsView, StuckShell } from '../contract'
 import { baseName } from '../model/config-switch'
-import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
+import { appLabel, CONVERSATION_PLACES, conversationCPU, conversationCPULoad, conversationCPULoadTooltip, conversationCPUTooltip, conversationGroupOf, conversationSearchStatus, chatText, conversationsVerdict, filterConversations, groupConversations, helperDetails, helperOpenRequest, helperRows, HELPERS_SHOWN, helperTitle, helperTooltip, liveBadge, needsYouReason, conversationToolLabel, conversationPlaceLabel, conversationTime, mergePages, missingToolNotes, nextWorkingMinute, replyCommand, rowCommand, runsOnOf, sameFirstPage, selectedStuckShell, shellWarning, shownPrompt, stateBadge, toggleTool, toolChoices, WITHHELD_NOTE, withheldLabel, type ConversationPlacement, type ToolFilter, type PlaceFilter } from '../model/conversations'
 import type { DataSource } from '../model/url'
 import { effectiveEditor } from '../model/editor'
 import { formatTime, plural } from '../model/format'
@@ -469,7 +469,7 @@ export function ConversationsPage() {
                   if (open) setRename({ key, group: group.id, context })
                   else setRename((current) => current === renaming ? undefined : current)
                 }
-                return <ConversationRow key={key} conversation={conversation} renaming={renaming?.key === key} onRename={onRename} inPinnedGroup={group.id === 'pinned'} reason={needsYouReason(conversation, now, (ref) => names.get(rowKey(ref)))} under={group.under.get(key)} now={now} editor={editor} canOpen={canOpen} opened={opened.has(key)} onOpened={() => markOpened(key)} onMutationStart={() => feedbackFocus.start('row')} feedbackRef={!noticeOutside && actionNotice?.key === key ? feedbackTarget : undefined} onMutation={(feedback, focusIntent, sent = true) => { setActionNotice({ ...feedback, key: key }); updateShellFeedback(key, feedback, focusIntent, sent) }} shellFeedback={shellFeedback.get(key)} onShellFeedback={(feedback) => updateShellFeedback(key, feedback)} />
+                return <ConversationRow key={key} conversation={conversation} renaming={renaming?.key === key} onRename={onRename} inPinnedGroup={group.id === 'pinned'} reason={needsYouReason(conversation, now, (ref) => names.get(rowKey(ref)))} under={group.under.get(key)} now={now} cpuCores={pages[0]?.cpuCores} editor={editor} canOpen={canOpen} opened={opened.has(key)} onOpened={() => markOpened(key)} onMutationStart={() => feedbackFocus.start('row')} feedbackRef={!noticeOutside && actionNotice?.key === key ? feedbackTarget : undefined} onMutation={(feedback, focusIntent, sent = true) => { setActionNotice({ ...feedback, key: key }); updateShellFeedback(key, feedback, focusIntent, sent) }} shellFeedback={shellFeedback.get(key)} onShellFeedback={(feedback) => updateShellFeedback(key, feedback)} />
               })}
               </ul>
             </details>
@@ -505,7 +505,7 @@ export function ConversationsPage() {
         {showEndNote && (
           <p ref={endNote} className="muted conversations-end" tabIndex={-1}>{cloudNote || "That's every conversation."}</p>
         )}
-        {cpuLoad && <p className="conversations-end conversation-cpu-total" title="Agent CPU use as a share of all cores.">{cpuLoad}</p>}
+        {cpuLoad && <p className="conversations-end conversation-cpu-total" title={conversationCPULoadTooltip(pages[0])}>{cpuLoad}</p>}
       </div>}
     </>
   )
@@ -624,7 +624,7 @@ interface ShellFeedback {
   failed: boolean
 }
 
-function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reason, under, now, editor, canOpen, opened, onOpened, shellFeedback, onShellFeedback, onMutation, onMutationStart, feedbackRef }: { conversation: Conversation; renaming: boolean; onRename: (open: boolean) => void; inPinnedGroup: boolean; reason?: string; under?: Conversation; now: Date; editor: string; canOpen: boolean; opened: boolean; onOpened: () => void; shellFeedback?: ShellFeedback; onShellFeedback: (feedback?: ShellFeedback) => void; onMutation: (feedback: ShellFeedback, focusIntent?: ConversationFocusIntent, sent?: boolean) => void; onMutationStart: () => ConversationFocusIntent; feedbackRef?: RefObject<HTMLParagraphElement | null> }) {
+function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reason, under, now, cpuCores, editor, canOpen, opened, onOpened, shellFeedback, onShellFeedback, onMutation, onMutationStart, feedbackRef }: { conversation: Conversation; renaming: boolean; onRename: (open: boolean) => void; inPinnedGroup: boolean; reason?: string; under?: Conversation; now: Date; cpuCores?: number; editor: string; canOpen: boolean; opened: boolean; onOpened: () => void; shellFeedback?: ShellFeedback; onShellFeedback: (feedback?: ShellFeedback) => void; onMutation: (feedback: ShellFeedback, focusIntent?: ConversationFocusIntent, sent?: boolean) => void; onMutationStart: () => ConversationFocusIntent; feedbackRef?: RefObject<HTMLParagraphElement | null> }) {
   const [pending, setPending] = useState(false)
   const [status, setStatus] = useState<OpenStatus>()
   const [shellSelection, setShellSelection] = useState<StuckShell>()
@@ -746,7 +746,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
   const toolLabel = conversationToolLabel(conversation)
   const ran = runsOnOf(conversation)
   const time = conversationTime(conversation, now)
-  const cpu = conversationCPU(conversation)
+  const cpu = conversationCPU(conversation, cpuCores)
   const activityBadge = conversation.live && !conversation.state && !reason ? liveBadge(conversation, now) : undefined
   const originalGroup = inPinnedGroup && !reason ? conversationGroupOf(conversation) : undefined
   const showState = originalGroup !== undefined || (conversation.state === 'active' && conversation.unread)
@@ -774,7 +774,7 @@ function ConversationRow({ conversation, renaming, onRename, inPinnedGroup, reas
           {conversation.folder && <span className="conversation-folder" title={conversation.folder}>{baseName(conversation.folder)}</span>}
           {conversation.branch && <span className="conversation-branch">{conversation.branch}</span>}
           <time dateTime={time.dateTime} title={formatTime(time.dateTime)}>{time.label}</time>
-          {cpu && <span className="conversation-cpu" title="Session CPU use. 100% is one core.">{cpu}</span>}
+          {cpu && <span className="conversation-cpu" title={conversationCPUTooltip(conversation, cpuCores)}>{cpu}</span>}
         </p>
         {withheld.includes('prompt')
           ? <Withheld label={withheldLabel('prompt')} />

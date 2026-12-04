@@ -1239,11 +1239,35 @@ export function detailPartsOf(conversation, now, names = new Map(), { includeTim
   return parts
 }
 
-export function cpuPercentOf({ activity, app, cpuPercent, live, state, workingSubagents }) {
+/** A working local row's CPU reading, where 100 is one core; undefined when it is under 1% of the machine. */
+function measuredCPUOf({ activity, app, cpuPercent, live, state, workingSubagents }, cores) {
   const working = activity === 'working' || ((!activity || activity === 'idle') && state === 'working' && (workingSubagents ?? 0) > 0)
   if (!live || !working || app === 'cloud' || app === 'chat' || app === 'cowork') return undefined
   if (state === 'blocked' || state === 'completed' || state === 'dormant') return undefined
-  return Number.isSafeInteger(cpuPercent) && cpuPercent > 0 ? `${cpuPercent}%` : undefined
+  if (!Number.isSafeInteger(cpuPercent) || !Number.isSafeInteger(cores) || cores <= 0) return undefined
+  return cpuPercent >= cores ? cpuPercent : undefined
+}
+
+/** A figure that shows never reads as 0.0 cores, which a machine with few cores would give. */
+const shownCoreTenths = (percent) => Math.max(Math.round(percent / 10), 1)
+const coresText = (tenths) => (tenths / 10).toFixed(1)
+const ofCores = (tenths, cores) => `${coresText(tenths)} of ${cores} ${cores === 1 ? 'core' : 'cores'}`
+
+/** The row and the footer share one unit: a share of the whole machine. */
+export function cpuPercentOf(conversation, cores) {
+  const used = measuredCPUOf(conversation, cores)
+  return used === undefined ? undefined : `CPU ${Math.round(used / cores)}%`
+}
+
+export function cpuTooltipOf(conversation, cores) {
+  const used = measuredCPUOf(conversation, cores)
+  if (used === undefined) return undefined
+  const { cpuAgentPercent } = conversation
+  const all = shownCoreTenths(used)
+  const own = Number.isSafeInteger(cpuAgentPercent) && cpuAgentPercent > 0 ? Math.min(cpuAgentPercent, used) : 0
+  // The agent takes its share of the shown total, so the two parts always add up to it.
+  const agent = Math.round(all * own / used)
+  return `${ofCores(all, cores)}. Agent ${coresText(agent)}, commands it started ${coresText(all - agent)}.`
 }
 
 /**
@@ -1447,11 +1471,19 @@ export function summaryOf(view, query) {
     return view.matches === 1 ? '1 conversation matches' : `${view.matches} conversations match`
   }
   if (claimsButtonOf(view).shown) return ''
-  const { cpuTotalPercent, cpuCores } = view
+  const share = cpuTotalShareOf(view)
+  return share ? `agents CPU ${share}%` : ''
+}
+
+function cpuTotalShareOf({ cpuTotalPercent, cpuCores }) {
   if (!Number.isSafeInteger(cpuTotalPercent) || cpuTotalPercent <= 0 ||
-    !Number.isSafeInteger(cpuCores) || cpuCores <= 0) return ''
-  const load = Math.round(cpuTotalPercent / cpuCores)
-  return load >= 1 ? `load ${load}%` : ''
+    !Number.isSafeInteger(cpuCores) || cpuCores <= 0) return 0
+  return Math.round(cpuTotalPercent / cpuCores)
+}
+
+export function cpuTotalTooltipOf(view) {
+  if (cpuTotalShareOf(view) < 1) return ''
+  return `All working sessions use ${ofCores(shownCoreTenths(view.cpuTotalPercent), view.cpuCores)}. Other programs are not counted.`
 }
 
 /** The row after or before `key` among `keys`; the first row when `key` is not listed. step is 1 or -1. */

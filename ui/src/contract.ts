@@ -976,6 +976,8 @@ export interface Conversation {
   workingSince?: string
   /** CPU used by this session and its processes. 100 is one full core. */
   cpuPercent?: number
+  /** The part of `cpuPercent` the session's own process used, without the commands it started. */
+  cpuAgentPercent?: number
   /** What a `waiting` conversation waits for, when its tool says; absent when the kind is unknown. */
   waiting?: ConversationWaiting
   /** Set with a `waiting` activity that the server read from silence, not from the tool: when the tool last wrote. Local Codex never says it waits, so a turn that wrote nothing for five minutes is taken to wait. Absent for a wait the tool reported. */

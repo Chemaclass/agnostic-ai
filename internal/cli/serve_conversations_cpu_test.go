@@ -54,10 +54,10 @@ func TestConversationsHandler_RefreshesCPUWithUnchangedStores(t *testing.T) {
 		t.Errorf("next CPU sample = %d%% after %d reads, want 70%% after two", view.CPUTotalPercent, reads)
 	} else {
 		for _, row := range view.Conversations {
-			if row.ID == inProject && row.CPUPercent != 70 {
-				t.Errorf("working row CPU = %d%%, want 70%%", row.CPUPercent)
+			if row.ID == inProject && (row.CPUPercent != 70 || row.CPUAgentPercent != 40) {
+				t.Errorf("working row CPU = %d%% with the agent at %d%%, want 70%% and 40%%", row.CPUPercent, row.CPUAgentPercent)
 			}
-			if row.ID != inProject && row.CPUPercent != 0 {
+			if row.ID != inProject && (row.CPUPercent != 0 || row.CPUAgentPercent != 0) {
 				t.Errorf("unknown row %s showed CPU", row.ID)
 			}
 		}
@@ -103,7 +103,7 @@ func TestConversationsHandler_SearchKeepsItsTagAcrossCPUSamples(t *testing.T) {
 		t.Errorf("search sampling = %v, total = %d%%, cores = %d, want no CPU figures", view.CPURefreshSeconds, view.CPUTotalPercent, view.CPUCores)
 	}
 	for _, row := range view.Conversations {
-		if row.CPUPercent != 0 {
+		if row.CPUPercent != 0 || row.CPUAgentPercent != 0 {
 			t.Errorf("search row %s showed %d%% CPU", row.ID, row.CPUPercent)
 		}
 	}
