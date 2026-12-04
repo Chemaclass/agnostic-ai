@@ -1,6 +1,7 @@
 // What the list shows, worked out from the rows the shell sends. No DOM here.
 
-import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.mjs'
+export { runsOnOf, shortModelOf } from './session-list.mjs'
+import { approvalParts, attentionKind, attentionRows, compactAge, GROUP_ORDER, groupOf, groupRows, HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, PLAIN_KINDS, runsOnOf, stateGroupOf, TOOL_LABELS, workingHelpersOf } from './session-list.mjs'
 
 export { HELPERS_SHOWN, keyOf, needsPersonOf, pinnedOf, workingHelpersOf }
 
@@ -496,6 +497,8 @@ export function shellsLeadOf(conversation, now, stopped = () => false) {
 export function rowTooltipOf(conversation, now) {
   const lines = [conversation.open.label]
   if (conversation.folder) lines.push(conversation.folder)
+  const runsOn = runsOnOf(conversation)
+  if (runsOn) lines.push(runsOn.full)
   const quiet = quietNoteOf(conversation, now)
   if (quiet) lines.push(quiet)
   const reply = replyOf(conversation)
@@ -1222,13 +1225,18 @@ function toolLabelOf(conversation) {
  * A chat reads "Claude · Chat · 2h".
  * `names` holds what folderNamesOf gave for the folders in view; without one the folder shows its last name.
  */
-export function detailsOf(conversation, now, names = new Map(), { includeTime = true } = {}) {
+export function detailsOf(conversation, now, names = new Map(), options = {}) {
+  return detailPartsOf(conversation, now, names, options).join(' · ')
+}
+
+/** The parts detailsOf joins, the tool first. */
+export function detailPartsOf(conversation, now, names = new Map(), { includeTime = true } = {}) {
   const parts = [toolLabelOf(conversation)]
   const place = conversation.cloud ? 'Shared' : PLACE_LABELS[conversation.app]
   if (place) parts.push(place)
   if (conversation.folder) parts.push(names.get(conversation.folder) ?? folderName(conversation.folder))
   if (includeTime) parts.push(workingTimeOf(conversation.activity, conversation.workingSince, now) ?? ago(conversation.updatedAt, now))
-  return parts.join(' · ')
+  return parts
 }
 
 export function cpuPercentOf({ activity, app, cpuPercent, live, state, workingSubagents }) {
@@ -1310,10 +1318,12 @@ export function helperReplyOf(helper) {
   return replyOf(helper)
 }
 
-/** "Claude Code · Explore · 1m": the subagent's tool, type, and age or current turn duration. */
+/** "Claude Code · Explore · Sonnet 5.5 · low · 1m": the subagent's tool, type, model, effort, and age or current turn duration. */
 export function helperDetailsOf(helper, now, { includeTime = true } = {}) {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
+  const runsOn = runsOnOf(helper)
+  if (runsOn) parts.push(runsOn.label)
   if (includeTime) parts.push(workingTimeOf(helper.state, helper.workingSince, now) ?? ago(helper.updatedAt, now))
   return parts.join(' · ')
 }
@@ -1329,6 +1339,11 @@ export function helperOpenOf(parent, helper) {
 
 /** What a click on a subagent row does, by how it is reached. */
 export function helperTooltipOf(helper) {
+  const runsOn = runsOnOf(helper)
+  return [helperOpenTipOf(helper), runsOn?.full].filter(Boolean).join('\n')
+}
+
+function helperOpenTipOf(helper) {
   if (helper.tool === 'codex') return 'Open this Codex thread'
   if (helper.reach === 'pane') return 'Switch to its pane'
   return 'Open the chat it runs in, and show how to reach this subagent'

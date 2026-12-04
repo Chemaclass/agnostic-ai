@@ -3296,8 +3296,37 @@ test('only Needs you offers mark all as read, and its rows do not repeat the hea
 
   await expect(row(page, 'Draft the release notes').locator('.needs-reason')).toHaveText('New reply')
   await expect(row(page, 'Approve the database migration').locator('.meta')).toHaveText('Claude Code · shop · 2m')
-  await expect(row(page, 'Draft the release notes').locator('.meta')).toHaveText('Codex · agnostic-ai · 12m')
-  await expect(row(page, 'Refactor the search index').locator('.meta')).toHaveText('Claude Code · agnostic-ai · now')
+  await expect(row(page, 'Draft the release notes').locator('.meta')).toHaveText('Codex · Sol 6.2 · ultra · agnostic-ai · 12m')
+  await expect(row(page, 'Refactor the search index').locator('.meta')).toHaveText('Claude Code · Opus 5.5 · high · agnostic-ai · now')
+})
+
+test('a row names the model and effort of its latest turn, and the folder outlasts the model in a narrow panel', async ({ page }) => {
+  await openPanel(page)
+  const working = row(page, 'Refactor the search index')
+  await expect(working.locator('.meta-model')).toHaveText(' · Opus 5.5 · high')
+  await expect(working).toHaveAttribute('data-tooltip', /\nModel claude-opus-5-5, high effort$/)
+  await expect(working).toHaveAttribute('aria-description', /Model claude-opus-5-5, high effort/)
+  await expect(row(page, 'Approve the database migration').locator('.meta-model')).toHaveCount(0)
+
+  await page.setViewportSize({ width: 340, height: 624 })
+  const folder = working.locator('.meta-text')
+  const model = working.locator('.meta-model')
+  const [folderBox, modelBox, modelScroll] = await Promise.all([
+    folder.evaluate((node) => ({ shown: node.clientWidth, full: node.scrollWidth })),
+    model.evaluate((node) => ({ shown: node.clientWidth, full: node.scrollWidth })),
+    model.evaluate((node) => node.scrollWidth > node.clientWidth),
+  ])
+  expect(modelScroll, 'the model shortens first').toBe(true)
+  expect(folderBox.shown, `the folder keeps its width while the model shortens (model ${modelBox.shown}/${modelBox.full})`).toBe(folderBox.full)
+})
+
+test('a working subagent names its model and effort', async ({ page }) => {
+  await openPanel(page, 'approvals')
+  const parent = row(page, 'Rider lifecycle gaps in Notion')
+  const subagent = page.locator('.helper-row').filter({ hasText: 'Read the rider pages' })
+  await parent.getByRole('button', { name: '▸ 2 subagents' }).click()
+  await expect(subagent.locator('.meta')).toContainText('Claude Code · Explore · Sonnet 5.5 · low')
+  await expect(subagent).toHaveAttribute('title', /\nModel claude-sonnet-5-5, low effort$/)
 })
 
 test('a new list while navigating keeps the highlighted row', async ({ page }) => {

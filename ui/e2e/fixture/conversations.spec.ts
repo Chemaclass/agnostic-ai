@@ -172,7 +172,10 @@ test.describe('conversations', () => {
     await expect(page.getByRole('region', { name: /^Needs you/ }).getByRole('heading', { level: 3 })).toHaveText(['Plan the sync --scope user dry run', 'Speed up the sqlite reader'])
 
     const working = row(page, 'Add a Conversations page to the local UI')
-    await expect(working.locator('.conversation-meta')).toHaveText('Claude Code, Terminalagnostic-aimotechfr/conversations-tab6 min ago')
+    await expect(working.locator('.conversation-meta')).toHaveText('Claude Code, TerminalOpus 5.5 · highModel claude-opus-5-5, high effortagnostic-aimotechfr/conversations-tab6 min ago')
+    await expect(working.locator('.conversation-model')).toHaveAttribute('title', 'Model claude-opus-5-5, high effort')
+    await expect(working.locator('.conversation-model-label')).toHaveText('Opus 5.5')
+    await expect(working.locator('.conversation-model > [aria-hidden="true"]')).toHaveText('Opus 5.5 · high')
     await expect(working.locator('.conversation-live')).toHaveCount(0)
     await expect(working.locator('.conversation-folder')).toHaveAttribute('title', '/Users/you/Products/agnostic-ai')
     await expect(working.locator('.conversation-prompt')).toHaveText('Last prompt: Run the e2e suite again and tell me which tests still fail.')
@@ -198,6 +201,7 @@ test.describe('conversations', () => {
     await expect(plain.locator('.conversation-live')).toHaveCount(0)
     await expect(plain.locator('.conversation-tool')).toHaveText('Cursor, Editor')
     await expect(plain.locator('.conversation-tool')).toHaveAttribute('title', 'Cursor, Editor')
+    await expect(plain.locator('.conversation-model')).toHaveCount(0)
     await expect(plain.locator('.conversation-withheld')).toHaveCount(0)
 
     await expect(row(page, 'Explain the sync --watch debounce').locator('.conversation-withheld')).toHaveText('Last prompt Hidden: may hold a credential')

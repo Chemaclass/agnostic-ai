@@ -2467,8 +2467,22 @@ button:focus-visible {
 }
 
 .meta-time,
-.meta-cpu {
+.meta-cpu,
+.meta-tool {
   flex: none;
+  white-space: pre;
+}
+
+/* The model gives way before the folder in a narrow panel. */
+.meta-model {
+  flex-shrink: 10000;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.meta.has-parts .meta-text {
   white-space: pre;
 }
 

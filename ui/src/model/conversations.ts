@@ -1,9 +1,11 @@
 // The Conversations page groups and nests rows by what needs attention.
 
-import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.mjs'
+import { approvalParts, attentionKind, compactAge, groupOf, groupRows, HELPERS_SHOWN, keyOf as conversationKey, PLAIN_KINDS, runsOnOf, TOOL_LABELS, workingHelpersOf } from '../../../companion/frontend/session-list.mjs'
 import type { GroupId, Placement, StateGroupId } from '../../../companion/frontend/session-list.mjs'
 import type { Conversation, ConversationActivity, ConversationApp, ConversationHelper, ConversationOpenReply, ConversationOpenRequest, ConversationProcessRef, ConversationRoute, ConversationSource, ConversationState, ConversationTool, ConversationsView, StuckShell } from '../contract'
 import { plural } from './format'
+
+export { runsOnOf }
 
 const APP_LABELS = {
   cli: 'Terminal',
@@ -417,6 +419,8 @@ export function helperTitle(helper: ConversationHelper): string {
 export function helperDetails(helper: ConversationHelper, now: Date): string {
   const parts = [TOOL_LABELS[helper.tool]]
   if (helper.kind && !PLAIN_KINDS.has(helper.kind)) parts.push(helper.kind)
+  const ran = runsOnOf(helper)
+  if (ran) parts.push(ran.label)
   const elapsed = helper.state === 'working' ? workingElapsed(helper.workingSince, now) : undefined
   parts.push(elapsed === undefined ? relativeTime(helper.updatedAt, now) : workingTime(elapsed))
   return parts.join(' · ')

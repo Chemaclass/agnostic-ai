@@ -109,8 +109,10 @@ type Scanner struct {
 	claudeWorkers    map[string]*claudeWorkerCache
 	claudeAgentMetas map[string]cached[claudeAgentMeta]
 	// claudeAgentTails are subagents' latest messages and turn starts, by transcript.
-	claudeAgentTails  map[string]cached[claudeAgentTail]
-	codexWorkers      map[string]*nativeLog[codexTurn]
+	claudeAgentTails map[string]cached[claudeAgentTail]
+	codexWorkers     map[string]*nativeLog[codexTurn]
+	// codexRan holds the model and effort of the rollouts pages showed.
+	codexRan          map[string]cached[runsOn]
 	cursorAgents      map[string]cached[cursorAgentMeta]
 	cursorTranscripts map[string]cached[texts]
 	// cursorSlugs caches the folders each cursor-agent project slug
@@ -285,6 +287,7 @@ func (s *Scanner) scan(ctx context.Context, opts ScanOptions, stamp *StoreStamp)
 	}
 	page, from, more := weekPage(all, to, first, pinned)
 	s.fillPending(ctx, page)
+	s.codexRanOnPage(page)
 	sortNewestFirst(page)
 
 	s.cpuReads++

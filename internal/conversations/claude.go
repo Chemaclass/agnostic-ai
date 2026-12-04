@@ -52,6 +52,7 @@ type claudeMeta struct {
 	// cannot be proven closed and keeps its own app.
 	firstEntrypoint  string
 	started, updated string
+	ran              runsOn
 	workingSince     time.Time
 	sidechain        bool
 	clearOnly        bool
@@ -81,6 +82,8 @@ type claudeLine struct {
 	IsMeta           bool   `json:"isMeta"`
 	IsAPIError       bool   `json:"isApiErrorMessage"`
 	IsCompactSummary bool   `json:"isCompactSummary"`
+	Effort           string `json:"effort"`
+	PerTurnEffort    string `json:"perTurnEffort"`
 	// Origin says who wrote a user line; Claude Code leaves it out on
 	// tool results and on lines from older versions.
 	Origin *struct {
@@ -92,6 +95,28 @@ type claudeLine struct {
 		Content    json.RawMessage `json:"content"`
 		StopReason string          `json:"stop_reason"`
 	} `json:"message"`
+}
+
+// runsOn is the model and effort of the latest turn a transcript shows.
+// subagent reads a subagent's own transcript, whose lines are all
+// sidechain lines; a session's transcript leaves those out.
+type runsOn struct {
+	model, effort string
+	subagent      bool
+}
+
+// visit keeps the values of an agent line, both from the same line. A
+// synthetic line, such as an API error, names no model the session runs on.
+func (r *runsOn) visit(line claudeLine) {
+	if line.Type != "assistant" || line.IsSidechain != r.subagent || line.Message == nil || line.Message.Model == "<synthetic>" {
+		return
+	}
+	effort := firstNonEmpty(line.Effort, line.PerTurnEffort)
+	if line.Message.Model != "" {
+		r.model, r.effort = line.Message.Model, effort
+		return
+	}
+	setLast(&r.effort, effort)
 }
 
 // fromPerson reports whether a user line is the person's own: a
@@ -366,7 +391,7 @@ func (s *Scanner) scanClaude(ctx context.Context, opts ScanOptions) (sourceResul
 		if !ok || meta.sidechain || strings.HasPrefix(meta.entrypoint, "sdk") || (meta.title == "" && meta.firstPrompt == "" && meta.lastPrompt == "") {
 			continue
 		}
-		c := Conversation{Tool: ToolClaude, ID: id, Folder: meta.cwd, Branch: meta.branch, StartedAt: meta.started, UpdatedAt: meta.updated, file: file}
+		c := Conversation{Tool: ToolClaude, ID: id, Folder: meta.cwd, Branch: meta.branch, StartedAt: meta.started, UpdatedAt: meta.updated, Model: meta.ran.model, Effort: meta.ran.effort, file: file}
 		s.fill(&c, texts{title: meta.title, firstPrompt: meta.firstPrompt, lastPrompt: meta.lastPrompt, reply: meta.reply, question: meta.question})
 		session, isLive := live[id]
 		c.Live = isLive
@@ -486,7 +511,12 @@ func (s *Scanner) claudeMeta(file string) (claudeMeta, bool) {
 	if !replyKnown {
 		if lines, ok := lookBack(file, info.Size()); ok {
 			var replies claudeReplies
-			eachClaudeLine(lines, replies.visit)
+			var ran runsOn
+			eachClaudeLine(lines, func(line claudeLine) {
+				replies.visit(line)
+				ran.visit(line)
+			})
+			meta.ran = ran
 			meta.reply, meta.question = agentSaid(replies.message, replies.message, replies.asked)
 			meta.pending = replies.waitingCall()
 			meta.workingSince = replies.workingSince
@@ -629,6 +659,7 @@ func parseClaudeSession(head, tail []byte, whole bool) (meta claudeMeta, replyKn
 	var localCommand bool
 	eachClaudeLine(tail, func(line claudeLine) {
 		replies.visit(line)
+		meta.ran.visit(line)
 		if meta.clearOnly {
 			quiet, local := line.clearBookkeeping()
 			meta.clearOnly = quiet

@@ -1779,3 +1779,27 @@ test('lifecycle controls follow the displayed conflict group and recover when it
   assert.ok(rowMenuOf(resolved).includes('hide'))
   assert.ok(rowMenuOf(resolved).includes('delete'))
 })
+
+test('names the model and effort a session runs on, and nothing when the tool recorded neither', async () => {
+  const { detailsOf, helperDetailsOf, helperTooltipOf, rowTooltipOf, runsOnOf, shortModelOf } = await import('../frontend/model.js')
+  assert.equal(shortModelOf('claude-opus-5-5'), 'Opus 5.5')
+  assert.equal(shortModelOf('claude-haiku-5-5-20261001'), 'Haiku 5.5')
+  assert.equal(shortModelOf('claude-sonnet-6'), 'Sonnet 6')
+  assert.equal(shortModelOf('gpt-6.2-sol'), 'Sol 6.2')
+  assert.equal(shortModelOf('gpt-5-mini'), 'gpt-5-mini')
+  assert.deepEqual(runsOnOf({ model: 'claude-opus-5-5', effort: 'high' }), { label: 'Opus 5.5 · high', full: 'Model claude-opus-5-5, high effort', model: 'Opus 5.5', effort: 'high' })
+  assert.deepEqual(runsOnOf({ effort: 'ultra' }), { label: 'ultra', full: 'Ultra effort', effort: 'ultra' })
+  assert.deepEqual(runsOnOf({ model: 'gpt-6.2-sol' }), { label: 'Sol 6.2', full: 'Model gpt-6.2-sol', model: 'Sol 6.2' })
+  assert.equal(runsOnOf({}), undefined)
+
+  const now = new Date('2026-11-09T12:05:00Z').getTime()
+  const plain = row('a', 'active', { folder: '/Users/me/shop', open: { kind: 'terminal', label: 'Resume in Terminal' } })
+  assert.equal(detailsOf(plain, now), 'Claude Code · shop · 5m')
+  assert.equal(rowTooltipOf(plain, now), 'Resume in Terminal\n/Users/me/shop')
+  assert.equal(rowTooltipOf({ ...plain, model: 'claude-opus-5-5', effort: 'high' }, now), 'Resume in Terminal\n/Users/me/shop\nModel claude-opus-5-5, high effort')
+
+  const helper = { tool: 'claude', id: 'r', title: 'Review', kind: 'reviewer', state: 'working', updatedAt: '2026-11-09T11:53:00Z' }
+  assert.equal(helperDetailsOf(helper, now), 'Claude Code · reviewer · 12m')
+  assert.equal(helperDetailsOf({ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }, now), 'Claude Code · reviewer · Sonnet 5.5 · low · 12m')
+  assert.equal(helperTooltipOf({ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }), 'Open the chat it runs in, and show how to reach this subagent\nModel claude-sonnet-5-5, low effort')
+})

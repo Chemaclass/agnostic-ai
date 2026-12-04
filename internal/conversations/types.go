@@ -226,8 +226,12 @@ type Conversation struct {
 	Prompt    string   `json:"prompt,omitempty"`
 	// Reply is the agent's latest message since the latest prompt, as one
 	// line: the question it asks, or the start of the message.
-	Reply        string   `json:"reply,omitempty"`
-	Withheld     []string `json:"withheld,omitempty"`
+	Reply    string   `json:"reply,omitempty"`
+	Withheld []string `json:"withheld,omitempty"`
+	// Model and Effort are what the latest turn ran on, as the tool
+	// recorded them; empty when it recorded none.
+	Model        string   `json:"model,omitempty"`
+	Effort       string   `json:"effort,omitempty"`
 	Live         bool     `json:"live,omitempty"`
 	Activity     Activity `json:"activity,omitempty"`
 	WorkingSince string   `json:"workingSince,omitempty"`
@@ -307,6 +311,10 @@ type Conversation struct {
 	recency int64
 	// file is a Claude Code session's transcript, as the scan found it.
 	file string
+	// rollout is a Codex thread's rollout, which holds its turn contexts.
+	rollout string
+	// indexRan is the model and effort Codex's thread index keeps.
+	indexRan runsOn
 	// renamed is the name the person chose, shown over the tool's title.
 	renamed string
 	// untyped is a thread opened and never written in: no title, prompt
