@@ -827,7 +827,7 @@ test('offers a resume command only for a Claude Code cloud session with a comman
 
 const helper = (id, state, minutesAgo, extra = {}) => ({ tool: 'claude', id, title: id, state, updatedAt: new Date(Date.parse('2026-11-09T12:00:00Z') - minutesAgo * 60000).toISOString(), ...extra })
 
-test('the orbit and toggle count the listed working agents across tools, independently of the native total', () => {
+test('the orbit and toggle count listed working agents across tools, plus natives counted but not listed yet', () => {
   const helpers = [
     helper('native-1', 'working', 1),
     helper('native-2', 'working', 2),
@@ -836,23 +836,29 @@ test('the orbit and toggle count the listed working agents across tools, indepen
     helper('run-2', 'working', 5, { tool: 'codex' }),
     helper('done', 'finished', 6),
   ]
-  // The native count leaves out codex exec runs, and can be stale or unknown.
-  for (const workingSubagents of [3, 8, 0, undefined]) {
+  // The native count leaves out codex exec runs, and counts a Claude Code subagent before its transcript lists it.
+  for (const [workingSubagents, count] of [[3, 5], [8, 10], [0, 5], [undefined, 5]]) {
     const conversation = row('a', 'working', { helpers, workingSubagents })
-    assert.equal(workingHelperCountOf(conversation), 5)
-    assert.equal(helpersToggleOf(conversation, true), '▾ 5 subagents')
+    assert.equal(workingHelperCountOf(conversation), count)
+    assert.equal(helpersToggleOf(conversation, true), `▾ ${count} subagents`)
   }
 })
 
-test('an empty or finished helper list clears the orbit even when the native count is positive', () => {
-  for (const helpers of [[], [helper('done', 'finished', 1)]]) {
-    assert.equal(workingHelperCountOf(row('a', 'working', { helpers, workingSubagents: 3 })), 0)
-  }
+test('a run alone in the list keeps the native subagents the server counted but could not list', () => {
+  const conversation = row('a', 'working', { helpers: [helper('run-1', 'working', 1, { tool: 'codex' })], workingSubagents: 3 })
+  assert.equal(workingHelperCountOf(conversation), 4)
 })
 
-test('a response without a helper list orbits the native count', () => {
-  for (const workingSubagents of [3, 0, undefined]) {
-    assert.equal(workingHelperCountOf(row('a', 'working', { workingSubagents })), workingSubagents ?? 0)
+test('a Codex parent counts its listed Codex subagents once', () => {
+  const conversation = { ...row('a', 'working', { helpers: [helper('sub-1', 'working', 1, { tool: 'codex' }), helper('sub-2', 'working', 2, { tool: 'codex' })], workingSubagents: 2 }), tool: 'codex' }
+  assert.equal(workingHelperCountOf(conversation), 2)
+})
+
+test('a chat with no working helpers listed orbits the native count', () => {
+  for (const helpers of [undefined, [], [helper('done', 'finished', 1)]]) {
+    for (const workingSubagents of [3, 0, undefined]) {
+      assert.equal(workingHelperCountOf(row('a', 'working', { helpers, workingSubagents })), workingSubagents ?? 0)
+    }
   }
 })
 

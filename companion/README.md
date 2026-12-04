@@ -232,12 +232,13 @@ ice blue ring shows instead.
 Rows under the blue **Working** section show a small gyroscope. Five bulbs
 travel at different radii and depths around a shaded core. The assembly
 turns slowly at constant brightness, with space around it. Each working
-sub-agent in its expandable list adds one blue miniature of the same five-dot
-fractal, `codex exec` runs started from Claude Code included, so the orbit and
-the list's total always match. When the server sends no list, only a native
+sub-agent adds one blue miniature of the same five-dot fractal: each one its
+expandable list shows, `codex exec` runs started from Claude Code included,
+plus native ones the server counts before it can list them. The "N subagents"
+toggle shows the same number. When the server sends no list, only a native
 count, a number beside an agent icon shows it; its tooltip and accessible label
 say how many sub-agents are working.
-An idle parent stays under Working while its sub-agents work, with its own
+An idle parent stays under Working while its native sub-agents work, with its own
 plain, still dot. A parent that needs your answer stays under Needs you with
 the orange lock dot and no orbiting bulbs of its own. Working satellites
 keep their blue cores and animation independently of the parent. An unavailable

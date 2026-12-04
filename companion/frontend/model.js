@@ -1240,22 +1240,27 @@ export function cpuPercentOf({ activity, app, cpuPercent, live, state, workingSu
 
 /**
  * The toggle on the line under a chat's meta line: "▸ 3 subagents", "▾ 1 subagent" while unfolded, and
- * "▸ 4 subagents, 2 levels" when some run inside others. It counts working subagents only.
+ * "▸ 4 subagents, 2 levels" when some run inside others. It counts working subagents only, the same
+ * number the orbit shows.
  */
 export function helpersToggleOf(conversation, open) {
-  const { total, depth } = helperTreeOf(conversation)
+  const { depth } = helperTreeOf(conversation)
+  const total = workingHelperCountOf(conversation)
   const levels = depth > 1 ? `, ${depth} levels` : ''
   return `${open ? '▾' : '▸'} ${total} subagent${total === 1 ? '' : 's'}${levels}`
 }
 
 /**
- * How many working subagents orbit a chat's dot: the same working helpers its toggle counts,
- * Codex runs started by Claude Code included. Only a response without a helper list uses the
- * native count, which leaves out `codex exec` runs.
+ * How many working subagents a chat has, for its orbit and its toggle: every listed working helper,
+ * `codex exec` runs started by Claude Code included, plus native subagents the server counts but
+ * does not list yet. A Claude Code subagent is counted from its dispatch, and listed only once its
+ * transcript exists.
  */
 export function workingHelperCountOf(conversation) {
-  if (conversation.helpers !== undefined) return workingHelpersOf(conversation).length
-  return conversation.workingSubagents ?? 0
+  const listed = workingHelpersOf(conversation)
+  const listedNative = listed.filter((helper) => helper.tool === conversation.tool).length
+  const unlistedNative = Math.max(0, (conversation.workingSubagents ?? 0) - listedNative)
+  return listed.length + unlistedNative
 }
 
 /** The toggle under a subagent that started others: "▾ 2 subagents" while they show, counting every level under it. */

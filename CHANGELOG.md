@@ -6,10 +6,6 @@ Releases before v0.100.0 are in [docs/CHANGELOG-archive.md](docs/CHANGELOG-archi
 
 ## [Unreleased]
 
-### Companion
-
-- The orbiting dots around a working chat count every working subagent its list shows, including `codex exec` runs started from Claude Code, so they match the "N subagents" line.
-
 ## v0.102.0 - 2026-12-04
 
 ### Highlights
