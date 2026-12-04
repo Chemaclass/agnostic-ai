@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"bytes"
+	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -60,6 +63,116 @@ func TestSyncCheck_ReadsLedgerOnce(t *testing.T) {
 
 	if *reads != 1 {
 		t.Errorf("sync --check read the ledger %d times, want 1", *reads)
+	}
+}
+
+func lintLedgerFixture(t *testing.T, specs int) string {
+	t.Helper()
+	dir := testutil.TempCwd(t)
+	writeBenchProject(t, dir, specs)
+	silence(t)
+	if err := runSyncOnce(".", nil, false, false, "off", 0); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestLint_ReadsLedgerOnceAndPreservesOutput(t *testing.T) {
+	lintLedgerFixture(t, 10)
+	scope, err := loadCheckScope(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings, _, err := collectLintScopeReport(scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want bytes.Buffer
+	baseline := newLintCmd()
+	baseline.SetOut(&want)
+	wantErr := printLintJSON(baseline, "lint", findings, false)
+
+	reads := countLedgerReads(t)
+	var got bytes.Buffer
+	root := NewRootCmd("test")
+	root.SetOut(&got)
+	root.SetErr(io.Discard)
+	_, gotErr := Execute(root, []string{"lint", "--json"})
+	if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
+		t.Errorf("lint exit error = %v, want %v", gotErr, wantErr)
+	}
+	if !bytes.Equal(got.Bytes(), want.Bytes()) {
+		t.Errorf("lint output changed\ngot:\n%s\nwant:\n%s", &got, &want)
+	}
+	if *reads != 1 {
+		t.Errorf("lint read the ledger %d times, want 1", *reads)
+	}
+}
+
+func TestLintCallers_ReadLedgerOnceForProjection(t *testing.T) {
+	dir := lintLedgerFixture(t, 1)
+	for _, caller := range []struct {
+		name string
+		run  func(*testing.T) error
+	}{
+		{"doctor spec health", func(t *testing.T) error {
+			t.Helper()
+			scope, err := loadCheckScope(false)
+			if err != nil {
+				return err
+			}
+			cmd := newDoctorCmd()
+			cmd.SetOut(io.Discard)
+			_, err = reportSpecHealth(cmd, scope)
+			return err
+		}},
+		{"hook guard after-edit", func(t *testing.T) error {
+			t.Helper()
+			rel := filepath.Join(".agnostic-ai", "rules", "rule-0000.md")
+			_, err := runHookGuard(t, editPayload(dir, rel), "after-edit", "-t", "claude")
+			return err
+		}},
+		{"why", func(t *testing.T) error {
+			t.Helper()
+			_, err := runCLI(t, "why", "AGENTS.md", "--json")
+			return err
+		}},
+	} {
+		t.Run(caller.name, func(t *testing.T) {
+			reads := countLedgerReads(t)
+			if err := caller.run(t); err != nil {
+				t.Fatal(err)
+			}
+			if *reads != 1 {
+				t.Errorf("read the ledger for projection %d times, want 1", *reads)
+			}
+		})
+	}
+}
+
+func TestWhy_LastSyncTimestampPreservesLedgerDecodingRules(t *testing.T) {
+	const stamp = "2026-11-12T00:00:00Z"
+	for _, tc := range []struct {
+		name, ledger, want string
+	}{
+		{"legacy", `{"synced_at":"2026-11-12T01:00:00+01:00"}`, stamp},
+		{"newer", `{"version":99,"synced_at":"` + stamp + `"}`, stamp},
+		{"malformed newer", `{"version":99,"synced_at":"` + stamp + `","outputs":[{"path":"a"}]}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, stateFilePath(dir), tc.ledger)
+			got := lastSyncTimestamp(readLedger(dir))
+			if tc.want == "" {
+				if got != nil {
+					t.Errorf("last sync = %q, want nil", *got)
+				}
+				return
+			}
+			if got == nil || *got != tc.want {
+				t.Errorf("last sync = %v, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
