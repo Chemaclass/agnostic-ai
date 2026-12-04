@@ -116,6 +116,33 @@ python3 scripts/bench-recordings_test.py
 make test-shell
 ```
 
+## Mailbox hook startup
+
+Run the mailbox benchmark with Python 3 and Node.js on `PATH`. Build both binaries from known revisions with the same Go version and flags. Pass the binary from current main as the baseline.
+
+```sh
+scripts/bench-commands.sh --project-mailbox \
+  --baseline /absolute/path/to/main/agnostic-ai \
+  --candidate /absolute/path/to/candidate/agnostic-ai --runs 15
+```
+
+Omit `--candidate` to record the baseline alone. Each binary runs `hook mailbox --target codex` directly and through `project --` with a native binary on `PATH` or the committed npm launcher installed under `node_modules`. The npm fixture pairs that launcher with a copy of the binary in a local platform package. The outer command starts from the native binary in both wrapper rows. These three subjects isolate the cost of the project wrapper and its choice of executable.
+
+Each invocation reads the same Codex prompt event from stdin. The mailbox starts empty in a temporary home. The benchmark warms each row once, alternates baseline and candidate order on successive samples, and reports the median and range in microseconds per call. Setup and the shell-level hook probe are outside the timed call. Record the baseline revision, machine and toolchain with the table. Repeat the paired run if a reading is anomalous.
+
+To time a published npm launcher, install the release in a separate temporary project and pass that project to the same benchmark. The additional row uses that release as the child for both outer binaries.
+
+```sh
+npm_project=$(mktemp -d)
+npm install --prefix "$npm_project" --include=optional agnostic-ai@0.100.0
+scripts/bench-commands.sh --project-mailbox \
+  --baseline /absolute/path/to/main/agnostic-ai \
+  --candidate /absolute/path/to/candidate/agnostic-ai \
+  --published-project "$npm_project" --runs 15
+```
+
+To measure Unix process replacement separately, build an experimental binary from the cache candidate with only the final launch changed to `exec` in the project directory. Keep the executable, arguments, environment and inherited streams the same. Run it as `--candidate` with the ordinary cache candidate as `--baseline`. Check cancellation, signal exit status and errors when starting the command separately before considering that change for release.
+
 ## What it covers
 
 | Benchmark | Path |

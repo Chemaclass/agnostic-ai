@@ -12,6 +12,9 @@ import (
 var isolatedEnvKeys = []string{"AGNOSTIC_AI_HOME", "AGNOSTIC_AI_TARGET", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_PROJECT_DIR", "GEMINI_PROJECT_DIR", "CURSOR_PROJECT_DIR", "QODER_PROJECT_DIR", "FACTORY_PROJECT_DIR", "DEVIN_PROJECT_DIR", "TRAE_PROJECT_DIR", "OPENHANDS_PROJECT_DIR", "AUGMENT_PROJECT_DIR"}
 
 func TestMain(m *testing.M) {
+	if code, child := runProjectProbeTestChild(); child {
+		os.Exit(code)
+	}
 	if err := testutil.DisableGitBackgroundWork(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

@@ -103,6 +103,11 @@ linters:
         linters:
           - unparam
         text: stopCompanionCommand - goos always receives
+      # Stat_t.Dev is signed on macOS and already uint64 on Linux amd64.
+      - path: internal/cli/project_probe_unix\.go
+        linters:
+          - unconvert
+        source: 'uint64\(stat\.Dev\)'
 
 formatters:
   enable:
