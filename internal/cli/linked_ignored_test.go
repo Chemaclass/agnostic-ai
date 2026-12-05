@@ -49,3 +49,33 @@ func TestSync_StopsOnASpecLinkedToAFileGitIgnores(t *testing.T) {
 		})
 	}
 }
+
+// On a disk that ignores letter case, a link spelled with a look-alike
+// letter, ſ (U+017F) for s, opens the ignored file while Git, asked about
+// the name as written, does not ignore it (#4572).
+func TestSync_StopsOnALinkToAnIgnoredFileSpelledWithALookAlikeLetter(t *testing.T) {
+	root := testutil.TempCwd(t)
+	silence(t)
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\n")
+	writeFile(t, filepath.Join(root, ".gitignore"), "secrets\n")
+	writeFile(t, filepath.Join(root, "secrets"), linkedMarker+"\n")
+	if _, err := os.Stat(filepath.Join(root, "ſecrets")); err != nil {
+		t.Skip("the disk does not open ſ as s")
+	}
+	link := filepath.Join(root, filepath.FromSlash(instructionsFiles[0]))
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "ſecrets"), link)
+
+	err := runSync(t, "--gitignore=off")
+	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+		t.Fatalf("want a refusal saying Git ignores the target, got %v", err)
+	}
+	for _, want := range []string{filepath.FromSlash(instructionsFiles[0]), "secrets"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not name %s: %v", want, err)
+		}
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "AGENTS.md")); strings.Contains(string(data), linkedMarker) {
+		t.Error("AGENTS.md holds the ignored file's text")
+	}
+}

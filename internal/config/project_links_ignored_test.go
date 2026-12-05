@@ -102,3 +102,52 @@ func TestCheckLinkedRead_KeepsALinkToAnIgnoredNameOutsideGit(t *testing.T) {
 		t.Errorf("outside a Git work tree nothing is ignored: %v", err)
 	}
 }
+
+// A disk that ignores letter case opens a name spelled with another
+// case, or with a look-alike letter such as ſ (U+017F) for s, as the
+// file it lists, while Git compares names as written, or folds only
+// ASCII letters, so both the link and its target are asked about under
+// the names the disk lists.
+func TestCheckLinkedRead_RefusesALinkToAnIgnoredFileSpelledAnotherWay(t *testing.T) {
+	project := ignoredLinkProject(t)
+	spec := filepath.Join(project, ".agnostic-ai")
+	for path, body := range map[string]string{".gitignore": ".env\nprivate/\nsecrets\n.agnostic-ai/listed.md\n", "secrets": "API_KEY=abc\n"} {
+		if err := os.WriteFile(filepath.Join(project, path), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(project, "ſecrets")); err != nil {
+		t.Skip("the disk does not open ſ as s")
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "ſecrets"), filepath.Join(spec, "long-s.md"))
+	testutil.SymlinkOrSkip(t, filepath.Join("..", ".ENV"), filepath.Join(spec, "upper.md"))
+	// The reader names listed.md, which Git ignores, while the disk
+	// lists the tracked link as liſted.md: the link must be asked about
+	// as listed, or the ignored name would exempt it.
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "secrets"), filepath.Join(spec, "liſted.md"))
+	for _, args := range [][]string{{"config", "core.ignorecase", "false"}, {"add", "-f", ".agnostic-ai"}} {
+		if out, err := exec.Command("git", append([]string{"-C", project}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	// A link to a tracked file spelled another way still loads.
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "docs", "noteſ.md"), filepath.Join(spec, "tracked.md"))
+	if out, err := exec.Command("git", "-C", project, "add", "-f", "docs/notes.md", ".agnostic-ai/tracked.md").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+	if err := CheckLinkedRead(filepath.Join(spec, "tracked.md"), project); err != nil {
+		t.Errorf("tracked.md: a link to a tracked file must load: %v", err)
+	}
+
+	for _, name := range []string{"long-s.md", "upper.md", "listed.md"} {
+		path := filepath.Join(spec, name)
+		err := CheckLinkedRead(path, project)
+		if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+			t.Errorf("%s: want a refusal saying Git ignores the target, got %v", name, err)
+		}
+		if _, err := ReadLinkedFile(path, project); err == nil {
+			t.Errorf("%s: ReadLinkedFile read a file Git ignores through a link", name)
+		}
+	}
+}
