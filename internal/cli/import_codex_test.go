@@ -1943,3 +1943,53 @@ func TestWriteCodexRule_KeepsASpecThatCoversTheScope(t *testing.T) {
 		t.Error("a generated AGENTS.md must not be renamed")
 	}
 }
+
+// Codex 0.173.0 onFailure "block" reads back as the portable failClosed on
+// command and mcp_tool hooks, so a sync -> import -> sync cycle keeps the guard.
+func TestImportFromCodex_OnFailureBlockBecomesFailClosed(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ".codex/hooks.json"), `{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command", "command": "guard.sh", "onFailure": "block"}
+        ]
+      },
+      {
+        "matcher": "Write",
+        "hooks": [
+          {"type": "mcp_tool", "server": "scanner", "tool": "scan", "onFailure": "block"}
+        ]
+      },
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {"type": "command", "command": "log.sh", "onFailure": "continue"}
+        ]
+      }
+    ]
+  }
+}`)
+	if err := importFromCodex(dir, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, "hooks", "pretooluse-*.yaml"))
+	if err != nil || len(matches) != 3 {
+		t.Fatalf("want 3 PreToolUse specs, got %v (%v)", matches, err)
+	}
+	blocking := 0
+	for _, path := range matches {
+		data, _ := os.ReadFile(path)
+		if strings.Contains(string(data), "failClosed: true") {
+			blocking++
+		}
+		if strings.Contains(string(data), "log.sh") && strings.Contains(string(data), "failClosed") {
+			t.Errorf("onFailure continue must not become failClosed:\n%s", data)
+		}
+	}
+	if blocking != 2 {
+		t.Errorf("want failClosed on the command and mcp_tool specs, got %d", blocking)
+	}
+}

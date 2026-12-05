@@ -46,7 +46,9 @@ Sync writes or merges `agents/openai.yaml` for that policy or `x-codex.interface
 
 Hooks go to `.codex/hooks.json`, grouped by event and matcher. [Trust handlers with `/hooks`](https://learn.chatgpt.com/docs/hooks) after sync, and again after their configuration changes. Project hooks also need a trusted project. `agnostic-ai doctor -t codex` checks saved trust in `CODEX_HOME` or `~/.codex`; a session trust bypass is outside that check.
 
-Command hooks keep `timeout`, `statusMessage`, `commandWindows`, `additionalContextLimit` (including zero), and `async`. MCP-tool hooks use `type: mcp_tool`, required `server` and `tool`, optional `input`, `timeout`, and `statusMessage`. See the [native hooks reference](https://learn.chatgpt.com/docs/hooks) for event names and payloads.
+Command hooks keep `timeout`, `statusMessage`, `commandWindows`, `additionalContextLimit` (including zero), and `async`. MCP-tool hooks use `type: mcp_tool`, required `server` and `tool`, optional `input`, `timeout`, and `statusMessage`.
+
+`failClosed: true` writes `"onFailure": "block"` on command and MCP-tool hooks (Codex 0.173.0), so a failed hook blocks the action; import reads it back. Codex applies it to synchronous hooks only, so sync leaves it out of an `async` hook and prints a note. A hook with the same command but a different policy stays a separate handler. See the [native hooks reference](https://learn.chatgpt.com/docs/hooks) for event names and payloads.
 
 `PreModelRequest` and `PostModelRequest` are observer events in Codex 0.164.0. Their output is logged; it cannot block or change a model request. Omit `matcher`, since these events supply no matcher input ([released source](https://github.com/openai/codex/blob/6aaac694803004a63c6f393d153c96d22521a6b9/codex-rs/hooks/src/events/model_request.rs)).
 
