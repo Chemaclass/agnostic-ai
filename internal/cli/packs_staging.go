@@ -14,6 +14,10 @@ import (
 const packStagePrefix = ".pack-"
 const packStageOwnerFile = "pack-name"
 
+// packStageRepoDir holds the whole repository of a "repo//folder" source
+// while its folder is copied into the staged pack.
+const packStageRepoDir = "repo"
+
 func installPack(ctx context.Context, dest string, fetch func(string) (string, error), record func(string) error) (installErr error) {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -150,7 +154,7 @@ func isLegacyPackStage(stage string) (bool, error) {
 	}
 	for _, entry := range entries {
 		switch entry.Name() {
-		case "new":
+		case "new", packStageRepoDir:
 			if !entry.IsDir() {
 				return false, nil
 			}

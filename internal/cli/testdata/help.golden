@@ -3335,8 +3335,13 @@ Add @ref to a Git source to install a tag or branch, as in
 github.com/org/repo@v1.2.0. Without it the default branch is installed.
 A local folder takes no ref, and must start with ./, ../, / or file://.
 
+Add //folder after a Git repository to install only that folder, as in
+github.com/org/repo//agents/pack@v1.2.0. The folder is a path inside the
+repository: it cannot start with a slash or hold "..".
+
 The pack is named after the last part of the source, without a .git
-suffix; --name sets another name. Adding a pack that is already
+suffix; --name sets another name, which is the better choice for a
+folder with a common name such as pack. Adding a pack that is already
 installed reinstalls it.
 
 Usage:
@@ -3348,6 +3353,9 @@ Examples:
 
   # Install the default branch over ssh
   agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install the folder agents/pack of a library's repository
+  agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
 
   # Install from a local directory, under another name
   agnostic-ai packs add ./path/to/pack --name team-rules
@@ -3370,6 +3378,9 @@ Examples:
 
   # Install the default branch over ssh
   agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install the folder agents/pack of a library's repository
+  agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
 
   # Install from a local directory, under another name
   agnostic-ai packs add ./path/to/pack --name team-rules

@@ -111,14 +111,22 @@ Add @ref to a Git source to install a tag or branch, as in
 github.com/org/repo@v1.2.0. Without it the default branch is installed.
 A local folder takes no ref, and must start with ./, ../, / or file://.
 
+Add //folder after a Git repository to install only that folder, as in
+github.com/org/repo//agents/pack@v1.2.0. The folder is a path inside the
+repository: it cannot start with a slash or hold "..".
+
 The pack is named after the last part of the source, without a .git
-suffix; --name sets another name. Adding a pack that is already
+suffix; --name sets another name, which is the better choice for a
+folder with a common name such as pack. Adding a pack that is already
 installed reinstalls it.`,
 		Example: `  # Install a pack at a tag
   agnostic-ai packs add github.com/obra/superpowers@v6.4.2
 
   # Install the default branch over ssh
   agnostic-ai packs add git@github.com:obra/superpowers
+
+  # Install the folder agents/pack of a library's repository
+  agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
 
   # Install from a local directory, under another name
   agnostic-ai packs add ./path/to/pack --name team-rules`,
@@ -251,6 +259,20 @@ func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.
 	}
 	if host, found := sourcePassword(source); found && sourceHasPath(source) {
 		return sourceCredentialError(host)
+	}
+	if strings.Contains(ref, "//") {
+		return errors.New("packs add: write the ref after the folder, as in host/org/repo//folder@v1.2.0")
+	}
+	src = trimSourceFolder(src)
+	// Before the name, which would otherwise be read from a bad folder.
+	// A local folder written without ./ is left to the checks below,
+	// which end in the advice to write ./.
+	if _, folder, hasFolder := splitSourceFolder(src); hasFolder {
+		if _, local := bareLocalFolder(source, src); !local {
+			if err := checkSourceFolder(folder); err != nil {
+				return fmt.Errorf("packs add: %w", err)
+			}
+		}
 	}
 	if name == "" {
 		name = derivePackName(src)
@@ -552,15 +574,21 @@ func checkLockedSource(root, source string) error {
 	if isLocalSource(source) {
 		return checkLocalSource(root, source)
 	}
+	repo, folder, hasFolder := splitSourceFolder(source)
+	if hasFolder {
+		if err := checkSourceFolder(folder); err != nil {
+			return err
+		}
+	}
 	switch {
-	case strings.HasPrefix(source, "https://"), strings.HasPrefix(source, "ssh://"):
+	case strings.HasPrefix(repo, "https://"), strings.HasPrefix(repo, "ssh://"):
 		return nil
-	case strings.HasPrefix(source, "git@"):
-		if !isSCPLikeSource(source) {
+	case strings.HasPrefix(repo, "git@"):
+		if !isSCPLikeSource(repo) {
 			return fmt.Errorf("source %q must have the form git@host:path", maskSourcePassword(source))
 		}
 		return nil
-	case strings.Contains(source, "://") || strings.Contains(source, "::"):
+	case strings.Contains(repo, "://") || strings.Contains(repo, "::"):
 		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", maskSourcePassword(source))
 	}
 	return nil
@@ -627,12 +655,18 @@ func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string)
 	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
 		return "", err
 	}
+	if _, refused := errors.AsType[*packRefusedError](err); refused {
+		return "", err
+	}
 	// A server on the old wire protocol refuses a fetch by commit unless
 	// that commit is a branch or tag tip, so try the ref and keep it only
 	// when it still points at the recorded commit.
 	if isCommitHash(p.Sha) && os.RemoveAll(dest) == nil {
 		tip, cloneErr := gitClone(ctx, p.Source, p.Ref, dest)
 		if errors.Is(cloneErr, context.Canceled) {
+			return "", cloneErr
+		}
+		if _, refused := errors.AsType[*packRefusedError](cloneErr); refused {
 			return "", cloneErr
 		}
 		if cloneErr == nil && strings.EqualFold(tip, p.Sha) {
@@ -776,6 +810,10 @@ func checkPackLink(root, path, name, pack string) error {
 	if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
 		return err
 	}
+	return packLinkRefusal(name, pack, err)
+}
+
+func packLinkRefusal(name, pack string, err error) error {
 	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", name, pack), err: err}
 }
 
@@ -787,21 +825,90 @@ func checkClonedPackLinks(source, dest string) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if !config.IsLink(path) {
+		// The folder listing says what is a link even when the entry's
+		// own path is too long to open, which IsLink reads as no link.
+		listed := d.Type()&fs.ModeSymlink != 0
+		if !listed && !config.IsLink(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(dest, path)
 		if err != nil {
 			return err
 		}
+		// Such a link would go unchecked and land at a shorter path.
+		if _, err := os.Readlink(path); err != nil && listed {
+			reason := err
+			if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+				reason = pathErr.Err
+			}
+			return &plainError{msg: fmt.Sprintf("%s is a link that cannot be read (%v), so it cannot be checked", filepath.ToSlash(rel), reason), err: err}
+		}
+		// The pack is moved after this check, so a link that climbs out
+		// and comes back by the folder's own name would point elsewhere
+		// once installed.
+		if packLinkLeaves(dest, rel) {
+			return packLinkRefusal(filepath.ToSlash(rel), source, nil)
+		}
 		return checkPackLink(dest, path, filepath.ToSlash(rel), source)
 	})
 }
 
-// gitClone clones source at ref into dest using the system git binary
-// and returns the resolved HEAD commit. When ref is empty the default
-// branch is fetched.
+// packLinkMaxHops matches the limit most systems put on links followed
+// while opening one path.
+const packLinkMaxHops = 40
+
+// packLinkLeaves reports whether following rel, a link inside the pack
+// at root, takes a step outside root. The link is followed one part at a
+// time, as the system does, so ".." after a linked folder climbs from
+// where that folder points, which the link's text alone does not show.
+// Only names below root are read, so the answer holds wherever the pack
+// is moved. A part the pack lacks counts as a plain name, as it does
+// when sync checks the link (config.CheckLinkedRead), so a link past a
+// missing folder is judged by where it would lead.
+func packLinkLeaves(root, rel string) bool {
+	var at []string
+	pending := strings.Split(filepath.ToSlash(rel), "/")
+	for hops := 0; len(pending) > 0; {
+		part := pending[0]
+		pending = pending[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			if len(at) == 0 {
+				return true
+			}
+			at = at[:len(at)-1]
+			continue
+		}
+		target, err := os.Readlink(filepath.Join(root, filepath.Join(at...), part))
+		if err != nil {
+			at = append(at, part)
+			continue
+		}
+		if hops++; hops > packLinkMaxHops {
+			return true
+		}
+		text := filepath.ToSlash(target)
+		if filepath.VolumeName(target) != "" || strings.HasPrefix(text, "/") {
+			return true
+		}
+		pending = append(strings.Split(text, "/"), pending...)
+	}
+	return false
+}
+
+// gitClone installs the pack of source at ref into dest and returns the
+// resolved HEAD commit. When ref is empty the default branch is fetched.
 func gitClone(ctx context.Context, source, ref, dest string) (string, error) {
+	return fetchGitPack(ctx, source, dest, func(repo, into string) (string, error) {
+		return gitCloneRepo(ctx, repo, ref, into)
+	})
+}
+
+// gitCloneRepo clones the repository source at ref into dest using the
+// system git binary, strips its Git folder and returns the HEAD commit.
+func gitCloneRepo(ctx context.Context, source, ref, dest string) (string, error) {
 	if strings.HasPrefix(source, "-") {
 		return "", fmt.Errorf("source %q must not start with -", source)
 	}
@@ -826,9 +933,6 @@ func gitClone(ctx context.Context, source, ref, dest string) (string, error) {
 	if err := os.RemoveAll(filepath.Join(dest, ".git")); err != nil {
 		return "", fmt.Errorf("strip .git: %w", err)
 	}
-	if err := checkClonedPackLinks(source, dest); err != nil {
-		return "", err
-	}
 	return strings.TrimSpace(sha), nil
 }
 
@@ -847,9 +951,15 @@ func gitSourceURL(source string) string {
 	return source
 }
 
-// gitFetchCommit fetches exactly one commit into dest and fails when the
-// remote no longer has it.
+// gitFetchCommit installs the pack of source at exactly one commit into
+// dest and fails when the remote no longer has it.
 func gitFetchCommit(ctx context.Context, source, sha, dest string) (string, error) {
+	return fetchGitPack(ctx, source, dest, func(repo, into string) (string, error) {
+		return gitFetchRepoCommit(ctx, repo, sha, into)
+	})
+}
+
+func gitFetchRepoCommit(ctx context.Context, source, sha, dest string) (string, error) {
 	if !isCommitHash(sha) {
 		return "", fmt.Errorf("%q is not a commit hash", sha)
 	}
@@ -875,9 +985,6 @@ func gitFetchCommit(ctx context.Context, source, sha, dest string) (string, erro
 	}
 	if err := os.RemoveAll(filepath.Join(dest, ".git")); err != nil {
 		return "", fmt.Errorf("strip .git: %w", err)
-	}
-	if err := checkClonedPackLinks(source, dest); err != nil {
-		return "", err
 	}
 	return sha, nil
 }

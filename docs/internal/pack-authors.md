@@ -27,6 +27,16 @@ Follow the [user spec format](../site/content/docs/spec-format/_index.md) for YA
 - Write a short `description:` that says what the spec does (adapters show it in combined documents).
 - Avoid project-specific `globs:`. Prefer patterns that match files for a language or framework.
 
+## A pack inside a library's repository
+
+A library can keep its pack in a folder next to its code, with the same layout under that folder. Users name the folder after `//`:
+
+```bash
+agnostic-ai packs add github.com/your-org/your-lib//agents/pack@v1.2.0 --name your-lib
+```
+
+Only that folder is installed. Keep every file the pack needs inside it: a link that leads outside the folder stops the install, even when it stays inside the repository. Tell users to pass `--name`, since the default name is the last folder (`pack` above).
+
 ## Versioning
 
 Use Semantic Versioning tags, such as `v1.2.0`. Users can select an exact version:
