@@ -39,7 +39,7 @@ A library can keep its pack in a folder next to its code, with the same layout u
 agnostic-ai packs add github.com/your-org/your-lib//agents/pack@v1.2.0 --name your-lib
 ```
 
-Only that folder is installed. Keep every file the pack needs inside it: a link that leads outside the folder stops the install, even when it stays inside the repository. Tell users to pass `--name`, since the default name is the last folder (`pack` above).
+Only that folder is installed. Keep every file the pack needs inside it: a link that leads outside the folder stops the install, even when it stays inside the repository. Tell users to pass `--name` to `packs add`, since the default name is the last folder (`pack` above). `packs apply` takes the same `//` source and applies only that folder, under the same checks.
 
 ## Versioning
 

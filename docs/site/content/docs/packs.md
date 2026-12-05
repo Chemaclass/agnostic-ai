@@ -42,9 +42,10 @@ Run `packs apply` from the project root to add a pack's MCP servers and skills t
 ```bash
 agnostic-ai packs apply ./vendor/acme/agents-pack --targets claude,codex,cursor --dry-run
 agnostic-ai packs apply ./vendor/acme/agents-pack --targets claude,codex,cursor
+agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude,codex,cursor
 ```
 
-Omit `--targets` to select tools from the project's native config files. Apply prints the targets, changes, and server commands. It writes MCP entries in supported JSON files and Codex's TOML config, then places skills in new native folders. Other formats and kinds are reported as skipped. Apply leaves the project's `.gitignore` and the pack's source files alone.
+The source is a local folder starting with `./`, or a Git repository, with a [`//` folder](#sources) to apply only that folder. Omit `--targets` to select tools from the project's native config files. Apply prints the targets, changes, and server commands. It writes MCP entries in supported JSON files and Codex's TOML config, then places skills in new native folders. Other formats and kinds are reported as skipped. Apply leaves the project's `.gitignore` and the pack's source files alone.
 
 For Copilot, apply writes the `mcpServers` object in `.github/mcp.json`. If that file uses a top-level server map, move those entries into `mcpServers` before applying a pack.
 
@@ -115,7 +116,7 @@ Write `//` and a folder after a Git repository to install only that folder, for 
 agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
 ```
 
-The folder is a path inside the repository. `add` and `update` stop before changing a file when it is empty, starts with a slash or a drive letter, holds `..`, or has a part that starts with `-`. They also stop when the folder is a link that leads outside the repository, or when a link inside it leads outside the folder: a pack in a folder cannot read the rest of its repository. A link that stays inside the folder is kept. A local directory takes no `//`: it can already point at any folder. `packs apply` does not read a `//` source yet: clone the repository and pass the folder as a local path.
+The folder is a path inside the repository. `add` and `update` stop before changing a file when it is empty, starts with a slash or a drive letter, holds `..`, or has a part that starts with `-`. They also stop when the folder is a link that leads outside the repository, or when a link inside it leads outside the folder: a pack in a folder cannot read the rest of its repository. A link that stays inside the folder is kept. A local directory takes no `//`: it can already point at any folder. `packs apply` reads the same `//` source, as in `agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0`, and refuses every folder `add` refuses, before it clones or writes anything. The ref goes after the folder. Its `--remove` takes the same source, and each folder of one repository is its own source.
 
 The link rule holds for a pack from Git too: `add` and `update` stop, and keep the installed pack and the lockfile, when the fetched pack holds a link leading outside it or into a `.git` folder. They also stop when a link in a spec folder points at a file the pack lacks, such as `rules/old.md` to a missing file, since `sync` would fail reading it. A link with a missing target elsewhere, such as under `docs/`, installs. `sync` stops on such a link in a pack an older version installed, and names it.
 

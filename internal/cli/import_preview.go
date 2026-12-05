@@ -10,7 +10,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"sort"
@@ -565,10 +564,6 @@ type previewKeep struct {
 	// specs are the project-relative source directories sync loads spec
 	// files from, the local layer's included.
 	specs []previewSpecDir
-	// named are the project-relative paths the project config sets under
-	// outputs, such as the Ellipsis review file, which an importer may
-	// open by name (see readByName). The copy does not keep them whole.
-	named []string
 }
 
 // previewSpecDir is a source directory of one spec kind, slash-form and
@@ -670,31 +665,7 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	keep.paths = slices.Sorted(maps.Keys(paths))
-	named := map[string]bool{}
-	for _, o := range cfg.Outputs {
-		outputPaths(reflect.ValueOf(o), func(p string) {
-			if p = add(p); p != "" {
-				named[p] = true
-			}
-		})
-	}
-	keep.named = slices.Sorted(maps.Keys(named))
 	return keep
-}
-
-// outputPaths calls fn with every folder or file path the Output o sets:
-// a string field whose YAML key is dir, file or agents, or ends in -dir
-// or -file. Other strings, such as a model name, are not paths, and a
-// folder link of the same name must still get no copy.
-func outputPaths(o reflect.Value, fn func(string)) {
-	for i := range o.NumField() {
-		f := o.Field(i)
-		key, _, _ := strings.Cut(o.Type().Field(i).Tag.Get("yaml"), ",")
-		path := key == "dir" || key == "file" || key == "agents" || strings.HasSuffix(key, "-dir") || strings.HasSuffix(key, "-file")
-		if path && f.Kind() == reflect.String && f.String() != "" {
-			fn(f.String())
-		}
-	}
 }
 
 // Directory identities share future writes; visited bounds link traversal.
@@ -923,20 +894,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	inside, err := filepath.Rel(c.root, resolved)
 	outside := err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator))
-	leftOut := !outside && c.targetLeftOut(filepath.ToSlash(inside), info.IsDir())
-	if !outside && (!leftOut || c.linksIgnoredDir(target, inside, info)) {
+	if !outside && !c.targetLeftOut(filepath.ToSlash(inside), info.IsDir()) {
 		shadowTarget := filepath.Join(c.dstRoot, inside)
 		if info.IsDir() {
-			if leftOut {
-				// The copy leaves the folder out, so the link leads to
-				// an empty one: none of its files reaches the diff.
-				if _, below := pathBelow(resolveImportSourceExisting(c.dstRoot), resolveImportSourceExisting(shadowTarget)); !below {
-					return nil
-				}
-				if err := os.MkdirAll(shadowTarget, info.Mode().Perm()|0o700); err != nil {
-					return adapters.TargetError(shadowTarget, err)
-				}
-			}
 			if original.Mode()&fs.ModeSymlink == 0 {
 				return createImportSourceAlias(shadowTarget, target)
 			}
@@ -1000,42 +960,6 @@ func (c previewCopier) noteLink(target string) {
 	if rel, err := filepath.Rel(c.dstRoot, target); err == nil {
 		c.links[filepath.ToSlash(rel)] = true
 	}
-}
-
-// linksIgnoredDir reports whether the link at target in the copy, which
-// Git does not ignore, leads to the project folder inside, which Git
-// ignores, at a place no importer reads by name. A real import reads no
-// file through such a link, since the nested config search does not
-// follow folder links. So the copy keeps it as a link, and the diff
-// prints none of the folder's files.
-func (c previewCopier) linksIgnoredDir(target, inside string, info fs.FileInfo) bool {
-	if c.sourceCopy || !info.IsDir() || !c.tree.ignores(filepath.ToSlash(inside)) {
-		return false
-	}
-	rel, err := filepath.Rel(c.dstRoot, target)
-	if err != nil {
-		return false
-	}
-	rel = filepath.ToSlash(rel)
-	return !c.tree.ignores(rel) && !c.keep.readByName(rel)
-}
-
-// readByName reports whether an importer may open a path through a
-// folder link at rel: rel is in a tool folder, or is a kept or named
-// path, a leading part of one, or inside one, at any depth, as scoped rules
-// folders are looked up. Letter case is ignored, as on the file systems
-// that ignore it, so a doubtful link keeps its whole copy.
-func (k previewKeep) readByName(rel string) bool {
-	rel = strings.ToLower(rel)
-	for dir := range k.toolDirs {
-		if slices.Contains(strings.Split(rel, "/"), strings.ToLower(dir)) {
-			return true
-		}
-	}
-	return slices.ContainsFunc(slices.Concat(k.paths, k.named), func(p string) bool {
-		p = strings.ToLower(p)
-		return onNativePath(rel, p) || strings.HasPrefix(rel, p+"/") || strings.Contains(rel, "/"+p+"/")
-	})
 }
 
 // checkLinkedRead refuses, as sync does, a project file at target in the

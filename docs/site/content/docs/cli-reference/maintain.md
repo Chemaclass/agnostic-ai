@@ -116,6 +116,7 @@ agnostic-ai packs add github.com/obra/superpowers@v6.4.2
 agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme   # one folder of a repository
 agnostic-ai packs add ./path/to/pack
 agnostic-ai packs apply ./path/to/pack --targets claude,codex,cursor
+agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude   # one folder of a repository
 agnostic-ai packs new ./path/to/pack       # scaffold a pack, no project needed
 agnostic-ai packs check ./path/to/pack     # validate it and list what each tool gets
 agnostic-ai packs list
