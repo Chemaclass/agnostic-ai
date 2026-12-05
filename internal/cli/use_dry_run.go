@@ -368,7 +368,7 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
 	names := map[string]string{}
-	backups := map[string]string{}
+	backups := map[string][]string{}
 	keptBackups := map[string]string{}
 	changed := map[string]bool{}
 	// Writes through links can land on one file, so each entry is the
@@ -403,8 +403,9 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 					keptBackups[key] = filepath.Clean(f.Path) + ".bak"
 				}
 			case backup != "":
-				if backups[key] == "" {
-					backups[key] = filepath.Clean(backup)
+				// Each write saves its own backup, beside its own name.
+				if backup = filepath.Clean(backup); !slices.Contains(backups[key], backup) {
+					backups[key] = append(backups[key], backup)
 				}
 			default:
 				changed[key] = true
@@ -426,10 +427,13 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 		// The sync leaves a file as it is only when every write to it
 		// does.
 		switch verb := verbs[key]; {
-		case verb == "change" && keptBackups[key] != "" && backups[key] == "" && !changed[key]:
+		case verb == "change" && keptBackups[key] != "" && len(backups[key]) == 0 && !changed[key]:
 			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s holds an earlier one", native, keptBackups[key]))
-		case verb == "change" && backups[key] != "":
-			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[key]))
+		case verb == "change" && len(backups[key]) > 0:
+			lines = append(lines, verb+" "+native)
+			for _, backup := range backups[key] {
+				lines = append(lines, fmt.Sprintf("save the hand edit to %s as %s", native, backup))
+			}
 		default:
 			lines = append(lines, verb+" "+native)
 		}

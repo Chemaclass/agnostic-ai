@@ -440,3 +440,23 @@ func TestSyncPlanLines_KeepsAFileOnlyWhenEveryWriteKeepsIt(t *testing.T) {
 		t.Errorf("plan = %q, want %q", got, want)
 	}
 }
+
+// Each write that reaches a file saves its own backup beside its own
+// name, so the plan lists each one.
+func TestSyncPlanLines_ListsTheBackupOfEachWriteToAFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "AGENTS.md", "# A\n")
+	testutil.SymlinkOrSkip(t, "AGENTS.md", "CLAUDE.md")
+	reports := []driftReport{{Target: "codex", Edited: []adapters.CapturedFile{
+		{Path: "AGENTS.md", Content: "# B\n"},
+		{Path: "CLAUDE.md", Content: "# C\n"},
+	}}}
+	saveEach := func(path, _ string) (string, bool) { return path + ".bak", false }
+
+	got := syncPlanLines(reports, saveEach)
+
+	want := []string{"change AGENTS.md", "save the hand edit to AGENTS.md as AGENTS.md.bak", "save the hand edit to AGENTS.md as CLAUDE.md.bak"}
+	if !slices.Equal(got, want) {
+		t.Errorf("plan = %q, want %q", got, want)
+	}
+}
