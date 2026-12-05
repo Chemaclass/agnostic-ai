@@ -213,12 +213,15 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 // checkIgnoredTarget refuses path, found at abs, when the file itself
 // is a link to real, a file Git ignores, while Git does not ignore the
 // link: a cloned repository can commit a link to .env, which the user
-// creates later. A link Git ignores, as an untracked one in the personal
-// folder or an installed pack, is the user's own. Like the rest of the
-// rule, it covers files, not the folders above them. Each path is asked
-// of the innermost repository holding it, so a tracked file is never
-// ignored, and outside a work tree, or without Git, nothing is. Git runs
-// only when a link is followed, once per path in a run.
+// creates later. Both are asked under the names the disk lists (see
+// diskSpelling), so a link to `../.ENV`, or to a look-alike letter that
+// a disk ignoring case opens as .env, is refused too. A link Git
+// ignores, as an untracked one in the personal folder or an installed
+// pack, is the user's own. Like the rest of the rule, it covers files,
+// not the folders above them. Each path is asked of the innermost
+// repository holding it, so a tracked file is never ignored, and outside
+// a work tree, or without Git, nothing is. Git runs only when a link is
+// followed, once per path in a run.
 func checkIgnoredTarget(path, abs, real string) error {
 	parent, _, err := resolvePath(filepath.Dir(abs), "")
 	if err != nil {
@@ -230,6 +233,7 @@ func checkIgnoredTarget(path, abs, real string) error {
 	if entry == real {
 		return nil
 	}
+	real, entry = diskSpelling(real), diskSpelling(entry)
 	if gitquery.Ignored(filepath.Dir(real), real) && !gitquery.Ignored(filepath.Dir(entry), entry) {
 		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
 	}
