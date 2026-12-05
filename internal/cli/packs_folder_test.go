@@ -454,3 +454,31 @@ func TestPacksAdd_ALinkThatLeavesAGitPackThroughALinkedFolderIsRefused(t *testin
 		})
 	}
 }
+
+func TestPacksAdd_ABadGitFolderIsNamedBeforeThePackNameIsDerived(t *testing.T) {
+	for _, folder := range []string{"", "..", ".hidden/..", "-x"} {
+		t.Run(folder, func(t *testing.T) {
+			root := testutil.TempCwd(t)
+
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, gitPackSource+"//"+folder, "", &out)
+
+			if err == nil || !strings.Contains(err.Error(), "after //") {
+				t.Fatalf("err = %v, want a refusal of the folder after //", err)
+			}
+		})
+	}
+}
+
+func TestPacksUpdate_ARefusedSchemeIsNamedWithItsFolder(t *testing.T) {
+	root := testutil.TempCwd(t)
+	source := "git://example.test/acme/lib//agents/pack"
+	writeLock(t, root, packEntry{Name: "demo", Source: source, Sha: strings.Repeat("0", 40)})
+
+	var out bytes.Buffer
+	err := runPacksUpdate(t.Context(), root, "", false, &out)
+
+	if err == nil || !strings.Contains(err.Error(), `"`+source+`"`) {
+		t.Fatalf("err = %v, want a refusal that names the whole source", err)
+	}
+}

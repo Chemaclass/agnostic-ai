@@ -264,6 +264,12 @@ func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.
 		return errors.New("packs add: write the ref after the folder, as in host/org/repo//folder@v1.2.0")
 	}
 	src = trimSourceFolder(src)
+	// Before the name, which would otherwise be read from a bad folder.
+	if _, folder, hasFolder := splitSourceFolder(src); hasFolder {
+		if err := checkSourceFolder(folder); err != nil {
+			return fmt.Errorf("packs add: %w", err)
+		}
+	}
 	if name == "" {
 		name = derivePackName(src)
 	}
@@ -564,21 +570,21 @@ func checkLockedSource(root, source string) error {
 	if isLocalSource(source) {
 		return checkLocalSource(root, source)
 	}
-	source, folder, hasFolder := splitSourceFolder(source)
+	repo, folder, hasFolder := splitSourceFolder(source)
 	if hasFolder {
 		if err := checkSourceFolder(folder); err != nil {
 			return err
 		}
 	}
 	switch {
-	case strings.HasPrefix(source, "https://"), strings.HasPrefix(source, "ssh://"):
+	case strings.HasPrefix(repo, "https://"), strings.HasPrefix(repo, "ssh://"):
 		return nil
-	case strings.HasPrefix(source, "git@"):
-		if !isSCPLikeSource(source) {
+	case strings.HasPrefix(repo, "git@"):
+		if !isSCPLikeSource(repo) {
 			return fmt.Errorf("source %q must have the form git@host:path", maskSourcePassword(source))
 		}
 		return nil
-	case strings.Contains(source, "://") || strings.Contains(source, "::"):
+	case strings.Contains(repo, "://") || strings.Contains(repo, "::"):
 		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", maskSourcePassword(source))
 	}
 	return nil
