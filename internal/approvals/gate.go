@@ -100,10 +100,13 @@ type Policy struct {
 	Protected []spec.ProtectGroup
 	// AlwaysAsk are permission rules, such as Bash(make deploy*), that
 	// ask on a match, read the way Claude Code reads its permission
-	// rules. The caller passes the person's own ask rules from the tool's
-	// settings, since a hook allow skips them (decision 022), and the
-	// approvals.always-ask list.
+	// rules. The caller passes the approvals.always-ask list.
 	AlwaysAsk []string
+	// ToolAsk are the ask rules of the tool's own settings, read the same
+	// way. A hook allow skips them (decision 022), so they ask here. A
+	// match names RuleProtectedPath when the project's protected paths
+	// wrote the rule, and RuleToolSettings otherwise.
+	ToolAsk []string
 	// RuleRoots are more folders an AlwaysAsk path rule may be anchored
 	// at, such as the session folder and the folder of the settings file
 	// a rule came from. A rule asks when it matches from any of them or
@@ -140,7 +143,7 @@ const (
 )
 
 // Decide approves every call in yolo, except a match in
-// policy.AlwaysAsk, or a call that names a path policy.Protected guards.
+// policy.AlwaysAsk or policy.ToolAsk, or a call that names a path policy.Protected guards.
 // It answers a question with each question's first option and approves
 // leaving plan mode when policy.AnswersQuestions is set, and asks for
 // both otherwise. A request the gate cannot read well enough to check
@@ -153,8 +156,14 @@ func Decide(r Request, policy Policy) Decision {
 	if !ok || !readable(r) {
 		return asked(RuleInput)
 	}
-	if rule := g.alwaysAsk(r); rule != "" {
-		return asked(rule)
+	if g.asks(r, policy.AlwaysAsk) {
+		return asked(RuleAlwaysAsk)
+	}
+	if g.asks(r, policy.ToolAsk) {
+		if g.protectedRule(r) == RuleProtectedPath {
+			return asked(RuleProtectedPath)
+		}
+		return asked(RuleToolSettings)
 	}
 	switch r.Call {
 	case callQuestion:
@@ -252,7 +261,9 @@ func onlyKeys(input map[string]any, keys []string) bool {
 
 // gate holds one request's resolved folders.
 type gate struct {
-	policy    Policy
+	policy Policy
+	// rules are the permission rules the current match reads.
+	rules     []string
 	roots     []string
 	cwd       string
 	home      string
@@ -290,13 +301,15 @@ func newGate(r Request, policy Policy) (*gate, bool) {
 	return g, true
 }
 
-// alwaysAsk matches the person's own rules.
-func (g *gate) alwaysAsk(r Request) string {
-	if len(g.policy.AlwaysAsk) == 0 {
-		return ""
+// asks reports a match in rules, permission rules the person or the tool
+// wrote.
+func (g *gate) asks(r Request, rules []string) bool {
+	if len(rules) == 0 {
+		return false
 	}
-	if slices.ContainsFunc(g.policy.AlwaysAsk, func(rule string) bool { return mcpServerRule(rule, r.Call) || otherToolRule(rule, r) }) {
-		return RuleAlwaysAsk
+	g.rules = rules
+	if slices.ContainsFunc(rules, func(rule string) bool { return mcpServerRule(rule, r.Call) || otherToolRule(rule, r) }) {
+		return true
 	}
 	roots := slices.Clone(g.roots)
 	for _, root := range g.policy.RuleRoots {
@@ -315,9 +328,9 @@ func (g *gate) alwaysAsk(r Request) string {
 	}
 	forms, ok := g.ruleCalls(r, roots)
 	if !ok {
-		return RuleAlwaysAsk
+		return true
 	}
-	for _, written := range g.policy.AlwaysAsk {
+	for _, written := range rules {
 		for _, rule := range g.anchoredRules(asEditRule(written)) {
 			for _, form := range forms {
 				for _, root := range roots {
@@ -327,13 +340,13 @@ func (g *gate) alwaysAsk(r Request) string {
 					}
 					runs, err := hookrun.ClaudeIfRuns(formRule, "PermissionRequest", form.body, formRoot)
 					if err != nil || runs {
-						return RuleAlwaysAsk
+						return true
 					}
 				}
 			}
 		}
 	}
-	return ""
+	return false
 }
 
 // anchoredRules is rule and, for a ~/ or // pattern, the same rule
@@ -444,7 +457,7 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 				words = append(words, shellWord{text: w})
 			}
 			inner, ok := unwrappedCommands([]simpleCommand{{words: words}}, 0)
-			if !ok && slices.ContainsFunc(g.policy.AlwaysAsk, isBashRule) {
+			if !ok && slices.ContainsFunc(g.rules, isBashRule) {
 				return nil, false
 			}
 			texts = append(texts, inner...)
@@ -456,11 +469,11 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 			if commands, err := parseShell(command.text); err == nil {
 				texts = append(texts, renderCommands(commands))
 				inner, ok := unwrappedCommands(commands, 0)
-				if !ok && slices.ContainsFunc(g.policy.AlwaysAsk, isBashRule) {
+				if !ok && slices.ContainsFunc(g.rules, isBashRule) {
 					return nil, false
 				}
 				texts = append(texts, inner...)
-			} else if namesRtk(command.text) && slices.ContainsFunc(g.policy.AlwaysAsk, isBashRule) {
+			} else if namesRtk(command.text) && slices.ContainsFunc(g.rules, isBashRule) {
 				return nil, false
 			}
 		}
@@ -496,7 +509,7 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 		// A shell command meets a file rule only through a path it names:
 		// the file, a path under it, or a folder that holds it. A command
 		// the gate cannot read meets it when its text holds the rule's.
-		if slices.ContainsFunc(g.policy.AlwaysAsk, isFileRule) {
+		if slices.ContainsFunc(g.rules, isFileRule) {
 			paths, readable := g.shellPaths(r.Input)
 			if !readable {
 				if g.holdsLiteral(shellRaw(r.Input), g.fileRuleLiterals()) {
@@ -558,7 +571,7 @@ func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 			}
 		}
 	default:
-		if slices.ContainsFunc(g.policy.AlwaysAsk, isFileRule) {
+		if slices.ContainsFunc(g.rules, isFileRule) {
 			for _, text := range inputPaths(r.Input) {
 				for _, tool := range fileRuleTools {
 					addPath(tool, text.text)
@@ -844,7 +857,7 @@ func otherToolRule(rule string, r Request) bool {
 // fileRuleLiterals are the literal texts of the person's file rules.
 func (g *gate) fileRuleLiterals() []string {
 	var out []string
-	for _, rule := range g.policy.AlwaysAsk {
+	for _, rule := range g.rules {
 		if isFileRule(rule) {
 			out = append(out, patternLiteral(rulePattern(rule)))
 		}
@@ -857,7 +870,7 @@ func (g *gate) fileRuleLiterals() []string {
 // ui holds ui/embedded/** of Edit(/ui/embedded/**), unless it is a
 // broadFolder. readOnly keeps to Read rules, for a search.
 func (g *gate) holdsRuleBase(paths, roots []string, readOnly bool) bool {
-	for _, rule := range g.policy.AlwaysAsk {
+	for _, rule := range g.rules {
 		if !isFileRule(rule) || readOnly && ruleTool(rule) != "Read" {
 			continue
 		}

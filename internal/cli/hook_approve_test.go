@@ -254,20 +254,20 @@ func TestHookApprove_PrintsNothing(t *testing.T) {
 			t.Helper()
 			writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\napprovals:\n  mode: ask\n")
 		}},
-		{name: "claude project ask rule", home: yoloHome, target: "claude", rule: approvals.RuleAlwaysAsk, setup: func(t *testing.T, _, project string) {
+		{name: "claude project ask rule", home: yoloHome, target: "claude", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, project string) {
 			t.Helper()
 			writeFile(t, filepath.Join(project, ".claude", "settings.json"), `{"permissions":{"ask":["Bash(go test*)"]}}`)
 		}},
-		{name: "claude user ask rule", home: yoloHome, target: "claude", rule: approvals.RuleAlwaysAsk, setup: func(t *testing.T, _, _ string) {
+		{name: "claude user ask rule", home: yoloHome, target: "claude", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
 			t.Helper()
 			home, _ := os.UserHomeDir()
 			writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions":{"ask":["Bash(go *)"]}}`)
 		}},
-		{name: "claude local ask rule", home: yoloHome, target: "claude", rule: approvals.RuleAlwaysAsk, setup: func(t *testing.T, _, project string) {
+		{name: "claude local ask rule", home: yoloHome, target: "claude", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, project string) {
 			t.Helper()
 			writeFile(t, filepath.Join(project, ".claude", "settings.local.json"), `{"permissions":{"ask":["Bash"]}}`)
 		}},
-		{name: "claude managed ask rule", home: yoloHome, target: "claude", rule: approvals.RuleAlwaysAsk, setup: func(t *testing.T, _, _ string) {
+		{name: "claude managed ask rule", home: yoloHome, target: "claude", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
 			t.Helper()
 			writeFile(t, filepath.Join(claudeManagedDir, "managed-settings.json"), `{"permissions":{"ask":["Bash(go test:*)"]}}`)
 		}},
@@ -659,6 +659,44 @@ func TestHookApprove_ProtectedPathAsks(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A Claude Code ask rule that sync wrote for a protected path reaches the
+// hook twice, and the log names the protected path. The person's list wins
+// over both, and a plain ask rule of the tool's settings names itself.
+func TestHookApprove_ClaudeAskSourceNamesItsRule(t *testing.T) {
+	const protect = "protected:\n  paths: [migrations/**]\n  decision: ask\n  reason: Migrations change only on purpose.\n"
+	const syncedRule = `{"permissions":{"ask":["Edit(/migrations/**)"]}}`
+	for _, tc := range []struct {
+		name, home, command, settings string
+		protect                       bool
+		rule                          string
+	}{
+		{name: "settings ask rule", home: yoloHome, command: "go test ./...", settings: `{"permissions":{"ask":["Bash(go test*)"]}}`, rule: approvals.RuleToolSettings},
+		{name: "protected path", home: yoloHome, command: "cat migrations/001_init.sql", protect: true, rule: approvals.RuleProtectedPath},
+		{name: "protected path with its synced rule", home: yoloHome, command: "cat migrations/001_init.sql", protect: true, settings: syncedRule, rule: approvals.RuleProtectedPath},
+		{name: "always-ask list", home: yoloHome + "  always-ask:\n    - \"Bash(go test*)\"\n", command: "go test ./...", rule: approvals.RuleAlwaysAsk},
+		{name: "list and settings rule", home: yoloHome + "  always-ask:\n    - \"Bash(go test*)\"\n", command: "go test ./...", settings: `{"permissions":{"ask":["Bash(go test*)"]}}`, rule: approvals.RuleAlwaysAsk},
+		{name: "list and protected path", home: yoloHome + "  always-ask:\n    - \"Bash(cat*)\"\n", command: "cat migrations/001_init.sql", protect: true, settings: syncedRule, rule: approvals.RuleAlwaysAsk},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source, project := approveSetup(t, tc.home)
+			if tc.protect {
+				writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+				writeFile(t, filepath.Join(project, ".agnostic-ai", "settings", "protected.yaml"), protect)
+			}
+			if tc.settings != "" {
+				writeFile(t, filepath.Join(project, ".claude", "settings.json"), tc.settings)
+			}
+			if got := runApprove(t, "claude", recordedPayload(t, "claude", project, tc.command)); got != "" {
+				t.Fatalf("reply = %q, want nothing", got)
+			}
+			entries := approveLog(t, source)
+			if len(entries) != 1 || entries[0].Decision != approvals.Asked || entries[0].Rule != tc.rule {
+				t.Errorf("log = %+v, want one asked line with rule %s", entries, tc.rule)
+			}
+		})
 	}
 }
 
