@@ -37,14 +37,14 @@ func kiroProject(t *testing.T, hook, body string) {
 	mustSync(t)
 }
 
-func TestHookRun_KiroAllowsAPromptOnAnAssumedShell(t *testing.T) {
+func TestHookRun_KiroBlocksAPromptOnAnAssumedShell(t *testing.T) {
 	skipWithoutPOSIXShell(t)
 	kiroProject(t, kiroGuardSpec, kiroGuardScript)
 
 	out, err := runHookRun(t, "deploy-guard", "--prompt", "deploy now", "--expect", "block")
 	for _, want := range []string{
 		"claude: block (exit 2",
-		"kiro: allow (exit 2", "(assumed: shell)\n", "event: UserPromptSubmit (prompt)", "command: .kiro/scripts/deploy-guard.sh",
+		"kiro: block (exit 2", "(assumed: shell)\n", "event: UserPromptSubmit (prompt)", "command: .kiro/scripts/deploy-guard.sh",
 		"assumed shell: sh -c (Kiro does not document the shell that runs a hook command)",
 		"docs: https://kiro.dev/docs/hooks",
 		"1 checked, 1 assumed (not counted; --include-assumed to count)",
@@ -56,13 +56,13 @@ func TestHookRun_KiroAllowsAPromptOnAnAssumedShell(t *testing.T) {
 	if err != nil {
 		t.Errorf("the counted claude result passes --expect: %v", err)
 	}
-	if !strings.Contains(out, "warning:") || strings.Contains(out, "assumed timeout") || strings.Contains(out, "assumed working directory") {
-		t.Errorf("a fresh sync warns, or the documented cwd or 60s timeout is marked assumed:\n%s", out)
+	if strings.Contains(out, "assumed timeout") || strings.Contains(out, "assumed working directory") {
+		t.Errorf("the documented cwd or 60s timeout is marked assumed:\n%s", out)
 	}
 
-	out, err = runHookRun(t, "deploy-guard", "--prompt", "deploy now", "--expect", "block", "--include-assumed")
+	out, err = runHookRun(t, "deploy-guard", "--prompt", "deploy now", "--expect", "allow", "--include-assumed")
 	if err == nil || !strings.Contains(out, "2 checked, 1 assumed (counted)") {
-		t.Errorf("--include-assumed must catch the different prompt decisions: %v\n%s", err, out)
+		t.Errorf("--include-assumed must count the assumed Kiro block: %v\n%s", err, out)
 	}
 
 	out, err = runHookRun(t, "deploy-guard", "--target", "kiro", "--prompt", "hello", "--expect", "allow", "--include-assumed")
@@ -73,14 +73,29 @@ func TestHookRun_KiroAllowsAPromptOnAnAssumedShell(t *testing.T) {
 	}
 }
 
+func TestHookRun_KiroBlocksAPromptOnExitTwo(t *testing.T) {
+	skipWithoutPOSIXShell(t)
+	kiroProject(t, kiroGuardSpec, "#!/bin/sh\ncat >/dev/null\necho no deploys >&2\nexit 2\n")
+	out, err := runHookRun(t, "deploy-guard", "--target", "kiro", "--prompt", "deploy now", "--expect", "block", "--include-assumed")
+	for _, want := range []string{"kiro: block (exit 2", "Kiro CLI 3.7 or later", "1 checked, 1 assumed (counted)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output misses %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "context: kiro") || strings.Contains(out, "only the IDE") {
+		t.Errorf("a rejected prompt adds no context:\n%s", out)
+	}
+	if err != nil {
+		t.Errorf("exit 2 must read as block on Kiro CLI 3.7 or later: %v", err)
+	}
+}
+
 func TestHookRun_KiroAllowsAFailedPromptHook(t *testing.T) {
 	skipWithoutPOSIXShell(t)
 	kiroProject(t, kiroGuardSpec, "#!/bin/sh\ncat >/dev/null\necho failed >&2\nexit 1\n")
 	out, err := runHookRun(t, "deploy-guard", "--target", "kiro", "--prompt", "deploy now", "--expect", "allow", "--include-assumed")
 	for _, want := range []string{
 		"kiro: allow (exit 1",
-		"only the IDE blocks prompts",
-		"context: kiro adds the output to the session",
 		"1 checked, 1 assumed (counted)",
 	} {
 		if !strings.Contains(out, want) {
@@ -195,8 +210,8 @@ func TestHookRun_KiroJSONListsItsAssumption(t *testing.T) {
 		if r.Target != "kiro" {
 			continue
 		}
-		if r.Decision != "allow" || r.Counted || len(r.Assumptions) != 1 || r.Assumptions[0].Item != "shell" || r.Assumptions[0].Value != "sh -c" {
-			t.Errorf("kiro = %+v; want allow, not counted, shell assumed", r)
+		if r.Decision != "block" || r.Counted || len(r.Assumptions) != 1 || r.Assumptions[0].Item != "shell" || r.Assumptions[0].Value != "sh -c" {
+			t.Errorf("kiro = %+v; want block, not counted, shell assumed", r)
 		}
 		return
 	}

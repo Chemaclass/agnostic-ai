@@ -169,6 +169,8 @@ type kiroRead struct {
 	uncounted string
 }
 
+const kiroPromptBlockNote = "Kiro CLI 3.7 or later rejects the prompt before it reaches the model; earlier releases send it"
+
 func readKiro(event string, r Result) kiroRead {
 	blocking := event == "PreToolUse"
 	switch {
@@ -176,34 +178,51 @@ func readKiro(event string, r Result) kiroRead {
 		return kiroRead{decision: Timeout}
 	case r.StartErr != nil:
 		return kiroRead{decision: Error}
+	case event == "UserPromptSubmit" && r.Exit == 2:
+		return kiroRead{decision: Block, note: "exit 2: " + kiroPromptBlockNote}
 	case event == "UserPromptSubmit" && r.Exit != 0:
-		return kiroRead{decision: Allow, note: "CLI V3 sends the prompt and adds the hook output and exit code to context; only the IDE blocks prompts"}
+		return kiroRead{decision: Allow}
+	case event == "UserPromptSubmit" && kiroReplyOf(r).Decision == "block":
+		return kiroRead{decision: Block, note: `replied "decision": "block": ` + kiroPromptBlockNote}
 	case event == "Stop" && r.Exit == 1:
 		return kiroRead{decision: Block, note: "exit 1: Kiro keeps the agent running; read as block"}
+	case event == "Stop" && r.Exit != 0:
+		return kiroRead{decision: Allow, note: "Kiro treats this exit code as informational on Stop: the response stays finished"}
 	case r.Exit == 2 && blocking:
 		return kiroRead{decision: Block}
 	case r.Exit != 0 && blocking:
 		return kiroRead{decision: Error, uncounted: kiroExitConflict}
 	case r.Exit != 0:
 		return kiroRead{decision: Error}
-	case event == "Stop" && kiroStopReply(r).Decision == "block":
+	case event == "Stop" && kiroReplyOf(r).Decision == "block":
 		return kiroRead{decision: Block, note: `replied "decision": "block": Kiro keeps the agent running; read as block`}
 	}
 	return kiroRead{decision: Allow}
 }
 
-type kiroStop struct {
-	Decision string `json:"decision"`
-	Reason   string `json:"reason"`
+// kiroReply is a hook's JSON reply on UserPromptSubmit or Stop.
+type kiroReply struct {
+	Decision string
+	Reason   string
 }
 
-// kiroStopReply reads a Stop hook's JSON reply, empty when stdout holds
-// none.
-func kiroStopReply(r Result) kiroStop {
-	var reply kiroStop
+// kiroReplyOf reads the reply Kiro takes from stdout, empty when it holds
+// none. Either shape works, and a decision under hookSpecificOutput takes
+// precedence over the top-level one. A top-level decision still counts when
+// hookSpecificOutput holds unrelated fields.
+func kiroReplyOf(r Result) kiroReply {
+	var doc struct {
+		Decision, Reason string
+		Nested           json.RawMessage `json:"hookSpecificOutput"`
+	}
 	out := strings.TrimSpace(r.Stdout)
-	if !strings.HasPrefix(out, "{") || json.Unmarshal([]byte(out), &reply) != nil {
-		return kiroStop{}
+	if !strings.HasPrefix(out, "{") || json.Unmarshal([]byte(out), &doc) != nil {
+		return kiroReply{}
+	}
+	reply := kiroReply{Decision: doc.Decision, Reason: doc.Reason}
+	var nested struct{ Decision, Reason string }
+	if json.Unmarshal(doc.Nested, &nested) == nil && nested.Decision != "" {
+		reply = kiroReply(nested)
 	}
 	return reply
 }
@@ -226,9 +245,9 @@ func kiroAddsContext(event string, r Result) bool {
 	}
 	switch event {
 	case "UserPromptSubmit":
-		return r.Exit != 0 || strings.TrimSpace(r.Stdout) != ""
+		return r.Exit == 0 && kiroReplyOf(r).Decision != "block" && strings.TrimSpace(r.Stdout) != ""
 	case "Stop":
-		reply := kiroStopReply(r)
+		reply := kiroReplyOf(r)
 		return (r.Exit == 1 || r.Exit == 0 && reply.Decision == "block") && reply.Reason != ""
 	}
 	return false

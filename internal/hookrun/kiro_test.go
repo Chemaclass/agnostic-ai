@@ -3,6 +3,7 @@ package hookrun
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -17,8 +18,21 @@ func TestReadKiro_FollowsTheDocumentedExitCodes(t *testing.T) {
 		"PreToolUse exit 0 allows":               {"PreToolUse", Result{}, Allow, false},
 		"PreToolUse exit 2 blocks":               {"PreToolUse", Result{Exit: 2}, Block, false},
 		"PreToolUse exit 1 is disputed":          {"PreToolUse", Result{Exit: 1}, Error, true},
-		"UserPromptSubmit exit 2 allows":         {"UserPromptSubmit", Result{Exit: 2}, Allow, false},
+		"UserPromptSubmit exit 2 blocks":         {"UserPromptSubmit", Result{Exit: 2}, Block, false},
 		"UserPromptSubmit exit 3 allows":         {"UserPromptSubmit", Result{Exit: 3}, Allow, false},
+		"UserPromptSubmit exit 0 allows":         {"UserPromptSubmit", Result{Stdout: "remember the style guide"}, Allow, false},
+		"UserPromptSubmit top level block":       {"UserPromptSubmit", Result{Stdout: `{"decision":"block","reason":"no deploys"}`}, Block, false},
+		"UserPromptSubmit nested block":          {"UserPromptSubmit", Result{Stdout: `{"hookSpecificOutput":{"decision":"block"}}`}, Block, false},
+		"UserPromptSubmit nested wins":           {"UserPromptSubmit", Result{Stdout: `{"decision":"block","hookSpecificOutput":{"decision":"allow"}}`}, Allow, false},
+		"UserPromptSubmit unrelated nested":      {"UserPromptSubmit", Result{Stdout: `{"decision":"block","hookSpecificOutput":{"note":"x"}}`}, Block, false},
+		"UserPromptSubmit nested object":         {"UserPromptSubmit", Result{Stdout: `{"hookSpecificOutput":{"decision":{"behavior":"deny"}}}`}, Allow, false},
+		"UserPromptSubmit block on exit 3":       {"UserPromptSubmit", Result{Exit: 3, Stdout: `{"decision":"block"}`}, Allow, false},
+		"UserPromptSubmit plain text":            {"UserPromptSubmit", Result{Stdout: "block"}, Allow, false},
+		"Stop nested block keeps the agent":      {"Stop", Result{Stdout: `{"hookSpecificOutput":{"decision":"block","reason":"run the tests"}}`}, Block, false},
+		"Stop nested decision wins":              {"Stop", Result{Stdout: `{"decision":"block","hookSpecificOutput":{"decision":"done"}}`}, Allow, false},
+		"Stop unrelated nested keeps top level":  {"Stop", Result{Stdout: `{"decision":"block","hookSpecificOutput":{"x":1}}`}, Block, false},
+		"Stop exit 2 is informational":           {"Stop", Result{Exit: 2}, Allow, false},
+		"Stop exit 3 is informational":           {"Stop", Result{Exit: 3}, Allow, false},
 		"PostToolUse exit 2 cannot block":        {"PostToolUse", Result{Exit: 2}, Error, false},
 		"Stop block decision keeps the agent":    {"Stop", Result{Stdout: `{"decision":"block","reason":"run the tests"}`}, Block, false},
 		"Stop with another reply stops":          {"Stop", Result{Stdout: `{"decision":"done"}`}, Allow, false},
@@ -56,8 +70,13 @@ func TestKiroAddsContext_PromptStdoutAndAStopReason(t *testing.T) {
 	if !AddsContext("kiro", "Stop", Result{Stdout: `{"decision":"block","reason":"run the tests"}`}) {
 		t.Error("a Stop block reason is sent to the agent")
 	}
-	if !AddsContext("kiro", "UserPromptSubmit", Result{Exit: 2, Stdout: "x"}) {
-		t.Error("CLI V3 forwards failed prompt hook output as context")
+	for _, r := range []Result{{Exit: 2, Stdout: "x"}, {Exit: 3, Stdout: "x"}, {Stdout: `{"decision":"block","reason":"no"}`}} {
+		if AddsContext("kiro", "UserPromptSubmit", r) {
+			t.Errorf("a rejected prompt or a failed hook adds no context: %+v", r)
+		}
+	}
+	if !AddsContext("kiro", "Stop", Result{Stdout: `{"hookSpecificOutput":{"decision":"block","reason":"run the tests"}}`}) {
+		t.Error("a nested Stop block reason is sent to the agent")
 	}
 }
 
@@ -238,8 +257,15 @@ func TestReadKiro_StopExitOneKeepsWorking(t *testing.T) {
 	if got := readKiro("Stop", r); got.decision != Block || got.note == "" {
 		t.Errorf("exit 1 must continue with an explanatory note: %+v", got)
 	}
-	if got := readKiro("UserPromptSubmit", Result{Exit: 2}); got.note == "" {
-		t.Error("a CLI prompt allow must explain the IDE-only block")
+	if got := readKiro("UserPromptSubmit", Result{Exit: 2}); !strings.Contains(got.note, "Kiro CLI 3.7 or later") {
+		t.Errorf("a prompt block must name the version: %+v", got)
+	}
+	if got := readKiro("UserPromptSubmit", Result{Stdout: `{"decision":"block"}`}); !strings.Contains(got.note, "Kiro CLI 3.7 or later") {
+		t.Errorf("a prompt block reply must name the version: %+v", got)
+	}
+	got := readKiro("UserPromptSubmit", Result{Exit: 1})
+	if got.decision != Allow || strings.Contains(got.note, "context") || strings.Contains(got.note, "IDE") {
+		t.Errorf("another non-zero exit sends the prompt with no claim about context: %+v", got)
 	}
 }
 
