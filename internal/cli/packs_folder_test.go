@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -592,5 +593,39 @@ func TestPacksAdd_ABareLocalFolderWithABadGitFolderStillAsksForDotSlash(t *testi
 
 	if err == nil || !strings.Contains(err.Error(), "is a local folder; write ./shared/lib//-x") {
 		t.Fatalf("err = %v, want the advice to write ./", err)
+	}
+}
+
+func TestCheckClonedPackLinks_ALinkPastThePathLengthLimitIsRefused(t *testing.T) {
+	limit := map[string]int{"darwin": 1024, "linux": 4096}[runtime.GOOS]
+	if limit == 0 {
+		t.Skip("the path length limit of this system is not known here")
+	}
+	pack := t.TempDir()
+	// The folder's path stays under the limit and the link's passes it,
+	// as a staged pack's can when the installed one is short enough.
+	dir := pack
+	for need := limit - 100 - len(pack); need > 1; {
+		part := min(need-1, 200)
+		dir = filepath.Join(dir, strings.Repeat("d", part))
+		need -= part + 1
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "secret.md")
+	writeFile(t, outside, "secret\n")
+	testutil.Chdir(t, dir)
+	if err := os.Symlink(outside, strings.Repeat("n", 200)+".md"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	err := checkClonedPackLinks(gitPackSource, pack)
+
+	if err == nil || !strings.Contains(err.Error(), "is a link that cannot be read") {
+		t.Fatalf("err = %v, want a refusal of the link that cannot be checked", err)
+	}
+	if strings.Contains(err.Error(), pack) {
+		t.Errorf("the refusal names the folder the pack is staged in: %v", err)
 	}
 }

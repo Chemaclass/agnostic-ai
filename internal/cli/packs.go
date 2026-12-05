@@ -824,12 +824,23 @@ func checkClonedPackLinks(source, dest string) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if !config.IsLink(path) {
+		// The folder listing says what is a link even when the entry's
+		// own path is too long to open, which IsLink reads as no link.
+		listed := d.Type()&fs.ModeSymlink != 0
+		if !listed && !config.IsLink(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(dest, path)
 		if err != nil {
 			return err
+		}
+		// Such a link would go unchecked and land at a shorter path.
+		if _, err := os.Readlink(path); err != nil && listed {
+			reason := err
+			if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+				reason = pathErr.Err
+			}
+			return &plainError{msg: fmt.Sprintf("%s is a link that cannot be read (%v), so it cannot be checked", filepath.ToSlash(rel), reason), err: err}
 		}
 		// The pack is moved after this check, so a link that climbs out
 		// and comes back by the folder's own name would point elsewhere
