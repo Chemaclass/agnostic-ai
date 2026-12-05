@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Scaffold a pack and check it without a project: two commands, the per-tool check report, and the scaffold text (measured 40960 locally, plus one 4096 byte page for CI).
-45056
+# Scaffold a pack and check it without a project: two commands, the per-tool check report, and the scaffold text (measured 45056 locally, plus one 4096 byte page for CI).
+49152
