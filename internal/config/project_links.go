@@ -255,6 +255,12 @@ func CheckIgnoredInclude(path string) error {
 	if err != nil {
 		return nil // the read that follows reports it
 	}
+	return checkIgnoredFile(path, real)
+}
+
+// checkIgnoredFile is CheckIgnoredInclude for path, found at real once
+// its links are followed.
+func checkIgnoredFile(path, real string) error {
 	real = diskSpelling(real)
 	if !gitquery.Ignored(filepath.Dir(real), real) {
 		return nil
