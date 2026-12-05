@@ -21,6 +21,8 @@ set-up-this-tool = "@/docs/targets/zed.md#first-rule"
 
 Zed reads `.rules`, `.agents/skills/`, `.zed/settings.json` MCP servers, and optional tasks.
 
+Zed loads project skills only from a [trusted worktree](https://zed.dev/docs/ai/skills#project-local-trust). Skills from a freshly cloned or untrusted project stay out of its catalog and slash commands until you grant trust.
+
 Set `outputs.zed.agents: skill` to write agents as on-demand skills; see [agents as skills](@/docs/spec-format/agents.md#agents-as-skills).
 
 ## First rule
