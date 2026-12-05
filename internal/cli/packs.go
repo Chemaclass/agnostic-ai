@@ -815,12 +815,12 @@ func copyTree(ctx context.Context, src, dst string) error {
 				return err
 			}
 		}
-		// Stat follows a linked file, whose own mode says nothing.
-		info, err := os.Stat(path)
-		if err != nil {
+		// The type is read, through a link, before any open: opening a
+		// pipe waits for a writer.
+		if err := checkPackEntry(path); err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
-		data, err := os.ReadFile(path)
+		data, mode, err := readPackFile(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -829,7 +829,7 @@ func copyTree(ctx context.Context, src, dst string) error {
 		}
 		// Keep the execute bits a skill script needs, and keep the copy
 		// writable by its owner.
-		if err := os.WriteFile(target, data, info.Mode().Perm()|0o600); err != nil {
+		if err := os.WriteFile(target, data, mode.Perm()|0o600); err != nil {
 			return fmt.Errorf("%s: %w", target, err)
 		}
 		return nil

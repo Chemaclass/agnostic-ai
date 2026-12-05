@@ -178,6 +178,9 @@ func loadPackApplySource(ctx context.Context, source, root string) (_ packApplyS
 			return packApplySource{}, err
 		}
 	}
+	if err := checkPackTree(folder); err != nil {
+		return packApplySource{}, err
+	}
 	loaded.bundle, err = spec.LoadLayered([]spec.Layer{{
 		Name: layerNamePackPrefix + origin.name, Root: folder, Sources: defaultLayerSources(), RuleRoot: root, ReadRoot: folder,
 	}})

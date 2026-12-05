@@ -2,9 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -178,26 +178,19 @@ func packCheckSource(arg string) (string, error) {
 // misread: a FIFO, a socket or a device, or a link that leads to one.
 // A link leaving the folder is refused by the link rule that follows.
 func checkPackFilesAreReadable(folder string) error {
-	return filepath.WalkDir(folder, func(path string, d os.DirEntry, walkErr error) error {
+	return filepath.WalkDir(folder, func(path string, _ os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		mode := d.Type()
-		if mode&fs.ModeSymlink != 0 {
-			info, err := os.Stat(path)
-			if err != nil {
-				return nil
-			}
-			mode = info.Mode().Type()
+		err := checkPackEntry(path)
+		if !errors.Is(err, errNotRegularEntry) {
+			return nil
 		}
-		if mode&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice|fs.ModeIrregular) != 0 {
-			rel, err := filepath.Rel(folder, path)
-			if err != nil {
-				rel = path
-			}
-			return fmt.Errorf("%s is not a regular file or folder, so the pack cannot be read", filepath.ToSlash(rel))
+		rel, relErr := filepath.Rel(folder, path)
+		if relErr != nil {
+			rel = path
 		}
-		return nil
+		return fmt.Errorf("%s %w, so the pack cannot be read", filepath.ToSlash(rel), err)
 	})
 }
 
