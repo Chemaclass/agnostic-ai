@@ -91,7 +91,8 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 }
 
 // projectFiles reads the files below root by slash path, leaving out
-// .git. A link reads as where it points, not as what it leads to.
+// .git. A link reads as where it points, not as what it leads to, and
+// a pipe, socket or device as its kind.
 func projectFiles(t *testing.T, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -113,6 +114,11 @@ func projectFiles(t *testing.T, root string) map[string]string {
 			target, err := os.Readlink(p)
 			files[filepath.ToSlash(rel)] = "link to " + target
 			return err
+		}
+		// A pipe would block the read, and has no bytes anyway.
+		if !d.Type().IsRegular() {
+			files[filepath.ToSlash(rel)] = "special " + d.Type().String()
+			return nil
 		}
 		data, err := os.ReadFile(p)
 		files[filepath.ToSlash(rel)] = string(data)

@@ -373,15 +373,20 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
-		after, err := os.ReadFile(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
-		if err != nil {
-			return importPreview{}, fmt.Errorf("%s: %w", path, err)
-		}
-		e.after = after
+		after, afterErr := os.ReadFile(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		before, err := readImportPreviewBefore(project, config.ResolveSourcePath(project, native), specDirs)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
 			return importPreview{}, err
 		}
+		if afterErr != nil {
+			// The copy holds a link to a pipe, socket or device as a link
+			// to nothing, so the project's own error says more.
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				afterErr = err
+			}
+			return importPreview{}, fmt.Errorf("%s: %w", path, afterErr)
+		}
+		e.after = after
 		switch {
 		case err == nil:
 			e.existed, e.before = true, before
@@ -817,6 +822,9 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 		}
 	}
 	if err := copyPreviewFile(from, to, info.Mode().Perm()); err != nil {
+		if errors.Is(err, errPreviewNotAFile) {
+			return c.linkToNothing(from, to)
+		}
 		if c.skipsSourceReadError(from, err) {
 			return nil
 		}
@@ -920,6 +928,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 			}
 			c.noteOutside(target)
 		}
+		if waitsOnOpen(info.Mode()) {
+			return c.linkToNothing(link, target)
+		}
 		return c.copyFile(resolved, target, info)
 	}
 	c.noteLink(target)
@@ -1000,21 +1011,40 @@ func (c previewCopier) copyDanglingLink(link, target string) error {
 		return fmt.Errorf("%s: %w", link, err)
 	}
 	if filepath.IsAbs(raw) {
-		raw = ""
-	} else if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
-		raw = ""
+		return c.linkToNothing(link, target)
 	}
-	if raw == "" {
-		dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, ".agnostic-ai-preview-dangling", filepath.Base(target)))
-		if err != nil {
-			return fmt.Errorf("%s: %w", link, err)
-		}
-		raw = dangling
+	if _, inside := pathBelow(c.dstRoot, filepath.Join(filepath.Dir(target), raw)); !inside {
+		return c.linkToNothing(link, target)
 	}
 	if err := os.Symlink(raw, target); err != nil {
 		return fmt.Errorf("%s: %w", target, err)
 	}
 	return nil
+}
+
+// linkToNothing puts at target, in place of the project entry at from, a
+// link to a name in the copy that holds nothing. No write through it
+// leaves the copy, and a read of it finds nothing, so the copy never
+// opens what from leads to.
+func (c previewCopier) linkToNothing(from, target string) error {
+	dangling, err := filepath.Rel(filepath.Dir(target), filepath.Join(c.dstRoot, ".agnostic-ai-preview-dangling", filepath.Base(target)))
+	if err != nil {
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	if err := os.Symlink(dangling, target); err != nil {
+		return fmt.Errorf("%s: %w", target, err)
+	}
+	return nil
+}
+
+// waitsOnOpen reports whether a file of mode is a pipe, a socket or a
+// device: opening a pipe waits for a writer, a socket does not open, and
+// a device such as /dev/zero reads without end. The copy holds none of
+// them, as config.ReadLinkedFile reads none. A Windows reparse point
+// that is no link reports as irregular, yet it reads, so only these
+// kinds count.
+func waitsOnOpen(mode fs.FileMode) bool {
+	return mode&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice) != 0
 }
 
 // targetLeftOut reports whether the copy leaves out the project path rel
@@ -1036,8 +1066,35 @@ func (c previewCopier) targetLeftOut(rel string, isDir bool) bool {
 	return false
 }
 
+// errPreviewNotAFile reports that what copyPreviewFile opened turned out
+// to be a pipe, a socket or a device.
+var errPreviewNotAFile = errors.New("it is a pipe or a device, not a file")
+
+// copyPreviewFile copies the regular file from. The caller checked its
+// kind; it is opened so a pipe swapped in since does not wait for a
+// writer (see previewReadFlags), and checked again once open, so it is
+// read only when it is still no pipe, socket or device. A socket swapped
+// in fails the open itself, so a failed open checks the kind too.
 func copyPreviewFile(from, to string, perm fs.FileMode) error {
-	data, err := os.ReadFile(from)
+	f, err := os.OpenFile(from, previewReadFlags, 0)
+	if err != nil {
+		if info, statErr := os.Stat(from); statErr == nil && waitsOnOpen(info.Mode()) {
+			return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
+		}
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	if waitsOnOpen(info.Mode()) {
+		return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
+	}
+	// Fd puts the file back in blocking mode, so a file system that
+	// answers a non-blocking read with EAGAIN is read in full.
+	_ = f.Fd()
+	data, err := io.ReadAll(f)
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
 	}
