@@ -43,18 +43,10 @@ type companionHold struct {
 // passes, and returns the reply to print: the allow or deny reply after
 // a click with a matching digest, nil in every other case.
 func (h companionHold) wait(now time.Time) []byte {
-	holdFor, held := companionHoldTimes[h.target]
-	// The panel shows the folder a call runs in; without one, ask.
-	if !held || !h.on || len(h.rawInput) == 0 || h.payload.Cwd == "" {
+	if !h.on || !h.possible(now) {
 		return nil
 	}
-	if h.target == "codex" && h.reviewer {
-		// Codex runs the hook before its reviewer: a hold delays it.
-		return nil
-	}
-	if !approvals.CompanionLive(approvals.LivePath(h.source), now) {
-		return nil
-	}
+	holdFor := companionHoldTimes[h.target]
 	input, ok := approvals.ShowableInput(h.payload.Call, h.payload.Input)
 	if !ok {
 		return nil
@@ -97,6 +89,20 @@ func (h companionHold) wait(now time.Time) []byte {
 		return nil
 	}
 	return reply
+}
+
+// possible reports whether an open companion could answer the request,
+// before the switch and the tool's settings are checked.
+func (h companionHold) possible(now time.Time) bool {
+	// The panel shows the folder a call runs in; without one, ask.
+	if _, held := companionHoldTimes[h.target]; !held || len(h.rawInput) == 0 || h.payload.Cwd == "" {
+		return false
+	}
+	if h.target == "codex" && h.reviewer {
+		// Codex runs the hook before its reviewer: a hold delays it.
+		return false
+	}
+	return approvals.CompanionLive(approvals.LivePath(h.source), now)
 }
 
 // awaitCompanion reads the decision file for id until one with digest

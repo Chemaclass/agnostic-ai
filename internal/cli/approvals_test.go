@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -239,6 +240,30 @@ func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
 	out, err := runCLI(t, "approvals", "status")
 	if err != nil || !strings.Contains(out, "Codex has not trusted the hook") {
 		t.Errorf("status does not name the trust step: %v\n%s", err, out)
+	}
+}
+
+// Codex keeps trust as a hash of the entry, so a sync that changes the
+// entry leaves trust behind; status says it changed, not that it never was.
+func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
+	approvalsHome(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
+	codexHome := t.TempDir()
+	t.Setenv("CODEX_HOME", codexHome)
+	writeFile(t, filepath.Join(codexHome, "hooks.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`)
+	resolvedHome, err := filepath.EvalSymlinks(codexHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(resolvedHome, "hooks.json") + ":permission_request:0:0"
+	writeFile(t, filepath.Join(codexHome, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"sha256:0000\"\n", key))
+	saved := approvalsGOOS
+	t.Cleanup(func() { approvalsGOOS = saved })
+	approvalsGOOS = "linux"
+
+	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	want := "the Codex permission entry changed since you trusted it; open /hooks in Codex to trust it again"
+	if codex.Effective != config.ApprovalsAsk || codex.Reason != want {
+		t.Errorf("codex: %+v\nwant reason %q", codex, want)
 	}
 }
 

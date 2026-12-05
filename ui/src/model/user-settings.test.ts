@@ -64,6 +64,14 @@ describe('user settings', () => {
     expect(companionApprovalsNeedSetup(doc({ companion: true }))).toBe(false)
   })
 
+  it('says when the Codex permission entry changed since it was trusted', () => {
+    const saved = doc({ companion: true, companionSetup: { codex: 'retrust' } })
+    expect(companionApprovalsNeedSetup(saved)).toBe(true)
+    expect(approvalsStatus(saved, name)).toEqual([
+      'The Codex permission entry changed since you trusted it. Open /hooks in Codex and trust it again.',
+    ])
+  })
+
   it('requires a configured tool for companion permission requests', () => {
     const saved = doc({ companion: true, companionUnavailable: true })
     expect(companionApprovalsNeedSetup(saved)).toBe(true)

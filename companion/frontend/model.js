@@ -1790,6 +1790,7 @@ function approvalSetupLine(reasons) {
 
 function approvalProblemText(reason) {
   if (reason.startsWith('Codex has not trusted the hook')) return 'Allow permission requests in Codex’s /hooks screen'
+  if (reason.startsWith('the Codex permission entry changed since you trusted it')) return 'Trust the permission entry again in Codex’s /hooks screen'
   if (/\bhooks?\b|\bsync\b/i.test(reason)) return 'Check its permission settings in the dashboard'
   return reason
 }
@@ -1810,6 +1811,7 @@ export function approvalsStatusOf(doc) {
   if (approvals.companionUnavailable) lines.push('Add Claude Code or Codex to your configured tools to answer requests from the companion.')
   for (const [tool, setup] of Object.entries(approvals.companionSetup ?? {})) {
     if (setup === 'trust') lines.push('Open /hooks in Codex and trust the permission entry.')
+    if (setup === 'retrust') lines.push('The Codex permission entry changed since you trusted it. Open /hooks in Codex and trust it again.')
     if (setup === 'disabled') lines.push('Open /hooks in Codex and enable the permission entry.')
     if (setup === 'reviewer') lines.push('Review mode turns off companion answers for Codex. Set Codex to Ask me to answer from the companion.')
     if (setup === 'unavailable') lines.push('Check permissions in ' + approvalsToolLabelOf(tool) + '’s settings before answering from the companion.')

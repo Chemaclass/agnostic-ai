@@ -558,11 +558,6 @@ func approvalsActivated(tool, mode, home string) bool {
 	if err != nil || !native || !rs.on {
 		return false
 	}
-	if off := rs.reviewer.off; off != nil {
-		if value, ok := settingsLookup(rs.values, off.key, userTargets[tool].settings.format); ok && sameSetting(value, off.value) {
-			return false
-		}
-	}
 	return rs.reviewer.overrideEnv == "" || strings.TrimSpace(os.Getenv(rs.reviewer.overrideEnv)) == ""
 }
 
