@@ -343,7 +343,7 @@ func TestPacksDiscover_RefusesARecordThatIsALinkOutOfTheProject(t *testing.T) {
 
 // pathRepositoryFixture links vendor/acme/lib to a checkout outside the
 // project, as a Composer path repository installs it.
-func pathRepositoryFixture(t *testing.T, root string) string {
+func pathRepositoryFixture(t *testing.T, root string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("links need privileges on Windows")
@@ -358,7 +358,6 @@ func pathRepositoryFixture(t *testing.T, root string) string {
 	if err := os.Symlink(checkout, filepath.Join(root, "vendor", "acme", "lib")); err != nil {
 		t.Fatal(err)
 	}
-	return checkout
 }
 
 func TestPacksDiscover_ListsAPathRepositoryPackAndSaysItIsOutside(t *testing.T) {
