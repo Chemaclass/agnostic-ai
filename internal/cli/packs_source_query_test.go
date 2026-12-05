@@ -31,6 +31,17 @@ func queriedSources() map[string]string {
 	}
 }
 
+// credentialedQuerySources hold a user part as well as a query, so the
+// refusal of the credential must not print the host with the query.
+func credentialedQuerySources() []string {
+	return []string{
+		"https://TOKEN@host?token=" + queryMarker + "/org/repo",
+		"TOKEN@host?token=" + queryMarker + "/org/repo",
+		"https://TOKEN@host#" + queryMarker,
+		"ssh://git:pw@host?x=" + queryMarker + "/org/repo",
+	}
+}
+
 // gitTrace returns the file that Git appends to for each command it runs
 // from now on, so a test can tell that a refusal came before Git.
 func gitTrace(t *testing.T) string {
@@ -96,6 +107,16 @@ func TestPacksAdd_AQueryBeforeTheRefIsRefusedAndNeverPrinted(t *testing.T) {
 	assertNoQueryLeak(t, root, trace, err, out.String())
 }
 
+func TestPacksAdd_AnEncodedQueryInTheRefIsRefusedAndNeverPrinted(t *testing.T) {
+	for _, ref := range []string{"main%3Ftoken=" + queryMarker, "main%3ftoken=" + queryMarker} {
+		trace := gitQueryRemote(t)
+		root := testutil.TempCwd(t)
+		var out bytes.Buffer
+		err := runPacksAdd(t.Context(), root, gitPackSource+"@"+ref, "demo", &out)
+		assertNoQueryLeak(t, root, trace, err, out.String())
+	}
+}
+
 func TestPacksAdd_AHashInTheRefIsStillAllowed(t *testing.T) {
 	remote := newGitPackRemote(t)
 	remote.commit("v1")
@@ -142,6 +163,8 @@ func TestPacksUpdate_ARefWithAQueryOrAHyphenIsRefusedBeforeGitRunsAndNeverPrinte
 	for name, ref := range map[string]string{
 		"query":          "main?token=" + queryMarker,
 		"query only":     "?" + queryMarker,
+		"encoded query":  "main%3Ftoken=" + queryMarker,
+		"encoded lower":  "main%3ftoken=" + queryMarker,
 		"leading hyphen": "-" + queryMarker,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -207,6 +230,9 @@ func TestValidPackApplyRemote_RefusesAnEncodedQueryOrFragment(t *testing.T) {
 		"https://host/org/repo%3ftoken=S",
 		"https://host/org/repo%23S",
 		"host/org/repo%3Ftoken=S",
+		"git@host:org/repo?token=S",
+		"git@host:org/repo#S",
+		"git@host:org/repo%3FS",
 	} {
 		if validPackApplyRemote(source) {
 			t.Errorf("validPackApplyRemote(%q) accepted an encoded query", source)
@@ -224,5 +250,54 @@ func TestPacksDiscoverAdd_ANameTakenByAGitPackHidesItsCredentialAndQuery(t *test
 
 	if err == nil || strings.Contains(err.Error(), queryMarker) || !strings.Contains(err.Error(), "already installed from") {
 		t.Fatalf("err = %v, want the refusal with the source masked", err)
+	}
+}
+
+func TestPacksAdd_ACredentialRefusalNeverPrintsAQueryWrittenAfterTheHost(t *testing.T) {
+	for _, source := range credentialedQuerySources() {
+		t.Run(source, func(t *testing.T) {
+			root := testutil.TempCwd(t)
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, source, "demo", &out)
+			if err == nil || strings.Contains(err.Error()+out.String(), queryMarker) {
+				t.Fatalf("err = %v\n%s, want a refusal without the query", err, out.String())
+			}
+		})
+	}
+}
+
+func TestPacksList_AQueryInALockfileRefIsMasked(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeLock(t, root, packEntry{Name: "demo", Source: gitPackSource, Ref: "main?token=" + queryMarker, Sha: strings.Repeat("0", 40)})
+	var out bytes.Buffer
+	if err := runPacksList(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), queryMarker) || !strings.Contains(out.String(), gitPackSource+"@main?***") {
+		t.Errorf("packs list prints the ref query:\n%s", out.String())
+	}
+}
+
+func TestPacksList_AnEncodedQueryOrAHyphenInALockfileRefIsMasked(t *testing.T) {
+	for _, ref := range []string{"main%3Ftoken=" + queryMarker, "main%3ftoken=" + queryMarker, "-" + queryMarker} {
+		root := testutil.TempCwd(t)
+		writeLock(t, root, packEntry{Name: "demo", Source: gitPackSource, Ref: ref, Sha: strings.Repeat("0", 40)})
+		var out bytes.Buffer
+		if err := runPacksList(root, &out); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), queryMarker) {
+			t.Errorf("ref %q: packs list prints it:\n%s", ref, out.String())
+		}
+	}
+}
+
+func TestPacksApply_ARefWithAQueryIsRefusedWithoutPrintingIt(t *testing.T) {
+	root := testutil.TempCwd(t)
+	for _, source := range []string{gitPackSource + "@main?token=" + queryMarker, gitPackSource + "@-" + queryMarker} {
+		_, err := parsePackApplyOrigin(source, root)
+		if err == nil || strings.Contains(err.Error(), queryMarker) {
+			t.Errorf("parsePackApplyOrigin(%q) = %v, want a refusal without the ref", source, err)
+		}
 	}
 }

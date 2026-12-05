@@ -90,7 +90,10 @@ func parsePackApplyOrigin(source, root string) (packApplyOrigin, error) {
 				}
 			}
 		}
-		if strings.HasPrefix(ref, "-") || !validPackApplyRemote(repo) {
+		if err := checkRef(ref); err != nil {
+			return origin, fmt.Errorf("packs apply: %w", err)
+		}
+		if !validPackApplyRemote(repo) {
 			return origin, errors.New("packs apply: expected a Git repository URL (HTTPS or SSH) or an explicit local folder beginning with ./")
 		}
 		origin.remote, origin.ref = gitSourceURL(repo), ref
@@ -113,6 +116,9 @@ func parsePackApplyOrigin(source, root string) (packApplyOrigin, error) {
 }
 
 func validPackApplyRemote(source string) bool {
+	if sourceHasQuery(source) {
+		return false
+	}
 	if strings.HasPrefix(source, "git@") {
 		return isSCPLikeSource(source)
 	}
@@ -120,7 +126,7 @@ func validPackApplyRemote(source string) bool {
 		return false
 	}
 	u, err := url.Parse(gitSourceURL(source))
-	return err == nil && !sourceHasQuery(source) && (u.Scheme == "https" || u.Scheme == "ssh") && u.Hostname() != "" &&
+	return err == nil && (u.Scheme == "https" || u.Scheme == "ssh") && u.Hostname() != "" &&
 		strings.Trim(u.Path, "/") != "" && !u.ForceQuery && u.RawQuery == "" && u.Fragment == ""
 }
 
