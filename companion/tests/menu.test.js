@@ -214,6 +214,25 @@ test('the footer names the installed Companion independently of the offered rele
   assert.deepEqual(installedVersionOf({ state: 'unavailable' }), { text: 'dev', spoken: 'agnostic-ai Companion development build' })
 })
 
+test('the no-newer-release notice never names an unknown version', () => {
+  const text = 'No newer version is available for this computer. This is a development build, so it has no version of its own.'
+  for (const update of [{ state: 'idle', result: 'latest' }, { state: 'idle', result: 'latest', current: '' }, { state: 'idle', result: 'latest', current: 'dev' }]) {
+    assert.deepEqual(updateMessageOf(update), { text })
+  }
+  assert.deepEqual(updateMessageOf({ state: 'idle', result: 'latest', current: '0.102.0' }), { text: 'No newer version is available for this computer. You have v0.102.0.' })
+  assert.deepEqual(updateMessageOf({ state: 'idle', result: 'latest', current: 'v0.102.0' }), { text: 'No newer version is available for this computer. You have v0.102.0.' })
+})
+
+test('the older command note leaves out the app version when it is missing', () => {
+  const olderCLI = { path: '/usr/local/bin/agnostic-ai', version: '0.100.0', command: 'agnostic-ai upgrade' }
+  const known = updateMessageOf({ state: 'idle', result: 'latest', current: '0.101.0', olderCLI })
+  assert.equal(known.text, 'No newer version is available for this computer. You have v0.101.0. The agnostic-ai command at /usr/local/bin/agnostic-ai is v0.100.0, older than this app (v0.101.0). Run this in a terminal to upgrade it.')
+  const unknown = updateMessageOf({ state: 'idle', result: 'latest', olderCLI })
+  assert.equal(unknown.text, 'No newer version is available for this computer. This is a development build, so it has no version of its own. The agnostic-ai command at /usr/local/bin/agnostic-ai is v0.100.0, older than this app. Run this in a terminal to upgrade it.')
+  assert.equal(unknown.command, 'agnostic-ai upgrade')
+  assert.equal(updateMessageOf({ state: 'idle', result: 'unreachable', olderCLI }).text.includes('undefined'), false)
+})
+
 test('the panel says each update step in plain words', () => {
   const current = '0.96.0'
   assert.equal(updateMessageOf({ state: 'idle', current }), undefined)
