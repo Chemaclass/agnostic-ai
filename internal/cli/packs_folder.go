@@ -59,7 +59,12 @@ func (e *packRefusedError) Unwrap() error { return e.err }
 
 // checkSourceFolder refuses a folder that could name anything but a
 // folder below the repository root, or that Git could read as an option.
+// A query or fragment is refused without printing the folder, since a
+// token can ride in either.
 func checkSourceFolder(folder string) error {
+	if strings.ContainsAny(folder, "?#") {
+		return errors.New("the folder after // must not hold ? or #; name a folder inside the repository, as in host/org/repo//agents/pack")
+	}
 	refuse := func(why string) error {
 		return fmt.Errorf("folder %q after // %s; name a folder inside the repository, as in host/org/repo//agents/pack", folder, why)
 	}

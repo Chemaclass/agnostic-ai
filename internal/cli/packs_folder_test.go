@@ -632,3 +632,59 @@ func TestCheckClonedPackLinks_ALinkPastThePathLengthLimitIsRefused(t *testing.T)
 		t.Errorf("the refusal names the folder the pack is staged in: %v", err)
 	}
 }
+
+func TestCheckSourceFolder_AQueryOrFragmentIsRefusedWithoutPrintingIt(t *testing.T) {
+	const marker = "fixture-secret"
+	for _, folder := range []string{"agents/pack?token=" + marker, "agents/pack#" + marker, "agents?" + marker + "/pack", "?" + marker} {
+		err := checkSourceFolder(folder)
+		if err == nil || strings.Contains(err.Error(), marker) {
+			t.Errorf("checkSourceFolder(%q) = %v, want a refusal without the query", folder, err)
+		}
+	}
+}
+
+func TestPacks_AQueryAfterTheGitFolderIsRefusedBeforeGitRunsAndNeverPrinted(t *testing.T) {
+	const marker = "fixture-secret"
+	for _, suffix := range []string{"?token=" + marker, "#" + marker, "?token=" + marker + "@v1"} {
+		source := gitPackSource + "//agents/pack" + suffix
+		t.Run("add"+suffix, func(t *testing.T) {
+			root := testutil.TempCwd(t)
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, source, "demo", &out)
+			if err == nil || !strings.Contains(err.Error(), "after //") {
+				t.Fatalf("err = %v, want a refusal of the folder", err)
+			}
+			if strings.Contains(err.Error()+out.String(), marker) {
+				t.Errorf("the refusal prints the query: %v\n%s", err, out.String())
+			}
+			if strings.Contains(out.String(), "Cloning") {
+				t.Errorf("Git ran before the refusal:\n%s", out.String())
+			}
+		})
+		t.Run("update"+suffix, func(t *testing.T) {
+			root := testutil.TempCwd(t)
+			writeLock(t, root, packEntry{Name: "demo", Source: source, Sha: strings.Repeat("0", 40)})
+			var out bytes.Buffer
+			err := runPacksUpdate(t.Context(), root, "", false, &out)
+			if err == nil || !strings.Contains(err.Error(), "after //") {
+				t.Fatalf("err = %v, want a refusal of the folder", err)
+			}
+			if strings.Contains(err.Error()+out.String(), marker) {
+				t.Errorf("the refusal prints the query: %v\n%s", err, out.String())
+			}
+		})
+	}
+}
+
+func TestPacksAdd_AQueryInTheRefIsRefusedBeforeGitRunsAndNeverPrinted(t *testing.T) {
+	const marker = "fixture-secret"
+	root := testutil.TempCwd(t)
+	var out bytes.Buffer
+	err := runPacksAdd(t.Context(), root, gitPackSource+"//agents/pack@v1?token="+marker, "demo", &out)
+	if err == nil || strings.Contains(err.Error()+out.String(), marker) {
+		t.Fatalf("err = %v\n%s, want a refusal without the query", err, out.String())
+	}
+	if strings.Contains(out.String(), "Cloning") {
+		t.Errorf("Git ran before the refusal:\n%s", out.String())
+	}
+}

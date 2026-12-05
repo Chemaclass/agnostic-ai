@@ -277,6 +277,12 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	if strings.Contains(ref, "//") {
 		return errors.New("packs add: write the ref after the folder, as in host/org/repo//folder@v1.2.0")
 	}
+	// Git refuses a ? in a ref, so none is one; the query of a source
+	// written as repo//folder@ref?token=... would otherwise reach Git
+	// and its output.
+	if strings.Contains(ref, "?") {
+		return errors.New("packs add: the ref must not hold ?; write the ref after the folder, as in host/org/repo//folder@v1.2.0")
+	}
 	src = trimSourceFolder(src)
 	// Before the name, which would otherwise be read from a bad folder.
 	// A local folder written without ./ is left to the checks below,
