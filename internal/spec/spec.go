@@ -177,7 +177,7 @@ func (e Entry) SkillAssetDir() string {
 func (e Entry) ReadAsset(path string) ([]byte, error) {
 	if e.readRoots == nil {
 		data, err := ReadFile(path)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if _, big := errors.AsType[*config.FileTooLargeError](err); big || errors.Is(err, config.ErrNotRegularFile) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		return data, err
