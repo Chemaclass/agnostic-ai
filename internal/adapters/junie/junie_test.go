@@ -633,7 +633,11 @@ func TestEmit_EntryPointReportsInstructionReadErrors(t *testing.T) {
 		}
 		err := New().Emit(emit.NewSession(), spec.NewBundle(nil), &config.Config{}, false)
 		pathErr, ok := errors.AsType[*os.PathError](err)
-		if !ok || pathErr.Path != path || errors.Is(err, os.ErrNotExist) {
+		// The adapter reports the path it read, joined with the OS separator,
+		// so compare the slash forms: on Windows the PathError carries
+		// `.agnostic-ai\AGNOSTIC_AI.md` while the constant stays slash-form.
+		if !ok || filepath.ToSlash(pathErr.Path) != filepath.ToSlash(path) ||
+			errors.Is(err, os.ErrNotExist) {
 			t.Errorf("want a read error for %s, got %v", path, err)
 		}
 	}
