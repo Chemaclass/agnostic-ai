@@ -92,5 +92,5 @@ The app and the Agent CLI keep separate MCP settings ([CLI configuration](https:
 
 `agnostic-ai import warp` reads `AGENTS.md`, workflows from `.warp/workflows/`, and MCP servers from `.warp/.mcp.json`.
 
-- Skills come in with all bundled files from `<root>/skills/` for each root Warp scans: `.agents`, `.warp`, `.claude`, `.codex`, `.cursor`, `.gemini`, `.copilot`, `.factory`, `.github`, `.opencode`.
+- Skills come in with all bundled files from `<root>/skills/` for each root Warp scans: `.agents`, `.warp`, `.claude`, `.codex`, `.cursor`, `.gemini`, `.copilot`, `.factory`, `.github`, `.opencode`, `.kiro`.
 - Within a scope, an earlier root wins a duplicate name. Scoped paths stay together.
