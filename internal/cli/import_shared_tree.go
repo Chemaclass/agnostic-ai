@@ -533,7 +533,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
-		if !info.Mode().IsRegular() {
+		if !info.Mode().IsRegular() || config.ReadsAsLink(path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)
