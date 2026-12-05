@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -18,11 +19,25 @@ const reservedAgentName = "main"
 
 func IsReservedAgentName(name string) bool { return strings.EqualFold(name, reservedAgentName) }
 
+// approvalPolicies are the values of default_approval_policy. A file named
+// after one overrides that policy instead of defining an agent, and only
+// ~/.vibe/agents/ may do that (docs.mistral.ai/vibe/code/cli/agents).
+var approvalPolicies = []string{"ask", "accept-edits", "smart-approve", "auto-approve"}
+
+// IsApprovalPolicyName reports whether an agent file with this name would
+// be read as an approval policy override.
+func IsApprovalPolicyName(name string) bool {
+	return slices.ContainsFunc(approvalPolicies, func(policy string) bool { return strings.EqualFold(name, policy) })
+}
+
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".toml")
 		if IsReservedAgentName(a.Name) {
 			return fmt.Errorf("vibe: agent %s: Vibe reserves the name main for hook matching and does not load %s; rename the agent", a.Name, path)
+		}
+		if IsApprovalPolicyName(a.Name) {
+			return fmt.Errorf("vibe: agent %s: Vibe reads %s as an override of the %s approval policy, not as an agent, and ignores it in a project; rename the agent", a.Name, path, strings.ToLower(a.Name))
 		}
 		if _, ok := a.Meta["can"]; ok {
 			native, reason := a.NativeToolsFor(target)
