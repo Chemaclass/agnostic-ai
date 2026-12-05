@@ -99,6 +99,12 @@ func ReadError(path string, err error) error {
 	return err
 }
 
+// NamesFile reports whether err is a refusal ReadLinkedFile or ReadError
+// already worded with the file's path, which a caller should not name again.
+func NamesFile(err error) bool {
+	return errors.Is(err, ErrNotRegularFile) || isTooLarge(err)
+}
+
 func isTooLarge(err error) bool {
 	_, ok := errors.AsType[*FileTooLargeError](err)
 	return ok

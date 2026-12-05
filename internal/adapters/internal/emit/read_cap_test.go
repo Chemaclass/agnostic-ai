@@ -53,7 +53,7 @@ func TestReadHookCandidate_RefusesAScriptOverTheCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, _, err := readHookCandidate(script, script, []string{dir})
-	if err == nil || !strings.Contains(err.Error(), script) || !strings.Contains(err.Error(), "8388608") {
+	if err == nil || strings.Count(err.Error(), script) != 1 || !strings.Contains(err.Error(), "8388608") {
 		t.Fatalf("want a refusal naming the script and the cap, got %v", err)
 	}
 }

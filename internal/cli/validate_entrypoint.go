@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -56,20 +57,37 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	return out
 }
 
-// lintOverlaySizes flags each file under the overlays folder that sync
-// refuses to read because it is over config.MaxFileBytes, as the check
-// of the instructions files does. It reads sizes only, so it does not
-// open a file.
+// lintOverlaySizes flags each overlay a target reads that sync refuses
+// because it is over config.MaxFileBytes, as the check of the
+// instructions files does. It follows a link as sync does and reads sizes
+// only, so it opens no file.
 func lintOverlaySizes(root string) []validationIssue {
 	var out []validationIssue
 	dir := filepath.Join(root, agnosticOverlayDir)
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+	walkRoot, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil
+	}
+	_ = filepath.WalkDir(walkRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
 			return nil
 		}
-		if info, err := d.Info(); err == nil && info.Size() > config.MaxFileBytes {
+		if strings.HasPrefix(d.Name(), ".") && p != walkRoot {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(walkRoot, p)
+		if err != nil || !overlayKnown(filepath.ToSlash(rel)) {
+			return nil
+		}
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Size() > config.MaxFileBytes {
 			err := &config.FileTooLargeError{Size: info.Size(), Limit: config.MaxFileBytes, Exact: true}
-			out = append(out, validationIssue{Path: path, Message: err.Error()})
+			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: err.Error()})
 		}
 		return nil
 	})
