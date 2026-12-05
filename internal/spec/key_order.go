@@ -50,9 +50,11 @@ func nestedKeyOrders(n *yaml.Node, meta map[string]any) map[string][]string {
 		defer delete(active, node)
 		var keys []string
 		content := mergedContent(node)
+		seen := make(map[string]struct{}, len(content)/2)
 		for i := 0; i+1 < len(content); i += 2 {
 			key := content[i].Value
-			if !slices.Contains(keys, key) {
+			if _, dup := seen[key]; !dup {
+				seen[key] = struct{}{}
 				keys = append(keys, key)
 			}
 			walk(content[i+1], append(slices.Clone(path), key))
@@ -82,14 +84,22 @@ func mergeNestedKeys(base, over map[string][]string, meta map[string]any) map[st
 		return nil
 	}
 	out := map[string][]string{}
+	placed := map[string]map[string]struct{}{}
 	for _, orders := range []map[string][]string{base, over} {
 		for joined, keys := range orders {
 			object, ok := valueAt(meta, strings.Split(joined, keyPathSep)).(map[string]any)
 			if !ok {
 				continue
 			}
+			if placed[joined] == nil {
+				placed[joined] = make(map[string]struct{}, len(keys))
+			}
 			for _, key := range keys {
-				if _, held := object[key]; held && !slices.Contains(out[joined], key) {
+				if _, held := object[key]; !held {
+					continue
+				}
+				if _, done := placed[joined][key]; !done {
+					placed[joined][key] = struct{}{}
 					out[joined] = append(out[joined], key)
 				}
 			}

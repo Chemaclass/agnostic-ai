@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
+	"reflect"
 
 	"go.yaml.in/yaml/v3"
 
@@ -278,6 +278,7 @@ func nodeToOrderedMap(n *yaml.Node) (decodedMapping, error) {
 		keys: make([]string, 0, len(n.Content)/2),
 	}
 	seen := make(map[string]bool, len(n.Content)/2)
+	reported := map[string]bool{}
 	content, err := MappingPairs(n)
 	if err != nil {
 		return decodedMapping{}, err
@@ -285,12 +286,13 @@ func nodeToOrderedMap(n *yaml.Node) (decodedMapping, error) {
 	for i := 0; i+1 < len(content); i += 2 {
 		keyNode := content[i]
 		valNode := content[i+1]
-		if seen[keyNode.Value] && !slices.Contains(out.duplicates, keyNode.Value) {
+		if seen[keyNode.Value] && !reported[keyNode.Value] {
+			reported[keyNode.Value] = true
 			out.duplicates = append(out.duplicates, keyNode.Value)
 		}
 		seen[keyNode.Value] = true
-		var v any
-		if err := valNode.Decode(&v); err != nil {
+		v, err := decodeNodeValue(valNode)
+		if err != nil {
 			// Keep malformed restrictions for capability validation.
 			if keyNode.Value != capabilityKey && keyNode.Value != "allowed-tools" {
 				return decodedMapping{}, err
@@ -309,6 +311,105 @@ func nodeToOrderedMap(n *yaml.Node) (decodedMapping, error) {
 		}
 	}
 	return out, nil
+}
+
+// decodeNodeValue returns what n.Decode into an interface returns. The
+// YAML library checks a mapping for repeated keys by comparing every
+// pair, which takes time quadratic in the mapping's size, so plain
+// mappings and lists are built here in linear time. Anything the fast
+// path does not cover, such as an alias, a merge key, a repeated key, or
+// a tag other than the default one, goes to the library, which also
+// words every error.
+func decodeNodeValue(n *yaml.Node) (any, error) {
+	if v, ok := decodePlainNode(n); ok {
+		return v, nil
+	}
+	var v any
+	err := n.Decode(&v)
+	return v, err
+}
+
+func decodePlainNode(n *yaml.Node) (any, bool) {
+	switch n.Kind {
+	case yaml.ScalarNode:
+		var v any
+		if err := n.Decode(&v); err != nil {
+			return nil, false
+		}
+		return v, true
+	case yaml.SequenceNode:
+		if n.ShortTag() != "!!seq" {
+			return nil, false
+		}
+		list := make([]any, len(n.Content))
+		for i, item := range n.Content {
+			v, ok := decodePlainNode(item)
+			if !ok {
+				return nil, false
+			}
+			list[i] = v
+		}
+		return list, true
+	case yaml.MappingNode:
+		return decodePlainMapping(n)
+	}
+	return nil, false
+}
+
+type plainKey struct {
+	kind  yaml.Kind
+	value string
+}
+
+func decodePlainMapping(n *yaml.Node) (any, bool) {
+	if n.ShortTag() != "!!map" || len(n.Content)%2 != 0 {
+		return nil, false
+	}
+	pairs := len(n.Content) / 2
+	seen := make(map[plainKey]struct{}, pairs)
+	stringKeys := true
+	for i := 0; i < len(n.Content); i += 2 {
+		key := n.Content[i]
+		if key.Kind != yaml.ScalarNode {
+			return nil, false
+		}
+		tag := key.ShortTag()
+		if tag == "!!merge" {
+			return nil, false
+		}
+		if tag != "!!str" {
+			stringKeys = false
+		}
+		id := plainKey{key.Kind, key.Value}
+		if _, dup := seen[id]; dup {
+			return nil, false
+		}
+		seen[id] = struct{}{}
+	}
+	if stringKeys {
+		out := make(map[string]any, pairs)
+		for i := 0; i < len(n.Content); i += 2 {
+			v, ok := decodePlainNode(n.Content[i+1])
+			if !ok {
+				return nil, false
+			}
+			out[n.Content[i].Value] = v
+		}
+		return out, true
+	}
+	out := make(map[any]any, pairs)
+	for i := 0; i < len(n.Content); i += 2 {
+		k, ok := decodePlainNode(n.Content[i])
+		if !ok || (k != nil && !reflect.TypeOf(k).Comparable()) {
+			return nil, false
+		}
+		v, ok := decodePlainNode(n.Content[i+1])
+		if !ok {
+			return nil, false
+		}
+		out[k] = v
+	}
+	return out, true
 }
 
 // normalizeLineEndings converts CRLF to LF for parsed spec text.
