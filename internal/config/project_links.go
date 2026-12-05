@@ -221,23 +221,58 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 // not the folders above them. Each path is asked of the innermost
 // repository holding it, so a tracked file is never ignored, and outside
 // a work tree, or without Git, nothing is. Git runs only when a link is
-// followed, once per path in a run.
+// followed, once per path in a run, or once per repository for the links
+// PrimeLinkedReads was given.
 func checkIgnoredTarget(path, abs, real string) error {
+	real, entry, ok := linkAndTarget(abs, real)
+	if !ok {
+		return nil
+	}
+	if gitquery.Ignored(filepath.Dir(real), real) && !gitquery.Ignored(filepath.Dir(entry), entry) {
+		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
+	}
+	return nil
+}
+
+// linkAndTarget returns the names checkIgnoredTarget asks Git about for
+// abs, which lands at real: the target and the link, as the disk lists
+// them. ok is false when abs is no link itself.
+func linkAndTarget(abs, real string) (target, link string, ok bool) {
 	parent, _, err := resolvePath(filepath.Dir(abs), "")
 	if err != nil {
-		return nil // the full resolve already followed these links
+		return "", "", false // the full resolve already followed these links
 	}
 	// With its folders resolved, the file lands elsewhere only when it is
 	// a link itself.
 	entry := filepath.Join(parent, filepath.Base(abs))
 	if entry == real {
-		return nil
+		return "", "", false
 	}
-	real, entry = diskSpelling(real), diskSpelling(entry)
-	if gitquery.Ignored(filepath.Dir(real), real) && !gitquery.Ignored(filepath.Dir(entry), entry) {
-		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
+	return diskSpelling(real), diskSpelling(entry), true
+}
+
+// PrimeLinkedReads asks Git, once per repository, about every file in
+// paths that is a link, under the names checkIgnoredTarget asks, so the
+// checks that follow read the answers instead of starting one Git
+// process per link. A path that is no link costs no Git process.
+func PrimeLinkedReads(paths []string) {
+	var ask []string
+	for _, path := range paths {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			continue
+		}
+		real, _, err := resolvePath(abs, "")
+		if err != nil {
+			continue
+		}
+		if target, link, ok := linkAndTarget(abs, real); ok {
+			ask = append(ask, target, link)
+		}
 	}
-	return nil
+	if len(ask) > 0 {
+		gitquery.PrimeIgnored(ask)
+	}
 }
 
 // CheckIgnoredInclude refuses path, a file that an `@path` line copies
