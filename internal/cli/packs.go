@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -1160,7 +1161,7 @@ func runSourceGit(ctx context.Context, op, source string, args ...string) error 
 		msg += ":\n" + reason
 	}
 	if traceOff {
-		msg += "\nGit tracing to the terminal is off for a pack source; set the trace variable to a file path, such as GIT_TRACE=/tmp/git-trace or GIT_TRACE_CURL=/tmp/git-curl, to trace it"
+		msg += "\nGit tracing to the terminal is off for a pack source; set the trace variable, such as GIT_TRACE or GIT_TRACE_CURL, to an absolute file path to trace it"
 	}
 	return &plainError{msg: msg, err: err}
 }
@@ -1185,6 +1186,10 @@ func sourceGitEnv(environ []string) (env []string, traceOff bool) {
 			if !gitTraceToFile(value) {
 				traceOff = traceOff || gitTraceOn(value)
 				continue
+			}
+			// Git on Windows reads an environment key in any case.
+			if runtime.GOOS == "windows" {
+				key = upper
 			}
 			kept[key] = true
 		}

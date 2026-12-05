@@ -80,7 +80,7 @@ func TestPacksAdd_AFailedCloneSaysTracingToTheTerminalIsOff(t *testing.T) {
 	captureStderr(t, func() {
 		err = runPacksAdd(t.Context(), root, encodedTokenSource, "demo", &out)
 	})
-	if err == nil || !strings.Contains(err.Error(), "set the trace variable to a file path") {
+	if err == nil || !strings.Contains(err.Error(), "to an absolute file path to trace it") {
 		t.Errorf("err = %v, want the note that tracing to the terminal is off", err)
 	}
 }
