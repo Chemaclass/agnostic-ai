@@ -7,6 +7,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/conversations"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
 )
 
@@ -193,6 +194,15 @@ func pathFallback(routes []serveRoute) http.Handler {
 
 // Rendering adapters swaps process-wide warning state. Keep one lock around
 // those requests, including unknown API paths and unsupported methods.
+//
+// The Git answers gitquery keeps are process-wide too, and a server outlives
+// the repository state it first read: a pull, a git add or an edit of
+// .gitignore after one request must show in the next. Each request under the
+// lock starts by forgetting them, so no route that loads specs can miss it,
+// and no other locked request is reading them while they are cleared. The
+// routes that bypass the lock show no answer from them; the health route
+// reads a cached layout through the config load, which the cache's own lock
+// keeps safe, and only for the memory setting it does not report.
 func serializeAPI(next http.Handler, routes []serveRoute) http.Handler {
 	bypass := make(map[string]bool)
 	for _, route := range routes {
@@ -205,6 +215,7 @@ func serializeAPI(next http.Handler, routes []serveRoute) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") && !bypass[r.URL.Path] {
 			mu.Lock()
 			defer mu.Unlock()
+			gitquery.Reset()
 		}
 		next.ServeHTTP(w, r)
 	})

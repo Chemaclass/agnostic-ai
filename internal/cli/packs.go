@@ -849,8 +849,63 @@ func checkClonedPackLinks(source, dest string) error {
 		if packLinkLeaves(dest, rel) {
 			return packLinkRefusal(filepath.ToSlash(rel), source, nil)
 		}
-		return checkPackLink(dest, path, filepath.ToSlash(rel), source)
+		if err := checkPackLink(dest, path, filepath.ToSlash(rel), source); err != nil {
+			return err
+		}
+		return checkPackLinkTarget(dest, path, filepath.ToSlash(rel), source)
 	})
+}
+
+// packSpecExts gives the extension sync reads in each spec folder of a
+// pack, as the loaders in internal/spec do.
+func packSpecExts() map[string]string {
+	src := defaultLayerSources()
+	return map[string]string{
+		src.Agents: ".md", src.Skills: ".md", src.Rules: ".md", src.Commands: ".md",
+		src.Reviews: ".md", src.Ignore: ".md",
+		src.Hooks: ".yaml", src.MCPs: ".yaml", src.Settings: ".yaml", src.Environments: ".yaml",
+	}
+}
+
+// checkPackLinkTarget refuses the link at path, named rel inside the pack
+// at root, when sync would load it as a spec and its target is missing or
+// unreadable: that read fails and stops every sync of the project. A link
+// elsewhere in the pack, such as under docs/ or a skill's asset file, is
+// never read by sync, so it installs.
+func checkPackLinkTarget(root, path, rel, pack string) error {
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	// Sync follows a spec folder that is itself a link, so the folder is
+	// matched by where it leads, not by its name.
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil
+	}
+	real := filepath.Join(realRoot, filepath.FromSlash(rel))
+	for folder, ext := range packSpecExts() {
+		top, err := filepath.EvalSymlinks(filepath.Join(realRoot, folder))
+		if err != nil {
+			continue
+		}
+		inside, ok := pathBelow(top, real)
+		if !ok || inside == "" || filepath.Ext(real) != ext {
+			continue
+		}
+		// A markdown file in a skill's own folder is a bundled asset.
+		if folder == defaultLayerSources().Skills && filepath.Base(real) != "SKILL.md" {
+			for dir := filepath.Dir(real); ; dir = filepath.Dir(dir) {
+				if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err == nil {
+					return nil
+				}
+				if dir == top || dir == filepath.Dir(dir) {
+					break
+				}
+			}
+		}
+		return &plainError{msg: fmt.Sprintf("%s is a link whose target is missing or cannot be read in the pack %s; sync would fail reading it, so the pack is not installed", rel, pack)}
+	}
+	return nil
 }
 
 // packLinkMaxHops matches the limit most systems put on links followed

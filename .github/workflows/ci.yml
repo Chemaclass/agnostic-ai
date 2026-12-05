@@ -227,14 +227,26 @@ jobs:
             packages: ./internal/cli
             run: '^Test[D-H]'
             skip: ''
-          - shard: cli import
+          - shard: cli import model
+            packages: ./internal/cli
+            run: '^TestImport_Model'
+            skip: ''
+          - shard: cli import a-m
+            packages: ./internal/cli
+            run: '^TestImport_[A-M]'
+            skip: '^TestImport_Model'
+          - shard: cli import n-z
             packages: ./internal/cli
             run: '^TestImport_'
+            skip: '^TestImport_[A-M]'
+          - shard: cli import agents
+            packages: ./internal/cli
+            run: '^TestImportAgents'
             skip: ''
           - shard: cli i-l
             packages: ./internal/cli
             run: '^Test[I-L]'
-            skip: '^TestImport_|^TestLint'
+            skip: '^TestImport_|^TestImportAgents|^TestLint'
           - shard: cli lint
             packages: ./internal/cli
             run: '^TestLint'

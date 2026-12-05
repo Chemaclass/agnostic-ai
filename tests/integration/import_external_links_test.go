@@ -72,6 +72,50 @@ func TestImport_StopsOnAnEntryFileLinkedOutsideTheProject(t *testing.T) {
 	}
 }
 
+// A folder link leading outside the project, at a place no importer
+// opens by name, is not followed by the search for nested config. The
+// preview prints no file from behind it, and plans the files the import
+// then writes (#4586).
+func TestImport_PreviewPrintsNothingFromAFolderLinkedOutsideTheProject(t *testing.T) {
+	for _, source := range []string{"codex", "claude", "gemini"} {
+		t.Run(source, func(t *testing.T) {
+			outside := t.TempDir()
+			for _, name := range []string{"AGENTS.md", "CLAUDE.md", "GEMINI.md"} {
+				must(t, os.WriteFile(filepath.Join(outside, name), []byte("# Shared\n\n"+externalInstructions+"\n"), 0o644))
+			}
+			dir := t.TempDir()
+			must(t, os.WriteFile(filepath.Join(dir, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude, codex, gemini]\n"), 0o644))
+			must(t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# Root notes\n"), 0o644))
+			if err := os.Symlink(outside, filepath.Join(dir, "sub")); err != nil {
+				t.Skipf("symlinks unsupported: %v", err)
+			}
+			testutil.Chdir(t, dir)
+			run := func(args ...string) string {
+				var err error
+				out := captureStdout(t, func() {
+					root := cli.NewRootCmd("test")
+					root.SetArgs(args)
+					err = root.Execute()
+				})
+				if err != nil {
+					t.Fatalf("%v: %v\n%s", args, err, out)
+				}
+				return out
+			}
+
+			plan := run("import", source, "--dry-run", "--diff")
+			if strings.Contains(plan, externalInstructions) || strings.Contains(plan, "rules/sub.md") {
+				t.Errorf("the preview printed a file from behind the link:\n%s", plan)
+			}
+			run("import", source)
+			assertNoFileContains(t, filepath.Join(dir, ".agnostic-ai"), externalInstructions)
+			if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "rules", "sub.md")); err == nil {
+				t.Error("the import read a file through the link")
+			}
+		})
+	}
+}
+
 // captureStdout returns what fn writes to os.Stdout.
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
