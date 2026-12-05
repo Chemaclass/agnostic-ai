@@ -150,7 +150,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 					} else {
 						target, err = newImportSourceAlias(previewRoot, reused)
 						if err != nil {
-							return nil, err
+							return nil, previewAliasError(err, reused, dir)
 						}
 					}
 				}
@@ -188,7 +188,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 						retained = []string{projectPhysical}
 					}
 					copier := previewCopier{root: root, dstRoot: target, detached: true,
-						excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true}
+						excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
 					if err := copier.copyDir(root, target); err != nil {
 						return nil, fmt.Errorf("copy source %s for preview: %w", dir, err)
 					}
@@ -256,4 +256,31 @@ func importMappedSources(root string, sources config.Sources) config.Sources {
 		Settings: mapped(sources.Settings), Reviews: mapped(sources.Reviews),
 		Environments: mapped(sources.Environments), Ignore: mapped(sources.Ignore),
 	}
+}
+
+// previewAliasError names the project's folder where the copy could not
+// create a missing source folder, in the words the importer uses when
+// the real run cannot create it.
+func previewAliasError(err error, shadow, original string) error {
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) || pathErr.Op != "mkdir" {
+		return err
+	}
+	// MkdirAll fails at the first folder it cannot create, which can be
+	// an ancestor of shadow, so shadow and original are walked up together.
+	cause := &fs.PathError{Op: pathErr.Op, Path: pathErr.Path, Err: pathErr.Err}
+	for s, o := shadow, original; ; s, o = filepath.Dir(s), filepath.Dir(o) {
+		path := cause.Path
+		if resolved := resolveImportSourceExisting(s); resolved != s {
+			path = replacePathPrefix(path, resolved, o)
+		}
+		if path = replacePathPrefix(path, s, o); path != cause.Path {
+			cause.Path = path
+			break
+		}
+		if filepath.Dir(s) == s || filepath.Dir(o) == o {
+			break
+		}
+	}
+	return previewPathError{err: err, msg: fmt.Sprintf("mkdir %s: %v", original, cause)}
 }
