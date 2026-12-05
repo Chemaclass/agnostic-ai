@@ -3,6 +3,7 @@ package emit
 import (
 	_ "embed"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -116,15 +117,30 @@ func inlineImportLinesWithSpans(body string) (string, []ImportSpan, error) {
 			out.WriteString(line)
 			continue
 		}
-		data, err := config.ReadImportedFile(filepath.FromSlash(ref), ".")
+		opened := filepath.FromSlash(ref)
+		data, err := config.ReadImportedFile(opened, ".")
 		if err != nil {
-			return "", nil, err
+			return "", nil, asWritten(err, opened, ref)
 		}
 		start := out.Len()
 		fmt.Fprintf(&out, importInlineStartFmt+"\n%s\n"+importInlineEnd, ref, strings.TrimRight(string(data), "\n"))
 		spans = append(spans, ImportSpan{Path: ref, Start: start, End: out.Len()})
 	}
 	return out.String(), spans, nil
+}
+
+// asWritten returns err, a failed read of the `@path` line ref at
+// opened, naming the file as the line spells it. The system names the
+// path it was given, which on Windows has backslashes the user never
+// wrote. Any other error is returned as is: a refusal names the path
+// lint finds the file by, and an error about another path says where
+// the line leads.
+func asWritten(err error, opened, ref string) error {
+	pathErr, ok := err.(*fs.PathError) //nolint:errorlint // an error that wraps the system's keeps its own text
+	if !ok || pathErr.Path != opened {
+		return err
+	}
+	return &fs.PathError{Op: pathErr.Op, Path: ref, Err: pathErr.Err}
 }
 
 // restoreImportInlines rewrites every sentinel-wrapped resolved import
