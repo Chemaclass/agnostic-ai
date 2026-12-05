@@ -137,8 +137,10 @@ func TestRemoveImportPreviewDir_RemovesAFolderItCannotList(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root lists a folder of mode 0300")
 	}
-	dir, err := os.MkdirTemp("", importPreviewDirPrefix)
-	if err != nil {
+	// The removal takes only a prefixed folder right below the temp dir.
+	t.Setenv("TMPDIR", t.TempDir())
+	dir := filepath.Join(os.TempDir(), importPreviewDirPrefix+"locked")
+	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	locked := filepath.Join(dir, "project", ".agnostic-ai", "rules")
@@ -148,7 +150,6 @@ func TestRemoveImportPreviewDir_RemovesAFolderItCannotList(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		_ = os.Chmod(locked, 0o700)
-		_ = os.RemoveAll(dir)
 	})
 	removeImportPreviewDir(dir)
 	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
