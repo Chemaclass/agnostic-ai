@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,7 +90,7 @@ func plannedRead(planned map[string][]byte) func(string) ([]byte, error) {
 		data, ok := planned[filepath.Clean(path)]
 		switch {
 		case !ok:
-			return os.ReadFile(path)
+			return readRegular(path)
 		case data == nil:
 			return nil, fmt.Errorf("%s: %w", path, fs.ErrNotExist)
 		}

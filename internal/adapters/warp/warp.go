@@ -34,15 +34,15 @@
 //
 // Skills emit natively as one folder per skill at
 // `.agents/skills/<name>/SKILL.md`. Warp's docs
-// (docs.warp.dev/agents/capabilities/skills) list ten directories it
+// (docs.warp.dev/agents/capabilities/skills) list eleven directories it
 // scans — `.agents/skills/` (recommended), `.warp/skills/`,
 // `.claude/skills/`, `.codex/skills/`, `.cursor/skills/`,
 // `.gemini/skills/`, `.copilot/skills/`, `.factory/skills/`,
-// `.github/skills/`, and `.opencode/skills/`. A `WARP_SKILL_DIRS` env
+// `.github/skills/`, `.opencode/skills/`, and `.kiro/skills/`. A `WARP_SKILL_DIRS` env
 // var (added in the 2026-08-07 changelog) indexes further directories,
 // but only for Cloud agents: the vendor scopes it to skills that live
 // outside the repositories a cloud run already has, not a general
-// extension of the ten scanned directories above (target-audit
+// extension of the eleven scanned directories above (target-audit
 // 2026-09-03, #663; first cited 2026-08-09, #590). `.opencode/skills/`
 // is OpenCode's own default, so a project running both tools gets
 // Warp's scan for free. This adapter defaults to `.agents/skills/`,

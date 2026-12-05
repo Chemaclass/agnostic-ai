@@ -168,7 +168,7 @@ func noteImportedOnceDuplicates(root, target string, cfg *config.Config) {
 // when it writes commands as skills.
 func (f importedOnceFile) specEmits(root string, cfg *config.Config, name string) bool {
 	kind := map[string]spec.Kind{"agents": spec.KindAgent, "commands": spec.KindCommand}[f.kind]
-	data, err := os.ReadFile(filepath.Join(unmanagedSourceDir(root, cfg, f.kind), name+".md"))
+	data, err := readRegular(filepath.Join(unmanagedSourceDir(root, cfg, f.kind), name+".md"))
 	if err != nil {
 		return false
 	}

@@ -33,7 +33,7 @@ func snapshotEditFile(path string) (editFileSnapshot, error) {
 	if !info.Mode().IsRegular() {
 		return editFileSnapshot{}, fmt.Errorf("%s: is not a regular file", path)
 	}
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return editFileSnapshot{}, fmt.Errorf("%s: %w", path, err)
 	}

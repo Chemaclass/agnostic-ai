@@ -75,6 +75,7 @@ func TestLoad_ALinkToAPipeInsideTheProjectIsRefused(t *testing.T) {
 	}
 }
 
+// /dev/zero never ends, so the cap bounds a regression to 8 MiB.
 func TestLoad_ALinkToADeviceIsRefusedEvenWhereLinksAreNotChecked(t *testing.T) {
 	for _, device := range []string{"/dev/zero", "/dev/null"} {
 		t.Run(device, func(t *testing.T) {

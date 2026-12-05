@@ -3,6 +3,7 @@ package kimi
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -116,6 +117,16 @@ func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Note
 		if transport == "" {
 			transport, _ = m["type"].(string)
 		}
+		_, nativeEnabled := m["enabled"]
+		if disabled, ok := m["disabled"].(bool); ok && !nativeEnabled {
+			d["enabled"] = !disabled
+		}
+		if partial, err := partialMCPOverride(e.Name, d, transport); err != nil {
+			return nil, err
+		} else if partial {
+			out[e.Name] = d
+			continue
+		}
 		if transport == "streamable-http" {
 			transport = "http"
 		}
@@ -129,10 +140,6 @@ func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Note
 			return nil, fmt.Errorf("kimi: MCP %s unsupported transport %s", e.Name, transport)
 		}
 		d["transport"] = transport
-		_, nativeEnabled := m["enabled"]
-		if disabled, ok := m["disabled"].(bool); ok && !nativeEnabled {
-			d["enabled"] = !disabled
-		}
 		if transport == "stdio" {
 			if cmd, _ := d["command"].(string); strings.TrimSpace(cmd) == "" {
 				return nil, fmt.Errorf("kimi: MCP %s requires command", e.Name)
@@ -156,4 +163,38 @@ func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Note
 		out[e.Name] = d
 	}
 	return out, nil
+}
+
+// partialOverrideKeys are the only fields Kimi Code 2.9.0 accepts on a
+// project entry that has no connection, so it reuses the same-named user
+// server's connection settings.
+var partialOverrideKeys = map[string]bool{"enabled": true, "deferred": true, "enabledTools": true, "disabledTools": true}
+
+// partialMCPOverride reports whether d is a connectionless project entry
+// that only adjusts a user server, and refuses one that carries anything
+// else, such as env or headers, which Kimi rejects.
+func partialMCPOverride(name string, d map[string]any, transport string) (bool, error) {
+	if transport != "" || len(d) == 0 {
+		return false, nil
+	}
+	if command, _ := d["command"].(string); strings.TrimSpace(command) != "" {
+		return false, nil
+	}
+	if url, _ := d["url"].(string); strings.TrimSpace(url) != "" {
+		return false, nil
+	}
+	var extra []string
+	for key := range d {
+		if !partialOverrideKeys[key] {
+			extra = append(extra, key)
+		}
+	}
+	if len(extra) > 0 {
+		slices.Sort(extra)
+		return false, fmt.Errorf("kimi: MCP %s has no command or URL, so Kimi reads it as a partial override of a user server, which may set only enabled, deferred, enabledTools, or disabledTools; remove %s or add a connection", name, strings.Join(extra, ", "))
+	}
+	if err := validateMCPFields(d); err != nil {
+		return false, fmt.Errorf("kimi: MCP %s: %w", name, err)
+	}
+	return true, nil
 }

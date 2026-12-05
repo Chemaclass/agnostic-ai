@@ -21,11 +21,13 @@ func TestReadRegularFile_RefusesWhatCannotBeReadToTheEnd(t *testing.T) {
 			_ = f.Close()
 		}
 	})
-	link := filepath.Join(t.TempDir(), "zero")
-	if err := os.Symlink("/dev/zero", link); err != nil {
+	link := filepath.Join(t.TempDir(), "null")
+	if err := os.Symlink("/dev/null", link); err != nil {
 		t.Skip(err)
 	}
-	for name, path := range map[string]string{"pipe": pipe, "device": "/dev/zero", "link to a device": link} {
+	// /dev/zero never ends, so these reads carry a limit: a regression
+	// reads 1 MiB and fails the test, not the machine.
+	for name, path := range map[string]string{"pipe": pipe, "device": "/dev/null", "endless device": "/dev/zero", "link to a device": link} {
 		t.Run(name, func(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {

@@ -184,11 +184,11 @@ func compareSkillAssets(p, g spec.Entry) contentMatch {
 		}
 	}
 	for rel, pf := range pa {
-		pb, err := os.ReadFile(pf.path)
+		pb, err := readRegular(pf.path)
 		if err != nil {
 			return contentUnknown
 		}
-		gb, err := os.ReadFile(ga[rel].path)
+		gb, err := readRegular(ga[rel].path)
 		if err != nil {
 			return contentUnknown
 		}

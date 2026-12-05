@@ -42,7 +42,7 @@ Beside them, `AGNOSTIC_AI.md` holds the text every [entry-point file](@/docs/con
 
 - Paths are relative to `.agnostic-ai/`, so `rules/*.md` means `.agnostic-ai/rules/*.md`. [`sources`](@/docs/configuration-reference.md#sources) overrides the directories.
 - Subfolders load too: every `.md` under `agents/`, `rules/`, `commands/`, `reviews/`, and `ignore/`, and every `.yaml` under `hooks/`, `mcps/`, `settings/`, and `environments/`. Under `skills/`, Markdown beside a `SKILL.md` is bundled reference material, not another skill.
-- A spec file must be a regular file, or a link to one, of at most 8 MiB (8388608 bytes). A pipe, socket, or device, or a larger file, stops the command with an error that names the file. `AGNOSTIC_AI.md`, overlays, files `@path` imports, hook scripts, and `agnostic-ai.yaml` hold to the same 8 MiB. Files a skill bundles are copied as they are and have no size limit.
+>>>>>>> origin/main
 - `agnostic-ai new <kind> <name>` creates a starter spec for [each supported kind](@/docs/cli-reference/start.md#new). [Getting started](@/docs/getting-started.md) walks through a first rule.
 - The [tool support table](@/docs/targets/_index.md#capability-matrix) shows which tools get each kind; each tool's page shows how it writes it.
 
