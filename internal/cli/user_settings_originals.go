@@ -255,7 +255,7 @@ func mergeUserPersonalInner(path, format string, base []byte, want []userSetting
 		delete(m.owned, key)
 	}
 	if managedRetention && m.data != nil {
-		if err := warnShorterRetention(path, format, retention, values, m.data, warn); err != nil {
+		if err := warnShorterRetention(target, path, format, retention, values, m.data, warn); err != nil {
 			return m, nil, err
 		}
 	}
