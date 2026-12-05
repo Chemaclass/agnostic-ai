@@ -19,6 +19,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/spf13/cobra"
 	"go.yaml.in/yaml/v3"
@@ -267,12 +268,17 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	// Before any other error or write, so none can carry a credential.
 	// src is what Git is given. The whole argument is read too when it
 	// has a path, since "TOKEN@host/org/repo" would otherwise be split
-	// at its only "@"; without a path that "@" starts the ref.
+	// at its only "@". Without a path the text before that "@" would be
+	// given to Git as a host, so "TOKEN@host" is refused as a user name.
 	if host, found := sourcePassword(src); found {
 		return sourceCredentialError(host)
 	}
 	if host, found := sourcePassword(source); found && sourceHasPath(source) {
 		return sourceCredentialError(host)
+	}
+	if _, local := bareLocalFolder(source, src); ref != "" && !isLocalSource(src) && !local && !strings.HasPrefix(src, "git@") && !sourceHasPath(src) {
+		return errors.New("packs add: the source has a user name before @ and no repository path; " +
+			"write host/org/repo, leave the token out and use a Git credential helper, or use an SSH source")
 	}
 	if strings.Contains(ref, "//") {
 		return errors.New("packs add: write the ref after the folder, as in host/org/repo//folder@v1.2.0")
@@ -286,6 +292,9 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	// Before the name and every message that could print the source. A
 	// local folder may hold either character, so it is left to its checks.
 	if _, local := bareLocalFolder(source, src); !isLocalSource(src) && !local {
+		if hasControl(source) {
+			return fmt.Errorf("packs add: %w", errSourceControl)
+		}
 		if err := checkSourceQuery(src); err != nil {
 			return fmt.Errorf("packs add: %w", err)
 		}
@@ -305,13 +314,14 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 		name = derivePackName(src)
 	}
 	if name == "" {
-		return fmt.Errorf("packs add: cannot derive a pack name from %q; pass --name", maskSourcePassword(source))
+		return fmt.Errorf("packs add: cannot derive a pack name from %s; pass --name", maskSourcePath(source))
 	}
 	if err := validatePackName(name); err != nil {
 		if nameOverride != "" {
 			return errs.Coded(errs.CodeFlagConflict, "%w", err)
 		}
-		return err
+		// The name came from the path, which a token can ride in.
+		return fmt.Errorf("packs add: the last part of the path of %s is not a pack name; pass --name", maskSourcePath(source))
 	}
 	if !isLocalSource(src) {
 		if folder, ok := bareLocalFolder(source, src); ok {
@@ -512,10 +522,12 @@ func reportEmptyPackUpdate(root, only string, out io.Writer) error {
 }
 
 // sourceCredentialError refuses a source that sourcePassword flags. It
-// names the host only, so the credential is not printed again.
+// names the host only, cut at the first character a host name cannot
+// hold, so neither the credential nor a token written after the host is
+// printed.
 func sourceCredentialError(host string) error {
-	if at, _ := sourceQuery(host); at >= 0 {
-		host = host[:at]
+	if end := strings.IndexFunc(host, func(r rune) bool { return !isHostNameRune(r) }); end >= 0 {
+		host = host[:end]
 	}
 	return fmt.Errorf("packs add: the source holds a user name or password for host %s, and %s would record it; "+
 		"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
@@ -616,10 +628,13 @@ func checkPacksDirInsideProject(root string) error {
 
 func checkLockedSource(root, source string) error {
 	if strings.HasPrefix(source, "-") {
-		return fmt.Errorf("source %q must not start with -", maskSourcePassword(source))
+		return fmt.Errorf("source %s must not start with -", maskSourcePath(source))
 	}
 	if isLocalSource(source) {
 		return checkLocalSource(root, source)
+	}
+	if hasControl(source) {
+		return errSourceControl
 	}
 	if err := checkSourceQuery(source); err != nil {
 		return err
@@ -635,11 +650,11 @@ func checkLockedSource(root, source string) error {
 		return nil
 	case strings.HasPrefix(repo, "git@"):
 		if !isSCPLikeSource(repo) {
-			return fmt.Errorf("source %q must have the form git@host:path", maskSourcePassword(source))
+			return fmt.Errorf("source %s must have the form git@host:path", maskSourcePath(source))
 		}
 		return nil
 	case strings.Contains(repo, "://") || strings.Contains(repo, "::"):
-		return fmt.Errorf("source %q: only https://, ssh://, git@host:path, and local folders are allowed", maskSourcePassword(source))
+		return fmt.Errorf("source %s: only https://, ssh://, git@host:path, and local folders are allowed", maskSourcePath(source))
 	}
 	return nil
 }
@@ -698,6 +713,9 @@ func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string)
 	if latest || p.Sha == "" || isLocalSource(p.Source) {
 		return fetchPack(ctx, p.Source, p.Ref, dest)
 	}
+	if !isCommitHash(p.Sha) {
+		return "", fmt.Errorf("%w; run `agnostic-ai packs update --latest %s` to move to the newest commit of its ref", errShaNotACommit, p.Name)
+	}
 	sha, err := gitFetchCommit(ctx, p.Source, p.Sha, dest)
 	if err == nil {
 		return sha, nil
@@ -711,7 +729,7 @@ func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string)
 	// A server on the old wire protocol refuses a fetch by commit unless
 	// that commit is a branch or tag tip, so try the ref and keep it only
 	// when it still points at the recorded commit.
-	if isCommitHash(p.Sha) && os.RemoveAll(dest) == nil {
+	if os.RemoveAll(dest) == nil {
 		tip, cloneErr := gitClone(ctx, p.Source, p.Ref, dest)
 		if errors.Is(cloneErr, context.Canceled) {
 			return "", cloneErr
@@ -727,7 +745,7 @@ func fetchLockedPack(ctx context.Context, p packEntry, latest bool, dest string)
 		return "", err
 	}
 	_ = os.RemoveAll(dest)
-	return "", fmt.Errorf("restore recorded commit %s: %w; run `agnostic-ai packs update --latest %s` to move to the newest commit of its ref", short(p.Sha), err, p.Name)
+	return "", fmt.Errorf("restore recorded commit %s (run `agnostic-ai packs update --latest %s` to move to the newest commit of its ref): %w", short(p.Sha), p.Name, err)
 }
 
 // packsStatusf prints the line that reports a finished add, remove or
@@ -741,7 +759,7 @@ func packsStatusf(out io.Writer, format string, a ...any) {
 
 func reportPackUpdate(out io.Writer, p packEntry, sha string) {
 	switch {
-	case p.Sha != "" && sha != "" && p.Sha != sha:
+	case isCommitHash(p.Sha) && sha != "" && p.Sha != sha:
 		packsStatusf(out, "✓ updated %s from %s to %s\n", printableArg(p.Name), printableArg(short(p.Sha)), short(sha))
 	case sha != "":
 		packsStatusf(out, "✓ updated %s at %s\n", printableArg(p.Name), short(sha))
@@ -1023,16 +1041,8 @@ func gitCloneRepo(ctx context.Context, source, ref, dest string) (string, error)
 	if err := checkRef(ref); err != nil {
 		return "", err
 	}
-	cloneURL := gitSourceURL(source)
-	if err := runCmd(ctx, gitCloneArgs(cloneURL, ref, dest)...); err != nil {
-		if errors.Is(err, context.Canceled) || ctx.Err() != nil {
-			return "", err
-		}
-		// Git already printed why it failed; its exit status adds nothing.
-		if _, ok := errors.AsType[*exec.ExitError](err); ok {
-			return "", &plainError{msg: "git clone failed (see the git output above)", err: err}
-		}
-		return "", fmt.Errorf("git clone: %w", err)
+	if err := runSourceGit(ctx, "clone", source, gitCloneArgs(gitSourceURL(source), ref, dest)...); err != nil {
+		return "", err
 	}
 	sha, err := captureCmd(ctx, dest, "rev-parse", "HEAD")
 	if err != nil {
@@ -1069,20 +1079,17 @@ func gitFetchCommit(ctx context.Context, source, sha, dest string) (string, erro
 
 func gitFetchRepoCommit(ctx context.Context, source, sha, dest string) (string, error) {
 	if !isCommitHash(sha) {
-		return "", fmt.Errorf("%q is not a commit hash", sha)
+		return "", errShaNotACommit
 	}
-	steps := []struct {
-		name string
-		args []string
-	}{
-		{"init", initArgs(sha, dest)},
-		{"fetch", []string{"-C", dest, "-c", "protocol.ext.allow=never", "fetch", "--quiet", "--depth", "1", "--", gitSourceURL(source), sha}},
-		{"checkout", []string{"-C", dest, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"}},
+	if err := runCmd(ctx, initArgs(sha, dest)...); err != nil {
+		return "", fmt.Errorf("git init: %w", err)
 	}
-	for _, step := range steps {
-		if err := runCmd(ctx, step.args...); err != nil {
-			return "", fmt.Errorf("git %s: %w", step.name, err)
-		}
+	fetch := []string{"-C", dest, "-c", "protocol.ext.allow=never", "fetch", "--quiet", "--depth", "1", "--", gitSourceURL(source), sha}
+	if err := runSourceGit(ctx, "fetch", source, fetch...); err != nil {
+		return "", err
+	}
+	if err := runCmd(ctx, "-C", dest, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"); err != nil {
+		return "", fmt.Errorf("git checkout: %w", err)
 	}
 	got, err := captureCmd(ctx, dest, "rev-parse", "HEAD")
 	if err != nil {
@@ -1104,6 +1111,10 @@ func initArgs(sha, dest string) []string {
 	return []string{"init", "--quiet", dest}
 }
 
+// errShaNotACommit names no part of the recorded commit, which a cloned
+// project's lockfile can fill with anything.
+var errShaNotACommit = errors.New("the recorded commit is not a commit hash of 40 or 64 hex digits")
+
 func isCommitHash(s string) bool {
 	if len(s) != 40 && len(s) != 64 {
 		return false
@@ -1121,6 +1132,101 @@ func runCmd(ctx context.Context, args ...string) error {
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 	return runPackGit(ctx, cmd)
+}
+
+// runSourceGit runs a Git command that is given source, and keeps what
+// Git prints off the terminal: Git quotes the repository path as written,
+// or as an insteadOf rule rewrote it, and a token can ride in any part of
+// that path. On failure the error names the source as maskSourcePath
+// shows it, with Git's reason. Git still asks for a password on the
+// terminal itself.
+func runSourceGit(ctx context.Context, op, source string, args ...string) error {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	var out packGitOutput
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := runPackGit(ctx, cmd)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, context.Canceled) || ctx.Err() != nil {
+		return err
+	}
+	shown := maskSourcePath(source)
+	msg := fmt.Sprintf("git %s of %s failed", op, shown)
+	if reason := gitReason(out.String(), source, shown); reason != "" {
+		msg += ":\n" + reason
+	}
+	return &plainError{msg: msg, err: err}
+}
+
+// gitReason is what Git printed, with every spelling of source it can
+// hold shown as shown: the source and the URL Git was given, the path
+// after the host, and the span Git quotes, which holds the URL after an
+// insteadOf rule rewrote it. That span opens at the first quote after a
+// space and closes at the last quote before a space, a colon or the end
+// of the line, so a quote inside the path stays inside it and a word
+// such as "couldn't" is kept.
+func gitReason(output, source, shown string) string {
+	cloneURL := gitSourceURL(source)
+	typed := []string{cloneURL, source}
+	if _, rest, ok := strings.Cut(cloneURL, "://"); ok {
+		// A short path would match ordinary words in Git's reason.
+		if _, path, ok := strings.Cut(rest, "/"); ok && len(path) >= 8 {
+			typed = append(typed, path)
+		}
+	}
+	var reason []string
+	for _, line := range strings.FieldsFunc(output, func(r rune) bool { return r == '\n' || r == '\r' }) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "Cloning into ") {
+			continue
+		}
+		for _, t := range typed {
+			line = strings.ReplaceAll(line, t, shown)
+		}
+		if first, last := gitQuotedSpan(line); first >= 0 {
+			line = line[:first] + "'" + shown + "'" + line[last+1:]
+		}
+		reason = append(reason, line)
+		if len(reason) == maxGitReasonLines {
+			break
+		}
+	}
+	return strings.Join(reason, "\n")
+}
+
+const maxGitReasonLines = 10
+
+// gitQuotedSpan returns where the span Git quotes opens and closes, or -1.
+func gitQuotedSpan(line string) (first, last int) {
+	first = -1
+	for i := range len(line) {
+		if line[i] == '\'' && (i == 0 || line[i-1] == ' ') {
+			first = i
+			break
+		}
+	}
+	if first < 0 {
+		return -1, -1
+	}
+	for j := len(line) - 1; j > first; j-- {
+		if line[j] == '\'' && (j == len(line)-1 || line[j+1] == ' ' || line[j+1] == ':') {
+			return first, j
+		}
+	}
+	return -1, -1
+}
+
+// packGitOutput keeps the first 64 KiB Git prints, so a server that sends
+// endless text cannot fill memory.
+type packGitOutput struct{ bytes.Buffer }
+
+func (o *packGitOutput) Write(p []byte) (int, error) {
+	if room := 64<<10 - o.Len(); room > 0 {
+		_, _ = o.Buffer.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
 }
 
 func captureCmd(ctx context.Context, dir string, args ...string) (string, error) {
@@ -1261,6 +1367,14 @@ func checkSourceQuery(source string) error {
 	return nil
 }
 
+// errSourceControl names no part of the source: Git would quote a line
+// break in it across two lines of its output, out of reach of gitReason.
+var errSourceControl = errors.New("the source must not hold a control character, such as a line break")
+
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsControl)
+}
+
 func sourceHasQuery(s string) bool {
 	at, _ := sourceQuery(s)
 	return at >= 0
@@ -1271,6 +1385,9 @@ func sourceHasQuery(s string) bool {
 func checkRef(ref string) error {
 	if strings.HasPrefix(ref, "-") {
 		return errors.New("the ref must not start with -")
+	}
+	if hasControl(ref) {
+		return errors.New("the ref must not hold a control character")
 	}
 	if refHasQuery(ref) {
 		return errors.New("the ref must not hold ?")
@@ -1327,6 +1444,76 @@ func maskSourcePassword(s string) string {
 	masked := cloneURL[:start] + shown + cloneURL[start+len(user):]
 	// Drop the scheme gitSourceURL added, which the user did not write.
 	return masked[len(cloneURL)-len(s):]
+}
+
+// maskSourcePath is maskSourcePassword showing only the scheme, the user
+// part and the host of a Git source, and *** for the rest. A refusal or a
+// failed fetch names the source this way, since a token can ride in the
+// path or the folder in a spelling no check can tell from a real name.
+// The host is cut at the first character a host name cannot hold, and an
+// unknown scheme is shown as ***.
+func maskSourcePath(s string) string {
+	if strings.HasPrefix(s, "-") {
+		return "***"
+	}
+	if isLocalSource(s) {
+		return s
+	}
+	rest := maskSourcePassword(s)
+	// The short ssh form has its path after the first ":", which may hold
+	// "@" or only digits.
+	if after, ok := strings.CutPrefix(rest, "git@"); ok {
+		host, _, hasPath := strings.Cut(after, ":")
+		if end := strings.IndexFunc(host, func(r rune) bool { return !isHostNameRune(r) }); end >= 0 {
+			return "git@" + host[:end] + ":***"
+		}
+		if hasPath {
+			return "git@" + host + ":***"
+		}
+		return "git@" + host
+	}
+	shown := ""
+	if scheme, after, ok := strings.Cut(rest, "://"); ok {
+		switch strings.ToLower(scheme) {
+		case "https", "http", "ssh", "git", "file":
+			shown = scheme + "://"
+		default:
+			shown = "***://"
+		}
+		rest = after
+	}
+	authority := rest
+	if slash := strings.IndexByte(authority, '/'); slash >= 0 {
+		authority = authority[:slash]
+	}
+	if at := strings.LastIndexByte(authority, '@'); at >= 0 {
+		shown += rest[:at+1]
+		rest = rest[at+1:]
+	}
+	host := len(rest)
+	for i, r := range rest {
+		if !isHostNameRune(r) {
+			host = i
+			break
+		}
+	}
+	shown += rest[:host]
+	rest = rest[host:]
+	if port, after, ok := strings.Cut(rest, ":"); ok && port == "" {
+		digits, _, _ := strings.Cut(after, "/")
+		if digits != "" && strings.Trim(digits, "0123456789") == "" {
+			shown += ":" + digits
+			rest = after[len(digits):]
+		}
+	}
+	if rest == "" {
+		return shown
+	}
+	return shown + "/***"
+}
+
+func isHostNameRune(r rune) bool {
+	return r == '.' || r == '-' || r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 }
 
 // derivePackName picks an install directory name from a source string.

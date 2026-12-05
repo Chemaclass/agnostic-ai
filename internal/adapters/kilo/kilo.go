@@ -132,7 +132,8 @@
 // Stdio entries combine `command` + `args` into one `command` array
 // and set `"type": "local"`; HTTP / SSE / remote entries render as
 // `{"type": "remote", "url": ..., "headers": {...}}`. `environment`
-// (not `env`) carries a stdio server's environment variables. A spec's
+// (not `env`) carries a stdio server's environment variables, and `cwd`
+// its working directory. A spec's
 // `disabled: true` writes `"enabled": false`, the key Kilo Code's own
 // documented MCP example carries; `disabled` itself is never written,
 // and an enabled server (the common case) gets no explicit key at all.
@@ -671,6 +672,15 @@ func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 		}
 		out["type"] = "local"
 		out["command"] = combineCommand(cmd, e.Meta)
+		switch cwd := e.Meta["cwd"].(type) {
+		case nil:
+		case string:
+			if cwd != "" {
+				out["cwd"] = cwd
+			}
+		default:
+			emit.FirstNotes(collectors).Project("kilo: MCP " + e.Name + " cwd must be a string, so sync leaves it out and Kilo starts the server in the workspace")
+		}
 		if env := emit.StringMap(e.Meta["env"]); len(env) > 0 {
 			out["environment"] = env
 		}
@@ -681,6 +691,9 @@ func buildMCPEntry(e spec.Entry, collectors ...*emit.Notes) map[string]any {
 		}
 		out["type"] = "remote"
 		out["url"] = url
+		if cwd, set := e.Meta["cwd"]; set && cwd != nil && cwd != "" {
+			emit.FirstNotes(collectors).Project("kilo: MCP " + e.Name + " sets cwd, which has no effect on a remote server, so sync leaves it out")
+		}
 		if oauth, ok := e.Meta["oauth"].(bool); ok && !oauth {
 			out["oauth"] = false
 		}

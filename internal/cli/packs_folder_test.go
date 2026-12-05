@@ -359,8 +359,8 @@ func TestPacksAdd_AFileLinkOutOfAGitFolderIsRefused(t *testing.T) {
 	var out bytes.Buffer
 	err := runPacksAdd(t.Context(), root, gitPackFolderSource, "demo", &out)
 
-	if err == nil || !strings.Contains(err.Error(), "rules/leak.md") || !strings.Contains(err.Error(), gitPackFolderSource) {
-		t.Fatalf("err = %v, want a refusal that names the link and the source", err)
+	if err == nil || !strings.Contains(err.Error(), "rules/leak.md") || !strings.Contains(err.Error(), "example.test/***") {
+		t.Fatalf("err = %v, want a refusal that names the link and the masked source", err)
 	}
 	if _, err := os.Stat(filepath.Join(root, packsDir, "demo")); !os.IsNotExist(err) {
 		t.Errorf("a refused add installed the pack, stat err=%v", err)
@@ -375,8 +375,8 @@ func TestPacksAdd_AGitFolderTheRepositoryLacksIsNamed(t *testing.T) {
 	var out bytes.Buffer
 	err := runPacksAdd(t.Context(), root, gitPackSource+"//sub/missing", "demo", &out)
 
-	if err == nil || !strings.Contains(err.Error(), "sub/missing") || strings.Contains(err.Error(), packStagePrefix) {
-		t.Fatalf("err = %v, want one that names the folder and no staging path", err)
+	if err == nil || !strings.Contains(err.Error(), "no such folder as the one after //") || strings.Contains(err.Error(), "sub/missing") || strings.Contains(err.Error(), packStagePrefix) {
+		t.Fatalf("err = %v, want one that names no folder and no staging path", err)
 	}
 }
 
@@ -487,7 +487,7 @@ func TestPacksAdd_ABadGitFolderIsNamedBeforeThePackNameIsDerived(t *testing.T) {
 	}
 }
 
-func TestPacksUpdate_ARefusedSchemeIsNamedWithItsFolder(t *testing.T) {
+func TestPacksUpdate_ARefusedSchemeIsNamedWithoutItsPath(t *testing.T) {
 	root := testutil.TempCwd(t)
 	source := "git://example.test/acme/lib//agents/pack"
 	writeLock(t, root, packEntry{Name: "demo", Source: source, Sha: strings.Repeat("0", 40)})
@@ -495,8 +495,8 @@ func TestPacksUpdate_ARefusedSchemeIsNamedWithItsFolder(t *testing.T) {
 	var out bytes.Buffer
 	err := runPacksUpdate(t.Context(), root, "", false, &out)
 
-	if err == nil || !strings.Contains(err.Error(), `"`+source+`"`) {
-		t.Fatalf("err = %v, want a refusal that names the whole source", err)
+	if err == nil || !strings.Contains(err.Error(), "source git://example.test/***:") || strings.Contains(err.Error(), "acme") {
+		t.Fatalf("err = %v, want a refusal that names the scheme and host only", err)
 	}
 }
 
@@ -577,7 +577,7 @@ func TestPacksUpdate_ARefusedGitFolderHidesTheCredentialOfItsSource(t *testing.T
 			var out bytes.Buffer
 			err := runPacksUpdate(t.Context(), root, "", false, &out)
 
-			if err == nil || !strings.Contains(err.Error(), "https://***@"+gitPackSource+"//"+folder) {
+			if err == nil || !strings.Contains(err.Error(), "https://***@example.test/***") {
 				t.Fatalf("err = %v, want a refusal that names the source with its user part hidden", err)
 			}
 			if strings.Contains(err.Error()+out.String(), secret) {

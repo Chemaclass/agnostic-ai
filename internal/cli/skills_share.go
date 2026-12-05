@@ -433,7 +433,7 @@ func copyRegularTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -558,7 +558,7 @@ func (st *sharedSkillsState) folderIsRendered(dir string, checkBytes bool) bool 
 		if !checkBytes {
 			return nil
 		}
-		data, err := os.ReadFile(p)
+		data, err := readRegular(p)
 		if err != nil || !rendered[string(data)] {
 			return errNotRendered
 		}

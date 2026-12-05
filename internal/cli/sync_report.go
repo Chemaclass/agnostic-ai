@@ -330,7 +330,7 @@ func entrySum(e spec.Entry) string {
 			if err != nil || d.IsDir() {
 				return nil
 			}
-			data, err := os.ReadFile(p)
+			data, err := readRegular(p)
 			if err != nil {
 				return nil
 			}

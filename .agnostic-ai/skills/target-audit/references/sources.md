@@ -175,9 +175,9 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - changelog: https://docs.warp.dev/changelog/2026.md (dated release entries; advance the year when a new annual page appears) · https://docs.warp.dev/changelog.md (year index, retained to detect new annual pages; the old getting-started path redirects here)
 - schema: https://www.schemastore.org/warp-workflows.json
 - watch: a native rules-dir surface (today: AGENTS.md, `.agents/skills/`, workflows, `.warp/.mcp.json`); another move of the MCP page (it 308s from `/knowledge-and-collaboration/mcp`); whether either MCP table gains `description`, `disabled` or `roots`.
-- fact: Warp indexes ten default skill directories, `.agents/skills/` recommended (#590). `.opencode/skills/` is one, so Warp reads OpenCode skills with no extra write. Native `.agents/skills/` folders with bundled assets import (#765).
+- fact: Warp indexes eleven default skill directories, `.agents/skills/` recommended (#590); `.kiro/skills/` is the eleventh (#4689). `.opencode/skills/` is one, so Warp reads OpenCode skills with no extra write. Native `.agents/skills/` folders with bundled assets import (#765).
 - fact: Warp also loads project MCP servers from Claude Code's `.mcp.json`, Codex's `.codex/config.toml` and `.agents/.mcp.json`, each needing explicit approval. No same-name dedupe is documented (#1158).
-- trap: the env var is `WARP_SKILL_DIRS`, not `SKILLS_DIRS` (#663). It serves Cloud agents indexing skills outside the repo. It does not extend the ten defaults.
+- trap: the env var is `WARP_SKILL_DIRS`, not `SKILLS_DIRS` (#663). It serves Cloud agents indexing skills outside the repo. It does not extend the eleven defaults.
 - fact: the MCP command table has `command`/`args`/`env`/`working_directory` (Warp's name for `cwd`, #606). The URL table has only `url`/`headers`, no discriminant (#592).
 - decision: we emit no `description`, `disabled` or `roots` (#641). `disabled` raises a coverage note; the other two go through `x-warp`.
 

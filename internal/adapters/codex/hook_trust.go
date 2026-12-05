@@ -309,6 +309,13 @@ func normalizeTrustHandler(event string, raw map[string]any, platform string) (m
 		}
 		normalized["statusMessage"] = value
 	}
+	if value := raw["onFailure"]; value != nil {
+		policy, ok := value.(string)
+		if !ok || (policy != "continue" && policy != "block") {
+			return nil, "", errors.New("onFailure must be continue or block")
+		}
+		normalized["onFailure"] = policy
+	}
 	if kind == "mcp_tool" {
 		if event == "SessionEnd" {
 			return nil, "", nil

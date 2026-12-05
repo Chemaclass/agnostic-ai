@@ -51,8 +51,12 @@ type importSpecFileFilter interface {
 // syncedSpecFileSums records only files a target rendered, retaining
 // unchanged provenance for targets this sync did not cover.
 func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle, targets []string, cfg *config.Config) map[string]specFileSum {
-	return syncedSpecFileSumsFrom(root, prev, b, targets, cfg, os.ReadFile)
+	return syncedSpecFileSumsFrom(root, prev, b, targets, cfg, readRegular)
 }
+
+// readRegular reads a file the way the load did: never a pipe or a
+// device, which a file swapped in after the load could be.
+func readRegular(path string) ([]byte, error) { return config.ReadRegularFile(path, 0) }
 
 // syncedSpecFileSumsFrom reads spec bytes through read, which a web
 // preview points at its planned source files.

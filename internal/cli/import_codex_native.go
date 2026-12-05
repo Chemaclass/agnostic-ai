@@ -586,7 +586,7 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 			return nil
 		}
 		target := filepath.Join(dst, rel)
-		if info.IsDir() || !info.Mode().IsRegular() || isSyncBackup(path) {
+		if info.IsDir() || !info.Mode().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		if _, err := os.Stat(target); err == nil {
@@ -614,7 +614,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		if !entry.Type().IsRegular() || isSyncBackup(path) {
+		if !entry.Type().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(src, path)
@@ -745,6 +745,9 @@ type codexHookEntry struct {
 	// round-trips it (learn.chatgpt.com/docs/hooks documents
 	// `async = true` as the inline-TOML spelling). See #636.
 	Async bool `toml:"async"`
+	// OnFailure is Codex's `onFailure` ("continue" or "block"); "block"
+	// becomes the spec's `failClosed: true`.
+	OnFailure string `toml:"onFailure"`
 	// Type, Server, Tool, and Input carry an mcp_tool hook
 	// (learn.chatgpt.com/docs/hooks). readCodexConfigTOML's own
 	// `if h.Command == "" { continue }` filter (in addCodexTOMLHook)
@@ -983,6 +986,7 @@ func mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) err
 						Input:         h.Input,
 						Timeout:       h.Timeout,
 						StatusMessage: h.StatusMessage,
+						OnFailure:     h.OnFailure,
 					}
 					mergeCodexHookSlot(hooks, k, event, entry)
 					continue
@@ -1008,6 +1012,7 @@ func mergeCodexHooksJSON(root string, hooks map[codexHookKey]*codexHookSlot) err
 					CommandWindows:         h.CommandWindows,
 					AdditionalContextLimit: h.AdditionalContextLimit,
 					Async:                  h.Async,
+					OnFailure:              h.OnFailure,
 				}
 				mergeCodexHookSlot(hooks, k, event, entry)
 			}
@@ -1086,6 +1091,9 @@ func writeCodexHooksFromMap(hooks map[codexHookKey]*codexHookSlot, dstDir string
 			if h.Async {
 				doc["async"] = true
 			}
+		}
+		if h.OnFailure == "block" {
+			doc["failClosed"] = true
 		}
 		if h.Matcher != "" {
 			doc["matcher"] = h.Matcher

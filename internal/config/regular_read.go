@@ -1,0 +1,84 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+)
+
+// ErrNotRegularFile is why a read turned away a pipe, socket or device.
+var ErrNotRegularFile = errors.New("it is a pipe or a device, not a file")
+
+// FileTooLargeError is the refusal for a file over the byte limit of its
+// reader. Exact is false when the file grew past the limit while it was
+// read, so Size is only a lower bound.
+type FileTooLargeError struct {
+	Size, Limit int64
+	Exact       bool
+}
+
+func (e *FileTooLargeError) Error() string {
+	more := ""
+	if !e.Exact {
+		more = "at least "
+	}
+	return fmt.Sprintf("it is %s%d bytes, over the limit of %d bytes", more, e.Size, e.Limit)
+}
+
+// irregularMode is what an open can wait on or never finish reading.
+// Since Go 1.23 a Windows reparse point that is no link, as a cloud
+// drive uses for a file it keeps online, reports as irregular, yet it
+// reads, so only these types are turned away.
+const irregularMode = fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice
+
+// ReadRegularFile reads the file at path, following links, and refuses a
+// pipe, socket or device with ErrNotRegularFile, and a file over limit
+// bytes with *FileTooLargeError; a limit of 0 or less sets none. The
+// type is checked before the open, so a pipe is not waited on, and again
+// on the open handle, so a file swapped for a pipe in between is caught
+// too. The open does not block, and the read stops one byte past limit
+// whatever the file grows to. Errors do not name path, except the
+// ones the open itself gives.
+func ReadRegularFile(path string, limit int64) ([]byte, error) {
+	if info, err := os.Stat(path); err == nil && info.Mode()&irregularMode != 0 {
+		return nil, ErrNotRegularFile
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	return readOpenFile(file, limit)
+}
+
+// readOpenFile is ReadRegularFile for a file that is already open.
+func readOpenFile(file *os.File, limit int64) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&irregularMode != 0 {
+		return nil, ErrNotRegularFile
+	}
+	if limit <= 0 {
+		return io.ReadAll(file)
+	}
+	if info.Mode().IsRegular() && info.Size() > limit {
+		return nil, &FileTooLargeError{Size: info.Size(), Limit: limit, Exact: true}
+	}
+	return readLimited(file, limit)
+}
+
+// readLimited reads r to its end, or one byte past limit.
+func readLimited(r io.Reader, limit int64) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, &FileTooLargeError{Size: int64(len(data)), Limit: limit}
+	}
+	return data, nil
+}

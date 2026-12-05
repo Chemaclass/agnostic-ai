@@ -2,7 +2,6 @@ package authority
 
 import (
 	"bytes"
-	"os"
 
 	"go.yaml.in/yaml/v3"
 
@@ -35,7 +34,7 @@ func (li *lineIndex) doc(e spec.Entry) *specDoc {
 		return d
 	}
 	li.docs[e.Path] = nil
-	data, err := os.ReadFile(e.Path)
+	data, err := spec.ReadFile(e.Path)
 	if err != nil {
 		return nil
 	}

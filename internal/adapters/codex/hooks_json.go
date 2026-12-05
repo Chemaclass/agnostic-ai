@@ -33,7 +33,7 @@ func emitHooksJSON(sess *emit.Session, hooks []spec.Entry, cfg *config.Config, d
 	path := HooksFilePath(cfg)
 	var planned any
 	var body []byte
-	if doc := buildHooksJSON(hooks); doc != nil {
+	if doc := buildHooksJSON(hooks, sess.Notes()); doc != nil {
 		var err error
 		if body, err = emit.MarshalJSONIndent(doc); err != nil {
 			return err
@@ -107,6 +107,10 @@ type hookEntry interface {
 type hookBase struct {
 	Timeout       int    `json:"timeout,omitempty"`
 	StatusMessage string `json:"statusMessage,omitempty"`
+	// OnFailure is "block" for a portable `failClosed: true`: a failed
+	// synchronous hook then blocks the action (HookFailurePolicy in
+	// developers.openai.com/codex/config-schema.json, Codex CLI 0.173.0).
+	OnFailure string `json:"onFailure,omitempty"`
 }
 
 type hookCommandEntry struct {
@@ -148,7 +152,9 @@ func (hookMCPToolEntry) isHookEntry() {}
 // for a command hook, or "server\x00tool" for an mcp_tool hook, so the
 // two shapes never collide even when both fields happen to be empty
 // (both are filtered out before a key is ever created).
-func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
+func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
+	notes := emit.FirstNotes(collectors)
+	asyncFailClosed := 0
 	// handler tells a blocking command hook from an async one.
 	type key struct{ event, kind, identity, handler string }
 	type accum struct {
@@ -157,6 +163,7 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		matcherOrder           []string
 		everyTool              bool
 		timeout                int
+		onFailure              string
 		statusMessage          string
 		commandWindows         string
 		additionalContextLimit *int
@@ -175,6 +182,15 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		matcher, _ := h.Meta["matcher"].(string)
 		timeout := hookIntMeta(h.Meta, "timeout")
 		statusMessage, _ := h.Meta["statusMessage"].(string)
+		onFailure := ""
+		if emit.HookBoolMeta(h.Meta, "failClosed") {
+			onFailure = "block"
+			if slices.Contains(noFailureBlockEvents, event) {
+				// Codex skips the whole hook when onFailure block is set here.
+				onFailure = ""
+				asyncFailClosed++
+			}
+		}
 
 		// An mcp_tool hook calls a tool on an already-connected MCP
 		// server instead of running a shell command, so it carries no
@@ -188,10 +204,10 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 				continue
 			}
 			input, _ := h.Meta["input"].(map[string]any)
-			k := key{event: event, kind: "mcp_tool", identity: server + "\x00" + tool}
+			k := key{event: event, kind: "mcp_tool", identity: server + "\x00" + tool, handler: onFailure}
 			a, ok := byKey[k]
 			if !ok {
-				a = &accum{kind: "mcp_tool", matchers: map[string]bool{}, server: server, tool: tool}
+				a = &accum{kind: "mcp_tool", matchers: map[string]bool{}, server: server, tool: tool, onFailure: onFailure}
 				byKey[k] = a
 				keyOrder = append(keyOrder, k)
 			}
@@ -216,15 +232,20 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		commandWindows := specCommandWindows(h)
 		additionalContextLimit := hookIntMetaPtr(h.Meta, "additionalContextLimit")
 		async := emit.HookBoolMeta(h.Meta, "async")
+		if async && onFailure != "" {
+			// Codex limits onFailure to synchronous hooks.
+			onFailure = ""
+			asyncFailClosed++
+		}
 		for _, raw := range emit.HookCommands(h.Meta["command"]) {
 			cmd := specCommand(h, raw)
 			// A blocking spec and an async one never share a handler:
 			// merged, a guard took the `async` of a logging hook and
 			// stopped blocking.
-			k := key{event: event, kind: "command", identity: cmd, handler: strconv.FormatBool(async)}
+			k := key{event: event, kind: "command", identity: cmd, handler: strconv.FormatBool(async) + onFailure}
 			a, ok := byKey[k]
 			if !ok {
-				a = &accum{kind: "command", matchers: map[string]bool{}}
+				a = &accum{kind: "command", matchers: map[string]bool{}, onFailure: onFailure}
 				byKey[k] = a
 				keyOrder = append(keyOrder, k)
 			}
@@ -255,6 +276,8 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		}
 	}
 
+	notes.FieldNoOp(target, spec.KindHook, "failClosed", asyncFailClosed,
+		"Codex applies onFailure block to synchronous command and MCP tool hooks, and skips the hook on SessionEnd, PreModelRequest and PostModelRequest; use a synchronous hook on another event for a failure gate")
 	if len(byKey) == 0 {
 		return nil
 	}
@@ -286,7 +309,7 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 				Server:   a.server,
 				Tool:     a.tool,
 				Input:    a.input,
-				hookBase: hookBase{Timeout: a.timeout, StatusMessage: a.statusMessage},
+				hookBase: hookBase{Timeout: a.timeout, StatusMessage: a.statusMessage, OnFailure: a.onFailure},
 			})
 			continue
 		}
@@ -298,7 +321,7 @@ func buildHooksJSON(hooks []spec.Entry) *hooksDoc {
 		g.Hooks = append(g.Hooks, hookCommandEntry{
 			Type:                   "command",
 			Command:                emit.ExportHookTarget(k.identity, target),
-			hookBase:               hookBase{Timeout: a.timeout, StatusMessage: a.statusMessage},
+			hookBase:               hookBase{Timeout: a.timeout, StatusMessage: a.statusMessage, OnFailure: a.onFailure},
 			CommandWindows:         commandWindows,
 			AdditionalContextLimit: a.additionalContextLimit,
 			Async:                  a.async,
@@ -472,6 +495,11 @@ func hookIntMetaPtr(meta map[string]any, key string) *int {
 	}
 	return &value
 }
+
+// noFailureBlockEvents are the events where Codex refuses `onFailure: "block"`
+// and skips the hook: "onFailure:block requires a synchronous hook that
+// supports blocking" (codex-rs/hooks/src/engine/discovery.rs).
+var noFailureBlockEvents = []string{"SessionEnd", "PreModelRequest", "PostModelRequest"}
 
 // hookLifecycle is the canonical Codex/Claude lifecycle (Pre before Post,
 // etc.). Events not in it fall through to the tail in first-seen order.

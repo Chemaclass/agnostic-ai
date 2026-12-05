@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -366,5 +367,49 @@ func TestHookTrustFinding_StringTellsHandlersApart(t *testing.T) {
 		if !strings.Contains(got, "doctor --json") {
 			t.Errorf("note does not say where the full command is: %s", got)
 		}
+	}
+}
+
+// Codex's hook identity carries `onFailure` when the hook sets it, "continue"
+// included, and leaves it out when absent (codex-rs/hooks/src/engine/discovery.rs).
+func TestNormalizeTrustHandler_OnFailure(t *testing.T) {
+	for _, handler := range []map[string]any{
+		{"type": "command", "command": "guard"},
+		{"type": "mcp_tool", "server": "s", "tool": "t"},
+	} {
+		got, _, err := normalizeTrustHandler("PreToolUse", handler, "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := got["onFailure"]; ok {
+			t.Errorf("absent onFailure must stay out of the identity: %v", got)
+		}
+		for _, value := range []string{"block", "continue"} {
+			withValue := map[string]any{"onFailure": value}
+			maps.Copy(withValue, handler)
+			got, _, err := normalizeTrustHandler("PreToolUse", withValue, "linux")
+			if err != nil || got["onFailure"] != value {
+				t.Errorf("%v onFailure %q: got %v, %v", handler["type"], value, got, err)
+			}
+		}
+		bad := map[string]any{"onFailure": "stop"}
+		maps.Copy(bad, handler)
+		if _, _, err := normalizeTrustHandler("PreToolUse", bad, "linux"); err == nil {
+			t.Errorf("%v: onFailure stop must be rejected", handler["type"])
+		}
+		bad["onFailure"] = true
+		if _, _, err := normalizeTrustHandler("PreToolUse", bad, "linux"); err == nil {
+			t.Errorf("%v: non-string onFailure must be rejected", handler["type"])
+		}
+	}
+}
+
+func TestHookTrust_OnFailureChangesTheHash(t *testing.T) {
+	plain, _, _ := normalizeTrustHandler("PreToolUse", map[string]any{"type": "command", "command": "guard"}, "linux")
+	blocking, _, _ := normalizeTrustHandler("PreToolUse", map[string]any{"type": "command", "command": "guard", "onFailure": "block"}, "linux")
+	a, _ := hookTrustHash(plain)
+	b, _ := hookTrustHash(blocking)
+	if a == b {
+		t.Error("onFailure block must change the trust hash")
 	}
 }

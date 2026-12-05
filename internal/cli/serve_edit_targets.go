@@ -37,7 +37,7 @@ func (h *editHandler) defaultTargets() []string {
 // list when it sets none; listed says which.
 func (h *editHandler) teamTargets() (list []string, listed bool, err error) {
 	team, _ := h.builtinsConfigFiles()
-	data, err := os.ReadFile(team)
+	data, err := readRegular(team)
 	if os.IsNotExist(err) {
 		return h.defaultTargets(), false, nil
 	}
@@ -85,7 +85,7 @@ type targetsRequest struct {
 // it matches.
 func (h *editHandler) targetsEdit(where editAudience, req targetsRequest) (string, func([]byte) ([]byte, error), error) {
 	team, local := h.builtinsConfigFiles()
-	localData, err := os.ReadFile(local)
+	localData, err := readRegular(local)
 	localMissing := os.IsNotExist(err)
 	if err != nil && !localMissing {
 		return "", nil, fmt.Errorf("%s: %w", local, err)
@@ -182,7 +182,7 @@ func (h *editHandler) checkTargetsExpected(name string, reset bool, raw json.Raw
 		return err
 	}
 	_, local := h.builtinsConfigFiles()
-	data, err := os.ReadFile(local)
+	data, err := readRegular(local)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("%s: %w", local, err)
 	}

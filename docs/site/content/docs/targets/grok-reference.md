@@ -63,6 +63,7 @@ Start with the [Grok setup](@/docs/targets/grok.md).
 - Sync adds `AGNOSTIC_AI_TARGET=grok`. Grok provides `CLAUDE_PROJECT_DIR` and `GROK_WORKSPACE_ROOT`.
 - A matcher on `Stop` or `UserPromptSubmit` does nothing and gives a note.
 - Errors fail open. Native explicit denies block, depending on the event.
+- `failClosed: true` writes `"failClosed": true` on the handler (Grok Build 1.0.71), so a timeout, crash, or unreadable output denies the action. Grok applies it to `PreToolUse` and `UserPromptSubmit` only; on other events sync leaves it out and prints a note. Import keeps the key inside `x-grok.hooks`.
 - Portable `on` and `match` hooks are not translated. Use Grok-native events and its reply protocol.
 - Project hooks need Grok's hook trust approval.
 - Windows: a shared script path that needs shell-specific quoting (such as a path with spaces) needs an explicit native wrapper command. Sync refuses a rewrite it cannot preserve. Existing native invocation commands keep their quoting.

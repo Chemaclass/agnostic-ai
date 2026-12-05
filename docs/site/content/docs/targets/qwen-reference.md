@@ -60,6 +60,7 @@ Hooks share `settings.json` under `hooks`.
 
 - Portable `on`, `match`, and `decision: stdout` map to Qwen events, tool names, and blocking decisions.
 - Spec timeouts are seconds. Qwen reads a command hook timeout of 1000 or more as milliseconds. So sync multiplies a spec timeout of 1000 seconds or more by 1000 (`1200` becomes `1200000`), capped at 2147483647 ms (about 24.8 days, the longest delay Qwen can time). Lower values stay as they are.
+- `failClosed: true` writes `"onFailure": "block"` on command and HTTP handlers (Qwen Code 0.29.4), so a failure on `PreToolUse`, `UserPromptSubmit`, or `PermissionRequest` blocks. On other events, on prompt handlers and on async handlers sync leaves it out and prints a note. Import keeps the key inside `x-qwen`. The Qwen hooks page does not list `onFailure` yet; the [0.29.4 release note](https://github.com/QwenLM/qwen-code/releases/tag/v0.29.4) is the source.
 - `x-qwen.timeout` and raw native handler groups are written as given, in Qwen's units.
 - Sync quotes portable arguments into the shell command, because Qwen has no `args` field.
 - Portable hooks that exit 2 block pre-tool, prompt-submit, and stop events. After-tool and after-edit stop further execution. Session-start and session-end keep their native behavior.
