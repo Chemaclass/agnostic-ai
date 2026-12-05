@@ -47,23 +47,27 @@ func CheckLinksInOriginals(copies map[string]string) (restore func()) {
 }
 
 // originalOf returns the path abs, an absolute path in a preview copy,
-// stands for in the folder that copy copies.
+// stands for in the folder that copy copies. Copies can nest, as the
+// copy of a source folder inside the project, so the innermost wins.
 func originalOf(abs string) (string, bool) {
 	previewCopies.mu.RLock()
 	defer previewCopies.mu.RUnlock()
+	best, original := "", ""
 	for _, p := range previewCopies.pairs {
 		rel, err := filepath.Rel(p.copy, abs)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		return filepath.Join(p.original, rel), true
+		if best == "" || len(p.copy) > len(best) {
+			best, original = p.copy, filepath.Join(p.original, rel)
+		}
 	}
-	return "", false
+	return original, best != ""
 }
 
 // checkOriginalRead runs linkedReadTarget's checks on original, the file
-// path at abs in a preview copy stands for, with each root that lies in
-// a copy taken at its original too. It returns only a refusal: the read
+// that path, a file in a preview copy, stands for, with each root that
+// lies in a copy taken at its original too. It returns only a refusal: the read
 // in the copy reports anything else.
 func checkOriginalRead(path, original string, roots []string) error {
 	if _, err := os.Lstat(original); err != nil {
@@ -123,4 +127,23 @@ func ReadsAsLink(path string) bool {
 	}
 	original, ok := originalOf(abs)
 	return ok && IsLink(original)
+}
+
+// PreviewOriginal returns the file path, in a preview copy, stands for in
+// the folder the copy copies, when that file exists there, for a reader
+// whose own check must ask the file the real run reads (see
+// CheckLinksInOriginals). ok is false outside a preview copy.
+func PreviewOriginal(path string) (original string, ok bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	original, ok = originalOf(abs)
+	if !ok {
+		return "", false
+	}
+	if _, err := os.Lstat(original); err != nil {
+		return "", false
+	}
+	return original, true
 }

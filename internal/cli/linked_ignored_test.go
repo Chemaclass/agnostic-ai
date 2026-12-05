@@ -263,3 +263,43 @@ func TestUseDryRun_PlansAnIgnoredLinkToAnIgnoredFile(t *testing.T) {
 		t.Errorf("the plan does not list the linked rule:\n%s", out)
 	}
 }
+
+// A hook script must resolve inside the scripts folder. The copy holds a
+// plain file where the script links into a folder it leaves out, and a
+// link it keeps resolves in the copy, so the folder check is asked at
+// the project's script, as the real run asks it (#4591).
+func TestUseDryRun_RefusesAHookScriptOutsideTheScriptsFolderAsTheRealRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	for _, folder := range []string{"private", "other"} {
+		t.Run(folder, func(t *testing.T) {
+			root, home := useDryRunProject(t)
+			silence(t)
+			gitInit(t, root)
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+			writeFile(t, filepath.Join(root, ".gitignore"), "private/\n")
+			writeFile(t, filepath.Join(root, ".agnostic-ai/hooks/h.yaml"), "name: h\ndescription: A hook.\non: session-start\ncommand: '\"$CLAUDE_PROJECT_DIR/.agnostic-ai/scripts/s.sh\"'\n")
+			script := filepath.Join(root, folder, "s.sh")
+			writeFile(t, script, "#!/bin/sh\necho "+linkedMarker+"\n")
+			link := filepath.Join(root, ".agnostic-ai/scripts/s.sh")
+			testutil.SymlinkOrSkip(t, relativeTo(t, link, script), link)
+			git(t, root, "add", "-f", ".agnostic-ai/scripts/s.sh")
+			before := useStateSnapshot(t, root, home)
+
+			out, err := useOutput(t, "use", "claude", "--dry-run")
+
+			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "outside the scripts directory") {
+				t.Fatalf("want a refusal saying the script is outside the scripts folder, got %v\n%s", err, out)
+			}
+			if strings.Contains(out+err.Error(), linkedMarker) {
+				t.Errorf("the preview prints the refused file's text:\n%s\n%v", out, err)
+			}
+			assertUnchanged(t, before, useStateSnapshot(t, root, home))
+			_, realErr := useOutput(t, "use", "claude")
+			if realErr == nil || realErr.Error() != err.Error() {
+				t.Errorf("the dry run error %q differs from the real run's %v", err, realErr)
+			}
+		})
+	}
+}
