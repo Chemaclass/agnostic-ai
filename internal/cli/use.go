@@ -506,6 +506,11 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 	if path == "" {
 		return false
 	}
+	// A preview copy can hold the file as a link to nothing, as when it
+	// links into .git, so the preview reads the project's file.
+	if original, ok := config.PreviewOriginal(path); ok {
+		path = original
+	}
 	data, err := os.ReadFile(path)
 	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
 }
@@ -540,6 +545,11 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 		return withImportTree(".", func() error {
 			return withImportViewGuard(".", func() error {
 				return withLocalImportGuard(".", cfg, func() error {
+					// As importEach does, a refused link stops the run
+					// before any source writes.
+					if err := checkImportNativeLinks(".", cfg); err != nil {
+						return err
+					}
 					var failures []error
 					// Like import, a run of several sources settles the
 					// entry point warnings once every source has run.
