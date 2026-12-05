@@ -1,0 +1,126 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+// previewCopies holds the preview copies whose link checks also run on
+// the folders they copy (see CheckLinksInOriginals).
+var previewCopies struct {
+	mu    sync.RWMutex
+	pairs []previewCopy
+}
+
+// previewCopy is the root of a preview copy and the folder it copies.
+type previewCopy struct{ copy, original string }
+
+// CheckLinksInOriginals makes the read checks on a file in a preview
+// copy check the same file in the folder it copies first, until the
+// returned func runs. copies maps each copy root to that folder. A
+// preview copy has no .git, so Git ignores nothing there, and it holds
+// a plain file where a link leads into a folder the copy leaves out, so
+// a link the real run refuses would pass in the copy. A refusal there
+// names the file and its target as the real run does. A file the copy
+// holds and the folder does not, such as one the preview wrote, is
+// checked in the copy only. One preview at a time.
+func CheckLinksInOriginals(copies map[string]string) (restore func()) {
+	var pairs []previewCopy
+	for root, original := range copies {
+		root, original = filepath.Clean(root), filepath.Clean(original)
+		pairs = append(pairs, previewCopy{copy: root, original: original})
+		if real, err := filepath.EvalSymlinks(root); err == nil && real != root {
+			pairs = append(pairs, previewCopy{copy: real, original: original})
+		}
+	}
+	previewCopies.mu.Lock()
+	previewCopies.pairs = pairs
+	previewCopies.mu.Unlock()
+	return func() {
+		previewCopies.mu.Lock()
+		previewCopies.pairs = nil
+		previewCopies.mu.Unlock()
+	}
+}
+
+// originalOf returns the path abs, an absolute path in a preview copy,
+// stands for in the folder that copy copies.
+func originalOf(abs string) (string, bool) {
+	previewCopies.mu.RLock()
+	defer previewCopies.mu.RUnlock()
+	for _, p := range previewCopies.pairs {
+		rel, err := filepath.Rel(p.copy, abs)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		return filepath.Join(p.original, rel), true
+	}
+	return "", false
+}
+
+// checkOriginalRead runs linkedReadTarget's checks on original, the file
+// path at abs in a preview copy stands for, with each root that lies in
+// a copy taken at its original too. It returns only a refusal: the read
+// in the copy reports anything else.
+func checkOriginalRead(path, original string, roots []string) error {
+	if _, err := os.Lstat(original); err != nil {
+		return nil
+	}
+	name := path
+	if filepath.IsAbs(path) {
+		name = original
+	}
+	mapped := make([]string, len(roots))
+	for i, root := range roots {
+		mapped[i] = root
+		if abs, err := filepath.Abs(root); err == nil {
+			if o, ok := originalOf(abs); ok {
+				mapped[i] = o
+			}
+		}
+	}
+	_, err := linkedReadTargetAt(name, original, mapped)
+	if _, refused := errors.AsType[*LinkRefusal](err); refused {
+		return err
+	}
+	return nil
+}
+
+// checkOriginalInclude is CheckIgnoredInclude for original, the file
+// path in a preview copy stands for. It returns only a refusal.
+func checkOriginalInclude(path, original string) error {
+	real, _, err := resolvePath(original, "")
+	if err != nil {
+		return nil
+	}
+	if _, err := os.Lstat(real); err != nil {
+		return nil
+	}
+	if filepath.IsAbs(path) {
+		path = original
+	}
+	err = checkIgnoredFile(path, real)
+	if _, refused := errors.AsType[*LinkRefusal](err); refused {
+		return err
+	}
+	return nil
+}
+
+// ReadsAsLink is IsLink for a reader that checks only links: a file in a
+// preview copy counts as a link when the file it stands for is one,
+// since the copy holds a plain file where a link leads into a folder
+// it leaves out.
+func ReadsAsLink(path string) bool {
+	if IsLink(path) {
+		return true
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	original, ok := originalOf(abs)
+	return ok && IsLink(original)
+}

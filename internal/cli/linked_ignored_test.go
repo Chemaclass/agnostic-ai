@@ -119,3 +119,147 @@ func TestSync_StopsOnATrackedLinkGitReportsAsIgnored(t *testing.T) {
 		})
 	}
 }
+
+// The use preview loads the specs in a copy of the project, which has
+// no .git, and which holds a plain file where a link leads into a folder
+// it leaves out. Each read must be checked in the project, or a link the
+// real run refuses passes the preview, or is refused under the copy's
+// name (#4591).
+func TestUseDryRun_StopsOnASpecLinkTheRealRunRefuses(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	cases := []struct {
+		name, ignore, target, want string
+	}{
+		{"ignored file", ".env", ".env", "Git ignores"},
+		{"ignored file in a tool folder", ".claude/local-secret.md", ".claude/local-secret.md", "Git ignores"},
+		{"file in an ignored folder", "secrets/", "secrets/token.md", "Git ignores"},
+		{"file in the Git folder", "", ".git/config", "inside a Git folder"},
+	}
+	for _, tc := range cases {
+		for _, tracked := range []bool{true, false} {
+			name := tc.name + "/untracked link"
+			if tracked {
+				name = tc.name + "/tracked link"
+			}
+			t.Run(name, func(t *testing.T) {
+				root, home := useDryRunProject(t)
+				silence(t)
+				gitInit(t, root)
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+				if tc.ignore != "" {
+					writeFile(t, filepath.Join(root, ".gitignore"), tc.ignore+"\n")
+				}
+				target := filepath.Join(root, filepath.FromSlash(tc.target))
+				if _, err := os.Stat(target); err != nil {
+					writeFile(t, target, linkedMarker+"\n")
+				}
+				writeFile(t, filepath.Join(root, ".agnostic-ai/rules/base.md"), "---\ndescription: Base\n---\nBase rule.\n")
+				link := filepath.Join(root, ".agnostic-ai/rules/linked.md")
+				testutil.SymlinkOrSkip(t, relativeTo(t, link, target), link)
+				if tracked {
+					git(t, root, "add", "-f", ".agnostic-ai/rules/linked.md")
+				}
+				before := useStateSnapshot(t, root, home)
+
+				out, err := useOutput(t, "use", "claude", "--dry-run")
+
+				if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("want a refusal saying %q, got %v\n%s", tc.want, err, out)
+				}
+				if strings.Contains(out+err.Error(), linkedMarker) {
+					t.Errorf("the preview prints the refused file's text:\n%s\n%v", out, err)
+				}
+				assertUnchanged(t, before, useStateSnapshot(t, root, home))
+				_, realErr := useOutput(t, "use", "claude")
+				if realErr == nil || realErr.Error() != err.Error() {
+					t.Errorf("the dry run error %q differs from the real run's %v", err, realErr)
+				}
+			})
+		}
+	}
+}
+
+// A review's `@path` line naming a file Git ignores is read during the
+// spec load, so the preview asks Git about the file in the project, as
+// the real run does (#4591).
+func TestUseDryRun_StopsOnAReviewIncludeOfAFileGitIgnores(t *testing.T) {
+	for _, ignore := range []string{".env", "secrets/"} {
+		t.Run(ignore, func(t *testing.T) {
+			root, home := useDryRunProject(t)
+			silence(t)
+			gitInit(t, root)
+			ref := strings.TrimSuffix(ignore, "/")
+			if strings.HasSuffix(ignore, "/") {
+				ref += "/token.md"
+			}
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+			writeFile(t, filepath.Join(root, ".gitignore"), ignore+"\n")
+			writeFile(t, filepath.Join(root, filepath.FromSlash(ref)), linkedMarker+"\n")
+			writeFile(t, filepath.Join(root, ".agnostic-ai/reviews/rev.md"), "---\nname: rev\ndescription: Review code\n---\n@"+ref+"\n")
+			before := useStateSnapshot(t, root, home)
+
+			out, err := useOutput(t, "use", "claude", "--dry-run")
+
+			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+				t.Fatalf("want a refusal saying Git ignores the file, got %v\n%s", err, out)
+			}
+			if strings.Contains(out+err.Error(), linkedMarker) {
+				t.Errorf("the preview prints the refused file's text:\n%s\n%v", out, err)
+			}
+			assertUnchanged(t, before, useStateSnapshot(t, root, home))
+			_, realErr := useOutput(t, "use", "claude")
+			if realErr == nil || realErr.Error() != err.Error() {
+				t.Errorf("the dry run error %q differs from the real run's %v", err, realErr)
+			}
+		})
+	}
+}
+
+// A link the real run loads, to a file Git tracks, previews as the real
+// run writes it (#4591).
+func TestUseDryRun_PlansASpecLinkedToATrackedFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	root, _ := useDryRunProject(t)
+	silence(t)
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(root, ".gitignore"), ".env\n")
+	writeFile(t, filepath.Join(root, "docs/style.md"), "---\ndescription: Style\n---\nStyle rule.\n")
+	git(t, root, "add", "docs/style.md")
+	link := filepath.Join(root, ".agnostic-ai/rules/style.md")
+	testutil.SymlinkOrSkip(t, relativeTo(t, link, filepath.Join(root, "docs/style.md")), link)
+	git(t, root, "add", "-f", ".agnostic-ai/rules/style.md")
+
+	out := assertDryRunMatchesRealRun(t, root, "claude")
+
+	if !strings.Contains(out, filepath.FromSlash(".claude/rules/style.md")) {
+		t.Errorf("the plan does not list the linked rule:\n%s", out)
+	}
+}
+
+// A link Git ignores too, as one in the personal folder, is the user's
+// own: the real run loads it, and the preview lists what it writes
+// (#4591).
+func TestUseDryRun_PlansAnIgnoredLinkToAnIgnoredFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	root, _ := useDryRunProject(t)
+	silence(t)
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(root, ".gitignore"), ".env.md\n.agnostic-ai/local/\n")
+	writeFile(t, filepath.Join(root, ".env.md"), "---\ndescription: Mine\n---\nMy rule.\n")
+	link := filepath.Join(root, ".agnostic-ai/local/rules/mine.md")
+	testutil.SymlinkOrSkip(t, relativeTo(t, link, filepath.Join(root, ".env.md")), link)
+
+	out := assertDryRunMatchesRealRun(t, root, "claude")
+
+	if !strings.Contains(out, "mine.md") {
+		t.Errorf("the plan does not list the linked rule:\n%s", out)
+	}
+}
