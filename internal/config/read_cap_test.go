@@ -22,7 +22,7 @@ func writeSized(t *testing.T, path string, size int) {
 func TestReaders_HoldAFileToTheCap(t *testing.T) {
 	readers := map[string]func(root, path string) ([]byte, error){
 		"ReadLinkedFile":   func(root, path string) ([]byte, error) { return ReadLinkedFile(path, root) },
-		"ReadConfigFile":   func(root, path string) ([]byte, error) { return ReadConfigFile(root, path) },
+		"ReadConfigFile":   ReadConfigFile,
 		"ReadImportedFile": func(root, path string) ([]byte, error) { return ReadImportedFile(path, root) },
 	}
 	for name, read := range readers {
