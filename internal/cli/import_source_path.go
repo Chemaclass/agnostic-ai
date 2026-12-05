@@ -180,11 +180,14 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 			}
 		}
 		if source.fixed != "" {
-			// An earlier copy already holds it, unless it holds the
-			// project's copy.
-			copyAncestor := isBelow(target, shadow)
-			if _, err := os.Lstat(target); err != nil || copyAncestor {
-				if err := copyImportSourceDir(dir, target, previewRoot, projectPhysical, copyAncestor, true, copied); err != nil {
+			// An earlier copy may already hold it there.
+			held := slices.ContainsFunc(copies, func(c importSourceCopy) bool {
+				rel, inside := pathBelow(c.original, dir)
+				return inside && filepath.Join(c.shadow, rel) == target
+			})
+			_, statErr := os.Lstat(target)
+			if !held && (statErr != nil || isBelow(target, shadow)) {
+				if err := copyImportSourceDir(dir, target, previewRoot, retainedImportCopies(copies, target, shadow, projectPhysical), true, copied); err != nil {
 					return nil, err
 				}
 			}
@@ -220,7 +223,11 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 				if err != nil {
 					return nil, fmt.Errorf("create source preview: %w", err)
 				}
-				if err := copyImportSourceDir(dir, target, previewRoot, projectPhysical, copyAncestor, false, copied); err != nil {
+				var retained []string
+				if copyAncestor {
+					retained = retainedImportCopies(copies, target, shadow, projectPhysical)
+				}
+				if err := copyImportSourceDir(dir, target, previewRoot, retained, false, copied); err != nil {
 					return nil, err
 				}
 			}
@@ -258,6 +265,22 @@ func importSourceCopyPath(path string) string {
 		}
 	}
 	return ""
+}
+
+// retainedImportCopies lists the folders an ancestor copy at target
+// keeps as they are: the project's, when target holds its copy, and each
+// one an earlier source copy already filled below target.
+func retainedImportCopies(copies []importSourceCopy, target, shadow, projectPhysical string) []string {
+	var retained []string
+	if isBelow(target, shadow) {
+		retained = append(retained, projectPhysical)
+	}
+	for _, c := range copies {
+		if isBelow(target, c.shadow) {
+			retained = append(retained, c.physical)
+		}
+	}
+	return retained
 }
 
 func isBelow(base, path string) bool {

@@ -44,6 +44,10 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceOutsideTheProject(t *test
 			t.Helper()
 			writeFile(t, filepath.Join(outside, "rules"), "Not a folder.\n")
 		}},
+		{name: "source folder below a file", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, outside, "Not a folder.\n")
+		}},
 		{name: "missing source folder below a read-only folder", sources: ruleSource, build: func(t *testing.T, outside string) {
 			t.Helper()
 			if os.Geteuid() == 0 {
@@ -85,6 +89,41 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceOutsideTheProject(t *test
 			}, "claude")
 			if after := outsideFiles(t, previewOutside); !sameFiles(before, after) {
 				t.Fatalf("the preview changed the source folder outside:\n%v\n%v", before, after)
+			}
+		})
+	}
+}
+
+// Two source folders that hold the project, one inside the other, are
+// copied once each, keeping what the other already copied.
+func TestUseDryRun_EndsAsTheRealRunOnNestedSourcesHoldingTheProject(t *testing.T) {
+	for _, tc := range []struct{ name, skills string }{
+		{name: "both relative", skills: "../.."},
+		{name: "relative and absolute", skills: "<a>"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var errs [2]error
+			var outs [2]string
+			for i, args := range [][]string{{"use", "claude", "--dry-run"}, {"use", "claude"}} {
+				useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				a := filepath.Join(t.TempDir(), "a")
+				root := filepath.Join(a, "hold", "project")
+				gitInit(t, root)
+				testutil.Chdir(t, root)
+				skills := strings.ReplaceAll(tc.skills, "<a>", filepath.ToSlash(a))
+				writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ..\n  skills: "+skills+"\n")
+				writeFile(t, "AGENTS.md", "# Notes\n")
+				writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+				writeFile(t, filepath.Join(a, "hold", "keep.md"), "Keep.\n")
+				outs[i], errs[i] = useOutput(t, args...)
+			}
+			if errs[0] != nil || errs[1] != nil {
+				t.Fatalf("the dry run ends with %v, the real run with %v\n%s", errs[0], errs[1], outs[0])
+			}
+			if !strings.Contains(outs[0], "would create "+filepath.FromSlash(".claude/rules/keep.md")) {
+				t.Errorf("the dry run misses the rule the real run writes:\n%s", outs[0])
 			}
 		})
 	}

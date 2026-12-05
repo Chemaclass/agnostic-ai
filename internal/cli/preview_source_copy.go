@@ -6,15 +6,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // copyImportSourceDir copies the source folder dir to target. A missing
 // folder is left for the import to create, unless dir is a link, which
-// the import cannot create through. A target holding the project's copy
-// keeps that copy. With mirror, target is where the import in the copy
+// the import cannot create through. The copy leaves each retained
+// folder as it is. With mirror, target is where the import in the copy
 // looks for dir, and a folder that cannot be copied is mirrored there
 // (see mirrorImportSourcePath).
-func copyImportSourceDir(dir, target, previewRoot, projectPhysical string, holdsProject, mirror bool, copied previewCopy) error {
+func copyImportSourceDir(dir, target, previewRoot string, retained []string, mirror bool, copied previewCopy) error {
 	root, resolveErr := resolveImportSource(dir)
 	if mirror {
 		if info, err := os.Stat(root); resolveErr != nil || err != nil || !info.IsDir() {
@@ -33,10 +34,6 @@ func copyImportSourceDir(dir, target, previewRoot, projectPhysical string, holds
 	if err := os.MkdirAll(target, 0o700); err != nil {
 		return fmt.Errorf("create source preview: %w", err)
 	}
-	var retained []string
-	if holdsProject {
-		retained = []string{projectPhysical}
-	}
 	copier := previewCopier{root: root, dstRoot: target, detached: true,
 		excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
 	if err := copier.copyDir(root, target); err != nil {
@@ -53,7 +50,7 @@ func copyImportSourceDir(dir, target, previewRoot, projectPhysical string, holds
 func mirrorImportSourcePath(dir, target, previewRoot string, modes *previewModes) error {
 	p, t := dir, target
 	info, err := os.Lstat(p)
-	for errors.Is(err, fs.ErrNotExist) {
+	for errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		parent := filepath.Dir(t)
 		if parent == t || !isBelow(previewRoot, parent) {
 			return nil
