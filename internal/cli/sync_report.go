@@ -223,7 +223,7 @@ func (r *syncReport) renderPaths(w io.Writer, mark string, paths []string, verbo
 	}
 	if verbose {
 		for _, p := range paths {
-			_, _ = fmt.Fprintf(w, "  %s %s\n", mark, p)
+			_, _ = fmt.Fprintf(w, "  %s %s\n", mark, printableArg(p))
 		}
 		return
 	}
@@ -232,6 +232,10 @@ func (r *syncReport) renderPaths(w io.Writer, mark string, paths []string, verbo
 
 // capPaths joins paths, keeping the first few at the default verbosity.
 func capPaths(paths []string, verbose bool) string {
+	paths = slices.Clone(paths)
+	for i, p := range paths {
+		paths[i] = printableArg(p)
+	}
 	if verbose || len(paths) <= reportPathsShown {
 		return strings.Join(paths, "  ")
 	}

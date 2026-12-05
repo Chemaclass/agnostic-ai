@@ -89,7 +89,7 @@ func (r driftReport) sharedNote(path string) string {
 // label is path in slash form, followed by the other targets that read it
 // and whether only its line endings differ.
 func (r driftReport) label(path string) string {
-	label := filepath.ToSlash(path) + r.sharedNote(path)
+	label := printableArg(filepath.ToSlash(path)) + r.sharedNote(path)
 	if r.lineEndings[path] {
 		label += " (line endings only)"
 	}

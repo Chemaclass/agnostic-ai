@@ -432,11 +432,15 @@ func withoutItems(raw json.RawMessage, items []string) (value any, keep, changed
 	// Each claimed item takes out one entry, the last equal one, since
 	// sync appends its own after the user's: a copy the user added
 	// beside it stays.
-	pending := slices.Clone(items)
+	pending := make(map[string]int, len(items))
+	for _, item := range items {
+		pending[item]++
+	}
 	firstKept := len(list)
 	for _, entry := range slices.Backward(list) {
-		if at := slices.Index(pending, ContentSum(canonicalJSON(entry))); at >= 0 {
-			pending = slices.Delete(pending, at, at+1)
+		sum := ContentSum(canonicalJSON(entry))
+		if pending[sum] > 0 {
+			pending[sum]--
 			continue
 		}
 		firstKept--

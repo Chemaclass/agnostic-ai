@@ -150,8 +150,9 @@ type View struct {
 	// NeedsYou counts the blocked and unread conversations of every age
 	// and tool this server lists, whatever the page or the search.
 	NeedsYou int `json:"needsYou"`
-	// PermissionWaits holds live permission waits across all pages and
-	// filters, so the server can adjust NeedsYou and track ongoing waits.
+	// PermissionWaits holds live permission waits, and live Claude Code
+	// question waits, across all pages and filters, so the server can
+	// adjust NeedsYou and track ongoing waits.
 	PermissionWaits []Conversation `json:"-"`
 	// MarksNote says why the marks file could not be read or written;
 	// rows then show no marks.

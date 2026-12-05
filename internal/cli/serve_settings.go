@@ -297,6 +297,8 @@ func companionApprovalSetup(problems map[string]string, home config.ApprovalsCon
 			setup[tool] = "disabled"
 		case strings.HasPrefix(problem, codexPermissionUntrusted):
 			setup[tool] = "trust"
+		case strings.HasPrefix(problem, codexPermissionModified):
+			setup[tool] = "retrust"
 		default:
 			setup[tool] = "unavailable"
 		}

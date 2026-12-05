@@ -192,8 +192,8 @@ Each item wins over the one before it:
 | Mode | What happens |
 |---|---|
 | `ask` | The tool shows its prompt. The default. |
-| `review` | The tool's own reviewer model decides routine requests. The rest still ask. |
-| `yolo` | Each request is approved once, unless a fixed always-ask rule matches. |
+| `review` | The tool's own reviewer model decides the requests it can judge. The rest still ask. |
+| `yolo` | Every request is approved, one at a time, including deletes, pushes, network access and reads of credential files. Only your own rules still ask: `always-ask`, your tools' ask rules and protected paths. In Claude Code a question gets its first option. |
 
 ```yaml
 # $AGNOSTIC_AI_HOME/agnostic-ai.yaml or $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml
@@ -239,6 +239,7 @@ When `approvals.tools.<tool>`, or `approvals.mode` without it, says `review`, `s
 - A home settings spec that sets the same key wins: `permissions.default-mode` where the tool maps it, otherwise the key under `x-<tool>`, such as `x-codex.approvals_reviewer`. A value set outside agnostic-ai stays as it is, and `sync --scope user` warns that the reviewer stays off.
 - Remove `review` and run `sync --scope user` again, and the key goes. [`approvals ask`](@/docs/cli-reference/approvals.md#approvals-ask) alone does not remove it.
 - The key sits in a user file, so it applies in every folder. A `projects` entry or `AGNOSTIC_AI_APPROVALS=ask` cannot turn the reviewer off for one folder or session; `approvals status` notes it there. A project sync never writes these keys.
+- Claude Code 2.1.283 and later start interactive sessions in auto mode on their own when no settings file sets `permissions.defaultMode`, so `review` works there before the key is written, and removing `review` does not bring prompts back. Set `permissions.default-mode: default` in a home settings spec to see them; `approvals status` notes this when `~/.claude` exists. `claude -p`, Agent SDK runs and any settings file with `permissions.disableAutoMode: "disable"` start in Manual instead; status notes the last when `~/.claude/settings.json` sets it. Checked against the [permission modes page](https://code.claude.com/docs/en/permission-modes) on 2026-12-05.
 - Codex Auto-review answers only prompts Codex would show. With `approval_policy = "never"` there are none, so the reviewer never runs; `approvals status` says so when `~/.codex/config.toml` sets it. It does not read a trusted project's `.codex/config.toml`, which can set either key too.
 - Qwen Code already runs auto mode in a trusted folder when `tools.approvalMode` is unset, so `ask` alone does not bring its prompts back; `approvals status` says so. Set `x-qwen.tools.approvalMode: default` in a home settings spec to see them. Qwen Code asks anyway in an untrusted folder and with `--bare` or `--safe-mode`, and a project's `.qwen/settings.json` can set the same key. Checked against the Qwen Code 0.28.0 package.
 - CodeBuddy takes `defaultMode: "auto"` only from user settings and the command line; a project file cannot grant it. It falls back to `default` when `permissions.disableAutoMode` is `"disable"` or auto mode is unavailable, and `approvals status` notes the first. `sync --scope user` writes `~/.codebuddy/settings.json` even when `CODEBUDDY_CONFIG_DIR` moves CodeBuddy's settings elsewhere; status notes that too. Checked against the CodeBuddy 2.185.0 package and its permission-modes page.

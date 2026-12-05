@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -184,8 +185,20 @@ func TestApprovalsStatus_ClaudeHookInstalled(t *testing.T) {
 	if claude.Effective != config.ApprovalsYolo || claude.Route != approvals.MechanismPermissionHook || claude.MinVersion == "" {
 		t.Errorf("claude: %+v", claude)
 	}
-	if !slices.Contains(claude.Notes, claudeUnreadRulesNote) {
-		t.Errorf("claude notes = %q, want the --settings note", claude.Notes)
+	if !slices.Contains(claude.Notes, claudeUnreadRulesNote) || !slices.Contains(claude.Notes, yoloNote) {
+		t.Errorf("claude notes = %q, want the yolo and --settings notes", claude.Notes)
+	}
+	if !strings.Contains(yoloNote, "approves every call unless a rule of yours matches") {
+		t.Errorf("yolo note = %q", yoloNote)
+	}
+}
+
+func TestApprovals_HelpSaysYoloApprovesEveryCall(t *testing.T) {
+	long := newApprovalsCmd().Long
+	for _, want := range []string{"yolo approves every call", "unless a rule of yours matches", "first option"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("approvals help misses %q: %s", want, long)
+		}
 	}
 }
 
@@ -227,6 +240,30 @@ func TestApprovalsStatus_CodexHookNotTrusted(t *testing.T) {
 	out, err := runCLI(t, "approvals", "status")
 	if err != nil || !strings.Contains(out, "Codex has not trusted the hook") {
 		t.Errorf("status does not name the trust step: %v\n%s", err, out)
+	}
+}
+
+// Codex keeps trust as a hash of the entry, so a sync that changes the
+// entry leaves trust behind; status says it changed, not that it never was.
+func TestApprovalsStatus_CodexHookChangedSinceTrusted(t *testing.T) {
+	approvalsHome(t, "version: 1\ntargets: [codex]\napprovals:\n  mode: yolo\n")
+	codexHome := t.TempDir()
+	t.Setenv("CODEX_HOME", codexHome)
+	writeFile(t, filepath.Join(codexHome, "hooks.json"), `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":"agnostic-ai hook approve --target codex","timeout":10}]}]}}`)
+	resolvedHome, err := filepath.EvalSymlinks(codexHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(resolvedHome, "hooks.json") + ":permission_request:0:0"
+	writeFile(t, filepath.Join(codexHome, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"sha256:0000\"\n", key))
+	saved := approvalsGOOS
+	t.Cleanup(func() { approvalsGOOS = saved })
+	approvalsGOOS = "linux"
+
+	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	want := "the Codex permission entry changed since you trusted it; open /hooks in Codex to trust it again"
+	if codex.Effective != config.ApprovalsAsk || codex.Reason != want {
+		t.Errorf("codex: %+v\nwant reason %q", codex, want)
 	}
 }
 
@@ -548,8 +585,8 @@ func TestApprovalsStatus_QwenHook(t *testing.T) {
 		"legacy alias":  {`{"tools":{"approvalMode":"auto_edit"},` + hook + `}`, true},
 		"mixed case":    {`{"tools":{"approvalMode":" Default "},` + hook + `}`, true},
 		"no separator":  {`{"tools":{"approvalMode":"AutoEdit"},` + hook + `}`, true},
-		"mode unset":    {`{` + hook + `}`, false},
-		"auto mode":     {`{"tools":{"approvalMode":"auto"},` + hook + `}`, false},
+		"mode unset":    {`{` + hook + `}`, true},
+		"auto mode":     {`{"tools":{"approvalMode":"auto"},` + hook + `}`, true},
 		"not installed": {`{"tools":{"approvalMode":"default"}}`, false},
 		"all hooks off": {`{"disableAllHooks":true,"tools":{"approvalMode":"default"},` + hook + `}`, false},
 		"ask rule":      {`{"permissions":{"ask":["edit"]},"tools":{"approvalMode":"default"},` + hook + `}`, false},
@@ -627,8 +664,8 @@ func TestApprovalsStatus_QoderHook(t *testing.T) {
 		"not installed":      {`{}`, "", false},
 		"ask rule":           {`{"permissions":{"ask":["Edit"]},` + hook + `}`, "", false},
 		"accept edits":       {`{"general":{"defaultPermissionMode":"acceptEdits"},` + hook + `}`, "", true},
-		"auto mode":          {`{"general":{"defaultPermissionMode":"auto"},` + hook + `}`, "", false},
-		"yolo mode":          {`{"general":{"defaultPermissionMode":"bypass_permissions"},` + hook + `}`, "", false},
+		"auto mode":          {`{"general":{"defaultPermissionMode":"auto"},` + hook + `}`, "", true},
+		"yolo mode":          {`{"general":{"defaultPermissionMode":"bypass_permissions"},` + hook + `}`, "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			approvalsHome(t, "version: 1\ntargets: [qoder]\napprovals:\n  mode: yolo\n")

@@ -91,12 +91,19 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 }
 
 // projectFiles reads the files below root by slash path, leaving out
-// .git. A link reads as where it points, not as what it leads to.
+// .git. A link reads as where it points, not as what it leads to, and
+// a pipe, socket or device as its kind, and a file or folder the user
+// cannot read as unreadable.
 func projectFiles(t *testing.T, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
+			// A folder the user cannot read counts by its name alone.
+			if rel, relErr := filepath.Rel(root, p); relErr == nil && errors.Is(err, fs.ErrPermission) && d != nil && d.IsDir() {
+				files[filepath.ToSlash(rel)+"/"] = "unreadable folder"
+				return fs.SkipDir
+			}
 			return err
 		}
 		if d.IsDir() {
@@ -114,8 +121,17 @@ func projectFiles(t *testing.T, root string) map[string]string {
 			files[filepath.ToSlash(rel)] = "link to " + target
 			return err
 		}
+		// A pipe would block the read, and has no bytes anyway.
+		if !d.Type().IsRegular() {
+			files[filepath.ToSlash(rel)] = "special " + d.Type().String()
+			return nil
+		}
 		data, err := os.ReadFile(p)
 		files[filepath.ToSlash(rel)] = string(data)
+		if errors.Is(err, fs.ErrPermission) {
+			files[filepath.ToSlash(rel)] = "unreadable"
+			return nil
+		}
 		return err
 	})
 	if err != nil {

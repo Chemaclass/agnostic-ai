@@ -15,12 +15,20 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/approvals"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/conversations"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // claudeManagedDir is where Claude Code's managed settings live here.
 var claudeManagedDir = approvals.ClaudeManagedDir(runtime.GOOS)
+
+// hookProjectAsk and hookToolSettings are the reads the hook skips when
+// they cannot change its answer; tests count them.
+var (
+	hookProjectAsk   = config.ProjectApprovalsAsk
+	hookToolSettings = approveToolSettings
+)
 
 // maxApprovePayload bounds the hook input; a larger one asks.
 const maxApprovePayload = 8 << 20
@@ -31,8 +39,9 @@ func newHookApproveCmd() *cobra.Command {
 		Use:   "approve",
 		Short: "Answer a permission prompt from inside a PermissionRequest hook.",
 		Long: "Reads a PermissionRequest hook payload on stdin. When the approvals mode for the tool and the session's " +
-			"folder is yolo and no always-ask rule matches, it prints the tool's reply that allows this one call and logs " +
-			"the decision. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion " +
+			"folder is yolo and no always-ask rule, tool ask rule or protected path matches, it prints the tool's reply that " +
+			"allows this one call and logs the decision. For claude it answers an AskUserQuestion call with each question's " +
+			"first option and approves ExitPlanMode. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion " +
 			"on and a companion open, a request left to the person waits for Approve or Deny in the companion, up to 300 " +
 			"seconds for claude and 60 for codex, then prints the allow or deny reply; it denies only on that click. It always exits 0 and " +
 			"writes nothing to stderr. For claude it also asks on a match with an ask rule in the " +
@@ -67,12 +76,11 @@ func newHookApproveCmd() *cobra.Command {
 
 // approvePayload is the part of a PermissionRequest payload the hook reads.
 type approvePayload struct {
-	Event          string         `json:"hook_event_name"`
-	Session        string         `json:"session_id"`
-	Cwd            string         `json:"cwd"`
-	PermissionMode string         `json:"permission_mode"`
-	Call           string         `json:"tool_name"`
-	Input          map[string]any `json:"tool_input"`
+	Event   string         `json:"hook_event_name"`
+	Session string         `json:"session_id"`
+	Cwd     string         `json:"cwd"`
+	Call    string         `json:"tool_name"`
+	Input   map[string]any `json:"tool_input"`
 }
 
 // approveRawInput is the payload's tool_input as the tool sent it, for
@@ -115,31 +123,34 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	if err != nil {
 		return nil
 	}
-	projectAsk, err := config.ProjectApprovalsAsk(p.Cwd)
-	if err != nil {
-		return nil
-	}
 	userHome, err := userHomeDir()
 	if err != nil || !filepath.IsAbs(userHome) {
 		return nil
 	}
-	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: os.Getenv(config.EnvApprovals), ProjectAsk: projectAsk}
-	resolved := policy.Resolve(target, p.Cwd)
-	mode := resolved.Mode
-	request := approvals.Request{Call: p.Call, Input: p.Input, PermissionMode: p.PermissionMode, Cwd: p.Cwd}
+	request := approvals.Request{Call: p.Call, Input: p.Input, Cwd: p.Cwd}
 	log := approvals.Log{Path: approvals.LogPath(source)}
-	var settings approvals.ClaudeSettings
-	settingsOK := false
-	if _, holds := companionHoldTimes[target]; mode == config.ApprovalsYolo || (home.Companion && holds) {
-		settings, settingsOK = approveToolSettings(target, p.Cwd, userHome)
-	}
-	hold := companionHold{
-		target: target, source: source, mode: mode, payload: p, rawInput: rawInput.Input, request: request, log: log,
-		on: home.Companion && settingsOK,
-	}
+	hold := companionHold{target: target, source: source, payload: p, rawInput: rawInput.Input, request: request, log: log}
 	if homeMode, _ := homeToolMode(home, target); homeMode == config.ApprovalsReview {
 		hold.reviewer = true
 	}
+	// A project config can only turn the mode into ask, so it and the
+	// tool's settings are read only when the mode may approve or an open
+	// companion may answer.
+	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: os.Getenv(config.EnvApprovals)}
+	resolved := policy.Resolve(target, p.Cwd)
+	var settings approvals.ClaudeSettings
+	settingsOK := false
+	if resolved.Mode == config.ApprovalsYolo || home.Companion && hold.possible(now) {
+		projectAsk, err := hookProjectAsk(p.Cwd)
+		if err != nil {
+			return nil
+		}
+		policy.ProjectAsk = projectAsk
+		resolved = policy.Resolve(target, p.Cwd)
+		settings, settingsOK = hookToolSettings(target, p.Cwd, userHome)
+	}
+	mode := resolved.Mode
+	hold.mode, hold.on = mode, home.Companion && settingsOK
 	if mode != config.ApprovalsYolo {
 		if resolved.From == config.EnvApprovals && home.Loosens() {
 			// The companion cannot see a session's environment, so it
@@ -157,16 +168,16 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 			decision.Rule = approvals.RuleProtectedPath
 		} else {
 			projectDir := os.Getenv("CLAUDE_PROJECT_DIR")
+			answers := hookrun.PermissionReplyCarriesInput(target)
 			decision = approvals.Decide(native, approvals.Policy{
-				Mode:         mode,
-				ProjectRoot:  projectRoot,
-				Protected:    protected,
-				Home:         userHome,
-				AgnosticHome: source,
-				SpecSources:  approvals.SpecSources,
-				AlwaysAsk:    append(append([]string(nil), home.AlwaysAsk...), settings.Ask...),
-				RuleRoots:    append([]string{p.Cwd, projectDir}, settings.RuleRoots...),
-				Resolve:      approvals.ResolveLinks,
+				Mode:             mode,
+				ProjectRoot:      projectRoot,
+				Protected:        protected,
+				Home:             userHome,
+				AlwaysAsk:        append(append([]string(nil), home.AlwaysAsk...), settings.Ask...),
+				RuleRoots:        append([]string{p.Cwd, projectDir}, settings.RuleRoots...),
+				Resolve:          approvals.ResolveLinks,
+				AnswersQuestions: answers,
 			})
 		}
 	}
@@ -176,12 +187,21 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	}
 	entry := approvals.NewEntry(target, p.Session, mode, logged, decision, now)
 	entry.Call = request.Call
+	if decision.Answer != nil {
+		entry.Detail = conversations.AnswerDetail(decision.Answer.Question, decision.Answer.Option)
+	}
 	if err := log.Append(entry); err != nil {
 		// An approval must leave a line in the log; without one, ask.
 		return nil
 	}
-	if decision.Outcome != approvals.Approved {
+	if decision.Outcome != approvals.Approved && decision.Outcome != approvals.Answered {
 		return hold.wait(now)
+	}
+	if decision.Input != nil {
+		if reply, ok := hookrun.PermissionAllowInputReply(target, decision.Input); ok {
+			return reply
+		}
+		return nil
 	}
 	return allow
 }

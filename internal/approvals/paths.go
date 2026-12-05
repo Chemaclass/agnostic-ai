@@ -1,395 +1,163 @@
 package approvals
 
 import (
-	"fmt"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"unicode"
 )
 
-// secretHomeDirs are folders under home that hold credentials.
-var secretHomeDirs = []string{
-	".ssh", ".aws", ".gnupg", ".config/gh", ".docker", ".kube", ".azure",
-	".config/gcloud", ".password-store", "Library/Keychains", ".netrc",
-	".git-credentials", ".npmrc", ".pypirc",
-}
-
-// secretNames are file names that hold credentials wherever they sit.
-var secretNames = []string{
-	".env*", "*.pem", "*.key", "*.p12", "*.pfx", "*.keystore", "*.jks",
-	"id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", ".netrc", ".npmrc",
-	".pypirc", ".git-credentials", "credentials", "credentials.json",
-}
-
-// secretSamples are .env names meant to be committed: they hold no
-// real values.
-var secretSamples = []string{".env.example", ".env.sample", ".env.template", ".env.dist"}
-
-// secret reports whether abs names a credential file or folder, as
-// written or with its links resolved.
-func (g *gate) secret(abs string) bool {
-	if g.secretPath(abs) {
-		return true
+// protectedRule asks for a call that names a path the project's settings
+// specs protect, or a folder that holds one. A shell command, or a tool
+// the gate does not read, may read or write any path it names, so any
+// such path asks. Read and search tools only read, so they never do.
+func (g *gate) protectedRule(r Request) string {
+	if len(g.protected) == 0 {
+		return ""
 	}
-	return g.policy.Resolve != nil && g.secretPath(filepath.Clean(g.policy.Resolve(abs)))
-}
-
-func (g *gate) secretPath(abs string) bool {
-	if under(abs, g.home) {
-		rel, _ := filepath.Rel(g.home, abs)
-		rel = filepath.ToSlash(rel)
-		for _, dir := range secretHomeDirs {
-			if strings.EqualFold(rel, dir) || hasFoldPrefix(rel, dir+"/") {
-				return true
+	switch {
+	case shellCalls[r.Call]:
+		return g.shellRule(r.Input)
+	case editCalls[r.Call] != "":
+		file, _ := r.Input[editCalls[r.Call]].(string)
+		return g.targetRule(file)
+	case patchCalls[r.Call]:
+		ops, _ := patchOps(r.Input)
+		for _, op := range ops {
+			for _, file := range []string{op.Path, op.MoveTo} {
+				if file == "" {
+					continue
+				}
+				if rule := g.targetRule(file); rule != "" {
+					return rule
+				}
+			}
+		}
+		return ""
+	case readCalls[r.Call]:
+		return ""
+	}
+	// A command another tool runs is read as a shell command, so "rm -rf ."
+	// still names the project folder.
+	for _, key := range []string{"command", "cmd", "script"} {
+		switch value := r.Input[key].(type) {
+		case string, []any:
+			if rule := g.shellRule(map[string]any{"command": value}); rule != "" {
+				return rule
 			}
 		}
 	}
-	for segment := range strings.SplitSeq(filepath.ToSlash(abs), "/") {
-		if secretName(segment) {
-			return true
+	texts := inputPaths(r.Input)
+	if len(texts) > maxInputPaths {
+		return RuleInput
+	}
+	for _, text := range texts {
+		for _, form := range pathForms(fileLink(text.text)) {
+			abs, ok := g.path(form, g.cwd)
+			if !ok {
+				continue
+			}
+			// A word of prose such as "a / b" or "the repo at ." names no
+			// folder to act on, so only a whole value counts as a folder
+			// above a protected path.
+			if text.whole && g.guards(abs) || !text.whole && g.covers(abs) {
+				return RuleProtectedPath
+			}
 		}
 	}
-	return false
+	return ""
 }
 
-func hasFoldPrefix(s, prefix string) bool {
-	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
-}
+// maxInputPaths caps the words of a tool input the gate checks as paths;
+// a larger input asks.
+const maxInputPaths = 20000
 
-func secretName(name string) bool {
-	lower := strings.ToLower(name)
-	if slices.Contains(secretSamples, lower) {
-		return false
+// targetRule asks for an edit of a protected path, or of a path the gate
+// cannot read.
+func (g *gate) targetRule(p string) string {
+	abs, ok := g.path(p, g.cwd)
+	if !ok {
+		return RuleInput
 	}
-	for _, pattern := range secretNames {
-		if ok, _ := path.Match(pattern, lower); ok {
-			return true
-		}
-	}
-	return false
-}
-
-// searchGlobRule asks for a search tool's file glob that may match a
-// credential file or reach outside the project. Search tools such as
-// ripgrep let *, ? and [ match a leading dot, so the glob is matched
-// that way against sample names, segment by segment and as a whole.
-func (g *gate) searchGlobRule(glob, cwd string) string {
-	if glob == "" {
-		return ""
-	}
-	if strings.HasPrefix(glob, "!") || strings.ContainsAny(glob, " ,") {
-		// A negated glob searches every other file; a space or comma may
-		// split one glob into several.
-		return RuleSecret
-	}
-	// A backslash escapes the next rune; dropping it only widens the glob.
-	glob = strings.ReplaceAll(glob, `\`, "")
-	if pathLike(glob) {
-		return RuleOutsideProject
-	}
-	if base := globBase(glob); base != "." {
-		abs, ok := g.path(base, cwd)
-		if !ok || !g.inside(abs) {
-			return RuleOutsideProject
-		}
-	}
-	re, err := dotGlobRegexp(strings.ToLower(glob))
-	if err != nil {
-		return RuleSecret
-	}
-	samples := []string{".env", ".env.local", ".envrc", "id_rsa", "id_ed25519", "x.pem", "x.key", "x.p12", "x.pfx", ".netrc", ".npmrc", ".pypirc", ".git-credentials", "credentials", "credentials.json"}
-	// The last segment names the file; matched alone, a glob such as
-	// src/.e* or **/id_* is caught whatever folders come before it.
-	segments := strings.Split(strings.ToLower(glob), "/")
-	last, err := dotGlobRegexp(segments[len(segments)-1])
-	if err != nil {
-		return RuleSecret
-	}
-	for _, sample := range samples {
-		if re.MatchString(sample) || re.MatchString("dir/"+sample) || last.MatchString(sample) {
-			return RuleSecret
-		}
-	}
-	for segment := range strings.SplitSeq(glob, "/") {
-		if secretName(segment) {
-			return RuleSecret
-		}
-	}
-	if gitGlob(glob) {
+	if g.guards(abs) {
 		return RuleProtectedPath
 	}
 	return ""
 }
 
-// gitGlob reports a search glob that may match a Git folder or config
-// file, read the way the search tool reads it.
-var gitSamples = []string{".git/config", ".git/head", ".git/index", ".git/hooks/x", ".git/fetch_head", ".git/packed-refs",
-	".git/modules/x/config", ".git/worktrees/x/config.worktree", ".gitconfig", ".config/git/config"}
-
-func gitGlob(glob string) bool {
-	lower := strings.ToLower(glob)
-	for segment := range strings.SplitSeq(lower, "/") {
-		if segment == ".git" {
-			return true
-		}
-	}
-	re, err := dotGlobRegexp(lower)
-	if err != nil {
-		return true
-	}
-	// Each sample is tried at every depth the glob reaches, after the
-	// glob's own leading folders, since a segment of stars alone matches
-	// any folder.
-	depth := strings.Count(lower, "/") + 1
-	var lead strings.Builder
-	for _, segment := range strings.Split(lower, "/")[:depth-1] {
-		if strings.ContainsAny(segment, "*?[{") {
-			break
-		}
-		lead.WriteString(segment + "/")
-	}
-	for _, base := range []string{"", lead.String()} {
-		for _, sample := range gitSamples {
-			for prefix := base; strings.Count(prefix, "/") <= depth; prefix += "d/" {
-				if re.MatchString(prefix + sample) {
-					return true
+// inputPaths are the strings of a tool input that may name a path, at
+// any depth: each string with no line break, and each word of every
+// string with its quotes and brackets trimmed.
+func inputPaths(input map[string]any) []inputPath {
+	var out []inputPath
+	var walk func(any)
+	walk = func(value any) {
+		switch v := value.(type) {
+		case string:
+			if v != "" && !strings.ContainsAny(v, "\n\r") {
+				out = append(out, inputPath{text: v, whole: true})
+			}
+			for _, word := range strings.Fields(v) {
+				word = strings.Trim(word, "'\"`()[]{}<>,;")
+				if trimmed := strings.TrimRight(word, ".:!?"); strings.Trim(trimmed, ".") != "" {
+					word = trimmed
+				}
+				if word != "" && word != v {
+					out = append(out, inputPath{text: word})
 				}
 			}
-		}
-	}
-	// Each segment on its own: a wildcard one deeper in the glob, such
-	// as sub/.gi?/FETCH_HEAD, may still name a Git folder. A segment of
-	// stars alone matches every name; the samples above cover it.
-	segments := strings.Split(lower, "/")
-	matches := func(segment, name string) bool {
-		if strings.Trim(segment, "*") == "" {
-			return false
-		}
-		seg, err := dotGlobRegexp("/" + segment)
-		return err != nil || seg.MatchString("/"+name)
-	}
-	for i, segment := range segments {
-		if matches(segment, ".git") || matches(segment, ".gitconfig") {
-			return true
-		}
-		if i+1 < len(segments) && matches(segment, ".config") && matches(segments[i+1], "git") {
-			return true
-		}
-	}
-	return false
-}
-
-// dotGlobRegexp reads a glob as search tools do: * and ? stay inside a
-// segment and match a leading dot, ** crosses segments, [...] is a
-// class, and a glob with no slash matches a file name at any depth.
-func dotGlobRegexp(glob string) (*regexp.Regexp, error) {
-	var b strings.Builder
-	b.WriteString("^")
-	if !strings.Contains(glob, "/") {
-		b.WriteString("(?:.*/)?")
-	}
-	for i := 0; i < len(glob); i++ {
-		c := glob[i]
-		switch {
-		case strings.HasPrefix(glob[i:], "**/"):
-			b.WriteString("(?:.*/)?")
-			i += 2
-		case strings.HasPrefix(glob[i:], "**"):
-			b.WriteString(".*")
-			i++
-		case c == '*':
-			b.WriteString("[^/]*")
-		case c == '?':
-			b.WriteString("[^/]")
-		case c == '[':
-			end := strings.IndexByte(glob[i:], ']')
-			if end < 0 {
-				return nil, fmt.Errorf("open class in %q", glob)
+		case []any:
+			for _, item := range v {
+				walk(item)
 			}
-			class := glob[i+1 : i+end]
-			negate := strings.HasPrefix(class, "!") || strings.HasPrefix(class, "^")
-			if negate {
-				class = class[1:]
-			}
-			class = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `^`, `\^`).Replace(class)
-			if negate {
-				class = "^" + class
-			}
-			b.WriteString("[" + class + "]")
-			i += end
-		case c == '{' || c == '}':
-			return nil, fmt.Errorf("braces in %q", glob)
-		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
-		}
-	}
-	b.WriteString("$")
-	return regexp.Compile(b.String())
-}
-
-// fixedProtected are paths an edit always asks for: Git internals, CI,
-// hook and tool settings, shell profiles, and agnostic-ai's own config.
-// Agent specs are among them: an x-claude hooks or permissionMode field
-// in one becomes a hook or a permission mode after the next sync.
-var fixedProtected = spec.ProtectGroup{Paths: []string{
-	"**/.git", "**/.gitconfig", "**/.config/git",
-	".github/workflows", ".github/hooks", ".gitlab-ci.yml", ".circleci", ".buildkite",
-	"azure-pipelines.yml", "Jenkinsfile",
-	".github/actions", ".gitmodules", ".gitattributes",
-	".husky", ".githooks", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml",
-	".lefthook.yaml", "lefthook-local.yml", "lefthook-local.yaml", ".lefthook-local.yml", ".lefthook-local.yaml",
-	".devcontainer", "mise.toml", ".mise.toml", ".config/mise",
-	"**/.claude", "**/.codex", "**/.gemini", "**/.cursor", "**/.kiro", "**/.qwen", "**/.qoder", "**/.codebuddy",
-	"**/.kimi", "**/.kilocode", "**/.augment", "**/.factory", "**/.devin", "**/.openhands", "**/.continue",
-	"**/.junie", "**/.trae", "**/.goose", "**/.opencode", "**/.zed", "**/.idea", "**/.amp", "**/.roo",
-	"**/.windsurf", "**/.crush", "**/.crush.json", "**/crush.json", "**/.mcp.json",
-	"**/.vscode", "**/opencode.json", "**/opencode.jsonc",
-	".agnostic-ai/agents", ".agnostic-ai/hooks", ".agnostic-ai/settings", ".agnostic-ai/mcps", ".agnostic-ai/overlays", ".agnostic-ai/scripts",
-	".agnostic-ai/local/agents", ".agnostic-ai/local/hooks", ".agnostic-ai/local/settings", ".agnostic-ai/local/mcps",
-	".agnostic-ai/local/overlays", ".agnostic-ai/local/scripts",
-	".agnostic-ai/packs",
-	"**/agnostic.packs.lock",
-	"**/agnostic-ai.yaml", "**/agnostic-ai.local.yaml", "**/agnostic.config.yaml",
-	"**/.bashrc", "**/.bash_profile", "**/.bash_login", "**/.bash_logout", "**/.profile",
-	"**/.zshrc", "**/.zshenv", "**/.zprofile", "**/.zlogin", "**/.zlogout",
-	"**/.config/fish",
-}}
-
-// homeProtected are paths under the home folder an edit always asks
-// for, beside fixedProtected read from the home folder: programs on the
-// PATH and login agents run without the person.
-var homeProtected = spec.ProtectGroup{Paths: []string{
-	"Library/LaunchAgents", "Library/LaunchDaemons", ".config/autostart", ".config/systemd",
-	"bin", ".local/bin", "go/bin", ".cargo/bin", ".bun/bin", ".deno/bin", ".npm-global/bin",
-}}
-
-// homeTopProtected is fixedProtected anchored at the home folder: a
-// **/ pattern there means a folder right under home, so a tool folder
-// inside some project above the session does not protect it.
-var homeTopProtected = func() spec.ProtectGroup {
-	var group spec.ProtectGroup
-	for _, p := range fixedProtected.Paths {
-		group.Paths = append(group.Paths, strings.TrimPrefix(p, "**/"))
-	}
-	return group
-}()
-
-// protected reports whether abs, inside the project, is a path an edit
-// always asks for, or one under $AGNOSTIC_AI_HOME. Read from the home
-// folder too, so a project inside a tool folder such as ~/.claude does
-// not make its files plain project files.
-func (g *gate) protected(abs string) bool {
-	if g.underFolder(abs, g.policy.AgnosticHome) {
-		return true
-	}
-	if g.protectedFromHome(abs) {
-		return true
-	}
-	if g.protectedRel(g.relative(abs)) {
-		return true
-	}
-	return g.policy.Resolve != nil && g.protectedRel(g.relative(filepath.Clean(g.policy.Resolve(abs))))
-}
-
-// underFolder reports whether abs sits under the absolute folder dir,
-// as written or with links resolved.
-func (g *gate) underFolder(abs, dir string) bool {
-	if dir == "" || !filepath.IsAbs(dir) {
-		return false
-	}
-	if underFold(abs, filepath.Clean(dir)) {
-		return true
-	}
-	return g.policy.Resolve != nil && underFold(filepath.Clean(g.policy.Resolve(abs)), filepath.Clean(g.policy.Resolve(dir)))
-}
-
-// underFold is under with case ignored, since macOS and Windows disks
-// ignore it, as the protected path globs do.
-func underFold(p, dir string) bool {
-	return under(strings.ToLower(p), strings.ToLower(dir))
-}
-
-// specRule asks for a write to abs under, or above, a folder that a
-// project config file moves specs to. It reads the configs in every
-// folder above abs and above the session folder, each as written and
-// with links resolved, up to the file system root, so a config below the
-// session folder, above the Git root, or one whose source points
-// outside its own folder counts. A config that does not read asks.
-func (g *gate) specRule(abs string) string {
-	if g.policy.SpecSources == nil {
-		return ""
-	}
-	starts := []string{filepath.Dir(abs), g.cwd}
-	if g.policy.Resolve != nil {
-		starts = append(starts, filepath.Dir(filepath.Clean(g.policy.Resolve(abs))), filepath.Clean(g.policy.Resolve(g.cwd)))
-	}
-	for _, start := range starts {
-		for dir := start; ; dir = filepath.Dir(dir) {
-			sources, err := g.specSourcesIn(dir)
-			if err != nil {
-				return RuleProjectConfig
-			}
-			for _, source := range sources {
-				if g.underFolder(abs, source) || underFold(source, abs) {
-					return RuleProtectedPath
-				}
-			}
-			if filepath.Dir(dir) == dir {
-				break
+		case map[string]any:
+			for _, item := range v {
+				walk(item)
 			}
 		}
 	}
-	return ""
+	walk(input)
+	return out
 }
 
-// specSourcesIn is SpecSources for dir, read once per request.
-func (g *gate) specSourcesIn(dir string) ([]string, error) {
-	if found, ok := g.specCache[dir]; ok {
-		return found.dirs, found.err
+// fileLink is text without a file:// or file://localhost prefix, as a
+// path. Any other text is returned as it is.
+func fileLink(text string) string {
+	lower := strings.ToLower(text)
+	switch {
+	case strings.HasPrefix(lower, "file://localhost/"):
+		return text[len("file://localhost"):]
+	case strings.HasPrefix(lower, "file://"):
+		return text[len("file://"):]
 	}
-	dirs, err := g.policy.SpecSources(dir)
-	if g.specCache == nil {
-		g.specCache = map[string]specFolders{}
-	}
-	g.specCache[dir] = specFolders{dirs: dirs, err: err}
-	return dirs, err
+	return text
 }
 
-type specFolders struct {
-	dirs []string
-	err  error
+// inputPath is a string of a tool input that may name a path; whole is
+// set when it is a full value rather than a word inside one.
+type inputPath struct {
+	text  string
+	whole bool
 }
 
-func (g *gate) protectedFromHome(abs string) bool {
+// covers reports whether abs, as written or with links resolved, is a
+// protected path, sits under one, or is a folder a protected path starts
+// with, inside the project.
+func (g *gate) covers(abs string) bool {
 	paths := []string{abs}
 	if g.policy.Resolve != nil {
-		paths = append(paths, filepath.Clean(g.policy.Resolve(abs)))
+		if real := filepath.Clean(g.policy.Resolve(abs)); real != abs {
+			paths = append(paths, real)
+		}
 	}
-	for _, home := range g.homes() {
-		for _, p := range paths {
-			if p == home || !underFold(p, home) {
+	for _, p := range paths {
+		for _, root := range g.roots {
+			if p == root || !underFold(p, root) {
 				continue
 			}
-			rel, err := filepath.Rel(strings.ToLower(home), strings.ToLower(p))
-			if err != nil {
-				continue
-			}
-			rel = filepath.ToSlash(rel)
-			if segments := strings.Split(rel, "/"); len(segments) > 2 && segments[1] == "worktrees" &&
-				strings.HasPrefix(segments[0], ".") && segments[0] != ".git" {
-				// A tool's own worktrees, such as ~/.codex/worktrees, hold
-				// checkouts, not the tool's settings.
-				continue
-			}
-			if _, ok := homeTopProtected.Match(rel); ok {
-				return true
-			}
-			if _, ok := homeProtected.Match(rel); ok {
+			rel, err := filepath.Rel(strings.ToLower(root), strings.ToLower(p))
+			if err == nil && g.protectedRel(filepath.ToSlash(rel)) {
 				return true
 			}
 		}
@@ -397,19 +165,68 @@ func (g *gate) protectedFromHome(abs string) bool {
 	return false
 }
 
-func (g *gate) protectedRel(rel string) bool {
-	if rel == "" || rel == "." {
-		return false
+// guards reports whether abs is a protected path, sits under one, or is
+// a folder that holds one: the project root, a folder above it, or a
+// folder a protected path starts with. Each is read as written and with
+// links resolved, and with case ignored, as macOS and Windows disks
+// ignore it.
+func (g *gate) guards(abs string) bool {
+	paths := []string{abs}
+	if g.policy.Resolve != nil {
+		if real := filepath.Clean(g.policy.Resolve(abs)); real != abs {
+			paths = append(paths, real)
+		}
 	}
-	if _, ok := fixedProtected.Match(rel); ok {
-		return true
-	}
-	for _, group := range g.policy.Protected {
-		if _, ok := group.Match(rel); ok {
-			return true
+	for _, p := range paths {
+		for _, root := range g.roots {
+			if underFold(root, p) {
+				return true
+			}
+			if !underFold(p, root) {
+				continue
+			}
+			rel, err := filepath.Rel(strings.ToLower(root), strings.ToLower(p))
+			if err != nil {
+				continue
+			}
+			if g.protectedRel(filepath.ToSlash(rel)) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// protectedRel reports a project-relative path that a protected path
+// covers, or that a protected path starts with.
+func (g *gate) protectedRel(rel string) bool {
+	candidates := []string{rel}
+	for dir := rel; strings.Contains(dir, "/"); {
+		dir = dir[:strings.LastIndex(dir, "/")]
+		candidates = append(candidates, dir)
+	}
+	// The patterns are compiled once per request, unlike
+	// spec.ProtectGroup.Match, since a tool input may name thousands of
+	// paths.
+	for _, re := range g.protected {
+		if slices.ContainsFunc(candidates, re.MatchString) {
+			return true
+		}
+	}
+	prefix := rel + "/"
+	for _, group := range g.policy.Protected {
+		for _, p := range group.Paths {
+			if strings.HasPrefix(strings.ToLower(p), prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// underFold is under with case ignored.
+func underFold(p, dir string) bool {
+	return under(strings.ToLower(p), strings.ToLower(dir))
 }
 
 // ResolveLinks returns p with the symbolic links of its longest
@@ -421,7 +238,7 @@ func ResolveLinks(p string) string {
 }
 
 // maxLinkHops bounds a chain of dangling links; past it the path is
-// read as the file system root, which no project contains.
+// read as the file system root, which holds every project.
 const maxLinkHops = 40
 
 func resolveLinks(p string, hops int) string {
@@ -458,20 +275,32 @@ func resolveLinks(p string, hops int) string {
 	}
 }
 
-// protectedBelow reports whether a protected path sits under the
-// project folder rel, so a glob from rel may reach it.
-func (g *gate) protectedBelow(rel string) bool {
-	if rel == "" || rel == "." {
-		return false
-	}
-	prefix := strings.ToLower(rel) + "/"
-	groups := append([]spec.ProtectGroup{fixedProtected}, g.policy.Protected...)
-	for _, group := range groups {
-		for _, p := range group.Paths {
-			if strings.HasPrefix(strings.ToLower(p), prefix) {
-				return true
-			}
+// pathForms are the parts of a shell word that may name a path: the
+// word, its value after the first =, each part between : or , and, for
+// a short option, the value glued to it, as in -ofile.
+func pathForms(text string) []string {
+	forms := []string{text}
+	add := func(form string) {
+		if form != "" && form != text {
+			forms = append(forms, form)
 		}
 	}
-	return false
+	if _, value, ok := strings.Cut(text, "="); ok {
+		add(value)
+	}
+	if strings.ContainsAny(text, ":,") {
+		for part := range strings.FieldsFuncSeq(text, func(r rune) bool { return r == ':' || r == ',' || r == '=' }) {
+			add(part)
+		}
+	}
+	if len(text) > 2 && text[0] == '-' && text[1] != '-' {
+		add(text[2:])
+	}
+	return forms
+}
+
+// runsText reports a word that a shell runs as a command, as in bash -c
+// or eval, when it holds more than one word.
+func runsText(text string) bool {
+	return strings.ContainsFunc(text, unicode.IsSpace) || strings.ContainsAny(text, ";&|<>")
 }

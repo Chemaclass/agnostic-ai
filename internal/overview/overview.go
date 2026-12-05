@@ -529,7 +529,7 @@ func instructionItems(docs []Document) []SectionItem {
 
 // builtinDescriptions says what each built-in feature does.
 var builtinDescriptions = map[string]string{
-	"approvals":         "Answers routine permission prompts by the approvals setting in the home config.",
+	"approvals":         "Answers permission prompts by the approvals setting in the home config.",
 	"autosync":          "Regenerates the tool files when a session starts, so a clone, pull or new worktree is current.",
 	"memory":            "Shared memory every coding tool reads and saves facts to.",
 	"handoff":           "Saves a task so the next session, in this or another tool, can resume it.",
@@ -549,7 +549,7 @@ var builtinAbouts = map[string]BuiltinAbout{
 		Summary: "Adds a hook to Claude Code and Codex that approves one tool call at a time when the approvals mode is yolo.",
 		Points: []string{
 			"Only the home config turns it on: sync --scope user writes the hook to ~/.claude/settings.json and ~/.codex/hooks.json. A project sync skips it.",
-			"Deleting, publishing, network, secrets and edits outside the project always ask. agnostic-ai approvals ask stops it on the next request.",
+			"It approves every call, deletes, pushes and network access included. Only always-ask, the tool's own ask rules and protected paths still ask. agnostic-ai approvals ask stops it on the next request.",
 			"Every decision goes to a log under $AGNOSTIC_AI_HOME/local/approvals/.",
 		},
 	},
