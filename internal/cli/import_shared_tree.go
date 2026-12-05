@@ -14,6 +14,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -554,7 +555,7 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if d.IsDir() {
 			return importMkdirAll(target, 0o755)
 		}
-		if !d.Type().IsRegular() || isSyncBackup(path) {
+		if !d.Type().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		info, err := d.Info()
@@ -612,7 +613,7 @@ func checkFlatSkillAssets(src, dst string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || entry.Name() == ".DS_Store" || isSyncBackup(path) {
+		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || config.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)
