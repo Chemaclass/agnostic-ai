@@ -50,6 +50,8 @@ Agents use YAML frontmatter and a Markdown prompt.
 MCP supports `stdio`, `http`, and `sse`.
 
 - A disabled server emits `enabled: false`, which keeps its override of a same-name user server.
+- A server spec with no `command`, `url`, or transport is a partial override (Kimi Code 2.9.0 and later). Sync writes only `enabled`, `deferred`, `enabledTools`, and `disabledTools`, so a spec with `disabled: true` emits `{ "enabled": false }` and Kimi reuses the connection of the same-name user server. `env`, `headers`, and every other connection field stop sync, as Kimi rejects them. Kimi releases before 2.9.0 may not accept the entry.
+- Other selected targets read a connectionless spec by their own rules. A spec that is not disabled and has no `x-<target>` block is left out of them with a note.
 - Native `enabledTools: []` exposes no tools.
 - Keep native timeouts (milliseconds), tool filters, OAuth configuration, and `deferred` under `x-kimi`. Deferral also depends on native runtime and model support.
 
