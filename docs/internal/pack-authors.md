@@ -37,6 +37,22 @@ agnostic-ai packs add github.com/your-org/your-lib//agents/pack@v1.2.0 --name yo
 
 Only that folder is installed. Keep every file the pack needs inside it: a link that leads outside the folder stops the install, even when it stays inside the repository. Tell users to pass `--name` to `packs add`, since the default name is the last folder (`pack` above). `packs apply` takes the same `//` source and applies only that folder, under the same checks.
 
+## A pack inside a Composer or npm package
+
+A library installed with Composer or npm can declare a pack it ships, so `agnostic-ai packs discover` finds it. Declare the folder in the package's own manifest. In `composer.json`:
+
+```json
+{"extra": {"agnostic-ai": {"pack": "agents/pack"}}}
+```
+
+In `package.json`:
+
+```json
+{"agnostic-ai": {"pack": "agents/pack"}}
+```
+
+The folder is a path inside the package, with no `..`, leading slash, or part starting with `-`, and every file the pack needs stays inside it. Make sure the package archive includes it: Composer's `archive.exclude` and npm's `files` can leave it out. The pack is named after the package, `acme/lib` and `@acme/lib` both becoming `acme-lib`; add `"name": "acme"` next to `"pack"` to choose another name of letters, digits, `.`, `_` and `-`. `discover` lists every MCP server command of the pack and what its hooks, environments, settings, and frontmatter `hooks:` run. `--add` refuses a pack holding any of those unless the user passes `--allow-hooks`, so a pack of skills, rules and MCP servers is easier to adopt.
+
 ## Versioning
 
 Use Semantic Versioning tags, such as `v1.2.0`. Users can select an exact version:
