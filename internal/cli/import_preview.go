@@ -335,7 +335,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = nil, "", nil, nil
 	}()
 
-	runErr := run()
+	runErr := previewPathsInError(run(), importSourceCopies)
 	for i := range rec.writes {
 		rec.writes[i].path = filepath.ToSlash(importOriginalSourcePath(rec.writes[i].path))
 	}
@@ -351,6 +351,40 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	}
 	return rec, runErr
 }
+
+// previewPathsInError names each copy in err, the error of a run in a
+// preview copy, by the folder it copies, as the real run names it. A
+// source folder outside the project is copied on its own, so a message
+// with its absolute path would name the copy.
+func previewPathsInError(err error, copies []importSourceCopy) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	for _, c := range copies {
+		spellings := []string{c.shadow}
+		if real, evalErr := filepath.EvalSymlinks(c.shadow); evalErr == nil && real != c.shadow {
+			spellings = append(spellings, real)
+		}
+		for _, shadow := range spellings {
+			msg = strings.ReplaceAll(msg, shadow, c.original)
+		}
+	}
+	if msg == err.Error() {
+		return err
+	}
+	return previewPathError{err: err, msg: msg}
+}
+
+// previewPathError is an error with the preview copy's paths renamed. It
+// unwraps to the original, so a check on its kind still sees it.
+type previewPathError struct {
+	err error
+	msg string
+}
+
+func (e previewPathError) Error() string { return e.msg }
+func (e previewPathError) Unwrap() error { return e.err }
 
 // buildImportPreview folds the recorded writes into one entry per
 // destination. The final bytes come from the preview copy, the current
@@ -591,9 +625,9 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) string {
+	add := func(p string) {
 		if p == "" {
-			return ""
+			return
 		}
 		if filepath.IsAbs(p) {
 			rel, inside := pathBelow(projectAbs, p)
@@ -601,16 +635,15 @@ func importPreviewKeeps(project string) previewKeep {
 				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
-				return ""
+				return
 			}
 			p = rel
 		}
 		p = strings.TrimSuffix(filepath.ToSlash(filepath.Clean(p)), "/")
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
-			return ""
+			return
 		}
 		paths[p] = true
-		return p
 	}
 
 	tool := func(p string) {

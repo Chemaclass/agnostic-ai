@@ -37,13 +37,6 @@ func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 			link:   ".agnostic-ai/AGNOSTIC_AI.md",
 			native: map[string]string{"CLAUDE.md": "# Claude notes\n\nKeep it short.\n"},
 		},
-		{
-			name:   "spec file in a source folder linked inside the project",
-			source: "claude",
-			link:   "docs/rules/foo.md",
-			native: map[string]string{".claude/rules/foo.md": "# Native rule\n"},
-			dirs:   map[string]string{".agnostic-ai/rules": "docs/rules"},
-		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -117,28 +110,6 @@ func TestImportPreview_KeepsALinkedFileTheImportDoesNotRead(t *testing.T) {
 				t.Fatalf("the preview refused %s: %v", rel, err)
 			}
 		})
-	}
-}
-
-// A source folder outside the project is copied on its own. A spec file
-// there that links elsewhere is refused before the diff reads it.
-func TestImportPreview_StopsOnASpecLinkedOutOfAnOutsideSourceFolder(t *testing.T) {
-	root, secret := instructionsProject(t)
-	rules := filepath.Join(t.TempDir(), "rules")
-	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n")
-	writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "# Native rule\n")
-	if err := os.MkdirAll(rules, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	testutil.SymlinkOrSkip(t, secret, filepath.Join(rules, "foo.md"))
-
-	var err error
-	captureStdout(t, func() { _, err = runCLI(t, "import", "claude", "--dry-run", "--diff") })
-	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
-		t.Fatalf("want a link refusal, got %v", err)
-	}
-	if !strings.Contains(err.Error(), secret) {
-		t.Errorf("the refusal does not name %s: %v", secret, err)
 	}
 }
 

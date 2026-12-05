@@ -21,6 +21,9 @@ var outsideLinkLayouts = []struct {
 	name, link string
 	// native are files written first, project-relative.
 	native map[string]string
+	// file, when set, makes link a folder link to an outside folder that
+	// holds the linked text under this name.
+	file string
 }{
 	{name: "spec rule", link: ".agnostic-ai/rules/x.md"},
 	{name: "spec rule the import writes", link: ".agnostic-ai/rules/foo.md",
@@ -35,12 +38,14 @@ var outsideLinkLayouts = []struct {
 		native: map[string]string{".codex/config.toml": "model = \"o3\"\n"}},
 	{name: "claude settings overlay", link: ".agnostic-ai/overlays/claude.settings.json",
 		native: map[string]string{".claude/settings.json": "{\"model\": \"opus\"}\n"}},
+	{name: "overlays folder", link: ".agnostic-ai/overlays", file: "codex.config.toml",
+		native: map[string]string{".codex/config.toml": "model = \"o3\"\n"}},
 	{name: "native instructions file", link: "CLAUDE.md"},
 	{name: "native rule", link: ".claude/rules/r.md"},
 	{name: "codex instructions file", link: "AGENTS.md"},
 }
 
-func buildOutsideLinkLayout(t *testing.T, root, outside, link string, native map[string]string) {
+func buildOutsideLinkLayout(t *testing.T, root, outside, link, file string, native map[string]string) {
 	t.Helper()
 	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 	if link != "AGENTS.md" {
@@ -50,7 +55,12 @@ func buildOutsideLinkLayout(t *testing.T, root, outside, link string, native map
 		writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), body)
 	}
 	secret := filepath.Join(outside, "x.md")
-	writeFile(t, secret, linkedMarker+"\n")
+	if file != "" {
+		writeFile(t, filepath.Join(outside, "linked", file), linkedMarker+"\n")
+		secret = filepath.Join(outside, "linked")
+	} else {
+		writeFile(t, secret, linkedMarker+"\n")
+	}
 	at := filepath.Join(root, filepath.FromSlash(link))
 	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
 		t.Fatal(err)
@@ -73,7 +83,7 @@ func TestUseDryRun_EndsAsTheRealRunOnAFileLinkedOutOfTheProject(t *testing.T) {
 					isolateGit(t)
 					gitInit(t, root)
 					outside := t.TempDir()
-					buildOutsideLinkLayout(t, root, outside, tc.link, tc.native)
+					buildOutsideLinkLayout(t, root, outside, tc.link, tc.file, tc.native)
 					outs[i], errs[i] = useOutput(t, args...)
 					if errs[i] != nil {
 						if note, ok := errors.AsType[*useRollbackNote](errs[i]); ok {
@@ -99,12 +109,111 @@ func TestImportPreview_EndsAsTheImportOnAFileLinkedOutOfTheProject(t *testing.T)
 			t.Run(tc.name+"/"+tool, func(t *testing.T) {
 				printed, _ := previewAndImport(t, func(t *testing.T, root, outside string) {
 					t.Helper()
-					buildOutsideLinkLayout(t, root, outside, tc.link, tc.native)
+					buildOutsideLinkLayout(t, root, outside, tc.link, tc.file, tc.native)
 				}, tool)
 				if strings.Contains(printed, linkedMarker) {
 					t.Errorf("the preview prints the linked text:\n%s", printed)
 				}
 			})
 		}
+	}
+}
+
+// A file the copy took from a link out of the project may still lead
+// into a folder the import writes to, such as a rules folder linked to a
+// shared one, and the import writes through it.
+func TestImportPreview_WritesWhereTheImportWritesThroughALinkOutOfTheProject(t *testing.T) {
+	silence(t)
+	isolateGit(t)
+	build := func(t *testing.T) (root, shared string) {
+		t.Helper()
+		base := t.TempDir()
+		root, shared = filepath.Join(base, "project"), filepath.Join(base, "shared", "rules")
+		gitInit(t, root)
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+		writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+		writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "# Native rule\n")
+		writeFile(t, filepath.Join(shared, "real-foo.md"), "Shared rule.\n")
+		testutil.SymlinkOrSkip(t, "real-foo.md", filepath.Join(shared, "foo.md"))
+		testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(root, ".agnostic-ai", "rules"), shared), filepath.Join(root, ".agnostic-ai", "rules"))
+		return root, shared
+	}
+
+	root, shared := build(t)
+	testutil.Chdir(t, root)
+	preview, err := planImportPreview([]string{"claude"})
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	var planned []byte
+	for _, e := range preview.entries {
+		if e.path == ".agnostic-ai/rules/foo.md" {
+			planned = e.after
+		}
+	}
+	if planned == nil {
+		t.Fatalf("the plan lost .agnostic-ai/rules/foo.md: %+v", preview.entries)
+	}
+	if got, _ := os.ReadFile(filepath.Join(shared, "real-foo.md")); string(got) != "Shared rule.\n" {
+		t.Fatalf("the preview wrote through the link: %q", got)
+	}
+
+	root, shared = build(t)
+	testutil.Chdir(t, root)
+	if _, err := runCLI(t, "import", "claude", "--overwrite"); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(shared, "real-foo.md")); string(got) != string(planned) {
+		t.Errorf("the preview plans\n%q\nthe import wrote\n%q", planned, got)
+	}
+}
+
+// A spec the import writes over, in a source folder reached through a
+// link or set outside the project, is a link leading elsewhere. The
+// preview ends as the import does, naming the source folder, not its copy.
+func TestImportPreview_EndsAsTheImportOnASpecLinkedOutOfASourceFolder(t *testing.T) {
+	cases := []struct {
+		name, config string
+		// rules is the source folder, below the project or the outside
+		// folder; link, when set, is a folder link to it.
+		rules, link string
+	}{
+		{name: "source folder linked inside the project", rules: "project/docs/rules", link: ".agnostic-ai/rules"},
+		{name: "source folder outside the project", rules: "rules", config: "sources:\n  rules: RULES\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+				t.Helper()
+				base := filepath.Dir(root)
+				rules := filepath.Join(outside, filepath.FromSlash(tc.rules))
+				if strings.HasPrefix(tc.rules, "project/") {
+					rules = filepath.Join(base, filepath.FromSlash(tc.rules))
+				}
+				conf := strings.ReplaceAll(tc.config, "RULES", filepath.ToSlash(rules))
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n"+conf)
+				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+				writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "# Native rule\n")
+				secret := filepath.Join(outside, "x.md")
+				writeFile(t, secret, linkedMarker+"\n")
+				if err := os.MkdirAll(rules, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				testutil.SymlinkOrSkip(t, relativeTo(t, filepath.Join(rules, "foo.md"), secret), filepath.Join(rules, "foo.md"))
+				if tc.link != "" {
+					at := filepath.Join(root, filepath.FromSlash(tc.link))
+					if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					testutil.SymlinkOrSkip(t, relativeTo(t, at, rules), at)
+				}
+			}, "claude")
+			if err == nil {
+				t.Fatalf("the preview does not stop:\n%s", printed)
+			}
+			if strings.Contains(printed+err.Error(), linkedMarker) {
+				t.Errorf("the preview prints the linked text:\n%s\n%v", printed, err)
+			}
+		})
 	}
 }

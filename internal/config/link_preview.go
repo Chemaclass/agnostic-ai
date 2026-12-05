@@ -142,6 +142,17 @@ func ReadsAsLink(path string) bool {
 	return ok && IsLink(original)
 }
 
+// PreviewPath returns the path that path, in a preview copy, stands for
+// in the folder the copy copies, whether or not it exists there. ok is
+// false outside a preview copy.
+func PreviewPath(path string) (original string, ok bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	return originalOf(abs)
+}
+
 // PreviewOriginal returns the file path, in a preview copy, stands for in
 // the folder the copy copies, when that file exists there, for a reader
 // whose own check must ask the file the real run reads (see
