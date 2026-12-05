@@ -58,6 +58,12 @@ func findScopedSkillDirsAll(root string, nativeDirs []string) ([]scopedSkillDir,
 			return err
 		}
 		rel = filepath.ToSlash(rel)
+		// The walk of the project does not follow a folder link, on a
+		// native path or not, so it stays out of the folder a preview
+		// copy holds in its place.
+		if tree.links[rel] {
+			return filepath.SkipDir
+		}
 		parent := searching[filepath.ToSlash(filepath.Dir(rel))]
 		skipped, skipKnown := false, false
 		below := make([]bool, len(dirs))

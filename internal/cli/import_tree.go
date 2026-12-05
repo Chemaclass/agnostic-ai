@@ -20,6 +20,11 @@ type importTree struct {
 	// nested lists the repositories a preview copy dropped the `.git`
 	// entry of, so the copy leaves out what the project leaves out.
 	nested map[string]bool
+	// links lists the folders a preview copy holds in place of a folder
+	// link. A walk of the project does not follow the link, so a walk of
+	// the copy leaves the folder out. An importer still opens a path
+	// through it by name.
+	links map[string]bool
 }
 
 // importTreeGitTimeout bounds the git call that lists ignored paths. It
@@ -88,7 +93,7 @@ func (t importTree) skipsDir(rel string) bool {
 	if rel == "." || rel == "" {
 		return false
 	}
-	return isPackagesDir(path.Base(rel)) || t.ignores(rel) || t.isRepo(rel)
+	return isPackagesDir(path.Base(rel)) || t.links[rel] || t.ignores(rel) || t.isRepo(rel)
 }
 
 // isPackagesDir reports whether a directory named name holds installed
