@@ -109,8 +109,8 @@ effort:
 
 Claude Code and `effortLevel`:
 
-- `~/.claude/settings.json` `effortLevel` is read on Opus 5, Fable 5.1, and earlier models only.
-- Opus 5.5 and later models ignore it. They need a level saved per model with `/effort`.
+- Claude Code ignores `effortLevel` in `~/.claude/settings.json` for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models ([settings reference](https://code.claude.com/docs/en/settings-reference)). Older models still read it.
+- Those models need a level saved per model with `/effort`.
 - `sync --scope user` writes the key and prints a note.
 - In project settings, `effortLevel` applies to every model.
 
