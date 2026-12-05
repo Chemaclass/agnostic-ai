@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -62,9 +63,12 @@ func loadExecPoliciesHeader(cfg *config.Config) (string, error) {
 	if !shouldUseExecPoliciesOverlay(cfg) {
 		return "", nil
 	}
-	data, err := os.ReadFile(execPoliciesHeaderOverlayPath)
+	data, err := emit.ReadOverlay(execPoliciesHeaderOverlayPath)
 	if emit.IsAbsent(err) {
 		return "", nil
+	}
+	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		return "", err
 	}
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", execPoliciesHeaderOverlayPath, err)
@@ -101,7 +105,14 @@ func loadExecPolicies(cfg *config.Config) ([]config.CodexExecPolicy, error) {
 	if filePath == "" {
 		return policies, nil
 	}
-	data, err := os.ReadFile(filePath)
+	read := emit.ReadNamedFile
+	if filePath == execPoliciesOverlayPath {
+		read = emit.ReadOverlay
+	}
+	data, err := read(filePath)
+	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filePath, err)
 	}

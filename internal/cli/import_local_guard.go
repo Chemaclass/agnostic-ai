@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -310,7 +311,15 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
 	}
-	prior, err := os.ReadFile(abs)
+	read := os.ReadFile
+	if _, overlay := g.overlays[abs]; overlay {
+		// Import runs from the project, or from its preview copy.
+		read = adapters.ReadOverlay
+	}
+	prior, err := read(abs)
+	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		return err
+	}
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
 	}

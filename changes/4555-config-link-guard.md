@@ -1,0 +1,3 @@
+### General
+
+- Every command that loads the project config, and the approvals check that reads it, stops when `agnostic-ai.yaml`, the legacy `agnostic.config.yaml` or `agnostic-ai.local.yaml` is a link leading outside the project or into a `.git` folder, with the refusal sync uses for spec files, which names the link and its target. The file is no longer parsed first, so a parse error cannot print text of the linked file, and its values no longer decide targets, sources or outputs. A config file linked to another file inside the project still loads; to reuse one kept elsewhere, such as in a dotfiles folder, copy it in. A linked worktree that inherits the main checkout's `agnostic-ai.local.yaml` stops the same way when that file links outside the main checkout (#4555).

@@ -150,6 +150,10 @@ func lintCoverageAccept(m coverageMatch) []lintFinding {
 	}
 	failed := slices.Sorted(maps.Keys(m.failed))
 	for _, t := range failed {
+		if linkRefused(m.failed[t]) {
+			// LINT053 reports the refused file.
+			continue
+		}
 		findings = append(findings, lintFinding{
 			Code:     "LINT024",
 			Severity: lintWarn,

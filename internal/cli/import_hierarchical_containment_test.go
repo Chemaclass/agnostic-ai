@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,36 +55,25 @@ func rulesHolding(t *testing.T, dir, substr string) bool {
 	return false
 }
 
-// `import all` runs the walk on detection alone, so a nested main file
-// that links outside the project must not reach the rule sources.
-func TestImportGeminiRules_ImportAllSkipsLinksOutsideTheProject(t *testing.T) {
-	root := hierarchicalGeminiWithOutsideLink(t)
-	importAllSkippedEntryFiles = map[string]bool{}
-	t.Cleanup(func() { importAllSkippedEntryFiles = nil })
-	silence(t)
+// A nested main file that links outside the project stops the walk,
+// named or under `import all`, before any rule holds its text (#4566).
+func TestImportGeminiRules_StopsOnALinkOutsideTheProject(t *testing.T) {
+	for _, all := range []bool{true, false} {
+		root := hierarchicalGeminiWithOutsideLink(t)
+		if all {
+			importAllSkippedEntryFiles = map[string]bool{}
+			t.Cleanup(func() { importAllSkippedEntryFiles = nil })
+		}
+		silence(t)
 
-	dst := t.TempDir()
-	n, err := importGeminiRules(root, dst, config.Sources{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Errorf("imported %d rules, want 1 (the in-project link; the root feeds AGNOSTIC_AI.md)", n)
-	}
-	if rulesHolding(t, dst, "token=abc") {
-		t.Error("the outside link must be skipped under import all")
-	}
-}
-
-func TestImportGeminiRules_NamedImportFollowsLinksOutsideTheProject(t *testing.T) {
-	root := hierarchicalGeminiWithOutsideLink(t)
-	silence(t)
-
-	dst := t.TempDir()
-	if _, err := importGeminiRules(root, dst, config.Sources{}); err != nil {
-		t.Fatal(err)
-	}
-	if !rulesHolding(t, dst, "token=abc") {
-		t.Error("a named import follows the outside link")
+		dst := t.TempDir()
+		_, err := importGeminiRules(root, dst, config.Sources{})
+		if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+			t.Fatalf("import all %v: want a link refusal, got %v", all, err)
+		}
+		if rulesHolding(t, dst, "token=abc") {
+			t.Errorf("import all %v: a rule holds the outside text", all)
+		}
+		importAllSkippedEntryFiles = nil
 	}
 }

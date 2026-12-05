@@ -20,7 +20,8 @@ var includeLineRe = regexp.MustCompile(`^[ \t]*@(\S+)[ \t]*$`)
 // block stay as written. An included file is not searched for further
 // includes. A path that is absolute or leaves root, or a file that cannot
 // be read, is an error, so a dangling reference fails the load instead of
-// shipping as text.
+// shipping as text. So is a file Git ignores, which may hold secrets
+// (see config.CheckIgnoredInclude).
 func resolveIncludes(body, root string) (string, error) {
 	lines := strings.Split(body, "\n")
 	for _, inc := range IncludeLines(lines) {
@@ -31,6 +32,9 @@ func resolveIncludes(body, root string) (string, error) {
 		path := filepath.Join(root, filepath.FromSlash(ref))
 		if err := config.CheckLinkedRead(path, root); err != nil {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
+		}
+		if err := config.CheckIgnoredInclude(path); err != nil {
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // lstat is os.Lstat, swapped in tests to report a Windows junction.
@@ -24,13 +26,26 @@ var readlink = os.Readlink
 const maxLinkHops = 40
 
 // LinkRefusal is the error for a path whose links lead outside the
-// project or into a Git folder.
-type LinkRefusal struct{ msg string }
+// project or into a Git folder. Path is the file a read was refused
+// for, as the reader named it, and empty for any other refusal.
+type LinkRefusal struct {
+	msg  string
+	Path string
+}
 
 func (e *LinkRefusal) Error() string { return e.msg }
 
 func refuse(format string, args ...any) error {
 	return &LinkRefusal{msg: fmt.Sprintf(format, args...)}
+}
+
+// RefuseRead is Refuse for a read of path, which the refusal names as
+// its Path, for a reader whose own check turns a file away.
+func RefuseRead(path, format string, args ...any) error { return refuseRead(path, format, args...) }
+
+// refuseRead is refuse for a read of path.
+func refuseRead(path, format string, args ...any) error {
+	return &LinkRefusal{msg: fmt.Sprintf(format, args...), Path: path}
 }
 
 // Refuse returns a LinkRefusal with the given message, for a caller
@@ -113,6 +128,8 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 // outside every folder in roots, or inside a Git folder below one of
 // them: a cloned repository or a pack can hold a spec file that is a
 // link to the user's own files, which sync would copy into its output.
+// It also refuses a file that is a link to a file Git ignores, such as
+// .env, unless Git ignores the link too (see checkIgnoredTarget).
 // Each root is resolved first, so a root that is itself a link counts
 // at its target.
 func CheckLinkedRead(path string, roots ...string) error {
@@ -151,7 +168,7 @@ func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
 		return nil, err
 	}
 	if checked, err := os.Stat(real); err != nil || !os.SameFile(opened, checked) {
-		return nil, refuse("refusing to read %s: it changed while it was read; run the command again", path)
+		return nil, refuseRead(path, "refusing to read %s: it changed while it was read; run the command again", path)
 	}
 	return io.ReadAll(file)
 }
@@ -165,7 +182,7 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 	}
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
-		return "", refuse("refusing to read %s: %v", path, err)
+		return "", refuseRead(path, "refusing to read %s: %v", path, err)
 	}
 	var allowed []string
 	for _, root := range roots {
@@ -178,16 +195,190 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 		}
 		realRoot, _, err := resolvePath(absRoot, "")
 		if err != nil {
-			return "", refuse("refusing to read %s: %v", path, err)
+			return "", refuseRead(path, "refusing to read %s: %v", path, err)
 		}
 		if isWithin(realRoot, real) {
 			if inGitFolder(realRoot, real) {
-				return "", refuse("refusing to read %s: it leads to %s, inside a Git folder", path, real)
+				return "", refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
+			}
+			if err := checkIgnoredTarget(path, abs, real); err != nil {
+				return "", err
 			}
 			return real, nil
 		}
 	}
-	return "", refuse("refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
+	return "", refuseRead(path, "refusing to read %s: it is a link to %s, outside %s; replace it with a copy of the file", path, real, strings.Join(allowed, ", "))
+}
+
+// checkIgnoredTarget refuses path, found at abs, when the file itself
+// is a link to real, a file Git ignores, while Git does not ignore the
+// link: a cloned repository can commit a link to .env, which the user
+// creates later. Both are asked under the names the disk lists (see
+// diskSpelling), so a link to `../.ENV`, or to a look-alike letter that
+// a disk ignoring case opens as .env, is refused too. A link Git
+// ignores, as an untracked one in the personal folder or an installed
+// pack, is the user's own. Like the rest of the rule, it covers files,
+// not the folders above them. Each path is asked of the innermost
+// repository holding it, so a tracked file is never ignored, and outside
+// a work tree, or without Git, nothing is. When Git fails inside a work
+// tree, the link is refused (see gitquery.IgnoredOrFail). Git runs only
+// when a link is followed, once per path in a run, or once per
+// repository for the links PrimeLinkedReads was given.
+func checkIgnoredTarget(path, abs, real string) error {
+	real, entry, ok := linkAndTarget(abs, real)
+	if !ok {
+		return nil
+	}
+	ignored, err := gitquery.IgnoredOrFail(filepath.Dir(real), real)
+	if err != nil {
+		return couldNotCheck(path, real, err)
+	}
+	if !ignored {
+		return nil
+	}
+	if ignored, err = gitquery.IgnoredOrFail(filepath.Dir(entry), entry); err != nil {
+		return couldNotCheck(path, entry, err)
+	}
+	if !ignored {
+		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
+	}
+	return nil
+}
+
+// linkAndTarget returns the names checkIgnoredTarget asks Git about for
+// abs, which lands at real: the target and the link, as the disk lists
+// them. ok is false when abs is no link itself.
+func linkAndTarget(abs, real string) (target, link string, ok bool) {
+	parent, _, err := resolvePath(filepath.Dir(abs), "")
+	if err != nil {
+		return "", "", false // the full resolve already followed these links
+	}
+	// With its folders resolved, the file lands elsewhere only when it is
+	// a link itself.
+	entry := filepath.Join(parent, filepath.Base(abs))
+	if entry == real {
+		return "", "", false
+	}
+	return diskSpelling(real), diskSpelling(entry), true
+}
+
+// PrimeLinkedReads asks Git, once per repository, about every file in
+// paths that is a link, under the names checkIgnoredTarget asks, so the
+// checks that follow read the answers instead of starting one Git
+// process per link. A path that is no link costs no Git process.
+func PrimeLinkedReads(paths []string) {
+	var ask []string
+	for _, path := range paths {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			continue
+		}
+		real, _, err := resolvePath(abs, "")
+		if err != nil {
+			continue
+		}
+		if target, link, ok := linkAndTarget(abs, real); ok {
+			ask = append(ask, target, link)
+		}
+	}
+	if len(ask) > 0 {
+		gitquery.PrimeIgnored(ask)
+	}
+}
+
+// couldNotCheck refuses path when Git fails to say whether it ignores
+// asked, the file itself or the link to it, since an ignored file may
+// hold secrets. Git's own error comes last, as it can be long.
+func couldNotCheck(path, asked string, err error) error {
+	return refuseRead(path, "refusing to read %s: Git could not check whether it ignores %s, and an ignored file may hold secrets; fix this Git error, then run the command again: %v", path, asked, err)
+}
+
+// CheckIgnoredInclude refuses path, a file that an `@path` line copies
+// into generated files, when Git ignores it: a cloned repository can
+// commit a spec naming .env, which the user creates later. No spec is
+// exempt, since a cloned repository can point a source folder at an
+// ignored one, such as sync's own output. The file is asked once its
+// links are followed and under the names the disk lists, so `.ENV` or a
+// look-alike letter that a disk ignoring case opens as .env is refused
+// too. The innermost repository holding it answers, so a tracked file is
+// never ignored, and outside a work tree, or without Git, nothing is.
+// When Git fails inside a work tree, the file is refused. Git runs once
+// per line's file.
+func CheckIgnoredInclude(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil // the read that follows reports it
+	}
+	real, _, err := resolvePath(abs, "")
+	if err != nil {
+		return nil // the read that follows reports it
+	}
+	return checkIgnoredFile(path, real)
+}
+
+// checkIgnoredFile is CheckIgnoredInclude for path, found at real once
+// its links are followed.
+func checkIgnoredFile(path, real string) error {
+	real = diskSpelling(real)
+	ignored, err := gitquery.IgnoredOrFail(filepath.Dir(real), real)
+	if err != nil {
+		return couldNotCheck(path, real, err)
+	}
+	if !ignored {
+		return nil
+	}
+	return refuseRead(path, "refusing to read %s: Git ignores it, and it may hold secrets; name a file Git tracks instead", path)
+}
+
+// diskSpelling returns path, whose links are all followed, with each
+// name spelled as its folder lists it. A disk that ignores letter case
+// opens .ENV as .env, while Git compares names as written, or folds only
+// ASCII letters, so it must be asked about the listed name. A name the
+// folder does not list as written takes the entry that differs only in
+// letter case, else the entry that is the same file. Links never match:
+// a committed link beside the file would be asked about instead. A name
+// that cannot be matched is kept.
+func diskSpelling(path string) string {
+	vol := filepath.VolumeName(path)
+	cur := vol + string(filepath.Separator)
+	for _, part := range splitPath(path[len(vol):]) {
+		cur = filepath.Join(cur, listedName(cur, part))
+	}
+	return cur
+}
+
+// listedName returns the entry of dir that part names, as dir lists it.
+func listedName(dir, part string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return part
+	}
+	var folded []string
+	for _, e := range entries {
+		switch {
+		case e.Name() == part:
+			return part
+		case strings.EqualFold(e.Name(), part):
+			folded = append(folded, e.Name())
+		}
+	}
+	want, err := os.Lstat(filepath.Join(dir, part))
+	if err != nil {
+		return part
+	}
+	same := func(name string) bool {
+		info, err := os.Lstat(filepath.Join(dir, name))
+		return err == nil && os.SameFile(want, info)
+	}
+	if i := slices.IndexFunc(folded, same); i >= 0 {
+		return folded[i]
+	}
+	for _, e := range entries {
+		if same(e.Name()) {
+			return e.Name()
+		}
+	}
+	return part
 }
 
 // bookkeepingSource checks a bookkeeping file at clean, rel to the
@@ -272,7 +463,9 @@ func resolvePath(path, within string) (real, firstLink string, err error) {
 		if hops++; hops > maxLinkHops {
 			return "", "", errors.New("too many links")
 		}
-		if firstLink == "" && within != "" && pathWithin(within, next) {
+		// The link's folder may spell within another way, as letter
+		// case or a macOS firmlink can, so it is compared by identity.
+		if firstLink == "" && within != "" && (pathWithin(within, next) || isWithin(within, cur)) {
 			firstLink = next
 		}
 		var rest string

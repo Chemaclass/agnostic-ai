@@ -51,9 +51,9 @@ func (s *Session) RestoreHelperFiles(h HelperOverlays, dryRun bool) error {
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		body, err := os.ReadFile(src)
+		body, err := ReadOverlay(src)
 		if err != nil {
-			return fmt.Errorf("read %s: %w", src, err)
+			return err
 		}
 		dst := filepath.Join("."+tool, e.Name())
 		// Route through writeFileWithMode (not raw os.WriteFile) so the

@@ -133,7 +133,10 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 		loads, err = projectSessionLoads(scope.cfg, scope.support, scope.bundle)
 	}
 	var findings []lintFinding
-	if err != nil {
+	switch {
+	case err != nil && !scope.userLevel && linkRefused(err):
+		// LINT053 reports the refused file.
+	case err != nil:
 		// sync reports the same error; lint keeps its other findings.
 		findings = append(findings, lintFinding{
 			Code:     "LINT011",
@@ -141,12 +144,15 @@ func lintBudgetFindings(scope checkScope) ([]lintFinding, error) {
 			Path:     source,
 			Message:  fmt.Sprintf("cannot measure the always-loaded instructions: %v", err),
 		})
-	} else {
+	default:
 		findings = lintInstructionBudget(loads, budgets.InstructionsWordBudget())
 		findings = append(findings, lintAgentDescriptionBudget(loads, agentsPath)...)
 		if !scope.userLevel {
 			chain, chainErr := lintCodexChain(scope.cfg, scope.bundle, loads, budgets.CodexChainByteBudget())
-			if chainErr != nil {
+			if linkRefused(chainErr) {
+				// LINT053 reports the refused file.
+				chain = nil
+			} else if chainErr != nil {
 				chain = []lintFinding{{
 					Code:     "LINT011",
 					Severity: lintWarn,

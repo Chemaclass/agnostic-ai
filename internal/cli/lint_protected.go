@@ -35,6 +35,10 @@ func lintProtectedPaths(scope checkScope) []lintFinding {
 	written, failures := syncWrittenPaths(scope)
 	var findings []lintFinding
 	for _, failure := range failures {
+		if linkRefused(failure.err) {
+			// LINT053 reports the refused file.
+			continue
+		}
 		findings = append(findings, lintFinding{Code: "LINT022", Severity: lintWarn, Path: groups[0].Source,
 			Message: fmt.Sprintf("could not render %s to check protected paths against its output: %v", failure.target, failure.err)})
 	}
