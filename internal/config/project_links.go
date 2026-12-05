@@ -180,6 +180,16 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
+	if original, ok := originalOf(abs); ok {
+		if err := checkOriginalRead(path, original, roots); err != nil {
+			return "", err
+		}
+	}
+	return linkedReadTargetAt(path, abs, roots)
+}
+
+// linkedReadTargetAt is linkedReadTarget for path, found at abs.
+func linkedReadTargetAt(path, abs string, roots []string) (string, error) {
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
 		return "", refuseRead(path, "refusing to read %s: %v", path, err)
@@ -283,12 +293,19 @@ func PrimeLinkedReads(paths []string) {
 		if err != nil {
 			continue
 		}
-		real, _, err := resolvePath(abs, "")
-		if err != nil {
-			continue
+		all := []string{abs}
+		// A file in a preview copy is checked at its original first.
+		if original, ok := originalOf(abs); ok {
+			all = append(all, original)
 		}
-		if target, link, ok := linkAndTarget(abs, real); ok {
-			ask = append(ask, target, link)
+		for _, abs := range all {
+			real, _, err := resolvePath(abs, "")
+			if err != nil {
+				continue
+			}
+			if target, link, ok := linkAndTarget(abs, real); ok {
+				ask = append(ask, target, link)
+			}
 		}
 	}
 	if len(ask) > 0 {
@@ -318,6 +335,11 @@ func CheckIgnoredInclude(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return nil // the read that follows reports it
+	}
+	if original, ok := originalOf(abs); ok {
+		if err := checkOriginalInclude(path, original); err != nil {
+			return err
+		}
 	}
 	real, _, err := resolvePath(abs, "")
 	if err != nil {

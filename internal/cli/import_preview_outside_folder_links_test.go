@@ -273,6 +273,27 @@ func TestImportPreview_MatchesTheImportThroughAFolderLinkOpenedByName(t *testing
 			want:   ".agnostic-ai/rules/w.md",
 		},
 		{
+			// Kiro opens a prompt file a native agent names, so no list
+			// of paths can know it (#4598).
+			name: "prompt file behind a link to a folder Git ignores", source: "kiro",
+			links: map[string]string{"prompts": "ignored/prompts"},
+			files: map[string]string{".kiro/agents/rev.json": "{\"name\":\"rev\",\"description\":\"d\",\"prompt\":\"file://../../prompts/rev.md\"}\n", "ignored/prompts/rev.md": "Review prompt.\n"},
+			want:  ".agnostic-ai/agents/rev.md",
+		},
+		{
+			name: "settings file behind a link to a folder Git ignores", source: "goose",
+			links:  map[string]string{".config/goose": "ignored/goose"},
+			files:  map[string]string{"ignored/goose/settings.json": "{\"disabledPlugins\":[\"p1\"]}\n", ".agents/plugins/p1/skills/ps/SKILL.md": "---\nname: ps\ndescription: d\n---\nPlugin skill.\n"},
+			absent: ".agnostic-ai/skills/ps/SKILL.md",
+		},
+		{
+			name: "configured rules folder with a pattern character Git ignores", source: "windsurf",
+			config: "outputs:\n  windsurf:\n    rules-dir: \"docs[v2]/rules\"\n",
+			links:  map[string]string{"docs[v2]": "ignored/d"},
+			files:  map[string]string{"ignored/d/rules/w.md": "Ignored rule.\n"},
+			want:   ".agnostic-ai/rules/w.md",
+		},
+		{
 			name: "spec folder", source: "claude",
 			links: map[string]string{".agnostic-ai/rules": "rules"},
 			files: map[string]string{"rules/foo.md": "Old rule.\n", ".claude/rules/foo.md": "Native rule.\n"},
@@ -283,7 +304,7 @@ func TestImportPreview_MatchesTheImportThroughAFolderLinkOpenedByName(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			printed, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
-				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex, windsurf, cursor, goose]\n"+tc.config)
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex, windsurf, cursor, goose, kiro]\n"+tc.config)
 				writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
 				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")
 				writeFile(t, filepath.Join(root, "pkg", "main.go"), "package pkg\n")
@@ -298,6 +319,9 @@ func TestImportPreview_MatchesTheImportThroughAFolderLinkOpenedByName(t *testing
 				}
 				for link, target := range tc.links {
 					at := filepath.Join(root, filepath.FromSlash(link))
+					if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+						t.Fatal(err)
+					}
 					testutil.SymlinkOrSkip(t, relativeTo(t, at, place(target)), at)
 				}
 			}, tc.source)

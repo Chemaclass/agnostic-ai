@@ -35,6 +35,12 @@ func (s packApplySource) close() error {
 type packApplyOrigin struct {
 	name, sourceID     string
 	local, remote, ref string
+	// folder is the folder of the repository a "repo//folder" source
+	// names, and shown the source with its credential hidden, for a
+	// refusal that names it.
+	folder, shown string
+	// written is the repository as the source spells it.
+	written string
 }
 
 func packApplySourceIdentity(source, root string) (name, sourceID string, err error) {
@@ -70,15 +76,34 @@ func parsePackApplyOrigin(source, root string) (packApplyOrigin, error) {
 		if _, secret := sourcePassword(remote); secret {
 			return origin, errors.New("packs apply: remove credentials from the Git source and use a Git credential helper or SSH")
 		}
-		if _, _, hasFolder := splitSourceFolder(remote); hasFolder || strings.Contains(ref, "//") {
-			return origin, errors.New("packs apply: a folder inside a Git repository (//) is not read yet; clone the repository and pass the folder as ./path")
+		if strings.Contains(ref, "//") {
+			return origin, errors.New("packs apply: write the ref after the folder, as in host/org/repo//folder@v1.2.0")
 		}
-		if strings.HasPrefix(ref, "-") || !validPackApplyRemote(remote) {
+		remote = trimSourceFolder(remote)
+		repo, folder, hasFolder := splitSourceFolder(remote)
+		if hasFolder {
+			// A local folder written without ./ is left to the check in
+			// loadPackApplySource, which ends in the advice to write ./.
+			if _, local := bareLocalFolder(source, remote); !local {
+				if err := checkSourceFolder(folder); err != nil {
+					return origin, fmt.Errorf("packs apply: %w", err)
+				}
+			}
+		}
+		// A query or fragment would reach the refusals below, which print
+		// the folder, and a token can ride in either.
+		if strings.HasPrefix(ref, "-") || !validPackApplyRemote(repo) || strings.ContainsAny(folder, "?#") {
 			return origin, errors.New("packs apply: expected a Git repository URL (HTTPS or SSH) or an explicit local folder beginning with ./")
 		}
-		origin.remote, origin.ref = gitSourceURL(remote), ref
+		origin.remote, origin.ref = gitSourceURL(repo), ref
 		origin.name = derivePackName(remote)
-		origin.sourceID = fmt.Sprintf("%x", sha256.Sum256([]byte("git\x00"+origin.remote+"\x00"+ref)))
+		origin.shown, origin.written = maskSourcePassword(remote), repo
+		identity := "git\x00" + origin.remote + "\x00" + ref
+		if hasFolder {
+			origin.folder = strings.TrimRight(folder, "/")
+			identity += "\x00folder\x00" + origin.folder
+		}
+		origin.sourceID = fmt.Sprintf("%x", sha256.Sum256([]byte(identity)))
 	}
 	if err := validatePackName(origin.name); err != nil {
 		return packApplyOrigin{}, err
@@ -125,7 +150,7 @@ func loadPackApplySource(ctx context.Context, source, root string) (_ packApplyS
 			return packApplySource{}, fmt.Errorf("%s: not a pack folder", folder)
 		}
 	} else {
-		if _, ok := bareLocalFolder(source); ok {
+		if _, ok := bareLocalFolder(source, origin.written); ok {
 			return packApplySource{}, errors.New("packs apply: prefix the local folder with ./")
 		}
 		loaded.checkout, err = os.MkdirTemp("", "agnostic-pack-apply-")
@@ -138,12 +163,22 @@ func loadPackApplySource(ctx context.Context, source, root string) (_ packApplyS
 			}
 		}()
 		folder = filepath.Join(loaded.checkout, "source")
-		if err := clonePackApplySource(ctx, origin, folder); err != nil {
+		if err := packApplyClone(ctx, origin, folder); err != nil {
 			return packApplySource{}, err
 		}
+		if origin.folder != "" {
+			// The checkout is read where it is and removed by close, so
+			// the folder is not moved out of it as packs add does.
+			folder, err = selectPackApplyFolder(origin, folder)
+			if err != nil {
+				return packApplySource{}, err
+			}
+		}
 	}
-	if err := checkClonedPackLinks(origin.name, folder); err != nil {
-		return packApplySource{}, err
+	if origin.folder == "" {
+		if err := checkClonedPackLinks(origin.name, folder); err != nil {
+			return packApplySource{}, err
+		}
 	}
 	loaded.bundle, err = spec.LoadLayered([]spec.Layer{{
 		Name: layerNamePackPrefix + origin.name, Root: folder, Sources: defaultLayerSources(), RuleRoot: root, ReadRoot: folder,
@@ -156,6 +191,25 @@ func loadPackApplySource(ctx context.Context, source, root string) (_ packApplyS
 	}
 	return loaded, nil
 }
+
+// selectPackApplyFolder returns the folder of the checkout at clone that
+// origin names, refused as packs add refuses it. The links are checked on
+// that folder alone, so a link that stays in the repository and leaves
+// the folder is refused.
+func selectPackApplyFolder(origin packApplyOrigin, clone string) (string, error) {
+	pack, err := resolveSourceFolder(clone, origin.folder, origin.shown)
+	if err != nil {
+		return "", fmt.Errorf("packs apply: %w", err)
+	}
+	if err := checkClonedPackLinks(origin.shown, pack); err != nil {
+		return "", fmt.Errorf("packs apply: %w", err)
+	}
+	return pack, nil
+}
+
+// packApplyClone fetches the repository of origin into dest. Tests replace
+// it, since the clone allows only https and ssh remotes.
+var packApplyClone = clonePackApplySource
 
 func clonePackApplySource(ctx context.Context, origin packApplyOrigin, dest string) error {
 	clone := []string{

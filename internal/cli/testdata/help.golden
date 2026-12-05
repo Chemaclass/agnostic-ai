@@ -3408,6 +3408,7 @@ Usage:
 
 Examples:
   agnostic-ai packs apply ./vendor/library/agents-pack --targets claude,codex,cursor
+  agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude
   agnostic-ai packs apply ./vendor/library/agents-pack --dry-run
   agnostic-ai packs apply ./vendor/library/agents-pack --remove
 
@@ -3429,6 +3430,7 @@ Usage:
 
 Examples:
   agnostic-ai packs apply ./vendor/library/agents-pack --targets claude,codex,cursor
+  agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude
   agnostic-ai packs apply ./vendor/library/agents-pack --dry-run
   agnostic-ai packs apply ./vendor/library/agents-pack --remove
 
