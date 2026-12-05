@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Each loaded spec carries the folders its layer allows, so a skill file an adapter reads later follows the link rule: one more word in spec.Entry, which the compiler copies in many places (measured 28672).
+# Install a pack from a folder inside a Git repository: parse and check the folder after //, clone into a scratch folder, and follow each link inside the pack before the move (measured 24576 in CI and 20480 locally, plus one 4096 byte page).
 28672
