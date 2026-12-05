@@ -366,6 +366,7 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
 	backups := map[string]string{}
+	keptBackups := map[string]string{}
 	set := func(path, verb string) string {
 		path = filepath.ToSlash(filepath.Clean(path))
 		if _, seen := verbs[path]; !seen {
@@ -375,10 +376,10 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 	}
 	for _, r := range foldSharedDrift(reports) {
 		for _, f := range r.Missing {
-			set(f.Path, "create")
+			set(linkedWritePath(f.Path), "create")
 		}
 		for _, f := range r.changed() {
-			path := set(f.Path, "change")
+			path := set(linkedWritePath(f.Path), "change")
 			// A merged write keeps the keys the user wrote, so the write
 			// makes no whole-file backup; a value it replaces is planned
 			// with the other side writes.
@@ -388,6 +389,7 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 			switch backup, kept := plan(f.Path, f.Content); {
 			case kept:
 				verbs[path] = "keep"
+				keptBackups[path] = filepath.Clean(f.Path) + ".bak"
 			case backup != "":
 				backups[path] = filepath.Clean(backup)
 			}
@@ -404,7 +406,7 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 		native := filepath.FromSlash(path)
 		switch verb := verbs[path]; {
 		case verb == "keep":
-			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s.bak holds an earlier one", native, native))
+			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s holds an earlier one", native, keptBackups[path]))
 		case backups[path] != "":
 			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[path]))
 		default:
@@ -412,6 +414,53 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 		}
 	}
 	return lines
+}
+
+// linkedWritePath returns the file a write to path changes: the file a
+// link at path leads to when it lies in the project, since the write goes
+// through the link and leaves it as it is, and path otherwise. The
+// preview copy holds some links as plain files or as links to an empty
+// name, so the link is read from the project's file when there is one.
+func linkedWritePath(path string) string {
+	link, root := path, "."
+	original, ok := config.PreviewOriginal(path)
+	projectRoot, rootOK := config.PreviewOriginal(".")
+	switch {
+	case ok && rootOK:
+		if !config.IsLink(original) {
+			return path
+		}
+		link, root = original, projectRoot
+	case !config.IsLink(path):
+		return path
+	}
+	target, err := os.Readlink(link)
+	if err != nil {
+		return path
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(link), target)
+	}
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return path
+	}
+	if root, err = filepath.Abs(root); err != nil {
+		return path
+	}
+	// A broken link has no file to resolve; its folder still does.
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real
+	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
+		abs = filepath.Join(dir, filepath.Base(abs))
+	}
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	if rel, err := filepath.Rel(root, abs); err == nil && filepath.IsLocal(rel) {
+		return rel
+	}
+	return path
 }
 
 // committedSumIn is committedSum for a file of the preview copy, asked

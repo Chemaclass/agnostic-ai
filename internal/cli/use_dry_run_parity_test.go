@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -325,5 +326,51 @@ func TestUseDryRun_ListsAFoldThroughALinkedMainFileOnce(t *testing.T) {
 	}
 	if len(planned) != len(changed) {
 		t.Errorf("the dry run planned %v, the real run changed %v", planned, changed)
+	}
+}
+
+// A generated file that is a link to a file in the project is written
+// through the link, and the sync plan names that file once (#4723).
+func TestUseDryRun_NamesTheFileAWriteThroughALinkChanges(t *testing.T) {
+	cases := []struct{ name, target string }{
+		{name: "link to a file the sync also writes", target: filepath.Join("docs", "AGENTS.md")},
+		{name: "broken link", target: "nope.md"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := useDryRunProject(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+			if tc.target != "nope.md" {
+				writeFile(t, tc.target, "# A\n\nAgents text.\n")
+			}
+			testutil.SymlinkOrSkip(t, tc.target, filepath.Join(dir, "AGENTS.md"))
+
+			out := assertDryRunMatchesRealRun(t, dir, "codex")
+
+			if strings.Contains(out, "would change AGENTS.md\n") || strings.Contains(out, "would create AGENTS.md\n") {
+				t.Errorf("the plan names the link the real run leaves as it is:\n%s", out)
+			}
+		})
+	}
+}
+
+// The write through a link backs the edit up beside the link, so the plan
+// names the file the link leads to and the backup by the link's name.
+func TestSyncPlanLines_NamesTheBackupOfAWriteThroughALinkByTheLink(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeFile(t, "docs/AGENTS.md", "# A\n")
+	testutil.SymlinkOrSkip(t, filepath.Join("docs", "AGENTS.md"), "AGENTS.md")
+	reports := []driftReport{{Target: "codex", Edited: []adapters.CapturedFile{{Path: "AGENTS.md", Content: "# B\n"}}}}
+
+	kept := syncPlanLines(reports, func(string, string) (string, bool) { return "", true })
+	saved := syncPlanLines(reports, func(path, _ string) (string, bool) { return path + ".bak", false })
+
+	native := filepath.FromSlash("docs/AGENTS.md")
+	if want := []string{"keep " + native + " as it is: it holds a hand edit, and AGENTS.md.bak holds an earlier one"}; !slices.Equal(kept, want) {
+		t.Errorf("kept plan = %q, want %q", kept, want)
+	}
+	if want := []string{"change " + native, "save the hand edit to " + native + " as AGENTS.md.bak"}; !slices.Equal(saved, want) {
+		t.Errorf("saved plan = %q, want %q", saved, want)
 	}
 }
