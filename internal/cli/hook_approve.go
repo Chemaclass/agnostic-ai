@@ -22,6 +22,13 @@ import (
 // claudeManagedDir is where Claude Code's managed settings live here.
 var claudeManagedDir = approvals.ClaudeManagedDir(runtime.GOOS)
 
+// hookProjectAsk and hookToolSettings are the reads the hook skips when
+// they cannot change its answer; tests count them.
+var (
+	hookProjectAsk   = config.ProjectApprovalsAsk
+	hookToolSettings = approveToolSettings
+)
+
 // maxApprovePayload bounds the hook input; a larger one asks.
 const maxApprovePayload = 8 << 20
 
@@ -115,31 +122,34 @@ func hookApproveReply(target string, raw []byte, now time.Time) (reply []byte) {
 	if err != nil {
 		return nil
 	}
-	projectAsk, err := config.ProjectApprovalsAsk(p.Cwd)
-	if err != nil {
-		return nil
-	}
 	userHome, err := userHomeDir()
 	if err != nil || !filepath.IsAbs(userHome) {
 		return nil
 	}
-	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: os.Getenv(config.EnvApprovals), ProjectAsk: projectAsk}
-	resolved := policy.Resolve(target, p.Cwd)
-	mode := resolved.Mode
 	request := approvals.Request{Call: p.Call, Input: p.Input, PermissionMode: p.PermissionMode, Cwd: p.Cwd}
 	log := approvals.Log{Path: approvals.LogPath(source)}
-	var settings approvals.ClaudeSettings
-	settingsOK := false
-	if _, holds := companionHoldTimes[target]; mode == config.ApprovalsYolo || (home.Companion && holds) {
-		settings, settingsOK = approveToolSettings(target, p.Cwd, userHome)
-	}
-	hold := companionHold{
-		target: target, source: source, mode: mode, payload: p, rawInput: rawInput.Input, request: request, log: log,
-		on: home.Companion && settingsOK,
-	}
+	hold := companionHold{target: target, source: source, payload: p, rawInput: rawInput.Input, request: request, log: log}
 	if homeMode, _ := homeToolMode(home, target); homeMode == config.ApprovalsReview {
 		hold.reviewer = true
 	}
+	// A project config can only turn the mode into ask, so it and the
+	// tool's settings are read only when the mode may approve or an open
+	// companion may answer.
+	policy := config.ApprovalsPolicy{Home: home, UserHome: userHome, Env: os.Getenv(config.EnvApprovals)}
+	resolved := policy.Resolve(target, p.Cwd)
+	var settings approvals.ClaudeSettings
+	settingsOK := false
+	if resolved.Mode == config.ApprovalsYolo || home.Companion && hold.possible(now) {
+		projectAsk, err := hookProjectAsk(p.Cwd)
+		if err != nil {
+			return nil
+		}
+		policy.ProjectAsk = projectAsk
+		resolved = policy.Resolve(target, p.Cwd)
+		settings, settingsOK = hookToolSettings(target, p.Cwd, userHome)
+	}
+	mode := resolved.Mode
+	hold.mode, hold.on = mode, home.Companion && settingsOK
 	if mode != config.ApprovalsYolo {
 		if resolved.From == config.EnvApprovals && home.Loosens() {
 			// The companion cannot see a session's environment, so it
