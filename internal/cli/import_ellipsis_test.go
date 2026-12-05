@@ -37,6 +37,11 @@ reviewers:
     budget:
       session: 5
 
+combine:
+  claude_code:
+    prompt: Approve at 2 or less. Request changes at 5 or more.
+    model: claude-opus-5-5
+
 output:
   on_pass: approve
   on_fail: request_changes
@@ -86,7 +91,7 @@ func TestImportEllipsis_HandWrittenFileKeepsEveryField(t *testing.T) {
 		t.Errorf("the prompt alone belongs in the review spec:\n%s", review)
 	}
 	settings := readFile(t, filepath.Join(dir, ".agnostic-ai", "settings", "ellipsis.yaml"))
-	for _, want := range []string{"x-ellipsis:", "api-review", "Review every push to the API", "enabled: false", "team: api", "api-environment", "approve", "request_changes", "services/**", "claude-opus-5-5"} {
+	for _, want := range []string{"x-ellipsis:", "api-review", "Review every push to the API", "enabled: false", "team: api", "api-environment", "approve", "request_changes", "combine:", "Request changes at 5 or more.", "services/**", "claude-opus-5-5"} {
 		if !strings.Contains(settings, want) {
 			t.Errorf("settings spec lost %q:\n%s", want, settings)
 		}
@@ -231,12 +236,12 @@ func TestImportEllipsis_UnrepresentableFilesStopWithAnActionableMessage(t *testi
 	twoReviewers := strings.Replace(handWrittenEllipsis, "budget:\n  session: 3\n", `budget:
   session: 3
 `, 1)
-	twoReviewers = strings.Replace(twoReviewers, "output:\n", `  - name: docs
+	twoReviewers = strings.Replace(twoReviewers, "combine:\n", `  - name: docs
     codex:
       prompt: Check the docs.
       model: gpt-6-sol
 
-output:
+combine:
 `, 1)
 	for name, tc := range map[string]struct{ native, want string }{
 		"two reviewers":    {twoReviewers, "2 reviewers"},

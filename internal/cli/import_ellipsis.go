@@ -21,7 +21,7 @@ import (
 const ellipsisReviewFile = ".ellipsis/code-review.yaml"
 
 // ellipsisFileKeys are the top-level blocks of a code review file.
-var ellipsisFileKeys = []string{"ellipsis", "pull_requests", "reviewers", "output", "budget"}
+var ellipsisFileKeys = []string{"ellipsis", "pull_requests", "reviewers", "combine", "output", "budget"}
 
 // ellipsisEngines name the session block that holds a reviewer's prompt.
 var ellipsisEngines = []string{"claude_code", "codex", "gemini"}
@@ -140,7 +140,7 @@ func splitEllipsisFile(rel, text string) (string, map[string]any, error) {
 			block["ellipsis"] = kept
 		}
 	}
-	for _, key := range []string{"pull_requests", "output", "budget"} {
+	for _, key := range []string{"pull_requests", "combine", "output", "budget"} {
 		if v, ok := doc[key]; ok {
 			block[key] = v
 		}

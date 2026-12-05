@@ -5,8 +5,10 @@ x-ellipsis:
     name: sample-review
     claude_code:
       model: claude-opus-5-5
-  output:
-    on_fail: request_changes
+  combine:
+    claude_code:
+      prompt: Approve at 2 or less. Request changes at 5 or more.
+      model: claude-opus-5-5
   budget:
     session: 3
   environment:

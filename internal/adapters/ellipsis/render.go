@@ -12,6 +12,9 @@ import (
 // reviewerOrder follows the order Ellipsis documents a reviewer in.
 var reviewerOrder = []string{"name", "paths", "claude_code", "codex", "gemini", "environment", "skills", "permissions", "budget", "comments"}
 
+// combineOrder follows a reviewer's order for the keys a combine agent shares with it.
+var combineOrder = []string{"claude_code", "codex", "gemini", "environment", "skills", "permissions"}
+
 // render writes the file with the keys in documented order. Nested
 // settings keep their own values and sort by key, so a sync is stable.
 func render(f *reviewConfig, prompt string) (string, error) {
@@ -23,6 +26,9 @@ func render(f *reviewConfig, prompt string) (string, error) {
 		add(top, "pull_requests", orderedMap(f.pullRequests, nil))
 	}
 	add(top, "reviewers", &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{reviewerNode(f, prompt)}})
+	if f.combine != nil {
+		add(top, "combine", orderedMap(f.combine, combineOrder))
+	}
 	if f.output != nil {
 		add(top, "output", orderedMap(f.output, nil))
 	}
