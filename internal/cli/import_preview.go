@@ -254,7 +254,8 @@ func writePlanLines(w io.Writer, data []byte) {
 // ordinary import is what keeps a dry-run equal to a real one: a later
 // stage reads what an earlier one wrote, frontmatter merges and fences
 // included. The project itself is never written. An inspect error wins
-// over an importer error. prepare, when set, runs in the copy first,
+// over an importer error, unless it is a file missing from the copy after
+// the run stopped. prepare, when set, runs in the copy first,
 // such as the scaffold `init --from` writes before it imports.
 func runImportInCopy(run func() error, prepare func() error, inspect func(project, shadow string, rec *importRecorder) error) (*importRecorder, error) {
 	rec := &importRecorder{}
@@ -555,7 +556,7 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 	}
 	c := previewCopier{
 		root: root, dstRoot: dst, tree: tree, keep: keep,
-		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{},
+		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{}, lockedDirs: map[string]bool{},
 		files: map[previewFileKey][]previewCopiedFile{}, dirs: previewDirectoryCopies{root: dst},
 		excluded: []string{resolveImportSourceExisting(dst)},
 	}
@@ -692,9 +693,11 @@ type previewCopier struct {
 	retainedDirs []string
 	nested       map[string]bool
 	links        map[string]bool
-	files        map[previewFileKey][]previewCopiedFile
-	dirs         previewDirectoryCopies
-	sourceCopy   bool
+	// lockedDirs holds the copy folders lockListedDir has held.
+	lockedDirs map[string]bool
+	files      map[previewFileKey][]previewCopiedFile
+	dirs       previewDirectoryCopies
+	sourceCopy bool
 }
 
 type previewDirectoryCopies map[string]string
@@ -771,7 +774,12 @@ func (c previewCopier) copyDir(from, to string) error {
 			return nil
 		}
 		if d.Name() == ".git" && path != from {
-			c.noteNested(filepath.Dir(target))
+			// As importTree.isRepo does, a `.git` entry counts only when
+			// it can be looked up: in a folder the user can list but not
+			// enter, the project's walks do not see a repository.
+			if _, err := os.Lstat(path); err == nil {
+				c.noteNested(filepath.Dir(target))
+			}
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -904,6 +912,11 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 // permissions less any search permission. A walk of the copy then lists the same names and fails on
 // opening one as a walk of the project does. It skips the rest of dir.
 func (c previewCopier) lockListedDir(dir, to string) error {
+	// A later entry of dir, after a folder entry whose skip covers only
+	// that folder, finds dir already held.
+	if c.lockedDirs[to] {
+		return filepath.SkipDir
+	}
 	info, err := os.Lstat(dir)
 	if err != nil {
 		return fmt.Errorf("%s: %w", dir, err)
@@ -932,6 +945,7 @@ func (c previewCopier) lockListedDir(dir, to string) error {
 	if err := os.Chmod(to, info.Mode().Perm()&^0o111); err != nil {
 		return adapters.TargetError(to, err)
 	}
+	c.lockedDirs[to] = true
 	return filepath.SkipDir
 }
 
