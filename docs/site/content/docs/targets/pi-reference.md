@@ -34,7 +34,7 @@ Start with the [Pi setup](@/docs/targets/pi.md).
 
 ### MCP
 
-Entries live under `mcpServers` in `.pi/mcp.json` ([Pi MCP](https://github.com/earendil-works/pi/blob/v1.4.0/packages/coding-agent/docs/mcp.md)).
+Entries live under `mcpServers` in `.pi/mcp.json` ([Pi MCP](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md)).
 
 - Stdio: `command`, `args`, `env`, optional `cwd`. HTTP: `url`, optional `headers`.
 - Portable `disabled: true` becomes native `enabled: false`.
@@ -42,7 +42,8 @@ Entries live under `mcpServers` in `.pi/mcp.json` ([Pi MCP](https://github.com/e
 - Pi reads `timeout` in seconds. The spec holds milliseconds, so sync divides by 1000 exactly (1500 becomes 1.5) and import multiplies by 1000.
 - A value under 1000 gets a note, since it most likely holds seconds.
 - `x-pi.timeout` is already seconds, must be positive, and wins.
-- Environment placeholders stay literal. Native extras belong under `x-pi`.
+- `protocol` (Pi 1.8.0) pins the MCP revision, `"2026-07-28"` or `"auto"`. Set it as `x-pi.protocol`. Sync writes it for stdio and HTTP servers, stops on a value that is not a string, and import keeps it under `x-pi`.
+- Environment placeholders stay literal. Other native extras belong under `x-pi`.
 - `toolExposure` patterns keep source order. Exact tool names take priority over patterns.
 
 ### Settings

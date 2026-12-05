@@ -27,7 +27,7 @@ import = "@/docs/targets/pi-reference.md"
 
 ## Import {#import .legacy-anchor}
 
-agnostic-ai writes Pi's native project files and imports existing ones. It follows [Pi v1.4.0](https://github.com/earendil-works/pi/releases/tag/v1.4.0) (`@earendil-works/pi-coding-agent`).
+agnostic-ai writes Pi's native project files and imports existing ones. It follows [Pi v1.4.0](https://github.com/earendil-works/pi/releases/tag/v1.4.0) (`@earendil-works/pi-coding-agent`), plus the MCP `protocol` key from [Pi v1.8.0](https://github.com/earendil-works/pi/releases/tag/v1.8.0).
 
 ## First rule
 

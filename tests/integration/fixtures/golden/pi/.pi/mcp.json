@@ -19,6 +19,7 @@
       "headers": {
         "Authorization": "Bearer ${PI_TOKEN}"
       },
+      "protocol": "2026-07-28",
       "timeout": 45,
       "type": "http",
       "url": "https://example.test/mcp"
