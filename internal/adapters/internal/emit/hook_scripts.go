@@ -471,7 +471,7 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 			}
 			relative, err := filepath.Rel(root, resolved)
 			if err != nil || !fs.ValidPath(filepath.ToSlash(relative)) {
-				return nil, 0, false, fmt.Errorf("%s: shared hook script resolves outside the scripts directory", path)
+				return nil, 0, false, config.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
 			}
 			path = resolved
 		}

@@ -20,7 +20,7 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	}
 	realRoot, _, err := resolvePath(absRoot, "")
 	if err != nil {
-		return nil, refuse("refusing to read %s: %v", path, err)
+		return nil, refuseRead(path, "refusing to read %s: %v", path, err)
 	}
 	raw, err := openedPath(path, false)
 	if err != nil {
@@ -28,7 +28,7 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	}
 	real, link, err := resolvePath(raw, realRoot)
 	if err != nil {
-		return nil, refuse("refusing to read %s: %v", path, err)
+		return nil, refuseRead(path, "refusing to read %s: %v", path, err)
 	}
 	inside := isWithin(realRoot, real)
 	if link == "" {
@@ -39,10 +39,10 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	}
 	name, _ := filepath.Rel(realRoot, link)
 	if !inside {
-		return nil, refuse("refusing to read %s: %s is a link, and the path leads to %s, outside the project; replace it with a copy of the file", path, name, real)
+		return nil, refuseRead(path, "refusing to read %s: %s is a link, and the path leads to %s, outside the project; replace it with a copy of the file", path, name, real)
 	}
 	if inGitFolder(realRoot, real) {
-		return nil, refuse("refusing to read %s: %s is a link, and the path leads to %s, inside a Git folder", path, name, real)
+		return nil, refuseRead(path, "refusing to read %s: %s is a link, and the path leads to %s, inside a Git folder", path, name, real)
 	}
 	// A path such as `link/../x` climbs from the link's target, which
 	// ReadLinkedFile, cleaning the path first, would not follow, so it
