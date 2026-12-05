@@ -98,7 +98,7 @@ func TestImportPreview_EndsAsTheImportOnAPathItCannotWrite(t *testing.T) {
 	}
 	for _, tc := range readOnlyLayouts {
 		t.Run(tc.name, func(t *testing.T) {
-			previewAndImport(t, func(t *testing.T, root, _ string) {
+			_, _ = previewAndImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				buildReadOnlyLayout(t, root, tc.files, tc.modes)
 			}, tc.tool)
@@ -153,7 +153,7 @@ func TestImportPreview_EndsAsTheImportOnAMissingSourceInAReadOnlyLinkedFolder(t 
 
 func missingSourceInAReadOnlyLinkedFolder(t *testing.T, missing string) {
 	t.Helper()
-	previewAndImport(t, func(t *testing.T, root, outside string) {
+	_, _ = previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(outside, "keep.md"), "Keep.\n")
 		// The config names the folder through a link, so the message
