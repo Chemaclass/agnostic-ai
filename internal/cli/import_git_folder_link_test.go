@@ -18,6 +18,9 @@ import (
 var gitFolderLinks = []struct {
 	name, tool, link, target string
 	native                   map[string]string
+	// sources is added to the config; clone is a native folder made its
+	// own repository, with a hook file in its history.
+	sources, clone string
 }{
 	{name: "rules folder", tool: "claude", link: ".agnostic-ai/rules", target: "../.git",
 		native: map[string]string{".claude/rules/x.md": "Rule x\n"}},
@@ -27,14 +30,25 @@ var gitFolderLinks = []struct {
 		native: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n"}},
 	{name: "overlays folder", tool: "codex", link: ".agnostic-ai/overlays", target: "../.git",
 		native: map[string]string{".codex/config.toml": "model = \"o3\"\n"}},
+	{name: "skill folder linked to the project, holding a clone", tool: "claude", link: ".agnostic-ai/skills/s", target: "../..",
+		native: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n"}, clone: ".claude/skills/s"},
+	{name: "rules source set in .git", tool: "claude", sources: "sources:\n  rules: .git/hooks\n",
+		native: map[string]string{".claude/rules/pre-commit.md": "Rule\n"}},
 }
 
-func buildGitFolderLink(t *testing.T, root, link, target string, native map[string]string) {
+func buildGitFolderLink(t *testing.T, root, link, target string, native map[string]string, sources, clone string) {
 	t.Helper()
-	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n"+sources)
 	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
 	for rel, body := range native {
 		writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), body)
+	}
+	if clone != "" {
+		gitInit(t, filepath.Join(root, filepath.FromSlash(clone)))
+		writeFile(t, filepath.Join(root, filepath.FromSlash(clone), ".git", "hooks", "pre-commit"), "#!/bin/sh\n")
+	}
+	if link == "" {
+		return
 	}
 	at := filepath.Join(root, filepath.FromSlash(link))
 	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
@@ -50,7 +64,7 @@ func TestImport_RefusesToWriteIntoTheGitFolderThroughALinkedSpecFolder(t *testin
 			isolateGit(t)
 			root := t.TempDir()
 			gitInit(t, root)
-			buildGitFolderLink(t, root, tc.link, tc.target, tc.native)
+			buildGitFolderLink(t, root, tc.link, tc.target, tc.native, tc.sources, tc.clone)
 			before := gitFolderFiles(t, root)
 			testutil.Chdir(t, root)
 
@@ -68,9 +82,12 @@ func TestImport_RefusesToWriteIntoTheGitFolderThroughALinkedSpecFolder(t *testin
 func TestImportPreview_EndsAsTheImportOnASpecFolderLinkedIntoGit(t *testing.T) {
 	for _, tc := range gitFolderLinks {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.clone != "" {
+				t.Skip("the preview leaves out a skill that is its own clone (#4717)")
+			}
 			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
-				buildGitFolderLink(t, root, tc.link, tc.target, tc.native)
+				buildGitFolderLink(t, root, tc.link, tc.target, tc.native, tc.sources, tc.clone)
 			}, tc.tool)
 			if err == nil {
 				t.Fatal("the preview passed a write into .git")
