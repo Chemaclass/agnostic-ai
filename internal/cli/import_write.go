@@ -169,10 +169,15 @@ func checkImportWritePath(path string) error {
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
 }
 
-// checkImportGitWrite refuses a write to path, landing at target, inside
-// a Git folder, as the read checks refuse a link into one: a spec folder
-// linked into .git would plant files Git runs or reads.
+// checkImportGitWrite refuses a write to path that a link leads into a
+// Git folder, landing at target, as the read checks refuse a link into
+// one: a spec folder linked into .git would plant files Git runs or
+// reads. A path that names a Git folder itself, such as the history of a
+// skill that is its own clone, is the importer's own copy.
 func checkImportGitWrite(path, target string) error {
+	if slices.ContainsFunc(strings.Split(filepath.ToSlash(filepath.Clean(path)), "/"), config.GitDirName) {
+		return nil
+	}
 	if !config.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
 		return nil
 	}

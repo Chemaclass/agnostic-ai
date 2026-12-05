@@ -95,3 +95,24 @@ func gitFolderFiles(t *testing.T, root string) []string {
 	}
 	return files
 }
+
+// A skill that is its own clone still imports: its history is the
+// importer's copy, not a write a link leads into .git.
+func TestImport_KeepsImportingASkillThatIsItsOwnClone(t *testing.T) {
+	silence(t)
+	isolateGit(t)
+	root := t.TempDir()
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+	writeFile(t, filepath.Join(root, ".claude/skills/s/SKILL.md"), "---\nname: s\ndescription: d\n---\nBody.\n")
+	gitInit(t, filepath.Join(root, ".claude", "skills", "s"))
+	testutil.Chdir(t, root)
+
+	if _, err := runCLI(t, "import", "claude"); err != nil {
+		t.Fatalf("import stopped on a skill that is its own clone: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agnostic-ai", "skills", "s", "SKILL.md")); err != nil {
+		t.Fatalf("the skill was not imported: %v", err)
+	}
+}
