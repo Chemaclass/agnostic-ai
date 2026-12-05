@@ -109,6 +109,9 @@ func importRulesDirectoryWith(root, srcDir string, src config.Sources, opts rule
 		if walkErr != nil {
 			return walkErr
 		}
+		if path != full && config.GitDirName(d.Name()) {
+			return skipCloneHistory(d.IsDir())
+		}
 		if d.IsDir() {
 			if path == full {
 				return nil
