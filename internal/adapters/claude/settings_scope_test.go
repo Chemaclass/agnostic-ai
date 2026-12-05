@@ -60,6 +60,50 @@ func TestEmit_NotesSettingsKeysProjectScopeIgnores(t *testing.T) {
 	}
 }
 
+func TestEmit_NotesManagedOnlySettingsKeysAddedByTheDecemberAudit(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Chdir(t, dir)
+	buf := adaptertest.SwapNoteWarner(t)
+
+	managed := map[string]any{
+		"allowedAdminConsoleOrgUUIDs":    []any{"00000000-0000-0000-0000-000000000000"},
+		"attributionProjectPolicy":       map[string]any{"default": "support"},
+		"disableDirectMcpSkills":         true,
+		"disableRemotePreviewScripts":    true,
+		"disableWindowsBashCommandSplit": true,
+		"enforceAnthropicSignIn":         true,
+	}
+	entries := []spec.Entry{settingsEntry(map[string]any{"x-claude": managed})}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	emit.FlushCoverageNotes()
+	out := buf.String()
+	for key := range managed {
+		want := "`x-claude." + key + "` on 1 settings has no effect on claude (" + managedOnlyReason + ")"
+		if !strings.Contains(out, want) {
+			t.Errorf("missing note %q in:\n%s", want, out)
+		}
+	}
+	raw, err := os.ReadFile(".claude/settings.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range managed {
+		if !strings.Contains(string(raw), `"`+key+`"`) {
+			t.Errorf("sync must keep writing %s: %s", key, raw)
+		}
+	}
+}
+
+func TestUserIgnoredSetting_NamesTheManagedOnlyKeysAddedByTheDecemberAudit(t *testing.T) {
+	for _, key := range []string{"allowedAdminConsoleOrgUUIDs", "attributionProjectPolicy.default", "disableDirectMcpSkills", "disableRemotePreviewScripts", "disableWindowsBashCommandSplit", "enforceAnthropicSignIn"} {
+		if _, reason, ok := UserIgnoredSetting(key); !ok || reason != managedOnlyReason {
+			t.Errorf("%s: managed-only in user settings too, got ok=%v reason=%q", key, ok, reason)
+		}
+	}
+}
+
 func TestEmit_NoNoteForValuesProjectScopeHonors(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Chdir(t, dir)
