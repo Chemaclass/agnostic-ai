@@ -114,6 +114,11 @@ type filesResult struct {
 	err   error
 }
 
+type ignoredResult struct {
+	ignored bool
+	err     error
+}
+
 type matchResult struct {
 	matched map[string]IgnoreMatch
 	err     error
@@ -123,7 +128,7 @@ var (
 	layouts       memo[layoutResult]
 	tracked       memo[listResult]
 	trackedFiles  memo[filesResult]
-	ignored       memo[bool]
+	ignored       memo[ignoredResult]
 	ignoredBy     memo[matchResult]
 	excludesFiles memo[string]
 )
@@ -367,8 +372,19 @@ func diskIgnoresCase(dir string) bool {
 }
 
 // Ignored reports whether Git ignores path, a slash path or a folder
-// with a trailing separator, in the repository at root.
+// with a trailing separator, in the repository at root. A Git that
+// cannot answer counts as not ignoring it (see IgnoredOrFail).
 func Ignored(root, path string) bool {
+	yes, _ := IgnoredOrFail(root, path)
+	return yes
+}
+
+// IgnoredOrFail is Ignored for a check that must not let a file through
+// when Git cannot answer: Git runs inside a work tree and fails, as it
+// does in a checkout another user owns (safe.directory) or from a
+// folder it reads as a bare repository. Then it returns the failure.
+// Without Git, or outside any work tree, nothing is ignored.
+func IgnoredOrFail(root, path string) (bool, error) {
 	if filepath.IsAbs(path) {
 		if mapped, ok := inProject(filepath.Clean(path)); ok {
 			if strings.HasSuffix(path, string(filepath.Separator)) {
@@ -377,9 +393,58 @@ func Ignored(root, path string) bool {
 			path = mapped
 		}
 	}
-	return ignored.get(absKey(root)+"\x00"+path, func() bool {
-		return isolateGitCommand(exec.Command("git", "-C", absKey(root), "check-ignore", "-q", "--", path)).Run() == nil
+	dir := absKey(root)
+	r := ignored.get(dir+"\x00"+path, func() ignoredResult {
+		return ignoredFresh(dir, path)
 	})
+	return r.ignored, r.err
+}
+
+func ignoredFresh(dir, path string) ignoredResult {
+	cmd := isolateGitCommand(exec.Command("git", "-C", dir, "check-ignore", "-q", "--", path))
+	// English messages, so "not a git repository" can be told apart.
+	cmd.Env = append(cmd.Env, "LC_ALL=C")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err == nil {
+		return ignoredResult{ignored: true}
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() == 1 {
+		// Git did not run, or it matched no path, which is an answer.
+		return ignoredResult{}
+	}
+	// One line, keeping a hint such as the safe.directory command.
+	msg := strings.Join(strings.Fields(stderr.String()), " ")
+	// Only Git's own opening counts: a folder Git reads as a repository
+	// can make it print a config value, text a cloned repository chose.
+	if strings.HasPrefix(msg, "fatal: not a git repository") || !inWorkTree(dir) {
+		return ignoredResult{}
+	}
+	return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w: %s", dir, err, msg)}
+}
+
+// inWorkTree reports whether dir or a folder above it holds a .git
+// entry, a work tree root, without asking Git, which is what failed. A
+// folder inside a .git folder is in none: Git fails there as outside a
+// work tree, and the readers refuse such a file on their own.
+func inWorkTree(dir string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(dir), "/") {
+		if strings.EqualFold(part, ".git") {
+			return false
+		}
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
 }
 
 // IgnoreMatch is the gitignore line that ignores a path: its 1-based

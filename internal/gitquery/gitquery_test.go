@@ -237,3 +237,40 @@ func TestIgnoreMatches_ReportsTheDecidingPattern(t *testing.T) {
 		})
 	}
 }
+
+func TestIgnoredOrFail_ReportsAFailureOnlyInsideAWorkTree(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(".env\n"), 0o644))
+	if yes, err := IgnoredOrFail(dir, ".env"); !yes || err != nil {
+		t.Errorf("ignored file: got %v, %v", yes, err)
+	}
+	if yes, err := IgnoredOrFail(dir, "notes.md"); yes || err != nil {
+		t.Errorf("not ignored file: got %v, %v", yes, err)
+	}
+	// Git reads a bare-looking folder in the work tree as a repository
+	// and fails there instead of answering.
+	sub := filepath.Join(dir, "sub")
+	git(t, dir, "init", "-q", "--bare", sub)
+	if yes, err := IgnoredOrFail(sub, filepath.Join(sub, ".env")); yes || err == nil {
+		t.Errorf("bare-looking folder in a work tree: want a failure, got %v, %v", yes, err)
+	}
+	if Ignored(sub, filepath.Join(sub, ".env")) {
+		t.Error("Ignored counts a failure as ignored")
+	}
+	// A bare repository outside any work tree has no ignored files.
+	outside := t.TempDir()
+	if inWorkTree(outside) {
+		t.Skip("the temporary folder is inside a Git work tree")
+	}
+	bare := filepath.Join(outside, "bare")
+	git(t, filepath.Dir(bare), "init", "-q", "--bare", bare)
+	if yes, err := IgnoredOrFail(bare, filepath.Join(bare, ".env")); yes || err != nil {
+		t.Errorf("bare repository outside a work tree: got %v, %v", yes, err)
+	}
+	if yes, err := IgnoredOrFail(t.TempDir(), ".env"); yes || err != nil {
+		t.Errorf("outside Git: got %v, %v", yes, err)
+	}
+}

@@ -220,8 +220,9 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 // pack, is the user's own. Like the rest of the rule, it covers files,
 // not the folders above them. Each path is asked of the innermost
 // repository holding it, so a tracked file is never ignored, and outside
-// a work tree, or without Git, nothing is. Git runs only when a link is
-// followed, once per path in a run.
+// a work tree, or without Git, nothing is. When Git fails inside a work
+// tree, the link is refused (see gitquery.IgnoredOrFail). Git runs only
+// when a link is followed, once per path in a run.
 func checkIgnoredTarget(path, abs, real string) error {
 	parent, _, err := resolvePath(filepath.Dir(abs), "")
 	if err != nil {
@@ -234,10 +235,27 @@ func checkIgnoredTarget(path, abs, real string) error {
 		return nil
 	}
 	real, entry = diskSpelling(real), diskSpelling(entry)
-	if gitquery.Ignored(filepath.Dir(real), real) && !gitquery.Ignored(filepath.Dir(entry), entry) {
+	ignored, err := gitquery.IgnoredOrFail(filepath.Dir(real), real)
+	if err != nil {
+		return couldNotCheck(path, real, err)
+	}
+	if !ignored {
+		return nil
+	}
+	if ignored, err = gitquery.IgnoredOrFail(filepath.Dir(entry), entry); err != nil {
+		return couldNotCheck(path, entry, err)
+	}
+	if !ignored {
 		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
 	}
 	return nil
+}
+
+// couldNotCheck refuses path when Git fails to say whether it ignores
+// asked, the file itself or the link to it, since an ignored file may
+// hold secrets. Git's own error comes last, as it can be long.
+func couldNotCheck(path, asked string, err error) error {
+	return refuseRead(path, "refusing to read %s: Git could not check whether it ignores %s, and an ignored file may hold secrets; fix this Git error, then run the command again: %v", path, asked, err)
 }
 
 // CheckIgnoredInclude refuses path, a file that an `@path` line copies
@@ -249,7 +267,8 @@ func checkIgnoredTarget(path, abs, real string) error {
 // look-alike letter that a disk ignoring case opens as .env is refused
 // too. The innermost repository holding it answers, so a tracked file is
 // never ignored, and outside a work tree, or without Git, nothing is.
-// Git runs once per line's file.
+// When Git fails inside a work tree, the file is refused. Git runs once
+// per line's file.
 func CheckIgnoredInclude(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -266,7 +285,11 @@ func CheckIgnoredInclude(path string) error {
 // its links are followed.
 func checkIgnoredFile(path, real string) error {
 	real = diskSpelling(real)
-	if !gitquery.Ignored(filepath.Dir(real), real) {
+	ignored, err := gitquery.IgnoredOrFail(filepath.Dir(real), real)
+	if err != nil {
+		return couldNotCheck(path, real, err)
+	}
+	if !ignored {
 		return nil
 	}
 	return refuseRead(path, "refusing to read %s: Git ignores it, and it may hold secrets; name a file Git tracks instead", path)
