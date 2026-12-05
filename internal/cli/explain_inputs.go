@@ -96,9 +96,9 @@ func projectInputs(cfg *config.Config) ([]string, error) {
 		for _, f := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
 			if data, err := adapters.ReadInstructionsFile(".", f); err == nil {
 				// Sync refuses an import that leaves the project through
-				// a link, so it is no input.
+				// a link, or names a file Git ignores, so it is no input.
 				add(slices.DeleteFunc(spec.IncludeRefs(string(data)), func(ref string) bool {
-					return config.CheckLinkedRead(ref, ".") != nil
+					return config.CheckLinkedRead(ref, ".") != nil || config.CheckIgnoredInclude(ref) != nil
 				}))
 			}
 		}

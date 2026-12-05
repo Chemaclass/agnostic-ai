@@ -264,3 +264,19 @@ func TestLint_StopsOnAReviewIncludeOfAFileGitIgnores(t *testing.T) {
 		}
 	}
 }
+
+// An inlined `@path` line naming a file Git ignores stops sync, so lint
+// reports it as LINT053 on that file, never printing its text.
+func TestLint_ReportsAnInlinedImportOfAFileGitIgnores(t *testing.T) {
+	root := ignoredImportProject(t)
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n@.env\n")
+
+	var out string
+	var err error
+	printed := captureStdout(t, func() { out, err = runCLI(t, "lint") })
+	got := filepath.ToSlash(out + printed)
+	if err == nil || strings.Contains(got, linkedMarker) || strings.Count(got, "Git ignores") != 1 || !strings.Contains(got, "LINT053 [error] .env:") {
+		t.Errorf("lint does not report the import of the ignored file once, or prints its text: %v\n%s", err, got)
+	}
+	assertOnlyEnvHoldsMarker(t, root)
+}
