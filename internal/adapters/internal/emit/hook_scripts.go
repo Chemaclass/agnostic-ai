@@ -539,6 +539,9 @@ func readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode,
 	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
 		return nil, 0, false, err
 	}
+	if config.NamesFile(err) {
+		return nil, 0, false, err
+	}
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("read %s: %w", path, err)
 	}

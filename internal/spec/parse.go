@@ -424,7 +424,7 @@ func normalizeLineEndings(b []byte) []byte {
 // small YAML file: the largest in this repository is 9 KB, and the
 // largest file a skill bundles is 80 KB. Skill assets are copied, not
 // parsed, so the limit does not apply to them.
-const MaxFileBytes = 8 << 20
+const MaxFileBytes = config.MaxFileBytes
 
 // ReadFile reads a spec file, which must be a regular file, or a link to
 // one, of at most MaxFileBytes. Every spec file the loader parses is read
