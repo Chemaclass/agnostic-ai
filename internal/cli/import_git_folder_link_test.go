@@ -30,10 +30,12 @@ var gitFolderLinks = []struct {
 		native: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n"}},
 	{name: "overlays folder", tool: "codex", link: ".agnostic-ai/overlays", target: "../.git",
 		native: map[string]string{".codex/config.toml": "model = \"o3\"\n"}},
-	{name: "skill folder linked to the project, holding a clone", tool: "claude", link: ".agnostic-ai/skills/s", target: "../..",
-		native: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n"}, clone: ".claude/skills/s"},
 	{name: "rules source set in .git", tool: "claude", sources: "sources:\n  rules: .git/hooks\n",
 		native: map[string]string{".claude/rules/pre-commit.md": "Rule\n"}},
+	{name: "rules source set in .GIT", tool: "claude", sources: "sources:\n  rules: .GIT/hooks\n",
+		native: map[string]string{".claude/rules/pre-commit.md": "Rule\n"}},
+	{name: "skills source set in a nested clone's .git", tool: "claude", sources: "sources:\n  skills: vendor/.git\n",
+		native: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n"}, clone: "vendor"},
 }
 
 func buildGitFolderLink(t *testing.T, root, link, target string, native map[string]string, sources, clone string) {
@@ -82,9 +84,6 @@ func TestImport_RefusesToWriteIntoTheGitFolderThroughALinkedSpecFolder(t *testin
 func TestImportPreview_EndsAsTheImportOnASpecFolderLinkedIntoGit(t *testing.T) {
 	for _, tc := range gitFolderLinks {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.clone != "" {
-				t.Skip("the preview leaves out a skill that is its own clone (#4717)")
-			}
 			_, err := previewAndImport(t, func(t *testing.T, root, _ string) {
 				t.Helper()
 				buildGitFolderLink(t, root, tc.link, tc.target, tc.native, tc.sources, tc.clone)
@@ -113,8 +112,7 @@ func gitFolderFiles(t *testing.T, root string) []string {
 	return files
 }
 
-// A skill that is its own clone still imports: its history is the
-// importer's copy, not a write a link leads into .git.
+// A skill that is its own clone still imports, without its history.
 func TestImport_KeepsImportingASkillThatIsItsOwnClone(t *testing.T) {
 	silence(t)
 	isolateGit(t)
@@ -131,5 +129,8 @@ func TestImport_KeepsImportingASkillThatIsItsOwnClone(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, ".agnostic-ai", "skills", "s", "SKILL.md")); err != nil {
 		t.Fatalf("the skill was not imported: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, ".agnostic-ai", "skills", "s", ".git")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the import copied the skill's history: %v", err)
 	}
 }

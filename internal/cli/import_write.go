@@ -171,62 +171,12 @@ func checkImportWritePath(path string) error {
 
 // checkImportGitWrite refuses a write to path, landing at target, inside
 // a Git folder, as the read checks refuse a link into one: a spec folder
-// linked into .git would plant files Git runs or reads. The history of a
-// skill that is its own clone, which the importer copies with it, passes:
-// no link leads there and it is not the project's own Git folder.
+// linked into .git would plant files Git runs or reads.
 func checkImportGitWrite(path, target string) error {
-	root := importWriteTarget(importWriteRoots[0])
-	if !config.InGitFolder(root, target) {
-		return nil
-	}
-	if !importWriteFollowsLink(path) && !inProjectGitDir(root, target) {
+	if !config.InGitFolder(importWriteTarget(importWriteRoots[0]), target) {
 		return nil
 	}
 	return config.Refuse("refusing to write %s: it leads to %s, inside a Git folder", path, target)
-}
-
-// importWriteFollowsLink reports whether a folder or file on path,
-// below the project, is a link. In an import preview it asks the
-// project's entries, which the copy can hold as plain ones.
-func importWriteFollowsLink(path string) bool {
-	project, err := filepath.Abs(".")
-	if err != nil {
-		return true
-	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return true
-	}
-	if original, ok := config.PreviewPath(project); ok {
-		project = original
-	}
-	if original, ok := config.PreviewPath(abs); ok {
-		abs = original
-	}
-	if _, inside := pathBelow(project, abs); !inside {
-		return true
-	}
-	for p := abs; p != project; p = filepath.Dir(p) {
-		if info, err := os.Lstat(p); err == nil && info.Mode()&fs.ModeSymlink != 0 {
-			return true
-		}
-	}
-	return false
-}
-
-// inProjectGitDir reports whether target lies in the Git folder of the
-// checkout at root.
-func inProjectGitDir(root, target string) bool {
-	gitDir, common, ok := config.GitDirs(root)
-	if !ok {
-		return false
-	}
-	for _, dir := range []string{gitDir, common} {
-		if _, inside := pathBelow(resolveImportSourceExisting(dir), target); inside {
-			return true
-		}
-	}
-	return false
 }
 
 // importWriteTarget returns where a write to abs lands, its links
