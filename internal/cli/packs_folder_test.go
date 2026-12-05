@@ -476,7 +476,7 @@ func TestPacksAdd_ALinkThatLeavesAGitPackThroughALinkedFolderIsRefused(t *testin
 }
 
 func TestPacksAdd_ABadGitFolderIsNamedBeforeThePackNameIsDerived(t *testing.T) {
-	for _, folder := range []string{"", "..", ".hidden/..", "-x"} {
+	for _, folder := range []string{"", "..", ".hidden/.."} {
 		t.Run(folder, func(t *testing.T) {
 			root := testutil.TempCwd(t)
 

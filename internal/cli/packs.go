@@ -265,7 +265,8 @@ func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.
 	}
 	src = trimSourceFolder(src)
 	// Before the name, which would otherwise be read from a bad folder.
-	// A local folder written without ./ gets that advice below instead.
+	// A local folder written without ./ is left to the checks below,
+	// which end in the advice to write ./.
 	if _, folder, hasFolder := splitSourceFolder(src); hasFolder {
 		if _, local := bareLocalFolder(source, src); !local {
 			if err := checkSourceFolder(folder); err != nil {
