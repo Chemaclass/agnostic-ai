@@ -245,7 +245,7 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 
 ## crush
 
-- docs: https://github.com/charmbracelet/crush (README is the reference) · https://github.com/charmbracelet/crush/blob/main/docs/hooks/README.md
+- docs: https://github.com/charmbracelet/crush (README is the reference) · https://github.com/charmbracelet/crush/blob/main/docs/integrations/hooks/01-index.md · https://github.com/charmbracelet/crush/blob/main/docs/integrations/hooks/02-execution.md · https://github.com/charmbracelet/crush/blob/main/docs/integrations/hooks/03-input-output.md (hook docs moved from `docs/hooks/README.md`, target-audit 2026-12-05)
 - changelog: https://github.com/charmbracelet/crush/releases (the feed carries a rolling `nightly` tag whose timestamp bumps daily while its body stays static artifact-verification boilerplate; it reads like a daily ship and is not one, so compare against the newest real version tag, target-audit 2026-09-07)
 - schema: https://raw.githubusercontent.com/charmbracelet/crush/main/schema.json (the only place the MCP property set appears closed; main moves ahead of the published charm.land copy)
 - watch: the `crush.json` `mcp` block; agents or commands surfaces; `crushrc` / `.crushrc`, the Bash config format now preferred over JSON (#674); changes to the supported lifecycle hook events.
