@@ -425,6 +425,9 @@ func TestPacksAdd_ALinkThatLeavesAGitPackThroughALinkedFolderIsRefused(t *testin
 	}{
 		"folder pack": {gitPackFolderSource, "sub/pack/here", "sub/pack/rules/leak.md", "../here/../pack/here/../../sub/pack/rules/x.md"},
 		"root pack":   {gitPackSource, "here", "rules/leak.md", "../here/../new/rules/root.md"},
+		// The pack has no folder "cache". sync reads a missing part as a
+		// plain name, so it would refuse this link once installed.
+		"folder pack, past a folder it lacks": {gitPackFolderSource, "sub/pack/here", "sub/pack/rules/leak.md", "../here/cache/../../pack/here/../../sub/pack/rules/x.md"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			remote := newGitPackRemote(t)
@@ -480,5 +483,51 @@ func TestPacksUpdate_ARefusedSchemeIsNamedWithItsFolder(t *testing.T) {
 
 	if err == nil || !strings.Contains(err.Error(), `"`+source+`"`) {
 		t.Fatalf("err = %v, want a refusal that names the whole source", err)
+	}
+}
+
+func TestPacksAdd_AGitPackKeepsLinksThatStayInsideIt(t *testing.T) {
+	for name, tc := range map[string]struct {
+		source string
+		links  [][2]string
+		read   string
+		want   string
+	}{
+		// "deep/../../../rules/root.md" reads as leaving the pack, yet
+		// deep points three folders down, so it never does.
+		"through a linked folder and back up": {gitPackSource, [][2]string{
+			{"deep", "sub/pack/rules"},
+			{"shared.md", "deep/../../../rules/root.md"},
+		}, "shared.md", "root\n"},
+		"a long chain of links": {gitPackFolderSource, [][2]string{
+			{"sub/pack/l0", "l1"}, {"sub/pack/l1", "l2"}, {"sub/pack/l2", "l3"}, {"sub/pack/l3", "l4"},
+			{"sub/pack/l4", "l5"}, {"sub/pack/l5", "l6"}, {"sub/pack/l6", "l7"}, {"sub/pack/l7", "l8"},
+			{"sub/pack/l8", "l9"}, {"sub/pack/l9", "rules/x.md"},
+		}, "l0", "v1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := newGitPackRemote(t)
+			remote.commitFolder("v1")
+			for _, link := range tc.links {
+				if err := os.Symlink(filepath.FromSlash(link[1]), filepath.Join(remote.dir, filepath.FromSlash(link[0]))); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+			}
+			remote.git("add", "-A")
+			remote.git("commit", "--quiet", "-m", "links")
+			if remote.git("ls-files", "-s", tc.links[0][0])[:6] != "120000" {
+				t.Skip("this Git does not record links")
+			}
+			root := testutil.TempCwd(t)
+
+			var out bytes.Buffer
+			if err := runPacksAdd(t.Context(), root, tc.source, "demo", &out); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+			got, err := os.ReadFile(filepath.Join(root, packsDir, "demo", filepath.FromSlash(tc.read)))
+			if err != nil || string(got) != tc.want {
+				t.Errorf("read through %s: %q, %v, want %q", tc.read, got, err, tc.want)
+			}
+		})
 	}
 }

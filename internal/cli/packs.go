@@ -817,11 +817,6 @@ func packLinkRefusal(name, pack string, err error) error {
 // refuses it when a link in it leads outside it, as a local copy does,
 // since sync would read the linked file into its output.
 func checkClonedPackLinks(source, dest string) error {
-	inside, err := os.OpenRoot(dest)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = inside.Close() }()
 	return filepath.WalkDir(dest, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -835,25 +830,57 @@ func checkClonedPackLinks(source, dest string) error {
 		}
 		// The pack is moved after this check, so a link that climbs out
 		// and comes back by the folder's own name would point elsewhere
-		// once installed. Its text must stay inside the pack.
-		target, err := os.Readlink(path)
-		if err != nil {
-			return fmt.Errorf("%s: %w", filepath.ToSlash(rel), err)
-		}
-		if filepath.IsAbs(target) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) {
+		// once installed.
+		if packLinkLeaves(dest, rel) {
 			return packLinkRefusal(filepath.ToSlash(rel), source, nil)
-		}
-		// The text alone misses a ".." after a linked folder, which
-		// climbs from where that folder points. So the link is also
-		// followed one step at a time, and no step may leave the pack.
-		// A link to a file the pack lacks is kept: every step before
-		// the missing one stayed inside, so it leads nowhere wherever
-		// the pack lands.
-		if _, err := inside.Stat(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return packLinkRefusal(filepath.ToSlash(rel), source, err)
 		}
 		return checkPackLink(dest, path, filepath.ToSlash(rel), source)
 	})
+}
+
+// packLinkMaxHops matches the limit most systems put on links followed
+// while opening one path.
+const packLinkMaxHops = 40
+
+// packLinkLeaves reports whether following rel, a link inside the pack
+// at root, takes a step outside root. The link is followed one part at a
+// time, as the system does, so ".." after a linked folder climbs from
+// where that folder points, which the link's text alone does not show.
+// Only names below root are read, so the answer holds wherever the pack
+// is moved. A part the pack lacks counts as a plain name, as it does
+// when sync checks the link (config.CheckLinkedRead), so a link past a
+// missing folder is judged by where it would lead.
+func packLinkLeaves(root, rel string) bool {
+	var at []string
+	pending := strings.Split(filepath.ToSlash(rel), "/")
+	for hops := 0; len(pending) > 0; {
+		part := pending[0]
+		pending = pending[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			if len(at) == 0 {
+				return true
+			}
+			at = at[:len(at)-1]
+			continue
+		}
+		target, err := os.Readlink(filepath.Join(root, filepath.Join(at...), part))
+		if err != nil {
+			at = append(at, part)
+			continue
+		}
+		if hops++; hops > packLinkMaxHops {
+			return true
+		}
+		text := filepath.ToSlash(target)
+		if filepath.VolumeName(target) != "" || strings.HasPrefix(text, "/") {
+			return true
+		}
+		pending = append(strings.Split(text, "/"), pending...)
+	}
+	return false
 }
 
 // gitClone installs the pack of source at ref into dest and returns the
