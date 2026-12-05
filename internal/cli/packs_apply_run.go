@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 func runPackApply(cmd *cobra.Command, request packApplyRequest) error {
@@ -384,9 +385,7 @@ func printPackApply(out io.Writer, request packApplyRequest, plan packApplyPlan,
 		report.Targets = append(report.Targets, packApplyTargetReport{Target: target, Files: slices.Compact(files), Entries: byTarget[target]})
 	}
 	if request.json {
-		encoder := json.NewEncoder(out)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(report)
+		return writeEscapedJSON(out, report)
 	}
 	prefix := "Pack"
 	if request.dryRun {
@@ -411,7 +410,7 @@ func printPackApplyTarget(out io.Writer, target packApplyTargetReport) error {
 		parts := []string{entry.Action}
 		for _, value := range []string{entry.Path, entry.Name, entry.Reason} {
 			if value != "" {
-				parts = append(parts, value)
+				parts = append(parts, printableArg(value))
 			}
 		}
 		if entry.Command != "" {
@@ -419,7 +418,7 @@ func printPackApplyTarget(out io.Writer, target packApplyTargetReport) error {
 			if err != nil {
 				return err
 			}
-			parts = append(parts, string(argv))
+			parts = append(parts, string(term.EscapeJSON(argv)))
 		}
 		if _, err := fmt.Fprintln(out, "   "+strings.Join(parts, " ")); err != nil {
 			return err

@@ -90,11 +90,11 @@ path of a spec read from a file, the name and version of a built-in.`,
 				}
 				switch origin, base := builtinForEntry(e), entryOverrides(e); {
 				case origin != nil:
-					cmd.Printf("%s\t%s\t%s\t%s\n", e.Kind, e.Name, layer, origin.String())
+					cmd.Printf("%s\t%s\t%s\t%s\n", e.Kind, printableArg(e.Name), layer, origin.String())
 				case base != nil:
-					cmd.Printf("%s\t%s\t%s\toverrides:%s\n", e.Kind, e.Name, layer, base.Layer)
+					cmd.Printf("%s\t%s\t%s\toverrides:%s\n", e.Kind, printableArg(e.Name), layer, base.Layer)
 				default:
-					cmd.Printf("%s\t%s\t%s\n", e.Kind, e.Name, layer)
+					cmd.Printf("%s\t%s\t%s\n", e.Kind, printableArg(e.Name), layer)
 				}
 			}
 			return nil

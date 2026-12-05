@@ -27,6 +27,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 	webui "github.com/chemaclass/agnostic-ai/ui"
 )
 
@@ -515,10 +516,7 @@ func validateAddrFlag(flag, addr string) error {
 // printableArg returns s as typed, or quoted when it holds a character
 // a terminal would act on instead of print.
 func printableArg(s string) string {
-	if strings.ContainsFunc(s, func(r rune) bool { return !strconv.IsPrint(r) }) {
-		return strconv.Quote(s)
-	}
-	return s
+	return term.Printable(s)
 }
 
 // Read bodies before serializing work that touches process-wide adapter state.

@@ -404,9 +404,9 @@ func runPacksList(root string, out io.Writer) error {
 			ref = "HEAD"
 		}
 		if isLocalSource(p.Source) {
-			_, _ = fmt.Fprintf(out, "%s\t%s", p.Name, p.Source)
+			_, _ = fmt.Fprintf(out, "%s\t%s", printableArg(p.Name), printableArg(p.Source))
 		} else {
-			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, maskSourcePassword(p.Source), ref)
+			_, _ = fmt.Fprintf(out, "%s\t%s@%s", printableArg(p.Name), printableArg(maskSourcePassword(p.Source)), printableArg(ref))
 		}
 		if p.Sha != "" {
 			_, _ = fmt.Fprintf(out, " (%s)", short(p.Sha))
