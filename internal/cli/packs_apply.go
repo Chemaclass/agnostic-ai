@@ -28,6 +28,7 @@ func newPacksApplyCmd() *cobra.Command {
 			"Use packs add and sync in a project that already has an agnostic-ai config. " +
 			"Use --remove to remove the recorded entries that still match.",
 		Example: `  agnostic-ai packs apply ./vendor/library/agents-pack --targets claude,codex,cursor
+  agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude
   agnostic-ai packs apply ./vendor/library/agents-pack --dry-run
   agnostic-ai packs apply ./vendor/library/agents-pack --remove`,
 		Args: cobra.ExactArgs(1),

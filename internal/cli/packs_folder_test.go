@@ -340,14 +340,6 @@ func TestPacksAdd_ARefBeforeTheFolderAsksForTheOtherOrder(t *testing.T) {
 	}
 }
 
-func TestPacksApply_AGitFolderSourceIsRefusedWithItsReason(t *testing.T) {
-	_, err := parsePackApplyOrigin("github.com/acme/lib//agents/pack@v1", t.TempDir())
-
-	if err == nil || !strings.Contains(err.Error(), "//") {
-		t.Fatalf("err = %v, want a refusal that names //", err)
-	}
-}
-
 func TestPacksAdd_AFileLinkOutOfAGitFolderIsRefused(t *testing.T) {
 	remote := newGitPackRemote(t)
 	remote.commitFolder("v1")
