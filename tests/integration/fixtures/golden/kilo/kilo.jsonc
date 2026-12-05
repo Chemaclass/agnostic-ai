@@ -1,5 +1,12 @@
 {
   "mcp": {
+    "kilo-cwd": {
+      "command": [
+        "./server"
+      ],
+      "cwd": "tools/mcp",
+      "type": "local"
+    },
     "kilo-zero-timeout": {
       "command": [
         "server"
