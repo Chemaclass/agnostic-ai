@@ -660,7 +660,7 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 		if s.Builtin != nil {
 			source = s.Builtin.String()
 		}
-		_, _ = fmt.Fprintf(w, "\n%s %s  %s\n", s.Kind, s.Name, source)
+		_, _ = fmt.Fprintf(w, "\n%s %s  %s\n", s.Kind, printableArg(s.Name), printableArg(source))
 		for _, f := range s.Fields {
 			label := f.Field
 			if f.Differs {
@@ -672,14 +672,14 @@ func writeCompareReport(w io.Writer, out compareOutput) {
 				if r.Reason != "" {
 					detail = strings.TrimSpace(strings.Join([]string{detail, r.Reason}, " "))
 				}
-				_, _ = fmt.Fprintf(w, "    %-*s  %-11s  %s\n", width, r.Target, r.Status, detail)
+				_, _ = fmt.Fprintf(w, "    %-*s  %-11s  %s\n", width, r.Target, r.Status, printableArg(detail))
 				if r.Next != "" {
-					_, _ = fmt.Fprintf(w, "    %-*s  %-11s  next: %s\n", width, "", "", r.Next)
+					_, _ = fmt.Fprintf(w, "    %-*s  %-11s  next: %s\n", width, "", "", printableArg(r.Next))
 				}
 			}
 		}
 		for _, n := range s.Notes {
-			_, _ = fmt.Fprintf(w, "  note: %s: %s\n", n.Target, n.Text)
+			_, _ = fmt.Fprintf(w, "  note: %s: %s\n", n.Target, printableArg(n.Text))
 		}
 	}
 	verb := "differ"

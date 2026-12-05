@@ -87,19 +87,19 @@ func printExplainSkillOverrides(out io.Writer, overrides []explainOverride) {
 	for _, o := range overrides {
 		switch {
 		case o.Problem != "":
-			_, _ = fmt.Fprintf(out, "  %s\n", o.Problem)
+			_, _ = fmt.Fprintf(out, "  %s\n", printableArg(o.Problem))
 		case o.Rejected:
-			_, _ = fmt.Fprintf(out, "  %s: %s (rejected by Claude Code, which may skip the whole file; %s)\n", o.label, o.Value, o.where())
+			_, _ = fmt.Fprintf(out, "  %s: %s (rejected by Claude Code, which may skip the whole file; %s)\n", printableArg(o.label), printableArg(o.Value), o.where())
 		case o.Conflict:
-			_, _ = fmt.Fprintf(out, "  %s: %s (conflicts with another key in this file)\n", o.label, o.Value)
+			_, _ = fmt.Fprintf(out, "  %s: %s (conflicts with another key in this file)\n", printableArg(o.label), printableArg(o.Value))
 		case o.sameFile:
-			_, _ = fmt.Fprintf(out, "  %s: %s (not applied: another key in this file names the skill)\n", o.label, o.Value)
+			_, _ = fmt.Fprintf(out, "  %s: %s (not applied: another key in this file names the skill)\n", printableArg(o.label), printableArg(o.Value))
 		case !o.Effective:
-			_, _ = fmt.Fprintf(out, "  %s: %s (not applied: a higher file sets it)\n", o.label, o.Value)
+			_, _ = fmt.Fprintf(out, "  %s: %s (not applied: a higher file sets it)\n", printableArg(o.label), printableArg(o.Value))
 		case o.Uncertain:
-			_, _ = fmt.Fprintf(out, "  %s: %s (%s; this file has a rejected value, so Claude Code may skip it)\n", o.label, o.Value, explainOverrideEffect(o.Value))
+			_, _ = fmt.Fprintf(out, "  %s: %s (%s; this file has a rejected value, so Claude Code may skip it)\n", printableArg(o.label), printableArg(o.Value), explainOverrideEffect(o.Value))
 		default:
-			_, _ = fmt.Fprintf(out, "  %s: %s (%s; %s)\n", o.label, o.Value, explainOverrideEffect(o.Value), o.where())
+			_, _ = fmt.Fprintf(out, "  %s: %s (%s; %s)\n", printableArg(o.label), printableArg(o.Value), explainOverrideEffect(o.Value), o.where())
 		}
 	}
 }

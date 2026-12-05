@@ -777,7 +777,7 @@ func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {
 
 func printWhyText(cmd *cobra.Command, r whyOutput) {
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s\n", r.File)
+	_, _ = fmt.Fprintf(out, "%s\n", printableArg(r.File))
 	if others := slices.DeleteFunc(slices.Clone(r.Readers), func(t string) bool { return t == r.Target }); len(others) > 0 {
 		_, _ = fmt.Fprintf(out, "  adapter: %s (also read by: %s)\n", r.Target, strings.Join(others, ", "))
 	} else if r.Configured {
@@ -797,7 +797,7 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 	}
 	switch {
 	case r.Exists == nil:
-		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%v)\n", r.existsErr)
+		_, _ = fmt.Fprintf(out, "  status: could not check the file on disk (%s)\n", printableArg(r.existsErr.Error()))
 	case *r.Exists:
 	case r.BlockedBy != "":
 		_, _ = fmt.Fprintln(out, "  status: not written; a folder is at this path, move or remove it first")
@@ -822,6 +822,6 @@ func printWhyText(cmd *cobra.Command, r whyOutput) {
 		if s.Builtin != nil {
 			path = s.Builtin.String()
 		}
-		_, _ = fmt.Fprintf(out, "    [%s] %s (%s): %s\n", s.Kind, s.Name, path, mode)
+		_, _ = fmt.Fprintf(out, "    [%s] %s (%s): %s\n", s.Kind, printableArg(s.Name), printableArg(path), mode)
 	}
 }

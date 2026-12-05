@@ -100,14 +100,14 @@ func runCleanupBackups(root string, dryRun bool, outputs ...runOutput) error {
 			return fmt.Errorf("stat %s: %w", bak, err)
 		}
 		if dryRun {
-			out.summaryf("  would remove %s\n", bak)
+			out.summaryf("  would remove %s\n", printableArg(bak))
 			listed++
 			continue
 		}
 		if err := os.Remove(bak); err != nil {
 			return fmt.Errorf("remove %s: %w", bak, err)
 		}
-		out.verbosef("  removed %s\n", bak)
+		out.verbosef("  removed %s\n", printableArg(bak))
 		removed++
 	}
 	if dryRun {

@@ -61,6 +61,6 @@ func printExplainModels(out io.Writer, tier string, models []explainModel) {
 		if m.Effort != nil {
 			model += fmt.Sprintf(", effort %v", m.Effort)
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s\n", m.Target, model)
+		_, _ = fmt.Fprintf(out, "  [%s] %s\n", m.Target, printableArg(model))
 	}
 }

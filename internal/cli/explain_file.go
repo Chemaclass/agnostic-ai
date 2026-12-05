@@ -435,10 +435,10 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s (%s)\n", report.File, report.Target)
+	_, _ = fmt.Fprintf(out, "%s (%s)\n", printableArg(report.File), report.Target)
 	_, _ = fmt.Fprintf(out, "%s\n", report.Note)
 	if report.FileNote != "" {
-		_, _ = fmt.Fprintf(out, "note: %s\n", report.FileNote)
+		_, _ = fmt.Fprintf(out, "note: %s\n", printableArg(report.FileNote))
 	}
 	_, _ = fmt.Fprintln(out)
 	if len(report.Instructions) == 0 {
@@ -449,12 +449,12 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		if output == "" {
 			output = "(no " + report.Target + " output)"
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s <- %s\n", it.Status, output, it.Source)
+		_, _ = fmt.Fprintf(out, "  [%s] %s <- %s\n", it.Status, printableArg(output), printableArg(it.Source))
 		detail := it.Reason
 		if it.Selector != "" {
 			detail = it.Selector + ": " + detail
 		}
-		_, _ = fmt.Fprintf(out, "      %s\n", detail)
+		_, _ = fmt.Fprintf(out, "      %s\n", printableArg(detail))
 	}
 	return nil
 }
