@@ -511,3 +511,38 @@ The outputs go to disk before the state file is written, so after a flush that w
 - Not flushed: the files of a shared skills folder that sync turns from a link back into a copy, and the personal memory files sync seeds.
 
 **Revisit when:** someone needs the flush on Windows or needs to turn it off, or a report shows an empty output after a power cut on macOS or Linux.
+
+## 032: In yolo the approvals hook approves every call, answers questions with the first option, and asks only for your own rules
+
+2026-12-05 · [#4624](https://github.com/Chemaclass/agnostic-ai/issues/4624)
+
+In `yolo` the `PermissionRequest` hook approves every request in every permission mode and for every route (Claude Code, Codex, Kiro, Qwen Code, Qoder). It no longer has rules of its own for deletes, `git push`, publishing, network access, credential files, files outside the project, the approvals policy or the spec folders. It still asks for:
+
+- a match in `approvals.always-ask`;
+- an ask rule from the tool's own settings, read as decision 022 requires;
+- a protected path from the project's settings specs with `decision: ask` or `deny`, and a shell command or any other tool input that names one. In a project with protected paths, a shell command the hook cannot read word for word, or one that names the project folder or a folder above a protected path, asks too;
+- a request it cannot read: a broken payload, config or settings spec;
+- `ask` set by `AGNOSTIC_AI_APPROVALS`, the project config, or a `tools` or `projects` entry.
+
+For Claude Code, `AskUserQuestion` gets each question's first option through the allow reply's `updatedInput` (`questions` echoed back plus `answers`, question text to label). A multi-select question gets its first option alone. A question with no options, a repeated question text, or input the hook cannot read stays with the person. `ExitPlanMode` is approved with its input unchanged. The log records an answered question as `answered`, with the first question and its option shortened and checked for credentials. An answered question never waits for the companion hold and never shows as "Asks you a question". Codex refuses `updatedInput`, and Kiro, Qwen Code and Qoder document no way for a hook to supply an answer, so their question calls ask.
+
+The Qwen Code and Qoder hooks no longer stay silent by approval mode: Qwen's `tools.approvalMode` and Qoder's `defaultPermissionMode` no longer matter, and Qoder's own guard on dot files and dot folders is approved like any other call.
+
+**Measured:** Claude Code 2.1.337 with Haiku on macOS, with the hook from a `--settings` file pointed at a built binary and a throwaway `AGNOSTIC_AI_HOME`, `--setting-sources project,local`, in a project with no protected paths. In manual, auto and bypass-permissions mode a session made a temp folder, kept its path in a variable, deleted it through the variable, and ran `curl` to example.com; every call was logged `approved` and ran. In bypass-permissions mode, `rm -rf "$D"/*` triggers Claude Code's "Dangerous rm operation" check, which "cannot be auto-allowed by permission rules": without the hook the call was denied, with the hook it was approved and ran. In an interactive manual-mode session, three `AskUserQuestion` calls (one question, two questions, one multi-select) came back to the agent as `"Should I merge them?"="Merge all twelve (Recommended)"`, `"Which database?"="Postgres", "Which port?"="5432"` and `"Which checks should run?"="Lint"`. In plan mode, `ExitPlanMode` returned "User has approved your plan" and the session left plan mode and ran the plan. In `-p` mode Claude Code offers no `AskUserQuestion` tool.
+
+**Why:** the maintainer wants `yolo` to mean what its name says, for sandboxes and throwaway worktrees where a prompt costs more than a mistake. The fixed rules asked for calls the person had already chosen to allow by picking `yolo`, and agents stalled on them. Rules the person or the project wrote are kept, because a hook allow skips the tool's own ask rules (decision 022) and the person would lose a prompt they asked for. Protected paths are the one project-level guard that names files, so the shell parser stays only to find a protected path in a command.
+
+This replaces these limits of decision 022: the `bypassPermissions` mode is now measured, and the question tools it saw reaching the hook are now answered instead of left to the person.
+
+**Accepted limits:**
+
+- The hook approves deletes, pushes, network access, package installs and reads of credential files. The docs say so and tell the person to use `yolo` only where a mistake is cheap.
+- A first option is not always the safe one. The docs tell people to brief agents to put the safe choice first.
+- A command can change a protected path without naming it, such as `git reset --hard` or a script. The hook reads only the call's input.
+- The agent can edit the approvals policy, its log and the tool settings without a prompt, unless a rule of the person's covers them.
+- A `Bash` rule is matched against the command as written, behind common wrappers such as `env`, `sudo` and `timeout`, and inside `bash -c` and `eval`. An alias, a command piped into a shell, or an option before a subcommand such as `git -c x=y push` hides the command from a prefix rule, as it does in Claude Code's own matching. A rule of more than one word asks for any command with a variable or `$(...)`.
+- A `Read` or `Edit` rule with a path makes every shell call ask, and a `Read` rule makes every search ask, since the hook cannot list the files a command touches. A rule in parentheses for a tool the hook does not read, other than a WebFetch domain or a subagent or skill name, asks for every call of that tool.
+- In a project with protected paths, a shell command that names `/`, `.` or a folder above the project asks, even a read such as `grep -rn foo .`. Words inside prose of other tools do not count as folders.
+- Not measured: `dontAsk` and accept-edits modes, the dangerous rm check outside bypass mode, Linux, and question calls in Codex, Kiro, Qwen Code and Qoder.
+
+**Revisit when:** a vendor documents how a hook answers its question tool, Claude Code stops honoring a hook allow for its own safety checks, or people ask for a middle mode between `review` and `yolo`.

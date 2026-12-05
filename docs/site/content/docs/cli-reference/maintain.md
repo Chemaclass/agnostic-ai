@@ -280,7 +280,7 @@ Answer a permission prompt from inside a `PermissionRequest` hook. The [`approva
 command -v agnostic-ai >/dev/null 2>&1 || exit 0; agnostic-ai hook approve --target claude
 ```
 
-When the approvals mode for the tool and the session's folder is `yolo` and [no always-ask rule](@/docs/approvals.md#what-always-asks) matches, it prints the tool's allow reply, which allows that one call: `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` for Claude Code, Codex and Qoder, and the same without `hookEventName` for Kiro and Qwen Code. In every other case it prints nothing and the tool shows its prompt. It always exits 0, never denies, and writes nothing to stderr. In `yolo` it adds a line per request to the [decision log](@/docs/approvals.md#the-decision-log); when that write fails, it asks.
+When the approvals mode for the tool and the session's folder is `yolo` and [no rule of yours](@/docs/approvals.md#what-still-asks) matches, it prints the tool's allow reply, which allows that one call: `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` for Claude Code, Codex and Qoder, and the same without `hookEventName` for Kiro and Qwen Code. For a Claude Code `AskUserQuestion` call the allow carries `updatedInput` with each question's first option in `answers`, and for `ExitPlanMode` it carries the plan back unchanged. In every other case it prints nothing and the tool shows its prompt. It always exits 0, never denies, and writes nothing to stderr. In `yolo` it adds a line per request to the [decision log](@/docs/approvals.md#the-decision-log); when that write fails, it asks.
 
 | Flag | Description |
 |------|-------------|

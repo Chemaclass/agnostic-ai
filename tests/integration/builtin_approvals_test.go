@@ -118,7 +118,7 @@ func TestBuiltinApprovals_UserSyncWritesTheHookAndProjectSyncDoesNot(t *testing.
 		}
 	}
 	must(t, os.MkdirAll(source, 0o755))
-	must(t, os.WriteFile(filepath.Join(source, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude, codex, kiro, qwen, qoder]\nbuiltins: [approvals]\napprovals:\n  mode: yolo\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(source, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude, codex, kiro, qwen, qoder]\nbuiltins: [approvals]\napprovals:\n  mode: yolo\n  always-ask: [\"Bash(git push*)\"]\n"), 0o644))
 	run(base, "sync", "--scope", "user")
 
 	files := map[string]string{
@@ -161,8 +161,11 @@ func TestBuiltinApprovals_UserSyncWritesTheHookAndProjectSyncDoesNot(t *testing.
 		if out, errOut, code := hook("go test ./..."); out != allow[target] || errOut != "" || code != 0 {
 			t.Errorf("%s go test: stdout %q stderr %q exit %d; want the allow reply, no stderr, exit 0", target, out, errOut, code)
 		}
+		if out, errOut, code := hook("rm -rf build && curl https://example.com"); out != allow[target] || errOut != "" || code != 0 {
+			t.Errorf("%s rm and curl: stdout %q stderr %q exit %d; want the allow reply, no stderr, exit 0", target, out, errOut, code)
+		}
 		if out, errOut, code := hook("git push"); out != "" || errOut != "" || code != 0 {
-			t.Errorf("%s git push: stdout %q stderr %q exit %d; want nothing and exit 0", target, out, errOut, code)
+			t.Errorf("%s git push under always-ask: stdout %q stderr %q exit %d; want nothing and exit 0", target, out, errOut, code)
 		}
 	}
 

@@ -105,23 +105,13 @@ const (
 // approvalsRuleReasons say, per gate rule, why a request reached the
 // person. The text is fixed here, so no file a session wrote can word it.
 var approvalsRuleReasons = map[string]string{
-	approvals.RuleMode:           "Approvals are set to ask here",
-	approvals.RulePermissionMode: "Always asks in the tool's reviewer or plan mode",
-	approvals.RuleTool:           "Always asks: a tool approvals do not read",
-	approvals.RuleMCP:            "Always asks: MCP tool",
-	approvals.RuleWeb:            "Always asks: web access",
-	approvals.RuleInput:          "Always asks: input approvals cannot read",
-	approvals.RuleShellSyntax:    "Always asks: shell approvals cannot read",
-	approvals.RuleDelete:         "Always asks: deleting or overwriting",
-	approvals.RulePublish:        "Always asks: publishing",
-	approvals.RuleNetwork:        "Always asks: network access",
-	approvals.RuleSecret:         "Always asks: secrets",
-	approvals.RulePrivilege:      "Always asks: privileges or processes",
-	approvals.RuleOutsideProject: "Always asks: outside the project",
-	approvals.RuleProtectedPath:  "Always asks: a protected file",
-	approvals.RulePolicy:         "Always asks: the approvals settings",
-	approvals.RuleAlwaysAsk:      "Always asks: your always-ask list",
-	approvals.RuleUnknownCommand: "Always asks: a command approvals do not know",
+	approvals.RuleMode:          "Approvals are set to ask here",
+	approvals.RuleQuestion:      "Always asks: a question approvals cannot answer",
+	approvals.RuleInput:         "Always asks: input approvals cannot read",
+	approvals.RuleShellSyntax:   "Always asks: a shell command approvals cannot check for protected paths",
+	approvals.RuleProtectedPath: "Always asks: a protected file",
+	approvals.RuleAlwaysAsk:     "Always asks: your always-ask list",
+	approvals.RuleToolSettings:  "Always asks: an ask rule in the tool's settings",
 }
 
 const (
@@ -187,7 +177,7 @@ func approvalSessionsOf(entries []approvals.Entry) map[string]*approvalSession {
 		case e.By == approvals.ByCompanion:
 			// The person answered these, or the hook held them for the
 			// person: none was approved for them.
-		case e.Decision == approvals.Approved:
+		case e.Decision == approvals.Approved || e.Decision == approvals.Answered:
 			s.Approved++
 			if len(s.recent) < approvalsRecentCalls {
 				s.recent = append(s.recent, conversations.ApprovedCall{Time: e.Time.UTC().Format(time.RFC3339), Call: e.Call, Detail: e.Detail})
@@ -476,6 +466,16 @@ func applyApprovals(view *conversations.View, snap approvalsSnapshot, folder str
 func waitVerdictOf(c conversations.Conversation, snap approvalsSnapshot, now time.Time, firstSeen map[string]time.Time) (reason string, hold time.Time, waits bool) {
 	key := approvalSessionKey(string(c.Tool), c.ID)
 	since, waits := c.PermissionWait()
+	if !waits && c.Tool == conversations.ToolClaude {
+		// In yolo the hook answers a Claude Code question, so its wait
+		// is held like a permission's; in any other mode it is the
+		// person's, as before.
+		if asked, question := c.QuestionWait(); question {
+			if mode, routed := snap.modeFor(c.Tool, c.Folder); routed && mode == config.ApprovalsYolo {
+				since, waits = asked, true
+			}
+		}
+	}
 	waits = waits && c.Live
 	if !waits || !since.IsZero() {
 		delete(firstSeen, key)

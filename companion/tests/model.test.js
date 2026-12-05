@@ -1139,7 +1139,7 @@ for (const mode of ['review', 'yolo']) {
 }
 
 test('the header names the mode only while approvals answer prompts', () => {
-  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'yolo' }), { mode: 'yolo', label: 'Approving routine calls', title: 'Permissions: Approve routine calls for me' })
+  assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'yolo' }), { mode: 'yolo', label: 'Approving every call', title: 'Permissions: Approve every call for me' })
   assert.deepEqual(approvalsHeaderOf({ approvalsMode: 'review' }), { mode: 'review', label: 'Reviewer decides', title: "Permissions: Let the tool's reviewer decide" })
   assert.equal(approvalsHeaderOf({ approvalsMode: 'ask' }), undefined)
   assert.equal(approvalsHeaderOf({}), undefined)

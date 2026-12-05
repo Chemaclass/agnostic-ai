@@ -196,7 +196,7 @@ func TestHookApproveHold_LogFailureStaysSilent(t *testing.T) {
 }
 
 func TestHookApproveHold_AlwaysAskInYoloHolds(t *testing.T) {
-	source, project := holdSetup(t, yoloHome+"  companion: true\n", 5*time.Second)
+	source, project := holdSetup(t, yoloHome+"  companion: true\n  always-ask:\n    - \"Bash(git push*)\"\n", 5*time.Second)
 	out := runHeld(t, "claude", recordedPayload(t, "claude", project, "git push origin main"))
 	held := heldRecord(t, source)
 	if err := approvals.WriteDecision(approvals.PendingDir(source), held.ID, approvals.PendingDecision{Decision: approvals.DecideApprove, Digest: held.Digest}); err != nil {
@@ -207,7 +207,7 @@ func TestHookApproveHold_AlwaysAskInYoloHolds(t *testing.T) {
 		t.Fatalf("reply = %q, want allow", got)
 	}
 	entries := approveLog(t, source)
-	if len(entries) != 2 || entries[0].Rule != approvals.RulePublish || entries[0].By != "" || entries[1].Decision != approvals.Approved || entries[1].By != approvals.ByCompanion {
+	if len(entries) != 2 || entries[0].Rule != approvals.RuleAlwaysAsk || entries[0].By != "" || entries[1].Decision != approvals.Approved || entries[1].By != approvals.ByCompanion {
 		t.Errorf("log = %+v, want the gate's asked line, then approved by companion", entries)
 	}
 }

@@ -872,27 +872,27 @@ test('a disk image update question offers no release page', async ({ page }) => 
   await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Release page' })).toBeHidden()
 })
 
-test('choosing Approve routine calls for me asks first, then saves, and Finish setup… installs the hook', async ({ page }) => {
+test('choosing Approve every call for me asks first, then saves, and Finish setup… installs the hook', async ({ page }) => {
   await openPanel(page)
   await openSettings(page)
   const menu = settingsMenu(page)
   await expect(menu.getByRole('radio', { name: 'Ask me', exact: true })).toHaveAttribute('aria-checked', 'true')
   const saves = sent(page, '/api/settings')
 
-  await menu.getByRole('radio', { name: 'Approve routine calls for me' }).click()
-  await expect(menu.getByText('Approve routine calls for you?')).toBeVisible()
+  await menu.getByRole('radio', { name: 'Approve every call for me' }).click()
+  await expect(menu.getByText('Approve every call for you?')).toBeVisible()
   await menu.getByRole('button', { name: 'Cancel' }).click()
   expect(saves).toEqual([])
   await expect(menu.getByRole('radio', { name: 'Ask me', exact: true })).toHaveAttribute('aria-checked', 'true')
 
-  await menu.getByRole('radio', { name: 'Approve routine calls for me' }).click()
+  await menu.getByRole('radio', { name: 'Approve every call for me' }).click()
   const saved = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/settings' && request.method() === 'POST')
   await menu.getByRole('button', { name: 'Turn on' }).click()
   expect((await saved).postDataJSON()).toEqual({ key: 'approvals.mode', value: 'yolo', expected: 'ask' })
-  await expect(menu.getByRole('radio', { name: 'Approve routine calls for me' })).toHaveAttribute('aria-checked', 'true')
-  await expect(menu.getByRole('radio', { name: 'Approve routine calls for me' })).toBeFocused()
+  await expect(menu.getByRole('radio', { name: 'Approve every call for me' })).toHaveAttribute('aria-checked', 'true')
+  await expect(menu.getByRole('radio', { name: 'Approve every call for me' })).toBeFocused()
   await expect(menu.getByText('Claude Code and Codex need setup.')).toBeVisible()
-  await expect(page.locator('#approvals-mode')).toHaveText('Approving routine calls')
+  await expect(page.locator('#approvals-mode')).toHaveText('Approving every call')
 
   await menu.getByRole('button', { name: 'Finish setup…' }).click()
   await expect(menu.getByText('Review all pending changes to your tool settings, including approvals, before applying them.')).toBeVisible()
@@ -910,7 +910,7 @@ test('Ask me saves at once, without a question', async ({ page }) => {
   await page.goto('/panel.html')
   await openSettings(page)
   const menu = settingsMenu(page)
-  await expect(menu.getByRole('radio', { name: 'Approve routine calls for me' })).toHaveAttribute('aria-checked', 'true')
+  await expect(menu.getByRole('radio', { name: 'Approve every call for me' })).toHaveAttribute('aria-checked', 'true')
 
   const saved = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/settings' && request.method() === 'POST')
   await menu.getByRole('radio', { name: 'Ask me', exact: true }).click()
@@ -953,7 +953,7 @@ test('the mode radios take one Tab stop, the arrows move between them, and Cance
   await expect(ask).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  const yolo = menu.getByRole('radio', { name: 'Approve routine calls for me' })
+  const yolo = menu.getByRole('radio', { name: 'Approve every call for me' })
   await expect(yolo).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(menu.getByRole('button', { name: 'Cancel' })).toBeFocused()

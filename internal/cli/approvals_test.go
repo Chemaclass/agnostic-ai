@@ -184,8 +184,20 @@ func TestApprovalsStatus_ClaudeHookInstalled(t *testing.T) {
 	if claude.Effective != config.ApprovalsYolo || claude.Route != approvals.MechanismPermissionHook || claude.MinVersion == "" {
 		t.Errorf("claude: %+v", claude)
 	}
-	if !slices.Contains(claude.Notes, claudeUnreadRulesNote) {
-		t.Errorf("claude notes = %q, want the --settings note", claude.Notes)
+	if !slices.Contains(claude.Notes, claudeUnreadRulesNote) || !slices.Contains(claude.Notes, yoloNote) {
+		t.Errorf("claude notes = %q, want the yolo and --settings notes", claude.Notes)
+	}
+	if !strings.Contains(yoloNote, "approves every call unless a rule of yours matches") {
+		t.Errorf("yolo note = %q", yoloNote)
+	}
+}
+
+func TestApprovals_HelpSaysYoloApprovesEveryCall(t *testing.T) {
+	long := newApprovalsCmd().Long
+	for _, want := range []string{"yolo approves every call", "unless a rule of yours matches", "first option"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("approvals help misses %q: %s", want, long)
+		}
 	}
 }
 
@@ -548,8 +560,8 @@ func TestApprovalsStatus_QwenHook(t *testing.T) {
 		"legacy alias":  {`{"tools":{"approvalMode":"auto_edit"},` + hook + `}`, true},
 		"mixed case":    {`{"tools":{"approvalMode":" Default "},` + hook + `}`, true},
 		"no separator":  {`{"tools":{"approvalMode":"AutoEdit"},` + hook + `}`, true},
-		"mode unset":    {`{` + hook + `}`, false},
-		"auto mode":     {`{"tools":{"approvalMode":"auto"},` + hook + `}`, false},
+		"mode unset":    {`{` + hook + `}`, true},
+		"auto mode":     {`{"tools":{"approvalMode":"auto"},` + hook + `}`, true},
 		"not installed": {`{"tools":{"approvalMode":"default"}}`, false},
 		"all hooks off": {`{"disableAllHooks":true,"tools":{"approvalMode":"default"},` + hook + `}`, false},
 		"ask rule":      {`{"permissions":{"ask":["edit"]},"tools":{"approvalMode":"default"},` + hook + `}`, false},
@@ -627,8 +639,8 @@ func TestApprovalsStatus_QoderHook(t *testing.T) {
 		"not installed":      {`{}`, "", false},
 		"ask rule":           {`{"permissions":{"ask":["Edit"]},` + hook + `}`, "", false},
 		"accept edits":       {`{"general":{"defaultPermissionMode":"acceptEdits"},` + hook + `}`, "", true},
-		"auto mode":          {`{"general":{"defaultPermissionMode":"auto"},` + hook + `}`, "", false},
-		"yolo mode":          {`{"general":{"defaultPermissionMode":"bypass_permissions"},` + hook + `}`, "", false},
+		"auto mode":          {`{"general":{"defaultPermissionMode":"auto"},` + hook + `}`, "", true},
+		"yolo mode":          {`{"general":{"defaultPermissionMode":"bypass_permissions"},` + hook + `}`, "", true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			approvalsHome(t, "version: 1\ntargets: [qoder]\napprovals:\n  mode: yolo\n")
