@@ -23,7 +23,8 @@ import (
 // the hierarchical importers read them. A folder link is followed, and the
 // links below it are checked (see checkImportNativeLink). Every refused
 // link is named, so one run lists all to replace. A preview checks the
-// project, not its copy, which holds an outside file as a plain one.
+// project, not its copy, which holds an outside file as a plain one, and
+// names each link as the run in the copy reads it.
 func checkImportNativeLinks(root string, cfg *config.Config) error {
 	project := importProjectFilesRoot(root)
 	inputs := importNativeInputs(cfg)
@@ -37,11 +38,11 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 			}
 			return nil // the importer reports a folder it cannot read
 		}
-		rel, err := filepath.Rel(project, p)
-		if err != nil || rel == "." {
+		native, err := filepath.Rel(project, p)
+		if err != nil || native == "." {
 			return err
 		}
-		rel = filepath.ToSlash(rel)
+		rel := filepath.ToSlash(native)
 		if d.IsDir() {
 			if importNativeWalkSkips(tree, inputs, rel, d.Name()) {
 				return fs.SkipDir
@@ -51,7 +52,7 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 		if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) == 0 || !onImportInputPath(rel, inputs) {
 			return nil
 		}
-		refusals = append(refusals, checkImportNativeLink(p, roots, map[string]bool{}, new(int)))
+		refusals = append(refusals, checkImportNativeLink(filepath.Join(root, native), p, roots, map[string]bool{}, new(int)))
 		return nil
 	})
 	return errors.Join(append(refusals, err)...)
@@ -101,7 +102,7 @@ func importNativeWalkSkips(tree importTree, inputs []string, rel, name string) b
 	return isPackagesDir(name) || tree.isRepo(rel) || slices.ContainsFunc(importSourceNames, func(tool string) bool { return importRuntimeDir(tool, rel) })
 }
 
-// checkImportNativeLink checks the native link at p. A link to a file
+// checkImportNativeLink checks the native link at p, named name. A link to a file
 // must lead into one of roots. A folder link is the tool folder the user
 // chose, as a linked source folder is to sync, so its target joins roots
 // and the links below it are checked through it, naming the path the
@@ -109,10 +110,10 @@ func importNativeWalkSkips(tree importTree, inputs []string, rel, name string) b
 // installed packages, and stops after markerWalkLimit entries, so a link
 // to a large tree such as the home folder ends. seen holds the folders
 // already walked, so a loop of links ends, and walked counts the entries.
-func checkImportNativeLink(p string, roots []string, seen map[string]bool, walked *int) error {
+func checkImportNativeLink(name, p string, roots []string, seen map[string]bool, walked *int) error {
 	info, err := os.Stat(p)
 	if err != nil || !info.IsDir() {
-		return config.CheckLinkedRead(p, roots...)
+		return config.CheckLinkedReadAs(name, p, roots...)
 	}
 	// The folder itself may lead anywhere outside the project, but not
 	// into a Git folder, nor to a folder Git ignores unless Git ignores
@@ -121,7 +122,7 @@ func checkImportNativeLink(p string, roots []string, seen map[string]bool, walke
 	if err != nil || seen[real] {
 		return nil
 	}
-	if err := config.CheckLinkedRead(p, append(slices.Clip(roots), real)...); err != nil {
+	if err := config.CheckLinkedReadAs(name, p, append(slices.Clip(roots), real)...); err != nil {
 		return err
 	}
 	seen[real] = true
@@ -147,7 +148,7 @@ func checkImportNativeLink(p string, roots []string, seen map[string]bool, walke
 		if err != nil {
 			return err
 		}
-		refusals = append(refusals, checkImportNativeLink(filepath.Join(p, rel), roots, seen, walked))
+		refusals = append(refusals, checkImportNativeLink(filepath.Join(name, rel), filepath.Join(p, rel), roots, seen, walked))
 		return nil
 	})
 	return errors.Join(refusals...)
@@ -157,15 +158,11 @@ func checkImportNativeLink(p string, roots []string, seen map[string]bool, walke
 // checkImportNativeLinks does, for an entry file an importer reads by a
 // name its tool's input paths may not list, such as the AGENTS.md Claude
 // Code falls back to. The folder holding the file counts at its target,
-// so a file in a tool folder linked from elsewhere still reads. A preview
-// checks the file in the project.
+// so a file in a tool folder linked from elsewhere still reads. In a
+// preview the check runs on the file in the project first, under the
+// name the run gives it (see config.CheckLinksInOriginals).
 func checkImportEntryRead(root, file string) error {
-	if abs, err := filepath.Abs(file); err == nil {
-		if original := importOriginalSourcePath(abs); original != abs {
-			file = original
-		}
-	}
-	roots := []string{importProjectFilesRoot(root)}
+	roots := []string{root}
 	if dir, err := filepath.EvalSymlinks(filepath.Dir(file)); err == nil {
 		roots = append(roots, dir)
 	}

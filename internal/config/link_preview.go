@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,6 +92,18 @@ func checkOriginalRead(path, original string, roots []string) error {
 		return err
 	}
 	return nil
+}
+
+// CheckLinkedReadAs is CheckLinkedRead for path, named name in a
+// refusal, for a preview that checks a file of the project itself under
+// the name the run in its copy reads it by.
+func CheckLinkedReadAs(name, path string, roots ...string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", name, err)
+	}
+	_, err = linkedReadTargetAt(name, abs, roots)
+	return err
 }
 
 // checkOriginalInclude is CheckIgnoredInclude for original, the file

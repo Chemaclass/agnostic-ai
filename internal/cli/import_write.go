@@ -162,11 +162,28 @@ func checkImportWritePath(path string) error {
 	}
 	resolved := resolveImportSourceExisting(abs)
 	for _, root := range importWriteRoots {
-		if _, ok := pathBelow(root, resolved); ok {
+		if _, ok := pathBelow(root, resolved); ok && !takenFromOutsideLink(abs) {
 			return nil
 		}
 	}
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
+}
+
+// takenFromOutsideLink reports whether abs is a file an import preview
+// copied from a file link that leaves the project. The copy holds it as
+// a plain file, and the real import resolves it outside. A file below a
+// folder link is no link itself: the folder may be a source folder the
+// import writes into.
+func takenFromOutsideLink(abs string) bool {
+	if importSandboxOutsideFiles == nil {
+		return false
+	}
+	rel, err := filepath.Rel(importSandbox, abs)
+	if err != nil || !importSandboxOutsideFiles[rel] {
+		return false
+	}
+	info, err := os.Lstat(abs)
+	return err == nil && info.Mode().IsRegular() && config.ReadsAsLink(abs)
 }
 
 // importWriteFile writes data to path with the given mode, recording it

@@ -57,6 +57,15 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 	if (previewErr == nil) != (realErr == nil) {
 		t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, printed, realOut)
 	}
+	if previewErr != nil {
+		// A preview that would stop on a spec says so in its own words.
+		got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1)
+		got = rootless(got, roots[0], filepath.Join(filepath.Dir(roots[0]), "outside"))
+		want := rootless(realErr.Error(), roots[1], filepath.Join(filepath.Dir(roots[1]), "outside"))
+		if got != want {
+			t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, want)
+		}
+	}
 	_, previewRefused := errors.AsType[*config.LinkRefusal](previewErr)
 	_, realRefused := errors.AsType[*config.LinkRefusal](realErr)
 	if previewRefused != realRefused {
@@ -88,6 +97,17 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 		}
 	}
 	return printed, previewErr
+}
+
+// rootless replaces the project and outside folders in msg.
+func rootless(msg, root, outside string) string {
+	for p, token := range map[string]string{root: "<project>", outside: "<outside>"} {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			msg = strings.ReplaceAll(msg, real, token)
+		}
+		msg = strings.ReplaceAll(msg, p, token)
+	}
+	return msg
 }
 
 // projectFiles reads the files below root by slash path, leaving out

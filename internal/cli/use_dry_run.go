@@ -162,15 +162,6 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.targets = cfg.Targets
 		return nil
 	}
-	// The sync reads each spec under the link rule. In the copy, Git
-	// ignores nothing, and a link into a folder the copy leaves out is a
-	// plain file, so each read is checked in the project too, where the
-	// real run reads it.
-	originals := map[string]string{}
-	for _, c := range importSourceCopies {
-		originals[c.shadow] = c.original
-	}
-	defer config.CheckLinksInOriginals(originals)()
 	out := outputFor(cmd)
 	cfg, b, err := loadPreviewProject(out)
 	if err != nil {

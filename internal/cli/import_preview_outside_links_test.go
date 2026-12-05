@@ -12,9 +12,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// An import preview runs on a copy of the project. A project file sync
-// reads under the link rule must not reach the copy as a plain file
-// holding the outside text, or the diff prints that text.
+// An import preview runs on a copy of the project. A project file the
+// import reads under the link rule is refused there as the import
+// refuses it, so the diff never prints the outside text. The files the
+// import writes over are in TestImportPreview_EndsAsTheImportOnAFileLinkedOutOfTheProject.
 func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -24,12 +25,6 @@ func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 		// dirs are folder links, project-relative, to make first.
 		dirs map[string]string
 	}{
-		{
-			name:   "spec file",
-			source: "claude",
-			link:   ".agnostic-ai/rules/foo.md",
-			native: map[string]string{".claude/rules/foo.md": "# Native rule\n"},
-		},
 		{
 			name:   "personal spec file",
 			source: "claude",
@@ -41,18 +36,6 @@ func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 			source: "claude",
 			link:   ".agnostic-ai/AGNOSTIC_AI.md",
 			native: map[string]string{"CLAUDE.md": "# Claude notes\n\nKeep it short.\n"},
-		},
-		{
-			name:   "overlay",
-			source: "codex",
-			link:   ".agnostic-ai/overlays/codex.config.toml",
-			native: map[string]string{".codex/config.toml": "model = \"o3\"\n"},
-		},
-		{
-			name:   "claude settings overlay",
-			source: "claude",
-			link:   ".agnostic-ai/overlays/claude.settings.json",
-			native: map[string]string{".claude/settings.json": "{\"model\": \"opus\"}\n"},
 		},
 		{
 			name:   "spec file in a source folder linked inside the project",
