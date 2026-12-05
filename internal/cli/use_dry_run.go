@@ -34,12 +34,17 @@ type usePreview struct {
 	added, targets []string
 	// configFile is the name of the config file the run writes.
 	configFile string
-	// imported reports whether the run imported any tool's config.
+	// imported reports whether the run imported anything: a tool's
+	// config, or a root AGENTS.md folded into AGNOSTIC_AI.md without one.
 	imported bool
 	// config are the files the run writes besides the import's, such as
 	// the scaffold of a new project, in the shape "<verb> <path>".
 	config  []string
 	imports importPreview
+	// importWrites are the files the import writes, by the name its plan
+	// gives each and, for one written through a link, by the file the
+	// link leads to in the project.
+	importWrites map[string]bool
 	// sync are the files the sync would create, change or remove, in the
 	// shape "<verb> <path>".
 	sync         []string
@@ -86,6 +91,8 @@ func previewUse(cmd *cobra.Command, tools []string) error {
 		}
 		var err error
 		p.imports, err = buildImportPreview(project, shadow, rec)
+		p.imported = p.imported || p.imports.writes() > 0
+		p.importWrites = importWriteNames(shadow, p.imports)
 		return err
 	})
 	if err != nil {
@@ -304,12 +311,8 @@ func (p *usePreview) print(w io.Writer, command string) error {
 	default:
 		fmt.Fprintf(&buf, "would leave targets in %s as they are\n", p.configFile)
 	}
-	written := map[string]bool{}
-	for _, e := range p.imports.entries {
-		written[e.path] = true
-	}
 	for _, line := range p.config {
-		if _, path, _ := strings.Cut(line, " "); !written[filepath.ToSlash(path)] {
+		if _, path, _ := strings.Cut(line, " "); !p.importWrites[filepath.ToSlash(path)] {
 			fmt.Fprintf(&buf, "  would %s\n", printablePlanLine(line))
 		}
 	}
@@ -368,6 +371,28 @@ func printablePlanLine(line string) string {
 	}
 	verb, rest, _ := strings.Cut(line, " ")
 	return verb + " " + printableArg(rest)
+}
+
+// importWriteNames returns the names of the files the import plan
+// writes in the copy at shadow: each entry's own, and the file in the
+// copy that an entry written through a link leads to.
+func importWriteNames(shadow string, imports importPreview) map[string]bool {
+	names := map[string]bool{}
+	root, rootErr := filepath.EvalSymlinks(shadow)
+	for _, e := range imports.entries {
+		names[e.path] = true
+		if rootErr != nil || filepath.IsAbs(e.path) {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(filepath.Join(shadow, filepath.FromSlash(e.path)))
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(root, real); err == nil && filepath.IsLocal(rel) {
+			names[filepath.ToSlash(rel)] = true
+		}
+	}
+	return names
 }
 
 // syncPlanLines lists each path the sync plan creates, changes or
@@ -441,18 +466,23 @@ func committedSumIn(project string) func(string) string {
 	}
 }
 
-// withDiscardedStatus runs fn with standard output and the summary log
-// dropped: the flow prints what it did, and in a preview it did nothing.
-// Standard error, where warnings go, stays.
+// withDiscardedStatus runs fn with standard output dropped and the
+// summary log held back, then prints the held lines except the ones that
+// report progress (see writePlanLines): the flow says what it did, and in
+// a preview it did nothing. Warnings on the log and standard error stay.
 func withDiscardedStatus(fn func() error) error {
 	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
 		return fn()
 	}
 	defer func() { _ = devnull.Close() }()
-	stdout := os.Stdout
-	os.Stdout = devnull
-	defer func() { os.Stdout = stdout }()
+	var held bytes.Buffer
+	stdout, log := os.Stdout, logOut
+	os.Stdout, logOut = devnull, &held
+	defer func() {
+		os.Stdout, logOut = stdout, log
+		writePlanLines(log, held.Bytes())
+	}()
 	return fn()
 }
 

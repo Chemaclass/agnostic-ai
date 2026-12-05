@@ -85,7 +85,7 @@ Sync runs each portable `before-tool` command through a bash wrapper (on Cursor,
 <details>
 <summary>Kiro portable mapping</summary>
 
-- Kiro maps only `on: before-tool`. CLI V3 cannot block on `after-tool` or `prompt-submit`, and its `stop` uses exit 1 to keep the agent running.
+- Kiro maps only `on: before-tool`. CLI V3 cannot block on `after-tool`, and its `stop` uses exit 1 to keep the agent running. A native `UserPromptSubmit` hook blocks a prompt in Kiro CLI 3.7 or later, on exit 2 or a block decision; `on: prompt-submit` has no Kiro mapping.
 - `decision: stdout` has no Kiro mapping.
 - The `edit` matcher leaves out `code`, which Kiro's own `write` category includes.
 - [Kiro](@/docs/targets/kiro.md) shows how tool IDs and `mcp:<server>` map.

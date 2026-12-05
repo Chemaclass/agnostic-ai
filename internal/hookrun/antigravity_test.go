@@ -95,26 +95,49 @@ func TestBuildAntigravity_WritesTheDocumentedPayloads(t *testing.T) {
 		} `json:"toolCall"`
 	}
 	if err := json.Unmarshal(p.Body, &doc); err != nil || doc.ConversationID == "" || len(doc.WorkspacePaths) != 1 || doc.StepIdx == nil ||
-		doc.ToolCall.Args["CommandLine"] != "ls" || doc.ToolCall.Args["Cwd"] != "/project" || doc.Error != nil {
+		doc.ToolCall.Args["CommandLine"] != "ls" || doc.Error != nil {
 		t.Errorf("payload = %s", p.Body)
+	}
+	if _, retired := doc.ToolCall.Args["Cwd"]; retired {
+		t.Errorf("run_command no longer takes Cwd: %s", p.Body)
 	}
 	if doc.LastUserInput == nil || *doc.LastUserInput != "" || doc.HookEventName != "PreToolUse" || doc.Cwd != "/project" || doc.ToolCall.ID != toolUseID {
 		t.Errorf("payload lacks the lastUserInput, hookEventName, cwd and toolCall.id fields: %s", p.Body)
 	}
 
-	p, err = buildAntigravity("PostToolUse", "replace_file_content|multi_replace_file_content", "/project", Input{Edit: "a.go"})
-	if err != nil || !p.Fires || p.Trigger != "replace_file_content" {
-		t.Fatalf("--edit calls the first edit tool the matcher matches: %+v %v", p, err)
+	p, err = buildAntigravity("PostToolUse", "edit_file", "/project", Input{Edit: "a.go"})
+	if err != nil || !p.Fires || p.Trigger != "edit_file" {
+		t.Fatalf("--edit calls the edit tool the matcher matches: %+v %v", p, err)
 	}
-	if err := json.Unmarshal(p.Body, &doc); err != nil || doc.ToolCall.Args["TargetFile"] != filepath.Join("/project", "a.go") || doc.Error == nil {
+	doc.ToolCall.Args = nil
+	if err := json.Unmarshal(p.Body, &doc); err != nil || doc.ToolCall.Name != "edit_file" || doc.Error == nil {
 		t.Errorf("payload = %s", p.Body)
+	}
+	if got := doc.ToolCall.Args; len(got) != 3 || got["Path"] != filepath.Join("/project", "a.go") || got["Target"] != "" || got["Replacement"] != "" {
+		t.Errorf("edit_file takes Path, Target and Replacement: %s", p.Body)
+	}
+	p, err = buildAntigravity("PreToolUse", "write_file|edit_file", "/project", Input{Edit: "a.go"})
+	if err != nil || p.Trigger != "write_file" {
+		t.Fatalf("--edit tries write_file first: %+v %v", p, err)
+	}
+	doc.ToolCall.Args = nil
+	if err := json.Unmarshal(p.Body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.ToolCall.Args; got["Path"] != filepath.Join("/project", "a.go") || got["Content"] != "" || got["Overwrite"] != false || got["Append"] != false {
+		t.Errorf("write_file takes Path, Content, Overwrite and Append: %s", p.Body)
+	}
+	for _, retired := range []string{"write_to_file", "replace_file_content", "multi_replace_file_content", "view_file"} {
+		if p, _ := buildAntigravity("PreToolUse", retired, "/project", Input{Edit: "a.go"}); p.Fires {
+			t.Errorf("Antigravity does not rewrite the retired name %s, so it matches nothing", retired)
+		}
 	}
 
 	if p, _ := buildAntigravity("PreToolUse", "run", "/project", Input{Bash: "ls"}); p.Fires {
 		t.Error("the matcher is anchored: run must not match run_command")
 	}
-	if p, _ := buildAntigravity("PreToolUse", "", "/project", Input{Edit: "a.go"}); !p.Fires || p.Trigger != "write_to_file" {
-		t.Errorf("an empty matcher fires on write_to_file first: %+v", p)
+	if p, _ := buildAntigravity("PreToolUse", "", "/project", Input{Edit: "a.go"}); !p.Fires || p.Trigger != "write_file" {
+		t.Errorf("an empty matcher fires on write_file first: %+v", p)
 	}
 	var unbuilt Unbuilt
 	if _, err := buildAntigravity("PreToolUse", "(", "/project", Input{Bash: "ls"}); !errors.As(err, &unbuilt) {
@@ -126,9 +149,13 @@ func TestBuildAntigravity_WritesTheDocumentedPayloads(t *testing.T) {
 }
 
 func TestAntigravityRawPayload_MatchesToolCallName(t *testing.T) {
-	p, err := Build("antigravity", "PreToolUse", "view_file", "/project", Input{Raw: []byte(`{"toolCall":{"name":"view_file","args":{}}}`)})
-	if err != nil || !p.Fires || p.Trigger != "view_file" {
+	p, err := Build("antigravity", "PreToolUse", "read_file", "/project", Input{Raw: []byte(`{"toolCall":{"name":"read_file","args":{}}}`)})
+	if err != nil || !p.Fires || p.Trigger != "read_file" {
 		t.Errorf("payload tool call = %+v %v", p, err)
+	}
+	p, err = Build("antigravity", "PreToolUse", "view_file", "/project", Input{Raw: []byte(`{"toolCall":{"name":"read_file","args":{}}}`)})
+	if err != nil || p.Fires {
+		t.Errorf("a retired matcher does not match the active tool name: %+v %v", p, err)
 	}
 	p, err = Build("antigravity", "Stop", "anything", "/project", Input{Raw: []byte(`{"executionNum":1}`)})
 	if err != nil || !p.Fires {

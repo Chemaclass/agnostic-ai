@@ -41,6 +41,7 @@ var brokenSettings = []struct {
 	{"enabled is not a boolean", map[string]any{"reviewer": reviewer(nil), "ellipsis": map[string]any{"enabled": "no"}}, "x-ellipsis.ellipsis.enabled must be a boolean"},
 	{"metadata is not a mapping", map[string]any{"reviewer": reviewer(nil), "ellipsis": map[string]any{"metadata": "x"}}, "x-ellipsis.ellipsis.metadata must be a mapping"},
 	{"unknown ellipsis key", map[string]any{"reviewer": reviewer(nil), "ellipsis": map[string]any{"owner": "x"}}, "x-ellipsis.ellipsis.owner"},
+	{"combine is not a mapping", map[string]any{"reviewer": reviewer(nil), "combine": "approve"}, "x-ellipsis.combine must be a mapping"},
 	{"output is not a mapping", map[string]any{"reviewer": reviewer(nil), "output": "approve"}, "x-ellipsis.output must be a mapping"},
 }
 

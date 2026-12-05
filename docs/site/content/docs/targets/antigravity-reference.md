@@ -48,7 +48,7 @@ One custom subagent at `.agents/agents/<name>/agent.md`, the nested form in [Ant
 
 - Goose and OpenHands scan only top-level `.md` files in that folder. The nested form keeps Antigravity's `model` tier apart from their model IDs. `import antigravity` reads flat files only when no nested profile exists, so it skips their agents.
 - **Devin reads this folder too.** With `windsurf` in `targets`, Devin finds this profile and `.devin/agents/<name>.md` under one name, and only the Devin copy has `allowed-tools`. See the [shared agent discovery](@/docs/target-behavior.md#spec-kind-behavior).
-- A portable `tools` list is dropped with a sync note. Antigravity has its own names (`view_file`, `replace_file_content`, `grep_search`, `run_command`, ...), and an unknown one can hang the subagent. Set `x-antigravity.tools` instead.
+- A portable `tools` list is dropped with a sync note. Antigravity has its own names (`read_file`, `write_file`, `edit_file`, `run_command`, ...), and an unknown one can hang the subagent. Set `x-antigravity.tools` instead.
 - `model` is a tier (`inherit`, `flash_lite`, `flash`, `pro`), so any other value is dropped the same way. The [plugin reference](https://antigravity.google/docs/build-plugins) documents `flash_lite`, accepted by the released plugin parser. Set it through `model` or `x-antigravity.model`.
 - Other documented keys (`mainAgent`, `subagent`, `commandExecutionPolicy`, `mcpServers`, `skills`/`plugins`) go under `x-antigravity`.
 
@@ -73,7 +73,7 @@ Hooks are merged into `.agents/hooks.json` (or `outputs.antigravity.hooks-file`)
 - **Keyed by definition name, not event**, unlike every other tool with hooks. Each spec becomes a top-level definition named after it, holding its one event. `disabled: true` writes `enabled: false` beside the event key, the reverse of MCP's literal `disabled`.
 - `PreToolUse` and `PostToolUse` accept `{matcher, hooks: [...]}` groups. `SessionStart`, `PreInvocation`, `PostInvocation`, and `Stop` take a plain list of handlers. Sync reports and ignores matchers on those four events. Sync also reports and skips unsupported events. `SessionStart` runs once per conversation, before the first model call. Use `event: SessionStart` or `x-antigravity: {event: SessionStart}` because sync has no mapping for `on: session-start`.
 - Per handler: `type` (defaults to `"command"`, and is always written), `command`, and optional `timeout` (seconds, vendor default 30).
-- A Claude-style matcher is valid regex that matches none of Antigravity's tool names. It is written as is with a sync note, as in OpenHands, Crush, and Windsurf.
+- A Claude-style matcher is valid regex that matches none of Antigravity's tool names. It is written as is with a sync note, as in OpenHands, Crush, and Windsurf. Matchers compare the active tool name verbatim (`read_file`, `write_file`, `edit_file`, `run_command`, ...). The retired names `view_file`, `write_to_file`, and `replace_file_content` are not rewritten and match nothing, so a matcher that lists one gets the same note. Sync leaves the matcher as written.
 
 `hook run` reads a successful Stop reply of `{}` as `allow`, matching the [plugin guide](https://antigravity.google/docs/build-plugins) and the `agy` 1.5.8 backend. A string `decision: "continue"` still reads as `block`. `PreToolUse` requires a decision.
 

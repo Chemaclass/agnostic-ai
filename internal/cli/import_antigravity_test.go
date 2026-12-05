@@ -770,7 +770,7 @@ func TestImportFromAntigravity_MirrorsLegacyAgentsMD(t *testing.T) {
 	}
 }
 
-const antigravityNativeAgentYAML = "tools: [view_file, run_command]\ncommandExecutionPolicy: sandbox\nmainAgent: false\nsubagent: true\nskills: [skills/security-checklist]\nplugins: [lint-kit]\nmcpServers:\n  - name: probe\n    command: probe\n"
+const antigravityNativeAgentYAML = "tools: [read_file, run_command]\ncommandExecutionPolicy: sandbox\nmainAgent: false\nsubagent: true\nskills: [skills/security-checklist]\nplugins: [lint-kit]\nmcpServers:\n  - name: probe\n    command: probe\n"
 
 func TestImportAntigravity_KeepsNativeAgentFields(t *testing.T) {
 	for _, form := range []string{".agents/agents/auditor/agent.md", ".agents/agents/auditor.md"} {
@@ -795,7 +795,7 @@ func TestImportAntigravity_KeepsNativeAgentFields(t *testing.T) {
 
 			execCLI(t, "sync", "-t", "antigravity")
 			got := readFile(t, native)
-			for _, want := range []string{"view_file", "run_command", "commandExecutionPolicy: sandbox", "mainAgent: false", "subagent: true", "skills/security-checklist", "lint-kit", "command: probe"} {
+			for _, want := range []string{"read_file", "run_command", "commandExecutionPolicy: sandbox", "mainAgent: false", "subagent: true", "skills/security-checklist", "lint-kit", "command: probe"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("missing %q after sync:\n%s", want, got)
 				}
@@ -815,7 +815,7 @@ func TestImportAntigravity_DeletedNativeAgentFieldsAreDropped(t *testing.T) {
 	execCLI(t, "import", "antigravity")
 	execCLI(t, "sync", "-t", "antigravity")
 
-	writeFile(t, native, "---\nname: auditor\ndescription: Audit code\ntools: [view_file]\ncommandExecutionPolicy: sandbox\nmainAgent: false\n---\n\nAudit.\n")
+	writeFile(t, native, "---\nname: auditor\ndescription: Audit code\ntools: [read_file]\ncommandExecutionPolicy: sandbox\nmainAgent: false\n---\n\nAudit.\n")
 	execCLI(t, "import", "antigravity")
 	execCLI(t, "sync", "-t", "antigravity")
 	got := readFile(t, native)

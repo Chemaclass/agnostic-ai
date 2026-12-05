@@ -8,6 +8,13 @@ import (
 	"os"
 )
 
+// MaxFileBytes is the most one text file sync reads whole may hold: a
+// spec, an instructions file, a config file, an overlay, an imported
+// file or a hook script. The largest of each in this repository and in
+// docs/examples is under 14 KB, so 8 MiB is hundreds of times real use.
+// Skill assets are copied as they are and have no limit.
+const MaxFileBytes = 8 << 20
+
 // ErrNotRegularFile is why a read turned away a pipe, socket or device.
 var ErrNotRegularFile = errors.New("it is a pipe or a device, not a file")
 
@@ -81,4 +88,24 @@ func readLimited(r io.Reader, limit int64) ([]byte, error) {
 		return nil, &FileTooLargeError{Size: int64(len(data)), Limit: limit}
 	}
 	return data, nil
+}
+
+// ReadError names path in a refusal ReadRegularFile gives, which does not
+// name it; any other error, such as the open's, already does.
+func ReadError(path string, err error) error {
+	if errors.Is(err, ErrNotRegularFile) || isTooLarge(err) {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	return err
+}
+
+// NamesFile reports whether err is a refusal ReadLinkedFile or ReadError
+// already worded with the file's path, which a caller should not name again.
+func NamesFile(err error) bool {
+	return errors.Is(err, ErrNotRegularFile) || isTooLarge(err)
+}
+
+func isTooLarge(err error) bool {
+	_, ok := errors.AsType[*FileTooLargeError](err)
+	return ok
 }
