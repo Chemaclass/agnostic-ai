@@ -181,3 +181,10 @@ ellipsis-review-permission-shortcuts	ellipsis	Each of `github` and `ellipsis` is
 claude-preskillshellcommand-hook	claude	Added a `PreSkillShellCommand` hook event that can refuse a skill or command's inline shell commands as it loads	yes	4122
 qoder-mcp-gateway-url	qoder	Complete HTTPS endpoint for a Qoder-managed MCP Gateway. When present, it is used with Streamable HTTP and takes precedence over other transport fields.	yes	signal:cap-qoder-managed-mcp-gateway
 copilot-skill-allowed-tools	copilot	In your `SKILL.md` frontmatter, you can use the `allowed-tools` field to list the tools Copilot may use without asking for confirmation each time.	yes	4125
+codex-hook-onfailure-block	codex	Supported synchronous command and MCP tool hooks can set onFailure to block.	yes	4671
+kilo-mcp-local-cwd	kilo	Honor the configured working directory of a local MCP server	yes	4673
+kimi-partial-mcp-override	kimi	Allow project MCP config files to disable a same-named user server with `{ "enabled": false }` without repeating its connection settings	yes	4678
+grok-project-workflows	grok	Write workflows as JavaScript modules in `.grok/workflows/<name>.js` or `~/.grok/workflows/<name>.js` to orchestrate parallel subagents	yes	signal:cap-grok-project-workflows
+crush-project-plugins	crush	Put one in `~/.config/crush/plugins/`, or in `.crush/plugins/` to keep it to a project, and Crush loads it the next time it starts.	yes	signal:cap-crush-project-plugins
+copilot-subagent-instructions	copilot	Set `include-custom-instructions: true` in its frontmatter to opt in.	yes	signal:cap-copilot-subagent-instruction-opt-in
+pi-mcp-json-schema	pi	Add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` to `mcp.json` for editor validation and completion.	yes	signal:cap-pi-mcp-json-schema
