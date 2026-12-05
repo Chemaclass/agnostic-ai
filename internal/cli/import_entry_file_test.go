@@ -3,14 +3,17 @@ package cli
 import (
 	"bytes"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-func TestReadEntryFile_ImportAllNotesEachSkippedFileOnce(t *testing.T) {
+// An entry file linked outside the project is refused, not skipped,
+// under `import all` too (#4566).
+func TestReadEntryFile_ImportAllRefusesALinkOutsideTheProject(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "CLAUDE.md")
 	if err := os.WriteFile(outside, []byte("# elsewhere\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -29,12 +32,11 @@ func TestReadEntryFile_ImportAllNotesEachSkippedFileOnce(t *testing.T) {
 		importAllSkippedEntryFiles = nil
 	})
 
-	for range 2 {
-		if _, err := readEntryFile(root, link); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatalf("want fs.ErrNotExist for a link outside the project, got %v", err)
-		}
+	_, err := readEntryFile(root, link)
+	if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+		t.Fatalf("want a link refusal for a link outside the project, got %v", err)
 	}
-	if got := strings.Count(out.String(), "skipped "+link); got != 1 {
-		t.Errorf("noted the skipped file %d times, want once:\n%s", got, out.String())
+	if strings.Contains(out.String(), "skipped") {
+		t.Errorf("noted a refused file as skipped:\n%s", out.String())
 	}
 }

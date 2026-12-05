@@ -19,8 +19,11 @@ var importAllRoot string
 
 // skippedByImportAll reports whether `import all` skips path, a native
 // file or, with dir, a folder: one that does not resolve inside root.
-// It notes each skipped path once. A named import follows the link, so
-// outside `import all` nothing is skipped.
+// It notes each skipped path once. Outside `import all` nothing is
+// skipped. A link that leads where sync refuses one stops either import
+// first (see checkImportNativeLinks), so what is left is a file that is
+// not a regular one, such as a pipe, or an outside folder holding no
+// file.
 func skippedByImportAll(root, path string, dir bool) bool {
 	if importAllSkippedEntryFiles == nil {
 		return false
@@ -36,7 +39,7 @@ func skippedByImportAll(root, path string, dir bool) bool {
 	}
 	if _, err := os.Lstat(path); err == nil && !importAllSkippedEntryFiles[path] {
 		importAllSkippedEntryFiles[path] = true
-		importRunOutput().summaryf("  ! skipped %s: not a %s inside the project; import that tool by name to follow the link\n", path, kind)
+		importRunOutput().summaryf("  ! skipped %s: not a %s inside the project\n", path, kind)
 	}
 	return true
 }
@@ -61,8 +64,9 @@ func dirInside(root, path string) bool {
 
 // readEntryFile reads a project file an importer copies into the sources.
 // Under `import all`, which runs on detection alone, a file that is not a
-// regular file inside root reads as fs.ErrNotExist, noted once. A named
-// import follows links anywhere.
+// regular file inside root reads as fs.ErrNotExist, noted once. Either
+// import refuses a file that is a link sync would refuse in a spec (see
+// checkImportEntryRead).
 //
 // The project-local instructions and model tiers blocks sync appends to
 // entry points are dropped here, before any importer mirrors or slices
@@ -88,6 +92,9 @@ func readEntryFile(root, path string) ([]byte, error) {
 // such as the code review section, whose source may be gone even when
 // the body is not.
 func readProjectEntryFile(root, path string) ([]byte, error) {
+	if err := checkImportEntryRead(root, path); err != nil {
+		return nil, err
+	}
 	if !skippedByImportAll(root, path, false) {
 		data, err := os.ReadFile(path)
 		if err != nil {
