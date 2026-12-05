@@ -38,7 +38,8 @@ func TestImport_AFailedImportKeepsASpecFolderLinkWhoseTargetIsMissing(t *testing
 	assertRulesLinkKept(t)
 }
 
-func TestImportDryRun_KeepsASpecFolderLinkWhoseTargetIsMissing(t *testing.T) {
+// The preview rolls back in its copy, never in the project.
+func TestImportDryRun_LeavesTheRealSpecFolderLinkAlone(t *testing.T) {
 	danglingRulesLinkProject(t)
 
 	_, _ = runCLI(t, "import", "claude", "--dry-run")
