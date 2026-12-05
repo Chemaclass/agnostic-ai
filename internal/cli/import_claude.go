@@ -573,6 +573,9 @@ func copyMarkdownTree(srcDir, dstDir string) (int, error) {
 		if walkErr != nil {
 			return fmt.Errorf("%s: %w", path, walkErr)
 		}
+		if path != srcDir && config.GitDirName(d.Name()) {
+			return skipCloneHistory(d.IsDir())
+		}
 		if d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
 			return nil
 		}
