@@ -113,3 +113,47 @@ func TestLoad_AnIncludeThatIsAPipeIsRefused(t *testing.T) {
 		t.Fatalf("want a refusal that names the pipe, got %v", err)
 	}
 }
+
+// A pre-walk that refuses a pipe leaves a gap before the load opens the
+// file. Swap a regular file and a pipe onto one name while the load runs:
+// whichever it meets, it must return.
+func TestLoad_AFileSwappedForAPipeWhileLoadingNeverWaits(t *testing.T) {
+	root := t.TempDir()
+	path := writeSpecFile(t, root, "rules/r.md", "---\nname: r\ndescription: d\n---\nbody\n")
+	dir := filepath.Dir(path)
+	stop := make(chan struct{})
+	swapped := make(chan struct{})
+	go func() {
+		defer close(swapped)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			tmp := filepath.Join(dir, "swap.tmp")
+			if i%2 == 0 {
+				if syscall.Mkfifo(tmp, 0o644) != nil {
+					return
+				}
+			} else if os.WriteFile(tmp, []byte("---\nname: r\ndescription: d\n---\nbody\n"), 0o644) != nil {
+				return
+			}
+			_ = os.Rename(tmp, path)
+		}
+	}()
+	t.Cleanup(func() { close(stop); <-swapped })
+	deadline := time.After(20 * time.Second)
+	for range 300 {
+		done := make(chan struct{})
+		go func() {
+			_, _ = LoadLayered([]Layer{allSourcesLayer(root)})
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-deadline:
+			t.Fatal("the load waits on a file swapped for a pipe")
+		}
+	}
+}
