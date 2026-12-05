@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -22,8 +23,9 @@ import (
 // the first run.
 func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	if rel, err := refusedInstructions(root); err != nil {
-		named := "refusing to read " + filepath.Join(root, filepath.FromSlash(rel)) + ": "
-		return []validationIssue{{Path: rel, Message: strings.TrimPrefix(err.Error(), named)}}
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		msg := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "refusing to read "+full+": "), "read "+full+": ")
+		return []validationIssue{{Path: rel, Message: msg}}
 	}
 	data, err := adapters.ReadInstructionsFile(root, adapters.AgnosticEntryPointPath)
 	if err != nil {
@@ -54,13 +56,37 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	return out
 }
 
+// lintOverlaySizes flags each file under the overlays folder that sync
+// refuses to read because it is over config.MaxFileBytes, as the check
+// of the instructions files does. It reads sizes only, so it does not
+// open a file.
+func lintOverlaySizes(root string) []validationIssue {
+	var out []validationIssue
+	dir := filepath.Join(root, agnosticOverlayDir)
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && info.Size() > config.MaxFileBytes {
+			err := &config.FileTooLargeError{Size: info.Size(), Limit: config.MaxFileBytes, Exact: true}
+			out = append(out, validationIssue{Path: path, Message: err.Error()})
+		}
+		return nil
+	})
+	return out
+}
+
 // refusedInstructions returns the first instructions file of the project
-// at root that sync refuses to read because of where its links lead,
-// with the refusal.
+// at root that sync refuses to read, because of where its links lead,
+// because it is no regular file or because it is too large, with the
+// refusal.
 func refusedInstructions(root string) (string, error) {
 	for _, rel := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
 		_, err := adapters.ReadInstructionsFile(root, rel)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			return rel, err
+		}
+		if _, big := errors.AsType[*config.FileTooLargeError](err); big || errors.Is(err, config.ErrNotRegularFile) {
 			return rel, err
 		}
 	}

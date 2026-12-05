@@ -1,7 +1,6 @@
 package emit
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -72,7 +71,8 @@ func ReadOverlay(path string) ([]byte, error) {
 func ReadNamedFile(path string) ([]byte, error) {
 	path = filepath.Clean(path)
 	if filepath.IsAbs(path) && !spelledInsideProject(path) {
-		return os.ReadFile(path)
+		data, err := config.ReadRegularFile(path, config.MaxFileBytes)
+		return data, config.ReadError(path, err)
 	}
 	return config.ReadLinkedFile(path, ".", config.SourceBaseDir, filepath.Join(config.SourceBaseDir, "local"), agnosticOverlayDir)
 }

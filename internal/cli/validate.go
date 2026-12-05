@@ -103,6 +103,7 @@ func scopeValidationIssues(scope checkScope, outputs ...runOutput) []validationI
 		scopeIssues = append(scopeIssues, lintUserSettings(b.Settings, scope.targets)...)
 	} else {
 		scopeIssues = lintEntryPointFences(".", scope.cfg)
+		scopeIssues = append(scopeIssues, lintOverlaySizes(".")...)
 		scopeIssues = append(scopeIssues, approvalsValidationIssues(".")...)
 		for _, conflict := range sharedRulesFileConflicts(scope.cfg, scope.bundle, scope.targets) {
 			scopeIssues = append(scopeIssues, validationIssue{Path: config.ConfigFileName, Field: "rules-file", Message: conflict})
