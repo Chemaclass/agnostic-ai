@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -236,7 +237,8 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
 	}
 	for _, v := range side.ValueBackups {
-		path := filepath.Clean(v.Path)
+		_, name, _ := writtenFile(v.Path)
+		path := filepath.FromSlash(name)
 		if v.Backup == "" {
 			p.sync = append(p.sync, fmt.Sprintf("replace the value you wrote in %s without a backup: %s.bak already exists", path, path))
 			continue
@@ -365,50 +367,69 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 // is, since its backup holds an earlier edit, is listed as kept.
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
+	names := map[string]string{}
 	backups := map[string]string{}
 	keptBackups := map[string]string{}
+	changed := map[string]bool{}
+	// Writes through links can land on one file, so each entry is the
+	// file a write changes, named by a write that reaches it without a
+	// link of its own when there is one.
 	set := func(path, verb string) string {
-		path = filepath.ToSlash(filepath.Clean(path))
-		if _, seen := verbs[path]; !seen {
-			verbs[path] = verb
+		key, name, linked := writtenFile(path)
+		if _, seen := verbs[key]; !seen {
+			verbs[key] = verb
 		}
-		return path
+		if _, named := names[key]; !named || !linked {
+			names[key] = name
+		}
+		return key
 	}
 	for _, r := range foldSharedDrift(reports) {
 		for _, f := range r.Missing {
-			set(linkedWritePath(f.Path), "create")
+			set(f.Path, "create")
 		}
 		for _, f := range r.changed() {
-			path := set(linkedWritePath(f.Path), "change")
+			key := set(f.Path, "change")
 			// A merged write keeps the keys the user wrote, so the write
 			// makes no whole-file backup; a value it replaces is planned
 			// with the other side writes.
-			if verbs[path] != "change" || backups[path] != "" || f.Merged {
+			if f.Merged {
+				changed[key] = true
 				continue
 			}
 			switch backup, kept := plan(f.Path, f.Content); {
 			case kept:
-				verbs[path] = "keep"
-				keptBackups[path] = filepath.Clean(f.Path) + ".bak"
+				if keptBackups[key] == "" {
+					keptBackups[key] = filepath.Clean(f.Path) + ".bak"
+				}
 			case backup != "":
-				backups[path] = filepath.Clean(backup)
+				if backups[key] == "" {
+					backups[key] = filepath.Clean(backup)
+				}
+			default:
+				changed[key] = true
 			}
 		}
 		if !r.Unledgered {
 			for _, path := range r.Leftover {
-				set(path, "remove")
+				path = filepath.ToSlash(filepath.Clean(path))
+				if _, seen := verbs[path]; !seen {
+					verbs[path], names[path] = "remove", path
+				}
 			}
 		}
 	}
 	paths := slices.Sorted(maps.Keys(verbs))
 	lines := make([]string, 0, len(paths))
-	for _, path := range paths {
-		native := filepath.FromSlash(path)
-		switch verb := verbs[path]; {
-		case verb == "keep":
-			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s holds an earlier one", native, keptBackups[path]))
-		case backups[path] != "":
-			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[path]))
+	for _, key := range paths {
+		native := filepath.FromSlash(names[key])
+		// The sync leaves a file as it is only when every write to it
+		// does.
+		switch verb := verbs[key]; {
+		case verb == "change" && keptBackups[key] != "" && backups[key] == "" && !changed[key]:
+			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s holds an earlier one", native, keptBackups[key]))
+		case verb == "change" && backups[key] != "":
+			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[key]))
 		default:
 			lines = append(lines, verb+" "+native)
 		}
@@ -416,51 +437,43 @@ func syncPlanLines(reports []driftReport, plan func(path, content string) (strin
 	return lines
 }
 
-// linkedWritePath returns the file a write to path changes: the file a
-// link at path leads to when it lies in the project, since the write goes
-// through the link and leaves it as it is, and path otherwise. The
-// preview copy holds some links as plain files or as links to an empty
-// name, so the link is read from the project's file when there is one.
-func linkedWritePath(path string) string {
-	link, root := path, "."
-	original, ok := config.PreviewOriginal(path)
-	projectRoot, rootOK := config.PreviewOriginal(".")
-	switch {
-	case ok && rootOK:
-		if !config.IsLink(original) {
-			return path
+// writtenFile returns the file a write to path changes, as a key from the
+// project root, and the name the plan gives it: path itself, or the file
+// its link leads to when path is a link (linked), since the write goes
+// through the link and leaves it as it is. Links are followed as the write
+// follows them, in the project, since the preview copy holds some links
+// differently. A file outside the project keeps path.
+func writtenFile(path string) (key, name string, linked bool) {
+	name = filepath.ToSlash(filepath.Clean(path))
+	at, root := path, "."
+	if original, ok := config.PreviewPath(path); ok {
+		if projectRoot, ok := config.PreviewPath("."); ok {
+			at, root = original, projectRoot
 		}
-		link, root = original, projectRoot
-	case !config.IsLink(path):
-		return path
 	}
-	target, err := os.Readlink(link)
+	abs, err := filepath.Abs(at)
 	if err != nil {
-		return path
+		return name, name, false
 	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(filepath.Dir(link), target)
-	}
-	abs, err := filepath.Abs(target)
+	target, err := atomicfile.Target(abs)
 	if err != nil {
-		return path
+		return name, name, false
 	}
 	if root, err = filepath.Abs(root); err != nil {
-		return path
-	}
-	// A broken link has no file to resolve; its folder still does.
-	if real, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = real
-	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-		abs = filepath.Join(dir, filepath.Base(abs))
+		return name, name, false
 	}
 	if real, err := filepath.EvalSymlinks(root); err == nil {
 		root = real
 	}
-	if rel, err := filepath.Rel(root, abs); err == nil && filepath.IsLocal(rel) {
-		return rel
+	rel, err := filepath.Rel(root, target)
+	if err != nil || !filepath.IsLocal(rel) {
+		return name, name, false
 	}
-	return path
+	key = filepath.ToSlash(rel)
+	if config.IsLink(at) {
+		return key, key, true
+	}
+	return key, name, false
 }
 
 // committedSumIn is committedSum for a file of the preview copy, asked

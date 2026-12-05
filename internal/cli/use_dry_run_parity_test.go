@@ -374,3 +374,69 @@ func TestSyncPlanLines_NamesTheBackupOfAWriteThroughALinkByTheLink(t *testing.T)
 		t.Errorf("saved plan = %q, want %q", saved, want)
 	}
 }
+
+// Writes through links are named by the file the write changes, found
+// as the write finds it, and listed once.
+func TestSyncPlanLines_ListsEachFileAWriteThroughALinkChangesOnce(t *testing.T) {
+	never := func(string, string) (string, bool) { return "", false }
+	cases := []struct {
+		name  string
+		setup func(t *testing.T)
+		files []string
+		want  []string
+	}{
+		{name: "a link with .. under a linked folder", setup: func(t *testing.T) {
+			t.Helper()
+			writeFile(t, "a/b/cfg/x.md", "x\n")
+			testutil.SymlinkOrSkip(t, filepath.Join("a", "b", "cfg"), "cfg")
+			testutil.SymlinkOrSkip(t, filepath.Join("..", "AGENTS.md"), filepath.Join("a", "b", "cfg", "CLAUDE.md"))
+		}, files: []string{"cfg/CLAUDE.md"}, want: []string{"create " + filepath.FromSlash("a/b/AGENTS.md")}},
+		{name: "a link and a plain file under a linked folder", setup: func(t *testing.T) {
+			t.Helper()
+			writeFile(t, "shared/docs/AGENTS.md", "x\n")
+			testutil.SymlinkOrSkip(t, filepath.Join("shared", "docs"), "docs")
+			testutil.SymlinkOrSkip(t, filepath.Join("docs", "AGENTS.md"), "AGENTS.md")
+		}, files: []string{"AGENTS.md", "docs/AGENTS.md"}, want: []string{"change " + filepath.FromSlash("docs/AGENTS.md")}},
+		{name: "a chain of links to nothing", setup: func(t *testing.T) {
+			t.Helper()
+			testutil.SymlinkOrSkip(t, "middle.md", "AGENTS.md")
+			testutil.SymlinkOrSkip(t, "end.md", "middle.md")
+		}, files: []string{"AGENTS.md"}, want: []string{"create end.md"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			tc.setup(t)
+			var r driftReport
+			for _, path := range tc.files {
+				f := adapters.CapturedFile{Path: filepath.FromSlash(path), Content: "new\n"}
+				if _, err := os.Stat(path); err == nil {
+					r.Stale = append(r.Stale, f)
+				} else {
+					r.Missing = append(r.Missing, f)
+				}
+			}
+			if got := syncPlanLines([]driftReport{r}, never); !slices.Equal(got, tc.want) {
+				t.Errorf("plan = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A file two writes reach is kept as it is only when each write keeps it.
+func TestSyncPlanLines_KeepsAFileOnlyWhenEveryWriteKeepsIt(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "docs/AGENTS.md", "# A\n")
+	testutil.SymlinkOrSkip(t, filepath.Join("docs", "AGENTS.md"), "AGENTS.md")
+	reports := []driftReport{{Target: "codex", Edited: []adapters.CapturedFile{
+		{Path: filepath.FromSlash("docs/AGENTS.md"), Content: "# B\n"},
+		{Path: "AGENTS.md", Content: "# B\n"},
+	}}}
+	keepTheLink := func(path, _ string) (string, bool) { return "", path == "AGENTS.md" }
+
+	got := syncPlanLines(reports, keepTheLink)
+
+	if want := []string{"change " + filepath.FromSlash("docs/AGENTS.md")}; !slices.Equal(got, want) {
+		t.Errorf("plan = %q, want %q", got, want)
+	}
+}
