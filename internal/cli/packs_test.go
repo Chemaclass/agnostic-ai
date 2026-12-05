@@ -1059,9 +1059,10 @@ func TestDoctor_WarnsOnceAboutAMissingPackInTheStopWording(t *testing.T) {
 }
 
 // linkInRemote commits a link at path pointing at target and skips when
-// the system or Git cannot record one.
+// the system or Git cannot record one, or Git checks a link out as a file.
 func (r *gitPackRemote) linkInRemote(path, target string) {
 	r.t.Helper()
+	testutil.GitCheckoutKeepsLinksOrSkip(r.t)
 	full := filepath.Join(r.dir, filepath.FromSlash(path))
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		r.t.Fatal(err)
