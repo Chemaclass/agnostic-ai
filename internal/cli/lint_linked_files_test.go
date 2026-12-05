@@ -234,3 +234,33 @@ func TestLint_ReportsAnInlinedImportLinkedOutOfTheProject(t *testing.T) {
 
 	assertLintReportsLink(t, root, "docs/notes.md", target)
 }
+
+// A review `@path` line naming a file Git ignores stops the spec load,
+// as a spec file linked outside the project does, so lint stops with
+// sync's error, naming the review and the file, never the file's text.
+func TestLint_StopsOnAReviewIncludeOfAFileGitIgnores(t *testing.T) {
+	root := testutil.TempCwd(t)
+	silence(t)
+	gitInit(t, root)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\n")
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "AGNOSTIC_AI.md"), "Project notes.\n")
+	writeFile(t, filepath.Join(root, ".gitignore"), ".env\n")
+	writeFile(t, filepath.Join(root, ".env"), linkedMarker+"\n")
+	writeFile(t, filepath.Join(root, config.SourceBaseDir, "reviews", "rev.md"), "---\nname: rev\ndescription: Review code\n---\n@.env\n")
+
+	var out string
+	var err error
+	printed := captureStdout(t, func() { out, err = runCLI(t, "lint") })
+	got := filepath.ToSlash(out + printed)
+	if err != nil {
+		got += filepath.ToSlash(err.Error())
+	}
+	if err == nil || strings.Contains(got, linkedMarker) {
+		t.Fatalf("lint passes the include of an ignored file, or prints its text: %v\n%s", err, got)
+	}
+	for _, want := range []string{".agnostic-ai/reviews/rev.md", "@.env", "Git ignores"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("lint output lacks %q:\n%s", want, got)
+		}
+	}
+}

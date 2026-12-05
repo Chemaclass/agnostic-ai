@@ -35,7 +35,7 @@ Codes keep their number across releases; new ones are added at the end.
 
 A spec file, or a review `@path` include, could not be read. The error gives the path and, when known, line and column.
 
-**Fix:** at that position, check that `---` lines wrap the frontmatter and the YAML is valid (indentation, no tabs, quotes). For an include, create the file or use a path inside the project.
+**Fix:** at that position, check that `---` lines wrap the frontmatter and the YAML is valid (indentation, no tabs, quotes). For an include, create the file, or name a file inside the project that Git does not ignore.
 
 <details>
 <summary>Details</summary>

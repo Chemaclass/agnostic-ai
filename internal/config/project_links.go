@@ -236,6 +236,83 @@ func checkIgnoredTarget(path, abs, real string) error {
 	return nil
 }
 
+// CheckIgnoredInclude refuses path, a file that an `@path` line copies
+// into generated files, when Git ignores it: a cloned repository can
+// commit a spec naming .env, which the user creates later. No spec is
+// exempt, since a cloned repository can point a source folder at an
+// ignored one, such as sync's own output. The file is asked once its
+// links are followed and under the names the disk lists, so `.ENV` or a
+// look-alike letter that a disk ignoring case opens as .env is refused
+// too. The innermost repository holding it answers, so a tracked file is
+// never ignored, and outside a work tree, or without Git, nothing is.
+// Git runs once per line's file.
+func CheckIgnoredInclude(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil // the read that follows reports it
+	}
+	real, _, err := resolvePath(abs, "")
+	if err != nil {
+		return nil // the read that follows reports it
+	}
+	real = diskSpelling(real)
+	if !gitquery.Ignored(filepath.Dir(real), real) {
+		return nil
+	}
+	return refuseRead(path, "refusing to read %s: Git ignores it, and it may hold secrets; name a file Git tracks instead", path)
+}
+
+// diskSpelling returns path, whose links are all followed, with each
+// name spelled as its folder lists it. A disk that ignores letter case
+// opens .ENV as .env, while Git compares names as written, or folds only
+// ASCII letters, so it must be asked about the listed name. A name the
+// folder does not list as written takes the entry that differs only in
+// letter case, else the entry that is the same file. Links never match:
+// a committed link beside the file would be asked about instead. A name
+// that cannot be matched is kept.
+func diskSpelling(path string) string {
+	vol := filepath.VolumeName(path)
+	cur := vol + string(filepath.Separator)
+	for _, part := range splitPath(path[len(vol):]) {
+		cur = filepath.Join(cur, listedName(cur, part))
+	}
+	return cur
+}
+
+// listedName returns the entry of dir that part names, as dir lists it.
+func listedName(dir, part string) string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return part
+	}
+	var folded []string
+	for _, e := range entries {
+		switch {
+		case e.Name() == part:
+			return part
+		case strings.EqualFold(e.Name(), part):
+			folded = append(folded, e.Name())
+		}
+	}
+	want, err := os.Lstat(filepath.Join(dir, part))
+	if err != nil {
+		return part
+	}
+	same := func(name string) bool {
+		info, err := os.Lstat(filepath.Join(dir, name))
+		return err == nil && os.SameFile(want, info)
+	}
+	if i := slices.IndexFunc(folded, same); i >= 0 {
+		return folded[i]
+	}
+	for _, e := range entries {
+		if same(e.Name()) {
+			return e.Name()
+		}
+	}
+	return part
+}
+
 // bookkeepingSource checks a bookkeeping file at clean, rel to the
 // project. It returns the real spec folder when a link puts it outside
 // realRoot, so the file may land there, and empty otherwise.

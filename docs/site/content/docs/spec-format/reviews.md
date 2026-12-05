@@ -54,7 +54,7 @@ target: cursor
 @services/billing/README.md
 ```
 
-Sync writes the file's text in place of the line, so a README change shows up in `sync --check`. A missing file, an absolute path, or a path outside the project fails the load ([AAI-001](@/docs/errors.md#aai-001-spec-parse-failed)).
+Sync writes the file's text in place of the line, so a README change shows up in `sync --check`. A missing file, an absolute path, or a path outside the project fails the load ([AAI-001](@/docs/errors.md#aai-001-spec-parse-failed)). So does a file Git ignores, such as `.env`, which may hold secrets, whichever folder the review sits in. A tracked file is never ignored, and outside a Git work tree, or without Git, no file is.
 
 {% <details summary="Details: limits of @path lines"> %}
 - A line inside a fenced code block stays as written.
