@@ -2,6 +2,9 @@ version: "2"
 
 run:
   timeout: 5m
+  # companion/e2elive_harness.go builds only with this tag.
+  build-tags:
+    - e2elive
 
 # Linters measured and rejected (golangci-lint 2.15.0, hits with tests in
 # parentheses). Do not re-measure without a new reason.

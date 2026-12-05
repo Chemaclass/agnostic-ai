@@ -1,0 +1,31 @@
+# Sourced by the other scripts. Points every tool the run starts at
+# throwaway folders under COMPANION_LIVE_DIR, or fails.
+if [ -z "${COMPANION_LIVE_DIR:-}" ]; then
+  echo "COMPANION_LIVE_DIR is not set" >&2
+  return 1
+fi
+export E2ELIVE_ROOT=$COMPANION_LIVE_DIR
+export HOME=$COMPANION_LIVE_DIR/home
+export AGNOSTIC_AI_HOME=$COMPANION_LIVE_DIR/home/.agnostic-ai
+export XDG_CONFIG_HOME=$COMPANION_LIVE_DIR/home/.config
+export TMPDIR=$COMPANION_LIVE_DIR/tmp
+export AGNOSTIC_AI_BIN=${AGNOSTIC_AI_BIN:-$COMPANION_LIVE_DIR/bin/agnostic-ai}
+export AGNOSTIC_AI_NO_UPDATE_CHECK=1
+export E2ELIVE_RECORD=$COMPANION_LIVE_DIR/state/record.jsonl
+export E2ELIVE_EVENTS=$COMPANION_LIVE_DIR/state/events.jsonl
+export E2ELIVE_PIDS=$COMPANION_LIVE_DIR/state/pids.txt
+export E2ELIVE_ADDR=${E2ELIVE_ADDR:-127.0.0.1:${COMPANION_LIVE_PORT:-4340}}
+unset AGNOSTIC_AI_APPROVALS AGNOSTIC_AI_COMPANION_SECRET CLAUDE_CONFIG_DIR CLAUDE_PROJECT_DIR CODEX_HOME GROK_HOME \
+  KIMI_CODE_HOME VIBE_HOME PI_CODING_AGENT_DIR CURSOR_CONFIG_DIR QWEN_HOME GEMINI_CLI_HOME QODER_CONFIG_DIR \
+  COPILOT_HOME CLINE_DIR JUNIE_HOME KIRO_HOME OPENHANDS_PERSISTENCE_DIR GOOSE_PATH_ROOT
+
+for name in HOME AGNOSTIC_AI_HOME XDG_CONFIG_HOME TMPDIR; do
+  eval "value=\${$name}"
+  case $value in
+    "$COMPANION_LIVE_DIR"/?*) ;;
+    *)
+      echo "refusing to run: $name=$value is not under $COMPANION_LIVE_DIR" >&2
+      return 1
+      ;;
+  esac
+done

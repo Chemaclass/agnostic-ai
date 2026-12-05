@@ -471,6 +471,7 @@ What you see is never older than this:
   `motion.js` applies them to each page.
 - `dev/`: the browser preview behind `make companion-preview` and `make companion-e2e`.
   It is outside `frontend/`, so no build of the companion holds it.
+  `dev/live/` holds the scripts and seed behind `make companion-e2e-live`.
 
 This folder is its own Go module, so [Wails](https://wails.io), which draws the
 windows, is not a dependency of the `agnostic-ai` command and adds nothing to
@@ -485,6 +486,17 @@ Source installs can build this folder on its own. The platform-specific file sha
 ```sh
 make companion-test   # Go vet, Go tests and the page logic tests
 make companion-e2e    # the list's search, open, rename, mark as read and failure flows, its ⋯ menu, the quit question, and the hidden and dimmed circle, in headless Chromium
+make companion-e2e-live   # the same pages against the companion's own Go handlers and a real agnostic-ai serve
 ```
 
-CI runs Go vet, the Go tests, the page tests and the browser tests.
+CI runs Go vet, the Go tests, the page tests and the browser tests. It does not run `make companion-e2e-live`.
+
+`make companion-e2e-live` builds the CLI and `e2elive_harness.go` (build tag `e2elive`), seeds a throwaway home in a new folder under the system temporary folder, runs the specs in `ui/e2e/companion-live/` in headless Chromium and stops everything it started by recorded PID. It takes about 2.5 minutes. It needs Go, Node.js, `sqlite3` and `ui/node_modules` (`cd ui && npm ci`). It was run on macOS only.
+
+The harness builds the shell, inbox and server as `main` does, without the Wails windows, and serves the pages over HTTP. It stubs the two windows, global shortcuts, start at login, the clipboard, the info dialog and the browser: a page the companion would open is written to `state/record.jsonl` in the run folder. The seed writes Claude Code transcripts and session files and Codex stores in the tools' formats; `sleep` processes stand in for their live sessions.
+
+Every process the run starts gets `HOME`, `AGNOSTIC_AI_HOME`, `XDG_CONFIG_HOME` and `TMPDIR` under the run folder; the harness and the seed refuse to start otherwise. Playwright keeps your real `HOME`, where its browsers live. After the run, the script compares size and time of the settings files the tools would write in your real `~/.claude`, `~/.codex`, `~/.agnostic-ai` and companion settings, and prints a note if one changed. The note is advisory: your own Companion and tools write some of them. A passing run removes its folder; a failing one keeps it and prints its path (logs, notes, traces).
+
+Settings: `COMPANION_LIVE_PORT` (default 4340; the specs also use the next two ports), `E2E_CHROMIUM_PATH`, and `E2ELIVE_RELEASE_BIN` for an installed release to try as the CLI (default: `agnostic-ai` on `PATH`; that spec is skipped without one).
+
+It does not prove native window focus and placement, the global shortcut, start at login, the WKWebView engine, the real Wails start (on macOS its instance lock lives in `NSTemporaryDirectory()`, which ignores `HOME` and `TMPDIR`, so an isolated start would hand over to a running Companion), or real Claude Code and Codex sessions.
