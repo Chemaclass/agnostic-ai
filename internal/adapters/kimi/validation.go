@@ -90,6 +90,26 @@ func ValidateHookRecord(record map[string]any) error {
 	return nil
 }
 func validateMCP(meta map[string]any) error {
+	if err := validateMCPFields(meta); err != nil {
+		return err
+	}
+	if meta["transport"] == "stdio" {
+		for _, key := range []string{"url", "headers", "auth", "bearerTokenEnvVar"} {
+			if _, ok := meta[key]; ok {
+				return fmt.Errorf("%s requires a remote transport", key)
+			}
+		}
+	} else {
+		raw, _ := meta["url"].(string)
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return errors.New("url must be absolute")
+		}
+	}
+	return nil
+}
+
+func validateMCPFields(meta map[string]any) error {
 	if err := ValidateMCPExecutor(meta); err != nil {
 		return err
 	}
@@ -131,19 +151,6 @@ func validateMCP(meta map[string]any) error {
 	if value, ok := meta["bearerTokenEnvVar"]; ok {
 		if name, valid := value.(string); !valid || strings.TrimSpace(name) == "" {
 			return errors.New("bearerTokenEnvVar must name an environment variable")
-		}
-	}
-	if meta["transport"] == "stdio" {
-		for _, key := range []string{"url", "headers", "auth", "bearerTokenEnvVar"} {
-			if _, ok := meta[key]; ok {
-				return fmt.Errorf("%s requires a remote transport", key)
-			}
-		}
-	} else {
-		raw, _ := meta["url"].(string)
-		u, err := url.Parse(raw)
-		if err != nil || u.Scheme == "" || u.Host == "" {
-			return errors.New("url must be absolute")
 		}
 	}
 	return nil
