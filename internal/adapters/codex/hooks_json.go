@@ -185,6 +185,11 @@ func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		onFailure := ""
 		if emit.HookBoolMeta(h.Meta, "failClosed") {
 			onFailure = "block"
+			if slices.Contains(noFailureBlockEvents, event) {
+				// Codex skips the whole hook when onFailure block is set here.
+				onFailure = ""
+				asyncFailClosed++
+			}
 		}
 
 		// An mcp_tool hook calls a tool on an already-connected MCP
@@ -272,7 +277,7 @@ func buildHooksJSON(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	}
 
 	notes.FieldNoOp(target, spec.KindHook, "failClosed", asyncFailClosed,
-		"Codex applies onFailure to synchronous command and MCP tool hooks only; drop async for a failure gate")
+		"Codex applies onFailure block to synchronous command and MCP tool hooks, and skips the hook on SessionEnd, PreModelRequest and PostModelRequest; use a synchronous hook on another event for a failure gate")
 	if len(byKey) == 0 {
 		return nil
 	}
@@ -490,6 +495,11 @@ func hookIntMetaPtr(meta map[string]any, key string) *int {
 	}
 	return &value
 }
+
+// noFailureBlockEvents are the events where Codex refuses `onFailure: "block"`
+// and skips the hook: "onFailure:block requires a synchronous hook that
+// supports blocking" (codex-rs/hooks/src/engine/discovery.rs).
+var noFailureBlockEvents = []string{"SessionEnd", "PreModelRequest", "PostModelRequest"}
 
 // hookLifecycle is the canonical Codex/Claude lifecycle (Pre before Post,
 // etc.). Events not in it fall through to the tail in first-seen order.

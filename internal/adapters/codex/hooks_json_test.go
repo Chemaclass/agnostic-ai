@@ -845,3 +845,27 @@ func TestEmit_HooksJSON_FailClosedOnAsyncHookIsNoted(t *testing.T) {
 		t.Errorf("want a failClosed note, got %q", buf.String())
 	}
 }
+
+// Codex skips a hook with onFailure block on these events, so the key stays
+// out and a note says why.
+func TestEmit_HooksJSON_FailClosedLeftOutWhereCodexSkipsTheHook(t *testing.T) {
+	for _, event := range []string{"SessionEnd", "PreModelRequest", "PostModelRequest"} {
+		testutil.TempCwd(t)
+		buf := adaptertest.SwapNoteWarner(t)
+		entries := []spec.Entry{
+			{Kind: spec.KindHook, Name: "g", Meta: map[string]any{"event": event, "command": "./g.sh", "failClosed": true}},
+			{Kind: spec.KindHook, Name: "m", Meta: map[string]any{"event": event, "type": "mcp_tool", "server": "s", "tool": "t", "failClosed": true}},
+		}
+		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			t.Fatal(err)
+		}
+		emit.FlushCoverageNotes()
+		raw, _ := os.ReadFile(".codex/hooks.json")
+		if !strings.Contains(string(raw), event) || strings.Contains(string(raw), "onFailure") {
+			t.Errorf("%s: want the hook without onFailure:\n%s", event, raw)
+		}
+		if !strings.Contains(buf.String(), "failClosed") {
+			t.Errorf("%s: want a failClosed note, got %q", event, buf.String())
+		}
+	}
+}
