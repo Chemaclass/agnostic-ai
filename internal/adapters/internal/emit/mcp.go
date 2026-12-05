@@ -50,6 +50,7 @@ type mcpOptions struct {
 	cursorExtras     bool
 	claudeExtras     bool
 	junieTimeout     bool
+	junieOAuth       bool
 	kiroExtras       bool
 	vscodeExtras     bool
 	factoryExtras    bool
@@ -108,6 +109,13 @@ func WithCursorMCPExtras() MCPOption {
 // WithJunieMCPTimeout preserves request timeouts in milliseconds.
 func WithJunieMCPTimeout() MCPOption {
 	return func(o *mcpOptions) { o.junieTimeout = true }
+}
+
+// WithJunieMCPOAuth writes the two keys of the `oauth` object that
+// junie.jetbrains.com/docs/junie-cli-mcp-configuration.html documents on
+// a remote server: `clientId` and `callbackPort`.
+func WithJunieMCPOAuth() MCPOption {
+	return func(o *mcpOptions) { o.junieOAuth = true }
 }
 
 // WithClaudeMCPExtras keeps Claude-only fields out of other targets' MCP configs.
@@ -317,6 +325,11 @@ func addRemoteMCPFields(out, meta, vscodeMeta map[string]any, o mcpOptions) {
 			out["headersHelper"] = helper
 		}
 		if oauth := buildClaudeMCPOAuth(meta); len(oauth) > 0 {
+			out["oauth"] = oauth
+		}
+	}
+	if o.junieOAuth {
+		if oauth := buildJunieMCPOAuth(ResolveMeta(meta, "junie")); len(oauth) > 0 {
 			out["oauth"] = oauth
 		}
 	}
@@ -569,6 +582,23 @@ func buildClaudeMCPOAuth(meta map[string]any) map[string]any {
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// buildJunieMCPOAuth copies only the documented Junie keys, so a Claude
+// Code key such as `scopes` never reaches `.junie/mcp/mcp.json`.
+func buildJunieMCPOAuth(meta map[string]any) map[string]any {
+	raw, ok := meta["oauth"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := map[string]any{}
+	if id, _ := raw["clientId"].(string); id != "" {
+		out["clientId"] = id
+	}
+	if port, ok := IntField(raw, "callbackPort"); ok {
+		out["callbackPort"] = port
 	}
 	return out
 }
