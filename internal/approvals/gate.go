@@ -298,18 +298,6 @@ func (g *gate) alwaysAsk(r Request) string {
 	if slices.ContainsFunc(g.policy.AlwaysAsk, func(rule string) bool { return mcpServerRule(rule, r.Call) || otherToolRule(rule, r) }) {
 		return RuleAlwaysAsk
 	}
-	if searchCalls[r.Call] && slices.ContainsFunc(g.policy.AlwaysAsk, isReadRule) {
-		return RuleAlwaysAsk
-	}
-	// A shell command can read or write any file, and the gate cannot
-	// list them all, so any Read or Edit rule asks.
-	if shellCalls[r.Call] && slices.ContainsFunc(g.policy.AlwaysAsk, isFileRule) {
-		return RuleAlwaysAsk
-	}
-	forms, ok := g.ruleCalls(r)
-	if !ok {
-		return RuleAlwaysAsk
-	}
 	roots := slices.Clone(g.roots)
 	for _, root := range g.policy.RuleRoots {
 		if !filepath.IsAbs(root) {
@@ -324,6 +312,10 @@ func (g *gate) alwaysAsk(r Request) string {
 				roots = append(roots, form)
 			}
 		}
+	}
+	forms, ok := g.ruleCalls(r, roots)
+	if !ok {
+		return RuleAlwaysAsk
 	}
 	for _, written := range g.policy.AlwaysAsk {
 		for _, rule := range g.anchoredRules(asEditRule(written)) {
@@ -439,7 +431,7 @@ func (g *gate) homes() []string {
 // and Windows disks ignore case. ok is false when a form does not
 // encode, or when a Bash rule may hide behind an rtk prefix the gate
 // cannot read.
-func (g *gate) ruleCalls(r Request) ([]ruleForm, bool) {
+func (g *gate) ruleCalls(r Request, roots []string) ([]ruleForm, bool) {
 	calls := []map[string]any{{"tool_name": r.Call, "tool_input": r.Input}}
 	var folded []map[string]any
 	if shellCalls[r.Call] {
@@ -501,6 +493,26 @@ func (g *gate) ruleCalls(r Request) ([]ruleForm, bool) {
 	}
 	switch {
 	case shellCalls[r.Call]:
+		// A shell command meets a file rule only through a path it names:
+		// the file, a path under it, or a folder that holds it. A command
+		// the gate cannot read meets it when its text holds the rule's.
+		if slices.ContainsFunc(g.policy.AlwaysAsk, isFileRule) {
+			paths, readable := g.shellPaths(r.Input)
+			if !readable {
+				if g.holdsLiteral(shellRaw(r.Input), g.fileRuleLiterals()) {
+					return nil, false
+				}
+				break
+			}
+			if g.holdsRuleBase(paths, roots, false) {
+				return nil, false
+			}
+			for _, p := range paths {
+				for _, tool := range fileRuleTools {
+					addPath(tool, p)
+				}
+			}
+		}
 	case editCalls[r.Call] != "":
 		file, _ := r.Input[editCalls[r.Call]].(string)
 		addPath("Edit", file)
@@ -512,6 +524,33 @@ func (g *gate) ruleCalls(r Request) ([]ruleForm, bool) {
 				addPath("Edit", op.MoveTo)
 			}
 		}
+	case searchCalls[r.Call]:
+		folder, _ := r.Input["path"].(string)
+		patternKey := "pattern"
+		if r.Call == "Grep" {
+			patternKey = "glob"
+		}
+		if pattern, ok := r.Input[patternKey].(string); ok && r.Call != "LS" {
+			// A Glob pattern's fixed start is a folder it searches.
+			if i := strings.IndexAny(pattern, "*?[{"); i >= 0 {
+				pattern = pattern[:i]
+			}
+			if pattern = strings.TrimSuffix(pattern, "/"); pattern != "" {
+				base := g.cwd
+				if folder != "" {
+					base, _ = g.path(folder, g.cwd)
+				}
+				if abs, ok := g.path(pattern, base); ok {
+					folder = abs
+				}
+			}
+		}
+		if folder != "" {
+			if abs, ok := g.path(folder, g.cwd); ok && g.holdsRuleBase([]string{abs}, roots, true) {
+				return nil, false
+			}
+			addPath("Read", folder)
+		}
 	case readCalls[r.Call]:
 		for _, field := range []string{"file_path", "notebook_path"} {
 			if p, ok := r.Input[field].(string); ok && p != "" {
@@ -521,8 +560,9 @@ func (g *gate) ruleCalls(r Request) ([]ruleForm, bool) {
 	default:
 		if slices.ContainsFunc(g.policy.AlwaysAsk, isFileRule) {
 			for _, text := range inputPaths(r.Input) {
-				addPath("Edit", text.text)
-				addPath("Read", text.text)
+				for _, tool := range fileRuleTools {
+					addPath(tool, text.text)
+				}
 			}
 		}
 	}
@@ -801,21 +841,93 @@ func otherToolRule(rule string, r Request) bool {
 	return true
 }
 
-func isReadRule(rule string) bool {
-	return ruleTool(rule) == "Read"
+// fileRuleLiterals are the literal texts of the person's file rules.
+func (g *gate) fileRuleLiterals() []string {
+	var out []string
+	for _, rule := range g.policy.AlwaysAsk {
+		if isFileRule(rule) {
+			out = append(out, patternLiteral(rulePattern(rule)))
+		}
+	}
+	return out
+}
+
+// holdsRuleBase reports a path, as written or with links resolved, that
+// is the fixed start of a file rule's pattern or a folder holding it, as
+// ui holds ui/embedded/** of Edit(/ui/embedded/**), unless it is a
+// broadFolder. readOnly keeps to Read rules, for a search.
+func (g *gate) holdsRuleBase(paths, roots []string, readOnly bool) bool {
+	for _, rule := range g.policy.AlwaysAsk {
+		if !isFileRule(rule) || readOnly && ruleTool(rule) != "Read" {
+			continue
+		}
+		for _, base := range g.ruleBases(rulePattern(rule), roots) {
+			for _, written := range paths {
+				forms := []string{written}
+				if g.policy.Resolve != nil {
+					if real := filepath.Clean(g.policy.Resolve(written)); real != written {
+						forms = append(forms, real)
+					}
+				}
+				for _, p := range forms {
+					if underFold(base, p) && !g.broadFolder(p) {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+// broadFolder reports a folder too wide to count as naming a rule's
+// path: the disk root, the home folder, the project folder, or a folder
+// above the project.
+func (g *gate) broadFolder(p string) bool {
+	if p == string(filepath.Separator) || slices.ContainsFunc(g.homes(), func(home string) bool { return strings.EqualFold(p, home) }) {
+		return true
+	}
+	return slices.ContainsFunc(g.roots, func(root string) bool { return underFold(root, p) })
+}
+
+// ruleBases are where a file rule pattern's fixed start sits: // from
+// the disk root, ~/ from home, and any other pattern from each root.
+func (g *gate) ruleBases(pattern string, roots []string) []string {
+	if i := strings.IndexAny(pattern, "*?[{"); i >= 0 {
+		pattern = pattern[:i]
+	}
+	pattern = strings.TrimSuffix(pattern, "/")
+	switch {
+	case pattern == "" || pattern == "/" || pattern == "~" || pattern == ".":
+		return nil
+	case strings.HasPrefix(pattern, "//"):
+		return []string{filepath.Clean(pattern[1:])}
+	case strings.HasPrefix(pattern, "~/"):
+		return []string{g.join(g.home, pattern[2:])}
+	}
+	var out []string
+	for _, root := range roots {
+		out = append(out, g.join(root, strings.TrimPrefix(strings.TrimPrefix(pattern, "./"), "/")))
+	}
+	return out
+}
+
+// rulePattern is the text inside a rule's parentheses.
+func rulePattern(rule string) string {
+	_, pattern, _ := strings.Cut(strings.TrimSpace(rule), "(")
+	return strings.TrimSuffix(pattern, ")")
 }
 
 func isBashRule(rule string) bool {
 	return ruleTool(rule) == "Bash"
 }
 
+// fileRuleTools are the tools a file rule names.
+var fileRuleTools = []string{"Read", "Edit", "Write", "MultiEdit", "NotebookEdit"}
+
 // isFileRule reports a rule of the Read tool or of any file edit tool.
 func isFileRule(rule string) bool {
-	switch ruleTool(rule) {
-	case "Read", "Edit", "Write", "MultiEdit", "NotebookEdit":
-		return true
-	}
-	return false
+	return slices.Contains(fileRuleTools, ruleTool(rule))
 }
 
 func ruleTool(rule string) string {

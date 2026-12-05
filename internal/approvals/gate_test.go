@@ -172,7 +172,8 @@ func TestDecide_KeptRulesAsk(t *testing.T) {
 		{"bash rule behind env --split-string=", bash("env '--split-string=git push'"), func(p *Policy) { p.AlwaysAsk = []string{"Bash(git push*)"} }, RuleAlwaysAsk},
 		{"bash rule inside su --command", bash("su root --command 'git push'"), func(p *Policy) { p.AlwaysAsk = []string{"Bash(git push*)"} }, RuleAlwaysAsk},
 		{"bash rule inside script --command=", bash("script '--command=git push' /dev/null"), func(p *Policy) { p.AlwaysAsk = []string{"Bash(git push*)"} }, RuleAlwaysAsk},
-		{"protected path in a command field of another tool", call("mcp__x__run", map[string]any{"cmd": "rm -rf ."}), protect("migrations"), RuleProtectedPath},
+		{"protected path in a command field of another tool", call("mcp__x__run", map[string]any{"cmd": "rm -rf migrations"}), protect("migrations"), RuleProtectedPath},
+		{"unreadable command naming a protected path", bash(`rm -rf "$X"/migrations`), protect("migrations"), RuleShellSyntax},
 		{"subagent rule on the old task name", call("Task", map[string]any{"subagent_type": "Explore"}), func(p *Policy) { p.AlwaysAsk = []string{"Agent(Explore)"} }, RuleAlwaysAsk},
 		{"web fetch domain with a trailing dot", call("WebFetch", map[string]any{"url": "https://evil.com./x"}), func(p *Policy) { p.AlwaysAsk = []string{"WebFetch(domain:*.evil.com)"} }, RuleAlwaysAsk},
 		{"codex question tool", call("request_user_input", map[string]any{"questions": []any{}}), nil, RuleQuestion},
@@ -195,18 +196,17 @@ func TestDecide_KeptRulesAsk(t *testing.T) {
 		{"protected path from a workdir", call("exec_command", map[string]any{"command": "rm -rf 1.sql", "workdir": testRoot + "/migrations"}), protect("migrations"), RuleProtectedPath},
 		{"protected path from git -C", bash("git -C migrations checkout -- 1.sql"), protect("migrations"), RuleProtectedPath},
 		{"folder that holds a protected path", bash("rm -rf db"), protect("db/migrations"), RuleProtectedPath},
-		{"project root", bash("rm -rf ."), protect("db/migrations"), RuleProtectedPath},
-		{"folder above the project", bash("cd .. && rm -rf proj"), protect("db/migrations"), RuleProtectedPath},
+		{"folder inside the project that holds a protected path", bash("rm -rf db"), protect("db/migrations"), RuleProtectedPath},
 		{"absolute spelling in other case", bash("rm -rf /WORK/PROJ/migrations"), protect("migrations"), RuleProtectedPath},
 		{"glued option value", bash("go build -omigrations/x ./..."), protect("migrations"), RuleProtectedPath},
 		{"tilde path", inHome(bash("rm -rf ~/x")), func(p *Policy) { p.ProjectRoot = testHome; protect("x")(p) }, RuleProtectedPath},
 		{"cd home", inFolder(bash("cd && rm -rf x"), testHome+"/sub"), func(p *Policy) { p.ProjectRoot = testHome; protect("x")(p) }, RuleProtectedPath},
 		{"ask rule on an mcp server", call("mcp__github__create_issue", map[string]any{}), func(p *Policy) { p.AlwaysAsk = []string{"mcp__github"} }, RuleAlwaysAsk},
 		{"ask rule on every tool of an mcp server", call("mcp__github__create_issue", map[string]any{}), func(p *Policy) { p.AlwaysAsk = []string{"mcp__github__*"} }, RuleAlwaysAsk},
-		{"cd back", bash("cd - && rm -rf x"), protect("migrations"), RuleShellSyntax},
+		{"cd back", bash("cd - && rm -rf migrations"), protect("migrations"), RuleShellSyntax},
 		{"other user's home", bash("rm -rf ~me/proj/migrations"), protect("migrations"), RuleShellSyntax},
 		{"unreadable shell with protected paths", bash("echo x > $(echo migrations)/a"), protect("migrations"), RuleShellSyntax},
-		{"unreadable bash -c with protected paths", bash(`bash -c "rm -rf $X"`), protect("migrations"), RuleShellSyntax},
+		{"unreadable bash -c naming a protected path", bash(`bash -c "rm -rf $X/migrations"`), protect("migrations"), RuleShellSyntax},
 		{"shell command not text", call("Bash", map[string]any{"command": 3}), nil, RuleInput},
 		{"shell command missing", call("Bash", map[string]any{}), nil, RuleInput},
 		{"shell command blank", bash("  "), nil, RuleInput},
@@ -266,6 +266,88 @@ func TestDecide_ProtectedPathsLetOtherCallsPass(t *testing.T) {
 	} {
 		wantDecision(t, Decide(r, p), "")
 	}
+}
+
+// This repository's own setup: two protected paths, synced into the
+// tool settings as Edit ask rules. A shell call asks only when it names
+// one of them, a path under one, or a folder inside the project that
+// holds one.
+func TestDecide_FileRulesAskOnlyForTheNamedPath(t *testing.T) {
+	skipGateOnWindows(t)
+	t.Parallel()
+	p := testPolicy()
+	p.AlwaysAsk = []string{"Edit(/ui/embedded/**)", "Edit(/docs/schemas/config.schema.json)"}
+	protect("ui/embedded/**", "docs/schemas/config.schema.json")(&p)
+	only := func(mutate func(*Policy)) Policy {
+		q := testPolicy()
+		mutate(&q)
+		return q
+	}
+	policies := map[string]Policy{
+		"both":       p,
+		"rules":      only(func(q *Policy) { q.AlwaysAsk = p.AlwaysAsk }),
+		"protection": only(func(q *Policy) { q.Protected = p.Protected }),
+	}
+	for name, policy := range policies {
+		for _, command := range []string{
+			"ls -la",
+			"git status",
+			"go test ./...",
+			"git add . && git commit -m x",
+			`S=/tmp/x; mkdir -p "$S"/a`,
+			"make ui-build",
+			"ls ..",
+			"cat ui/other.txt",
+		} {
+			if got := Decide(bash(command), policy); got.Outcome != Approved {
+				t.Errorf("%s: %s = %+v, want approved", name, command, got)
+			}
+		}
+		for _, command := range []string{
+			"cat ui/embedded/index.html",
+			"rm -rf ui/embedded",
+			"rm -rf ui",
+			"sed -i '' s/a/b/ docs/schemas/config.schema.json",
+			"cd ui && rm -rf embedded",
+			`D=ui/embedded; rm -rf "$D"`,
+			"rm -rf ./UI/Embedded/",
+			"rm -rf " + testRoot + "/ui/embedded",
+			"cat 'docs/schemas/config.schema.json'",
+			"git -C ui rm -r embedded",
+			"bash -c 'rm -rf ui'",
+			`echo "$(cat docs/schemas/config.schema.json)"`,
+			"rm -rf ui/emb*",
+			"rm -rf ui/*",
+			"rm -rf */embedded",
+			"sed -i s/a/b/ docs/schemas/*.json",
+		} {
+			if got := Decide(bash(command), policy); got.Outcome != Asked {
+				t.Errorf("%s: %s = %+v, want asked", name, command, got)
+			}
+		}
+	}
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x"}), policies["rules"]), "")
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": "src"}), policies["rules"]), "")
+	// Edit rules leave searches alone; a Read rule asks for a search of a
+	// folder that holds its path.
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": "ui"}), policies["rules"]), "")
+	reads := testPolicy()
+	reads.AlwaysAsk = []string{"Read(/ui/embedded/**)"}
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": "ui"}), reads), RuleAlwaysAsk)
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "glob": "ui/embedded/*.js"}), reads), RuleAlwaysAsk)
+
+	// A rule's own folder outside the project counts; home and the disk
+	// root do not.
+	home := testPolicy()
+	home.AlwaysAsk = []string{"Read(~/.ssh/**)", "Edit(//etc/app/**)"}
+	for _, command := range []string{"rm -rf ~/.ssh", "rm -rf ~/.ssh/", "rm -rf /etc/app", "cat ~/.ssh/id_rsa"} {
+		wantDecision(t, Decide(bash(command), home), RuleAlwaysAsk)
+	}
+	for _, command := range []string{"ls ~", "ls /", "ls /etc/other"} {
+		wantDecision(t, Decide(bash(command), home), "")
+	}
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": "~/.ssh"}), home), RuleAlwaysAsk)
+	wantDecision(t, Decide(call("Glob", map[string]any{"pattern": "~/.ssh/*"}), home), RuleAlwaysAsk)
 }
 
 func mustSymlink(t *testing.T, target, link string) {
@@ -396,13 +478,15 @@ func TestDecide_AskRulesCoverEveryEditAndReadTool(t *testing.T) {
 	wantDecision(t, Decide(call("MultiEdit", map[string]any{"file_path": "src/b.go"}), p), RuleAlwaysAsk)
 	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": testRoot + "/notes"}), p), RuleAlwaysAsk)
 	wantDecision(t, Decide(call("Glob", map[string]any{"pattern": "notes/**/*.md"}), p), RuleAlwaysAsk)
+	wantDecision(t, Decide(call("Glob", map[string]any{"pattern": testRoot + "/notes/*.md"}), p), RuleAlwaysAsk)
+	wantDecision(t, Decide(call("Glob", map[string]any{"pattern": "src/**/*.go"}), p), "")
 	wantDecision(t, Decide(call("Read", map[string]any{"file_path": testRoot + "/notes/a.md"}), p), RuleAlwaysAsk)
 	patch := "*** Begin Patch\n*** Update File: src/c.go\n@@\n-a\n+b\n*** End Patch\n"
 	wantDecision(t, Decide(call("apply_patch", map[string]any{"command": patch}), p), RuleAlwaysAsk)
 	wantDecision(t, Decide(call("Write", map[string]any{"file_path": testRoot + "/docs/a.md"}), p), "")
 	wantDecision(t, Decide(call("Read", map[string]any{"file_path": testRoot + "/docs/a.md"}), p), "")
-	// A search reads a whole folder, so any Read rule with a path asks.
-	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": testRoot + "/docs"}), p), RuleAlwaysAsk)
+	// A search asks only when its folder holds the rule's path.
+	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": testRoot + "/docs"}), p), "")
 	p.AlwaysAsk = []string{"Write(/src/**)"}
 	wantDecision(t, Decide(call("Grep", map[string]any{"pattern": "x", "path": testRoot + "/docs"}), p), "")
 }
@@ -491,4 +575,26 @@ func TestDecide_ShellWriteThroughLinkIntoProtectedPathAsks(t *testing.T) {
 	r := bash("go test -coverprofile out/c.out ./...")
 	r.Cwd = root
 	wantDecision(t, Decide(r, p), RuleProtectedPath)
+}
+
+// A link to a file rule's folder names that folder.
+func TestDecide_LinkToARuleFolderAsks(t *testing.T) {
+	skipGateOnWindows(t)
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "secrets", "k"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustSymlink(t, filepath.Join(root, "secrets"), filepath.Join(root, "link"))
+	p := testPolicy()
+	p.ProjectRoot = root
+	p.Resolve = ResolveLinks
+	p.AlwaysAsk = []string{"Read(./secrets/**)"}
+	for _, r := range []Request{bash("rm -rf link/"), bash("grep -r KEY link"), call("Grep", map[string]any{"pattern": "KEY", "path": "link"})} {
+		r.Cwd = root
+		wantDecision(t, Decide(r, p), RuleAlwaysAsk)
+	}
 }

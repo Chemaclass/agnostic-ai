@@ -5,12 +5,31 @@ import (
 	"strings"
 )
 
-// shellRule asks for a shell command that names a protected path, or a
-// folder that holds one, in any word, redirection or assignment, read
-// from the session folder and from every folder the command may move
-// to. A command the gate cannot read word for word asks, since a
-// substitution or variable may spell such a path.
+// shellRule asks for a shell command that names a protected path,
+// something under one, or a folder inside the project that holds one, in
+// any word, redirection or assignment, read from the session folder and
+// from every folder the command may move to. The project folder and the
+// folders above it do not count. A command the gate cannot read word for
+// word asks only when its text holds the literal text of a protected
+// path.
 func (g *gate) shellRule(input map[string]any) string {
+	paths, ok := g.shellPaths(input)
+	if !ok {
+		if g.holdsLiteral(shellRaw(input), g.protectedLiterals()) {
+			return RuleShellSyntax
+		}
+		return ""
+	}
+	if slices.ContainsFunc(paths, g.covers) {
+		return RuleProtectedPath
+	}
+	return ""
+}
+
+// shellPaths are the paths a shell call names, made absolute from the
+// session folder and from every folder the command may move to. ok is
+// false when the gate cannot read the command word for word.
+func (g *gate) shellPaths(input map[string]any) ([]string, bool) {
 	command, _ := shellCommand(input)
 	var commands []simpleCommand
 	if command.argv != nil {
@@ -22,7 +41,7 @@ func (g *gate) shellRule(input map[string]any) string {
 	} else {
 		var err error
 		if commands, err = parseShell(command.text); err != nil {
-			return RuleShellSyntax
+			return nil, false
 		}
 	}
 	cwds := []string{g.cwd}
@@ -40,14 +59,14 @@ func (g *gate) shellRule(input map[string]any) string {
 			}
 		}
 	}
-	words, rule := g.shellWords(commands, 0)
-	if rule != "" {
-		return rule
+	words, ok := g.shellWords(commands, 0)
+	if !ok {
+		return nil, false
 	}
 	named = append(named, words...)
 	for _, w := range named {
 		if w.tilde && w.text != "~" && !strings.HasPrefix(w.text, "~/") {
-			return RuleShellSyntax
+			return nil, false
 		}
 		if w.cwd {
 			if abs, ok := g.path(w.text, g.cwd); ok {
@@ -55,16 +74,89 @@ func (g *gate) shellRule(input map[string]any) string {
 			}
 		}
 	}
+	var paths []string
 	for _, w := range named {
 		for _, form := range pathForms(w.text) {
 			for _, cwd := range cwds {
-				if abs, ok := g.shellPath(form, cwd); ok && g.guards(abs) {
-					return RuleProtectedPath
+				if abs, ok := g.shellPath(form, cwd); ok && !slices.Contains(paths, abs) {
+					paths = append(paths, abs)
 				}
 			}
 		}
 	}
-	return ""
+	return paths, true
+}
+
+// shellRaw is the text of a shell call and of its other string fields,
+// for a command the gate cannot read.
+func shellRaw(input map[string]any) string {
+	var parts []string
+	for _, value := range input {
+		switch v := value.(type) {
+		case string:
+			parts = append(parts, v)
+		case []any:
+			for _, item := range v {
+				if text, ok := item.(string); ok {
+					parts = append(parts, text)
+				}
+			}
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// holdsLiteral reports raw text that holds one of literals, with case
+// ignored, or a glob whose fixed start leads into one, as ui/emb* does
+// into ui/embedded, or whose fixed end after a slash sits in one, as
+// */embedded does. An empty literal, from a pattern that is all
+// wildcards, matches any text.
+func (g *gate) holdsLiteral(raw string, literals []string) bool {
+	raw = strings.ToLower(raw)
+	for _, literal := range literals {
+		literal = strings.ToLower(literal)
+		if strings.Contains(raw, literal) {
+			return true
+		}
+		for _, word := range strings.Fields(raw) {
+			word = strings.TrimPrefix(strings.Trim(word, "'\"`()<>;&|"), "./")
+			i, j := strings.IndexAny(word, "*?["), strings.LastIndexAny(word, "*?]")
+			if i < 0 {
+				continue
+			}
+			start, end := word[:i], word[j+1:]
+			if start != "" && strings.HasPrefix(literal, start) || strings.Contains(end, "/") && len(end) > 1 && strings.Contains(literal, strings.TrimPrefix(end, "/")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// patternLiteral is the longest piece of a path pattern without a
+// wildcard, trimmed of slashes and of ~ and . prefixes: ui/embedded for
+// /ui/embedded/**.
+func patternLiteral(pattern string) string {
+	longest := ""
+	for piece := range strings.FieldsFuncSeq(pattern, func(r rune) bool { return strings.ContainsRune("*?[]{}", r) }) {
+		piece = strings.Trim(strings.TrimPrefix(strings.TrimPrefix(piece, "~"), "./"), "/")
+		if len(piece) > len(longest) {
+			longest = piece
+		}
+	}
+	return longest
+}
+
+// protectedLiterals are the literal texts of the project's protected
+// paths.
+func (g *gate) protectedLiterals() []string {
+	var out []string
+	for _, group := range g.policy.Protected {
+		for _, pattern := range group.Paths {
+			out = append(out, patternLiteral(pattern))
+		}
+	}
+	return out
 }
 
 // maxShellDepth bounds how deep shellWords reads text that a word runs.
@@ -73,9 +165,9 @@ const maxShellDepth = 4
 // shellWords lists every word of commands that may name a path: words,
 // assignment values and redirection targets, and the words of text that
 // bash -c, eval and the like run. A cd, pushd or folder option marks the
-// word after it as a folder later commands run in. cd - and an
-// unreadable text after -c ask.
-func (g *gate) shellWords(commands []simpleCommand, depth int) ([]shellWord, string) {
+// word after it as a folder later commands run in. ok is false for
+// cd - and for unreadable text after -c.
+func (g *gate) shellWords(commands []simpleCommand, depth int) ([]shellWord, bool) {
 	var out []shellWord
 	for _, c := range commands {
 		out = append(out, c.assigns...)
@@ -94,7 +186,7 @@ func (g *gate) shellWords(commands []simpleCommand, depth int) ([]shellWord, str
 			case len(args) == 0:
 				out = append(out, shellWord{text: "~", tilde: true, cwd: true})
 			case args[0].text == "-" || strings.HasPrefix(args[0].text, "+"):
-				return nil, RuleShellSyntax
+				return nil, false
 			default:
 				args[0].cwd = true
 			}
@@ -113,11 +205,11 @@ func (g *gate) shellWords(commands []simpleCommand, depth int) ([]shellWord, str
 			if runs || c.words[i-1].text == "-c" || strings.HasSuffix(c.words[i-1].text, "c") && strings.HasPrefix(c.words[i-1].text, "-") && !strings.HasPrefix(c.words[i-1].text, "--") {
 				inner, err := parseShell(w.text)
 				if err != nil || depth >= maxShellDepth {
-					return nil, RuleShellSyntax
+					return nil, false
 				}
-				words, rule := g.shellWords(inner, depth+1)
-				if rule != "" {
-					return nil, rule
+				words, ok := g.shellWords(inner, depth+1)
+				if !ok {
+					return nil, false
 				}
 				out = append(out, words...)
 				continue
@@ -127,7 +219,7 @@ func (g *gate) shellWords(commands []simpleCommand, depth int) ([]shellWord, str
 			}
 		}
 	}
-	return out, ""
+	return out, true
 }
 
 // folderKey reports an input field that may name the folder a command

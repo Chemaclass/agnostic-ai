@@ -180,3 +180,66 @@ func TestBuiltinApprovals_UserSyncWritesTheHookAndProjectSyncDoesNot(t *testing.
 		t.Errorf("project sync wrote the Kiro approvals hook: %v", err)
 	}
 }
+
+// A project set up as this repository is, with protected built files that
+// sync turns into Edit ask rules, still gets every other shell call
+// approved in yolo; only a command that names a protected path asks.
+func TestBuiltinApprovals_ProtectedProjectApprovesOtherShellCalls(t *testing.T) {
+	skipEndToEndInShortMode(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("the approvals hook has no Windows command; approvals fall back to ask there")
+	}
+	binary := builtBinary(t)
+	base := t.TempDir()
+	home := filepath.Join(base, "home")
+	source := filepath.Join(home, ".agnostic-ai")
+	project := filepath.Join(base, "project")
+	for _, dir := range []string{source, filepath.Join(project, ".git"), filepath.Join(project, ".agnostic-ai", "settings")} {
+		must(t, os.MkdirAll(dir, 0o755))
+	}
+	env := []string{
+		"PATH=/usr/bin" + string(os.PathListSeparator) + "/bin",
+		"HOME=" + home, "USERPROFILE=" + home, "AGNOSTIC_AI_HOME=" + source, "CLAUDE_CONFIG_DIR=",
+		"AGNOSTIC_AI_NO_UPDATE_CHECK=1", "TMPDIR=" + os.TempDir(),
+	}
+	run := func(dir string, stdin []byte, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(binary, args...)
+		cmd.Dir, cmd.Env, cmd.Stdin = dir, env, bytes.NewReader(stdin)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	must(t, os.WriteFile(filepath.Join(source, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude]\nbuiltins: [approvals]\napprovals:\n  mode: yolo\n"), 0o644))
+	run(base, nil, "sync", "--scope", "user")
+	must(t, os.WriteFile(filepath.Join(project, "agnostic-ai.yaml"), []byte("version: 1\ntargets: [claude]\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(project, ".agnostic-ai", "settings", "project-defaults.yaml"), []byte("protected:\n  paths:\n    - ui/embedded/\n    - docs/schemas/config.schema.json\n  decision: ask\n  reason: Built.\n"), 0o644))
+	run(project, nil, "sync", "--gitignore=off")
+	settings, err := os.ReadFile(filepath.Join(project, ".claude", "settings.json"))
+	must(t, err)
+	if !strings.Contains(string(settings), `Edit(/ui/embedded/**)`) {
+		t.Fatalf("project sync wrote no Edit ask rule for the protected folder:\n%s", settings)
+	}
+	hook := func(mode, command string) string {
+		payload, err := json.Marshal(map[string]any{
+			"session_id": "s", "cwd": project, "permission_mode": mode, "hook_event_name": "PermissionRequest",
+			"tool_name": "Bash", "tool_input": map[string]any{"command": command},
+		})
+		must(t, err)
+		return run(project, payload, "hook", "approve", "--target", "claude")
+	}
+	for _, mode := range []string{"default", "auto", "bypassPermissions"} {
+		for _, command := range []string{"git status", "ls -la", "go test ./...", "git add . && git commit -m x"} {
+			if got := hook(mode, command); got != approvalsAllowReply {
+				t.Errorf("%s %q: stdout %q, want the allow reply", mode, command, got)
+			}
+		}
+		for _, command := range []string{"cat ui/embedded/index.html", "rm -rf ui"} {
+			if got := hook(mode, command); got != "" {
+				t.Errorf("%s %q: stdout %q, want nothing", mode, command, got)
+			}
+		}
+	}
+}

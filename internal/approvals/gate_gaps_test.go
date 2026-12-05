@@ -11,13 +11,16 @@ func TestDecide_PathAskRulesCoverShellCommands(t *testing.T) {
 	t.Parallel()
 	p := testPolicy()
 	p.AlwaysAsk = []string{"Read(./private/**)"}
-	for _, command := range []string{"cat private/x", "head private/x", "grep key private/x", "sed -n p private/x", "ls"} {
+	for _, command := range []string{"cat private/x", "head private/x", "grep key private/x", "sed -n p private/x", "cat ./PRIVATE/x", "ls private"} {
 		wantDecision(t, Decide(bash(command), p), RuleAlwaysAsk)
 	}
+	wantDecision(t, Decide(bash("ls"), p), "")
+	wantDecision(t, Decide(bash("cat privatex/a"), p), "")
 	p.AlwaysAsk = []string{"Edit(./Makefile)"}
 	wantDecision(t, Decide(bash("go build -o Makefile ./sub"), p), RuleAlwaysAsk)
 	p.AlwaysAsk = []string{"Write(src/**)"}
-	wantDecision(t, Decide(bash("go test ./..."), p), RuleAlwaysAsk)
+	wantDecision(t, Decide(bash("go test ./..."), p), "")
+	wantDecision(t, Decide(bash("rm -rf src"), p), RuleAlwaysAsk)
 
 	p.AlwaysAsk = []string{"Bash(make deploy*)"}
 	wantDecision(t, Decide(bash("go test ./..."), p), "")
