@@ -37,7 +37,7 @@ func TestOwnedRulesStrip_DropsOwnedRulesInOrder(t *testing.T) {
 // A long rule list must cost time linear in its length: a scan of the
 // rules seen so far per entry takes seconds at this size.
 func TestOwnedRules_LongRuleListIsLinear(t *testing.T) {
-	const n = 60000
+	const n = 200000
 	rules := make([]any, n)
 	for i := range rules {
 		rules[i] = fmt.Sprintf("Bash(k%d)", i)
@@ -58,14 +58,14 @@ func TestOwnedRules_LongRuleListIsLinear(t *testing.T) {
 		if got.owned != n || got.stripped != 0 {
 			t.Errorf("owned %d rules, stripped keys %d", got.owned, got.stripped)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%d rules still not handled after 5s", n)
+	case <-time.After(20 * time.Second):
+		t.Fatalf("%d rules still not handled after 20s", n)
 	}
 }
 
 // Releasing a long claimed list must cost time linear in its length.
 func TestWithoutItems_LongListIsLinear(t *testing.T) {
-	const n = 40000
+	const n = 100000
 	entries := make([]string, n)
 	items := make([]string, n)
 	for i := range entries {
@@ -88,8 +88,8 @@ func TestWithoutItems_LongListIsLinear(t *testing.T) {
 		if string(out) != `["Bash(mine)"]` {
 			t.Errorf("kept %s, want only the user rule", out)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("%d claimed items still not released after 5s", n)
+	case <-time.After(20 * time.Second):
+		t.Fatalf("%d claimed items still not released after 20s", n)
 	}
 }
 
