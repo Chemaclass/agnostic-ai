@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/mdlink"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
@@ -108,7 +109,7 @@ func (s *Session) copySkillFiles(sk spec.Entry, dstDir string, skip func(rel str
 		// while it is still a regular file, with its current mode, as
 		// CopyTree would.
 		info, err := os.Lstat(path)
-		if IsAbsent(err) || err == nil && !info.Mode().IsRegular() {
+		if IsAbsent(err) || err == nil && (!info.Mode().IsRegular() || config.ReadsAsLink(path)) {
 			continue
 		}
 		if err != nil {

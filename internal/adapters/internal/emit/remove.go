@@ -505,6 +505,14 @@ func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dr
 		if path == srcDir && !d.IsDir() {
 			return filepath.SkipAll
 		}
+		// A preview copy holds a plain file or folder where the project
+		// has a link, which the real copy leaves out.
+		if path != srcDir && config.ReadsAsLink(path) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if d.IsDir() || !d.Type().IsRegular() {
 			return nil
 		}
