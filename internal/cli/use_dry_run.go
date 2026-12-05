@@ -432,37 +432,34 @@ func committedSumIn(project string) func(string) string {
 }
 
 // withDiscardedStatus runs fn with standard output and the summary log
-// held back, then prints the held warnings (see warningLines): the flow
-// says what it did, and in a preview it did nothing, but its warnings
-// hold for the real run too. Standard error stays. Output it cannot hold
-// is dropped.
+// held back in one file, so their lines keep their order, then prints the
+// held warnings (see warningLines) to the log: the flow says what it did,
+// and in a preview it did nothing, but its warnings hold for the real run
+// too. Standard error stays. Without a file to hold them in, standard
+// output is dropped and only the log is held.
 func withDiscardedStatus(fn func() error) error {
-	held, err := os.CreateTemp("", "agnostic-ai-use-plan-")
-	if err != nil {
-		devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-		if err != nil {
-			return fn()
-		}
-		defer func() { _ = devnull.Close() }()
-		held = devnull
-	} else {
-		defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
-	}
-	var heldLog bytes.Buffer
 	stdout, log := os.Stdout, logOut
-	os.Stdout, logOut = held, &heldLog
+	var data []byte
 	runErr := func() error {
 		defer func() { os.Stdout, logOut = stdout, log }()
+		held, err := os.CreateTemp("", "agnostic-ai-use-plan-")
+		if err != nil {
+			devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = devnull.Close() }()
+			var heldLog bytes.Buffer
+			defer func() { data = heldLog.Bytes() }()
+			os.Stdout, logOut = devnull, &heldLog
+			return fn()
+		}
+		defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
+		defer func() { data, _ = os.ReadFile(held.Name()) }()
+		os.Stdout, logOut = held, held
 		return fn()
 	}()
-	if _, err := held.Seek(0, io.SeekStart); err == nil {
-		if data, err := io.ReadAll(held); err == nil {
-			for _, line := range warningLines(string(data)) {
-				_, _ = fmt.Fprintln(stdout, line)
-			}
-		}
-	}
-	for _, line := range warningLines(heldLog.String()) {
+	for _, line := range warningLines(string(data)) {
 		_, _ = fmt.Fprintln(log, line)
 	}
 	return runErr

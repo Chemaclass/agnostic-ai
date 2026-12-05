@@ -366,6 +366,11 @@ func TestUseDryRun_PrintsTheImportWarningsOfTheRealRun(t *testing.T) {
 			".agnostic-ai/AGNOSTIC_AI.md":             "# P\n",
 			".agnostic-ai/local/skills/mine/SKILL.md": "---\nname: mine\ndescription: mine\n---\nDo mine.\n"},
 			edits: map[string]string{"CLAUDE.md": "# C\n\nClaude own text.\n"}},
+		{name: "a local spec after the files left in place", tool: "codex", files: map[string]string{
+			"AGENTS.md": "# A\n\nAgents text.\n", "CLAUDE.md": "# C\n\nClaude text.\n",
+			".agnostic-ai/local/rules/x.md": "---\ndescription: x rule\n---\nDo x.\n",
+			".claude/rules/x.md":            "---\ndescription: x rule\n---\nDo x.\n",
+			".claude/notes/x.txt":           "x\n"}},
 		{name: "files the import leaves in place", tool: "claude", files: map[string]string{
 			"CLAUDE.md": "# C\n\nClaude.\n", ".claude/notes/x.txt": "x\n", ".claude/other.txt": "y\n"}},
 		{name: "fenced main file", tool: "codex", files: map[string]string{
