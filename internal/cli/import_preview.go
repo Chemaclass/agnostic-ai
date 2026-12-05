@@ -190,6 +190,16 @@ func planImportPreview(args []string) (importPreview, error) {
 func planImport(args []string, prepare func() error, outputs ...runOutput) (importPreview, error) {
 	var preview importPreview
 	run := func() error {
+		// An import takes the project lock first, which writes the lock
+		// file and the fixed runtime entries of the root .gitignore, so a
+		// project where it cannot stops there. `init --from` takes its own.
+		if prepare == nil {
+			lock, err := acquireLedgerLock(".", "import")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = lock.Close() }()
+		}
 		return withPlanOutput(selectOutput(outputs), func() error { return importArgs(args) })
 	}
 	rec, err := runImportInCopy(run, prepare, func(project, shadow string, rec *importRecorder) error {
@@ -299,6 +309,11 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	if hasGit {
 		defer config.UseProjectGit(shadow, git)()
 	}
+	// The copy is filled, so it takes the project's modes: what follows
+	// is the real run's work, and fails where the real run cannot write.
+	if err := copied.modes.apply(); err != nil {
+		return rec, fmt.Errorf("copy project for preview: %w", err)
+	}
 	if prepare != nil {
 		if err := prepare(); err != nil {
 			return rec, err
@@ -314,6 +329,9 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	copies, err := copyImportAbsoluteSources(project, shadow, resolveImportSourceExisting(tmp), copied)
 	if err != nil {
 		return rec, err
+	}
+	if err := copied.modes.apply(); err != nil {
+		return rec, fmt.Errorf("copy source for preview: %w", err)
 	}
 	importSourceCopies = append(slices.Clip(copies), importSourceCopy{original: project, shadow: shadow, physical: resolveImportSourceExisting(project), project: true})
 	defer func() { importSourceCopies = nil }()
@@ -618,6 +636,51 @@ type previewCopy struct {
 	// links holds the folders, slash-form and relative to the copy, that
 	// the copy holds in place of a folder link of the project.
 	links map[string]bool
+	// modes holds the project's modes the copy takes once it is filled.
+	modes *previewModes
+}
+
+// previewModes are copy folders and files with the mode of the project's
+// own, which lacks owner bits the copy needs while it fills them. Once
+// applied, a run in the copy cannot write where the real run cannot.
+type previewModes struct {
+	list    []previewMode
+	applied int
+}
+
+type previewMode struct {
+	path string
+	perm fs.FileMode
+}
+
+// keepDir records the mode of a copied folder when its owner cannot
+// list, enter or write it.
+func (m *previewModes) keepDir(path string, perm fs.FileMode) {
+	if m != nil && perm&0o700 != 0o700 {
+		m.list = append(m.list, previewMode{path: path, perm: perm})
+	}
+}
+
+// keepFile records the mode of a copied file its owner cannot write.
+func (m *previewModes) keepFile(path string, perm fs.FileMode) {
+	if m != nil && perm&0o200 == 0 {
+		m.list = append(m.list, previewMode{path: path, perm: perm})
+	}
+}
+
+// apply gives each path recorded since the last call its mode, the
+// deepest first, since a folder is recorded before what it holds.
+func (m *previewModes) apply() error {
+	if m == nil {
+		return nil
+	}
+	for i := len(m.list) - 1; i >= m.applied; i-- {
+		if err := os.Chmod(m.list[i].path, m.list[i].perm); err != nil {
+			return fmt.Errorf("%s: %w", m.list[i].path, err)
+		}
+	}
+	m.applied = len(m.list)
+	return nil
 }
 
 // copyImportPreviewTree keeps linked directories in the same shadow tree.
@@ -630,9 +693,9 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 		root: root, dstRoot: dst, tree: tree, keep: keep,
 		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{}, lockedDirs: map[string]bool{},
 		files: map[previewFileKey][]previewCopiedFile{}, dirs: previewDirectoryCopies{root: dst},
-		excluded: []string{resolveImportSourceExisting(dst)},
+		excluded: []string{resolveImportSourceExisting(dst)}, modes: &previewModes{},
 	}
-	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, files: c.files, dirs: c.dirs}, c.copyDir(root, dst)
+	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, files: c.files, dirs: c.dirs, modes: c.modes}, c.copyDir(root, dst)
 }
 
 // previewKeep names what the preview copy keeps whole even when git
@@ -720,6 +783,7 @@ type previewCopier struct {
 	files      map[previewFileKey][]previewCopiedFile
 	dirs       previewDirectoryCopies
 	sourceCopy bool
+	modes      *previewModes
 }
 
 type previewDirectoryCopies map[string]string
@@ -823,6 +887,7 @@ func (c previewCopier) copyDir(from, to string) error {
 		case d.IsDir():
 			if rel == "." {
 				c.dirs[path] = target
+				c.modes.keepDir(target, info.Mode().Perm())
 				return nil
 			}
 			if (c.detached && isPackagesDir(d.Name())) || (!c.detached && c.leavesOut(filepath.ToSlash(rel))) {
@@ -840,6 +905,7 @@ func (c previewCopier) copyDir(from, to string) error {
 			if err := os.MkdirAll(target, info.Mode().Perm()|0o700); err != nil {
 				return adapters.TargetError(target, err)
 			}
+			c.modes.keepDir(target, info.Mode().Perm())
 			c.dirs[path] = target
 			return nil
 		case d.Type().IsRegular():
@@ -875,6 +941,7 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 		return err
 	}
 	c.files[key] = append(c.files[key], previewCopiedFile{path: to, info: info})
+	c.modes.keepFile(to, info.Mode().Perm())
 	return nil
 }
 
@@ -1085,6 +1152,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
 		return adapters.TargetError(target, err)
 	}
+	c.modes.keepDir(target, info.Mode().Perm())
 	if outside {
 		c.noteOutside(target)
 	}

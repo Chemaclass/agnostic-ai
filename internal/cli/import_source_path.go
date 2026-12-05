@@ -188,7 +188,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 						retained = []string{projectPhysical}
 					}
 					copier := previewCopier{root: root, dstRoot: target, detached: true,
-						excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true}
+						excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
 					if err := copier.copyDir(root, target); err != nil {
 						return nil, fmt.Errorf("copy source %s for preview: %w", dir, err)
 					}
