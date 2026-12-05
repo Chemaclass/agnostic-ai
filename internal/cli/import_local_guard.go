@@ -305,6 +305,11 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	*dirs = g.appendMissingDirs(*dirs, filepath.Dir(abs))
 	info, err := os.Stat(abs)
 	if errors.Is(err, fs.ErrNotExist) {
+		// A link to a missing file is the user's; recording it as new would
+		// have restore remove it.
+		if _, lerr := os.Lstat(abs); lerr == nil {
+			return fmt.Errorf("%s: %w", abs, err)
+		}
 		files[abs] = nil
 		return nil
 	}

@@ -66,3 +66,24 @@ func TestLocalImportGuardRestore_KeepsALinkToAMissingFolderAndRemovesWhatItCreat
 		t.Errorf("the restore kept a folder the run created: %v", err)
 	}
 }
+
+func TestImport_TheLocalGuardKeepsALinkToAMissingFileInsideASpecFolder(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+	writeFile(t, "AGENTS.md", "# Project\n")
+	writeFile(t, ".claude/skills/team/SKILL.md", "---\nname: team\ndescription: Native.\n---\nNative\n")
+	writeFile(t, ".claude/skills/team/refs/a.md", "A\n")
+	writeFile(t, ".agnostic-ai/skills/team/SKILL.md", "---\nname: team\ndescription: Shared.\n---\nShared\n")
+	writeFile(t, ".agnostic-ai/local/skills/team/SKILL.md", "---\nname: team\ndescription: Mine.\n---\nMine\n")
+	want := filepath.Join("..", "..", "..", "..", "missing.md")
+	link := filepath.Join(".agnostic-ai", "skills", "team", "refs", "a.md")
+	testutil.SymlinkOrSkip(t, want, link)
+
+	if out, err := runCLI(t, "import", "claude", "--overwrite"); err == nil {
+		t.Fatalf("import wrote through a link to a missing file:\n%s", out)
+	}
+
+	if got, err := os.Readlink(link); err != nil || got != want {
+		t.Errorf("the a.md link = %q (%v), want it kept as %s", got, err, want)
+	}
+}
