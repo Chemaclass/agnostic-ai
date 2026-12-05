@@ -42,12 +42,15 @@ const (
 // packEntry is one row of agnostic.packs.lock. Source is the user-given
 // argument verbatim (Git URL or local path); Ref is the resolved branch,
 // tag, or commit; Sha is the commit hash captured at install time, which
-// `update` restores exactly.
+// `update` restores exactly. Package and Version name the Composer or
+// npm package a pack from `packs discover --add` came from.
 type packEntry struct {
-	Name   string `yaml:"name"`
-	Source string `yaml:"source"`
-	Ref    string `yaml:"ref,omitempty"`
-	Sha    string `yaml:"sha,omitempty"`
+	Name    string `yaml:"name"`
+	Source  string `yaml:"source"`
+	Ref     string `yaml:"ref,omitempty"`
+	Sha     string `yaml:"sha,omitempty"`
+	Package string `yaml:"package,omitempty"`
+	Version string `yaml:"version,omitempty"`
 }
 
 // packsLock is the on-disk format of agnostic.packs.lock.
@@ -70,6 +73,9 @@ func newPacksCmd() *cobra.Command {
   # Install from a local directory
   agnostic-ai packs add ./path/to/pack
 
+  # List the packs your Composer and npm dependencies ship
+  agnostic-ai packs discover
+
   # List installed packs
   agnostic-ai packs list
 
@@ -85,7 +91,7 @@ func newPacksCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	cmd.AddCommand(newPacksAddCmd(), newPacksApplyCmd(), newPacksCheckCmd(), newPacksNewCmd(), newPacksRemoveCmd(), newPacksListCmd(), newPacksUpdateCmd())
+	cmd.AddCommand(newPacksAddCmd(), newPacksApplyCmd(), newPacksCheckCmd(), newPacksDiscoverCmd(), newPacksNewCmd(), newPacksRemoveCmd(), newPacksListCmd(), newPacksUpdateCmd())
 	return cmd
 }
 
@@ -196,7 +202,8 @@ func newPacksListCmd() *cobra.Command {
 		Long: `List the packs recorded in agnostic.packs.lock, one per line: the pack
 name, a tab, then its source. A Git pack shows source@ref, with HEAD for
 the default branch, and the first 8 characters of the recorded commit in
-parentheses. A local pack shows its path.`,
+parentheses. A local pack shows its path. A pack from packs discover
+--add ends with its package and version in parentheses.`,
 		Example: `  agnostic-ai packs list`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -217,7 +224,9 @@ is not.
 A Git pack is installed at its recorded commit, even if its tag or
 branch has moved. With --latest it moves to the newest commit of its
 recorded tag or branch and the lockfile records that commit. A local
-pack is copied again as it is now.`,
+pack is copied again as it is now. A pack from packs discover --add is
+copied again from its installed package, and the old and new package
+version are printed: install your dependencies first.`,
 		Example: `  # Reinstall all packs at the commits in agnostic.packs.lock
   agnostic-ai packs update
 
@@ -248,6 +257,11 @@ pack is copied again as it is now.`,
 // an existing pack overwrites its directory and lockfile entry so an
 // `add` after a manual edit restores a clean state.
 func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.Writer) error {
+	return addPack(ctx, root, source, nameOverride, packOrigin{}, out)
+}
+
+// addPack is runPacksAdd recording the package the pack came from.
+func addPack(ctx context.Context, root, source, nameOverride string, origin packOrigin, out io.Writer) error {
 	name := nameOverride
 	src, ref := splitAddSource(source)
 	// Before any other error or write, so none can carry a credential.
@@ -318,7 +332,7 @@ func runPacksAdd(ctx context.Context, root, source, nameOverride string, out io.
 	err = installPack(ctx, dest, func(staged string) (string, error) {
 		return fetchPack(ctx, src, ref, staged)
 	}, func(sha string) error {
-		lock.upsert(packEntry{Name: name, Source: src, Ref: ref, Sha: sha})
+		lock.upsert(packEntry{Name: name, Source: src, Ref: ref, Sha: sha, Package: origin.Package, Version: origin.Version})
 		return writePacksLock(ctx, root, lock)
 	})
 	if err != nil {
@@ -391,7 +405,7 @@ func runPacksList(root string, out io.Writer) error {
 		if p.Sha != "" {
 			_, _ = fmt.Fprintf(out, " (%s)", short(p.Sha))
 		}
-		_, _ = fmt.Fprintln(out)
+		_, _ = fmt.Fprintln(out, dependencyLabel(p))
 	}
 	return nil
 }
@@ -420,6 +434,7 @@ func runPacksUpdate(ctx context.Context, root, only string, latest bool, out io.
 		return fmt.Errorf("packs update: %w", err)
 	}
 	skipped := map[string]bool{}
+	versions := map[string]string{}
 	for _, p := range lock.Packs {
 		if only != "" && p.Name != only {
 			continue
@@ -429,6 +444,9 @@ func runPacksUpdate(ctx context.Context, root, only string, latest bool, out io.
 			_, _ = fmt.Fprintf(out, "! skipped %s: %v\n", p.Name, err)
 			skipped[p.Name] = true
 			continue
+		}
+		if err == nil && p.Package != "" {
+			versions[p.Name], err = lockedDependencyVersion(root, p)
 		}
 		if err != nil {
 			return fmt.Errorf("packs update %q: %w", p.Name, err)
@@ -450,13 +468,20 @@ func runPacksUpdate(ctx context.Context, root, only string, latest bool, out io.
 			sha = fetched
 			updated := p
 			updated.Sha = fetched
+			if p.Package != "" {
+				updated.Version = versions[p.Name]
+			}
 			lock.upsert(updated)
 			return writePacksLock(ctx, root, lock)
 		})
 		if err != nil {
 			return fmt.Errorf("packs update %s: %w", p.Name, err)
 		}
-		reportPackUpdate(out, p, sha)
+		if p.Package != "" {
+			reportDependencyUpdate(out, p, versions[p.Name])
+		} else {
+			reportPackUpdate(out, p, sha)
+		}
 		updated++
 	}
 	if only != "" && updated == 0 {
@@ -535,9 +560,15 @@ func checkLockedEntry(root string, p packEntry) error {
 	if strings.HasPrefix(p.Ref, "-") {
 		return fmt.Errorf("ref %q must not start with -", p.Ref)
 	}
+	if err := checkLockedPackage(p); err != nil {
+		return err
+	}
 	err := checkLockedSource(root, p.Source)
 	if errors.Is(err, errLocalSourceOutsideProject) {
-		return fmt.Errorf("%w; refresh it with `agnostic-ai packs add %s --name %s`", err, shellQuote(p.Source), shellQuote(p.Name))
+		return fmt.Errorf("%w; refresh it with `%s`", err, refreshCommand(p))
+	}
+	if install := dependencyInstallCommand(p); install != "" && errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w; run `%s` first, then agnostic-ai packs update", err, install)
 	}
 	return err
 }
@@ -1344,13 +1375,16 @@ func stopOnMissingPacks(projectRoot string) error {
 // missingPacks names the locked packs not installed under projectRoot,
 // and how to install them. It returns nil when every pack is installed.
 func missingPacks(projectRoot string, lock *packsLock) error {
-	var missing, outside []string
+	var missing, outside, installs []string
 	updatable := false
 	for _, p := range lock.Packs {
 		if dirExists(filepath.Join(projectRoot, packsDir, p.Name)) {
 			continue
 		}
 		missing = append(missing, strconv.Quote(p.Name))
+		if install := dependencyInstallCommand(p); install != "" && !slices.Contains(installs, "`"+install+"`") {
+			installs = append(installs, "`"+install+"`")
+		}
 		if err := checkLockedEntry(projectRoot, p); errors.Is(err, errLocalSourceOutsideProject) {
 			outside = append(outside, fmt.Sprintf("pack %q: %v", p.Name, err))
 		} else {
@@ -1362,7 +1396,9 @@ func missingPacks(projectRoot string, lock *packsLock) error {
 	}
 	msg := fmt.Sprintf("%s lists %s %s, not installed in %s/",
 		packsLockfile, migrationWord(len(missing), "pack", "packs"), strings.Join(missing, ", "), packsDir)
-	if updatable {
+	if updatable && len(installs) > 0 {
+		msg += "; install your dependencies with " + strings.Join(installs, " and ") + ", then run `agnostic-ai packs update` before syncing"
+	} else if updatable {
 		msg += "; run `agnostic-ai packs update` before syncing"
 	}
 	if len(outside) > 0 {
