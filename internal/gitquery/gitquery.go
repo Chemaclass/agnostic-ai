@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 func isolateGitCommand(cmd *exec.Cmd) *exec.Cmd {
@@ -91,6 +92,30 @@ func (c *memo[T]) get(key string, compute func() T) T {
 	c.mu.Unlock()
 	e.once.Do(func() { e.val = compute() })
 	return e.val
+}
+
+// seed stores val for key unless key already has an answer, or is
+// being answered.
+func (c *memo[T]) seed(key string, val T) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.m == nil {
+		c.m = map[string]*entry[T]{}
+	}
+	if _, ok := c.m[key]; ok {
+		return
+	}
+	e := &entry[T]{val: val}
+	e.once.Do(func() {})
+	c.m[key] = e
+}
+
+// has reports whether key has an answer, or is being answered.
+func (c *memo[T]) has(key string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.m[key]
+	return ok
 }
 
 func (c *memo[T]) reset() {
@@ -445,6 +470,136 @@ func inWorkTree(dir string) bool {
 		}
 		dir = parent
 	}
+}
+
+// PrimeIgnored asks Git whether it ignores each of paths, absolute file
+// paths, with one Git process per repository, and keeps each answer for
+// Ignored(filepath.Dir(path), path). Each path goes to the innermost
+// work tree holding it, found by its .git entry. A path outside any work
+// tree, inside a .git folder or a folder that looks like one (see
+// gitDirBelow), with letters outside ASCII below its work tree (see
+// asciiBelow), or in a repository whose check fails is left
+// for Ignored to ask on its own, as is one already answered. Where
+// Git, started in the path's folder, would not find that work tree, as
+// below a mount point or a GIT_CEILING_DIRECTORIES entry, Ignored says
+// no and the work tree answers instead, which can only refuse more.
+func PrimeIgnored(paths []string) {
+	byRepo := map[string][]string{}
+	keyOf := map[string]string{}
+	for _, path := range paths {
+		if !filepath.IsAbs(path) {
+			continue
+		}
+		asked := path
+		if mapped, ok := inProject(filepath.Clean(path)); ok {
+			asked = mapped
+		}
+		key := absKey(filepath.Dir(path)) + "\x00" + asked
+		if _, dup := keyOf[asked]; dup || ignored.has(key) {
+			continue
+		}
+		repo, ok := workTreeHolding(filepath.Dir(asked))
+		if !ok || !asciiBelow(repo, asked) || gitDirBelow(repo, filepath.Dir(asked)) {
+			continue
+		}
+		keyOf[asked] = key
+		byRepo[repo] = append(byRepo[repo], asked)
+	}
+	for repo, asked := range byRepo {
+		yes, err := ignoredIn(repo, asked)
+		if err != nil {
+			continue
+		}
+		for _, path := range asked {
+			ignored.seed(keyOf[path], ignoredResult{ignored: yes[path]})
+		}
+	}
+}
+
+// gitDirBelow reports whether dir, or a folder above it below repo,
+// looks like a Git folder (a HEAD file and objects and refs folders), as
+// a bare repository committed in the work tree does. Git started in
+// such a folder reads it as a repository and fails instead of
+// answering, so the work tree's batched answer would differ from
+// IgnoredOrFail's.
+func gitDirBelow(repo, dir string) bool {
+	for dir != repo {
+		head, err := os.Lstat(filepath.Join(dir, "HEAD"))
+		if err == nil && head.Mode().IsRegular() && isDir(filepath.Join(dir, "objects")) && isDir(filepath.Join(dir, "refs")) {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		dir = parent
+	}
+	return false
+}
+
+func isDir(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
+}
+
+// asciiBelow reports whether path spells its part below repo in ASCII
+// only. Git on macOS turns a decomposed accent in a command-line path
+// into its precomposed form, but not in one read from --stdin, so a
+// name with other letters gets the answer Ignored would give only when
+// asked on its own.
+func asciiBelow(repo, path string) bool {
+	rel, err := filepath.Rel(repo, path)
+	if err != nil {
+		return false
+	}
+	for i := range len(rel) {
+		if rel[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// workTreeHolding returns the innermost folder at or above dir that holds
+// a .git entry, unless dir lies inside a .git folder.
+func workTreeHolding(dir string) (string, bool) {
+	for _, part := range strings.Split(filepath.ToSlash(dir), "/") {
+		if strings.EqualFold(part, ".git") {
+			return "", false
+		}
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return dir, true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", false
+		}
+		dir = parent
+	}
+}
+
+// ignoredIn asks the repository at repo, in one Git process, which of
+// paths, absolute paths inside its work tree, it ignores.
+func ignoredIn(repo string, paths []string) (map[string]bool, error) {
+	cmd := isolateGitCommand(exec.Command("git", "-C", repo, "check-ignore", "-z", "--stdin"))
+	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	// check-ignore exits 1 when it matches nothing.
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return nil, fmt.Errorf("git check-ignore in %s: %w (%s)", repo, err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	yes := map[string]bool{}
+	for _, path := range strings.Split(string(out), "\x00") {
+		if path != "" {
+			yes[path] = true
+		}
+	}
+	return yes, nil
 }
 
 // IgnoreMatch is the gitignore line that ignores a path: its 1-based

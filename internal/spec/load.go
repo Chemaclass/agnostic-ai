@@ -58,6 +58,7 @@ func LoadLayered(layers []Layer) (Bundle, error) {
 }
 
 func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) {
+	config.PrimeLinkedReads(linkedFiles(layers))
 	var b Bundle
 	for _, layer := range layers {
 		lb, err := loadLayer(layer)
@@ -80,6 +81,60 @@ func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) 
 		}
 	}
 	return b, nil
+}
+
+// linkedFiles lists the links to files among what each checked layer can
+// read: its spec folder and its source folders. Sync asks Git about them
+// together, once per repository, before any is read. A folder already
+// walked, by itself or inside another, is walked once.
+func linkedFiles(layers []Layer) []string {
+	var links, walked []string
+	seen := map[string]bool{}
+	var collect fs.WalkDirFunc = func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.Type()&fs.ModeSymlink == 0 || seen[path] {
+			return nil
+		}
+		// A folder link is walked as a source root or not at all, and a
+		// dangling link is never read.
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			seen[path] = true
+			links = append(links, path)
+		}
+		return nil
+	}
+	walk := func(root string) {
+		real, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return
+		}
+		for _, done := range walked {
+			if rel, err := filepath.Rel(done, real); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return
+			}
+		}
+		walked = append(walked, real)
+		_ = WalkSourceRoot(root, collect)
+	}
+	for _, layer := range layers {
+		if layer.ReadRoot == "" {
+			continue
+		}
+		walk(filepath.Join(layer.ReadRoot, config.SourceBaseDir))
+		for _, src := range []string{
+			layer.Sources.Agents, layer.Sources.Skills, layer.Sources.Rules,
+			layer.Sources.Hooks, layer.Sources.MCPs, layer.Sources.Commands,
+			layer.Sources.Settings, layer.Sources.Reviews,
+			layer.Sources.Environments, layer.Sources.Ignore,
+		} {
+			if src != "" {
+				walk(config.ResolveSourcePath(layer.Root, src))
+			}
+		}
+	}
+	return links
 }
 
 func loadLayer(layer Layer) (Bundle, error) {

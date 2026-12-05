@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -235,6 +236,87 @@ func TestIgnoreMatches_ReportsTheDecidingPattern(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got["out/keep.md"], tc.want)
 			}
 		})
+	}
+}
+
+func TestPrimeIgnored_AnswersAsIgnoredWouldPerRepository(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte(".env\n"), 0o644))
+	nested := filepath.Join(dir, "pack")
+	git(t, dir, "init", "-q", "pack")
+	must(t, os.WriteFile(filepath.Join(nested, ".gitignore"), []byte("secret.md\n"), 0o644))
+	outside := filepath.Join(t.TempDir(), ".env")
+	paths := []string{
+		filepath.Join(dir, ".env"),
+		filepath.Join(dir, "docs", "notes.md"),
+		filepath.Join(nested, "secret.md"),
+		filepath.Join(nested, ".env"), // the nested repository does not ignore it
+		outside,
+	}
+	PrimeIgnored(paths)
+	for _, path := range paths[:4] {
+		if !ignored.has(filepath.Dir(path) + "\x00" + path) {
+			t.Errorf("%s: not primed", path)
+		}
+	}
+	if ignored.has(filepath.Dir(outside) + "\x00" + outside) {
+		t.Error("a path outside any work tree was primed")
+	}
+	primed := map[string]bool{}
+	for _, path := range paths {
+		primed[path] = Ignored(filepath.Dir(path), path)
+	}
+	Reset()
+	for _, path := range paths {
+		if fresh := Ignored(filepath.Dir(path), path); fresh != primed[path] {
+			t.Errorf("%s: primed %v, asked alone %v", path, primed[path], fresh)
+		}
+	}
+}
+
+// An import preview asks about its copy as the project: a primed answer
+// lands where Ignored looks for it.
+func TestPrimeIgnored_AnswersForAProjectCopy(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	project := t.TempDir()
+	git(t, project, "init", "-q")
+	must(t, os.WriteFile(filepath.Join(project, ".gitignore"), []byte(".env\n"), 0o644))
+	copyRoot := t.TempDir()
+	defer UseCopy(copyRoot, project)()
+	secret := filepath.Join(copyRoot, ".env")
+	PrimeIgnored([]string{secret})
+	t.Setenv("PATH", t.TempDir()) // no Git: only a primed answer says ignored
+	if !Ignored(filepath.Dir(secret), secret) {
+		t.Error("the copy's .env was not answered from the primed project")
+	}
+}
+
+// Git on macOS precomposes a decomposed accent in a command-line path
+// but not in one read from --stdin, so a primed answer would let a
+// decomposed folder name slip past a precomposed ignore line. Such a
+// path is left for Ignored to ask on its own.
+func TestPrimeIgnored_LeavesNamesOutsideASCIIToIgnored(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("Société/.env\n"), 0o644))
+	folder := filepath.Join(dir, "Société")
+	must(t, os.MkdirAll(folder, 0o755))
+	secret := filepath.Join(folder, ".env")
+	must(t, os.WriteFile(secret, []byte("API_KEY=abc\n"), 0o644))
+	PrimeIgnored([]string{secret})
+	if ignored.has(filepath.Dir(secret) + "\x00" + secret) {
+		t.Error("a name outside ASCII was primed")
+	}
+	alone := Ignored(filepath.Dir(secret), secret)
+	Reset()
+	if runtime.GOOS == "darwin" && !alone {
+		t.Error("Git precomposes the command-line name on macOS, so the file is ignored")
 	}
 }
 

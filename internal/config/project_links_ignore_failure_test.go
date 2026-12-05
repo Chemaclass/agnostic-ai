@@ -150,3 +150,17 @@ func TestCheckIgnoredInclude_KeepsAFileInsideAGitFolder(t *testing.T) {
 		t.Errorf("a file inside .git is not one Git ignores: %v", err)
 	}
 }
+
+// The batch asks the outer work tree, which answers for a folder Git
+// reads as a bare repository, so it must leave such a path to the check
+// that fails closed.
+func TestPrimeLinkedReads_LeavesALinkIntoABareLookingFolderToTheCheck(t *testing.T) {
+	project := ignoredLinkProject(t)
+	bareLookingFolder(t, project)
+	link := filepath.Join(project, ".agnostic-ai", "env.md")
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "sub", ".env"), link)
+
+	PrimeLinkedReads([]string{link})
+
+	wantCouldNotCheck(t, link, CheckLinkedRead(link, project))
+}
