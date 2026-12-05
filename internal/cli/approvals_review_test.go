@@ -177,4 +177,25 @@ func TestApprovalsStatus_ClaudeDisableAutoModeStopsTheReviewer(t *testing.T) {
 	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "permissions.disableAutoMode") || !strings.Contains(claude.Notes[0], "Manual") {
 		t.Errorf("claude notes with auto mode disabled: %q", claude.Notes)
 	}
+	// A sync writes "auto" beside the switch, which still keeps auto mode
+	// off, so the verdict must not change, and no sync can fix it.
+	if claude.Effective != config.ApprovalsAsk || !strings.Contains(claude.Reason, "permissions.disableAutoMode") {
+		t.Errorf("claude with auto written and auto mode disabled: %+v", claude)
+	}
+	if slices.ContainsFunc(syncFixedReasons, func(reason string) bool { return strings.HasPrefix(claude.Reason, reason) }) {
+		t.Errorf("reason %q offers a sync that cannot fix it", claude.Reason)
+	}
+}
+
+// A value that keeps the reviewer from running makes every tool ask,
+// whatever the reviewer key holds.
+func TestApprovalsStatus_OffValueMakesReviewAsk(t *testing.T) {
+	home := approvalsUserHome(t)
+	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [codex]\napprovals:\n  mode: review\n")
+	writeFile(t, filepath.Join(home, ".codex", "config.toml"), "approval_policy = \"never\"\napprovals_reviewer = \"auto_review\"\n")
+
+	codex := toolStatus(t, approvalsStatusJSON(t), "codex")
+	if codex.Effective != config.ApprovalsAsk || !strings.Contains(codex.Reason, "approval_policy") || len(codex.Notes) != 1 {
+		t.Errorf("codex: %+v", codex)
+	}
 }

@@ -23,7 +23,7 @@ type nativeReviewer struct {
 	defaultOn string
 	askValue  any
 	// versionedDefault says only newer releases run the reviewer with the
-	// key unset, so review still writes it for older ones.
+	// key unset, so status still names the sync that writes it.
 	versionedDefault bool
 	// legacyKey is an older key the tool copies into key when key is
 	// unset, so a value there is the user's mode too.
@@ -166,6 +166,9 @@ type reviewerState struct {
 	values               map[string]any
 	have                 any
 	present, on, written bool
+	// valueOn is the key set to the reviewer's value; stopped is the value
+	// that keeps the reviewer from running, which on already weighs.
+	valueOn, stopped bool
 	// noFolder is set when the settings file and the folder that holds it
 	// are both missing.
 	noFolder bool
@@ -193,9 +196,11 @@ func readReviewerState(tool, userHome string, state userState) (reviewerState, b
 	}
 	rs.have, rs.present = settingsLookup(rs.values, reviewer.key, g.settings.format)
 	rs.present = rs.present && rs.have != nil
-	rs.on = sameSetting(rs.have, reviewer.value) || (!rs.present && reviewer.defaultOn != "" && !rs.offSet(g.settings.format))
+	rs.valueOn = sameSetting(rs.have, reviewer.value)
+	rs.stopped = rs.offSet(g.settings.format)
+	rs.on = (rs.valueOn || !rs.present && reviewer.defaultOn != "") && !rs.stopped
 	recorded, owned := state.Settings[tool][reviewer.key]
-	rs.written = rs.on && owned && sameSetting(recorded, rs.have)
+	rs.written = rs.valueOn && owned && sameSetting(recorded, rs.have)
 	return rs, true, nil
 }
 
@@ -208,6 +213,15 @@ func (rs reviewerState) offSet(format string) bool {
 	}
 	have, ok := settingsLookup(rs.values, off.key, format)
 	return ok && sameSetting(have, off.value)
+}
+
+// stopReason is why review falls back to ask: the value that keeps the
+// reviewer from running, which no sync changes, or the reviewer off.
+func (rs reviewerState) stopReason() string {
+	if off := rs.reviewer.off; rs.stopped {
+		return fmt.Sprintf("%s = %s in %s keeps %s from running", off.key, settingsValueText(off.key, off.value), rs.path, rs.reviewer.name)
+	}
+	return "the reviewer is not on in the tool's user settings"
 }
 
 // askSettingKey is where a home settings spec sets the reviewer key to
@@ -230,7 +244,7 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 	switch {
 	case mode == config.ApprovalsReview && !rs.present && r.defaultOn == "":
 		notes = append(notes, fmt.Sprintf("%s is off: %s is not set in %s; run sync --scope user to write %s", r.name, r.key, rs.path, want))
-	case mode == config.ApprovalsReview && !rs.present && !rs.on:
+	case mode == config.ApprovalsReview && rs.stopped:
 		// The note on the value that turns the reviewer off says why.
 	case mode == config.ApprovalsReview && !rs.present && r.versionedDefault:
 		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; run sync --scope user to write %s for older releases", r.name, r.defaultOn, r.key, rs.path, want))
@@ -254,7 +268,7 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 	if mode == config.ApprovalsReview && r.reviewNote != "" {
 		notes = append(notes, r.reviewNote)
 	}
-	if mode != config.ApprovalsReview && !rs.on {
+	if mode != config.ApprovalsReview && !rs.on && (!rs.stopped || !rs.valueOn) {
 		return notes
 	}
 	format := userTargets[tool].settings.format

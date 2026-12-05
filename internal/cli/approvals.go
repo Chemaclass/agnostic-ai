@@ -188,7 +188,7 @@ func readApprovalsStatus(warn io.Writer) (approvalsStatusOutput, error) {
 			status.Notes = append(status.Notes, rs.notes(tool, decision.Mode, homeMode)...)
 			if status.Effective == config.ApprovalsReview && !rs.on {
 				status.Effective, status.Route = config.ApprovalsAsk, ""
-				status.Reason = "the reviewer is not on in the tool's user settings"
+				status.Reason = rs.stopReason()
 			}
 			reviewerWritten = reviewerWritten || rs.written
 		}

@@ -311,6 +311,9 @@ func TestApprovals_ReviewWaitShowsImmediatelyOnlyNamingActiveReviewer(t *testing
 	f.h.approvals.activated = approvalsActivated
 	f.h.approvals.routed = func(tool, mode string) bool { return tool == "claude" && approvalsRouted(tool, mode) }
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	// Claude Code starts in auto mode when nothing sets defaultMode, so the
+	// reviewer is off only where a settings file picks another mode.
+	writeTestFile(t, filepath.Join(f.userHome, ".claude", "settings.json"), `{"permissions":{"defaultMode":"default"}}`)
 	f.wait(t, f.now.Add(-time.Second))
 
 	view, c := f.list(t)
