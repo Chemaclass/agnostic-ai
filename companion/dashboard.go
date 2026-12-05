@@ -254,6 +254,18 @@ func offerUnlockFile(ctx context.Context, client *http.Client, address *url.URL)
 	return file, nil
 }
 
+// openDashboardTarget opens the address the started view printed: a file
+// path as a file, anything else as a page.
+func (s *shell) openDashboardTarget(view *exec.Cmd, target string) error {
+	if s.dashboardOpener != nil {
+		return s.dashboardOpener(view, target)
+	}
+	if filepath.IsAbs(target) {
+		return s.app.Browser.OpenFile(target)
+	}
+	return s.app.Browser.OpenURL(target)
+}
+
 func (s *shell) dashboard(w http.ResponseWriter, r *http.Request) {
 	binary, err := findBinary()
 	if err == nil {
@@ -263,12 +275,7 @@ func (s *shell) dashboard(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			view := exec.Command(binary, "view", "--global")
 			view.Env = append(os.Environ(), "AGNOSTIC_AI_COMPANION_VIEW=1")
-			err = openDashboard(ctx, view, func(target string) error {
-				if filepath.IsAbs(target) {
-					return s.app.Browser.OpenFile(target)
-				}
-				return s.app.Browser.OpenURL(target)
-			})
+			err = openDashboard(ctx, view, func(target string) error { return s.openDashboardTarget(view, target) })
 		}
 	}
 	if err != nil {
