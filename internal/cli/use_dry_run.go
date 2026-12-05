@@ -310,7 +310,7 @@ func (p *usePreview) print(w io.Writer, command string) error {
 	}
 	for _, line := range p.config {
 		if _, path, _ := strings.Cut(line, " "); !written[filepath.ToSlash(path)] {
-			fmt.Fprintf(&buf, "  would %s\n", line)
+			fmt.Fprintf(&buf, "  would %s\n", printablePlanLine(line))
 		}
 	}
 	if p.imported {
@@ -324,13 +324,50 @@ func (p *usePreview) print(w io.Writer, command string) error {
 	} else {
 		fmt.Fprintln(&buf, "sync plan:")
 		for _, line := range p.sync {
-			fmt.Fprintf(&buf, "  would %s\n", line)
+			fmt.Fprintf(&buf, "  would %s\n", printablePlanLine(line))
 		}
 		fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), plural(len(p.targets)))
 	}
 	fmt.Fprintf(&buf, "nothing was written; run %s to write this plan\n", command)
 	_, err := w.Write(buf.Bytes())
 	return err
+}
+
+// printablePlanLine quotes each file name in a plan line that holds a
+// character a terminal acts on, such as a control in a file name. A name
+// it cannot find leaves the whole text after the verb quoted.
+func printablePlanLine(line string) string {
+	if printableArg(line) == line {
+		return line
+	}
+	var names []string
+	if first := planLinePath(line); !strings.HasPrefix(line, "add ") {
+		names = append(names, first+".bak", first)
+	}
+	for prefix, sep := range map[string]string{"move ": " to ", "link ": " to ", "save ": " as ", "add ": " to "} {
+		if !strings.HasPrefix(line, prefix) {
+			continue
+		}
+		if i := strings.LastIndex(line, sep); i >= 0 {
+			if prefix == "add " {
+				names = append(names, line[len(prefix):i])
+			} else {
+				names = append(names, line[i+len(sep):])
+			}
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	pairs := make([]string, 0, 2*len(names))
+	for _, name := range names {
+		if quoted := printableArg(name); name != "" && quoted != name {
+			pairs = append(pairs, name, quoted)
+		}
+	}
+	if quoted := strings.NewReplacer(pairs...).Replace(line); printableArg(quoted) == quoted {
+		return quoted
+	}
+	verb, rest, _ := strings.Cut(line, " ")
+	return verb + " " + printableArg(rest)
 }
 
 // syncPlanLines lists each path the sync plan creates, changes or

@@ -376,7 +376,7 @@ func underAny(path string, dirs []string) bool {
 // an import with --overwrite replaces.
 func printImportOverwrites(w io.Writer, entries []importPreviewEntry) {
 	for _, e := range entries {
-		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", e.path, strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  ! replaces %s, which holds different content (%s)\n", printableArg(e.path), strings.Join(e.sources, ", "))
 	}
 }
 
