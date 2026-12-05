@@ -711,3 +711,10 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 func readBounded(path string) ([]byte, error) {
 	return config.ReadRegularFile(path, config.MaxFileBytes)
 }
+
+// readOutput reads a file sync generates, to compare it with what sync
+// would write: never a pipe or a device, and with no size limit, since a
+// generated file can hold a skill asset that is copied as it is.
+func readOutput(path string) ([]byte, error) {
+	return config.ReadRegularFile(path, 0)
+}

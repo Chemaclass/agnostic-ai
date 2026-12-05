@@ -108,7 +108,7 @@ func (f importedOnceFile) duplicate(root string, cfg *config.Config, path string
 	if !ok {
 		return "", false
 	}
-	data, err := readBounded(filepath.Join(root, filepath.FromSlash(dest)))
+	data, err := readOutput(filepath.Join(root, filepath.FromSlash(dest)))
 	return dest, err == nil && header.Has(string(data))
 }
 
@@ -150,7 +150,7 @@ func noteImportedOnceDuplicates(root, target string, cfg *config.Config) {
 			if !ok || !c.specEmits(root, cfg, name) {
 				continue
 			}
-			if data, err := readBounded(m); err != nil || header.Has(string(data)) {
+			if data, err := readOutput(m); err != nil || header.Has(string(data)) {
 				continue
 			}
 			rel, err := filepath.Rel(root, m)
@@ -227,7 +227,7 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 	headerless := headerlessEntryPoints(cfg)
 	sums := readStateFile(root).OutputSums
 	add := func(path, target string) *unmanagedFinding {
-		data, err := readBounded(path)
+		data, err := readOutput(path)
 		if err != nil || header.Has(string(data)) {
 			return nil
 		}

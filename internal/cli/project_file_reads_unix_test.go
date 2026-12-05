@@ -128,3 +128,21 @@ func TestLintOverlaySizes_FlagsAnOverlayThatIsAPipe(t *testing.T) {
 		t.Fatalf("want one issue that names the pipe, got %v", issues)
 	}
 }
+
+// A generated output can hold a skill asset larger than the cap, so the
+// drift reads take no limit.
+func TestReadOutput_ReadsAFileOverTheCap(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data.bin")
+	bigFile(t, path)
+	data, err := readOutput(path)
+	if err != nil || len(data) != config.MaxFileBytes+1 {
+		t.Fatalf("want the whole file, got %d bytes, %v", len(data), err)
+	}
+	pipe := filepath.Join(t.TempDir(), "fifo")
+	mkPipe(t, pipe)
+	returnsWithin(t, "readOutput", func() {
+		if _, err := readOutput(pipe); err == nil {
+			t.Error("want a refusal for a pipe")
+		}
+	})
+}

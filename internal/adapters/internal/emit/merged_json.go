@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 )
 
@@ -363,7 +362,7 @@ func (s *Session) ReleaseMergedJSON(path string, keys []MergedKey, created, forc
 	if s.skipUnmanaged(path) {
 		return MergedKept, nil, nil
 	}
-	existing, err := os.ReadFile(path)
+	existing, err := readFile(path)
 	if IsAbsent(err) {
 		return MergedUnchanged, nil, nil
 	}
