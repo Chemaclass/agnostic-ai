@@ -84,3 +84,14 @@ func TestUserInstructionLayers_RefusesAFileOverTheCap(t *testing.T) {
 		t.Fatalf("want a refusal naming the file and the cap, got %v", err)
 	}
 }
+
+func TestReadUserConfig_RefusesAFileOverTheCap(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agnostic-ai.yaml")
+	if err := os.WriteFile(path, []byte("# "+strings.Repeat("a", config.MaxFileBytes)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := readUserConfig(path)
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "8388608") {
+		t.Fatalf("want a refusal naming the file and the cap, got %v", err)
+	}
+}
