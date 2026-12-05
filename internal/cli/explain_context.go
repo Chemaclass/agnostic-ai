@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -263,9 +262,7 @@ func runExplainContext(cmd *cobra.Command, cfg *config.Config, b spec.Bundle, ta
 		return codeFileFlagError(err)
 	}
 	if jsonOut {
-		enc := json.NewEncoder(cmd.OutOrStdout())
-		enc.SetIndent("", "  ")
-		return enc.Encode(report)
+		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s estimated context\n%s\n\nStartup: %d words, %d bytes\nFile scope (additional): %d words, %d bytes\nOn demand: %d words, %d bytes\n", target, report.Note, report.Startup.Words, report.Startup.Bytes, report.FileScope.Words, report.FileScope.Bytes, report.OnDemand.Words, report.OnDemand.Bytes)

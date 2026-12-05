@@ -551,7 +551,7 @@ func importToolConfig(cfg *config.Config, tools []string, outputs ...runOutput) 
 							_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
 						}
 						if err := runImport(".", s, cfg); err != nil {
-							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, err)
+							_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, previewPathsInError(err))
 							*failed = append(*failed, s)
 							failures = append(failures, err)
 						}

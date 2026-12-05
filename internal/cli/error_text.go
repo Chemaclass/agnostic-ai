@@ -7,6 +7,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 
 	"github.com/chemaclass/agnostic-ai/internal/errs"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // ErrorText renders an error and its next step for the terminal. It is
@@ -15,6 +16,10 @@ func ErrorText(err error) string {
 	if _, ok := errors.AsType[*projectChildExit](err); ok {
 		return ""
 	}
+	return term.PrintableLines(errorTextOf(err))
+}
+
+func errorTextOf(err error) string {
 	text := err.Error()
 	if errs.CodeOf(err) == errs.CodeRequiresUnmet {
 		return text

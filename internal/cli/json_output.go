@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"slices"
 
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/codex"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // fileRecord is one entry in a JSON command output's writes or skipped list.
@@ -58,9 +61,7 @@ func emitJSON(cmd *cobra.Command, out jsonOutput) error {
 // writeIndentedJSON encodes v to the command's stdout with two-space
 // indentation, the layout every --json output shares.
 func writeIndentedJSON(cmd *cobra.Command, v any) error {
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	return writeEscapedJSON(cmd.OutOrStdout(), v)
 }
 
 // addError records err as a run-level error. A nil err adds nothing.
@@ -128,4 +129,19 @@ func slashReferencePaths(in []referenceFinding) []referenceFinding {
 		out[i].Path = filepath.ToSlash(out[i].Path)
 	}
 	return out
+}
+
+// writeEscapedJSON encodes v as indented JSON to w. A pack chooses its own
+// file names, and encoding/json leaves DEL, the C1 controls and the bidi
+// controls in them raw, so those are written as \u escapes: the value
+// decodes the same and a terminal acts on none of it.
+func writeEscapedJSON(w io.Writer, v any) error {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		return err
+	}
+	_, err := w.Write(term.EscapeJSON(buf.Bytes()))
+	return err
 }

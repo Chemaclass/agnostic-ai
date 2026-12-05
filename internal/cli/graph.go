@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -321,9 +320,7 @@ func renderGraphJSON(w io.Writer, edges []graphEdge) error {
 	if edges == nil {
 		edges = []graphEdge{}
 	}
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(edges)
+	return writeEscapedJSON(w, edges)
 }
 
 // graphFile is one output file of one target. Two targets may write the
@@ -482,6 +479,9 @@ func renderGraphText(w io.Writer, g graphData) error {
 		return "-"
 	}
 	labels := graphRowLabels(rows)
+	for i, l := range labels {
+		labels[i] = printableArg(l)
+	}
 
 	specCol := "spec"
 	specWidth := len(specCol)

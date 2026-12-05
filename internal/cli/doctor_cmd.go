@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 func doctorPreviewDrift(reports []driftReport, cfg *config.Config) ([]driftReport, error) {
@@ -276,14 +277,14 @@ func runDoctorText(cmd *cobra.Command, opts doctorOptions) error {
 		return errDoctorNoConfig
 	}
 	if err := resolveRequestedTargets(opts.targets); err != nil {
-		configSection.findingf("  ✗ %v\n", err)
+		configSection.findingf("  ✗ %s\n", term.PrintableLines(err.Error()))
 		return err
 	}
 	// The Config line below stands in for the stderr warning about a
 	// requires this build cannot check, so the load does not print it.
 	scope, err := loadProjectCheckScope(io.Discard, outputFor(cmd))
 	if err != nil {
-		configSection.findingf("  ✗ %v\n", err)
+		configSection.findingf("  ✗ %s\n", term.PrintableLines(err.Error()))
 		doctorNextStep(cmd, doctorNextStepInput{configErr: err})
 		return err
 	}

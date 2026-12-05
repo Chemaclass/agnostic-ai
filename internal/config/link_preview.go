@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,6 +94,18 @@ func checkOriginalRead(path, original string, roots []string) error {
 	return nil
 }
 
+// CheckLinkedReadAs is CheckLinkedRead for path, named name in a
+// refusal, for a preview that checks a file of the project itself under
+// the name the run in its copy reads it by.
+func CheckLinkedReadAs(name, path string, roots ...string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", name, err)
+	}
+	_, err = linkedReadTargetAt(name, abs, roots)
+	return err
+}
+
 // checkOriginalInclude is CheckIgnoredInclude for original, the file
 // path in a preview copy stands for. It returns only a refusal.
 func checkOriginalInclude(path, original string) error {
@@ -127,6 +140,17 @@ func ReadsAsLink(path string) bool {
 	}
 	original, ok := originalOf(abs)
 	return ok && IsLink(original)
+}
+
+// PreviewPath returns the path that path, in a preview copy, stands for
+// in the folder the copy copies, whether or not it exists there. ok is
+// false outside a preview copy.
+func PreviewPath(path string) (original string, ok bool) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", false
+	}
+	return originalOf(abs)
 }
 
 // PreviewOriginal returns the file path, in a preview copy, stands for in

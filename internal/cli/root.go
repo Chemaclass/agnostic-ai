@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // envProfile is the env-var fallback for --profile. When set (and --profile
@@ -277,7 +278,7 @@ func loadProjectWarning(root string, load func([]spec.Layer) (spec.Bundle, error
 
 func resolveProjectMCPCommands(root string, b *spec.Bundle, out runOutput) {
 	for _, issue := range b.ResolveMCPCommandCandidates(importProjectFilesRoot(root)) {
-		_, _ = fmt.Fprintf(out.err, "! %s: %s\n", issue.Path, issue.Message)
+		_, _ = fmt.Fprintf(out.err, "! %s: %s\n", printableArg(issue.Path), term.PrintableLines(issue.Message))
 	}
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // lintSeverity classifies the impact of a lint finding.
@@ -51,7 +52,7 @@ type lintFinding struct {
 }
 
 func (f lintFinding) String() string {
-	return fmt.Sprintf("%s [%s] %s: %s", f.Code, f.Severity, f.Path, f.Message)
+	return fmt.Sprintf("%s [%s] %s: %s", f.Code, f.Severity, term.Printable(f.Path), term.PrintableLines(f.Message))
 }
 
 func newLintCmd() *cobra.Command {

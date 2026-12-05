@@ -1,0 +1,54 @@
+package term
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// Printable returns s as typed, or quoted when it holds a character a
+// terminal would act on instead of print: an escape code, a control
+// character, DEL, a bidi override or a line separator.
+func Printable(s string) string {
+	if strings.ContainsFunc(s, func(r rune) bool { return !strconv.IsPrint(r) }) {
+		return strconv.Quote(s)
+	}
+	return s
+}
+
+// PrintableLines is Printable for text of several lines, such as an error
+// message: each line that needs it is quoted alone, so the line breaks and
+// the tabs of the text stay.
+func PrintableLines(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		body, carriage := strings.CutSuffix(line, "\r")
+		if probe := strings.ReplaceAll(body, "\t", ""); Printable(probe) != probe {
+			body = Printable(body)
+		}
+		if carriage {
+			body += "\r"
+		}
+		lines[i] = body
+	}
+	return strings.Join(lines, "\n")
+}
+
+// EscapeJSON writes the characters encoding/json leaves raw in a string,
+// DEL, the C1 controls and the bidi controls, as \u escapes, so the
+// document decodes to the same values and a terminal acts on none of them.
+// encoding/json already escapes the C0 controls, U+2028 and U+2029. The
+// characters it changes only occur inside strings, so the structure of
+// the document is the same.
+func EscapeJSON(data []byte) []byte {
+	var b strings.Builder
+	b.Grow(len(data))
+	for _, r := range string(data) {
+		if r == 0x7f || (r >= 0x80 && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
+			_, _ = fmt.Fprintf(&b, `\u%04x`, r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return []byte(b.String())
+}

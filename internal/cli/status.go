@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -218,7 +217,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 		if l.Builtin != nil {
 			parts[i] = l.Builtin.String()
 		} else {
-			parts[i] = fmt.Sprintf("%s (%s)", l.Name, l.Path)
+			parts[i] = fmt.Sprintf("%s (%s)", printableArg(l.Name), printableArg(l.Path))
 		}
 	}
 	line("Layers", strings.Join(parts, ", "))
@@ -305,9 +304,7 @@ func printStatusJSON(cmd *cobra.Command, r *statusResult) error {
 		out.LastSync = &s
 	}
 
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(out)
+	return writeEscapedJSON(cmd.OutOrStdout(), out)
 }
 
 func formatSpecCounts(s specCounts) string {

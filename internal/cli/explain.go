@@ -497,9 +497,7 @@ func emitExplainJSON(cmd *cobra.Command, v explainOutput) error {
 	for i := range v.WouldEmitIfEnabled {
 		v.WouldEmitIfEnabled[i].Path = filepath.ToSlash(v.WouldEmitIfEnabled[i].Path)
 	}
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	return writeEscapedJSON(cmd.OutOrStdout(), v)
 }
 
 // explainWorkers caps how many adapters explain renders at once.

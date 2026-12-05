@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // IsAbsent reports whether err means a file or directory cannot be
@@ -246,7 +247,7 @@ func (s *Session) removeWithBackup(path, sum string, existing []byte, handWritte
 		return false, nil
 	}
 	if dryRun {
-		s.dryRunPrintf("--- rm %s ---\n", path)
+		s.dryRunPrintf("--- rm %s ---\n", term.Printable(path))
 		return true, nil
 	}
 	if err := s.checkProjectPath(path, "remove", true); err != nil {
