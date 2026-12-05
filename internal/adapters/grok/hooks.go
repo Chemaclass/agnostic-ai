@@ -29,6 +29,10 @@ func HookEvents() []string {
 
 func (Adapter) HookEvents() []string { return HookEvents() }
 
+// failClosedEvents are the two events where Grok denies the action when a
+// `failClosed: true` hook fails; elsewhere it is ignored and logged.
+var failClosedEvents = []string{"PreToolUse", "UserPromptSubmit"}
+
 func HookFile(e spec.Entry, scriptDirs ...string) ([]byte, error) {
 	return HookFileInto(nil, e, scriptDirs...)
 }
@@ -81,10 +85,16 @@ func HookFileInto(notes *emit.Notes, e spec.Entry, scriptDirs ...string) ([]byte
 		if timeout, ok := meta["timeout"]; ok {
 			handler["timeout"] = timeout
 		}
+		if emit.HookBoolMeta(meta, "failClosed") && slices.Contains(failClosedEvents, event) {
+			handler["failClosed"] = true
+		}
 		handlers = append(handlers, handler)
 	}
 	if len(handlers) == 0 {
 		return nil, nil
+	}
+	if emit.HookBoolMeta(meta, "failClosed") && !slices.Contains(failClosedEvents, event) {
+		notes.FieldNoOp(target, spec.KindHook, "failClosed", 1, "Grok applies failClosed to PreToolUse and UserPromptSubmit only, and ignores it on "+event)
 	}
 	group := map[string]any{"hooks": handlers}
 	if matcher, ok := meta["matcher"]; ok {

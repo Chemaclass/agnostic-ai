@@ -11,6 +11,7 @@ import (
 func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 	notes := emit.FirstNotes(collectors)
 	byEvent := map[string][]map[string]any{}
+	ignoredFailClosed := 0
 	for _, h := range hooks {
 		meta := emit.ResolveMeta(h.Meta, target)
 		event, _ := meta["event"].(string)
@@ -24,6 +25,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 		if event == "" || len(handlers) == 0 {
 			continue
 		}
+		ignoredFailClosed += applyFailClosed(h, meta, event, handlers)
 		for _, handler := range handlers {
 			if handler["type"] != "command" {
 				continue
@@ -40,11 +42,41 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) map[string]any {
 		}
 		byEvent[event] = append(byEvent[event], definition)
 	}
+	notes.FieldNoOp(target, spec.KindHook, "failClosed", ignoredFailClosed,
+		"Qwen Code applies onFailure to synchronous command and HTTP hooks on PreToolUse, UserPromptSubmit, and PermissionRequest only")
 	out := map[string]any{}
 	for event, definitions := range byEvent {
 		out[event] = definitions
 	}
 	return out
+}
+
+// failureBlockEvents are where Qwen Code 0.29.4 turns a hook failure with
+// `onFailure: "block"` into a blocking decision.
+var failureBlockEvents = []string{"PreToolUse", "UserPromptSubmit", "PermissionRequest"}
+
+// applyFailClosed writes `onFailure: "block"` on each command and HTTP
+// handler a portable `failClosed: true` produced, and returns how many
+// handlers Qwen Code would ignore it on. A spec with raw `x-qwen.hooks`
+// carries its own native keys.
+func applyFailClosed(h spec.Entry, meta map[string]any, event string, handlers []map[string]any) int {
+	if !emit.HookBoolMeta(meta, "failClosed") {
+		return 0
+	}
+	if native, _ := h.Meta["x-qwen"].(map[string]any); native["hooks"] != nil {
+		return 0
+	}
+	ignored := 0
+	for _, handler := range handlers {
+		kind, _ := handler["type"].(string)
+		async, _ := handler["async"].(bool)
+		if !slices.Contains(failureBlockEvents, event) || (kind != "command" && kind != "http") || async {
+			ignored++
+			continue
+		}
+		handler["onFailure"] = "block"
+	}
+	return ignored
 }
 
 func hookHandlers(h spec.Entry, collectors ...*emit.Notes) []map[string]any {

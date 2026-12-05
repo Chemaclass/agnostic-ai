@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/adaptertest"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/hookrun"
@@ -763,5 +764,108 @@ func TestEmit_HooksJSON_AnAsyncSpecLeavesABlockingOneBlocking(t *testing.T) {
 	}
 	if len(async) != 2 || async["Bash"] || !async["Edit|Write"] {
 		t.Errorf("want a blocking Bash handler and an async Edit|Write one, got %v", groups)
+	}
+}
+
+// Codex 0.173.0 lets a synchronous command or MCP tool hook set
+// `onFailure: "block"` (HookHandlerConfig.onFailure, HookFailurePolicy
+// continue|block), so a portable `failClosed: true` writes it (#4671).
+func TestEmit_HooksJSON_FailClosedWritesOnFailureBlock(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{
+			"event": "PreToolUse", "matcher": "Bash", "command": "./guard.sh", "failClosed": true,
+		}},
+		{Kind: spec.KindHook, Name: "scan", Meta: map[string]any{
+			"event": "PreToolUse", "matcher": "Write", "type": "mcp_tool", "server": "scanner", "tool": "scan", "failClosed": true,
+		}},
+		{Kind: spec.KindHook, Name: "log", Meta: map[string]any{
+			"event": "PreToolUse", "matcher": "Edit", "command": "./log.sh",
+		}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, ".codex/hooks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Hooks map[string][]struct {
+			Matcher string           `json:"matcher"`
+			Hooks   []map[string]any `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]any{}
+	for _, group := range doc.Hooks["PreToolUse"] {
+		got[group.Matcher] = group.Hooks[0]["onFailure"]
+	}
+	if got["Bash"] != "block" || got["Write"] != "block" || got["Edit"] != nil {
+		t.Errorf("onFailure by matcher = %v\n%s", got, raw)
+	}
+}
+
+// A blocking guard and a non-blocking hook that share an event and command
+// stay two handlers, so the guard keeps its policy.
+func TestEmit_HooksJSON_FailClosedKeepsGuardApartFromSameCommand(t *testing.T) {
+	testutil.TempCwd(t)
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "a", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "./c.sh"}},
+		{Kind: spec.KindHook, Name: "b", Meta: map[string]any{"event": "PreToolUse", "matcher": "Bash", "command": "./c.sh", "failClosed": true}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(".codex/hooks.json")
+	if strings.Count(string(raw), `"command": `) != 2 || strings.Count(string(raw), `"onFailure": "block"`) != 1 {
+		t.Errorf("want one blocking and one plain handler:\n%s", raw)
+	}
+}
+
+// Codex limits onFailure to synchronous hooks, so an async hook leaves it
+// out and says so.
+func TestEmit_HooksJSON_FailClosedOnAsyncHookIsNoted(t *testing.T) {
+	testutil.TempCwd(t)
+	buf := adaptertest.SwapNoteWarner(t)
+	entries := []spec.Entry{
+		{Kind: spec.KindHook, Name: "bg", Meta: map[string]any{"event": "PreToolUse", "command": "./bg.sh", "async": true, "failClosed": true}},
+	}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	emit.FlushCoverageNotes()
+	raw, _ := os.ReadFile(".codex/hooks.json")
+	if strings.Contains(string(raw), "onFailure") {
+		t.Errorf("async hook must not carry onFailure:\n%s", raw)
+	}
+	if !strings.Contains(buf.String(), "failClosed") {
+		t.Errorf("want a failClosed note, got %q", buf.String())
+	}
+}
+
+// Codex skips a hook with onFailure block on these events, so the key stays
+// out and a note says why.
+func TestEmit_HooksJSON_FailClosedLeftOutWhereCodexSkipsTheHook(t *testing.T) {
+	for _, event := range []string{"SessionEnd", "PreModelRequest", "PostModelRequest"} {
+		testutil.TempCwd(t)
+		buf := adaptertest.SwapNoteWarner(t)
+		entries := []spec.Entry{
+			{Kind: spec.KindHook, Name: "g", Meta: map[string]any{"event": event, "command": "./g.sh", "failClosed": true}},
+			{Kind: spec.KindHook, Name: "m", Meta: map[string]any{"event": event, "type": "mcp_tool", "server": "s", "tool": "t", "failClosed": true}},
+		}
+		if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+			t.Fatal(err)
+		}
+		emit.FlushCoverageNotes()
+		raw, _ := os.ReadFile(".codex/hooks.json")
+		if !strings.Contains(string(raw), event) || strings.Contains(string(raw), "onFailure") {
+			t.Errorf("%s: want the hook without onFailure:\n%s", event, raw)
+		}
+		if !strings.Contains(buf.String(), "failClosed") {
+			t.Errorf("%s: want a failClosed note, got %q", event, buf.String())
+		}
 	}
 }
