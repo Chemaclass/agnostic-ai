@@ -318,9 +318,10 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	}
 	importSourceCopies = append(slices.Clip(copies), importSourceCopy{original: project, shadow: shadow, physical: resolveImportSourceExisting(project), project: true})
 	defer func() { importSourceCopies = nil }()
-	// The copy has no .git to ask, so the walks there leave out what
-	// they would leave out in the project.
-	tree.root, tree.nested = sandbox, copied.nested
+	// The copy has no .git to ask and holds some folder links as plain
+	// folders, so the walks there leave out what they leave out in the
+	// project.
+	tree.root, tree.nested, tree.links = sandbox, copied.nested, copied.links
 	importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = rec, sandbox, copied.outsideFiles, &tree
 	defer func() {
 		importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = nil, "", nil, nil
@@ -532,6 +533,9 @@ type previewCopy struct {
 	// nested holds the directories, slash-form and relative to the copy,
 	// whose own .git entry the copy dropped.
 	nested map[string]bool
+	// links holds the folders, slash-form and relative to the copy, that
+	// the copy holds in place of a folder link of the project.
+	links map[string]bool
 }
 
 // copyImportPreviewTree keeps linked directories in the same shadow tree.
@@ -542,11 +546,11 @@ func copyImportPreviewTree(src, dst string, tree importTree, keep previewKeep) (
 	}
 	c := previewCopier{
 		root: root, dstRoot: dst, tree: tree, keep: keep,
-		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{},
+		visited: map[string]bool{}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, links: map[string]bool{},
 		files: map[previewFileKey][]previewCopiedFile{}, dirs: previewDirectoryCopies{root: dst},
 		excluded: []string{resolveImportSourceExisting(dst)},
 	}
-	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, files: c.files, dirs: c.dirs}, c.copyDir(root, dst)
+	return previewCopy{outsideFiles: c.outsideFiles, nested: c.nested, links: c.links, files: c.files, dirs: c.dirs}, c.copyDir(root, dst)
 }
 
 // previewKeep names what the preview copy keeps whole even when git
@@ -706,6 +710,7 @@ type previewCopier struct {
 	excluded     []string
 	retainedDirs []string
 	nested       map[string]bool
+	links        map[string]bool
 	files        map[previewFileKey][]previewCopiedFile
 	dirs         previewDirectoryCopies
 	sourceCopy   bool
@@ -957,6 +962,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		}
 		return c.copyFile(resolved, target, info)
 	}
+	c.noteLink(target)
 	if copied, ok := c.dirs[resolved]; ok {
 		if outside {
 			c.noteOutside(target)
@@ -979,6 +985,21 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	c.detached, c.outside = true, c.outside || outside
 	return c.copyDir(resolved, target)
+}
+
+// noteLink records that the copy holds a folder at target in place of a
+// folder link of the project: one leading outside the project, or to a
+// folder the copy leaves out at its own place. The walks of the copy
+// then leave that folder out, as the walks of the project do not follow
+// the link (see importTree). An importer still opens a path through it
+// by name.
+func (c previewCopier) noteLink(target string) {
+	if c.links == nil {
+		return
+	}
+	if rel, err := filepath.Rel(c.dstRoot, target); err == nil {
+		c.links[filepath.ToSlash(rel)] = true
+	}
 }
 
 // linksIgnoredDir reports whether the link at target in the copy, which

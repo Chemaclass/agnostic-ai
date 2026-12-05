@@ -48,15 +48,23 @@ func findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hie
 			return err
 		}
 		rel = filepath.ToSlash(rel)
+		// A folder link is a file to the walk of the project: one named
+		// filename is a match, which the read then refuses. The folder a
+		// preview copy holds in its place counts the same, and the walk
+		// does not enter it.
+		var skip error
 		if d.IsDir() {
 			name := d.Name()
-			if strings.HasPrefix(name, ".") || skipDirs[name] || tree.skipsDir(rel) {
-				return fs.SkipDir
+			if !tree.links[rel] {
+				if strings.HasPrefix(name, ".") || skipDirs[name] || tree.skipsDir(rel) {
+					return fs.SkipDir
+				}
+				return nil
 			}
-			return nil
+			skip = fs.SkipDir
 		}
 		if d.Name() != filename {
-			return nil
+			return skip
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))
 		var globs string
@@ -64,7 +72,7 @@ func findHierarchicalMainFiles(root, filename string, src config.Sources) ([]hie
 			globs = dir + "/**"
 		}
 		out = append(out, hierarchicalFile{path: path, globs: globs})
-		return nil
+		return skip
 	})
 	if err != nil {
 		return nil, err
