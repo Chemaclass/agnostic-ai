@@ -664,7 +664,13 @@ func (m *previewModes) keepDir(path string, perm fs.FileMode) {
 
 // keepFile records the mode of a copied file its owner cannot write.
 func (m *previewModes) keepFile(path string, perm fs.FileMode) {
-	if m != nil && perm&0o200 == 0 {
+	if perm&0o200 == 0 {
+		m.keep(path, perm)
+	}
+}
+
+func (m *previewModes) keep(path string, perm fs.FileMode) {
+	if m != nil {
 		m.list = append(m.list, previewMode{path: path, perm: perm})
 	}
 }
@@ -1026,7 +1032,10 @@ func (c previewCopier) copyLockFile(path, target string, d fs.DirEntry) error {
 	if err := os.WriteFile(target, nil, 0o600); err != nil {
 		return adapters.TargetError(target, err)
 	}
-	c.modes.keepFile(target, info.Mode().Perm())
+	// The lock opens its file to read and write.
+	if perm := info.Mode().Perm(); perm&0o600 != 0o600 {
+		c.modes.keep(target, perm)
+	}
 	return nil
 }
 

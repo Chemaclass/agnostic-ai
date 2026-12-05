@@ -150,7 +150,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 					} else {
 						target, err = newImportSourceAlias(previewRoot, reused)
 						if err != nil {
-							return nil, previewAliasError(err, reused, physical)
+							return nil, previewAliasError(err, reused, dir)
 						}
 					}
 				}

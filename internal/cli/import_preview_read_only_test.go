@@ -38,6 +38,9 @@ var readOnlyLayouts = []struct {
 	{name: "lock file", tool: "claude",
 		files: map[string]string{".claude/rules/x.md": "Rule x\n", ".agnostic-ai/" + projectLockName: ""},
 		modes: map[string]fs.FileMode{".agnostic-ai/" + projectLockName: 0o400}},
+	{name: "lock file the owner cannot read", tool: "claude",
+		files: map[string]string{".claude/rules/x.md": "Rule x\n", ".agnostic-ai/" + projectLockName: ""},
+		modes: map[string]fs.FileMode{".agnostic-ai/" + projectLockName: 0o200}},
 	{name: "skills folder", tool: "claude",
 		files: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n", ".agnostic-ai/skills/keep/SKILL.md": "---\nname: keep\ndescription: d\n---\nKeep.\n"},
 		modes: map[string]fs.FileMode{".agnostic-ai/skills": 0o500}},
@@ -146,7 +149,14 @@ func TestImportPreview_EndsAsTheImportOnAMissingSourceInAReadOnlyLinkedFolder(t 
 	previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(outside, "keep.md"), "Keep.\n")
-		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: "+filepath.Join(outside, "missing")+"\n")
+		// The config names the folder through a link, so the message
+		// keeps the config's spelling, not the resolved one. The name
+		// starts with outside's, which rootless replaces in both runs.
+		spelled := outside + "-spelled"
+		if err := os.Symlink(outside, spelled); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: "+filepath.Join(spelled, "missing")+"\n")
 		writeFile(t, filepath.Join(root, ".claude/rules/x.md"), "Rule x\n")
 		if err := os.Symlink(outside, filepath.Join(root, "docs")); err != nil {
 			t.Fatal(err)
