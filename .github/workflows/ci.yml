@@ -234,7 +234,11 @@ jobs:
           - shard: cli i-l
             packages: ./internal/cli
             run: '^Test[I-L]'
-            skip: '^TestImport_'
+            skip: '^TestImport_|^TestLint'
+          - shard: cli lint
+            packages: ./internal/cli
+            run: '^TestLint'
+            skip: ''
           - shard: cli sync
             packages: ./internal/cli
             run: '^TestSync_'
