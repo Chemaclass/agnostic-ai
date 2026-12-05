@@ -3,6 +3,8 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -22,8 +24,9 @@ import (
 // the first run.
 func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	if rel, err := refusedInstructions(root); err != nil {
-		named := "refusing to read " + filepath.Join(root, filepath.FromSlash(rel)) + ": "
-		return []validationIssue{{Path: rel, Message: strings.TrimPrefix(err.Error(), named)}}
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		msg := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "refusing to read "+full+": "), "read "+full+": ")
+		return []validationIssue{{Path: rel, Message: msg}}
 	}
 	data, err := adapters.ReadInstructionsFile(root, adapters.AgnosticEntryPointPath)
 	if err != nil {
@@ -54,13 +57,54 @@ func lintEntryPointFences(root string, cfg *config.Config) []validationIssue {
 	return out
 }
 
+// lintOverlaySizes flags each overlay a target reads that sync refuses
+// because it is over config.MaxFileBytes, as the check of the
+// instructions files does. It follows a link as sync does and reads sizes
+// only, so it opens no file.
+func lintOverlaySizes(root string) []validationIssue {
+	var out []validationIssue
+	dir := filepath.Join(root, agnosticOverlayDir)
+	walkRoot, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil
+	}
+	_ = filepath.WalkDir(walkRoot, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if strings.HasPrefix(d.Name(), ".") && p != walkRoot {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(walkRoot, p)
+		if err != nil || !overlayKnown(filepath.ToSlash(rel)) {
+			return nil
+		}
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Size() > config.MaxFileBytes {
+			err := &config.FileTooLargeError{Size: info.Size(), Limit: config.MaxFileBytes, Exact: true}
+			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: err.Error()})
+		}
+		return nil
+	})
+	return out
+}
+
 // refusedInstructions returns the first instructions file of the project
-// at root that sync refuses to read because of where its links lead,
-// with the refusal.
+// at root that sync refuses to read, because of where its links lead,
+// because it is no regular file or because it is too large, with the
+// refusal.
 func refusedInstructions(root string) (string, error) {
 	for _, rel := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
 		_, err := adapters.ReadInstructionsFile(root, rel)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+			return rel, err
+		}
+		if _, big := errors.AsType[*config.FileTooLargeError](err); big || errors.Is(err, config.ErrNotRegularFile) {
 			return rel, err
 		}
 	}

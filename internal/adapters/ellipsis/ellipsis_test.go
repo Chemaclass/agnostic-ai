@@ -235,18 +235,75 @@ func TestEmit_WritesNoOutputBlockUnlessConfigured(t *testing.T) {
 	}
 }
 
-func TestEmit_AutomaticApprovalNeedsExplicitOutput(t *testing.T) {
+func TestEmit_OutputBlockIsCopiedAndNotedAsIgnored(t *testing.T) {
 	testutil.TempCwd(t)
+	buf := captureNotes(t)
 	x := map[string]any{
 		"reviewer": reviewer(nil),
 		"output":   map[string]any{"on_pass": "approve", "on_fail": "request_changes", "summary": true},
 	}
-	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
-		t.Fatal(err)
+	if err := emitBundle(t, &config.Config{OnUnsupported: "error"}, review("r", "", "Check."), settings(x)); err != nil {
+		t.Fatalf("an output block must not stop the sync: %v", err)
 	}
+	emit.FlushCoverageNotes()
 	want := "output:\n  on_fail: request_changes\n  on_pass: approve\n  summary: true\n"
 	if got := adaptertest.ReadFile(t, reviewFile); !strings.Contains(got, want) {
 		t.Errorf("output block not copied as written:\n%s", got)
+	}
+	if out := buf.String(); !strings.Contains(out, "x-ellipsis.output") || !strings.Contains(out, "ignores") || !strings.Contains(out, "combine") {
+		t.Errorf("note should say Ellipsis ignores x-ellipsis.output and point at combine, got:\n%s", out)
+	}
+}
+
+func TestEmit_NoteIsSilentWithoutOutputBlock(t *testing.T) {
+	testutil.TempCwd(t)
+	buf := captureNotes(t)
+	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(map[string]any{"reviewer": reviewer(nil)})); err != nil {
+		t.Fatal(err)
+	}
+	emit.FlushCoverageNotes()
+	if strings.Contains(buf.String(), "output") {
+		t.Errorf("no output block, no note, got:\n%s", buf.String())
+	}
+}
+
+func TestEmit_WritesCombineAfterReviewersAndBeforeBudget(t *testing.T) {
+	testutil.TempCwd(t)
+	x := map[string]any{
+		"reviewer": reviewer(nil),
+		"budget":   map[string]any{"session": 3},
+		"combine": map[string]any{
+			"claude_code": map[string]any{
+				"prompt": "Approve at 2 or less.\nRequest changes at 5 or more.\n",
+				"model":  "claude-opus-5-5",
+			},
+			"permissions": map[string]any{"github": "read_only"},
+		},
+	}
+	if err := emitBundle(t, &config.Config{}, review("r", "", "Check."), settings(x)); err != nil {
+		t.Fatal(err)
+	}
+	want := header.Line(header.FormatYAML) + `ellipsis:
+  kind: code_review
+  name: code-review
+reviewers:
+  - name: project-review
+    claude_code:
+      prompt: Check.
+      model: claude-opus-5-5
+combine:
+  claude_code:
+    model: claude-opus-5-5
+    prompt: |
+      Approve at 2 or less.
+      Request changes at 5 or more.
+  permissions:
+    github: read_only
+budget:
+  session: 3
+`
+	if got := adaptertest.ReadFile(t, reviewFile); got != want {
+		t.Errorf("mismatch\n--- want ---\n%s\n--- got ---\n%s", want, got)
 	}
 }
 

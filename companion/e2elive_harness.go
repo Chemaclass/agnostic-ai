@@ -338,6 +338,17 @@ func runLiveHarness() {
 		liveRecord("openPage", page)
 		return nil
 	}
+	s.dashboardOpener = func(view *exec.Cmd, target string) error {
+		log.Printf("e2elive: dashboard would open %s (stub)", target)
+		liveRecord("dashboard", target)
+		liveRecord("dashboardPid", strconv.Itoa(view.Process.Pid))
+		recordPID(view.Process.Pid, view.Path+" view --global")
+		go func() {
+			time.Sleep(3 * time.Second)
+			_ = view.Process.Signal(syscall.SIGTERM)
+		}()
+		return nil
+	}
 	s.appCommands = s.ownAppCommands()
 	if s.appCommands != nil {
 		s.appCommands.inform = func(title, message string) {
@@ -387,39 +398,6 @@ func runLiveHarness() {
 		state["presence"] = string(s.presenceNow())
 		state["harnessPid"] = os.Getpid()
 		writeJSON(w, http.StatusOK, state)
-	})
-	// The dashboard runs `agnostic-ai view --global` as the app does, but
-	// records the address it would open instead of opening a browser, and
-	// stops the view it started.
-	mux.HandleFunc("POST /api/dashboard", func(w http.ResponseWriter, r *http.Request) {
-		binary, err := findBinary()
-		if err == nil {
-			ctx, cancel := context.WithTimeout(r.Context(), serverStartWait)
-			defer cancel()
-			err = matchesCompanion(ctx, binary)
-			if err == nil {
-				view := exec.Command(binary, "view", "--global")
-				view.Env = append(os.Environ(), "AGNOSTIC_AI_COMPANION_VIEW=1")
-				err = openDashboard(ctx, view, func(target string) error {
-					log.Printf("e2elive: dashboard would open %s (stub)", target)
-					liveRecord("dashboard", target)
-					return nil
-				})
-				if view.Process != nil {
-					liveRecord("dashboardPid", strconv.Itoa(view.Process.Pid))
-					recordPID(view.Process.Pid, binary+" view --global")
-					go func() {
-						time.Sleep(3 * time.Second)
-						_ = view.Process.Signal(syscall.SIGTERM)
-					}()
-				}
-			}
-		}
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, apiError{Error: err.Error()})
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.Handle("/", routes)
 

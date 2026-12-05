@@ -82,10 +82,11 @@ session-retention-days: 3650
 | Qoder CLI | `~/.qoder/settings.json` | `general.sessionRetention.maxAge: "3650d"` |
 
 - An `x-claude.cleanupPeriodDays` or `x-codebuddy.cleanupPeriodDays` value wins for its target.
+- CodeBuddy Code 2.189.0 and later never deletes chat history in the background. The age limit marks sessions as expired, and only `codebuddy cleanup` removes them ([CodeBuddy settings](https://www.codebuddy.ai/docs/cli/settings)). Older versions delete them on their own.
 - An existing invalid Claude value, including `cleanupPeriodDays: 0`, can pause cleanup. Sync leaves it unchanged, even with `--backup`, and asks you to fix it by hand or set `x-claude.cleanupPeriodDays`.
 - If Gemini or Qoder has `general.sessionRetention.enabled: false`, sync leaves its age limit alone and prints a note. It never sets the cleanup switch or `maxCount`, and Gemini's existing `maxCount` can still remove younger sessions.
 - Other targets print a note. Kilo's deletion switch and Factory's organization setting are outside this field.
-- Lowering the limit warns that older sessions will be deleted, including when removing the field restores a shorter native limit. Pass `--backup` to replace a native value set outside agnostic-ai.
+- Lowering the limit warns that older sessions will be deleted, or for CodeBuddy Code 2.189.0 and later, marked as expired for `codebuddy cleanup`. This includes when removing the field restores a shorter native limit. Pass `--backup` to replace a native value set outside agnostic-ai.
 - Removing the field restores the original value's bytes, even one that already matched, and removes an empty file that sync created. A value changed by hand stays yours. This restore data needs ownership state version 7 or later. User-level sync now writes version 10; older releases refuse that state rather than discard it.
 - `explain --scope user settings/retention.yaml` lists the mapped keys.
 

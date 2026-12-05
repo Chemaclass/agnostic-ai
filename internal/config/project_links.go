@@ -136,7 +136,7 @@ func CheckLinkedRead(path string, roots ...string) error {
 	return err
 }
 
-// ReadLinkedFile reads path under CheckLinkedRead's rule, for a file
+// ReadLinkedFile reads path, at most MaxFileBytes, under CheckLinkedRead's rule, for a file
 // read by name instead of found by a walk: the whole path is checked,
 // link or not. A missing file is fs.ErrNotExist. The check runs before
 // the file is opened, so a pipe is turned away instead of waited on,
@@ -144,7 +144,7 @@ func CheckLinkedRead(path string, roots ...string) error {
 // be the one the check resolved, so a link swapped in between is refused
 // instead of read.
 func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
-	return ReadLinkedFileMax(path, 0, roots...)
+	return ReadLinkedFileMax(path, MaxFileBytes, roots...)
 }
 
 // ReadLinkedFileMax is ReadLinkedFile with a byte limit, as
@@ -174,15 +174,7 @@ func ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error
 		return nil, refuseRead(path, "refusing to read %s: it changed while it was read; run the command again", path)
 	}
 	data, err := readOpenFile(file, limit)
-	if err != nil && (errors.Is(err, ErrNotRegularFile) || isTooLarge(err)) {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	return data, err
-}
-
-func isTooLarge(err error) bool {
-	_, ok := errors.AsType[*FileTooLargeError](err)
-	return ok
+	return data, ReadError(path, err)
 }
 
 // linkedReadTarget returns where path lands once its links are followed,

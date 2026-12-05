@@ -28,9 +28,12 @@ func userConfigPaths(source string) []string {
 // readUserConfig parses one home config by top-level key. A missing
 // file reads as empty.
 func readUserConfig(path string) (map[string]yaml.Node, error) {
-	data, err := os.ReadFile(path)
+	data, err := config.ReadRegularFile(path, config.MaxFileBytes)
 	if os.IsNotExist(err) {
 		return nil, nil
+	}
+	if config.NamesFile(err) {
+		return nil, config.ReadError(path, err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)

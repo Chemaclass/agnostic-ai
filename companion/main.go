@@ -16,6 +16,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"runtime"
 	"sync"
 	"time"
@@ -148,8 +149,11 @@ type shell struct {
 	tellKeptShells  func([]keptShell)
 	// openPage opens a web page in the default browser.
 	openPage func(string) error
-	end      func()
-	endOnce  sync.Once
+	// dashboardOpener replaces the browser when the dashboard's address is
+	// ready; the live end-to-end harness sets it, the app leaves it nil.
+	dashboardOpener func(view *exec.Cmd, target string) error
+	end             func()
+	endOnce         sync.Once
 	// placing keeps presence changes and opening the list from
 	// interleaving their window changes. It guards hiddenAt and
 	// waitingSeen. Take it before mu, never while holding mu.

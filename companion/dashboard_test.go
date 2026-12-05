@@ -210,3 +210,18 @@ echo 'Error: unknown flag: --require-companion-secret' >&2; exit 1`)
 		t.Errorf("ran %q; want only the serve probe", got)
 	}
 }
+
+func TestOpenDashboardTargetUsesTheOpenerWhenSet(t *testing.T) {
+	view := exec.Command("agnostic-ai", "view", "--global")
+	var got string
+	s := &shell{dashboardOpener: func(v *exec.Cmd, target string) error {
+		if v != view {
+			t.Error("the opener did not get the started view")
+		}
+		got = target
+		return nil
+	}}
+	if err := s.openDashboardTarget(view, "http://127.0.0.1:1/"); err != nil || got != "http://127.0.0.1:1/" {
+		t.Fatalf("opener got %q, err %v", got, err)
+	}
+}

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // assertDryRunMatchesRealRun runs `use tool --dry-run`, then `use tool`,
@@ -245,5 +247,83 @@ func TestUseDryRun_PlansTheLegacyAntigravityMove(t *testing.T) {
 	})
 	if _, err := os.Stat(filepath.Join(dir, ".agent/AGENTS.md.bak.1")); err != nil {
 		t.Errorf("the real run did not make the numbered backup: %v", err)
+	}
+}
+
+// A tool with no config of its own still has the root AGENTS.md folded
+// into AGNOSTIC_AI.md, and the plan lists that write as the import's,
+// with no status line from the run it did not make (#4654).
+func TestUseDryRun_PlansTheMainFileSeededFromAgentsMD(t *testing.T) {
+	cases := []struct{ name, targets, tool string }{
+		{name: "tool added", targets: "gemini", tool: "claude"},
+		{name: "tool already in use", targets: "claude", tool: "claude"},
+		{name: "copilot added", targets: "gemini", tool: "copilot"},
+		{name: "gemini already in use", targets: "gemini", tool: "gemini"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := useDryRunProject(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+tc.targets+"]\n")
+			writeFile(t, "AGENTS.md", "# Notes\n")
+
+			out := assertDryRunMatchesRealRun(t, dir, tc.tool)
+
+			if !strings.Contains(out, "import plan:\n  would write "+filepath.FromSlash(".agnostic-ai/AGNOSTIC_AI.md")+"\n") {
+				t.Errorf("the import plan misses the seeded main file:\n%s", out)
+			}
+			if strings.Contains(out, "seeded from") {
+				t.Errorf("the dry run prints a status line of a run it did not make:\n%s", out)
+			}
+		})
+	}
+}
+
+// The fold's warning about a fenced AGNOSTIC_AI.md is what the real run
+// prints, so the dry run keeps it while it drops the status lines (#4654).
+func TestUseDryRun_KeepsTheFoldWarningOnAFencedMainFile(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n\nshared\n\n::target codex\ncodex only\n::end\n")
+	writeFile(t, "AGENTS.md", "# Notes\n\nOther.\n")
+
+	out := assertDryRunMatchesRealRun(t, dir, "claude")
+
+	if !strings.Contains(out, "  ! AGENTS.md differs from what sync renders from the fenced .agnostic-ai/AGNOSTIC_AI.md;") {
+		t.Errorf("the dry run drops the warning the real run prints:\n%s", out)
+	}
+}
+
+// A fold through a linked AGNOSTIC_AI.md writes the file the link leads
+// to, and the plan lists that one write once, by the name the import
+// plan gives it (#4654).
+func TestUseDryRun_ListsAFoldThroughALinkedMainFileOnce(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+	writeFile(t, "docs/M.md", "# P\n\nOld.\n")
+	if err := os.MkdirAll(".agnostic-ai", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "docs", "M.md"), filepath.Join(dir, ".agnostic-ai", "AGNOSTIC_AI.md"))
+	writeFile(t, "AGENTS.md", "# P\n\nOld.\n\n## New\n\nMore.\n")
+
+	out, err := useOutput(t, "use", "claude", "--dry-run")
+	if err != nil {
+		t.Fatalf("use claude --dry-run: %v\n%s", err, out)
+	}
+	planned := plannedPaths(out)
+	before := useSnapshot(t, dir)
+	if real, err := useOutput(t, "use", "claude"); err != nil {
+		t.Fatalf("use claude: %v\n%s", err, real)
+	}
+	changed := useRunChanges(before, useSnapshot(t, dir))
+
+	if !slices.Contains(changed, "docs/M.md") || slices.Contains(changed, ".agnostic-ai/AGNOSTIC_AI.md") {
+		t.Fatalf("the real run did not write through the link: %v", changed)
+	}
+	if slices.Contains(planned, "docs/M.md") || !slices.Contains(planned, ".agnostic-ai/AGNOSTIC_AI.md") {
+		t.Errorf("the plan does not list the write once, as the import plan names it:\n%s", out)
+	}
+	if len(planned) != len(changed) {
+		t.Errorf("the dry run planned %v, the real run changed %v", planned, changed)
 	}
 }

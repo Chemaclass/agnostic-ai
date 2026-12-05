@@ -275,7 +275,7 @@ func TestImportAuditCompatibleSkillRoots(t *testing.T) {
 		fn     func(string, config.Sources) error
 	}{
 		{"junie", []string{".junie/skills", ".agents/skills"}, importFromJunie},
-		{"warp", []string{".agents/skills", ".warp/skills", ".claude/skills", ".codex/skills", ".cursor/skills", ".gemini/skills", ".copilot/skills", ".factory/skills", ".github/skills", ".opencode/skills"}, importFromWarp},
+		{"warp", []string{".agents/skills", ".warp/skills", ".claude/skills", ".codex/skills", ".cursor/skills", ".gemini/skills", ".copilot/skills", ".factory/skills", ".github/skills", ".opencode/skills", ".kiro/skills"}, importFromWarp},
 		{"opencode", []string{".opencode/skills", ".claude/skills", ".agents/skills"}, importFromOpencode},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
@@ -310,6 +310,17 @@ func TestImportAuditCompatibleSkillRoots(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestImportWarpReadsKiroSkillsFolder(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, ".kiro/skills/real/SKILL.md"), "---\nname: real\ndescription: A skill.\n---\nBody.\n")
+	if err := importFromWarp(root, rootSources()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "skills/real/SKILL.md")); err != nil {
+		t.Errorf("skill in .kiro/skills not imported: %v", err)
 	}
 }
 

@@ -1,0 +1,7 @@
+name: junie-oauth
+targets: [junie]
+type: http
+url: https://example.test/oauth-mcp
+oauth:
+  clientId: example-client
+  callbackPort: 8080
