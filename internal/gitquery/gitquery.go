@@ -137,6 +137,30 @@ type listResult struct {
 type filesResult struct {
 	paths []string
 	err   error
+	// lstats holds what os.Lstat reports for each of paths, read when
+	// first asked: a link with letters outside ASCII is compared with
+	// every entry, and each link after it reads the same answers.
+	lstats []lazyStat
+}
+
+type lazyStat struct {
+	once sync.Once
+	info os.FileInfo
+}
+
+// lstatEntry is os.Lstat for an index entry, counted in tests.
+var lstatEntry = os.Lstat
+
+// lstat returns what os.Lstat reports for the entry at i, below top,
+// or nil when the disk does not hold it.
+func (r filesResult) lstat(top string, i int) os.FileInfo {
+	s := &r.lstats[i]
+	s.once.Do(func() {
+		if info, err := lstatEntry(filepath.Join(top, filepath.FromSlash(r.paths[i]))); err == nil {
+			s.info = info
+		}
+	})
+	return s.info
 }
 
 type ignoredResult struct {
@@ -153,6 +177,7 @@ var (
 	layouts       memo[layoutResult]
 	tracked       memo[listResult]
 	trackedFiles  memo[filesResult]
+	trackedOnDisk memo[listResult]
 	ignored       memo[ignoredResult]
 	ignoredBy     memo[matchResult]
 	excludesFiles memo[string]
@@ -164,6 +189,7 @@ func Reset() {
 	layouts.reset()
 	tracked.reset()
 	trackedFiles.reset()
+	trackedOnDisk.reset()
 	ignored.reset()
 	ignoredBy.reset()
 	excludesFiles.reset()
@@ -353,26 +379,101 @@ func TrackedAnyCase(root, rel string) (bool, error) {
 		return false, nil
 	}
 	// Every folder above the file may be spelled another way in the index,
-	// and Git folds only ASCII letters, so list the entries at the file's
-	// depth (in glob mode * stops at a slash) and let the disk compare them.
-	depth := strings.Count(full, "/")
-	spec := ":(top,glob)" + strings.Repeat("*/", depth) + "*"
-	r := trackedFiles.get(layout.Toplevel+"\x00"+spec, func() filesResult {
-		out, err := isolateGitCommand(exec.Command("git", "-C", layout.Toplevel, "ls-files", "-z", "--", spec)).Output()
-		return filesResult{paths: strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00"), err: err}
-	})
-	if r.err != nil {
-		return false, fmt.Errorf("git ls-files %s in %s: %w", spec, layout.Toplevel, r.err)
+	// and Git folds only ASCII letters, so the disk compares the entries
+	// at the file's depth.
+	index, err := indexAtDepth(layout.Toplevel, strings.Count(full, "/"))
+	if err != nil {
+		return false, err
 	}
-	for _, p := range r.paths {
-		if p == "" {
-			continue
-		}
+	for _, p := range index.paths {
 		if info, err := os.Stat(filepath.Join(layout.Toplevel, filepath.FromSlash(p))); err == nil && os.SameFile(target, info) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// indexAtDepth lists the index entries of the work tree at top that lie
+// depth folders below it, as the index spells them, once per run.
+func indexAtDepth(top string, depth int) (filesResult, error) {
+	// In glob mode * stops at a slash.
+	spec := ":(top,glob)" + strings.Repeat("*/", depth) + "*"
+	r := trackedFiles.get(top+"\x00"+spec, func() filesResult {
+		out, err := isolateGitCommand(exec.Command("git", "-C", top, "ls-files", "-z", "--", spec)).Output()
+		var paths []string
+		for _, p := range strings.Split(string(out), "\x00") {
+			if p != "" {
+				paths = append(paths, p)
+			}
+		}
+		return filesResult{paths: paths, err: err, lstats: make([]lazyStat, len(paths))}
+	})
+	if r.err != nil {
+		return filesResult{}, fmt.Errorf("git ls-files %s in %s: %w", spec, top, r.err)
+	}
+	return r, nil
+}
+
+// TrackedOnDisk reports whether the index of the innermost repository
+// around path, an absolute path, holds an entry the disk opens as the
+// file at path. A link counts as itself, not as the file it leads to.
+// Git cannot be asked: on macOS it turns a decomposed accent in a name
+// it is given into the precomposed letter, which is not the name an
+// index written on Linux holds, so it reports a tracked `cafe\u0301.md`
+// as ignored once an ignore line matches `caf\u00e9.md`. The disk
+// decides instead, as in TrackedAnyCase, whatever spelling the index
+// uses for the file or the folders above it. A path that is missing
+// counts only under the name as written. It fails outside a work tree.
+// Each path is answered once per run.
+func TrackedOnDisk(path string) (bool, error) {
+	r := trackedOnDisk.get(absKey(filepath.Dir(path))+"\x00"+path, func() listResult {
+		yes, err := trackedOnDiskFresh(path)
+		return listResult{nonEmpty: yes, err: err}
+	})
+	return r.nonEmpty, r.err
+}
+
+func trackedOnDiskFresh(path string) (bool, error) {
+	dir := filepath.Dir(path)
+	layout, err := LayoutAt(dir)
+	if err != nil {
+		return false, fmt.Errorf("find the repository around %s: %w", dir, err)
+	}
+	if !layout.HasToplevel {
+		return false, fmt.Errorf("find the work tree around %s: %w", dir, errNoAnswer)
+	}
+	if mapped, ok := inProject(filepath.Clean(path)); ok {
+		path = mapped
+	}
+	rel := layout.Prefix + filepath.Base(path)
+	index, err := indexAtDepth(layout.Toplevel, strings.Count(rel, "/"))
+	if err != nil {
+		return false, err
+	}
+	want, statErr := os.Lstat(path)
+	for i, p := range index.paths {
+		if p == rel {
+			return true, nil
+		}
+		// Two ASCII names are one file only when they differ in letter
+		// case, so the disk is asked about few entries.
+		if statErr != nil || (isASCII(p) && isASCII(rel) && !strings.EqualFold(p, rel)) {
+			continue
+		}
+		if info := index.lstat(layout.Toplevel, i); info != nil && os.SameFile(want, info) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // diskIgnoresCase reports whether dir answers to its own name in another
@@ -552,12 +653,7 @@ func asciiBelow(repo, path string) bool {
 	if err != nil {
 		return false
 	}
-	for i := range len(rel) {
-		if rel[i] >= utf8.RuneSelf {
-			return false
-		}
-	}
-	return true
+	return isASCII(rel)
 }
 
 // workTreeHolding returns the innermost folder at or above dir that holds
