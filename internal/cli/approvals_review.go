@@ -22,6 +22,9 @@ type nativeReviewer struct {
 	// askValue is the value that shows its prompts instead.
 	defaultOn string
 	askValue  any
+	// versionedDefault says only newer releases run the reviewer with the
+	// key unset, so review still writes it for older ones.
+	versionedDefault bool
 	// legacyKey is an older key the tool copies into key when key is
 	// unset, so a value there is the user's mode too.
 	legacyKey string
@@ -47,7 +50,9 @@ type reviewerOff struct {
 // settings file sync --scope user owns. Claude Code honors auto mode only from
 // user, policy, or flag settings.
 var nativeReviewers = map[string]nativeReviewer{
-	"claude": {name: "Claude Code auto mode", key: "permissions.defaultMode", value: "auto"},
+	"claude": {name: "Claude Code auto mode", key: "permissions.defaultMode", value: "auto",
+		defaultOn: "with Claude Code 2.1.283 or later", askValue: "default", versionedDefault: true,
+		off: &reviewerOff{key: "permissions.disableAutoMode", value: "disable", why: "Claude Code starts in Manual instead"}},
 	"codebuddy": {name: "CodeBuddy auto mode", key: "permissions.defaultMode", value: "auto", overrideEnv: "CODEBUDDY_CONFIG_DIR",
 		off: &reviewerOff{key: "permissions.disableAutoMode", value: "disable", why: "CodeBuddy starts in default instead"}},
 	"codex": {name: "Codex Auto-review", key: "approvals_reviewer", value: "auto_review",
@@ -188,10 +193,31 @@ func readReviewerState(tool, userHome string, state userState) (reviewerState, b
 	}
 	rs.have, rs.present = settingsLookup(rs.values, reviewer.key, g.settings.format)
 	rs.present = rs.present && rs.have != nil
-	rs.on = sameSetting(rs.have, reviewer.value) || (!rs.present && reviewer.defaultOn != "")
+	rs.on = sameSetting(rs.have, reviewer.value) || (!rs.present && reviewer.defaultOn != "" && !rs.offSet(g.settings.format))
 	recorded, owned := state.Settings[tool][reviewer.key]
 	rs.written = rs.on && owned && sameSetting(recorded, rs.have)
 	return rs, true, nil
+}
+
+// offSet reports that the file holds the value that keeps the reviewer
+// from running.
+func (rs reviewerState) offSet(format string) bool {
+	off := rs.reviewer.off
+	if off == nil {
+		return false
+	}
+	have, ok := settingsLookup(rs.values, off.key, format)
+	return ok && sameSetting(have, off.value)
+}
+
+// askSettingKey is where a home settings spec sets the reviewer key to
+// show prompts: permissions.default-mode where the tool maps it, else
+// the key under x-<tool>.
+func askSettingKey(tool, key string) string {
+	if userTargets[tool].settings.permissionMode == key {
+		return "permissions.default-mode"
+	}
+	return "x-" + tool + "." + key
 }
 
 // notes say what keeps the reviewer from matching mode: the key missing
@@ -204,6 +230,10 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 	switch {
 	case mode == config.ApprovalsReview && !rs.present && r.defaultOn == "":
 		notes = append(notes, fmt.Sprintf("%s is off: %s is not set in %s; run sync --scope user to write %s", r.name, r.key, rs.path, want))
+	case mode == config.ApprovalsReview && !rs.present && !rs.on:
+		// The note on the value that turns the reviewer off says why.
+	case mode == config.ApprovalsReview && !rs.present && r.versionedDefault:
+		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; run sync --scope user to write %s for older releases", r.name, r.defaultOn, r.key, rs.path, want))
 	case mode == config.ApprovalsReview && !rs.on:
 		notes = append(notes, fmt.Sprintf("%s is off: %s is %s in %s, not %s", r.name, r.key, settingsValueText(r.key, rs.have), rs.path, want))
 	case mode != config.ApprovalsReview && rs.written && homeMode == config.ApprovalsReview:
@@ -214,8 +244,8 @@ func (rs reviewerState) notes(tool, mode, homeMode string) []string {
 		// The tool has left no trace on this machine, so its default
 		// mode is not worth a note.
 	case mode != config.ApprovalsReview && rs.on && !rs.present:
-		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; to see prompts, set x-%s.%s to %s in a home settings spec",
-			r.name, r.defaultOn, r.key, rs.path, tool, r.key, settingsValueText(r.key, r.askValue)))
+		notes = append(notes, fmt.Sprintf("%s is on %s while %s is unset in %s; to see prompts, set %s to %s in a home settings spec",
+			r.name, r.defaultOn, r.key, rs.path, askSettingKey(tool, r.key), settingsValueText(r.key, r.askValue)))
 	case mode != config.ApprovalsReview && rs.on && tool != "claude":
 		// Auto mode is Claude Code's own starting mode, so a value set by
 		// hand there is not worth a note.

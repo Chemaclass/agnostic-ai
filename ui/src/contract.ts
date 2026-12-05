@@ -1269,7 +1269,7 @@ export interface SettingsView {
     modeFile: string
     companion: boolean
     companionUnavailable?: boolean
-    companionSetup?: Record<string, 'install' | 'trust' | 'disabled' | 'reviewer' | 'unavailable'>
+    companionSetup?: Record<string, 'install' | 'trust' | 'retrust' | 'disabled' | 'reviewer' | 'unavailable'>
     overrides: { tools: number; projects: number; alwaysAsk: number }
     /** Keys of the shared file that the local block hides. */
     shadowed: string[]

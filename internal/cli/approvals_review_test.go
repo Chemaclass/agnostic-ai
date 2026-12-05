@@ -2,6 +2,7 @@ package cli
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,4 +131,50 @@ func writeCodexReviewerOn(t *testing.T, source string) {
 	t.Helper()
 	t.Setenv("CODEX_HOME", "")
 	writeFile(t, filepath.Join(filepath.Dir(source), ".codex", "config.toml"), "approvals_reviewer = \"auto_review\"\n")
+}
+
+// Claude Code 2.1.283 and later start in auto mode when no settings file
+// sets permissions.defaultMode, so an unset key is the reviewer on.
+func TestApprovalsStatus_ClaudeAutoModeIsItsOwnDefault(t *testing.T) {
+	home := approvalsUserHome(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: ask\n")
+
+	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	if len(claude.Notes) != 0 {
+		t.Errorf("claude notes with no ~/.claude folder: %q", claude.Notes)
+	}
+
+	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"model": "opus"}`)
+	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
+	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "2.1.283") || !strings.Contains(claude.Notes[0], `permissions.default-mode to "default"`) {
+		t.Errorf("claude notes under ask: %q", claude.Notes)
+	}
+
+	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: review\n")
+	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
+	if claude.Effective != config.ApprovalsReview || claude.Route != "Claude Code auto mode" {
+		t.Errorf("an unset key reads as off under review: %+v", claude)
+	}
+	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "2.1.283") || !strings.Contains(claude.Notes[0], "sync --scope user") {
+		t.Errorf("claude notes under review: %q", claude.Notes)
+	}
+}
+
+func TestApprovalsStatus_ClaudeDisableAutoModeStopsTheReviewer(t *testing.T) {
+	home := approvalsUserHome(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	writeHomeApprovals(t, filepath.Join(home, ".agnostic-ai"), "targets: [claude]\napprovals:\n  mode: review\n")
+	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"disableAutoMode": "disable"}}`)
+
+	claude := toolStatus(t, approvalsStatusJSON(t), "claude")
+	if claude.Effective != config.ApprovalsAsk || !slices.ContainsFunc(claude.Notes, func(note string) bool { return strings.Contains(note, "permissions.disableAutoMode") }) {
+		t.Errorf("claude with auto mode disabled and no key: %+v", claude)
+	}
+
+	writeFile(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions": {"defaultMode": "auto", "disableAutoMode": "disable"}}`)
+	claude = toolStatus(t, approvalsStatusJSON(t), "claude")
+	if len(claude.Notes) != 1 || !strings.Contains(claude.Notes[0], "permissions.disableAutoMode") || !strings.Contains(claude.Notes[0], "Manual") {
+		t.Errorf("claude notes with auto mode disabled: %q", claude.Notes)
+	}
 }

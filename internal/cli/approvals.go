@@ -248,6 +248,7 @@ const approvalHookCommand = "agnostic-ai hook approve"
 const (
 	codexPermissionDisabled  = "the Codex permission entry is disabled"
 	codexPermissionUntrusted = "Codex has not trusted the hook"
+	codexPermissionModified  = "the Codex permission entry changed since you trusted it"
 )
 
 // approvalHookProblem says why tool's approvals hook cannot answer yet:
@@ -324,8 +325,11 @@ func approvalHookProblem(tool string) string {
 	}
 	for _, f := range findings {
 		if f.Event == "PermissionRequest" && strings.Contains(f.Hook, approvalHookCommand) {
-			if f.Status == "disabled" {
+			switch f.Status {
+			case "disabled":
 				return codexPermissionDisabled + "; open /hooks in Codex to enable it"
+			case "modified":
+				return codexPermissionModified + "; open /hooks in Codex to trust it again"
 			}
 			return codexPermissionUntrusted + "; open /hooks in Codex to trust it"
 		}

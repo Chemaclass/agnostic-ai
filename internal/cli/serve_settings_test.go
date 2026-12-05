@@ -238,6 +238,12 @@ func TestSettings_CompanionShowsInstalledButInactivePermissionSetup(t *testing.T
 		t.Errorf("disabled Codex companion setup = %q, want disabled", got)
 	}
 
+	writeFile(t, filepath.Join(codexHome, "config.toml"), fmt.Sprintf("[hooks.state.%q]\ntrusted_hash = \"sha256:0000\"\n", key))
+	_, doc = getSettings(t, h, "")
+	if got := doc.Approvals.CompanionSetup["codex"]; got != "retrust" {
+		t.Errorf("Codex companion setup after the entry changed = %q, want retrust", got)
+	}
+
 	writeFile(t, filepath.Join(source, config.ConfigFileName), "version: 1\nbuiltins: [approvals]\napprovals:\n  companion: true\n  tools:\n    codex: review\n")
 	_, doc = getSettings(t, h, "")
 	if got := doc.Approvals.CompanionSetup["codex"]; got != "reviewer" {
