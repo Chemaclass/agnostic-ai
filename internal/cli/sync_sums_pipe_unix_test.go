@@ -15,6 +15,8 @@ import (
 // The sums sync records read each spec and skill file again after the
 // load, so a pipe or device in a skill folder must not be waited on or
 // read to its end.
+// The device is /dev/null: the sum reads without a limit, so an endless
+// device would run away if the refusal regressed.
 func TestEntrySum_LeavesAPipeAndADeviceInASkillFolderUnread(t *testing.T) {
 	dir := t.TempDir()
 	skill := filepath.Join(dir, "SKILL.md")
@@ -30,7 +32,7 @@ func TestEntrySum_LeavesAPipeAndADeviceInASkillFolderUnread(t *testing.T) {
 			_ = f.Close()
 		}
 	})
-	if err := os.Symlink("/dev/zero", filepath.Join(dir, "zero.sh")); err != nil {
+	if err := os.Symlink("/dev/null", filepath.Join(dir, "null.sh")); err != nil {
 		t.Skip(err)
 	}
 	done := make(chan string, 1)

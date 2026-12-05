@@ -267,7 +267,7 @@ func teamFieldValue(chosen spec.Entry, key string) (any, error) {
 	case overview.LocalLayer(chosen):
 		return nil, nil
 	}
-	data, err := os.ReadFile(chosen.Path)
+	data, err := spec.ReadFile(chosen.Path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", chosen.Path, err)
 	}
@@ -319,7 +319,7 @@ func tierGivesEffort(chosen spec.Entry, tiers map[string]config.ModelTier) (bool
 		_, personal := chosen.LocalMeta["effort"]
 		return !shared && !personal, nil
 	}
-	data, err := os.ReadFile(chosen.Path)
+	data, err := spec.ReadFile(chosen.Path)
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", chosen.Path, err)
 	}
@@ -413,7 +413,7 @@ func inheritedFieldText(where editAudience, chosen spec.Entry, file string, addr
 	if chosen.Path == "" || where == audiencePersonal && (!local || chosen.Base != nil) || where == audienceShared && local && chosen.Base == nil {
 		return nil
 	}
-	if data, err := os.ReadFile(file); err == nil {
+	if data, err := readRegular(file); err == nil {
 		var values map[string]any
 		if err := yaml.Unmarshal(data, &values); err != nil {
 			return nil

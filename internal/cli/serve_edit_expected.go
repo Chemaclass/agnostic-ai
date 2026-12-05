@@ -74,7 +74,7 @@ func (h *editHandler) checkBuiltinExpected(name string, reset bool, raw json.Raw
 		return err
 	}
 	_, local := h.builtinsConfigFiles()
-	data, err := os.ReadFile(local)
+	data, err := readRegular(local)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("%s: %w", local, err)
 	}

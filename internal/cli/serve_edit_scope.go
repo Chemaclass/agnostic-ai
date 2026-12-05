@@ -109,7 +109,7 @@ type builtinRequest struct {
 // matches the team list.
 func (h *editHandler) builtinsEdit(where editAudience, req builtinRequest) (string, func([]byte) ([]byte, error), error) {
 	team, local := h.builtinsConfigFiles()
-	localData, err := os.ReadFile(local)
+	localData, err := readRegular(local)
 	localMissing := os.IsNotExist(err)
 	if err != nil && !localMissing {
 		return "", nil, fmt.Errorf("%s: %w", local, err)
@@ -277,7 +277,7 @@ func overviewBuiltins(root string, userLevel bool) ([]string, bool) {
 	if err != nil {
 		return nil, false
 	}
-	data, err := os.ReadFile(local)
+	data, err := readRegular(local)
 	if err != nil {
 		return list, false
 	}
