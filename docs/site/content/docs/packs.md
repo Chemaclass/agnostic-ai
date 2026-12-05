@@ -35,6 +35,41 @@ Checked on 2026-10-03. Each repo keeps its skills in a root `skills/` directory.
 
 </details>
 
+## Packs from your dependencies
+
+A Composer or npm library can ship a pack inside its package. `packs discover` lists the packs your installed dependencies declare, and installs nothing:
+
+```bash
+agnostic-ai packs discover
+agnostic-ai packs discover --add acme/lib
+agnostic-ai sync
+```
+
+It reads `vendor/composer/installed.json` and `node_modules/.package-lock.json`, then each package's own `composer.json` or `package.json`. It runs no package manager and fetches nothing. For each pack it prints the package, the installed version, the pack folder, the specs it holds by kind, and every hook and MCP server command, since those run on your machine. `--json` prints the same report.
+
+`--add <package>` installs a pack as a local folder pack, named after the package with `/` replaced by `-` and a leading `@` dropped (`acme/lib` and `@acme/lib` become `acme-lib`). Its lockfile entry records the package and version, and `packs list` shows them. `--add` stops on a pack that holds hooks until you pass `--allow-hooks`, and on a pack name another installed pack or another named package already holds. Name several packages with `--add a,b` or a repeated `--add`; there is no form that adds every pack.
+
+After `composer update` or `npm update`, run `packs update`: it copies the pack again and prints the old and new version. It stops when the package moved its pack folder or added a hook, and names the `packs discover --add` command to run after you review it.
+
+A fresh clone has no `vendor/` or `node_modules/`. Install your dependencies first, then the packs, then sync:
+
+```bash
+composer install    # or npm ci
+agnostic-ai packs update
+agnostic-ai sync
+```
+
+A Composer path repository or `npm link` installs the package as a link to a folder outside the project. `packs discover` reads it and says so, and `packs update` skips such a pack, since the lockfile cannot prove where the link leads. Run `packs discover --add <package>` again to refresh it.
+
+<details>
+<summary>What discover refuses</summary>
+
+Install records come with the project, so `discover` checks what they name. It refuses an install path that is absolute or leads outside the project, a package name or version that Composer or npm do not write, a record over 32 MiB, and a manifest over 1 MiB. It refuses a pack folder that holds `..`, starts with a slash, a drive letter, or `-`, or is a link that leads outside the package, and a pack holding a link that leads outside the pack. A refused package prints with `!` and its reason. A record that cannot be read prints its reason and makes `discover` exit 1. Characters a terminal would act on are printed escaped.
+
+Only top-level packages of `node_modules` are read, and only the Composer 2 record in `vendor/`. A custom `vendor-dir` is not read.
+
+</details>
+
 ## Apply to a project without agnostic-ai
 
 Run `packs apply` from the project root to add a pack's MCP servers and skills to the tools already configured there.
@@ -73,7 +108,7 @@ agnostic-ai packs remove superpowers
 <details>
 <summary>What update refuses to install</summary>
 
-The lockfile comes from the repository, so `update` checks every entry before fetching replacements. It stops on a pack name that starts with a dot or is not a single folder name, on a Git source other than `https://`, `ssh://`, `git@host:path`, or a host path such as `github.com/foo/bar`, and on a [folder after `//`](#sources) that is not a path inside the repository. It skips a pack from a local folder outside the project and prints the `packs add` command that refreshes it; `packs update <name>` stops with that command instead. `packs add` refuses the same names and Git sources.
+The lockfile comes from the repository, so `update` checks every entry before fetching replacements. It stops on a pack name that starts with a dot or is not a single folder name, on a Git source other than `https://`, `ssh://`, `git@host:path`, or a host path such as `github.com/foo/bar`, and on a [folder after `//`](#sources) that is not a path inside the repository. It skips a pack from a local folder outside the project and prints the `packs add` command that refreshes it, or the `packs discover --add` command for a pack from a dependency; `packs update <name>` stops with that command instead. `packs add` refuses the same names and Git sources.
 
 If you interrupt a fetch, the installed pack and its lockfile entry stay as they were. The next `packs add` or `packs update` clears abandoned staging folders and restores a saved previous pack when it can identify the destination and that folder is missing. If recovery needs your help, the error names the folder with the saved pack.
 
@@ -147,7 +182,18 @@ A pack from a folder inside a repository keeps the folder in `source`:
 
 An older agnostic-ai reads the whole source as the repository, so its `packs update` fails in Git and installs nothing.
 
-Commit it so teammates and CI install the same commits. The packs folder stays out of Git, so a fresh clone has the lockfile but no packs: run `agnostic-ai packs update` there before `sync`. Until then, `sync`, `sync --check`, `doctor --fix`, `use`, and `upgrade --requires` stop and name the missing packs instead of removing the files those packs generated. A lockfile that does not parse stops them too.
+A pack from [`packs discover --add`](#packs-from-your-dependencies) records the package and its version:
+
+```yaml
+  - name: acme-lib
+    source: ./vendor/acme/lib/agents/pack
+    package: acme/lib
+    version: 1.2.0
+```
+
+An older agnostic-ai drops `package` and `version` when it writes the lockfile, and still copies the same folder.
+
+Commit it so teammates and CI install the same commits. The packs folder stays out of Git, so a fresh clone has the lockfile but no packs: run `agnostic-ai packs update` there before `sync`. When a pack comes from `vendor/` or `node_modules/`, install your dependencies first; the error says which command. Until then, `sync`, `sync --check`, `doctor --fix`, `use`, and `upgrade --requires` stop and name the missing packs instead of removing the files those packs generated. A lockfile that does not parse stops them too.
 
 </details>
 

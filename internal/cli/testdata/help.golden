@@ -3250,6 +3250,9 @@ Examples:
   # Install from a local directory
   agnostic-ai packs add ./path/to/pack
 
+  # List the packs your Composer and npm dependencies ship
+  agnostic-ai packs discover
+
   # List installed packs
   agnostic-ai packs list
 
@@ -3266,6 +3269,7 @@ Examples:
 Available Commands:
   add         Install a spec pack from a Git URL or local directory.
   apply       Add a pack's MCP servers and skills to local tool files.
+  discover    List the packs your Composer and npm dependencies ship.
   list        List installed spec packs.
   remove      Uninstall a spec pack.
   update      Reinstall packs at the commit recorded in the lockfile.
@@ -3291,6 +3295,9 @@ Examples:
   # Install from a local directory
   agnostic-ai packs add ./path/to/pack
 
+  # List the packs your Composer and npm dependencies ship
+  agnostic-ai packs discover
+
   # List installed packs
   agnostic-ai packs list
 
@@ -3307,6 +3314,7 @@ Examples:
 Available Commands:
   add         Install a spec pack from a Git URL or local directory.
   apply       Add a pack's MCP servers and skills to local tool files.
+  discover    List the packs your Composer and npm dependencies ship.
   list        List installed spec packs.
   remove      Uninstall a spec pack.
   update      Reinstall packs at the commit recorded in the lockfile.
@@ -3435,11 +3443,86 @@ Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs discover --help ===
+List the packs that installed dependencies declare, read from
+vendor/composer/installed.json and node_modules/.package-lock.json. For
+each pack it prints the package, its installed version, the pack folder,
+the specs it holds by kind, and every hook and MCP server command, since
+those run on your machine. It reads files only: it runs no package
+manager, fetches nothing, and installs nothing.
+
+A Composer package declares its pack in its composer.json:
+
+  "extra": {"agnostic-ai": {"pack": "agents/pack"}}
+
+An npm package declares it in its package.json:
+
+  "agnostic-ai": {"pack": "agents/pack"}
+
+The pack folder is a path inside the package. "name" next to "pack" sets
+the pack name; without it the pack is named after the package, with /
+replaced by - and a leading @ dropped.
+
+--add installs the named packages' packs as local folder packs and
+records the package and version in agnostic.packs.lock, as packs add
+does. It refuses a pack with hooks unless --allow-hooks is given, and a
+pack name that another installed pack holds. Run agnostic-ai sync
+afterwards.
+
+Usage:
+  agnostic-ai packs discover [flags]
+
+Examples:
+  # List the packs your dependencies ship
+  agnostic-ai packs discover
+
+  # Install one of them, then write its specs to your tools
+  agnostic-ai packs discover --add acme/lib
+  agnostic-ai sync
+
+  # Install a pack that holds hooks, after reviewing them
+  agnostic-ai packs discover --add @acme/lib --allow-hooks
+
+Flags:
+      --add strings   Install the pack of each named package (Composer or npm name)
+      --allow-hooks   Let --add install a pack that holds hooks
+  -h, --help          help for discover
+      --json          Print the packs as JSON
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs discover usage ===
+Usage:
+  agnostic-ai packs discover [flags]
+
+Examples:
+  # List the packs your dependencies ship
+  agnostic-ai packs discover
+
+  # Install one of them, then write its specs to your tools
+  agnostic-ai packs discover --add acme/lib
+  agnostic-ai sync
+
+  # Install a pack that holds hooks, after reviewing them
+  agnostic-ai packs discover --add @acme/lib --allow-hooks
+
+Flags:
+      --add strings   Install the pack of each named package (Composer or npm name)
+      --allow-hooks   Let --add install a pack that holds hooks
+      --json          Print the packs as JSON
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
 === agnostic-ai packs list --help ===
 List the packs recorded in agnostic.packs.lock, one per line: the pack
 name, a tab, then its source. A Git pack shows source@ref, with HEAD for
 the default branch, and the first 8 characters of the recorded commit in
-parentheses. A local pack shows its path.
+parentheses. A local pack shows its path. A pack from packs discover
+--add ends with its package and version in parentheses.
 
 Usage:
   agnostic-ai packs list [flags]
