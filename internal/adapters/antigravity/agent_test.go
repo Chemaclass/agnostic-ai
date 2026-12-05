@@ -27,7 +27,7 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 			"description": "Audits code for security issues",
 			"tools":       []any{"Read", "Grep"},
 			"x-antigravity": map[string]any{
-				"tools": []any{"view_file", "grep_search"},
+				"tools": []any{"read_file", "run_command"},
 				"model": "pro",
 			},
 		},
@@ -44,8 +44,8 @@ func TestEmit_AgentsWriteNativeSubagentFiles(t *testing.T) {
 		// Only the author-declared x-antigravity vocabulary reaches
 		// `tools`. The vendor warns that an unmapped name "may cause the
 		// subagent process to hang during execution".
-		"  - view_file\n",
-		"  - grep_search\n",
+		"  - read_file\n",
+		"  - run_command\n",
 		"auditor body",
 	} {
 		if !strings.Contains(got, want) {
@@ -108,6 +108,27 @@ func TestEmit_FlashLitePluginAgentTier(t *testing.T) {
 		got := adaptertest.ReadFile(t, filepath.Join(dir, ".agents/plugins/probe/agents", entry.Name, "agent.md"))
 		if !strings.Contains(got, "model: flash_lite\n") {
 			t.Errorf("%s tier missing: %s", entry.Name, got)
+		}
+	}
+}
+
+func TestEmit_AgentToolsNoteNamesTheCurrentTools(t *testing.T) {
+	testutil.TempCwd(t)
+	buf := adaptertest.SwapNoteWarner(t)
+	entries := []spec.Entry{{Kind: spec.KindAgent, Name: "auditor", Body: "b", Meta: map[string]any{"description": "d", "tools": []any{"Read"}}}}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	emit.FlushCoverageNotes()
+	got := buf.String()
+	for _, want := range []string{"read_file", "edit_file", "write_file", "run_command"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("note lacks %q: %s", want, got)
+		}
+	}
+	for _, retired := range []string{"view_file", "replace_file_content"} {
+		if strings.Contains(got, retired) {
+			t.Errorf("note teaches the retired name %q: %s", retired, got)
 		}
 	}
 }

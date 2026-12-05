@@ -81,8 +81,8 @@
 // the pre-plural rules path.
 //
 // A generic `tools` list never reaches that file. Antigravity's
-// vocabulary is its own (`view_file`, `replace_file_content`,
-// `grep_search`, `run_command`, ...) with zero name overlap with
+// vocabulary is its own (`read_file`, `write_file`, `edit_file`,
+// `run_command`, ...) with zero name overlap with
 // agnostic-ai's Claude-style set, and the same page warns: "Specifying
 // an unmapped or misspelled tool name in the `tools` list may cause the
 // subagent process to hang during execution." So it drops with a

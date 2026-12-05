@@ -32,16 +32,35 @@ func (Adapter) HookEvents() []string { return slices.Sorted(maps.Keys(hookEvents
 var matcherEvents = map[string]bool{"PreToolUse": true, "PostToolUse": true}
 
 // claudeToolNames are the Claude-style matcher values Antigravity does
-// not answer to. Its own tool vocabulary is its own (`view_file`,
-// `replace_file_content`, `grep_search`, `run_command`, ...) with no
-// name in common, so a matcher carried over from a Claude spec parses
-// as a valid regex and then matches nothing, the same trap openhands,
-// crush, and windsurf hit with their own vocabularies. No rename is
-// attempted: the vendor gives no mapping, and its subagent page warns
-// that an unmapped tool name can hang the process.
+// not answer to. Its matchers compare the active tool name verbatim
+// (`read_file`, `write_file`, `edit_file`, `run_command`, ...) and do
+// not rewrite the retired names, so a matcher carried over from a
+// Claude spec, or one written for a retired name, parses as a valid
+// regex and then matches nothing, the same trap openhands, crush, and
+// windsurf hit with their own vocabularies. No rename is attempted:
+// the vendor gives no mapping, and its subagent page warns that an
+// unmapped tool name can hang the process.
 var claudeToolNames = map[string]bool{
 	"Bash": true, "Read": true, "Write": true, "Edit": true,
 	"Glob": true, "Grep": true, "WebFetch": true, "WebSearch": true,
+}
+
+// retiredToolNames are the legacy names the hooks page says matchers no
+// longer rewrite to the active ones.
+var retiredToolNames = map[string]bool{"view_file": true, "write_to_file": true, "replace_file_content": true}
+
+// staleMatcher reports a matcher that is a Claude tool name or lists a
+// retired Antigravity one among its alternatives.
+func staleMatcher(matcher string) bool {
+	if claudeToolNames[matcher] {
+		return true
+	}
+	for _, name := range strings.Split(matcher, "|") {
+		if retiredToolNames[strings.TrimSpace(name)] {
+			return true
+		}
+	}
+	return false
 }
 
 // hookHandler mirrors one object in a Hook Handler Fields table row set:
@@ -172,7 +191,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 			event:    event,
 		}
 		if matcherEvents[event] {
-			if claudeToolNames[matcher] {
+			if staleMatcher(matcher) {
 				claudeMatchers++
 			}
 			def.payload = []hookGroup{{Matcher: matcher, Hooks: handlers}}
@@ -192,7 +211,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 	notes.FieldNoOp(target, spec.KindHook, "event", otherEvents,
 		"Antigravity documents six events (PreToolUse, PostToolUse, SessionStart, PreInvocation, PostInvocation, Stop); any other name has no handler in hooks.json")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
-		"Antigravity's own tool names are its own (view_file, replace_file_content, grep_search, run_command), not Claude's; a Claude-style matcher parses but matches nothing")
+		"Antigravity matches the active tool names verbatim (read_file, write_file, edit_file, run_command, ...) and does not rewrite the retired view_file, write_to_file or replace_file_content, so a Claude-style or retired name parses but matches nothing")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", ignoredMatchers,
 		"SessionStart, PreInvocation, PostInvocation and Stop take a handler list directly and Antigravity ignores the matcher there")
 

@@ -346,7 +346,7 @@ For `PreCompact` and `PostCompact`, pass `--payload <file>` with `"trigger": "ma
 ### Antigravity sample events
 
 {% <details summary="Events for Antigravity"> %}
-`--bash` calls `run_command`; `--edit` calls `write_to_file`, `replace_file_content`, or `multi_replace_file_content`. Antigravity has no prompt event; `PreInvocation`, `PostInvocation`, and `Stop` take `--payload`. The matcher must match the whole tool name; empty or `*` matches everything.
+`--bash` calls `run_command`; `--edit` calls `write_file` (arguments `Path`, `Content`, `Overwrite`, `Append`) or `edit_file` (`Path`, `Target`, `Replacement`), whichever the matcher matches first. Matchers compare the active tool name verbatim, so the retired names `view_file`, `write_to_file`, and `replace_file_content` match nothing. Antigravity has no prompt event; `PreInvocation`, `PostInvocation`, and `Stop` take `--payload`. The matcher must match the whole tool name; empty or `*` matches everything.
 {% </details> %}
 
 ### Copilot sample events

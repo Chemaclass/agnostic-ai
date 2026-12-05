@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Sources: antigravity.google/docs/hooks?tab=ide (rechecked 2026-11-14) and
+// Sources: antigravity.google/docs/hooks?tab=ide (rechecked 2026-12-05) and
 // the CLI v1.5.4 entry of antigravity.google/docs/changelog (2026-11-10).
 // Documented there:
 //   - Payload: "Hooks receive input through stdin as JSON and return
@@ -25,11 +25,16 @@ import (
 //     event name itself, which is already Antigravity's native one, and
 //     toolCall.id is the fixed toolUseID, so a PostToolUse call matches
 //     its PreToolUse call.
-//   - Tools: "run_command : Propose a Bash command to run. Arguments :
-//     CommandLine , Cwd , WaitMsBeforeAsync"; "write_to_file : Create new
-//     files. Arguments : TargetFile , Overwrite , CodeContent ,
-//     Description"; replace_file_content and multi_replace_file_content
-//     list theirs too.
+//   - Tools: "run_command : Execute a shell command. Arguments :
+//     CommandLine , WaitMsBeforeAsync , IsDaemon (optional), ..."; "write_file
+//     : Create, overwrite, or append to a file. Arguments : Path , Content ,
+//     Overwrite (optional), Append (optional)"; "edit_file : Replace text in
+//     an existing file. Arguments : Path , Target , Replacement".
+//   - Tool names: "Hook matchers compare against the active tool name
+//     verbatim ( read_file , write_file , edit_file ) and do not rewrite
+//     retired legacy names ( view_file , write_to_file ,
+//     replace_file_content )." The page names no release that still sends a
+//     retired name, so hook run builds only the current ones.
 //   - Matcher: "you can use a regular expression in the matcher field";
 //     `""` or `"*"` match all tools, and `"run_command"` matches "exactly
 //     run_command", so hook run anchors it.
@@ -51,7 +56,7 @@ var antigravityDecisions = []string{"allow", "auto_approve", "deny", "ask", "for
 
 // antigravityEditTools are the file tools whose arguments the page lists,
 // in the order --edit tries them.
-var antigravityEditTools = []string{"write_to_file", "replace_file_content", "multi_replace_file_content"}
+var antigravityEditTools = []string{"write_file", "edit_file"}
 
 // antigravityMatches anchors the matcher, since "run_command" matches
 // "exactly run_command". A matcher that does not compile leaves the
@@ -88,21 +93,17 @@ func buildAntigravity(event, matcher, root string, in Input) (Payload, error) {
 	if in.Bash != "" {
 		p.Trigger = "run_command"
 		p.Fires, err = antigravityMatches(matcher, p.Trigger)
-		args = map[string]any{"CommandLine": in.Bash, "Cwd": root, "WaitMsBeforeAsync": 0}
+		args = map[string]any{"CommandLine": in.Bash, "WaitMsBeforeAsync": 0}
 	} else {
 		p.Trigger, p.Fires, err = firstMatch(antigravityMatches, matcher, antigravityEditTools)
 		file := absPath(root, in.Edit)
-		args = map[string]any{"TargetFile": file, "Description": "", "Instruction": ""}
+		args = map[string]any{"Path": file}
 		switch p.Trigger {
-		case "write_to_file":
+		case "write_file":
 			_, statErr := os.Stat(file)
-			delete(args, "Instruction")
-			args["Overwrite"], args["CodeContent"] = statErr == nil, ""
-		case "replace_file_content":
-			args["AllowMultiple"], args["TargetContent"], args["ReplacementContent"] = false, "", ""
-			args["StartLine"], args["EndLine"] = 1, 1
+			args["Content"], args["Overwrite"], args["Append"] = "", statErr == nil, false
 		default:
-			args["ReplacementChunks"] = []any{}
+			args["Target"], args["Replacement"] = "", ""
 		}
 	}
 	if err != nil {

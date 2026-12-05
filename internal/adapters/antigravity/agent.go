@@ -47,7 +47,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 		}
 	}
 	sess.ReportEntryNotes(droppedTools, func(agents []spec.Entry) {
-		sess.Notes().NoteAgentToolsNoOp(target, agents, "Antigravity's tool vocabulary (view_file, run_command, ...) shares no name with agnostic-ai's, and the vendor warns an unmapped name can hang the subagent; set x-antigravity.tools directly")
+		sess.Notes().NoteAgentToolsNoOp(target, agents, "Antigravity's tool vocabulary (read_file, write_file, edit_file, run_command, ...) shares no name with agnostic-ai's, and the vendor warns an unmapped name can hang the subagent; set x-antigravity.tools directly")
 	})
 	sess.ReportEntryNotes(droppedModel, func(agents []spec.Entry) {
 		sess.Notes().FieldNoOp(target, spec.KindAgent, "model", len(agents), "Antigravity's model field is the tier enum inherit/flash_lite/flash/pro, not a model ID")
@@ -70,8 +70,8 @@ type agentDrops struct {
 // `---` delimiter defines the subagent's system prompt."
 //
 // A generic `tools` list never reaches the file. Antigravity's own
-// vocabulary is `view_file`, `replace_file_content`, `grep_search`,
-// `run_command` and friends, sharing no name with agnostic-ai's
+// vocabulary is `read_file`, `write_file`, `edit_file`, `run_command`
+// and friends, sharing no name with agnostic-ai's
 // Claude-style set, and the page carries a boxed warning: "Specifying
 // an unmapped or misspelled tool name in the `tools` list may cause the
 // subagent process to hang during execution." `x-antigravity.tools` is
