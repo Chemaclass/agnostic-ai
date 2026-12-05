@@ -3266,7 +3266,9 @@ Examples:
 Available Commands:
   add         Install a spec pack from a Git URL or local directory.
   apply       Add a pack's MCP servers and skills to local tool files.
+  check       Validate a pack folder and show what each tool gets from it.
   list        List installed spec packs.
+  new         Create a pack folder to fill in.
   remove      Uninstall a spec pack.
   update      Reinstall packs at the commit recorded in the lockfile.
 
@@ -3307,7 +3309,9 @@ Examples:
 Available Commands:
   add         Install a spec pack from a Git URL or local directory.
   apply       Add a pack's MCP servers and skills to local tool files.
+  check       Validate a pack folder and show what each tool gets from it.
   list        List installed spec packs.
+  new         Create a pack folder to fill in.
   remove      Uninstall a spec pack.
   update      Reinstall packs at the commit recorded in the lockfile.
 
@@ -3435,6 +3439,43 @@ Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs check --help ===
+Validate a local pack folder without a project: no agnostic-ai.yaml is needed, and nothing is written to the folder or the current directory. It parses the specs as validate does, reports the findings lint reports, then lists for every tool the parts of the pack it would get from sync and the parts it would leave out, with the reason. Exit code 1 on an error finding or when a link leaves the pack folder. A pack's MCP commands and hooks are read, never run.
+
+Usage:
+  agnostic-ai packs check <folder> [flags]
+
+Examples:
+  agnostic-ai packs check ./agents-pack
+  agnostic-ai packs check ./agents-pack --targets claude,cursor
+  agnostic-ai packs check ./agents-pack --json
+
+Flags:
+  -h, --help              help for check
+      --json              Print the result as JSON
+      --targets strings   Tool names separated by commas (default: every tool)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs check usage ===
+Usage:
+  agnostic-ai packs check <folder> [flags]
+
+Examples:
+  agnostic-ai packs check ./agents-pack
+  agnostic-ai packs check ./agents-pack --targets claude,cursor
+  agnostic-ai packs check ./agents-pack --json
+
+Flags:
+      --json              Print the result as JSON
+      --targets strings   Tool names separated by commas (default: every tool)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
 === agnostic-ai packs list --help ===
 List the packs recorded in agnostic.packs.lock, one per line: the pack
 name, a tab, then its source. A Git pack shows source@ref, with HEAD for
@@ -3460,6 +3501,41 @@ Usage:
 
 Examples:
   agnostic-ai packs list
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs new --help ===
+Create a pack folder with a skill, an MCP server that starts with command candidates, and a README for the library's users. It needs no project and writes only inside <folder>, which must not exist or must be empty. Existing files are never replaced. The skill and the server are named after the folder; --name sets another name. Run packs check on the folder next.
+
+Usage:
+  agnostic-ai packs new <folder> [flags]
+
+Examples:
+  agnostic-ai packs new ./agents-pack
+  agnostic-ai packs new ./agents-pack --name acme
+  agnostic-ai packs check ./agents-pack
+
+Flags:
+  -h, --help          help for new
+      --name string   Name of the skill and the MCP server (default: the folder name)
+
+Global Flags:
+      --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default
+  -q, --quiet            Suppress non-error output
+  -v, --verbose count    Increase output verbosity
+=== agnostic-ai packs new usage ===
+Usage:
+  agnostic-ai packs new <folder> [flags]
+
+Examples:
+  agnostic-ai packs new ./agents-pack
+  agnostic-ai packs new ./agents-pack --name acme
+  agnostic-ai packs check ./agents-pack
+
+Flags:
+      --name string   Name of the skill and the MCP server (default: the folder name)
 
 Global Flags:
       --profile string   Write a runtime/pprof CPU profile of the run to this file (or set AGNOSTIC_AI_PROFILE); off by default

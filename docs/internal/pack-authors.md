@@ -4,7 +4,7 @@
 
 A pack is a Git repository or local directory with the same source layout as an agnostic-ai project. Install it with `agnostic-ai packs add` to use its specs as project defaults.
 
-Start with one spec. Publish a version tag and test installation in a temporary project with the command under [Versioning](#versioning).
+Run `agnostic-ai packs new ./my-pack` for a skill, an MCP server and a README to edit, or start with one spec. Publish a version tag and test installation in a temporary project with the command under [Versioning](#versioning).
 
 ## Layout
 
@@ -18,6 +18,10 @@ Start with one spec. Publish a version tag and test installation in a temporary 
 ```
 
 Leave out empty directories. The loader uses the default directory names without an `agnostic-ai.yaml`.
+
+## Check before you publish
+
+Run `agnostic-ai packs check ./my-pack` from any folder, with or without a project. It reports the findings of `validate` and `lint` (exit 1 on an error, as `lint` does) and lists for each tool which specs it gets from `sync` and which it leaves out, with the reason. Use `--targets` to look at some tools and `--json` in CI. It stops on a link that leaves the pack folder, as `packs add` does, and it never runs a command from the pack.
 
 ## Spec content
 
