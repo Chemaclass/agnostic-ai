@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 
@@ -55,9 +54,7 @@ func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 		}
 	}
 	if jsonOut {
-		enc := json.NewEncoder(cmd.OutOrStdout())
-		enc.SetIndent("", "  ")
-		return enc.Encode(report)
+		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s %s\n", selected.Kind, selected.Name)

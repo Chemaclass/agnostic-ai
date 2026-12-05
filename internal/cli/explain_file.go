@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -433,9 +432,7 @@ func runExplainForFile(cmd *cobra.Command, cfg *config.Config, bundle spec.Bundl
 		if report.Instructions == nil {
 			report.Instructions = []fileContextItem{}
 		}
-		enc := json.NewEncoder(cmd.OutOrStdout())
-		enc.SetIndent("", "  ")
-		return enc.Encode(report)
+		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "%s (%s)\n", report.File, report.Target)

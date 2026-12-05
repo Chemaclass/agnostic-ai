@@ -17,6 +17,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // WriteFile creates parent directories as needed and writes content to path.
@@ -308,7 +309,7 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 				return err
 			}
 		}
-		s.dryRunPrintf("--- %s ---\n%s\n", path, preview.Display(path, content).Text)
+		s.dryRunPrintf("--- %s ---\n%s\n", term.Printable(path), preview.Display(path, content).Text)
 		return nil
 	}
 	if generatedOnly && !detailing {

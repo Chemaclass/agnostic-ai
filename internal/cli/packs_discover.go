@@ -738,21 +738,7 @@ func printableList(items []string) string {
 // controls, which encoding/json leaves as they are and a terminal may act
 // on, are escaped.
 func printDiscoverJSON(out io.Writer, report discoverReport) error {
-	data, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return err
-	}
-	var b strings.Builder
-	for _, r := range string(data) {
-		if r == 0x7f || (r >= 0x80 && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
-			_, _ = fmt.Fprintf(&b, `\u%04x`, r)
-			continue
-		}
-		b.WriteRune(r)
-	}
-	b.WriteByte('\n')
-	_, err = io.WriteString(out, b.String())
-	return err
+	return writeEscapedJSON(out, report)
 }
 
 // addDiscoveredPacks installs the packs of the named packages. Every
