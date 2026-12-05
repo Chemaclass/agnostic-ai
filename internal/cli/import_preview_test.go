@@ -277,7 +277,9 @@ func TestCopyImportPreviewTree_KeepsInProjectSymlinksAndSkipsGit(t *testing.T) {
 
 // The copy turns a link leaving the project into a regular file, yet an
 // `import all` preview must still skip it, as the real run does.
-func TestPlanImportPreview_ImportAllNotesEntryFileLinkedOutsideTheProject(t *testing.T) {
+// The preview of `import all` stops on an entry file linked outside the
+// project, as the import does (#4566).
+func TestPlanImportPreview_ImportAllStopsOnAnEntryFileLinkedOutsideTheProject(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "CLAUDE.md")
 	writeFile(t, outside, "# elsewhere\n")
 	dir := t.TempDir()
@@ -287,14 +289,13 @@ func TestPlanImportPreview_ImportAllNotesEntryFileLinkedOutsideTheProject(t *tes
 		t.Skipf("symlinks unsupported: %v", err)
 	}
 	testutil.Chdir(t, dir)
-	out := captureSummary(t)
+	silence(t)
 
-	if _, err := planImportPreview([]string{"all"}); err != nil {
-		t.Fatalf("preview: %v", err)
+	if _, err := planImportPreview([]string{"all"}); err == nil {
+		t.Fatal("the preview followed an entry file linked outside the project")
 	}
-
-	if got := strings.Count(out.String(), "skipped CLAUDE.md"); got != 1 {
-		t.Errorf("noted the skipped entry file %d times, want once:\n%s", got, out.String())
+	if _, err := os.Stat(filepath.Join(dir, ".agnostic-ai", "AGNOSTIC_AI.md")); !os.IsNotExist(err) {
+		t.Errorf("the preview wrote to the project: %v", err)
 	}
 }
 

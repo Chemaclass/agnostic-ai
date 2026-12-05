@@ -33,7 +33,9 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 {% <details summary="import all, entry files, and what user-level import reads"> %}
 
 - `import all` detects tools from config files and directories. A detected tool with no importer prints `skipping <tool>`. `all` cannot combine with other sources.
-- An entry file, skill folder, or command, agent or rule file or folder that links outside the project is skipped with a `skipped <path>` note. When you name the tool (`import claude`), import follows an entry file, command, agent or rule link.
+- A tool file the import reads that is a link leading outside the project, into a `.git` folder, or to a file Git ignores, such as `CLAUDE.md` linked to `.env`, stops the import before it writes anything, as `sync` stops on such a spec. The error names the link and where it leads. This holds for every tool, named or found by `import all`. A link inside the project still imports.
+- The check covers the folders and files of every tool, so a bad link in `.claude/` also stops `import cursor`.
+- A linked folder, such as a skills folder shared from your dotfiles, still imports, and links inside it follow the same rule. A folder link into a `.git` folder or to a folder Git ignores stops the import too. A skill folder linked outside the project is skipped with a `skipped <path>` note, and so is a command, agent or rule folder under `import all`.
 - Unedited sync output is skipped, so `import all` right after `sync` changes nothing.
 - `import all` (and `init --from all`) reads a root `AGENTS.md` last. It adds each `##` section that `.agnostic-ai/AGNOSTIC_AI.md` lacks and reports `merged <n> sections from AGENTS.md`. With no tool detected:
   - A hand-written root `AGENTS.md` becomes `.agnostic-ai/AGNOSTIC_AI.md` (`seeded from AGENTS.md`).

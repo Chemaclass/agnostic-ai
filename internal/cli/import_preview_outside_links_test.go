@@ -105,13 +105,13 @@ func TestImportPreview_StopsOnAFileLinkedOutOfTheProject(t *testing.T) {
 	}
 }
 
-// A file the import neither loads as a spec nor writes, such as a native
-// tool file, a note in the spec folder, a skill asset or a hook script,
-// still reaches the copy: a real import accepts it too, and the preview
-// prints none of its text.
+// A file the import neither loads as a spec nor writes, such as a note
+// in the spec folder, a skill asset or a hook script, still reaches the
+// copy: a real import accepts it too, and the preview prints none of its
+// text. A native tool file the import reads is refused (see
+// TestImport_StopsOnANativeFileLinkedWhereSyncRefuses).
 func TestImportPreview_KeepsALinkedFileTheImportDoesNotRead(t *testing.T) {
 	for _, rel := range []string{
-		".claude/rules/foo.md",
 		".agnostic-ai/memory/note.md",
 		".agnostic-ai/notes.md",
 		".agnostic-ai/rules/README.txt",
