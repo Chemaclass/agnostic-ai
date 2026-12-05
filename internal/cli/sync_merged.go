@@ -493,7 +493,7 @@ func printMergedRewrites(prev syncStateFile, written []string, keepEdits bool, u
 			if err := sess.PreviewSharedOutput(adapters.CapturedFile{Path: p, Content: content}); err != nil {
 				return err
 			}
-			fmt.Printf("--- %s ---\n%s\n", p, preview.Display(p, content).Text)
+			fmt.Printf("--- %s ---\n%s\n", printableArg(p), preview.Display(p, content).Text)
 		}
 	}
 	return nil

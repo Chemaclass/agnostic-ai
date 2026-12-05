@@ -790,7 +790,7 @@ func copyTree(ctx context.Context, src, dst string) error {
 			return err
 		}
 		if walkErr != nil {
-			return walkErr
+			return packPathError(path, walkErr)
 		}
 		rel, err := filepath.Rel(src, path)
 		if err != nil {
@@ -806,7 +806,10 @@ func copyTree(ctx context.Context, src, dst string) error {
 		}
 		target := filepath.Join(dst, rel)
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return packPathError(target, err)
+			}
+			return nil
 		}
 		// A link is read through, so one that leaves the pack would
 		// copy a file the pack does not hold, from anywhere on disk.
@@ -818,19 +821,19 @@ func copyTree(ctx context.Context, src, dst string) error {
 		// The type is read, through a link, before any open: opening a
 		// pipe waits for a writer.
 		if err := checkPackEntry(path); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return packPathError(path, err)
 		}
 		data, mode, err := readPackFile(path)
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return packPathError(path, err)
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
+			return packPathError(target, err)
 		}
 		// Keep the execute bits a skill script needs, and keep the copy
 		// writable by its owner.
 		if err := os.WriteFile(target, data, mode.Perm()|0o600); err != nil {
-			return fmt.Errorf("%s: %w", target, err)
+			return packPathError(target, err)
 		}
 		return nil
 	})
@@ -845,13 +848,13 @@ func checkPackLink(root, path, name, pack string) error {
 		return nil
 	}
 	if _, refused := errors.AsType[*config.LinkRefusal](err); !refused {
-		return err
+		return packPathError(name, err)
 	}
 	return packLinkRefusal(name, pack, err)
 }
 
 func packLinkRefusal(name, pack string, err error) error {
-	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", name, pack), err: err}
+	return &plainError{msg: fmt.Sprintf("%s is a link that leads outside the pack folder %s or into its Git folder; a pack is copied only from the files it holds", printableArg(name), printableArg(pack)), err: err}
 }
 
 // checkClonedPackLinks walks a pack fetched from source into dest and
@@ -878,7 +881,7 @@ func checkClonedPackLinks(source, dest string) error {
 			if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 				reason = pathErr.Err
 			}
-			return &plainError{msg: fmt.Sprintf("%s is a link that cannot be read (%v), so it cannot be checked", filepath.ToSlash(rel), reason), err: err}
+			return &plainError{msg: fmt.Sprintf("%s is a link that cannot be read (%v), so it cannot be checked", printableArg(filepath.ToSlash(rel)), reason), err: err}
 		}
 		// The pack is moved after this check, so a link that climbs out
 		// and comes back by the folder's own name would point elsewhere
@@ -940,7 +943,7 @@ func checkPackLinkTarget(root, path, rel, pack string) error {
 				}
 			}
 		}
-		return &plainError{msg: fmt.Sprintf("%s is a link whose target is missing or cannot be read in the pack %s; sync would fail reading it, so the pack is not installed", rel, pack)}
+		return &plainError{msg: fmt.Sprintf("%s is a link whose target is missing or cannot be read in the pack %s; sync would fail reading it, so the pack is not installed", printableArg(rel), printableArg(pack))}
 	}
 	return nil
 }

@@ -180,7 +180,7 @@ func packCheckSource(arg string) (string, error) {
 func checkPackFilesAreReadable(folder string) error {
 	return filepath.WalkDir(folder, func(path string, _ os.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			return walkErr
+			return packPathError(path, walkErr)
 		}
 		err := checkPackEntry(path)
 		if !errors.Is(err, errNotRegularEntry) {
@@ -190,7 +190,7 @@ func checkPackFilesAreReadable(folder string) error {
 		if relErr != nil {
 			rel = path
 		}
-		return fmt.Errorf("%s %w, so the pack cannot be read", filepath.ToSlash(rel), err)
+		return fmt.Errorf("%s %w, so the pack cannot be read", printableArg(filepath.ToSlash(rel)), err)
 	})
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // syncStateVersion identifies the on-disk schema of `.agnostic-ai/.sync-state`.
@@ -158,8 +159,11 @@ func readStateFile(projectRoot string) syncStateFile {
 var readStateBytes = os.ReadFile
 
 // emitAdapter is the entry point every render and write here takes, so a
-// test can count renders per target.
-var emitAdapter = adapters.EmitWithProvenance
+// test can count renders per target. A refusal names the spec file a
+// pack chose, which is quoted here once for every caller.
+var emitAdapter = func(sess *adapters.Session, a adapters.Adapter, b spec.Bundle, cfg *config.Config, dryRun bool) error {
+	return quoteRefusalPath(adapters.EmitWithProvenance(sess, a, b, cfg, dryRun))
+}
 
 // ledgerSnapshot is one read of the state file. The state file lists
 // every output, so a sync or check reads it once and asks this copy.
