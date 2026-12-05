@@ -4,6 +4,7 @@ package cli
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -73,8 +74,23 @@ func TestUseDryRun_LeavesOutALinkedNativeSkillAsset(t *testing.T) {
 				if strings.Contains(out, "would write .agnostic-ai/skills") || strings.Contains(out, linkedMarker) {
 					t.Errorf("the dry run imports the linked skill:\n%s", out)
 				}
+				before := useSnapshot(t, root)
 				if real, err := useOutput(t, "use", tc.tool); err != nil {
 					t.Fatalf("use %s: %v\n%s", tc.tool, err, real)
+				}
+				var planned, changed []string
+				for _, p := range plannedPaths(out) {
+					if strings.HasPrefix(p, ".agnostic-ai/") {
+						planned = append(planned, p)
+					}
+				}
+				for _, p := range useRunChanges(before, useSnapshot(t, root)) {
+					if strings.HasPrefix(p, ".agnostic-ai/") {
+						changed = append(changed, p)
+					}
+				}
+				if !slices.Equal(planned, changed) {
+					t.Errorf("the dry run plans %v under .agnostic-ai/, the real run changed %v", planned, changed)
 				}
 				if got := readFile(t, filepath.Join(root, ".agnostic-ai", "skills", "s.md")); got != tc.specs[".agnostic-ai/skills/s.md"] {
 					t.Errorf("the real run changed the flat skill spec: %q", got)
