@@ -700,6 +700,18 @@ func lintMCPMissingRequiredField(mcps []spec.Entry, targets ...string) []lintFin
 			})
 			continue
 		}
+		if url, _ := e.Meta["url"].(string); field == "command" && url != "" && e.Meta["type"] == nil {
+			out = append(out, lintFinding{
+				Code:     "LINT008",
+				Severity: lintError,
+				Path:     e.Path,
+				Message: fmt.Sprintf(
+					"MCP server %q has a `url:` and no `type:`, which reads as a stdio server with no command, so most targets write nothing for it; add `type: http`, `sse` or `ws`",
+					e.Name,
+				),
+			})
+			continue
+		}
 		out = append(out, lintFinding{
 			Code:     "LINT008",
 			Severity: lintError,

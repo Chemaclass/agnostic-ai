@@ -67,6 +67,24 @@ func TestImportVibe_NotesAgentNamedMain(t *testing.T) {
 	}
 }
 
+func TestImportVibe_NotesAgentNamedAfterAnApprovalPolicy(t *testing.T) {
+	testutil.TempCwd(t)
+	out := captureLogOut(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [vibe]\n")
+	writeFile(t, ".vibe/agents/ask.toml", "agent_type='subagent'\ndescription='Asker'\ninstructions='Review.'\n")
+	execCLI(t, "import", "vibe")
+	for _, want := range []string{".vibe/agents/ask.toml", "approval policy", "rename"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("import note lacks %q:\n%s", want, out.String())
+		}
+	}
+	cmd := NewRootCmd("test")
+	cmd.SetArgs([]string{"sync", "-t", "vibe"})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "approval policy") {
+		t.Fatalf("sync must stop on a policy-named agent: %v", err)
+	}
+}
+
 func TestImportVibe_RejectsNativeSettingsCredentialWithoutPrintingIt(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [vibe]\n")

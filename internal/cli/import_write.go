@@ -375,10 +375,12 @@ func (t *importTransaction) saveFile(path string) error {
 }
 
 // saveDirs records dir and each missing parent the run is about to create.
+// Only a path with no entry counts as missing: a link to a missing folder
+// is the user's, and the rollback must not remove it.
 func (t *importTransaction) saveDirs(dir string) {
 	var missing []string
 	for dir = filepath.Clean(dir); ; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
 			break
 		}
 		missing = append(missing, dir)
@@ -453,7 +455,9 @@ func (t *importTransaction) rollback() error {
 	dirs := slices.Clone(t.dirs)
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range dirs {
-		_ = os.Remove(dir)
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
+			_ = os.Remove(dir)
+		}
 	}
 	return errors.Join(errs...)
 }

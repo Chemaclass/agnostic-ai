@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/internal/emit"
@@ -18,11 +19,25 @@ const reservedAgentName = "main"
 
 func IsReservedAgentName(name string) bool { return strings.EqualFold(name, reservedAgentName) }
 
+// approvalPolicies are the values of default_approval_policy. A file named
+// after one overrides that policy instead of defining an agent, and only
+// ~/.vibe/agents/ may do that (docs.mistral.ai/vibe/code/cli/agents).
+var approvalPolicies = []string{"ask", "accept-edits", "smart-approve", "auto-approve"}
+
+// IsApprovalPolicyName reports whether an agent file with this name would
+// be read as an approval policy override.
+func IsApprovalPolicyName(name string) bool {
+	return slices.ContainsFunc(approvalPolicies, func(policy string) bool { return strings.EqualFold(name, policy) })
+}
+
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
 	for _, a := range agents {
 		path := filepath.Join(dir, a.Name+".toml")
 		if IsReservedAgentName(a.Name) {
 			return fmt.Errorf("vibe: agent %s: Vibe reserves the name main for hook matching and does not load %s; rename the agent", a.Name, path)
+		}
+		if IsApprovalPolicyName(a.Name) {
+			return fmt.Errorf("vibe: agent %s: Vibe reads %s as an override of the %s approval policy, not as an agent, and ignores it in a project; rename the agent", a.Name, path, strings.ToLower(a.Name))
 		}
 		if _, ok := a.Meta["can"]; ok {
 			native, reason := a.NativeToolsFor(target)
@@ -65,6 +80,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			doc["enabled_tools"] = list
 		}
 		maps.Copy(doc, native(a.Meta))
+		noteIgnoredApprovalKeys(sess, a, doc)
 		if v, ok := doc["enabled_tools"]; ok && len(stringsList(v)) == 0 {
 			return fmt.Errorf("vibe: agent %s empty enabled_tools would enable all tools", a.Name)
 		}
@@ -75,6 +91,45 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	return nil
 }
+
+// ignoredApprovalKeys are the approval settings Vibe 3.1.4 and later ignore
+// in an agent file and report as config issues
+// (docs.mistral.ai/vibe/code/cli/agents).
+var ignoredApprovalKeys = []string{"safety", "bypass_tool_permissions"}
+
+const ignoredApprovalReason = "Vibe ignores it in an agent file and reports a config issue; the approval policy sets what runs without asking"
+
+func noteIgnoredApprovalKeys(sess *emit.Session, a spec.Entry, doc map[string]any) {
+	var fields []string
+	for _, key := range ignoredApprovalKeys {
+		if _, ok := doc[key]; ok {
+			fields = append(fields, key)
+		}
+	}
+	if toolsSetAlways(doc["tools"]) {
+		fields = append(fields, `permission = "always"`)
+	}
+	if len(fields) == 0 {
+		return
+	}
+	sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
+		for _, field := range fields {
+			sess.Notes().FieldNoOp(target, spec.KindAgent, field, len(agents), ignoredApprovalReason)
+		}
+	})
+}
+
+func toolsSetAlways(v any) bool {
+	tools, _ := v.(map[string]any)
+	for _, tool := range tools {
+		table, _ := tool.(map[string]any)
+		if permission, _ := table["permission"].(string); strings.EqualFold(permission, "always") {
+			return true
+		}
+	}
+	return false
+}
+
 func native(meta map[string]any) map[string]any {
 	m, _ := meta["x-vibe"].(map[string]any)
 	return maps.Clone(nonNil(m))
