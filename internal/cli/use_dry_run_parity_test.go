@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -47,31 +49,59 @@ func useSnapshot(t *testing.T, root string) map[string]string {
 	out := map[string]string{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			if path != root && d != nil && d.IsDir() && errors.Is(err, fs.ErrPermission) {
+				return nil
+			}
 			return err
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
+		// An entry of a folder that lists but does not open cannot be
+		// looked at, so its name stands for it.
+		unreadable := func(err error) bool {
+			if errors.Is(err, fs.ErrPermission) {
+				out[rel] = "<unreadable>"
+				if d.IsDir() {
+					out[rel] = "<dir unreadable>"
+				}
+				return true
+			}
+			return false
+		}
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
 			target, err := os.Readlink(path)
+			if unreadable(err) {
+				return nil
+			}
 			if err != nil {
 				return err
 			}
 			out[rel] = "<link " + filepath.ToSlash(target) + ">"
 		case d.IsDir():
 			info, err := d.Info()
+			if unreadable(err) {
+				return nil
+			}
 			if err != nil {
 				return err
 			}
 			out[rel] = "<dir " + info.Mode().String() + ">"
 		default:
 			info, err := d.Info()
+			if unreadable(err) {
+				return nil
+			}
 			if err != nil {
 				return err
 			}
 			data, err := os.ReadFile(path)
+			if errors.Is(err, fs.ErrPermission) {
+				out[rel] = fmt.Sprintf("%s\n<unreadable, %d bytes, changed %d>", info.Mode(), info.Size(), info.ModTime().UnixNano())
+				return nil
+			}
 			if err != nil {
 				return err
 			}
