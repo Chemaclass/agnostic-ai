@@ -84,7 +84,7 @@ sync plan:
 nothing was written; run agnostic-ai use codex to write this plan
 ```
 
-A `use` that would fail prints `dry-run: agnostic-ai use <tool> would fail; nothing was written`, then the error, and exits 1. That includes a spec file the real run refuses to read, such as a link to a file Git ignores: the dry run checks each spec it reads against the file in your project, where Git answers, so it stops with the same message. `--dry-run` with `--quiet` is refused, since the plan is the whole output. In a new project the dry run asks the `.gitignore` question, as the real run does, because the answer changes the plan.
+A `use` that would fail prints `dry-run: agnostic-ai use <tool> would fail; nothing was written`, then the error, and exits 1. That includes a spec file the real run refuses to read, such as a link to a file Git ignores: the dry run checks each spec it reads against the file in your project, where Git answers, so it stops with the same message. It also leaves out what the real run leaves out: a skill asset that is a link, and a skill folder that is a link. `--dry-run` with `--quiet` is refused, since the plan is the whole output. In a new project the dry run asks the `.gitignore` question, as the real run does, because the answer changes the plan.
 
 A tool already in `targets` changes nothing, and an interrupted run finishes on the next try. A mistyped name suggests the closest one, and any other unknown name lists the tools `use` takes. With `--quiet`, `use` prints no list, and later runs do not print it for the tools that run added either. To remove a tool, edit `targets` by hand.
 
