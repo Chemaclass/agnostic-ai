@@ -117,6 +117,8 @@ agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme   # on
 agnostic-ai packs add ./path/to/pack
 agnostic-ai packs apply ./path/to/pack --targets claude,codex,cursor
 agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude   # one folder of a repository
+agnostic-ai packs new ./path/to/pack       # scaffold a pack, no project needed
+agnostic-ai packs check ./path/to/pack     # validate it and list what each tool gets
 agnostic-ai packs discover                 # packs your Composer and npm dependencies ship
 agnostic-ai packs discover --add acme/lib  # install one, recording its package and version
 agnostic-ai packs list
@@ -130,6 +132,8 @@ agnostic-ai packs remove superpowers
 `discover` reads `vendor/composer/installed.json` and `node_modules/.package-lock.json` and lists each declared pack with its version, folder, kinds, server commands, and what its hooks, environments and settings run. It installs nothing without `--add`, which refuses a pack holding those specs unless `--allow-hooks` is given. `--json` prints the report. It exits 1 when an install record cannot be read. [Packs from your dependencies](@/docs/packs.md#packs-from-your-dependencies)
 
 `apply` adds a pack's MCP servers and skills to project tool files when the project has no agnostic-ai config. `--dry-run` previews the native changes and server commands. `--remove` removes entries that still match the record for the pack. `--json` groups files and entries by target. [Apply a pack](@/docs/packs.md#apply-to-a-project-without-agnostic-ai)
+
+`new` creates a pack folder with a skill, an MCP server and a README, and refuses a folder that holds files. `check` works in a folder with no config: it lints the pack, lists per tool the specs it gets or leaves out with the reason, exits 1 on an error finding or a link leaving the folder, and writes nothing. `--targets` limits the tools and `--json` prints the same data. [Write and check a pack](@/docs/packs.md#write-and-check-a-pack)
 
 ## hook paths
 

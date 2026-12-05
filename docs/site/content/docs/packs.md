@@ -94,6 +94,19 @@ agnostic-ai packs apply ./vendor/acme/agents-pack --remove
 
 Apply uses `.agnostic-ai/applied/` to track the entries it wrote. When you adopt agnostic-ai with `use`, it imports your other entries and keeps the native files in place. Follow its output to remove the applied entries, run `packs add`, and sync the configured project. To automate apply, pass `--json`. Each target has a file list and entries with their actions. Apply exits 0 when it finishes and exits 1 on a conflict or other refusal.
 
+## Write and check a pack
+
+Run `packs new` to create a pack folder, then `packs check` to validate it before you publish. Neither needs an `agnostic-ai.yaml`.
+
+```bash
+agnostic-ai packs new ./agents-pack
+agnostic-ai packs check ./agents-pack
+```
+
+`packs new` writes a skill, an MCP server with [command candidates](@/docs/spec-format/mcps.md), and a README for your library's users. The folder must not exist or must be empty, and no existing file is replaced. The skill and the server take the folder's name; `--name` sets another one.
+
+`packs check` loads the folder with the same link rule as `packs add`, parses the specs as `validate` does, and prints the findings of `lint`. Then it lists for each tool the specs it gets from `sync` and the ones it leaves out, with the reason, so you can see that Cursor gets the server and the skill while Aider gets neither. Pass `--targets` to list some tools only. It exits 1 on an error finding, on a link that leaves the folder, or on a file such as a FIFO that cannot be read as a spec, and `--json` prints the same data. It writes nothing and runs no command from the pack. The folder name must be a valid pack name, so it cannot start with a dot. [CLI reference](@/docs/cli-reference/maintain.md#packs)
+
 ## List, update, remove
 
 ```bash
