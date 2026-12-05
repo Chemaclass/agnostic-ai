@@ -135,8 +135,10 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	var added, imported []string
 	err = withDiscardedStatus(func() error {
 		ctx := cmd.Context()
+		// The import's summary goes to the log withDiscardedStatus holds,
+		// which keeps its warnings.
 		output := outputFor(cmd)
-		output.out = io.Discard
+		output.out = logOut
 		cmd.SetContext(withRunOutput(ctx, output))
 		defer cmd.SetContext(ctx)
 		var err error
@@ -466,24 +468,59 @@ func committedSumIn(project string) func(string) string {
 	}
 }
 
-// withDiscardedStatus runs fn with standard output dropped and the
-// summary log held back, then prints the held lines except the ones that
-// report progress (see writePlanLines): the flow says what it did, and in
-// a preview it did nothing. Warnings on the log and standard error stay.
+// withDiscardedStatus runs fn with standard output and the summary log
+// held back in one file, so their lines keep their order, then prints the
+// held warnings (see warningLines) to the log: the flow says what it did,
+// and in a preview it did nothing, but its warnings hold for the real run
+// too. Standard error stays. Without a file to hold them in, standard
+// output is dropped and only the log is held.
 func withDiscardedStatus(fn func() error) error {
-	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		return fn()
-	}
-	defer func() { _ = devnull.Close() }()
-	var held bytes.Buffer
 	stdout, log := os.Stdout, logOut
-	os.Stdout, logOut = devnull, &held
-	defer func() {
-		os.Stdout, logOut = stdout, log
-		writePlanLines(log, held.Bytes())
+	var data []byte
+	runErr := func() error {
+		defer func() { os.Stdout, logOut = stdout, log }()
+		held, err := os.CreateTemp("", "agnostic-ai-use-plan-")
+		if err != nil {
+			devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = devnull.Close() }()
+			var heldLog bytes.Buffer
+			defer func() { data = heldLog.Bytes() }()
+			os.Stdout, logOut = devnull, &heldLog
+			return fn()
+		}
+		defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
+		defer func() { data, _ = os.ReadFile(held.Name()) }()
+		os.Stdout, logOut = held, held
+		return fn()
 	}()
-	return fn()
+	for _, line := range warningLines(string(data)) {
+		_, _ = fmt.Fprintln(log, line)
+	}
+	return runErr
+}
+
+// warningLines returns the warnings in out, in order: each line that
+// starts with "!", "warning:" or "note:", and the lines indented under it,
+// such as the files a warning lists, less a status line (an arrow).
+func warningLines(out string) []string {
+	var lines []string
+	depth := -1
+	for line := range strings.SplitSeq(out, "\n") {
+		text := strings.TrimSpace(line)
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		switch {
+		case strings.HasPrefix(text, "!") || strings.HasPrefix(text, "warning:") || strings.HasPrefix(text, "note:"):
+			lines, depth = append(lines, line), indent
+		case depth >= 0 && text != "" && indent > depth && !strings.HasPrefix(text, "\u2192"):
+			lines = append(lines, line)
+		default:
+			depth = -1
+		}
+	}
+	return lines
 }
 
 // previewTree maps each file of a preview copy, slash-separated and
