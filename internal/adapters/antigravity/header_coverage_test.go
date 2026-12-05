@@ -112,7 +112,7 @@ func kitSinkBundle() spec.Bundle {
 			Kind: spec.KindHook, Name: "fmt-go",
 			Meta: map[string]any{
 				"event":   "PostToolUse",
-				"matcher": "replace_file_content",
+				"matcher": "edit_file",
 				"command": "gofmt -w",
 			},
 		},

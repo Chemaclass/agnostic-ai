@@ -123,6 +123,9 @@ func collectHookScriptVariants(project, root string) (map[string][]hookScriptVar
 			if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
 				continue
 			}
+			if config.NamesFile(err) {
+				return nil, err
+			}
 			if err != nil {
 				return nil, fmt.Errorf("read %s: %w", path, err)
 			}

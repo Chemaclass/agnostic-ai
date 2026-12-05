@@ -278,7 +278,10 @@ func userInstructionLayers(source string, tiers map[string]config.ModelTier, rul
 	var layers []instructionLayer
 	for i, root := range []string{source, filepath.Join(source, "local")} {
 		path := filepath.Join(root, "AGNOSTIC_AI.md")
-		data, err := os.ReadFile(path)
+		data, err := config.ReadRegularFile(path, config.MaxFileBytes)
+		if config.NamesFile(err) {
+			return nil, config.ReadError(path, err)
+		}
 		if err != nil && !os.IsNotExist(err) {
 			return nil, fmt.Errorf("read %s: %w", path, err)
 		}

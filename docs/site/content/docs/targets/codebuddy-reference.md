@@ -108,7 +108,7 @@ Empty tool lists:
 
 - `model` maps to `model`. `effort` maps to `reasoningEffort` and accepts `minimal`, `low`, `medium`, `high`, `xhigh`, `max`.
 - Permission lists map to `permissions.allow/ask/deny`. `permissions.default-mode` maps to `permissions.defaultMode`.
-- Session retention maps to `cleanupPeriodDays` at user scope.
+- Session retention maps to `cleanupPeriodDays` at user scope. In CodeBuddy Code 2.189.0 and later, the limit marks sessions as expired and `codebuddy cleanup` removes them. Background cleanup only reclaims logs and traces ([session retention](@/docs/spec-format/settings-reference.md#session-retention)).
 - Voice has no documented native key.
 - Project `autoMode` and `permissions.defaultMode: auto` are rejected, because CodeBuddy ignores them there.
 - With no `permissions.default-mode` in a home settings spec, `approvals` set to `review` for CodeBuddy makes `sync --scope user` write `permissions.defaultMode: "auto"` to `~/.codebuddy/settings.json`. See [review through the tool's own reviewer](@/docs/global-configuration-reference.md#global-approvals-review).

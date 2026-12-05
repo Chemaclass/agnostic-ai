@@ -36,7 +36,9 @@ test('flow 6: GET /api/update reports, and Check for updates runs the real check
 test('flow 6: Open the dashboard starts agnostic-ai view --global and asks to open its unlock page', async ({ page }) => {
   await openPanel(page)
   const before = records('dashboard').length
+  const answer = page.waitForResponse((response) => response.url().endsWith('/api/dashboard') && response.request().method() === 'POST', { timeout: 30_000 })
   await page.getByRole('button', { name: 'Open the dashboard' }).click()
+  expect((await answer).status()).toBe(204)
   await expect.poll(() => records('dashboard').length, { timeout: 30_000 }).toBe(before + 1)
   const target = records('dashboard').at(-1).value
   note(`dashboard would open: ${target}`)

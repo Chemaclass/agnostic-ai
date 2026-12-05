@@ -97,7 +97,7 @@
 // `mcpServers` map schema (the same shape Claude Code and Cursor use),
 // with per-server request timeout in milliseconds, minus two keys no Junie page documents. The vendor's own structure
 // block for that file carries `command`/`args`/`env` on a local server
-// and `url`/`headers` on a remote one, with no per-server `disabled`
+// and `url`/`headers` (and `oauth` with `clientId` and `callbackPort`) on a remote one, with no per-server `disabled`
 // or `description` anywhere
 // (junie.jetbrains.com/docs/junie-cli-mcp-configuration.html). Worse
 // than inert, `disabled` reverses meaning on arrival: "Manually added
@@ -289,8 +289,11 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	mcps := sess.Notes().StripMCPDisabled(target, b.MCPs, mcpDisabledNoOpReason)
 	mcps = sess.Notes().StripMCPDescription(target, mcps, mcpDescriptionNoOpReason)
 	noteMCPTimeoutsAboveLimit(mcps, sess.Notes())
+	if err := checkMCPOAuth(mcps, sess.Notes()); err != nil {
+		return err
+	}
 	return sess.WriteMCPFile(mcps, emit.MCPSchemaServersMap,
-		emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithJunieMCPTimeout())
+		emit.OutputMCPFile(cfg, target, defaultMCPFile), dryRun, emit.WithJunieMCPTimeout(), emit.WithJunieMCPOAuth())
 }
 
 // emitEntryPoint writes .junie/AGENTS.md: the canonical pointer body

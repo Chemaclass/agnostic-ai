@@ -56,10 +56,11 @@ IDE AI Chat uses the CLI-backed integration, where command reuse depends on ACP 
 
 ### MCP
 
-`.junie/mcp/mcp.json` uses the standard `mcpServers` schema: `command`/`args`/`env` for local servers, `url`/`headers` for remote.
+`.junie/mcp/mcp.json` uses the standard `mcpServers` schema: `command`/`args`/`env` for local servers, `url`/`headers`/`oauth` for remote.
 
 - The per-server `timeout` is kept in milliseconds for local and remote servers. `x-junie.timeout` overrides it.
 - Junie defaults to 60000 ms and accepts 1000 through 3600000 ms ([request timeout](https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html#request-timeout)). It ignores a value outside that range and uses 60 seconds. `lint` warns (LINT059) and sync prints a note for a value above 3600000.
+- A remote server's `oauth` object keeps its `clientId` and `callbackPort` (an integer from 1 to 65535, for a provider that needs a fixed redirect port). `x-junie.oauth` replaces the portable object. Other `oauth` keys are left out. A `callbackPort` outside the range stops sync with an error, and `oauth` on a stdio server gets a sync note ([OAuth callback port](https://junie.jetbrains.com/docs/junie-cli-mcp-configuration.html)). Import reads `oauth` back.
 - `disabled` and `description` are dropped with a sync note. See [`disabled` support by target](@/docs/spec-format/mcps-reference.md#disabled-support-by-target).
 - Junie enables imported servers by default. Disable one with `/mcp`, then **→ Disable**.
 

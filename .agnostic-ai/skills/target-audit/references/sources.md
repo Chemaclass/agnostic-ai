@@ -208,7 +208,7 @@ Vendors move doc hosts often, so a 404 is itself a finding: record it as `docs-m
 - decision: `.agents/AGENTS.md` is the documented per-subdirectory entry point (`<dir>/.agents/AGENTS.md`), still clear of codex/amp/warp's root `AGENTS.md` (#1114, corrects #865, which predates the docs page naming it).
 - decision: a scoped rule emits to `<scope>/.agents/rules/<name>.md`, the vendor's own directory-scoped discovery; never nested deeper than one level (#1114).
 - trap: hooks (`.agents/hooks.json`) run in the IDE: `transcriptPath` resolves under `~/.gemini/antigravity-ide`. Do not re-open.
-- decision: subagents emit to nested `.agents/agents/<name>/agent.md` (#717). Never write a generic `tools`: the vocabulary (`view_file`, `run_command`) has zero Claude overlap and an unmapped name can hang the subagent. Use `x-antigravity.tools`.
+- decision: subagents emit to nested `.agents/agents/<name>/agent.md` (#717). Never write a generic `tools`: the vocabulary (`read_file`, `run_command`) has zero Claude overlap and an unmapped name can hang the subagent. Use `x-antigravity.tools`.
 - decision: user-level skills go to `~/.gemini/config/skills/`; `~/.gemini/antigravity/skills/` is legacy (#896).
 - note: `/docs/slash-commands` documents `/learn` proposing changes in `learning_proposal.md` before approved writes to `AGENTS.md`, `GEMINI.md`, `.agents/rules/*.md` or `.agents/skills/<name>/SKILL.md`. This is documented behavior, not a native execution check.
 - note: a rules file caps at 24,000 bytes and truncates over it, a coverage note (#1114, corrects the earlier 12,000-character/undocumented-outcome reading). A separate 20,000-token aggregate budget across `always_on` rules demotes the largest to a path-plus-description pointer; docs-only, no note.

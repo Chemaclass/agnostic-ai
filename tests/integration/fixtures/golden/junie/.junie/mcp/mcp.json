@@ -1,5 +1,13 @@
 {
   "mcpServers": {
+    "junie-oauth": {
+      "oauth": {
+        "callbackPort": 8080,
+        "clientId": "example-client"
+      },
+      "type": "http",
+      "url": "https://example.test/oauth-mcp"
+    },
     "junie-timeout": {
       "timeout": 900000,
       "type": "http",

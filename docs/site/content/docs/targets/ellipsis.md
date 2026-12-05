@@ -86,7 +86,7 @@ The review-only example needs no environment file. Rules, agents, skills, and ho
 3. Open a pull request that breaks your check, then one that passes it.
 4. Confirm one review per push and no config errors.
 
-Without an output override, Ellipsis comments on failure and stays silent on a pass. It never approves automatically. These real review trials have not been run for this adapter; local tests cover written files and previews only.
+Without a `combine` block, Ellipsis decides the review itself: it requests changes when a comment it posts has a severity and a confidence of 4 or 5, and approves otherwise. A team that wants no automatic approval writes its own `combine` prompt under `x-ellipsis`. These real review trials have not been run for this adapter; local tests cover written files and previews only.
 
 ## Keep the files in Git
 

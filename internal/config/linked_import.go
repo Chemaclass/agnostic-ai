@@ -45,7 +45,8 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 			return nil, err
 		}
 		if !inside {
-			return os.ReadFile(path)
+			data, err := ReadRegularFile(path, MaxFileBytes)
+			return data, ReadError(path, err)
 		}
 		return ReadLinkedFile(path, root)
 	}

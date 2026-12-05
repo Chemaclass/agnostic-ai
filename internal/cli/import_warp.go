@@ -26,7 +26,7 @@ const (
 var warpSkillsDirs = []string{
 	".agents/skills", ".warp/skills", ".claude/skills", ".codex/skills",
 	".cursor/skills", ".gemini/skills", ".copilot/skills", ".factory/skills",
-	".github/skills", ".opencode/skills",
+	".github/skills", ".opencode/skills", ".kiro/skills",
 }
 
 // importFromWarp reads an existing Warp project (AGENTS.md,
