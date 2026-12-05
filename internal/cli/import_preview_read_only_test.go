@@ -146,6 +146,13 @@ func TestImportPreview_EndsAsTheImportOnAMissingSourceInAReadOnlyLinkedFolder(t 
 	if os.Geteuid() == 0 {
 		t.Skip("root writes a read-only folder")
 	}
+	for _, missing := range []string{"missing", "missing/deep"} {
+		t.Run(missing, func(t *testing.T) { missingSourceInAReadOnlyLinkedFolder(t, missing) })
+	}
+}
+
+func missingSourceInAReadOnlyLinkedFolder(t *testing.T, missing string) {
+	t.Helper()
 	previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(outside, "keep.md"), "Keep.\n")
@@ -156,7 +163,7 @@ func TestImportPreview_EndsAsTheImportOnAMissingSourceInAReadOnlyLinkedFolder(t 
 		if err := os.Symlink(outside, spelled); err != nil {
 			t.Fatal(err)
 		}
-		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: "+filepath.Join(spelled, "missing")+"\n")
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: "+filepath.Join(spelled, filepath.FromSlash(missing))+"\n")
 		writeFile(t, filepath.Join(root, ".claude/rules/x.md"), "Rule x\n")
 		if err := os.Symlink(outside, filepath.Join(root, "docs")); err != nil {
 			t.Fatal(err)

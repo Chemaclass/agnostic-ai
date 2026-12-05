@@ -266,10 +266,21 @@ func previewAliasError(err error, shadow, original string) error {
 	if !errors.As(err, &pathErr) || pathErr.Op != "mkdir" {
 		return err
 	}
-	path := pathErr.Path
-	if resolved := resolveImportSourceExisting(shadow); resolved != shadow {
-		path = replacePathPrefix(path, resolved, original)
+	// MkdirAll fails at the first folder it cannot create, which can be
+	// an ancestor of shadow, so shadow and original are walked up together.
+	cause := &fs.PathError{Op: pathErr.Op, Path: pathErr.Path, Err: pathErr.Err}
+	for s, o := shadow, original; ; s, o = filepath.Dir(s), filepath.Dir(o) {
+		path := cause.Path
+		if resolved := resolveImportSourceExisting(s); resolved != s {
+			path = replacePathPrefix(path, resolved, o)
+		}
+		if path = replacePathPrefix(path, s, o); path != cause.Path {
+			cause.Path = path
+			break
+		}
+		if filepath.Dir(s) == s || filepath.Dir(o) == o {
+			break
+		}
 	}
-	cause := &fs.PathError{Op: pathErr.Op, Path: replacePathPrefix(path, shadow, original), Err: pathErr.Err}
 	return previewPathError{err: err, msg: fmt.Sprintf("mkdir %s: %v", original, cause)}
 }
