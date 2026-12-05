@@ -211,9 +211,7 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
 			return nil, nil, err
 		}
-		// A link import refuses stops the run before it changes the
-		// project.
-		if err := checkImportNativeLinks(".", cfg); err != nil {
+		if err := refuseImportLinksFirst(cfg, append(slices.Clone(cfg.Targets), added...), importing); err != nil {
 			return nil, nil, err
 		}
 		if err := setPendingImports(importing); err != nil {
@@ -255,6 +253,18 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		return nil, nil, err
 	}
 	return added, sources, nil
+}
+
+// refuseImportLinksFirst runs the link check import runs, before use
+// changes the project, when the run imports one of targets, picked as
+// useTools picks them. A run that imports nothing reads no tool file.
+func refuseImportLinksFirst(cfg *config.Config, targets, importing []string) error {
+	if !slices.ContainsFunc(targets, func(t string) bool {
+		return slices.Contains(importSourceNames, t) && (slices.Contains(importing, t) && hasOwnConfig(cfg, t) || uncapturedInstructions(cfg, t))
+	}) {
+		return nil
+	}
+	return checkImportNativeLinks(".", cfg)
 }
 
 // uncapturedInstructions reports whether target's instructions file holds
@@ -407,7 +417,7 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if err != nil {
 		return nil, err
 	}
-	if err := checkImportNativeLinks(".", &config.Config{Targets: targets}); err != nil {
+	if err := refuseImportLinksFirst(&config.Config{Targets: targets}, targets, targets); err != nil {
 		return nil, err
 	}
 	if err := setPendingImports(targets); err != nil {

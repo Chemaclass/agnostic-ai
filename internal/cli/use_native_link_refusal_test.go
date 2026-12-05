@@ -24,7 +24,6 @@ var useNativeLinkLayouts = []struct {
 	{name: "instructions file linked into .git, new project", tool: "claude", build: linkClaudeIntoGit},
 	{name: "instructions file linked into .git, new project adding another tool", tool: "gemini", build: linkClaudeIntoGit},
 	{name: "instructions file linked into .git, tool already a target", tool: "claude", config: "version: 1\ntargets: [gemini, claude]\n", build: linkClaudeIntoGit},
-	{name: "instructions file linked into .git, adding a tool with no files", tool: "cursor", config: useLinkTestConfig, build: linkClaudeIntoGit},
 	{name: "skill file linked to an ignored file", tool: "claude", config: useLinkTestConfig, build: func(t *testing.T) {
 		t.Helper()
 		writeFile(t, ".gitignore", "ignored/\n")
@@ -92,6 +91,35 @@ func TestUse_RefusesANativeLinkAsImportDoes(t *testing.T) {
 			for i, name := range []string{"use", "use --dry-run"} {
 				if errs[i+1] == nil || errs[i+1].Error() != errs[0].Error() {
 					t.Errorf("%s ends with %v, import with %v", name, errs[i+1], errs[0])
+				}
+			}
+		})
+	}
+}
+
+// use checks links only when it imports: a run that imports nothing
+// reads no tool file, so a shared instructions file linked from outside
+// the project does not stop it.
+func TestUse_PassesALinkedFileWhenItImportsNothing(t *testing.T) {
+	for _, tc := range []struct{ name, config string }{
+		{name: "existing project with the file unmanaged", config: "version: 1\ntargets: [claude]\nsync:\n  unmanaged: [CLAUDE.md]\n"},
+		{name: "new project"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, args := range [][]string{{"use", "gemini", "--dry-run"}, {"use", "gemini"}} {
+				root, _ := useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				gitInit(t, root)
+				if tc.config != "" {
+					writeFile(t, "agnostic-ai.yaml", tc.config)
+				}
+				writeFile(t, "AGENTS.md", "# Notes\n")
+				shared := filepath.Join(t.TempDir(), "CLAUDE.md")
+				writeFile(t, shared, "# Shared\n")
+				testutil.SymlinkOrSkip(t, shared, "CLAUDE.md")
+				if out, err := useOutput(t, args...); err != nil {
+					t.Fatalf("%v: %v\n%s", args, err, out)
 				}
 			}
 		})
