@@ -1142,6 +1142,8 @@ func runCmd(ctx context.Context, args ...string) error {
 // terminal itself.
 func runSourceGit(ctx context.Context, op, source string, args ...string) error {
 	cmd := exec.CommandContext(ctx, "git", args...)
+	var traceOff bool
+	cmd.Env, traceOff = sourceGitEnv(os.Environ())
 	var out packGitOutput
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -1157,7 +1159,71 @@ func runSourceGit(ctx context.Context, op, source string, args ...string) error 
 	if reason := gitReason(out.String(), source, shown); reason != "" {
 		msg += ":\n" + reason
 	}
+	if traceOff {
+		msg += "\nGit tracing to the terminal is off for a pack source; set GIT_TRACE to a file path to trace it"
+	}
 	return &plainError{msg: msg, err: err}
+}
+
+// sourceGitEnv is environ without the Git tracing that would reach the
+// terminal, directly or through the output runSourceGit captures: a trace
+// holds the repository path after Git decoded it, which gitReason cannot
+// match. A trace written to a file, named by an absolute path to a regular
+// file or to none yet, is kept; the person chose where it goes. The trace2
+// targets are set to 0 unless kept, since a target in the Git config would
+// otherwise apply. traceOff reports that a trace the person set was dropped.
+func sourceGitEnv(environ []string) (env []string, traceOff bool) {
+	kept := map[string]bool{}
+	for _, kv := range environ {
+		key, value, _ := strings.Cut(kv, "=")
+		upper := strings.ToUpper(key)
+		switch {
+		case upper == "GIT_CURL_VERBOSE":
+			traceOff = traceOff || gitTraceOn(value)
+			continue
+		case strings.HasPrefix(upper, "GIT_TRACE") && !gitTraceModifiers[upper]:
+			if !gitTraceToFile(value) {
+				traceOff = traceOff || gitTraceOn(value)
+				continue
+			}
+			kept[upper] = true
+		}
+		env = append(env, kv)
+	}
+	for _, target := range []string{"GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"} {
+		if !kept[target] {
+			env = append(env, target+"=0")
+		}
+	}
+	return env, traceOff
+}
+
+// gitTraceModifiers change what a trace holds or how it is written, and
+// print nothing of their own.
+var gitTraceModifiers = map[string]bool{
+	"GIT_TRACE_REDACT": true, "GIT_TRACE_CURL_NO_DATA": true,
+	"GIT_TRACE2_BRIEF": true, "GIT_TRACE2_PERF_BRIEF": true, "GIT_TRACE2_EVENT_NESTING": true,
+	"GIT_TRACE2_CONFIG_PARAMS": true, "GIT_TRACE2_ENV_VARS": true, "GIT_TRACE2_MAX_FILES": true,
+	"GIT_TRACE2_DST_DEBUG": true, "GIT_TRACE2_REDACT": true,
+}
+
+func gitTraceOn(value string) bool {
+	switch strings.ToLower(value) {
+	case "", "0", "false", "no", "off":
+		return false
+	}
+	return true
+}
+
+func gitTraceToFile(value string) bool {
+	if !filepath.IsAbs(value) {
+		return false
+	}
+	info, err := os.Stat(value)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	return err == nil && info.Mode().IsRegular()
 }
 
 // gitReason is what Git printed, with every spelling of source it can
