@@ -107,7 +107,7 @@ func buildHooksBlock(hooks []spec.Entry, collectors ...*emit.Notes) (map[string]
 	notes.CoverageGap(target, spec.KindHook, otherEvents,
 		"Crush does not support this hook event; use a released lifecycle event")
 	notes.FieldNoOp(target, spec.KindHook, "matcher", claudeMatchers,
-		"Crush's own tool names are lowercase (bash, edit, write, mcp_<server>_<tool>), not Claude's; a Claude-style matcher parses but matches nothing")
+		"Crush's own tool names are lowercase (bash, edit, write, mcp__<server>__<tool>), not Claude's; a Claude-style matcher parses but matches nothing")
 
 	if len(byEvent) == 0 {
 		return nil, nil
