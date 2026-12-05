@@ -63,6 +63,7 @@ Written once to the tree that codex, amp, zed, and crush share.
 - Each entry: `type` (always `"command"`), `command`, optional `timeout` in seconds (default 60).
 - `failClosed: true` writes `"onFailure": "block"`. A hook that fails, times out, or exits other than 0 or 2 then blocks the event.
 - Factory honors `onFailure` on `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, and `PreCompact`. Sync notes other events.
+- A `PreCompact` block, from `onFailure: "block"`, `decision: "block"`, `continue: false` or exit `2`, stops a manual compaction only. It never stops an automatic one ([Factory hooks](https://docs.factory.com/harness/hooks)).
 - Another `onFailure` value goes in `x-factory.onFailure`.
 - `x-factory.preserveRiskLevel: true` keeps the model's `riskLevel` when a `PreToolUse` hook rewrites an `Execute` command. Sync notes it on other events.
 - `x-factory.commandRegex` sets the group-level `commandRegex`. Different regexes never share a group. `import factory` fills it.
