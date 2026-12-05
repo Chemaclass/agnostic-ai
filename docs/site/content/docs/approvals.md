@@ -149,7 +149,7 @@ Any of these stops hook approvals from the next request, without syncing or rest
 1. Run `agnostic-ai approvals ask`, or select **Ask me** on the approvals chip or in the ⋯ menu of the companion list. Each writes `approvals.mode: ask` to `$AGNOSTIC_AI_HOME/local/agnostic-ai.yaml`.
 2. Set `AGNOSTIC_AI_APPROVALS=ask` for a session or `approvals.mode: ask` in the project's config.
 
-To remove the hooks, drop `approvals` from `builtins` and run `sync --scope user`. A user-level sync also removes the native reviewer settings it wrote when you turn off `review`. Switch modes separately in any running reviewer session, for example with Shift+Tab in Claude Code.
+To remove the hooks, drop `approvals` from `builtins` and run `sync --scope user`. A user-level sync also removes the native reviewer settings it wrote when you turn off `review`. Switch modes separately in any running reviewer session, for example with Shift+Tab in Claude Code. Claude Code 2.1.283 and later start in auto mode even without that setting; to see their prompts, set `permissions.default-mode: default` in a [home settings spec](@/docs/global-configuration-reference.md#global-approvals-review).
 
 ## Who can change this {#who-can-change-this}
 
