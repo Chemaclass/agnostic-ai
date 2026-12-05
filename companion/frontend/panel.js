@@ -2,7 +2,7 @@ import { Events, System } from '/wails/runtime.js'
 import { mailboxPanel } from '/panel-mailbox.js'
 import { CallError, GivenUp, askApprovals, hidePanel, markConversation, openConversation, openDashboard, readClipboard, readInbox, renameConversation, readLateOpenNotice, dismissLateOpenNotice, sendClipboard, showPanel, peekPanel, readKeptShells, keepShell, forgetShells } from '/api.js'
 import { finishedKeepsOf, firstWaitingOf, keepOf, keptShellNoteOf, keptShellsOfRow, keptViewOf, needsReasonOf, shellCommandOf, shellLabelsOf, shellsLeadOf, stateIconOf, stuckShellsOf, missingToolsNoteOf } from '/model.js'
-import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf } from '/model.js'
+import { CLOUD_PAGE_LABEL, GROUPS, NOTHING_TO_SEND, NOTICES, lateOpenNoticeOf, PLACES, SHARED_TITLE, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedToggleOf, ago, chipTextOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, detailPartsOf, escapeTarget, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helpersToggleOf, keyOf, lateNoticeReplaces, subtreeToggleOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, rowTooltipOf, roleOfTone, runsOnOf, sendingTitleOf, startedFromOf, startsRename, startsShortcutHelp, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, listedHelpersOf, workingHelperCountOf } from '/model.js'
 import { handoffReceiverOf, handsOff, isDrag } from '/model.js'
 import { pinnedOf, workingTimeOf } from '/model.js'
 import { decideApproval } from '/api.js'
@@ -250,11 +250,11 @@ function workSystem() {
   return system
 }
 
-function stateMark(conversation) {
+function stateMark(conversation, workerCount) {
   // The row can be under Working because its children are busy. The parent's
   // own dot still describes the parent, independently of those satellites.
   let parentState = MARK_OF[conversation.state] ?? conversation.state
-  const childrenWork = conversation.state === 'working' && conversation.workingSubagents > 0
+  const childrenWork = conversation.state === 'working' && workerCount > 0
   if (conversation.state === 'working' && conversation.activity === 'waiting') parentState = 'blocked'
   // Codex leaves the activity out once the parent's turn ends, so only the
   // parent's own working activity keeps its mark moving.
@@ -262,7 +262,7 @@ function stateMark(conversation) {
   const mark = element('span', 'state is-' + parentState)
   mark.classList.toggle('has-unread', unreadMarkOf(conversation))
   mark.setAttribute('aria-hidden', 'true')
-  if (parentState === 'working' || conversation.workingSubagents > 0) {
+  if (parentState === 'working' || workerCount > 0) {
     // Keep the mechanism's phase when a new reply or selection redraws the list.
     mark.style.setProperty('--work-phase', `-${performance.now()}ms`)
   }
@@ -275,11 +275,11 @@ function stateMark(conversation) {
     mark.classList.add('has-lock')
     mark.append(icon(waitIcon, '0 0 16 16'))
   }
-  if (conversation.workingSubagents > 0) {
+  if (workerCount > 0) {
     const workers = element('span', 'work-workers')
-    for (let worker = 0; worker < conversation.workingSubagents; worker++) {
+    for (let worker = 0; worker < workerCount; worker++) {
       const dot = element('span', 'work-worker')
-      dot.style.setProperty('--worker-angle', `${worker * 360 / conversation.workingSubagents}deg`)
+      dot.style.setProperty('--worker-angle', `${worker * 360 / workerCount}deg`)
       dot.style.setProperty('--worker-radius', `${19 + (worker % 3) * 3}px`)
       dot.append(workSystem())
       workers.append(dot)
@@ -347,6 +347,7 @@ function appendDetails(meta, details, time, chip, cpu, cpuTitle, runsOn) {
 
 function rowOf(conversation, order, folderNames, under, now, cores) {
   const key = keyOf(conversation)
+  const workerCount = workingHelperCountOf(conversation)
   const needsYou = needsPersonOf(conversation)
   const pinned = pinnedOf(conversation)
   const canRename = renames(conversation)
@@ -357,7 +358,7 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
   row.classList.toggle('is-active', key === state.activeKey)
   row.classList.toggle('is-nested', under !== undefined)
   row.classList.toggle('is-pinned', pinned)
-  row.classList.toggle('has-workers', conversation.workingSubagents > 0)
+  row.classList.toggle('has-workers', workerCount > 0)
   row.dataset.key = key
   row.id = rowId(key)
   row.style.setProperty('--order', String(Math.min(order, STAGGERED_ROWS)))
@@ -407,7 +408,7 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
     if (conversation.cloud) meta.dataset.tooltip = SHARED_TITLE
   }
   text.append(meta)
-  const subagents = subagentsLine(conversation, key)
+  const subagents = subagentsLine(conversation, key, workerCount)
   if (subagents) text.append(subagents)
   const shells = stuckShellsOf(conversation)
   const labels = shellLabelsOf(shells, now)
@@ -436,7 +437,7 @@ function rowOf(conversation, order, folderNames, under, now, cores) {
 
   // The buttons sit on the title line, where the name field would be under them.
   if (actions.childElementCount > 0 && !renaming) text.append(actions)
-  row.append(stateMark(conversation), text)
+  row.append(stateMark(conversation, workerCount), text)
   row.addEventListener('click', () => chooseRow(conversation))
   row.addEventListener('mousemove', () => {
     if (!document.activeElement.matches('#list .row')) setActive(key)
@@ -621,14 +622,13 @@ async function answerHeld(held, key, decision) {
 }
 
 /** The line under the meta line while subagents work or wait on their own background work: "▸ 3 subagents", or the working count when the server lists none of them. */
-function subagentsLine(conversation, key) {
+function subagentsLine(conversation, key, count) {
   if (listedHelpersOf(conversation).length > 0) {
     const line = element('div', 'subagents')
     line.append(helpersToggle(conversation, key))
     return line
   }
-  if (conversation.workingSubagents > 0) {
-    const count = conversation.workingSubagents
+  if (count > 0) {
     const workers = element('span', 'worker-count', String(count))
     const description = `${count} working sub-agent${count === 1 ? '' : 's'}`
     workers.title = description
