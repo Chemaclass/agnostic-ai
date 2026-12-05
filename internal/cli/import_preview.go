@@ -335,7 +335,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = nil, "", nil, nil
 	}()
 
-	runErr := previewPathsInError(run(), importSourceCopies)
+	runErr := previewPathsInError(run())
 	for i := range rec.writes {
 		rec.writes[i].path = filepath.ToSlash(importOriginalSourcePath(rec.writes[i].path))
 	}
@@ -352,28 +352,58 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	return rec, runErr
 }
 
-// previewPathsInError names each copy in err, the error of a run in a
+// previewPathsInError names each copy in err, an error of a run in a
 // preview copy, by the folder it copies, as the real run names it. A
 // source folder outside the project is copied on its own, so a message
-// with its absolute path would name the copy.
-func previewPathsInError(err error, copies []importSourceCopy) error {
-	if err == nil {
-		return nil
+// with its absolute path would name the copy. Outside a preview it
+// returns err.
+func previewPathsInError(err error) error {
+	if err == nil || len(importSourceCopies) == 0 {
+		return err
+	}
+	if _, renamed := errors.AsType[previewPathError](err); renamed {
+		return err
 	}
 	msg := err.Error()
-	for _, c := range copies {
+	for _, c := range importSourceCopies {
 		spellings := []string{c.shadow}
 		if real, evalErr := filepath.EvalSymlinks(c.shadow); evalErr == nil && real != c.shadow {
 			spellings = append(spellings, real)
 		}
 		for _, shadow := range spellings {
-			msg = strings.ReplaceAll(msg, shadow, c.original)
+			msg = replacePathPrefix(msg, shadow, c.original)
 		}
 	}
 	if msg == err.Error() {
 		return err
 	}
 	return previewPathError{err: err, msg: msg}
+}
+
+// replacePathPrefix replaces dir in msg where it starts a path: followed
+// by a path separator or by no further path character.
+func replacePathPrefix(msg, dir, with string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(msg, dir)
+		if i < 0 {
+			b.WriteString(msg)
+			return b.String()
+		}
+		rest := msg[i+len(dir):]
+		b.WriteString(msg[:i])
+		if rest == "" || rest[0] == filepath.Separator || rest[0] == '/' || !isPathByte(rest[0]) {
+			b.WriteString(with)
+		} else {
+			b.WriteString(dir)
+		}
+		msg = rest
+	}
+}
+
+// isPathByte reports whether c can go on a file name in a message.
+func isPathByte(c byte) bool {
+	return c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
 // previewPathError is an error with the preview copy's paths renamed. It

@@ -217,3 +217,39 @@ func TestImportPreview_EndsAsTheImportOnASpecLinkedOutOfASourceFolder(t *testing
 		})
 	}
 }
+
+// A run of several sources reports each failed source as it goes. In a
+// preview that line names an outside source folder too, not its copy.
+func TestImportPreview_NamesAnOutsideSourceFolderInEachSourceFailure(t *testing.T) {
+	root, secret := instructionsProject(t)
+	rules := filepath.Join(t.TempDir(), "rules")
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n")
+	writeFile(t, filepath.Join(root, ".claude", "rules", "foo.md"), "# Native rule\n")
+	if err := os.MkdirAll(rules, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, secret, filepath.Join(rules, "foo.md"))
+
+	var err error
+	stderr := captureStderr(t, func() {
+		captureStdout(t, func() { _, err = runCLI(t, "import", "claude", "codex", "--dry-run", "--overwrite") })
+	})
+	if err == nil {
+		t.Fatal("the preview does not stop")
+	}
+	if strings.Contains(stderr+err.Error(), importPreviewDirPrefix) {
+		t.Errorf("the preview names its copy:\n%s\n%v", stderr, err)
+	}
+	if !strings.Contains(stderr, filepath.Join(rules, "foo.md")) {
+		t.Errorf("the source failure does not name %s:\n%s", filepath.Join(rules, "foo.md"), stderr)
+	}
+}
+
+func TestReplacePathPrefix_ReplacesOnlyAWholeFolder(t *testing.T) {
+	dir := filepath.Join("tmp", "source-12")
+	msg := "write " + filepath.Join(dir, "a.md") + ": " + filepath.Join("tmp", "source-123", "b.md") + ", " + dir + ": x"
+	want := "write " + filepath.Join("rules", "a.md") + ": " + filepath.Join("tmp", "source-123", "b.md") + ", rules: x"
+	if got := replacePathPrefix(msg, dir, "rules"); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
