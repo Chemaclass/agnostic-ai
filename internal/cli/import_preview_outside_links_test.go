@@ -183,43 +183,58 @@ func TestLocalImportGuardSave_RefusesAnOverlayLinkedOutOfTheProject(t *testing.T
 
 // A real import reads no file through a folder link that leads to a
 // folder Git ignores, at a place no importer opens by name: the search
-// for nested config does not follow it. The preview copy
-// must not hold such a link as a plain folder, or the diff prints a
-// nested entry file the import never reads (#4575). A link to a folder
-// Git keeps gives the same plan as before: the nested file at its own
-// path, not under the link.
-func TestImportPreview_KeepsAFolderLinkToAnIgnoredFolderAsALink(t *testing.T) {
-	for _, tc := range []struct{ label, name, config, wantRule string }{
-		{label: "ignored", name: "ignored"},
-		// A setting that is not a path, such as a model, does not
-		// make the link one an importer opens by name.
-		{label: "ignored with a model named like the link", name: "ignored", config: "outputs:\n  codex:\n    model: sub\n"},
-		{label: "kept", name: "kept", wantRule: "kept.md"},
-	} {
-		t.Run(tc.label, func(t *testing.T) {
-			root, _ := nativeLinkProject(t)
-			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n"+tc.config)
-			writeFile(t, filepath.Join(root, ".gitignore"), ".env\nignored/\n")
-			writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")
-			writeFile(t, filepath.Join(root, tc.name, "AGENTS.md"), "Nested folder notes.\n")
-			testutil.SymlinkOrSkip(t, tc.name, filepath.Join(root, "sub"))
-
-			var err error
-			out := captureStdout(t, func() { _, err = runCLI(t, "import", "codex", "--dry-run", "--diff") })
-			if err != nil {
-				t.Fatalf("preview: %v", err)
-			}
-			if strings.Contains(out, "rules/sub.md") {
-				t.Errorf("the preview followed the folder link:\n%s", out)
-			}
-			if tc.wantRule == "" && strings.Contains(out, "Nested folder notes") {
-				t.Errorf("the preview printed text the import does not read:\n%s", out)
-			}
-			if tc.wantRule != "" && !strings.Contains(out, "rules/"+tc.wantRule) {
-				t.Errorf("the preview lost the nested file at its own path:\n%s", out)
-			}
-		})
+// for nested config does not follow it. The preview copy holds such a
+// link as a plain folder, so the search of the copy must stay out of
+// it, or the diff prints a nested entry file the import never reads
+// (#4575). The plan matches the import's, and a link to a folder Git
+// keeps gives the nested file at its own path, not under the link.
+func TestImportPreview_PrintsNothingFromAFolderLinkedToAnIgnoredFolder(t *testing.T) {
+	type layout struct{ label, link string }
+	layouts := []layout{
+		{label: "sub", link: "sub"},
+		{label: "deep", link: "pkg/deep/sub"},
 	}
+	for _, source := range []string{"codex", "claude", "gemini", "kimi", "windsurf", "cursor", "all"} {
+		for _, l := range layouts {
+			t.Run(source+" "+l.label, func(t *testing.T) {
+				printed, err := previewAndImport(t, func(t *testing.T, root, _ string) {
+					t.Helper()
+					writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex, gemini, kimi, windsurf, cursor]\n")
+					writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+					writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")
+					writeFile(t, filepath.Join(root, "pkg", "main.go"), "package pkg\n")
+					outsideEntryFiles(t, filepath.Join(root, "ignored", "private"))
+					at := filepath.Join(root, filepath.FromSlash(l.link))
+					if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					testutil.SymlinkOrSkip(t, relativeTo(t, at, filepath.Join(root, "ignored", "private")), at)
+				}, source)
+				if err != nil {
+					t.Fatalf("preview: %v\n%s", err, printed)
+				}
+				if strings.Contains(printed, linkedMarker) {
+					t.Errorf("the preview printed text from behind the link:\n%s", printed)
+				}
+			})
+		}
+	}
+	t.Run("kept", func(t *testing.T) {
+		printed, err := previewAndImport(t, func(t *testing.T, root, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
+			writeFile(t, filepath.Join(root, ".gitignore"), "ignored/\n")
+			writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")
+			writeFile(t, filepath.Join(root, "kept", "AGENTS.md"), "Nested folder notes.\n")
+			testutil.SymlinkOrSkip(t, "kept", filepath.Join(root, "sub"))
+		}, "codex")
+		if err != nil {
+			t.Fatalf("preview: %v\n%s", err, printed)
+		}
+		if strings.Contains(printed, "rules/sub.md") || !strings.Contains(printed, "rules/kept.md") {
+			t.Errorf("want the nested file at its own path only:\n%s", printed)
+		}
+	})
 }
 
 // A folder link to a folder Git ignores at a place an importer opens by
