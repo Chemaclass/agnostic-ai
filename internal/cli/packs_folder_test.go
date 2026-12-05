@@ -415,3 +415,42 @@ func TestPacksAdd_ALinkThatLeavesAGitPackOnceInstalledIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestPacksAdd_ALinkThatLeavesAGitPackThroughALinkedFolderIsRefused(t *testing.T) {
+	// "here/.." is the folder above the pack on disk, yet its text reads
+	// as the pack itself, so each link below stays inside by its text and
+	// lands inside while the pack is staged.
+	for name, tc := range map[string]struct {
+		source, here, leak, target string
+	}{
+		"folder pack": {gitPackFolderSource, "sub/pack/here", "sub/pack/rules/leak.md", "../here/../pack/here/../../sub/pack/rules/x.md"},
+		"root pack":   {gitPackSource, "here", "rules/leak.md", "../here/../new/rules/root.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := newGitPackRemote(t)
+			remote.commitFolder("v1")
+			if err := os.Symlink(".", filepath.Join(remote.dir, filepath.FromSlash(tc.here))); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			if err := os.Symlink(filepath.FromSlash(tc.target), filepath.Join(remote.dir, filepath.FromSlash(tc.leak))); err != nil {
+				t.Fatal(err)
+			}
+			remote.git("add", "-A")
+			remote.git("commit", "--quiet", "-m", "link")
+			if remote.git("ls-files", "-s", tc.leak)[:6] != "120000" {
+				t.Skip("this Git does not record links")
+			}
+			root := testutil.TempCwd(t)
+
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, tc.source, "", &out)
+
+			if err == nil || !strings.Contains(err.Error(), "rules/leak.md is a link that leads outside the pack folder") {
+				t.Fatalf("err = %v, want a refusal that names the link", err)
+			}
+			if entries, _ := os.ReadDir(filepath.Join(root, packsDir)); len(entries) != 0 {
+				t.Errorf("a refused add left %d entries in the packs folder", len(entries))
+			}
+		})
+	}
+}

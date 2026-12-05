@@ -811,6 +811,11 @@ func packLinkRefusal(name, pack string, err error) error {
 // refuses it when a link in it leads outside it, as a local copy does,
 // since sync would read the linked file into its output.
 func checkClonedPackLinks(source, dest string) error {
+	inside, err := os.OpenRoot(dest)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = inside.Close() }()
 	return filepath.WalkDir(dest, func(path string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -824,14 +829,22 @@ func checkClonedPackLinks(source, dest string) error {
 		}
 		// The pack is moved after this check, so a link that climbs out
 		// and comes back by the folder's own name would point elsewhere
-		// once installed. Only a link that stays inside by its own text
-		// holds wherever the pack lands.
+		// once installed. Its text must stay inside the pack.
 		target, err := os.Readlink(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", filepath.ToSlash(rel), err)
 		}
 		if filepath.IsAbs(target) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) {
 			return packLinkRefusal(filepath.ToSlash(rel), source, nil)
+		}
+		// The text alone misses a ".." after a linked folder, which
+		// climbs from where that folder points. So the link is also
+		// followed one step at a time, and no step may leave the pack.
+		// A link to a file the pack lacks is kept: every step before
+		// the missing one stayed inside, so it leads nowhere wherever
+		// the pack lands.
+		if _, err := inside.Stat(rel); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return packLinkRefusal(filepath.ToSlash(rel), source, err)
 		}
 		return checkPackLink(dest, path, filepath.ToSlash(rel), source)
 	})
