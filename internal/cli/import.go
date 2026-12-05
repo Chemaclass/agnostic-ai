@@ -363,7 +363,7 @@ func importEach(root string, sources []string, cfg *config.Config) (imported boo
 	for _, s := range sources {
 		_, _ = fmt.Fprintf(os.Stdout, "→ importing from %s\n", s)
 		if err := runImport(root, s, cfg); err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, err)
+			_, _ = fmt.Fprintf(os.Stderr, "! %s: %v\n", s, previewPathsInError(err))
 			failed = append(failed, s)
 			failures = append(failures, err)
 		}

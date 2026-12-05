@@ -18,7 +18,6 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
-	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -318,6 +317,15 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	}
 	importSourceCopies = append(slices.Clip(copies), importSourceCopy{original: project, shadow: shadow, physical: resolveImportSourceExisting(project), project: true})
 	defer func() { importSourceCopies = nil }()
+	// The copy has no .git, so Git ignores nothing there, and it holds a
+	// plain file where a link leaves the project or leads into a folder
+	// it leaves out. Each read check there runs on the project's file
+	// first, so the run refuses what the real run refuses, in its words.
+	originals := map[string]string{}
+	for _, c := range importSourceCopies {
+		originals[c.shadow] = c.original
+	}
+	defer config.CheckLinksInOriginals(originals)()
 	// The copy has no .git to ask and holds some folder links as plain
 	// folders, so the walks there leave out what they leave out in the
 	// project.
@@ -327,7 +335,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		importRecording, importSandbox, importSandboxOutsideFiles, importRunTree = nil, "", nil, nil
 	}()
 
-	runErr := run()
+	runErr := previewPathsInError(run())
 	for i := range rec.writes {
 		rec.writes[i].path = filepath.ToSlash(importOriginalSourcePath(rec.writes[i].path))
 	}
@@ -343,6 +351,70 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	}
 	return rec, runErr
 }
+
+// previewPathsInError names each copy in err, an error of a run in a
+// preview copy, by the folder it copies, as the real run names it. A
+// source folder outside the project is copied on its own, so a message
+// with its absolute path would name the copy. Outside a preview it
+// returns err.
+func previewPathsInError(err error) error {
+	if err == nil || len(importSourceCopies) == 0 {
+		return err
+	}
+	if _, renamed := errors.AsType[previewPathError](err); renamed {
+		return err
+	}
+	msg := err.Error()
+	for _, c := range importSourceCopies {
+		spellings := []string{c.shadow}
+		if real, evalErr := filepath.EvalSymlinks(c.shadow); evalErr == nil && real != c.shadow {
+			spellings = append(spellings, real)
+		}
+		for _, shadow := range spellings {
+			msg = replacePathPrefix(msg, shadow, c.original)
+		}
+	}
+	if msg == err.Error() {
+		return err
+	}
+	return previewPathError{err: err, msg: msg}
+}
+
+// replacePathPrefix replaces dir in msg where it starts a path: followed
+// by a path separator or by no further path character.
+func replacePathPrefix(msg, dir, with string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(msg, dir)
+		if i < 0 {
+			b.WriteString(msg)
+			return b.String()
+		}
+		rest := msg[i+len(dir):]
+		b.WriteString(msg[:i])
+		if rest == "" || rest[0] == filepath.Separator || rest[0] == '/' || !isPathByte(rest[0]) {
+			b.WriteString(with)
+		} else {
+			b.WriteString(dir)
+		}
+		msg = rest
+	}
+}
+
+// isPathByte reports whether c can go on a file name in a message.
+func isPathByte(c byte) bool {
+	return c == '-' || c == '_' || c == '.' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// previewPathError is an error with the preview copy's paths renamed. It
+// unwraps to the original, so a check on its kind still sees it.
+type previewPathError struct {
+	err error
+	msg string
+}
+
+func (e previewPathError) Error() string { return e.msg }
+func (e previewPathError) Unwrap() error { return e.err }
 
 // buildImportPreview folds the recorded writes into one entry per
 // destination. The final bytes come from the preview copy, the current
@@ -572,50 +644,6 @@ type previewKeep struct {
 	// toolDirs are tool folder names such as `.cursor`, kept at any depth
 	// because sync writes scoped output into them.
 	toolDirs map[string]bool
-	// specs are the project-relative source directories sync loads spec
-	// files from, the local layer's included.
-	specs []previewSpecDir
-}
-
-// previewSpecDir is a source directory of one spec kind, slash-form and
-// relative to the project, with the layer folder its specs belong to.
-type previewSpecDir struct {
-	dir, layer string
-	kind       spec.Kind
-}
-
-// specFileExts is the extension of the spec files sync loads per kind.
-var specFileExts = map[spec.Kind]string{
-	spec.KindAgent: ".md", spec.KindSkill: ".md", spec.KindRule: ".md", spec.KindCommand: ".md",
-	spec.KindReview: ".md", spec.KindIgnore: ".md", spec.KindHook: ".yaml", spec.KindMCP: ".yaml",
-	spec.KindSettings: ".yaml", spec.KindEnvironment: ".yaml",
-}
-
-// linkRoots returns the folders sync lets the project file rel, in slash
-// form, lead into when it loads rel as a spec or instructions file, and
-// false for a file it does not load that way. A root that is a link
-// counts at its target.
-func (k previewKeep) linkRoots(rel string) ([]string, bool) {
-	if rel == adapters.AgnosticEntryPointPath || rel == adapters.ProjectLocalEntryPointPath {
-		return []string{".", path.Dir(rel), config.SourceBaseDir}, true
-	}
-	// The deepest matching folder wins, so nested sources give one answer.
-	var match *previewSpecDir
-	for i, d := range k.specs {
-		sub, ok := strings.CutPrefix(rel, d.dir+"/")
-		if !ok || path.Ext(rel) != specFileExts[d.kind] || (match != nil && len(d.dir) <= len(match.dir)) {
-			continue
-		}
-		// A skill folder's other files are assets sync never loads as specs.
-		if d.kind == spec.KindSkill && strings.Contains(sub, "/") && path.Base(sub) != "SKILL.md" {
-			continue
-		}
-		match = &k.specs[i]
-	}
-	if match == nil {
-		return nil, false
-	}
-	return []string{".", match.dir, match.layer, config.SourceBaseDir}, true
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -627,9 +655,9 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) string {
+	add := func(p string) {
 		if p == "" {
-			return ""
+			return
 		}
 		if filepath.IsAbs(p) {
 			rel, inside := pathBelow(projectAbs, p)
@@ -637,16 +665,15 @@ func importPreviewKeeps(project string) previewKeep {
 				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
-				return ""
+				return
 			}
 			p = rel
 		}
 		p = strings.TrimSuffix(filepath.ToSlash(filepath.Clean(p)), "/")
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
-			return ""
+			return
 		}
 		paths[p] = true
-		return p
 	}
 
 	tool := func(p string) {
@@ -661,13 +688,8 @@ func importPreviewKeeps(project string) previewKeep {
 			tool(m)
 		}
 	}
-	for kind, dir := range sourceDirsByKind(cfg.Sources) {
-		if dir = add(dir); dir != "" {
-			keep.specs = append(keep.specs, previewSpecDir{dir: dir, layer: ".", kind: kind})
-		}
-	}
-	for kind, dir := range sourceDirsByKind(defaultLayerSources()) {
-		keep.specs = append(keep.specs, previewSpecDir{dir: defaultProjectUser + "/" + dir, layer: defaultProjectUser, kind: kind})
+	for _, dir := range sourceDirsByKind(cfg.Sources) {
+		add(dir)
 	}
 	for _, t := range allTargets {
 		for _, a := range adapters.NativeArtifactsFor(t.Name, cfg) {
@@ -1038,9 +1060,6 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	}
 	if !info.IsDir() {
 		if outside {
-			if err := c.checkLinkedRead(target); err != nil {
-				return err
-			}
 			c.noteOutside(target)
 		}
 		if waitsOnOpen(info.Mode()) {
@@ -1086,30 +1105,6 @@ func (c previewCopier) noteLink(target string) {
 	if rel, err := filepath.Rel(c.dstRoot, target); err == nil {
 		c.links[filepath.ToSlash(rel)] = true
 	}
-}
-
-// checkLinkedRead refuses, as sync does, a project file at target in the
-// copy that is a link leading outside the project, when sync loads it as
-// a spec or instructions file under the link rule (see
-// config.CheckLinkedRead). Copied as a plain file, it would pass the
-// check in the copy. The copy runs from the project folder, so the
-// refusal names the file as sync does.
-func (c previewCopier) checkLinkedRead(target string) error {
-	if c.sourceCopy {
-		return nil
-	}
-	rel, err := filepath.Rel(c.dstRoot, target)
-	if err != nil {
-		return nil
-	}
-	roots, ok := c.keep.linkRoots(filepath.ToSlash(rel))
-	if !ok {
-		return nil
-	}
-	for i, root := range roots {
-		roots[i] = filepath.FromSlash(root)
-	}
-	return config.CheckLinkedRead(rel, roots...)
 }
 
 // copyDanglingLink keeps a link that points at nothing as a link that

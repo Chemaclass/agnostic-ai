@@ -160,13 +160,25 @@ func checkImportWritePath(path string) error {
 	if err != nil {
 		return fmt.Errorf("resolve %s: %w", path, err)
 	}
-	resolved := resolveImportSourceExisting(abs)
+	resolved := importWriteTarget(abs)
 	for _, root := range importWriteRoots {
-		if _, ok := pathBelow(root, resolved); ok {
+		if _, ok := pathBelow(importWriteTarget(root), resolved); ok {
 			return nil
 		}
 	}
 	return fmt.Errorf("%s: import destination is outside the project and source directories", path)
+}
+
+// importWriteTarget returns where a write to abs lands, its links
+// followed. In an import preview it is where the write would land in the
+// project: the copy holds a plain file or folder where a link leaves the
+// project or leads into a folder the copy leaves out, and the real import
+// follows that link.
+func importWriteTarget(abs string) string {
+	if original, ok := config.PreviewPath(abs); ok {
+		abs = original
+	}
+	return resolveImportSourceExisting(abs)
 }
 
 // importWriteFile writes data to path with the given mode, recording it
