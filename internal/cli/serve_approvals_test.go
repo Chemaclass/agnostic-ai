@@ -793,7 +793,7 @@ func TestApprovals_AskedCallInAWaitWinsOverALaterApproval(t *testing.T) {
 
 	_, c := f.list(t)
 
-	if !needsPermission(c) || reasonOf(c) != "Always asks: a protected file" {
+	if !needsPermission(c) || reasonOf(c) != "Always asks: a protected path in the project's settings specs" {
 		t.Errorf("state %s, reason %q; a call left to the person keeps the wait", c.State, reasonOf(c))
 	}
 }
@@ -845,5 +845,17 @@ func TestApprovals_AProjectFileThatDoesNotParseAsks(t *testing.T) {
 
 	if !needsPermission(c) || view.NeedsYou != 1 || reasonOf(c) != "" {
 		t.Errorf("state %s, needsYou %d, reason %q; a broken project file must not loosen", c.State, view.NeedsYou, reasonOf(c))
+	}
+}
+
+func TestApprovalsRuleReason_NamesEachSourceAndItsFile(t *testing.T) {
+	for rule, want := range map[string]string{
+		approvals.RuleAlwaysAsk:     "Always asks: your always-ask list",
+		approvals.RuleToolSettings:  "Always asks: an ask rule in the tool's settings, such as .claude/settings.json",
+		approvals.RuleProtectedPath: "Always asks: a protected path in the project's settings specs",
+	} {
+		if got := approvalsRuleReason(rule); got != want {
+			t.Errorf("reason for %s = %q, want %q", rule, got, want)
+		}
 	}
 }

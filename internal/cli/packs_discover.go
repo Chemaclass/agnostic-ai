@@ -778,7 +778,7 @@ func addDiscoveredPacks(ctx context.Context, root string, report discoverReport,
 		if problem == "" {
 			for _, p := range lock.Packs {
 				if strings.EqualFold(p.Name, pack.Name) && (p.Name != pack.Name || p.Package != pack.Package) {
-					problem = fmt.Sprintf("a pack named %s is already installed from %s; remove it with `agnostic-ai packs remove %s` first", pack.Name, printableArg(p.Source), pack.Name)
+					problem = fmt.Sprintf("a pack named %s is already installed from %s; remove it with `agnostic-ai packs remove %s` first", pack.Name, printableArg(maskSourcePassword(p.Source)), pack.Name)
 				}
 			}
 		}

@@ -1650,7 +1650,10 @@ export function updateMessageOf(update) {
     const text = 'Could not check for updates. Check your connection and try again.'
     return needsCheck ? { text, releasePage: true, log: update.log } : withNote(text)
   }
-  if (update.result === 'latest') return withNote(`No newer version is available for this computer. You have v${update.current}.`)
+  if (update.result === 'latest') {
+    const current = runningVersionOf(update)
+    return withNote(`No newer version is available for this computer. ${current ? `You have v${current}.` : 'This is a development build, so it has no version of its own.'}`)
+  }
   if (update.state === 'checking') return { text: 'Checking for updates…' }
   if (update.state === 'updating') return { text: UPDATE_STEPS[update.step]?.(update) ?? `Updating to v${update.version}…` }
   if (update.state === 'failed') {
@@ -1666,7 +1669,14 @@ export function updateMessageOf(update) {
 function olderCLINoteOf(update) {
   if (!update.olderCLI) return undefined
   const { path, version, command } = update.olderCLI
-  return { text: `The agnostic-ai command at ${path} is v${version}, older than this app (v${update.current}). Run this in a terminal to upgrade it.`, command }
+  const current = runningVersionOf(update)
+  return { text: `The agnostic-ai command at ${path} is v${version}, older than this app${current ? ` (v${current})` : ''}. Run this in a terminal to upgrade it.`, command }
+}
+
+/** The release this companion runs, without a leading v, or undefined in a build made by hand, which has none. */
+function runningVersionOf(update) {
+  const version = update.current?.replace(/^v/, '')
+  return version && version !== 'dev' ? version : undefined
 }
 
 /** The question before an update: {title, body, go?, command?, releasePage?}. */
@@ -1696,8 +1706,8 @@ export function updateConfirmOf(update) {
 }
 
 export function installedVersionOf(update) {
-  const version = update.current?.replace(/^v/, '')
-  if (!version || version === 'dev') return { text: 'dev', spoken: 'agnostic-ai Companion development build' }
+  const version = runningVersionOf(update)
+  if (!version) return { text: 'dev', spoken: 'agnostic-ai Companion development build' }
   return { text: `v${version}`, spoken: `agnostic-ai Companion version ${version}` }
 }
 

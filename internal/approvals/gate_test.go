@@ -598,3 +598,45 @@ func TestDecide_LinkToARuleFolderAsks(t *testing.T) {
 		wantDecision(t, Decide(r, p), RuleAlwaysAsk)
 	}
 }
+
+// Each source of an ask names its own rule, so the log and the Companion
+// can point at the place that holds it. The person's list comes first.
+func TestDecide_ToolAskRulesNameTheirSource(t *testing.T) {
+	skipGateOnWindows(t)
+	t.Parallel()
+	edit := call("Edit", map[string]any{"file_path": testRoot + "/migrations/1.sql"})
+	for _, tc := range []struct {
+		name   string
+		req    Request
+		mutate func(*Policy)
+		rule   string
+	}{
+		{"tool ask rule alone", bash("go test ./..."), func(p *Policy) { p.ToolAsk = []string{"Bash(go test*)"} }, RuleToolSettings},
+		{"tool ask rule on a question", call("AskUserQuestion", question("Go?", "Yes")), func(p *Policy) { p.ToolAsk = []string{"AskUserQuestion"} }, RuleToolSettings},
+		{"tool ask rule on an mcp call", call("mcp__github__create_issue", map[string]any{}), func(p *Policy) { p.ToolAsk = []string{"mcp__github"} }, RuleToolSettings},
+		{"tool ask rule with an unread pattern", call("WebFetch", map[string]any{"url": "https://ok.com"}), func(p *Policy) { p.ToolAsk = []string{"WebFetch(something new)"} }, RuleToolSettings},
+		{"tool edit rule on an unprotected path", call("Edit", map[string]any{"file_path": testRoot + "/docs/a.md"}), func(p *Policy) { p.ToolAsk = []string{"Edit(/docs/**)"} }, RuleToolSettings},
+		{"synced edit rule of a protected path", edit, func(p *Policy) { protect("migrations")(p); p.ToolAsk = []string{"Edit(/migrations/**)"} }, RuleProtectedPath},
+		{"synced edit rule of a protected path, shell call", bash("cat migrations/001_init.sql"), func(p *Policy) { protect("migrations")(p); p.ToolAsk = []string{"Edit(/migrations/**)"} }, RuleProtectedPath},
+		{"protected path alone", edit, protect("migrations"), RuleProtectedPath},
+		{"both lists", bash("git push"), func(p *Policy) { p.AlwaysAsk = []string{"Bash(git push*)"}; p.ToolAsk = []string{"Bash(git push*)"} }, RuleAlwaysAsk},
+		{"both lists and a protected path", edit, func(p *Policy) {
+			protect("migrations")(p)
+			p.AlwaysAsk = []string{"Edit(/migrations/**)"}
+			p.ToolAsk = []string{"Edit(/migrations/**)"}
+		}, RuleAlwaysAsk},
+		{"tool edit rule reaches a shell command", bash("rm docs/a.md"), func(p *Policy) { p.ToolAsk = []string{"Edit(/docs/**)"} }, RuleToolSettings},
+		{"tool read rule reaches a shell command", bash("cat docs/a.md"), func(p *Policy) { p.ToolAsk = []string{"Read(/docs/**)"} }, RuleToolSettings},
+		{"tool edit rule reaches a folder that holds the path", bash("rm -rf docs"), func(p *Policy) { p.ToolAsk = []string{"Edit(/docs/**)"} }, RuleToolSettings},
+		{"tool edit rule reaches another tool's path", call("mcp__fs__write", map[string]any{"path": testRoot + "/docs/a.md"}), func(p *Policy) { p.ToolAsk = []string{"Edit(/docs/**)"} }, RuleToolSettings},
+		{"tool bash rule inside deeply nested commands", bash("eval eval eval eval eval eval git push"), func(p *Policy) { p.ToolAsk = []string{"Bash(git push*)"} }, RuleToolSettings},
+		{"person's list with an unrelated tool rule", bash("git push"), func(p *Policy) { p.AlwaysAsk = []string{"Bash(git push*)"}; p.ToolAsk = []string{"Bash(rm:*)"} }, RuleAlwaysAsk},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := testPolicy()
+			tc.mutate(&p)
+			wantDecision(t, Decide(tc.req, p), tc.rule)
+		})
+	}
+}

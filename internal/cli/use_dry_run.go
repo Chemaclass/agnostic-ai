@@ -439,6 +439,11 @@ func snapshotPreviewTree(root string) (previewTree, error) {
 	bookkeeping := []string{stateFilePath(root), filepath.Join(root, defaultBaseDir, projectLockName)}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			// The copy holds a folder the user cannot list as one the run
+			// cannot list either; the run stops there itself if it reads it.
+			if path != root && d != nil && d.IsDir() && errors.Is(err, fs.ErrPermission) {
+				return nil
+			}
 			return err
 		}
 		if d.IsDir() {
@@ -456,12 +461,19 @@ func snapshotPreviewTree(root string) (previewTree, error) {
 		var data []byte
 		if d.Type()&fs.ModeSymlink != 0 {
 			target, err := os.Readlink(path)
-			if err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				// In a folder that lists but does not open, which no run
+				// writes into either.
+				target = "unreadable"
+			} else if err != nil {
 				return fmt.Errorf("%s: %w", path, err)
 			}
 			data = []byte("link:" + target)
 		} else if d.Type().IsRegular() {
-			if data, err = os.ReadFile(path); err != nil {
+			data, err = os.ReadFile(path)
+			if errors.Is(err, fs.ErrPermission) {
+				data = unreadableStamp(path)
+			} else if err != nil {
 				return fmt.Errorf("%s: %w", path, err)
 			}
 		} else {
@@ -471,6 +483,17 @@ func snapshotPreviewTree(root string) (previewTree, error) {
 		return nil
 	})
 	return tree, err
+}
+
+// unreadableStamp stands for the content of a file the user cannot read.
+// The run stops on it itself when it reads it, and a write changes its
+// size or time.
+func unreadableStamp(path string) []byte {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return []byte("unreadable")
+	}
+	return fmt.Appendf(nil, "unreadable %v %d %d", info.Mode(), info.Size(), info.ModTime().UnixNano())
 }
 
 // changes lists, sorted, the files after creates, changes or removes

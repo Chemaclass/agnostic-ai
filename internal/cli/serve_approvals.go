@@ -109,9 +109,9 @@ var approvalsRuleReasons = map[string]string{
 	approvals.RuleQuestion:      "Always asks: a question approvals cannot answer",
 	approvals.RuleInput:         "Always asks: input approvals cannot read",
 	approvals.RuleShellSyntax:   "Always asks: a shell command approvals cannot check for protected paths",
-	approvals.RuleProtectedPath: "Always asks: a protected file",
+	approvals.RuleProtectedPath: "Always asks: a protected path in the project's settings specs",
 	approvals.RuleAlwaysAsk:     "Always asks: your always-ask list",
-	approvals.RuleToolSettings:  "Always asks: an ask rule in the tool's settings",
+	approvals.RuleToolSettings:  "Always asks: an ask rule in the tool's settings, such as .claude/settings.json",
 }
 
 const (
@@ -418,8 +418,12 @@ func applyApprovals(view *conversations.View, snap approvalsSnapshot, folder str
 			note.Reason = reason
 			note.Pending = pendingShown(*c, snap.pending[key])
 			if len(note.Pending) > 0 {
-				// A request held for the companion needs the person now.
+				// A request held for the companion needs the person now,
+				// whatever the row's read or complete mark says.
 				hold = time.Time{}
+				if c.State != conversations.StateBlocked && c.RaiseToBlocked() && !view.NeedsYouAnyway(*c) {
+					view.NeedsYou++
+				}
 			}
 			if !hold.IsZero() {
 				if c.State == conversations.StateBlocked {
@@ -445,7 +449,14 @@ func applyApprovals(view *conversations.View, snap approvalsSnapshot, folder str
 		if onPage[key] {
 			continue
 		}
-		if _, hold, _ := waitVerdictOf(c, snap, now, firstSeen); !hold.IsZero() && len(pendingShown(c, snap.pending[key])) == 0 {
+		_, hold, waits := waitVerdictOf(c, snap, now, firstSeen)
+		shown := len(pendingShown(c, snap.pending[key])) > 0
+		switch {
+		case shown && waits && c.State != conversations.StateBlocked:
+			if c.RaiseToBlocked() && !view.NeedsYouAnyway(c) {
+				view.NeedsYou++
+			}
+		case !hold.IsZero() && !shown:
 			if c.State == conversations.StateBlocked && !view.NeedsYouAnyway(c) {
 				view.NeedsYou = max(view.NeedsYou-1, 0)
 			}

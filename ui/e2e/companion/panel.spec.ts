@@ -3175,6 +3175,45 @@ for (const [change, as] of [
   })
 }
 
+for (const [tool, title] of [
+  ['Claude Code', 'Clean the build folder'],
+  ['Codex', 'Rename the config keys'],
+] as const) {
+  for (const mark of ['read', 'complete'] as const) {
+    test(`a ${tool} request held for the companion stays in Needs you after Mark ${mark}`, async ({ page }) => {
+      await openPanel(page, 'companion-approve')
+      const held = row(page, title)
+      await expect(needsYou(page)).toHaveCount(3)
+      // The list closes the row menu when it scrolls, so the row is in view before the menu opens.
+      await held.scrollIntoViewIfNeeded()
+      let markAnswered = false
+      page.on('response', (reply) => {
+        if (new URL(reply.url()).pathname === '/api/mark') markAnswered = true
+      })
+      const marked = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/mark')
+      const reread = page.waitForResponse((reply) => new URL(reply.url()).pathname === '/api/inbox' && markAnswered)
+      if (mark === 'read') {
+        await held.locator('.meta').click({ button: 'right' })
+        await page.getByRole('menuitem', { name: 'Mark as read' }).click()
+      } else {
+        await held.locator('.meta').hover()
+        await completeButton(held).click()
+      }
+      expect((await marked).postDataJSON()).toMatchObject({ as: mark === 'read' ? 'seen' : 'completed' })
+      // Wait for the list the page reads after the mark, or a row that stayed could not be told from one not yet moved.
+      await reread
+      // A completed row keeps its tick for a moment, then the list read after the mark draws it again.
+      await expect(held).not.toHaveClass(/is-completing/)
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+
+      await expect(needsYou(page).filter({ hasText: title })).toHaveCount(1)
+      await expect(needsYou(page)).toHaveCount(3)
+      await expect(held.getByRole('button', { name: /^Approve/ })).toBeVisible()
+      await expect(held.getByRole('button', { name: /^Deny/ })).toBeVisible()
+    })
+  }
+}
+
 test('a failed mark as read keeps the row in Needs you and says why', async ({ page }) => {
   await openPanel(page, 'mark-failure')
   await row(page, 'Draft the release notes').click({ button: 'right' })
