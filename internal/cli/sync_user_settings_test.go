@@ -452,7 +452,7 @@ func TestSyncUser_ClaudeEffortNotesOlderModelsOnly(t *testing.T) {
 	if doc["effortLevel"] != "high" {
 		t.Errorf("effortLevel = %v, want high", doc["effortLevel"])
 	}
-	for _, want := range []string{"Opus 5.5 and later models", "Opus 5, Fable 5.1, and earlier models only"} {
+	for _, want := range []string{"Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models", "ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models"} {
 		if !strings.Contains(warnings, want) {
 			t.Errorf("warnings miss %q:\n%s", want, warnings)
 		}
