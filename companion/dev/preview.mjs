@@ -312,6 +312,11 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     sendJSON(response, 200, { view, note, version })
   }
 
+  // Like serve: a request the hook holds for the companion keeps its chat in Needs you, whatever its read or complete mark.
+  function keepHeldRequestBlocked(row) {
+    if (row.live && row.waiting?.for === 'permission' && row.approvals?.pending?.length > 0) row.state = 'blocked'
+  }
+
   async function mark(request, response, url) {
     const body = await bodyOf(request)
     logCall('/api/mark', body)
@@ -339,6 +344,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
       delete marking.unread
     }
     else return sendJSON(response, 400, { error: `unknown mark ${body.as}` })
+    keepHeldRequestBlocked(marking)
     // Like the shell: a mark answers once the new list is read, after the event for it goes out.
     // A mark with read=later answers first and leaves the list to the next poll.
     const marked = state
@@ -444,6 +450,7 @@ export async function startPreview({ host = '127.0.0.1', port = DEFAULT_PORT, fi
     if (fixture.openProblem) return sendJSON(response, 200, { opened: false, message: fixture.openProblem, command: fixture.openCommand })
     const row = find(body)
     if (row && NEEDS_PERSON[row.state]) row.state = 'active'
+    if (row) keepHeldRequestBlocked(row)
     const picked = body.helper && row?.helpers?.find((helper) => helper.tool === 'claude' && helper.id === body.helper)
     sendJSON(response, 200, { opened: true, ...helperOpenReplyOf(body, picked) })
     listChanged()

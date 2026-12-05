@@ -80,6 +80,18 @@ func (c *Conversation) HoldForPermission(call, detail string, since time.Time) b
 	return !counted
 }
 
+// RaiseToBlocked puts a live row that waits for a permission answer in
+// Needs you whatever its read or complete mark says: the person has not
+// answered yet. It reports whether the row newly counts in
+// View.NeedsYou.
+func (c *Conversation) RaiseToBlocked() bool {
+	counted := needsPerson(c.State)
+	c.Activity = ActivityWaiting
+	c.WorkingSince = ""
+	c.State = StateBlocked
+	return !counted
+}
+
 // claudeWaitKinds maps the waitingFor a live Claude Code session writes
 // to sessions/<pid>.json. Claude Code writes "permission prompt" for a
 // tool call it asks about, "sandbox request" for a sandboxed command
