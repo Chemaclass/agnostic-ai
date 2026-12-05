@@ -98,6 +98,8 @@ In `yolo`, only rules you or your project wrote still ask, and calls the hook ca
 | A request that does not read: a broken payload, a shell call with no command, an edit with no path, a patch the hook does not read, or a project config or settings spec that does not parse | The hook cannot check your rules |
 | Any request with `AGNOSTIC_AI_APPROVALS=ask`, a project `approvals.mode: ask`, or a `tools` or `projects` entry of `ask` | You asked for prompts there |
 
+The log and the Companion name the source of an ask in `yolo`: `always-ask` for your own list, `protected-path` for a protected path of the project's settings specs, and `tool-settings` for an ask rule in the tool's settings, such as `permissions.ask` in Claude Code's `.claude/settings.json`. A call that matches your list and a tool rule shows `always-ask`. A protected path that sync also wrote as an `Edit` ask rule shows `protected-path`.
+
 The project folder itself, `.`, `..` and folders above the project do not count as naming a guarded path, so `git add .` and `go test ./...` are approved. A shell command can reach a guarded file without naming it, for example with a glob from the project root, a variable set elsewhere, `git reset --hard` or a script, and then it is approved. Project sync also enforces protected paths in the tools themselves: Claude Code gets permission rules, and Codex gets a hook that blocks the edit.
 
 ## What you see in the companion

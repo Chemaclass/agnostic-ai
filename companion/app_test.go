@@ -208,6 +208,14 @@ func TestGetUpdate_ReportsTheRunningCompanionVersion(t *testing.T) {
 			if got.State != tc.wantState || got.Current != tc.version {
 				t.Errorf("GET /api/update = %+v, want state %q and current %q", got, tc.wantState, tc.version)
 			}
+			// The page words a build made by hand from the missing field.
+			var raw map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
+			if _, sent := raw["current"]; sent != (tc.version != "") {
+				t.Errorf("GET /api/update = %s, want current sent only for a release build (version %q)", rec.Body, tc.version)
+			}
 		})
 	}
 }
