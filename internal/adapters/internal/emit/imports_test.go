@@ -1,10 +1,14 @@
 package emit
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -86,8 +90,38 @@ func TestApplyImportMode_InlineErrorsOnMissingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error for missing import target")
 	}
-	if !strings.Contains(err.Error(), "docs/missing.md") {
-		t.Errorf("error should name the path, got: %v", err)
+	pathErr, ok := errors.AsType[*fs.PathError](err)
+	if !ok || pathErr.Path != "docs/missing.md" || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("error should name the path as the line spells it, got: %v", err)
+	}
+}
+
+// The system names a file it cannot read as the path it was given, which
+// on Windows has backslashes, while the `@path` line has slashes.
+func TestAsWritten_NamesAFailedReadAsTheImportLineSpellsIt(t *testing.T) {
+	const opened, ref = `docs\missing.md`, "docs/missing.md"
+
+	err := asWritten(&fs.PathError{Op: "open", Path: opened, Err: fs.ErrNotExist}, opened, ref)
+
+	if got, want := err.Error(), "open docs/missing.md: "+fs.ErrNotExist.Error(); got != want {
+		t.Errorf("error = %q, want %q", got, want)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the error no longer says the file is missing: %v", err)
+	}
+}
+
+func TestAsWritten_KeepsAnyOtherError(t *testing.T) {
+	const opened, ref = `docs\x.md`, "docs/x.md"
+	system := &fs.PathError{Op: "open", Path: opened, Err: fs.ErrPermission}
+	for name, err := range map[string]error{
+		"a refusal":                        config.RefuseRead(opened, "refusing to read %s: it is a link", opened),
+		"a failure at another path":        &fs.PathError{Op: "open", Path: `C:\real\x.md`, Err: fs.ErrNotExist},
+		"an error that wraps the system's": fmt.Errorf("read %s: %w", opened, system),
+	} {
+		if got := asWritten(err, opened, ref); got != err { //nolint:errorlint // asserts the same error value comes back, not a copy
+			t.Errorf("%s: got %v, want it unchanged: %v", name, got, err)
+		}
 	}
 }
 

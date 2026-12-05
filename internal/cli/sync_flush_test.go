@@ -94,9 +94,16 @@ func TestSync_FlushCoversRemovedOutputsAndBackups(t *testing.T) {
 			if len(*calls) == 0 {
 				t.Fatal("sync did not flush")
 			}
+			// A flush opens each path, so either separator names the
+			// file: --json passes the removed skill as the system
+			// spells it.
+			flushed := make([]string, len((*calls)[0]))
+			for i, p := range (*calls)[0] {
+				flushed[i] = filepath.ToSlash(p)
+			}
 			for _, want := range []string{skill, "CLAUDE.md", "CLAUDE.md.bak"} {
-				if !slices.Contains((*calls)[0], want) {
-					t.Errorf("first flush = %v, want %s", (*calls)[0], want)
+				if !slices.Contains(flushed, want) {
+					t.Errorf("first flush = %v, want %s", flushed, want)
 				}
 			}
 		})
