@@ -54,7 +54,7 @@ func userRetentionSetting(target string, f userSettingsFile, settings []spec.Ent
 	return out
 }
 
-func warnShorterRetention(path, format, key string, before map[string]any, after []byte, warn io.Writer) error {
+func warnShorterRetention(target, path, format, key string, before map[string]any, after []byte, warn io.Writer) error {
 	if enabled, present := settingsLookup(before, "general.sessionRetention.enabled", format); present && enabled == false {
 		return nil
 	}
@@ -74,7 +74,11 @@ func warnShorterRetention(path, format, key string, before map[string]any, after
 	oldDays, oldOK := age(before)
 	newDays, newOK := age(values)
 	if oldOK && newOK && newDays < oldDays {
-		if _, err := fmt.Fprintf(warn, "warning: %s: lowering session retention from %g to %g days deletes older sessions\n", path, oldDays, newDays); err != nil {
+		consequence := "deletes older sessions"
+		if target == "codebuddy" {
+			consequence = "marks older sessions as expired; CodeBuddy 2.189.0 and later removes them only when you run `codebuddy cleanup`"
+		}
+		if _, err := fmt.Fprintf(warn, "warning: %s: lowering session retention from %g to %g days %s\n", path, oldDays, newDays, consequence); err != nil {
 			return fmt.Errorf("write session retention warning: %w", err)
 		}
 	}

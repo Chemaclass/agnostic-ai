@@ -36,8 +36,8 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 	for _, e := range out {
 		names = append(names, e.Name)
 	}
-	if got := strings.Join(names, ","); got != "stdio,remote,native,untyped-url,off" {
-		t.Errorf("kept %s, want stdio,remote,native,untyped-url,off", got)
+	if got := strings.Join(names, ","); got != "stdio,remote,native,off" {
+		t.Errorf("kept %s, want stdio,remote,native,off", got)
 	}
 	if len(in) != 11 {
 		t.Error("the input must stay as it was")
@@ -47,7 +47,7 @@ func TestRunnableMCPs_LeavesOutAServerWithNoCommandOrURL(t *testing.T) {
 	}
 	FlushCoverageNotes()
 	got := buf.String()
-	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"url-list"`, `"words"`, `"on"`, "6 "} {
+	for _, want := range []string{`"number"`, `"no-url"`, `"blank"`, `"url-list"`, `"words"`, `"on"`, `"untyped-url"`, "6 "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("note misses %s: %q", want, got)
 		}
@@ -74,5 +74,61 @@ func TestRunnableMCPs_VibeKeepsACommandList(t *testing.T) {
 	}
 	if out := RunnableMCPs(nil, "codex", in); len(out) != 0 {
 		t.Errorf("codex cannot read the list, got %v", out)
+	}
+}
+
+// A url with no type reads as a stdio server with no command, so most
+// targets write nothing or a bare entry for it. These four write the url.
+func TestRunnableMCPs_KeepsAUntypedURLForTargetsThatReadItAsRemote(t *testing.T) {
+	ResetCoverageNotes()
+	t.Cleanup(ResetCoverageNotes)
+	in := []spec.Entry{{Kind: spec.KindMCP, Name: "typeless", Meta: map[string]any{"url": "https://x.test/mcp"}}}
+	for _, target := range []string{"grok", "kimi", "pi", "vibe"} {
+		if out := RunnableMCPs(nil, target, in); len(out) != 1 {
+			t.Errorf("%s must keep a url with no type, got %v", target, out)
+		}
+	}
+}
+
+func TestRunnableMCPs_NamesTheMissingTypeForAnUntypedURL(t *testing.T) {
+	buf := &strings.Builder{}
+	prev := Warner()
+	SetWarner(buf)
+	t.Cleanup(func() { SetWarner(prev) })
+	ResetCoverageNotes()
+	t.Cleanup(ResetCoverageNotes)
+	in := []spec.Entry{
+		{Kind: spec.KindMCP, Name: "typeless", Meta: map[string]any{"url": "https://x.test/mcp"}},
+		{Kind: spec.KindMCP, Name: "typed", Meta: map[string]any{"url": "https://x.test/mcp", "type": "http"}},
+		{Kind: spec.KindMCP, Name: "local", Meta: map[string]any{"command": "npx"}},
+		{Kind: spec.KindMCP, Name: "native-url", Meta: map[string]any{"url": "https://x.test/mcp", "httpUrl": "https://x.test/http"}},
+		{Kind: spec.KindMCP, Name: "native", Meta: map[string]any{"url": "https://x.test/mcp", "x-junie": map[string]any{"timeout": 1000}}},
+	}
+	for _, target := range []string{"junie", "claude", "cursor", "codex", "copilot", "opencode"} {
+		out := RunnableMCPs(nil, target, in)
+		var names []string
+		for _, e := range out {
+			names = append(names, e.Name)
+		}
+		want := "typed,local,native-url"
+		if target == "junie" {
+			want = "typed,local,native-url,native"
+		}
+		if got := strings.Join(names, ","); got != want {
+			t.Errorf("%s kept %s, want %s", target, got, want)
+		}
+		if !OmittedEntry(target, spec.KindMCP, "typeless") {
+			t.Errorf("%s: the omitted server must not count in the read summary", target)
+		}
+	}
+	FlushCoverageNotes()
+	got := buf.String()
+	for _, want := range []string{`"typeless"`, "type: http", "sse", "ws"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("note misses %s: %q", want, got)
+		}
+	}
+	if strings.Contains(got, "needs a command or a url") {
+		t.Errorf("an untyped url must not get the no-command note: %q", got)
 	}
 }
