@@ -142,9 +142,9 @@ func printImportPlan(w io.Writer, p importPreview) {
 		switch {
 		case e.status() == "unchanged":
 		case e.overwrites && !p.overwrite:
-			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", filepath.FromSlash(e.path))
+			_, _ = fmt.Fprintf(w, "  would replace %s (needs --overwrite)\n", printableArg(filepath.FromSlash(e.path)))
 		default:
-			_, _ = fmt.Fprintf(w, "  would write %s\n", filepath.FromSlash(e.path))
+			_, _ = fmt.Fprintf(w, "  would write %s\n", printableArg(filepath.FromSlash(e.path)))
 		}
 	}
 	if len(blocked) > 0 {
@@ -577,7 +577,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 			// A real run stops on this one instead of changing it.
 			status = "replace"
 		}
-		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, e.path, strings.Join(e.sources, ", "))
+		_, _ = fmt.Fprintf(w, "  %-9s %s  (%s)\n", status, printableArg(e.path), strings.Join(e.sources, ", "))
 	}
 	for _, e := range p.entries {
 		if !e.conflict {
@@ -585,7 +585,7 @@ func printImportPreview(w io.Writer, p importPreview) {
 		}
 		conflicts++
 		_, _ = fmt.Fprintf(w, "  ! conflict %s: %s propose different content; %s (last) is kept\n",
-			e.path, strings.Join(e.sources, ", "), e.winner)
+			printableArg(e.path), strings.Join(e.sources, ", "), e.winner)
 	}
 	if p.overwrite {
 		printImportOverwrites(w, p.overwrites())
@@ -609,14 +609,15 @@ func printImportPreview(w io.Writer, p importPreview) {
 // importPreviewDiff renders one destination's change. Binary content
 // gets a size line instead of a diff.
 func importPreviewDiff(e importPreviewEntry) string {
+	name := printableArg(e.path)
 	if isBinary(e.before) || isBinary(e.after) {
-		return fmt.Sprintf("binary %s: %d -> %d bytes\n", e.path, len(e.before), len(e.after))
+		return fmt.Sprintf("binary %s: %d -> %d bytes\n", name, len(e.before), len(e.after))
 	}
-	afterLabel := e.path + " (after import)"
+	afterLabel := name + " (after import)"
 	if !e.existed {
 		return previewDiff(e.path, "/dev/null", afterLabel, "", string(e.after), true, diffBodyMax)
 	}
-	return previewDiff(e.path, e.path+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax)
+	return previewDiff(e.path, name+" (current)", afterLabel, string(e.before), string(e.after), false, diffBodyMax)
 }
 
 // isBinary reports whether data is not printable as text.
