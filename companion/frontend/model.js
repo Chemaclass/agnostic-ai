@@ -1272,28 +1272,28 @@ export function cpuTooltipOf(conversation, cores) {
 
 /**
  * The toggle on the line under a chat's meta line: "▸ 3 subagents", "▾ 1 subagent" while unfolded, and
- * "▸ 4 subagents, 2 levels" when some run inside others. It counts the subagents the orbit shows: those
- * that work and those that wait on their own background work.
+ * "▸ 4 subagents, 2 levels" when some run inside others. It counts the working subagents the orbit shows,
+ * and the listed ones that wait on their own background work.
  */
 export function helpersToggleOf(conversation, open) {
   const { depth } = helperTreeOf(conversation)
-  const total = subagentCountOf(conversation)
+  const waiting = listedHelpersOf(conversation).filter((helper) => helper.state !== 'working').length
+  const total = workingHelperCountOf(conversation) + waiting
   const levels = depth > 1 ? `, ${depth} levels` : ''
   return `${open ? '▾' : '▸'} ${total} subagent${total === 1 ? '' : 's'}${levels}`
 }
 
 /**
- * How many subagents a chat has, for its orbit and its toggle: every listed helper, `codex exec` runs
+ * How many working subagents orbit a chat's mark: every listed working helper, `codex exec` runs
  * started by Claude Code included, plus native subagents the server counts but does not list yet. A
- * Claude Code subagent is counted from its dispatch, and listed only once its transcript exists. The
- * server's count leaves out helpers that wait on their own background work, so only listed working
- * natives are taken from it.
+ * Claude Code subagent is counted from its dispatch, and listed only once its transcript exists. A
+ * subagent that waits on its own background work is listed and does not orbit.
  */
-export function subagentCountOf(conversation) {
-  const listed = listedHelpersOf(conversation)
-  const listedNative = listed.filter((helper) => helper.state === 'working' && helper.tool === conversation.tool).length
+export function workingHelperCountOf(conversation) {
+  const working = listedHelpersOf(conversation).filter((helper) => helper.state === 'working')
+  const listedNative = working.filter((helper) => helper.tool === conversation.tool).length
   const unlistedNative = Math.max(0, (conversation.workingSubagents ?? 0) - listedNative)
-  return listed.length + unlistedNative
+  return working.length + unlistedNative
 }
 
 /** The toggle under a subagent that started others: "▾ 2 subagents" while they show, counting every level under it. */

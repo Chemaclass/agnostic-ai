@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, subagentCountOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, workingHelperCountOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -865,36 +865,38 @@ test('the orbit and toggle count listed working agents across tools, plus native
   // The native count leaves out codex exec runs, and counts a Claude Code subagent before its transcript lists it.
   for (const [workingSubagents, count] of [[3, 5], [8, 10], [0, 5], [undefined, 5]]) {
     const conversation = row('a', 'working', { helpers, workingSubagents })
-    assert.equal(subagentCountOf(conversation), count)
+    assert.equal(workingHelperCountOf(conversation), count)
     assert.equal(helpersToggleOf(conversation, true), `▾ ${count} subagents`)
   }
 })
 
 test('a run alone in the list keeps the native subagents the server counted but could not list', () => {
   const conversation = row('a', 'working', { helpers: [helper('run-1', 'working', 1, { tool: 'codex' })], workingSubagents: 3 })
-  assert.equal(subagentCountOf(conversation), 4)
+  assert.equal(workingHelperCountOf(conversation), 4)
 })
 
 test('a Codex parent counts its listed Codex subagents once', () => {
   const conversation = { ...row('a', 'working', { helpers: [helper('sub-1', 'working', 1, { tool: 'codex' }), helper('sub-2', 'working', 2, { tool: 'codex' })], workingSubagents: 2 }), tool: 'codex' }
-  assert.equal(subagentCountOf(conversation), 2)
+  assert.equal(workingHelperCountOf(conversation), 2)
 })
 
-test('a subagent waiting on its own background work keeps its place in the orbit, beside natives not listed yet', () => {
+test('a subagent waiting on its own background work is counted by the toggle and does not orbit', () => {
   const helpers = [helper('h1', 'working', 1), helper('h2', 'waiting', 2), helper('done', 'finished', 3)]
   // The native count leaves out the waiting subagent, so it must not be taken for an unlisted one.
-  for (const [workingSubagents, count] of [[1, 2], [3, 4], [0, 2], [undefined, 2]]) {
+  for (const [workingSubagents, orbit] of [[1, 1], [3, 3], [0, 1], [undefined, 1]]) {
     const conversation = row('a', 'working', { helpers, workingSubagents })
-    assert.equal(subagentCountOf(conversation), count)
-    assert.equal(helpersToggleOf(conversation, false), `▸ ${count} subagents`)
+    assert.equal(workingHelperCountOf(conversation), orbit)
+    assert.equal(helpersToggleOf(conversation, false), `▸ ${orbit + 1} subagents`)
   }
-  assert.equal(subagentCountOf(row('a', 'working', { helpers: [helper('h2', 'waiting', 2)], workingSubagents: 0 })), 1)
+  const idle = row('a', 'active', { helpers: [helper('h2', 'waiting', 2)], workingSubagents: 0 })
+  assert.equal(workingHelperCountOf(idle), 0)
+  assert.equal(helpersToggleOf(idle, false), '▸ 1 subagent')
 })
 
 test('a chat with no working helpers listed orbits the native count', () => {
   for (const helpers of [undefined, [], [helper('done', 'finished', 1)]]) {
     for (const workingSubagents of [3, 0, undefined]) {
-      assert.equal(subagentCountOf(row('a', 'working', { helpers, workingSubagents })), workingSubagents ?? 0)
+      assert.equal(workingHelperCountOf(row('a', 'working', { helpers, workingSubagents })), workingSubagents ?? 0)
     }
   }
 })
