@@ -2,5 +2,5 @@
 # checked by `make size-growth-check` in CI. The number counts only while the
 # pull request edits this file; otherwise the allowance is 16384 bytes.
 # A pull request that needs more sets the bytes here and says why in a comment above them.
-# Install a pack from a folder inside a Git repository: parse and check the folder after //, clone into a scratch folder, and follow each link inside the pack before the move (measured 24576 in CI and 20480 locally, plus one 4096 byte page).
-28672
+# Find the packs that Composer and npm dependencies ship (packs discover): read and check two install records and each package manifest, list what each pack runs, gate --add, and compare what a new version runs on packs update (measured 114688 locally, about 49 KB of it new functions, plus one 4096 byte page).
+118784

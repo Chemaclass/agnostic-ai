@@ -116,6 +116,9 @@ agnostic-ai packs add github.com/obra/superpowers@v6.4.2
 agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme   # one folder of a repository
 agnostic-ai packs add ./path/to/pack
 agnostic-ai packs apply ./path/to/pack --targets claude,codex,cursor
+agnostic-ai packs apply github.com/acme/lib//agents/pack@v1.2.0 --targets claude   # one folder of a repository
+agnostic-ai packs discover                 # packs your Composer and npm dependencies ship
+agnostic-ai packs discover --add acme/lib  # install one, recording its package and version
 agnostic-ai packs list
 agnostic-ai packs update [name]            # at the commit in agnostic.packs.lock
 agnostic-ai packs update --latest [name]   # move to the newest commit of the ref
@@ -123,6 +126,8 @@ agnostic-ai packs remove superpowers
 ```
 
 `add` and `remove` change the installed packs only: run `agnostic-ai sync` afterwards to write or remove the files in your tools. Both fail in a folder with no config. `--quiet` drops the success line of `add`, `remove` and `update`. `packs update <name>` exits 1 when that pack is not installed. Each subcommand's `--help` lists the source forms and examples.
+
+`discover` reads `vendor/composer/installed.json` and `node_modules/.package-lock.json` and lists each declared pack with its version, folder, kinds, server commands, and what its hooks, environments and settings run. It installs nothing without `--add`, which refuses a pack holding those specs unless `--allow-hooks` is given. `--json` prints the report. It exits 1 when an install record cannot be read. [Packs from your dependencies](@/docs/packs.md#packs-from-your-dependencies)
 
 `apply` adds a pack's MCP servers and skills to project tool files when the project has no agnostic-ai config. `--dry-run` previews the native changes and server commands. `--remove` removes entries that still match the record for the pack. `--json` groups files and entries by target. [Apply a pack](@/docs/packs.md#apply-to-a-project-without-agnostic-ai)
 
