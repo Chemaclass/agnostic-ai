@@ -527,7 +527,7 @@ func (s *Session) CopyTree(srcDir, dstDir string, skip func(rel string) bool, dr
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := config.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

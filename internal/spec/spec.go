@@ -7,8 +7,9 @@
 package spec
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -171,12 +172,17 @@ func (e Entry) SkillAssetDir() string {
 // folder, under the rule the entry's layer set for links: the load
 // checks only the files it parses, and a file read later can be a link
 // to the user's own files too. An entry from a layer with no rule, or
-// built without a load, reads the file as it is.
+// built without a load, reads the file as it is. It is for a file an
+// adapter parses, so MaxFileBytes caps it; copied assets are not read here.
 func (e Entry) ReadAsset(path string) ([]byte, error) {
 	if e.readRoots == nil {
-		return os.ReadFile(path)
+		data, err := ReadFile(path)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		return data, err
 	}
-	return config.ReadLinkedFile(path, *e.readRoots...)
+	return config.ReadLinkedFileMax(path, MaxFileBytes, *e.readRoots...)
 }
 
 // Description returns the entry's description from frontmatter, or "" if

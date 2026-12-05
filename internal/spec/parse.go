@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
 
@@ -51,7 +51,7 @@ func ParseYAMLBytes(kind Kind, data []byte) (Entry, error) {
 }
 
 func parseMarkdown(path string) (Entry, error) {
-	data, err := os.ReadFile(path)
+	data, err := ReadFile(path)
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
@@ -78,7 +78,7 @@ func parseMarkdown(path string) (Entry, error) {
 }
 
 func parseYAML(path string) (Entry, error) {
-	data, err := os.ReadFile(path)
+	data, err := ReadFile(path)
 	if err != nil {
 		return Entry{}, fmt.Errorf("read: %w", err)
 	}
@@ -317,4 +317,18 @@ func normalizeLineEndings(b []byte) []byte {
 		return b
 	}
 	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+}
+
+// MaxFileBytes is the most one spec file may hold. A spec is prose or a
+// small YAML file: the largest in this repository is 9 KB, and the
+// largest file a skill bundles is 80 KB. Skill assets are copied, not
+// parsed, so the limit does not apply to them.
+const MaxFileBytes = 8 << 20
+
+// ReadFile reads a spec file, which must be a regular file, or a link to
+// one, of at most MaxFileBytes. Every spec file the loader parses is read
+// here, so a pipe is refused instead of waited on, and a huge file is
+// refused instead of held in memory.
+func ReadFile(path string) ([]byte, error) {
+	return config.ReadRegularFile(path, MaxFileBytes)
 }
