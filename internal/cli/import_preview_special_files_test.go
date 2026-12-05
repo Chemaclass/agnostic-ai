@@ -120,6 +120,8 @@ func TestImportPreview_DoesNotOpenAPipeOrSocketTheImportDoesNotRead(t *testing.T
 			special: "fifo-dir/p", links: map[string]string{"CLAUDE.md": "fifo-dir/p"}, stops: true},
 		{name: "instructions file an importer opens by name, linked out of the project", source: "codex",
 			special: "out/p", links: map[string]string{"AGENTS.md": "out/p"}, stops: true},
+		{name: "file the import writes, linked to an ignored folder", source: "claude",
+			special: "fifo-dir/p", links: map[string]string{".agnostic-ai/AGNOSTIC_AI.md": "../fifo-dir/p"}, stops: true},
 		{name: "rule in a tool folder, linked to an ignored folder", source: "claude",
 			special: "fifo-dir/p", links: map[string]string{".claude/rules/pl.md": "../../fifo-dir/p"}, stops: true},
 	}
@@ -134,6 +136,7 @@ func TestImportPreview_DoesNotOpenAPipeOrSocketTheImportDoesNotRead(t *testing.T
 					return filepath.Join(root, p)
 				}
 				build := func(t *testing.T, root, outside string) {
+					t.Helper()
 					roots = append(roots, root, outside)
 					writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n")
 					writeFile(t, filepath.Join(root, ".gitignore"), ignore)
@@ -162,6 +165,7 @@ func TestImportPreview_DoesNotOpenAPipeOrSocketTheImportDoesNotRead(t *testing.T
 				}
 				var stop func() bool
 				_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+					t.Helper()
 					build(t, root, outside)
 					if len(roots) == 4 {
 						stop = releasePipesAfter(5*time.Second, roots...)
@@ -209,5 +213,52 @@ func TestCopyPreviewFile_TurnsAwayAPipeSwappedInAfterTheCheck(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "copy")); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the copy wrote a file for the pipe: %v", err)
+	}
+}
+
+// A socket swapped in after the check fails the open itself, before the
+// opened file can be checked; the copy turns it away all the same.
+func TestCopyPreviewFile_TurnsAwayASocketSwappedInAfterTheCheck(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "s")
+	makeSpecialFile(t, sock, "socket")
+	if err := copyPreviewFile(sock, filepath.Join(dir, "copy"), 0o644); !errors.Is(err, errPreviewNotAFile) {
+		t.Fatalf("copy of a socket ends with %v, want %v", err, errPreviewNotAFile)
+	}
+}
+
+// The copy holds a pipe it met as a regular file as a link to a name in
+// the copy that holds nothing, so a read there finds nothing.
+func TestPreviewCopier_HoldsAPipeSwappedInAsALinkToNothing(t *testing.T) {
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "src", "p")
+	makeSpecialFile(t, pipe, "pipe")
+	info, err := os.Lstat(pipe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, "copy")
+	if err := os.MkdirAll(filepath.Join(dst, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stop := releasePipesAfter(5*time.Second, dir)
+	defer stop()
+	c := previewCopier{dstRoot: dst, files: map[previewFileKey][]previewCopiedFile{}}
+	to := filepath.Join(dst, "sub", "p")
+	if err := c.copyFile(pipe, to, info); err != nil {
+		t.Fatal(err)
+	}
+	if stop() {
+		t.Fatal("the copy waited on the pipe")
+	}
+	raw, err := os.Readlink(to)
+	if err != nil {
+		t.Fatalf("the copy holds no link for the pipe: %v", err)
+	}
+	if want := filepath.Join("..", ".agnostic-ai-preview-dangling", "p"); raw != want {
+		t.Fatalf("the link points at %q, want %q", raw, want)
+	}
+	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the link leads to something: %v", err)
 	}
 }

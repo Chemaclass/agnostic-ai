@@ -373,15 +373,20 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
-		after, err := os.ReadFile(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
-		if err != nil {
-			return importPreview{}, fmt.Errorf("%s: %w", path, err)
-		}
-		e.after = after
+		after, afterErr := os.ReadFile(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
 		before, err := readImportPreviewBefore(project, config.ResolveSourcePath(project, native), specDirs)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
 			return importPreview{}, err
 		}
+		if afterErr != nil {
+			// The copy holds a link to a pipe, socket or device as a link
+			// to nothing, so the project's own error says more.
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				afterErr = err
+			}
+			return importPreview{}, fmt.Errorf("%s: %w", path, afterErr)
+		}
+		e.after = after
 		switch {
 		case err == nil:
 			e.existed, e.before = true, before
@@ -1068,10 +1073,14 @@ var errPreviewNotAFile = errors.New("it is a pipe or a device, not a file")
 // copyPreviewFile copies the regular file from. The caller checked its
 // kind; it is opened so a pipe swapped in since does not wait for a
 // writer (see previewReadFlags), and checked again once open, so it is
-// read only when it is still no pipe, socket or device.
+// read only when it is still no pipe, socket or device. A socket swapped
+// in fails the open itself, so a failed open checks the kind too.
 func copyPreviewFile(from, to string, perm fs.FileMode) error {
 	f, err := os.OpenFile(from, previewReadFlags, 0)
 	if err != nil {
+		if info, statErr := os.Stat(from); statErr == nil && waitsOnOpen(info.Mode()) {
+			return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
+		}
 		return fmt.Errorf("%s: %w", from, err)
 	}
 	defer func() { _ = f.Close() }()
@@ -1082,6 +1091,9 @@ func copyPreviewFile(from, to string, perm fs.FileMode) error {
 	if waitsOnOpen(info.Mode()) {
 		return fmt.Errorf("%s: %w", from, errPreviewNotAFile)
 	}
+	// Fd puts the file back in blocking mode, so a file system that
+	// answers a non-blocking read with EAGAIN is read in full.
+	_ = f.Fd()
 	data, err := io.ReadAll(f)
 	if err != nil {
 		return fmt.Errorf("%s: %w", from, err)
