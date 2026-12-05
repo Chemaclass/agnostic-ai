@@ -322,3 +322,68 @@ func TestHookApproveHold_CodexPatchShowsInFull(t *testing.T) {
 	}
 	assertNoPending(t, source)
 }
+
+// countHookReads counts the project config walks and tool settings reads
+// the hook makes.
+func countHookReads(t *testing.T) (projectReads, settingsReads *int) {
+	t.Helper()
+	projectReads, settingsReads = new(int), new(int)
+	oldProject, oldSettings := hookProjectAsk, hookToolSettings
+	hookProjectAsk = func(dir string) (string, error) {
+		*projectReads++
+		return oldProject(dir)
+	}
+	hookToolSettings = func(target, cwd, userHome string) (approvals.ClaudeSettings, bool) {
+		*settingsReads++
+		return oldSettings(target, cwd, userHome)
+	}
+	t.Cleanup(func() { hookProjectAsk, hookToolSettings = oldProject, oldSettings })
+	return projectReads, settingsReads
+}
+
+// A project ask can only turn review or ask into ask, which leaves the
+// same prompt, so the hook reads nothing more unless a companion can
+// hold the request or the mode may approve.
+func TestHookApprove_ReadsProjectAndSettingsOnlyWhenTheyMatter(t *testing.T) {
+	cases := []struct {
+		name, home, target string
+		live               bool
+		reads              int
+	}{
+		{name: "review, companion off", home: "version: 1\ntargets: [claude]\napprovals:\n  mode: review\n", target: "claude"},
+		{name: "review, companion not open", home: "version: 1\ntargets: [claude]\napprovals:\n  mode: review\n  companion: true\n", target: "claude"},
+		{name: "ask, companion not open", home: companionAskHome, target: "claude"},
+		{name: "codex review, companion open", home: "version: 1\ntargets: [codex]\napprovals:\n  mode: review\n  companion: true\n", target: "codex", live: true},
+		{name: "review, companion open", home: "version: 1\ntargets: [claude]\napprovals:\n  mode: review\n  companion: true\n", target: "claude", live: true, reads: 1},
+		{name: "yolo", home: yoloHome, target: "claude", reads: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source, project := holdSetup(t, tc.home, 20*time.Millisecond)
+			if !tc.live {
+				if err := os.Remove(approvals.LivePath(source)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			projectReads, settingsReads := countHookReads(t)
+			runApprove(t, tc.target, recordedPayload(t, tc.target, project, "touch a.txt"))
+			if *projectReads != tc.reads || *settingsReads != tc.reads {
+				t.Errorf("project reads = %d, settings reads = %d, want %d each", *projectReads, *settingsReads, tc.reads)
+			}
+		})
+	}
+}
+
+// A project that says ask still turns yolo into ask, and the mode a held
+// request logs still comes from it.
+func TestHookApprove_ProjectAskStillWinsWhenItMatters(t *testing.T) {
+	source, project := holdSetup(t, yoloHome+"  companion: true\n", 20*time.Millisecond)
+	writeFile(t, filepath.Join(project, config.ConfigFileName), "version: 1\napprovals:\n  mode: ask\n")
+	if got := runApprove(t, "claude", recordedPayload(t, "claude", project, "go test ./...")); got != "" {
+		t.Errorf("reply = %q, want nothing", got)
+	}
+	entries := approveLog(t, source)
+	if len(entries) != 1 || entries[0].Mode != config.ApprovalsAsk || entries[0].By != approvals.ByCompanion {
+		t.Errorf("log = %+v, want one companion line in ask", entries)
+	}
+}
