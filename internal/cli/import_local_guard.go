@@ -364,14 +364,15 @@ func (g *localImportGuard) leavesBuiltinCommand(path string, data []byte) bool {
 }
 
 // appendMissingDirs adds dir and each missing parent inside a kind
-// directory to dirs. A directory it cannot stat counts as present, so it
-// is never removed.
+// directory to dirs. Only a path with no entry counts as missing: a link
+// to a missing folder is the user's, and restore must not remove it. A
+// directory it cannot stat counts as present, so it is never removed.
 func (g *localImportGuard) appendMissingDirs(dirs []string, dir string) []string {
 	for {
 		if _, _, _, inside := g.locate(dir); !inside {
 			return dirs
 		}
-		if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
 			return dirs
 		}
 		if !slices.Contains(dirs, dir) {
@@ -408,7 +409,7 @@ func (g *localImportGuard) restore() error {
 	// file the run did not track stays.
 	slices.SortFunc(g.created, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range g.created {
-		if inImportSandbox(dir) {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && inImportSandbox(dir) {
 			_ = os.Remove(dir)
 		}
 	}
