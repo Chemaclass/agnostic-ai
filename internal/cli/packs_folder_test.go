@@ -228,6 +228,7 @@ func TestPacks_AGitFolderThatLeavesTheRepositoryIsRefusedBeforeAnyWrite(t *testi
 
 func TestPacks_AGitFolderThatIsALinkOutOfTheRepositoryIsRefused(t *testing.T) {
 	remote := newGitPackRemote(t)
+	testutil.GitCheckoutKeepsLinksOrSkip(t)
 	pinned := remote.commitFolder("v1")
 	outside := t.TempDir()
 	writeFile(t, filepath.Join(outside, "rules", "secret.md"), "secret\n")
@@ -290,6 +291,7 @@ func TestPacks_AGitFolderThatIsALinkOutOfTheRepositoryIsRefused(t *testing.T) {
 
 func TestPacksAdd_AGitFolderKeepsALinkedFolderInsideIt(t *testing.T) {
 	remote := newGitPackRemote(t)
+	testutil.GitCheckoutKeepsLinksOrSkip(t)
 	remote.commitFolder("v1")
 	if err := os.Symlink("rules", filepath.Join(remote.dir, "sub", "pack", "alias")); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
@@ -350,6 +352,7 @@ func TestPacksApply_AGitFolderSourceIsRefusedWithItsReason(t *testing.T) {
 
 func TestPacksAdd_AFileLinkOutOfAGitFolderIsRefused(t *testing.T) {
 	remote := newGitPackRemote(t)
+	testutil.GitCheckoutKeepsLinksOrSkip(t)
 	remote.commitFolder("v1")
 	if err := os.Symlink(filepath.Join("..", "..", "..", "README.md"), filepath.Join(remote.dir, "sub", "pack", "rules", "leak.md")); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
@@ -409,6 +412,7 @@ func TestPacksAdd_ALinkThatLeavesAGitPackOnceInstalledIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			remote := newGitPackRemote(t)
+			testutil.GitCheckoutKeepsLinksOrSkip(t)
 			remote.commitFolder("v1")
 			if err := os.Symlink(filepath.FromSlash(tc.target), filepath.Join(remote.dir, filepath.FromSlash(tc.link))); err != nil {
 				t.Skipf("symlinks unavailable: %v", err)
@@ -448,6 +452,7 @@ func TestPacksAdd_ALinkThatLeavesAGitPackThroughALinkedFolderIsRefused(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			remote := newGitPackRemote(t)
+			testutil.GitCheckoutKeepsLinksOrSkip(t)
 			remote.commitFolder("v1")
 			if err := os.Symlink(".", filepath.Join(remote.dir, filepath.FromSlash(tc.here))); err != nil {
 				t.Skipf("symlinks unavailable: %v", err)
@@ -524,6 +529,7 @@ func TestPacksAdd_AGitPackKeepsLinksThatStayInsideIt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			remote := newGitPackRemote(t)
+			testutil.GitCheckoutKeepsLinksOrSkip(t)
 			remote.commitFolder("v1")
 			for _, link := range tc.links {
 				if err := os.Symlink(filepath.FromSlash(link[1]), filepath.Join(remote.dir, filepath.FromSlash(link[0]))); err != nil {
@@ -559,13 +565,18 @@ func TestPacksUpdate_ARefusedGitFolderHidesTheCredentialOfItsSource(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			remote := newGitPackRemote(t)
 			remote.commitFolder("v1")
-			if err := os.Symlink(filepath.Join("..", "..", "..", "README.md"), filepath.Join(remote.dir, "sub", "pack", "rules", "leak.md")); err != nil {
-				t.Skipf("symlinks unavailable: %v", err)
-			}
-			remote.git("add", "-A")
-			remote.git("commit", "--quiet", "-m", "link")
-			if remote.git("ls-files", "-s", "sub/pack/rules/leak.md")[:6] != "120000" {
-				t.Skip("this Git does not record links")
+			if folder == "sub/pack" {
+				// Only this case needs a real link in the clone; the others
+				// are refused for the folder alone, so they never skip.
+				testutil.GitCheckoutKeepsLinksOrSkip(t)
+				if err := os.Symlink(filepath.Join("..", "..", "..", "README.md"), filepath.Join(remote.dir, "sub", "pack", "rules", "leak.md")); err != nil {
+					t.Skipf("symlinks unavailable: %v", err)
+				}
+				remote.git("add", "-A")
+				remote.git("commit", "--quiet", "-m", "link")
+				if remote.git("ls-files", "-s", "sub/pack/rules/leak.md")[:6] != "120000" {
+					t.Skip("this Git does not record links")
+				}
 			}
 			remote.serveAs("https://" + secret + "@" + gitPackSource)
 			root := testutil.TempCwd(t)
