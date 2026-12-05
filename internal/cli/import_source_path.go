@@ -150,16 +150,45 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 	if err != nil {
 		return nil, nil
 	} // The importer reports config errors.
-	dirs := absoluteImportSourceDirs(cfg)
 	projectPhysical := resolveImportSourceExisting(project)
-	var copies []importSourceCopy
-	for _, dir := range dirs {
-		physical := resolveImportSourceExisting(dir)
-		target, err := coveredImportSourceTarget(copies, dir, physical, previewRoot)
+	// A relative source outside the project must sit where its relative
+	// path leads from the copy, so it is copied first, and an absolute
+	// source naming the same folder reuses that copy.
+	type sourceDir struct{ dir, fixed string }
+	var dirs []sourceDir
+	for _, dir := range outsideRelativeImportSourceDirs(cfg, projectPhysical) {
+		rel, err := filepath.Rel(projectPhysical, dir)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", dir, err)
 		}
+		if target := filepath.Join(shadow, rel); isBelow(previewRoot, target) {
+			dirs = append(dirs, sourceDir{dir: dir, fixed: target})
+		}
+	}
+	for _, dir := range absoluteImportSourceDirs(cfg) {
+		dirs = append(dirs, sourceDir{dir: dir})
+	}
+	var copies []importSourceCopy
+	for _, source := range dirs {
+		dir := source.dir
+		physical := resolveImportSourceExisting(dir)
+		target, err := source.fixed, error(nil)
 		if target == "" {
+			target, err = coveredImportSourceTarget(copies, dir, physical, previewRoot)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if source.fixed != "" {
+			// An earlier copy already holds it, unless it holds the
+			// project's copy.
+			copyAncestor := isBelow(target, shadow)
+			if _, err := os.Lstat(target); err != nil || copyAncestor {
+				if err := copyImportSourceDir(dir, target, previewRoot, projectPhysical, copyAncestor, true, copied); err != nil {
+					return nil, err
+				}
+			}
+		} else if target == "" {
 			if reused, ok := copied.dirs.shadow(physical); ok {
 				_, exists := copied.dirs[physical]
 				if _, statErr := os.Stat(physical); exists || errors.Is(statErr, fs.ErrNotExist) {
@@ -191,62 +220,49 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 				if err != nil {
 					return nil, fmt.Errorf("create source preview: %w", err)
 				}
-				root, resolveErr := resolveImportSource(dir)
-				if resolveErr != nil && !errors.Is(resolveErr, fs.ErrNotExist) {
-					return nil, fmt.Errorf("%s: %w", dir, resolveErr)
-				}
-				if resolveErr != nil {
-					if info, err := os.Lstat(dir); err == nil && (info.Mode()&os.ModeSymlink != 0 || importSourceDirectoryLink(info)) {
-						return nil, fmt.Errorf("%s: %w", dir, resolveErr)
-					}
-				}
-				if resolveErr == nil {
-					var retained []string
-					if copyAncestor {
-						retained = []string{projectPhysical}
-					}
-					copier := previewCopier{root: root, dstRoot: target, detached: true,
-						excluded: []string{resolveImportSourceExisting(previewRoot)}, retainedDirs: retained, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
-					if err := copier.copyDir(root, target); err != nil {
-						return nil, fmt.Errorf("copy source %s for preview: %w", dir, err)
-					}
+				if err := copyImportSourceDir(dir, target, previewRoot, projectPhysical, copyAncestor, false, copied); err != nil {
+					return nil, err
 				}
 			}
 		}
 		copies = append(copies, importSourceCopy{original: dir, shadow: target, physical: physical})
 	}
-	for _, dir := range outsideRelativeImportSourceDirs(cfg, projectPhysical) {
-		rel, err := filepath.Rel(projectPhysical, dir)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", dir, err)
-		}
-		target := filepath.Join(shadow, rel)
-		if _, inside := pathBelow(previewRoot, target); !inside {
-			continue
-		}
-		copies = append(copies, importSourceCopy{original: dir, shadow: target, physical: resolveImportSourceExisting(dir)})
-		if _, err := os.Lstat(target); err == nil {
-			continue
-		}
-		root, resolveErr := resolveImportSource(dir)
-		if errors.Is(resolveErr, fs.ErrNotExist) {
-			continue
-		}
-		if resolveErr != nil {
-			return nil, fmt.Errorf("%s: %w", dir, resolveErr)
-		}
-		if err := os.MkdirAll(target, 0o700); err != nil {
-			return nil, fmt.Errorf("create source preview: %w", err)
-		}
-		copier := previewCopier{root: root, dstRoot: target, detached: true,
-			excluded: []string{resolveImportSourceExisting(previewRoot)}, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
-		if err := copier.copyDir(root, target); err != nil {
-			return nil, fmt.Errorf("copy source %s for preview: %w", dir, err)
-		}
-	}
 	// A nested source directory must match before its parent.
 	slices.SortFunc(copies, func(a, b importSourceCopy) int { return len(b.original) - len(a.original) })
 	return copies, nil
+}
+
+// importPreviewProjectFile names the project file at path, relative to
+// the project or absolute. A relative path leading out of the project
+// takes its ".." from the project's physical folder, as the system does.
+func importPreviewProjectFile(project, path string) string {
+	if filepath.IsAbs(path) || filepath.IsLocal(path) {
+		return config.ResolveSourcePath(project, path)
+	}
+	return filepath.Join(resolveImportSourceExisting(project), path)
+}
+
+// importSourceCopyPath returns where a source copy holds path, matched
+// by its spelling or its physical path, or "" when none does.
+func importSourceCopyPath(path string) string {
+	physical := resolveImportSourceExisting(path)
+	for _, c := range importSourceCopies {
+		if c.project {
+			continue
+		}
+		if rel, inside := pathBelow(c.original, path); inside {
+			return filepath.Join(c.shadow, rel)
+		}
+		if rel, inside := pathBelow(c.physical, physical); inside {
+			return filepath.Join(c.shadow, rel)
+		}
+	}
+	return ""
+}
+
+func isBelow(base, path string) bool {
+	_, inside := pathBelow(base, path)
+	return inside
 }
 
 func importSourceRelativePath(root, source string) string {

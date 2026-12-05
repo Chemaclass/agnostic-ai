@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -10,36 +11,74 @@ import (
 )
 
 // A relative source folder outside the project, such as ../shared/rules,
-// is where the import writes its specs; the preview plans the same and
-// leaves that folder unchanged (#4667).
+// is where the import writes its specs; the preview plans the same,
+// stops where the import stops, and leaves that folder unchanged (#4667).
 func TestImportPreview_EndsAsTheImportOnARelativeSourceOutsideTheProject(t *testing.T) {
+	const ruleSource = "  rules: ../outside/rules\n"
 	for _, tc := range []struct {
 		name string
-		// existing are files written in the outside folder first.
-		existing map[string]string
-		missing  bool
+		// sources are the config's source lines.
+		sources string
+		// build lays out the outside folder.
+		build func(t *testing.T, outside string)
 	}{
-		{name: "empty source folder"},
-		{name: "missing source folder", missing: true},
-		{name: "spec the import keeps", existing: map[string]string{"rules/keep.md": "Keep.\n"}},
-		{name: "spec the import would replace", existing: map[string]string{"rules/foo.md": "Old.\n"}},
+		{name: "empty source folder", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			mkdirAll(t, filepath.Join(outside, "rules"))
+		}},
+		{name: "missing source folder", sources: ruleSource, build: func(t *testing.T, _ string) { t.Helper() }},
+		{name: "spec the import keeps", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(outside, "rules", "keep.md"), "Keep.\n")
+		}},
+		{name: "spec the import would replace", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(outside, "rules", "foo.md"), "Old.\n")
+		}},
+		{name: "source folder a link to nothing", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			mkdirAll(t, outside)
+			testutil.SymlinkOrSkip(t, "gone", filepath.Join(outside, "rules"))
+		}},
+		{name: "source folder a file", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(outside, "rules"), "Not a folder.\n")
+		}},
+		{name: "missing source folder below a read-only folder", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			if os.Geteuid() == 0 {
+				t.Skip("root writes into a read-only folder")
+			}
+			mkdirAll(t, outside)
+			if err := os.Chmod(outside, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(outside, 0o755) })
+		}},
+		{name: "source folder holding the project", sources: "  rules: ..\n", build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(filepath.Dir(outside), "keep.md"), "Keep.\n")
+		}},
+		{name: "source folder holding the project and a spec the import would replace", sources: "  rules: ..\n", build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(filepath.Dir(outside), "foo.md"), "Parent.\n")
+		}},
+		{name: "relative and absolute source on one folder", sources: ruleSource + "  agents: <outside>/rules\n", build: func(t *testing.T, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(outside, "rules", "bar.md"), "Old.\n")
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var previewOutside string
 			var before map[string]string
 			_, _ = previewAndImport(t, func(t *testing.T, root, outside string) {
 				t.Helper()
-				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: ../outside/rules\n")
+				sources := strings.ReplaceAll(tc.sources, "<outside>", filepath.ToSlash(outside))
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n"+sources)
 				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
 				writeFile(t, filepath.Join(root, ".claude/rules/foo.md"), "Rule foo\n")
-				if !tc.missing {
-					if err := os.MkdirAll(filepath.Join(outside, "rules"), 0o755); err != nil {
-						t.Fatal(err)
-					}
-				}
-				for rel, body := range tc.existing {
-					writeFile(t, filepath.Join(outside, filepath.FromSlash(rel)), body)
-				}
+				writeFile(t, filepath.Join(root, ".claude/agents/bar.md"), "---\nname: bar\ndescription: d\n---\nBar.\n")
+				tc.build(t, outside)
 				if previewOutside == "" {
 					previewOutside, before = outside, outsideFiles(t, outside)
 				}
@@ -48,6 +87,30 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceOutsideTheProject(t *test
 				t.Fatalf("the preview changed the source folder outside:\n%v\n%v", before, after)
 			}
 		})
+	}
+}
+
+// A spec the import wrote earlier is not replaced again when the
+// project is reached by a path with a link in it, such as macOS's /var.
+func TestImportPreview_KeepsAnImportedSpecInARelativeSourceOutsideTheProject(t *testing.T) {
+	var errs [2]error
+	for i, args := range [][]string{{"import", "claude", "--dry-run"}, {"import", "claude"}} {
+		silence(t)
+		isolateGit(t)
+		root := filepath.Join(t.TempDir(), "project")
+		gitInit(t, root)
+		testutil.Chdir(t, root)
+		writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n")
+		writeFile(t, "AGENTS.md", "# Notes\n")
+		writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+		if out, err := runCLI(t, "import", "claude"); err != nil {
+			t.Fatalf("first import: %v\n%s", err, out)
+		}
+		writeFile(t, ".claude/rules/foo.md", "Rule foo, edited\n")
+		_, errs[i] = runCLI(t, args...)
+	}
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("the preview ends with %v, the import with %v", errs[0], errs[1])
 	}
 }
 
@@ -71,10 +134,33 @@ func TestUseDryRun_EndsAsTheRealRunOnARelativeSourceOutsideTheProject(t *testing
 	}
 }
 
+// The use preview names a spec it would replace in a source folder by
+// its own path, not by the copy it runs in.
+func TestUseDryRun_NamesASpecItWouldReplaceByItsPath(t *testing.T) {
+	useDryRunProject(t)
+	silence(t)
+	isolateGit(t)
+	base := t.TempDir()
+	root := filepath.Join(base, "project")
+	gitInit(t, root)
+	testutil.Chdir(t, root)
+	writeFile(t, filepath.Join(base, "shared", "rules", "bar.md"), "Old.\n")
+	writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n  agents: "+filepath.ToSlash(filepath.Join(base, "shared", "rules"))+"\n")
+	writeFile(t, "AGENTS.md", "# Notes\n")
+	writeFile(t, ".claude/agents/bar.md", "---\nname: bar\ndescription: d\n---\nBar.\n")
+	out, err := useOutput(t, "use", "claude", "--dry-run")
+	if err == nil {
+		t.Fatalf("the dry run passes a spec the real run would stop on:\n%s", out)
+	}
+	if strings.Contains(err.Error(), "agnostic-ai-import-preview") {
+		t.Errorf("the dry run names its copy: %v", err)
+	}
+}
+
 // outsideFiles reads the files below dir, or nothing when it is missing.
 func outsideFiles(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	if _, err := os.Stat(dir); os.IsNotExist(err) {
+	if _, err := os.Lstat(dir); os.IsNotExist(err) {
 		return map[string]string{}
 	}
 	return projectFiles(t, dir)

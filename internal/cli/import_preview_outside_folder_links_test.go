@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,8 +53,11 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 
 	testutil.Chdir(t, roots[1])
 	before = projectFiles(t, roots[1])
+	outside := filepath.Join(filepath.Dir(roots[1]), "outside")
+	outsideBefore := outsideFiles(t, outside)
 	realOut, realErr := runCLI(t, append([]string{"import"}, args...)...)
 	after := projectFiles(t, roots[1])
+	outsideAfter := outsideFiles(t, outside)
 	if (previewErr == nil) != (realErr == nil) {
 		t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, printed, realOut)
 	}
@@ -101,6 +105,21 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 		}
 		if !planned[p] {
 			t.Errorf("the import changed %s, which the preview does not plan\n%s", p, printed)
+		}
+	}
+	if realErr == nil {
+		previewOutside := filepath.Join(filepath.Dir(roots[0]), "outside")
+		for p, v := range outsideAfter {
+			if outsideBefore[p] == v {
+				continue
+			}
+			forms := []string{"../outside/" + p, filepath.ToSlash(filepath.Join(previewOutside, p))}
+			if real, err := filepath.EvalSymlinks(previewOutside); err == nil {
+				forms = append(forms, filepath.ToSlash(filepath.Join(real, p)))
+			}
+			if !slices.ContainsFunc(forms, func(f string) bool { return planned[f] }) {
+				t.Errorf("the import changed %s outside the project, which the preview does not plan\n%s", p, printed)
+			}
 		}
 	}
 	return printed, previewErr
