@@ -99,7 +99,7 @@ Already have native files? Run `agnostic-ai import vibe` first ([import and owne
 - A model setting must name a model already in Vibe's catalog or your user configuration. Unknown names fall back to Vibe's default.
 
 {% <details summary="More limits"> %}
-- Vibe 3.0.3 reserves the agent name `main` (any case) for hook matching and does not load a file with that name. Sync stops and asks you to rename the agent. Import notes such a file.
+- Vibe 3.0.3 reserves the agent name `main` (any case) for hook matching and does not load a file with that name. Sync stops and asks you to rename the agent. Import notes such a file. A file named after an approval policy (`ask`, `accept-edits`, `smart-approve`, or `auto-approve`, any case) is not an agent either: Vibe reads it as an override of that policy, and ignores it in a project's `.vibe/agents/` with a config issue. Sync stops on such a name in project and user scope, and import notes such a file. Sync does not write policy overrides.
 - A subagent runs on its own `active_model` only from v3.0.3.
 - SSE and WebSocket MCP servers are omitted with a note.
 - Environment references in MCP URLs, arguments, headers, and stdio environment values have no verified expansion and give coverage notes.
