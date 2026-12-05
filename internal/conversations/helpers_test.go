@@ -245,7 +245,7 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 		}
 	}
 	agent("background", `{"agentType":"Explore","description":"Find rename call sites","toolUseId":"call-background"}`, started.Add(3*time.Minute))
-	agent("inline", `{"agentType":"general-purpose","description":"Size budget check","toolUseId":"call-inline"}`, started.Add(2*time.Minute))
+	agent("inline", `{"agentType":"general-purpose","description":"Size budget check","toolUseId":"call-inline","model":"sonnet","pickedEffortModel":"claude-opus-5-5"}`, started.Add(2*time.Minute))
 	agent("done", `{"agentType":"Plan","description":"Helper rows design","toolUseId":"call-done"}`, started.Add(time.Minute))
 	agent("secret", `{"agentType":"general-purpose","description":"Use password hunter2 here","toolUseId":"call-secret"}`, started)
 	agent("old", "", started.Add(-time.Hour))
@@ -270,6 +270,8 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 	prompt["timestamp"] = "2026-11-14T09:01:00Z"
 	prompt["isSidechain"] = true
 	appendWorkerEvent(t, filepath.Join(dir, "agent-inline.jsonl"), prompt)
+	// The meta file names an alias; the transcript names what runs.
+	appendWorkerEvent(t, filepath.Join(dir, "agent-inline.jsonl"), obj{"type": "assistant", "isSidechain": true, "effort": "low", "message": obj{"role": "assistant", "model": "claude-sonnet-5-5", "content": []obj{{"type": "text", "text": "Checking sizes."}}}})
 	inlineUpdated := started.Add(2 * time.Minute)
 	if err := os.Chtimes(filepath.Join(dir, "agent-inline.jsonl"), inlineUpdated, inlineUpdated); err != nil {
 		t.Fatal(err)
@@ -282,11 +284,11 @@ func TestClaudeHelpers_ListsWorkingSubagentsWithTypeAndTitle(t *testing.T) {
 
 	want := `[
   {"tool":"claude","id":"background","title":"Find rename call sites","kind":"Explore","state":"working","updatedAt":"2026-11-14T09:03:00Z","workingSince":"2026-11-14T09:00:00Z","reach":"rows"},
-  {"tool":"claude","id":"inline","title":"Size budget check","kind":"general-purpose","state":"working","updatedAt":"2026-11-14T09:02:00Z","workingSince":"2026-11-14T09:01:00Z","reach":"rows"},
+  {"tool":"claude","id":"inline","title":"Size budget check","kind":"general-purpose","reply":"Checking sizes.","model":"claude-sonnet-5-5","effort":"low","state":"working","updatedAt":"2026-11-14T09:02:00Z","workingSince":"2026-11-14T09:01:00Z","reach":"rows"},
   {"tool":"claude","id":"secret","title":"","kind":"general-purpose","state":"working","updatedAt":"2026-11-14T09:00:00Z","reach":"rows"}
 ]`
 	if got := helpersJSON(t, helpers); got != compactJSON(t, want) {
-		t.Errorf("working subagents only, newest first, with a title only when it holds no credential:\n%s", got)
+		t.Errorf("working subagents only, newest first, with a title only when it holds no credential, and the model and effort the transcript names:\n%s", got)
 	}
 	if count := work.count(); count != len(helpers) {
 		t.Errorf("the working count must agree with the listed helpers, actual %d", count)

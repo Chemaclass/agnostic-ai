@@ -71,8 +71,8 @@ Codex and Cursor stores are read with `sqlite3`.
 Returns `tools` and `conversations`:
 
 - `tools` is `{tool, label, found, count, shown, note?, needs?}`. `count` is every conversation the tool holds, `shown` those on this page, `note` why a store was not read, `needs` the missing command (`sqlite3`).
-- Each of `conversations` is `{tool, app, id, title, folder?, branch?, startedAt?, updatedAt, opening?, prompt?, reply?, withheld?, live?, activity?, workingSince?, cpuPercent?, waiting?, quietSince?, workingSubagents?, helpers?, stuckShells?, stoppable?, deleteUnsupported?, parent?, cloud?, cloudResumeCommand?, approvals?, threads?, claimCount?, claimedPaths?, claimConflicts?, open}`.
-- `cpuTotalPercent` counts the CPU use of known working local process trees across all pages and filters in this server's scope. Divide it by `cpuCores` for the percentage of the machine's cores in use. `cpuRefreshSeconds` gives the next refresh interval. It is five seconds while sampling, 30 seconds if a sample fails or no process can be verified, and omitted when no local session is working. A search (`q`) carries no CPU fields.
+- Each of `conversations` is `{tool, app, id, title, folder?, branch?, startedAt?, updatedAt, opening?, prompt?, reply?, withheld?, model?, effort?, live?, activity?, workingSince?, cpuPercent?, cpuAgentPercent?, waiting?, quietSince?, workingSubagents?, helpers?, stuckShells?, stoppable?, deleteUnsupported?, parent?, cloud?, cloudResumeCommand?, approvals?, threads?, claimCount?, claimedPaths?, claimConflicts?, open}`.
+- `cpuTotalPercent` counts the CPU use of known working local process trees across all pages and filters in this server's scope. Divide it by `cpuCores` for the percentage of the machine's cores in use, which the clients show as `agents CPU 62%`. Other programs are not counted. It is never below the largest `cpuPercent` in the same answer. `cpuRefreshSeconds` gives the next refresh interval. It is five seconds while sampling, 30 seconds if a sample fails or no process can be verified, and omitted when no local session is working. A search (`q`) carries no CPU fields.
 - With the [mailbox](@/docs/mailbox.md#hand-off-files), a row that holds file claims has `claimCount` and `claimedPaths`, a row in an active path conflict has `claimConflicts`, each with an `id` for the dismiss route, and the view has `mailboxClaims: {paths, stale, conflicts}` while any claim or conflict exists.
 - `approvalsMode` is the loosest active mode for the project or user list, `review` or `yolo`. It is omitted when inactive.
 - A thread with a waiting message can include `waitingMessage: {from, to, n, type, setup, recipientLive}` for its oldest waiting message. The receiver setup is `auto`, `off`, `trust`, `disabled` or `unknown`. The `recipientLive` flag says whether the list found a running receiver.
@@ -85,12 +85,13 @@ Conversation fields:
 - `live` is true while it is open: a running Claude Code process holds it, a Codex process has its thread loaded, a running `cursor-agent` has its chat open, a Cursor window shows it selected, or a cloud provider reports an active session.
 - `activity` is `working`, `waiting` or `idle` when available. Claude Code reports local session status. Local Codex activity is inferred from its rollout. Cloud sessions use provider status.
 - `workingSince` is the current turn's start time in RFC 3339. It is set while the conversation is working and the start time is known from its transcript or rollout.
-- `cpuPercent` is present on a working local conversation with a known reading of at least 1% of one core. It includes processes started by the session, so it can exceed 100. Linux and Windows need two readings. On macOS and Windows, a child that exits between readings contributes no CPU time for that interval.
+- `cpuPercent` is present on a working local conversation with a known reading of at least 1% of one core. A value of 100 is one core. It includes processes started by the session, so it can exceed 100. The clients divide it by `cpuCores` and show the share of the machine, such as `CPU 28%`. Linux and Windows need two readings. On macOS and Windows, a child that exits between readings contributes no CPU time for that interval.
+- `cpuAgentPercent` is the part of `cpuPercent` that the session's own process used, without the commands it started, in the same unit. Claude Code teammates in panes are separate processes, so they count with the commands. It is omitted under 1 and whenever `cpuPercent` is omitted, and is never above `cpuPercent`. On Linux and Windows it leaves out the CPU time of children that finished.
 - `waiting` is `{for, tool?, detail?}`. See [what a chat waits for](@/docs/cli-reference/companion-list.md#waiting).
 - `approvals` is `{approved?, recent?, reason?}`: how many requests the approvals hook approved for this session, the latest 10 of them as `{time, call, detail?}` newest first, and why a permission wait reached you. With an active Claude Code `yolo` hook, a wait the hook may still answer appears as `working` and stays out of `needsYou` across all pages and filters. See [approvals](@/docs/cli-reference/companion.md#approvals).
 - `quietSince` is set only with a `waiting` activity that was inferred from silence, not reported by the tool. It is the time of the last write, so a client can say how long nothing came. Today only local Codex sets it.
 - `workingSubagents` is an optional native task count for local Claude Code and Codex. Zero means none; omission means unavailable. Claude uses task dispatch, launch, completion, stop and resume events from the current live process; Codex uses native parent relationships, live writer locks and unfinished turn events, including nested workers. It does not count linked child conversations or cloud workers. An unfinished native task may be waiting on a tool. Native logs that cannot be read leave the count unavailable. Worker event writes invalidate the cached list; process exits can take up to a minute to show. Positive counts keep an otherwise idle parent in `working`, while a parent's unread question still takes priority.
-- [`helpers`](@/docs/cli-reference/conversations-helpers-api.md#helpers) lists the subagents, teammates and `codex exec` runs a chat started that still work.
+- [`helpers`](@/docs/cli-reference/conversations-helpers-api.md#helpers) lists the subagents, teammates and `codex exec` runs a chat started that still work, and the Claude Code subagents that wait on their own background work.
 - [`stuckShells`](@/docs/cli-reference/conversations-shell-api.md#stuck-shells) lists forgotten shells.
 - [`stoppable`](@/docs/cli-reference/conversations-shell-api.md#stoppable) marks a chat the server can stop.
 - `unread` is `true` on an `active` row when the server confirms the session is open and you have yet to see its latest write. This happens when you resume a terminal session by hand after the server recorded a reply while it was closed. It stays until you open the chat or mark it read. It does not count toward `needsYou`.
@@ -101,6 +102,7 @@ Conversation fields:
 - `cloud` is `{id, link}`, set on a local Claude Code session that Remote Control also shows on claude.ai: a live one, or one that closed while this server ran and whose cloud session wrote nothing more than two minutes after the session's last write. A restarted server sets it again only once the session runs; the cloud row it lists meanwhile is not `unread` for a write the local row showed, except a last reply that reached claude.ai after this server last read the list while the session ran and was never marked read. That cloud session is not listed as its own row. `POST /api/conversations/open` with the cloud `id` opens `link`. See [Remote Control](@/docs/cli-reference/companion.md#claude-code-cloud-sessions).
 - `reply` is the agent's latest message since the latest prompt, as one line of at most 200 characters. When the agent asks a question, the line is the question. Otherwise it is the start of the message. It never holds tool calls, tool results or subagent output.
 - Only local Claude Code, Codex and Cursor conversations have a `reply`.
+- `model` and `effort` are what the latest turn ran on, as the tool wrote them, such as `claude-opus-5-5` and `high`. Claude Code gives them on each agent message in its transcript. Codex gives them in each `turn_context` of the rollout. The server reads only the end of each file, and that part often holds neither: then the value read before stays, or for Codex the one its thread index keeps when that changed since. A server that has just started has no earlier value, so such a Claude Code row shows none and such a Codex row shows the index's. Either is left out when the tool wrote none, never filled in from settings defaults. Only local Claude Code and Codex conversations have them.
 - Any of `title`, `opening`, `prompt` and `reply` that may hold a credential is left out and named in `withheld`, by the rule `/api/views/source` uses. The check reads the whole title and prompts, and the first 4 KB of a reply.
 - `title` is the name you chose with `POST /api/conversations/rename`, when you chose one. Otherwise it is the tool's own title, or the first line of the first prompt.
 - `open` is `{kind, label, command?, link?}`:
@@ -253,35 +255,9 @@ Body: `{tool, id, as}` with `Content-Type: application/json`, from the server's 
 | 400 | Another `as`, or any other field. |
 {% </details> %}
 
-## `POST /api/conversations/rename`
+## `POST /api/conversations/rename` {#post-api-conversations-rename}
 
-Body: `{tool, id, title}` with `Content-Type: application/json`, from the server's own origin.
-
-Renames a conversation in its own tool first, then saves the name for every server that shares the marks file.
-
-{% <details summary="Rename details and status codes"> %}
-
-- Renames the conversation in its own tool first, before it replies. See [the companion's Rename](@/docs/cli-reference/companion.md) for how each tool takes the name. Claude app chats, Cowork tasks and Codex cloud threads cannot be renamed yet.
-- Only once the tool has the name does it save `title` as the conversation's name in the marks file. Every server that shares the file shows it and finds it in a search. A name the tool did not take is not saved.
-- The name stays after new messages. It leaves the seen, completed and hidden marks as they were.
-- Spaces and line breaks are joined into one line.
-- A running session's tab takes the name as its title: Terminal, Ghostty, WezTerm or kitty on macOS, and WezTerm, kitty or Konsole on Linux. The 204 response does not wait for the tab. A tab that cannot be named keeps its title. The name stays on the tab after the session ends, and names the whole tab when it holds split panes. iTerm names the pane.
-- A chat running directly in a single-pane tab can follow an explicit tab rename. Each list request looks at the tabs after it replies, so the new name shows on a later request. [Supported terminals](@/docs/cli-reference/companion-tab-rename.md)
-
-| Status | Meaning |
-|--------|---------|
-| 204 | The tool and the marks file both have the name. |
-| 404 | A conversation outside the list. |
-| 400 | An empty name, a name longer than 120 characters, a name that may hold a credential, or any other field. |
-| 409 | Another rename of the same conversation runs, on this server or another one that shares the marks file. Nothing changes. |
-| 501 | This kind of conversation cannot be renamed yet. |
-| 503 | The program the tool needs is not installed, such as `codex` or `sqlite3`. |
-| 403 | The tool's sign-in is missing or expired. Or, for a Claude Code cloud session or a ChatGPT chat, the request carries neither the companion's secret nor a tab's [session key](@/docs/approvals.md#who-can-change-this). Nothing changes. |
-| 409 | A running program holds the conversation and would write the old name back. |
-| 502 | The tool refused the name, did not answer in time, or keeps the conversation in a way this version does not know. |
-
-When the tool does not take the name, the reply is `{"error": "..."}` with a sentence for the person that names the tool and what to do. What the tool said goes to the server's standard error only.
-{% </details> %}
+See the [conversation rename API](@/docs/cli-reference/conversations-rename-api.md#post-api-conversations-rename).
 
 ## `POST /api/conversations/delete` {#post-api-conversations-delete}
 

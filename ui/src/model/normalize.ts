@@ -214,6 +214,8 @@ function parentOf(value: unknown): Conversation['parent'] {
 }
 
 // A subagent that does not name a known tool and an id is left out.
+const named = (value: unknown): string | undefined => typeof value === 'string' && value !== '' ? value : undefined
+
 function helpersOf(value: unknown): Conversation['helpers'] {
   const helpers = arr<unknown>(value).map(obj).filter((helper) => isConversationTool(helper.tool) && typeof helper.id === 'string' && helper.id !== '')
   if (helpers.length === 0) return undefined
@@ -221,6 +223,8 @@ function helpersOf(value: unknown): Conversation['helpers'] {
     ...(helper as unknown as ConversationHelper),
     title: text(helper.title),
     kind: typeof helper.kind === 'string' && helper.kind !== '' ? helper.kind : undefined,
+    model: named(helper.model),
+    effort: named(helper.effort),
     updatedAt: text(helper.updatedAt),
   }))
 }
@@ -249,6 +253,9 @@ function normalizeConversation(raw: unknown): Conversation {
     ...(c as unknown as Conversation),
     activity: isActivity(c.activity) ? c.activity : undefined,
     cpuPercent: positiveInteger(c.cpuPercent),
+    cpuAgentPercent: positiveInteger(c.cpuAgentPercent),
+    model: named(c.model),
+    effort: named(c.effort),
     // Anything but a time string reads as a wait the tool reported.
     quietSince: typeof c.quietSince === 'string' && !Number.isNaN(Date.parse(c.quietSince)) ? c.quietSince : undefined,
     deleteUnsupported: typeof c.deleteUnsupported === 'string' && c.deleteUnsupported !== '' ? c.deleteUnsupported : undefined,

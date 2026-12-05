@@ -483,3 +483,31 @@ The terminal installer moves the app it manages under the new name and transfers
 Stable releases publish the old-layout disk image alongside the new downloads through v1.0.0 and for at least 30 days after the first renamed release, whichever is later. Earlier CLI versions fetch their own release, so the old tarballs remain available at their original tags. [#4060](https://github.com/Chemaclass/agnostic-ai/issues/4060) tracks removal of the old disk image and transition code.
 
 The stable release before the rename must include the different-signer check from [#4046](https://github.com/Chemaclass/agnostic-ai/pull/4046) and verify it with the old layout. The rename ships in a separate stable release before v1.0.0. The [v0.99.0 signed release check](companion-signing.md#local-signer-refusal) records earlier evidence for the signer requirement.
+
+## 031: Sync saves its outputs with a few drive flushes per run
+
+2026-12-04 · [#4469](https://github.com/Chemaclass/agnostic-ai/issues/4469)
+
+A sync that succeeds and changed files saves them to disk before it returns, on macOS and Linux. It saves the outputs, writes the state file, then saves the folder that names the state file. A sync that changed nothing flushes nothing.
+
+- macOS: a plain `fsync` on each changed file and on each folder above it, eight files at a time, then one `F_FULLFSYNC` per file system. The state file adds two more `F_FULLFSYNC` calls: one for its bytes as it is written, one for its folder.
+- Linux: one `syncfs` per file system that holds a changed file, then an `fsync` of the state file's folder.
+- Windows and other systems: no flush. None is implemented there.
+
+**Why:** Go's `File.Sync` on macOS empties the drive cache on every call, 5 to 10 ms per file, which is minutes for the 24,000 outputs that the 500-spec benchmark project writes for every target. The drive cache only needs emptying once, after every file is with the drive: `fcntl(2)` says an `F_FULLFSYNC` also saves what was `fsync`'d on the same device before it. Flushing after the renames, from the list of changed paths the report already holds, keeps the write path untouched. An earlier prototype flushed each new file before its rename and measured 2 seconds on a third as many files.
+
+The outputs go to disk before the state file is written, so after a flush that worked, a state file that outlives a power cut never names bytes that did not.
+
+**Measured:** the sync times are in [#4469](https://github.com/Chemaclass/agnostic-ai/issues/4469). On macOS a plain `fsync` of a file that was written, closed and renamed returns in about 2 microseconds, against 20 to 30 for a file still open.
+
+**Accepted limits:**
+
+- No power cut was tested. The design rests on the documented behavior of `fsync`, `F_FULLFSYNC` and `syncfs`.
+- On macOS the plain `fsync` after the rename finds almost nothing left to do. The design assumes that is because the kernel hands a file's bytes to the drive when the file is closed, and that the `F_FULLFSYNC` then saves them. Nothing here proves it.
+- The promise covers a power cut after a sync that succeeded. A power cut during a sync can still leave an output empty, since each rename happens before the flush. A failed sync puts its outputs back without a flush.
+- When the flush fails, sync reports it and still writes the state file, so the next sync does not flush those outputs again.
+- A file or folder that cannot be opened for reading is passed over, and so is a file system that refuses `fsync` or the whole-drive flush, such as some network mounts. Sync does not report it.
+- `syncfs` also writes other programs' pending data on the same file system, so its time depends on what else is running. There is no switch to turn the flush off.
+- Not flushed: the files of a shared skills folder that sync turns from a link back into a copy, and the personal memory files sync seeds.
+
+**Revisit when:** someone needs the flush on Windows or needs to turn it off, or a report shows an empty output after a power cut on macOS or Linux.

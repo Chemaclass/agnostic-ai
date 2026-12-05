@@ -39,6 +39,9 @@ const reportPathsShown = 3
 // syncReport collects what one sync run changed, for the closing summary.
 type syncReport struct {
 	created, updated, removed []string
+	// deleted lists the outputs an adapter removed while it emitted. The
+	// summary does not count them; the closing flush saves their folders.
+	deleted []string
 	// targets holds every target that created or updated a file.
 	targets map[string]bool
 	specs   []specChange
@@ -70,6 +73,9 @@ func (r *syncReport) addWrites(target string, writes []adapters.WrittenFile) {
 			r.created = append(r.created, p)
 		case "update":
 			r.updated = append(r.updated, p)
+		case "delete":
+			r.deleted = append(r.deleted, p)
+			continue
 		default:
 			continue
 		}

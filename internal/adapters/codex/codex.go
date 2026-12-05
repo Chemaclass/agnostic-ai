@@ -80,7 +80,6 @@ package codex
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -451,12 +450,12 @@ func emitConfigTOML(sess *emit.Session, b spec.Bundle, cfg *config.Config, overl
 // too, so previews and notes match a real sync.
 func loadConfigOverlay(collectors ...*emit.Notes) (string, map[string]bool, error) {
 	notes := emit.FirstNotes(collectors)
-	data, err := os.ReadFile(configOverlayPath)
+	data, err := emit.ReadOverlay(configOverlayPath)
 	if emit.IsAbsent(err) {
 		return "", nil, nil
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("read %s: %w", configOverlayPath, err)
+		return "", nil, err
 	}
 	doc := map[string]any{}
 	if _, err := toml.Decode(string(data), &doc); err != nil {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, workingHelperCountOf, workingHelpersOf } from '../frontend/model.js'
+import { HELPERS_SHOWN, NOTHING_TO_SEND, NOTICES, PLACES, SWITCHED_TO_PASTE, ago, afterPage, approvalOf, approvalReasonOf, approvalsHeaderOf, approvedCallsOf, approvedLabelOf, approvedToggleOf, chipTextOf, circleLabelOf, cloudPageOf, confirmsCandidate, cpuPercentOf, cpuTooltipOf, cpuTotalTooltipOf, deleteConfirmOf, deletedOf, detailsOf, escapeTarget, freedOf, folderNamesOf, grouped, helperDetailsOf, helperOpenOf, helperReplyOf, helperRowsOf, helperTitleOf, helperTooltipOf, helperTreeOf, helpersToggleOf, subtreeToggleOf, isDrag, lateNoticeReplaces, keyOf, keycapsOf, lateOpenNoticeOf, nameOf, neighbour, openFailureOf, pickKeyOf, pickTitleOf, pickViewOf, pickableClip, quietNoteOf, renameOf, renames, replyOf, rowActionOf, rowMenuOf, refusedShortcutOf, rowTooltipOf, roleOfTone, sendingTitleOf, shortcutOf, startsRename, startsShortcutHelp, shortcutHelpRowsOf, startedFromOf, stillActive, stillWaits, straightSendOf, openNoticeOf, unreadLabelOf, unreadMarkOf, summaryOf, takesText, titleOf, togglesPick, typableRows, unreadableClipOf, unsentNoticeOf, viewIn, waitingOf, listedHelpersOf, subagentCountOf } from '../frontend/model.js'
 
 import { missingToolsNoteOf } from '../frontend/model.js'
 
@@ -444,24 +444,50 @@ test('a working chat shows the time since its turn started', () => {
   assert.equal(detailsOf(chat, started + 62 * 60_000), 'Claude Code · working 1h 2m')
 })
 
-test('shows per-session CPU only for a proven working local row', () => {
-  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 180 })
-  assert.equal(cpuPercentOf(working), '180%')
-  assert.equal(cpuPercentOf({ ...working, activity: undefined, workingSubagents: 1 }), '180%')
-  assert.equal(cpuPercentOf({ ...working, cloud: { id: 'shared-local' } }), '180%')
+test('shows per-session CPU as a share of the machine, only for a proven working local row', () => {
+  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 280 })
+  assert.equal(cpuPercentOf(working, 10), 'CPU 28%')
+  assert.equal(cpuPercentOf({ ...working, activity: undefined, workingSubagents: 1 }, 10), 'CPU 28%')
+  assert.equal(cpuPercentOf({ ...working, cloud: { id: 'shared-local' } }, 10), 'CPU 28%')
+  assert.equal(cpuPercentOf({ ...working, cpuPercent: 10 }, 10), 'CPU 1%')
   for (const change of [
-    { app: 'cloud' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
+    { app: 'cloud' }, { app: 'chat' }, { app: 'cowork' }, { live: false }, { activity: 'waiting' }, { activity: 'idle' },
     { activity: undefined }, { state: 'blocked' }, { state: 'completed' }, { state: 'dormant' },
-    { cpuPercent: 0 }, { cpuPercent: undefined }, { cpuPercent: '180' },
-  ]) assert.equal(cpuPercentOf({ ...working, ...change }), undefined)
+    { cpuPercent: 0 }, { cpuPercent: undefined }, { cpuPercent: '280' }, { cpuPercent: 9 },
+  ]) {
+    assert.equal(cpuPercentOf({ ...working, ...change }, 10), undefined)
+    assert.equal(cpuTooltipOf({ ...working, ...change }, 10), undefined)
+  }
+  for (const cores of [undefined, 0, -1, 2.5, '10']) {
+    assert.equal(cpuPercentOf(working, cores), undefined)
+    assert.equal(cpuTooltipOf(working, cores), undefined)
+  }
 })
 
-test('the Companion footer shows whole-machine CPU when search and file claims leave room', () => {
+test('the CPU tooltip splits the agent from the commands it started', () => {
+  const working = row('a', 'working', { app: 'cli', live: true, activity: 'working', cpuPercent: 280 })
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: 6 }, 10), '2.8 of 10 cores. Agent 0.1, commands it started 2.7.')
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: 20 }, 10), '2.8 of 10 cores. Agent 0.2, commands it started 2.6.')
+  assert.equal(cpuTooltipOf(working, 10), '2.8 of 10 cores. Agent 0.0, commands it started 2.8.')
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: '6' }, 10), '2.8 of 10 cores. Agent 0.0, commands it started 2.8.')
+  assert.equal(cpuTooltipOf({ ...working, cpuAgentPercent: 900 }, 10), '2.8 of 10 cores. Agent 2.8, commands it started 0.0.')
+  assert.equal(cpuTooltipOf({ ...working, cpuPercent: 80, cpuAgentPercent: 80 }, 1), '0.8 of 1 core. Agent 0.8, commands it started 0.0.')
+  assert.equal(cpuPercentOf({ ...working, cpuPercent: 4 }, 4), 'CPU 1%')
+  assert.equal(cpuTooltipOf({ ...working, cpuPercent: 4 }, 4), '0.1 of 4 cores. Agent 0.0, commands it started 0.1.')
+  assert.equal(cpuTooltipOf({ ...working, cpuPercent: 4, cpuAgentPercent: 4 }, 4), '0.1 of 4 cores. Agent 0.1, commands it started 0.0.')
+})
+
+test('the Companion footer shows the working sessions\' CPU when search and file claims leave room', () => {
   const view = { conversations: [], cpuTotalPercent: 620, cpuCores: 10 }
-  assert.equal(summaryOf(view, ''), 'load 62%')
-  assert.equal(summaryOf({ ...view, cpuTotalPercent: 5 }, ''), 'load 1%')
+  assert.equal(summaryOf(view, ''), 'agents CPU 62%')
+  assert.equal(cpuTotalTooltipOf(view), 'All working sessions use 6.2 of 10 cores. Other programs are not counted.')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuTotalPercent: 80, cpuCores: 1 }), 'All working sessions use 0.8 of 1 core. Other programs are not counted.')
+  assert.equal(summaryOf({ ...view, cpuTotalPercent: 5 }, ''), 'agents CPU 1%')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuTotalPercent: 4, cpuCores: 4 }), 'All working sessions use 0.1 of 4 cores. Other programs are not counted.')
   assert.equal(summaryOf({ ...view, cpuTotalPercent: 4 }, ''), '')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuTotalPercent: 4 }), '')
   assert.equal(summaryOf({ ...view, cpuCores: 0 }, ''), '')
+  assert.equal(cpuTotalTooltipOf({ ...view, cpuCores: 0 }), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, mailboxClaims: { paths: 0, conflicts: 1 } }, ''), '')
   assert.equal(summaryOf({ ...view, matches: 0 }, 'missing'), 'No conversation matches')
@@ -839,30 +865,52 @@ test('the orbit and toggle count listed working agents across tools, plus native
   // The native count leaves out codex exec runs, and counts a Claude Code subagent before its transcript lists it.
   for (const [workingSubagents, count] of [[3, 5], [8, 10], [0, 5], [undefined, 5]]) {
     const conversation = row('a', 'working', { helpers, workingSubagents })
-    assert.equal(workingHelperCountOf(conversation), count)
+    assert.equal(subagentCountOf(conversation), count)
     assert.equal(helpersToggleOf(conversation, true), `▾ ${count} subagents`)
   }
 })
 
 test('a run alone in the list keeps the native subagents the server counted but could not list', () => {
   const conversation = row('a', 'working', { helpers: [helper('run-1', 'working', 1, { tool: 'codex' })], workingSubagents: 3 })
-  assert.equal(workingHelperCountOf(conversation), 4)
+  assert.equal(subagentCountOf(conversation), 4)
 })
 
 test('a Codex parent counts its listed Codex subagents once', () => {
   const conversation = { ...row('a', 'working', { helpers: [helper('sub-1', 'working', 1, { tool: 'codex' }), helper('sub-2', 'working', 2, { tool: 'codex' })], workingSubagents: 2 }), tool: 'codex' }
-  assert.equal(workingHelperCountOf(conversation), 2)
+  assert.equal(subagentCountOf(conversation), 2)
+})
+
+test('a subagent waiting on its own background work keeps its place in the orbit, beside natives not listed yet', () => {
+  const helpers = [helper('h1', 'working', 1), helper('h2', 'waiting', 2), helper('done', 'finished', 3)]
+  // The native count leaves out the waiting subagent, so it must not be taken for an unlisted one.
+  for (const [workingSubagents, count] of [[1, 2], [3, 4], [0, 2], [undefined, 2]]) {
+    const conversation = row('a', 'working', { helpers, workingSubagents })
+    assert.equal(subagentCountOf(conversation), count)
+    assert.equal(helpersToggleOf(conversation, false), `▸ ${count} subagents`)
+  }
+  assert.equal(subagentCountOf(row('a', 'working', { helpers: [helper('h2', 'waiting', 2)], workingSubagents: 0 })), 1)
 })
 
 test('a chat with no working helpers listed orbits the native count', () => {
   for (const helpers of [undefined, [], [helper('done', 'finished', 1)]]) {
     for (const workingSubagents of [3, 0, undefined]) {
-      assert.equal(workingHelperCountOf(row('a', 'working', { helpers, workingSubagents })), workingSubagents ?? 0)
+      assert.equal(subagentCountOf(row('a', 'working', { helpers, workingSubagents })), workingSubagents ?? 0)
     }
   }
 })
 
-test('the subagent toggle counts working subagents only, in plain words, and says whether it is unfolded', () => {
+test('a subagent waiting on its own background work stays listed, is counted with the working ones, and says so', () => {
+  const now = Date.parse('2026-11-09T12:00:00Z')
+  const waiting = helper('h2', 'waiting', 4, { kind: 'Explore', workingSince: '2026-11-09T11:50:00Z' })
+  const mixed = row('a', 'working', { helpers: [helper('h1', 'working', 1), waiting, helper('h3', 'finished', 3)] })
+  assert.deepEqual(listedHelpersOf(mixed).map((h) => h.id), ['h1', 'h2'])
+  assert.equal(helpersToggleOf(mixed, false), '▸ 2 subagents')
+  assert.deepEqual(helperRowsOf(mixed, false).rows.map((node) => node.helper.id), ['h1', 'h2'])
+  assert.equal(helperDetailsOf(waiting, now), 'Claude Code · Explore · waiting on background work')
+  assert.equal(helperDetailsOf(waiting, now, { includeTime: false }), 'Claude Code · Explore')
+})
+
+test('the subagent toggle leaves finished subagents out, in plain words, and says whether it is unfolded', () => {
   assert.equal(helpersToggleOf(row('a', 'working', { helpers: [helper('h', 'working', 1)] }), false), '▸ 1 subagent')
   const mixed = row('a', 'working', { helpers: [helper('h1', 'working', 1), helper('h2', 'working', 2), helper('h3', 'finished', 3)] })
   assert.equal(helpersToggleOf(mixed, false), '▸ 2 subagents')
@@ -871,9 +919,9 @@ test('the subagent toggle counts working subagents only, in plain words, and say
 
 test('a finished subagent leaves the list; a chat whose subagents all finished lists none', () => {
   const done = row('a', 'working', { helpers: [helper('h1', 'finished', 1), helper('h2', 'finished', 2)] })
-  assert.deepEqual(workingHelpersOf(done), [])
+  assert.deepEqual(listedHelpersOf(done), [])
   assert.deepEqual(helperRowsOf(done, true), { rows: [], more: 0 })
-  assert.deepEqual(workingHelpersOf(row('b', 'working')), [], 'a chat without the field lists none')
+  assert.deepEqual(listedHelpersOf(row('b', 'working')), [], 'a chat without the field lists none')
 })
 
 test('shows working subagents newest first, five at most until all are asked for', () => {
@@ -1813,4 +1861,30 @@ test('lifecycle controls follow the displayed conflict group and recover when it
   assert.equal(rowActionOf(resolved), undefined)
   assert.ok(rowMenuOf(resolved).includes('hide'))
   assert.ok(rowMenuOf(resolved).includes('delete'))
+})
+
+test('names the model and effort a session runs on, and nothing when the tool recorded neither', async () => {
+  const { detailsOf, helperDetailsOf, helperTooltipOf, rowTooltipOf, runsOnOf, shortModelOf } = await import('../frontend/model.js')
+  assert.equal(shortModelOf('claude-opus-5-5'), 'Opus 5.5')
+  assert.equal(shortModelOf('claude-haiku-5-5-20261001'), 'Haiku 5.5')
+  assert.equal(shortModelOf('claude-sonnet-6'), 'Sonnet 6')
+  assert.equal(shortModelOf('gpt-6.2-sol'), 'Sol 6.2')
+  assert.equal(shortModelOf('gpt-6-astra'), 'Astra 6')
+  assert.equal(shortModelOf('gpt-6.2-luna'), 'Luna 6.2')
+  assert.equal(shortModelOf('gpt-5-mini'), 'gpt-5-mini')
+  assert.deepEqual(runsOnOf({ model: 'claude-opus-5-5', effort: 'high' }), { label: 'Opus 5.5 · high', full: 'Model claude-opus-5-5, high effort', short: 'Opus 5.5', effort: 'high' })
+  assert.deepEqual(runsOnOf({ effort: 'ultra' }), { label: 'ultra', full: 'Ultra effort', effort: 'ultra' })
+  assert.deepEqual(runsOnOf({ model: 'gpt-6.2-sol' }), { label: 'Sol 6.2', full: 'Model gpt-6.2-sol', short: 'Sol 6.2' })
+  assert.equal(runsOnOf({}), undefined)
+
+  const now = new Date('2026-11-09T12:05:00Z').getTime()
+  const plain = row('a', 'active', { folder: '/Users/me/shop', open: { kind: 'terminal', label: 'Resume in Terminal' } })
+  assert.equal(detailsOf(plain, now), 'Claude Code · shop · 5m')
+  assert.equal(rowTooltipOf(plain, now), 'Resume in Terminal\n/Users/me/shop')
+  assert.equal(rowTooltipOf({ ...plain, model: 'claude-opus-5-5', effort: 'high' }, now), 'Resume in Terminal\n/Users/me/shop\nModel claude-opus-5-5, high effort')
+
+  const helper = { tool: 'claude', id: 'r', title: 'Review', kind: 'reviewer', state: 'working', updatedAt: '2026-11-09T11:53:00Z' }
+  assert.equal(helperDetailsOf(helper, now), 'Claude Code · reviewer · 12m')
+  assert.equal(helperDetailsOf({ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }, now), 'Claude Code · reviewer · Sonnet 5.5 · low · 12m')
+  assert.equal(helperTooltipOf({ ...helper, model: 'claude-sonnet-5-5', effort: 'low' }), 'Open the chat it runs in, and show how to reach this subagent\nModel claude-sonnet-5-5, low effort')
 })

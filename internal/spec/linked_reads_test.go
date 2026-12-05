@@ -104,6 +104,53 @@ func TestLoad_FilesInALinkedSpecFolderOutsideTheProjectLoad(t *testing.T) {
 	}
 }
 
+func TestLoad_AFolderNamedLikeTheSpecFolderBelowALayerAddsNoReadRoot(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	link := filepath.Join(local, "rules", "linked.md")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, secret, link)
+	testutil.DirectoryAlias(t, filepath.Dir(secret), filepath.Join(local, ".agnostic-ai"))
+	layer := Layer{Name: "local", Root: local, Sources: config.Sources{Rules: "rules"}, IncludeRoot: project, ReadRoot: project, LinkedSources: true}
+
+	b, err := LoadLayered([]Layer{layer})
+	assertLinkRefused(t, err, link, secret)
+	if len(b.Rules) != 0 {
+		t.Errorf("a refused load returned rules: %#v", b.Rules)
+	}
+}
+
+func TestLoad_ALinkedLayerFolderKeepsItsOwnFileLinks(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	shared := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(shared, "notes", "style.md"), "Personal rule.\n")
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.SymlinkOrSkip(t, filepath.Join("..", "notes", "style.md"), filepath.Join(shared, "rules", "style.md"))
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	if err := os.MkdirAll(filepath.Dir(local), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.DirectoryAlias(t, shared, local)
+	layer := Layer{Name: "local", Root: local, Sources: config.Sources{Rules: "rules"}, IncludeRoot: project, ReadRoot: project, LinkedSources: true}
+
+	b, err := LoadLayered([]Layer{layer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Rules) != 1 || b.Rules[0].Body != "Personal rule.\n" {
+		t.Errorf("rules = %#v, want the rule from the linked layer folder", b.Rules)
+	}
+
+	link := filepath.Join(shared, "rules", "linked.md")
+	testutil.SymlinkOrSkip(t, secret, link)
+	_, err = LoadLayered([]Layer{layer})
+	assertLinkRefused(t, err, filepath.Join(local, "rules", "linked.md"), secret)
+}
+
 func TestLoad_APackSpecFileOrFolderLinkedOutsideThePackIsRefused(t *testing.T) {
 	project, secret := linkedReadProject(t)
 	pack := filepath.Join(project, ".agnostic-ai", "packs", "evil")
@@ -142,5 +189,94 @@ func TestLoad_AReviewIncludeLinkedOutsideTheProjectIsRefused(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), linkedSecret) {
 		t.Errorf("error leaks the linked text: %v", err)
+	}
+}
+
+func skillLayer(name, root string, project bool) Layer {
+	layer := Layer{Name: name, Root: root, Sources: config.Sources{Skills: "skills"}}
+	if project {
+		layer.ReadRoot, layer.LinkedSources, layer.Extends = filepath.Dir(filepath.Dir(root)), true, true
+	}
+	return layer
+}
+
+func TestReadAsset_FollowsTheRuleOfTheLayerThatHoldsTheFile(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "foo", "SKILL.md"), "---\nname: foo\ndescription: Foo\n---\nBody\n")
+	inside := filepath.Join(local, "skills", "foo", "agents", "inside.yaml")
+	outside := filepath.Join(local, "skills", "foo", "agents", "openai.yaml")
+	testutil.WriteFile(t, filepath.Join(project, "docs", "x.yaml"), "kept: true\n")
+	testutil.SymlinkOrSkip(t, filepath.Join(project, "docs", "x.yaml"), inside)
+	testutil.SymlinkOrSkip(t, secret, outside)
+
+	b, err := LoadLayered([]Layer{skillLayer("local", local, true)})
+	if err != nil || len(b.Skills) != 1 {
+		t.Fatalf("load: %v, %d skills", err, len(b.Skills))
+	}
+	if got, err := b.Skills[0].ReadAsset(inside); err != nil || string(got) != "kept: true\n" {
+		t.Errorf("a link inside the project: got %q, %v", got, err)
+	}
+	_, err = b.Skills[0].ReadAsset(outside)
+	assertLinkRefused(t, err, outside, secret)
+	if got, err := (Entry{}).ReadAsset(outside); err != nil || string(got) != linkedSecret+"\n" {
+		t.Errorf("an entry with no layer rule reads the file as it is: got %q, %v", got, err)
+	}
+}
+
+// A personal skill that only edits fields ships the folder of the skill
+// it extends, which a layer with no rule, such as a built-in, may keep
+// outside the project.
+func TestReadAsset_AnExtendingSkillReadsTheBaseFolderUnderTheBaseRule(t *testing.T) {
+	project, _ := linkedReadProject(t)
+	base := t.TempDir()
+	bundled := filepath.Join(base, "skills", "foo", "agents", "openai.yaml")
+	testutil.WriteFile(t, filepath.Join(base, "skills", "foo", "SKILL.md"), "---\nname: foo\ndescription: Foo\n---\nBody\n")
+	testutil.WriteFile(t, bundled, "interface: {}\n")
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "foo", "SKILL.md"), "---\ndescription: Mine\n---\n")
+
+	b, err := LoadLayered([]Layer{skillLayer("builtin", base, false), skillLayer("local", local, true)})
+	if err != nil || len(b.Skills) != 1 {
+		t.Fatalf("load: %v, %d skills", err, len(b.Skills))
+	}
+	skill := b.Skills[0]
+	if skill.SkillAssetDir() != filepath.Dir(filepath.Dir(bundled)) {
+		t.Fatalf("the skill ships %s, want the base folder", skill.SkillAssetDir())
+	}
+	if got, err := skill.ReadAsset(bundled); err != nil || string(got) != "interface: {}\n" {
+		t.Errorf("the base folder's file: got %q, %v", got, err)
+	}
+}
+
+// A flat skill has no folder to ship, so the files stay the extending
+// skill's own, under its own layer's rule.
+func TestReadAsset_AnExtendingSkillOfAFlatBaseKeepsItsOwnRule(t *testing.T) {
+	project, secret := linkedReadProject(t)
+	base := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(base, "skills", "foo.md"), "---\nname: foo\ndescription: Foo\n---\nBody\n")
+	local := filepath.Join(project, ".agnostic-ai", "local")
+	testutil.WriteFile(t, filepath.Join(local, "skills", "foo", "SKILL.md"), "---\ndescription: Mine\n---\n")
+	outside := filepath.Join(local, "skills", "foo", "agents", "openai.yaml")
+	inside := filepath.Join(local, "skills", "foo", "agents", "inside.yaml")
+	testutil.WriteFile(t, filepath.Join(project, "docs", "x.yaml"), "kept: true\n")
+	testutil.SymlinkOrSkip(t, secret, outside)
+	testutil.SymlinkOrSkip(t, filepath.Join(project, "docs", "x.yaml"), inside)
+
+	for name, baseLayer := range map[string]Layer{
+		"a base with no rule":      skillLayer("builtin", base, false),
+		"a base with its own rule": {Name: "pack", Root: base, Sources: config.Sources{Skills: "skills"}, ReadRoot: base},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, err := LoadLayered([]Layer{baseLayer, skillLayer("local", local, true)})
+			if err != nil || len(b.Skills) != 1 {
+				t.Fatalf("load: %v, %d skills", err, len(b.Skills))
+			}
+			_, err = b.Skills[0].ReadAsset(outside)
+			assertLinkRefused(t, err, outside, secret)
+			if got, err := b.Skills[0].ReadAsset(inside); err != nil || string(got) != "kept: true\n" {
+				t.Errorf("a link inside the project: got %q, %v", got, err)
+			}
+		})
 	}
 }

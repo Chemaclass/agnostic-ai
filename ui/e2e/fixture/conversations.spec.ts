@@ -172,7 +172,10 @@ test.describe('conversations', () => {
     await expect(page.getByRole('region', { name: /^Needs you/ }).getByRole('heading', { level: 3 })).toHaveText(['Plan the sync --scope user dry run', 'Speed up the sqlite reader'])
 
     const working = row(page, 'Add a Conversations page to the local UI')
-    await expect(working.locator('.conversation-meta')).toHaveText('Claude Code, Terminalagnostic-aimotechfr/conversations-tab6 min ago')
+    await expect(working.locator('.conversation-meta')).toHaveText('Claude Code, TerminalOpus 5.5 · highModel claude-opus-5-5, high effortagnostic-aimotechfr/conversations-tab6 min ago')
+    await expect(working.locator('.conversation-model')).toHaveAttribute('title', 'Model claude-opus-5-5, high effort')
+    await expect(working.locator('.conversation-model-label')).toHaveText('Opus 5.5')
+    await expect(working.locator('.conversation-model > [aria-hidden="true"]')).toHaveText('Opus 5.5 · high')
     await expect(working.locator('.conversation-live')).toHaveCount(0)
     await expect(working.locator('.conversation-folder')).toHaveAttribute('title', '/Users/you/Products/agnostic-ai')
     await expect(working.locator('.conversation-prompt')).toHaveText('Last prompt: Run the e2e suite again and tell me which tests still fail.')
@@ -198,6 +201,7 @@ test.describe('conversations', () => {
     await expect(plain.locator('.conversation-live')).toHaveCount(0)
     await expect(plain.locator('.conversation-tool')).toHaveText('Cursor, Editor')
     await expect(plain.locator('.conversation-tool')).toHaveAttribute('title', 'Cursor, Editor')
+    await expect(plain.locator('.conversation-model')).toHaveCount(0)
     await expect(plain.locator('.conversation-withheld')).toHaveCount(0)
 
     await expect(row(page, 'Explain the sync --watch debounce').locator('.conversation-withheld')).toHaveText('Last prompt Hidden: may hold a credential')
@@ -665,12 +669,12 @@ test.describe('conversations', () => {
     const mocks = await mockServer(page, () => ({ json: { opened: true, message } }))
     await page.goto('/')
     const plan = row(page, 'Plan the sync --scope user dry run')
-    const subagents = plan.getByRole('list', { name: 'Working subagents' }).getByRole('listitem')
+    const subagents = plan.getByRole('list', { name: 'Subagents' }).getByRole('listitem')
     await expect(subagents).toHaveCount(2)
     await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Draft the dry run tests', 'Find every caller of writeGlobal'])
     await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · 33 min ago', 'Claude Code · Explore · 38 min ago'])
     await expect(page.locator('li.conversation')).toHaveCount(9)
-    await expect(row(page, 'Add a Conversations page to the local UI').getByRole('list', { name: 'Working subagents' })).toHaveCount(0)
+    await expect(row(page, 'Add a Conversations page to the local UI').getByRole('list', { name: 'Subagents' })).toHaveCount(0)
 
     const explore = plan.getByRole('button', { name: /^Find every caller of writeGlobal/ })
     await expect(explore).toHaveAttribute('title', 'Open the chat it runs in, and show how to reach this subagent')
@@ -720,13 +724,40 @@ test.describe('conversations', () => {
     await expect(working.getByRole('button', { name: 'Copy command for Review the parser' })).toBeVisible()
   })
 
+  test('keeps a subagent that waits on its own background shell listed, and says so', async ({ page }) => {
+    const waits = structuredClone(conversations)
+    waits.conversations[1].workingSubagents = 1
+    waits.conversations[1].helpers = [
+      { tool: 'claude', id: 'agentreview', title: 'Review the diff', kind: 'reviewer', state: 'working', updatedAt: '2026-11-07T14:58:00Z' },
+      { tool: 'claude', id: 'agentgate', title: 'Run the full gate', state: 'waiting', updatedAt: '2026-11-07T14:52:00Z' },
+    ]
+    const mocks = await mockServer(page, opened, () => ({ json: waits }))
+    await page.goto('/')
+    const plan = row(page, 'Plan the sync --scope user dry run')
+    const subagents = plan.getByRole('list', { name: 'Subagents' }).getByRole('listitem')
+    await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Review the diff', 'Run the full gate'])
+    await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · reviewer · 32 min ago', 'Claude Code · waiting on background work'])
+    await plan.getByRole('button', { name: /^Run the full gate/ }).click()
+    expect(mocks.opens.map((open) => open.body)).toEqual([{ tool: 'claude', id: 'c3b8e0d2-61f4-4a9e-8d27-5e0f9a1b7c64', editor: 'cursor', helper: 'agentgate' }])
+  })
+
+  test('lists a waiting subagent under a chat where nothing works', async ({ page }) => {
+    const waits = structuredClone(conversations)
+    waits.conversations[1].workingSubagents = 0
+    waits.conversations[1].helpers = [{ tool: 'claude', id: 'agentgate', title: 'Run the full gate', state: 'waiting', updatedAt: '2026-11-07T14:52:00Z' }]
+    await mockServer(page, opened, () => ({ json: waits }))
+    await page.goto('/')
+    const subagents = row(page, 'Plan the sync --scope user dry run').getByRole('list', { name: 'Subagents' }).getByRole('listitem')
+    await expect(subagents.locator('.conversation-helper-meta')).toHaveText(['Claude Code · waiting on background work'])
+  })
+
   test('shows five subagents and a button for the rest', async ({ page }) => {
     const many = structuredClone(conversations)
     many.conversations[1].helpers = Array.from({ length: 7 }, (_, index) => ({ tool: 'claude', id: `agent${index}`, title: `Subagent ${index}`, state: 'working', updatedAt: `2026-11-07T14:5${index}:00Z` }))
     await mockServer(page, opened, () => ({ json: many }))
     await page.goto('/')
     const plan = row(page, 'Plan the sync --scope user dry run')
-    const subagents = plan.getByRole('list', { name: 'Working subagents' }).getByRole('listitem')
+    const subagents = plan.getByRole('list', { name: 'Subagents' }).getByRole('listitem')
     await expect(subagents.locator('.conversation-helper-title')).toHaveText(['Subagent 6', 'Subagent 5', 'Subagent 4', 'Subagent 3', 'Subagent 2'])
     await plan.getByRole('button', { name: 'Show 2 more subagents' }).click()
     await expect(subagents).toHaveCount(7)
@@ -1154,18 +1185,22 @@ test.describe('conversations by week', () => {
     const initial = mocks.views.length
 
     chat.cpuPercent = 180
+    chat.cpuAgentPercent = 12
     data.cpuTotalPercent = 620
     await page.clock.runFor(4999)
     expect(mocks.views).toHaveLength(initial)
     await page.clock.runFor(1)
-    await expect(cpu).toContainText('180%')
-    await expect(total).toContainText('load 62%')
+    await expect(cpu).toHaveText('CPU 18%')
+    await expect(cpu).toHaveAttribute('title', '1.8 of 10 cores. Agent 0.1, commands it started 1.7.')
+    await expect(total).toHaveText('agents CPU 62%')
+    await expect(total).toHaveAttribute('title', 'All working sessions use 6.2 of 10 cores. Other programs are not counted.')
     expect(mocks.views).toHaveLength(initial + 1)
 
+    chat.cpuPercent = 280
     data.cpuTotalPercent = 720
     await page.clock.runFor(5000)
-    await expect(total).toContainText('load 72%')
-    await expect(cpu).toContainText('180%')
+    await expect(total).toHaveText('agents CPU 72%')
+    await expect(cpu).toHaveText('CPU 28%')
 
     const search = page.getByRole('searchbox', { name: 'Search conversations' })
     await search.fill('Add a Conversations')
@@ -1175,10 +1210,11 @@ test.describe('conversations by week', () => {
     await search.fill('')
     await page.clock.runFor(300)
     await expect(page.locator('.section-search-status')).toBeEmpty()
-    await expect(total).toContainText('load 72%')
+    await expect(total).toHaveText('agents CPU 72%')
 
     data.cpuRefreshSeconds = 0
     delete chat.cpuPercent
+    delete chat.cpuAgentPercent
     data.cpuTotalPercent = 0
     await page.clock.runFor(5000)
     await expect(cpu).toHaveCount(0)
@@ -1216,7 +1252,7 @@ test.describe('conversations by week', () => {
     await page.clock.runFor(29_999)
     expect(mocks.views).toHaveLength(initial + 1)
     await page.clock.runFor(1)
-    await expect(page.locator('.conversation-cpu-total')).toContainText('load 62%')
+    await expect(page.locator('.conversation-cpu-total')).toHaveText('agents CPU 62%')
   })
 
   test('discovers a new turn on a visible idle row and keeps loaded history', async ({ page }) => {

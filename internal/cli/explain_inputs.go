@@ -93,9 +93,13 @@ func projectInputs(cfg *config.Config) ([]string, error) {
 		add(refs)
 	}
 	if cfg.Sync.ResolveImports == "inline" {
-		for _, f := range []string{adapters.AgnosticEntryPointPath, filepath.Join(defaultProjectUser, "AGNOSTIC_AI.md")} {
-			if data, err := os.ReadFile(f); err == nil {
-				add(spec.IncludeRefs(string(data)))
+		for _, f := range []string{adapters.AgnosticEntryPointPath, adapters.ProjectLocalEntryPointPath} {
+			if data, err := adapters.ReadInstructionsFile(".", f); err == nil {
+				// Sync refuses an import that leaves the project through
+				// a link, or names a file Git ignores, so it is no input.
+				add(slices.DeleteFunc(spec.IncludeRefs(string(data)), func(ref string) bool {
+					return config.CheckLinkedRead(ref, ".") != nil || config.CheckIgnoredInclude(ref) != nil
+				}))
 			}
 		}
 	}

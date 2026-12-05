@@ -136,7 +136,11 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 	// spelling (its mirror links to the root AGENTS.md) does not own an
 	// entry point a configured target writes.
 	if target != "" && !slices.Contains(cfg.Targets, target) && filepath.ToSlash(filepath.Clean(hit.Path)) != filepath.ToSlash(filepath.Clean(rel)) {
-		if report, ok := traceEntryPointFile(rel, cfg, b); ok {
+		report, ok, err := traceEntryPointFile(rel, cfg, b)
+		if err != nil {
+			return whyOutput{}, err
+		}
+		if ok {
 			return whyOnDisk(report, rel, projectRoot), nil
 		}
 	}
@@ -147,7 +151,11 @@ func traceFile(input string, cfg *config.Config, b spec.Bundle, projectRoot stri
 		// file that only shares the leaf name (Junie's `.junie/AGENTS.md`
 		// mirror versus the root `AGENTS.md`) is a different file: it is
 		// offered as a suggestion, never traced.
-		if report, ok := traceEntryPointFile(rel, cfg, b); ok {
+		report, ok, err := traceEntryPointFile(rel, cfg, b)
+		if err != nil {
+			return whyOutput{}, err
+		}
+		if ok {
 			return whyOnDisk(report, rel, projectRoot), nil
 		}
 		// Checked after the adapter lookup: a source directory can also
@@ -225,7 +233,7 @@ func whyOnDisk(report whyOutput, rel, projectRoot string) whyOutput {
 // Returns false when rel is no configured target's managed entry point.
 // The file is credited to the target whose rules it carries, or else to
 // its first reader in `targets` order.
-func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle) (whyOutput, bool) {
+func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle) (whyOutput, bool, error) {
 	var consumers []string
 	for _, t := range cfg.Targets {
 		if p := managedEntryPoint(cfg, t); p != "" && samePath(p, rel) {
@@ -233,7 +241,7 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle) (whyOutp
 		}
 	}
 	if len(consumers) == 0 {
-		return whyOutput{}, false
+		return whyOutput{}, false, nil
 	}
 	target := consumers[0]
 	committed := adapters.CommitsKind(cfg, config.GitignoreInstructions, consumers...)
@@ -251,6 +259,9 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle) (whyOutp
 	} else if importer := pathLegacyRulesFileImporter(cfg, consumers); importer != "" {
 		target = importer
 		rules = adapters.EntryPointRules(b, importer, cfg).Rules
+	}
+	if _, err := refusedInstructions("."); err != nil {
+		return whyOutput{}, false, err
 	}
 	local, _ := adapters.ReadLocalInstructions()
 	if committed {
@@ -282,7 +293,7 @@ func traceEntryPointFile(rel string, cfg *config.Config, b spec.Bundle) (whyOutp
 		Readers:    whyReaders(rel, cfg, b),
 		OutputKeys: nil,
 		Sources:    sources,
-	}, true
+	}, true, nil
 }
 
 // managedEntryPoint returns the entry-point file sync writes for target

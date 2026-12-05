@@ -78,17 +78,26 @@ func resolveProjectLayer(projectRoot string, cfg *config.Config) spec.Layer {
 // resolveProjectUserLayer returns the local layer when
 // `<projectRoot>/.agnostic-ai/local` exists.
 func resolveProjectUserLayer(projectRoot string) (spec.Layer, bool) {
-	pu := filepath.Join(projectRoot, defaultProjectUser)
-	if !dirExists(pu) {
+	layer := projectUserLayer(projectRoot)
+	if !dirExists(layer.Root) {
 		return spec.Layer{}, false
 	}
+	return layer, true
+}
+
+// projectUserLayer reads links under the project layer's rule: a file
+// Git tracks can sit in the ignored folder, so a cloned repository can
+// hold a personal spec that links to the user's own files.
+func projectUserLayer(projectRoot string) spec.Layer {
 	return spec.Layer{
-		Name:        layerNameProjectUser,
-		Root:        pu,
-		Sources:     defaultLayerSources(),
-		Extends:     true,
-		IncludeRoot: projectRoot,
-	}, true
+		Name:          layerNameProjectUser,
+		Root:          filepath.Join(projectRoot, defaultProjectUser),
+		Sources:       defaultLayerSources(),
+		Extends:       true,
+		IncludeRoot:   projectRoot,
+		ReadRoot:      projectRoot,
+		LinkedSources: true,
+	}
 }
 
 func dirExists(path string) bool {

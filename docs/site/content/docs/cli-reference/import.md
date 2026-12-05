@@ -33,7 +33,9 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 {% <details summary="import all, entry files, and what user-level import reads"> %}
 
 - `import all` detects tools from config files and directories. A detected tool with no importer prints `skipping <tool>`. `all` cannot combine with other sources.
-- An entry file, skill folder, or command, agent or rule file or folder that links outside the project is skipped with a `skipped <path>` note. When you name the tool (`import claude`), import follows an entry file, command, agent or rule link.
+- A tool file the import reads that is a link leading outside the project, into a `.git` folder, or to a file Git ignores, such as `CLAUDE.md` linked to `.env`, stops the import before it writes anything, as `sync` stops on such a spec. The error names the link and where it leads. This holds for every tool, named or found by `import all`. A link inside the project still imports.
+- The check covers the folders and files of every tool, so a bad link in `.claude/` also stops `import cursor`.
+- A linked folder, such as a skills folder shared from your dotfiles, still imports, and links inside it follow the same rule. A folder link into a `.git` folder or to a folder Git ignores stops the import too. A skill folder linked outside the project is skipped with a `skipped <path>` note, and so is a command, agent or rule folder under `import all`.
 - Unedited sync output is skipped, so `import all` right after `sync` changes nothing.
 - `import all` (and `init --from all`) reads a root `AGENTS.md` last. It adds each `##` section that `.agnostic-ai/AGNOSTIC_AI.md` lacks and reports `merged <n> sections from AGENTS.md`. With no tool detected:
   - A hand-written root `AGENTS.md` becomes `.agnostic-ai/AGNOSTIC_AI.md` (`seeded from AGENTS.md`).
@@ -85,6 +87,7 @@ agnostic-ai import claude codex --dry-run --diff   # review content and conflict
 <summary>Source paths, entry points, and valid sources</summary>
 
 - An absolute source path keeps its own destination. Links at the destination are kept, also in dry-run. A dangling link fails with its path. A conflict or interrupt restores writes made through symlinks and hard links.
+- `--dry-run` stops on a spec or instructions file that is a link leading outside the project, as `sync` does, and names the link and where it leads. It also stops before it shows the current content of a file it would write in a spec folder, such as an overlay, when that file is a link leading outside the project and the spec folders, since a real import refuses to write through it. The plan never shows the linked text.
 - The search for nested config skips git-ignored directories, directories with their own `.git`, and `node_modules/`.
 - Each source adds to `.agnostic-ai/AGNOSTIC_AI.md` the sections of its top-level instructions file that it lacks. A fenced `AGNOSTIC_AI.md` stays when the entry point matches what sync would write from it. Otherwise import overwrites it and warns.
 - If another entry point holds different hand-written content (an `AGENTS.md` next to `CLAUDE.md`), import warns that `sync` would overwrite it. Merge it into `.agnostic-ai/AGNOSTIC_AI.md` first. `import all` merges a root `AGENTS.md` itself, and there is no warning for a file a later source of the same run merges.

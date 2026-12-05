@@ -22,6 +22,7 @@ package emit
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -444,7 +445,18 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 	}
 	candidates = append(candidates, filepath.Join(dir, basename))
 
+	// A cloned repository can commit a script, or the scripts folder, as
+	// a link to the user's own files, and a hook command names any file
+	// below it. So a project script must resolve inside the project or
+	// the spec folder, where a spec folder that is itself a link counts
+	// at its target. Another scripts folder, such as a built-in's or the
+	// user configuration's, holds its own files wherever it is.
+	roots := []string{dir}
+	if dir == agnosticScriptsDir {
+		roots = []string{".", config.SourceBaseDir}
+	}
 	for _, path := range candidates {
+		candidate := path
 		if len(confined) > 0 && confined[0] {
 			resolved, err := canonicalHookPath(path)
 			if IsAbsent(err) {
@@ -459,11 +471,11 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 			}
 			relative, err := filepath.Rel(root, resolved)
 			if err != nil || !fs.ValidPath(filepath.ToSlash(relative)) {
-				return nil, 0, false, fmt.Errorf("%s: shared hook script resolves outside the scripts directory", path)
+				return nil, 0, false, config.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
 			}
 			path = resolved
 		}
-		body, mode, ok, err := readHookCandidate(path)
+		body, mode, ok, err := readHookCandidate(path, candidate, roots)
 		if err != nil {
 			return nil, 0, false, err
 		}
@@ -482,11 +494,12 @@ func canonicalHookPath(path string) (string, error) {
 	return filepath.EvalSymlinks(absolute)
 }
 
-// readHookCandidate reads path and returns (body, mode, true) when the
-// file exists. Returns (nil, 0, false, nil) when path is absent so the
-// caller can try the next candidate without special-casing fs.ErrNotExist
-// in every loop.
-func readHookCandidate(path string) ([]byte, os.FileMode, bool, error) {
+// readHookCandidate reads the script at path, written as named in the
+// scripts folder, and returns (body, mode, true) when the file exists.
+// Returns (nil, 0, false, nil) when path is absent so the caller can try
+// the next candidate without special-casing fs.ErrNotExist in every
+// loop. A script that resolves outside roots is a link refusal.
+func readHookCandidate(path, named string, roots []string) ([]byte, os.FileMode, bool, error) {
 	info, err := os.Stat(path)
 	if IsAbsent(err) {
 		return nil, 0, false, nil
@@ -497,7 +510,10 @@ func readHookCandidate(path string) ([]byte, os.FileMode, bool, error) {
 	if !info.Mode().IsRegular() {
 		return nil, 0, false, nil
 	}
-	body, err := os.ReadFile(path)
+	body, err := config.ReadLinkedFile(named, roots...)
+	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		return nil, 0, false, err
+	}
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("read %s: %w", path, err)
 	}

@@ -46,12 +46,17 @@ type codexThread struct {
 	// when, in seconds since 1970, or 0 when Codex kept no time.
 	Archived   int   `json:"archived"`
 	ArchivedAt int64 `json:"archived_at"`
+	// Model and ReasoningEffort can lag the rollout, so they count only
+	// when its tail holds no turn context.
+	Model           string `json:"model"`
+	ReasoningEffort string `json:"reasoning_effort"`
 }
 
 const codexThreadsQuery = `SELECT id, cwd, created_at_ms, updated_at_ms, coalesce(originator, '') AS originator,
   coalesce(source, '') AS source, coalesce(git_branch, '') AS git_branch, coalesce(name, '') AS name,
   coalesce(title, '') AS title, coalesce(first_user_message, '') AS first_user_message,
-  coalesce(rollout_path, '') AS rollout_path, archived, coalesce(archived_at, 0) AS archived_at
+  coalesce(rollout_path, '') AS rollout_path, archived, coalesce(archived_at, 0) AS archived_at,
+  coalesce(model, '') AS model, coalesce(reasoning_effort, '') AS reasoning_effort
 FROM threads
 WHERE thread_source = 'user'
 ORDER BY updated_at_ms DESC`
@@ -111,6 +116,7 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 	textsOf := map[string]texts{}
 	var execThreads []codexThread
 	held := make(map[string]string, len(threads))
+	rolloutsSeen := make(map[string]bool, len(threads))
 	for _, thread := range threads {
 		if !sessionIDPattern.MatchString(thread.ID) {
 			continue
@@ -132,6 +138,11 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 			c.appArchivedAt = time.Unix(thread.ArchivedAt, 0)
 		}
 		textsOf[thread.ID] = texts{title: firstNonEmpty(thread.Name, thread.Title), firstPrompt: thread.FirstUserMessage, lastPrompt: lastPrompts[thread.ID]}
+		if rollout, ok := s.codexRollout(thread.RolloutPath); ok {
+			c.rollout = rollout
+			rolloutsSeen[rollout] = true
+		}
+		c.indexRan = runsOn{model: thread.Model, effort: thread.ReasoningEffort}
 		codexRoute(&c, thread, editor)
 		conversations = append(conversations, c)
 		rollouts[thread.ID] = thread.RolloutPath
@@ -176,6 +187,7 @@ func (s *Scanner) scanCodex(ctx context.Context, opts ScanOptions) sourceResult 
 	result.source.Note = strings.Join(notes, ". ")
 	if ctx.Err() == nil {
 		result.inventories = provenBy(sourceCodex, ToolCodex, s.Stores.CodexDir, held)
+		forget(s.codexRan, rolloutsSeen)
 	}
 	return result
 }
@@ -296,7 +308,11 @@ func (s *Scanner) markLiveCodexThreads(conversations []Conversation, rollouts ma
 		if rollout, ok := s.codexRollout(rollouts[c.ID]); ok {
 			liveRollouts = append(liveRollouts, rollout)
 			var quiet time.Time
-			c.Activity, quiet, c.WorkingSince = codexActivity(rollout, s.Now())
+			stamp := fileStamp(rollout)
+			turn := codexTurnOf(rollout)
+			ran := s.keepCodexRan(rollout, stamp, turn.ran, c.indexRan)
+			c.Model, c.Effort = ran.model, ran.effort
+			c.Activity, quiet, c.WorkingSince = codexActivity(rollout, turn, s.Now())
 			if !quiet.IsZero() {
 				c.QuietSince = quiet.UTC().Format(time.RFC3339)
 			}
@@ -392,8 +408,7 @@ const codexQuietSpan = 5 * time.Minute
 // written nothing for codexQuietSpan, and nothing the rollout can say
 // between turns. A wait comes with the rollout's last write, since the
 // wait is only read from that silence.
-func codexActivity(rollout string, now time.Time) (Activity, time.Time, string) {
-	turn := codexTurnOf(rollout)
+func codexActivity(rollout string, turn codexTurn, now time.Time) (Activity, time.Time, string) {
 	if !turn.running {
 		return "", time.Time{}, ""
 	}
@@ -424,6 +439,9 @@ type codexTurn struct {
 	running bool
 	known   bool
 	started time.Time
+	// ran is the newest turn context in the same tail; empty when the
+	// tail holds none.
+	ran runsOn
 }
 
 func readCodexTurnEvent(turn *codexTurn, line []byte) error {
@@ -449,8 +467,9 @@ func readCodexTurnEvent(turn *codexTurn, line []byte) error {
 	return nil
 }
 
-// codexTurnOf reads the last turn event. A cut tail with no event is
-// assumed to be mid-turn, with no known start time.
+// codexTurnOf reads the last turn event and the newest turn context. A
+// cut tail with no event is assumed to be mid-turn, with no known start
+// time.
 func codexTurnOf(path string) codexTurn {
 	file, err := os.Open(path)
 	if err != nil {
@@ -471,12 +490,41 @@ func codexTurnOf(path string) codexTurn {
 		lines = lines[1:]
 	}
 	var turn codexTurn
+	var ran runsOn
 	for _, line := range slices.Backward(lines) {
-		if readCodexTurnEvent(&turn, []byte(line)) == nil && turn.known {
-			return turn
+		if !turn.known && readCodexTurnEvent(&turn, []byte(line)) != nil {
+			continue
+		}
+		if ran == (runsOn{}) {
+			ran = codexTurnContext(line)
+		}
+		if turn.known && ran != (runsOn{}) {
+			break
 		}
 	}
-	return codexTurn{running: from > 0}
+	if !turn.known {
+		turn = codexTurn{running: from > 0}
+	}
+	turn.ran = ran
+	return turn
+}
+
+// codexTurnContext is the model and effort a turn_context line names.
+func codexTurnContext(line string) runsOn {
+	if !strings.Contains(line, `"turn_context"`) {
+		return runsOn{}
+	}
+	var event struct {
+		Type    string `json:"type"`
+		Payload struct {
+			Model  string `json:"model"`
+			Effort string `json:"effort"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal([]byte(line), &event) != nil || event.Type != "turn_context" {
+		return runsOn{}
+	}
+	return runsOn{model: event.Payload.Model, effort: event.Payload.Effort}
 }
 
 // codexLastPrompts maps thread ids to their newest prompt. Threads the
@@ -576,4 +624,52 @@ func newestNumbered(dir string, pattern *regexp.Regexp) string {
 	}
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].n > candidates[j].n })
 	return filepath.Join(dir, candidates[0].name)
+}
+
+// codexRanOnPage sets the model and effort of the page's Codex rows from
+// the end of each rollout, read once while the rollout and the thread
+// index stay the same. A live row was read with its turn.
+func (s *Scanner) codexRanOnPage(page []Conversation) {
+	for i := range page {
+		c := &page[i]
+		if c.Tool != ToolCodex || c.Live {
+			continue
+		}
+		ran := c.indexRan
+		stamp := fileStamp(c.rollout)
+		entry, known := s.codexRan[c.rollout]
+		switch {
+		case c.rollout == "" || stamp == fileStamp(""):
+			delete(s.codexRan, c.rollout)
+		case known && entry.stamp == stamp && entry.value.index == c.indexRan:
+			ran = entry.value.ran
+		default:
+			ran = s.keepCodexRan(c.rollout, stamp, codexTurnOf(c.rollout).ran, c.indexRan)
+		}
+		c.Model, c.Effort = ran.model, ran.effort
+	}
+}
+
+// codexRanEntry is what a rollout runs on, and the thread index's value
+// when that was read.
+type codexRanEntry struct {
+	ran, index runsOn
+}
+
+// keepCodexRan records what a rollout read at stamp runs on. Many tails
+// hold no turn context: those keep the value read before while the thread
+// index names the same one, or else take the index's.
+func (s *Scanner) keepCodexRan(rollout, stamp string, tail, index runsOn) runsOn {
+	ran := tail
+	if before := s.codexRan[rollout].value; ran == (runsOn{}) && before.index == index {
+		ran = before.ran
+	}
+	if ran == (runsOn{}) {
+		ran = index
+	}
+	if s.codexRan == nil {
+		s.codexRan = map[string]cached[codexRanEntry]{}
+	}
+	s.codexRan[rollout] = cached[codexRanEntry]{stamp: stamp, value: codexRanEntry{ran: ran, index: index}}
+	return ran
 }

@@ -1,0 +1,3 @@
+### General
+
+- `lint` reports every project file sync stops on because it is a link leading outside the project, into a `.git` folder, or to a file Git ignores, as a `LINT053` error that names the file and where it leads, never its text. Besides the instructions files, this covers the overlay files under `.agnostic-ai/overlays/` and its helper folders, the file `outputs.codex.exec-policies-file` names, a skill's `agents/openai.yaml`, an `@path` line that `sync.resolve-imports: inline` copies, and the hook scripts under `.agnostic-ai/scripts/`, including a script a hook names by that path that resolves outside the scripts folder, whose `sync` error now also names where it leads. Lint reads them the way sync does, so a file several tools read is reported once (#4559).
