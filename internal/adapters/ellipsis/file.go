@@ -20,7 +20,7 @@ var (
 	// settingsKeys are the x-ellipsis keys that map to a block of the
 	// file. Ellipsis fails a sync on an unknown field, so any other key
 	// stops the file here instead of there.
-	settingsKeys = []string{"ellipsis", "pull_requests", "reviewer", "output", "budget", "environment"}
+	settingsKeys = []string{"ellipsis", "pull_requests", "reviewer", "combine", "output", "budget", "environment"}
 	// headerKeys are the keys of the file's `ellipsis` block.
 	headerKeys = []string{"kind", "name", "description", "enabled", "metadata"}
 )
@@ -32,6 +32,7 @@ type reviewConfig struct {
 	pullRequests map[string]any
 	reviewer     map[string]any
 	engine       string
+	combine      map[string]any
 	output       map[string]any
 	budget       map[string]any
 }
@@ -50,6 +51,7 @@ func readFile(settings []spec.Entry, environment string) (*reviewConfig, []strin
 	file := &reviewConfig{name: defaultName}
 	problems = append(problems, file.readHeader(x)...)
 	file.pullRequests, problems = optionalBlock(x, "pull_requests", problems)
+	file.combine, problems = optionalBlock(x, "combine", problems)
 	file.output, problems = optionalBlock(x, "output", problems)
 	file.budget, problems = optionalBlock(x, "budget", problems)
 	problems = append(problems, file.readReviewer(x, environment)...)

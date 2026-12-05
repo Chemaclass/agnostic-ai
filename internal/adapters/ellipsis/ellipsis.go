@@ -4,7 +4,7 @@
 // Ellipsis runs one review per push from `.ellipsis/code-review.yaml`:
 // "A repository holds one file at `.ellipsis/code-review.yaml` on its
 // default branch", with "5 top-level blocks: `ellipsis`, optional
-// `pull_requests`, `reviewers`, optional `output`, and optional `budget`"
+// `pull_requests`, `reviewers`, optional `combine`, and optional `budget`"
 // (ellipsis.dev/docs/code-review/schema). Unknown fields fail the sync.
 //
 // Review specs feed one reviewer. Root reviews open its prompt; each
@@ -13,8 +13,10 @@
 // engine and model, the pull request filters, the posted review, and the
 // budget are Ellipsis settings, so they come from an `x-ellipsis` block
 // on a settings spec and are copied as written. Nothing is inferred: no
-// reviewer means no file, and no `output` block means Ellipsis' own
-// default, which never approves.
+// reviewer means no file, and no `combine` block means Ellipsis' own
+// combine agent, which approves unless a comment it posts has a severity
+// and a confidence of 4 or 5 (ellipsis.dev/docs/code-review). An `output`
+// block, which `combine` replaced, still syncs but does nothing.
 //
 // Ellipsis starts a session from an environment file under
 // `.ellipsis/environments/`: "the repositories, setup scripts,
@@ -109,6 +111,9 @@ func planReview(b spec.Bundle, cfg *config.Config, environmentName string, colle
 			kept = keepDeployed(path)
 		}
 		return kept, reportProblems(problems, cfg.OnUnsupported, "code-review file", notes)
+	}
+	if file.output != nil && cfg.OnUnsupported != emit.OnUnsupportedSilent {
+		notes.Project("ellipsis: x-ellipsis.output is written as set, but Ellipsis ignores the output block; the posted review is decided by combine (x-ellipsis.combine)")
 	}
 	doc, err := render(file, prompt)
 	if err != nil {

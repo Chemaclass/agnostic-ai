@@ -28,8 +28,11 @@ func kitSinkBundle() spec.Bundle {
 		settings(map[string]any{
 			"pull_requests": map[string]any{"draft": false},
 			"reviewer":      reviewer(nil),
-			"output":        map[string]any{"on_fail": "request_changes"},
-			"budget":        map[string]any{"session": 3},
+			"combine": map[string]any{"claude_code": map[string]any{
+				"prompt": "Approve at 2 or less. Request changes at 5 or more.",
+				"model":  "claude-opus-5-5",
+			}},
+			"budget": map[string]any{"session": 3},
 			"environment": selected(map[string]any{
 				"compute": map[string]any{"cpu": 2, "memory": "8GB", "timeout": "30m", "idle": "5m"},
 				"hooks": map[string]any{
