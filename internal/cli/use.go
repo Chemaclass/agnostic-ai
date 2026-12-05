@@ -211,6 +211,11 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
 			return nil, nil, err
 		}
+		// A link import refuses stops the run before it changes the
+		// project.
+		if err := checkImportNativeLinks(".", cfg); err != nil {
+			return nil, nil, err
+		}
 		if err := setPendingImports(importing); err != nil {
 			return nil, nil, err
 		}
@@ -267,6 +272,11 @@ func uncapturedInstructions(cfg *config.Config, target string) bool {
 	held, err := heldInstructions(captured)
 	if err != nil {
 		return false
+	}
+	// A preview copy holds a link into .git as a link to nothing, so the
+	// project's file answers.
+	if original, ok := config.PreviewOriginal(path); ok {
+		path = original
 	}
 	uncaptured, err := handWrittenUncaptured(path, held)
 	return err == nil && uncaptured
@@ -397,6 +407,9 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	if err != nil {
 		return nil, err
 	}
+	if err := checkImportNativeLinks(".", &config.Config{Targets: targets}); err != nil {
+		return nil, err
+	}
 	if err := setPendingImports(targets); err != nil {
 		return nil, err
 	}
@@ -505,11 +518,6 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 	}
 	if path == "" {
 		return false
-	}
-	// A preview copy can hold the file as a link to nothing, as when it
-	// links into .git, so the preview reads the project's file.
-	if original, ok := config.PreviewOriginal(path); ok {
-		path = original
 	}
 	data, err := os.ReadFile(path)
 	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
