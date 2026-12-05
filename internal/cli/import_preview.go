@@ -192,7 +192,8 @@ func planImport(args []string, prepare func() error, outputs ...runOutput) (impo
 	run := func() error {
 		// An import takes the project lock first, which writes the lock
 		// file and the fixed runtime entries of the root .gitignore, so a
-		// project where it cannot stops there. `init --from` takes its own.
+		// project where it cannot stops there. `init --from` takes its own
+		// in prepare.
 		if prepare == nil {
 			lock, err := acquireLedgerLock(".", "import")
 			if err != nil {
@@ -668,6 +669,19 @@ func (m *previewModes) keepFile(path string, perm fs.FileMode) {
 	}
 }
 
+// lock gives a recorded path the mode the copier locked it with, so
+// apply keeps the lock.
+func (m *previewModes) lock(path string, perm fs.FileMode) {
+	if m == nil {
+		return
+	}
+	for i := range m.list {
+		if m.list[i].path == path {
+			m.list[i].perm = perm
+		}
+	}
+}
+
 // apply gives each path recorded since the last call its mode, the
 // deepest first, since a folder is recorded before what it holds.
 func (m *previewModes) apply() error {
@@ -857,7 +871,7 @@ func (c previewCopier) copyDir(from, to string) error {
 		}
 		target := filepath.Join(to, rel)
 		if target == filepath.Join(c.dstRoot, defaultBaseDir, projectLockName) {
-			return nil
+			return c.copyLockFile(path, target, d)
 		}
 		if d.Name() == ".git" && path != from {
 			// As importTree.isRepo does, a `.git` entry counts only when
@@ -990,10 +1004,30 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 	if copied, ok := c.dirs[path]; !ok || copied != target {
 		return filepath.SkipDir
 	}
-	if err := os.Chmod(target, info.Mode().Perm()&^0o444); err != nil {
+	locked := info.Mode().Perm() &^ 0o444
+	if err := os.Chmod(target, locked); err != nil {
 		return adapters.TargetError(target, err)
 	}
+	c.modes.lock(target, locked)
 	return filepath.SkipDir
+}
+
+// copyLockFile gives the copy an empty lock file with the project's
+// mode, so a lock taken in the copy opens a file as the real one does.
+// The lock file is not read: on Windows a held lock refuses reads.
+func (c previewCopier) copyLockFile(path, target string, d fs.DirEntry) error {
+	if !d.Type().IsRegular() {
+		return nil
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := os.WriteFile(target, nil, 0o600); err != nil {
+		return adapters.TargetError(target, err)
+	}
+	c.modes.keepFile(target, info.Mode().Perm())
+	return nil
 }
 
 // lockListedDir gives the copy at to of dir, a folder the user can list
@@ -1031,9 +1065,11 @@ func (c previewCopier) lockListedDir(dir, to string) error {
 			return err
 		}
 	}
-	if err := os.Chmod(to, info.Mode().Perm()&^0o111); err != nil {
+	locked := info.Mode().Perm() &^ 0o111
+	if err := os.Chmod(to, locked); err != nil {
 		return adapters.TargetError(to, err)
 	}
+	c.modes.lock(to, locked)
 	c.lockedDirs[to] = true
 	return filepath.SkipDir
 }

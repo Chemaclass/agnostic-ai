@@ -150,7 +150,7 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 					} else {
 						target, err = newImportSourceAlias(previewRoot, reused)
 						if err != nil {
-							return nil, err
+							return nil, previewAliasError(err, reused, physical)
 						}
 					}
 				}
@@ -256,4 +256,20 @@ func importMappedSources(root string, sources config.Sources) config.Sources {
 		Settings: mapped(sources.Settings), Reviews: mapped(sources.Reviews),
 		Environments: mapped(sources.Environments), Ignore: mapped(sources.Ignore),
 	}
+}
+
+// previewAliasError names the project's folder where the copy could not
+// create a missing source folder, in the words the importer uses when
+// the real run cannot create it.
+func previewAliasError(err error, shadow, original string) error {
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) || pathErr.Op != "mkdir" {
+		return err
+	}
+	path := pathErr.Path
+	if resolved := resolveImportSourceExisting(shadow); resolved != shadow {
+		path = replacePathPrefix(path, resolved, original)
+	}
+	cause := &fs.PathError{Op: pathErr.Op, Path: replacePathPrefix(path, shadow, original), Err: pathErr.Err}
+	return previewPathError{err: err, msg: fmt.Sprintf("mkdir %s: %v", original, cause)}
 }

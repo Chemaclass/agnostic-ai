@@ -7,11 +7,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // readOnlyLayouts are projects with a folder or file the user cannot
@@ -30,6 +32,12 @@ var readOnlyLayouts = []struct {
 	{name: "spec folder", tool: "claude",
 		files: map[string]string{".claude/rules/x.md": "Rule x\n", ".agnostic-ai/rules/keep.md": "Keep.\n"},
 		modes: map[string]fs.FileMode{".agnostic-ai": 0o500}},
+	{name: "spec folder with a lock file", tool: "claude",
+		files: map[string]string{".claude/rules/x.md": "Rule x\n", ".agnostic-ai/rules/keep.md": "Keep.\n", ".agnostic-ai/" + projectLockName: ""},
+		modes: map[string]fs.FileMode{".agnostic-ai": 0o500}},
+	{name: "lock file", tool: "claude",
+		files: map[string]string{".claude/rules/x.md": "Rule x\n", ".agnostic-ai/" + projectLockName: ""},
+		modes: map[string]fs.FileMode{".agnostic-ai/" + projectLockName: 0o400}},
 	{name: "skills folder", tool: "claude",
 		files: map[string]string{".claude/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody.\n", ".agnostic-ai/skills/keep/SKILL.md": "---\nname: keep\ndescription: d\n---\nKeep.\n"},
 		modes: map[string]fs.FileMode{".agnostic-ai/skills": 0o500}},
@@ -55,6 +63,8 @@ var readOnlyLayouts = []struct {
 		files: map[string]string{".claude/rules/x.md": "Rule x\n"},
 		modes: map[string]fs.FileMode{".claude/rules": 0o500, ".claude": 0o500}},
 }
+
+var tempSuffix = regexp.MustCompile(`\.[0-9]+\.tmp`)
 
 // buildReadOnlyLayout writes a layout under root and makes its paths
 // read-only, opening them up again when the test ends.
@@ -116,12 +126,79 @@ func TestUseDryRun_EndsAsTheRealRunOnAPathItCannotWrite(t *testing.T) {
 					if note, ok := errors.AsType[*useRollbackNote](errs[i]); ok {
 						errs[i] = note.err
 					}
-					errs[i] = errors.New(rootless(errs[i].Error(), root, ""))
+					// A temp file's name ends in a random number.
+					errs[i] = errors.New(tempSuffix.ReplaceAllString(rootless(errs[i].Error(), root, root), ".tmp"))
 				}
 			}
 			if (errs[0] == nil) != (errs[1] == nil) || (errs[0] != nil && errs[0].Error() != errs[1].Error()) {
 				t.Errorf("the dry run ends with %v, the real run with %v\n%s", errs[0], errs[1], outs[0])
 			}
 		})
+	}
+}
+
+// A missing source folder below a read-only folder the project links to
+// cannot be created, and the preview names the project's folder.
+func TestImportPreview_EndsAsTheImportOnAMissingSourceInAReadOnlyLinkedFolder(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes a read-only folder")
+	}
+	previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(outside, "keep.md"), "Keep.\n")
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\nsources:\n  rules: "+filepath.Join(outside, "missing")+"\n")
+		writeFile(t, filepath.Join(root, ".claude/rules/x.md"), "Rule x\n")
+		if err := os.Symlink(outside, filepath.Join(root, "docs")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(outside, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(outside, 0o700) })
+	}, "claude")
+}
+
+// `init --from` takes the project lock before it scaffolds, so its
+// preview stops where the real run does in a project it cannot write.
+func TestInitFromDryRun_EndsAsTheRealRunInAReadOnlyProject(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes a read-only folder")
+	}
+	captureLogOut(t)
+	var errs [2]error
+	for i, args := range [][]string{{"--from", "claude", "--all", "--dry-run"}, {"--from", "claude", "--all"}} {
+		root := t.TempDir()
+		testutil.Chdir(t, root)
+		writeFile(t, ".claude/rules/x.md", "Rule x\n")
+		if err := os.Chmod(root, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+		_, errs[i] = runInitCapturingStdout(t, args...)
+	}
+	if errs[0] == nil || errs[1] == nil || errs[0].Error() != errs[1].Error() {
+		t.Fatalf("the dry run ends with %v, the real run with %v", errs[0], errs[1])
+	}
+}
+
+// A folder the copy locks keeps that lock when the project's modes apply.
+func TestPreviewModes_KeepALockedFolderLocked(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "rules")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	modes := &previewModes{}
+	modes.keepDir(dir, 0o555)
+	modes.lock(dir, 0o111)
+	if err := modes.apply(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o111 {
+		t.Fatalf("mode = %v, want the locked 0111", got)
 	}
 }
