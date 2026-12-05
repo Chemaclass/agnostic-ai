@@ -309,7 +309,7 @@ func memoryLinkDestination(text string) (string, bool) {
 }
 
 func readMemoryFile(path string) (string, error) {
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path)
 	if err != nil {
 		return "", fmt.Errorf("%s: %w", path, err)
 	}

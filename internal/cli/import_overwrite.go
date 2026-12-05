@@ -704,3 +704,10 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 	}
 	return runErr
 }
+
+// readBounded reads a project file that is not a spec: at most
+// config.MaxFileBytes, and never a pipe or a device. Its errors do not
+// name the file; callers add the path.
+func readBounded(path string) ([]byte, error) {
+	return config.ReadRegularFile(path, config.MaxFileBytes)
+}

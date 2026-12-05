@@ -85,7 +85,9 @@ func lintOverlaySizes(root string) []validationIssue {
 		if err != nil || !overlayKnown(filepath.ToSlash(rel)) {
 			return nil
 		}
-		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Size() > config.MaxFileBytes {
+		if info, err := os.Stat(p); err == nil && config.IsPipeOrDevice(info.Mode()) {
+			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: config.ErrNotRegularFile.Error()})
+		} else if err == nil && info.Mode().IsRegular() && info.Size() > config.MaxFileBytes {
 			err := &config.FileTooLargeError{Size: info.Size(), Limit: config.MaxFileBytes, Exact: true}
 			out = append(out, validationIssue{Path: filepath.Join(dir, rel), Message: err.Error()})
 		}

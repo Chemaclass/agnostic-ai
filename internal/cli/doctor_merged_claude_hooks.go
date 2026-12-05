@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -25,7 +24,7 @@ func mergedClaudeHookSpecs(cfg *config.Config, b spec.Bundle) []string {
 	if !slices.Contains(cfg.Targets, "claude") {
 		return nil
 	}
-	data, err := os.ReadFile(claude.SettingsFilePath(cfg))
+	data, err := readBounded(claude.SettingsFilePath(cfg))
 	if err != nil {
 		return nil
 	}

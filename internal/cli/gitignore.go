@@ -436,7 +436,7 @@ func renderedOutputs(cfg *config.Config, renders *targetRenders, targets []strin
 // dropsListedEntries reports whether block leaves out a line the managed
 // block in the gitignore file lists.
 func dropsListedEntries(root string, cfg *config.Config, block []string) bool {
-	data, err := os.ReadFile(filepath.Join(root, gitignoreRel(cfg)))
+	data, err := readBounded(filepath.Join(root, gitignoreRel(cfg)))
 	if err != nil {
 		return false
 	}
@@ -673,9 +673,9 @@ func normalizeAllowEntries(patterns []string) []string {
 
 func ensureManagedGitignore(root string) error {
 	path := filepath.Join(root, ".gitignore")
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read runtime ignores: %w", err)
+		return fmt.Errorf("read runtime ignores %s: %w", path, err)
 	}
 	if err := validateManagedBlock(path, string(data)); err != nil {
 		return err
@@ -801,7 +801,7 @@ func writeWorktreeInclude(root string, cfg *config.Config, block []string) (chan
 // plannedIgnoreFile returns the managed ignore file at path as it is and
 // as render would leave it, writing nothing.
 func plannedIgnoreFile(path string, render func(existing string) string) (existing, updated string, err error) {
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", "", err
 	}
@@ -861,7 +861,7 @@ func priorIgnoreFiles(root string, cfg *config.Config) []priorFile {
 	out := priorPersonalExcludes(root)
 	for _, rel := range []string{gitignoreRel(cfg), worktreeIncludeFile} {
 		path := filepath.Join(root, rel)
-		data, err := os.ReadFile(path)
+		data, err := readBounded(path)
 		switch {
 		case err == nil:
 			out = append(out, priorFile{path: path, content: data})
@@ -923,7 +923,7 @@ func restoreFiles(files []priorFile) error {
 			}
 			continue
 		}
-		if data, err := os.ReadFile(f.path); err == nil && bytes.Equal(data, f.content) {
+		if data, err := readBounded(f.path); err == nil && bytes.Equal(data, f.content) {
 			continue
 		}
 		if err := atomicfile.Write(f.path, f.content, 0o644); err != nil {
