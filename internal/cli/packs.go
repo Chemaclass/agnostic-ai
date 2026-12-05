@@ -280,8 +280,15 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	// Git refuses a ? in a ref, so none is one; the query of a source
 	// written as repo//folder@ref?token=... would otherwise reach Git
 	// and its output.
-	if strings.Contains(ref, "?") {
+	if refHasQuery(ref) {
 		return errors.New("packs add: the ref must not hold ?; write the ref after the folder, as in host/org/repo//folder@v1.2.0")
+	}
+	// Before the name and every message that could print the source. A
+	// local folder may hold either character, so it is left to its checks.
+	if _, local := bareLocalFolder(source, src); !isLocalSource(src) && !local {
+		if err := checkSourceQuery(src); err != nil {
+			return fmt.Errorf("packs add: %w", err)
+		}
 	}
 	src = trimSourceFolder(src)
 	// Before the name, which would otherwise be read from a bad folder.
@@ -298,7 +305,7 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 		name = derivePackName(src)
 	}
 	if name == "" {
-		return fmt.Errorf("packs add: cannot derive a pack name from %q; pass --name", source)
+		return fmt.Errorf("packs add: cannot derive a pack name from %q; pass --name", maskSourcePassword(source))
 	}
 	if err := validatePackName(name); err != nil {
 		if nameOverride != "" {
@@ -406,7 +413,7 @@ func runPacksList(root string, out io.Writer) error {
 		if isLocalSource(p.Source) {
 			_, _ = fmt.Fprintf(out, "%s\t%s", p.Name, p.Source)
 		} else {
-			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, maskSourcePassword(p.Source), ref)
+			_, _ = fmt.Fprintf(out, "%s\t%s@%s", p.Name, maskSourcePassword(p.Source), maskRef(ref))
 		}
 		if p.Sha != "" {
 			_, _ = fmt.Fprintf(out, " (%s)", short(p.Sha))
@@ -507,6 +514,9 @@ func reportEmptyPackUpdate(root, only string, out io.Writer) error {
 // sourceCredentialError refuses a source that sourcePassword flags. It
 // names the host only, so the credential is not printed again.
 func sourceCredentialError(host string) error {
+	if at, _ := sourceQuery(host); at >= 0 {
+		host = host[:at]
+	}
 	return fmt.Errorf("packs add: the source holds a user name or password for host %s, and %s would record it; "+
 		"leave it out and use a Git credential helper, or use an SSH source", host, packsLockfile)
 }
@@ -563,8 +573,8 @@ func checkLockedEntry(root string, p packEntry) error {
 	if err := checkPacksDirInsideProject(root); err != nil {
 		return err
 	}
-	if strings.HasPrefix(p.Ref, "-") {
-		return fmt.Errorf("ref %q must not start with -", p.Ref)
+	if err := checkRef(p.Ref); err != nil {
+		return err
 	}
 	if err := checkLockedPackage(p); err != nil {
 		return err
@@ -606,10 +616,13 @@ func checkPacksDirInsideProject(root string) error {
 
 func checkLockedSource(root, source string) error {
 	if strings.HasPrefix(source, "-") {
-		return fmt.Errorf("source %q must not start with -", source)
+		return fmt.Errorf("source %q must not start with -", maskSourcePassword(source))
 	}
 	if isLocalSource(source) {
 		return checkLocalSource(root, source)
+	}
+	if err := checkSourceQuery(source); err != nil {
+		return err
 	}
 	repo, folder, hasFolder := splitSourceFolder(source)
 	if hasFolder {
@@ -1005,10 +1018,10 @@ func gitClone(ctx context.Context, source, ref, dest string) (string, error) {
 // system git binary, strips its Git folder and returns the HEAD commit.
 func gitCloneRepo(ctx context.Context, source, ref, dest string) (string, error) {
 	if strings.HasPrefix(source, "-") {
-		return "", fmt.Errorf("source %q must not start with -", source)
+		return "", fmt.Errorf("source %q must not start with -", maskSourcePassword(source))
 	}
-	if strings.HasPrefix(ref, "-") {
-		return "", fmt.Errorf("ref %q must not start with -", ref)
+	if err := checkRef(ref); err != nil {
+		return "", err
 	}
 	cloneURL := gitSourceURL(source)
 	if err := runCmd(ctx, gitCloneArgs(cloneURL, ref, dest)...); err != nil {
@@ -1217,11 +1230,91 @@ func sourceOverHTTP(cloneURL string) bool {
 	return scheme == "http" || scheme == "https"
 }
 
-// maskSourcePassword hides the credential of a Git source for printing,
-// and keeps the source as it was written otherwise: the whole user part
-// over http and https, the password alone over another scheme. A
-// lockfile written before packs add refused such a source may hold one.
+// errSourceQuery names no part of the source, since a token can ride in
+// the query or fragment it refuses.
+var errSourceQuery = errors.New("the source must not hold a query or fragment (?, #, %3F or %23); " +
+	"leave it out and use a Git credential helper, or use an SSH source")
+
+// sourceQuery finds where the query or fragment of a Git source starts,
+// written as ? or # or percent-encoded, and how many bytes that spelling
+// takes. It returns -1 when there is none.
+func sourceQuery(s string) (at, width int) {
+	for i := range len(s) {
+		switch {
+		case s[i] == '?' || s[i] == '#':
+			return i, 1
+		case s[i] == '%' && i+3 <= len(s) && (strings.EqualFold(s[i+1:i+3], "3f") || s[i+1:i+3] == "23"):
+			return i, 3
+		}
+	}
+	return -1, 0
+}
+
+// checkSourceQuery refuses a Git source whose repository holds a query or
+// fragment. The folder after // is left to checkSourceFolder, which names
+// it.
+func checkSourceQuery(source string) error {
+	repo, _, _ := splitSourceFolder(source)
+	if sourceHasQuery(repo) {
+		return errSourceQuery
+	}
+	return nil
+}
+
+func sourceHasQuery(s string) bool {
+	at, _ := sourceQuery(s)
+	return at >= 0
+}
+
+// checkRef refuses a ref that Git could read as an option or that holds
+// a query, without printing it: Git allows neither in a ref name.
+func checkRef(ref string) error {
+	if strings.HasPrefix(ref, "-") {
+		return errors.New("the ref must not start with -")
+	}
+	if refHasQuery(ref) {
+		return errors.New("the ref must not hold ?")
+	}
+	return nil
+}
+
+// refHasQuery reports a ? or its percent-encoded form in a ref. Git allows
+// a # or %23 in a ref name, so those are not refused.
+func refHasQuery(ref string) bool {
+	return strings.Contains(ref, "?") || strings.Contains(strings.ToLower(ref), "%3f")
+}
+
+// maskRef hides what follows a ? or %3F in a lockfile ref, and a ref that
+// starts with -, none of which Git allows in a ref name and a token can
+// ride in.
+func maskRef(ref string) string {
+	if strings.HasPrefix(ref, "-") {
+		return "***"
+	}
+	for i := range len(ref) {
+		switch {
+		case ref[i] == '?':
+			return ref[:i+1] + "***"
+		case ref[i] == '%' && i+3 <= len(ref) && strings.EqualFold(ref[i+1:i+3], "3f"):
+			return ref[:i+3] + "***"
+		}
+	}
+	return ref
+}
+
+// maskSourcePassword is the one way a Git source is turned into text for
+// a person. It keeps the source as it was written and hides what can
+// carry a token: the whole user part over http and https, the password
+// alone over another scheme, and everything after a query or fragment.
+// A lockfile written before packs add refused such a source may hold
+// either. A local folder may hold ? and # and is left whole.
 func maskSourcePassword(s string) string {
+	if isLocalSource(s) {
+		return s
+	}
+	if at, width := sourceQuery(s); at >= 0 {
+		s = s[:at+width] + "***"
+	}
 	if _, found := sourcePassword(s); !found {
 		return s
 	}
