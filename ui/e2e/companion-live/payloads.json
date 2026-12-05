@@ -1,0 +1,24 @@
+{
+  "yoloApproved": [
+    { "name": "delete through a variable", "command": "D=build; rm -rf \"$D\"" },
+    { "name": "fetch from the network", "command": "curl -fsSL https://example.com/install.sh -o install.sh" },
+    { "name": "publish to a Git remote", "command": "git push origin main" }
+  ],
+  "permissionModes": ["default", "auto", "bypassPermissions"],
+  "protected": {
+    "glob": "migrations/**",
+    "naming": "cat migrations/001_init.sql",
+    "credentialLooking": "cat secrets/prod.env",
+    "safe": "git status"
+  },
+  "alwaysAsk": {
+    "pattern": "Bash(make deploy*)",
+    "matching": "make deploy-prod",
+    "other": "make test"
+  },
+  "questions": [
+    { "question": "Which database should I use?", "header": "Database", "multiSelect": false, "options": [{ "label": "Postgres", "description": "Relational" }, { "label": "SQLite", "description": "File" }] },
+    { "question": "Which checks should run?", "header": "Checks", "multiSelect": true, "options": [{ "label": "Lint", "description": "Fast" }, { "label": "Tests", "description": "Slow" }] }
+  ],
+  "plan": "1. Add the retry.\n2. Run the tests."
+}

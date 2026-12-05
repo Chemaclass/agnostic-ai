@@ -1,4 +1,4 @@
-.PHONY: ui-build ui-check companion companion-run companion-test companion-preview companion-e2e build test test-short test-race ci-local opencode-hooks-test wasm-test test-shell size-check size-growth-check size-budget changelog release-prepare release-check release-check-changelog release-verify bench bench-commands coverage coverage-html lint fmt fmt-check vet preflight tools tools-lefthook doctor-dev hooks install clean site-generate site-check site-build site-test site-serve site-clean site-og playground-build playground-serve playground-clean
+.PHONY: ui-build ui-check companion companion-run companion-test companion-preview companion-e2e companion-e2e-live build test test-short test-race ci-local opencode-hooks-test wasm-test test-shell size-check size-growth-check size-budget changelog release-prepare release-check release-check-changelog release-verify bench bench-commands coverage coverage-html lint fmt fmt-check vet preflight tools tools-lefthook doctor-dev hooks install clean site-generate site-check site-build site-test site-serve site-clean site-og playground-build playground-serve playground-clean
 
 BIN := agnostic-ai
 PKG := ./cmd/agnostic-ai
@@ -21,9 +21,9 @@ ifeq ($(shell uname -s),Darwin)
 MACOSX_DEPLOYMENT_TARGET ?= 13.0
 CGO_CFLAGS ?= -O2 -g
 CGO_LDFLAGS ?= -O2 -g
-companion companion-test: export MACOSX_DEPLOYMENT_TARGET := $(MACOSX_DEPLOYMENT_TARGET)
-companion companion-test: export CGO_CFLAGS := $(CGO_CFLAGS) -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
-companion companion-test: export CGO_LDFLAGS := $(CGO_LDFLAGS) -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
+companion companion-test companion-e2e-live: export MACOSX_DEPLOYMENT_TARGET := $(MACOSX_DEPLOYMENT_TARGET)
+companion companion-test companion-e2e-live: export CGO_CFLAGS := $(CGO_CFLAGS) -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
+companion companion-test companion-e2e-live: export CGO_LDFLAGS := $(CGO_LDFLAGS) -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
 endif
 
 # The floating companion is its own Go module (companion/go.mod), so
@@ -52,6 +52,11 @@ companion-preview:
 # The panel's interaction tests in headless Chromium, against the preview.
 companion-e2e:
 	cd ui && npm ci && { test -n "$$E2E_CHROMIUM_PATH" || npx playwright install chromium; } && npx playwright test --config playwright.companion.config.ts
+
+# The companion pages against the companion's own Go handlers and a real
+# agnostic-ai serve, in a throwaway home. Needs sqlite3, node and ui/node_modules.
+companion-e2e-live:
+	companion/dev/live/run.sh
 
 build: ui-check
 	go build -trimpath -ldflags="-s -w" -o $(BIN) $(PKG)
