@@ -18,9 +18,11 @@ var useNativeLinkLayouts = []struct {
 	build      func(t *testing.T)
 }{
 	{name: "instructions file linked into .git", tool: "claude", build: func(t *testing.T) {
+		t.Helper()
 		testutil.SymlinkOrSkip(t, filepath.Join(".git", "config"), "CLAUDE.md")
 	}},
 	{name: "skill file linked to an ignored file", tool: "claude", build: func(t *testing.T) {
+		t.Helper()
 		writeFile(t, ".gitignore", "ignored/\n")
 		writeFile(t, "ignored/r.md", "Secret.\n")
 		writeFile(t, ".claude/skills/s/SKILL.md", "---\nname: s\ndescription: d\n---\nBody.\n")
@@ -28,6 +30,7 @@ var useNativeLinkLayouts = []struct {
 		testutil.SymlinkOrSkip(t, filepath.Join("..", "..", "..", "ignored", "r.md"), ".claude/skills/s/ref.md")
 	}},
 	{name: "skill folder linked to an ignored folder", tool: "codex", build: func(t *testing.T) {
+		t.Helper()
 		writeFile(t, ".gitignore", "private/\n")
 		writeFile(t, "private/s/SKILL.md", "---\nname: s\ndescription: d\n---\nBody.\n")
 		if err := os.MkdirAll(".codex/skills", 0o755); err != nil {

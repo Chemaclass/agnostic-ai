@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,11 +13,10 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
-// The import leaves out a native skill asset that is a link, as it
-// leaves out any link in a skill folder. The preview copy holds a link
-// into an ignored folder or out of the project as a plain file, so the
-// dry run lists only what the real run writes when it asks the
-// project's file (#4619).
+// The import leaves out a native skill asset that is a link to a
+// tracked file, as it leaves out any link in a skill folder, and the dry
+// run lists only what the real run writes (#4619). A link into an
+// ignored folder or out of the project stops both runs (#4669).
 func TestUseDryRun_LeavesOutALinkedNativeSkillAsset(t *testing.T) {
 	for _, tc := range []struct {
 		name, tool, skills, target string
@@ -62,6 +62,29 @@ func TestUseDryRun_LeavesOutALinkedNativeSkillAsset(t *testing.T) {
 			ref := filepath.Join(skill, link)
 			testutil.SymlinkOrSkip(t, relativeTo(t, ref, target), ref)
 			git(t, root, "add", "-A")
+
+			// import refuses a link into an ignored folder or out of the
+			// project, and use stops on it the same way (#4669).
+			if tc.target != "docs/r.md" {
+				out, dryErr := useOutput(t, "use", tc.tool, "--dry-run")
+				before := useSnapshot(t, root)
+				_, realErr := useOutput(t, "use", tc.tool)
+				if note, ok := errors.AsType[*useRollbackNote](realErr); ok {
+					realErr = note.err
+				}
+				if dryErr == nil || realErr == nil || dryErr.Error() != realErr.Error() {
+					t.Fatalf("the dry run ends with %v, the real run with %v\n%s", dryErr, realErr, out)
+				}
+				if !strings.Contains(realErr.Error(), "refusing to read "+filepath.ToSlash(filepath.Join(tc.skills, "s", link))) {
+					t.Errorf("use does not name the linked file: %v", realErr)
+				}
+				for _, p := range useRunChanges(before, useSnapshot(t, root)) {
+					if strings.HasPrefix(p, ".agnostic-ai/") {
+						t.Errorf("the refused run wrote %s", p)
+					}
+				}
+				return
+			}
 
 			if link == "SKILL.md" {
 				// The sync then writes through the native link, which the
