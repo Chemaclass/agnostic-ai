@@ -441,7 +441,7 @@ export function approvedToggleOf(conversation, open) {
 /** The active approvals modes the header chip names: a short label, and the sentence its tooltip says. */
 const APPROVALS_MODE_LABELS = {
   review: { label: 'Reviewer decides', title: "Permissions: Let the tool's reviewer decide" },
-  yolo: { label: 'Approving routine calls', title: 'Permissions: Approve routine calls for me' },
+  yolo: { label: 'Approving every call', title: 'Permissions: Approve every call for me' },
 }
 
 /**
@@ -1754,14 +1754,14 @@ export function approvalsConfirmOf(mode) {
   if (mode === 'review') {
     return {
       title: 'Let the tool\'s reviewer decide?',
-      body: 'Your tools\' own reviewers answer routine permission prompts for you. Prompts that always ask still reach you.',
+      body: 'Your tools\' own reviewers answer the permission prompts they can judge. The rest still reach you.',
       go: 'Turn on',
     }
   }
   if (mode === 'yolo') {
     return {
-      title: 'Approve routine calls for you?',
-      body: 'agnostic-ai approves routine tool calls for you, one at a time. Deleting, publishing, network access and secrets still ask. Use it only where a mistake is cheap, such as a sandbox.',
+      title: 'Approve every call for you?',
+      body: 'agnostic-ai approves every tool call for you, one at a time, including deletes, pushes, network access and reads of credential files, and picks the first option of every question. Only your own rules still ask: always-ask, your tools\' ask rules and protected paths. Use it only where a mistake is cheap, such as a sandbox.',
       go: 'Turn on',
     }
   }

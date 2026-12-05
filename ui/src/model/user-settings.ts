@@ -23,8 +23,8 @@ export function companionShortcutHelp(isMac: boolean) {
 function modeChoice(choice: { value: string; label: string }): ModeChoice {
   switch (choice.value) {
     case 'ask': return { ...choice, value: 'ask', hint: 'Every permission prompt reaches you.' }
-    case 'review': return { ...choice, value: 'review', hint: "The tool's own reviewer answers routine prompts." }
-    case 'yolo': return { ...choice, value: 'yolo', hint: 'agnostic-ai approves routine calls. Risky ones still ask.' }
+    case 'review': return { ...choice, value: 'review', hint: "The tool's own reviewer answers the prompts it can judge." }
+    case 'yolo': return { ...choice, value: 'yolo', hint: 'agnostic-ai approves every call and picks the first option of every question. Only your own rules ask.' }
     default: throw new Error(`The companion menu has an unknown approvals mode ${choice.value}`)
   }
 }
@@ -50,8 +50,8 @@ export function canChange(doc: Pick<SettingsView, 'canLoosen'>, key: SettingKey,
 
 /** The question a looser mode asks before it saves; Ask me saves at once. */
 export function modeConfirm(mode: string): { title: string; body: string; go: string } | undefined {
-  if (mode === 'review') return { title: "Let the tool's reviewer decide?", body: "The tool's own reviewer answers routine permission prompts for you. Prompts it cannot judge still reach you.", go: 'Turn on' }
-  if (mode === 'yolo') return { title: 'Approve routine calls for you?', body: 'The approvals hook approves routine calls one at a time. Risky ones, such as publishing or deleting, still ask.', go: 'Turn on' }
+  if (mode === 'review') return { title: "Let the tool's reviewer decide?", body: "The tool's own reviewer answers the permission prompts it can judge. Prompts it cannot judge still reach you.", go: 'Turn on' }
+  if (mode === 'yolo') return { title: 'Approve every call for you?', body: 'The approvals hook approves every call one at a time, including deletes, pushes, network access and reads of credential files, and picks the first option of every question. Only your own rules still ask.', go: 'Turn on' }
   return undefined
 }
 

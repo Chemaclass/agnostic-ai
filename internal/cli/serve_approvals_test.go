@@ -150,7 +150,7 @@ func TestApprovals_AskShowsEveryWaitAsToday(t *testing.T) {
 			since := f.now.Add(-200 * time.Millisecond)
 			f.wait(t, since)
 			if tc.decide != "" {
-				f.decide(t, inProject, tc.decide, approvals.RulePublish, since.Add(50*time.Millisecond))
+				f.decide(t, inProject, tc.decide, approvals.RuleAlwaysAsk, since.Add(50*time.Millisecond))
 			}
 
 			view, c := f.list(t)
@@ -196,6 +196,56 @@ func TestApprovals_ApprovedRequestNeverNeedsYou(t *testing.T) {
 	}
 }
 
+// askQuestion writes the session file of a Claude Code session that
+// waits on a question since at.
+func (f *approvalsFixture) askQuestion(t *testing.T, at time.Time) {
+	t.Helper()
+	writeTestFile(t, filepath.Join(f.h.scanner.Stores.ClaudeDir, "sessions", "4242.json"),
+		fmt.Sprintf(`{"pid":4242,"sessionId":"`+inProject+`","status":"waiting","waitingFor":"input needed","statusUpdatedAt":%d}`, at.UnixMilli()))
+}
+
+func asksAQuestion(c conversations.Conversation) bool {
+	_, waits := c.QuestionWait()
+	return c.State == conversations.StateBlocked && waits
+}
+
+// yolo: the hook answers a Claude Code question, so the question shows
+// as work while the hook may answer it, never under Needs you. In ask it
+// is the person's, as before.
+func TestApprovals_AnsweredQuestionNeverNeedsYou(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		mode     string
+		decide   approvals.Outcome
+		rule     string
+		needsYou bool
+	}{
+		{"answered in yolo", config.ApprovalsYolo, approvals.Answered, "", false},
+		{"hook still deciding in yolo", config.ApprovalsYolo, "", "", false},
+		{"question the hook left to you", config.ApprovalsYolo, approvals.Asked, approvals.RuleQuestion, true},
+		{"ask mode", config.ApprovalsAsk, "", "", true},
+		{"review mode", config.ApprovalsReview, "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newApprovalsFixture(t, tc.mode, true)
+			since := f.now.Add(-200 * time.Millisecond)
+			f.askQuestion(t, since)
+			if tc.decide != "" {
+				f.decide(t, inProject, tc.decide, tc.rule, since.Add(50*time.Millisecond))
+			}
+
+			view, c := f.list(t)
+
+			if got := asksAQuestion(c) && view.NeedsYou == 1; got != tc.needsYou {
+				t.Errorf("state %s, waiting %+v, needsYou %d; want needs you %v", c.State, c.Waiting, view.NeedsYou, tc.needsYou)
+			}
+			if !tc.needsYou && (c.Waiting != nil || view.NeedsYou != 0) {
+				t.Errorf("waiting %+v, needsYou %d; an answered question must not wait for the person", c.Waiting, view.NeedsYou)
+			}
+		})
+	}
+}
+
 // yolo, request the gate sends to the person: a permission row that
 // counts, with the rule as its reason.
 func TestApprovals_RequestTheGateAsksAboutShowsWithItsReason(t *testing.T) {
@@ -204,14 +254,14 @@ func TestApprovals_RequestTheGateAsksAboutShowsWithItsReason(t *testing.T) {
 			f := newApprovalsFixture(t, mode, true)
 			since := f.now.Add(-200 * time.Millisecond)
 			f.wait(t, since)
-			f.decide(t, inProject, approvals.Asked, approvals.RulePublish, since.Add(30*time.Millisecond))
+			f.decide(t, inProject, approvals.Asked, approvals.RuleAlwaysAsk, since.Add(30*time.Millisecond))
 
 			view, c := f.list(t)
 
 			if !needsPermission(c) || view.NeedsYou != 1 {
 				t.Errorf("state %s, needsYou %d; the gate's ask must reach the person at once", c.State, view.NeedsYou)
 			}
-			if reason := reasonOf(c); reason != "Always asks: publishing" {
+			if reason := reasonOf(c); reason != "Always asks: your always-ask list" {
 				t.Errorf("reason %q", reason)
 			}
 		})
@@ -306,6 +356,24 @@ func TestApprovals_SearchDoesNotCountAHeldWaitItLeavesOut(t *testing.T) {
 	}
 }
 
+// A search that leaves out a question the hook may answer in yolo does
+// not count it either.
+func TestApprovals_SearchDoesNotCountAQuestionItLeavesOut(t *testing.T) {
+	f := newApprovalsFixture(t, config.ApprovalsYolo, true)
+	f.askQuestion(t, f.now.Add(-200*time.Millisecond))
+
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath+"?editor=cursor&q=zzzznomatch", nil))
+	var view conversations.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+
+	if len(view.Conversations) != 0 || view.NeedsYou != 0 {
+		t.Errorf("rows %s, needsYou %d; a question the hook answers must not count", ids(view), view.NeedsYou)
+	}
+}
+
 func TestApprovals_ReviewWaitShowsImmediatelyOnlyNamingActiveReviewer(t *testing.T) {
 	f := newApprovalsFixture(t, config.ApprovalsReview, true)
 	f.h.approvals.activated = approvalsActivated
@@ -390,7 +458,7 @@ func TestApprovals_RowCountsItsSessionsApprovals(t *testing.T) {
 	for i := range 3 {
 		f.decide(t, inProject, approvals.Approved, "", f.now.Add(time.Duration(i-10)*time.Minute))
 	}
-	f.decide(t, inProject, approvals.Asked, approvals.RuleDelete, f.now.Add(-time.Minute))
+	f.decide(t, inProject, approvals.Asked, approvals.RuleProtectedPath, f.now.Add(-time.Minute))
 	f.decide(t, elsewhere, approvals.Approved, "", f.now.Add(-time.Minute))
 
 	view := listConversations(t, f.h)
@@ -442,7 +510,7 @@ func TestApplyApprovals_HoldsOnlyALocalClaudeCodeWait(t *testing.T) {
 	snap := approvalsSnapshot{
 		policy: config.ApprovalsPolicy{Home: config.ApprovalsConfig{Mode: config.ApprovalsYolo}}, policyOK: true,
 		projectAsk: map[string]string{}, routed: func(string, string) bool { return true },
-		sessions: approvalSessionsOf([]approvals.Entry{{Time: now.Add(-time.Minute), Tool: "codex", Session: "t2", Decision: approvals.Asked, Rule: approvals.RuleNetwork}}),
+		sessions: approvalSessionsOf([]approvals.Entry{{Time: now.Add(-time.Minute), Tool: "codex", Session: "t2", Decision: approvals.Asked, Rule: approvals.RuleAlwaysAsk}}),
 	}
 	before := view.Conversations[0]
 
@@ -451,7 +519,7 @@ func TestApplyApprovals_HoldsOnlyALocalClaudeCodeWait(t *testing.T) {
 	if !hold.IsZero() || view.NeedsYou != 3 {
 		t.Errorf("hold %v, needsYou %d; nothing may be held", hold, view.NeedsYou)
 	}
-	want := map[string]string{"t1": "", "t2": "Always asks: network access", "c1": approvalsReasonCloud}
+	want := map[string]string{"t1": "", "t2": "Always asks: your always-ask list", "c1": approvalsReasonCloud}
 	for _, c := range view.Conversations {
 		if c.State != conversations.StateBlocked || reasonOf(c) != want[c.ID] {
 			t.Errorf("%s: state %s, reason %q, want %q", c.ID, c.State, reasonOf(c), want[c.ID])
@@ -618,7 +686,7 @@ func TestApprovalsHandler_ReadRouteReturnsModeAndDecisionsPerSession(t *testing.
 	at := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 	for i, e := range []approvals.Entry{
 		{Tool: "claude", Session: "a", Call: "Bash", Detail: "go test ./...", Decision: approvals.Approved},
-		{Tool: "claude", Session: "a", Call: "Bash", Detail: "git push", Decision: approvals.Asked, Rule: approvals.RulePublish},
+		{Tool: "claude", Session: "a", Call: "Bash", Detail: "git push", Decision: approvals.Asked, Rule: approvals.RuleAlwaysAsk},
 		{Tool: "codex", Session: "b", Call: "shell", Decision: approvals.Approved},
 	} {
 		e.Time, e.Mode = at.Add(time.Duration(i)*time.Second), config.ApprovalsYolo
@@ -651,7 +719,7 @@ func TestApprovalsHandler_ReadRouteReturnsModeAndDecisionsPerSession(t *testing.
 	if b.Session != "b" || b.Approved != 1 || a.Session != "a" || a.Approved != 1 || a.Asked != 1 {
 		t.Errorf("sessions %s", rec.Body)
 	}
-	if len(a.Decisions) != 2 || a.Decisions[0].Rule != approvals.RulePublish {
+	if len(a.Decisions) != 2 || a.Decisions[0].Rule != approvals.RuleAlwaysAsk {
 		t.Errorf("session a decisions, newest first: %+v", a.Decisions)
 	}
 }
@@ -720,12 +788,12 @@ func TestApprovals_AskedCallInAWaitWinsOverALaterApproval(t *testing.T) {
 	f := newApprovalsFixture(t, config.ApprovalsYolo, true)
 	since := f.now.Add(-time.Second)
 	f.wait(t, since)
-	f.decide(t, inProject, approvals.Asked, approvals.RuleSecret, since.Add(100*time.Millisecond))
+	f.decide(t, inProject, approvals.Asked, approvals.RuleProtectedPath, since.Add(100*time.Millisecond))
 	f.decide(t, inProject, approvals.Approved, "", since.Add(200*time.Millisecond))
 
 	_, c := f.list(t)
 
-	if !needsPermission(c) || reasonOf(c) != "Always asks: secrets" {
+	if !needsPermission(c) || reasonOf(c) != "Always asks: a protected file" {
 		t.Errorf("state %s, reason %q; a call left to the person keeps the wait", c.State, reasonOf(c))
 	}
 }

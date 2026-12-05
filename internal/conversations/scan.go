@@ -400,7 +400,11 @@ func (s *Scanner) searchRead(ctx context.Context, opts ScanOptions, words []stri
 			if !needsPerson(c.State) {
 				read.calm[Ref{Tool: c.Tool, ID: c.ID}] = true
 			}
-			if _, waits := c.PermissionWait(); waits && c.Live {
+			_, waits := c.PermissionWait()
+			if _, asks := c.QuestionWait(); asks && c.Tool == ToolClaude {
+				waits = true
+			}
+			if waits && c.Live {
 				read.waits = append(read.waits, c)
 			}
 		}

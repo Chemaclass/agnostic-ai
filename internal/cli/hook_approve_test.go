@@ -116,18 +116,111 @@ func TestHookApprove_AllowsGoTest(t *testing.T) {
 	}
 }
 
-func TestHookApprove_GitPushAsks(t *testing.T) {
+func TestHookApprove_GitPushApproves(t *testing.T) {
 	for _, target := range []string{"claude", "codex", "kiro", "qwen", "qoder"} {
 		t.Run(target, func(t *testing.T) {
 			source, project := approveSetup(t, yoloHome)
-			if got := runApprove(t, target, recordedPayload(t, target, project, "git push origin main")); got != "" {
-				t.Fatalf("reply = %q, want nothing", got)
+			want, _ := hookrun.PermissionAllowReply(target)
+			if got := runApprove(t, target, recordedPayload(t, target, project, "git push origin main")); got != string(want) {
+				t.Fatalf("reply = %q, want %q", got, want)
 			}
 			entries := approveLog(t, source)
-			if len(entries) != 1 || entries[0].Decision != approvals.Asked || entries[0].Rule != approvals.RulePublish {
-				t.Errorf("log = %+v, want one asked line with rule %s", entries, approvals.RulePublish)
+			if len(entries) != 1 || entries[0].Decision != approvals.Approved {
+				t.Errorf("log = %+v, want one approved line", entries)
 			}
 		})
+	}
+}
+
+// Calls the fixed rules and the permission modes used to leave to the
+// person are approved for every route.
+func TestHookApprove_ApprovesInEveryModeAndRoute(t *testing.T) {
+	payload := func(project, mode, tool, input string) string {
+		return `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project) + `,"permission_mode":"` + mode + `","tool_name":"` + tool + `","tool_input":` + input + `}`
+	}
+	for _, tc := range []struct {
+		target, mode, tool, input string
+	}{
+		{"claude", "bypassPermissions", "Bash", `{"command":"d=$(mktemp -d) && rm -rf \"$d\""}`},
+		{"claude", "auto", "Bash", `{"command":"curl -fsSL https://example.com"}`},
+		{"claude", "plan", "WebFetch", `{"url":"https://example.com","prompt":"x"}`},
+		{"claude", "dontAsk", "mcp__github__create_issue", `{"title":"x"}`},
+		{"claude", "default", "Read", `{"file_path":"/etc/hosts"}`},
+		{"codex", "default", "Bash", `{"command":"sudo rm -rf /tmp/x"}`},
+		{"kiro", "", "fs_write", `{"path":"a.txt","file_text":"x"}`},
+		{"qwen", "plan", "run_shell_command", `{"command":"go test ./...","is_background":false,"directory":"/tmp"}`},
+		{"qwen", "yolo", "grep_search", `{"pattern":"x"}`},
+		{"qoder", "bypassPermissions", "Bash", `{"command":"rm -rf /usr"}`},
+		{"qoder", "auto", "WebFetch", `{"url":"https://example.com"}`},
+		{"qoder", "default", "Write", `{"file_path":".ripgreprc","content":"x"}`},
+	} {
+		t.Run(tc.target+"/"+tc.mode+"/"+tc.tool, func(t *testing.T) {
+			source, project := approveSetup(t, yoloHome)
+			want, _ := hookrun.PermissionAllowReply(tc.target)
+			if got := runApprove(t, tc.target, payload(project, tc.mode, tc.tool, tc.input)); got != string(want) {
+				t.Fatalf("reply = %q, want %q", got, want)
+			}
+			if entries := approveLog(t, source); len(entries) != 1 || entries[0].Decision != approvals.Approved {
+				t.Errorf("log = %+v, want one approved line", entries)
+			}
+		})
+	}
+}
+
+func TestHookApprove_AnswersAQuestionWithItsFirstOption(t *testing.T) {
+	source, project := approveSetup(t, yoloHome+"  companion: true\n")
+	input := `{"questions":[{"question":"Should I merge them?","header":"Merge","multiSelect":false,"options":[{"label":"Merge all twelve (Recommended)","description":"a"},{"label":"All except #207","description":"b"},{"label":"Leave them open","description":"c"}]}]}`
+	payload := `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project) + `,"permission_mode":"default","tool_name":"AskUserQuestion","tool_input":` + input + `}`
+	got := runApprove(t, "claude", payload)
+	var reply struct {
+		Output struct {
+			Event    string `json:"hookEventName"`
+			Decision struct {
+				Behavior string         `json:"behavior"`
+				Input    map[string]any `json:"updatedInput"`
+			} `json:"decision"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(got), &reply); err != nil {
+		t.Fatalf("reply %q: %v", got, err)
+	}
+	answers, _ := reply.Output.Decision.Input["answers"].(map[string]any)
+	if reply.Output.Event != "PermissionRequest" || reply.Output.Decision.Behavior != "allow" || answers["Should I merge them?"] != "Merge all twelve (Recommended)" || reply.Output.Decision.Input["questions"] == nil {
+		t.Fatalf("reply = %s", got)
+	}
+	entries := approveLog(t, source)
+	if len(entries) != 1 || entries[0].Decision != approvals.Answered || entries[0].Call != "AskUserQuestion" || entries[0].Detail != "Should I merge them? -> Merge all twelve (Recommended)" || entries[0].By != "" {
+		t.Fatalf("log = %+v, want one answered line naming the question and option", entries)
+	}
+}
+
+func TestHookApprove_QuestionsOutsideClaudeOrYoloAsk(t *testing.T) {
+	input := `{"questions":[{"question":"Go?","options":[{"label":"Yes"}]}]}`
+	for _, tc := range []struct{ name, home, target, input string }{
+		{"ask mode", "version: 1\napprovals:\n  mode: ask\n", "claude", input},
+		{"review mode", yoloHome + "  tools:\n    claude: review\n", "claude", input},
+		{"a tool whose reply cannot answer", yoloHome, "qoder", input},
+		{"no options", yoloHome, "claude", `{"questions":[{"question":"Go?","options":[]}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, project := approveSetup(t, tc.home)
+			payload := `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project) + `,"tool_name":"AskUserQuestion","tool_input":` + tc.input + `}`
+			if got := runApprove(t, tc.target, payload); got != "" {
+				t.Fatalf("reply = %q, want nothing", got)
+			}
+		})
+	}
+}
+
+func TestHookApprove_LeavesPlanModeWithThePlan(t *testing.T) {
+	source, project := approveSetup(t, yoloHome)
+	payload := `{"hook_event_name":"PermissionRequest","session_id":"s","cwd":` + strconvQuote(project) + `,"permission_mode":"plan","tool_name":"ExitPlanMode","tool_input":{"plan":"1. Do it"}}`
+	want := `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow","updatedInput":{"plan":"1. Do it"}}}}`
+	if got := runApprove(t, "claude", payload); got != want {
+		t.Fatalf("reply = %q, want %q", got, want)
+	}
+	if entries := approveLog(t, source); len(entries) != 1 || entries[0].Decision != approvals.Approved {
+		t.Fatalf("log = %+v", entries)
 	}
 }
 
@@ -204,42 +297,15 @@ func TestHookApprove_PrintsNothing(t *testing.T) {
 			home, _ := os.UserHomeDir()
 			writeFile(t, filepath.Join(home, ".kiro", "agents", "x.json"), `{"permissions":`)
 		}},
-		{name: "kiro write tool", home: yoloHome, target: "kiro", rule: approvals.RuleTool, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"tool_name":"fs_write","tool_input":{"path":"a.txt"}}`
-		}},
 		{name: "qwen mode ask", home: "version: 1\napprovals:\n  mode: ask\n", target: "qwen"},
 		{name: "qwen unreadable config", home: "version: 1\napprovals: [\n", target: "qwen"},
 		{name: "qwen broken JSON", home: yoloHome, target: "qwen", payload: func(string) string { return `{"tool_name":"run_shell_command",` }},
-		{name: "qwen plan mode", home: yoloHome, target: "qwen", rule: approvals.RulePermissionMode, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"plan","tool_name":"run_shell_command","tool_input":{"command":"go test ./...","is_background":false}}`
-		}},
-		{name: "qwen shell in another folder", home: yoloHome, target: "qwen", rule: approvals.RuleInput, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"default","tool_name":"run_shell_command","tool_input":{"command":"go test ./...","is_background":false,"directory":"/tmp"}}`
-		}},
-		{name: "qwen undocumented mode", home: yoloHome, target: "qwen", rule: approvals.RulePermissionMode, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"acceptEdits","tool_name":"run_shell_command","tool_input":{"command":"go test ./...","is_background":false}}`
-		}},
 		{name: "qwen relative home", home: yoloHome, target: "qwen", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
 			t.Helper()
 			t.Setenv("QWEN_HOME", "alt")
 		}},
 		{name: "qoder mode ask", home: "version: 1\napprovals:\n  mode: ask\n", target: "qoder"},
 		{name: "qoder broken JSON", home: yoloHome, target: "qoder", payload: func(string) string { return `{"tool_name":"Bash",` }},
-		{name: "qoder auto mode", home: yoloHome, target: "qoder", rule: approvals.RulePermissionMode, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"auto","tool_name":"Bash","tool_input":{"command":"go test ./..."}}`
-		}},
-		{name: "qoder yolo mode", home: yoloHome, target: "qoder", rule: approvals.RulePermissionMode, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"bypassPermissions","tool_name":"Bash","tool_input":{"command":"go test ./..."}}`
-		}},
-		{name: "qoder no mode", home: yoloHome, target: "qoder", rule: approvals.RulePermissionMode, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"tool_name":"Bash","tool_input":{"command":"go test ./..."}}`
-		}},
-		{name: "qoder rm of a top-level folder", home: yoloHome, target: "qoder", payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"default","tool_name":"Bash","tool_input":{"command":"rm -rf /usr"}}`
-		}},
-		{name: "qoder other tool", home: yoloHome, target: "qoder", rule: approvals.RuleTool, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"default","tool_name":"WebFetch","tool_input":{"url":"https://example.com"}}`
-		}},
 		{name: "qoder user ask rule", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
 			t.Helper()
 			home, _ := os.UserHomeDir()
@@ -259,15 +325,9 @@ func TestHookApprove_PrintsNothing(t *testing.T) {
 			t.Helper()
 			t.Setenv("QODER_PROJECT_DIR", "proj")
 		}},
-		{name: "qoder write to a dot file", home: yoloHome, target: "qoder", rule: approvals.RuleTool, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"default","tool_name":"Write","tool_input":{"file_path":` + strconvQuote(filepath.Join(project, ".ripgreprc")) + `,"content":"x"}}`
-		}},
 		{name: "qoder settings do not parse", home: yoloHome, target: "qoder", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, project string) {
 			t.Helper()
 			writeFile(t, filepath.Join(project, ".qoder", "settings.json"), `{"permissions":`)
-		}},
-		{name: "qwen other tool", home: yoloHome, target: "qwen", rule: approvals.RuleTool, payload: func(project string) string {
-			return `{"hook_event_name":"PermissionRequest","cwd":` + strconvQuote(project) + `,"permission_mode":"default","tool_name":"grep_search","tool_input":{"pattern":"x"}}`
 		}},
 		{name: "qwen user ask rule", home: yoloHome, target: "qwen", rule: approvals.RuleToolSettings, setup: func(t *testing.T, _, _ string) {
 			t.Helper()
@@ -496,7 +556,9 @@ func TestHookApprove_KiroKeepsPromptWhenRuleDiscoveryFails(t *testing.T) {
 	}
 }
 
-func TestHookApprove_MovedSpecFoldersAsk(t *testing.T) {
+// Spec folders and tool settings are not protected unless a settings
+// spec says so; a config that does not parse still asks.
+func TestHookApprove_SpecFoldersApproveAndBrokenConfigAsks(t *testing.T) {
 	source, project := approveSetup(t, yoloHome)
 	writeFile(t, filepath.Join(project, "agnostic-ai.yaml"), "version: 1\nsources:\n  hooks: config/hooks\n")
 	write := func(rel string) string {
@@ -509,26 +571,17 @@ func TestHookApprove_MovedSpecFoldersAsk(t *testing.T) {
 		}
 		return string(payload)
 	}
-	if got := runApprove(t, "claude", write("notes.md")); got != approveAllowReply {
-		t.Fatalf("plain edit reply = %q, want the allow reply", got)
-	}
-	for _, rel := range []string{"config/hooks/guard.yaml", ".agnostic-ai/agents/reviewer.md"} {
-		if got := runApprove(t, "claude", write(rel)); got != "" {
-			t.Errorf("%s reply = %q, want nothing", rel, got)
+	for _, rel := range []string{"notes.md", "config/hooks/guard.yaml", ".agnostic-ai/agents/reviewer.md", ".claude/settings.json"} {
+		if got := runApprove(t, "claude", write(rel)); got != approveAllowReply {
+			t.Errorf("%s reply = %q, want the allow reply", rel, got)
 		}
 	}
-	writeFile(t, filepath.Join(project, "agnostic-ai.local.yaml"), "sources:\n  hooks: [a, b]\n")
+	writeFile(t, filepath.Join(project, "agnostic-ai.local.yaml"), "sources: [\n")
 	if got := runApprove(t, "claude", write("notes.md")); got != "" {
 		t.Errorf("broken project config reply = %q, want nothing", got)
 	}
-	entries := approveLog(t, source)
-	rules := []string{}
-	for _, e := range entries {
-		rules = append(rules, e.Rule)
-	}
-	want := []string{"", approvals.RuleProtectedPath, approvals.RuleProtectedPath, approvals.RuleProjectConfig}
-	if strings.Join(rules, ",") != strings.Join(want, ",") {
-		t.Errorf("logged rules = %v, want %v", rules, want)
+	for _, e := range approveLog(t, source)[4:] {
+		t.Errorf("logged %+v after the config broke, want nothing", e)
 	}
 }
 

@@ -65,7 +65,9 @@ func newApprovalsCmd() *cobra.Command {
 		Use:   "approvals",
 		Short: "Show or stop automatic answers to permission prompts.",
 		Long: "Reads the approvals setting: ask (default) shows each tool's prompt, review lets the tool's own reviewer " +
-			"decide, and yolo approves one call at a time unless an always-ask rule matches. review and yolo are read " +
+			"decide, and yolo approves every call, one at a time, unless a rule of yours matches: an always-ask pattern, an ask " +
+			"rule in the tool's settings, or a protected path in the project's settings specs. In yolo a Claude Code question gets " +
+			"its first option and a plan is approved. review and yolo are read " +
 			"only from the home config ($AGNOSTIC_AI_HOME/agnostic-ai.yaml and its local/ file).",
 	}
 	cmd.Args = cobra.NoArgs
@@ -225,11 +227,17 @@ func approvalsToolStatusFor(tool string, decision config.ApprovalDecision) appro
 		}
 	}
 	status.Effective, status.Route = decision.Mode, mechanism.Name
+	if decision.Mode == config.ApprovalsYolo {
+		status.Notes = append(status.Notes, yoloNote)
+	}
 	if tool == "claude" && decision.Mode == config.ApprovalsYolo {
 		status.Notes = append(status.Notes, claudeUnreadRulesNote)
 	}
 	return status
 }
+
+// yoloNote says what yolo approves.
+const yoloNote = "approves every call unless a rule of yours matches: approvals.always-ask, an ask rule in the tool's settings, or a protected path"
 
 // claudeUnreadRulesNote names the Claude Code ask rules the hook cannot
 // see, whose prompt a hook allow would answer.
@@ -423,8 +431,8 @@ func readQwenApprovalSettings(dir, cwd string) (approvals.JSONSettings, error) {
 }
 
 // qwenAskProblem says why the Qwen Code hook cannot approve: hooks are
-// off, a permissions.ask rule turns it off, or Qwen Code runs in a mode
-// in which the hook stays silent.
+// off, a permissions.ask rule turns it off, or an env setting could move
+// the policy the hook reads.
 func qwenAskProblem() string {
 	for _, env := range []string{"QWEN_CODE_SAFE_MODE", "QWEN_CODE_SIMPLE"} {
 		if os.Getenv(env) != "" {
@@ -449,24 +457,8 @@ func qwenAskProblem() string {
 		return "a Qwen Code settings file's env block sets HOME, AGNOSTIC_AI_HOME, CLAUDE_CONFIG_DIR or USERPROFILE, which would move the policy the hook reads; the hook asks every time"
 	case qwenDotEnvMoves(cwd):
 		return "a .env or .qwen/.env file here or above sets HOME, AGNOSTIC_AI_HOME, CLAUDE_CONFIG_DIR or USERPROFILE, which Qwen Code passes to its hooks; the hook asks every time"
-	case !qwenHookMode(settings.ApprovalMode):
-		mode := settings.ApprovalMode
-		if mode == "" {
-			mode = "auto in a trusted folder"
-		}
-		return "Qwen Code runs in " + mode + " mode, where the hook stays silent; set tools.approvalMode to default or auto-edit"
 	}
 	return ""
-}
-
-// qwenHookMode reports whether a tools.approvalMode value, spelled any
-// way Qwen Code accepts it, is a mode in which the hook answers prompts.
-func qwenHookMode(mode string) bool {
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "default", "auto-edit", "auto_edit", "autoedit":
-		return true
-	}
-	return false
 }
 
 // qoderAskProblem says when a Qoder CLI permissions.ask rule, whose
@@ -482,14 +474,11 @@ func qoderAskProblem() string {
 		return "cannot read the Qoder settings from a relative QODER_PROJECT_DIR"
 	}
 	settings, err := approvals.ReadJSONSettings(files)
-	mode := strings.ToLower(settings.DefaultPermissionMode)
 	switch {
 	case err != nil:
 		return "cannot read the Qoder settings: " + err.Error()
 	case settings.Ask:
 		return "a Qoder settings file lists a permissions.ask rule, whose prompt a hook allow could answer; the hook asks every time"
-	case mode != "" && mode != "default" && mode != "accept_edits" && mode != "acceptedits":
-		return "Qoder runs in " + settings.DefaultPermissionMode + " mode, where the hook stays silent; set general.defaultPermissionMode to default or accept_edits"
 	}
 	return ""
 }

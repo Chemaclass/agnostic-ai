@@ -26,6 +26,9 @@ type shellWord struct {
 	quoted bool
 	// tilde is set when the word starts with an unquoted ~.
 	tilde bool
+	// cwd is set on a word that names a folder later words may be read
+	// from, such as the folder of a cd.
+	cwd bool
 }
 
 // redirect is one redirection of a command: its direction and target.
@@ -34,8 +37,6 @@ type redirect struct {
 	output bool
 	target shellWord
 	dup    bool
-	// raw is the source text of a duplication, such as 2>&1.
-	raw string
 }
 
 // Separators that end a command in a list.
@@ -48,13 +49,12 @@ const (
 )
 
 // simpleCommand is one command of a list: its leading assignments,
-// words and redirections, whether it reads a pipe, and the separator
+// words and redirections, and the separator
 // after it ("" for the last command).
 type simpleCommand struct {
 	assigns   []shellWord
 	words     []shellWord
 	redirects []redirect
-	piped     bool
 	sep       string
 }
 
@@ -113,7 +113,7 @@ func (p *shellParser) parse() ([]simpleCommand, error) {
 			if r == ';' && p.peek(1) == ';' {
 				return nil, unreadable("case syntax")
 			}
-			err = p.separator(sepSeq, false, true)
+			err = p.separator(sepSeq, true)
 			p.pos++
 		case r == '&':
 			err = p.ampersand()
@@ -203,7 +203,7 @@ func (p *shellParser) curEmpty() bool {
 // separator ends the current command with sep. An empty command is an
 // error after an operator that wants one; optional allows it otherwise,
 // as for a trailing ; or blank lines.
-func (p *shellParser) separator(sep string, piped, optional bool) error {
+func (p *shellParser) separator(sep string, optional bool) error {
 	p.endWord()
 	if p.pendingRedirect != nil {
 		return unreadable("redirection without a target")
@@ -216,7 +216,7 @@ func (p *shellParser) separator(sep string, piped, optional bool) error {
 	}
 	p.cur.sep = sep
 	p.commands = append(p.commands, p.cur)
-	p.cur = simpleCommand{piped: piped}
+	p.cur = simpleCommand{}
 	p.needCommand = sep == sepAnd || sep == sepOr || sep == sepPipe
 	return nil
 }
@@ -243,7 +243,7 @@ func (p *shellParser) ampersand() error {
 	switch p.peek(1) {
 	case '&':
 		p.pos += 2
-		return p.separator(sepAnd, false, false)
+		return p.separator(sepAnd, false)
 	case '>':
 		p.endWord()
 		if p.pendingRedirect != nil {
@@ -263,26 +263,24 @@ func (p *shellParser) ampersand() error {
 	}
 	// A lone & runs the command in the background; the next one starts.
 	p.pos++
-	return p.separator(sepBg, false, false)
+	return p.separator(sepBg, false)
 }
 
 func (p *shellParser) pipe() error {
 	switch p.peek(1) {
 	case '|':
 		p.pos += 2
-		return p.separator(sepOr, false, false)
+		return p.separator(sepOr, false)
 	case '&':
 		return unreadable("pipe of both output streams")
 	}
 	p.pos++
-	return p.separator(sepPipe, true, false)
+	return p.separator(sepPipe, false)
 }
 
 func (p *shellParser) redirection(r rune) error {
 	// Unquoted digits right before the operator name the descriptor.
-	fd := ""
 	if p.inWord && !p.w.quoted && !p.w.tilde && allDigits(p.word.String()) {
-		fd = p.word.String()
 		p.word.Reset()
 		p.inWord = false
 		p.w = shellWord{}
@@ -299,7 +297,6 @@ func (p *shellParser) redirection(r rune) error {
 	case r == '>' && next == '(':
 		return unreadable("process substitution")
 	case next == '&':
-		start := p.pos
 		p.pos += 2
 		if p.peek(0) == '-' {
 			p.pos++
@@ -315,7 +312,7 @@ func (p *shellParser) redirection(r rune) error {
 		if !p.atWordEnd() {
 			return unreadable("descriptor duplication onto a word")
 		}
-		p.cur.redirects = append(p.cur.redirects, redirect{output: r == '>', dup: true, raw: fd + string(p.runes[start:p.pos])})
+		p.cur.redirects = append(p.cur.redirects, redirect{output: r == '>', dup: true})
 		return nil
 	case r == '>' && (next == '>' || next == '|'):
 		p.pos += 2

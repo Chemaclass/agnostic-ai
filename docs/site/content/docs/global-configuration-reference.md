@@ -192,8 +192,8 @@ Each item wins over the one before it:
 | Mode | What happens |
 |---|---|
 | `ask` | The tool shows its prompt. The default. |
-| `review` | The tool's own reviewer model decides routine requests. The rest still ask. |
-| `yolo` | Each request is approved once, unless a fixed always-ask rule matches. |
+| `review` | The tool's own reviewer model decides the requests it can judge. The rest still ask. |
+| `yolo` | Every request is approved, one at a time, including deletes, pushes, network access and reads of credential files. Only your own rules still ask: `always-ask`, your tools' ask rules and protected paths. In Claude Code a question gets its first option. |
 
 ```yaml
 # $AGNOSTIC_AI_HOME/agnostic-ai.yaml or $AGNOSTIC_AI_HOME/local/agnostic-ai.yaml

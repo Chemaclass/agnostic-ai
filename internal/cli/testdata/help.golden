@@ -150,7 +150,7 @@ Flags:
 
 Use "agnostic-ai [command] --help" for more information about a command.
 === agnostic-ai approvals --help ===
-Reads the approvals setting: ask (default) shows each tool's prompt, review lets the tool's own reviewer decide, and yolo approves one call at a time unless an always-ask rule matches. review and yolo are read only from the home config ($AGNOSTIC_AI_HOME/agnostic-ai.yaml and its local/ file).
+Reads the approvals setting: ask (default) shows each tool's prompt, review lets the tool's own reviewer decide, and yolo approves every call, one at a time, unless a rule of yours matches: an always-ask pattern, an ask rule in the tool's settings, or a protected path in the project's settings specs. In yolo a Claude Code question gets its first option and a plan is approved. review and yolo are read only from the home config ($AGNOSTIC_AI_HOME/agnostic-ai.yaml and its local/ file).
 
 Usage:
   agnostic-ai approvals [flags]
@@ -208,7 +208,7 @@ Global Flags:
   -q, --quiet            Suppress non-error output
   -v, --verbose count    Increase output verbosity
 === agnostic-ai approvals log --help ===
-Prints each request the approvals hook saw, oldest first: when, the tool, the call, a detail with anything that may hold a credential left out, and whether it approved, asked or denied, with the rule that asked. A request held for the companion reads "by companion", or "asked (companion)" when no click came. The log is $AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl and one older file beside it.
+Prints each request the approvals hook saw, oldest first: when, the tool, the call, a detail with anything that may hold a credential left out, and whether it approved, answered a question, asked or denied, with the rule that asked. A request held for the companion reads "by companion", or "asked (companion)" when no click came. The log is $AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl and one older file beside it.
 
 Usage:
   agnostic-ai approvals log [flags]
@@ -1556,7 +1556,7 @@ Global Flags:
 
 Use "agnostic-ai hook [command] --help" for more information about a command.
 === agnostic-ai hook approve --help ===
-Reads a PermissionRequest hook payload on stdin. When the approvals mode for the tool and the session's folder is yolo and no always-ask rule matches, it prints the tool's reply that allows this one call and logs the decision. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion on and a companion open, a request left to the person waits for Approve or Deny in the companion, up to 300 seconds for claude and 60 for codex, then prints the allow or deny reply; it denies only on that click. It always exits 0 and writes nothing to stderr. For claude it also asks on a match with an ask rule in the Claude Code user, project, local or managed settings files. For kiro it asks whenever a Kiro permissions file or agent profile holds an ask or evaluate rule or the approve-for-me preset, and for qwen whenever a Qwen Code settings file lists a permissions.ask rule, and for qoder whenever a Qoder settings file does.
+Reads a PermissionRequest hook payload on stdin. When the approvals mode for the tool and the session's folder is yolo and no always-ask rule, tool ask rule or protected path matches, it prints the tool's reply that allows this one call and logs the decision. For claude it answers an AskUserQuestion call with each question's first option and approves ExitPlanMode. In every other case it prints nothing, so the tool shows its own prompt. With approvals.companion on and a companion open, a request left to the person waits for Approve or Deny in the companion, up to 300 seconds for claude and 60 for codex, then prints the allow or deny reply; it denies only on that click. It always exits 0 and writes nothing to stderr. For claude it also asks on a match with an ask rule in the Claude Code user, project, local or managed settings files. For kiro it asks whenever a Kiro permissions file or agent profile holds an ask or evaluate rule or the approve-for-me preset, and for qwen whenever a Qwen Code settings file lists a permissions.ask rule, and for qoder whenever a Qoder settings file does.
 
 Usage:
   agnostic-ai hook approve [flags]

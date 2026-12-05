@@ -91,7 +91,7 @@ func TestApprovals_HeldRequestSkipsTheHookHold(t *testing.T) {
 	f := newApprovalsFixture(t, config.ApprovalsYolo, true)
 	since := f.now.Add(-200 * time.Millisecond)
 	f.wait(t, since)
-	f.decide(t, inProject, approvals.Asked, approvals.RulePublish, since)
+	f.decide(t, inProject, approvals.Asked, approvals.RuleAlwaysAsk, since)
 	f.heldFor(t, since)
 
 	view, c := f.list(t)

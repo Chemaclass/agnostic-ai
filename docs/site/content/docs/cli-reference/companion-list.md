@@ -207,7 +207,7 @@ A row shows the title, the agent's latest reply in one line, and a meta line. A 
 
 An idle Claude Code chat created by `/clear` starts under **Active**. Later commands, replies, and waits follow the usual grouping.
 
-The [permissions chip](@/docs/cli-reference/companion.md#approvals) shows **Approving routine calls** (yolo) or **Reviewer decides** (review). Hover for details or choose **Ask me**. Under ⋯, enable [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews tool settings changes.
+The [permissions chip](@/docs/cli-reference/companion.md#approvals) shows **Approving every call** (yolo) or **Reviewer decides** (review). Hover for details or choose **Ask me**. Under ⋯, enable [**Answer permission requests from the companion**](@/docs/approvals.md#answer-from-the-companion). **Finish setup…** previews tool settings changes.
 
 Hover a row, shell line or approval pill, or select a row with the arrows. The tooltip shows clipped titles in full, stays clear of the row, and closes on a key, scroll or click.
 

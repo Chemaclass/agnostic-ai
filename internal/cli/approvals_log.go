@@ -21,7 +21,7 @@ func newApprovalsLogCmd() *cobra.Command {
 		Use:   "log",
 		Short: "Print the decisions the approvals hook made.",
 		Long: "Prints each request the approvals hook saw, oldest first: when, the tool, the call, a detail with " +
-			"anything that may hold a credential left out, and whether it approved, asked or denied, with the rule that asked. " +
+			"anything that may hold a credential left out, and whether it approved, answered a question, asked or denied, with the rule that asked. " +
 			"A request held for the companion reads \"by companion\", or \"asked (companion)\" when no click came. " +
 			"The log is $AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl and one older file beside it.",
 		Example: `  agnostic-ai approvals log
