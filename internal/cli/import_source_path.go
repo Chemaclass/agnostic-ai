@@ -105,6 +105,24 @@ func absoluteImportSourceDirs(cfg *config.Config) []string {
 	return slices.Compact(dirs)
 }
 
+// outsideRelativeImportSourceDirs lists the relative source directories
+// of cfg that lead out of the project at physical, joined onto it once
+// each: the system resolves a leading ".." from the physical folder.
+func outsideRelativeImportSourceDirs(cfg *config.Config, physical string) []string {
+	var dirs []string
+	for _, source := range sourceDirsByKind(cfg.Sources) {
+		if source == "" || filepath.IsAbs(source) {
+			continue
+		}
+		dir := filepath.Join(physical, source)
+		if _, inside := pathBelow(physical, dir); !inside {
+			dirs = append(dirs, dir)
+		}
+	}
+	slices.Sort(dirs)
+	return slices.Compact(dirs)
+}
+
 // coveredImportSourceTarget returns where dir already sits in an earlier
 // copy: inside the copy of a parent directory, or behind a new alias when
 // another path to the same directory was copied. It returns "" when no copy
@@ -197,6 +215,35 @@ func copyImportAbsoluteSources(project, shadow, previewRoot string, copied previ
 		}
 		copies = append(copies, importSourceCopy{original: dir, shadow: target, physical: physical})
 	}
+	for _, dir := range outsideRelativeImportSourceDirs(cfg, projectPhysical) {
+		rel, err := filepath.Rel(projectPhysical, dir)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", dir, err)
+		}
+		target := filepath.Join(shadow, rel)
+		if _, inside := pathBelow(previewRoot, target); !inside {
+			continue
+		}
+		copies = append(copies, importSourceCopy{original: dir, shadow: target, physical: resolveImportSourceExisting(dir)})
+		if _, err := os.Lstat(target); err == nil {
+			continue
+		}
+		root, resolveErr := resolveImportSource(dir)
+		if errors.Is(resolveErr, fs.ErrNotExist) {
+			continue
+		}
+		if resolveErr != nil {
+			return nil, fmt.Errorf("%s: %w", dir, resolveErr)
+		}
+		if err := os.MkdirAll(target, 0o700); err != nil {
+			return nil, fmt.Errorf("create source preview: %w", err)
+		}
+		copier := previewCopier{root: root, dstRoot: target, detached: true,
+			excluded: []string{resolveImportSourceExisting(previewRoot)}, visited: map[string]bool{root: true}, outsideFiles: map[string]bool{}, nested: map[string]bool{}, files: copied.files, dirs: copied.dirs, sourceCopy: true, modes: copied.modes}
+		if err := copier.copyDir(root, target); err != nil {
+			return nil, fmt.Errorf("copy source %s for preview: %w", dir, err)
+		}
+	}
 	// A nested source directory must match before its parent.
 	slices.SortFunc(copies, func(a, b importSourceCopy) int { return len(b.original) - len(a.original) })
 	return copies, nil
@@ -234,6 +281,21 @@ func importPreviewProjectPath(project, previewRoot string) string {
 		dir := resolveImportSourceExisting(source)
 		if _, inside := pathBelow(dir, physical); inside && len(dir) < len(ancestor) {
 			ancestor = dir
+		}
+	}
+	// A relative source outside the project is copied where its relative
+	// path leads from the copy, so the copy sits below the folder holding
+	// both.
+	for _, dir := range outsideRelativeImportSourceDirs(cfg, physical) {
+		holder := ancestor
+		for {
+			if _, inside := pathBelow(holder, dir); inside || filepath.Dir(holder) == holder {
+				break
+			}
+			holder = filepath.Dir(holder)
+		}
+		if len(holder) < len(ancestor) {
+			ancestor = holder
 		}
 	}
 	if ancestor == physical {

@@ -465,7 +465,20 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	sums := readStateFile(project).SpecFileSums
 	for path, sum := range maps.Clone(sums) {
 		if !filepath.IsAbs(filepath.FromSlash(path)) {
-			sums[filepath.ToSlash(config.ResolveSourcePath(project, path))] = sum
+			path = filepath.ToSlash(config.ResolveSourcePath(project, path))
+			sums[path] = sum
+		}
+		for _, c := range importSourceCopies {
+			if rel, inside := pathBelow(c.original, filepath.FromSlash(path)); inside && !c.project {
+				sums[filepath.ToSlash(filepath.Join(c.shadow, rel))] = sum
+			}
+		}
+	}
+	// A relative source outside the project keeps its relative path in
+	// the copy, where it names the source's copy.
+	for _, c := range importSourceCopies {
+		if !c.project {
+			specDirs = append(specDirs, specPathForms(c.shadow)...)
 		}
 	}
 	for path, e := range byPath {

@@ -79,6 +79,13 @@ func previewAndImport(t *testing.T, build func(t *testing.T, root, outside strin
 			continue // a stopped import undoes its writes
 		}
 		got, ok := after[e.path]
+		if !ok && !filepath.IsLocal(filepath.FromSlash(e.path)) && !filepath.IsAbs(filepath.FromSlash(e.path)) {
+			// A relative source outside the project: read where the
+			// import wrote it.
+			if data, err := os.ReadFile(filepath.Join(roots[1], filepath.FromSlash(e.path))); err == nil {
+				got, ok = string(data), true
+			}
+		}
 		if !ok {
 			t.Errorf("the preview plans %s, which the import does not write\n%s", e.path, printed)
 			continue
