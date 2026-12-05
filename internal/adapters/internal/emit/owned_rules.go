@@ -66,9 +66,14 @@ func (o OwnedRules) Strip(base map[string]any) map[string]any {
 			out[key] = value
 			continue
 		}
+		ownedSet := make(map[string]struct{}, len(owned))
+		for _, rule := range owned {
+			ownedSet[rule] = struct{}{}
+		}
 		kept := slices.DeleteFunc(slices.Clone(list), func(rule any) bool {
 			s, _ := rule.(string)
-			return slices.Contains(owned, s)
+			_, isOwned := ownedSet[s]
+			return isOwned
 		})
 		if len(kept) > 0 {
 			out[key] = kept
@@ -104,9 +109,14 @@ func OwnedRulesOf(final, keep map[string]any, generated []map[string]any) map[st
 				made[rule] = true
 			}
 		}
-		user := stringRules(keep[list])
+		user := map[string]bool{}
+		for _, rule := range stringRules(keep[list]) {
+			user[rule] = true
+		}
+		seen := map[string]bool{}
 		for _, rule := range stringRules(final[list]) {
-			if made[rule] && !slices.Contains(user, rule) && !slices.Contains(owned[list], rule) {
+			if made[rule] && !user[rule] && !seen[rule] {
+				seen[rule] = true
 				owned[list] = append(owned[list], rule)
 			}
 		}
