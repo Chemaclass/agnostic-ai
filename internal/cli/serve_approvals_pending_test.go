@@ -484,3 +484,93 @@ func TestApplyApprovals_LeavesTheCountOfAConflictSession(t *testing.T) {
 		t.Errorf("needsYou = %d, want 2: each conflict session counts once", view.NeedsYou)
 	}
 }
+
+func TestApprovals_HeldRequestStaysInNeedsYouWhateverTheMark(t *testing.T) {
+	for _, mark := range []string{"seen", "completed"} {
+		t.Run(mark, func(t *testing.T) {
+			f := newApprovalsFixture(t, config.ApprovalsAsk, true)
+			f.wait(t, f.now.Add(-time.Second))
+			held := f.heldFor(t, f.now.Add(-time.Second))
+
+			if rec := postEdit(t, f.h, conversationMarkPath, `{"tool":"claude","id":"`+inProject+`","as":"`+mark+`"}`, nil); rec.Code != http.StatusNoContent {
+				t.Fatalf("mark %s = %d %s", mark, rec.Code, rec.Body)
+			}
+			view, c := f.list(t)
+			if !needsPermission(c) || len(pendingOf(c)) != 1 || view.NeedsYou != 1 {
+				t.Fatalf("after %s: state %s, pending %+v, needsYou %d; a held request stays in Needs you", mark, c.State, pendingOf(c), view.NeedsYou)
+			}
+
+			approvals.RemovePending(approvals.PendingDir(f.home), held.ID)
+			view, c = f.list(t)
+			want := conversations.StateActive
+			if mark == "completed" {
+				want = conversations.StateCompleted
+			}
+			if c.State != want || view.NeedsYou != 0 {
+				t.Errorf("after the hook let go: state %s, needsYou %d, want %s and 0", c.State, view.NeedsYou, want)
+			}
+		})
+	}
+}
+
+func TestApprovals_HeldRequestForAnotherCallLeavesTheMarkedRow(t *testing.T) {
+	f := newApprovalsFixture(t, config.ApprovalsAsk, true)
+	f.callWaits(t, "make build")
+	f.wait(t, f.now.Add(-time.Second))
+	f.hold(t, "Bash", approvals.PendingInput{Command: "make other"}, f.now.Add(-time.Second))
+	if rec := postEdit(t, f.h, conversationMarkPath, `{"tool":"claude","id":"`+inProject+`","as":"seen"}`, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("mark seen = %d %s", rec.Code, rec.Body)
+	}
+
+	view, c := f.list(t)
+
+	if c.State == conversations.StateBlocked || view.NeedsYou != 0 {
+		t.Errorf("state %s, needsYou %d; a request the row does not show must not raise it", c.State, view.NeedsYou)
+	}
+}
+
+func TestApprovals_SearchCountsAMarkedRowWithAHeldRequestItLeavesOut(t *testing.T) {
+	f := newApprovalsFixture(t, config.ApprovalsAsk, true)
+	f.wait(t, f.now.Add(-time.Second))
+	f.heldFor(t, f.now.Add(-time.Second))
+	if rec := postEdit(t, f.h, conversationMarkPath, `{"tool":"claude","id":"`+inProject+`","as":"seen"}`, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("mark seen = %d %s", rec.Code, rec.Body)
+	}
+
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath+"?editor=cursor&q=zzzznomatch", nil))
+	var view conversations.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+
+	if len(view.Conversations) != 0 || view.NeedsYou != 1 {
+		t.Errorf("rows %s, needsYou %d; the held request still needs the person", ids(view), view.NeedsYou)
+	}
+}
+
+// A request held for another call of the session does not raise a row
+// that asks a question, on the page or off it.
+func TestApprovals_HeldRequestDoesNotRaiseASeenQuestionRow(t *testing.T) {
+	f := newApprovalsFixture(t, config.ApprovalsAsk, true)
+	f.askQuestion(t, f.now.Add(-time.Second))
+	f.hold(t, "Bash", approvals.PendingInput{Command: "go test ./..."}, f.now.Add(-time.Second))
+	if rec := postEdit(t, f.h, conversationMarkPath, `{"tool":"claude","id":"`+inProject+`","as":"seen"}`, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("mark seen = %d %s", rec.Code, rec.Body)
+	}
+
+	view, c := f.list(t)
+	if c.State == conversations.StateBlocked || view.NeedsYou != 0 {
+		t.Errorf("on the page: state %s, needsYou %d", c.State, view.NeedsYou)
+	}
+
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:4310"+conversationsViewPath+"?editor=cursor&q=zzzznomatch", nil))
+	var searched conversations.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &searched); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	if searched.NeedsYou != 0 {
+		t.Errorf("off the page: needsYou %d, want 0", searched.NeedsYou)
+	}
+}
