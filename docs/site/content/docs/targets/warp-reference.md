@@ -24,7 +24,7 @@ Start with the [Warp setup](@/docs/targets/warp.md). Output keys are listed unde
 - A skill in a scope folder moves under that scope. Import keeps it there.
 - Identical root copies are written once.
 - Warp has no field that keeps a skill user-only. Agents use any skill when relevant, and `/{skill-name}` runs it by hand. So `disable-model-invocation` is dropped with a note, and commands are skipped.
-- Warp also scans `.warp/skills/`, `.claude/skills/`, `.codex/skills/`, `.cursor/skills/`, `.gemini/skills/`, `.copilot/skills/`, `.factory/skills/`, `.github/skills/`, and `.opencode/skills/`. agnostic-ai writes only `.agents/skills/`.
+- Warp also scans `.warp/skills/`, `.claude/skills/`, `.codex/skills/`, `.cursor/skills/`, `.gemini/skills/`, `.copilot/skills/`, `.factory/skills/`, `.github/skills/`, `.opencode/skills/`, and `.kiro/skills/`. That is eleven project folders with `.agents/skills/`. agnostic-ai writes only `.agents/skills/`. With `kiro` also selected, Warp finds the same skill in `.agents/skills/` and `.kiro/skills/`. Its docs do not say which copy wins, and slash commands list both matches ([Warp skills](https://docs.warp.dev/agents/capabilities/skills)).
 - `WARP_SKILL_DIRS` adds directories outside the repo for Cloud agents to index. It does not change which project folders Warp scans.
 
 ### Workflows
