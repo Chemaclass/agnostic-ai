@@ -35,13 +35,18 @@ func mcpServer(entry spec.Entry, collectors ...*emit.Notes) (map[string]any, err
 	out := map[string]any{}
 	keys := []string{"description", "exposure", "toolExposure"}
 	if command != "" {
-		keys = append(keys, "command", "args", "env", "cwd")
+		keys = append(keys, "command", "args", "env", "cwd", "protocol")
 	} else {
-		keys = append(keys, "url", "headers", "oauth")
+		keys = append(keys, "url", "headers", "oauth", "protocol")
 	}
 	for _, key := range keys {
 		if value, ok := meta[key]; ok {
 			out[key] = value
+		}
+	}
+	if value, present := out["protocol"]; present {
+		if _, ok := value.(string); !ok {
+			return nil, fmt.Errorf("pi: MCP %s: protocol must be a string such as \"2026-07-28\" or \"auto\"", entry.Name)
 		}
 	}
 	if seconds, ok := notes.MCPTimeoutSeconds(target, entry, true); ok {

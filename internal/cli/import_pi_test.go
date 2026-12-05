@@ -298,3 +298,19 @@ func TestImportUser_PiProviderAuthRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestImportPi_KeepsMCPProtocolThroughSync(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [pi]\n")
+	writeFile(t, filepath.Join(dir, ".pi/mcp.json"), "{\"mcpServers\":{\"n\":{\"url\":\"https://example.com/mcp\",\"protocol\":\"2026-07-28\"}}}\n")
+	execCLI(t, "import", "pi")
+	imported := readFile(t, filepath.Join(dir, ".agnostic-ai/mcps/n.yaml"))
+	if !strings.Contains(imported, "x-pi:") || !strings.Contains(imported, "protocol: \"2026-07-28\"") {
+		t.Errorf("native protocol not held under x-pi: %s", imported)
+	}
+	execCLI(t, "sync", "-t", "pi")
+	if got := readFile(t, filepath.Join(dir, ".pi/mcp.json")); !strings.Contains(got, "\"protocol\": \"2026-07-28\"") {
+		t.Errorf("protocol lost after import and sync: %s", got)
+	}
+}

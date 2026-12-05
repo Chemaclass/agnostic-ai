@@ -7,3 +7,4 @@ headers:
 disabled: false
 x-pi:
   timeout: 45
+  protocol: "2026-07-28"
