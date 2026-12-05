@@ -582,3 +582,15 @@ func TestPacksUpdate_ARefusedGitFolderHidesTheCredentialOfItsSource(t *testing.T
 		})
 	}
 }
+
+func TestPacksAdd_ABareLocalFolderWithABadGitFolderStillAsksForDotSlash(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "shared", "lib", "-x", "rules", "x.md"), "v1\n")
+
+	var out bytes.Buffer
+	err := runPacksAdd(t.Context(), root, "shared/lib//-x", "", &out)
+
+	if err == nil || !strings.Contains(err.Error(), "is a local folder; write ./shared/lib//-x") {
+		t.Fatalf("err = %v, want the advice to write ./", err)
+	}
+}
