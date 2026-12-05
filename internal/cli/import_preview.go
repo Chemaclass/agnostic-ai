@@ -743,6 +743,9 @@ func (c previewCopier) copyDir(from, to string) error {
 				}
 				return nil
 			}
+			if d != nil && d.IsDir() && errors.Is(err, fs.ErrPermission) {
+				return c.lockDir(from, to, path, d)
+			}
 			return err
 		}
 		if d.IsDir() && slices.Contains(c.retainedDirs, path) {
@@ -828,10 +831,55 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 		if c.skipsSourceReadError(from, err) {
 			return nil
 		}
+		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == from && errors.Is(err, fs.ErrPermission) {
+			return lockedPreviewFile(to, info.Mode().Perm())
+		}
 		return err
 	}
 	c.files[key] = append(c.files[key], previewCopiedFile{path: to, info: info})
 	return nil
+}
+
+// lockedPreviewFile puts at to, in place of a file the user cannot read,
+// an empty file with the same permissions. A reader of it in the copy
+// then fails as a reader of the file does in the project, and no text
+// of it reaches the copy.
+func lockedPreviewFile(to string, perm fs.FileMode) error {
+	f, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return fmt.Errorf("%s: %w", to, err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("%s: %w", to, err)
+	}
+	if err := os.Chmod(to, perm); err != nil {
+		return fmt.Errorf("%s: %w", to, err)
+	}
+	return nil
+}
+
+// lockDir gives the folder the walk from from to to holds at path, which
+// the user cannot list, the same permissions in the copy, empty. A walk
+// of the copy then fails there as a walk of the project does, and one
+// that never goes there, as the import's walks never follow a folder
+// link, does not fail at all.
+func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
+	info, err := d.Info()
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	rel, err := filepath.Rel(from, path)
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(to, rel)
+	if copied, ok := c.dirs[path]; !ok || copied != target {
+		return filepath.SkipDir
+	}
+	if err := os.Chmod(target, info.Mode().Perm()); err != nil {
+		return adapters.TargetError(target, err)
+	}
+	return filepath.SkipDir
 }
 
 func (c previewCopier) skipsSourceReadError(path string, err error) bool {
