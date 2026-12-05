@@ -80,6 +80,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			doc["enabled_tools"] = list
 		}
 		maps.Copy(doc, native(a.Meta))
+		noteIgnoredApprovalKeys(sess, a, doc)
 		if v, ok := doc["enabled_tools"]; ok && len(stringsList(v)) == 0 {
 			return fmt.Errorf("vibe: agent %s empty enabled_tools would enable all tools", a.Name)
 		}
@@ -90,6 +91,45 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 	}
 	return nil
 }
+
+// ignoredApprovalKeys are the approval settings Vibe 3.1.4 and later ignore
+// in an agent file and report as config issues
+// (docs.mistral.ai/vibe/code/cli/agents).
+var ignoredApprovalKeys = []string{"safety", "bypass_tool_permissions"}
+
+const ignoredApprovalReason = "Vibe ignores it in an agent file and reports a config issue; the approval policy sets what runs without asking"
+
+func noteIgnoredApprovalKeys(sess *emit.Session, a spec.Entry, doc map[string]any) {
+	var fields []string
+	for _, key := range ignoredApprovalKeys {
+		if _, ok := doc[key]; ok {
+			fields = append(fields, key)
+		}
+	}
+	if toolsSetAlways(doc["tools"]) {
+		fields = append(fields, `permission = "always"`)
+	}
+	if len(fields) == 0 {
+		return
+	}
+	sess.ReportEntryNotes([]spec.Entry{a}, func(agents []spec.Entry) {
+		for _, field := range fields {
+			sess.Notes().FieldNoOp(target, spec.KindAgent, field, len(agents), ignoredApprovalReason)
+		}
+	})
+}
+
+func toolsSetAlways(v any) bool {
+	tools, _ := v.(map[string]any)
+	for _, tool := range tools {
+		table, _ := tool.(map[string]any)
+		if permission, _ := table["permission"].(string); strings.EqualFold(permission, "always") {
+			return true
+		}
+	}
+	return false
+}
+
 func native(meta map[string]any) map[string]any {
 	m, _ := meta["x-vibe"].(map[string]any)
 	return maps.Clone(nonNil(m))

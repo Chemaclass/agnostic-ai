@@ -329,6 +329,92 @@ func TestUseDryRun_ListsAFoldThroughALinkedMainFileOnce(t *testing.T) {
 	}
 }
 
+// importWarnings returns the warnings out prints before its sync: the
+// sync's own, its count of files to commit and the hand edits it saved,
+// are left out, as the plan says those in its own lines.
+func importWarnings(out string) []string {
+	var lines []string
+	sync := false
+	for _, line := range warningLines(out) {
+		text := strings.TrimSpace(line)
+		if strings.HasPrefix(text, "!") {
+			sync = strings.Contains(text, " to commit:") || strings.Contains(text, "overwrote a hand edit")
+		}
+		if !sync {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// The warnings a tool's own import prints in `use` print in its dry run
+// too, as many times (#4722).
+func TestUseDryRun_PrintsTheImportWarningsOfTheRealRun(t *testing.T) {
+	cases := []struct {
+		name, tool string
+		files      map[string]string
+		// edits, when set, are written after a sync of files.
+		edits map[string]string
+	}{
+		{name: "instructions file beside AGENTS.md", tool: "cursor", files: map[string]string{
+			"CLAUDE.md": "# C\n\nClaude text.\n", "AGENTS.md": "# A\n\nAgents text.\n"}},
+		{name: "a section held twice", tool: "codex", files: map[string]string{
+			".agnostic-ai/AGNOSTIC_AI.md": "# P\n\n## A\n\nOne.\n", "AGENTS.md": "# P\n\n## A\n\nTwo.\n"}},
+		{name: "a permission rule holding a credential", tool: "claude", files: map[string]string{
+			"CLAUDE.md":             "# C\n\nClaude.\n",
+			".claude/settings.json": `{"permissions":{"allow":["Bash(curl -H 'Authorization: Bearer abc123def456ghi' https://api.example.com)","Read(src/**)"]}}`}},
+		{name: "a local spec the import leaves out", tool: "claude", files: map[string]string{
+			".agnostic-ai/AGNOSTIC_AI.md":             "# P\n",
+			".agnostic-ai/local/skills/mine/SKILL.md": "---\nname: mine\ndescription: mine\n---\nDo mine.\n"},
+			edits: map[string]string{"CLAUDE.md": "# C\n\nClaude own text.\n"}},
+		{name: "a local spec after the files left in place", tool: "codex", files: map[string]string{
+			"AGENTS.md": "# A\n\nAgents text.\n", "CLAUDE.md": "# C\n\nClaude text.\n",
+			".agnostic-ai/local/rules/x.md": "---\ndescription: x rule\n---\nDo x.\n",
+			".claude/rules/x.md":            "---\ndescription: x rule\n---\nDo x.\n",
+			".claude/notes/x.txt":           "x\n"}},
+		{name: "files the import leaves in place", tool: "claude", files: map[string]string{
+			"CLAUDE.md": "# C\n\nClaude.\n", ".claude/notes/x.txt": "x\n", ".claude/other.txt": "y\n"}},
+		{name: "fenced main file", tool: "codex", files: map[string]string{
+			".agnostic-ai/AGNOSTIC_AI.md": "# P\n\nshared\n\n::target codex\ncodex only\n::end\n", "AGENTS.md": "# Notes\n\nOther.\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			useDryRunProject(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+			for path, text := range tc.files {
+				writeFile(t, path, text)
+			}
+			if tc.edits != nil {
+				if out, err := useOutput(t, "sync"); err != nil {
+					t.Fatalf("sync: %v\n%s", err, out)
+				}
+				for path, text := range tc.edits {
+					writeFile(t, path, text)
+				}
+			}
+
+			dry, dryErr := useOutput(t, "use", tc.tool, "--dry-run")
+			real, realErr := useOutput(t, "use", tc.tool)
+
+			if (dryErr == nil) != (realErr == nil) {
+				t.Fatalf("the dry run error %v differs from the real run's %v\ndry run:\n%s\nreal run:\n%s", dryErr, realErr, dry, real)
+			}
+			want := importWarnings(real)
+			if len(want) == 0 {
+				t.Fatalf("the real run printed no warning:\n%s", real)
+			}
+			for _, line := range strings.Split(dry, "\n") {
+				if strings.HasPrefix(strings.TrimSpace(line), "\u2192") {
+					t.Errorf("the dry run prints the status line %q of a run it did not make", line)
+				}
+			}
+			if got := importWarnings(dry); !slices.Equal(got, want) {
+				t.Errorf("the dry run warns\n  %s\nthe real run warns\n  %s\ndry run:\n%s", strings.Join(got, "\n  "), strings.Join(want, "\n  "), dry)
+			}
+		})
+	}
+}
+
 // A generated file that is a link to a file in the project is written
 // through the link, and the sync plan names that file once (#4723).
 func TestUseDryRun_NamesTheFileAWriteThroughALinkChanges(t *testing.T) {
