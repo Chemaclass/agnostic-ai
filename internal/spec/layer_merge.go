@@ -8,8 +8,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/chemaclass/agnostic-ai/internal/config"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // parentMarker is the body line an extending spec uses to place the
