@@ -109,9 +109,9 @@ var approvalsRuleReasons = map[string]string{
 	approvals.RuleQuestion:      "Always asks: a question approvals cannot answer",
 	approvals.RuleInput:         "Always asks: input approvals cannot read",
 	approvals.RuleShellSyntax:   "Always asks: a shell command approvals cannot check for protected paths",
-	approvals.RuleProtectedPath: "Always asks: a protected file",
+	approvals.RuleProtectedPath: "Always asks: a protected path in the project's settings specs",
 	approvals.RuleAlwaysAsk:     "Always asks: your always-ask list",
-	approvals.RuleToolSettings:  "Always asks: an ask rule in the tool's settings",
+	approvals.RuleToolSettings:  "Always asks: an ask rule in the tool's settings, such as .claude/settings.json",
 }
 
 const (
