@@ -260,3 +260,20 @@ func TestImportJunie_KeepsFilenameAndNormalizableNativeName(t *testing.T) {
 		})
 	}
 }
+
+func TestImportJunie_KeepsMCPOAuthThroughSync(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	silence(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [junie]\n")
+	writeFile(t, filepath.Join(dir, ".junie/mcp/mcp.json"), "{\"mcpServers\":{\"n\":{\"type\":\"http\",\"url\":\"https://example.com/mcp\",\"oauth\":{\"clientId\":\"abc\",\"callbackPort\":8080}}}}\n")
+	execCLI(t, "import", "junie")
+	imported := readFile(t, filepath.Join(dir, ".agnostic-ai/mcps/n.yaml"))
+	if !strings.Contains(imported, "clientId: abc") || !strings.Contains(imported, "callbackPort: 8080") {
+		t.Errorf("native oauth not imported: %s", imported)
+	}
+	execCLI(t, "sync", "-t", "junie")
+	got := readFile(t, filepath.Join(dir, ".junie/mcp/mcp.json"))
+	if !strings.Contains(got, "\"clientId\": \"abc\"") || !strings.Contains(got, "\"callbackPort\": 8080") {
+		t.Errorf("oauth lost after import and sync: %s", got)
+	}
+}

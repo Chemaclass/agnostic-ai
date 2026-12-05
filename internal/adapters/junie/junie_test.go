@@ -716,7 +716,7 @@ func TestEmit_MCPTimeoutUsesJunieOverrideWithoutClaudeFields(t *testing.T) {
 	testutil.TempCwd(t)
 	entries := []spec.Entry{
 		{Kind: spec.KindMCP, Name: "stdio", Meta: map[string]any{"command": "server", "timeout": 900000, "alwaysLoad": true}},
-		{Kind: spec.KindMCP, Name: "http", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "timeout": 60000, "x-junie": map[string]any{"timeout": 120000}, "headersHelper": "secret-helper", "oauth": map[string]any{"clientId": "claude-only"}}},
+		{Kind: spec.KindMCP, Name: "http", Meta: map[string]any{"type": "http", "url": "https://example.test/mcp", "timeout": 60000, "x-junie": map[string]any{"timeout": 120000}, "headersHelper": "secret-helper"}},
 		{Kind: spec.KindMCP, Name: "sse", Meta: map[string]any{"type": "sse", "url": "https://example.test/sse", "x-junie": map[string]any{"timeout": 240000}}},
 		{Kind: spec.KindMCP, Name: "default", Meta: map[string]any{"command": "server"}},
 	}
@@ -738,7 +738,7 @@ func TestEmit_MCPTimeoutUsesJunieOverrideWithoutClaudeFields(t *testing.T) {
 	if _, set := got.Servers["default"]["timeout"]; set {
 		t.Error("default server gained a timeout")
 	}
-	for _, key := range []string{"alwaysLoad", "headersHelper", "oauth"} {
+	for _, key := range []string{"alwaysLoad", "headersHelper"} {
 		if strings.Contains(body, key) {
 			t.Errorf("Claude field %s reached Junie: %s", key, body)
 		}

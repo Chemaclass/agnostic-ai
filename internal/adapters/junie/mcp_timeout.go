@@ -26,3 +26,26 @@ func noteMCPTimeoutsAboveLimit(mcps []spec.Entry, collectors ...*emit.Notes) {
 		notes.Project(fmt.Sprintf("%s: MCP %s timeout %d ms is above Junie's limit of %d ms, so Junie ignores it and uses 60 seconds", target, m.Name, ms, maxMCPTimeoutMs))
 	}
 }
+
+// checkMCPOAuth stops sync on a callbackPort Junie would ignore, and notes an
+// oauth object on a stdio server, where Junie documents none.
+func checkMCPOAuth(mcps []spec.Entry, collectors ...*emit.Notes) error {
+	notes := emit.FirstNotes(collectors)
+	for _, m := range mcps {
+		meta := emit.ResolveMeta(m.Meta, target)
+		oauth, ok := meta["oauth"].(map[string]any)
+		if !ok {
+			continue
+		}
+		if port, set := oauth["callbackPort"]; set {
+			n, whole := emit.WholeNumber(port)
+			if !whole || n < 1 || n > 65535 {
+				return fmt.Errorf("%s: MCP %s: oauth.callbackPort must be a whole number from 1 to 65535, got %v", target, m.Name, port)
+			}
+		}
+		if kind, _ := meta["type"].(string); kind == "" || kind == "stdio" || kind == "local" {
+			notes.Project(fmt.Sprintf("%s: MCP %s sets oauth, which has no effect on a stdio server, so sync leaves it out", target, m.Name))
+		}
+	}
+	return nil
+}
