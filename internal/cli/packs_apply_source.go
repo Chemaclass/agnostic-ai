@@ -120,7 +120,7 @@ func validPackApplyRemote(source string) bool {
 		return false
 	}
 	u, err := url.Parse(gitSourceURL(source))
-	return err == nil && (u.Scheme == "https" || u.Scheme == "ssh") && u.Hostname() != "" &&
+	return err == nil && !sourceHasQuery(source) && (u.Scheme == "https" || u.Scheme == "ssh") && u.Hostname() != "" &&
 		strings.Trim(u.Path, "/") != "" && !u.ForceQuery && u.RawQuery == "" && u.Fragment == ""
 }
 

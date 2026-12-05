@@ -62,8 +62,8 @@ func (e *packRefusedError) Unwrap() error { return e.err }
 // A query or fragment is refused without printing the folder, since a
 // token can ride in either.
 func checkSourceFolder(folder string) error {
-	if strings.ContainsAny(folder, "?#") {
-		return errors.New("the folder after // must not hold ? or #; name a folder inside the repository, as in host/org/repo//agents/pack")
+	if sourceHasQuery(folder) {
+		return errors.New("the folder after // must not hold ?, #, %3F or %23; name a folder inside the repository, as in host/org/repo//agents/pack")
 	}
 	refuse := func(why string) error {
 		return fmt.Errorf("folder %q after // %s; name a folder inside the repository, as in host/org/repo//agents/pack", folder, why)
