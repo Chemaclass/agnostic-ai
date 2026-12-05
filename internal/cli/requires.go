@@ -10,6 +10,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 )
@@ -212,6 +213,11 @@ func minimumHint(req config.Requirement, above bool) string {
 func requiresFix(req config.Requirement, source string) string {
 	if req.Above(runningVersion) {
 		return "run `agnostic-ai upgrade --requires` to adopt installed agnostic-ai " + strings.TrimPrefix(runningVersion, "v")
+	}
+	if exe, err := runningExecutable(); err == nil {
+		if _, bundled := companionapp.BundledApp(exe); bundled {
+			return companionapp.UpdateFromMenu
+		}
 	}
 	version, latest := req.InstallTarget()
 	if pm, ok := projectPackageManager(source); ok {

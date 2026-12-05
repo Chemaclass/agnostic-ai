@@ -42,7 +42,7 @@ func InstallReleaseBinary(out io.Writer, path, version, baseURL string, client *
 
 func installVerifiedRelease(out io.Writer, path, version, baseURL string, client *http.Client, verify provenanceCheck) error {
 	if app, bundled := companionAppForCommand(path); bundled {
-		return fmt.Errorf("%s: use Check for updates in the companion circle's right-click menu to update the app and its bundled CLI together", app)
+		return fmt.Errorf("%s: %s", app, UpdateFromMenu)
 	}
 	if err := StandalonePlatformError(runtime.GOOS); err != nil {
 		return err

@@ -158,6 +158,25 @@ test('companion permission setup stays pending while Codex needs trust', () => {
   assert.equal(companionApprovalsNeedSetup({ ...doc, approvals: { companion: true } }), false)
 })
 
+test('companion permission setup says when the Codex entry changed since it was trusted', () => {
+  const doc = { approvals: { companion: true, companionSetup: { codex: 'retrust' } }, sync: { needed: false, reasons: [] } }
+  assert.equal(companionApprovalsNeedSetup(doc), true)
+  assert.deepEqual(approvalsStatusOf(doc), {
+    lines: ['The Codex permission entry changed since you trusted it. Open /hooks in Codex and trust it again.'],
+    apply: false,
+  })
+})
+
+test('a Codex entry that changed since it was trusted reads as a trust step when the companion is off', () => {
+  const doc = {
+    approvals: {
+      tools: [{ tool: 'codex', mode: 'yolo', effective: 'ask', reason: 'the Codex permission entry changed since you trusted it; open /hooks in Codex to trust it again' }],
+    },
+    sync: { needed: false, reasons: [] },
+  }
+  assert.deepEqual(approvalsStatusOf(doc).lines, ['Codex still asks: Trust the permission entry again in Codex’s /hooks screen.'])
+})
+
 test('companion permission setup names a missing supported tool without offering to write settings', () => {
   const doc = { approvals: { companion: true, companionUnavailable: true }, sync: { needed: false, reasons: [] } }
   assert.equal(companionApprovalsNeedSetup(doc), true)
