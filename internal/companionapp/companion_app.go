@@ -24,6 +24,15 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/filealias"
 )
 
+// UpdateFromMenu is how a person updates a CLI bundled in the companion
+// app, which refuses agnostic-ai upgrade.
+const UpdateFromMenu = "use Check for updates in the companion circle's right-click menu to update the app and its bundled CLI together"
+
+// BundledApp returns the companion app that holds the CLI at path, when it is one.
+func BundledApp(path string) (string, bool) {
+	return companionAppForCommand(path)
+}
+
 func companionAppForCommand(path string) (string, bool) {
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved

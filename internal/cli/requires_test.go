@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/companionapp"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
@@ -607,5 +608,32 @@ func TestUserCommands_ExactPinHintsAtMinimum(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), config+" requires agnostic-ai 0.88.0") || !strings.Contains(err.Error(), wantMinimumHint) {
 		t.Errorf("a user exact pin must hint at a minimum: %v", err)
+	}
+}
+
+// The CLI inside a Companion app refuses upgrade, so an unmet requires
+// names the companion's own update entry instead.
+func TestRequiresFix_NamesTheCompanionUpdateForABundledCLI(t *testing.T) {
+	req, err := config.ParseRequirement(">=0.102.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resources := filepath.Join(t.TempDir(), "Agnostic Companion.app", "Contents", "Resources")
+	if err := os.MkdirAll(resources, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(resources, "agnostic-ai")
+	if err := os.WriteFile(exe, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setRunningExecutable(t, exe)
+	setRunningVersion(t, "v0.100.0")
+
+	got := requiresFix(req, filepath.Join(t.TempDir(), "agnostic-ai.yaml"))
+	if got != companionapp.UpdateFromMenu {
+		t.Errorf("bundled CLI:\n got %s\nwant %s", got, companionapp.UpdateFromMenu)
+	}
+	if strings.Contains(got, "agnostic-ai upgrade") {
+		t.Errorf("bundled CLI fix names a command it refuses: %s", got)
 	}
 }
