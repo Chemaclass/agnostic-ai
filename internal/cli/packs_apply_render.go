@@ -98,7 +98,7 @@ func packApplySkillRoots(cfg *config.Config) map[string]string {
 func capturePackApply(cfg *config.Config, a adapters.Adapter, b spec.Bundle) ([]adapters.CapturedFile, error) {
 	sess := adapters.NewSession(adapters.NewNotes(io.Discard))
 	sess.StartWritesOnlyCapture()
-	err := adapters.EmitWithProvenance(sess, a, b, cfg, true)
+	err := emitAdapter(sess, a, b, cfg, true)
 	files := sess.StopCapture()
 	if err != nil {
 		return nil, fmt.Errorf("render %s: %w", a.Name(), err)

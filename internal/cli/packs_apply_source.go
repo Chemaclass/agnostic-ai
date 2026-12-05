@@ -90,9 +90,7 @@ func parsePackApplyOrigin(source, root string) (packApplyOrigin, error) {
 				}
 			}
 		}
-		// A query or fragment would reach the refusals below, which print
-		// the folder, and a token can ride in either.
-		if strings.HasPrefix(ref, "-") || !validPackApplyRemote(repo) || strings.ContainsAny(folder, "?#") {
+		if strings.HasPrefix(ref, "-") || !validPackApplyRemote(repo) {
 			return origin, errors.New("packs apply: expected a Git repository URL (HTTPS or SSH) or an explicit local folder beginning with ./")
 		}
 		origin.remote, origin.ref = gitSourceURL(repo), ref
@@ -179,6 +177,9 @@ func loadPackApplySource(ctx context.Context, source, root string) (_ packApplyS
 		if err := checkClonedPackLinks(origin.name, folder); err != nil {
 			return packApplySource{}, err
 		}
+	}
+	if err := checkPackTree(folder); err != nil {
+		return packApplySource{}, err
 	}
 	loaded.bundle, err = spec.LoadLayered([]spec.Layer{{
 		Name: layerNamePackPrefix + origin.name, Root: folder, Sources: defaultLayerSources(), RuleRoot: root, ReadRoot: folder,

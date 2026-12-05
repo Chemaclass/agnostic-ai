@@ -520,7 +520,7 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 	if err := checkClonedPackLinks(pack.Folder, realPack); err != nil {
 		return pack, true, err
 	}
-	if err := checkRegularPackFiles(realPack); err != nil {
+	if err := checkPackTree(realPack); err != nil {
 		return pack, true, err
 	}
 	bundle, err := spec.LoadLayered([]spec.Layer{{
@@ -627,25 +627,6 @@ func (h discoveredHook) label() string {
 		return h.Kind + " " + printableArg(h.Name)
 	}
 	return h.Kind + " " + printableArg(h.Name) + " hooks"
-}
-
-// checkRegularPackFiles refuses a pipe, socket or device in the pack,
-// which a copy would wait on.
-func checkRegularPackFiles(pack string) error {
-	return filepath.WalkDir(pack, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		info, err := os.Stat(path)
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() && !info.Mode().IsRegular() {
-			rel, _ := filepath.Rel(pack, path)
-			return fmt.Errorf("%s is not a regular file", filepath.ToSlash(rel))
-		}
-		return nil
-	})
 }
 
 // readBoundedFile reads path when it resolves to a regular file inside

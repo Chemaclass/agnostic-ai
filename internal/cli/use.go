@@ -623,6 +623,7 @@ func printToolReads(w io.Writer, cfg *config.Config, b spec.Bundle, tools []stri
 			if location == "" {
 				location = landingLocation(cfg, b, t, entries, true)
 			}
+			location = printableArg(location)
 			width = max(width, utf8.RuneCountInString(location))
 			blk.rows = append(blk.rows, [3]string{fmt.Sprintf("%d %s", len(entries), countLabel(kind, len(entries))), location, entryNames(entries)})
 		}
@@ -712,7 +713,7 @@ func entryNames(entries []spec.Entry) string {
 		if i == shown {
 			return strings.Join(names, ", ") + fmt.Sprintf(", +%d", len(entries)-shown)
 		}
-		names = append(names, e.Name)
+		names = append(names, printableArg(e.Name))
 	}
 	return strings.Join(names, ", ")
 }
