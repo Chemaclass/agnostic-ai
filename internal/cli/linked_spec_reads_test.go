@@ -277,33 +277,29 @@ func linkedClaudeProject(t *testing.T, secret string) (string, []string) {
 	return dir, links
 }
 
-func TestImportAll_SkipsCommandAgentAndRuleFilesLinkedOutOfTheProject(t *testing.T) {
-	secret := outsideSecret(t)
-	dir, links := linkedClaudeProject(t, secret)
-	out := captureLogOut(t)
+// A native file linked outside the project stops the import, named or
+// found by `import all`, before any spec is written (#4566).
+func TestImport_StopsOnCommandAgentAndRuleFilesLinkedOutOfTheProject(t *testing.T) {
+	for _, source := range []string{"all", "claude"} {
+		t.Run(source, func(t *testing.T) {
+			secret := outsideSecret(t)
+			dir, _ := linkedClaudeProject(t, secret)
+			out := captureLogOut(t)
 
-	root := NewRootCmd("test")
-	root.SetArgs([]string{"import", "all"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("import all: %v\n%s", err, out.String())
+			root := NewRootCmd("test")
+			root.SetArgs([]string{"import", source})
+			err := root.Execute()
+			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok {
+				t.Fatalf("import %s: want a link refusal, got %v\n%s", source, err, out.String())
+			}
+			for _, spec := range []string{"commands/notes.md", "agents/x.md", "rules/r.md", "commands/plain.md"} {
+				if _, err := os.Lstat(filepath.Join(dir, config.SourceBaseDir, filepath.FromSlash(spec))); !os.IsNotExist(err) {
+					t.Errorf("import %s wrote %s: %v", source, spec, err)
+				}
+			}
+			assertNoMarker(t, filepath.Join(dir, config.SourceBaseDir))
+		})
 	}
-	for _, link := range links {
-		if got := strings.Count(out.String(), "skipped "+link+": not a file inside the project; import that tool by name to follow the link"); got != 1 {
-			t.Errorf("noted %s %d times, want once:\n%s", link, got, out.String())
-		}
-	}
-	for _, spec := range []string{"commands/notes.md", "agents/x.md", "rules/r.md"} {
-		if _, err := os.Lstat(filepath.Join(dir, config.SourceBaseDir, filepath.FromSlash(spec))); !os.IsNotExist(err) {
-			t.Errorf("import all wrote %s from an outside link: %v", spec, err)
-		}
-	}
-	if got, err := os.ReadFile(filepath.Join(dir, config.SourceBaseDir, "commands", "deploy.md")); err != nil || !strings.Contains(string(got), "Deploy the app.") {
-		t.Errorf("a command linked inside the project was not imported: %q, %v", got, err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, config.SourceBaseDir, "commands", "plain.md")); err != nil {
-		t.Errorf("a plain command was not imported: %v", err)
-	}
-	assertNoMarker(t, filepath.Join(dir, config.SourceBaseDir))
 }
 
 func TestImportAll_SkipsAnAgentsFolderLinkedOutOfTheProject(t *testing.T) {
@@ -331,24 +327,4 @@ func TestImportAll_SkipsAnAgentsFolderLinkedOutOfTheProject(t *testing.T) {
 		t.Errorf("import all wrote an agent from a folder outside the project: %v", err)
 	}
 	assertNoMarker(t, filepath.Join(dir, config.SourceBaseDir))
-}
-
-func TestImportClaude_FollowsCommandAgentAndRuleLinksOutOfTheProject(t *testing.T) {
-	secret := filepath.Join(t.TempDir(), "creds.md")
-	if runtime.GOOS == "windows" {
-		t.Skip("file links need privileges on Windows")
-	}
-	writeFile(t, secret, "---\ndescription: Linked.\n---\nLinked on purpose.\n")
-	dir, _ := linkedClaudeProject(t, secret)
-
-	root := NewRootCmd("test")
-	root.SetArgs([]string{"import", "claude"})
-	if err := root.Execute(); err != nil {
-		t.Fatalf("import claude: %v", err)
-	}
-	for _, spec := range []string{"commands/notes.md", "agents/x.md", "rules/r.md"} {
-		if got, err := os.ReadFile(filepath.Join(dir, config.SourceBaseDir, filepath.FromSlash(spec))); err != nil || !strings.Contains(string(got), "Linked on purpose.") {
-			t.Errorf("a named import did not follow the link to %s: %q, %v", spec, got, err)
-		}
-	}
 }

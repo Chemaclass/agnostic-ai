@@ -12,7 +12,9 @@ import (
 // not leave the project through a link: a cloned repository can commit
 // one to copy the user's own files into a generated file. A path that
 // lands inside the project is read under ReadLinkedFile's rule, so it
-// must not lead into a Git folder either.
+// must not lead into a Git folder either. Nor may the path name a file
+// Git ignores, such as .env, which a cloned repository can name before
+// the user creates it (see CheckIgnoredInclude).
 func ReadImportedFile(path, root string) ([]byte, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -32,6 +34,9 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	}
 	inside := isWithin(realRoot, real)
 	if link == "" {
+		if err := checkIgnoredFile(path, real); err != nil {
+			return nil, err
+		}
 		if !inside {
 			return os.ReadFile(path)
 		}
@@ -43,6 +48,9 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	}
 	if inGitFolder(realRoot, real) {
 		return nil, refuseRead(path, "refusing to read %s: %s is a link, and the path leads to %s, inside a Git folder", path, name, real)
+	}
+	if err := checkIgnoredFile(path, real); err != nil {
+		return nil, err
 	}
 	// A path such as `link/../x` climbs from the link's target, which
 	// ReadLinkedFile, cleaning the path first, would not follow, so it

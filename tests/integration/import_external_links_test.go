@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/cli"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -28,47 +29,46 @@ func projectWithExternalEntryFile(t *testing.T, toolDir, name string) string {
 	return dir
 }
 
-func TestImportAll_SkipsClaudeEntryFileLinkedOutsideTheProject(t *testing.T) {
-	dir := projectWithExternalEntryFile(t, ".claude", "CLAUDE.md")
-
-	runCmd(t, "import", "all")
-
-	assertNoFileContains(t, filepath.Join(dir, ".agnostic-ai"), externalInstructions)
-}
-
-func TestImportAll_SkipsGeminiEntryFileLinkedOutsideTheProject(t *testing.T) {
-	dir := projectWithExternalEntryFile(t, ".gemini", "GEMINI.md")
-
-	runCmd(t, "import", "all")
-
-	assertNoFileContains(t, filepath.Join(dir, ".agnostic-ai"), externalInstructions)
-}
-
-func TestImportClaude_FollowsEntryFileLinkedOutsideTheProject(t *testing.T) {
-	dir := projectWithExternalEntryFile(t, ".claude", "CLAUDE.md")
-
-	runCmd(t, "import", "claude")
-
-	assertContains(t, filepath.Join(dir, ".agnostic-ai", "AGNOSTIC_AI.md"), externalInstructions)
-}
-
-func TestImportAllDryRun_LeavesOutEntryFileLinkedOutsideTheProject(t *testing.T) {
-	projectWithExternalEntryFile(t, ".claude", "CLAUDE.md")
-
-	out := captureStdout(t, func() { runCmd(t, "import", "all", "--dry-run", "--diff") })
-
-	if strings.Contains(out, externalInstructions) {
-		t.Errorf("import all --dry-run previewed the external entry file:\n%s", out)
+// runImportRefused runs args, which must stop on the entry file linked
+// outside the project, and returns what it printed.
+func runImportRefused(t *testing.T, args ...string) string {
+	t.Helper()
+	var err error
+	out := captureStdout(t, func() {
+		root := cli.NewRootCmd("test")
+		root.SetArgs(args)
+		err = root.Execute()
+	})
+	if err == nil || !strings.Contains(err.Error(), "refusing to read") {
+		t.Fatalf("%v = %v, want a link refusal", args, err)
 	}
+	if strings.Contains(out+err.Error(), externalInstructions) {
+		t.Errorf("%v printed the linked text:\n%s\n%v", args, out, err)
+	}
+	return out
 }
 
-func TestImportClaudeDryRun_PreviewsEntryFileLinkedOutsideTheProject(t *testing.T) {
-	projectWithExternalEntryFile(t, ".claude", "CLAUDE.md")
+// An entry file linked outside the project stops import, as it stops
+// sync, so no text from outside reaches the specs (#4566).
+func TestImport_StopsOnAnEntryFileLinkedOutsideTheProject(t *testing.T) {
+	cases := []struct {
+		toolDir, name string
+		args          []string
+	}{
+		{".claude", "CLAUDE.md", []string{"import", "all"}},
+		{".gemini", "GEMINI.md", []string{"import", "all"}},
+		{".claude", "CLAUDE.md", []string{"import", "claude"}},
+		{".claude", "CLAUDE.md", []string{"import", "all", "--dry-run", "--diff"}},
+		{".claude", "CLAUDE.md", []string{"import", "claude", "--dry-run", "--diff"}},
+	}
+	for _, c := range cases {
+		t.Run(strings.Join(c.args, " ")+"/"+c.name, func(t *testing.T) {
+			dir := projectWithExternalEntryFile(t, c.toolDir, c.name)
 
-	out := captureStdout(t, func() { runCmd(t, "import", "claude", "--dry-run", "--diff") })
+			runImportRefused(t, c.args...)
 
-	if !strings.Contains(out, externalInstructions) {
-		t.Errorf("import claude --dry-run should preview the linked entry file:\n%s", out)
+			assertNoFileContains(t, filepath.Join(dir, ".agnostic-ai"), externalInstructions)
+		})
 	}
 }
 

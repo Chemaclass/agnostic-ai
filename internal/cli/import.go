@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -218,6 +219,12 @@ func runImportSource(root, source string, cfg *config.Config) error {
 		importScopeTarget = source
 		defer func() { importScopeTarget = priorTarget }()
 	}
+	// A run of several sources checks them all first (see importEach).
+	if source != "all" && len(importRunSources) == 0 {
+		if err := checkImportNativeLinks(root, cfg); err != nil {
+			return err
+		}
+	}
 	src := cfg.Sources
 	switch source {
 	case "all":
@@ -343,6 +350,11 @@ func runImportMany(root string, sources []string, cfg *config.Config) error {
 // whether at least one succeeded, and returns importFailedError naming
 // the ones that failed.
 func importEach(root string, sources []string, cfg *config.Config) (imported bool, err error) {
+	// A refused link stops the whole run before any source writes, so
+	// no other tool's specs land beside a half import.
+	if err := checkImportNativeLinks(root, cfg); err != nil {
+		return false, err
+	}
 	setImportRunSources(sources)
 	defer setImportRunSources(nil)
 	flushWarnings := holdEntryPointWarnings(root)
@@ -362,7 +374,18 @@ func importEach(root string, sources []string, cfg *config.Config) (imported boo
 		if imported {
 			return imported, fmt.Errorf("%w%w", importFailedError(failed, failures), errImportKeepsOthers)
 		}
-		return imported, importFailedError(failed, failures)
+		// Every source failed, so the run drops what it printed, the
+		// reasons included. A link refusal names the link to replace, so
+		// the error carries it.
+		err := importFailedError(failed, failures)
+		var named []string
+		for _, failure := range failures {
+			if _, refused := errors.AsType[*config.LinkRefusal](failure); refused && !slices.Contains(named, failure.Error()) {
+				named = append(named, failure.Error())
+				err = errors.Join(err, failure)
+			}
+		}
+		return imported, err
 	}
 	return imported, nil
 }
