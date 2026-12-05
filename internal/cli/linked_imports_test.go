@@ -181,3 +181,57 @@ func TestSync_InlinesAnImportOfAnIgnoredNameWithoutGit(t *testing.T) {
 		t.Errorf("AGENTS.md misses the imported text: %q, %v", got, err)
 	}
 }
+
+// gitFolderImportProject is a project in the sub folder of a repository,
+// entered as the working folder, that inlines `@path` lines for codex.
+// The repository's Git config and a sibling clone's hold the marker.
+func gitFolderImportProject(t *testing.T) (root string) {
+	t.Helper()
+	outer := t.TempDir()
+	root = filepath.Join(outer, "sub")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Chdir(t, root)
+	silence(t)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\nsync:\n  resolve-imports: inline\n")
+	writeFile(t, filepath.Join(outer, ".git", "config"), linkedMarker+"\n")
+	writeFile(t, filepath.Join(outer, "other", ".git", "config"), linkedMarker+"\n")
+	return root
+}
+
+// An `@path` line may leave the project by its spelling, yet sync stops
+// on one that leads into a Git folder above the project, whose config
+// can hold a token, and names the line's path.
+func TestSync_StopsOnAnInlinedImportInAGitFolderAboveTheProject(t *testing.T) {
+	for _, ref := range []string{"../.git/config", "../other/.git/config"} {
+		t.Run(ref, func(t *testing.T) {
+			root := gitFolderImportProject(t)
+			writeFile(t, filepath.Join(root, adapters.AgnosticEntryPointPath), "Notes.\n\n@"+ref+"\n")
+
+			err := runSync(t, "--gitignore=off")
+
+			refusal, ok := errors.AsType[*config.LinkRefusal](err)
+			if !ok || refusal.Path != filepath.FromSlash(ref) || !strings.Contains(err.Error(), "Git folder") {
+				t.Fatalf("want a refusal naming %s inside a Git folder, got %v", ref, err)
+			}
+			if strings.Contains(err.Error(), linkedMarker) {
+				t.Errorf("the refusal leaks the Git config: %v", err)
+			}
+			assertNoMarker(t, root)
+		})
+	}
+}
+
+func TestLint_ReportsAnInlinedImportInAGitFolderAboveTheProject(t *testing.T) {
+	root := gitFolderImportProject(t)
+	writeFile(t, filepath.Join(root, adapters.AgnosticEntryPointPath), "Notes.\n\n@../.git/config\n")
+
+	var out string
+	var err error
+	printed := captureStdout(t, func() { out, err = runCLI(t, "lint") })
+	got := filepath.ToSlash(out + printed)
+	if err == nil || strings.Contains(got, linkedMarker) || strings.Count(got, "Git folder") != 1 || !strings.Contains(got, "LINT053 [error] ../.git/config:") {
+		t.Errorf("lint does not report the import from the Git folder once, or prints its text: %v\n%s", err, got)
+	}
+}

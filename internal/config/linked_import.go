@@ -1,20 +1,24 @@
 package config
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ReadImportedFile reads path, an `@path` line sync inlines in an
 // instructions file of the project at root. The path may lead outside
 // the project by its own spelling, with `..` or as an absolute path, so a
-// project inside a larger repository can import a file above it. It may
-// not leave the project through a link: a cloned repository can commit
-// one to copy the user's own files into a generated file. A path that
-// lands inside the project is read under ReadLinkedFile's rule, so it
-// must not lead into a Git folder either. Nor may the path name a file
-// Git ignores, such as .env, which a cloned repository can name before
-// the user creates it (see CheckIgnoredInclude).
+// project inside a larger repository can import a file above it, though
+// never into a Git folder, whose config can hold a remote URL with a
+// token (see inOuterGitFolder). It may not leave the project through a
+// link: a cloned repository can commit one to copy the user's own files
+// into a generated file. A path that lands inside the project is read
+// under ReadLinkedFile's rule, so it must not lead into a Git folder
+// either. Nor may the path name a file Git ignores, such as .env, which
+// a cloned repository can name before the user creates it (see
+// CheckIgnoredInclude).
 func ReadImportedFile(path, root string) ([]byte, error) {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -34,6 +38,9 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	}
 	inside := isWithin(realRoot, real)
 	if link == "" {
+		if !inside && inOuterGitFolder(realRoot, real) {
+			return nil, refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
+		}
 		if err := checkIgnoredFile(path, real); err != nil {
 			return nil, err
 		}
@@ -56,4 +63,92 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	// ReadLinkedFile, cleaning the path first, would not follow, so it
 	// reads where the path really leads.
 	return ReadLinkedFile(real, root)
+}
+
+// inOuterGitFolder reports whether real, a resolved path outside the
+// project at realRoot, lies in a Git folder: one inGitFolder finds by
+// its name, or any folder above real that Git would take for a Git
+// directory, such as a bare clone (`mirror.git`), a folder `git clone
+// --separate-git-dir` made, or the target of a `.git` link. A Git
+// directory that holds the project, as a bare clone holds the worktrees
+// added inside it, counts too, unless the path goes on into another
+// checkout there (see inGitDirHoldingProject).
+func inOuterGitFolder(realRoot, real string) bool {
+	if inGitFolder(realRoot, real) {
+		return true
+	}
+	for dir := real; !pathWithin(dir, realRoot); dir = filepath.Dir(dir) {
+		if looksLikeGitDir(dir) {
+			return true
+		}
+		if filepath.Dir(dir) == dir {
+			return false
+		}
+	}
+	return inGitDirHoldingProject(realRoot, real)
+}
+
+// inGitDirHoldingProject reports whether real lies in a Git directory
+// above the project at realRoot, but not in a checkout inside it: a
+// folder there with its own .git, as a worktree added inside a bare
+// clone has, is a work tree, not part of the Git directory.
+func inGitDirHoldingProject(realRoot, real string) bool {
+	for gitDir := filepath.Dir(realRoot); ; gitDir = filepath.Dir(gitDir) {
+		if pathWithin(gitDir, real) && looksLikeGitDir(gitDir) && !inCheckoutBelow(gitDir, real) {
+			return true
+		}
+		if filepath.Dir(gitDir) == gitDir {
+			return false
+		}
+	}
+}
+
+// inCheckoutBelow reports whether a folder between top and path is the
+// top of a checkout: its .git is a folder, or a file naming a Git
+// directory (see GitDirs).
+func inCheckoutBelow(top, path string) bool {
+	for dir := filepath.Dir(path); dir != top && pathWithin(top, dir); dir = filepath.Dir(dir) {
+		if _, _, ok := GitDirs(dir); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// looksLikeGitDir reports whether dir holds what Git looks for in a Git
+// directory: a HEAD file, or a link to a ref as an older repository may
+// keep, and either objects and refs folders or, for a linked worktree's,
+// a commondir file.
+func looksLikeGitDir(dir string) bool {
+	if !isHead(filepath.Join(dir, "HEAD")) {
+		return false
+	}
+	if isRegularFile(filepath.Join(dir, "commondir")) {
+		return true
+	}
+	return isDir(filepath.Join(dir, "objects")) && isDir(filepath.Join(dir, "refs"))
+}
+
+// isHead reports whether path is a file, or a link to a ref, which Git
+// reads as HEAD even while the ref does not exist yet.
+func isHead(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	if info.Mode()&fs.ModeSymlink == 0 {
+		return isRegularFile(path)
+	}
+	target, err := os.Readlink(path)
+	return err == nil && strings.HasPrefix(filepath.ToSlash(target), "refs/")
+}
+
+func isRegularFile(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
