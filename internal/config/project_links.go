@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -145,17 +144,21 @@ func CheckLinkedRead(path string, roots ...string) error {
 // be the one the check resolved, so a link swapped in between is refused
 // instead of read.
 func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
+	return ReadLinkedFileMax(path, 0, roots...)
+}
+
+// ReadLinkedFileMax is ReadLinkedFile with a byte limit, as
+// ReadRegularFile reads it, and with path in the refusal of a pipe or of
+// a file over the limit. See ReadRegularFile for limit.
+func ReadLinkedFileMax(path string, limit int64, roots ...string) ([]byte, error) {
 	real, err := linkedReadTarget(path, roots)
 	if err != nil {
 		return nil, err
 	}
-	// Only what an open can wait on is turned away here. Since Go 1.23
-	// a Windows reparse point that is no link, as a cloud drive uses for
-	// a file it keeps online, reports as irregular, yet it reads.
-	if info, err := os.Stat(real); err == nil && info.Mode()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) != 0 {
-		return nil, fmt.Errorf("read %s: it is a pipe or a device, not a file", path)
+	if info, err := os.Stat(real); err == nil && info.Mode()&irregularMode != 0 {
+		return nil, fmt.Errorf("read %s: %w", path, ErrNotRegularFile)
 	}
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +173,16 @@ func ReadLinkedFile(path string, roots ...string) ([]byte, error) {
 	if checked, err := os.Stat(real); err != nil || !os.SameFile(opened, checked) {
 		return nil, refuseRead(path, "refusing to read %s: it changed while it was read; run the command again", path)
 	}
-	return io.ReadAll(file)
+	data, err := readOpenFile(file, limit)
+	if err != nil && (errors.Is(err, ErrNotRegularFile) || isTooLarge(err)) {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return data, err
+}
+
+func isTooLarge(err error) bool {
+	_, ok := errors.AsType[*FileTooLargeError](err)
+	return ok
 }
 
 // linkedReadTarget returns where path lands once its links are followed,

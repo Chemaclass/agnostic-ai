@@ -115,7 +115,7 @@ func (s *Session) copySkillFiles(sk spec.Entry, dstDir string, skip func(rel str
 		if err != nil {
 			return fmt.Errorf("stat %s: %w", path, err)
 		}
-		data, err := os.ReadFile(path)
+		data, err := config.ReadRegularFile(path, 0)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

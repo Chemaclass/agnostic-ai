@@ -2,7 +2,6 @@ package spec
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -36,7 +35,7 @@ func resolveIncludes(body, root string) (string, error) {
 		if err := config.CheckIgnoredInclude(path); err != nil {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 		}
-		data, err := os.ReadFile(path)
+		data, err := ReadFile(path)
 		if err != nil {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 		}
