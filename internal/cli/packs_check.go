@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,7 +74,8 @@ func newPacksCheckCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			report, err := checkPackFolder(cmd.Context(), args[0], targets)
 			if err != nil {
-				return err
+				// A file or folder name can hold a control character.
+				return &plainError{msg: safeText(err.Error()), err: err}
 			}
 			if asJSON {
 				if err := writeIndentedJSON(cmd, report); err != nil {
@@ -115,6 +117,9 @@ func checkPackFolder(ctx context.Context, folder string, targets []string) (pack
 	root, err := os.Getwd()
 	if err != nil {
 		return report, fmt.Errorf("get current directory: %w", err)
+	}
+	if err := checkPackFilesAreReadable(source); err != nil {
+		return report, err
 	}
 	loaded, err := loadPackApplySource(ctx, source, root)
 	if err != nil {
@@ -169,6 +174,33 @@ func packCheckSource(arg string) (string, error) {
 	return abs, nil
 }
 
+// checkPackFilesAreReadable stops on a file the loader would wait on or
+// misread: a FIFO, a socket or a device, or a link that leads to one.
+// A link leaving the folder is refused by the link rule that follows.
+func checkPackFilesAreReadable(folder string) error {
+	return filepath.WalkDir(folder, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		mode := d.Type()
+		if mode&fs.ModeSymlink != 0 {
+			info, err := os.Stat(path)
+			if err != nil {
+				return nil
+			}
+			mode = info.Mode().Type()
+		}
+		if mode&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice|fs.ModeCharDevice|fs.ModeIrregular) != 0 {
+			rel, err := filepath.Rel(folder, path)
+			if err != nil {
+				rel = path
+			}
+			return fmt.Errorf("%s is not a regular file or folder, so the pack cannot be read", filepath.ToSlash(rel))
+		}
+		return nil
+	})
+}
+
 // packCheckFindings is every finding validate and lint report for the
 // pack: the parse checks first, then lint. A validate issue that lint
 // reports under the same code and path counts once.
@@ -176,7 +208,7 @@ func packCheckFindings(pack spec.Bundle, targets []string, folder string) []pack
 	entries := pack.All()
 	lint := collectLintFindings(targets, targetsSupportingKind, pack)
 	seen := map[string]bool{}
-	var out []packCheckFinding
+	out := []packCheckFinding{}
 	add := func(code, path, message string, severity lintSeverity) {
 		finding := packCheckFinding{
 			Code: code, Severity: severity, Path: packCheckPath(folder, path),
@@ -185,15 +217,14 @@ func packCheckFindings(pack spec.Bundle, targets []string, folder string) []pack
 		if finding.Path == "" {
 			finding.Path = "."
 		}
-		key := fmt.Sprintf("%s\x00%s\x00%s", finding.Code, finding.Path, finding.Message)
+		key := finding.Path + "\x00" + finding.Message
 		if !seen[key] {
 			seen[key] = true
 			out = append(out, finding)
 		}
 	}
-	covered := map[string]bool{}
 	for _, f := range lint {
-		covered[f.Code+"\x00"+packCheckPath(folder, f.Path)] = true
+		add(f.Code, f.Path, f.Message, f.Severity)
 	}
 	issues := shadowedSpecIssues(pack)
 	issues = append(issues, unparsedFrontmatterIssues(entries)...)
@@ -204,13 +235,7 @@ func packCheckFindings(pack spec.Bundle, targets []string, folder string) []pack
 		if code == "" {
 			code = issue.jsonCode
 		}
-		if code != "" && covered[code+"\x00"+packCheckPath(folder, issue.Path)] {
-			continue
-		}
 		add(code, issue.Path, issue.Message, lintError)
-	}
-	for _, f := range lint {
-		add(f.Code, f.Path, f.Message, f.Severity)
 	}
 	return out
 }

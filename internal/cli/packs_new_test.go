@@ -142,3 +142,46 @@ func TestPacksNew_PackInstallsWithPacksAddInAProject(t *testing.T) {
 		}
 	}
 }
+
+func TestPacksNew_TrailingSlashDoesNotFollowALink(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	outside := filepath.Join(dir, "outside")
+	if err := os.Mkdir(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, "lnk"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if out, err := runCLI(t, "packs", "new", "lnk/", "--name", "z"); err == nil {
+		t.Errorf("packs new through a link with a trailing slash succeeded\n%s", out)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Errorf("packs new wrote %d entries through the link", len(entries))
+	}
+}
+
+func TestPacksNew_HintsAreSafeAndInstallable(t *testing.T) {
+	testutil.TempCwd(t)
+	out, err := runCLI(t, "packs", "new", "her dir", "--name", "acme")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "packs add './her dir'") {
+		t.Errorf("the install hint is not a local folder source\n%s", out)
+	}
+	out, err = runCLI(t, "packs", "new", "q\x1b[2J/acme")
+	if err != nil {
+		t.Skipf("the platform refuses the folder name: %v", err)
+	}
+	if strings.ContainsAny(out, "\x1b\x07") {
+		t.Errorf("output holds a control character: %q", out)
+	}
+}
+
+func TestPacksNew_RefusesAFolderPacksCheckCouldNotRead(t *testing.T) {
+	testutil.TempCwd(t)
+	if out, err := runCLI(t, "packs", "new", ".hidden", "--name", "acme"); err == nil {
+		t.Errorf("packs new made a folder whose name packs check refuses\n%s", out)
+	}
+	mustNotExist(t, ".hidden")
+}

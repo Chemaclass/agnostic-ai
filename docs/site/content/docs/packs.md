@@ -69,7 +69,7 @@ agnostic-ai packs check ./agents-pack
 
 `packs new` writes a skill, an MCP server with [command candidates](@/docs/spec-format/mcps.md), and a README for your library's users. The folder must not exist or must be empty, and no existing file is replaced. The skill and the server take the folder's name; `--name` sets another one.
 
-`packs check` loads the folder with the same link rule as `packs add`, parses the specs as `validate` does, and prints the findings of `lint`. Then it lists for each tool the specs it gets from `sync` and the ones it leaves out, with the reason, so you can see that Cursor gets the server and the skill while Aider gets neither. Pass `--targets` to list some tools only. It exits 1 on an error finding or on a link that leaves the folder, and `--json` prints the same data. It writes nothing and runs no command from the pack. [CLI reference](@/docs/cli-reference/maintain.md#packs)
+`packs check` loads the folder with the same link rule as `packs add`, parses the specs as `validate` does, and prints the findings of `lint`. Then it lists for each tool the specs it gets from `sync` and the ones it leaves out, with the reason, so you can see that Cursor gets the server and the skill while Aider gets neither. Pass `--targets` to list some tools only. It exits 1 on an error finding, on a link that leaves the folder, or on a file such as a FIFO that cannot be read as a spec, and `--json` prints the same data. It writes nothing and runs no command from the pack. The folder name must be a valid pack name, so it cannot start with a dot. [CLI reference](@/docs/cli-reference/maintain.md#packs)
 
 ## List, update, remove
 

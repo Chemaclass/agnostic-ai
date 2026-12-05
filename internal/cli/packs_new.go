@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -42,9 +43,14 @@ func newPacksNewCmd() *cobra.Command {
 					return errs.Coded(errs.CodeFlagConflict, "the folder name %q is not a spec name; pass --name with lowercase letters, digits, and hyphens", safeText(name))
 				}
 			}
+			// packs check names the pack after its folder, as packs add does.
+			if err := validatePackName(filepath.Base(filepath.Clean(folder))); err != nil {
+				return errs.Coded(errs.CodeFlagConflict, "the folder name %q cannot name a pack: it must not start with a dot", safeText(filepath.Base(filepath.Clean(folder))))
+			}
 			files, err := writePackScaffold(folder, name)
 			if err != nil {
-				return err
+				// The folder name can hold a control character.
+				return &plainError{msg: safeText(err.Error()), err: err}
 			}
 			out := outputFor(cmd)
 			out.summaryf("created pack %s\n", safeText(folder))
@@ -55,8 +61,8 @@ func newPacksNewCmd() *cobra.Command {
 			if strings.HasPrefix(shown, "-") {
 				shown = "./" + shown
 			}
-			quoted := newRenderPathArg(shown)
-			out.summaryf("-> check it with `agnostic-ai packs check %s`, then install it with `agnostic-ai packs add %s`\n", quoted, packAddArg(quoted))
+			out.summaryf("-> check it with `agnostic-ai packs check %s`, then install it with `agnostic-ai packs add %s`\n",
+				safeText(newRenderPathArg(shown)), safeText(newRenderPathArg(packAddArg(shown))))
 			return nil
 		},
 	}
@@ -67,7 +73,7 @@ func newPacksNewCmd() *cobra.Command {
 // packAddArg is the folder as packs add reads it: a local folder starts
 // with ./, ../ or a slash.
 func packAddArg(folder string) string {
-	if isLocalSource(folder) || strings.HasPrefix(folder, "'") || strings.HasPrefix(folder, `"`) {
+	if isLocalSource(folder) {
 		return folder
 	}
 	return "./" + folder
@@ -129,14 +135,24 @@ agnostic-ai packs check ./path/to/this/folder
 // root that holds it, so no existing file is replaced and no path
 // leaves the folder. A failure removes what this call made.
 func writePackScaffold(folder, name string) (written []string, resultErr error) {
+	// A trailing slash makes Lstat follow a link, so it reads the clean path.
+	folder = filepath.Clean(folder)
 	info, err := os.Lstat(folder)
-	created := false
+	var createdDirs []string
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		for dir := folder; ; dir = filepath.Dir(dir) {
+			if _, err := os.Lstat(dir); err == nil || dir == filepath.Dir(dir) {
+				break
+			}
+			createdDirs = append(createdDirs, dir)
+		}
 		if err := os.MkdirAll(folder, 0o755); err != nil {
+			for _, dir := range createdDirs {
+				_ = os.Remove(dir)
+			}
 			return nil, fmt.Errorf("create %s: %w", safeText(folder), err)
 		}
-		created = true
 	case err != nil:
 		return nil, fmt.Errorf("%s: %w", safeText(folder), err)
 	case info.Mode()&fs.ModeSymlink != 0:
@@ -165,11 +181,11 @@ func writePackScaffold(folder, name string) (written []string, resultErr error) 
 		for _, file := range madeFiles {
 			_ = os.Remove(filepath.Join(folder, filepath.FromSlash(file)))
 		}
-		for i := len(madeDirs) - 1; i >= 0; i-- {
-			_ = os.Remove(filepath.Join(folder, filepath.FromSlash(madeDirs[i])))
+		for _, dir := range slices.Backward(madeDirs) {
+			_ = os.Remove(filepath.Join(folder, filepath.FromSlash(dir)))
 		}
-		if created {
-			_ = os.Remove(folder)
+		for _, dir := range createdDirs {
+			_ = os.Remove(dir)
 		}
 	}()
 	for _, file := range packScaffold(name) {

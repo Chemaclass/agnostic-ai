@@ -253,3 +253,63 @@ func TestPacksCheck_RefusesAnUnknownTarget(t *testing.T) {
 		t.Errorf("unknown target accepted\n%s", out)
 	}
 }
+
+func TestPacksCheck_ErrorsHoldNoControlCharacters(t *testing.T) {
+	makePackCheckFixture(t)
+	writeFile(t, "pack/mcps/b\x1b[32mG.yaml", "name: [unterminated\n")
+	_, err := runCLI(t, "packs", "check", "pack")
+	if err == nil {
+		t.Fatal("a broken spec passed")
+	}
+	if strings.ContainsAny(err.Error(), "\x1b\x07") {
+		t.Errorf("error holds a control character: %q", err)
+	}
+	if err := os.Symlink("/etc/passwd", "pack/skills/guide/a\x1b[31mRED"); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := runCLI(t, "packs", "check", "pack"); err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") {
+		t.Errorf("link error holds a control character or passed: %v", err)
+	}
+	_, err = runCLI(t, "packs", "check", "missing\x1b[2J")
+	if err == nil || strings.ContainsAny(err.Error(), "\x1b\x07") {
+		t.Errorf("folder error holds a control character or passed: %v", err)
+	}
+}
+
+func TestPacksCheck_ReportsEachFindingOnce(t *testing.T) {
+	makePackCheckFixture(t)
+	writeFile(t, "pack/hooks/h.yaml", "name: h\ndescription: Bad event\non: after-edit\ncommand: echo hi\n")
+	report := runPackCheckJSONAllowFailure(t, "pack")
+	seen := map[string]bool{}
+	for _, f := range report.Findings {
+		key := f.Path + "\x00" + f.Message
+		if seen[key] {
+			t.Errorf("finding reported twice: %s %s", f.Path, f.Message)
+		}
+		seen[key] = true
+	}
+	if len(report.Findings) == 0 {
+		t.Error("the fixture reports no finding")
+	}
+}
+
+func TestPacksCheck_JSONListsNoFindingsAsAnEmptyList(t *testing.T) {
+	makePackCheckFixture(t)
+	out, err := runCLI(t, "packs", "check", "pack", "--json", "--targets", "claude")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if !strings.Contains(out, `"findings": []`) {
+		t.Errorf("findings is not an empty list\n%s", out)
+	}
+}
+
+func runPackCheckJSONAllowFailure(t *testing.T, args ...string) packCheckJSON {
+	t.Helper()
+	out, _ := runCLI(t, append([]string{"packs", "check"}, append(args, "--json")...)...)
+	var report packCheckJSON
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, out)
+	}
+	return report
+}
