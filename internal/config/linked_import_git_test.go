@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -134,13 +135,23 @@ func TestReadImportedFile_ReadsAFileAboveTheProjectOutsideAGitFolder(t *testing.
 
 // A project may be a worktree added inside a bare clone: the clone's
 // files above it are refused, while a sibling worktree's still inline.
+// Git builds the layout, so Git accepts each worktree when asked whether
+// it ignores a file there.
 func TestReadImportedFile_RefusesTheGitDirectoryHoldingTheProject(t *testing.T) {
-	bare := filepath.Join(t.TempDir(), "repo.git")
-	fakeGitDir(t, bare)
-	writeFile(t, filepath.Join(bare, "main", ".git"), "gitdir: "+filepath.Join(bare, "worktrees", "main")+"\n")
-	writeFile(t, filepath.Join(bare, "feature", ".git"), "gitdir: "+filepath.Join(bare, "worktrees", "feature")+"\n")
-	writeFile(t, filepath.Join(bare, "feature", "docs", "notes.md"), "Shared conventions.\n")
+	tmp := t.TempDir()
+	seed := filepath.Join(tmp, "seed")
+	gitRun(t, tmp, "init", "-q", "-b", "main", seed)
+	writeFile(t, filepath.Join(seed, "docs", "notes.md"), "Shared conventions.\n")
+	gitRun(t, seed, "add", ".")
+	gitRun(t, seed, "commit", "-q", "-m", "seed")
+	bare := filepath.Join(tmp, "repo.git")
+	gitRun(t, tmp, "clone", "-q", "--bare", seed, bare)
+	gitRun(t, bare, "config", "remote.origin.url", "https://token@example.com/repo.git")
+	gitRun(t, bare, "worktree", "add", "-q", "main", "main")
+	gitRun(t, bare, "worktree", "add", "-q", "-b", "feature", "feature", "main")
 	testutil.Chdir(t, filepath.Join(bare, "main"))
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
 
 	assertImportRefusedAsGit(t, filepath.Join("..", "config"))
 	assertImportRefusedAsGit(t, filepath.Join("..", "info", "..", "config"))
