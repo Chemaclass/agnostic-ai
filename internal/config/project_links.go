@@ -644,6 +644,9 @@ func withinAny(roots []string, path string) bool {
 	return false
 }
 
+// InGitFolder is inGitFolder for a caller that resolves path itself.
+func InGitFolder(root, path string) bool { return inGitFolder(root, path) }
+
 // inGitFolder reports whether path, already resolved, lies in a folder
 // Git treats as .git (see GitDirName), such as a vendored or sibling clone's,
 // or in the Git directory of the checkout at root, which a linked
