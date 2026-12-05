@@ -3465,8 +3465,10 @@ replaced by - and a leading @ dropped.
 
 --add installs the named packages' packs as local folder packs and
 records the package and version in agnostic.packs.lock, as packs add
-does. It refuses a pack with hooks unless --allow-hooks is given, and a
-pack name that another installed pack holds. Run agnostic-ai sync
+does. It refuses a pack name that another installed pack holds. It also
+refuses, unless --allow-hooks is given, a pack holding hooks,
+environments, settings, or agents, skills or commands with hooks, since
+those run commands or change what agents may run. Run agnostic-ai sync
 afterwards.
 
 Usage:
@@ -3485,7 +3487,7 @@ Examples:
 
 Flags:
       --add strings   Install the pack of each named package (Composer or npm name)
-      --allow-hooks   Let --add install a pack that holds hooks
+      --allow-hooks   Let --add install a pack that holds hooks, environments or settings
   -h, --help          help for discover
       --json          Print the packs as JSON
 
@@ -3510,7 +3512,7 @@ Examples:
 
 Flags:
       --add strings   Install the pack of each named package (Composer or npm name)
-      --allow-hooks   Let --add install a pack that holds hooks
+      --allow-hooks   Let --add install a pack that holds hooks, environments or settings
       --json          Print the packs as JSON
 
 Global Flags:
@@ -3588,7 +3590,9 @@ is not.
 A Git pack is installed at its recorded commit, even if its tag or
 branch has moved. With --latest it moves to the newest commit of its
 recorded tag or branch and the lockfile records that commit. A local
-pack is copied again as it is now.
+pack is copied again as it is now. A pack from packs discover --add is
+copied again from its installed package, and the old and new package
+version are printed: install your dependencies first.
 
 Usage:
   agnostic-ai packs update [<name>] [flags]

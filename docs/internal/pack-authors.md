@@ -51,7 +51,7 @@ In `package.json`:
 {"agnostic-ai": {"pack": "agents/pack"}}
 ```
 
-The folder is a path inside the package, with no `..`, leading slash, or part starting with `-`, and every file the pack needs stays inside it. Make sure the package archive includes it: Composer's `archive.exclude` and npm's `files` can leave it out. The pack is named after the package, `acme/lib` and `@acme/lib` both becoming `acme-lib`; add `"name": "acme"` next to `"pack"` to choose another name of letters, digits, `.`, `_` and `-`. `discover` lists every hook and MCP server command of the pack, and `--add` refuses a pack with hooks unless the user passes `--allow-hooks`, so a pack without hooks is easier to adopt.
+The folder is a path inside the package, with no `..`, leading slash, or part starting with `-`, and every file the pack needs stays inside it. Make sure the package archive includes it: Composer's `archive.exclude` and npm's `files` can leave it out. The pack is named after the package, `acme/lib` and `@acme/lib` both becoming `acme-lib`; add `"name": "acme"` next to `"pack"` to choose another name of letters, digits, `.`, `_` and `-`. `discover` lists every MCP server command of the pack and what its hooks, environments, settings, and frontmatter `hooks:` run. `--add` refuses a pack holding any of those unless the user passes `--allow-hooks`, so a pack of skills, rules and MCP servers is easier to adopt.
 
 ## Versioning
 

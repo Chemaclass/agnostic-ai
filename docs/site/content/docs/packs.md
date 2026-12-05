@@ -45,11 +45,11 @@ agnostic-ai packs discover --add acme/lib
 agnostic-ai sync
 ```
 
-It reads `vendor/composer/installed.json` and `node_modules/.package-lock.json`, then each package's own `composer.json` or `package.json`. It runs no package manager and fetches nothing. For each pack it prints the package, the installed version, the pack folder, the specs it holds by kind, and every hook and MCP server command, since those run on your machine. `--json` prints the same report.
+It reads `vendor/composer/installed.json` and `node_modules/.package-lock.json`, then each package's own `composer.json` or `package.json`. It runs no package manager and fetches nothing. For each pack it prints the package, the installed version, the pack folder, the specs it holds by kind, every MCP server command, and what each hook, environment, settings spec, and agent, skill or command with `hooks:` runs or allows, since those run on your machine. `--json` prints the same report.
 
-`--add <package>` installs a pack as a local folder pack, named after the package with `/` replaced by `-` and a leading `@` dropped (`acme/lib` and `@acme/lib` become `acme-lib`). Its lockfile entry records the package and version, and `packs list` shows them. `--add` stops on a pack that holds hooks until you pass `--allow-hooks`, and on a pack name another installed pack or another named package already holds. Name several packages with `--add a,b` or a repeated `--add`; there is no form that adds every pack.
+`--add <package>` installs a pack as a local folder pack, named after the package with `/` replaced by `-` and a leading `@` dropped (`acme/lib` and `@acme/lib` become `acme-lib`). Its lockfile entry records the package and version, and `packs list` shows them. `--add` stops on a pack holding any of those specs until you pass `--allow-hooks`, and on a pack name another installed pack or another named package already holds, letter case aside. Name several packages with `--add a,b` or a repeated `--add`; there is no form that adds every pack.
 
-After `composer update` or `npm update`, run `packs update`: it copies the pack again and prints the old and new version. It stops when the package moved its pack folder or added a hook, and names the `packs discover --add` command to run after you review it.
+After `composer update` or `npm update`, run `packs update`: it copies the pack again and prints the old and new version. It stops when the package moved its pack folder or changed what its hooks, environments or settings run, and names the `packs discover --add` command to run after you review it. On a fresh clone it installs the recorded version as it is and stops on such specs in any other version.
 
 A fresh clone has no `vendor/` or `node_modules/`. Install your dependencies first, then the packs, then sync:
 
@@ -64,7 +64,7 @@ A Composer path repository or `npm link` installs the package as a link to a fol
 <details>
 <summary>What discover refuses</summary>
 
-Install records come with the project, so `discover` checks what they name. It refuses an install path that is absolute or leads outside the project, a package name or version that Composer or npm do not write, a record over 32 MiB, and a manifest over 1 MiB. It refuses a pack folder that holds `..`, starts with a slash, a drive letter, or `-`, or is a link that leads outside the package, and a pack holding a link that leads outside the pack. A refused package prints with `!` and its reason. A record that cannot be read prints its reason and makes `discover` exit 1. Characters a terminal would act on are printed escaped.
+Install records come with the project, so `discover` checks what they name. It refuses an install path that is absolute or leads outside the project, a package name or version that Composer or npm do not write, a record over 32 MiB, and a manifest over 1 MiB. It refuses a package folder that links to the project, a folder holding it, or its `.git` or `.agnostic-ai` folder. It refuses a pack folder that holds `..` or `.git`, starts with a slash, a drive letter, or `-`, or is a link, and a pack holding a link that leads outside the pack or a file that is not a regular file, such as a pipe. A refused package prints with `!` and its reason. A record that cannot be read prints its reason and makes `discover` exit 1. Characters a terminal would act on are printed escaped.
 
 Only top-level packages of `node_modules` are read, and only the Composer 2 record in `vendor/`. A custom `vendor-dir` is not read.
 

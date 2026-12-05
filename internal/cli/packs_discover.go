@@ -58,8 +58,10 @@ replaced by - and a leading @ dropped.
 
 --add installs the named packages' packs as local folder packs and
 records the package and version in agnostic.packs.lock, as packs add
-does. It refuses a pack with hooks unless --allow-hooks is given, and a
-pack name that another installed pack holds. Run agnostic-ai sync
+does. It refuses a pack name that another installed pack holds. It also
+refuses, unless --allow-hooks is given, a pack holding hooks,
+environments, settings, or agents, skills or commands with hooks, since
+those run commands or change what agents may run. Run agnostic-ai sync
 afterwards.`,
 		Example: `  # List the packs your dependencies ship
   agnostic-ai packs discover
@@ -86,7 +88,7 @@ afterwards.`,
 		},
 	}
 	cmd.Flags().StringSliceVar(&opts.add, "add", nil, "Install the pack of each named package (Composer or npm name)")
-	cmd.Flags().BoolVar(&opts.allowHooks, "allow-hooks", false, "Let --add install a pack that holds hooks")
+	cmd.Flags().BoolVar(&opts.allowHooks, "allow-hooks", false, "Let --add install a pack that holds hooks, environments or settings")
 	cmd.Flags().BoolVar(&opts.json, "json", false, "Print the packs as JSON")
 	cmd.MarkFlagsMutuallyExclusive("add", "json")
 	return cmd
@@ -147,7 +149,9 @@ func init() {
 	npmManager.packages = npmPackages
 }
 
-func dependencyManagers() []*dependencyManager { return []*dependencyManager{composerManager, npmManager} }
+func dependencyManagers() []*dependencyManager {
+	return []*dependencyManager{composerManager, npmManager}
+}
 
 func managerOf(pkg string) *dependencyManager {
 	for _, m := range dependencyManagers() {
@@ -167,7 +171,11 @@ type installedPackage struct {
 	dir     string
 }
 
+// discoveredHook is a spec that makes an agent run a command or changes
+// what it may run: a hook, frontmatter hooks of an agent, skill or
+// command, an environment, or settings. --allow-hooks covers them all.
 type discoveredHook struct {
+	Kind           string `json:"kind"`
 	Name           string `json:"name"`
 	Command        string `json:"command"`
 	CommandWindows string `json:"commandWindows,omitempty"`
@@ -255,7 +263,7 @@ func discoverPacks(root string) discoverReport {
 	}
 	byName := map[string][]int{}
 	for i, p := range report.Packs {
-		byName[p.Name] = append(byName[p.Name], i)
+		byName[strings.ToLower(p.Name)] = append(byName[strings.ToLower(p.Name)], i)
 	}
 	for _, same := range byName {
 		for _, i := range same {
@@ -376,7 +384,7 @@ func recordedFolder(joined, raw string) (string, error) {
 // writes, so none reaches the output, the lockfile, or a command.
 func checkInstalledPackage(pkg installedPackage) error {
 	if !pkg.manager.owns(pkg.name) {
-		return fmt.Errorf("%s is not a %s package name", strconv.Quote(pkg.name), pkg.manager.name)
+		return fmt.Errorf("%s is not a package name %s writes", strconv.Quote(pkg.name), pkg.manager.name)
 	}
 	if pkg.version != "" && !dependencyVersion.MatchString(pkg.version) {
 		return fmt.Errorf("version %s is not a package version", strconv.Quote(pkg.version))
@@ -428,6 +436,18 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 	if info, err := os.Stat(realDir); err != nil || !info.IsDir() {
 		return pack, false, nil
 	}
+	// A link to the project, or to a folder holding it, would make the
+	// project's own files the package; a link into its Git or agnostic-ai
+	// folder would copy those.
+	if _, holds := pathBelow(realDir, realRoot); holds {
+		return pack, false, fmt.Errorf("%s links to a folder that holds the project", pkg.dir)
+	}
+	if rel, inside := pathBelow(realRoot, realDir); inside {
+		top, _, _ := strings.Cut(strings.ToLower(filepath.ToSlash(rel)), "/")
+		if top == ".git" || top == ".agnostic-ai" {
+			return pack, false, fmt.Errorf("%s links into %s", pkg.dir, top)
+		}
+	}
 	data, err := readBoundedFile(filepath.Join(realDir, pkg.manager.manifest), realDir, discoverManifestLimit)
 	if errors.Is(err, fs.ErrNotExist) {
 		return pack, false, nil
@@ -451,7 +471,8 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 		return pack, true, errors.New(`the agnostic-ai declaration must be {"pack": "<folder>"}`)
 	}
 	folder := strings.TrimRight(*decl.Pack, "/")
-	if strings.ContainsFunc(folder, func(r rune) bool { return !strconv.IsPrint(r) }) || checkSourceFolder(folder) != nil {
+	if strings.ContainsFunc(folder, func(r rune) bool { return !strconv.IsPrint(r) }) || checkSourceFolder(folder) != nil ||
+		slices.ContainsFunc(strings.Split(folder, "/"), func(part string) bool { return strings.EqualFold(part, ".git") }) {
 		return pack, true, fmt.Errorf("pack folder %s is not a folder inside the package", strconv.Quote(*decl.Pack))
 	}
 	name := strings.ReplaceAll(strings.TrimPrefix(pkg.name, "@"), "/", "-")
@@ -487,10 +508,19 @@ func inspectPackage(root string, pkg installedPackage) (discoveredPack, bool, er
 	if rel, inside := pathBelow(realDir, realPack); !inside || rel == "." {
 		return pack, true, fmt.Errorf("pack folder %s is a link that leads outside the package", folder)
 	}
+	// packs add copies the folder by its name, and a copy does not
+	// follow a folder that is a link.
+	if realPack != filepath.Join(realDir, filepath.FromSlash(folder)) {
+		rel, _ := pathBelow(realDir, realPack)
+		return pack, true, fmt.Errorf("pack folder %s is a link to %s; declare that folder instead", folder, filepath.ToSlash(rel))
+	}
 	if info, err := os.Stat(realPack); err != nil || !info.IsDir() {
 		return pack, true, fmt.Errorf("pack folder %s is not a folder", folder)
 	}
 	if err := checkClonedPackLinks(pack.Folder, realPack); err != nil {
+		return pack, true, err
+	}
+	if err := checkRegularPackFiles(realPack); err != nil {
 		return pack, true, err
 	}
 	bundle, err := spec.LoadLayered([]spec.Layer{{
@@ -518,12 +548,7 @@ func describePack(pack *discoveredPack, bundle spec.Bundle) {
 		}
 		slices.Sort(pack.Kinds[kind])
 	}
-	pack.Hooks = []discoveredHook{}
-	for _, e := range bundle.Hooks {
-		command, _ := e.Meta["command"].(string)
-		windows, _ := e.Meta["commandWindows"].(string)
-		pack.Hooks = append(pack.Hooks, discoveredHook{Name: e.Name, Command: command, CommandWindows: windows})
-	}
+	pack.Hooks = runningSpecs(bundle)
 	pack.Servers = []discoveredServer{}
 	for _, e := range bundle.MCPs {
 		url, _ := e.Meta["url"].(string)
@@ -548,6 +573,81 @@ func stringList(v any) []string {
 	return out
 }
 
+// runningSpecs lists the specs of bundle that make an agent run a
+// command or change what it may run, with what they run.
+func runningSpecs(bundle spec.Bundle) []discoveredHook {
+	hooks := []discoveredHook{}
+	for _, e := range bundle.Hooks {
+		command, ok := e.Meta["command"].(string)
+		windows, _ := e.Meta["commandWindows"].(string)
+		if !ok {
+			command = specJSON(e.Meta)
+		}
+		hooks = append(hooks, discoveredHook{Kind: "hook", Name: e.Name, Command: command, CommandWindows: windows})
+	}
+	for kind, entries := range map[string][]spec.Entry{"agent": bundle.Agents, "skill": bundle.Skills, "command": bundle.Commands} {
+		for _, e := range entries {
+			if e.Meta["hooks"] != nil {
+				hooks = append(hooks, discoveredHook{Kind: kind, Name: e.Name, Command: specJSON(e.Meta["hooks"])})
+			}
+		}
+	}
+	for kind, entries := range map[string][]spec.Entry{"environment": bundle.Environments, "settings": bundle.Settings} {
+		for _, e := range entries {
+			hooks = append(hooks, discoveredHook{Kind: kind, Name: e.Name, Command: specJSON(e.Meta)})
+		}
+	}
+	slices.SortFunc(hooks, func(a, b discoveredHook) int {
+		return strings.Compare(a.Kind+"\x00"+a.Name, b.Kind+"\x00"+b.Name)
+	})
+	return hooks
+}
+
+// specJSON is v as compact JSON with sorted keys, without the name and
+// description of a spec, which run nothing.
+func specJSON(v any) string {
+	if m, ok := v.(map[string]any); ok {
+		m = maps.Clone(m)
+		delete(m, "name")
+		delete(m, "description")
+		v = m
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(data)
+}
+
+func (h discoveredHook) label() string {
+	if h.Kind == "hook" {
+		return "hook " + printableArg(h.Name)
+	}
+	if h.Kind == "environment" || h.Kind == "settings" {
+		return h.Kind + " " + printableArg(h.Name)
+	}
+	return h.Kind + " " + printableArg(h.Name) + " hooks"
+}
+
+// checkRegularPackFiles refuses a pipe, socket or device in the pack,
+// which a copy would wait on.
+func checkRegularPackFiles(pack string) error {
+	return filepath.WalkDir(pack, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() && !info.Mode().IsRegular() {
+			rel, _ := filepath.Rel(pack, path)
+			return fmt.Errorf("%s is not a regular file", filepath.ToSlash(rel))
+		}
+		return nil
+	})
+}
+
 // readBoundedFile reads path when it resolves to a regular file inside
 // within, at most limit bytes. A missing file is fs.ErrNotExist.
 func readBoundedFile(path, within string, limit int64) ([]byte, error) {
@@ -560,7 +660,7 @@ func readBoundedFile(path, within string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if _, inside := pathBelow(realWithin, real); !inside {
-		return nil, errors.New("it is a link that leads outside " + filepath.Base(realWithin))
+		return nil, errors.New("it is a link that leads outside " + realWithin)
 	}
 	info, err := os.Stat(real)
 	if err != nil {
@@ -595,7 +695,7 @@ func printDiscoverReport(out io.Writer, report discoverReport) {
 		_, _ = fmt.Fprintln(out, "no install records found; install your dependencies first (composer install, npm ci).")
 		return
 	}
-	if len(report.Packs) == 0 && len(report.Refused) == 0 {
+	if len(report.Packs) == 0 && len(report.Refused) == 0 && len(report.Errors) == 0 {
 		_, _ = fmt.Fprintln(out, "no installed package declares an agnostic-ai pack.")
 	}
 	src := defaultLayerSources()
@@ -612,9 +712,9 @@ func printDiscoverReport(out io.Writer, report discoverReport) {
 			}
 		}
 		for _, h := range p.Hooks {
-			_, _ = fmt.Fprintf(out, "  hook %s: %s\n", printableArg(h.Name), printableArg(h.Command))
+			_, _ = fmt.Fprintf(out, "  %s: %s\n", h.label(), printableArg(h.Command))
 			if h.CommandWindows != "" {
-				_, _ = fmt.Fprintf(out, "  hook %s on Windows: %s\n", printableArg(h.Name), printableArg(h.CommandWindows))
+				_, _ = fmt.Fprintf(out, "  %s on Windows: %s\n", h.label(), printableArg(h.CommandWindows))
 			}
 		}
 		for _, s := range p.Servers {
@@ -653,8 +753,9 @@ func printableList(items []string) string {
 }
 
 // printDiscoverJSON prints report as JSON. Values read from a pack keep
-// their characters, but the C1 controls and DEL, which encoding/json
-// leaves as they are and a terminal may act on, are escaped.
+// their characters, but DEL, the C1 controls and the bidirectional
+// controls, which encoding/json leaves as they are and a terminal may act
+// on, are escaped.
 func printDiscoverJSON(out io.Writer, report discoverReport) error {
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
@@ -662,7 +763,7 @@ func printDiscoverJSON(out io.Writer, report discoverReport) error {
 	}
 	var b strings.Builder
 	for _, r := range string(data) {
-		if r == 0x7f || (r >= 0x80 && r <= 0x9f) {
+		if r == 0x7f || (r >= 0x80 && r <= 0x9f) || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) {
 			_, _ = fmt.Fprintf(&b, `\u%04x`, r)
 			continue
 		}
@@ -689,13 +790,13 @@ func addDiscoveredPacks(ctx context.Context, root string, report discoverReport,
 		}
 		pack, problem := pickDiscoveredPack(report, want, opts.allowHooks)
 		if problem == "" {
-			if other, taken := names[pack.Name]; taken {
+			if other, taken := names[strings.ToLower(pack.Name)]; taken {
 				problem = fmt.Sprintf("its pack name %s is also the name of the pack of %s; add one of them", pack.Name, other)
 			}
 		}
 		if problem == "" {
 			for _, p := range lock.Packs {
-				if p.Name == pack.Name && p.Package != pack.Package {
+				if strings.EqualFold(p.Name, pack.Name) && (p.Name != pack.Name || p.Package != pack.Package) {
 					problem = fmt.Sprintf("a pack named %s is already installed from %s; remove it with `agnostic-ai packs remove %s` first", pack.Name, printableArg(p.Source), pack.Name)
 				}
 			}
@@ -704,13 +805,16 @@ func addDiscoveredPacks(ctx context.Context, root string, report discoverReport,
 			problems = append(problems, shownPackage(want)+": "+problem)
 			continue
 		}
-		names[pack.Name] = pack.Package
+		names[strings.ToLower(pack.Name)] = pack.Package
 		chosen = append(chosen, pack)
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("packs discover --add: %s", strings.Join(problems, "; "))
 	}
 	for _, pack := range chosen {
+		if pack.Outside != "" {
+			_, _ = fmt.Fprintf(out, "! %s links outside the project; packs update skips it, so run this command again after %s\n", pack.Package, managerOf(pack.Package).install)
+		}
 		if err := addPack(ctx, root, pack.Folder, pack.Name, packOrigin{Package: pack.Package, Version: pack.Version}, out); err != nil {
 			return err
 		}
@@ -724,7 +828,7 @@ func pickDiscoveredPack(report discoverReport, want string, allowHooks bool) (di
 			continue
 		}
 		if len(p.Hooks) > 0 && !allowHooks {
-			return p, fmt.Sprintf("the pack holds hooks (%s), which run in your agent sessions; review them with packs discover and pass --allow-hooks", printableList(p.Kinds[defaultLayerSources().Hooks]))
+			return p, fmt.Sprintf("the pack holds specs that run commands or change what agents may run (%s); review them with packs discover and pass --allow-hooks", runningLabels(p.Hooks))
 		}
 		return p, ""
 	}
@@ -810,21 +914,39 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	case pack.Folder != p.Source:
 		return "", fmt.Errorf("%s now keeps its pack in %s; run `%s`", p.Package, pack.Folder, again)
 	}
-	// On a fresh clone there is no installed pack to compare with: the
-	// lockfile entry says the project took this pack as it is.
+	// What runs commands must match the installed pack. On a fresh clone
+	// there is none: the lockfile entry says the project took the
+	// recorded version, so only another version is refused.
+	var accepted []discoveredHook
 	dest := filepath.Join(root, packsDir, p.Name)
-	if !dirExists(dest) {
-		return pack.Version, nil
+	if dirExists(dest) {
+		installed, err := spec.LoadLayered([]spec.Layer{{
+			Name: layerNamePackPrefix + p.Name, Root: dest, Sources: defaultLayerSources(), RuleRoot: root, ReadRoot: dest,
+		}})
+		if err == nil {
+			accepted = runningSpecs(installed)
+		}
+	} else if pack.Version == p.Version {
+		accepted = pack.Hooks
 	}
-	installed, _ := spec.LoadLayered([]spec.Layer{{
-		Name: layerNamePackPrefix + p.Name, Root: dest, Sources: defaultLayerSources(), RuleRoot: root, ReadRoot: dest,
-	}})
+	var changed []discoveredHook
 	for _, hook := range pack.Hooks {
-		if !slices.ContainsFunc(installed.Hooks, func(e spec.Entry) bool { return e.Name == hook.Name }) {
-			return "", fmt.Errorf("%s %s adds the hook %s; review it with `agnostic-ai packs discover`, then run `%s --allow-hooks`", p.Package, pack.Version, printableArg(hook.Name), again)
+		if !slices.Contains(accepted, hook) {
+			changed = append(changed, hook)
 		}
 	}
+	if len(changed) > 0 {
+		return "", fmt.Errorf("%s %s changes specs that run commands (%s); review them with `agnostic-ai packs discover`, then run `%s --allow-hooks`", p.Package, pack.Version, runningLabels(changed), again)
+	}
 	return pack.Version, nil
+}
+
+func runningLabels(hooks []discoveredHook) string {
+	labels := make([]string, len(hooks))
+	for i, h := range hooks {
+		labels[i] = h.label()
+	}
+	return strings.Join(labels, ", ")
 }
 
 // dependencyLabel is the package and version packs list prints after
