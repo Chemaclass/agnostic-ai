@@ -332,6 +332,11 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	}
 	if inspect != nil {
 		if err := inspect(project, shadow, rec); err != nil {
+			// A file the stopped run meant to write is missing from the
+			// copy: the run's own error says why, as the import's does.
+			if runErr != nil && errors.Is(err, fs.ErrNotExist) {
+				return rec, runErr
+			}
 			return rec, err
 		}
 	}
@@ -743,7 +748,7 @@ func (c previewCopier) copyDir(from, to string) error {
 				}
 				return nil
 			}
-			if d != nil && d.IsDir() && errors.Is(err, fs.ErrPermission) {
+			if locksPreviewCopy && d != nil && d.IsDir() && errors.Is(err, fs.ErrPermission) && !c.sourceCopy {
 				return c.lockDir(from, to, path, d)
 			}
 			return err
@@ -776,6 +781,9 @@ func (c previewCopier) copyDir(from, to string) error {
 		if err != nil {
 			if c.skipsSourceReadError(path, err) {
 				return nil
+			}
+			if locksPreviewCopy && errors.Is(err, fs.ErrPermission) && !c.sourceCopy && rel != "." {
+				return c.lockListedDir(filepath.Dir(path), filepath.Dir(target))
 			}
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -831,7 +839,7 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 		if c.skipsSourceReadError(from, err) {
 			return nil
 		}
-		if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Path == from && errors.Is(err, fs.ErrPermission) {
+		if pathErr, ok := errors.AsType[*os.PathError](err); ok && locksPreviewCopy && !c.sourceCopy && pathErr.Path == from && errors.Is(err, fs.ErrPermission) {
 			return lockedPreviewFile(to, info.Mode().Perm())
 		}
 		return err
@@ -840,11 +848,19 @@ func (c previewCopier) copyFile(from, to string, info os.FileInfo) error {
 	return nil
 }
 
+// locksPreviewCopy is set where a file mode can make a file or folder
+// unreadable to its owner, so the copy can hold one that is unreadable
+// in the same way. On Windows a mode only sets the read-only flag, and
+// the copy stops on an unreadable file as before.
+const locksPreviewCopy = runtime.GOOS != "windows"
+
 // lockedPreviewFile puts at to, in place of a file the user cannot read,
-// an empty file with the same permissions. A reader of it in the copy
-// then fails as a reader of the file does in the project, and no text
-// of it reaches the copy.
+// an empty file with the same permissions, less any read permission: an
+// access list can deny a read its mode allows. A reader of it in the
+// copy then fails as a reader of the file does in the project, and no
+// text of it reaches the copy.
 func lockedPreviewFile(to string, perm fs.FileMode) error {
+	perm &^= 0o444
 	f, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return fmt.Errorf("%s: %w", to, err)
@@ -859,7 +875,8 @@ func lockedPreviewFile(to string, perm fs.FileMode) error {
 }
 
 // lockDir gives the folder the walk from from to to holds at path, which
-// the user cannot list, the same permissions in the copy, empty. A walk
+// the user cannot list, the same permissions in the copy, empty, less
+// any read permission, as lockedPreviewFile does. A walk
 // of the copy then fails there as a walk of the project does, and one
 // that never goes there, as the import's walks never follow a folder
 // link, does not fail at all.
@@ -876,8 +893,44 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 	if copied, ok := c.dirs[path]; !ok || copied != target {
 		return filepath.SkipDir
 	}
-	if err := os.Chmod(target, info.Mode().Perm()); err != nil {
+	if err := os.Chmod(target, info.Mode().Perm()&^0o444); err != nil {
 		return adapters.TargetError(target, err)
+	}
+	return filepath.SkipDir
+}
+
+// lockListedDir gives the copy at to of dir, a folder the user can list
+// but not enter, its entries by name and kind, empty, and dir's own
+// permissions less any search permission. A walk of the copy then lists the same names and fails on
+// opening one as a walk of the project does. It skips the rest of dir.
+func (c previewCopier) lockListedDir(dir, to string) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	for _, e := range entries {
+		at := filepath.Join(to, e.Name())
+		if _, err := os.Lstat(at); err == nil {
+			continue
+		}
+		switch {
+		case e.Type()&fs.ModeSymlink != 0:
+			err = c.linkToNothing(filepath.Join(dir, e.Name()), at)
+		case e.IsDir():
+			err = os.Mkdir(at, 0o700)
+		case e.Type().IsRegular():
+			err = lockedPreviewFile(at, 0o600)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := os.Chmod(to, info.Mode().Perm()&^0o111); err != nil {
+		return adapters.TargetError(to, err)
 	}
 	return filepath.SkipDir
 }
@@ -1161,6 +1214,15 @@ func removeImportPreviewDir(dir string) {
 		!strings.HasPrefix(filepath.Base(dir), importPreviewDirPrefix) {
 		return
 	}
+	// The copy can hold folders its owner cannot list or enter (see
+	// lockDir), and a run can write into one. Open them up first; the
+	// walk follows no link, so nothing outside the copy changes.
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(path, 0o700)
+		}
+		return nil
+	})
 	_ = os.RemoveAll(dir)
 }
 

@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +28,10 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		// folder when it starts with "out/", made unreadable; a trailing
 		// slash makes it a folder.
 		locked string
-		links  map[string]string
+		// mode is the mode locked gets, 000 when unset.
+		mode  fs.FileMode
+		files map[string]string
+		links map[string]string
 		// stops holds the start of the message both end with, or "".
 		stops string
 	}{
@@ -48,6 +53,17 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 			stops: "read .claude/rules/p.md: open .claude/rules/p.md: permission denied"},
 		{name: "folder the nested search walks", source: "codex", locked: "pkg/locked/",
 			stops: "open pkg/locked: permission denied"},
+		{name: "folder that lists but does not open, holding a file no importer reads", source: "codex",
+			locked: "pkg/", mode: 0o644, files: map[string]string{"pkg/a.txt": "a\n"}},
+		{name: "folder that lists but does not open, holding a nested instructions file", source: "codex",
+			locked: "pkg/", mode: 0o644, files: map[string]string{"pkg/AGENTS.md": "Nested\n"},
+			stops: "read pkg/AGENTS.md: open pkg/AGENTS.md: permission denied"},
+		{name: "folder that lists but does not open, holding a folder the search walks", source: "codex",
+			locked: "pkg/", mode: 0o644, files: map[string]string{"pkg/sub/AGENTS.md": "Nested\n"},
+			stops: "open pkg/sub: permission denied"},
+		{name: "spec folder that opens but does not list, which the import writes into", source: "claude",
+			locked: ".agnostic-ai/rules/", mode: 0o100, files: map[string]string{".claude/rules/p.md": "Rule p\n"},
+			stops: "write .agnostic-ai/rules/p.md: open .agnostic-ai/rules/p.md: permission denied"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -65,9 +81,17 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 					writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
 				}
 				writeFile(t, filepath.Join(root, "private", "keep.txt"), "kept\n")
+				for p, text := range tc.files {
+					writeFile(t, place(p), text)
+				}
 				at := place(strings.TrimSuffix(tc.locked, "/"))
 				if strings.HasSuffix(tc.locked, "/") {
-					writeFile(t, filepath.Join(at, "AGENTS.md"), "Locked notes "+linkedMarker+"\n")
+					if tc.files == nil {
+						writeFile(t, filepath.Join(at, "AGENTS.md"), "Locked notes "+linkedMarker+"\n")
+					}
+					if err := os.MkdirAll(at, 0o755); err != nil {
+						t.Fatal(err)
+					}
 				} else {
 					writeFile(t, at, "Locked text "+linkedMarker+"\n")
 				}
@@ -81,7 +105,7 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 					}
 					testutil.SymlinkOrSkip(t, target, from)
 				}
-				if err := os.Chmod(at, 0); err != nil {
+				if err := os.Chmod(at, tc.mode); err != nil {
 					t.Fatal(err)
 				}
 				// Registered after the temp folders, so it runs before their removal.
@@ -97,5 +121,55 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 				t.Fatalf("the preview ends with %v, want %q as the import", err, tc.stops)
 			}
 		})
+	}
+}
+
+// A run can leave in the copy a folder its owner cannot list, such as a
+// spec folder of mode 0300 the import wrote into. The copy is removed
+// all the same.
+func TestRemoveImportPreviewDir_RemovesAFolderItCannotList(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root lists a folder of mode 0300")
+	}
+	dir, err := os.MkdirTemp("", importPreviewDirPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(dir, "project", ".agnostic-ai", "rules")
+	writeFile(t, filepath.Join(locked, "p.md"), "Rule p\n")
+	if err := os.Chmod(locked, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chmod(locked, 0o700)
+		_ = os.RemoveAll(dir)
+	})
+	removeImportPreviewDir(dir)
+	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("the preview copy is still there: %v", err)
+	}
+}
+
+// The open of a file can fail although its mode lets its owner read it,
+// as when an access list denies the read. The copy must still hold it
+// as a file nobody reads, so a reader there fails as in the project.
+func TestLockedPreviewFile_HoldsNoReadPermission(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	to := filepath.Join(t.TempDir(), "f")
+	if err := lockedPreviewFile(to, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(to, 0o600) })
+	info, err := os.Stat(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got&0o444 != 0 {
+		t.Fatalf("the copy of an unreadable file has mode %v, readable", got)
+	}
+	if _, err := os.ReadFile(to); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("a read of the copy ends with %v, want permission denied", err)
 	}
 }
