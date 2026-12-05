@@ -180,3 +180,114 @@ func TestLocalImportGuardSave_RefusesAnOverlayLinkedOutOfTheProject(t *testing.T
 		t.Errorf("the guard read the linked text: %q", prior.data)
 	}
 }
+
+// A real import reads no file through a folder link that leads to a
+// folder Git ignores, at a place no importer opens by name: the search
+// for nested config does not follow it. The preview copy
+// must not hold such a link as a plain folder, or the diff prints a
+// nested entry file the import never reads (#4575). A link to a folder
+// Git keeps gives the same plan as before: the nested file at its own
+// path, not under the link.
+func TestImportPreview_KeepsAFolderLinkToAnIgnoredFolderAsALink(t *testing.T) {
+	for _, tc := range []struct{ label, name, config, wantRule string }{
+		{label: "ignored", name: "ignored"},
+		// A setting that is not a path, such as a model, does not
+		// make the link one an importer opens by name.
+		{label: "ignored with a model named like the link", name: "ignored", config: "outputs:\n  codex:\n    model: sub\n"},
+		{label: "kept", name: "kept", wantRule: "kept.md"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			root, _ := nativeLinkProject(t)
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex]\n"+tc.config)
+			writeFile(t, filepath.Join(root, ".gitignore"), ".env\nignored/\n")
+			writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")
+			writeFile(t, filepath.Join(root, tc.name, "AGENTS.md"), "Nested folder notes.\n")
+			testutil.SymlinkOrSkip(t, tc.name, filepath.Join(root, "sub"))
+
+			var err error
+			out := captureStdout(t, func() { _, err = runCLI(t, "import", "codex", "--dry-run", "--diff") })
+			if err != nil {
+				t.Fatalf("preview: %v", err)
+			}
+			if strings.Contains(out, "rules/sub.md") {
+				t.Errorf("the preview followed the folder link:\n%s", out)
+			}
+			if tc.wantRule == "" && strings.Contains(out, "Nested folder notes") {
+				t.Errorf("the preview printed text the import does not read:\n%s", out)
+			}
+			if tc.wantRule != "" && !strings.Contains(out, "rules/"+tc.wantRule) {
+				t.Errorf("the preview lost the nested file at its own path:\n%s", out)
+			}
+		})
+	}
+}
+
+// A folder link to a folder Git ignores at a place an importer opens by
+// name, such as a leading part of a configured rules folder or a spec
+// folder, is read through by a real import, so the preview copies it as
+// before and its plan matches the import's.
+func TestImportPreview_CopiesAnIgnoredFolderLinkAnImporterOpensByName(t *testing.T) {
+	cases := []struct {
+		name, source, config, link, target string
+		files                              map[string]string
+		// want is a plan line, or with absent set one the plan must
+		// not hold.
+		want   string
+		absent bool
+	}{
+		{
+			name: "rules folder below a scope", source: "windsurf",
+			config: "outputs:\n  windsurf:\n    rules-dir: docs/rules\n",
+			link:   "pkg/docs", target: "../ignored/d",
+			files: map[string]string{"ignored/d/rules/w.md": "Linked rule.\n"},
+			want:  "create    .agnostic-ai/rules/pkg/w.md",
+		},
+		{
+			name: "rules folder at the root", source: "windsurf",
+			config: "outputs:\n  windsurf:\n    rules-dir: docs/rules\n",
+			link:   "docs", target: "ignored/d",
+			files: map[string]string{"ignored/d/rules/w.md": "Linked rule.\n"},
+			want:  "create    .agnostic-ai/rules/w.md",
+		},
+		{
+			name: "file an output names", source: "ellipsis",
+			config: "outputs:\n  ellipsis:\n    review-file: ci/review.yaml\n",
+			link:   "ci", target: "ignored/ci",
+			files: map[string]string{"ignored/ci/review.yaml": "ellipsis:\n  kind: code_review\n  name: api-review\nreviewers:\n  - name: bugs\n    claude_code:\n      prompt: Find bugs.\n"},
+			want:  "create    .agnostic-ai/reviews/",
+		},
+		{
+			name: "spec folder", source: "codex",
+			link: ".agnostic-ai/rules", target: "../ignored/r",
+			files: map[string]string{"ignored/r/pkg.md": "Old rule.\n", "pkg/AGENTS.md": "Nested notes.\n"},
+			// The existing spec is read through the link and skipped,
+			// so the plan neither replaces it nor stops.
+			want: "replace   .agnostic-ai/rules/pkg.md", absent: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := nativeLinkProject(t)
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude, codex, windsurf, ellipsis]\n"+tc.config)
+			writeFile(t, filepath.Join(root, ".gitignore"), ".env\nignored/\n")
+			writeFile(t, filepath.Join(root, "AGENTS.md"), "# Root notes\n")
+			for rel, body := range tc.files {
+				writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), body)
+			}
+			link := filepath.Join(root, filepath.FromSlash(tc.link))
+			if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			testutil.SymlinkOrSkip(t, filepath.FromSlash(tc.target), link)
+
+			var err error
+			out := captureStdout(t, func() { _, err = runCLI(t, "import", tc.source, "--dry-run", "--diff") })
+			if err != nil {
+				t.Fatalf("preview: %v\n%s", err, out)
+			}
+			if strings.Contains(out, tc.want) == tc.absent {
+				t.Errorf("want %q absent=%v in the plan:\n%s", tc.want, tc.absent, out)
+			}
+		})
+	}
+}
