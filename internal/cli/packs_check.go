@@ -158,11 +158,11 @@ func packCheckSource(arg string) (string, error) {
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		hint := ""
+		// A Git source is not printed, since a token can ride in it.
 		if strings.Contains(arg, "://") || strings.HasPrefix(arg, "git@") {
-			hint = "; packs check reads a local folder, so clone the repository first"
+			return "", errors.New("packs check: the argument is a Git source, not a readable folder; packs check reads a local folder, so clone the repository first")
 		}
-		return "", fmt.Errorf("packs check: %s is not a readable folder%s: %w", safeText(arg), hint, err)
+		return "", fmt.Errorf("packs check: %s is not a readable folder: %w", safeText(arg), err)
 	}
 	if !info.IsDir() {
 		return "", fmt.Errorf("packs check: %s is a file, not a pack folder", safeText(arg))

@@ -65,8 +65,9 @@ func checkSourceFolder(folder string) error {
 	if sourceHasQuery(folder) {
 		return errors.New("the folder after // must not hold ?, #, %3F or %23; name a folder inside the repository, as in host/org/repo//agents/pack")
 	}
+	// The folder is not printed: a token can ride in it in any spelling.
 	refuse := func(why string) error {
-		return fmt.Errorf("folder %q after // %s; name a folder inside the repository, as in host/org/repo//agents/pack", folder, why)
+		return fmt.Errorf("the folder after // %s; name a folder inside the repository, as in host/org/repo//agents/pack", why)
 	}
 	if folder == "" {
 		return refuse("is empty")
@@ -101,9 +102,9 @@ func checkSourceFolder(folder string) error {
 // repository root, and refused when it leads outside the pack.
 func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, into string) (string, error)) (string, error) {
 	repo, folder, hasFolder := splitSourceFolder(source)
-	// A lockfile written before packs add refused such a source may hold
-	// a credential, which no refusal below may print.
-	shown := maskSourcePassword(source)
+	// A token can ride in any part of the path or the folder, which no
+	// refusal below may print.
+	shown := maskSourcePath(source)
 	if !hasFolder {
 		sha, err := fetch(repo, dest)
 		if err != nil {
@@ -136,15 +137,17 @@ func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, int
 		return "", &packRefusedError{err}
 	}
 	if err := os.Rename(pack, dest); err != nil {
-		return "", fmt.Errorf("%s: move the folder %s into the pack: %w", shown, folder, err)
+		return "", fmt.Errorf("%s: move the folder after // into the pack: %w", shown, err)
 	}
 	return sha, nil
 }
 
 // resolveSourceFolder returns the real path of folder in the repository
-// cloned at clone. source names the repository in a refusal. A repository can hold a link named like the folder
-// that points anywhere on disk, so the resolved path must stay inside
-// the clone.
+// cloned at clone. source names the repository in a refusal, as
+// maskSourcePath shows it; the folder is not printed, since a token can
+// ride in it. A repository can hold a link named like the folder that
+// points anywhere on disk, so the resolved path must stay inside the
+// clone.
 func resolveSourceFolder(clone, folder, source string) (string, error) {
 	realClone, err := filepath.EvalSymlinks(clone)
 	if err != nil {
@@ -152,20 +155,20 @@ func resolveSourceFolder(clone, folder, source string) (string, error) {
 	}
 	pack, err := filepath.EvalSymlinks(filepath.Join(realClone, filepath.FromSlash(folder)))
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", &plainError{msg: fmt.Sprintf("%s: the repository has no folder %s", source, folder), err: err}
+		return "", &plainError{msg: source + ": the repository has no such folder as the one after //", err: err}
 	}
 	if err != nil {
-		return "", &plainError{msg: fmt.Sprintf("%s: cannot read the folder %s", source, folder), err: err}
+		return "", &plainError{msg: source + ": cannot read the folder after //", err: err}
 	}
 	if _, inside := pathBelow(realClone, pack); !inside {
-		return "", fmt.Errorf("%s: the folder %s is a link that leads outside the repository", source, folder)
+		return "", fmt.Errorf("%s: the folder after // is a link that leads outside the repository", source)
 	}
 	info, err := os.Stat(pack)
 	if err != nil {
-		return "", &plainError{msg: fmt.Sprintf("%s: cannot read the folder %s", source, folder), err: err}
+		return "", &plainError{msg: source + ": cannot read the folder after //", err: err}
 	}
 	if !info.IsDir() {
-		return "", fmt.Errorf("%s: %s is a file in the repository, not a folder", source, folder)
+		return "", fmt.Errorf("%s: the folder after // is a file in the repository, not a folder", source)
 	}
 	return pack, nil
 }

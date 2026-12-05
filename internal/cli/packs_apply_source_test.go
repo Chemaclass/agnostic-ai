@@ -178,7 +178,7 @@ func TestPacksApply_ABadGitFolderIsRefusedBeforeGitRuns(t *testing.T) {
 		t.Run(folder, func(t *testing.T) {
 			source := "github.com/acme/lib//" + folder
 			_, err := loadPackApplySource(t.Context(), source, t.TempDir())
-			if err == nil || !strings.HasPrefix(err.Error(), "packs apply: folder") || !strings.Contains(err.Error(), "after //") {
+			if err == nil || !strings.HasPrefix(err.Error(), "packs apply: the folder after //") || (folder != "" && strings.Contains(err.Error(), folder)) {
 				t.Fatalf("err = %v, want the folder refusal of packs add naming packs apply", err)
 			}
 			if _, _, err := packApplySourceIdentity(source, t.TempDir()); err == nil {
@@ -275,14 +275,14 @@ func TestPacksApply_AGitFolderTheRepositoryLacksIsRefused(t *testing.T) {
 	remote := newGitPackRemote(t)
 	remote.commitFolder("v1")
 	clone := checkoutFixtureRemote(t, remote)
-	for folder, want := range map[string]string{"sub/missing": "no folder sub/missing", "README.md": "a file in the repository"} {
+	for folder, want := range map[string]string{"sub/missing": "no such folder as the one after //", "README.md": "a file in the repository"} {
 		origin, err := parsePackApplyOrigin("github.com/acme/lib//"+folder, t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}
 		_, err = selectPackApplyFolder(origin, clone)
-		if err == nil || !strings.HasPrefix(err.Error(), "packs apply: ") || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: err = %v, want a refusal naming packs apply and %q", folder, err, want)
+		if err == nil || !strings.HasPrefix(err.Error(), "packs apply: ") || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), folder) {
+			t.Errorf("%s: err = %v, want a refusal naming packs apply and %q and not the folder", folder, err, want)
 		}
 	}
 }

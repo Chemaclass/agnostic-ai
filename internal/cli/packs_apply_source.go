@@ -98,7 +98,7 @@ func parsePackApplyOrigin(source, root string) (packApplyOrigin, error) {
 		}
 		origin.remote, origin.ref = gitSourceURL(repo), ref
 		origin.name = derivePackName(remote)
-		origin.shown, origin.written = maskSourcePassword(remote), repo
+		origin.shown, origin.written = maskSourcePath(remote), repo
 		identity := "git\x00" + origin.remote + "\x00" + ref
 		if hasFolder {
 			origin.folder = strings.TrimRight(folder, "/")

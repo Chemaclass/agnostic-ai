@@ -210,7 +210,7 @@ func TestGitClone_AFailedCloneHidesTheExitStatus(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-such-repo")
 	_, err := gitClone(t.Context(), "file://"+filepath.ToSlash(missing), "", filepath.Join(t.TempDir(), "dest"))
 	var exit *exec.ExitError
-	if err == nil || err.Error() != "git clone failed (see the git output above)" || !errors.As(err, &exit) {
+	if err == nil || !strings.HasPrefix(err.Error(), "git clone of ") || !strings.Contains(err.Error(), "does not appear to be a git repository") || !errors.As(err, &exit) {
 		t.Errorf("gitClone of a missing repository: %v", err)
 	}
 }

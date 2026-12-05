@@ -1,0 +1,3 @@
+### General
+
+- When a Git source fails, `packs add` and `packs update` no longer let Git print the repository path. They print one message that names the source by its scheme, user part and host, with `***` for the path, and Git's reason, so a token written in the path as `;token=...`, double encoded, in full-width characters or as a plain path segment no longer reaches the terminal. Git's progress lines no longer show. `packs add TOKEN@host`, with no path, is refused as a user name before Git runs, and `packs update` refuses a recorded commit that is not a commit hash without printing it (#4653).
