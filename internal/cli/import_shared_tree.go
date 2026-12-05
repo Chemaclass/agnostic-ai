@@ -626,6 +626,9 @@ func checkFlatSkillAssets(src, dst string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
+		if path != src && config.GitDirName(entry.Name()) {
+			return skipCloneHistory(entry.IsDir())
+		}
 		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || config.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
 			return nil
 		}

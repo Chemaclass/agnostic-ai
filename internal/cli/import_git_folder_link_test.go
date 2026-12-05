@@ -112,25 +112,46 @@ func gitFolderFiles(t *testing.T, root string) []string {
 	return files
 }
 
-// A skill that is its own clone still imports, without its history.
-func TestImport_KeepsImportingASkillThatIsItsOwnClone(t *testing.T) {
-	silence(t)
-	isolateGit(t)
-	root := t.TempDir()
-	gitInit(t, root)
-	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
-	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
-	writeFile(t, filepath.Join(root, ".claude/skills/s/SKILL.md"), "---\nname: s\ndescription: d\n---\nBody.\n")
-	gitInit(t, filepath.Join(root, ".claude", "skills", "s"))
-	testutil.Chdir(t, root)
+// A skill or rules folder that is its own clone still imports, without
+// its history.
+func TestImport_KeepsImportingAFolderThatIsItsOwnClone(t *testing.T) {
+	skill := "---\nname: s\ndescription: d\n---\nBody.\n"
+	for _, tc := range []struct {
+		name, tool, clone, spec string
+		existing                map[string]string
+	}{
+		{name: "claude skill", tool: "claude", clone: ".claude/skills/s", spec: ".agnostic-ai/skills/s"},
+		{name: "codex skill", tool: "codex", clone: ".agents/skills/s", spec: ".agnostic-ai/skills/s"},
+		{name: "codex skill merged into a spec", tool: "codex", clone: ".agents/skills/s", spec: ".agnostic-ai/skills/s",
+			existing: map[string]string{".agnostic-ai/skills/s/SKILL.md": skill}},
+		{name: "claude rules folder", tool: "claude", clone: ".claude/rules", spec: ".agnostic-ai/rules"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			silence(t)
+			isolateGit(t)
+			root := t.TempDir()
+			gitInit(t, root)
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+			writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+			if strings.Contains(tc.clone, "skills") {
+				writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "SKILL.md"), skill)
+			} else {
+				writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "x.md"), "Rule x\n")
+			}
+			for rel, body := range tc.existing {
+				writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), body)
+			}
+			gitInit(t, filepath.Join(root, filepath.FromSlash(tc.clone)))
+			// A branch named like a spec file, which a walk for .md finds.
+			writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), ".git", "refs", "heads", "notes.md"), "0\n")
+			testutil.Chdir(t, root)
 
-	if _, err := runCLI(t, "import", "claude"); err != nil {
-		t.Fatalf("import stopped on a skill that is its own clone: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(root, ".agnostic-ai", "skills", "s", "SKILL.md")); err != nil {
-		t.Fatalf("the skill was not imported: %v", err)
-	}
-	if _, err := os.Lstat(filepath.Join(root, ".agnostic-ai", "skills", "s", ".git")); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("the import copied the skill's history: %v", err)
+			if _, err := runCLI(t, "import", tc.tool); err != nil {
+				t.Fatalf("import stopped on a folder that is its own clone: %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(tc.spec), ".git")); !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("the import copied the clone's history: %v", err)
+			}
+		})
 	}
 }
