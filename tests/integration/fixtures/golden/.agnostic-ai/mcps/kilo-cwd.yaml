@@ -1,0 +1,4 @@
+name: kilo-cwd
+targets: [kilo]
+command: ./server
+cwd: tools/mcp

@@ -88,10 +88,11 @@ Kilo's slash-command path ([workflows](https://github.com/Kilo-Org/kilocode/blob
 Servers merge into the `mcp` map of `kilo.jsonc` (not the deprecated `mcpServers`).
 
 - Stdio sets `type: "local"`, joins `command` and `args` into one `command` array, and uses `environment` for env vars.
+- `cwd` (Kilo 7.8.36) sets a stdio server's working directory, and Kilo resolves a relative path from the workspace. `x-kilo.cwd` wins over the portable `cwd`. On a remote server it has no effect, so sync leaves it out with a note.
 - Remote sets `type: "remote"` with `url` and `headers`. `oauth: false` turns off automatic OAuth.
 - `disabled: true` writes `"enabled": false`. An enabled server gets no key.
 - `timeout` takes a whole number from 1 to `9007199254740991` milliseconds for either type. Sync reports an invalid value and leaves out the key, so Kilo uses its default timeout.
-- `x-kilo` can override `timeout` and `oauth`.
+- `x-kilo` can override `timeout`, `oauth` and `cwd`.
 - `sync` keeps your keys in `kilo.jsonc`. It reads JSONC, as Kilo documents, but drops comments and trailing commas with a warning.
 
 ## Hooks
