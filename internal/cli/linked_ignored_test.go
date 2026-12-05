@@ -79,3 +79,43 @@ func TestSync_StopsOnALinkToAnIgnoredFileSpelledWithALookAlikeLetter(t *testing.
 		t.Error("AGENTS.md holds the ignored file's text")
 	}
 }
+
+// A repository made on Linux can commit a link under a decomposed name,
+// café.md with the accent as a letter of its own. Git on macOS looks the
+// precomposed name up in its index, which does not hold it, so an ignore
+// line matching that name makes Git report the tracked link as one it
+// ignores, like a link the user made (#4583). Where Git does not
+// precompose names, it finds the link in its index itself and sync
+// stops all the same.
+func TestSync_StopsOnATrackedLinkGitReportsAsIgnored(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file links need privileges on Windows")
+	}
+	const decomposed, precomposed = "café.md", "café.md"
+	for label, line := range map[string]string{"line naming the link": ".agnostic-ai/rules/" + precomposed, "line for the folder": ".agnostic-ai/rules/*"} {
+		t.Run(label, func(t *testing.T) {
+			root := testutil.TempCwd(t)
+			silence(t)
+			gitInit(t, root)
+			git(t, root, "config", "core.precomposeunicode", "true")
+			writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [codex]\n")
+			writeFile(t, filepath.Join(root, ".gitignore"), ".env\n"+line+"\n")
+			writeFile(t, filepath.Join(root, ".env"), linkedMarker+"\n")
+			file := ".agnostic-ai/rules/" + decomposed
+			testutil.SymlinkOrSkip(t, filepath.Join("..", "..", ".env"), filepath.Join(root, filepath.FromSlash(file)))
+			// As a clone checks it out: the index keeps the name as committed.
+			git(t, root, "-c", "core.precomposeunicode=false", "add", "-f", file)
+			if index := git(t, root, "ls-files", "-z", "--", ".agnostic-ai"); !strings.Contains(index, decomposed) {
+				t.Skipf("the disk does not keep the decomposed name: the index holds %q", index)
+			}
+
+			err := runSync(t, "--gitignore=off")
+			if _, ok := errors.AsType[*config.LinkRefusal](err); !ok || !strings.Contains(err.Error(), "Git ignores") {
+				t.Fatalf("want a refusal saying Git ignores the target, got %v", err)
+			}
+			if data, _ := os.ReadFile(filepath.Join(root, "AGENTS.md")); strings.Contains(string(data), linkedMarker) {
+				t.Error("AGENTS.md holds the ignored file's text")
+			}
+		})
+	}
+}

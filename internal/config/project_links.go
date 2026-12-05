@@ -220,10 +220,13 @@ func linkedReadTarget(path string, roots []string) (string, error) {
 // pack, is the user's own. Like the rest of the rule, it covers files,
 // not the folders above them. Each path is asked of the innermost
 // repository holding it, so a tracked file is never ignored, and outside
-// a work tree, or without Git, nothing is. When Git fails inside a work
-// tree, the link is refused (see gitquery.IgnoredOrFail). Git runs only
-// when a link is followed, once per path in a run, or once per
-// repository for the links PrimeLinkedReads was given.
+// a work tree, or without Git, nothing is. A link Git says it ignores
+// is also looked for in the index, since Git on macOS reports a tracked
+// link as ignored when the index spells its accents another way (see
+// gitquery.TrackedOnDisk). When Git fails inside a work tree, the link
+// is refused (see gitquery.IgnoredOrFail). Git runs only when a link is
+// followed, once per path in a run, or once per repository for the
+// links PrimeLinkedReads was given.
 func checkIgnoredTarget(path, abs, real string) error {
 	real, entry, ok := linkAndTarget(abs, real)
 	if !ok {
@@ -238,6 +241,13 @@ func checkIgnoredTarget(path, abs, real string) error {
 	}
 	if ignored, err = gitquery.IgnoredOrFail(filepath.Dir(entry), entry); err != nil {
 		return couldNotCheck(path, entry, err)
+	}
+	if ignored {
+		tracked, err := gitquery.TrackedOnDisk(entry)
+		if err != nil {
+			return couldNotCheck(path, entry, err)
+		}
+		ignored = !tracked
 	}
 	if !ignored {
 		return refuseRead(path, "refusing to read %s: it is a link to %s, which Git ignores and may hold secrets; replace it with a copy of the file", path, real)
