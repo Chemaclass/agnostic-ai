@@ -458,20 +458,23 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 	for _, path := range candidates {
 		candidate := path
 		if len(confined) > 0 && confined[0] {
-			resolved, err := canonicalHookPath(path)
+			// A preview copy holds a plain file where a link leads into
+			// a folder it leaves out, so the project's script is asked
+			// first, as the real run asks it.
+			if original, ok := config.PreviewOriginal(path); ok {
+				if originalDir, ok := config.PreviewOriginal(dir); ok {
+					_, err := confinedHookScript(path, original, originalDir)
+					if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+						return nil, 0, false, err
+					}
+				}
+			}
+			resolved, err := confinedHookScript(path, path, dir)
 			if IsAbsent(err) {
 				continue
 			}
 			if err != nil {
-				return nil, 0, false, fmt.Errorf("%s: %w", path, err)
-			}
-			root, err := canonicalHookPath(dir)
-			if err != nil {
-				return nil, 0, false, fmt.Errorf("%s: %w", dir, err)
-			}
-			relative, err := filepath.Rel(root, resolved)
-			if err != nil || !fs.ValidPath(filepath.ToSlash(relative)) {
-				return nil, 0, false, config.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
+				return nil, 0, false, err
 			}
 			path = resolved
 		}
@@ -484,6 +487,28 @@ func findHookScriptBodyIn(dir, basename, target, sourceTool string, confined ...
 		}
 	}
 	return nil, 0, false, nil
+}
+
+// confinedHookScript returns where the script at file, named path,
+// resolves, and refuses one that resolves outside the scripts folder
+// dir. A missing script is an error IsAbsent reports.
+func confinedHookScript(path, file, dir string) (string, error) {
+	resolved, err := canonicalHookPath(file)
+	if IsAbsent(err) {
+		return "", err
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	root, err := canonicalHookPath(dir)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", dir, err)
+	}
+	relative, err := filepath.Rel(root, resolved)
+	if err != nil || !fs.ValidPath(filepath.ToSlash(relative)) {
+		return "", config.RefuseRead(path, "refusing to read %s: the shared hook script resolves outside the scripts directory, to %s; replace it with a copy of the file", path, resolved)
+	}
+	return resolved, nil
 }
 
 func canonicalHookPath(path string) (string, error) {
