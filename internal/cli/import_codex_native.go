@@ -586,7 +586,7 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 			return nil
 		}
 		target := filepath.Join(dst, rel)
-		if info.IsDir() || !info.Mode().IsRegular() || isSyncBackup(path) {
+		if info.IsDir() || !info.Mode().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		if _, err := os.Stat(target); err == nil {
@@ -614,7 +614,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		if !entry.Type().IsRegular() || isSyncBackup(path) {
+		if !entry.Type().IsRegular() || config.ReadsAsLink(path) || isSyncBackup(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(src, path)
