@@ -680,10 +680,11 @@ func printNoteLine(w io.Writer, format string, args ...any) {
 }
 
 // lineBreaker reports a character that ends or rewrites a terminal line:
-// a control character, or one of the Unicode line and paragraph
-// separators, which unicode.IsControl leaves out.
+// a control character, one of the Unicode line and paragraph separators,
+// or a bidi control, which unicode.IsControl leaves out.
 func lineBreaker(r rune) bool {
-	return unicode.IsControl(r) || r == '\U00002028' || r == '\U00002029'
+	return unicode.IsControl(r) || r == '\U00002028' || r == '\U00002029' ||
+		(r >= '\U0000202a' && r <= '\U0000202e') || (r >= '\U00002066' && r <= '\U00002069')
 }
 
 func escapeNoteLine(text string) string {

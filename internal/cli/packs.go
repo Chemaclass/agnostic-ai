@@ -347,7 +347,7 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	if err := ensureManagedGitignore(root); err != nil {
 		return fmt.Errorf("packs add: gitignore: %w", err)
 	}
-	packsStatusf(out, "✓ %s %s; run agnostic-ai sync to write its specs to your tools\n", verb, name)
+	packsStatusf(out, "✓ %s %s; run agnostic-ai sync to write its specs to your tools\n", verb, printableArg(name))
 	return nil
 }
 
@@ -385,7 +385,7 @@ func runPacksRemove(root, name string, out io.Writer) error {
 	if err := writePacksLock(context.Background(), root, lock); err != nil {
 		return err
 	}
-	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", name)
+	packsStatusf(out, "✓ removed %s; run agnostic-ai sync to remove its files\n", printableArg(name))
 	return nil
 }
 
@@ -409,7 +409,7 @@ func runPacksList(root string, out io.Writer) error {
 			_, _ = fmt.Fprintf(out, "%s\t%s@%s", printableArg(p.Name), printableArg(maskSourcePassword(p.Source)), printableArg(ref))
 		}
 		if p.Sha != "" {
-			_, _ = fmt.Fprintf(out, " (%s)", short(p.Sha))
+			_, _ = fmt.Fprintf(out, " (%s)", printableArg(short(p.Sha)))
 		}
 		_, _ = fmt.Fprintln(out, dependencyLabel(p))
 	}
@@ -729,11 +729,11 @@ func packsStatusf(out io.Writer, format string, a ...any) {
 func reportPackUpdate(out io.Writer, p packEntry, sha string) {
 	switch {
 	case p.Sha != "" && sha != "" && p.Sha != sha:
-		packsStatusf(out, "✓ updated %s from %s to %s\n", p.Name, short(p.Sha), short(sha))
+		packsStatusf(out, "✓ updated %s from %s to %s\n", printableArg(p.Name), printableArg(short(p.Sha)), short(sha))
 	case sha != "":
-		packsStatusf(out, "✓ updated %s at %s\n", p.Name, short(sha))
+		packsStatusf(out, "✓ updated %s at %s\n", printableArg(p.Name), short(sha))
 	default:
-		packsStatusf(out, "✓ updated %s\n", p.Name)
+		packsStatusf(out, "✓ updated %s\n", printableArg(p.Name))
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -312,5 +313,165 @@ func TestErrorText_AParseErrorNamesAFileWithControlsQuoted(t *testing.T) {
 		if !strings.Contains(text, `\x1b`) {
 			t.Errorf("%v does not show the name quoted:\n%q", args, text)
 		}
+	}
+}
+
+func TestLint_ALineBreakInAPathCannotStartAFakeLine(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets:\n  - claude\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai", "AGNOSTIC_AI.md"), "# rules\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai", "skills", "a\n✓ fake line from a pack", "SKILL.md"), "---\ndescription: d\n---\nbody\n")
+
+	out, _ := runCLI(t, "lint")
+
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.HasPrefix(line, "✓ fake line") {
+			t.Errorf("a file name made the line %q:\n%s", line, out)
+		}
+	}
+}
+
+func TestGraph_MermaidAndDOTKeepTheNameAsTheirOwnQuotingWritesIt(t *testing.T) {
+	hostilePackProject(t)
+
+	for _, format := range []string{"mermaid", "dot"} {
+		out, err := runCLI(t, "graph", "--format", format)
+		if err != nil {
+			t.Fatalf("graph --format %s: %v\n%s", format, err, out)
+		}
+		if !strings.Contains(out, strconv.Quote(hostileFullName+" (rule)")) {
+			t.Errorf("graph --format %s quotes the name a second time:\n%s", format, out)
+		}
+	}
+}
+
+func TestSync_ADuplicateNameWarningQuotesThePaths(t *testing.T) {
+	root := hostilePackProject(t)
+	writeFile(t, filepath.Join(root, "shared", "rules", hostileFullName+".md"), "---\nname: same\ndescription: d\n---\nfirst\n")
+	writeFile(t, filepath.Join(root, "shared", "rules", "zz.md"), "---\nname: same\ndescription: d\n---\nsecond\n")
+	if out, err := runCLI(t, "packs", "add", "./shared", "--name", "shared"); err != nil {
+		t.Fatalf("packs add: %v\n%s", err, out)
+	}
+
+	for _, args := range [][]string{{"sync"}, {"validate"}} {
+		out, _ := runCLI(t, args...)
+		wantNoRawControl(t, strings.Join(args, " "), out)
+		if !strings.Contains(out, "duplicate rule name") {
+			t.Fatalf("%v printed no duplicate warning:\n%q", args, out)
+		}
+	}
+}
+
+func TestSyncCheck_TheDiffAndGitHubLinesQuoteANameWithControls(t *testing.T) {
+	root := hostilePackProject(t)
+	for _, args := range [][]string{{"sync", "--check", "--diff"}, {"sync", "--dry-run", "--diff"}, {"sync", "--check", "--format=github"}} {
+		out, _ := runDryRun(t, args...)
+		wantNoRawControl(t, strings.Join(args, " "), out)
+	}
+
+	if out, err := runDryRun(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	rule := filepath.Join(root, ".claude", "rules", hostileFullName+".md")
+	if err := os.WriteFile(rule, []byte("edited by hand\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"sync", "--check", "--diff"}, {"sync", "--check", "--format=github"}} {
+		out, _ := runDryRun(t, args...)
+		wantNoRawControl(t, strings.Join(args, " ")+" after an edit", out)
+		if !strings.Contains(out, `\x1b`) {
+			t.Errorf("%v does not show the name quoted:\n%q", args, out)
+		}
+	}
+}
+
+func TestPacks_APackNamedWithControlsIsQuotedWhereItIsReported(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "agnostic-ai.yaml"), "version: 1\ntargets:\n  - claude\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai", "AGNOSTIC_AI.md"), "# rules\n")
+	writeFile(t, filepath.Join(root, "shared", "rules", "x.md"), "---\ndescription: d\n---\nbody\n")
+	name := "p" + hostileName
+
+	for _, args := range [][]string{
+		{"packs", "add", "./shared", "--name", name},
+		{"packs", "add", "./shared", "--name", name},
+		{"packs", "update"},
+		{"list"},
+		{"status"},
+		{"packs", "remove", name},
+	} {
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		wantNoRawControl(t, strings.Join(args, " "), out)
+	}
+}
+
+func TestPacksList_ALockfileShaWithControlsIsQuoted(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeLock(t, root, packEntry{Name: "demo", Source: "github.com/a/b", Ref: "main", Sha: "abcdef12" + hostileName})
+
+	var out strings.Builder
+	if err := runPacksList(root, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	wantNoRawControl(t, "packs list", out.String())
+}
+
+func TestJSON_ExplainWhyAndStatusEscapeANameAndKeepIt(t *testing.T) {
+	hostilePackProject(t)
+
+	for _, args := range [][]string{
+		{"explain", "rules/" + hostileFullName + ".md", "--json"},
+		{"explain", "skills/" + hostileFullName, "--layers", "--json"},
+		{"why", ".claude/rules/" + hostileFullName + ".md", "--json"},
+		{"explain", "--file", "a.go", "--target", "claude", "--json"},
+		{"explain", "--context", "--target", "claude", "--json"},
+	} {
+		out, err := runCLI(t, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		wantNoRawControl(t, strings.Join(args, " "), out)
+		var decoded any
+		if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+			t.Errorf("%v is not JSON: %v", args, err)
+		}
+	}
+	out, err := runCLI(t, "status", "--json")
+	if err != nil {
+		t.Fatalf("status --json: %v\n%s", err, out)
+	}
+	wantNoRawControl(t, "status --json", out)
+}
+
+func TestSync_AnMCPCommandCandidateRefusalQuotesThePath(t *testing.T) {
+	root := hostilePackProject(t)
+	writeFile(t, filepath.Join(root, "shared", "mcps", hostileFullName+".yaml"), "name: srv\ncommand-candidates:\n  - definitely-missing-command-xyz\n")
+	if out, err := runCLI(t, "packs", "add", "./shared", "--name", "shared"); err != nil {
+		t.Fatalf("packs add: %v\n%s", err, out)
+	}
+
+	out, _ := runCLI(t, "lint")
+
+	wantNoRawControl(t, "lint", out)
+}
+
+func TestDoctor_AnMCPNameAndASkillPathWithControlsAreQuoted(t *testing.T) {
+	root := hostilePackProject(t)
+	writeFile(t, filepath.Join(root, "shared", "mcps", hostileFullName+".yaml"), "command: definitely-missing-command-xyz\nenv:\n  K: ${MISSING_VAR_XYZ}\n")
+	writeFile(t, filepath.Join(root, "shared", "skills", hostileFullName, "SKILL.md"), "---\ndescription: d\n---\nSee [gone](missing-file.md).\n")
+	if out, err := runCLI(t, "packs", "add", "./shared", "--name", "shared"); err != nil {
+		t.Fatalf("packs add: %v\n%s", err, out)
+	}
+	if out, err := runCLI(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+
+	for _, args := range [][]string{{"doctor", "mcp"}, {"doctor", "--check-references"}, {"doctor", "--check-globs"}} {
+		out, _ := runCLI(t, args...)
+		wantNoRawControl(t, strings.Join(args, " "), out)
 	}
 }

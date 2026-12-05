@@ -772,9 +772,7 @@ func emitWhyJSON(cmd *cobra.Command, v whyOutput) error {
 	if v.OutputKeys == nil {
 		v.OutputKeys = []string{}
 	}
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
+	return writeEscapedJSON(cmd.OutOrStdout(), v)
 }
 
 func printWhyText(cmd *cobra.Command, r whyOutput) {

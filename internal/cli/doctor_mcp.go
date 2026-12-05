@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // reportMCPCommandResolution scans every loaded MCP spec and reports
@@ -32,11 +33,11 @@ func reportMCPCommandResolution(cmd *cobra.Command, cfg *config.Config, b spec.B
 	missing := 0
 	for _, r := range results {
 		if r.Found {
-			section.passf("  ✓ %s (%s) → %s\n", r.Name, r.Command, r.Path)
+			section.passf("  ✓ %s (%s) → %s\n", printableArg(r.Name), printableArg(r.Command), printableArg(r.Path))
 			continue
 		}
 		missing++
-		section.findingf("  ✗ %s (%s) not found on PATH. %s\n", r.Name, r.Command, installHint(r.Command))
+		section.findingf("  ✗ %s (%s) not found on PATH. %s\n", printableArg(r.Name), printableArg(r.Command), term.PrintableLines(installHint(r.Command)))
 	}
 	return missing
 }
@@ -110,11 +111,11 @@ func reportMCPUnsetEnvRefs(cmd *cobra.Command, cfg *config.Config, b spec.Bundle
 	unset := 0
 	for _, r := range results {
 		if len(r.Unset) == 0 {
-			section.passf("  ✓ %s\n", r.Name)
+			section.passf("  ✓ %s\n", printableArg(r.Name))
 			continue
 		}
 		unset++
-		section.findingf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", r.Name, strings.Join(r.Unset, ", "))
+		section.findingf("  ✗ %s reads %s, unset in this shell. Export it before starting the tool.\n", printableArg(r.Name), printableArg(strings.Join(r.Unset, ", ")))
 	}
 	return unset
 }

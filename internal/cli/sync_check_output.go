@@ -14,6 +14,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // syncJSONOutput is the `sync --json` output: the shared schema plus the
@@ -307,12 +308,12 @@ func printDriftDiffs(cmd *cobra.Command, reports []driftReport) {
 	out := cmd.OutOrStdout()
 	for _, r := range foldSharedDrift(reports) {
 		for _, f := range r.Missing {
-			_, _ = fmt.Fprintf(out, "would create %s (%d bytes)\n", filepath.ToSlash(f.Path), len(f.Content))
+			_, _ = fmt.Fprintf(out, "would create %s (%d bytes)\n", printableArg(filepath.ToSlash(f.Path)), len(f.Content))
 		}
 		for _, f := range r.changed() {
 			disk, err := os.ReadFile(f.Path)
 			if err != nil {
-				_, _ = fmt.Fprintf(out, "%s: %v\n", f.Path, err)
+				_, _ = fmt.Fprintf(out, "%s: %v\n", printableArg(f.Path), err)
 				continue
 			}
 			_, _ = fmt.Fprint(out, unifiedDiff(f.Path, string(disk), f.Content))
@@ -329,7 +330,7 @@ func printDriftRemovals(cmd *cobra.Command, reports []driftReport) {
 			continue
 		}
 		for _, path := range r.Leftover {
-			_, _ = fmt.Fprintf(out, "would remove %s\n", filepath.ToSlash(path))
+			_, _ = fmt.Fprintf(out, "would remove %s\n", printableArg(filepath.ToSlash(path)))
 		}
 	}
 }
@@ -341,7 +342,7 @@ func printDriftRemovals(cmd *cobra.Command, reports []driftReport) {
 // dropped with a summary so CI logs stay lean. A display helper over line
 // slices, not a general diff engine.
 func unifiedDiff(path, have, want string) string {
-	slash := filepath.ToSlash(path)
+	slash := printableArg(filepath.ToSlash(path))
 	return previewDiff(path, slash+" (on disk)", slash+" (agnostic-ai sync)", have, want, false, diffBodyMax)
 }
 
@@ -416,6 +417,7 @@ func commonPrefix(a, b []string) int {
 // githubData escapes a value for the message body of a github workflow
 // command. `%` is escaped first so later escapes are not re-escaped.
 func githubData(s string) string {
+	s = term.PrintableLines(s)
 	s = strings.ReplaceAll(s, "%", "%25")
 	s = strings.ReplaceAll(s, "\r", "%0D")
 	s = strings.ReplaceAll(s, "\n", "%0A")

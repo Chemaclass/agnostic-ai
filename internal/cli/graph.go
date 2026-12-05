@@ -479,6 +479,9 @@ func renderGraphText(w io.Writer, g graphData) error {
 		return "-"
 	}
 	labels := graphRowLabels(rows)
+	for i, l := range labels {
+		labels[i] = printableArg(l)
+	}
 
 	specCol := "spec"
 	specWidth := len(specCol)
@@ -521,9 +524,9 @@ func graphRowLabels(rows []graphRow) []string {
 	}
 	labels := make([]string, len(rows))
 	for i, r := range rows {
-		labels[i] = printableArg(r.spec)
+		labels[i] = r.spec
 		if uses[r.spec] > 1 {
-			labels[i] = fmt.Sprintf("%s (%s)", labels[i], r.kind)
+			labels[i] = fmt.Sprintf("%s (%s)", r.spec, r.kind)
 		}
 	}
 	return labels

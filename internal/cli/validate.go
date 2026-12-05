@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 func newValidateCmd() *cobra.Command {
@@ -234,17 +235,17 @@ func reportIssues(cmd *cobra.Command, issues []validationIssue) {
 	cmd.Printf("%d issue%s found:\n", len(issues), plural(len(issues)))
 	for _, i := range issues {
 		if i.Code != "" {
-			cmd.Printf("    %s %s: %s\n", i.Code, i.Path, i.Message)
+			cmd.Printf("    %s %s: %s\n", i.Code, printableArg(i.Path), term.PrintableLines(i.Message))
 			continue
 		}
-		cmd.Printf("    %s: %s\n", i.Path, i.Message)
+		cmd.Printf("    %s: %s\n", printableArg(i.Path), term.PrintableLines(i.Message))
 	}
 }
 
 // warnShadowedSpecs prints one warning per spec a same-layer peer replaced.
 func warnShadowedSpecs(w io.Writer, b spec.Bundle) {
 	for _, issue := range shadowedSpecIssues(b) {
-		_, _ = fmt.Fprintf(w, "warning: %s: %s\n", issue.Path, issue.Message)
+		_, _ = fmt.Fprintf(w, "warning: %s: %s\n", printableArg(issue.Path), term.PrintableLines(issue.Message))
 	}
 }
 
@@ -278,10 +279,10 @@ func shadowedSpecMessage(e spec.Entry) string {
 func reportNotes(cmd *cobra.Command, notes []validationIssue) {
 	for _, n := range notes {
 		if n.Code != "" {
-			cmd.PrintErrf("note: %s %s: %s\n", n.Code, n.Path, n.Message)
+			cmd.PrintErrf("note: %s %s: %s\n", n.Code, printableArg(n.Path), term.PrintableLines(n.Message))
 			continue
 		}
-		cmd.PrintErrf("note: %s: %s\n", n.Path, n.Message)
+		cmd.PrintErrf("note: %s: %s\n", printableArg(n.Path), term.PrintableLines(n.Message))
 	}
 }
 

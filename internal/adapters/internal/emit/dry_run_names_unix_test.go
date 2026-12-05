@@ -78,3 +78,15 @@ func TestWriteFile_ADryRunHeaderKeepsANormalPath(t *testing.T) {
 		t.Errorf("header = %q, want the path as written", header)
 	}
 }
+
+func TestEscapeNoteLine_EscapesABidiControlToo(t *testing.T) {
+	for _, r := range []rune{0x202a, 0x202d, 0x202e, 0x2066, 0x2069} {
+		got := escapeNoteLine("server a" + string(r) + "b")
+		if strings.ContainsRune(got, r) {
+			t.Errorf("escapeNoteLine left U+%04X in %q", r, got)
+		}
+	}
+	if got := escapeNoteLine("plain é ✓"); got != "plain é ✓" {
+		t.Errorf("escapeNoteLine changed plain text: %q", got)
+	}
+}

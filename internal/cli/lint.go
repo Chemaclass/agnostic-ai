@@ -52,7 +52,7 @@ type lintFinding struct {
 }
 
 func (f lintFinding) String() string {
-	return term.PrintableLines(fmt.Sprintf("%s [%s] %s: %s", f.Code, f.Severity, f.Path, f.Message))
+	return fmt.Sprintf("%s [%s] %s: %s", f.Code, f.Severity, term.Printable(f.Path), term.PrintableLines(f.Message))
 }
 
 func newLintCmd() *cobra.Command {
