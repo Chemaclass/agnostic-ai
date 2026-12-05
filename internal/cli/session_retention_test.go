@@ -122,6 +122,23 @@ func TestSessionRetention_ClaudeOverrideWinsAndWarnsForShorterAge(t *testing.T) 
 	}
 }
 
+func TestSessionRetention_CodeBuddyWarningSaysCleanupRemovesSessions(t *testing.T) {
+	home, source := userAgentTestHome(t)
+	path := filepath.Join(home, ".codebuddy", "settings.json")
+	writeFile(t, path, "{\"cleanupPeriodDays\":30}\n")
+	writeFile(t, filepath.Join(source, "settings", "retention.yaml"), "session-retention-days: 7\n")
+	_, warnings, err := runUserAgentTest("--only", "codebuddy", "--backup")
+	if err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	if !strings.Contains(warnings, "older sessions as expired") || !strings.Contains(warnings, "codebuddy cleanup") {
+		t.Errorf("CodeBuddy warning must say that `codebuddy cleanup` removes expired sessions:\n%s", warnings)
+	}
+	if strings.Contains(warnings, "deletes older sessions") {
+		t.Errorf("CodeBuddy warning still promises deletion:\n%s", warnings)
+	}
+}
+
 func TestSessionRetention_ExplainsMappingsAndUnsupportedTargets(t *testing.T) {
 	_, source := userAgentTestHome(t)
 	writeFile(t, filepath.Join(source, "settings", "retention.yaml"), "session-retention-days: 3650\n")
