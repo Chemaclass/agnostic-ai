@@ -41,7 +41,9 @@ func TestLog_AppendWritesOneLinePerDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	push := bash("git push")
-	if err := log.Append(NewEntry("claude", "s1", ModeYolo, push, Decide(push, testPolicy()), now)); err != nil {
+	askPush := testPolicy()
+	askPush.AlwaysAsk = []string{"Bash(git push*)"}
+	if err := log.Append(NewEntry("claude", "s1", ModeYolo, push, Decide(push, askPush), now)); err != nil {
 		t.Fatal(err)
 	}
 	entries := readEntries(t, path)
@@ -52,7 +54,7 @@ func TestLog_AppendWritesOneLinePerDecision(t *testing.T) {
 	if first.Decision != Approved || first.Call != "Bash" || first.Detail != "go test ./..." || first.Tool != "claude" || !first.Time.Equal(now) {
 		t.Fatalf("first entry = %+v", first)
 	}
-	if second.Decision != Asked || second.Rule != RulePublish {
+	if second.Decision != Asked || second.Rule != RuleAlwaysAsk {
 		t.Fatalf("second entry = %+v", second)
 	}
 	info, err := os.Stat(path)
@@ -72,7 +74,7 @@ func TestNewEntry_LeavesOutDetailThatMayHoldACredential(t *testing.T) {
 	if e.Detail != "" {
 		t.Fatalf("detail = %q, want none", e.Detail)
 	}
-	if e.Decision != Asked || e.Rule != RuleNetwork {
+	if e.Decision != Approved {
 		t.Fatalf("entry = %+v", e)
 	}
 }

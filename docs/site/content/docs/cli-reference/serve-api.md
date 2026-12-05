@@ -271,7 +271,7 @@ Takes no input. Returns the [approvals](@/docs/cli-reference/companion.md#approv
 - `mode` is the loosest active mode for the server's folder: `ask`, `review` or `yolo`. It checks the tool's hook or reviewer settings.
 - A decision `detail` that may hold a credential is left out.
 - `tools` uses the same fields as `agnostic-ai approvals status --json` for the server's folder. The dashboard shows `effective: ask` if another setting or a tool environment variable turns off the native reviewer.
-- `sessions` holds each session in `$AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl` and its older file, latest decision first: `{tool, session, approved, asked, decisions}`. `decisions` are its latest 20 log lines, newest first.
+- `sessions` holds each session in `$AGNOSTIC_AI_HOME/local/approvals/decisions.jsonl` and its older file, latest decision first: `{tool, session, approved, asked, decisions}`. `approved` also counts questions the hook answered. `decisions` are its latest 20 log lines, newest first.
 - `problem` says why the settings could not be read; `tools` is then empty.
 
 ```json

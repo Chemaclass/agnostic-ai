@@ -138,12 +138,12 @@ func PendingDigest(tool, session, call string, rawInput []byte) string {
 // not change what the call does. A call with any other key, such as
 // Bash dangerouslyDisableSandbox or Edit replace_all, gets no record.
 var showableKeys = map[string][]string{
-	"Bash":      shellInputKeys,
+	"Bash":      {"command", "description", "timeout", "run_in_background"},
 	"Read":      {"file_path", "offset", "limit", "pages"},
 	"Write":     {"file_path", "content"},
 	"Edit":      {"file_path", "old_string", "new_string"},
 	"MultiEdit": {"file_path", "edits"},
-	// Codex sends the patch body in one of these; see gate.patch.
+	// Codex sends the patch body in one of these; see patchOps.
 	"apply_patch": {"patch", "input", "command"},
 }
 

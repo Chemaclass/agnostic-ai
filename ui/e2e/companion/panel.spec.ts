@@ -3597,9 +3597,9 @@ test('the header names the approvals mode in a chip and Ask me switches agnostic
   await expect(page.locator('#approvals-bar')).toBeHidden()
 
   await openPanel(page, 'auto-approvals')
-  const sentence = 'Permissions: Approve routine calls for me'
+  const sentence = 'Permissions: Approve every call for me'
   const chip = page.getByRole('group', { name: sentence })
-  await expect(chip).toContainText('Approving routine calls')
+  await expect(chip).toContainText('Approving every call')
   await expect(chip).toHaveAttribute('title', sentence)
   // The chip sits in the header row: the list starts where it starts with no chip.
   expect((await chip.boundingBox())!.y).toBeLessThan((await page.locator('.search').boundingBox())!.y + 20)

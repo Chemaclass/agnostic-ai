@@ -9,15 +9,15 @@ group = "Workflows"
 
 # Approvals
 
-Choose how your tools handle permission prompts. `ask` keeps the tool's prompts, `review` uses its own reviewer, and `yolo` lets an agnostic-ai hook answer one call at a time. Check [which modes your tool supports](#per-tool).
+Choose how your tools handle permission prompts. `ask` keeps the tool's prompts, `review` uses its own reviewer, and `yolo` lets an agnostic-ai hook approve every call, one at a time. Check [which modes your tool supports](#per-tool).
 
-## What the gate does not catch
+## What yolo approves
 
-Use `yolo` only in a sandbox, container, or throwaway worktree. The hook checks the tool name and input. It cannot see what an allowed command does after it starts.
+`yolo` approves every call your tool asks about. That includes deletes, `git push`, network access such as `curl`, package installs, `sudo`, and reads of credential files such as `~/.ssh/id_ed25519`. It approves them in every permission mode of the tool, including auto and bypass-permissions mode. Only [your own rules](#what-still-asks) still ask.
 
-- A script the agent just wrote can do anything when it runs as `./script.sh`.
-- `make test`, `npm test`, and `go test` run the project's own scripts or tests.
-- A recursive search such as `grep -r` can print a credential file inside the project.
+In Claude Code it also answers the agent's questions for you: each question gets its first option. A question such as "Should I merge them?" with the options "Merge all twelve", "All except #207" and "Leave them open" gets "Merge all twelve", and you never see it. Tell your agents to put the safe choice first. A plan the agent asks to leave plan mode with is approved.
+
+Use `yolo` only in a sandbox, container, or throwaway worktree, or where a mistake is cheap. The hook reads the tool name and input. It cannot see what a command does after it starts, so a script, a Makefile target or a test can do anything.
 
 ## Turn it on
 
@@ -39,7 +39,7 @@ A user-level sync installs the `PermissionRequest` hook. Each tool's [setup and 
 
 ### Change it from the companion {#change-it-from-the-companion}
 
-Open the companion list's ⋯ menu and choose a mode under **When a tool asks permission**: **Ask me**, **Let the tool's reviewer decide** or **Approve routine calls for me**. The two looser modes ask once. The menu writes the mode in the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
+Open the companion list's ⋯ menu and choose a mode under **When a tool asks permission**: **Ask me**, **Let the tool's reviewer decide** or **Approve every call for me**. The two looser modes ask once. The menu writes the mode in the file the [settings reference](@/docs/global-configuration-reference.md#global-approvals) names, and adds `approvals` to `builtins` when it is missing.
 
 - A status line under the rows says why a tool still asks, how many tools and folders have their own mode, and which shared keys a local block hides.
 - Choose **Finish setup…** when the menu says your tools need setup. It lists every file `agnostic-ai sync --scope user` would change and every hook and MCP server command your tools will run. Review the list before applying it. It includes other pending user configuration changes. After it writes the Codex settings, open `/hooks` in Codex once and trust the new entry.
@@ -62,7 +62,7 @@ A tab opened from an address or bookmark can make approvals stricter. To loosen 
 
 - **`ask`** is the default. Your tool shows its own prompts.
 - **`review`** uses your tool's own reviewer and its model calls. `sync --scope user` turns it on in the tool's user settings. The hook stays silent in this mode, so the tool's reviewer can answer. See [settings for each reviewer](@/docs/global-configuration-reference.md#global-approvals-review).
-- **`yolo`** lets the hook approve one call at a time. Each approval applies only to that call. The hook leaves the tool's mode, rules, and call input as they are. It adds about 11 ms per prompt in a macOS test.
+- **`yolo`** lets the hook approve every call, one at a time, unless [a rule of yours](#what-still-asks) matches. Each approval applies only to that call. The hook leaves the tool's mode and rules as they are, and changes a call's input only to fill in the answer to a question. It adds about 11 ms per prompt in a macOS test.
 
 ## Settings
 
@@ -79,40 +79,30 @@ approvals:
 
 - To stop hook approvals, set `AGNOSTIC_AI_APPROVALS=ask` for the session or `approvals.mode: ask` in the project's `agnostic-ai.yaml` or `agnostic-ai.local.yaml`. Otherwise, the home config uses `projects`, `tools`, and `mode` in that order. See [how to turn off a native reviewer](#turn-it-off-fast).
 - A project may only set `approvals.mode: ask`. Project sync installs no approvals hook, and `builtins: [approvals]` in a project has no effect. `validate` reports ignored approvals config and built-in entries.
-- `always-ask` adds patterns to the fixed rules below. Use Claude Code's rule form for every tool, as in `Bash(make deploy*)`.
+- `always-ask` lists calls that still ask in `yolo`. Use Claude Code's rule form for every tool, as in `Bash(make deploy*)`, `Edit(/docs/**)` or `mcp__github`.
 
 See the [approvals settings reference](@/docs/global-configuration-reference.md#global-approvals).
 
-## What always asks
+## What still asks {#what-still-asks}
 
-Publishing, network access, destructive commands, credentials, and edits to tool policy still ask. The tool's deny rules take precedence. A match in `always-ask` can only add a prompt.
+In `yolo`, only rules you or your project wrote still ask, and calls the hook cannot read. The tool's deny rules come first: a denied call never reaches the hook.
 
-{% <details summary="Commands, files, and rules that always ask"> %}
 | Request | Why |
 |---|---|
-| A shell command outside the known programs and options | The hook cannot tell what it does |
-| Command substitution, `eval`, `bash -c`, here-documents, `xargs`, or inline code such as `python -c` | The hook cannot read the command in full |
-| Deleting or overwriting with `rm`, `git reset --hard`, `git clean`, `git checkout --`, `git restore`, `git branch -D`, or redirection outside the project | Hard to undo |
-| Publishing with `git push`, `gh` writes, `npm publish`, `docker push`, or release scripts | Sends changes elsewhere |
-| Network or install commands such as `curl`, `wget`, `ssh`, `npm install <name>`, `pip install`, and `go install` | Reaches other hosts |
-| Access to `~/.ssh`, `~/.aws`, `.env*`, `*.pem`, `*.key`, or a link to a credential file. Commands such as `env`, `printenv`, and `gh auth token` also ask | Can expose a credential |
-| `sudo`, `chmod -R`, `chown`, `kill`, `launchctl`, and `crontab` | Changes the system |
-| Reads or edits outside the project, or any call in a project rooted at or above your home folder. Outside Git, the session folder is the project root | Outside the folder you work in |
-| Reads of `.git`, `.gitconfig`, or `.config/git/` | Git config can hold a token in a remote URL |
-| Edits to Git config, `.git/`, `.github/workflows/`, shell profiles, tool settings and hooks, `agnostic-ai.yaml`, or anything under `$AGNOSTIC_AI_HOME` | Could change what the hook trusts |
-| Edits to tool, login agent, or `bin` folders under your home, even when the session runs there, such as `~/.claude`, `~/Library/LaunchAgents`, and `~/go/bin` | Could change how tools run |
-| Edits to agent, hook, MCP, or settings specs under `.agnostic-ai/` or in folders set by `sources` in a config above the edited file. An unreadable config or one that names its own folder as a source makes every edit ask | Sync can turn these specs into hooks, servers, or permission modes, including an agent's `x-claude` `hooks` or `permissionMode` |
-| Edits of a [protected path](@/docs/spec-format/settings.md#protected-paths) from the project's settings specs, with `decision: ask` or `deny`, and shell commands that name one, read or write. A settings spec or config that does not read makes every call ask | The project asked to guard it; the hook cannot tell a shell read from a write |
-| Commands that name `AGNOSTIC_AI_` settings | Could change the policy |
-| MCP tools, web fetch and search, or tools such as `AskUserQuestion` | The hook has no check for these tools |
 | A match in `always-ask` | Your own rule |
+| A match in an `ask` rule of the tool's own settings, such as Claude Code's `permissions.ask`. For Kiro, Qwen Code and Qoder any such rule turns the hook off | A hook approval would skip that prompt, so the hook asks for it |
+| An edit of a [protected path](@/docs/spec-format/settings.md#protected-paths) from the project's settings specs, with `decision: ask` or `deny`, and any shell command or other tool that names one, a path under one, or a folder inside the project that holds one, such as `rm -rf ui` for `ui/embedded/` | The project asked to guard it; the hook cannot tell a read from a write |
+| A shell command that names a path a `Read` or `Edit` ask rule matches, a path under it, or a folder inside the project that holds it | Your own rule |
+| A shell command the hook cannot read word for word, such as one with `$(...)` or a variable, whose text holds a protected path or a rule's path, such as `D=ui/embedded; rm -rf "$D"` | It may spell that path |
+| A Claude Code question with no options, the same question twice, or one the hook cannot read | No first option to choose |
+| A request that does not read: a broken payload, a shell call with no command, an edit with no path, a patch the hook does not read, or a project config or settings spec that does not parse | The hook cannot check your rules |
+| Any request with `AGNOSTIC_AI_APPROVALS=ask`, a project `approvals.mode: ask`, or a `tools` or `projects` entry of `ask` | You asked for prompts there |
 
-Denied calls never reach the hook. Project sync also enforces a settings spec's [protected paths](@/docs/spec-format/settings.md#protected-paths). Claude Code gets permission rules, and Codex gets a hook that blocks the edit. A shell command can still write there, so the approvals hook reads the project's settings specs itself and asks.
-{% </details> %}
+The project folder itself, `.`, `..` and folders above the project do not count as naming a guarded path, so `git add .` and `go test ./...` are approved. A shell command can reach a guarded file without naming it, for example with a glob from the project root, a variable set elsewhere, `git reset --hard` or a script, and then it is approved. Project sync also enforces protected paths in the tools themselves: Claude Code gets permission rules, and Codex gets a hook that blocks the edit.
 
 ## What you see in the companion
 
-After the first approval, the [chat row shows its approval count](@/docs/cli-reference/companion.md#approvals). Codex skips the prompt for an approved call. Claude Code can show it briefly, then closes it when the hook approves. Calls that still need you show **Needs permission**.
+After the first approval, the [chat row shows its approval count](@/docs/cli-reference/companion.md#approvals). Codex skips the prompt for an approved call. Claude Code can show it briefly, then closes it when the hook approves. A question the hook answers counts as an approval and never shows as **Asks you a question**. Calls that still need you show **Needs permission**.
 
 ## Answer from the companion {#answer-from-the-companion}
 
@@ -128,7 +118,7 @@ approvals:
 
 Run `agnostic-ai sync --scope user` once, then open the companion. Or turn on **Answer permission requests from the companion** in the ⋯ menu or the web settings. When **Finish setup…** appears, choose it to review and apply changes to your tools’ settings. If the switch still says **Setup required**, follow the instructions shown below it. When Claude Code asks to run `touch a.txt`, the row shows the whole command with **Approve** and **Deny**. **Approve** runs that one call. **Deny** blocks it, and Claude Code reads "Denied in Agnostic Companion". The terminal prompt stays open the whole time, so you can still answer there.
 
-- The hook waits for a click only when the request is left to you: mode `ask`, a match in the always-ask rules in `yolo`, or a prompt in `review`. A request the hook approves never waits.
+- The hook waits for a click only when the request is left to you: mode `ask`, a match in [your rules](#what-still-asks) in `yolo`, or a prompt in `review`. A request the hook approves, and a question it answers, never waits.
 - It waits only while the companion is open, and only for calls it can show in full: `Bash`, `Read`, `Write`, `Edit` and `MultiEdit`, and Codex `apply_patch` with the whole patch, under 8 KB, with nothing that looks like a credential. A call with an option the row does not show, such as a command run outside the sandbox or an edit that replaces every match, keeps the terminal prompt alone, and so do MCP tools, web tools and questions.
 - The row shows the request from the hook's own copy, never from the chat. A click answers at once; no key does. When the request changed before the click, the row says "This request changed. Check it again." and shows the new one.
 - Claude Code: the hook waits up to 300 seconds, then leaves the request to the terminal prompt. An answer in the terminal removes the buttons by the next list read. When Claude Code then asks again, the row offers only the new request, and a click on the earlier one answers "This request changed". When two held requests could be the one that waits, the row shows no buttons and the terminal prompt answers.
@@ -179,7 +169,7 @@ In `yolo`, the hook logs each request to `$AGNOSTIC_AI_HOME/local/approvals/deci
 `agnostic-ai approvals log` prints oldest first. Use `--since 1h` for the last hour or `--json` for an array.
 
 {% <details summary="Log fields and rotation"> %}
-Each line has `time`, `tool`, `session`, `cwd`, `call` (tool name), `detail`, `mode`, `decision` (`approved`, `asked`, `denied`, or `changed` for a settings change made from the companion), `rule` (what made it ask), and `by` (`companion` for a request held for the companion). The detail leaves out text that might hold a credential. For Codex `apply_patch`, it lists the affected files.
+Each line has `time`, `tool`, `session`, `cwd`, `call` (tool name), `detail`, `mode`, `decision` (`approved`, `answered` for a question the hook answered with its first option, `asked`, `denied`, or `changed` for a settings change made from the companion), `rule` (what made it ask), and `by` (`companion` for a request held for the companion). The detail leaves out text that might hold a credential. For Codex `apply_patch`, it lists the affected files. For an answered question, it names the first question and the option chosen, shortened, as in `Should I merge them? -> Merge all twelve`.
 
 At 5 MB the log rotates to `decisions.jsonl.1`. It keeps one older file and asks if it cannot write.
 {% </details> %}
@@ -187,7 +177,7 @@ At 5 MB the log rotates to `decisions.jsonl.1`. It keeps one older file and asks
 ## What can go wrong
 
 - A repository can supply its own hooks once you trust it in Claude Code. Only home config can enable agnostic-ai approvals. If project environment settings stop the hook, see your tool below.
-- Edits to the policy or log and commands that name them ask. A script can still write to them indirectly.
+- In `yolo` the agent can edit the approvals policy, the log, and your tool settings without a prompt, unless a rule of yours covers them.
 - On failure the hook exits 0 and stays silent, so the tool prompts. A hung hook can delay the Codex prompt by up to 70 seconds, the time Codex gives the hook before it shows its prompt anyway. The hook can approve a call or leave it to the tool. It denies a call only after a click on **Deny** in the companion.
 - The hook reads only the tool name and arguments. Conversation text, including files and web pages, has no say in its decision.
 
@@ -203,7 +193,7 @@ At 5 MB the log rotates to `decisions.jsonl.1`. It keeps one older file and asks
 | Kiro (`kiro`) | Kiro Approve for me | PermissionRequest hook | For `review`, IDE or interactive CLI V3 2.36 or later where offered. For `yolo`, CLI V3 3.4.0 or later or IDE 1.4.236 or later. |
 | Mistral Vibe (`vibe`) | Vibe smart-approve | asks | `bypass_tool_permissions` off |
 | Qoder (`qoder`) | Qoder auto mode | PermissionRequest hook | With `yolo`, no `permissions.ask` rule |
-| Qwen Code (`qwen`) | Qwen Code auto mode | PermissionRequest hook | With `yolo`, the hook needs `default` or `auto-edit` and no `permissions.ask` rule. |
+| Qwen Code (`qwen`) | Qwen Code auto mode | PermissionRequest hook | With `yolo`, no `permissions.ask` rule |
 | Every other tool | asks | asks | |
 
 On Windows, `yolo` always asks because the hook has no Windows command. `agnostic-ai approvals status` reports how each tool handles prompts and why.
@@ -212,8 +202,11 @@ For `yolo`, accept Claude Code's workspace trust prompt and trust Codex's hook i
 
 {% <details summary="Claude Code hook settings and ask rules"> %}
 - Sync writes `~/.claude/settings.json`. Accept the workspace trust dialog before Claude Code will run hooks in that folder.
-- The hook answers in manual and accept-edits modes. It stays silent in auto and plan, when the reviewer or a rule already chose to ask. Other modes were untested.
-- Native `ask` rules still apply. The hook checks the written path and its resolved links, ignoring letter case. A `Read` rule with a path makes Grep, Glob, and LS ask. A `Read` or `Edit` rule with a path makes every shell command ask. For `rtk`, the hook checks the wrapped command.
+- The hook answers in every permission mode: manual, accept-edits, plan, auto, bypass-permissions and `dontAsk`. In bypass-permissions mode Claude Code still asks for its own safety checks, such as "Dangerous rm operation" for `rm -rf "$dir"/*`. In a test with Claude Code 2.1.337 the hook's approval closed that check and the command ran.
+- For `AskUserQuestion` the hook hands Claude Code each question's first option as the answer, and the agent reads it as yours. A multi-select question gets its first option alone. For `ExitPlanMode` it approves the plan.
+- Native `ask` rules still apply. The hook checks the written path and its resolved links, ignoring letter case. A `Read` rule with a path makes Grep, Glob and LS ask when they search a folder that holds that path. A `Read` or `Edit` rule asks for a shell command only when the command names a matching path, as the table above says. For `rtk`, the hook checks the wrapped command.
+- A `Bash` rule also matches the command behind `env`, `command`, `exec`, `sudo`, `timeout`, `nice`, `nohup`, `time`, `stdbuf` and `xargs`, a program written with its path such as `/usr/bin/git`, and the text that `bash -c`, `sh -c` or `eval` runs. It does not see through an alias, a command piped into a shell, or options placed before a subcommand, such as `git -c x=y push`; write a wider rule such as `Bash(git *push*)` for those. A rule of more than one word, such as `Bash(git push*)`, asks for any command with a variable or `$(...)`, since the hook cannot know what it expands to.
+- `WebFetch(domain:...)` compares the address's host, and `Agent(...)` and `Skill(...)` compare the subagent or skill name. Any other pattern in parentheses asks for every call of that tool.
 - It reads `~/.claude/settings.json` (or the one under `$CLAUDE_CONFIG_DIR`), `.claude/settings.json` and `.claude/settings.local.json` in the session folder and its parents, the main checkout of a linked worktree, and the managed settings file and `managed-settings.d/`. A parse error makes every call ask. Copy patterns supplied through `--settings`, `--allowedTools`, a device profile, or the claude.ai console to `always-ask`, since the hook cannot read those sources.
 - A project settings `env` block that sets `AGNOSTIC_AI_HOME`, `HOME`, `CLAUDE_CONFIG_DIR`, or `USERPROFILE` makes the hook ask because those variables can redirect its policy.
 {% </details> %}
@@ -224,20 +217,19 @@ For `yolo`, accept Claude Code's workspace trust prompt and trust Codex's hook i
 {% </details> %}
 
 {% <details summary="Kiro hook support, policies, and workspace trust"> %}
-- Sync writes `~/.kiro/hooks/approve-permission-request.json`. The hook can approve shell calls (`execute_bash`) and file reads (`read_file`). Writes, searches, and other tools ask.
+- Sync writes `~/.kiro/hooks/approve-permission-request.json`. The hook approves every call. It reads shell calls (`execute_bash`) and file reads (`read_file`) to match your rules, and looks for protected paths in the input of every other tool.
 - A rule with `effect: ask` or `effect: evaluate`, or the `approve-for-me` preset, turns the hook off. A hook allow could skip such a prompt and the hook cannot match Kiro rules. It checks `~/.kiro/settings/permissions.yaml`, workspace permission files under `~/.kiro/workspace-roots/`, and agent profiles. It follows `KIRO_HOME` when set and leaves the native prompt in place if it cannot read the policy.
 - Kiro prompts for each shell call in untrusted workspaces. Its docs leave open whether the hook can answer that prompt. Trust only workspaces where you would use `yolo`.
 {% </details> %}
 
 {% <details summary="Qoder modes and ask rules"> %}
-- Sync writes `~/.qoder/settings.json`. In `default` and `accept_edits` modes it can approve `Bash`, `Read`, and `Edit` or `Write` outside dot files and dot folders. Other tools and modes ask.
+- Sync writes `~/.qoder/settings.json`. The hook approves every call in every mode, including edits of dot files and dot folders that Qoder protects on its own, such as `.git` and shell startup files. Questions are left to you: Qoder does not document how a hook supplies an answer.
 - A `permissions.ask` rule in the user settings or a project's `.qoder/settings.json` or `.qoder/settings.local.json` turns the hook off because it could skip that prompt. The hook cannot read rules passed with `qoder --settings` or managed by your organization. Put patterns the hook should honor in `always-ask`.
-- If Qoder reports plan state as `default`, the hook can approve a call while you plan.
 {% </details> %}
 
 {% <details summary="Qwen Code modes, ask rules, and environment"> %}
 - Sync writes `~/.qwen/settings.json` or `$QWEN_HOME/settings.json`. This is a user hook. Qwen's approval prompt for project hooks does not apply.
-- Set `tools.approvalMode` to `default` or `auto-edit`. The hook can approve `run_shell_command` calls without a `directory`, file reads, edits, and writes. Other tools and modes ask. If the mode is unset, trusted folders use auto mode.
+- The hook approves every call in every `tools.approvalMode`. It reads `run_shell_command`, file reads, edits and writes to match your rules, and looks for protected paths in the input of every other tool.
 - `disableAllHooks`, `--safe-mode`, and `--bare` turn the hook off. So does a `permissions.ask` rule in user, project, or system settings. A hook allow could skip that prompt and the hook cannot match Qwen's rules.
 - A `.env` or `.qwen/.env` in the session folder or a parent, or a settings `env` block, also turns the hook off when it sets `HOME`, `AGNOSTIC_AI_HOME`, `CLAUDE_CONFIG_DIR`, or `USERPROFILE`. Qwen passes those values to the hook, and a repository could redirect the policy the hook reads.
 {% </details> %}

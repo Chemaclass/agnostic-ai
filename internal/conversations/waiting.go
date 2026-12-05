@@ -57,6 +57,15 @@ func (c Conversation) PermissionWait() (since time.Time, waits bool) {
 	return c.Waiting.since, true
 }
 
+// QuestionWait reports whether the conversation waits for the person to
+// answer a question and, when its tool says, since when.
+func (c Conversation) QuestionWait() (since time.Time, waits bool) {
+	if c.Waiting == nil || c.Waiting.For != waitAnswer {
+		return time.Time{}, false
+	}
+	return c.Waiting.since, true
+}
+
 // HoldForPermission marks live row c as waiting for the person to
 // approve call, which acts on detail, since since: a hook holds the
 // request for the companion. Codex writes nothing while a hook holds

@@ -448,7 +448,7 @@ body {
   color: var(--alert);
 }
 
-/* While approvals answer routine prompts: a chip in the header with the mode, and the one switch that turns them off. */
+/* While approvals answer prompts: a chip in the header with the mode, and the one switch that turns them off. */
 
 .approvals-chip {
   flex: none;
