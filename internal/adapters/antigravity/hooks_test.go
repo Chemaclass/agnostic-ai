@@ -233,3 +233,44 @@ func TestEmitHooks_HooksFileOverrideIsHonored(t *testing.T) {
 		t.Errorf("default path written alongside the override")
 	}
 }
+
+func TestEmitHooks_NotesNameTheCurrentToolsAndRetiredNamesMatchNothing(t *testing.T) {
+	for name, tc := range map[string]struct {
+		matcher  string
+		wantNote bool
+	}{
+		"claude name":          {"Edit", true},
+		"retired read":         {"view_file", true},
+		"retired write":        {"write_to_file", true},
+		"retired edit":         {"replace_file_content", true},
+		"retired in alternate": {"edit_file|replace_file_content", true},
+		"current edit":         {"edit_file", false},
+		"current alternate":    {"write_file|edit_file", false},
+		"all tools":            {"", false},
+		"prefix of a retired":  {"view_file_extra", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			buf := adaptertest.SwapNoteWarner(t)
+			entries := []spec.Entry{{Kind: spec.KindHook, Name: "guard", Meta: map[string]any{"event": "PreToolUse", "matcher": tc.matcher, "command": "g.sh"}}}
+			if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+				t.Fatal(err)
+			}
+			emit.FlushCoverageNotes()
+			got := buf.String()
+			if has := strings.Contains(got, "matches nothing"); has != tc.wantNote {
+				t.Errorf("matches-nothing note = %v, want %v: %s", has, tc.wantNote, got)
+			}
+			if tc.wantNote {
+				for _, want := range []string{"read_file", "write_file", "edit_file", "retired"} {
+					if !strings.Contains(got, want) {
+						t.Errorf("note lacks %q: %s", want, got)
+					}
+				}
+				if strings.Contains(got, "(view_file,") {
+					t.Errorf("note still teaches the retired names: %s", got)
+				}
+			}
+		})
+	}
+}

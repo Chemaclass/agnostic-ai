@@ -2,7 +2,7 @@
   "fmt-go": {
     "PostToolUse": [
       {
-        "matcher": "replace_file_content",
+        "matcher": "edit_file",
         "hooks": [
           {
             "type": "command",
