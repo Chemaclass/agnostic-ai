@@ -47,7 +47,8 @@ type hookEntry struct {
 
 // failureBlockEvents are where `onFailure: "block"` blocks: "on
 // `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, or `PreCompact`"
-// (docs.factory.com/harness/hooks, Hook output).
+// (docs.factory.com/harness/hooks, Hook output). A `PreCompact` block
+// stops a manual compaction only, never an automatic one.
 var failureBlockEvents = []string{"PreToolUse", "PostToolUse", "UserPromptSubmit", "PreCompact"}
 
 // FailureBlocks reports whether Factory honors `onFailure: "block"` on
@@ -182,7 +183,7 @@ func buildHooks(hooks []spec.Entry, collectors ...*emit.Notes) *hooksDoc {
 		}
 	}
 	notes.FieldNoOp(target, spec.KindHook, "failClosed", ignoredFailClosed,
-		"Factory's onFailure block has no effect on Stop, SubagentStop, Notification, SessionStart, or SessionEnd; use PreToolUse, PostToolUse, UserPromptSubmit, or PreCompact for a failure gate")
+		"Factory's onFailure block has no effect on Stop, SubagentStop, Notification, SessionStart, or SessionEnd; use PreToolUse, PostToolUse, UserPromptSubmit, or PreCompact (manual compaction only) for a failure gate")
 	notes.FieldNoOp(target, spec.KindHook, "x-factory.preserveRiskLevel", ignoredPreserveRisk,
 		"Factory reads preserveRiskLevel on PreToolUse only, where a hook rewrites an Execute command")
 	order, events := emit.OrderedHookGroups(groups, hookLifecycle, func(a, b matcherKey) int {
