@@ -96,12 +96,15 @@ func checkSourceFolder(folder string) error {
 // repository root, and refused when it leads outside the pack.
 func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, into string) (string, error)) (string, error) {
 	repo, folder, hasFolder := splitSourceFolder(source)
+	// A lockfile written before packs add refused such a source may hold
+	// a credential, which no refusal below may print.
+	shown := maskSourcePassword(source)
 	if !hasFolder {
 		sha, err := fetch(repo, dest)
 		if err != nil {
 			return "", err
 		}
-		if err := checkClonedPackLinks(source, dest); err != nil {
+		if err := checkClonedPackLinks(shown, dest); err != nil {
 			return "", &packRefusedError{err}
 		}
 		return sha, nil
@@ -120,21 +123,21 @@ func fetchGitPack(ctx context.Context, source, dest string, fetch func(repo, int
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	pack, err := resolveSourceFolder(scratch, folder, source)
+	pack, err := resolveSourceFolder(scratch, folder, shown)
 	if err != nil {
 		return "", &packRefusedError{err}
 	}
-	if err := checkClonedPackLinks(source, pack); err != nil {
+	if err := checkClonedPackLinks(shown, pack); err != nil {
 		return "", &packRefusedError{err}
 	}
 	if err := os.Rename(pack, dest); err != nil {
-		return "", fmt.Errorf("%s: move the folder %s into the pack: %w", source, folder, err)
+		return "", fmt.Errorf("%s: move the folder %s into the pack: %w", shown, folder, err)
 	}
 	return sha, nil
 }
 
 // resolveSourceFolder returns the real path of folder in the repository
-// cloned at clone. A repository can hold a link named like the folder
+// cloned at clone. source names the repository in a refusal. A repository can hold a link named like the folder
 // that points anywhere on disk, so the resolved path must stay inside
 // the clone.
 func resolveSourceFolder(clone, folder, source string) (string, error) {

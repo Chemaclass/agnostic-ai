@@ -22,6 +22,22 @@ func (r *gitPackRemote) commitFolder(body string) string {
 	return r.git("rev-parse", "HEAD")
 }
 
+// serveAs makes the remote answer for url too. Git matches an insteadOf
+// rule against the whole URL, user part included.
+func (r *gitPackRemote) serveAs(url string) {
+	r.t.Helper()
+	cfg := os.Getenv("GIT_CONFIG_GLOBAL")
+	rules, err := os.ReadFile(cfg)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	local := "file://" + filepath.ToSlash(r.dir)
+	if !strings.HasPrefix(filepath.ToSlash(r.dir), "/") {
+		local = "file:///" + filepath.ToSlash(r.dir)
+	}
+	writeFile(r.t, cfg, string(rules)+"\n[url \""+local+"\"]\n\tinsteadOf = "+url+"\n")
+}
+
 func installedFiles(t *testing.T, dir string) []string {
 	t.Helper()
 	var files []string
@@ -527,6 +543,41 @@ func TestPacksAdd_AGitPackKeepsLinksThatStayInsideIt(t *testing.T) {
 			got, err := os.ReadFile(filepath.Join(root, packsDir, "demo", filepath.FromSlash(tc.read)))
 			if err != nil || string(got) != tc.want {
 				t.Errorf("read through %s: %q, %v, want %q", tc.read, got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestPacksUpdate_ARefusedGitFolderHidesTheCredentialOfItsSource(t *testing.T) {
+	const secret = "TOKENABC"
+	for name, folder := range map[string]string{
+		"a folder the repository lacks": "sub/missing",
+		"a file":                        "README.md",
+		"a link that leaves the folder": "sub/pack",
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := newGitPackRemote(t)
+			remote.commitFolder("v1")
+			if err := os.Symlink(filepath.Join("..", "..", "..", "README.md"), filepath.Join(remote.dir, "sub", "pack", "rules", "leak.md")); err != nil {
+				t.Skipf("symlinks unavailable: %v", err)
+			}
+			remote.git("add", "-A")
+			remote.git("commit", "--quiet", "-m", "link")
+			if remote.git("ls-files", "-s", "sub/pack/rules/leak.md")[:6] != "120000" {
+				t.Skip("this Git does not record links")
+			}
+			remote.serveAs("https://" + secret + "@" + gitPackSource)
+			root := testutil.TempCwd(t)
+			writeLock(t, root, packEntry{Name: "demo", Source: "https://" + secret + "@" + gitPackSource + "//" + folder})
+
+			var out bytes.Buffer
+			err := runPacksUpdate(t.Context(), root, "", false, &out)
+
+			if err == nil || !strings.Contains(err.Error(), "https://***@"+gitPackSource+"//"+folder) {
+				t.Fatalf("err = %v, want a refusal that names the source with its user part hidden", err)
+			}
+			if strings.Contains(err.Error()+out.String(), secret) {
+				t.Errorf("the refusal prints the credential: %v\n%s", err, out.String())
 			}
 		})
 	}
