@@ -80,7 +80,7 @@ func TestPacksAdd_AFailedCloneSaysTracingToTheTerminalIsOff(t *testing.T) {
 	captureStderr(t, func() {
 		err = runPacksAdd(t.Context(), root, encodedTokenSource, "demo", &out)
 	})
-	if err == nil || !strings.Contains(err.Error(), "set GIT_TRACE to a file path") {
+	if err == nil || !strings.Contains(err.Error(), "set the trace variable to a file path") {
 		t.Errorf("err = %v, want the note that tracing to the terminal is off", err)
 	}
 }
@@ -119,5 +119,27 @@ func TestSourceGitEnv_DropsTerminalTracesAndKeepsFilesAndModifiers(t *testing.T)
 	}
 	if _, off := sourceGitEnv([]string{"GIT_TRACE=0", "GIT_TRACE_REDACT=1", "GIT_TRACE2=" + file}); off {
 		t.Error("an unset trace or a modifier is reported as dropped")
+	}
+}
+
+func TestPacksAddAndUpdate_AnEncodedControlCharacterInAGitSourceIsRefusedBeforeGitRuns(t *testing.T) {
+	for _, source := range []string{encodedTokenSource + "%0Ax", gitPackSource + "/x%0a" + "SECRET%4DARK", encodedTokenSource + "%7f"} {
+		t.Run("add "+source, func(t *testing.T) {
+			trace := gitQueryRemote(t)
+			root := testutil.TempCwd(t)
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, source, "demo", &out)
+			assertNoSpellingLeak(t, err, out.String())
+			assertGitNeverRan(t, trace)
+		})
+		t.Run("update "+source, func(t *testing.T) {
+			trace := gitQueryRemote(t)
+			root := testutil.TempCwd(t)
+			writeLock(t, root, packEntry{Name: "demo", Source: source, Sha: strings.Repeat("0", 40)})
+			var out bytes.Buffer
+			err := runPacksUpdate(t.Context(), root, "", false, &out)
+			assertNoSpellingLeak(t, err, out.String())
+			assertGitNeverRan(t, trace)
+		})
 	}
 }

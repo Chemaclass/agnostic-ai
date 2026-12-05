@@ -292,7 +292,7 @@ func addPack(ctx context.Context, root, source, nameOverride string, origin pack
 	// Before the name and every message that could print the source. A
 	// local folder may hold either character, so it is left to its checks.
 	if _, local := bareLocalFolder(source, src); !isLocalSource(src) && !local {
-		if hasControl(source) {
+		if hasControl(source) || hasEncodedControl(source) {
 			return fmt.Errorf("packs add: %w", errSourceControl)
 		}
 		if err := checkSourceQuery(src); err != nil {
@@ -633,7 +633,7 @@ func checkLockedSource(root, source string) error {
 	if isLocalSource(source) {
 		return checkLocalSource(root, source)
 	}
-	if hasControl(source) {
+	if hasControl(source) || hasEncodedControl(source) {
 		return errSourceControl
 	}
 	if err := checkSourceQuery(source); err != nil {
@@ -1160,7 +1160,7 @@ func runSourceGit(ctx context.Context, op, source string, args ...string) error 
 		msg += ":\n" + reason
 	}
 	if traceOff {
-		msg += "\nGit tracing to the terminal is off for a pack source; set GIT_TRACE to a file path to trace it"
+		msg += "\nGit tracing to the terminal is off for a pack source; set the trace variable to a file path, such as GIT_TRACE=/tmp/git-trace or GIT_TRACE_CURL=/tmp/git-curl, to trace it"
 	}
 	return &plainError{msg: msg, err: err}
 }
@@ -1186,7 +1186,7 @@ func sourceGitEnv(environ []string) (env []string, traceOff bool) {
 				traceOff = traceOff || gitTraceOn(value)
 				continue
 			}
-			kept[upper] = true
+			kept[key] = true
 		}
 		env = append(env, kv)
 	}
@@ -1215,15 +1215,27 @@ func gitTraceOn(value string) bool {
 	return true
 }
 
+// gitTraceToFile reports a trace value Git writes to a file the person
+// chose. A link and a path under /dev or /proc are refused: a descriptor
+// path such as /dev/stderr names Git's own output there, which
+// runSourceGit captures, even when it names a regular file here.
 func gitTraceToFile(value string) bool {
-	if !filepath.IsAbs(value) {
+	if !filepath.IsAbs(value) || underDeviceFolder(value) {
 		return false
 	}
-	info, err := os.Stat(value)
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(value)); err == nil && underDeviceFolder(filepath.Join(dir, filepath.Base(value))) {
+		return false
+	}
+	info, err := os.Lstat(value)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true
 	}
 	return err == nil && info.Mode().IsRegular()
+}
+
+func underDeviceFolder(path string) bool {
+	slashed := filepath.ToSlash(filepath.Clean(path))
+	return strings.HasPrefix(slashed, "/dev/") || strings.HasPrefix(slashed, "/proc/")
 }
 
 // gitReason is what Git printed, with every spelling of source it can
@@ -1435,10 +1447,24 @@ func checkSourceQuery(source string) error {
 
 // errSourceControl names no part of the source: Git would quote a line
 // break in it across two lines of its output, out of reach of gitReason.
-var errSourceControl = errors.New("the source must not hold a control character, such as a line break")
+var errSourceControl = errors.New("the source must not hold a control character, such as a line break, written as is or percent-encoded")
 
 func hasControl(s string) bool {
 	return strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// hasEncodedControl reports a percent-encoded C0 control or DEL, which
+// Git decodes into the path it prints.
+func hasEncodedControl(s string) bool {
+	for i := 0; i+3 <= len(s); i++ {
+		if s[i] != '%' {
+			continue
+		}
+		if b, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil && (b < 0x20 || b == 0x7f) {
+			return true
+		}
+	}
+	return false
 }
 
 func sourceHasQuery(s string) bool {
