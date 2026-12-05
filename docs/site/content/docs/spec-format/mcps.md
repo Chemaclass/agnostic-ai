@@ -48,7 +48,7 @@ targets: [claude, codex]
 
 ## Fields
 
-A stdio server needs `command` or `command-candidates`. A remote server needs `url`. [`agnostic-ai lint`](@/docs/cli-reference/check.md#lint) reports a missing launch field or an unknown `type` (LINT008).
+A stdio server needs `command` or `command-candidates`. A remote server needs `url` and a `type` of `http`, `sse` or `ws`: a `url` with no `type` reads as a stdio server with no command, so sync leaves it out with a note for every target except Grok, Kimi, Pi and Vibe, which read it as a remote server. [`agnostic-ai lint`](@/docs/cli-reference/check.md#lint) reports a missing launch field or an unknown `type` (LINT008).
 
 | Field | Required | Default | Description |
 |-------|----------|---------|-------------|
