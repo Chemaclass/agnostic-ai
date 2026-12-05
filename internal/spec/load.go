@@ -396,7 +396,15 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), read
 			}
 			return walkErr
 		}
-		if kind == KindSkill && d.Type().IsRegular() {
+		// The walk does not enter a folder link and lists no file link as
+		// an asset. A preview copy holds a plain folder or file where the
+		// link leads into a folder the copy leaves out, so ask the
+		// project's entry.
+		linked := path != dir && config.ReadsAsLink(path)
+		if linked && d.IsDir() {
+			return fs.SkipDir
+		}
+		if kind == KindSkill && d.Type().IsRegular() && !linked {
 			info, err := d.Info()
 			if errors.Is(err, fs.ErrNotExist) {
 				// Gone since the folder was read, such as an editor's
