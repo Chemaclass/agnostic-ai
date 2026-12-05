@@ -30,7 +30,8 @@ func previewSkillLinkProject(t *testing.T, tool string) (root, outside string) {
 // link there is left out. The preview copy holds such a link as a plain
 // file when it leads into a folder the copy leaves out (#4604).
 func TestUseDryRun_LeavesOutALinkedSkillAssetAsTheRealRun(t *testing.T) {
-	for label, where := range map[string]string{"ignored folder": "private", "outside the project": "outside"} {
+	for _, c := range []struct{ label, where string }{{"ignored folder", "private"}, {"outside the project", "outside"}} {
+		label, where := c.label, c.where
 		t.Run(label, func(t *testing.T) {
 			root, outside := previewSkillLinkProject(t, "claude")
 			target := filepath.Join(root, "private", "ref.md")
@@ -59,7 +60,8 @@ func TestUseDryRun_LeavesOutALinkedSkillAssetAsTheRealRun(t *testing.T) {
 // A skill folder that is a link is not walked by the real run.
 func TestUseDryRun_LeavesOutALinkedSkillFolderAsTheRealRun(t *testing.T) {
 	for _, tool := range []string{"claude", "codex", "cursor"} {
-		for label, where := range map[string]string{"ignored folder": "private", "outside the project": "outside"} {
+		for _, c := range []struct{ label, where string }{{"ignored folder", "private"}, {"outside the project", "outside"}} {
+			label, where := c.label, c.where
 			t.Run(tool+"/"+label, func(t *testing.T) {
 				root, outside := previewSkillLinkProject(t, tool)
 				target := filepath.Join(root, "private", "s")
@@ -107,5 +109,28 @@ func TestUseDryRun_PlansAPlainSkillWithAnAsset(t *testing.T) {
 		if !strings.Contains(out, filepath.FromSlash(want)) {
 			t.Errorf("the plan does not list %s:\n%s", want, out)
 		}
+	}
+}
+
+// A personal skill that extends a shared one keeps the shared assets
+// unless it ships assets of its own. A link is not one of its own, so
+// the preview keeps the shared assets too.
+func TestUseDryRun_KeepsTheSharedAssetsOfASkillThatShipsOnlyALink(t *testing.T) {
+	root, _ := previewSkillLinkProject(t, "claude")
+	writeFile(t, filepath.Join(root, "private/ref.md"), linkedMarker+"\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai/skills/s/SKILL.md"), previewSkillLinkSpec)
+	writeFile(t, filepath.Join(root, ".agnostic-ai/skills/s/shared.md"), "Shared asset.\n")
+	writeFile(t, filepath.Join(root, ".agnostic-ai/local/skills/s/SKILL.md"), "---\ndescription: Mine\n---\n")
+	link := filepath.Join(root, ".agnostic-ai/local/skills/s/ref.md")
+	testutil.SymlinkOrSkip(t, relativeTo(t, link, filepath.Join(root, "private/ref.md")), link)
+	git(t, root, "add", "-f", ".agnostic-ai", config.ConfigFileName, ".gitignore")
+
+	out := assertDryRunMatchesRealRun(t, root, "claude")
+
+	if strings.Contains(out, "ref.md") {
+		t.Errorf("the plan lists the linked asset:\n%s", out)
+	}
+	if !strings.Contains(out, filepath.FromSlash(".claude/skills/s/shared.md")) {
+		t.Errorf("the plan does not list the shared asset:\n%s", out)
 	}
 }

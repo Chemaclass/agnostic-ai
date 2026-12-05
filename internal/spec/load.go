@@ -426,7 +426,7 @@ func walkDir(dir, ext string, kind Kind, parse func(string) (Entry, error), read
 			// to its own skill spawns a phantom skill (#431).
 			return nil
 		}
-		if readRoots != nil && config.ReadsAsLink(path) {
+		if readRoots != nil && linked {
 			if err := config.CheckLinkedRead(path, readRoots...); err != nil {
 				return err
 			}

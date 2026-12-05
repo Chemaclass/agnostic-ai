@@ -1,12 +1,14 @@
 package spec
 
 import (
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/config"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -190,6 +192,14 @@ func skillShipsAssets(path string) bool {
 	_ = WalkSourceRoot(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil || found {
 			return filepath.SkipDir
+		}
+		// A link is no asset of the skill's own, and the preview copy holds
+		// a plain file or folder where the project has one.
+		if p != root && config.ReadsAsLink(p) {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		}
 		if d.Type().IsRegular() && p != path {
 			found = true
