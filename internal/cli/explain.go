@@ -213,7 +213,7 @@ func newExplainCmd() *cobra.Command {
 				})
 			}
 			out := cmd.OutOrStdout()
-			_, _ = fmt.Fprintf(out, "%s →\n", entrySourceText(entry))
+			_, _ = fmt.Fprintf(out, "%s →\n", printableArg(entrySourceText(entry)))
 			if len(configured) == 0 {
 				_, _ = fmt.Fprintln(out, "  (no configured target emits output for this spec)")
 			}
@@ -265,7 +265,7 @@ func printWouldEmitIfEnabled(out io.Writer, extra []contribution, outputs ...run
 }
 
 func formatContribution(c contribution) string {
-	path := filepath.ToSlash(c.Path)
+	path := printableArg(filepath.ToSlash(c.Path))
 	if c.Mode == "full" {
 		return fmt.Sprintf("[%s] %s (full file)", c.Target, path)
 	}

@@ -57,15 +57,15 @@ func runExplainLayers(cmd *cobra.Command, input string, jsonOut bool) error {
 		return writeEscapedJSON(cmd.OutOrStdout(), report)
 	}
 	out := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(out, "%s %s\n", selected.Kind, selected.Name)
+	_, _ = fmt.Fprintf(out, "%s %s\n", selected.Kind, printableArg(selected.Name))
 	for _, candidate := range history {
 		if candidate.Entry.Kind == selected.Kind && candidate.Entry.Name == selected.Name {
-			_, _ = fmt.Fprintf(out, "  %s [%s] %s (%s)\n", entrySourceText(candidate.Entry), candidate.Entry.Layer, candidate.Operation, candidate.Role)
+			_, _ = fmt.Fprintf(out, "  %s [%s] %s (%s)\n", printableArg(entrySourceText(candidate.Entry)), printableArg(candidate.Entry.Layer), candidate.Operation, candidate.Role)
 		}
 	}
 	for _, e := range bundle.All() {
 		if e.Kind == selected.Kind && e.Name == selected.Name {
-			_, _ = fmt.Fprintf(out, "effective source: %s\n", entrySourceText(e))
+			_, _ = fmt.Fprintf(out, "effective source: %s\n", printableArg(entrySourceText(e)))
 			break
 		}
 	}

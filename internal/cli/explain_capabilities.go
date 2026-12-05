@@ -100,12 +100,12 @@ func printExplainCapabilities(out io.Writer, capabilities []explainCapability) {
 				native = "unsupported"
 			}
 		}
-		_, _ = fmt.Fprintf(out, "  [%s] %s: %s → %s\n", capability.Target, capability.Field, capability.Capability, native)
+		_, _ = fmt.Fprintf(out, "  [%s] %s: %s → %s\n", capability.Target, capability.Field, printableArg(capability.Capability), printableArg(native))
 		if capability.Override != "" {
-			_, _ = fmt.Fprintf(out, "    override: %s\n", capability.Override)
+			_, _ = fmt.Fprintf(out, "    override: %s\n", printableArg(capability.Override))
 		}
 		for _, widening := range capability.Widening {
-			_, _ = fmt.Fprintf(out, "    widening: %s\n", widening)
+			_, _ = fmt.Fprintf(out, "    widening: %s\n", printableArg(widening))
 		}
 	}
 }

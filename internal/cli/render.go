@@ -90,7 +90,7 @@ func newRenderCmd() *cobra.Command {
 				}
 				anyOutput = true
 				for _, f := range captured {
-					_, _ = fmt.Fprintf(out, "# target: %s — %s\n", t, filepath.ToSlash(f.Path))
+					_, _ = fmt.Fprintf(out, "# target: %s — %s\n", t, printableArg(filepath.ToSlash(f.Path)))
 					content := preview.Display(f.Path, f.Content).Text
 					_, _ = fmt.Fprint(out, content)
 					if !strings.HasSuffix(content, "\n") {
