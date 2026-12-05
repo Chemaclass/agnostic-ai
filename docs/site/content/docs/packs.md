@@ -104,7 +104,7 @@ agnostic-ai packs add github.com/acme/lib//agents/pack@v1.2.0 --name acme
 
 The folder is a path inside the repository. `add` and `update` stop before changing a file when it is empty, starts with a slash or a drive letter, holds `..`, or has a part that starts with `-`. They also stop when the folder is a link that leads outside the repository, or when a link inside it leads outside the folder: a pack in a folder cannot read the rest of its repository. A link that stays inside the folder is kept. A local directory takes no `//`: it can already point at any folder. `packs apply` does not read a `//` source yet: clone the repository and pass the folder as a local path.
 
-The link rule holds for a pack from Git too: `add` and `update` stop, and keep the installed pack and the lockfile, when the fetched pack holds a link leading outside it or into a `.git` folder. `sync` stops on such a link in a pack an older version installed, and names it.
+The link rule holds for a pack from Git too: `add` and `update` stop, and keep the installed pack and the lockfile, when the fetched pack holds a link leading outside it or into a `.git` folder. They also stop when a link in a spec folder points at a file the pack lacks, such as `rules/old.md` to a missing file, since `sync` would fail reading it. A link with a missing target elsewhere, such as under `docs/`, installs. `sync` stops on such a link in a pack an older version installed, and names it.
 
 ## Pack layout
 

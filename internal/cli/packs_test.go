@@ -1057,3 +1057,135 @@ func TestDoctor_WarnsOnceAboutAMissingPackInTheStopWording(t *testing.T) {
 		t.Errorf("doctor used a second wording for the missing pack:\n%s", stderr)
 	}
 }
+
+// linkInRemote commits a link at path pointing at target and skips when
+// the system or Git cannot record one.
+func (r *gitPackRemote) linkInRemote(path, target string) {
+	r.t.Helper()
+	full := filepath.Join(r.dir, filepath.FromSlash(path))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.FromSlash(target), full); err != nil {
+		r.t.Skipf("symlinks unavailable: %v", err)
+	}
+	r.git("add", "-A")
+	r.git("commit", "--quiet", "-m", "link "+path)
+	if r.git("ls-files", "-s", path)[:6] != "120000" {
+		r.t.Skip("this Git does not record links")
+	}
+}
+
+func TestPacksAdd_ADanglingLinkWhereSyncLoadsSpecsIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct{ source, link string }{
+		"root pack":   {gitPackSource, "rules/dang.md"},
+		"folder pack": {gitPackFolderSource, "sub/pack/rules/dang.md"},
+		"yaml spec":   {gitPackSource, "hooks/dang.yaml"},
+		"skill file":  {gitPackSource, "skills/dang.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := newGitPackRemote(t)
+			remote.commitFolder("v1")
+			remote.linkInRemote(tc.link, "missing.md")
+			root := testutil.TempCwd(t)
+
+			var out bytes.Buffer
+			err := runPacksAdd(t.Context(), root, tc.source, "demo", &out)
+
+			rel := strings.TrimPrefix(tc.link, "sub/pack/")
+			if err == nil || !strings.Contains(err.Error(), rel) || !strings.Contains(err.Error(), "missing") {
+				t.Fatalf("err = %v, want a refusal that names %s and says its target is missing", err, rel)
+			}
+			if _, err := os.Stat(filepath.Join(root, packsDir, "demo")); !os.IsNotExist(err) {
+				t.Errorf("a refused add installed the pack, stat err=%v", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, packsLockfile)); !os.IsNotExist(err) {
+				t.Errorf("a refused add wrote the lockfile, stat err=%v", err)
+			}
+		})
+	}
+}
+
+func TestPacksAdd_ADanglingLinkSyncDoesNotLoadStillInstalls(t *testing.T) {
+	for name, link := range map[string]string{
+		"under docs":       "docs/old.md",
+		"skill asset":      "skills/s/old.md",
+		"at the pack root": "old.md",
+	} {
+		t.Run(name, func(t *testing.T) {
+			remote := newGitPackRemote(t)
+			remote.commit("v1")
+			writeFile(t, filepath.Join(remote.dir, "skills", "s", "SKILL.md"), "---\nname: s\ndescription: d\n---\nbody\n")
+			remote.git("add", "-A")
+			remote.git("commit", "--quiet", "-m", "skill")
+			remote.linkInRemote(link, "missing.md")
+			root := testutil.TempCwd(t)
+
+			var out bytes.Buffer
+			if err := runPacksAdd(t.Context(), root, gitPackSource, "demo", &out); err != nil {
+				t.Fatalf("add: %v", err)
+			}
+		})
+	}
+}
+
+func TestPacksUpdate_ALatestCommitWithADanglingLinkIsRefused(t *testing.T) {
+	remote := newGitPackRemote(t)
+	pinned := remote.commit("v1")
+	root := testutil.TempCwd(t)
+	writeLock(t, root, packEntry{Name: "p", Source: gitPackSource, Sha: pinned})
+	var out bytes.Buffer
+	if err := runPacksUpdate(t.Context(), root, "", false, &out); err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	lockBefore, err := os.ReadFile(filepath.Join(root, packsLockfile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.linkInRemote("rules/dang.md", "missing.md")
+
+	err = runPacksUpdate(t.Context(), root, "", true, &out)
+
+	if err == nil || !strings.Contains(err.Error(), "rules/dang.md") || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("err = %v, want a refusal that names rules/dang.md and its missing target", err)
+	}
+	if got := installedRule(t, root); got != "v1" {
+		t.Errorf("installed %q, want the pack untouched", got)
+	}
+	if _, err := os.Lstat(filepath.Join(root, packsDir, "p", "rules", "dang.md")); !os.IsNotExist(err) {
+		t.Errorf("the refused update left the link installed, err=%v", err)
+	}
+	lockAfter, _ := os.ReadFile(filepath.Join(root, packsLockfile))
+	if !bytes.Equal(lockBefore, lockAfter) {
+		t.Errorf("the lockfile changed:\n%s\nwant:\n%s", lockAfter, lockBefore)
+	}
+}
+
+func TestPacksApply_ADanglingLinkInALocalPackIsRefused(t *testing.T) {
+	root := testutil.TempCwd(t)
+	writeFile(t, filepath.Join(root, "pack", "rules", "x.md"), "x\n")
+	if err := os.Symlink("missing.md", filepath.Join(root, "pack", "rules", "dang.md")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	_, err := loadPackApplySource(t.Context(), "./pack", root)
+
+	if err == nil || !strings.Contains(err.Error(), "rules/dang.md") || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("err = %v, want a refusal that names rules/dang.md and its missing target", err)
+	}
+}
+
+func TestPacksAdd_ADanglingLinkReachedThroughASpecFolderAliasIsRefused(t *testing.T) {
+	remote := newGitPackRemote(t)
+	remote.commit("v1")
+	remote.linkInRemote("docs/old.yaml", "missing.yaml")
+	remote.linkInRemote("hooks", "docs")
+	root := testutil.TempCwd(t)
+
+	var out bytes.Buffer
+	err := runPacksAdd(t.Context(), root, gitPackSource, "demo", &out)
+
+	if err == nil || !strings.Contains(err.Error(), "docs/old.yaml") {
+		t.Fatalf("err = %v, want a refusal that names docs/old.yaml", err)
+	}
+}
