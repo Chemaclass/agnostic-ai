@@ -3,6 +3,7 @@ package gitquery
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -109,5 +110,34 @@ func TestIgnoredOrFail_ReadsARelativeExcludesFileFromTheTopFolder(t *testing.T) 
 	path := filepath.Join(sub, ".env")
 	if got, err := IgnoredOrFail(sub, path); err != nil || !got {
 		t.Errorf("IgnoredOrFail = %v, %v, want true", got, err)
+	}
+}
+
+// A folder asked by a relative path with a trailing separator is checked
+// as a folder, even before it exists.
+func TestIgnoredOrFail_ChecksAMissingFolderAsAFolder(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := userIgnoreRepo(t)
+	must(t, os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("newdir/\n"), 0o644))
+	must(t, os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("!newdir/\n"), 0o644))
+	if got, err := IgnoredOrFail(dir, "newdir"+string(filepath.Separator)); err != nil || !got {
+		t.Errorf("IgnoredOrFail(newdir/) = %v, %v, want true", got, err)
+	}
+}
+
+// A path that cannot be placed below the work tree, as a spelling in
+// another case on a disk that ignores case, is an error, not a pass.
+func TestIgnoredOrFail_FailsOnAPathItCannotPlaceInTheWorkTree(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := userIgnoreRepo(t)
+	upper := strings.ToUpper(dir)
+	if _, err := os.Stat(upper); err != nil || upper == dir {
+		t.Skip("the disk tells case apart")
+	}
+	got, err := IgnoredOrFail(upper, filepath.Join(upper, ".env"))
+	if err == nil && !got {
+		t.Errorf("IgnoredOrFail through another case = false, nil, want ignored or an error")
 	}
 }

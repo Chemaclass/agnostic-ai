@@ -108,11 +108,15 @@ func ignoredWithPlan(dir, path, abs string, folder bool, project string, text []
 	if yes[ask.rel] {
 		return ignoredResult{ignored: true}
 	}
-	user, err := userRulesIgnore(repo, []string{abs})
+	asked := abs
+	if folder {
+		asked += string(filepath.Separator)
+	}
+	user, err := userRulesIgnore(repo, []string{asked})
 	if err != nil {
 		return ignoredResult{err: fmt.Errorf("git check-ignore in %s: %w", dir, err)}
 	}
-	return ignoredResult{user: user[abs]}
+	return ignoredResult{user: user[asked]}
 }
 
 // plannedAsk is a path below the top level asked about with a planned

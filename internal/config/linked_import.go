@@ -84,11 +84,8 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 func checkInWorkTree(path, root, real string) error {
 	// A .git entry Git cannot read, such as a stale worktree file, holds
 	// no work tree: Git fails there and would ignore nothing.
-	top, found, err := gitquery.RepositoryTop(filepath.Dir(real))
-	if found && err != nil {
-		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, then run the command again: %v", path, real, err)
-	}
-	if found && isWithin(top, real) {
+	top, found, gitErr := gitquery.RepositoryTop(filepath.Dir(real))
+	if found && gitErr == nil && isWithin(top, real) {
 		return nil
 	}
 	if original, ok := previewProjectPath(root); ok {
@@ -99,6 +96,9 @@ func checkInWorkTree(path, root, real string) error {
 		if isWithin(folder, real) {
 			return nil
 		}
+	}
+	if found && gitErr != nil {
+		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, or list the folder under %s in %s, then run the command again: %v", path, real, OutsideFoldersKey, LocalOverrideFileName, gitErr)
 	}
 	where := " is"
 	if abs, err := filepath.Abs(path); err != nil || abs != real {

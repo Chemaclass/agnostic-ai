@@ -347,7 +347,8 @@ func couldNotCheck(path, asked string, err error) error {
 // too. The innermost repository holding it answers, so a tracked file is
 // never ignored, and outside a work tree, or without Git, nothing is.
 // When Git fails inside a work tree, the file is refused. Git runs once
-// per line's file.
+// per line's file, and once more when no committed rule ignores it and
+// the user has ignore rules of their own.
 func CheckIgnoredInclude(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {

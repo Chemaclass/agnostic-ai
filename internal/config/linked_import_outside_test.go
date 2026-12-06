@@ -84,3 +84,15 @@ func TestReadImportedFile_RefusesAFileBelowABrokenGitEntry(t *testing.T) {
 		t.Fatalf("want a refusal, got %q, %v", data, err)
 	}
 }
+
+// The allow list lifts the refusal even where Git cannot name the
+// repository holding the file.
+func TestReadImportedFile_ReadsAnAllowedFileBelowABrokenGitEntry(t *testing.T) {
+	project, outside := outsideWorkTreeProject(t)
+	writeFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
+	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: [../outside]\n")
+
+	if data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), "."); err != nil || string(data) != "API_KEY=abc\n" {
+		t.Fatalf("want the allowed file read, got %q, %v", data, err)
+	}
+}

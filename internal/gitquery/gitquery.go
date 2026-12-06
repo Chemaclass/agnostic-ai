@@ -605,6 +605,9 @@ func ignoredFresh(dir, path string) ignoredResult {
 		abs := path
 		if !filepath.IsAbs(abs) {
 			abs = filepath.Join(dir, abs)
+			if strings.HasSuffix(path, "/") || strings.HasSuffix(path, string(filepath.Separator)) {
+				abs += string(filepath.Separator)
+			}
 		}
 		yes, err := userRulesIgnore(dir, []string{abs})
 		if err != nil {

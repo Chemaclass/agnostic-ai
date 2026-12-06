@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -68,14 +69,14 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(scratch) }()
-	asked := map[string]string{}
+	asked := map[string][]string{}
 	ascii := true
 	for _, path := range paths {
 		folder := strings.HasSuffix(path, string(filepath.Separator))
-		clean := filepath.Clean(path)
-		rel, err := filepath.Rel(realOrSelf(top), filepath.Join(realOrSelf(filepath.Dir(clean)), filepath.Base(clean)))
-		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
+		rel, ok := relBelow(top, filepath.Clean(path))
+		if !ok {
+			// Answering "not ignored" here would let the file through.
+			return nil, fmt.Errorf("cannot place %s below the work tree at %s to check your own ignore rules", path, top)
 		}
 		if info, err := os.Stat(path); err == nil && info.IsDir() {
 			folder = true
@@ -84,15 +85,15 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 			return nil, err
 		}
 		slash := filepath.ToSlash(rel)
-		asked[slash] = path
+		asked[slash] = append(asked[slash], path)
 		ascii = ascii && isASCII(slash)
 	}
 	if len(asked) == 0 {
 		return yes, nil
 	}
 	args := []string{"--git-dir=" + layout.GitDir, "--work-tree=" + scratch, "-C", scratch}
-	if rules.excludesFile != "" {
-		args = append(args, "-c", "core.excludesFile="+rules.excludesFile)
+	if rules.configured != "" {
+		args = append(args, "-c", "core.excludesFile="+rules.configured)
 	}
 	check := func(extra []string, stdin string) (string, error) {
 		cmd := isolateGitCommand(exec.Command("git", append(append(args, "check-ignore"), extra...)...))
@@ -118,45 +119,65 @@ func userRulesIgnore(dir string, paths []string) (map[string]bool, error) {
 			return nil, err
 		}
 		for _, rel := range strings.Split(out, "\x00") {
-			if path, ok := asked[rel]; ok {
+			for _, path := range asked[rel] {
 				yes[path] = true
 			}
 		}
 		return yes, nil
 	}
-	for rel, path := range asked {
+	for rel, same := range asked {
 		out, err := check([]string{"--", rel}, "")
 		if err != nil {
 			return nil, err
 		}
-		if out != "" {
-			yes[path] = true
+		for _, path := range same {
+			yes[path] = out != ""
 		}
 	}
 	return yes, nil
 }
 
-// userRuleSet is what readUserRules finds: whether any rule exists, and
-// the excludes file Git should read from the scratch work tree.
+// relBelow returns clean as a path below top, trying each spelling with
+// and without links, since a folder that does not exist yet keeps its
+// spelling, such as /var against /private/var on macOS.
+func relBelow(top, clean string) (string, bool) {
+	tops := []string{top, realOrSelf(top)}
+	paths := []string{clean, filepath.Join(realOrSelf(filepath.Dir(clean)), filepath.Base(clean)), realOrSelf(clean)}
+	for _, t := range tops {
+		for _, p := range paths {
+			rel, err := filepath.Rel(t, p)
+			if err == nil && rel != "." && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+				return rel, true
+			}
+		}
+	}
+	return "", false
+}
+
+// userRuleSet is what readUserRules finds: whether any rule may exist,
+// and the configured excludes file as a full path, which Git would read
+// relative to the scratch work tree. Without one Git finds its default.
 type userRuleSet struct {
-	any          bool
-	excludesFile string
-	err          error
+	any        bool
+	configured string
+	err        error
 }
 
 func readUserRules(top, commonDir string) userRuleSet {
-	excludes, patterns, err := userIgnorePatterns(top, commonDir)
+	configured, patterns, err := userIgnorePatterns(top, commonDir)
 	if err != nil {
 		return userRuleSet{err: err}
 	}
-	any := false
+	// Go's guess at Git's default file can miss where Git looks, such as
+	// Windows homes, so then Git is asked anyway.
+	any := configured == "" && runtime.GOOS == "windows"
 	for line := range strings.SplitSeq(string(patterns), "\n") {
 		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
 			any = true
 			break
 		}
 	}
-	return userRuleSet{any: any, excludesFile: excludes}
+	return userRuleSet{any: any, configured: configured}
 }
 
 // realOrSelf follows the links in path, or keeps it when that fails.
@@ -184,9 +205,10 @@ func mirrorPath(scratch, rel string, folder bool) error {
 	return f.Close()
 }
 
-// userIgnorePatterns returns the full path of core.excludesFile, or of
-// Git's default one when unset, and the rules of it and info/exclude.
-func userIgnorePatterns(top, commonDir string) (excludesFile string, patterns []byte, err error) {
+// userIgnorePatterns returns the full path of core.excludesFile, empty
+// when unset, and the rules of it, or of Git's default file, and of
+// info/exclude.
+func userIgnorePatterns(top, commonDir string) (configured string, patterns []byte, err error) {
 	excludes := ""
 	if out, err := isolateGitCommand(exec.Command("git", "-C", top, "config", "--path", "--get", "core.excludesFile")).Output(); err == nil {
 		excludes = strings.TrimSpace(string(out))
@@ -195,8 +217,11 @@ func userIgnorePatterns(top, commonDir string) (excludesFile string, patterns []
 			excludes = filepath.Join(top, excludes)
 		}
 	}
+	configured = excludes
 	if excludes == "" {
-		if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
+		if home := os.Getenv("HOME"); home != "" && os.Getenv("XDG_CONFIG_HOME") == "" {
+			excludes = filepath.Join(home, ".config", "git", "ignore")
+		} else if xdg := os.Getenv("XDG_CONFIG_HOME"); xdg != "" {
 			excludes = filepath.Join(xdg, "git", "ignore")
 		} else if home, err := os.UserHomeDir(); err == nil {
 			excludes = filepath.Join(home, ".config", "git", "ignore")
@@ -216,7 +241,7 @@ func userIgnorePatterns(top, commonDir string) (excludesFile string, patterns []
 		}
 		patterns = append(append(patterns, data...), '\n')
 	}
-	return excludes, patterns, nil
+	return configured, patterns, nil
 }
 
 // readRuleFile reads an ignore file, or nothing when it is missing. A
