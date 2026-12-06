@@ -103,8 +103,8 @@ func TestRefusedRun_LeavesNoLockOrGitignore(t *testing.T) {
 	}
 }
 
-// A refused run leaves a .gitignore that is a link where it was, even
-// when the lock wrote its entries through it.
+// A refused run leaves a .gitignore that is a link where it was, and
+// takes back the file the lock wrote its entries to through it.
 func TestRefusedImport_KeepsAGitignoreLink(t *testing.T) {
 	silence(t)
 	isolateGit(t)
@@ -130,5 +130,8 @@ func TestRefusedImport_KeepsAGitignoreLink(t *testing.T) {
 	}
 	if target, err := os.Readlink(filepath.Join(root, ".gitignore")); err != nil || target != filepath.Join("sub", "gi") {
 		t.Fatalf(".gitignore is no longer the link: %q, %v", target, err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "sub", "gi")); err == nil {
+		t.Fatal("the refused run left the file the lock wrote through the link")
 	}
 }
