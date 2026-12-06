@@ -116,7 +116,11 @@ func TestWriteFile_ADryRunPreviewQuotesALineWithControls(t *testing.T) {
 // Text without controls previews byte for byte, a Windows line break
 // included.
 func TestWriteFile_ADryRunPreviewKeepsPlainText(t *testing.T) {
-	for _, text := range []string{"# Title\n\n\tindented\n- item\n", "# Title\r\n\tindented\r\n"} {
+	for _, text := range []string{
+		"# Title\n\n\tindented\n- item\n",
+		"# Title\r\n\tindented\r\n",
+		"# Generated\n# rules\r\n\r\nPride \U0001f3f3\ufe0f\u200d\U0001f308 and 10\u00a0km.\r\n",
+	} {
 		testutil.Chdir(t, t.TempDir())
 		var out bytes.Buffer
 		s := NewSession()
