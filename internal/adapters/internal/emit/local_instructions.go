@@ -32,9 +32,13 @@ const (
 // so the read follows the rule the loader applies to a spec file: the
 // path must resolve inside the project, the file's own folder or the
 // spec folder, where a folder that is itself a link counts at its
-// target. A missing file is fs.ErrNotExist.
+// target, inside the Git repository or a folder the user allows (see
+// config.CheckInsideRepository). A missing file is fs.ErrNotExist.
 func ReadInstructionsFile(root, rel string) ([]byte, error) {
 	path := filepath.Join(root, filepath.FromSlash(rel))
+	if err := config.CheckInsideRepository(root, path); err != nil {
+		return nil, err
+	}
 	return config.ReadLinkedFile(path, root, filepath.Dir(path), filepath.Join(root, config.SourceBaseDir))
 }
 

@@ -57,19 +57,28 @@ func Overlay(target, name string) string {
 // that is itself a link counts at its target, as a linked source folder
 // does. A helper folder below the overlays folder is no such root. A
 // missing file is fs.ErrNotExist and a link that leads elsewhere a
-// *config.LinkRefusal.
+// *config.LinkRefusal. A linked folder counts only inside the Git
+// repository or a folder the user allows (see
+// config.CheckInsideRepository).
 func ReadOverlay(path string) ([]byte, error) {
+	if err := config.CheckInsideRepository(".", path); err != nil {
+		return nil, err
+	}
 	return config.ReadLinkedFile(path, ".", config.SourceBaseDir, agnosticOverlayDir)
 }
 
 // ReadNamedFile is ReadOverlay for a file the config names by path,
 // which must resolve inside the project, the spec folder, the personal
 // folder or the overlays folder. An absolute path the config writes
-// outside the project is read as it was: no link put it there, and the
-// config could name the link's target as well. A full path inside the
-// project is a project file, link or not.
+// outside the project is read when it lies inside the Git repository or a
+// folder the user allows, as any file sync reads must (see
+// config.CheckInsideRepository). A full path inside the project is a
+// project file, link or not.
 func ReadNamedFile(path string) ([]byte, error) {
 	path = filepath.Clean(path)
+	if err := config.CheckInsideRepository(".", path); err != nil {
+		return nil, err
+	}
 	if filepath.IsAbs(path) && !spelledInsideProject(path) {
 		data, err := config.ReadRegularFile(path, config.MaxFileBytes)
 		return data, config.ReadError(path, err)
