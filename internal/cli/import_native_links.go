@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
@@ -66,11 +67,13 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 // a folder link the importers reach through an outputs setting, such as
 // `outputs.copilot.skills-dir` or the folder above
 // `outputs.antigravity.rules-file`: a link along the setting's path, or,
-// for a folder setting, below it. A file link below such a folder gets
-// the rule a file link in a tool's own folder gets (see
-// config.CheckLinkedReadAs): it may not lead outside the project, into a
-// Git folder, or to a file Git ignores. The walk has no entry limit: the
-// repository fills the folder, and could hide a link behind many files.
+// for a folder setting, below it. A file link below a folder setting, or
+// a file setting that is itself a link, gets the rule a file link in a
+// tool's own folder gets (see config.CheckLinkedReadAs): it may not lead
+// outside the project and the folders linked along its path, into a Git
+// folder, or to a file Git ignores. The walk inside the repository has
+// no entry limit: the repository fills the folder, and could hide a link
+// behind many files.
 // The walk above checks only the tools' own paths; folder links there
 // keep the rules they had.
 func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inputs []string) []error {
@@ -97,37 +100,67 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 		}
 	}
 	seenFiles := map[string]bool{}
-	checkFile := func(rel string) {
+	// checkFile gives the link or special file at rel the rule a file
+	// link in a tool's own folder gets: it may lead into roots only.
+	checkFile := func(rel string, roots []string) {
 		if seenFiles[rel] || onImportInputPath(rel, inputs) {
 			return
 		}
-		seenFiles[rel] = true
 		p := filepath.Join(project, filepath.FromSlash(rel))
+		if info, err := os.Lstat(p); err != nil || info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+			return
+		}
+		seenFiles[rel] = true
 		if info, err := os.Stat(p); err == nil && info.IsDir() {
 			return
 		}
-		if err := config.CheckLinkedReadAs(filepath.Join(root, filepath.FromSlash(rel)), p, project); err != nil {
+		if err := config.CheckLinkedReadAs(filepath.Join(root, filepath.FromSlash(rel)), p, roots...); err != nil {
 			refusals = append(refusals, err)
 		}
 	}
 	walkedStarts := map[string]bool{}
 	walkedDirs := map[string]bool{}
-	// walk checks the links below the folder rel, and follows a folder
-	// link that stays inside the repository, as the importers read
-	// through it. A folder outside the repository is not walked.
-	var walk func(rel string)
-	walk = func(rel string) {
+	// walk checks the folder links below the folder rel, and follows a
+	// folder link that stays inside the repository, as the importers read
+	// through it. With files set, rel is a folder an importer reads, so
+	// the file links below it are checked too, against roots and the
+	// folder itself, as the walk of a tool's own folder does; such a
+	// folder outside the repository is walked up to markerWalkLimit
+	// entries. Without files, a folder outside the repository is not
+	// walked.
+	var walk func(rel string, files bool, roots []string)
+	walk = func(rel string, files bool, roots []string) {
 		real, err := filepath.EvalSymlinks(filepath.Join(project, filepath.FromSlash(rel)))
-		if err != nil || walkedDirs[real] || !insideRepository(project, real) {
+		if err != nil {
+			return
+		}
+		inside := insideRepository(project, real)
+		if !inside && !files {
+			return
+		}
+		if !slices.ContainsFunc(roots, func(r string) bool {
+			resolved, err := filepath.EvalSymlinks(r)
+			return err == nil && pathWithin(resolved, real)
+		}) {
+			roots = append(slices.Clip(roots), real)
+		}
+		key := foldImportPath(real + "\x00" + strconv.FormatBool(files) + "\x00" + strings.Join(roots, "\x00"))
+		if walkedDirs[key] {
 			return
 		}
 		if info, err := os.Stat(real); err != nil || !info.IsDir() {
 			return
 		}
-		walkedDirs[real] = true
+		walkedDirs[key] = true
+		walked := 0
 		_ = filepath.WalkDir(real, func(entry string, d fs.DirEntry, err error) error {
 			if err != nil || entry == real {
 				return nil
+			}
+			if !inside {
+				if walked++; walked > markerWalkLimit {
+					return fs.SkipAll
+				}
 			}
 			if d.IsDir() && (d.Name() == ".git" || isPackagesDir(d.Name())) {
 				return fs.SkipDir
@@ -135,31 +168,38 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 			if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 				if below, err := filepath.Rel(real, entry); err == nil {
 					link := path.Join(rel, filepath.ToSlash(below))
-					checkFile(link)
+					if files {
+						checkFile(link, roots)
+					}
 					check(link)
-					walk(link)
+					walk(link, files, roots)
 				}
 			}
 			return nil
 		})
 	}
+	start := func(dir string, files bool) {
+		key := foldImportPath(dir) + "\x00" + strconv.FormatBool(files)
+		if walkedStarts[key] {
+			return
+		}
+		walkedStarts[key] = true
+		parts := strings.Split(dir, "/")
+		for i := range parts {
+			check(strings.Join(parts[:i+1], "/"))
+		}
+		walk(dir, files, []string{project})
+	}
 	for _, tool := range importSourceNames {
 		folders, files := importOutputPaths(cfg, tool)
-		for _, file := range files {
-			if dir := path.Dir(file); dir != "." {
-				folders = append(folders, dir)
-			}
-		}
 		for _, dir := range folders {
-			if walkedStarts[dir] {
-				continue
+			start(dir, true)
+		}
+		for _, file := range files {
+			checkFile(file, []string{project})
+			if dir := path.Dir(file); dir != "." {
+				start(dir, false)
 			}
-			walkedStarts[dir] = true
-			parts := strings.Split(dir, "/")
-			for i := range parts {
-				check(strings.Join(parts[:i+1], "/"))
-			}
-			walk(dir)
 		}
 	}
 	return refusals
