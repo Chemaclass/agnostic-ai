@@ -26,6 +26,11 @@ func importSourcePath(root, source string) string {
 }
 
 func importPreviewSourcePath(path string) string {
+	// The preview folder can sit inside a source folder, as when TMPDIR
+	// does, and a path in a copy names the copy already.
+	if slices.ContainsFunc(importSourceCopies, func(c importSourceCopy) bool { return isBelow(c.shadow, path) }) {
+		return path
+	}
 	for _, copy := range importSourceCopies {
 		if rel, ok := pathBelow(copy.original, path); ok {
 			return filepath.Join(copy.shadow, rel)

@@ -56,6 +56,11 @@ func mirrorImportSourcePath(dir, target, previewRoot string, modes *previewModes
 			return nil
 		}
 		if _, err := os.Lstat(parent); err == nil {
+			// The copy holds that folder, without the mode that stops
+			// the import creating dir in it.
+			if info, err := os.Stat(filepath.Dir(p)); err == nil && info.IsDir() {
+				modes.keepDir(parent, info.Mode().Perm())
+			}
 			return nil
 		}
 		p, t = filepath.Dir(p), parent

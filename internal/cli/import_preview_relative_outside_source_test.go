@@ -59,6 +59,17 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceOutsideTheProject(t *test
 			}
 			t.Cleanup(func() { _ = os.Chmod(outside, 0o755) })
 		}},
+		{name: "missing source folder beside the project in a read-only folder", sources: ruleSource, build: func(t *testing.T, outside string) {
+			t.Helper()
+			if os.Geteuid() == 0 {
+				t.Skip("root writes into a read-only folder")
+			}
+			base := filepath.Dir(outside)
+			if err := os.Chmod(base, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(base, 0o755) })
+		}},
 		{name: "source folder holding the project", sources: "  rules: ..\n", build: func(t *testing.T, outside string) {
 			t.Helper()
 			writeFile(t, filepath.Join(filepath.Dir(outside), "keep.md"), "Keep.\n")
@@ -126,6 +137,30 @@ func TestUseDryRun_EndsAsTheRealRunOnNestedSourcesHoldingTheProject(t *testing.T
 				t.Errorf("the dry run misses the rule the real run writes:\n%s", outs[0])
 			}
 		})
+	}
+}
+
+// The preview folder can sit inside a source folder, when TMPDIR does;
+// the preview still reads its own copy of the project.
+func TestImportPreview_RunsWithItsTempFolderInsideARelativeSource(t *testing.T) {
+	var errs [2]error
+	var outs [2]string
+	for i, args := range [][]string{{"import", "codex", "--dry-run"}, {"import", "codex"}} {
+		silence(t)
+		isolateGit(t)
+		base := t.TempDir()
+		root := filepath.Join(base, "project")
+		gitInit(t, root)
+		mkdirAll(t, filepath.Join(base, "shared", "tmp"))
+		t.Setenv("TMPDIR", filepath.Join(base, "shared", "tmp"))
+		testutil.Chdir(t, root)
+		writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared\n")
+		writeFile(t, "AGENTS.md", "# Notes\n")
+		mkdirAll(t, ".codex")
+		outs[i], errs[i] = runCLI(t, args...)
+	}
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("the preview ends with %v, the import with %v\n%s", errs[0], errs[1], outs[0])
 	}
 }
 
