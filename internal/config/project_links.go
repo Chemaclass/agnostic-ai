@@ -629,25 +629,75 @@ func pathWithin(root, path string) bool {
 }
 
 // isWithin is pathWithin that also matches when the spelling differs but
-// the folders are the same, as letter case can on macOS and Windows. It
-// compares the nearest existing folder above path, and each one above
-// that, with root.
+// the folders are the same, as letter case or a Windows short name can.
+// It compares the nearest existing folder above path, and each one above
+// that, with root. A root that does not exist yet, as in a preview of the
+// run that creates it, is compared by its nearest existing folder, and
+// the names below that must then start path's names below the same one.
 func isWithin(root, path string) bool {
 	if pathWithin(root, path) {
 		return true
 	}
-	rootInfo, err := os.Stat(root)
+	anchor, tail := existingAbove(root)
+	if anchor == "" {
+		return false
+	}
+	rootInfo, err := os.Stat(anchor)
 	if err != nil {
 		return false
 	}
 	for dir := path; ; dir = filepath.Dir(dir) {
 		if info, err := os.Stat(dir); err == nil && os.SameFile(info, rootInfo) {
-			return true
+			rest, err := filepath.Rel(dir, path)
+			return err == nil && namesStart(tail, rest)
 		}
 		if filepath.Dir(dir) == dir {
 			return false
 		}
 	}
+}
+
+// existingAbove returns the nearest existing folder at or above path and
+// the names below it, empty when path exists.
+func existingAbove(path string) (anchor, tail string) {
+	for dir := filepath.Clean(path); ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(dir); err == nil {
+			rest, err := filepath.Rel(dir, path)
+			if err != nil {
+				return "", ""
+			}
+			if rest == "." {
+				rest = ""
+			}
+			return dir, rest
+		}
+		if filepath.Dir(dir) == dir {
+			return "", ""
+		}
+	}
+}
+
+// namesStart reports whether the slash-separated names of prefix start
+// those of rest, ignoring letter case where the system does.
+func namesStart(prefix, rest string) bool {
+	if prefix == "" {
+		return true
+	}
+	if rest == "." {
+		rest = ""
+	}
+	want := strings.Split(filepath.ToSlash(prefix), "/")
+	got := strings.Split(filepath.ToSlash(rest), "/")
+	if len(got) < len(want) {
+		return false
+	}
+	for i := range want {
+		if want[i] == got[i] || (runtime.GOOS != "linux" && strings.EqualFold(want[i], got[i])) {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func withinAny(roots []string, path string) bool {

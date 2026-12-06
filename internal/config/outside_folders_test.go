@@ -207,3 +207,52 @@ func TestCheckInsideRepository_RefusesWithGitsMessageWhenGitFails(t *testing.T) 
 		t.Fatalf("a path inside the project needs no Git: %v", err)
 	}
 }
+
+// In a preview the allowed folder may not exist yet, and the project the
+// copy stands for may spell the folders above it another way than the
+// copied source folder does, as Windows short names or letter case do:
+// the list still allows the folder, as in the real run that creates it.
+func TestCheckInsideRepository_AllowsAMissingFolderSpelledAnotherWayInAPreview(t *testing.T) {
+	base := realTempDir(t)
+	other := strings.ToUpper(base)
+	if _, err := os.Stat(other); err != nil || other == base {
+		t.Skip("the disk tells case apart")
+	}
+	project := filepath.Join(base, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v\n%s", err, out)
+	}
+	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: [../shared]\n")
+	copyRoot := filepath.Join(base, "preview", "project")
+	copyShared := filepath.Join(base, "preview", "shared")
+	for _, dir := range []string{copyRoot, filepath.Join(copyShared, "rules")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer CheckLinksInOriginals(map[string]string{
+		copyRoot:   filepath.Join(other, "project"),
+		copyShared: filepath.Join(base, "shared"),
+	})()
+
+	if err := CheckInsideRepository(copyRoot, filepath.Join(copyShared, "rules")); err != nil {
+		t.Fatalf("want the allowed folder read in the preview, got %v", err)
+	}
+}
+
+func TestIsWithin_MatchesAMissingFolderByTheFolderAboveIt(t *testing.T) {
+	base := realTempDir(t)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(base, alias); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	if !isWithin(filepath.Join(alias, "missing"), filepath.Join(base, "missing", "rules")) {
+		t.Errorf("a missing folder spelled through a link does not hold the path below it")
+	}
+	if isWithin(filepath.Join(alias, "missing"), filepath.Join(base, "missingness")) {
+		t.Errorf("a sibling whose name starts the same counts as inside")
+	}
+}
