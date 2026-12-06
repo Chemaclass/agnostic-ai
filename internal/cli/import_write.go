@@ -220,6 +220,13 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		if err := importTxn.saveFile(path); err != nil {
 			return err
 		}
+	} else if importRecording != nil && inImportSandbox(path) {
+		// An import preview runs without the real run's transaction,
+		// which reads each file before it is written, so it reads it
+		// the same way and stops where the real run does.
+		if err := (&importTransaction{files: map[string]*savedImportFile{}}).saveFile(path); err != nil {
+			return err
+		}
 	}
 	if inImportSandbox(path) {
 		importView.note(path)

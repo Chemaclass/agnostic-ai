@@ -215,7 +215,7 @@ func planImport(args []string, prepare func() error, outputs ...runOutput) (impo
 }
 
 // withPlanOutput runs fn, the importers of a preview, with standard
-// output and the summary log held back, then prints the held lines
+// output, standard error and the summary log held back, then prints the held lines
 // except the ones that report progress, which start with an arrow, such
 // as "→ importing from claude" and "→ AGNOSTIC_AI.md seeded from
 // CLAUDE.md". Those say what an import did, and a preview did nothing.
@@ -227,9 +227,14 @@ func withPlanOutput(output runOutput, fn func() error) error {
 		return fn()
 	}
 	defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
-	stdout, log := os.Stdout, output.out
+	heldErr, err := os.CreateTemp("", "agnostic-ai-import-plan-err-")
+	if err != nil {
+		return fn()
+	}
+	defer func() { _ = heldErr.Close(); _ = os.Remove(heldErr.Name()) }()
+	stdout, stderr, log := os.Stdout, os.Stderr, output.out
 	var logBuf bytes.Buffer
-	os.Stdout = held
+	os.Stdout, os.Stderr = held, heldErr
 	if log == io.Writer(stdout) {
 		output.out = held
 	} else {
@@ -237,9 +242,17 @@ func withPlanOutput(output runOutput, fn func() error) error {
 	}
 	importRecording.output = output
 	runErr := func() error {
-		defer func() { os.Stdout = stdout }()
+		defer func() { os.Stdout, os.Stderr = stdout, stderr }()
 		return fn()
 	}()
+	// The real run drops what it printed when it undoes its writes (see
+	// runGuardedImport), and ends with its error alone.
+	if importUndoesWrites(runErr) {
+		return runErr
+	}
+	if _, err := heldErr.Seek(0, io.SeekStart); err == nil {
+		_, _ = io.Copy(stderr, heldErr)
+	}
 	if _, err := held.Seek(0, io.SeekStart); err == nil {
 		if data, err := io.ReadAll(held); err == nil {
 			writePlanLines(stdout, data)
