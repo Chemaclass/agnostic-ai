@@ -263,6 +263,9 @@ func kiroAgentFiles(dir string) ([]kiroAgentFile, error) {
 			return err
 		}
 		if d.IsDir() {
+			if isPackagesDir(d.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		ext := filepath.Ext(d.Name())

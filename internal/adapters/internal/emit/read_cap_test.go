@@ -39,7 +39,8 @@ func TestSyncReaders_RefuseAFileOverTheCap(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := c.read(c.rel)
-			if err == nil || !strings.Contains(err.Error(), "8388608") || !strings.Contains(err.Error(), c.rel) {
+			// The error names the file as the system spells it.
+			if err == nil || !strings.Contains(err.Error(), "8388608") || !strings.Contains(err.Error(), filepath.FromSlash(c.rel)) {
 				t.Fatalf("want a refusal naming %s and the cap, got %v", c.rel, err)
 			}
 		})

@@ -553,8 +553,8 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 		if err != nil {
 			return err
 		}
-		if path != srcDir && config.GitDirName(d.Name()) {
-			return skipCloneHistory(d.IsDir())
+		if path != srcDir && leftOutOfImport(d.Name(), d.IsDir()) {
+			return skipLeftOut(d.IsDir())
 		}
 		target := filepath.Join(dstDir, rel)
 		if d.IsDir() {
@@ -587,10 +587,16 @@ func copyDirTreeWith(srcDir, dstSkill string, transformSkill func([]byte) ([]byt
 	})
 }
 
-// skipCloneHistory leaves out the history of a skill that is its own
-// clone: a spec folder holds the skill, and the import refuses a write
-// into a Git folder.
-func skipCloneHistory(isDir bool) error {
+// leftOutOfImport reports whether an import walk of a native folder
+// leaves out the entry name: the history of a folder that is its own
+// clone, since the import refuses a write into a Git folder, or a folder
+// of installed packages, as the project walks do.
+func leftOutOfImport(name string, isDir bool) bool {
+	return config.GitDirName(name) || (isDir && isPackagesDir(name))
+}
+
+// skipLeftOut skips an entry leftOutOfImport names.
+func skipLeftOut(isDir bool) error {
 	if isDir {
 		return filepath.SkipDir
 	}
@@ -628,8 +634,8 @@ func checkFlatSkillAssets(src, dst string) error {
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		if path != src && config.GitDirName(entry.Name()) {
-			return skipCloneHistory(entry.IsDir())
+		if path != src && leftOutOfImport(entry.Name(), entry.IsDir()) {
+			return skipLeftOut(entry.IsDir())
 		}
 		if path == filepath.Join(src, "SKILL.md") || !entry.Type().IsRegular() || config.ReadsAsLink(path) || entry.Name() == ".DS_Store" || isSyncBackup(path) {
 			return nil
