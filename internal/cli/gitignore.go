@@ -678,7 +678,7 @@ func ensureManagedGitignore(root string) error {
 		return config.ReadError(path, err)
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read runtime ignores %s: %w", path, err)
+		return fmt.Errorf("read runtime ignores: %w", err)
 	}
 	if err := validateManagedBlock(path, string(data)); err != nil {
 		return err
