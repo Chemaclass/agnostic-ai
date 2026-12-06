@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 )
 
 // MaxFileBytes is the most one text file sync reads whole may hold: a
@@ -49,7 +50,11 @@ const irregularMode = fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice
 // whatever the file grows to. Errors do not name path, except the
 // ones the open itself gives.
 func ReadRegularFile(path string, limit int64) ([]byte, error) {
-	if info, err := os.Stat(path); err == nil && info.Mode()&irregularMode != 0 {
+	info, err := os.Stat(path)
+	if err == nil && info.Mode()&irregularMode != 0 {
+		return nil, ErrNotRegularFile
+	}
+	if errors.Is(err, fs.ErrNotExist) && previewStandsForIrregular(path) {
 		return nil, ErrNotRegularFile
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|openNoWait, 0)
@@ -58,6 +63,26 @@ func ReadRegularFile(path string, limit int64) ([]byte, error) {
 	}
 	defer func() { _ = file.Close() }()
 	return readOpenFile(file, limit)
+}
+
+// previewStandsForIrregular reports whether path is a link to nothing in
+// a preview copy that stands for a pipe, socket or device of the project:
+// the copy holds one so that no open waits on it, and a read refuses it
+// as the read of the project's file does. Outside a preview it is false.
+func previewStandsForIrregular(path string) bool {
+	if info, err := os.Lstat(path); err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		return false
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	original, ok := originalOf(abs)
+	if !ok {
+		return false
+	}
+	info, err := os.Stat(original)
+	return err == nil && info.Mode()&irregularMode != 0 && !IsNullDevice(original)
 }
 
 // readOpenFile is ReadRegularFile for a file that is already open.
