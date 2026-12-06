@@ -1031,3 +1031,27 @@ func noGitAbove(dir string) bool {
 		dir = parent
 	}
 }
+
+// FirstUntracked returns the first path at or below path, an existing
+// file or folder in the work tree at top, that the index does not hold,
+// ignored files included, empty when Git tracks everything there. A
+// folder that holds nothing tracked is named as itself; an empty folder
+// holds nothing to read.
+func FirstUntracked(top, path string) (string, error) {
+	rel, err := filepath.Rel(top, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("%s is not below the work tree at %s", path, top)
+	}
+	cmd := isolateGitCommand(exec.Command("git", "--literal-pathspecs", "-C", top, "ls-files", "--others", "--directory", "--no-empty-directory", "-z", "--", filepath.ToSlash(rel)))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git ls-files in %s: %w (%s)", top, err, bytes.TrimSpace(stderr.Bytes()))
+	}
+	first, _, _ := strings.Cut(string(out), "\x00")
+	if first == "" {
+		return "", nil
+	}
+	return filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(first, "/"))), nil
+}
