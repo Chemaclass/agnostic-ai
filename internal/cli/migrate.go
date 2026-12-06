@@ -173,7 +173,7 @@ func (p pendingMigration) warningLine(dryRun bool) string {
 			continue
 		}
 		for _, what := range c.removedLiterals {
-			names = append(names, what+" in "+filepath.ToSlash(c.Path))
+			names = append(names, what+" in "+printableArg(filepath.ToSlash(c.Path)))
 		}
 	}
 	switch {

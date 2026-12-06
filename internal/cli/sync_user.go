@@ -502,7 +502,7 @@ func (r userRun) apply() error {
 		}
 	}
 	for _, path := range r.adopted {
-		if _, err := fmt.Fprintf(r.warn, "adopted %s: matches what sync writes\n", path); err != nil {
+		if _, err := fmt.Fprintf(r.warn, "adopted %s: matches what sync writes\n", printableArg(path)); err != nil {
 			return fmt.Errorf("write adoption note: %w", err)
 		}
 	}

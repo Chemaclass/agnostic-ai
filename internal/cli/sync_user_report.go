@@ -97,7 +97,7 @@ func printUserPlan(cmd *cobra.Command, records []userFileRecord) error {
 		if r.Target != "" {
 			target = " [" + r.Target + "]"
 		}
-		if _, err := fmt.Fprintf(out, "%s %s%s\n", r.Action, r.Path, target); err != nil {
+		if _, err := fmt.Fprintf(out, "%s %s%s\n", r.Action, printableArg(r.Path), target); err != nil {
 			return fmt.Errorf("write plan: %w", err)
 		}
 		for _, key := range r.Keys {
@@ -172,12 +172,21 @@ func refuseUserOverwrites(writes []userWrite, removals []string, old userState, 
 // printUserAdoptions names each file and settings key a dry run would
 // take over because it already holds what sync writes.
 func printUserAdoptions(cmd *cobra.Command, adopted []string, writes []userWrite) error {
-	for _, line := range append(adopted, settingsAdoptions(writes)...) {
+	for _, line := range append(printableArgs(adopted), settingsAdoptions(writes)...) {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "dry-run: adopt %s\n", line); err != nil {
 			return fmt.Errorf("write dry-run output: %w", err)
 		}
 	}
 	return nil
+}
+
+// printableArgs is printableArg for each of paths.
+func printableArgs(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = printableArg(p)
+	}
+	return out
 }
 
 // settingsAdoptions names each user settings key that already held the
@@ -186,7 +195,7 @@ func settingsAdoptions(writes []userWrite) []string {
 	var out []string
 	for _, w := range writes {
 		for _, key := range w.adopted {
-			out = append(out, w.path+" "+key)
+			out = append(out, printableArg(w.path)+" "+printableArg(key))
 		}
 	}
 	return out

@@ -46,6 +46,35 @@ func TestSyncUser_PathsWithControlsAreQuoted(t *testing.T) {
 	wantQuotedName(t, "the check report", out+warnings)
 }
 
+// A file sync would adopt, and a plan line, name the path quoted.
+func TestSyncUser_AnAdoptionAndAPlanWithControlsAreQuoted(t *testing.T) {
+	_, source := userAgentTestHome(t)
+	writeFile(t, filepath.Join(source, "skills", hostileFullName, "SKILL.md"), "---\ndescription: d\n---\nbody\n")
+	out, warnings, err := runUserAgentTest("--only", "claude", "--plan")
+	if err != nil {
+		t.Fatalf("--plan: %v\n%s", err, warnings)
+	}
+	wantQuotedName(t, "the plan", out+warnings)
+	if _, warnings, err := runUserAgentTest("--only", "claude"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, warnings)
+	}
+	// A lost state file leaves the written skill to be adopted.
+	if err := os.Remove(filepath.Join(source, "state", "global.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"--only", "claude", "--dry-run"}, {"--only", "claude"}} {
+		out, warnings, err := runUserAgentTest(args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, warnings)
+		}
+		if !strings.Contains(out+warnings, "adopt") {
+			t.Fatalf("%v adopts nothing:\n%q", args, out+warnings)
+		}
+		wantQuotedName(t, strings.Join(args, " "), out+warnings)
+	}
+}
+
 // A removal the preview names is quoted too.
 func TestSyncUser_ARemovalWithControlsIsQuoted(t *testing.T) {
 	home, source := userAgentTestHome(t)
@@ -115,4 +144,22 @@ func TestMigrateDryRun_QuotesALineWithControls(t *testing.T) {
 	if !strings.Contains(out, "would rewrite .agnostic-ai/hooks/no-force-push.yaml") {
 		t.Errorf("the hook is not rewritten:\n%s", out)
 	}
+}
+
+// The note that a migration removes a literal value names the file
+// quoted (#4794).
+func TestMigrateDryRun_TheLiteralNoteQuotesAPathWithControls(t *testing.T) {
+	dir := newProject(t)
+	captureLogOut(t)
+	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\n")
+	writeFile(t, filepath.Join(dir, ".agnostic-ai", "mcps", hostileName+".yaml"), "name: api\ncommand: api-mcp\nenv:\n  API_TOKEN: sk-abcdefghijklmnopqrstuvwxyz123456\n")
+
+	out, err := runCLI(t, "migrate", "--dry-run", "--only", "secrets")
+	if err != nil {
+		t.Fatalf("migrate --dry-run: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "removes the literal value") {
+		t.Fatalf("no literal note:\n%q", out)
+	}
+	wantQuotedName(t, "the migrate note", out)
 }
