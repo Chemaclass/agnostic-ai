@@ -101,12 +101,15 @@ func TestUseDryRun_ChangesNothingOutsideThePreviewCopy(t *testing.T) {
 			if !strings.Contains(out, "would seed personal memory") || !strings.Contains(out, ".git/info/exclude") {
 				t.Fatalf("the layout plans no write outside the project:\n%s", out)
 			}
+			t.Logf("dry run:\n%s", out)
 			if out, err := useOutput(t, "use", "claude", "gemini"); err != nil {
 				t.Fatalf("use: %v\n%s", err, out)
 			}
-			if after := treeListing(t, roots...); slices.Equal(after, before) {
+			after := treeListing(t, roots...)
+			if slices.Equal(after, before) {
 				t.Error("the real run changed nothing either; the layout proves nothing")
 			}
+			t.Logf("real run changed:\n%s", listingDiff(before, after))
 		})
 	}
 }

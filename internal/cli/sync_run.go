@@ -247,7 +247,9 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 
 	switch {
 	case opts.skipWritesOutsideProject:
-		adapters.TakeMemorySeeds()
+		for _, seed := range adapters.TakeMemorySeeds() {
+			adapters.NoteSkippedWrite(adapters.SkippedWrite{Path: seed.To, Seed: &seed})
+		}
 	case !opts.dryRun:
 		runMemorySeeds(out)
 	}

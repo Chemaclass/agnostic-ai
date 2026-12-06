@@ -265,7 +265,18 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	if notesErr != nil {
 		return notesErr
 	}
-	return trySyncInCopy(outputFor(cmd), imported)
+	skipped, err := trySyncInCopy(outputFor(cmd), imported)
+	if err != nil {
+		return err
+	}
+	if project != "" {
+		for _, line := range planSkippedWrites(project, skipped) {
+			if !slices.Contains(p.sync, line) {
+				p.sync = append(p.sync, line)
+			}
+		}
+	}
+	return nil
 }
 
 // readableInCopy lets the owner read every file and list every folder
@@ -324,9 +335,9 @@ func readableInCopy(root string) (restore func() error, err error) {
 
 // trySyncInCopy runs the sync the real run makes after the plan, in the
 // preview copy, so a write the real sync cannot make stops the preview
-// with the same error. The copy holds the project's modes; the writes
-// outside the project are left alone, as the plan lists them.
-func trySyncInCopy(out runOutput, imported []string) error {
+// with the same error. The copy holds the project's modes; it returns the
+// writes outside the project the pass left alone, for the plan to list.
+func trySyncInCopy(out runOutput, imported []string) ([]adapters.SkippedWrite, error) {
 	out.out, out.err, out.warn = io.Discard, io.Discard, io.Discard
 	out.notes = adapters.NewNotes(io.Discard)
 	out.requiresWarned = &sync.Map{}
@@ -338,7 +349,8 @@ func trySyncInCopy(out runOutput, imported []string) error {
 		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
 		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
 	}
-	return runSyncPass(".", nil, syncRunOptions{output: out, imported: imported, skipWritesOutsideProject: true})
+	err := runSyncPass(".", nil, syncRunOptions{output: out, imported: imported, skipWritesOutsideProject: true})
+	return adapters.TakeSkippedWrites(), err
 }
 
 // planLinePath returns the path a sync plan line is about, the one the

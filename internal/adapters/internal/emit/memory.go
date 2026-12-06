@@ -134,7 +134,13 @@ func MemoryFactFiles(dir string) ([]string, error) {
 // so a tool setting that names it never points at a missing folder. The
 // checkout store, a dry run, and a capture write nothing.
 func (s *Session) CreateRepoMemoryStore(cfg *config.Config, dir string, dryRun bool) error {
-	if !cfg.RepoPersonalMemory() || !filepath.IsAbs(dir) || dryRun || s.IsCapturing() || SkipsWriteOutside(dir) {
+	if !cfg.RepoPersonalMemory() || !filepath.IsAbs(dir) || dryRun || s.IsCapturing() {
+		return nil
+	}
+	if SkipsWriteOutside(dir) {
+		if _, err := os.Stat(dir); err != nil {
+			NoteSkippedWrite(SkippedWrite{Path: dir})
+		}
 		return nil
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {

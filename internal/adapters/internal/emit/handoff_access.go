@@ -345,10 +345,14 @@ func priorOwnedHandoffRoot(path, target string, data []byte, unreadable bool, su
 }
 
 func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
-	if dir == "" || dryRun || s.IsCapturing() || SkipsWriteOutside(dir) {
+	if dir == "" || dryRun || s.IsCapturing() {
 		return nil
 	}
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {
+		return nil
+	}
+	if SkipsWriteOutside(dir) {
+		NoteSkippedWrite(SkippedWrite{Path: dir})
 		return nil
 	}
 	if err := config.CheckProjectLinks(".", dir, "write", false); err != nil {

@@ -15,7 +15,14 @@ import (
 // It does nothing outside a Git checkout.
 func ExcludeFromGit(pattern string) error {
 	path, ok := GitExcludePath()
-	if !ok || SkipsWriteOutside(path) {
+	if !ok {
+		return nil
+	}
+	if SkipsWriteOutside(path) {
+		data, _ := os.ReadFile(path)
+		if _, changed := WithGitExclusion(data, pattern); changed {
+			NoteSkippedWrite(SkippedWrite{Path: path, Pattern: pattern})
+		}
 		return nil
 	}
 	return gitexclude.Update(path, func(content string) string {

@@ -429,11 +429,21 @@ func lockProjectGitExclude(root string) (*gitexclude.Guard, error) {
 // outputs stay untracked, sync says so, and the set goes to its state.
 func writePersonalExcludes(root string, patterns []string, outputs ...runOutput) error {
 	ex, ok := personalExcludeFile(root)
-	if !ok || adapters.SkipsWriteOutside(ex.path) || adapters.SkipsWriteOutside(ex.state) {
+	if !ok {
 		return nil
 	}
 	key := personalExcludeKey(root)
 	write := func(path string, patterns []string) error {
+		if adapters.SkipsWriteOutside(path) {
+			data, err := os.ReadFile(path)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			if withPersonalExcludes(string(data), key, ex.prefix, patterns) != string(data) {
+				adapters.NoteSkippedWrite(adapters.SkippedWrite{Path: path})
+			}
+			return nil
+		}
 		return gitexclude.Update(path, func(content string) string {
 			return withPersonalExcludes(content, key, ex.prefix, patterns)
 		})
