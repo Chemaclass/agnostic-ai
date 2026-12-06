@@ -1534,21 +1534,22 @@ const previewLockedFoldersDir = ".agnostic-ai-preview-locked-folders"
 // own, locked as the walk of the project finds it, and an importer still
 // opens a path through the link by name.
 func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileInfo, outside bool) error {
-	rel, err := filepath.Rel(c.dstRoot, target)
+	parent := filepath.Join(c.dstRoot, previewLockedFoldersDir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return adapters.TargetError(parent, err)
+	}
+	holder, err := os.MkdirTemp(parent, "folder-")
 	if err != nil {
-		return fmt.Errorf("%s: %w", resolved, err)
+		return adapters.TargetError(parent, err)
 	}
-	holder := filepath.Join(c.dstRoot, previewLockedFoldersDir, strings.ReplaceAll(filepath.ToSlash(rel), "/", "__"))
-	if err := os.MkdirAll(filepath.Dir(holder), 0o755); err != nil {
-		return adapters.TargetError(holder, err)
-	}
-	if err := os.Mkdir(holder, info.Mode().Perm()|0o700); err != nil {
+	if err := os.Chmod(holder, info.Mode().Perm()|0o700); err != nil {
 		return adapters.TargetError(holder, err)
 	}
 	c.modes.keepDir(holder, info.Mode().Perm())
 	c.noteLink(holder)
 	if outside {
 		c.noteOutside(holder)
+		c.noteOutside(target)
 	}
 	c.detached, c.outside = true, c.outside || outside
 	if err := c.copyDir(resolved, holder); err != nil {
