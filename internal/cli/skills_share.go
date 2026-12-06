@@ -322,7 +322,9 @@ func (st *sharedSkillsState) reconcileAction(p string, previous syncStateFile, k
 // makes: what reconcile does before emission and the links apply makes
 // after it, each decided by the same checks. Apply's byte check is left
 // to the write, as a dry run leaves it, since the files are not written.
-func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateFile) []string {
+// A folder held tells it holds a hand edit, which the sync saves beside it,
+// so the folder stays and gets no link.
+func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateFile, held func(folder string) bool) []string {
 	keep := map[string]string{}
 	for _, l := range st.links {
 		keep[l.path] = l.canonical
@@ -341,7 +343,7 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 		return lines
 	}
 	for _, l := range st.links {
-		if rel, pending, err := st.pendingLink(l, false); err == nil && pending {
+		if rel, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) {
 			lines = append(lines, fmt.Sprintf("link %s to %s", l.path, rel))
 		}
 	}
@@ -350,13 +352,14 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 
 // pendingLinkFolders lists the skill folders a real sync would turn into
 // links, so a plan leaves out the files it would otherwise write in them.
-func (st *sharedSkillsState) pendingLinkFolders() []string {
+// held is as for planLinkChanges.
+func (st *sharedSkillsState) pendingLinkFolders(held func(folder string) bool) []string {
 	if !skillLinksWork() {
 		return nil
 	}
 	var folders []string
 	for _, l := range st.links {
-		if _, pending, err := st.pendingLink(l, false); err == nil && pending {
+		if _, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) {
 			folders = append(folders, l.path)
 		}
 	}

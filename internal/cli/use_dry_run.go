@@ -241,8 +241,9 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	if err != nil {
 		return err
 	}
-	p.sync = syncPlanLines(withoutFilesIn(reports, shared.pendingLinkFolders()), sess.PlanEditBackup)
-	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state)...)
+	held := holdsAnEdit(reports)
+	p.sync = syncPlanLines(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup)
+	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state, held)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
 			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
@@ -512,11 +513,6 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 	return names
 }
 
-// syncPlanLines lists each path the sync plan creates, changes or
-// removes once, sorted, as "<verb> <path>". plan says what the write of
-// a changed file does with a hand edit there: a changed file the sync
-// saves first is followed by that copy's line, and one it leaves as it
-// is, since its backup holds an earlier edit, is listed as kept.
 // withoutFilesIn drops the missing and stale files under folders from
 // reports: the sync makes each folder a link to the shared copy instead
 // of writing them there.
@@ -539,6 +535,26 @@ func withoutFilesIn(reports []driftReport, folders []string) []driftReport {
 	return out
 }
 
+// holdsAnEdit reports whether a folder holds a file a report lists as
+// hand edited.
+func holdsAnEdit(reports []driftReport) func(folder string) bool {
+	return func(folder string) bool {
+		for _, r := range reports {
+			for _, f := range r.Edited {
+				if rel, inside := pathBelow(folder, f.Path); inside && rel != "." {
+					return true
+				}
+			}
+		}
+		return false
+	}
+}
+
+// syncPlanLines lists each path the sync plan creates, changes or
+// removes once, sorted, as "<verb> <path>". plan says what the write of
+// a changed file does with a hand edit there: a changed file the sync
+// saves first is followed by that copy's line, and one it leaves as it
+// is, since its backup holds an earlier edit, is listed as kept.
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
 	names := map[string]string{}
