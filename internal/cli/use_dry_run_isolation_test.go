@@ -1,0 +1,128 @@
+package cli
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// treeListing lists every entry under each root with its size, mode,
+// modification time and content hash, or link target, one per line.
+func treeListing(t *testing.T, roots ...string) []string {
+	t.Helper()
+	var lines []string
+	for _, root := range roots {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			detail := ""
+			switch {
+			case info.Mode()&fs.ModeSymlink != 0:
+				target, err := os.Readlink(path)
+				if err != nil {
+					return err
+				}
+				detail = "-> " + target
+			case info.Mode().IsRegular():
+				data, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				sum := sha256.Sum256(data)
+				detail = hex.EncodeToString(sum[:])
+			}
+			lines = append(lines, fmt.Sprintf("%s %d %s %d %s", path, info.Size(), info.Mode(), info.ModTime().UnixNano(), detail))
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("list %s: %v", root, err)
+		}
+	}
+	return lines
+}
+
+// The preview runs the real flow in a copy of the project; nothing outside
+// that copy changes: not the project, its Git folder, the home or the
+// personal memory store, though the real run writes to each (#4657).
+func TestUseDryRun_ChangesNothingOutsideThePreviewCopy(t *testing.T) {
+	for _, layout := range []string{"repository", "worktree"} {
+		t.Run(layout, func(t *testing.T) {
+			isolateGit(t)
+			repoMemoryProject(t, true)
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			project, err := os.Getwd()
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: [memory]\ngitignore:\n  enabled: true\n")
+			writeStore(t, filepath.Join(".agnostic-ai", "local", "memory"), map[string]string{"tabs.md": tabsFact})
+			gitDir := filepath.Join(project, ".git")
+			if layout == "worktree" {
+				git(t, project, "add", "-A")
+				git(t, project, "commit", "-q", "-m", "init")
+				worktree := filepath.Join(t.TempDir(), "wt")
+				git(t, project, "worktree", "add", "-q", worktree)
+				writeStore(t, filepath.Join(worktree, ".agnostic-ai", "local", "memory"), map[string]string{"tabs.md": tabsFact})
+				t.Chdir(worktree)
+				project = worktree
+			}
+			store := memoryPaths(t)["personal"]
+			agnosticHome := os.Getenv("AGNOSTIC_AI_HOME")
+			roots := []string{project, gitDir, home, agnosticHome}
+			if !strings.HasPrefix(store, agnosticHome) && !strings.HasPrefix(store, project) {
+				roots = append(roots, store)
+			}
+			if out, err := exec.Command("git", "-C", project, "status", "--porcelain").CombinedOutput(); err != nil {
+				t.Fatalf("git status: %v\n%s", err, out)
+			}
+			before := treeListing(t, roots...)
+
+			out, err := useOutput(t, "use", "--dry-run", "claude", "gemini")
+			if err != nil {
+				t.Fatalf("use --dry-run: %v\n%s", err, out)
+			}
+
+			if after := treeListing(t, roots...); !slices.Equal(after, before) {
+				t.Errorf("the dry run changed files outside its copy:\n%s", listingDiff(before, after))
+			}
+			if !strings.Contains(out, "would seed personal memory") || !strings.Contains(out, ".git/info/exclude") {
+				t.Fatalf("the layout plans no write outside the project:\n%s", out)
+			}
+			if out, err := useOutput(t, "use", "claude", "gemini"); err != nil {
+				t.Fatalf("use: %v\n%s", err, out)
+			}
+			if after := treeListing(t, roots...); slices.Equal(after, before) {
+				t.Error("the real run changed nothing either; the layout proves nothing")
+			}
+		})
+	}
+}
+
+// listingDiff names the lines only one listing holds.
+func listingDiff(before, after []string) string {
+	var b strings.Builder
+	for _, line := range before {
+		if !slices.Contains(after, line) {
+			b.WriteString("- " + line + "\n")
+		}
+	}
+	for _, line := range after {
+		if !slices.Contains(before, line) {
+			b.WriteString("+ " + line + "\n")
+		}
+	}
+	return b.String()
+}

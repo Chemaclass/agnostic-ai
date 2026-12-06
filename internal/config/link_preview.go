@@ -94,6 +94,26 @@ func checkOriginalRead(path, original string, roots []string) error {
 	return nil
 }
 
+// checkOriginalWrite runs checkProjectLinks on original, the file that a
+// write to a file of the preview copy changes in the project, with root
+// taken at its original: the copy holds a link out of the project as a
+// plain file, so only the project's link shows the write it would refuse.
+// It returns only a refusal; the write in the copy reports anything else.
+func checkOriginalWrite(name, root, original, verb string, parentsOnly, bookkeeping bool) error {
+	projectRoot, ok := originalOf(root)
+	if !ok {
+		return nil
+	}
+	if _, err := os.Lstat(filepath.Dir(original)); err != nil {
+		return nil
+	}
+	err := checkProjectLinksAs(name, projectRoot, original, verb, parentsOnly, bookkeeping)
+	if _, refused := errors.AsType[*LinkRefusal](err); refused {
+		return err
+	}
+	return nil
+}
+
 // CheckLinkedReadAs is CheckLinkedRead for path, named name in a
 // refusal, for a preview that checks a file of the project itself under
 // the name the run in its copy reads it by.

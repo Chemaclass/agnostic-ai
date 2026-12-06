@@ -345,7 +345,7 @@ func priorOwnedHandoffRoot(path, target string, data []byte, unreadable bool, su
 }
 
 func (s *Session) CreateHandoffStore(dir string, dryRun bool) error {
-	if dir == "" || dryRun || s.IsCapturing() {
+	if dir == "" || dryRun || s.IsCapturing() || SkipsWriteOutside(dir) {
 		return nil
 	}
 	if info, err := os.Stat(dir); err == nil && info.IsDir() {

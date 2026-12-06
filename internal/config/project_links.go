@@ -73,25 +73,37 @@ func CheckBookkeepingPath(root, path string) error {
 }
 
 func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) error {
+	return checkProjectLinksAs(path, root, path, verb, parentsOnly, bookkeeping)
+}
+
+// checkProjectLinksAs is checkProjectLinks for path, named name in an
+// error. In a preview copy the project's file is checked first, since the
+// copy holds some links differently (see checkOriginalWrite).
+func checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping bool) error {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	clean, err := filepath.Abs(path)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	rel, err := filepath.Rel(absRoot, clean)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil
 	}
+	if original, ok := originalOf(clean); ok {
+		if err := checkOriginalWrite(name, absRoot, original, verb, parentsOnly, bookkeeping); err != nil {
+			return err
+		}
+	}
 	realRoot, _, err := resolvePath(absRoot, "")
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	allowed := []string{realRoot}
 	if bookkeeping {
-		source, err := bookkeepingSource(absRoot, realRoot, clean, rel, path, verb)
+		source, err := bookkeepingSource(absRoot, realRoot, clean, rel, name, verb)
 		if err != nil {
 			return err
 		}
@@ -101,11 +113,11 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 	}
 	raw, err := openedPath(path, parentsOnly)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	real, link, err := resolvePath(raw, realRoot)
 	if err != nil {
-		return refuse("refusing to %s %s: %v", verb, path, err)
+		return refuse("refusing to %s %s: %v", verb, name, err)
 	}
 	where := ""
 	if !withinAny(allowed, real) {
@@ -117,10 +129,10 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 		return nil
 	}
 	if link == "" {
-		return refuse("refusing to %s %s: it is %s", verb, path, where)
+		return refuse("refusing to %s %s: it is %s", verb, name, where)
 	}
-	name, _ := filepath.Rel(realRoot, link)
-	return refuse("refusing to %s %s: %s is a link, and the path leads to %s, %s", verb, path, name, real, where)
+	linkName, _ := filepath.Rel(realRoot, link)
+	return refuse("refusing to %s %s: %s is a link, and the path leads to %s, %s", verb, name, linkName, real, where)
 }
 
 // CheckLinkedRead refuses to read path when following its links lands

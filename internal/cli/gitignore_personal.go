@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitexclude"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -80,9 +81,17 @@ func previousPersonalLocked(root string, guard *gitexclude.Guard) ([]string, err
 		return content
 	}
 	var err error
-	if guard.Covers(ex.state) {
+	switch {
+	case adapters.SkipsWriteOutside(ex.state):
+		// The update only reads; without its lock the file stays as it is.
+		data, readErr := os.ReadFile(ex.state)
+		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
+			err = readErr
+		}
+		edit(string(data))
+	case guard.Covers(ex.state):
 		err = guard.Update(ex.state, edit)
-	} else {
+	default:
 		err = gitexclude.Update(ex.state, edit)
 	}
 	// Backups are listed again from the ledger; only outputs carry over.
@@ -420,7 +429,7 @@ func lockProjectGitExclude(root string) (*gitexclude.Guard, error) {
 // outputs stay untracked, sync says so, and the set goes to its state.
 func writePersonalExcludes(root string, patterns []string, outputs ...runOutput) error {
 	ex, ok := personalExcludeFile(root)
-	if !ok {
+	if !ok || adapters.SkipsWriteOutside(ex.path) || adapters.SkipsWriteOutside(ex.state) {
 		return nil
 	}
 	key := personalExcludeKey(root)
@@ -453,7 +462,7 @@ func writePersonalExcludes(root string, patterns []string, outputs ...runOutput)
 // back those blocks alone, keeping what other projects wrote meanwhile.
 func priorPersonalExcludes(root string) []priorFile {
 	ex, ok := personalExcludeFile(root)
-	if !ok {
+	if !ok || adapters.SkipsWriteOutside(ex.path) || adapters.SkipsWriteOutside(ex.state) {
 		return nil
 	}
 	key := personalExcludeKey(root)

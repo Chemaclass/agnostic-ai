@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -195,8 +196,18 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	// file at a legacy path to a backup. The emitter notes each one it
 	// would make.
 	stopSideWrites := adapters.PlanSideWrites()
+	// The plan reads each generated file to compare it; the real sync
+	// writes without reading, so what it cannot write it learns in the
+	// pass below, with the modes back.
+	restoreModes, err := readableInCopy(".")
+	if err != nil {
+		return err
+	}
 	reports, _, notesErr, err := previewDrift(cfg, b, nil, false, "", ledger, previewOptions{output: out})
 	side := stopSideWrites()
+	if restoreErr := restoreModes(); err == nil {
+		err = restoreErr
+	}
 	if err != nil {
 		return err
 	}
@@ -251,7 +262,83 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = append(p.sync, planGitExclusions(project, side.GitExclusions)...)
 		p.sync = append(p.sync, planPersonalMemorySeeds(project, cfg)...)
 	}
-	return notesErr
+	if notesErr != nil {
+		return notesErr
+	}
+	return trySyncInCopy(outputFor(cmd), imported)
+}
+
+// readableInCopy lets the owner read every file and list every folder
+// under root, a folder of the preview copy, and returns the func that
+// gives each back its mode, the deepest first.
+func readableInCopy(root string) (restore func() error, err error) {
+	type changed struct {
+		path string
+		perm fs.FileMode
+	}
+	var modes []changed
+	restore = func() error {
+		var errs []error
+		for i := len(modes) - 1; i >= 0; i-- {
+			errs = append(errs, os.Chmod(modes[i].path, modes[i].perm))
+		}
+		return errors.Join(errs...)
+	}
+	var walk func(path string) error
+	walk = func(path string) error {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		perm := info.Mode().Perm()
+		switch {
+		case info.IsDir():
+			if perm&0o500 != 0o500 {
+				if err := os.Chmod(path, perm|0o500); err != nil {
+					return err
+				}
+				modes = append(modes, changed{path, perm})
+			}
+			entries, err := os.ReadDir(path)
+			if err != nil {
+				return err
+			}
+			for _, e := range entries {
+				if err := walk(filepath.Join(path, e.Name())); err != nil {
+					return err
+				}
+			}
+		case info.Mode().IsRegular() && perm&0o400 == 0:
+			if err := os.Chmod(path, perm|0o400); err != nil {
+				return err
+			}
+			modes = append(modes, changed{path, perm})
+		}
+		return nil
+	}
+	if err := walk(root); err != nil {
+		return nil, errors.Join(err, restore())
+	}
+	return restore, nil
+}
+
+// trySyncInCopy runs the sync the real run makes after the plan, in the
+// preview copy, so a write the real sync cannot make stops the preview
+// with the same error. The copy holds the project's modes; the writes
+// outside the project are left alone, as the plan lists them.
+func trySyncInCopy(out runOutput, imported []string) error {
+	out.out, out.err, out.warn = io.Discard, io.Discard, io.Discard
+	out.notes = adapters.NewNotes(io.Discard)
+	out.requiresWarned = &sync.Map{}
+	warner := adapters.Warner()
+	adapters.SetWarner(io.Discard)
+	defer adapters.SetWarner(warner)
+	if devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0); err == nil {
+		stdout, stderr, log := os.Stdout, os.Stderr, logOut
+		os.Stdout, os.Stderr, logOut = devnull, devnull, io.Discard
+		defer func() { os.Stdout, os.Stderr, logOut = stdout, stderr, log; _ = devnull.Close() }()
+	}
+	return runSyncPass(".", nil, syncRunOptions{output: out, imported: imported, skipWritesOutsideProject: true})
 }
 
 // planLinePath returns the path a sync plan line is about, the one the

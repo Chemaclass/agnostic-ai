@@ -72,9 +72,6 @@ func TestUseDryRun_EndsAsTheRealRunOnAFileLinkedOutOfTheProject(t *testing.T) {
 	for _, tc := range outsideLinkLayouts {
 		for _, tool := range []string{"claude", "codex"} {
 			t.Run(tc.name+"/"+tool, func(t *testing.T) {
-				if tc.link == ".claude/rules/r.md" && tool == "claude" {
-					t.Skip("the sync plan does not try its writes through a link yet (#4657)")
-				}
 				var errs [2]error
 				var outs [2]string
 				for i, args := range [][]string{{"use", tool, "--dry-run"}, {"use", tool}} {
