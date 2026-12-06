@@ -411,6 +411,12 @@ var lintCodes = map[string]lintCode{
 		Cause:    "An MCP server uses `command-candidates` at user scope, sets both launch fields, or has an invalid candidate list.",
 		Fix:      "Choose one launch field. Give each candidate a command and optional args. Use project-relative paths without `..`, and put a bare command without `when-exists` last.",
 	},
+	"LINT072": {
+		Severity: lintWarn,
+		Title:    "Outside folder list in the project's local config",
+		Cause:    "`agnostic-ai.local.yaml` sets `sync.allow-outside-folders`. Sync reads that list only from the user-level config, since a project handed over as an archive can carry its own `.git` and an untracked local file, so a folder listed here counts for nothing.",
+		Fix:      "Move the entries to `sync.allow-outside-folders` in `agnostic-ai.yaml` in the user-level folder (`$AGNOSTIC_AI_HOME`, or `~/.agnostic-ai`), as full paths, and remove the key from `agnostic-ai.local.yaml`.",
+	},
 	"LINT068": {
 		Severity: lintWarn,
 		Title:    "Spec folder sync does not read",

@@ -311,6 +311,7 @@ func collectLintScopeReport(scope checkScope) ([]lintFinding, int, error) {
 			return nil, 0, err
 		}
 		findings = append(findings, nulls...)
+		findings = append(findings, lintLocalOutsideFolders()...)
 		permissions, err := lintCodexPermissions(scope.targets, scope.cfg, scope.bundle)
 		if err != nil {
 			return nil, 0, err
