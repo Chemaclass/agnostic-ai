@@ -104,3 +104,35 @@ func TestImport_WritesIntoASiblingSourceFolderInTheSameRepository(t *testing.T) 
 		t.Errorf("import did not write into the sibling folder: %v", err)
 	}
 }
+
+// init --from takes its sources from agnostic-ai.local.yaml before it
+// scaffolds, and refuses an outside folder there before writing anything.
+func TestInitFrom_RefusesALocalSourceFolderOutsideTheRepository(t *testing.T) {
+	for _, args := range [][]string{{"init", "--from", "claude", "--all"}, {"init", "--from", "claude", "--all", "--dry-run"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			root, outside := importOutsideProject(t, "claude")
+			if err := os.Remove(filepath.Join(root, config.ConfigFileName)); err != nil {
+				t.Fatal(err)
+			}
+			rel, err := filepath.Rel(root, filepath.Join(filepath.Dir(outside), "new"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sources:\n  rules: "+filepath.ToSlash(rel)+"\n")
+
+			out, err := runCLI(t, args...)
+			if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+				t.Fatalf("want a refusal naming %s, got %v\n%s", config.OutsideFoldersKey, err, out)
+			}
+			if strings.Contains(out, "evil.md") || strings.Contains(out, "notes.md") {
+				t.Errorf("the output reports files in the outside folder:\n%s", out)
+			}
+			if _, err := os.Stat(filepath.Join(filepath.Dir(outside), "new")); err == nil {
+				t.Errorf("init wrote into the outside folder")
+			}
+			if _, err := os.Stat(filepath.Join(root, config.ConfigFileName)); err == nil {
+				t.Errorf("init scaffolded agnostic-ai.yaml before refusing")
+			}
+		})
+	}
+}

@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -411,9 +413,12 @@ func checkImportSourceFolders(root string) error {
 	if err != nil {
 		return nil
 	}
-	dirs := sourceDirsByKind(cfg.Sources)
-	kinds := slices.Sorted(maps.Keys(dirs))
-	for _, kind := range kinds {
+	return checkSourceFolders(root, cfg.Sources)
+}
+
+func checkSourceFolders(root string, sources config.Sources) error {
+	dirs := sourceDirsByKind(sources)
+	for _, kind := range slices.Sorted(maps.Keys(dirs)) {
 		if dirs[kind] == "" {
 			continue
 		}
@@ -422,4 +427,25 @@ func checkImportSourceFolders(root string) error {
 		}
 	}
 	return nil
+}
+
+// checkLocalSourceFolders is checkImportSourceFolders for a project that
+// has only agnostic-ai.local.yaml, as init --from meets before it
+// scaffolds: the sources that file sets are the ones the import uses.
+func checkLocalSourceFolders(root string) error {
+	path := filepath.Join(root, config.LocalOverrideFileName)
+	if _, err := os.Lstat(path); err != nil {
+		return nil
+	}
+	data, err := config.ReadConfigFile(root, path)
+	if err != nil {
+		return nil // the scaffold's config load reports it
+	}
+	var local struct {
+		Sources config.Sources `yaml:"sources"`
+	}
+	if yaml.Unmarshal(data, &local) != nil {
+		return nil
+	}
+	return checkSourceFolders(root, local.Sources)
 }
