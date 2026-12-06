@@ -190,6 +190,29 @@ func TestUseDryRun_StopsOnASpecTheImportReplacesInAnAbsoluteSource(t *testing.T)
 	}
 }
 
+// A spec the tool imported into an absolute source folder before is one
+// its next import may replace: the dry run passes as the real run does.
+func TestUseDryRun_ReplacesASpecTheToolImportedIntoAnAbsoluteSource(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	rules := filepath.Join(t.TempDir(), "shared", "rules")
+	if err := os.MkdirAll(rules, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\ngitignore:\n  enabled: false\nsources:\n  rules: "+filepath.ToSlash(rules)+"\n")
+	writeFile(t, "AGENTS.md", "# Agents\n")
+	writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+	if out, err := useOutput(t, "import", "claude"); err != nil {
+		t.Fatalf("import claude: %v\n%s", err, out)
+	}
+	writeFile(t, ".claude/rules/foo.md", "Rule foo v2\n")
+
+	assertDryRunMatchesRealRun(t, dir, "claude")
+
+	if got, err := os.ReadFile(filepath.Join(rules, "foo.md")); err != nil || !strings.Contains(string(got), "Rule foo v2") {
+		t.Errorf("the real run left the source spec as %q, %v", got, err)
+	}
+}
+
 // A second hand edit, while <file>.bak still holds the first one, is
 // kept: the real sync writes neither file, and the plan says so (#4188).
 func TestUseDryRun_KeepsAHandEditWhenTheBackupHoldsAnEarlierOne(t *testing.T) {

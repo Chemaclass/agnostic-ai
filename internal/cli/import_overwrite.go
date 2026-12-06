@@ -259,7 +259,7 @@ func alreadyRead(rec specFileSum, ok bool, before []byte, sources []string) bool
 // the latter. It sets e.heldBy to the tools the current bytes came from
 // or went to, and e.drops to what the new bytes lose, for the message.
 func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]specFileSum) bool {
-	key := specPathKey(e.path)
+	key := importSpecKey(e.path)
 	if !e.existed || bytes.Equal(e.before, e.after) ||
 		key == agnosticMainFile || !inSpecDir(e.path, specDirs) {
 		return false
@@ -336,6 +336,20 @@ func specPathKey(path string) string {
 		return filepath.ToSlash(abs)
 	}
 	return relativeKey(wd, abs)
+}
+
+// importSpecKey is specPathKey for a spec an import writes: in a preview,
+// a file in the copy of an outside source folder is keyed by its place in
+// that folder, as the real run keys it.
+func importSpecKey(path string) string {
+	if abs, err := filepath.Abs(filepath.FromSlash(path)); err == nil {
+		for _, c := range importSourceCopies {
+			if rel, ok := pathBelow(c.shadow, abs); ok && !c.project {
+				return specPathKey(filepath.Join(c.original, rel))
+			}
+		}
+	}
+	return specPathKey(path)
 }
 
 // specPathForms returns path as specPathKey names it, and again with
@@ -587,7 +601,7 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 	}
 	changed := false
 	for _, e := range entries {
-		key := specPathKey(e.path)
+		key := importSpecKey(e.path)
 		if !inSpecDir(e.path, specDirs) {
 			continue
 		}
