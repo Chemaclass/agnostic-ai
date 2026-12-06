@@ -374,6 +374,9 @@ func importQwenCommands(root, dstDir string) (int, error) {
 			return fmt.Errorf("read %s: %w", path, walkErr)
 		}
 		if entry.IsDir() {
+			if isPackagesDir(entry.Name()) {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		ext := filepath.Ext(path)
