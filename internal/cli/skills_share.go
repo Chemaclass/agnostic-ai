@@ -322,7 +322,9 @@ func (st *sharedSkillsState) reconcileAction(p string, previous syncStateFile, k
 // makes: what reconcile does before emission and the links apply makes
 // after it, each decided by the same checks. Apply's byte check is left
 // to the write, as a dry run leaves it, since the files are not written.
-func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateFile) []string {
+// A folder held tells it holds a hand edit, which the sync saves beside it,
+// so the folder stays and gets no link.
+func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateFile, held func(folder string) bool) []string {
 	keep := map[string]string{}
 	for _, l := range st.links {
 		keep[l.path] = l.canonical
@@ -341,11 +343,48 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 		return lines
 	}
 	for _, l := range st.links {
-		if rel, pending, err := st.pendingLink(l, false); err == nil && pending {
+		if rel, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && swapCanWork(l.path) {
 			lines = append(lines, fmt.Sprintf("link %s to %s", l.path, rel))
 		}
 	}
 	return lines
+}
+
+// pendingLinkFolders lists the skill folders a real sync would turn into
+// links, so a plan leaves out the files it would otherwise write in them.
+// held is as for planLinkChanges.
+func (st *sharedSkillsState) pendingLinkFolders(held func(folder string) bool) []string {
+	if !skillLinksWork() {
+		return nil
+	}
+	var folders []string
+	for _, l := range st.links {
+		if _, pending, err := st.pendingLink(l, false); err == nil && pending && !held(l.path) && swapCanWork(l.path) {
+			folders = append(folders, l.path)
+		}
+	}
+	return folders
+}
+
+// swapCanWork reports whether apply could swap the folder at path for a
+// link without writing anything: its link check passes, nothing of the
+// user's sits at the temporary link name, and the folders the swap
+// creates entries in can take them.
+func swapCanWork(path string) bool {
+	if config.CheckProjectLinks(".", path, "write", false) != nil {
+		return false
+	}
+	if fi, err := os.Lstat(path + ".agnostic-link"); err == nil && fi.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	parent := filepath.Dir(path)
+	if _, err := os.Stat(parent); err == nil && !canCreateIn(parent) {
+		return false
+	}
+	if _, err := os.Lstat(path); err == nil && !canCreateIn(filepath.Dir(parent)) {
+		return false
+	}
+	return true
 }
 
 // linkSkillFolder makes the link apply swaps in for a skill folder. On a

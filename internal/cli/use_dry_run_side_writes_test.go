@@ -276,3 +276,53 @@ func TestUseDryRun_PlansThePersonalMemorySeed(t *testing.T) {
 		t.Errorf("the real run seeded %q", got)
 	}
 }
+
+// A new tool's skill folder that the sync makes a link to the shared copy
+// gets the link and no file of its own; the plan lists the link only, and
+// matches the real run (#4734).
+func TestUseDryRun_PlansNoFileInsideASkillFolderTheSyncLinks(t *testing.T) {
+	dir := sharedSkillsProject(t, true)
+	testutil.SymlinkOrSkip(t, dir, filepath.Join(t.TempDir(), "probe"))
+
+	out := assertDryRunMatchesRealRun(t, dir, "cursor")
+
+	link := filepath.Join(".cursor", "skills", "rev")
+	if !strings.Contains(out, "would link "+link+" to ") {
+		t.Errorf("the plan misses the link %s:\n%s", link, out)
+	}
+	if strings.Contains(out, filepath.Join(link, "SKILL.md")) {
+		t.Errorf("the plan lists a file inside the link %s:\n%s", link, out)
+	}
+	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the real run left %s as %v, %v; want a link", link, info, err)
+	}
+}
+
+// A skill folder holding a hand edit stays a folder: the sync saves the
+// edit beside it and writes the folder's other files. The plan lists
+// those files and no link, as the real run does (#4734).
+func TestUseDryRun_PlansTheFilesOfASkillFolderAHandEditKeeps(t *testing.T) {
+	dir, _ := useDryRunProject(t)
+	testutil.SymlinkOrSkip(t, dir, filepath.Join(t.TempDir(), "probe"))
+	writeSharedSkillsConfig(t, false)
+	writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n")
+	writeFile(t, ".agnostic-ai/skills/rev/SKILL.md", "---\nname: rev\ndescription: Reviews a change.\n---\n\nReview it.\n")
+	writeFile(t, ".agnostic-ai/skills/rev/ref.md", "Reference.\n")
+	if out, err := useOutput(t, "sync"); err != nil {
+		t.Fatalf("sync: %v\n%s", err, out)
+	}
+	writeSharedSkillsConfig(t, true)
+	writeFile(t, ".agnostic-ai/skills/rev/SKILL.md", "---\nname: rev\ndescription: Reviews a change.\n---\n\nReview it twice.\n")
+	edited := filepath.Join(dir, ".claude", "skills", "rev", "ref.md")
+	data, err := os.ReadFile(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, edited, string(data)+"A hand edit.\n")
+
+	out := assertDryRunMatchesRealRun(t, dir, "cursor")
+
+	if strings.Contains(out, "would link "+filepath.Join(".claude", "skills", "rev")+" ") {
+		t.Errorf("the plan links a folder the real run keeps:\n%s", out)
+	}
+}

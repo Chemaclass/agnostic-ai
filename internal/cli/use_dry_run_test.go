@@ -313,6 +313,16 @@ func plannedPaths(out string) []string {
 		if strings.HasPrefix(line, "would add ") {
 			paths = append(paths, "agnostic-ai.yaml")
 		}
+		if rest, ok := strings.CutPrefix(line, "would link "); ok {
+			if link, _, ok := strings.Cut(rest, " to "); ok {
+				paths = append(paths, filepath.ToSlash(link))
+			}
+		}
+		if rest, ok := strings.CutPrefix(line, "would replace the link "); ok {
+			if link, _, ok := strings.Cut(rest, " with "); ok {
+				paths = append(paths, filepath.ToSlash(link))
+			}
+		}
 	}
 	slices.Sort(paths)
 	return slices.Compact(paths)

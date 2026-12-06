@@ -235,14 +235,15 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		// project.
 		sess.SetCommittedSum(committedSumIn(project))
 	}
-	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
 	// File bytes can be current while sync.shared-skills still swaps a
 	// skill folder for a link, or a link back for a folder.
 	shared, err := planSharedSkills(cfg, renders, cfg.Targets)
 	if err != nil {
 		return err
 	}
-	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state)...)
+	held := holdsAnEdit(reports)
+	p.sync = syncPlanLines(withoutFilesIn(reports, shared.pendingLinkFolders(held)), sess.PlanEditBackup)
+	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state, held)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
 			return fmt.Errorf("%s: could not find a free backup name for %s; the sync would stop", m.Target, m.Path)
@@ -510,6 +511,43 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 		}
 	}
 	return names
+}
+
+// withoutFilesIn drops the missing and stale files under folders from
+// reports: the sync makes each folder a link to the shared copy instead
+// of writing them there.
+func withoutFilesIn(reports []driftReport, folders []string) []driftReport {
+	if len(folders) == 0 {
+		return reports
+	}
+	inLink := func(f adapters.CapturedFile) bool {
+		return slices.ContainsFunc(folders, func(dir string) bool {
+			rel, inside := pathBelow(dir, f.Path)
+			return inside && rel != "."
+		})
+	}
+	out := make([]driftReport, len(reports))
+	for i, r := range reports {
+		r.Missing = slices.DeleteFunc(slices.Clone(r.Missing), inLink)
+		r.Stale = slices.DeleteFunc(slices.Clone(r.Stale), inLink)
+		out[i] = r
+	}
+	return out
+}
+
+// holdsAnEdit reports whether a folder holds a file a report lists as
+// hand edited.
+func holdsAnEdit(reports []driftReport) func(folder string) bool {
+	return func(folder string) bool {
+		for _, r := range reports {
+			for _, f := range r.Edited {
+				if rel, inside := pathBelow(folder, f.Path); inside && rel != "." {
+					return true
+				}
+			}
+		}
+		return false
+	}
 }
 
 // syncPlanLines lists each path the sync plan creates, changes or
