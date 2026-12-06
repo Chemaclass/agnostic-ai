@@ -600,6 +600,12 @@ func runGitWithin(root string, timeout time.Duration, args ...string) (string, b
 			return "", false
 		}
 	}
+	// Git reads the ignore files itself and waits on a pipe there. Only the
+	// commands that read ignore rules ask, and not where the environment
+	// names the repository, which the check does not see.
+	if len(args) > 0 && (args[0] == "ls-files" || args[0] == "status") && !gitEnvNamesRepository() && gitquery.ExcludeFileProblem(root) != nil {
+		return "", false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"--no-optional-locks", "--literal-pathspecs"}, args...)...)...)

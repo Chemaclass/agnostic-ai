@@ -113,6 +113,10 @@ func gitIgnoredUntracked(root string, paths []string) map[string]bool {
 	if len(want) == 0 {
 		return nil
 	}
+	// Git reads the ignore files itself and waits on a pipe there.
+	if gitquery.ExcludeFileProblem(root) != nil {
+		return nil
+	}
 	// --literal-pathspecs, which runGit sets, makes check-ignore fail.
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

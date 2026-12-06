@@ -66,6 +66,9 @@ var configFileNameMigration = specMigration{
 // is never ignored; outside a work tree nothing is. check-ignore rejects
 // runGit's --literal-pathspecs, so it runs on its own.
 func gitIgnores(root, name string) bool {
+	if gitquery.ExcludeFileProblem(root) != nil {
+		return false
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", gitquery.Args("--no-optional-locks", "check-ignore", "-q", "--", name)...)

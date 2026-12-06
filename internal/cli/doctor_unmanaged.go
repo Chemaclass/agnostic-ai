@@ -15,6 +15,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/adapters/claude"
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
@@ -223,6 +224,10 @@ func scanUnmanagedTree(root string, cfg *config.Config) (out []unmanagedFinding,
 			}
 		}
 		unread = append(unread, err)
+	}
+	if err := gitquery.ExcludeFileProblem(root); err != nil {
+		// Without Git's answer, ignored files are not left out of the scan.
+		failed(err)
 	}
 	headerless := headerlessEntryPoints(cfg)
 	sums := readStateFile(root).OutputSums

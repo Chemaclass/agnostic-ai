@@ -527,6 +527,9 @@ func IgnoredOrFail(root, path string) (bool, error) {
 }
 
 func ignoredFresh(dir, path string) ignoredResult {
+	if err := ExcludeFileProblem(dir); err != nil {
+		return ignoredResult{err: err}
+	}
 	cmd := isolateGitCommand(exec.Command("git", "-C", dir, "check-ignore", "-q", "--", path))
 	// English messages, so "not a git repository" can be told apart.
 	cmd.Env = append(cmd.Env, "LC_ALL=C")
@@ -679,6 +682,9 @@ func workTreeHolding(dir string) (string, bool) {
 // ignoredIn asks the repository at repo, in one Git process, which of
 // paths, absolute paths inside its work tree, it ignores.
 func ignoredIn(repo string, paths []string) (map[string]bool, error) {
+	if err := ExcludeFileProblem(repo); err != nil {
+		return nil, err
+	}
 	cmd := isolateGitCommand(exec.Command("git", "-C", repo, "check-ignore", "-z", "--stdin"))
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
 	var stderr bytes.Buffer
@@ -851,4 +857,42 @@ func OriginURL(dir string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// ExcludeFileProblem reports a pipe, socket or device at one of the two
+// files in the work tree around dir that Git reads for ignore rules: the
+// root .gitignore and the repository's info/exclude. Git opens them itself,
+// so a call that reads ignore rules waits on a pipe for good; callers ask
+// first and do not start Git. The null device is a file that holds no
+// rules. A folder outside a work tree has none.
+func ExcludeFileProblem(dir string) error {
+	layout, err := LayoutAt(dir)
+	if err != nil {
+		return nil
+	}
+	// Git opens the .gitignore in the work tree without following a link,
+	// and info/exclude with it.
+	var files []string
+	if layout.HasToplevel {
+		files = append(files, filepath.Join(layout.Toplevel, ".gitignore"))
+	}
+	if layout.CommonDir != "" {
+		files = append(files, filepath.Join(layout.CommonDir, "info", "exclude"))
+	}
+	null, _ := os.Stat(os.DevNull)
+	for i, file := range files {
+		stat := os.Stat
+		if layout.HasToplevel && i == 0 {
+			stat = os.Lstat
+		}
+		info, err := stat(file)
+		if err != nil || info.Mode()&(os.ModeNamedPipe|os.ModeSocket|os.ModeDevice) == 0 {
+			continue
+		}
+		if null != nil && os.SameFile(info, null) {
+			continue
+		}
+		return fmt.Errorf("%s is a pipe or a device, so Git cannot read the ignore rules in it; replace it with a file", file)
+	}
+	return nil
 }

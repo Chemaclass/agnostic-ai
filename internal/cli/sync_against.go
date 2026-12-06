@@ -85,6 +85,9 @@ func enterAgainstTree(ref string) (_ *againstTree, err error) {
 	toplevel = strings.TrimSpace(toplevel)
 	var env []string
 	if ref == againstHEAD {
+		if err := gitquery.ExcludeFileProblem(toplevel); err != nil {
+			return nil, fmt.Errorf("--against %s: %w", ref, err)
+		}
 		env = append(os.Environ(), "GIT_INDEX_FILE="+filepath.Join(scratch, "index"))
 		if _, err := gitOutput(toplevel, env, "read-tree", "HEAD"); err != nil {
 			return nil, fmt.Errorf("--against %s: %w", ref, err)
@@ -840,6 +843,9 @@ func (t *againstTree) ignored(paths []string) (map[string]bool, error) {
 	}
 	// --no-index skips the index lookup that costs most of the run; a
 	// tracked path is never ignored, which the filter below keeps.
+	if err := gitquery.ExcludeFileProblem("."); err != nil {
+		return nil, err
+	}
 	cmd := exec.Command("git", gitquery.Args("check-ignore", "--no-index", "-z", "--stdin")...)
 	cmd.Env = isolatedGitEnv()
 	cmd.Stdin = &stdin
@@ -950,6 +956,9 @@ func (t *againstTree) trackedUnmanaged(cfg *config.Config) ([]unmanagedFinding, 
 	for _, p := range paths {
 		stdin.WriteString(p)
 		stdin.WriteByte(0)
+	}
+	if err := gitquery.ExcludeFileProblem("."); err != nil {
+		return nil, err
 	}
 	cmd := exec.Command("git", gitquery.Args("check-ignore", "--no-index", "-z", "--stdin")...)
 	cmd.Env = isolatedGitEnv()

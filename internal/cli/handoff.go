@@ -161,6 +161,12 @@ func handoffCommitID(head string) bool {
 // input, and returns its standard output. A test replaces it to count the
 // commands.
 var handoffGitRun = func(root, stdin string, args ...string) (string, error) {
+	// Git reads the ignore files itself and waits on a pipe there.
+	if args[0] == "check-ignore" {
+		if err := gitquery.ExcludeFileProblem(root); err != nil {
+			return "", err
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), againstGitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", gitquery.Args(append([]string{"--no-optional-locks"}, args...)...)...)
