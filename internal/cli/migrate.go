@@ -272,6 +272,11 @@ func newMigrateCmd() *cobra.Command {
 				}
 				return nil
 			}
+			if !userLevel {
+				if err := checkSpecFolderForLock("."); err != nil {
+					return err
+				}
+			}
 			var flags string
 			if userLevel {
 				flags = " --scope user"

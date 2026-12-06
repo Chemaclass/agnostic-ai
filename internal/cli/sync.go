@@ -229,6 +229,12 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 			return err
 		}
 	}
+	// The preview stops with the same words as the run that locks.
+	if tree == nil {
+		if err := checkSpecFolderForLock("."); err != nil {
+			return err
+		}
+	}
 	// The state file lists every output, so one read serves the
 	// whole run. --against reads the trees it enters instead.
 	var read *ledgerSnapshot

@@ -52,6 +52,23 @@ func acquireProjectLock(root, command string) (*os.File, error) {
 	return file, nil
 }
 
+// checkSpecFolderForLock refuses, before the lock is written there, a
+// spec folder at root that the lock may not be written into: one linked
+// outside the repository that no list allows (#4838), a link into a Git
+// folder, or a folder that is no spec folder. The lock's own checks go
+// first, as they name the link. A link to nothing is left to the lock,
+// which names the missing spec folder.
+func checkSpecFolderForLock(root string) error {
+	dir := filepath.Join(root, defaultBaseDir)
+	if _, err := os.Stat(dir); err != nil {
+		return nil
+	}
+	if err := config.CheckBookkeepingPath(root, filepath.Join(dir, projectLockName)); err != nil {
+		return err
+	}
+	return config.CheckWriteInsideRepository(root, dir)
+}
+
 // acquireLedgerLock is acquireProjectLock for a command that acts on the
 // ledger: under the lock, before anything is written, it refuses a
 // ledger a newer release wrote.

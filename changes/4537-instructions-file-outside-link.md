@@ -1,3 +1,0 @@
-### General
-
-- `sync` stops on `.agnostic-ai/AGNOSTIC_AI.md` or `.agnostic-ai/local/AGNOSTIC_AI.md` when the file is a link leading outside the project or into a `.git` folder, as it does for spec files, and names the link and where it leads, so no generated file receives the linked text. `sync --check`, `validate`, `why`, `use`, `import`, `doctor`, the overview and the web client read both files under the same rule, and `lint` reports the link as a `LINT053` error. A link inside the project still loads, and so does the file of a `.agnostic-ai` or `.agnostic-ai/local` folder that is itself a link (#4537).

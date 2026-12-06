@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,6 +42,28 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 		return nil, refuseRead(path, "refusing to read %s: %v", path, err)
 	}
 	inside := isWithin(realRoot, real)
+	opened := path
+	if !inside && !filepath.IsAbs(path) {
+		// A preview copy sits in a temp folder, so a relative path that
+		// climbs out of it reads where it leads from the project, and a
+		// path that comes back into the project reads the copy's file.
+		if projectRaw, ok := previewProjectRaw(path); ok {
+			project, isCopy := previewProjectPath(absRoot)
+			realProject, _, projectErr := resolvePath(project, "")
+			projectReal, projectLink, err := resolvePath(projectRaw, realProject)
+			if isCopy && projectErr == nil && err == nil {
+				if rel, err := filepath.Rel(realProject, projectReal); err == nil && isWithin(realProject, projectReal) {
+					opened = filepath.Join(absRoot, rel)
+					if real, link, err = resolvePath(opened, realRoot); err != nil {
+						return nil, refuseRead(path, "refusing to read %s: %v", path, err)
+					}
+					inside = isWithin(realRoot, real)
+				} else {
+					real, link, realRoot, opened = projectReal, projectLink, realProject, projectRaw
+				}
+			}
+		}
+	}
 	if link == "" {
 		if !inside && inOuterGitFolder(realRoot, real) {
 			return nil, refuseRead(path, "refusing to read %s: it leads to %s, inside a Git folder", path, real)
@@ -49,15 +72,18 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 			return nil, err
 		}
 		if !inside {
-			if err := checkInWorkTree(path, absRoot, real); err != nil {
+			if err := checkInWorkTree(path, absOrSelf(opened), absRoot, real); err != nil {
 				return nil, err
 			}
 		}
 		if !inside {
-			data, err := ReadRegularFile(path, MaxFileBytes)
+			data, err := ReadRegularFile(opened, MaxFileBytes)
+			if pathErr, ok := errors.AsType[*fs.PathError](err); ok && pathErr.Path == opened {
+				pathErr.Path = path
+			}
 			return data, ReadError(path, err)
 		}
-		return ReadLinkedFile(path, root)
+		return ReadLinkedFile(opened, root)
 	}
 	name, _ := filepath.Rel(realRoot, link)
 	if !inside {
@@ -75,20 +101,35 @@ func ReadImportedFile(path, root string) ([]byte, error) {
 	return ReadLinkedFile(real, root)
 }
 
+// previewProjectRaw spells path, relative to the working folder of a
+// preview copy, as the project the copy stands for opens it.
+func previewProjectRaw(path string) (string, bool) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", false
+	}
+	project, ok := previewProjectPath(cwd)
+	if !ok {
+		return "", false
+	}
+	return project + string(filepath.Separator) + path, true
+}
+
 // checkInWorkTree refuses path, an `@path` line that leads by its
 // spelling to real, outside the project at root, when no repository
 // tracks real and the user-level config does not list a folder holding
 // it under OutsideFoldersKey: a cloned repository could name a file such
 // as ~/.aws/credentials or /etc/hosts, which a home folder kept in Git
 // may neither ignore nor show, and sync would copy it into a generated
-// file. A missing file is left to the read.
-func checkInWorkTree(path, root, real string) error {
+// file. spelled is path made absolute as it is opened. A missing file is
+// left to the read.
+func checkInWorkTree(path, spelled, root, real string) error {
 	project := root
 	if original, ok := previewProjectPath(root); ok {
 		project = original
 	}
 	if _, found, _ := gitquery.RepositoryTop(project); !found {
-		return checkUserAllows("read", path, absOrSelf(path), real, filepath.Dir(real))
+		return checkUserAllows("read", path, spelled, real, filepath.Dir(real))
 	}
 	// A .git entry Git cannot read, such as a stale worktree file, holds
 	// no work tree: Git fails there and would ignore nothing.
@@ -113,7 +154,7 @@ func checkInWorkTree(path, root, real string) error {
 	}
 	if inWorkTree {
 		where := " is"
-		if abs, err := filepath.Abs(path); err != nil || abs != real {
+		if spelled != real {
 			where = " leads to " + real + ", which is"
 		}
 		if trackErr != nil || holder == "" {
@@ -125,7 +166,7 @@ func checkInWorkTree(path, root, real string) error {
 		return refuseRead(path, "refusing to read %s: it leads to %s, outside the project, and Git could not name the repository holding it to check its ignore rules; fix this Git error, or list the folder under %s in %s, then run the command again: %v", path, real, OutsideFoldersKey, file, gitErr)
 	}
 	where := " is"
-	if abs, err := filepath.Abs(path); err != nil || abs != real {
+	if spelled != real {
 		where = " leads to " + real + ", which is"
 	}
 	return refuseRead(path, "refusing to read %s: it%s outside every Git repository, where no ignore rule can mark it private; if you trust %s, list it under %s in %s%s", path, where, filepath.Dir(real), OutsideFoldersKey, file, note)

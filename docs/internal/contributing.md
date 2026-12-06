@@ -61,7 +61,7 @@ Pull requests and pushes to `main` run Go tests in six parallel Linux jobs. The 
 
 Nightly and manual runs add the full macOS suite and a Windows smoke check. Windows smoke covers fresh package startup, handoff hooks, paths, import, and linked checkouts without the race detector. It has seven minutes, including setup. Dispatch `gh workflow run ci.yml --ref <branch>` before releases and for changes to paths, file watching, renames, permissions, or import.
 
-Add `-f full_windows=true` to a manual run for the optional Windows Go race suite. It splits tests by package and name. Each shard has ten minutes, as do Linux and macOS Go jobs. The native Windows OpenCode and editor jobs have seven minutes. Editor jobs on pull requests run when their source or dependencies change. `Companion pages` and `Web client` run as separate jobs on every pull request and push.
+A manual run with `-f full_windows=true` runs the optional Windows Go race suite in place of the macOS Go suite and the Windows smoke check, so a release still needs the plain run. It splits tests by package and name. Each shard has ten minutes, as do Linux and macOS Go jobs. The native Windows OpenCode and editor jobs have seven minutes. Editor jobs on pull requests run when their source or dependencies change. `Companion pages` and `Web client` run as separate jobs on every pull request and push.
 
 ## Docs site
 

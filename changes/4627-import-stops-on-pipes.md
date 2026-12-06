@@ -1,3 +1,0 @@
-### General
-
-- `import` no longer hangs on a named pipe it reads, such as an `AGENTS.md`, `.gitignore`, a rule in `.claude/rules/` or `.windsurf/rules/`, a skill's `SKILL.md`, `.codex/config.toml` or a Codex agent file that is a pipe, or a spec file that links to `/dev/zero`. It stops at once and names the file with `it is a pipe or a device, not a file`, which a socket now gets too instead of `operation not supported on socket`. A pipe as the state file reads as no state, as an unreadable one does, and a file linked to `/dev/null` still reads as empty. `import --dry-run` now stops on the same entry with the same exit code, where it used to plan as if the file were absent (#4627).
