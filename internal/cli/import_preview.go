@@ -1127,13 +1127,20 @@ func (c previewCopier) leavesOut(rel string) bool {
 	}
 	for _, k := range c.keep.paths {
 		if strings.HasPrefix(rel, k+"/") {
-			return c.tree.isRepo(rel)
+			return c.tree.isRepo(rel) && !inSkillFolder(segs)
 		}
 	}
 	if slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return c.keep.toolDirs[s] }) {
-		return c.tree.isRepo(rel)
+		return c.tree.isRepo(rel) && !inSkillFolder(segs)
 	}
 	return c.tree.skipsDir(rel)
+}
+
+// inSkillFolder reports whether the folder segs names is a skill folder
+// or below one. A skill import walks the whole folder, a Git clone too,
+// and leaves out only its history.
+func inSkillFolder(segs []string) bool {
+	return slices.Contains(segs[:len(segs)-1], "skills")
 }
 
 func (c previewCopier) noteNested(dir string) {

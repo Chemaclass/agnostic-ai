@@ -155,3 +155,37 @@ func TestImport_KeepsImportingAFolderThatIsItsOwnClone(t *testing.T) {
 		})
 	}
 }
+
+// The preview copy holds a skill folder that is its own clone, without
+// its history, so it plans the files the import writes (#4717).
+func TestImportPreview_PlansAFolderThatIsItsOwnClone(t *testing.T) {
+	skill := "---\nname: s\ndescription: d\n---\nBody.\n"
+	for _, tc := range []struct {
+		name, tool, clone string
+	}{
+		{name: "claude skill", tool: "claude", clone: ".claude/skills/s"},
+		{name: "codex skill", tool: "codex", clone: ".agents/skills/s"},
+		{name: "folder inside a claude skill", tool: "claude", clone: ".claude/skills/s/sub"},
+		{name: "claude rules folder", tool: "claude", clone: ".claude/rules"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _ = previewAndImport(t, func(t *testing.T, root, _ string) {
+				t.Helper()
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+				if strings.Contains(tc.clone, "skills") {
+					skillDir := tc.clone
+					if filepath.Base(skillDir) == "sub" {
+						skillDir = filepath.Dir(skillDir)
+					}
+					writeFile(t, filepath.Join(root, filepath.FromSlash(skillDir), "SKILL.md"), skill)
+					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "ref.md"), "Ref.\n")
+				} else {
+					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "x.md"), "Rule x\n")
+				}
+				gitInit(t, filepath.Join(root, filepath.FromSlash(tc.clone)))
+				writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), ".git", "refs", "heads", "notes.md"), "0\n")
+			}, tc.tool)
+		})
+	}
+}
