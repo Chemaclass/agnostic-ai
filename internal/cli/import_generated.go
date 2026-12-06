@@ -42,14 +42,14 @@ func syncedSharedBody(root, path, data string) (synced, fenced bool) {
 // rule with `scope: <dir>` frontmatter, whose source sits at the top of
 // dstDir while sync writes it to `<dir>/<name>.md`, add a second copy.
 func syncedRuleHasSource(srcPath, rel, dstDir string) bool {
-	data, err := os.ReadFile(srcPath)
+	data, err := readRegular(srcPath)
 	if err != nil || !header.Has(string(data)) || !unchangedSinceSync(srcPath, string(data)) {
 		return false
 	}
 	if _, err := os.Stat(filepath.Join(dstDir, rel)); err == nil {
 		return true
 	}
-	source, err := os.ReadFile(filepath.Join(dstDir, filepath.Base(rel)))
+	source, err := readRegular(filepath.Join(dstDir, filepath.Base(rel)))
 	if err != nil {
 		return false
 	}

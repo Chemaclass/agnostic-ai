@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -337,7 +336,7 @@ func noteWindsurfLegacyRules(root string, scopes []string, cfg *config.Config) e
 			if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
 				return err
 			}
-			data, err := os.ReadFile(path)
+			data, err := readRegular(path)
 			if err != nil {
 				return fmt.Errorf("read %s: %w", path, err)
 			}

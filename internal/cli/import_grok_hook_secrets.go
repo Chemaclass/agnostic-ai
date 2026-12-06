@@ -10,7 +10,7 @@ import (
 )
 
 func grokHookEnvironment(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}

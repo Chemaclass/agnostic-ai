@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -144,7 +143,7 @@ func importGeminiCommands(root, dstDir string) (int, error) {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
 			return nil
 		}
-		data, err := os.ReadFile(full)
+		data, err := readRegular(full)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", full, err)
 		}

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -64,7 +63,7 @@ func importFromEllipsis(root string, src config.Sources, cfg *config.Config) err
 // Ellipsis' basic sandbox instead of linking it to the selection.
 func importEllipsisFile(root, rel string, src config.Sources, environmentSelected bool) (reviews, settings int, err error) {
 	native := filepath.Join(root, filepath.FromSlash(rel))
-	data, err := os.ReadFile(native)
+	data, err := readRegular(native)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, 0, nil
 	}

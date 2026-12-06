@@ -109,7 +109,14 @@ func canonicalSpecSlug(name string) string {
 
 func readCodexAgentTOML(path string) (map[string]any, error) {
 	doc := map[string]any{}
-	if _, err := toml.DecodeFile(path, &doc); err != nil {
+	data, err := readRegular(path)
+	if config.NamesFile(err) {
+		return nil, config.ReadError(path, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if _, err := toml.Decode(string(data), &doc); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	return doc, nil
@@ -142,7 +149,7 @@ var codexAgentTopLevel = map[string]bool{
 // underscored identifier.
 func mergeOrWriteCodexAgentSpec(dstDir, canonical, codexName string, doc map[string]any, scope string, tiers map[string]config.ModelTier) (bool, error) {
 	path := filepath.Join(dstDir, canonical+".md")
-	existing, err := os.ReadFile(path)
+	existing, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return true, writeCodexAgentSpec(path, canonical, codexName, doc, scope)
 	}
@@ -491,9 +498,12 @@ func importCodexSkills(root, dstDir string) (int, error) {
 			if skip {
 				continue
 			}
-			skillMD, err := os.ReadFile(filepath.Join(skillSrc, "SKILL.md"))
+			skillMDPath := filepath.Join(skillSrc, "SKILL.md")
+			skillMD, err := readRegular(skillMDPath)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
+			} else if config.NamesFile(err) {
+				return count, config.ReadError(skillMDPath, err)
 			} else if err != nil {
 				return count, fmt.Errorf("read skill %s: %w", e.Name(), err)
 			}
@@ -596,9 +606,9 @@ func mergeCodexSkillIntoExisting(src, dst string) error {
 			// File already imported from claude; keep it.
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := readRegular(path)
 		if err != nil {
-			return err
+			return config.ReadError(path, err)
 		}
 		if header.Leads(path, string(body)) {
 			return nil
@@ -640,7 +650,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("stat %s: %w", filepath.Join(dst, name), err)
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
@@ -663,7 +673,7 @@ func codexOnlyTopLevelEntries(src, dst string) ([]string, error) {
 // (a hand-quoted `allowed-tools: "Read, Bash(*)"` survives byte-for-
 // byte).
 func recordCodexSkillAssets(skillPath string, names []string) error {
-	data, err := os.ReadFile(skillPath)
+	data, err := readRegular(skillPath)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", skillPath, err)
 	}
@@ -903,7 +913,7 @@ func readCodexConfigTOML(root string) (map[codexHookKey]*codexHookSlot, map[stri
 // any path, such as the user one under CODEX_HOME.
 func readCodexConfigTOMLFile(path string) (map[codexHookKey]*codexHookSlot, map[string]codexMCPEntry, error) {
 	hooks := map[codexHookKey]*codexHookSlot{}
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return hooks, nil, nil
 	}

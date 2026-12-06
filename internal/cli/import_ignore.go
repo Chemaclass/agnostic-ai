@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -67,7 +66,7 @@ func importIgnoreFile(root, target string, src config.Sources) (int, error) {
 	)
 	for _, candidate := range append([]string{name}, fallbackIgnoreFiles[target]...) {
 		path := filepath.Join(root, filepath.FromSlash(candidate))
-		data, err = os.ReadFile(path)
+		data, err = readRegular(path)
 		if err == nil {
 			name = candidate
 			break

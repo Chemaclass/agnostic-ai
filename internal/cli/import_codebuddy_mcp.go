@@ -9,7 +9,7 @@ import (
 )
 
 func readCodebuddyMCPMap(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

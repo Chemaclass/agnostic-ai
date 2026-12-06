@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -481,7 +480,7 @@ func writeCodexRule(dstDir, name, description, globs, body, source string, handW
 	fm.WriteString("\n")
 	content := []byte(fm.String())
 
-	if existing, err := os.ReadFile(path); err == nil && len(existing) > 0 {
+	if existing, err := readRegular(path); err == nil && len(existing) > 0 {
 		if bytes.Equal(existing, content) {
 			return nil
 		}
@@ -538,6 +537,6 @@ func heldAsSynced(rel string) bool {
 	if !ok {
 		return false
 	}
-	data, err := os.ReadFile(rel)
+	data, err := readRegular(rel)
 	return err == nil && adapters.ContentSum(string(data)) == sum
 }

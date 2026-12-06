@@ -316,13 +316,19 @@ func (g *localImportGuard) save(abs string, files map[string]*savedImportFile, d
 	if err != nil {
 		return fmt.Errorf("%s: %w", abs, err)
 	}
-	read := os.ReadFile
+	read := func(path string) ([]byte, error) {
+		data, err := readRegular(path)
+		return data, config.ReadError(path, err)
+	}
 	if _, overlay := g.overlays[abs]; overlay {
 		// Import runs from the project, or from its preview copy.
 		read = adapters.ReadOverlay
 	}
 	prior, err := read(abs)
 	if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
+		return err
+	}
+	if config.NamesFile(err) {
 		return err
 	}
 	if err != nil {
@@ -473,7 +479,7 @@ func (g *localImportGuard) skillOwner(path string) (string, string) {
 	if filepath.Ext(path) != ".md" {
 		return "", ""
 	}
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return "", ""
 	}

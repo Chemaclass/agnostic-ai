@@ -131,7 +131,7 @@ func addTargetFrontmatter(body, target string) string {
 // Callers invoke this immediately after a successful copy, so a missing
 // SKILL.md indicates a real I/O problem worth surfacing.
 func injectTargetInSkillMD(path, target string) error {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

@@ -78,7 +78,7 @@ func (g *importViewGuard) note(path string) {
 		}
 		if f == nil {
 			f = &importViewFile{info: info}
-			if data, err := os.ReadFile(path); err == nil {
+			if data, err := readRegular(path); err == nil {
 				f.before, f.existed = data, true
 			}
 		}
@@ -128,7 +128,7 @@ func (g *importViewGuard) settle(root string) error {
 	}
 	nows := map[string][]byte{}
 	for _, path := range paths {
-		now, err := os.ReadFile(path)
+		now, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("%s: %w", path, err)
 		}
@@ -613,7 +613,7 @@ func (g *importViewGuard) rewrittenSpecs(root string) []string {
 		if !f.existed || specPathKey(path) == agnosticMainFile || !inSpecDir(path, specDirs) {
 			continue
 		}
-		if now, err := os.ReadFile(path); err == nil && !bytes.Equal(now, f.before) {
+		if now, err := readRegular(path); err == nil && !bytes.Equal(now, f.before) {
 			paths = append(paths, path)
 		}
 	}
@@ -836,7 +836,7 @@ func (v *importToolView) recorded(paths []string, all bool) bool {
 			}
 			continue
 		}
-		data, err := os.ReadFile(filepath.FromSlash(p))
+		data, err := readRegular(filepath.FromSlash(p))
 		if err != nil || adapters.ContentSum(string(data)) != sum {
 			return false
 		}

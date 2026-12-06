@@ -116,7 +116,7 @@ func importCrushHooks(root, dstDir string) (int, error) {
 }
 
 func matchingCrushHook(path, event string, hook crushHookEntry) bool {
-	raw, err := os.ReadFile(path)
+	raw, err := readRegular(path)
 	if err != nil {
 		return false
 	}

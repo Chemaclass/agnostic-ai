@@ -82,7 +82,7 @@ func resolveClaudeNativeRefs(root string, src config.Sources, layout claudeLayou
 		if !strings.HasSuffix(path, ".md") {
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := readRegular(path)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}

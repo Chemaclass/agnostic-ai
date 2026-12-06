@@ -32,7 +32,7 @@ func isTopLevelKeyLine(line, key string) bool {
 
 // moveClaudeOnlyKeysInFile applies moveClaudeOnlyKeys to the file at path.
 func moveClaudeOnlyKeysInFile(path string) error {
-	data, err := os.ReadFile(path)
+	data, err := readRegular(path)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

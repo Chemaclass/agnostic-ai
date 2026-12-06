@@ -357,7 +357,7 @@ func importAntigravityAgents(srcDir, dstDir string) (int, error) {
 			continue
 		}
 		srcPath := filepath.Join(srcDir, entry.Name(), "agent.md")
-		data, err := os.ReadFile(srcPath)
+		data, err := readRegular(srcPath)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
