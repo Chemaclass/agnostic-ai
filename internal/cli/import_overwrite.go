@@ -379,7 +379,36 @@ func specSumOf(sums map[string]specFileSum, path string) (rec specFileSum, legac
 			return rec, old, true
 		}
 	}
+	if old, found := sameFolderKey(sums, path); found {
+		return sums[old], old, true
+	}
 	return specFileSum{}, "", false
+}
+
+// sameFolderKey finds a sum an older version keyed under an outside path
+// spelled through a link, such as one to the project's parent, that
+// neither spelling from here rebuilds: an absolute key with the same
+// name in the folder path resolves to.
+func sameFolderKey(sums map[string]specFileSum, path string) (string, bool) {
+	abs, err := filepath.Abs(physicalJoin(".", filepath.FromSlash(path)))
+	if err != nil {
+		return "", false
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return "", false
+	}
+	keys := slices.Sorted(maps.Keys(sums))
+	for _, k := range keys {
+		native := filepath.FromSlash(k)
+		if !filepath.IsAbs(native) || filepath.Base(native) != filepath.Base(abs) {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(filepath.Dir(native)); err == nil && real == dir {
+			return k, true
+		}
+	}
+	return "", false
 }
 
 // specPathForms returns path as specPathKey names it, and again with
