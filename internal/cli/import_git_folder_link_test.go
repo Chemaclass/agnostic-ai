@@ -155,3 +155,50 @@ func TestImport_KeepsImportingAFolderThatIsItsOwnClone(t *testing.T) {
 		})
 	}
 }
+
+// The preview copy holds a skill folder that is its own clone, without
+// its history, so it plans the files the import writes (#4717).
+func TestImportPreview_PlansAFolderThatIsItsOwnClone(t *testing.T) {
+	skill := "---\nname: s\ndescription: d\n---\nBody.\n"
+	for _, tc := range []struct {
+		name, tool, clone string
+	}{
+		{name: "claude skill", tool: "claude", clone: ".claude/skills/s"},
+		{name: "codex skill", tool: "codex", clone: ".agents/skills/s"},
+		{name: "folder inside a claude skill", tool: "claude", clone: ".claude/skills/s/sub"},
+		{name: "claude rules folder", tool: "claude", clone: ".claude/rules"},
+		{name: "folder inside a claude rules folder", tool: "claude", clone: ".claude/rules/team"},
+		{name: "folder inside a cursor rules folder", tool: "cursor", clone: ".cursor/rules/team"},
+		{name: "cursor skills folder", tool: "cursor", clone: ".cursor/skills"},
+		{name: "goose plugin", tool: "goose", clone: ".agents/plugins/p"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _ = previewAndImport(t, func(t *testing.T, root, _ string) {
+				t.Helper()
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+				if strings.Contains(tc.clone, "skills") || strings.Contains(tc.clone, "plugins") {
+					skillDir := tc.clone
+					switch filepath.Base(skillDir) {
+					case "sub":
+						skillDir = filepath.Dir(skillDir)
+					case "skills":
+						skillDir = filepath.Join(skillDir, "s")
+					case "p":
+						skillDir = filepath.Join(skillDir, "skills", "s")
+					}
+					writeFile(t, filepath.Join(root, filepath.FromSlash(skillDir), "SKILL.md"), skill)
+					writeFile(t, filepath.Join(root, filepath.FromSlash(skillDir), "ref.md"), "Ref.\n")
+				} else {
+					name := "x.md"
+					if tc.tool == "cursor" {
+						name = "x.mdc"
+					}
+					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), name), "Rule x\n")
+				}
+				gitInit(t, filepath.Join(root, filepath.FromSlash(tc.clone)))
+				writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), ".git", "refs", "heads", "notes.md"), "0\n")
+			}, tc.tool)
+		})
+	}
+}

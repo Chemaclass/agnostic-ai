@@ -802,6 +802,8 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	add(config.SourceBaseDir)
+	// The goose import reads each plugin folder, a Git clone too.
+	add(goosePluginsDir)
 	for _, markers := range targetMarkers {
 		for _, m := range markers {
 			tool(m)
@@ -1209,15 +1211,28 @@ func (c previewCopier) leavesOut(rel string) bool {
 			return false
 		}
 	}
-	for _, k := range c.keep.paths {
-		if strings.HasPrefix(rel, k+"/") {
-			return c.tree.isRepo(rel)
-		}
-	}
-	if slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return c.keep.toolDirs[s] }) {
-		return c.tree.isRepo(rel)
+	inKept := slices.ContainsFunc(c.keep.paths, func(k string) bool { return strings.HasPrefix(rel, k+"/") })
+	if inKept || slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return c.keep.toolDirs[s] }) {
+		return c.tree.isRepo(rel) && !c.walkedInFull(rel, segs)
 	}
 	return c.tree.skipsDir(rel)
+}
+
+// walkedInFull reports whether an importer walks the folder rel, in a
+// tool folder, in full: below a kept folder under the top level, or a
+// skills or rules folder right in a tool folder, or that folder itself.
+// It walks a Git clone there too and leaves out only its history. A clone
+// elsewhere in a tool folder, such as a worktree, is no import source.
+func (c previewCopier) walkedInFull(rel string, segs []string) bool {
+	if slices.ContainsFunc(c.keep.paths, func(k string) bool { return strings.Contains(k, "/") && strings.HasPrefix(rel, k+"/") }) {
+		return true
+	}
+	tool := slices.IndexFunc(segs, func(s string) bool { return c.keep.toolDirs[s] })
+	if tool < 0 || tool+1 >= len(segs) {
+		return false
+	}
+	source := segs[tool+1]
+	return strings.EqualFold(source, "skills") || strings.EqualFold(source, "rules")
 }
 
 func (c previewCopier) noteNested(dir string) {
