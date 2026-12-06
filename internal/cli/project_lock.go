@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
@@ -141,16 +142,22 @@ func openNewProjectLock(root, command string) (*os.File, bool, error) {
 
 // checkProjectLockPath runs, for a preview, the checks openProjectLock
 // runs on the project at root, without writing: the preview copy holds a
-// fresh lock file in a plain folder. A lock path that is not a file is
-// opened and locked as the real run does, then released. A lock another
-// command holds does not stop a preview, which reads only.
+// fresh lock file in a plain folder. A spec folder name held by something
+// that is no folder stops it as it stops the real run's mkdir. An existing
+// lock path is opened to read and write as the real run opens it; a lock
+// path that is not a file is also locked, then released. A lock file is
+// never locked: a lock another command holds does not stop a preview,
+// which reads only.
 func checkProjectLockPath(root string) error {
-	path := filepath.Join(root, defaultBaseDir, projectLockName)
+	dir := filepath.Join(root, defaultBaseDir)
+	path := filepath.Join(dir, projectLockName)
 	if err := config.CheckBookkeepingPath(root, path); err != nil {
 		return err
 	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().IsRegular() {
+	if err := checkSpecFolderName(dir); err != nil {
+		return fmt.Errorf("%s: %w", dir, err)
+	}
+	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
 	// Opened to read and write, a pipe does not wait for a writer.
@@ -159,6 +166,30 @@ func checkProjectLockPath(root string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	defer func() { _ = file.Close() }()
+	return probeProjectLockFile(file, path)
+}
+
+// checkSpecFolderName returns the error os.MkdirAll returns for dir
+// without making it: none when dir is missing or a folder.
+func checkSpecFolderName(dir string) error {
+	if info, err := os.Lstat(dir); err != nil || info.IsDir() {
+		return nil
+	}
+	info, err := os.Stat(dir)
+	switch {
+	case err != nil:
+		return &fs.PathError{Op: "mkdir", Path: dir, Err: errMkdirNameTaken}
+	case !info.IsDir():
+		return &fs.PathError{Op: "mkdir", Path: dir, Err: syscall.ENOTDIR}
+	}
+	return nil
+}
+
+func probeProjectLockFile(file *os.File, path string) error {
+	info, err := file.Stat()
+	if err != nil || info.Mode().IsRegular() {
+		return nil
+	}
 	if err := tryLockProjectFile(file); err != nil {
 		if projectLockContended(err) {
 			return nil
@@ -167,7 +198,8 @@ func checkProjectLockPath(root string) error {
 	}
 	// Where a pipe locks, as on Linux, the real run then fails to write
 	// the holder at an offset. A write at an offset to a pipe always
-	// fails and writes nothing, so the preview tries the same write.
+	// fails and writes nothing, so the preview tries the same write, on
+	// the file it opened: the path may name another file by now.
 	if info.Mode()&fs.ModeNamedPipe != 0 {
 		if _, err := file.WriteAt([]byte{' '}, 1); err != nil {
 			return fmt.Errorf("write lock holder %s: %w", path, err)
