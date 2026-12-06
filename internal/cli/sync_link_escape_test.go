@@ -174,6 +174,7 @@ func TestSync_KeepsItsLedgerInALinkedSpecFolder(t *testing.T) {
 		t.Fatalf("first sync: %v", err)
 	}
 	shared := filepath.Join(t.TempDir(), "specs")
+	testutil.AllowInUserConfig(t, shared)
 	if err := os.Rename(filepath.Join(dir, ".agnostic-ai"), shared); err != nil {
 		t.Fatal(err)
 	}

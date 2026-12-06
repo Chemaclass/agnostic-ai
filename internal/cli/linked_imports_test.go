@@ -50,12 +50,14 @@ func TestSync_InlinesAnImportAboveTheProject(t *testing.T) {
 	writeFile(t, conventions, "Shared conventions.\n")
 	writeFile(t, filepath.Join(root, adapters.AgnosticEntryPointPath), "@"+relativeTo(t, filepath.Join(root, "x"), conventions)+"\n")
 
-	// Outside every Git work tree the folder must be allowed first.
+	// Outside every Git work tree the user's own config must allow the
+	// folder first.
+	t.Setenv("AGNOSTIC_AI_HOME", t.TempDir())
 	err := runSync(t, "--gitignore=off")
 	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
 		t.Fatalf("want sync to stop on an import outside every repository, got %v", err)
 	}
-	writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(shared)+"]\n")
+	testutil.AllowInUserConfig(t, shared)
 	if err := runSync(t, "--gitignore=off"); err != nil {
 		t.Fatalf("sync with an import above the project: %v", err)
 	}

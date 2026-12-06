@@ -228,7 +228,9 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	if len(added) > 0 {
 		// The local file's targets win over the committed list, so a
 		// tool added to the committed list would never sync.
-		if localSetsTargets() {
+		if sets, err := localSetsTargets(); err != nil {
+			return nil, nil, err
+		} else if sets {
 			return nil, nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
 		}
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
@@ -339,18 +341,23 @@ func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) 
 }
 
 // localSetsTargets reports whether agnostic-ai.local.yaml sets targets.
-func localSetsTargets() bool {
-	data, err := os.ReadFile(config.LocalOverrideFileName)
+func localSetsTargets() (bool, error) {
+	// The loader's read, on the loader's terms, so a pipe is refused in
+	// its words, not waited on.
+	if !config.PersonalConfigPresent(config.LocalOverrideFileName) {
+		return false, nil
+	}
+	data, err := config.ReadConfigFile(".", config.LocalOverrideFileName)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("load config: %w", err)
 	}
 	// Key presence, not value: `targets: null` still replaces the list.
 	var local map[string]any
 	if yaml.Unmarshal(data, &local) != nil {
-		return false
+		return false, nil
 	}
 	_, ok := local["targets"]
-	return ok
+	return ok, nil
 }
 
 // refuseNestedProject stops a command from starting a second project
@@ -417,7 +424,9 @@ func enclosingProject(dir string) (string, bool) {
 // tools, then imports everything the project already has. It returns
 // the tools it imported.
 func startProject(cmd *cobra.Command, tools []string) (imported []string, err error) {
-	if localSetsTargets() {
+	if sets, err := localSetsTargets(); err != nil {
+		return nil, err
+	} else if sets {
 		return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
 	}
 	// A start that leaves no config takes back the state file it made, so

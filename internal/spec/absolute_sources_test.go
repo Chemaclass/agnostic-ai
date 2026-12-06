@@ -13,6 +13,7 @@ func TestLoad_ReadsAbsoluteSourceDirectory(t *testing.T) {
 	root := t.TempDir()
 	testutil.Chdir(t, root)
 	external := t.TempDir()
+	testutil.AllowInUserConfig(t, external)
 	path := filepath.Join(external, "style.md")
 	if err := os.WriteFile(path, []byte("---\nname: style\n---\nUse plain words.\n"), 0o644); err != nil {
 		t.Fatal(err)

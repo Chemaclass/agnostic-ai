@@ -56,7 +56,11 @@ func loadUserTargets(source string, warn io.Writer) ([]string, error) {
 			return nil, err
 		}
 		var ignored []string
-		for key := range doc {
+		for key, node := range doc {
+			if key == "sync" {
+				ignored = append(ignored, ignoredUserSyncKeys(node)...)
+				continue
+			}
 			// Every agnostic-ai.yaml carries version, so it is not a surprise.
 			if key != "targets" && key != "builtins" && key != "requires" && key != "lint" && key != "on-unsupported" && key != "models" && key != "approvals" && key != "conversations" && key != "version" {
 				ignored = append(ignored, key)
@@ -64,7 +68,7 @@ func loadUserTargets(source string, warn io.Writer) ([]string, error) {
 		}
 		if len(ignored) > 0 {
 			slices.Sort(ignored)
-			if _, err := fmt.Fprintf(warn, "warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, and conversations; ignoring %s\n", path, strings.Join(ignored, ", ")); err != nil {
+			if _, err := fmt.Fprintf(warn, "warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, and %s; ignoring %s\n", path, config.OutsideFoldersKey, strings.Join(ignored, ", ")); err != nil {
 				return nil, fmt.Errorf("write user-level config warning: %w", err)
 			}
 		}
@@ -338,4 +342,24 @@ func unsupportedUserTarget(where, target string) error {
 		return fmt.Errorf("%s: unsupported target %q (did you mean %s?)", where, target, s)
 	}
 	return fmt.Errorf("%s: unsupported target %q (supported: %s)", where, target, strings.Join(userTargetNames(), ", "))
+}
+
+// ignoredUserSyncKeys names the keys under sync that the user-level
+// config does not read: only the allow list, which a project outside any
+// Git repository takes from there, counts.
+func ignoredUserSyncKeys(node yaml.Node) []string {
+	var sync map[string]yaml.Node
+	if node.Decode(&sync) != nil {
+		return []string{"sync"}
+	}
+	var ignored []string
+	for key, value := range sync {
+		switch {
+		case "sync."+key != config.OutsideFoldersKey:
+			ignored = append(ignored, "sync."+key)
+		case value.Kind != yaml.SequenceNode:
+			ignored = append(ignored, config.OutsideFoldersKey+" (not a list)")
+		}
+	}
+	return ignored
 }
