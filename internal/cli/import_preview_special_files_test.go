@@ -255,7 +255,7 @@ func TestPreviewCopier_HoldsAPipeSwappedInAsALinkToNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the copy holds no link for the pipe: %v", err)
 	}
-	if want := filepath.Join("..", ".agnostic-ai-preview-dangling", "p"); raw != want {
+	if want := filepath.Join("..", previewNotAFileDir, "p"); raw != want {
 		t.Fatalf("the link points at %q, want %q", raw, want)
 	}
 	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) {
