@@ -104,6 +104,10 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 			locked: ".github/", mode: 0o300, files: map[string]string{".github/copilot/settings.json": "{\"model\":\"gpt-5\"}\n"}},
 		{name: "tool folder that opens but does not list, holding a server file an importer opens by name one folder down", source: "junie",
 			locked: ".junie/", mode: 0o300, files: map[string]string{".junie/mcp/mcp.json": "{\"mcpServers\":{\"s\":{\"command\":\"x\"}}}\n"}},
+		{name: "tool folder that opens but does not list, holding a rules folder an importer opens by name", source: "cline",
+			locked: ".cline/", mode: 0o300, files: map[string]string{".cline/rules/c.md": "Rule c\n"}},
+		{name: "tool folder that opens but does not list, holding instructions and rules an importer opens by name", source: "antigravity",
+			locked: ".agent/", mode: 0o300, files: map[string]string{".agent/AGENTS.md": "# Antigravity\n\nUse pnpm.\n", ".agent/rules/g.md": "Rule g\n"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

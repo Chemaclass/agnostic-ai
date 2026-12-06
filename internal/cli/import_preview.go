@@ -764,8 +764,7 @@ type previewKeep struct {
 	// because sync writes scoped output into them.
 	toolDirs map[string]bool
 	// named are the paths an importer opens by name, without listing
-	// the folder that holds them: its markers, input files and
-	// environment files.
+	// the folder that holds them (see importNamedPaths).
 	named []string
 }
 
@@ -874,8 +873,14 @@ func importNamedPaths(cfg *config.Config) []string {
 	out = append(out, windsurfSkillsDirs...)
 	out = append(out, warpSkillsDirs...)
 	out = append(out, junieAgentsDirs...)
+	out = append(out, antigravityMainFiles...)
+	out = append(out, antigravityRulesDirs...)
+	out = append(out, clineRulesDirs...)
+	out = append(out, codexAgentDirs...)
+	out = append(out, windsurfRulesDirs...)
 	return append(out,
-		ampCommandsDir, ampSettingsFile, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
+		ampCommandsDir, ampSkillsDir, ampSettingsFile, crushSkillsDir, gooseSkillsDir, goosePluginsDir, gooseHintsFile,
+		openhandsAgentsDir, openhandsSkillsDir, zedMainFile, windsurfAgentsDir, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
 		continueRulesDir, continueMCPServersDir, continueSkillsDir,
 		gooseAgentsDir, gooseReviewFile,
 		factoryDroidsDir, factoryCommandsDir, factoryHooksFile, factoryLegacyHooksFile, factorySettingsFile,
@@ -1140,8 +1145,8 @@ func (c previewCopier) lockDir(from, to, path string, d fs.DirEntry) error {
 
 // copyNamedEntries copies into to the files of dir, a folder the user
 // may enter but not list, that an importer opens by name: a skill's
-// SKILL.md, the project's config and AGENTS.md, and each kept path
-// directly in dir. A reader of one in the copy then finds it, and a walk
+// SKILL.md, the project's config and AGENTS.md, each kept path directly
+// in dir, and the folder in dir on the way to each named path. A reader of one in the copy then finds it, and a walk
 // of dir fails, as in the project.
 func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	names := []string{"SKILL.md"}
