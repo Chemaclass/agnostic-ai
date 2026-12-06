@@ -4,6 +4,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,9 +30,11 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		// slash makes it a folder.
 		locked string
 		// mode is the mode locked gets, 000 when unset.
-		mode  fs.FileMode
-		files map[string]string
-		links map[string]string
+		mode fs.FileMode
+		// lockedFile is a file below locked made unreadable first.
+		lockedFile string
+		files      map[string]string
+		links      map[string]string
 		// stops holds the start of the message both end with, or "".
 		stops string
 	}{
@@ -45,6 +48,12 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		{name: "spec rule no importer reads", source: "codex", locked: ".agnostic-ai/rules/x.md"},
 		{name: "folder no importer walks, behind a folder link out of the project", source: "codex",
 			locked: "out/locked/", links: map[string]string{"sub": "out"}},
+		{name: "tool folder link to a folder out of the project that opens but does not list", source: "claude",
+			locked: "out/", mode: 0o300, files: map[string]string{"out/rules/r.md": "Rule r\n"}, links: map[string]string{".claude/ext": "out"}},
+		{name: "skill folder link to a folder out of the project that opens but does not list", source: "claude",
+			locked: "out/", mode: 0o300, files: map[string]string{"out/SKILL.md": "---\nname: s\ndescription: d\n---\nBody\n"}, links: map[string]string{".claude/skills/s": "out"}},
+		{name: "tool folder link to a folder out of the project that lists but does not open", source: "claude",
+			locked: "out/", mode: 0o600, files: map[string]string{"out/rules/r.md": "Rule r\n"}, links: map[string]string{".claude/ext": "out"}},
 		{name: "instructions file an importer reads", source: "codex", locked: "AGENTS.md",
 			stops: "read AGENTS.md: open AGENTS.md: permission denied"},
 		{name: "nested instructions file an importer reads", source: "codex", locked: "pkg/AGENTS.md",
@@ -88,6 +97,24 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 		{name: "spec folder that opens but does not list, which the import writes into", source: "claude",
 			locked: ".agnostic-ai/rules/", mode: 0o100, files: map[string]string{".claude/rules/p.md": "Rule p\n"},
 			stops: "write .agnostic-ai/rules/p.md: open .agnostic-ai/rules/p.md: permission denied"},
+		{name: "tool folder that opens but does not list, holding instructions an importer opens by name", source: "copilot",
+			locked: ".github/", mode: 0o300, files: map[string]string{".github/copilot-instructions.md": "# Copilot\n\nUse pnpm.\n", ".github/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody\n"}},
+		{name: "tool folder that opens but does not list, holding unreadable instructions an importer opens by name", source: "copilot",
+			locked: ".github/", mode: 0o300, lockedFile: ".github/copilot-instructions.md", files: map[string]string{".github/copilot-instructions.md": "# Copilot\n", ".github/skills/s/SKILL.md": "---\nname: s\ndescription: d\n---\nBody\n"},
+			stops: "read .github/copilot-instructions.md: open .github/copilot-instructions.md: permission denied"},
+		{name: "tool folder that opens but does not list, holding an unreadable server file an importer opens by name", source: "cursor",
+			locked: ".cursor/", mode: 0o300, lockedFile: ".cursor/mcp.json", files: map[string]string{".cursor/mcp.json": "{\"mcpServers\":{}}\n"},
+			stops: "read .cursor/mcp.json: open .cursor/mcp.json: permission denied"},
+		{name: "tool folder that opens but does not list, holding prompt and chat mode folders an importer opens by name", source: "copilot",
+			locked: ".github/", mode: 0o300, files: map[string]string{".github/prompts/p.prompt.md": "---\ndescription: p\n---\nDo p\n", ".github/chatmodes/rev.chatmode.md": "---\ndescription: c\n---\nMode c\n"}},
+		{name: "tool folder that opens but does not list, holding settings an importer opens by name one folder down", source: "copilot",
+			locked: ".github/", mode: 0o300, files: map[string]string{".github/copilot/settings.json": "{\"model\":\"gpt-5\"}\n"}},
+		{name: "tool folder that opens but does not list, holding a server file an importer opens by name one folder down", source: "junie",
+			locked: ".junie/", mode: 0o300, files: map[string]string{".junie/mcp/mcp.json": "{\"mcpServers\":{\"s\":{\"command\":\"x\"}}}\n"}},
+		{name: "tool folder that opens but does not list, holding a rules folder an importer opens by name", source: "cline",
+			locked: ".cline/", mode: 0o300, files: map[string]string{".cline/rules/c.md": "Rule c\n"}},
+		{name: "tool folder that opens but does not list, holding instructions and rules an importer opens by name", source: "antigravity",
+			locked: ".agent/", mode: 0o300, files: map[string]string{".agent/AGENTS.md": "# Antigravity\n\nUse pnpm.\n", ".agent/rules/g.md": "Rule g\n"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -128,6 +155,11 @@ func TestImportPreview_EndsAsTheImportOnAnUnreadableFile(t *testing.T) {
 						t.Fatal(err)
 					}
 					testutil.SymlinkOrSkip(t, target, from)
+				}
+				if tc.lockedFile != "" {
+					if err := os.Chmod(place(tc.lockedFile), 0); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if err := os.Chmod(at, tc.mode); err != nil {
 					t.Fatal(err)
@@ -196,5 +228,34 @@ func TestLockedPreviewFile_HoldsNoReadPermission(t *testing.T) {
 	}
 	if _, err := os.ReadFile(to); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("a read of the copy ends with %v, want permission denied", err)
+	}
+}
+
+// Two links whose paths differ only in where the folder separators fall
+// each keep their own locked folder in the copy.
+func TestImportPreview_TwoLockedFolderLinksWithNamesThatJoinTheSame(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root lists a folder of mode 300")
+	}
+	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+		t.Helper()
+		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\n")
+		writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+		for i, link := range []string{".claude/a/b__c", ".claude/a__b/c"} {
+			dir := filepath.Join(outside, fmt.Sprintf("o%d", i))
+			writeFile(t, filepath.Join(dir, "rules", "r.md"), "Rule\n")
+			from := filepath.Join(root, filepath.FromSlash(link))
+			if err := os.MkdirAll(filepath.Dir(from), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			testutil.SymlinkOrSkip(t, relativeTo(t, from, dir), from)
+			if err := os.Chmod(dir, 0o300); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		}
+	}, "claude")
+	if err != nil {
+		t.Fatalf("the preview stops: %v", err)
 	}
 }
