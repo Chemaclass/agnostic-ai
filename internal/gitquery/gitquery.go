@@ -580,7 +580,9 @@ func inWorkTree(dir string) bool {
 // paths, with one Git process per repository, and keeps each answer for
 // Ignored(filepath.Dir(path), path). Each path goes to the innermost
 // work tree holding it, found by its .git entry. A path outside any work
-// tree, inside a .git folder or a folder that looks like one (see
+// tree, with nothing above it that Git could read as a repository, is
+// answered as not ignored, as Ignored reads Git's failure there. A path
+// below a folder that looks like one (see
 // gitDirBelow), with letters outside ASCII below its work tree (see
 // asciiBelow), or in a repository whose check fails is left
 // for Ignored to ask on its own, as is one already answered. Where
@@ -603,7 +605,19 @@ func PrimeIgnored(paths []string) {
 			continue
 		}
 		repo, ok := workTreeHolding(filepath.Dir(asked))
-		if !ok || !asciiBelow(repo, asked) || gitDirBelow(repo, filepath.Dir(asked)) {
+		if !ok {
+			// With no .git entry above, and no folder above that Git could
+			// read as a repository, Git fails here as outside a work tree,
+			// which ignoredFresh reads as "not ignored", without the
+			// process (see inWorkTree). Below a folder named .git, or one
+			// that looks like a Git folder, Git may still find a work tree
+			// and answer, so those are left to Ignored.
+			if noGitAbove(filepath.Dir(asked)) {
+				ignored.seed(key, ignoredResult{})
+			}
+			continue
+		}
+		if !asciiBelow(repo, asked) || gitDirBelow(repo, filepath.Dir(asked)) {
 			continue
 		}
 		keyOf[asked] = key
@@ -895,4 +909,29 @@ func ExcludeFileProblem(dir string) error {
 		return fmt.Errorf("%s is a pipe or a device, so Git cannot read the ignore rules in it; replace it with a file", file)
 	}
 	return nil
+}
+
+// noGitAbove reports whether no folder at or above dir is named .git, holds
+// a .git entry, or looks like a Git folder (a HEAD file and objects and
+// refs folders): the places Git could find a repository from dir.
+func noGitAbove(dir string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(dir), "/") {
+		if strings.EqualFold(part, ".git") {
+			return false
+		}
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return false
+		}
+		head, err := os.Lstat(filepath.Join(dir, "HEAD"))
+		if err == nil && head.Mode().IsRegular() && isDir(filepath.Join(dir, "objects")) && isDir(filepath.Join(dir, "refs")) {
+			return false
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return true
+		}
+		dir = parent
+	}
 }
