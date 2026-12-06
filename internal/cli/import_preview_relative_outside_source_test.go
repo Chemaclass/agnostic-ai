@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -333,6 +334,80 @@ func TestImport_WritesTheRelativeSourceTheSystemResolvesThroughALink(t *testing.
 	}
 	if got := readFile(t, filepath.Join(base, "real", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
 		t.Errorf("the import left %q beside the real project", got)
+	}
+}
+
+// Through a link to the project, the preview takes ".." in a relative
+// source from where the import takes it: the folder the link leads to on
+// Unix, the link's spelling on Windows (#4805). So it copies and compares
+// the folder the import writes, and ends as the import does, whichever of
+// the two folders holds the spec.
+func TestImportPreview_EndsAsTheImportOnARelativeSourceThroughALink(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// spec is what base/real/shared/rules/foo.md holds, "" for none.
+		spec string
+		// decoy keeps base/shared/rules/foo.md beside the link.
+		decoy bool
+	}{
+		{name: "spec beside the link", decoy: true},
+		{name: "spec beside the real project", spec: "Old\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := linkedProject(t, tc.spec)
+			if !tc.decoy {
+				if err := os.Remove(filepath.Join(base, "shared", "rules", "foo.md")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			files := []string{
+				filepath.Join(base, "shared", "rules", "foo.md"),
+				filepath.Join(base, "real", "shared", "rules", "foo.md"),
+			}
+			snapshot := func() map[string]string {
+				held := map[string]string{}
+				for _, f := range files {
+					if data, err := os.ReadFile(f); err == nil {
+						held[f] = string(data)
+					}
+				}
+				return held
+			}
+			before := snapshot()
+			unchanged := func(run string) {
+				t.Helper()
+				if after := snapshot(); !maps.Equal(before, after) {
+					t.Errorf("the %s changed the source folders:\n%v\n%v", run, before, after)
+				}
+			}
+
+			var previewOut string
+			var previewErr error
+			printed := captureStdout(t, func() {
+				previewOut, previewErr = runCLI(t, "import", "claude", "--dry-run")
+			})
+			previewOut = printed + previewOut
+			unchanged("preview")
+			realOut, realErr := runCLI(t, "import", "claude")
+
+			if (previewErr == nil) != (realErr == nil) {
+				t.Fatalf("the preview ends with %v, the import with %v\n%s\n%s", previewErr, realErr, previewOut, realOut)
+			}
+			if previewErr != nil {
+				unchanged("import")
+				got := strings.Replace(previewErr.Error(), "so the import would stop before it writes any spec", "so no spec was written", 1)
+				if !strings.Contains(realErr.Error(), "AAI-203") || got != realErr.Error() {
+					t.Fatalf("the preview ends with\n  %s\nthe import with\n  %s", got, realErr)
+				}
+				return
+			}
+			if want := "would write " + filepath.FromSlash("../shared/rules/foo.md"); !strings.Contains(previewOut, want) {
+				t.Errorf("the preview does not say %q:\n%s", want, previewOut)
+			}
+			if got := readFile(t, filepath.Join("..", "shared", "rules", "foo.md")); !strings.Contains(got, "Rule foo") {
+				t.Errorf("the import left %q at ../shared/rules/foo.md", got)
+			}
+		})
 	}
 }
 
