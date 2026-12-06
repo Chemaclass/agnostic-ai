@@ -235,13 +235,13 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		// project.
 		sess.SetCommittedSum(committedSumIn(project))
 	}
-	p.sync = syncPlanLines(reports, sess.PlanEditBackup)
 	// File bytes can be current while sync.shared-skills still swaps a
 	// skill folder for a link, or a link back for a folder.
 	shared, err := planSharedSkills(cfg, renders, cfg.Targets)
 	if err != nil {
 		return err
 	}
+	p.sync = syncPlanLines(withoutFilesIn(reports, shared.pendingLinkFolders()), sess.PlanEditBackup)
 	p.sync = append(p.sync, shared.planLinkChanges(ledger.state.Outputs, ledger.state)...)
 	for _, m := range side.Moves {
 		if m.Backup == "" {
@@ -517,6 +517,28 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 // a changed file does with a hand edit there: a changed file the sync
 // saves first is followed by that copy's line, and one it leaves as it
 // is, since its backup holds an earlier edit, is listed as kept.
+// withoutFilesIn drops the missing and stale files under folders from
+// reports: the sync makes each folder a link to the shared copy instead
+// of writing them there.
+func withoutFilesIn(reports []driftReport, folders []string) []driftReport {
+	if len(folders) == 0 {
+		return reports
+	}
+	inLink := func(f adapters.CapturedFile) bool {
+		return slices.ContainsFunc(folders, func(dir string) bool {
+			rel, inside := pathBelow(dir, f.Path)
+			return inside && rel != "."
+		})
+	}
+	out := make([]driftReport, len(reports))
+	for i, r := range reports {
+		r.Missing = slices.DeleteFunc(slices.Clone(r.Missing), inLink)
+		r.Stale = slices.DeleteFunc(slices.Clone(r.Stale), inLink)
+		out[i] = r
+	}
+	return out
+}
+
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
 	names := map[string]string{}

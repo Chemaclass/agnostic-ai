@@ -276,3 +276,24 @@ func TestUseDryRun_PlansThePersonalMemorySeed(t *testing.T) {
 		t.Errorf("the real run seeded %q", got)
 	}
 }
+
+// A new tool's skill folder that the sync makes a link to the shared copy
+// gets the link and no file of its own; the plan lists the link only, and
+// matches the real run (#4734).
+func TestUseDryRun_PlansNoFileInsideASkillFolderTheSyncLinks(t *testing.T) {
+	dir := sharedSkillsProject(t, true)
+	testutil.SymlinkOrSkip(t, dir, filepath.Join(t.TempDir(), "probe"))
+
+	out := assertDryRunMatchesRealRun(t, dir, "cursor")
+
+	link := filepath.Join(".cursor", "skills", "rev")
+	if !strings.Contains(out, "would link "+link+" to ") {
+		t.Errorf("the plan misses the link %s:\n%s", link, out)
+	}
+	if strings.Contains(out, filepath.Join(link, "SKILL.md")) {
+		t.Errorf("the plan lists a file inside the link %s:\n%s", link, out)
+	}
+	if info, err := os.Lstat(filepath.Join(dir, link)); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the real run left %s as %v, %v; want a link", link, info, err)
+	}
+}

@@ -348,6 +348,21 @@ func (st *sharedSkillsState) planLinkChanges(prior []string, previous syncStateF
 	return lines
 }
 
+// pendingLinkFolders lists the skill folders a real sync would turn into
+// links, so a plan leaves out the files it would otherwise write in them.
+func (st *sharedSkillsState) pendingLinkFolders() []string {
+	if !skillLinksWork() {
+		return nil
+	}
+	var folders []string
+	for _, l := range st.links {
+		if _, pending, err := st.pendingLink(l, false); err == nil && pending {
+			folders = append(folders, l.path)
+		}
+	}
+	return folders
+}
+
 // linkSkillFolder makes the link apply swaps in for a skill folder. On a
 // system without symlink rights, such as Windows without the privilege,
 // it fails and apply keeps the copies.
