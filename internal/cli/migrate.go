@@ -18,6 +18,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/preview"
 	"github.com/chemaclass/agnostic-ai/internal/spec"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // specMigration rewrites one old spec form into its replacement without
@@ -172,7 +173,7 @@ func (p pendingMigration) warningLine(dryRun bool) string {
 			continue
 		}
 		for _, what := range c.removedLiterals {
-			names = append(names, what+" in "+filepath.ToSlash(c.Path))
+			names = append(names, what+" in "+printableArg(filepath.ToSlash(c.Path)))
 		}
 	}
 	switch {
@@ -590,11 +591,11 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 		if quiet {
 			for _, c := range p.changes {
 				for _, reason := range kept[c.Path] {
-					_, _ = fmt.Fprintf(out, "%s: %s %s, %s\n", p.ID, verb, filepath.ToSlash(c.target()), migrationLine(reason))
+					_, _ = fmt.Fprintf(out, "%s: %s %s, %s\n", p.ID, verb, printableArg(filepath.ToSlash(c.target())), migrationLine(reason))
 				}
 			}
 			for _, s := range skips {
-				_, _ = fmt.Fprintf(out, "%s: skipped %s: %s\n", p.ID, filepath.ToSlash(s.Path), migrationLine(s.Reason))
+				_, _ = fmt.Fprintf(out, "%s: skipped %s: %s\n", p.ID, printableArg(filepath.ToSlash(s.Path)), migrationLine(s.Reason))
 			}
 			if warning != "" {
 				_, _ = fmt.Fprintf(out, "%s: note: %s\n", p.ID, warning)
@@ -607,20 +608,20 @@ func printMigrationPlan(out io.Writer, pending []pendingMigration, dryRun, quiet
 			case c.Remove:
 				_, _ = fmt.Fprintf(out, "  %s %s\n", remove, filepath.ToSlash(c.Path))
 			case c.NewPath != "" && c.Before == c.After:
-				_, _ = fmt.Fprintf(out, "  %s %s -> %s\n", rename, filepath.ToSlash(c.Path), filepath.ToSlash(c.NewPath))
+				_, _ = fmt.Fprintf(out, "  %s %s -> %s\n", rename, printableArg(filepath.ToSlash(c.Path)), printableArg(filepath.ToSlash(c.NewPath)))
 			default:
-				_, _ = fmt.Fprintf(out, "  %s %s\n", verb, filepath.ToSlash(c.target()))
+				_, _ = fmt.Fprintf(out, "  %s %s\n", verb, printableArg(filepath.ToSlash(c.target())))
 				for _, reason := range kept[c.Path] {
 					_, _ = fmt.Fprintf(out, "    %s\n", migrationLine(reason))
 				}
 				if dryRun {
-					_, _ = fmt.Fprint(out, indent(labeledDiff(filepath.ToSlash(c.Path), filepath.ToSlash(c.target()),
-						redactMigrationLines(splitLines(c.Before)), redactMigrationLines(splitLines(c.After)), 200)))
+					_, _ = fmt.Fprint(out, indent(quotedLabeledDiff(printableArg(filepath.ToSlash(c.Path)), printableArg(filepath.ToSlash(c.target())),
+						redactMigrationLines(splitLines(c.Before)), redactMigrationLines(splitLines(c.After)), 200, term.SafeLines)))
 				}
 			}
 		}
 		for _, s := range skips {
-			_, _ = fmt.Fprintf(out, "  skipped %s: %s\n", filepath.ToSlash(s.Path), migrationLine(s.Reason))
+			_, _ = fmt.Fprintf(out, "  skipped %s: %s\n", printableArg(filepath.ToSlash(s.Path)), migrationLine(s.Reason))
 		}
 		if warning != "" {
 			_, _ = fmt.Fprintf(out, "  note: %s\n", warning)
