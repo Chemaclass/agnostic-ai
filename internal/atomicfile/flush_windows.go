@@ -16,18 +16,26 @@ const flushJobs = 8
 
 // saveFile hands one file to the drive: FlushFileBuffers, which
 // os.File.Sync calls, writes the file's data and metadata and empties the
-// drive's cache for it. Windows has no call that saves many files for the
-// price of one that x/sys/windows reaches (Git's batch mode uses
-// NtFlushBuffersFileEx), so each file is saved on its own. Tests swap it.
+// cache of the drive. Git's batch mode saves many files with one drive
+// flush through NtFlushBuffersFileEx, which x/sys/windows does not wrap
+// and which needs unsafe calls into ntdll, so each file is saved on its
+// own. Tests swap it.
 var saveFile = func(path string) error {
-	// The call needs write access; O_WRONLY does not truncate.
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	// The call needs write access. The handle shares read, write and
+	// delete, so a program that replaces the file meanwhile is not held
+	// off, and nothing is truncated or created.
+	name, err := extendedPath(path)
+	if err != nil {
+		return &fs.PathError{Op: "open to flush", Path: path, Err: err}
+	}
+	handle, err := windows.CreateFile(name, windows.GENERIC_WRITE, shareAll, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
 	if err != nil {
 		if skipFlush(err) {
 			return nil
 		}
 		return &fs.PathError{Op: "open to flush", Path: path, Err: err}
 	}
+	f := os.NewFile(uintptr(handle), path)
 	defer func() { _ = f.Close() }()
 	if err := f.Sync(); err != nil && !skipFlush(err) {
 		return &fs.PathError{Op: "flush", Path: path, Err: err}
@@ -40,7 +48,8 @@ var saveFile = func(path string) error {
 // that another program holds open without sharing, or a file system
 // without the call, is passed over, as on the other systems. A link has
 // the file it points at saved. The names of the files are not saved
-// separately: NTFS writes them to its journal with the file.
+// separately, as a folder cannot be flushed without the rights to flush
+// its volume; FlushName saves the one rename the order of a sync needs.
 func Flush(paths []string) error {
 	if len(paths) == 0 {
 		return nil
@@ -53,9 +62,11 @@ func Flush(paths []string) error {
 	return files.Wait()
 }
 
-// FlushName does nothing on Windows: a folder cannot be flushed without
-// the rights to flush its volume, and NTFS journals a name with its file.
-func FlushName(string) error { return nil }
+// FlushName saves path, the state file a sync has just renamed into
+// place: flushing a file after its rename also saves its name, which a
+// flush of the folder would, and a folder cannot be flushed without the
+// rights to flush its volume.
+func FlushName(path string) error { return saveFile(path) }
 
 // uniqueFlushPaths returns each of paths once, as a clean path.
 func uniqueFlushPaths(paths []string) []string {

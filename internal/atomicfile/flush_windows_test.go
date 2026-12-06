@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,16 +26,16 @@ func TestFlush_SavesRealFilesAndKeepsTheirBytes(t *testing.T) {
 		}
 		paths = append(paths, path, path) // twice: saved once
 	}
-	called := 0
+	var called atomic.Int32
 	prior := saveFile
-	saveFile = func(path string) error { called++; return prior(path) }
+	saveFile = func(path string) error { called.Add(1); return prior(path) }
 	t.Cleanup(func() { saveFile = prior })
 
 	if err := Flush(paths); err != nil {
 		t.Fatalf("Flush: %v", err)
 	}
-	if called != 20 {
-		t.Errorf("want 20 files saved once each, got %d calls", called)
+	if n := called.Load(); n != 20 {
+		t.Errorf("want 20 files saved once each, got %d calls", n)
 	}
 	for i := range 20 {
 		got, err := os.ReadFile(filepath.Join(dir, "out", fmt.Sprintf("f%d.md", i)))
@@ -82,8 +83,17 @@ func TestFlush_ReportsAnErrorItCannotPassOver(t *testing.T) {
 	}
 }
 
-func TestFlushName_DoesNothing(t *testing.T) {
-	if err := FlushName(filepath.Join(t.TempDir(), "state")); err != nil {
+// FlushName saves the state file by its own flush, and passes over one
+// that is gone.
+func TestFlushName_SavesTheFileAndPassesOverAMissingOne(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	if err := Replace(state, []byte("recorded"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := FlushName(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := FlushName(filepath.Join(t.TempDir(), "missing")); err != nil {
 		t.Fatal(err)
 	}
 }
