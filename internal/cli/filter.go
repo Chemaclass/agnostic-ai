@@ -9,6 +9,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/suggest"
+	"github.com/chemaclass/agnostic-ai/internal/term"
 )
 
 // watchTargets returns the list a watch keeps for every pass. Without target
@@ -148,11 +149,21 @@ func notATargetError(name string, targets []string) error {
 		return errs.Coded(errs.CodeSyncTargetUnknown, "%s is not in this run's targets (%s)", name, strings.Join(targets, ", "))
 	}
 	if s := suggest.Name(name, targets); s != "" {
-		return errs.Coded(errs.CodeSyncTargetUnknown, "unknown target: %s (did you mean %s?)", name, s)
+		return errs.Coded(errs.CodeSyncTargetUnknown, "unknown target: %s (did you mean %s?)", term.Printable(name), s)
 	}
-	return errs.Coded(errs.CodeSyncTargetUnknown, "unknown target: %s", name)
+	return errs.Coded(errs.CodeSyncTargetUnknown, "unknown target: %s", term.Printable(name))
 }
 
 func contains(ss []string, s string) bool {
 	return slices.Contains(ss, s)
+}
+
+// printableNames joins target names from the config for the terminal,
+// each quoted when it holds a character a terminal would act on.
+func printableNames(names []string) string {
+	shown := make([]string, len(names))
+	for i, n := range names {
+		shown[i] = term.Printable(n)
+	}
+	return strings.Join(shown, ", ")
 }

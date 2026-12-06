@@ -276,7 +276,7 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		_, _ = fmt.Fprintf(out.err, "! orphan sweep: %v\n", sweepErr)
 	}
 	if len(w.unresolved) > 0 && !opts.dryRun {
-		printKept("  ~ skipped removing stale files: %s did not load; a sync that loads every target removes them\n", strings.Join(w.unresolved, ", "))
+		printKept("  ~ skipped removing stale files: %s did not load; a sync that loads every target removes them\n", printableNames(w.unresolved))
 	}
 	w.reportSweep(printKept, removed, stripped, kept, ledger.merged, prev.OutputSums)
 	allTargets := w.complete && coversAllConfiguredTargets(effectiveTargets, cfg.Targets)

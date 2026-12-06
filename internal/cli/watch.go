@@ -635,10 +635,28 @@ func isIgnoredEvent(ev fsnotify.Event, root string) bool {
 	if ev.Op == fsnotify.Chmod {
 		return true
 	}
-	if filepath.Base(ev.Name) == ".sync-state" {
+	if filepath.Base(ev.Name) == ".sync-state" || inGitDir(root, ev.Name) {
 		return true
 	}
 	return isLocalStatePath(root, ev.Name)
+}
+
+// inGitDir reports whether path lies in a Git folder below root, such as
+// the history of a spec skill that is its own clone, which no spec reads.
+func inGitDir(root, path string) bool {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absRoot, absPath)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(rel), "/"), config.GitDirName)
 }
 
 // isLocalStatePath reports whether path is tool state in the local
