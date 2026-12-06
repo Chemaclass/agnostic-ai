@@ -185,7 +185,17 @@ func TestLoad_RefusesOutsideFoldersInTheSharedConfig(t *testing.T) {
 // own message, which holds the remedy.
 func TestCheckInsideRepository_RefusesWithGitsMessageWhenGitFails(t *testing.T) {
 	project, sibling, _ := outsideRepo(t)
+	// A runner's own config can trust every folder (safe.directory = *).
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	if exec.Command("git", "-C", project, "rev-parse", "--show-toplevel").Run() == nil {
+		t.Skip("this Git does not refuse a repository another user owns")
+	}
 	gitquery.Reset()
 	t.Cleanup(gitquery.Reset)
 
