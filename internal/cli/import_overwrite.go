@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -364,12 +365,14 @@ func lexicalSpecKey(path string) string {
 
 // physicalJoin joins a relative path to root, from root's resolved form
 // when the path leaves it, since the system resolves ".." from the folder
-// a link leads to. An absolute path stays as it is.
+// a link leads to. Windows takes ".." from the path as spelled, before it
+// follows any link, so there the join stays lexical. An absolute path
+// stays as it is.
 func physicalJoin(root, path string) string {
 	if filepath.IsAbs(path) {
 		return path
 	}
-	if leavesFolder(path) {
+	if leavesFolder(path) && runtime.GOOS != "windows" {
 		if abs, err := filepath.Abs(root); err == nil {
 			if real, err := filepath.EvalSymlinks(abs); err == nil {
 				return filepath.Join(real, path)
