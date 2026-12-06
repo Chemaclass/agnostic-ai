@@ -713,14 +713,21 @@ func TestSync_RepoMemoryGrantFollowsTheKindsThatWriteTheFile(t *testing.T) {
 		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:instructions", true},
 		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:settings", false},
 		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:mcps", false},
+		{"memory", "codex", filepath.Join(".codex", "config.toml"), "codex:agents", true},
+		{"memory", "gemini", filepath.Join(".gemini", "settings.json"), "gemini:agents", true},
+		{"memory", "qoder", filepath.Join(".qoder", "settings.json"), "qoder:agents", true},
 		{"memory", "gemini", filepath.Join(".gemini", "settings.json"), "gemini:instructions", true},
 		{"memory", "gemini", filepath.Join(".gemini", "settings.json"), "gemini:hooks", false},
 		{"memory", "opencode", "opencode.json", "opencode:instructions", true},
 		{"memory", "opencode", "opencode.json", "opencode:settings", false},
+		{"memory", "opencode", "opencode.json", "opencode:agents", false},
 		{"memory", "qoder", filepath.Join(".qoder", "settings.json"), "qoder:instructions", true},
 		{"memory", "qoder", filepath.Join(".qoder", "settings.json"), "qoder:hooks", false},
 		{"handoff", "codex", filepath.Join(".codex", "config.toml"), "codex:instructions", true},
 		{"handoff", "codex", filepath.Join(".codex", "config.toml"), "codex:settings", false},
+		{"handoff", "opencode", "opencode.json", "opencode:instructions", true},
+		{"handoff", "opencode", "opencode.json", "opencode:settings", false},
+		{"handoff", "opencode", "opencode.json", "opencode:agents", false},
 	} {
 		t.Run(tc.builtin+"/"+tc.commit, func(t *testing.T) {
 			var store string
@@ -730,6 +737,8 @@ func TestSync_RepoMemoryGrantFollowsTheKindsThatWriteTheFile(t *testing.T) {
 				store = repoMemoryProject(t, true)
 			}
 			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: ["+tc.target+"]\nbuiltins: ["+tc.builtin+"]\ngitignore:\n  enabled: true\n  commit: ["+tc.commit+"]\n")
+			// A restricted agent repeats the project permission in its own file.
+			writeFile(t, filepath.Join(".agnostic-ai", "agents", "reader.md"), "---\nname: reader\ndescription: Reads.\ntools: [Read]\n---\nRead.\n")
 			if err := runSync(t); err != nil {
 				t.Fatal(err)
 			}
@@ -737,8 +746,11 @@ func TestSync_RepoMemoryGrantFollowsTheKindsThatWriteTheFile(t *testing.T) {
 			if got := strings.Contains(string(text), filepath.ToSlash(store)); got != tc.want {
 				t.Errorf("%s names %s = %v, want %v:\n%s", tc.file, store, got, tc.want, text)
 			}
-			if tc.want && !gitIgnored(t, ".", filepath.ToSlash(tc.file)) {
-				t.Errorf("%s names %s but is not ignored", tc.file, store)
+			for _, rel := range generatedFiles(t, ".") {
+				data, _ := os.ReadFile(rel)
+				if strings.Contains(string(data), filepath.ToSlash(store)) && !gitIgnored(t, ".", rel) {
+					t.Errorf("committable %s names %s:\n%s", rel, store, data)
+				}
 			}
 			if err := runSync(t, "--check"); err != nil {
 				t.Errorf("sync --check after sync: %v", err)

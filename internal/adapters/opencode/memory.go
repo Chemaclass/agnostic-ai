@@ -15,9 +15,10 @@ import (
 // (docs.opencode.ai/docs/permissions).
 const externalDirectoryKey = "external_directory"
 
-// configKinds are the gitignore.commit kinds that write opencode.json.
-// Only they keep the repo store's absolute path out of it.
-var configKinds = []string{"settings", "mcps"}
+// configKinds are the gitignore.commit kinds that write opencode.json,
+// plus agents: a restricted agent repeats its permission block. Only they
+// keep the repo store's absolute path out of committed files.
+var configKinds = []string{"settings", "mcps", "agents"}
 
 // RepoMemoryFiles names opencode.json, which holds the repo store of
 // personal memory once memory.personal is repo.

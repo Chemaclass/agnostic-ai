@@ -163,7 +163,7 @@ func splitManagedBlock(root string, cfg *config.Config, renders *targetRenders, 
 		}
 	}
 	slices.Sort(personal)
-	return block, personal, nil
+	return block, slices.Compact(personal), nil
 }
 
 // withLeftoverBackups adds to personal each backup sync keeps whose output

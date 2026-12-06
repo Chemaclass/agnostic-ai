@@ -14,7 +14,7 @@
 
 #### OpenCode
 
-- With `memory.personal: repo`, only a committed `settings` or `mcps` kind keeps the personal memory folder out of `opencode.json`; committing `opencode:instructions` no longer drops its `external_directory` rules for that folder and for the handoff folder of a linked worktree, or its memory index.
+- With `memory.personal: repo`, only a committed `settings`, `mcps` or `agents` kind keeps the personal memory folder out of `opencode.json` and its agent files; committing `opencode:instructions` no longer drops its `external_directory` rules for that folder and for the handoff folder of a linked worktree, or its memory index.
 
 #### Qoder
 
