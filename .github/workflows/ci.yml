@@ -317,7 +317,8 @@ jobs:
           if [ -z "$packages" ]; then
             packages=$(scripts/go-packages.sh ./internal/cli ./tests/integration)
           fi
-          go test -vet=all -timeout=10m -count=1 -race -run "$RUN" -skip "$SKIP" $packages
+          set -o pipefail
+          go test -v -vet=all -timeout=10m -count=1 -race -run "$RUN" -skip "$SKIP" $packages 2>&1 | grep -E '^(--- |ok |FAIL|panic)'
 
   # Split the macOS CLI race tests by name to stay within the job timeout.
   # The last shard skips the earlier groups so every new test runs once.
@@ -365,7 +366,9 @@ jobs:
 
       - name: Test
         shell: bash
-        run: go test -vet=all -timeout=10m -count=1 -race ./internal/cli -run '${{ matrix.run }}' -skip '${{ matrix.skip }}'
+        run: |
+          set -o pipefail
+          go test -v -vet=all -timeout=10m -count=1 -race ./internal/cli -run '${{ matrix.run }}' -skip '${{ matrix.skip }}' 2>&1 | grep -E '^(--- |ok |FAIL|panic)'
 
   windows-handoffs:
     name: Test handoffs (windows-latest, ${{ matrix.suite }})
