@@ -1,0 +1,3 @@
+### General
+
+- Sync no longer reads a file outside the project folder that its Git repository does not track. Before, a project inside a home folder kept in Git could inline `~/.aws/credentials` with an `@path` line, since Git neither ignored nor showed the file. The rule covers inline `@path` lines and source or linked folders: a folder outside the project needs every file sync reads from it tracked, so a stray `.DS_Store` beside your rules does not count. Commit the file, or list a folder you trust under `sync.allow-outside-folders` in `agnostic-ai.local.yaml`. A monorepo sibling folder that holds an untracked spec file needs one of the two after upgrading (#4807).

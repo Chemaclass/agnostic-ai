@@ -57,15 +57,13 @@ func TestReadImportedFile_ReadsAnOutsideFileTheLocalConfigAllows(t *testing.T) {
 	}
 }
 
-// A file in another work tree is that repository's to judge: its ignore
-// rules decide, as for a file inside the project.
+// A file another repository tracks is that repository's to judge.
 func TestReadImportedFile_ReadsAFileInAnotherWorkTree(t *testing.T) {
 	project, _ := outsideWorkTreeProject(t)
 	other := filepath.Join(filepath.Dir(project), "other")
 	writeFile(t, filepath.Join(other, "CONVENTIONS.md"), "Shared.\n")
-	if out, err := exec.Command("git", "-C", other, "init", "-q").CombinedOutput(); err != nil {
-		t.Skipf("git init: %v\n%s", err, out)
-	}
+	gitRun(t, other, "init", "-q")
+	gitRun(t, other, "add", "CONVENTIONS.md")
 
 	data, err := ReadImportedFile(filepath.Join("..", "other", "CONVENTIONS.md"), ".")
 	if err != nil || string(data) != "Shared.\n" {
