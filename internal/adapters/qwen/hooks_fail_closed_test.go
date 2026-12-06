@@ -42,10 +42,9 @@ func emitQwenHook(t *testing.T, meta map[string]any) (map[string]any, string) {
 }
 
 // Qwen Code 0.29.4: command and HTTP hooks can set `onFailure: "block"`,
-// which turns a failure on PreToolUse, UserPromptSubmit, and
-// PermissionRequest into a blocking decision.
+// which turns a failure on eight events into a blocking decision.
 func TestEmit_Hooks_FailClosedWritesOnFailureBlock(t *testing.T) {
-	for _, event := range []string{"PreToolUse", "UserPromptSubmit", "PermissionRequest"} {
+	for _, event := range []string{"PreToolUse", "PostToolUse", "PostToolBatch", "UserPromptSubmit", "UserPromptExpansion", "PreCompact", "PermissionRequest", "TodoCreated"} {
 		for name, meta := range map[string]map[string]any{
 			"command": {"command": "./guard.sh"},
 			"http":    {"type": "http", "url": "https://example.com/hook"},
@@ -71,8 +70,9 @@ func TestEmit_Hooks_FailClosedUnsetLeavesOnFailureOut(t *testing.T) {
 
 func TestEmit_Hooks_FailClosedWhereQwenIgnoresItIsNotedAndLeftOut(t *testing.T) {
 	for name, meta := range map[string]map[string]any{
-		"Stop event":     {"event": "Stop", "command": "./guard.sh"},
-		"prompt handler": {"event": "PreToolUse", "type": "prompt", "prompt": "Check it"},
+		"Stop event":         {"event": "Stop", "command": "./guard.sh"},
+		"SessionStart event": {"event": "SessionStart", "command": "./guard.sh"},
+		"prompt handler":     {"event": "PreToolUse", "type": "prompt", "prompt": "Check it"},
 	} {
 		meta["failClosed"] = true
 		handler, note := emitQwenHook(t, meta)

@@ -25,9 +25,10 @@ func IsReservedAgentName(name string) bool { return strings.EqualFold(name, rese
 var approvalPolicies = []string{"ask", "accept-edits", "smart-approve", "auto-approve"}
 
 // IsApprovalPolicyName reports whether an agent file with this name would
-// be read as an approval policy override.
+// be read as an approval policy override. Vibe matches the four names
+// exactly, unlike main.
 func IsApprovalPolicyName(name string) bool {
-	return slices.ContainsFunc(approvalPolicies, func(policy string) bool { return strings.EqualFold(name, policy) })
+	return slices.Contains(approvalPolicies, name)
 }
 
 func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, dryRun bool) error {
@@ -37,7 +38,7 @@ func (Adapter) EmitAgents(sess *emit.Session, agents []spec.Entry, dir string, d
 			return fmt.Errorf("vibe: agent %s: Vibe reserves the name main for hook matching and does not load %s; rename the agent", a.Name, path)
 		}
 		if IsApprovalPolicyName(a.Name) {
-			return fmt.Errorf("vibe: agent %s: Vibe reads %s as an override of the %s approval policy, not as an agent, and ignores it in a project; rename the agent", a.Name, path, strings.ToLower(a.Name))
+			return fmt.Errorf("vibe: agent %s: Vibe reads %s as an override of the %s approval policy, not as an agent, and ignores it in a project; rename the agent", a.Name, path, a.Name)
 		}
 		if _, ok := a.Meta["can"]; ok {
 			native, reason := a.NativeToolsFor(target)

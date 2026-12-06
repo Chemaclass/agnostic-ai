@@ -24,7 +24,7 @@ Only Claude Code's questions are answered. Codex, Kiro, Qwen Code and Qoder leav
 | Codex | Asked | A `PermissionRequest` reply allows or denies. "Don't return `updatedInput`, `updatedPermissions`, or `interrupt` for `PermissionRequest`" ([hooks](https://learn.chatgpt.com/docs/hooks.md)). The docs name no question tool. |
 | Kiro | Asked | `decision.behavior` "accepts only `allow` and `deny`", and the hook "cannot ... change the tool's input" ([hook types](https://kiro.dev/docs/hooks/types.md)). Its tool list has no question tool. |
 | Qwen Code | Asked | A `PermissionRequest` reply may carry `updatedInput`, but "a replacement that needs a decision the hook cannot make, such as an answer from the user, goes to the approval prompt instead" ([hooks](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md)). |
-| Qoder | Asked | An allow may carry `updatedInput`, shown only for a shell `command`. The docs name no question tool or answer ([hooks](https://docs.qoder.com/cli/hooks)). |
+| Qoder | Asked | An allow may carry `updatedInput`, shown only for a shell `command`. The docs name the question tool `AskUserQuestion` ([permissions](https://docs.qoder.com/cli/permissions)) and describe no hook reply that carries an answer ([hooks](https://docs.qoder.com/cli/hooks)). |
 
 None of this was run live with the tools. Whether each tool sends its question tool through the `PermissionRequest` hook is not documented either; the hook asks for a question tool named `AskUserQuestion`, `ask_user_question` or `request_user_input` whichever way it arrives.
 

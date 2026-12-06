@@ -103,24 +103,37 @@ func (Adapter) RewriteMCPReferences(mcps []spec.Entry, collectors ...*emit.Notes
 	}
 	return out
 }
+func nativeMCPFields(e spec.Entry) (map[string]any, string) {
+	m := resolveMCPMeta(e.Meta)
+	d := map[string]any{}
+	for _, key := range []string{"command", "args", "env", "cwd", "executor", "environment_id", "runtime_id", "url", "headers", "auth", "bearerTokenEnvVar", "enabled", "deferred", "startupTimeoutMs", "toolTimeoutMs", "enabledTools", "disabledTools"} {
+		if v, ok := m[key]; ok {
+			d[key] = v
+		}
+	}
+	transport, _ := m["transport"].(string)
+	if transport == "" {
+		transport, _ = m["type"].(string)
+	}
+	_, nativeEnabled := m["enabled"]
+	if disabled, ok := m["disabled"].(bool); ok && !nativeEnabled {
+		d["enabled"] = !disabled
+	}
+	return d, transport
+}
+
+// IsPartialMCPOverride reports whether Kimi reads the spec as a valid
+// connectionless override of a same-named user server.
+func IsPartialMCPOverride(e spec.Entry) bool {
+	d, transport := nativeMCPFields(e)
+	partial, err := partialMCPOverride(e.Name, d, transport)
+	return err == nil && partial
+}
+
 func (Adapter) CheckedUserMCPServers(mcps []spec.Entry, collectors ...*emit.Notes) (map[string]any, error) {
 	out := map[string]any{}
 	for _, e := range mcps {
-		m := resolveMCPMeta(e.Meta)
-		d := map[string]any{}
-		for _, key := range []string{"command", "args", "env", "cwd", "executor", "environment_id", "runtime_id", "url", "headers", "auth", "bearerTokenEnvVar", "enabled", "deferred", "startupTimeoutMs", "toolTimeoutMs", "enabledTools", "disabledTools"} {
-			if v, ok := m[key]; ok {
-				d[key] = v
-			}
-		}
-		transport, _ := m["transport"].(string)
-		if transport == "" {
-			transport, _ = m["type"].(string)
-		}
-		_, nativeEnabled := m["enabled"]
-		if disabled, ok := m["disabled"].(bool); ok && !nativeEnabled {
-			d["enabled"] = !disabled
-		}
+		d, transport := nativeMCPFields(e)
 		if partial, err := partialMCPOverride(e.Name, d, transport); err != nil {
 			return nil, err
 		} else if partial {

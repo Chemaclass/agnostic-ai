@@ -91,8 +91,8 @@ func TestUserHookRecords_PostAgentKeepsMatch(t *testing.T) {
 	}
 }
 
-func TestEmit_RejectsAgentNamedAfterAnApprovalPolicyInAnyCase(t *testing.T) {
-	for _, name := range []string{"ask", "Ask", "accept-edits", "smart-approve", "auto-approve", "AUTO-APPROVE"} {
+func TestEmit_RejectsAgentNamedAfterAnApprovalPolicy(t *testing.T) {
+	for _, name := range []string{"ask", "accept-edits", "smart-approve", "auto-approve"} {
 		t.Run(name, func(t *testing.T) {
 			testutil.TempCwd(t)
 			a := spec.Entry{Kind: spec.KindAgent, Name: name, Body: "Review."}
@@ -107,6 +107,21 @@ func TestEmit_RejectsAgentNamedAfterAnApprovalPolicyInAnyCase(t *testing.T) {
 			}
 			if _, statErr := os.Stat(filepath.Join(".vibe", "agents", name+".toml")); !os.IsNotExist(statErr) {
 				t.Errorf("policy-named agent file was written: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestEmit_KeepsAgentNamesThatDifferFromAPolicyOnlyByCase(t *testing.T) {
+	for _, name := range []string{"Ask", "AUTO-APPROVE"} {
+		t.Run(name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			a := spec.Entry{Kind: spec.KindAgent, Name: name, Body: "Review."}
+			if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
+				t.Fatalf("Vibe matches policy names exactly, so %s is a normal agent: %v", name, err)
+			}
+			if _, err := os.Stat(filepath.Join(".vibe", "agents", name+".toml")); err != nil {
+				t.Errorf("agent file not written: %v", err)
 			}
 		})
 	}

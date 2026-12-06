@@ -7,7 +7,7 @@ import (
 
 func (Adapter) NativeArtifacts(cfg *config.Config) []emit.NativeArtifact {
 	out := []emit.NativeArtifact{
-		{Label: "Rules", Location: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir)) + "/", Note: "conditional rules; always-on rules live in CODEBUDDY.md"},
+		{Label: "Rules", Location: emit.OutputRulesDir(cfg, target, emit.OutputSubDir(cfg, target, "rules", defaultRulesDir)) + "/", Note: "conditional rules; always-on rules live in CODEBUDDY.md", SplitAcrossEntryPoint: true},
 		{Label: "Agents", Location: emit.OutputAgentsDir(cfg, target, emit.OutputSubDir(cfg, target, "agents", defaultAgentsDir)) + "/"},
 		{Label: "Skills", Location: emit.OutputSkillsDir(cfg, target, emit.OutputSubDir(cfg, target, "skills", defaultSkillsDir)) + "/"},
 		{Label: "Commands", Location: emit.OutputCommandsDir(cfg, target, emit.OutputSubDir(cfg, target, "commands", defaultCommandsDir)) + "/"},

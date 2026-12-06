@@ -60,18 +60,36 @@ jobs:
             packages: ''
             run: ''
             skip: ''
-          - shard: cli a-h
+          - shard: cli a-c
             packages: ./internal/cli
-            run: '^Test[A-H]'
+            run: '^Test[A-C]'
+            skip: ''
+          - shard: cli d-h
+            packages: ./internal/cli
+            run: '^Test[D-H]'
             skip: ''
           - shard: cli i-l
             packages: ./internal/cli
             run: '^Test[I-L]'
             skip: ''
-          - shard: cli m-z
+          - shard: cli m-r
+            packages: ./internal/cli
+            run: '^Test[M-R]'
+            skip: '^TestPreviews_'
+          # TestPreviews_ runs each preview in every layout and tool next to its
+          # real run, so it has a shard of its own.
+          - shard: cli previews
+            packages: ./internal/cli
+            run: '^TestPreviews_'
+            skip: ''
+          - shard: cli sync
+            packages: ./internal/cli
+            run: '^TestSync_'
+            skip: ''
+          - shard: cli s-z
             packages: ./internal/cli
             run: ''
-            skip: '^Test[A-L]'
+            skip: '^Test([A-R]|Sync_)'
           - shard: integration a-h
             packages: ./tests/integration
             run: '^Test[A-H]'
@@ -215,26 +233,50 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # These packages take 90 to 150 seconds each; packages skips them.
+          - shard: packages slow
+            packages: ./internal/adapters/internal/emit ./internal/authority ./internal/conversations ./internal/mailbox ./scripts/audit-manifest
+            run: ''
+            skip: ''
           - shard: packages
             packages: ''
             run: ''
             skip: ''
+            skip_packages: ./internal/adapters/internal/emit ./internal/authority ./internal/conversations ./internal/mailbox ./scripts/audit-manifest
           - shard: cli a-c
             packages: ./internal/cli
             run: '^Test[A-C]'
-            skip: ''
-          - shard: cli d-h
+            skip: '^TestBuiltinChanges_'
+          - shard: cli builtin changes a-e
             packages: ./internal/cli
-            run: '^Test[D-H]'
+            run: '^TestBuiltinChanges_[A-E]'
             skip: ''
-          - shard: cli import model
+          - shard: cli builtin changes f-z
             packages: ./internal/cli
-            run: '^TestImport_Model'
+            run: '^TestBuiltinChanges_'
+            skip: '^TestBuiltinChanges_[A-E]'
+          - shard: cli d-e
+            packages: ./internal/cli
+            run: '^Test[D-E]'
             skip: ''
-          - shard: cli import a-m
+          - shard: cli f-h, m-o
             packages: ./internal/cli
-            run: '^TestImport_[A-M]'
-            skip: '^TestImport_Model'
+            run: '^Test[F-HM-O]'
+            skip: ''
+          # The model rule test takes about six minutes, so two shards split
+          # it by the tools it imports.
+          - shard: cli import model 1
+            packages: ./internal/cli
+            run: '^TestImport_ModelFollowsOneRuleForEveryFormat$/^(commands|agents)$/^(claude|opencode|trae|qoder)$'
+            skip: ''
+          - shard: cli import model 2
+            packages: ./internal/cli
+            run: '^TestImport_ModelFollowsOneRuleForEveryFormat$'
+            skip: '^TestImport_ModelFollowsOneRuleForEveryFormat$/^(commands|agents)$/^(claude|opencode|trae|qoder)$'
+          - shard: cli import a-m, lint
+            packages: ./internal/cli
+            run: '^TestImport_[A-M]|^TestLint'
+            skip: '^TestImport_ModelFollowsOneRuleForEveryFormat$'
           - shard: cli import n-z
             packages: ./internal/cli
             run: '^TestImport_'
@@ -243,26 +285,46 @@ jobs:
             packages: ./internal/cli
             run: '^TestImportAgents'
             skip: ''
+          - shard: cli import other a-f
+            packages: ./internal/cli
+            run: '^TestImport[A-F]'
+            skip: '^TestImportAgents'
+          - shard: cli import other g-z
+            packages: ./internal/cli
+            run: '^TestImport[G-Z]'
+            skip: ''
           - shard: cli i-l
             packages: ./internal/cli
             run: '^Test[I-L]'
-            skip: '^TestImport_|^TestImportAgents|^TestLint'
-          - shard: cli lint
+            skip: '^TestImport([A-Z]|_)|^TestLint'
+          - shard: cli p-r
             packages: ./internal/cli
-            run: '^TestLint'
+            run: '^Test[P-R]'
+            skip: '^TestPreviews_'
+          - shard: cli previews
+            packages: ./internal/cli
+            run: '^TestPreviews_'
             skip: ''
-          - shard: cli sync
+          - shard: cli sync a-k
+            packages: ./internal/cli
+            run: '^TestSync_[A-K]'
+            skip: ''
+          - shard: cli sync l-q
+            packages: ./internal/cli
+            run: '^TestSync_[L-Q]'
+            skip: ''
+          - shard: cli sync r-z
             packages: ./internal/cli
             run: '^TestSync_'
-            skip: ''
-          - shard: cli m-r
+            skip: '^TestSync_[A-Q]'
+          - shard: cli sync other
             packages: ./internal/cli
-            run: '^Test[M-R]'
+            run: '^TestSync[I-Z]'
             skip: ''
           - shard: cli s
             packages: ./internal/cli
             run: '^TestS'
-            skip: '^TestSync_'
+            skip: '^TestSync(_|[I-Z])'
           - shard: cli t-z
             packages: ./internal/cli
             run: ''
@@ -275,10 +337,14 @@ jobs:
             packages: ./tests/integration
             run: '^TestH'
             skip: ''
+          - shard: integration project clone
+            packages: ./tests/integration
+            run: '^TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex$'
+            skip: ''
           - shard: integration i-r
             packages: ./tests/integration
             run: '^Test[I-R]'
-            skip: ''
+            skip: '^TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex$'
           - shard: integration c-g, s-z
             packages: ./tests/integration
             run: ''
@@ -301,11 +367,12 @@ jobs:
           PACKAGES: ${{ matrix.packages }}
           RUN: ${{ matrix.run }}
           SKIP: ${{ matrix.skip }}
+          SKIP_PACKAGES: ${{ matrix.skip_packages }}
         # Package paths hold no spaces, so $packages splits on newlines.
         run: |
           packages=$PACKAGES
           if [ -z "$packages" ]; then
-            packages=$(scripts/go-packages.sh ./internal/cli ./tests/integration)
+            packages=$(scripts/go-packages.sh ./internal/cli ./tests/integration $SKIP_PACKAGES)
           fi
           go test -vet=all -timeout=10m -count=1 -race -run "$RUN" -skip "$SKIP" $packages
 
@@ -322,22 +389,46 @@ jobs:
         include:
           - shard: a-c
             run: '^Test[A-C]'
+            skip: '^TestBuiltinChanges_'
+          - shard: builtin changes
+            run: '^TestBuiltinChanges_'
             skip: ''
           - shard: d-h
             run: '^Test[D-H]'
             skip: ''
+          - shard: import model 1
+            run: '^TestImport_ModelFollowsOneRuleForEveryFormat$/^(commands|agents)$/^(claude|opencode|trae|qoder)$'
+            skip: ''
+          - shard: import model 2
+            run: '^TestImport_ModelFollowsOneRuleForEveryFormat$'
+            skip: '^TestImport_ModelFollowsOneRuleForEveryFormat$/^(commands|agents)$/^(claude|opencode|trae|qoder)$'
           - shard: import
             run: '^TestImport_'
+            skip: '^TestImport_ModelFollowsOneRuleForEveryFormat$'
+          - shard: import other a-f
+            run: '^TestImport[A-F]'
             skip: ''
           - shard: i-l
             run: '^Test[I-L]'
-            skip: '^TestImport_'
-          - shard: sync
-            run: '^TestSync_'
+            skip: '^TestImport(_|[A-F])'
+          - shard: sync a-k
+            run: '^TestSync_[A-K]'
             skip: ''
-          - shard: m-z
+          - shard: sync l-z
+            run: '^TestSync_'
+            skip: '^TestSync_[A-K]'
+          - shard: m-r
+            run: '^Test[M-R]'
+            skip: '^TestPreviews_'
+          - shard: previews
+            run: '^TestPreviews_'
+            skip: ''
+          - shard: s
+            run: '^TestS'
+            skip: '^TestSync_'
+          - shard: t-z
             run: ''
-            skip: '^Test([A-L]|Sync_)'
+            skip: '^Test[A-S]'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
