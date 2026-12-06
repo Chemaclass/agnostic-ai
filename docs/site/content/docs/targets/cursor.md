@@ -90,7 +90,7 @@ Cursor writes no `AGENTS.md`. When another tool such as Codex writes it with the
 
 ## Protected paths
 
-Enforced for the Cursor CLI only. Each path of a `decision: deny` block becomes `Write(<path>)` and `Write(<path>/**)` rules in `permissions.deny` of `.cursor/cli.json`. That file belongs to the legacy `cursor-agent`; the vendor page that documented it moved to Grok Build and no longer does, so there is no link.
+Enforced for the Cursor CLI only. Each path of a `decision: deny` block becomes `Write(<path>)` and `Write(<path>/**)` rules in `permissions.deny` of `.cursor/cli.json`. That file belongs to the legacy `cursor-agent`; the vendor page that documented it moved to Grok Build and no longer does, so there is no link. Last checked with cursor-agent 2026.12.04, where a `Shell(rm)` deny rule in that file blocked `rm -f x`; the `Write` rules were not run.
 
 - A path that already ends in `**` gets the first rule only.
 - The rules have no leading `/`. Cursor scopes a relative path to the workspace and reads `/` as an absolute path (the legacy `cursor-agent` rule, no longer on a vendor page).

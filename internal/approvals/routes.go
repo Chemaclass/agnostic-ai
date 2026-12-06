@@ -119,7 +119,7 @@ var routes = []Route{
 	{Target: "cursor", Reason: "no PermissionRequest hook, and beforeShellExecution acts only on deny and ask", Review: &Mechanism{
 		Name:     "cursor-agent Auto-review",
 		File:     "~/.cursor/cli-config.json",
-		Evidence: "legacy cursor-agent, last checked 2026.11.11; no vendor page documents approvalMode",
+		Evidence: "legacy cursor-agent, last checked 2026.12.04; no vendor page documents approvalMode",
 	}},
 	{Target: "ellipsis", Reason: reasonNoPrompt},
 	{Target: "factory", Reason: reasonNotBuilt},
