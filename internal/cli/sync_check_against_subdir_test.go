@@ -52,6 +52,7 @@ func TestSyncCheckAgainst_ReadsASourceOutsideTheProject(t *testing.T) {
 	app := filepath.Join(repo, "apps", "web")
 	writeFile(t, filepath.Join(app, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\ngitignore:\n  enabled: false\nsources:\n  rules: ../../shared/rules\n")
 	writeFile(t, filepath.Join(repo, "shared", "rules", "r1.md"), "---\nname: r1\n---\nShared rule.\n")
+	git(t, repo, "add", "shared")
 	testutil.Chdir(t, app)
 	silence(t)
 	if err := runSyncArgs(t); err != nil {

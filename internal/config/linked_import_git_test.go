@@ -120,6 +120,7 @@ func TestReadImportedFile_ReadsAFileAboveTheProjectOutsideAGitFolder(t *testing.
 	outer := gitAboveProject(t)
 	writeFile(t, filepath.Join(outer, ".github", "notes.md"), "Shared conventions.\n")
 	writeFile(t, filepath.Join(outer, "repo.git.bak", "notes.md"), "Shared conventions.\n")
+	gitRun(t, outer, "add", "CONVENTIONS.md", ".github", "repo.git.bak")
 
 	for _, path := range []string{
 		filepath.Join("..", "CONVENTIONS.md"),
