@@ -69,7 +69,28 @@ func TestWindowsSmoke_PiCoverageStaysBounded(t *testing.T) {
 	if strings.Contains(step.Run, "./...") {
 		t.Error("Windows smoke runs the whole repository suite")
 	}
-	if got := workflow.Jobs["test"].Timeout; got != "${{ matrix.os == 'windows-latest' && inputs.full_windows != true && 7 || 10 }}" {
+	if got := workflow.Jobs["test"].Timeout; got != "${{ matrix.os == 'windows-latest' && 7 || 10 }}" {
 		t.Errorf("Windows default job budget changed: %s", got)
+	}
+}
+
+func TestFullWindowsRun_LeavesOutTheMacOSGoSuiteAndTheSmokeCheck(t *testing.T) {
+	data, err := os.ReadFile(ciWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs map[string]struct {
+			If string `yaml:"if"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(data, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	const want = "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && inputs.full_windows != true"
+	for _, job := range []string{"test", "macos-cli", "macos-integration", "windows-handoffs"} {
+		if got := workflow.Jobs[job].If; got != want {
+			t.Errorf("job %s runs when %q, want %q", job, got, want)
+		}
 	}
 }
