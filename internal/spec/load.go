@@ -60,8 +60,9 @@ func LoadLayered(layers []Layer) (Bundle, error) {
 func loadLayered(layers []Layer, history *layerHistoryRecorder) (Bundle, error) {
 	config.PrimeLinkedReads(linkedFiles(layers))
 	var b Bundle
+	includes := newIncludeBudget()
 	for _, layer := range layers {
-		lb, err := loadLayer(layer)
+		lb, err := loadLayer(layer, includes)
 		if err != nil {
 			return Bundle{}, err
 		}
@@ -137,7 +138,7 @@ func linkedFiles(layers []Layer) []string {
 	return links
 }
 
-func loadLayer(layer Layer) (Bundle, error) {
+func loadLayer(layer Layer, includes *includeBudget) (Bundle, error) {
 	var b Bundle
 	ruleRoot := layer.RuleRoot
 	if ruleRoot == "" {
@@ -196,7 +197,7 @@ func loadLayer(layer Layer) (Bundle, error) {
 		}
 		assignScopes(entries, dir, l.kind, ruleRoot)
 		if l.kind == KindReview && layer.IncludeRoot != "" {
-			if err := resolveEntryIncludes(entries, layer.IncludeRoot); err != nil {
+			if err := resolveEntryIncludes(entries, layer.IncludeRoot, includes); err != nil {
 				return Bundle{}, err
 			}
 		}
