@@ -31,12 +31,13 @@ const MemoryBuiltin = "memory"
 
 // MemoryIndexPaths returns the memory indexes target loads when it
 // lists its context files, personal first, or nil when the memory
-// built-in is off.
-func MemoryIndexPaths(cfg *config.Config, path, target string) ([]string, error) {
+// built-in is off. kinds are the gitignore.commit kinds that write the
+// file at path, nil for any kind.
+func MemoryIndexPaths(cfg *config.Config, path string, kinds []string, target string) ([]string, error) {
 	if cfg == nil || !slices.Contains(cfg.Builtins, MemoryBuiltin) {
 		return nil, nil
 	}
-	dir, err := PersonalMemoryDirFor(cfg, path, target)
+	dir, err := PersonalMemoryDirForIn(cfg, path, kinds, target)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +234,13 @@ func WithoutStalePersonalIndexes(path string, list, current []string) []string {
 // in files the managed .gitignore block keeps out of Git; otherwise the
 // files keep the checkout store, as a project without repo mode has.
 func PersonalMemoryDirFor(cfg *config.Config, path string, targets ...string) (string, error) {
-	if !PersonalMemoryLeavesCheckout(cfg, path, targets...) {
+	return PersonalMemoryDirForIn(cfg, path, nil, targets...)
+}
+
+// PersonalMemoryDirForIn is PersonalMemoryDirFor for a file that only
+// the given gitignore.commit kinds write.
+func PersonalMemoryDirForIn(cfg *config.Config, path string, kinds []string, targets ...string) (string, error) {
+	if !PersonalMemoryLeavesCheckoutIn(cfg, path, kinds, targets...) {
 		return PersonalMemoryDir(nil, ".")
 	}
 	return PersonalMemoryDir(cfg, ".")

@@ -8,6 +8,8 @@ import { arrivalOf, firstWaitingOf, handoffReceiverOf, handoffSentOf, handsOff, 
 
 import { currentShellOf, shellCommandOf, shellWarningOf, stopSessionConfirmOf, stopShellDetailsOf, stoppedSessionOf, stoppedShellOf } from '../frontend/model.js'
 
+import { listStepOf } from '../frontend/model.js'
+
 const row = (id, state, extra = {}) => ({
   tool: 'claude',
   id,
@@ -638,6 +640,24 @@ test('lets an input method confirm its candidate without saving', () => {
   assert.equal(confirmsCandidate({ key: 'Enter', isComposing: true, keyCode: 13 }), true)
   assert.equal(confirmsCandidate({ key: 'Enter', isComposing: false, keyCode: 229 }), true)
   assert.equal(confirmsCandidate({ key: 'Enter', isComposing: false, keyCode: 13 }), false)
+})
+
+test('the paging keys move the selection by a page or to either end, and Home and End stay with the caret', () => {
+  const page = () => 9
+  assert.equal(listStepOf({ key: 'ArrowDown' }, page), 1)
+  assert.equal(listStepOf({ key: 'ArrowUp' }, page), -1)
+  assert.equal(listStepOf({ key: 'PageDown' }, page), 9)
+  assert.equal(listStepOf({ key: 'PageUp' }, page), -9)
+  assert.equal(listStepOf({ key: 'ArrowDown', metaKey: true }, page), Infinity)
+  assert.equal(listStepOf({ key: 'ArrowUp', metaKey: true }, page), -Infinity)
+  assert.equal(listStepOf({ key: 'End', ctrlKey: true }, page), Infinity)
+  assert.equal(listStepOf({ key: 'Home', ctrlKey: true }, page), -Infinity)
+  assert.equal(listStepOf({ key: 'Home' }, page), undefined)
+  assert.equal(listStepOf({ key: 'End' }, page), undefined)
+  assert.equal(listStepOf({ key: 'a' }, page), undefined)
+  const keys = ['a', 'b', 'c', 'd']
+  assert.equal(neighbour(keys, 'b', listStepOf({ key: 'End', ctrlKey: true }, page)), 'd')
+  assert.equal(neighbour(keys, 'c', listStepOf({ key: 'ArrowUp', metaKey: true }, page)), 'a')
 })
 
 test('F2 alone starts a rename, as in a file manager', () => {
@@ -1821,7 +1841,7 @@ test('question mark opens shortcut help only from the normal focused list', () =
 test('the shared panel shortcuts keep their contexts and use the platform paste chord', async () => {
   const { readFile } = await import('node:fs/promises')
   const { shortcutHelp } = JSON.parse(await readFile(new URL('../frontend/menu.json', import.meta.url), 'utf8'))
-  assert.deepEqual(shortcutHelp.map((row) => row.id), ['tab', 'arrows', 'enter', 'rename', 'menu', 'escape', 'paste', 'help'])
+  assert.deepEqual(shortcutHelp.map((row) => row.id), ['tab', 'arrows', 'pages', 'enter', 'rename', 'menu', 'escape', 'paste', 'help'])
   const chatMenu = shortcutHelp.find((row) => row.id === 'menu')
   assert.deepEqual(chatMenu.keys, ['Shift', 'F10'])
   assert.match(chatMenu.description, /Menu key/)

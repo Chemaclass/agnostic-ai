@@ -9,6 +9,7 @@
   "shortcutHelp": [
     { "id": "tab", "keys": ["Tab"], "label": "Move between controls", "description": "From search, jump to the selected chat, then continue through its controls. Shift+Tab moves back." },
     { "id": "arrows", "keys": ["↑", "↓"], "label": "Select a chat", "description": "In search or the conversation list, move to the previous or next chat." },
+    { "id": "pages", "keys": ["Page Up", "Page Down"], "label": "Move a page of chats", "description": "In search or the conversation list, move by the chats that fit. Cmd+↑ and Cmd+↓ (Ctrl+Home and Ctrl+End elsewhere) select the first or last chat." },
     { "id": "enter", "keys": ["Enter"], "label": "Open the selected chat", "description": "In search or on a chat row, open that chat. In the paste picker, send the copied text to it." },
     { "id": "rename", "keys": ["F2"], "label": "Rename a chat", "description": "On a selected chat that supports rename, edit its name." },
     { "id": "menu", "keys": ["Shift", "F10"], "label": "Open a chat’s menu", "description": "On the selected chat, press Shift+F10 or the Menu key to see its actions." },

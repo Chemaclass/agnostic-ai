@@ -1,7 +1,7 @@
 {
   "version": 1,
   "inputs": {
-    "../companion/frontend/menu.json": "d9d3b06d06b7d570c7ebc3da7691ec236e4372ab571e1a581e32646006dc37eb",
+    "../companion/frontend/menu.json": "7e417ad55e7914df990087d1c4c6a07de062c9f640ca3718f57afaa2b821725b",
     "../companion/frontend/session-list.mjs": "122bc3d733646758d445f80e106884a4df3161c45a80f51dcca304e538abb539",
     "index.html": "69111cccd9aaa156cb79e3b800aa2941daa2fcbb5dd1d278c4e88109743083fa",
     "package-lock.json": "b18e5964278b25e3ab9ffa0db4ab15940fc58526914fc2579b3b1b6e4265c83d",
@@ -209,12 +209,12 @@
     "assets/factory-BoHOi7Sc.svg": "cf77d7924ae55addfa704bfdf6ceb252cb81351376089c2cd392ca250662920b",
     "assets/fraunces-500-BRG80hqk.woff2": "c4b121e21d4498429d652c5596eab6ee60b4a1b7f81690b3c9735b5a35d08e9a",
     "assets/fraunces-600-E8DYUzaB.woff2": "ca2d49b857fdc9d672315404239ec6442f487f98d742ad73cb89922aa5f802b7",
+    "assets/index-B5maOuG-.js": "56b06ecfe98b0947ca3542ea6dc8710fcdaa5ad319c835a3ac6bc00531a944fe",
     "assets/index-B9sgKaWl.css": "59e1dd2117616170ff569ee046105eefacb1c9c9f78637660ee021e38ff1b213",
-    "assets/index-xzqhv-vj.js": "1bfaf371166aa7ad7196a2a9c5b01150564e3e273e784d4d46514db909aa26fe",
     "assets/openhands-D4PBtzl3.svg": "bd25a937147d458634203f802bb3d92a361696b3e62d9e77dd23a3682c048b02",
     "assets/overview.mock-Blujiy6f.js": "4aa28bcedc4668c3fcb25c93fa05e6fe19663eec6e9ac07e47c29a94734e690e",
     "assets/qoder-Dbj-V8Oc.svg": "fa9e0ebf4c8ca0628e5383a85fa14fe0fc47c20af76ed11be0505be64a6191a3",
-    "index.html": "12ccb3607be1d2f9f45baaad646b1e13088f92266e94fb54c5c06561f1173ea7",
+    "index.html": "70dc0b40415677368aba43e28ee4e2c838d7943899733b4c7742e4b79fe85b9f",
     "third-party-notices.txt": "53536b1c45ee962b1274daeeac604aeb3d8ee36c4152568281d52762bad2afd3"
   }
 }

@@ -189,7 +189,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err != nil {
 		return err
 	}
-	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, target, "permission.external_directory", dryRun)
+	handoff, handoffKept, err := sess.HandoffAccess(cfg, path, configKinds, target, "permission.external_directory", dryRun)
 	if err != nil {
 		return err
 	}
@@ -219,7 +219,7 @@ func (Adapter) Emit(sess *emit.Session, b spec.Bundle, cfg *config.Config, dryRu
 	if err := sess.EmitLegacyRulesFile(b, cfg, target, emit.MergedOpts{Title: "AGENTS.md"}, dryRun); err != nil {
 		return err
 	}
-	memory, err := emit.MemoryIndexPaths(cfg, path, target)
+	memory, err := emit.MemoryIndexPaths(cfg, path, configKinds, target)
 	if err != nil {
 		return err
 	}

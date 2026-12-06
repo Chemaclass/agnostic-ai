@@ -110,6 +110,8 @@ Right-click the circle or open **⋯** in the list.
 | **Permissions** | Change [tool approvals](#approvals) and [approval for agent messages](@/docs/mailbox.md#approve-agent-messages). Available in the list menu. |
 | **App** | Start at login, check for updates, hide, or quit. |
 
+In the list, **Page Up** and **Page Down** move the selection by the chats that fit. **Cmd+↑** and **Cmd+↓** (**Ctrl+Home** and **Ctrl+End** elsewhere) select the first or last chat. **Home** and **End** move the cursor in search.
+
 ### Hide and quit {#hide-and-quit}
 
 **Hide Agnostic Companion** clears the screen while the app keeps watching for chats. The shortcut, reopening the app, or running `agnostic-ai companion` brings back the list. A newly waiting chat brings back just the faded circle.

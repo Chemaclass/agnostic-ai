@@ -186,6 +186,27 @@ test('companion permission setup names a missing supported tool without offering
   })
 })
 
+test('Ask me with a mode key that sync has not written yet says the tool may answer prompts itself, and offers setup', () => {
+  const unset = 'Claude Code auto mode is on with Claude Code 2.1.283 or later while permissions.defaultMode is unset in /h/.claude/settings.json; run sync --scope user to write "default"'
+  const doc = (mode, notes, toolMode = mode) => ({
+    approvals: { mode, tools: [{ tool: 'claude', mode: toolMode, effective: toolMode, notes }, { tool: 'codex', mode: toolMode, effective: toolMode }] },
+    sync: { needed: false, reasons: [] },
+  })
+  assert.deepEqual(approvalsStatusOf(doc('ask', [unset])), {
+    lines: ['Claude Code may still answer prompts with its own auto mode until you finish setup.'],
+    apply: true,
+  })
+  const qwen = { tool: 'qwen', mode: 'ask', effective: 'ask', notes: ['Qwen Code auto mode is on in a trusted folder while tools.approvalMode is unset in /h/.qwen/settings.json; run sync --scope user to write "default"'] }
+  const both = doc('ask', [unset])
+  both.approvals.tools.push(qwen)
+  assert.deepEqual(approvalsStatusOf(both).lines, ['Claude Code and Qwen Code may still answer prompts with their own auto mode until you finish setup.'])
+  assert.deepEqual(approvalsStatusOf(doc('ask', undefined)), { lines: [], apply: false })
+  const noBlock = 'Claude Code auto mode is on with Claude Code 2.1.283 or later while permissions.defaultMode is unset in /h/.claude/settings.json; to see prompts, set permissions.default-mode to "default" in a home settings spec'
+  assert.deepEqual(approvalsStatusOf(doc('', [noBlock], 'ask')), { lines: [], apply: false })
+  const older = 'Claude Code auto mode is on with Claude Code 2.1.283 or later while permissions.defaultMode is unset in /h/.claude/settings.json; run sync --scope user to write "auto" for older releases'
+  assert.deepEqual(approvalsStatusOf(doc('review', [older])).lines.filter((line) => line.includes('auto mode')), [])
+})
+
 test('the sync question lists every file and says it applies all pending changes', () => {
   const question = syncConfirmOf({ id: 'x', files: [{ path: '/h/.codex/hooks.json', change: 'create' }] })
   assert.deepEqual(question.files, ['create /h/.codex/hooks.json'])
