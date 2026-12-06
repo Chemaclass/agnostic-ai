@@ -167,6 +167,8 @@ func TestImportPreview_PlansAFolderThatIsItsOwnClone(t *testing.T) {
 		{name: "codex skill", tool: "codex", clone: ".agents/skills/s"},
 		{name: "folder inside a claude skill", tool: "claude", clone: ".claude/skills/s/sub"},
 		{name: "claude rules folder", tool: "claude", clone: ".claude/rules"},
+		{name: "folder inside a claude rules folder", tool: "claude", clone: ".claude/rules/team"},
+		{name: "folder inside a cursor rules folder", tool: "cursor", clone: ".cursor/rules/team"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, _ = previewAndImport(t, func(t *testing.T, root, _ string) {
@@ -181,7 +183,11 @@ func TestImportPreview_PlansAFolderThatIsItsOwnClone(t *testing.T) {
 					writeFile(t, filepath.Join(root, filepath.FromSlash(skillDir), "SKILL.md"), skill)
 					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "ref.md"), "Ref.\n")
 				} else {
-					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), "x.md"), "Rule x\n")
+					name := "x.md"
+					if tc.tool == "cursor" {
+						name = "x.mdc"
+					}
+					writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), name), "Rule x\n")
 				}
 				gitInit(t, filepath.Join(root, filepath.FromSlash(tc.clone)))
 				writeFile(t, filepath.Join(root, filepath.FromSlash(tc.clone), ".git", "refs", "heads", "notes.md"), "0\n")

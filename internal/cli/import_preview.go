@@ -1125,22 +1125,28 @@ func (c previewCopier) leavesOut(rel string) bool {
 			return false
 		}
 	}
-	for _, k := range c.keep.paths {
-		if strings.HasPrefix(rel, k+"/") {
-			return c.tree.isRepo(rel) && !inSkillFolder(segs)
-		}
-	}
-	if slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return c.keep.toolDirs[s] }) {
-		return c.tree.isRepo(rel) && !inSkillFolder(segs)
+	inKept := slices.ContainsFunc(c.keep.paths, func(k string) bool { return strings.HasPrefix(rel, k+"/") })
+	if inKept || slices.ContainsFunc(segs[:len(segs)-1], func(s string) bool { return c.keep.toolDirs[s] }) {
+		return c.tree.isRepo(rel) && !c.walkedInFull(rel, segs)
 	}
 	return c.tree.skipsDir(rel)
 }
 
-// inSkillFolder reports whether the folder segs names is a skill folder
-// or below one. A skill import walks the whole folder, a Git clone too,
-// and leaves out only its history.
-func inSkillFolder(segs []string) bool {
-	return slices.Contains(segs[:len(segs)-1], "skills")
+// walkedInFull reports whether an importer walks the folder rel, in a
+// tool folder, in full: below a kept folder under the top level, or a
+// skills or rules folder right in a tool folder, or that folder itself.
+// It walks a Git clone there too and leaves out only its history. A clone
+// elsewhere in a tool folder, such as a worktree, is no import source.
+func (c previewCopier) walkedInFull(rel string, segs []string) bool {
+	if slices.ContainsFunc(c.keep.paths, func(k string) bool { return strings.Contains(k, "/") && strings.HasPrefix(rel, k+"/") }) {
+		return true
+	}
+	tool := slices.IndexFunc(segs, func(s string) bool { return c.keep.toolDirs[s] })
+	if tool < 0 || tool+1 >= len(segs) {
+		return false
+	}
+	source := segs[tool+1]
+	return strings.EqualFold(source, "skills") || strings.EqualFold(source, "rules")
 }
 
 func (c previewCopier) noteNested(dir string) {
