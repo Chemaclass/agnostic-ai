@@ -297,7 +297,8 @@ func importSpecDirs(root string) []string {
 			switch {
 			case d == "":
 			case filepath.IsAbs(d):
-				paths = append(paths, d)
+				// A preview writes such a folder's specs into its copy.
+				paths = append(paths, d, importPreviewSourcePath(d))
 			default:
 				paths = append(paths, filepath.Join(root, d))
 			}
