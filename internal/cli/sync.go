@@ -258,6 +258,10 @@ func runSyncCommand(cmd *cobra.Command, f syncFlags) error {
 		if err := ensureManagedGitignore("."); err != nil {
 			return fmt.Errorf("ignore project lock: %w", err)
 		}
+	} else if !f.check {
+		if err := checkProjectLockPath("."); err != nil {
+			return err
+		}
 	}
 	// Under -v the write pass prints its load lines after its
 	// report, so they wait for it.
@@ -332,11 +336,11 @@ func exceptLeftNone(effective, except []string) error {
 
 // exceptLeftNoneEarly runs exceptLeftNone before the lock and the
 // .gitignore block are written, so a rejected selection changes nothing.
-// Only a run that writes needs it: a read-only run checks after loading
-// the config it reads, which under --against is the one Git holds. A
-// config that does not load is left for the run to report.
+// The previews run it too, as they check the lock path. --check checks
+// after loading the config it reads, which under --against is the one Git
+// holds. A config that does not load is left for the run to report.
 func exceptLeftNoneEarly(f syncFlags) error {
-	if len(f.except) == 0 || !f.writes() {
+	if len(f.except) == 0 || f.check {
 		return nil
 	}
 	base := f.targets

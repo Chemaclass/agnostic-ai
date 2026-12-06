@@ -62,6 +62,11 @@ func runPackApply(cmd *cobra.Command, request packApplyRequest) error {
 			return err
 		}
 	}
+	if request.dryRun && len(changes) != 0 {
+		if err := checkPackApplyLockPath(anchored); err != nil {
+			return err
+		}
+	}
 	if !request.dryRun && len(changes) != 0 {
 		if err := publishPackApply(cmd, root, &plan, changes, request.remove); err != nil {
 			return err
@@ -262,8 +267,8 @@ func openPackApplyLock(root *os.Root) (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", defaultBaseDir, err)
 	}
-	if !parent.IsDir() {
-		return nil, fmt.Errorf("%s: expected a real project directory", defaultBaseDir)
+	if err := packApplyLockDirError(parent); err != nil {
+		return nil, err
 	}
 	dir, err := root.OpenRoot(defaultBaseDir)
 	if err != nil {
@@ -288,11 +293,8 @@ func openPackApplyLock(root *os.Root) (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if !before.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: expected a regular lock file", path)
-	}
-	if why := settingsFileShared(before); why != "" {
-		return nil, fmt.Errorf("%s: %s", path, why)
+	if err := packApplyLockFileError(path, before); err != nil {
+		return nil, err
 	}
 	file, err := dir.OpenFile(projectLockName, os.O_RDWR, 0)
 	if err != nil {
@@ -308,6 +310,48 @@ func openPackApplyLock(root *os.Root) (*os.File, error) {
 		return nil, fmt.Errorf("%s: lock file changed while opening", path)
 	}
 	return holdPackApplyLock(dir, file, path)
+}
+
+// checkPackApplyLockPath runs, for a preview, the checks openPackApplyLock
+// runs on an existing lock path, without creating it. A lock another
+// command holds does not stop a preview.
+func checkPackApplyLockPath(root *os.Root) error {
+	parent, err := root.Lstat(defaultBaseDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", defaultBaseDir, err)
+	}
+	if err := packApplyLockDirError(parent); err != nil {
+		return err
+	}
+	path := filepath.Join(defaultBaseDir, projectLockName)
+	info, err := root.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return packApplyLockFileError(path, info)
+}
+
+func packApplyLockDirError(parent os.FileInfo) error {
+	if !parent.IsDir() {
+		return fmt.Errorf("%s: expected a real project directory", defaultBaseDir)
+	}
+	return nil
+}
+
+func packApplyLockFileError(path string, info os.FileInfo) error {
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s: expected a regular lock file", path)
+	}
+	if why := settingsFileShared(info); why != "" {
+		return fmt.Errorf("%s: %s", path, why)
+	}
+	return nil
 }
 
 // holdPackApplyLock locks file, the lock file packs apply opened in dir,
