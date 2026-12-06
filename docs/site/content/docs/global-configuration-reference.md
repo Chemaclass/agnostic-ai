@@ -154,7 +154,7 @@ Home `permissions.allow`, `ask`, and `deny` rules, and the same lists under `x-c
 
 - `session-retention-days` sets how many days transcripts are kept, for Claude Code, CodeBuddy Code, Gemini CLI, and Qoder CLI. In CodeBuddy Code 2.189.0 and later it marks sessions as expired, and `codebuddy cleanup` removes them ([session retention](@/docs/spec-format/settings-reference.md#session-retention)).
 - `voice` configures voice dictation for tools with a native setting ([voice dictation](@/docs/spec-format/settings-reference.md#voice-dictation)).
-- `sync.allow-outside-folders` in `agnostic-ai.yaml` in `$AGNOSTIC_AI_HOME`, or in its `local/agnostic-ai.yaml`, lists folders outside a project that a project with no Git repository may read and import into ([without Git](@/docs/sync-settings.md#syncallow-outside-folders-without-git)). `sync --scope user` reads no other `sync` key.
+- `sync.allow-outside-folders` in `agnostic-ai.yaml` in `$AGNOSTIC_AI_HOME`, or in its `local/agnostic-ai.yaml`, lists folders outside a project that sync may read and import into, for every project ([folders outside the project](@/docs/sync-settings.md#syncallow-outside-folders)). It is the only place that list counts. `sync --scope user` reads no other `sync` key.
 
 ### Which value wins
 
