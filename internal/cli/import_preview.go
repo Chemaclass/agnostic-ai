@@ -273,6 +273,10 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 	if err != nil {
 		return rec, fmt.Errorf("getwd: %w", err)
 	}
+	// The real run takes the project lock first.
+	if err := checkProjectLockPath("."); err != nil {
+		return rec, err
+	}
 	tmp, err := os.MkdirTemp("", importPreviewDirPrefix)
 	if err != nil {
 		return rec, fmt.Errorf("create preview dir: %w", err)
