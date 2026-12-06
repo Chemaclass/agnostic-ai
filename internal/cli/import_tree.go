@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importTree names the directories below a project root that import
@@ -99,7 +101,7 @@ func (t importTree) skipsDir(rel string) bool {
 // isPackagesDir reports whether a directory named name holds installed
 // packages, which are other projects like nested repositories.
 func isPackagesDir(name string) bool {
-	return name == "node_modules"
+	return name == spec.PackagesDirName
 }
 
 // ignores reports whether git ignores rel or a directory above it. Git
