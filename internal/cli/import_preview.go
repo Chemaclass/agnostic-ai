@@ -838,7 +838,9 @@ func importPreviewKeeps(project string) previewKeep {
 	return keep
 }
 
-// importNamedPaths lists the paths the importers open by name.
+// importNamedPaths lists the paths the importers open by name. An
+// importer path missing here plans nothing in a preview whose folder
+// the user can enter but not list.
 func importNamedPaths(cfg *config.Config) []string {
 	var out []string
 	for _, markers := range targetMarkers {
@@ -850,7 +852,48 @@ func importNamedPaths(cfg *config.Config) []string {
 	for _, env := range environmentSourceFiles {
 		out = append(out, env.path)
 	}
-	return append(out, cursorMCPFile)
+	for file := range mcpFileImporters {
+		out = append(out, file)
+	}
+	for tool, helpers := range helperFilesByTool {
+		for _, h := range helpers {
+			out = append(out, filepath.Join("."+tool, h.basename))
+		}
+	}
+	for _, tool := range []string{"claude", "codebuddy", "codex", "gemini", "kimi", "qwen", "vibe"} {
+		out = append(out, filepath.Join("."+tool, "hooks"))
+	}
+	out = append(out, copilotMainFile, copilotInstructionsDir, copilotAgentsDir, copilotChatmodesDir,
+		copilotHooksDir, copilotSettingsFile, copilotPromptsDir)
+	out = append(out, copilotSkillsDirs...)
+	out = append(out, cursorSkillsDirs...)
+	out = append(out, clineSkillsDirs...)
+	out = append(out, codexSkillsDirs...)
+	out = append(out, factorySkillDirs...)
+	out = append(out, openhandsLegacySkillDirs...)
+	out = append(out, windsurfSkillsDirs...)
+	out = append(out, warpSkillsDirs...)
+	out = append(out, junieAgentsDirs...)
+	return append(out,
+		ampCommandsDir, ampSettingsFile, clineAgentsDir, codexExecPoliciesFile, codexConfigTOML,
+		continueRulesDir, continueMCPServersDir, continueSkillsDir,
+		gooseAgentsDir, gooseReviewFile,
+		factoryDroidsDir, factoryCommandsDir, factoryHooksFile, factoryLegacyHooksFile, factorySettingsFile,
+		geminiCommandsDir, geminiSettings, geminiAgentsDir, filepath.Join(".gemini", "skills"),
+		junieEntryPointFile, junieLegacyRulesDir, junieSkillsDir, junieCommandsDir, junieConfigFile,
+		kiroSteeringDir, kiroAgentsDir, kiroSkillsDir, kiroCommandsDir,
+		openhandsHooksFile, openhandsSetupFile,
+		qoderRulesDir, qoderAgentsDir, qoderSkillsDir, qoderCommandsDir, qoderSettingsFile,
+		opencodeLegacyEntryPointFile, opencodeAgentsDir, opencodeSkillsDir, opencodeCommandsDir,
+		opencodeLegacyAgentsDir, opencodeLegacyCommandsDir,
+		traeRulesDir, traeAgentsDir, traeSkillsDir, traeCommandsDir,
+		warpWorkflowsDir, zedTasksFile, zedSettings,
+		filepath.Join(".cursor", "rules"), filepath.Join(".cursor", "agents"), filepath.Join(".cursor", "commands"),
+		filepath.Join(".qwen", "agents"), filepath.Join(".qwen", "commands"),
+		filepath.Join(".augment", "agents"), filepath.Join(".augment", "settings.json"),
+		filepath.Join(".devin", "config.json"), filepath.Join(".agent", "skills"),
+		filepath.Join(".vibe", "hooks.toml"),
+	)
 }
 
 // Directory identities share future writes; visited bounds link traversal.
@@ -1109,9 +1152,17 @@ func (c previewCopier) copyNamedEntries(dir, to, rel string) error {
 	if dir == c.root {
 		names = append(names, config.ConfigFileName, config.LegacyConfigFileName, config.LocalOverrideFileName, "AGENTS.md")
 	}
-	for _, p := range slices.Concat(c.keep.paths, c.keep.named) {
+	for _, p := range c.keep.paths {
 		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" && !strings.Contains(name, "/") && !slices.Contains(names, name) {
 			names = append(names, name)
+		}
+	}
+	// A path opened by name further down needs the folder on its way.
+	for _, p := range c.keep.named {
+		if name, ok := strings.CutPrefix(p, prefix); ok && name != "" {
+			if name = firstSegment(name); !slices.Contains(names, name) {
+				names = append(names, name)
+			}
 		}
 	}
 	for _, name := range names {
