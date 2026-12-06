@@ -1,13 +1,26 @@
 package emit
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
-// readFile reads a file for onDisk. Tests swap it to count reads.
-var readFile = os.ReadFile
+// readFile reads a file for onDisk, which sync compares with what it would
+// write: never a pipe or a device. It has no size limit: a failed read
+// reads as a file that differs and sync rewrites it, so a limit would
+// replace a large hand edit without the backup. Tests swap it to count
+// reads.
+var readFile = func(path string) ([]byte, error) {
+	data, err := config.ReadRegularFile(path, 0)
+	if errors.Is(err, config.ErrNotRegularFile) && config.IsNullDevice(path) {
+		return nil, nil
+	}
+	return data, err
+}
 
 // makeParent creates the folder a write lands in. Tests swap it to count
 // calls.

@@ -165,7 +165,9 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	}
 	var piped []string
 	pipedRead := false
-	if !flags.dryRun {
+	// The import preview of `init --from` stops where the real run's lock
+	// does, so it runs the same checks in the same order, without the lock.
+	if !flags.dryRun || flags.fromCLI != "" {
 		// Refuse before taking the lock when no lock file exists
 		// yet: taking it would create the specs folder and its
 		// .gitignore lines, and a refused init must leave the
@@ -186,11 +188,17 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 			}
 			pipedRead = true
 		}
-		lock, err := acquireProjectLock(".", "init")
-		if err != nil {
-			return err
+		if flags.dryRun {
+			if err := checkProjectLockPath("."); err != nil {
+				return err
+			}
+		} else {
+			lock, err := acquireProjectLock(".", "init")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = lock.Close() }()
 		}
-		defer func() { _ = lock.Close() }()
 		// Again under the lock, in case another init won the race.
 		// Stop before the target picker, which prompts or prints
 		// its choice for a project init will not write.
@@ -235,13 +243,6 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 		MemoryEnabled:    flags.memory,
 		ImportFollows:    flags.fromCLI != "",
 		Version:          cmd.Root().Version,
-	}
-	// The import preview needs the scaffold a real run would write,
-	// and a real run stops on an existing project.
-	if flags.dryRun && flags.fromCLI != "" {
-		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
-			return err
-		}
 	}
 	if err := scaffold(opts); err != nil {
 		return err

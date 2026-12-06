@@ -345,7 +345,7 @@ func collectUncheckedDrift(ledger ledgerSnapshot, loaded *config.Config, b spec.
 
 		rep := driftReport{Target: t}
 		for _, f := range files {
-			disk, err := os.ReadFile(f.Path)
+			disk, err := readRegular(f.Path)
 			if err != nil {
 				if notOnDisk(err) {
 					rep.Missing = append(rep.Missing, f)
@@ -451,7 +451,7 @@ func ledgerLeftovers(state syncStateFile, stranded func(string) bool) driftRepor
 		if !stranded(p) {
 			continue
 		}
-		data, err := os.ReadFile(p)
+		data, err := readRegular(p)
 		if err != nil {
 			continue
 		}
@@ -541,7 +541,7 @@ func collectEntryPointDriftIn(cfg *config.Config, b spec.Bundle, targets []strin
 		if cfg.IsUnmanaged(f.Path) {
 			continue // user-owned: never drift
 		}
-		disk, err := os.ReadFile(f.Path)
+		disk, err := readRegular(f.Path)
 		if err != nil {
 			if os.IsNotExist(err) {
 				rep.Missing = append(rep.Missing, adapters.CapturedFile{Path: f.Path, Content: f.Content})

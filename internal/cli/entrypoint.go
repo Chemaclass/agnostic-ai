@@ -327,7 +327,7 @@ func agentsForClaudeImport(cfg *config.Config, b spec.Bundle, consumers map[stri
 			if cfg.IsUnmanaged(f.Path) {
 				return f, true
 			}
-			disk, err := os.ReadFile(f.Path)
+			disk, err := readBounded(f.Path)
 			if err != nil || strings.ReplaceAll(string(disk), "\r\n", "\n") != f.Content {
 				return entryPointFile{}, false
 			}
@@ -514,7 +514,7 @@ func reviewInstructionSources(cfg *config.Config, b spec.Bundle, targets ...stri
 // claudeImportsAgentsOnDisk reports whether the root CLAUDE.md is the
 // `@AGENTS.md` companion, hand-written or synced, with AGENTS.md next to it.
 func claudeImportsAgentsOnDisk() bool {
-	raw, err := os.ReadFile("CLAUDE.md")
+	raw, err := readBounded("CLAUDE.md")
 	if err != nil {
 		return false
 	}

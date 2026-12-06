@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -83,6 +84,43 @@ func openProjectLock(root, command string) (*os.File, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return holdProjectLock(file, path, command)
+}
+
+// checkProjectLockPath runs, for a preview, the checks openProjectLock
+// runs on the project at root, without writing: the preview copy holds a
+// fresh lock file in a plain folder. A lock path that is not a file is
+// opened and locked as the real run does, then released. A lock another
+// command holds does not stop a preview, which reads only.
+func checkProjectLockPath(root string) error {
+	path := filepath.Join(root, defaultBaseDir, projectLockName)
+	if err := config.CheckBookkeepingPath(root, path); err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().IsRegular() {
+		return nil
+	}
+	// Opened to read and write, a pipe does not wait for a writer.
+	file, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	defer func() { _ = file.Close() }()
+	if err := tryLockProjectFile(file); err != nil {
+		if projectLockContended(err) {
+			return nil
+		}
+		return fmt.Errorf("lock %s: %w", path, err)
+	}
+	// Where a pipe locks, as on Linux, the real run then fails to write
+	// the holder at an offset. A write at an offset to a pipe always
+	// fails and writes nothing, so the preview tries the same write.
+	if info.Mode()&fs.ModeNamedPipe != 0 {
+		if _, err := file.WriteAt([]byte{' '}, 1); err != nil {
+			return fmt.Errorf("write lock holder %s: %w", path, err)
+		}
+	}
+	return nil
 }
 
 func holdProjectLock(file *os.File, path, command string) (*os.File, error) {

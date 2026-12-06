@@ -215,7 +215,7 @@ func freshnessMechanism(root string, bundle spec.Bundle) string {
 	if hooks, ok := runGit(root, "rev-parse", "--git-path", "hooks"); ok {
 		dir := absFrom(root, strings.TrimSpace(hooks))
 		for _, event := range freshnessGitEvents {
-			data, err := os.ReadFile(filepath.Join(dir, event))
+			data, err := readBounded(filepath.Join(dir, event))
 			if err != nil {
 				continue
 			}
@@ -235,7 +235,7 @@ func freshnessMechanism(root string, bundle spec.Bundle) string {
 	}
 	for _, event := range freshnessGitEvents {
 		name := ".husky/" + event
-		if data, err := os.ReadFile(filepath.Join(root, name)); err == nil && textRunsSync(string(data), root, 1) {
+		if data, err := readBounded(filepath.Join(root, name)); err == nil && textRunsSync(string(data), root, 1) {
 			return name
 		}
 	}
@@ -256,7 +256,7 @@ func freshnessMechanism(root string, bundle spec.Bundle) string {
 }
 
 func lefthookRunsSync(root, name string) bool {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+	data, err := readBounded(filepath.Join(root, filepath.FromSlash(name)))
 	if err != nil {
 		return false
 	}
@@ -275,7 +275,7 @@ func lefthookRunsSync(root, name string) bool {
 }
 
 func preCommitRunsSync(root string) bool {
-	data, err := os.ReadFile(filepath.Join(root, ".pre-commit-config.yaml"))
+	data, err := readBounded(filepath.Join(root, ".pre-commit-config.yaml"))
 	if err != nil {
 		return false
 	}
@@ -405,7 +405,7 @@ func scriptRunsSync(root, rel string, depth int) bool {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<16 {
 		return false
 	}
-	data, err := os.ReadFile(full)
+	data, err := readBounded(full)
 	if err != nil {
 		return false
 	}
