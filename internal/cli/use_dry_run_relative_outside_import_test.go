@@ -76,12 +76,14 @@ func TestUseDryRun_NamesTheProjectFolderOfARefusedRelativeImport(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
 		t.Fatalf("want the outside folder refusal, got %v\n%s", err, out)
 	}
-	realNotes, evalErr := filepath.EvalSymlinks(notes)
-	if evalErr != nil {
-		t.Fatal(evalErr)
+	if strings.Contains(err.Error(), "agnostic-ai-import-preview") {
+		t.Errorf("the refusal names the preview copy: %v", err)
 	}
-	if !strings.Contains(err.Error(), realNotes) || strings.Contains(err.Error(), "agnostic-ai-import-preview") {
-		t.Errorf("the refusal does not name %s: %v", realNotes, err)
+	// The real run is the reference: on Windows both name the temp
+	// folder by the short spelling the system hands out.
+	real := runSync(t)
+	if real == nil || !strings.Contains(err.Error(), real.Error()) || !strings.Contains(real.Error(), filepath.Base(notes)) {
+		t.Errorf("the preview ends with\n%v\nsync with\n%v", err, real)
 	}
 }
 
