@@ -140,6 +140,14 @@ func fenceMarker(line string) string {
 }
 
 func resolveEntryIncludes(entries []Entry, root string, budget *includeBudget) error {
+	// Ask Git about every included file at once, not as each line is read.
+	var paths []string
+	for i := range entries {
+		for _, ref := range IncludeRefs(entries[i].Body) {
+			paths = append(paths, filepath.Join(root, filepath.FromSlash(ref)))
+		}
+	}
+	defer config.PrimeIncludedFiles(paths)()
 	for i := range entries {
 		body, err := budget.resolve(entries[i].Body, root)
 		if err != nil {

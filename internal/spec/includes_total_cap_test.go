@@ -3,11 +3,14 @@ package spec
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // A review's `@path` lines inline their file each time, so the cap is on
@@ -71,5 +74,40 @@ func TestLoadLayered_ReviewIncludesShareOneBudgetAcrossLayers(t *testing.T) {
 	}
 	if _, err := LoadLayered(layers); err == nil || !strings.Contains(err.Error(), "8388608") {
 		t.Fatalf("want a refusal at the second layer, got %v", err)
+	}
+}
+
+// Many distinct included files must not start one Git process each.
+func TestResolveEntryIncludes_AsksGitOnceForManyIncludes(t *testing.T) {
+	real, err := exec.LookPath("git")
+	if err != nil || runtime.GOOS == "windows" {
+		t.Skip("needs git and a shell")
+	}
+	root := t.TempDir()
+	if out, err := exec.Command(real, "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v %s", err, out)
+	}
+	var body strings.Builder
+	for i := range 40 {
+		name := fmt.Sprintf("f%d.md", i)
+		if err := os.WriteFile(filepath.Join(root, name), []byte("text\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&body, "@%s\n", name)
+	}
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	script := "#!/bin/sh\ncase \"$*\" in *check-ignore*) echo x >> '" + log + "';; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
+	if err := resolveEntryIncludes([]Entry{{Name: "r", Path: "r.md", Body: body.String()}}, root, newIncludeBudget()); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(log)
+	if n := strings.Count(string(data), "x"); n != 1 {
+		t.Fatalf("want one git check-ignore for 40 includes, got %d", n)
 	}
 }
