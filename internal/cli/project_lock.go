@@ -106,7 +106,10 @@ func checkProjectLockPath(root string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	defer func() { _ = file.Close() }()
-	if err := tryLockProjectFile(file); err != nil && !projectLockContended(err) {
+	if err := tryLockProjectFile(file); err != nil {
+		if projectLockContended(err) {
+			return nil
+		}
 		return fmt.Errorf("lock %s: %w", path, err)
 	}
 	// Where a pipe locks, as on Linux, the real run then fails to write
