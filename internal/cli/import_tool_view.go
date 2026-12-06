@@ -714,7 +714,7 @@ func (v *importToolView) entryAt(path string) (spec.Entry, bool) {
 // syncedAsIs reports whether the last sync rendered the spec's old bytes
 // for every tool that wrote it, so the tools' files came from them.
 func (v *importToolView) syncedAsIs(path string, f *importViewFile) bool {
-	rec, ok := v.specSums[specPathKey(importOriginalSourcePath(path))]
+	rec, _, _, ok := specSumOf(v.specSums, importOriginalSourcePath(path))
 	if !ok || rec.By != specSumBySync || rec.Sum != sha256Hex(f.before) {
 		return false
 	}
