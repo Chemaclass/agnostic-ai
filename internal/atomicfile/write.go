@@ -22,6 +22,9 @@ func Write(path string, data []byte, defaultMode fs.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	if err := CheckGuarded(target, false); err != nil {
+		return err
+	}
 	if err := replace(target, data, mode, exists); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -34,6 +37,9 @@ func WriteMode(path string, data []byte, mode fs.FileMode) error {
 	target, _, _, err := resolve(path, mode)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
+	}
+	if err := CheckGuarded(target, false); err != nil {
+		return err
 	}
 	if err := replace(target, data, mode, true); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -62,6 +68,9 @@ func WritePreparedUnflushed(path string, data []byte, mode fs.FileMode, exact bo
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
+	if err := CheckGuarded(target, false); err != nil {
+		return err
+	}
 	if exact {
 		replacementMode = mode
 	}
@@ -74,6 +83,9 @@ func WritePreparedUnflushed(path string, data []byte, mode fs.FileMode, exact bo
 // Replace writes data over path with exactly mode, whatever the umask. It
 // does not follow a symlink at path: the link itself is replaced.
 func Replace(path string, data []byte, mode fs.FileMode) error {
+	if err := CheckGuarded(path, false); err != nil {
+		return err
+	}
 	if err := replace(path, data, mode, true); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -84,6 +96,9 @@ func Replace(path string, data []byte, mode fs.FileMode) error {
 // appears only once its bytes are on disk. It fails with fs.ErrExist when
 // path exists, even if another process creates it during the call.
 func Create(path string, data []byte, mode fs.FileMode) error {
+	if err := CheckGuarded(path, false); err != nil {
+		return err
+	}
 	tmp, err := writeTemp(path, data, mode, true, true, nil)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)

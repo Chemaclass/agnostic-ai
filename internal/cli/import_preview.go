@@ -18,6 +18,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
@@ -320,6 +321,11 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 		return rec, fmt.Errorf("copy project for preview: %w", err)
 	}
 	defer holdAppliedImportPreviewFiles(shadow, copied.files)()
+	// From here on the real command runs in the copy: no write may leave
+	// the temporary folder, whatever link it follows, and the builtins
+	// cache in the user's folder stays as it is.
+	defer atomicfile.GuardWritesOutside(tmp)()
+	defer builtins.LeaveCacheAlone()()
 
 	// Deferred after the cleanup above, so it runs first: the copy is
 	// left before it is removed.
@@ -735,6 +741,11 @@ func (m *previewModes) apply() error {
 		return nil
 	}
 	for i := len(m.list) - 1; i >= m.applied; i-- {
+		// A link the copy holds may lead to a real folder: chmod would
+		// follow it.
+		if info, err := os.Lstat(m.list[i].path); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+			continue
+		}
 		if err := os.Chmod(m.list[i].path, m.list[i].perm); err != nil {
 			return fmt.Errorf("%s: %w", m.list[i].path, err)
 		}

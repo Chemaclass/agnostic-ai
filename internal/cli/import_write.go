@@ -13,6 +13,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -247,6 +248,9 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 	if err == nil && bytes.Equal(current, data) {
 		return nil
 	}
+	if err := atomicfile.CheckGuarded(path, true); err != nil {
+		return err
+	}
 	return os.WriteFile(path, data, mode)
 }
 
@@ -300,7 +304,7 @@ func importMkdirAll(dir string, perm fs.FileMode) error { //nolint:unparam // pe
 	if importTxn != nil {
 		importTxn.saveDirs(dir)
 	}
-	return os.MkdirAll(dir, perm)
+	return atomicfile.MkdirAll(dir, perm)
 }
 
 // inImportSandbox reports whether path may be written: always outside a
@@ -471,12 +475,14 @@ func (t *importTransaction) rollbackOnSignal() (stop func()) {
 func (t *importTransaction) rollback() error {
 	var errs []error
 	for path, prior := range t.files {
-		var err error
-		if prior == nil {
+		err := atomicfile.CheckGuarded(path, prior != nil)
+		switch {
+		case err != nil:
+		case prior == nil:
 			if err = os.Remove(path); errors.Is(err, fs.ErrNotExist) {
 				err = nil
 			}
-		} else {
+		default:
 			current, readErr := os.ReadFile(path)
 			if readErr != nil || !bytes.Equal(current, prior.data) {
 				err = os.WriteFile(path, prior.data, prior.mode)
@@ -493,7 +499,7 @@ func (t *importTransaction) rollback() error {
 	slices.SortFunc(dirs, func(a, b string) int { return len(b) - len(a) })
 	for _, dir := range dirs {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() {
-			_ = os.Remove(dir)
+			_ = atomicfile.Remove(dir)
 		}
 	}
 	return errors.Join(errs...)

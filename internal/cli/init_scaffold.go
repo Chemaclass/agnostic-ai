@@ -14,6 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
@@ -373,7 +374,7 @@ func scaffoldSilently(opts scaffoldOptions) error {
 func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 	baseDir := filepath.Join(opts.Root, opts.Base)
 	for _, k := range declaredSourceDirs(opts.Base) {
-		if err := os.MkdirAll(filepath.Join(baseDir, k), 0o755); err != nil {
+		if err := atomicfile.MkdirAll(filepath.Join(baseDir, k), 0o755); err != nil {
 			return err
 		}
 	}
@@ -382,6 +383,9 @@ func writeScaffold(opts scaffoldOptions, cfgPath string) error {
 	// up at this path since the check stops the init.
 	// Opened with O_EXCL, not through a temporary file, so the mode is
 	// 0644 under the caller's umask as it was with WriteFile.
+	if err := atomicfile.CheckGuarded(cfgPath, false); err != nil {
+		return err
+	}
 	f, err := os.OpenFile(cfgPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already exists", config.ConfigFileName)
@@ -442,7 +446,7 @@ func writeStarterNote(root string) error {
 	if isUserSourceDir(filepath.Dir(path)) {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 	_, err := writeNewFile(path, []byte(adapters.EntryPointBody()))
@@ -468,7 +472,7 @@ func writeProjectMemoryIndex(root string) error {
 	if index == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(index), 0o755); err != nil {
+	if err := atomicfile.MkdirAll(filepath.Dir(index), 0o755); err != nil {
 		return err
 	}
 	_, err := writeNewFile(index, nil)
@@ -637,7 +641,10 @@ func writeDemoFiles(root, baseDir string) error {
 		if err != nil {
 			return fmt.Errorf("read embedded %s: %w", path, err)
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := atomicfile.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		if err := atomicfile.CheckGuarded(dst, true); err != nil {
 			return err
 		}
 		if err := os.WriteFile(dst, data, mode); err != nil {

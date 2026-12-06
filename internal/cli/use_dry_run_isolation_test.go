@@ -269,3 +269,39 @@ func TestUseDryRun_WritesInTheCopyWhereTheRealRunWritesInTheProject(t *testing.T
 		})
 	}
 }
+
+// An import preview and an init preview run the real import in a copy of
+// the project; neither fills the built-ins cache in the user's folder,
+// though the real run does.
+func TestImportDryRun_LeavesTheBuiltinsCacheAlone(t *testing.T) {
+	for _, args := range [][]string{{"import", "claude", "--dry-run"}, {"init", "--from", "claude", "--dry-run"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			isolateGit(t)
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+			t.Setenv("LocalAppData", filepath.Join(home, "cache"))
+			cache, err := os.UserCacheDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(cache, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			testutil.TempCwd(t)
+			if args[0] == "import" {
+				writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [codex]\nbuiltins: [memory]\n")
+			} else {
+				writeFile(t, "agnostic-ai.local.yaml", "builtins: [memory]\n")
+			}
+			writeFile(t, "CLAUDE.md", "# Notes\n")
+			writeFile(t, ".claude/rules/r.md", "A rule.\n")
+			if out, err := useOutput(t, args...); err != nil {
+				t.Fatalf("%v: %v\n%s", args, err, out)
+			}
+			if _, err := os.Stat(filepath.Join(cache, "agnostic-ai", "builtins")); err == nil {
+				t.Errorf("the preview filled the built-ins cache")
+			}
+		})
+	}
+}
