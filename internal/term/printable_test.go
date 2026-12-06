@@ -62,7 +62,9 @@ func TestEscapeJSON_KeepsTheValueAndLeavesNoRawControl(t *testing.T) {
 func TestPrintableLines_QuotesACarriageReturnThatIsNoLineEnding(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{in: "a\r\nb\r\n", want: "a\r\nb\r\n"},
-		{in: "line one\r\n\tline two\r\nend", want: "line one\r\n\tline two\r\nend"},
+		{in: "line one\r\n\tline two\r\n", want: "line one\r\n\tline two\r\n"},
+		{in: "read .claude/rules/a\r\nb.md: open .claude/rules/a\r\nb.md: permission denied", want: "\"read .claude/rules/a\\r\"\n\"b.md: open .claude/rules/a\\r\"\nb.md: permission denied"},
+		{in: "refusing to read a\r\nb.md: it is a link", want: "\"refusing to read a\\r\"\nb.md: it is a link"},
 		{in: "read .claude/rules/a\r\nb\x1b[31mc.md: permission denied", want: "\"read .claude/rules/a\\r\"\n\"b\\x1b[31mc.md: permission denied\""},
 		{in: "two problems:\n  .agnostic-ai/rules/a\r\nb.md\n  other", want: "two problems:\n\"  .agnostic-ai/rules/a\\r\"\nb.md\n  other"},
 		{in: "a\r\nb\nc", want: "\"a\\r\"\nb\nc"},

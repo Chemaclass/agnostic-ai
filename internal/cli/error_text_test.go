@@ -67,6 +67,8 @@ func TestErrorText_LeavesNoRawCarriageReturnFromAName(t *testing.T) {
 		errors.New("read .claude/rules/a\r\nb\x1b[31mc.md: permission denied"),
 		errors.New("2 problems:\n  refusing to read .claude/rules/a\r\nb.md: it is a link outside the project\n  other"),
 		&fixedError{err: errors.New("bad name a\r\nb"), fix: "rename it"},
+		errors.New("refusing to read .claude/rules/a\r\nb.md: it is a link outside the project"),
+		errors.New("read .claude/rules/a\r\nb.md: open .claude/rules/a\r\nb.md: permission denied"),
 	} {
 		if got := ErrorText(err); strings.Contains(got, "\r") {
 			t.Errorf("ErrorText(%q) = %q, holds a raw carriage return", err.Error(), got)

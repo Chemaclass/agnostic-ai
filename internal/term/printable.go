@@ -19,8 +19,10 @@ func Printable(s string) string {
 // PrintableLines is Printable for text of several lines, such as an error
 // message: each line that needs it is quoted alone, so the line breaks and
 // the tabs of the text stay. A carriage return before a break stays raw
-// only in text whose every break is a Windows one and which holds no other
-// control; anywhere else it may come from a name, and is quoted.
+// only in text that ends with a Windows line break, as text read from a
+// file does, whose every break is one and which holds no other control.
+// Anywhere else it may come from a name, and is quoted: a message does not
+// end with a break.
 func PrintableLines(text string) string {
 	lines := strings.Split(text, "\n")
 	windows := windowsLineBreaks(lines)
@@ -40,10 +42,10 @@ func PrintableLines(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// windowsLineBreaks reports whether every break between lines is a
-// Windows one and no line holds another control.
+// windowsLineBreaks reports whether the text of lines ends with a break,
+// every break is a Windows one and no line holds another control.
 func windowsLineBreaks(lines []string) bool {
-	if len(lines) < 2 {
+	if len(lines) < 2 || lines[len(lines)-1] != "" {
 		return false
 	}
 	for i, line := range lines {
