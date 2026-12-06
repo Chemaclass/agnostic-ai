@@ -12,7 +12,8 @@ import (
 // MoveStagingPrefix names the folder a spec move builds in; no walk reads it.
 const MoveStagingPrefix = ".agnostic-ai-move-"
 
-// WalkSourceRoot follows only the root alias and retains lexical callback paths.
+// WalkSourceRoot follows only the root alias and retains lexical callback
+// paths. It never enters a Git folder.
 func WalkSourceRoot(root string, fn fs.WalkDirFunc) error {
 	var resolved string
 	var err error
@@ -41,6 +42,13 @@ func WalkSourceRoot(root string, fn fs.WalkDirFunc) error {
 		}
 		if walkErr != nil {
 			walkErr = sourceWalkError(lexical, walkErr)
+		} else if path != resolved && config.GitDirName(d.Name()) {
+			// A spec folder that is its own clone keeps its history out
+			// of the specs and their copies, as the import does.
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
 		} else if path != resolved && d.IsDir() && strings.HasPrefix(d.Name(), MoveStagingPrefix) {
 			return fs.SkipDir
 		}

@@ -1,6 +1,7 @@
 package gitquery
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -262,8 +263,10 @@ func TestPrimeIgnored_AnswersAsIgnoredWouldPerRepository(t *testing.T) {
 			t.Errorf("%s: not primed", path)
 		}
 	}
-	if ignored.has(filepath.Dir(outside) + "\x00" + outside) {
-		t.Error("a path outside any work tree was primed")
+	// Outside any work tree Git fails, and Ignored reads that failure as
+	// "not ignored", so the primed answer is that, without a process.
+	if !ignored.has(filepath.Dir(outside) + "\x00" + outside) {
+		t.Error("a path outside any work tree was left to its own Git process")
 	}
 	primed := map[string]bool{}
 	for _, path := range paths {
@@ -354,5 +357,67 @@ func TestIgnoredOrFail_ReportsAFailureOnlyInsideAWorkTree(t *testing.T) {
 	}
 	if yes, err := IgnoredOrFail(t.TempDir(), ".env"); yes || err != nil {
 		t.Errorf("outside Git: got %v, %v", yes, err)
+	}
+}
+
+// A preview copy holds no .git, so Git answers "not a repository" for each
+// of its files: that answer costs no process when primed.
+func TestPrimeIgnored_AnswersAFileOutsideAnyWorkTreeWithoutGit(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	dir := t.TempDir()
+	var paths []string
+	for i := range 20 {
+		path := filepath.Join(dir, "d", fmt.Sprintf("f%d.md", i))
+		must(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		must(t, os.WriteFile(path, nil, 0o644))
+		paths = append(paths, path)
+	}
+	PrimeIgnored(paths)
+	t.Setenv("PATH", t.TempDir()) // no Git: only a primed answer answers
+	for _, path := range paths {
+		if Ignored(filepath.Dir(path), path) {
+			t.Errorf("%s: a file outside a work tree is not ignored", path)
+		}
+		if _, err := IgnoredOrFail(filepath.Dir(path), path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if !ignored.has(filepath.Dir(paths[0]) + "\x00" + paths[0]) {
+		t.Error("the answer was not primed")
+	}
+}
+
+// Where Git could still find a repository from the folder, its answer is
+// not "not a repository": the path is left to its own check.
+func TestPrimeIgnored_LeavesAPathWhereGitCouldFindARepository(t *testing.T) {
+	Reset()
+	t.Cleanup(Reset)
+	root := t.TempDir()
+	// A repository below a folder named .git.
+	proj := filepath.Join(root, "x", ".git", "proj")
+	must(t, os.MkdirAll(proj, 0o755))
+	git(t, proj, "init", "-q")
+	must(t, os.WriteFile(filepath.Join(proj, ".gitignore"), []byte(".env\n"), 0o644))
+	env := filepath.Join(proj, ".env")
+	must(t, os.WriteFile(env, nil, 0o644))
+	// A folder that looks like a Git folder, with no .git entry above.
+	bare := filepath.Join(root, "bare")
+	git(t, root, "init", "-q", "--bare", bare)
+	file := filepath.Join(bare, "sub", "f.md")
+	must(t, os.MkdirAll(filepath.Dir(file), 0o755))
+	must(t, os.WriteFile(file, nil, 0o644))
+	PrimeIgnored([]string{env, file})
+	for _, path := range []string{env, file} {
+		if ignored.has(filepath.Dir(path)+"\x00"+path) && !Ignored(filepath.Dir(path), path) {
+			// primed as not ignored: it must equal the fresh answer
+			fresh := ignoredFresh(filepath.Dir(path), path)
+			if fresh.ignored {
+				t.Errorf("%s: primed as not ignored, asked alone it is ignored", path)
+			}
+		}
+	}
+	if !Ignored(filepath.Dir(env), env) {
+		t.Errorf("%s: a repository below a .git-named folder must still answer ignored", env)
 	}
 }

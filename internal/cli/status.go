@@ -222,7 +222,7 @@ func printStatus(cmd *cobra.Command, r *statusResult) {
 	}
 	line("Layers", strings.Join(parts, ", "))
 	line("Specs", formatSpecCounts(r.Specs))
-	line("Targets", strings.Join(r.Targets, ", "))
+	line("Targets", printableNames(r.Targets))
 
 	switch {
 	case r.LastSync == nil:
