@@ -1,0 +1,81 @@
+//go:build !windows
+
+package cli
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// The real run takes the project lock first and refuses a lock file it
+// would write through a link. The preview copy holds a fresh lock file
+// in a plain folder, so the preview checks the project's path (#4707).
+func TestPreviews_RefuseALinkedLockPathAsTheRealRunDoes(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		build func(t *testing.T, root string)
+	}{
+		{name: "lock file a link out of the project", build: func(t *testing.T, root string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".agnostic-ai", "AGNOSTIC_AI.md"), "# Notes\n")
+			writeFile(t, filepath.Join(filepath.Dir(root), "out", "lk"), "")
+			testutil.SymlinkOrSkip(t, filepath.Join("..", "..", "out", "lk"), filepath.Join(root, ".agnostic-ai", projectLockName))
+		}},
+		{name: "spec folder a link to a folder that is not one", build: func(t *testing.T, root string) {
+			t.Helper()
+			outside := filepath.Join(filepath.Dir(root), "notspec")
+			mkdirAll(t, outside)
+			testutil.SymlinkOrSkip(t, outside, filepath.Join(root, ".agnostic-ai"))
+		}},
+	} {
+		for _, command := range []string{"import", "use"} {
+			t.Run(tc.name+", "+command, func(t *testing.T) {
+				var errs [2]error
+				var locks [2]string
+				for i, args := range [][]string{{command, "claude", "--dry-run"}, {command, "claude"}} {
+					useDryRunProject(t)
+					silence(t)
+					isolateGit(t)
+					root := filepath.Join(t.TempDir(), "project")
+					gitInit(t, root)
+					testutil.Chdir(t, root)
+					writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [gemini]\n")
+					writeFile(t, "AGENTS.md", "# Notes\n")
+					writeFile(t, ".claude/rules/x.md", "Rule.\n")
+					tc.build(t, root)
+					locks[i] = lockTarget(t, root)
+					_, errs[i] = useOutput(t, args...)
+					if note, ok := errors.AsType[*useRollbackNote](errs[i]); ok {
+						errs[i] = note.err
+					}
+					if errs[i] != nil {
+						errs[i] = errors.New(rootless(errs[i].Error(), filepath.Dir(root), filepath.Dir(root)))
+					}
+					if i == 0 && lockTarget(t, root) != locks[0] {
+						t.Errorf("the preview changed the lock file")
+					}
+				}
+				if errs[1] == nil {
+					t.Fatal("the real run passed the link")
+				}
+				if errs[0] == nil || errs[0].Error() != errs[1].Error() {
+					t.Errorf("the preview ends with %v, the real run with %v", errs[0], errs[1])
+				}
+			})
+		}
+	}
+}
+
+// lockTarget reads what the project's lock path holds, through links.
+func lockTarget(t *testing.T, root string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, ".agnostic-ai", projectLockName))
+	if err != nil {
+		return "missing"
+	}
+	return string(data)
+}

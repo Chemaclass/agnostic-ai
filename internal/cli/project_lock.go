@@ -85,6 +85,14 @@ func openProjectLock(root, command string) (*os.File, error) {
 	return holdProjectLock(file, path, command)
 }
 
+// checkProjectLockPath runs, for a preview, the path check
+// openProjectLock runs on the project at root, without writing: the
+// preview copy holds a fresh lock file in a plain folder. A lock another
+// command holds does not stop a preview, which reads only.
+func checkProjectLockPath(root string) error {
+	return config.CheckBookkeepingPath(root, filepath.Join(root, defaultBaseDir, projectLockName))
+}
+
 func holdProjectLock(file *os.File, path, command string) (*os.File, error) {
 	if err := tryLockProjectFile(file); err != nil {
 		defer func() { _ = file.Close() }()
