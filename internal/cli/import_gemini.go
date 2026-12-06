@@ -140,6 +140,9 @@ func importGeminiCommands(root, dstDir string) (int, error) {
 		if walkErr != nil {
 			return fmt.Errorf("read %s: %w", full, walkErr)
 		}
+		if entry.IsDir() && isPackagesDir(entry.Name()) {
+			return filepath.SkipDir
+		}
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".toml") {
 			return nil
 		}

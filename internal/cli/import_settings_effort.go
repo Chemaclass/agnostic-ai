@@ -80,6 +80,9 @@ func otherSettingsSpecs(dir, own string) ([]spec.Entry, error) {
 			}
 			return walkErr
 		}
+		if d.IsDir() && path != dir && isPackagesDir(d.Name()) {
+			return filepath.SkipDir
+		}
 		if d.IsDir() || filepath.Ext(path) != ".yaml" || path == own {
 			return nil
 		}

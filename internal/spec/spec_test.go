@@ -914,3 +914,36 @@ func TestLoadBundle_LeavesOutTheHistoryOfASkillClone(t *testing.T) {
 		t.Errorf("skills and their files = %v, want %v", got, want)
 	}
 }
+
+// A folder of installed packages in a skill is no asset, and no spec
+// of any kind comes from one (#4777).
+func TestLoadBundle_LeavesOutInstalledPackagesOfASkill(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "node_modules", "pkg", "index.js"), "x\n")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "node_modules", "pkg", "SKILL.md"), "---\nname: pkg\n---\nnot a skill")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "---\nname: beta\n---\nbeta body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", "node_modules"), "a file, not a folder\n")
+	testutil.WriteFile(t, filepath.Join(dir, "rules", "node_modules", "pkg", "r.md"), "a package rule")
+	testutil.WriteFile(t, filepath.Join(dir, "agents", "node_modules", "pkg", "a.md"), "---\nname: a\n---\na package agent")
+
+	b, err := LoadBundle(dir, defaultsForTest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, s := range b.Skills {
+		got[s.Name] = []string{}
+		for _, f := range *s.Assets {
+			got[s.Name] = append(got[s.Name], f.Rel)
+		}
+	}
+	want := map[string][]string{"alpha": {"SKILL.md"}, "beta": {"SKILL.md", "node_modules"}}
+	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Errorf("skills and their files = %v, want %v", got, want)
+	}
+	if len(b.Rules) != 0 || len(b.Agents) != 0 {
+		t.Errorf("specs loaded from installed packages: %d rules, %d agents", len(b.Rules), len(b.Agents))
+	}
+}

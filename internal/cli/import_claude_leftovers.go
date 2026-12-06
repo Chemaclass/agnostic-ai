@@ -83,7 +83,7 @@ func claudeFilesNotImported(root string, layout claudeLayout, mainSrc string, la
 		}
 		rel = filepath.ToSlash(rel)
 		inClaude := strings.TrimPrefix(rel, claudeDir+"/")
-		if strings.HasPrefix(d.Name(), ".") || d.IsDir() && slices.Contains(claudeRuntimeDirs, inClaude) {
+		if strings.HasPrefix(d.Name(), ".") || d.IsDir() && (slices.Contains(claudeRuntimeDirs, inClaude) || isPackagesDir(d.Name())) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
