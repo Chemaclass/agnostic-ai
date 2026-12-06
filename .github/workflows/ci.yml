@@ -349,8 +349,9 @@ jobs:
             packages: ./tests/integration
             run: '^TestH'
             skip: ''
-          # The clone lifecycle test takes about five minutes, so two shards
-          # split it by subtest; each repeats the shared setup.
+          # The clone lifecycle test ran over six minutes in one shard, so two
+          # shards split it by subtest. Each repeats the test's own steps
+          # before and after its subtests.
           - shard: integration project clone pin
             packages: ./tests/integration
             run: '^TestProjectLifecycle_CloneAndWorktreeRestoreOutputsAndValidateTheIndex$/^exact_package_pin'
