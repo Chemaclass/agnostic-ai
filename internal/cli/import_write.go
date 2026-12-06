@@ -224,6 +224,10 @@ func importWriteFile(path string, data []byte, mode fs.FileMode) error {
 		if err := importTxn.saveFile(path); err != nil {
 			return err
 		}
+	} else if importRecording != nil && inImportSandbox(path) && previewStandsForNotAFile(path) {
+		// The real run's transaction reads the pipe this link to
+		// nothing stands for, and refuses it.
+		return config.ReadError(path, config.ErrNotRegularFile)
 	} else if importRecording != nil && inImportSandbox(path) && !previewLinkToNothing(path) {
 		// An import preview runs without the real run's transaction,
 		// which reads each file before it is written, so it reads it

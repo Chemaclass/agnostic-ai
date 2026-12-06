@@ -952,6 +952,10 @@ func ruleScopeDirs(project string, cfg *config.Config) []string {
 	}
 	var out []string
 	for _, root := range roots {
+		// A rules folder may itself be a link, which WalkDir does not enter.
+		if resolved, err := filepath.EvalSymlinks(root); err == nil {
+			root = resolved
+		}
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil //nolint:nilerr // an unreadable folder names no scope
@@ -970,15 +974,30 @@ func ruleScopeDirs(project string, cfg *config.Config) []string {
 				return nil //nolint:nilerr // an unreadable rule names no scope
 			}
 			if _, meta, _, err := spec.SplitFrontmatter(data); err == nil {
-				if scope, ok := meta["scope"].(string); ok {
-					out = append(out, scope)
-				}
-				for _, key := range []string{"paths", "globs"} {
-					out = append(out, globFolders(meta[key])...)
+				out = append(out, scopeFolders(meta)...)
+				// A target's own block (x-codex and the like) may scope
+				// the rule for that target.
+				for key, v := range meta {
+					if block, ok := v.(map[string]any); ok && strings.HasPrefix(key, "x-") {
+						out = append(out, scopeFolders(block)...)
+					}
 				}
 			}
 			return nil
 		})
+	}
+	return out
+}
+
+// scopeFolders lists the folders meta's `scope`, `paths` and `globs`
+// name.
+func scopeFolders(meta map[string]any) []string {
+	var out []string
+	if scope, ok := meta["scope"].(string); ok {
+		out = append(out, scope)
+	}
+	for _, key := range []string{"paths", "globs"} {
+		out = append(out, globFolders(meta[key])...)
 	}
 	return out
 }

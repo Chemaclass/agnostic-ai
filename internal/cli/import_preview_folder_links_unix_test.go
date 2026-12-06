@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,4 +80,55 @@ func lockedFolder(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+}
+
+// A pipe in a skill folder linked out of the project stands in the copy
+// as a link to nothing, so the preview ends with the import's pipe
+// refusal and waits on nothing (#4806).
+func TestImportPreview_EndsAsTheImportOnAPipeInASkillFolderLinkedOut(t *testing.T) {
+	skill := "---\nname: %s\ndescription: d\n---\nNative skill.\n"
+	cases := map[string]func(t *testing.T, root, outside string){
+		"skill folder linked out, its SKILL.md a pipe": func(t *testing.T, root, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".claude", "skills", "s", "SKILL.md"), fmt.Sprintf(skill, "s"))
+			fifoAt(t, filepath.Join(outside, "s", "SKILL.md"))
+			linkFolder(t, filepath.Join(root, ".agnostic-ai", "skills", "s"), filepath.Join(outside, "s"))
+		},
+		"skills folder linked out, a SKILL.md a pipe": func(t *testing.T, root, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".claude", "skills", "s", "SKILL.md"), fmt.Sprintf(skill, "s"))
+			fifoAt(t, filepath.Join(outside, "skills", "s", "SKILL.md"))
+			linkFolder(t, filepath.Join(root, ".agnostic-ai", "skills"), filepath.Join(outside, "skills"))
+		},
+		"skills folder linked out, a skill file a pipe": func(t *testing.T, root, outside string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".claude", "skills", "x", "SKILL.md"), fmt.Sprintf(skill, "x"))
+			writeFile(t, filepath.Join(root, ".claude", "skills", "x", "a.txt"), "Asset.\n")
+			writeFile(t, filepath.Join(outside, "skills", "x", "SKILL.md"), fmt.Sprintf(skill, "x"))
+			fifoAt(t, filepath.Join(outside, "skills", "x", "a.txt"))
+			linkFolder(t, filepath.Join(root, ".agnostic-ai", "skills"), filepath.Join(outside, "skills"))
+		},
+	}
+	for name, build := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
+				t.Helper()
+				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
+				build(t, root, outside)
+			}, "claude")
+			if err == nil || !strings.Contains(err.Error(), "pipe or a device") {
+				t.Fatalf("the preview ends with %v, want the pipe refusal", err)
+			}
+		})
+	}
+}
+
+func fifoAt(t *testing.T, at string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(at, 0o644); err != nil {
+		t.Skip(err)
+	}
 }

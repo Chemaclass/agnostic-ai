@@ -140,6 +140,21 @@ func TestPreviews_WriteNothingThroughAFolderLink(t *testing.T) {
 			linkFolder(t, filepath.Join(root, "docs"), filepath.Join(root, "ignored", "docs"))
 			writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
 		}},
+		{name: "target block paths behind a link to an ignored folder", targets: "claude, codex", build: func(t *testing.T, root, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, ".agnostic-ai", "rules", "d.md"), "---\nx-codex:\n  globs: \"docs/**\"\n---\nDocs rule.\n")
+			writeFile(t, filepath.Join(root, "ignored", "docs", "keep.md"), "Keep.\n")
+			linkFolder(t, filepath.Join(root, "docs"), filepath.Join(root, "ignored", "docs"))
+			writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
+		}},
+		{name: "linked rules folder scoping through a link to an ignored folder", targets: "claude", build: func(t *testing.T, root, _ string) {
+			t.Helper()
+			writeFile(t, filepath.Join(root, "shared", "rules", "d.md"), "---\nscope: docs\n---\nDocs rule.\n")
+			linkFolder(t, filepath.Join(root, ".agnostic-ai", "rules"), filepath.Join(root, "shared", "rules"))
+			writeFile(t, filepath.Join(root, "ignored", "docs", "keep.md"), "Keep.\n")
+			linkFolder(t, filepath.Join(root, "docs"), filepath.Join(root, "ignored", "docs"))
+			writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "Native rule.\n")
+		}},
 		{name: "source folder named in another case than its link", config: "sources:\n  rules: docs/rules\n", build: func(t *testing.T, root, outside string) {
 			t.Helper()
 			linkFolder(t, filepath.Join(root, "DOCS"), filepath.Join(outside, "docs"))
