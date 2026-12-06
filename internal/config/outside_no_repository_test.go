@@ -121,3 +121,35 @@ func TestCheckInsideRepository_KeepsTheProjectListInsideARepository(t *testing.T
 		t.Fatalf("want the project list to count inside a repository, got %v", err)
 	}
 }
+
+// A relative AGNOSTIC_AI_HOME is read from the working folder, which
+// the project is, so a list there is one the project could carry.
+func TestCheckInsideRepository_IgnoresAUserFolderTheProjectCouldCarry(t *testing.T) {
+	for name, home := range map[string]string{"relative": "cfg", "inside the project": ""} {
+		t.Run(name, func(t *testing.T) {
+			project, secrets := archiveProject(t)
+			if home == "" {
+				home = filepath.Join(project, "cfg")
+			}
+			t.Setenv("AGNOSTIC_AI_HOME", home)
+			writeFile(t, filepath.Join(project, "cfg", ConfigFileName), "sync:\n  allow-outside-folders: ["+filepath.ToSlash(secrets)+"]\n")
+
+			err := CheckInsideRepository(project, secrets)
+			if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), "counts for nothing") {
+				t.Fatalf("want a refusal that says the list counts for nothing, got %v", err)
+			}
+		})
+	}
+}
+
+func TestCheckInsideRepository_NamesAUserListItCannotRead(t *testing.T) {
+	project, secrets := archiveProject(t)
+	home := realTempDir(t)
+	t.Setenv("AGNOSTIC_AI_HOME", home)
+	writeFile(t, filepath.Join(home, ConfigFileName), "sync:\n  allow-outside-folders: "+filepath.ToSlash(secrets)+"\n")
+
+	err := CheckInsideRepository(project, secrets)
+	if err == nil || !strings.Contains(err.Error(), "sync cannot read") {
+		t.Fatalf("want a refusal naming the unreadable list, got %v", err)
+	}
+}
