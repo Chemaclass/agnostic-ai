@@ -136,10 +136,11 @@ func fifoAt(t *testing.T, at string) {
 	}
 }
 
-// A link to a device folder inside a tool or spec folder sits where a
-// run may write, yet no run writes into a device folder: the preview
-// links it to the folder itself rather than copy it, and ends as the
-// import does (#4810).
+// A link to the device folder or the open-file list inside a tool or
+// spec folder sits where a run may write, yet no run writes there: the
+// preview links it to the folder itself rather than copy it, and ends as
+// the import does (#4810). Only whether each run fails is compared: the
+// open-file list differs from one moment to the next.
 func TestImportPreview_EndsAsTheImportOnADeviceFolderLinkInAToolOrSpecFolder(t *testing.T) {
 	for _, link := range []struct{ at, to string }{
 		{".claude/rules/fdl", "/dev/fd"},
@@ -148,8 +149,12 @@ func TestImportPreview_EndsAsTheImportOnADeviceFolderLinkInAToolOrSpecFolder(t *
 		{".claude/skills/fds", "/dev/fd"},
 	} {
 		t.Run(link.at+" -> "+link.to, func(t *testing.T) {
-			printed, err := previewAndImport(t, func(t *testing.T, root, _ string) {
-				t.Helper()
+			var errs [2]error
+			for i, args := range [][]string{{"import", "claude", "--dry-run", "--diff"}, {"import", "claude"}} {
+				root, _ := useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				gitInit(t, root)
 				writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")
 				writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
 				at := filepath.Join(root, filepath.FromSlash(link.at))
@@ -157,9 +162,10 @@ func TestImportPreview_EndsAsTheImportOnADeviceFolderLinkInAToolOrSpecFolder(t *
 					t.Fatal(err)
 				}
 				testutil.SymlinkOrSkip(t, link.to, at)
-			}, "claude")
-			if err != nil {
-				t.Fatalf("preview: %v\n%s", err, printed)
+				_, errs[i] = useOutput(t, args...)
+			}
+			if (errs[0] == nil) != (errs[1] == nil) {
+				t.Errorf("the preview ends with %v, the import with %v", errs[0], errs[1])
 			}
 		})
 	}

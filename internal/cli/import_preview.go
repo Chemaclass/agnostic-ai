@@ -1589,8 +1589,9 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		}
 		return c.copyFile(resolved, target, info)
 	}
-	// No run writes into a device folder, and a walk of one fails or
-	// never ends, so wherever its link sits it leads to the folder itself.
+	// No run writes into the device folder or the process tree, and a
+	// walk of either fails or never ends, so wherever such a link sits it
+	// leads to the folder itself.
 	if !c.sourceCopy && deviceFolder(resolved) {
 		if linked, err := c.linkToRealFolder(resolved, target, outside, original); linked || err != nil {
 			return err
@@ -1830,17 +1831,15 @@ func folderCannotWalk(dir string) bool {
 	return false
 }
 
-// deviceFolder reports whether dir, a resolved path, is a folder of the
-// system's device or process trees, such as /dev/fd, which lists open
-// files that close as they are read.
+// deviceFolder reports whether dir, a resolved path, is the system's
+// device folder, its list of open files (/dev/fd, which Linux keeps under
+// /proc) or the process tree: folders no run writes into, whose walk
+// fails or never ends. Writable folders under /dev, such as /dev/shm,
+// are left out.
 func deviceFolder(dir string) bool {
 	dir = filepath.ToSlash(dir)
-	for _, root := range []string{"/dev", "/proc"} {
-		if dir == root || strings.HasPrefix(dir, root+"/") {
-			return true
-		}
-	}
-	return false
+	return dir == "/dev" || dir == "/dev/fd" || strings.HasPrefix(dir, "/dev/fd/") ||
+		dir == "/proc" || strings.HasPrefix(dir, "/proc/")
 }
 
 // previewLockedFoldersDir holds the copies of folders that a link of the
