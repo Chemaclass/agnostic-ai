@@ -56,7 +56,8 @@ func cliPermissions(settings []spec.Entry) (rules map[string][]string, droppedAl
 
 // cliPermissionRules translates one portable rule onto the Cursor CLI
 // vocabulary, returning nothing for a rule with no faithful spelling
-// rather than guessing one (cursor.com/docs/cli/reference/permissions):
+// rather than guessing one. These are legacy cursor-agent rules; the vendor
+// page that listed them moved to Grok Build and no longer documents them:
 //
 //	Bash(cmd:*), Bash(cmd *) -> Shell(cmd), for one word: "The commandBase is the first token"
 //	Read(path)               -> Read(path)

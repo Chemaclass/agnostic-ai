@@ -229,7 +229,7 @@ When `approvals.tools.<tool>`, or `approvals.mode` without it, says `review`, `s
 | Claude Code | [Auto mode](https://code.claude.com/docs/en/permission-modes) | `permissions.defaultMode: "auto"` in `~/.claude/settings.json` |
 | CodeBuddy | [Auto mode](https://www.codebuddy.ai/docs/cli/permission-modes), an AI reviewer; not run by us | `permissions.defaultMode: "auto"` in `~/.codebuddy/settings.json` |
 | Codex | [Auto-review](https://learn.chatgpt.com/docs/agent-approvals-security) | `approvals_reviewer = "auto_review"` in `~/.codex/config.toml` |
-| Cursor (`cursor-agent` only) | [Auto-review](https://cursor.com/docs/agent/security/run-modes), a server classifier | `approvalMode: "auto-review"` in `~/.cursor/cli-config.json` |
+| Cursor (`cursor-agent` only) | Auto-review, a server classifier | `approvalMode: "auto-review"` in `~/.cursor/cli-config.json`, a legacy `cursor-agent` key last checked with cursor-agent 2026.11.11 that no vendor page documents now |
 | Devin CLI (`windsurf`) | [Smart mode](https://docs.devin.ai/cli/reference/permissions), a fast model; not run by us | `permission_mode: "smart"` in `~/.config/devin/config.json` (`%APPDATA%\devin\config.json` on Windows) |
 | Qoder | [Auto mode](https://docs.qoder.com/cli/permissions), a two-stage classifier; not run by us | `general.defaultPermissionMode: "auto"` in `~/.qoder/settings.json` |
 | Vibe | [Smart-approve](https://docs.mistral.ai/vibe/code/cli/configuration-reference), a classifier; not run by us | `default_approval_policy = "smart-approve"` in `~/.vibe/config.toml` |
