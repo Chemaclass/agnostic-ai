@@ -165,46 +165,43 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	}
 	var piped []string
 	pipedRead := false
-	// The import preview of `init --from` stops where the real run's lock
-	// does, so it runs the same checks in the same order, without the lock.
-	if !flags.dryRun || flags.fromCLI != "" {
-		// Refuse before taking the lock when no lock file exists
-		// yet: taking it would create the specs folder and its
-		// .gitignore lines, and a refused init must leave the
-		// project as it found it. With a lock file present another
-		// command may be running, and the lock names it.
-		if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
-			if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
-				return err
-			}
-		}
-		// A piped target list is read before the lock is taken, so
-		// a name init rejects leaves no specs folder or .gitignore
-		// lines behind. A terminal is asked later, under the lock.
-		if !flags.all && !stdinIsTerminal(cmd.InOrStdin()) {
-			var err error
-			if piped, err = selectTargetsForSync(cmd.InOrStdin(), nil); err != nil {
-				return err
-			}
-			pipedRead = true
-		}
-		if flags.dryRun {
-			if err := checkProjectLockPath("."); err != nil {
-				return err
-			}
-		} else {
-			lock, err := acquireProjectLock(".", "init")
-			if err != nil {
-				return err
-			}
-			defer func() { _ = lock.Close() }()
-		}
-		// Again under the lock, in case another init won the race.
-		// Stop before the target picker, which prompts or prints
-		// its choice for a project init will not write.
+	// A dry run runs these checks in the real run's order, without the
+	// lock. Refuse before taking the lock when no lock file exists yet:
+	// taking it would create the specs folder and its .gitignore lines,
+	// and a refused init must leave the project as it found it. With a
+	// lock file present another command may be running, and the lock
+	// names it.
+	if !fileExists(filepath.Join(defaultBaseDir, projectLockName)) {
 		if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
 			return err
 		}
+	}
+	// A piped target list is read before the lock is taken, so
+	// a name init rejects leaves no specs folder or .gitignore
+	// lines behind. A terminal is asked later, under the lock.
+	if !flags.all && !stdinIsTerminal(cmd.InOrStdin()) {
+		var err error
+		if piped, err = selectTargetsForSync(cmd.InOrStdin(), nil); err != nil {
+			return err
+		}
+		pipedRead = true
+	}
+	if flags.dryRun {
+		if err := checkProjectLockPath("."); err != nil {
+			return err
+		}
+	} else {
+		lock, err := acquireProjectLock(".", "init")
+		if err != nil {
+			return err
+		}
+		defer func() { _ = lock.Close() }()
+	}
+	// Again under the lock, in case another init won the race.
+	// Stop before the target picker, which prompts or prints
+	// its choice for a project init will not write.
+	if err := ensureNoExistingConfig(".", config.ConfigFileName); err != nil {
+		return err
 	}
 	targets := allTargetNames()
 	if !flags.all {
