@@ -112,13 +112,13 @@ func TestSyncUser_HomeConfigUnknownTargetSuggestsName(t *testing.T) {
 func TestSyncUser_HomeConfigWarnsOnKeysItIgnores(t *testing.T) {
 	_, source := userConfigTestHome(t)
 	config := filepath.Join(source, "agnostic-ai.yaml")
-	writeFile(t, config, "version: 1\ntargets: [claude]\nsources:\n  rules: rules\n")
+	writeFile(t, config, "version: 1\ntargets: [claude]\nsources:\n  rules: rules\nsync:\n  allow-outside-folders: [/srv/shared]\n  resolve-imports: inline\n")
 
 	_, errOut, err := runUserCheck("sync")
 	if err != nil {
 		t.Fatalf("sync --scope user: %v", err)
 	}
-	want := fmt.Sprintf("warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, and conversations; ignoring sources", config)
+	want := fmt.Sprintf("warning: %s: user scope reads only targets, builtins, requires, lint, on-unsupported, models, approvals, conversations, and sync.allow-outside-folders; ignoring sources, sync.resolve-imports", config)
 	if !strings.Contains(errOut, want) {
 		t.Errorf("expected %q, got:\n%s", want, errOut)
 	}
