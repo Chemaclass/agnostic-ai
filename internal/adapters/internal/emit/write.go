@@ -136,6 +136,9 @@ func ReadFile(path string) ([]byte, error) {
 // state, and serializing every directory creation would cost parallelism
 // on every sync to paper over a failure that resolves in microseconds.
 func mkdirAll(dir string, perm os.FileMode) error { //nolint:unparam // perm names the mode at each call, like os.MkdirAll
+	if err := RefuseWriteOutsideCopy(dir); err != nil {
+		return err
+	}
 	var err error
 	delay := time.Millisecond
 	for attempt := range 5 {
@@ -337,6 +340,10 @@ func (s *Session) writeFile(path, content string, mode os.FileMode, enforceMode,
 		}
 		return nil
 	}
+	// After the project checks, so a path they refuse gets their reason.
+	if err := RefuseWriteOutsideCopy(path); err != nil {
+		return err
+	}
 	// A file already found there proves its folder exists, so an
 	// unchanged output costs no extra call.
 	ensureParent := func() error {
@@ -537,6 +544,9 @@ func writeBackup(path string, content []byte, perm os.FileMode) error {
 }
 
 func writeBackupLocked(path string, content []byte, perm os.FileMode) error {
+	if err := RefuseRemoveOutsideCopy(path); err != nil {
+		return err
+	}
 	info, err := os.Lstat(path)
 	switch {
 	case err == nil && !info.Mode().IsRegular():
@@ -574,6 +584,9 @@ func sourcePerm(info fs.FileInfo, err error) os.FileMode {
 // backUpEdit copies path to backup, which must not exist yet in any form,
 // so an earlier backup is never lost and a planted link is never followed.
 func backUpEdit(cur *onDisk, backup string) error {
+	if err := RefuseRemoveOutsideCopy(backup); err != nil {
+		return err
+	}
 	data, err := cur.bytes()
 	if err != nil {
 		return err
@@ -661,6 +674,9 @@ func (s *Session) createUntrackedFileExclusive(path, content string, dryRun bool
 	// O_EXCL below refuses a link at path itself; only its folders can
 	// lead elsewhere.
 	if err := s.checkProjectPath(path, "write", true); err != nil {
+		return false, err
+	}
+	if err := RefuseRemoveOutsideCopy(path); err != nil {
 		return false, err
 	}
 	defer lockPath(path)()

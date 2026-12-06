@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
 // ReadImportedFile reads path, an `@path` line sync inlines in an
@@ -152,4 +154,82 @@ func isRegularFile(path string) bool {
 func isDir(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.IsDir()
+}
+
+// PrimeImportedFiles asks Git, once per repository, whether it ignores
+// each of paths, the files `@path` lines name for ReadImportedFile at
+// root, so the reads that follow find the answers instead of starting
+// one Git process per file. It also keeps the listing of each folder the
+// names are spelled from until the returned function is called, which the
+// caller does once the reads are done. A path that cannot be resolved is
+// left to its own read to report.
+func PrimeImportedFiles(paths []string, root string) (release func()) {
+	release = holdDirListings()
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return release
+	}
+	realRoot, _, err := resolvePath(absRoot, "")
+	if err != nil {
+		return release
+	}
+	var reals []string
+	for _, path := range paths {
+		raw, err := openedPath(path, false)
+		if err != nil {
+			continue
+		}
+		if real, _, err := resolvePath(raw, realRoot); err == nil {
+			reals = append(reals, real)
+		}
+	}
+	primeIgnored(reals)
+	return release
+}
+
+// PrimeIncludedFiles is PrimeImportedFiles for the files CheckIgnoredInclude
+// is asked about, found as it finds them.
+func PrimeIncludedFiles(paths []string) (release func()) {
+	release = holdDirListings()
+	var reals []string
+	for _, path := range paths {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			continue
+		}
+		if real, _, err := resolvePath(abs, ""); err == nil {
+			reals = append(reals, real)
+		}
+	}
+	primeIgnored(reals)
+	return release
+}
+
+// primeIgnored asks Git about each of reals, resolved files, in one call
+// per repository. A file below a folder Git reads as a repository is left
+// to its own check, which fails there where the work tree's answer would
+// not.
+func primeIgnored(reals []string) {
+	memo := map[string]bool{}
+	var ask []string
+	for _, real := range reals {
+		if !gitLookAlikeAbove(filepath.Dir(real), memo) {
+			ask = append(ask, diskSpelling(real))
+		}
+	}
+	if len(ask) > 0 {
+		gitquery.PrimeIgnored(ask)
+	}
+}
+
+func gitLookAlikeAbove(dir string, memo map[string]bool) bool {
+	if v, ok := memo[dir]; ok {
+		return v
+	}
+	v := looksLikeGitDir(dir)
+	if parent := filepath.Dir(dir); !v && parent != dir {
+		v = gitLookAlikeAbove(parent, memo)
+	}
+	memo[dir] = v
+	return v
 }

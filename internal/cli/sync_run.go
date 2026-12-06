@@ -87,6 +87,11 @@ type syncRunOptions struct {
 	// in this run. An MCP file one of them read that the pass writes
 	// again with the same servers is no hand edit.
 	imported []string
+	// skipWritesOutsideProject leaves alone every file outside the working
+	// folder the pass would change: info/exclude, the personal memory
+	// store and its seeds, the shared handoff store. The use preview sets
+	// it for the real pass it runs in its copy, and plans those writes.
+	skipWritesOutsideProject bool
 }
 
 // runSyncPass is one sync pass. With keepEdits, an output edited since the
@@ -121,6 +126,9 @@ func (p projectLoad) view() (*config.Config, spec.Bundle) {
 func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, targets []string, opts syncRunOptions) (retErr error) {
 	if err := prior.refuseNewer(); err != nil {
 		return err
+	}
+	if opts.skipWritesOutsideProject {
+		defer adapters.SkipWritesOutsideProject()()
 	}
 	start := time.Now()
 	out := opts.output.orDefault()
@@ -237,7 +245,12 @@ func runSyncPassWith(root string, prior ledgerSnapshot, project *projectLoad, ta
 		w.report.updated = append(w.report.updated, ignores.changed...)
 	}
 
-	if !opts.dryRun {
+	switch {
+	case opts.skipWritesOutsideProject:
+		for _, seed := range adapters.TakeMemorySeeds() {
+			adapters.NoteSkippedWrite(adapters.SkippedWrite{Path: seed.To, Seed: &seed})
+		}
+	case !opts.dryRun:
 		runMemorySeeds(out)
 	}
 

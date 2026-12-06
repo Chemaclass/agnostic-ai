@@ -86,6 +86,9 @@ func (s *Session) Rollback() error {
 
 // undo puts back the state e recorded before a write or removal.
 func (e txEntry) undo() []error {
+	if err := RefuseRemoveOutsideCopy(e.path); err != nil {
+		return []error{fmt.Errorf("rollback %s: %w", e.path, err)}
+	}
 	if e.content == nil && e.link == "" {
 		if err := os.Remove(e.path); err != nil && !os.IsNotExist(err) {
 			return []error{fmt.Errorf("rollback %s: %w", e.path, err)}
@@ -113,6 +116,8 @@ func (e txEntry) undo() []error {
 		if err := restoreLink(e.link, e.path); err != nil {
 			errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 		}
+	} else if err := RefuseWriteOutsideCopy(e.path); err != nil {
+		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 	} else if err := atomicfile.WritePreparedUnflushed(e.path, e.content, mode, true, preserveOutputOwner(e.prior)); err != nil {
 		errs = append(errs, fmt.Errorf("rollback %s: %w", e.path, err))
 	}

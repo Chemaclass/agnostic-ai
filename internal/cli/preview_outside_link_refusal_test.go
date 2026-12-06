@@ -72,9 +72,6 @@ func TestUseDryRun_EndsAsTheRealRunOnAFileLinkedOutOfTheProject(t *testing.T) {
 	for _, tc := range outsideLinkLayouts {
 		for _, tool := range []string{"claude", "codex"} {
 			t.Run(tc.name+"/"+tool, func(t *testing.T) {
-				if tc.link == ".claude/rules/r.md" && tool == "claude" {
-					t.Skip("the sync plan does not try its writes through a link yet (#4657)")
-				}
 				var errs [2]error
 				var outs [2]string
 				for i, args := range [][]string{{"use", tool, "--dry-run"}, {"use", tool}} {
@@ -251,5 +248,49 @@ func TestReplacePathPrefix_ReplacesOnlyAWholeFolder(t *testing.T) {
 	want := "write " + filepath.Join("rules", "a.md") + ": " + filepath.Join("tmp", "source-123", "b.md") + ", rules: x"
 	if got := replacePathPrefix(msg, dir, "rules"); got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A tool folder linked to an empty folder outside the project: the real
+// sync refuses its first write below the link, and so does the dry run,
+// though the project holds nothing below it yet (#4657).
+func TestUseDryRun_EndsAsTheRealRunOnAToolFolderLinkedOutOfTheProject(t *testing.T) {
+	for _, link := range []string{".claude", ".claude/skills"} {
+		t.Run(link, func(t *testing.T) {
+			var errs [2]error
+			var outs [2]string
+			for i, args := range [][]string{{"use", "claude", "--dry-run"}, {"use", "claude"}} {
+				root, _ := useDryRunProject(t)
+				silence(t)
+				isolateGit(t)
+				gitInit(t, root)
+				writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\n")
+				writeFile(t, ".agnostic-ai/AGNOSTIC_AI.md", "# P\n")
+				writeFile(t, ".agnostic-ai/skills/k/SKILL.md", "---\nname: k\ndescription: does k\n---\nDo k.\n")
+				at := filepath.Join(root, filepath.FromSlash(link))
+				if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				outside := t.TempDir()
+				testutil.SymlinkOrSkip(t, outside, at)
+				outs[i], errs[i] = useOutput(t, args...)
+				if errs[i] != nil {
+					if note, ok := errors.AsType[*useRollbackNote](errs[i]); ok {
+						errs[i] = note.err
+					}
+					text := rootless(errs[i].Error(), root, root)
+					if real, err := filepath.EvalSymlinks(outside); err == nil {
+						text = strings.ReplaceAll(text, real, "<outside>")
+					}
+					errs[i] = errors.New(text)
+				}
+			}
+			if errs[1] == nil {
+				t.Fatalf("the real run wrote through the link:\n%s", outs[1])
+			}
+			if errs[0] == nil || errs[0].Error() != errs[1].Error() {
+				t.Errorf("the dry run ends with %v, the real run with %v\n%s", errs[0], errs[1], outs[0])
+			}
+		})
 	}
 }

@@ -97,9 +97,12 @@ func projectInputs(cfg *config.Config) ([]string, error) {
 			if data, err := adapters.ReadInstructionsFile(".", f); err == nil {
 				// Sync refuses an import that leaves the project through
 				// a link, or names a file Git ignores, so it is no input.
-				add(slices.DeleteFunc(spec.IncludeRefs(string(data)), func(ref string) bool {
+				refs := spec.IncludeRefs(string(data))
+				release := config.PrimeIncludedFiles(refs)
+				add(slices.DeleteFunc(refs, func(ref string) bool {
 					return config.CheckLinkedRead(ref, ".") != nil || config.CheckIgnoredInclude(ref) != nil
 				}))
+				release()
 			}
 		}
 	}

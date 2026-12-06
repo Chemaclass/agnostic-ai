@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -73,25 +74,37 @@ func CheckBookkeepingPath(root, path string) error {
 }
 
 func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) error {
+	return checkProjectLinksAs(path, root, path, verb, parentsOnly, bookkeeping)
+}
+
+// checkProjectLinksAs is checkProjectLinks for path, named name in an
+// error. In a preview copy the project's file is checked first, since the
+// copy holds some links differently (see checkOriginalWrite).
+func checkProjectLinksAs(name, root, path, verb string, parentsOnly, bookkeeping bool) error {
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	clean, err := filepath.Abs(path)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	rel, err := filepath.Rel(absRoot, clean)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil
 	}
+	if original, ok := originalOf(clean); ok {
+		if err := checkOriginalWrite(name, absRoot, original, verb, parentsOnly, bookkeeping); err != nil {
+			return err
+		}
+	}
 	realRoot, _, err := resolvePath(absRoot, "")
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	allowed := []string{realRoot}
 	if bookkeeping {
-		source, err := bookkeepingSource(absRoot, realRoot, clean, rel, path, verb)
+		source, err := bookkeepingSource(absRoot, realRoot, clean, rel, name, verb)
 		if err != nil {
 			return err
 		}
@@ -101,11 +114,11 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 	}
 	raw, err := openedPath(path, parentsOnly)
 	if err != nil {
-		return fmt.Errorf("%s %s: %w", verb, path, err)
+		return fmt.Errorf("%s %s: %w", verb, name, err)
 	}
 	real, link, err := resolvePath(raw, realRoot)
 	if err != nil {
-		return refuse("refusing to %s %s: %v", verb, path, err)
+		return refuse("refusing to %s %s: %v", verb, name, err)
 	}
 	where := ""
 	if !withinAny(allowed, real) {
@@ -117,10 +130,10 @@ func checkProjectLinks(root, path, verb string, parentsOnly, bookkeeping bool) e
 		return nil
 	}
 	if link == "" {
-		return refuse("refusing to %s %s: it is %s", verb, path, where)
+		return refuse("refusing to %s %s: it is %s", verb, name, where)
 	}
-	name, _ := filepath.Rel(realRoot, link)
-	return refuse("refusing to %s %s: %s is a link, and the path leads to %s, %s", verb, path, name, real, where)
+	linkName, _ := filepath.Rel(realRoot, link)
+	return refuse("refusing to %s %s: %s is a link, and the path leads to %s, %s", verb, name, linkName, real, where)
 }
 
 // CheckLinkedRead refuses to read path when following its links lands
@@ -385,8 +398,18 @@ func diskSpelling(path string) string {
 
 // listedName returns the entry of dir that part names, as dir lists it.
 func listedName(dir, part string) string {
-	entries, err := os.ReadDir(dir)
+	entries, names, err := listDir(dir, true)
 	if err != nil {
+		return part
+	}
+	if _, exact := names[part]; !exact {
+		// A name the held listing lacks may have been created since it was
+		// read: list the folder again before matching it by case.
+		if entries, names, err = listDir(dir, false); err != nil {
+			return part
+		}
+	}
+	if _, exact := names[part]; exact {
 		return part
 	}
 	var folded []string
@@ -709,4 +732,61 @@ func GitDirs(dir string) (gitDir, common string, ok bool) {
 		common = ref
 	}
 	return gitDir, common, true
+}
+
+// dirListings keeps the listing of each folder while an import pass runs,
+// so the names of N files in one folder cost one listing of each folder
+// above them, not N (see PrimeImportedFiles).
+var dirListings struct {
+	sync.Mutex
+	holders int
+	byDir   map[string]dirListing
+}
+
+type dirListing struct {
+	entries []os.DirEntry
+	names   map[string]struct{}
+	err     error
+}
+
+// listDir lists dir, from the held listings when cached is true and one
+// is held. The folder is read outside the lock, so listings run in
+// parallel as before.
+func listDir(dir string, cached bool) ([]os.DirEntry, map[string]struct{}, error) {
+	if cached {
+		dirListings.Lock()
+		l, ok := dirListings.byDir[dir]
+		dirListings.Unlock()
+		if ok {
+			return l.entries, l.names, l.err
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	names := make(map[string]struct{}, len(entries))
+	for _, e := range entries {
+		names[e.Name()] = struct{}{}
+	}
+	dirListings.Lock()
+	if dirListings.holders > 0 {
+		dirListings.byDir[dir] = dirListing{entries, names, err}
+	}
+	dirListings.Unlock()
+	return entries, names, err
+}
+
+// holdDirListings keeps listings until the returned function is called.
+func holdDirListings() (release func()) {
+	dirListings.Lock()
+	defer dirListings.Unlock()
+	if dirListings.holders == 0 {
+		dirListings.byDir = map[string]dirListing{}
+	}
+	dirListings.holders++
+	return func() {
+		dirListings.Lock()
+		defer dirListings.Unlock()
+		if dirListings.holders--; dirListings.holders == 0 {
+			dirListings.byDir = nil
+		}
+	}
 }

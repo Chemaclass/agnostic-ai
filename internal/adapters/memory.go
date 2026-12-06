@@ -214,3 +214,26 @@ const ProjectMemoryIndexPath = emit.ProjectMemoryIndexPath
 // PersonalMemoryIndexPath is the project-relative index of the personal
 // memory store (re-exported from the emit layer).
 const PersonalMemoryIndexPath = emit.PersonalMemoryIndexPath
+
+// SkipWritesOutsideProject re-exports emit.SkipWritesOutsideProject.
+func SkipWritesOutsideProject() (restore func()) { return emit.SkipWritesOutsideProject() }
+
+// SkipsWriteOutside reports whether a write to path is skipped while
+// SkipWritesOutsideProject holds, because path lies outside the working
+// folder.
+func SkipsWriteOutside(path string) bool { return emit.SkipsWriteOutside(path) }
+
+// RefuseWriteOutsideCopy re-exports emit.RefuseWriteOutsideCopy.
+func RefuseWriteOutsideCopy(path string) error { return emit.RefuseWriteOutsideCopy(path) }
+
+// RefuseRemoveOutsideCopy re-exports emit.RefuseRemoveOutsideCopy.
+func RefuseRemoveOutsideCopy(path string) error { return emit.RefuseRemoveOutsideCopy(path) }
+
+// SkippedWrite re-exports emit.SkippedWrite.
+type SkippedWrite = emit.SkippedWrite
+
+// NoteSkippedWrite re-exports emit.NoteSkippedWrite.
+func NoteSkippedWrite(w SkippedWrite) { emit.NoteSkippedWrite(w) }
+
+// TakeSkippedWrites re-exports emit.TakeSkippedWrites.
+func TakeSkippedWrites() []SkippedWrite { return emit.TakeSkippedWrites() }

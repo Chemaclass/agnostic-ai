@@ -1037,3 +1037,34 @@ func TestMaterialize_LoadsMailboxHooksAndSkill(t *testing.T) {
 		}
 	}
 }
+
+// A preview leaves the cache folder as it is: it reads an intact cache,
+// and writes a missing one only to a temporary folder its cleanup removes.
+func TestMaterialize_LeavesTheCacheAloneForAPreview(t *testing.T) {
+	cache := cacheForTest(t)
+	restore := builtins.LeaveCacheAlone()
+	root, cleanup, err := builtins.Materialize("handoff")
+	restore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(skillPath(root)); err != nil {
+		t.Errorf("the preview's builtin has no skill: %v", err)
+	}
+	if entries, _ := os.ReadDir(cache); len(entries) != 0 {
+		t.Errorf("the preview wrote the cache folder: %v", entries)
+	}
+	if err := cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(root); err == nil {
+		t.Errorf("cleanup left the preview's folder %s", root)
+	}
+
+	cached := materializeHandoff(t)
+	restore = builtins.LeaveCacheAlone()
+	defer restore()
+	if again, _, err := builtins.Materialize("handoff"); err != nil || again != cached {
+		t.Errorf("the preview built %q (%v), want the intact cache %q", again, err, cached)
+	}
+}
