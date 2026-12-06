@@ -414,7 +414,8 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceThroughALink(t *testing.T
 // A relative source can leave the project as spelled and come back into
 // it, such as ../proj/rules for a project in a folder named proj. The
 // preview ends as the import does, from a link to the project or from
-// its real path (#4850).
+// its real path (#4850), and after an import through the link recorded
+// the spec under its absolute path (#4852).
 func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -422,22 +423,34 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 		from string
 		// spec is what ../proj/rules/foo.md holds from there, "" for none.
 		spec string
+		// imported runs an import through the link first, then edits the
+		// rule it read.
+		imported bool
 	}{
 		{name: "from the link", from: "link"},
 		{name: "from the real path", from: filepath.Join("real", "proj")},
 		{name: "spec the import would replace, from the link", from: "link", spec: "Old\n"},
 		{name: "spec the import would replace, from the real path", from: filepath.Join("real", "proj"), spec: "Old\n"},
+		{name: "from the link after an import through it", from: "link", imported: true},
+		{name: "from the real path after an import through the link", from: filepath.Join("real", "proj"), imported: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := linkedProject(t, "")
 			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../proj/rules\n")
 			mkdirAll(t, filepath.Join(base, "proj"))
 			writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(filepath.Join(base, "proj"))+"]\n")
+			if tc.imported {
+				if out, err := runCLI(t, "import", "claude"); err != nil {
+					t.Fatalf("import through the link: %v\n%s", err, out)
+				}
+				writeFile(t, filepath.Join(".claude", "rules", "foo.md"), "Rule foo, edited\n")
+			}
 			enterAs(t, filepath.Join(base, tc.from))
 			written := filepath.Join("..", "proj", "rules", "foo.md")
 			if tc.spec != "" {
 				writeFile(t, written, tc.spec)
 			}
+			before, beforeErr := os.ReadFile(written)
 
 			var previewOut string
 			var previewErr error
@@ -445,7 +458,7 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 				previewOut, previewErr = runCLI(t, "import", "claude", "--dry-run")
 			})
 			previewOut = printed + previewOut
-			if data, err := os.ReadFile(written); string(data) != tc.spec || (err == nil) != (tc.spec != "") {
+			if data, err := os.ReadFile(written); string(data) != string(before) || (err == nil) != (beforeErr == nil) {
 				t.Fatalf("the preview changed %s: %q, %v", written, data, err)
 			}
 			realOut, realErr := runCLI(t, "import", "claude")
@@ -468,7 +481,7 @@ func TestImportPreview_EndsAsTheImportOnARelativeSourceBackIntoTheProject(t *tes
 			if want := "would write " + written; !strings.Contains(previewOut, want) {
 				t.Errorf("the preview does not say %q:\n%s", want, previewOut)
 			}
-			if got := readFile(t, written); !strings.Contains(got, "Rule foo") {
+			if got := readFile(t, written); !strings.Contains(got, "Rule foo") || (tc.imported && !strings.Contains(got, "edited")) {
 				t.Errorf("the import left %q at %s", got, written)
 			}
 		})
