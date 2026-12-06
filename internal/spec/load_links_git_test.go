@@ -48,6 +48,7 @@ func countCheckIgnore(t *testing.T) func() int {
 // rule files under docs/ linked into the rules folder.
 func linkedRulesProject(t *testing.T, n int) string {
 	t.Helper()
+	testutil.HideUserGitSettings(t)
 	project := t.TempDir()
 	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
 		t.Skipf("git init: %v\n%s", err, out)
@@ -79,6 +80,23 @@ func TestLoad_AsksGitOnceForEveryLinkedSpec(t *testing.T) {
 	}
 	if got := runs(); got != 1 {
 		t.Errorf("want one git check-ignore for 12 linked specs, got %d", got)
+	}
+}
+
+// A user ignore file adds one run for the repository: the price of
+// checking the user's own rules.
+func TestLoad_AsksGitTwiceWhenTheUserHasAnIgnoreFile(t *testing.T) {
+	project := linkedRulesProject(t, 12)
+	runs := countCheckIgnore(t)
+	xdg := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(xdg, "git", "ignore"), "*.swp\n")
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	gitquery.Reset()
+	if _, err := loadRules(project); err != nil {
+		t.Fatal(err)
+	}
+	if got := runs(); got != 2 {
+		t.Errorf("want two git check-ignore with a user ignore file, got %d", got)
 	}
 }
 

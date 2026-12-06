@@ -11,6 +11,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 // A review's `@path` lines inline their file each time, so the cap is on
@@ -83,6 +84,7 @@ func TestResolveEntryIncludes_AsksGitOnceForManyIncludes(t *testing.T) {
 	if err != nil || runtime.GOOS == "windows" {
 		t.Skip("needs git and a shell")
 	}
+	testutil.HideUserGitSettings(t)
 	root := t.TempDir()
 	if out, err := exec.Command(real, "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Skipf("git init: %v %s", err, out)
