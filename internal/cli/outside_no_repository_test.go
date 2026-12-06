@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -138,4 +139,20 @@ func TestNoRepository_LeavesAProjectInARepositoryAsItWas(t *testing.T) {
 			}
 		}
 	}
+}
+
+// allowInCurrentUserConfig lists folders in the local config of the
+// user-level folder the test already set, for tests that need that
+// folder somewhere particular.
+func allowInCurrentUserConfig(t *testing.T, folders ...string) {
+	t.Helper()
+	home := os.Getenv("AGNOSTIC_AI_HOME")
+	if !filepath.IsAbs(home) {
+		t.Fatalf("AGNOSTIC_AI_HOME = %q, want a full path the test set", home)
+	}
+	var list strings.Builder
+	for _, folder := range folders {
+		list.WriteString("\n    - " + strconv.Quote(filepath.ToSlash(folder)))
+	}
+	writeFile(t, filepath.Join(home, "local", config.ConfigFileName), "sync:\n  allow-outside-folders:"+list.String()+"\n")
 }

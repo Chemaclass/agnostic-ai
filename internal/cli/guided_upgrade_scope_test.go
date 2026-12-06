@@ -29,6 +29,7 @@ func TestGuidedUpgrade_RejectsLinkedWritableSpecLayersBeforeOfferAndLock(t *test
 			if strings.Contains(name, "user") {
 				t.Setenv("AGNOSTIC_AI_HOME", outside)
 			}
+			allowInCurrentUserConfig(t, outside)
 			const originalConfig = "version: 1\nrequires: 0.81.0\ntargets: [claude]\n"
 			const originalAgent = "---\nname: demo\ntools: [Read]\n---\nagent\n"
 			writeFile(t, "agnostic-ai.yaml", originalConfig)
@@ -249,6 +250,7 @@ func TestGuidedUpgrade_NestedUserHomeKeepsBenignSourceAliases(t *testing.T) {
 			cfg := "version: 1\nrequires: 0.81.0\ntargets: [claude]\n"
 			if name == "external custom source" {
 				targetRoot = filepath.Join(t.TempDir(), "agents")
+				allowInCurrentUserConfig(t, targetRoot)
 				cfg += "sources:\n  agents: '" + filepath.ToSlash(targetRoot) + "'\n"
 			}
 			writeFile(t, "agnostic-ai.yaml", cfg)

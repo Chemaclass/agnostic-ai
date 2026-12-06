@@ -36,3 +36,17 @@ func AllowInUserConfig(t *testing.T, folders ...string) {
 	}
 	WriteFile(t, filepath.Join(home, "agnostic-ai.yaml"), "version: 1\nsync:\n  allow-outside-folders:"+list.String()+"\n")
 }
+
+// TrustTempFolderInUserConfig lists the system temp folder in the local
+// config of the user-level folder under home, so a test project with no
+// Git repository may read a folder beside it, as test projects did
+// before only the user-level list counted there. A test of that rule
+// sets its own AGNOSTIC_AI_HOME.
+func TrustTempFolderInUserConfig(home string) error {
+	local := filepath.Join(home, ".agnostic-ai", "local")
+	if err := os.MkdirAll(local, 0o755); err != nil {
+		return err
+	}
+	entry := strconv.Quote(filepath.ToSlash(os.TempDir()))
+	return os.WriteFile(filepath.Join(local, "agnostic-ai.yaml"), []byte("sync:\n  allow-outside-folders: ["+entry+"]\n"), 0o644)
+}

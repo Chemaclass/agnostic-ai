@@ -13,6 +13,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/authority"
 	"github.com/chemaclass/agnostic-ai/internal/overview"
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
 func sourceProject(t *testing.T) (string, *httptest.Server) {
@@ -126,6 +127,7 @@ func TestServeSource_RefusesASpecWhoseSymlinkLeadsOutside(t *testing.T) {
 func TestServeSource_ServesRulesFromAnAbsoluteSourceOutsideTheProject(t *testing.T) {
 	dir, srv := sourceProject(t)
 	external := t.TempDir()
+	testutil.AllowInUserConfig(t, external)
 	writeFile(t, filepath.Join(dir, "agnostic-ai.yaml"), "version: 1\ntargets: [claude]\nsources:\n  rules: "+filepath.ToSlash(external)+"\n")
 	rule := filepath.Join(external, "team.md")
 	writeFile(t, rule, "---\nname: team\n---\nTeam rule.\n")
@@ -144,6 +146,7 @@ func TestServeSource_ServesRulesFromAnAbsoluteSourceOutsideTheProject(t *testing
 func TestServeSource_ServesRulesFromALinkedSourceFolder(t *testing.T) {
 	dir, srv := sourceProject(t)
 	external := t.TempDir()
+	testutil.AllowInUserConfig(t, external)
 	rule := filepath.Join(external, "team.md")
 	writeFile(t, rule, "---\nname: team\n---\nTeam rule.\n")
 	rules := filepath.Join(dir, ".agnostic-ai", "rules")
