@@ -384,13 +384,7 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 	if !tracked {
 		return nil
 	}
-	note := ""
-	if local := filepath.Join(project, config.LocalOverrideFileName); pathEntryExists(local) {
-		if committed, err := gitquery.TrackedOnDisk(local); err == nil && committed {
-			note = " (" + config.LocalOverrideFileName + " is committed to the repository, so its list counts for nothing; untrack it with git rm --cached " + config.LocalOverrideFileName + ")"
-		}
-	}
-	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, config.OutsideFoldersKey, config.LocalOverrideFileName, note)
+	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s", name, real, top, real, config.OutsideFoldersKey, config.UserOutsideFoldersFile())
 }
 
 // checkImportEntryRead refuses to read the native file at path, as
