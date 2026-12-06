@@ -1038,10 +1038,10 @@ func noGitAbove(dir string) bool {
 // index holds, ignored files included, or empty when Git tracks every
 // file there. A nested repository or a submodule is asked of its own
 // index. A folder holding files of which Git lists none is named as
-// itself, so a spelling Git does not match fails closed. skip leaves out
-// a path below dir and everything under it. An empty folder holds
-// nothing to read.
-func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
+// itself, so a spelling Git does not match fails closed. skip, when set,
+// leaves out a path below dir, and everything under a folder it names:
+// a file the caller never reads. An empty folder holds nothing to read.
+func FirstUntracked(top, dir string, skip func(path string, isDir bool) bool) (string, error) {
 	rel, err := filepath.Rel(top, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%s is not below the work tree at %s", dir, top)
@@ -1053,10 +1053,11 @@ func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
 	}
 	for _, entry := range others {
 		path := filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(entry, "/")))
-		if skip != nil && skip(path) {
+		isDir := strings.HasSuffix(entry, "/")
+		if skip != nil && skip(path, isDir) {
 			continue
 		}
-		if !strings.HasSuffix(entry, "/") {
+		if !isDir {
 			return path, nil
 		}
 		if found, err := untrackedIn(path, skip); found != "" || err != nil {
@@ -1073,7 +1074,7 @@ func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
 			continue
 		}
 		path := filepath.Join(top, filepath.FromSlash(name))
-		if skip != nil && skip(path) {
+		if skip != nil && skip(path, true) {
 			continue
 		}
 		if !holdsGitEntry(path) {
@@ -1094,7 +1095,7 @@ func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
 
 // untrackedIn returns the first file in dir, a folder its repository
 // lists as untracked, that no nested repository below it tracks.
-func untrackedIn(dir string, skip func(string) bool) (string, error) {
+func untrackedIn(dir string, skip func(string, bool) bool) (string, error) {
 	var found string
 	var askErr error
 	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -1102,7 +1103,7 @@ func untrackedIn(dir string, skip func(string) bool) (string, error) {
 		case err != nil:
 			found = path
 			return filepath.SkipAll
-		case skip != nil && skip(path):
+		case path != dir && skip != nil && skip(path, d.IsDir()):
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -1142,14 +1143,14 @@ func holdsGitEntry(dir string) bool {
 }
 
 // holdsFile reports whether dir holds anything but folders, skip aside.
-func holdsFile(dir string, skip func(string) bool) bool {
+func holdsFile(dir string, skip func(string, bool) bool) bool {
 	found := false
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			found = true
 			return filepath.SkipAll
 		}
-		if path != dir && skip != nil && skip(path) {
+		if path != dir && skip != nil && skip(path, d.IsDir()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

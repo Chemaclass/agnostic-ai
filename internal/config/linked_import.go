@@ -93,7 +93,7 @@ func checkInWorkTree(path, root, real string) error {
 		if _, err := os.Lstat(real); err != nil {
 			return nil
 		}
-		untracked, holder, trackErr = untrackedBelow(real)
+		untracked, holder, trackErr = untrackedBelow(real, nil)
 		if trackErr == nil && holder != "" && untracked == "" {
 			return nil
 		}

@@ -29,7 +29,15 @@ const OutsideFoldersKey = "sync.allow-outside-folders"
 // refused; when Git fails to name the top folder, a path outside the
 // project is. A path that does not exist is left to the read.
 func CheckInsideRepository(root, path string) error {
-	return checkInside(root, path, "read")
+	return checkInside(root, path, "read", nil)
+}
+
+// CheckFolderInsideRepository is CheckInsideRepository for a folder sync
+// reads only some files of: reads names a file sync would read there,
+// so a stray file such as .DS_Store, which sync never opens, does not
+// make the folder refused. A nil reads counts every file.
+func CheckFolderInsideRepository(root, path string, reads func(path string) bool) error {
+	return checkInside(root, path, "read", reads)
 }
 
 // CheckWriteInsideRepository is CheckInsideRepository for a folder a
@@ -37,10 +45,10 @@ func CheckInsideRepository(root, path string) error {
 // repository could otherwise have it plant files in the user's own
 // folders. A folder that does not exist yet is checked too.
 func CheckWriteInsideRepository(root, path string) error {
-	return checkInside(root, path, "write into")
+	return checkInside(root, path, "write into", nil)
 }
 
-func checkInside(root, path, verb string) error {
+func checkInside(root, path, verb string, reads func(string) bool) error {
 	write := verb != "read"
 	absRoot, err := filepath.Abs(root)
 	if err != nil {
@@ -66,13 +74,13 @@ func checkInside(root, path, verb string) error {
 				name = original
 			}
 		}
-		err := checkInsideRepository(verb, name, projectRoot, target, present)
+		err := checkInsideRepository(verb, name, projectRoot, target, present, reads)
 		if _, refused := errors.AsType[*LinkRefusal](err); refused {
 			return err
 		}
 		return nil
 	}
-	return checkInsideRepository(verb, path, absRoot, abs, !write)
+	return checkInsideRepository(verb, path, absRoot, abs, !write, reads)
 }
 
 // previewProjectPath returns the project path abs stands for when it lies
@@ -86,7 +94,7 @@ func previewProjectPath(abs string) (string, bool) {
 
 // checkInsideRepository is CheckInsideRepository for abs, named name in
 // a refusal. present leaves a path that does not exist to the read.
-func checkInsideRepository(verb, name, root, abs string, present bool) error {
+func checkInsideRepository(verb, name, root, abs string, present bool, reads func(string) bool) error {
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
 		return refuseRead(name, "refusing to %s %s: %v", verb, name, err)
@@ -120,7 +128,7 @@ func checkInsideRepository(verb, name, root, abs string, present bool) error {
 	}
 	var untracked, holder string
 	if inRepository {
-		untracked, holder, err = untrackedBelow(real)
+		untracked, holder, err = untrackedBelow(real, reads)
 		if err == nil && holder != "" && untracked == "" {
 			return nil
 		}
@@ -159,7 +167,7 @@ func untrackedRefusal(name, where, holder, untracked, trust, note string) error 
 // path that does not exist yet, as a folder a preview plans, is
 // untracked. The personal folder inside a spec folder is left to its own
 // layer's check. holder is empty when no work tree holds real.
-func untrackedBelow(real string) (untracked, holder string, err error) {
+func untrackedBelow(real string, reads func(string) bool) (untracked, holder string, err error) {
 	info, statErr := os.Stat(real)
 	dir := real
 	switch {
@@ -191,8 +199,11 @@ func untrackedBelow(real string) (untracked, holder string, err error) {
 		return real, realTop, nil
 	}
 	personal := filepath.Join(dir, "local")
-	skip := func(path string) bool {
-		return filepath.Base(dir) == SourceBaseDir && pathWithin(personal, path)
+	skip := func(path string, isDir bool) bool {
+		if filepath.Base(dir) == SourceBaseDir && pathWithin(personal, path) {
+			return true
+		}
+		return !isDir && reads != nil && !reads(path)
 	}
 	untracked, err = gitquery.FirstUntracked(realTop, dir, skip)
 	return untracked, realTop, err
