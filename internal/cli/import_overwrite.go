@@ -55,8 +55,10 @@ func syncedSpecFileSums(root string, prev map[string]specFileSum, b spec.Bundle,
 }
 
 // readRegular reads a file the way the load did: never a pipe or a
-// device, which a file swapped in after the load could be. A link to
-// the null device, which turns a tool's file off, reads as empty.
+// device, which a file swapped in after the load could be, and with no
+// size limit: it serves the files sync copies or compares, which can hold
+// a skill asset larger than the limit of readBounded. A link to the null
+// device, which turns a tool's file off, reads as empty.
 func readRegular(path string) ([]byte, error) {
 	data, err := config.ReadRegularFile(path, 0)
 	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
@@ -719,17 +721,6 @@ func withHeldOutput(output runOutput, fn func(runOutput) (keep bool, err error))
 // name the file; callers add the path.
 func readBounded(path string) ([]byte, error) {
 	data, err := config.ReadRegularFile(path, config.MaxFileBytes)
-	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
-		return nil, nil
-	}
-	return data, err
-}
-
-// readOutput reads a file sync generates, to compare it with what sync
-// would write: never a pipe or a device, and with no size limit, since a
-// generated file can hold a skill asset that is copied as it is.
-func readOutput(path string) ([]byte, error) {
-	data, err := config.ReadRegularFile(path, 0)
 	if errors.Is(err, config.ErrNotRegularFile) && isNullDevice(path) {
 		return nil, nil
 	}

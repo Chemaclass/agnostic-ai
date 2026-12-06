@@ -23,21 +23,31 @@ var includeLineRe = regexp.MustCompile(`^[ \t]*@(\S+)[ \t]*$`)
 // (see config.CheckIgnoredInclude).
 func resolveIncludes(body, root string) (string, error) {
 	lines := strings.Split(body, "\n")
+	read := map[string][]byte{}
+	total := 0
 	for _, inc := range IncludeLines(lines) {
 		ref := inc.Ref
 		if !filepath.IsLocal(filepath.FromSlash(ref)) {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root", ref)
 		}
 		path := filepath.Join(root, filepath.FromSlash(ref))
-		if err := config.CheckLinkedRead(path, root); err != nil {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
+		data, again := read[ref]
+		if !again {
+			if err := config.CheckLinkedRead(path, root); err != nil {
+				return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
+			}
+			if err := config.CheckIgnoredInclude(path); err != nil {
+				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
+			}
+			var err error
+			if data, err = ReadFile(path); err != nil {
+				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
+			}
+			read[ref] = data
 		}
-		if err := config.CheckIgnoredInclude(path); err != nil {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
-		}
-		data, err := ReadFile(path)
-		if err != nil {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
+		// Each line inlines its file again, so the cap is on the total.
+		if total += len(data); total > config.MaxFileBytes {
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the includes add %d bytes by this line, over the limit of %d bytes in total", ref, total, config.MaxFileBytes)
 		}
 		lines[inc.Line] = strings.TrimRight(string(normalizeLineEndings(data)), "\n")
 	}
