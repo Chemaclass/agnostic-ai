@@ -22,9 +22,22 @@ var includeLineRe = regexp.MustCompile(`^[ \t]*@(\S+)[ \t]*$`)
 // shipping as text. So is a file Git ignores, which may hold secrets
 // (see config.CheckIgnoredInclude).
 func resolveIncludes(body, root string) (string, error) {
+	return newIncludeBudget().resolve(body, root)
+}
+
+// includeBudget holds what the specs resolved through it have included:
+// each file is read once, and every line that inlines one counts its
+// bytes against config.MaxFileBytes, across all the specs that share it.
+type includeBudget struct {
+	read  map[string][]byte
+	total int
+}
+
+func newIncludeBudget() *includeBudget { return &includeBudget{read: map[string][]byte{}} }
+
+func (b *includeBudget) resolve(body, root string) (string, error) {
 	lines := strings.Split(body, "\n")
-	read := map[string][]byte{}
-	total := 0
+	read := b.read
 	for _, inc := range IncludeLines(lines) {
 		ref := inc.Ref
 		if !filepath.IsLocal(filepath.FromSlash(ref)) {
@@ -46,8 +59,8 @@ func resolveIncludes(body, root string) (string, error) {
 			read[ref] = data
 		}
 		// Each line inlines its file again, so the cap is on the total.
-		if total += len(data); total > config.MaxFileBytes {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the includes add %d bytes by this line, over the limit of %d bytes in total", ref, total, config.MaxFileBytes)
+		if b.total += len(data); b.total > config.MaxFileBytes {
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the includes add %d bytes by this line, over the limit of %d bytes in total", ref, b.total, config.MaxFileBytes)
 		}
 		lines[inc.Line] = strings.TrimRight(string(normalizeLineEndings(data)), "\n")
 	}
@@ -127,8 +140,9 @@ func fenceMarker(line string) string {
 }
 
 func resolveEntryIncludes(entries []Entry, root string) error {
+	budget := newIncludeBudget()
 	for i := range entries {
-		body, err := resolveIncludes(entries[i].Body, root)
+		body, err := budget.resolve(entries[i].Body, root)
 		if err != nil {
 			return fmt.Errorf("%s: %w", entries[i].Path, err)
 		}
