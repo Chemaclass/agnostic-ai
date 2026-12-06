@@ -73,6 +73,9 @@ func newRevertCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := checkSpecFolderForLock("."); err != nil {
+				return err
+			}
 			if dryRun {
 				readLedger(".").warnNewer()
 			} else {
