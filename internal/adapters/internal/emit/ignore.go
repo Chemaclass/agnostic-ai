@@ -2,7 +2,6 @@ package emit
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters/header"
@@ -135,7 +134,7 @@ const maxNamedIgnorePatterns = 5
 // patterns whose exclusions body cannot be shown to preserve. A missing,
 // empty, or agnostic-ai-generated file returns nil.
 func refuseIgnoreOverwrite(target, path, body string) error {
-	data, err := os.ReadFile(path)
+	data, err := readFile(path)
 	if err != nil || len(data) == 0 {
 		return nil
 	}

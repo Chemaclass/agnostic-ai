@@ -77,7 +77,7 @@ func checkOutputManifest(cfg *config.Config, rep *driftReport, sums map[string]s
 		return nil
 	}
 	f := adapters.CapturedFile{Path: outputManifestPath, Content: renderOutputManifest(sums)}
-	disk, err := os.ReadFile(f.Path)
+	disk, err := readOutput(f.Path)
 	switch {
 	case notOnDisk(err):
 		rep.Missing = append(rep.Missing, f)

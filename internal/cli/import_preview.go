@@ -369,7 +369,7 @@ func runImportInCopy(run func() error, prepare func() error, inspect func(projec
 			if runErr != nil && errors.Is(err, fs.ErrNotExist) {
 				return rec, runErr
 			}
-			return rec, err
+			return rec, previewPathsInError(err)
 		}
 	}
 	return rec, runErr
@@ -463,19 +463,30 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 	specDirs := slices.Clone(rec.specDirs)
 	for _, dir := range rec.specDirs {
 		if !filepath.IsAbs(dir) {
-			specDirs = append(specDirs, filepath.ToSlash(config.ResolveSourcePath(project, dir)))
+			specDirs = append(specDirs, filepath.ToSlash(importPreviewProjectFile(project, dir)))
 		}
 	}
 	sums := readStateFile(project).SpecFileSums
 	for path, sum := range maps.Clone(sums) {
 		if !filepath.IsAbs(filepath.FromSlash(path)) {
-			sums[filepath.ToSlash(config.ResolveSourcePath(project, path))] = sum
+			path = filepath.ToSlash(importPreviewProjectFile(project, filepath.FromSlash(path)))
+			sums[path] = sum
+		}
+		if copied := importSourceCopyPath(filepath.FromSlash(path)); copied != "" {
+			sums[filepath.ToSlash(copied)] = sum
+		}
+	}
+	// A relative source outside the project keeps its relative path in
+	// the copy, where it names the source's copy.
+	for _, c := range importSourceCopies {
+		if !c.project {
+			specDirs = append(specDirs, specPathForms(c.shadow)...)
 		}
 	}
 	for path, e := range byPath {
 		native := filepath.FromSlash(path)
 		after, afterErr := readRegular(importPreviewSourcePath(config.ResolveSourcePath(shadow, native)))
-		before, err := readImportPreviewBefore(project, config.ResolveSourcePath(project, native), specDirs)
+		before, err := readImportPreviewBefore(project, importPreviewProjectFile(project, native), specDirs)
 		if _, refused := errors.AsType[*config.LinkRefusal](err); refused {
 			return importPreview{}, err
 		}
@@ -492,7 +503,7 @@ func buildImportPreview(project, shadow string, rec *importRecorder) (importPrev
 		case err == nil:
 			e.existed, e.before = true, before
 		case errors.Is(err, fs.ErrNotExist):
-			if info, linkErr := os.Lstat(config.ResolveSourcePath(project, native)); linkErr == nil && info.Mode()&os.ModeSymlink != 0 {
+			if info, linkErr := os.Lstat(importPreviewProjectFile(project, native)); linkErr == nil && info.Mode()&os.ModeSymlink != 0 {
 				return importPreview{}, fmt.Errorf("%s: %w", path, err)
 			}
 		case !errors.Is(err, fs.ErrNotExist):

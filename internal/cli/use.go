@@ -532,7 +532,10 @@ func hasOwnConfig(cfg *config.Config, target string) bool {
 	if path == "" {
 		return false
 	}
-	data, err := os.ReadFile(path)
+	data, err := readBounded(path)
+	if _, big := errors.AsType[*config.FileTooLargeError](err); big {
+		return true
+	}
 	return err == nil && strings.TrimSpace(string(data)) != "" && !header.Has(string(data))
 }
 
