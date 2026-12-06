@@ -85,14 +85,23 @@ func TestReadImportedFile_RefusesAFileBelowABrokenGitEntry(t *testing.T) {
 	}
 }
 
-// The allow list lifts the refusal even where Git cannot name the
-// repository holding the file.
-func TestReadImportedFile_ReadsAnAllowedFileBelowABrokenGitEntry(t *testing.T) {
+// The allow list lifts the outside-every-repository refusal even where
+// Git cannot name the repository holding the file. The ignore check that
+// follows still refuses where this Git fails on the broken entry, as
+// Git 2.56 does.
+func TestReadImportedFile_AllowsAFileBelowABrokenGitEntry(t *testing.T) {
 	project, outside := outsideWorkTreeProject(t)
 	writeFile(t, filepath.Join(filepath.Dir(outside), ".git"), "gitdir: /nowhere/.git/worktrees/gone\n")
 	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: [../outside]\n")
 
-	if data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), "."); err != nil || string(data) != "API_KEY=abc\n" {
-		t.Fatalf("want the allowed file read, got %q, %v", data, err)
+	data, err := ReadImportedFile(filepath.Join("..", "outside", "creds"), ".")
+	if err == nil {
+		if string(data) != "API_KEY=abc\n" {
+			t.Fatalf("want the allowed file read, got %q", data)
+		}
+		return
+	}
+	if strings.Contains(err.Error(), OutsideFoldersKey) || !strings.Contains(err.Error(), "Git could not check") {
+		t.Fatalf("want the file read or the Git failure named, got %v", err)
 	}
 }
