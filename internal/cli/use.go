@@ -84,21 +84,16 @@ func newUseCmd() *cobra.Command {
 			if err := checkUseConfigLoads("."); err != nil {
 				return err
 			}
-			lock, err := openProjectLock(".", "use")
+			lock, undoLock, err := acquireUndoableLedgerLock(".", "use")
 			if err != nil {
 				return err
 			}
 			defer func() { _ = lock.Close() }()
-			if err := readLedger(".").refuseNewer(); err != nil {
-				return err
-			}
 			appliedPacks, err := liveAppliedPackNames(".")
 			if err != nil {
-				return err
+				return errors.Join(err, undoLock())
 			}
-			if err := ensureManagedGitignore("."); err != nil {
-				return fmt.Errorf("ignore project lock: %w", err)
-			}
+			_, _, noConfig := config.ResolveConfigPath(".")
 			// The targets before this run, none when it starts the project.
 			var before []string
 			if cfg, err := config.Load("."); err == nil {
@@ -106,6 +101,11 @@ func newUseCmd() *cobra.Command {
 			}
 			added, imported, err := useTools(cmd, tools)
 			if err != nil {
+				// A start refused before it wrote the project takes back
+				// what the lock wrote, as its dry run writes nothing.
+				if _, _, still := config.ResolveConfigPath("."); noConfig != nil && still != nil {
+					return errors.Join(err, undoLock())
+				}
 				return err
 			}
 			if len(appliedPacks) > 0 {
@@ -228,7 +228,9 @@ func useTools(cmd *cobra.Command, tools []string) (added, imported []string, err
 	if len(added) > 0 {
 		// The local file's targets win over the committed list, so a
 		// tool added to the committed list would never sync.
-		if localSetsTargets() {
+		if sets, err := localSetsTargets(); err != nil {
+			return nil, nil, err
+		} else if sets {
 			return nil, nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, filepath.Base(path), strings.Join(added, ", "))
 		}
 		if err := refuseUnmanagedImport(cfg, added, false); err != nil {
@@ -339,18 +341,27 @@ func refuseUnmanagedImport(cfg *config.Config, added []string, newProject bool) 
 }
 
 // localSetsTargets reports whether agnostic-ai.local.yaml sets targets.
-func localSetsTargets() bool {
-	data, err := os.ReadFile(config.LocalOverrideFileName)
+func localSetsTargets() (bool, error) {
+	// The loader's read, on the loader's terms, so a pipe is refused in
+	// its words, not waited on.
+	if !config.PersonalConfigPresent(config.LocalOverrideFileName) {
+		return false, nil
+	}
+	data, err := config.ReadConfigFile(".", config.LocalOverrideFileName)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("load config: %w", err)
+	}
+	// A file that is not YAML is refused here, in the loader's words,
+	// before use writes the project. Any other shape is the loader's to
+	// refuse.
+	var doc any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false, fmt.Errorf("load config: %w", errs.Coded(errs.CodeConfigDecode, "parse %s: %w", config.LocalOverrideFileName, errs.YAMLLine(err, data)))
 	}
 	// Key presence, not value: `targets: null` still replaces the list.
-	var local map[string]any
-	if yaml.Unmarshal(data, &local) != nil {
-		return false
-	}
+	local, _ := doc.(map[string]any)
 	_, ok := local["targets"]
-	return ok
+	return ok, nil
 }
 
 // refuseNestedProject stops a command from starting a second project
@@ -417,7 +428,9 @@ func enclosingProject(dir string) (string, bool) {
 // tools, then imports everything the project already has. It returns
 // the tools it imported.
 func startProject(cmd *cobra.Command, tools []string) (imported []string, err error) {
-	if localSetsTargets() {
+	if sets, err := localSetsTargets(); err != nil {
+		return nil, err
+	} else if sets {
 		return nil, fmt.Errorf("%s sets targets, which win over %s; add %s there", config.LocalOverrideFileName, config.ConfigFileName, strings.Join(tools, ", "))
 	}
 	// A start that leaves no config takes back the state file it made, so
