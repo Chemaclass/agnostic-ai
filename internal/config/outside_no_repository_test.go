@@ -111,8 +111,12 @@ func TestCheckInsideRepository_ReadsTheUserLocalConfigAndRelativeEntries(t *test
 // either, and only the user list allows the read.
 func TestReadImportedFile_IgnoresTheProjectListOfAnArchiveWithGit(t *testing.T) {
 	for name, git := range map[string]func(t *testing.T, project string){
-		"git init": func(t *testing.T, project string) { gitRun(t, project, "init", "-q") },
+		"git init": func(t *testing.T, project string) {
+			t.Helper()
+			gitRun(t, project, "init", "-q")
+		},
 		"bare .git entries": func(t *testing.T, project string) {
+			t.Helper()
 			writeFile(t, filepath.Join(project, ".git", "HEAD"), "ref: refs/heads/main\n")
 			for _, dir := range []string{"objects", "refs"} {
 				if err := os.MkdirAll(filepath.Join(project, ".git", dir), 0o755); err != nil {
@@ -121,6 +125,7 @@ func TestReadImportedFile_IgnoresTheProjectListOfAnArchiveWithGit(t *testing.T) 
 			}
 		},
 		"inside another repository": func(t *testing.T, project string) {
+			t.Helper()
 			gitRun(t, filepath.Dir(filepath.Dir(project)), "init", "-q")
 		},
 	} {
