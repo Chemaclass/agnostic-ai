@@ -15,10 +15,13 @@ import (
 // writes the project, with the words its dry run ends with (#4854,
 // #4856).
 func TestUse_RefusesAnInvalidPersonalConfigBeforeItWrites(t *testing.T) {
-	for name, tc := range map[string]struct{ local, want string }{
-		"not yaml":    {"targets: [\n", "parse " + config.LocalOverrideFileName},
-		"wrong shape": {"sync: 5\n", config.LocalOverrideFileName + ":1: sync: expected a map"},
-		"unknown key": {"nope: 5\n", "nope"},
+	for name, tc := range map[string]struct{ local, want, claudeMD string }{
+		"not yaml":      {local: "targets: [\n", want: "parse " + config.LocalOverrideFileName},
+		"wrong shape":   {local: "sync: 5\n", want: config.LocalOverrideFileName + ":1: sync: expected a map"},
+		"unknown key":   {local: "nope: 5\n", want: "nope"},
+		"wrong version": {local: "version: 2\n", want: "version: 2"},
+		"bad mode":      {local: "on-unsupported: loud\n", want: "on-unsupported"},
+		"unmanaged":     {local: "sync:\n  unmanaged: [CLAUDE.md]\n", want: "CLAUDE.md is in sync.unmanaged", claudeMD: "Hand written.\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var errs [2]error
@@ -29,6 +32,9 @@ func TestUse_RefusesAnInvalidPersonalConfigBeforeItWrites(t *testing.T) {
 				gitInit(t, root)
 				writeFile(t, filepath.Join(root, ".claude", "rules", "r.md"), "A rule.\n")
 				writeFile(t, filepath.Join(root, config.LocalOverrideFileName), tc.local)
+				if tc.claudeMD != "" {
+					writeFile(t, filepath.Join(root, "CLAUDE.md"), tc.claudeMD)
+				}
 				_, errs[i] = useOutput(t, args...)
 				written := []string{config.ConfigFileName, filepath.Join(".agnostic-ai", "AGNOSTIC_AI.md"), filepath.Join(".agnostic-ai", "rules")}
 				if runtime.GOOS != "windows" {

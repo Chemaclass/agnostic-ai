@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// CheckPlannedConfig gives the verdict and the words Load gives once the
+// LoadPlanned gives the verdict and the words Load gives once the
 // planned base is written, for a personal config Load refuses and for
 // one it accepts.
-func TestCheckPlannedConfig_GivesLoadsVerdict(t *testing.T) {
+func TestLoadPlanned_GivesLoadsVerdict(t *testing.T) {
 	base := "version: 1\ntargets: [claude]\nbuiltins: [handoff]\n"
 	for name, local := range map[string]string{
 		"not yaml":           "targets: [\n",
@@ -28,7 +28,7 @@ func TestCheckPlannedConfig_GivesLoadsVerdict(t *testing.T) {
 			if local != "-" {
 				writeFile(t, filepath.Join(root, LocalOverrideFileName), local)
 			}
-			planned := CheckPlannedConfig(".", []byte(base))
+			_, planned := LoadPlanned(".", []byte(base))
 			if _, err := os.Stat(ConfigFileName); err == nil {
 				t.Fatalf("the check wrote %s", ConfigFileName)
 			}

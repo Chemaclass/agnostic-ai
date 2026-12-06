@@ -466,8 +466,14 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	// The load after the scaffold, run first, so a personal config it
 	// refuses stops use before it writes the project.
 	planned := renderConfig(opts.Base, opts.Targets, opts.GitignoreEnabled, opts.Version, opts.MemoryEnabled)
-	if err := config.CheckPlannedConfig(".", []byte(planned)); err != nil {
+	plannedCfg, err := config.LoadPlanned(".", []byte(planned))
+	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
+	}
+	// agnostic-ai.local.yaml can list an instructions file as unmanaged
+	// before the project exists.
+	if err := refuseUnmanagedImport(plannedCfg, targets, true); err != nil {
+		return nil, err
 	}
 	if err := setPendingImports(targets); err != nil {
 		return nil, err
@@ -482,11 +488,6 @@ func startProject(cmd *cobra.Command, tools []string) (imported []string, err er
 	cfg, err := config.Load(".")
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
-	}
-	// agnostic-ai.local.yaml can list an instructions file as unmanaged
-	// before the project exists.
-	if err := refuseUnmanagedImport(cfg, targets, true); err != nil {
-		return nil, errors.Join(err, atomicfile.Remove(config.ConfigFileName), setPendingImports(nil))
 	}
 	if release, stable := stableReleaseVersion(cmd.Root().Version); stable && !gitignoreOn && outputFor(cmd).verbosity >= levelDefault {
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), requiresExactPinNote(release))

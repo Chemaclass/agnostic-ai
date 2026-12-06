@@ -592,20 +592,20 @@ func LoadWithSources(root string) (*Config, []string, error) {
 	return loadFiles(root, files)
 }
 
-// CheckPlannedConfig returns the error Load would return once base is
-// root's agnostic-ai.yaml, without writing it, so a command that starts a
+// LoadPlanned returns what Load would return once base is root's
+// agnostic-ai.yaml, without writing it, so a command that starts a
 // project can refuse the personal config before its first write.
-func CheckPlannedConfig(root string, base []byte) error {
+func LoadPlanned(root string, base []byte) (*Config, error) {
 	files := []*configFile{{path: filepath.Join(root, ConfigFileName), data: base}}
 	local, err := readPersonalConfigFile(root, filepath.Join(root, LocalOverrideFileName))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if local != nil {
 		files = append(files, local)
 	}
-	_, _, err = loadFiles(root, files)
-	return err
+	cfg, _, err := loadFiles(root, files)
+	return cfg, err
 }
 
 // loadFiles checks, merges and validates the config files of the project
