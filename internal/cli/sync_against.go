@@ -840,6 +840,9 @@ func (t *againstTree) ignored(paths []string) (map[string]bool, error) {
 	}
 	// --no-index skips the index lookup that costs most of the run; a
 	// tracked path is never ignored, which the filter below keeps.
+	if err := gitquery.ExcludeFileProblem("."); err != nil {
+		return nil, err
+	}
 	cmd := exec.Command("git", gitquery.Args("check-ignore", "--no-index", "-z", "--stdin")...)
 	cmd.Env = isolatedGitEnv()
 	cmd.Stdin = &stdin
@@ -950,6 +953,9 @@ func (t *againstTree) trackedUnmanaged(cfg *config.Config) ([]unmanagedFinding, 
 	for _, p := range paths {
 		stdin.WriteString(p)
 		stdin.WriteByte(0)
+	}
+	if err := gitquery.ExcludeFileProblem("."); err != nil {
+		return nil, err
 	}
 	cmd := exec.Command("git", gitquery.Args("check-ignore", "--no-index", "-z", "--stdin")...)
 	cmd.Env = isolatedGitEnv()
