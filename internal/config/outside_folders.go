@@ -25,9 +25,10 @@ const OutsideFoldersKey = "sync.allow-outside-folders"
 // overlays folder at the user's own files, which sync would copy into
 // generated files. A repository cannot commit that list for the user, so
 // a tracked agnostic-ai.local.yaml allows nothing. Git is asked only for
-// a path that leaves the project. Without a repository nothing is
-// refused; when Git fails to name the top folder, a path outside the
-// project is. A path that does not exist is left to the read.
+// a path that leaves the project. Without a repository only the
+// user-level config can allow a path outside the project folder (see
+// checkUserAllows); when Git fails to name the top folder, a path outside
+// the project is refused. A path that does not exist is left to the read.
 func CheckInsideRepository(root, path string) error {
 	return checkInside(root, path, "read", nil)
 }
@@ -111,7 +112,8 @@ func checkInsideRepository(verb, name, root, abs string, present bool, reads fun
 	}
 	top, found, err := gitquery.RepositoryTop(root)
 	if !found {
-		return nil
+		_, link, _ := resolvePath(abs, realRoot)
+		return checkUserAllows(verb, name, abs, real, trustFolder(real, link))
 	}
 	if err != nil {
 		return refuseRead(name, "refusing to %s %s: it leads to %s, outside the project, and Git could not name the top folder of the repository to check it against; fix this Git error, then run the command again: %v", verb, name, real, err)
@@ -227,14 +229,14 @@ func trustFolder(real, link string) string {
 
 // outsideFolders returns the folders agnostic-ai.local.yaml of the
 // project at root lists under OutsideFoldersKey, with their links
-// followed. note explains, for a refusal, why a list on disk counts for
-// nothing.
+// followed, for a project inside a Git repository: without one the list
+// counts for nothing (see checkUserAllows). note explains, for a refusal,
+// why a list on disk counts for nothing.
 func outsideFolders(root string) (folders []string, note string) {
 	path := filepath.Join(root, LocalOverrideFileName)
 	if _, err := os.Lstat(path); err != nil {
 		return nil, ""
 	}
-	// Without a repository no commit can hold the file.
 	tracked := false
 	_, found, err := gitquery.RepositoryTop(root)
 	if found && err == nil {
@@ -289,4 +291,80 @@ func validateOutsideFolders(folders []string, base map[string]any, basePath, sou
 		}
 	}
 	return nil
+}
+
+// UserSourceHome returns the user-level source folder: $AGNOSTIC_AI_HOME,
+// or .agnostic-ai in the home folder.
+func UserSourceHome() (string, error) {
+	if home := os.Getenv("AGNOSTIC_AI_HOME"); home != "" {
+		return filepath.Abs(home)
+	}
+	user, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(user, SourceBaseDir), nil
+}
+
+// checkUserAllows refuses abs, named name, which leads to real outside
+// the folder of a project in no Git repository, unless the user's own
+// config lists a folder holding it under OutsideFoldersKey. There no
+// commit can mark agnostic-ai.local.yaml as the project's, so a project
+// handed over as an archive could carry one that lists the user's
+// folders; the user-level config is one it cannot carry.
+func checkUserAllows(verb, name, abs, real, trust string) error {
+	allowed, file, note := userOutsideFolders()
+	for _, folder := range allowed {
+		if isWithin(folder, real) {
+			return nil
+		}
+	}
+	where := " is"
+	if real != abs {
+		where = " leads to " + real + ", which is"
+	}
+	return refuseRead(name, "refusing to %s %s: it%s outside the project folder, and the project is in no Git repository, so only your own config can allow it; if you trust %s, list it under %s in %s%s", verb, name, where, trust, OutsideFoldersKey, file, note)
+}
+
+// userOutsideFolders returns the folders the user-level configs list
+// under OutsideFoldersKey, resolved, the file a refusal names, and a
+// note on an entry that names nothing. An entry is a full path or one
+// relative to the user-level folder; one starting with ~ names nothing,
+// since sync does not expand it.
+func userOutsideFolders() (folders []string, file, note string) {
+	home, err := UserSourceHome()
+	if err != nil {
+		return nil, filepath.Join("$AGNOSTIC_AI_HOME", ConfigFileName), ""
+	}
+	file = filepath.Join(home, ConfigFileName)
+	for _, path := range []string{file, filepath.Join(home, "local", ConfigFileName)} {
+		data, err := ReadRegularFile(path, MaxFileBytes)
+		if err != nil {
+			continue
+		}
+		var user struct {
+			Sync struct {
+				AllowOutsideFolders []string `yaml:"allow-outside-folders"`
+			} `yaml:"sync"`
+		}
+		if yaml.Unmarshal(data, &user) != nil {
+			continue
+		}
+		for _, entry := range user.Sync.AllowOutsideFolders {
+			if strings.HasPrefix(entry, "~") {
+				note = " (" + path + " lists " + entry + ", which starts with ~; sync does not expand it, so write the full path)"
+				continue
+			}
+			if strings.TrimSpace(entry) == "" {
+				continue
+			}
+			if !filepath.IsAbs(entry) {
+				entry = filepath.Join(home, entry)
+			}
+			if real, _, err := resolvePath(entry, ""); err == nil {
+				folders = append(folders, real)
+			}
+		}
+	}
+	return folders, file, note
 }
