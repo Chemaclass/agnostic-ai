@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -166,7 +167,33 @@ func TestLoad_RefusesOutsideFoldersInTheSharedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() {
+		if err := os.WriteFile(filepath.Join(root, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [~/specs]\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "full path") {
+			t.Fatalf("want a ~ entry refused, got %v", err)
+		}
+	}()
 	if got := cfg.Sync.AllowOutsideFolders; len(got) != 1 || got[0] != "../x" {
 		t.Fatalf("allow-outside-folders = %v", got)
+	}
+}
+
+// Where Git runs but cannot name the top folder, as in a repository
+// another user owns, a path outside the project is refused with Git's
+// own message, which holds the remedy.
+func TestCheckInsideRepository_RefusesWithGitsMessageWhenGitFails(t *testing.T) {
+	project, sibling, _ := outsideRepo(t)
+	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+	gitquery.Reset()
+	t.Cleanup(gitquery.Reset)
+
+	err := CheckInsideRepository(project, sibling)
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok || !strings.Contains(err.Error(), "safe.directory") {
+		t.Fatalf("want a refusal naming Git's remedy, got %v", err)
+	}
+	if err := CheckInsideRepository(project, filepath.Join(project, "missing-but-inside")); err != nil {
+		t.Fatalf("a path inside the project needs no Git: %v", err)
 	}
 }

@@ -353,6 +353,12 @@ func RepositoryTop(dir string) (top string, found bool, err error) {
 	}
 	l, err := LayoutAt(abs)
 	if err != nil {
+		// Git's message holds the remedy, such as the safe.directory line.
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			if msg := strings.Join(strings.Fields(string(exit.Stderr)), " "); msg != "" {
+				return "", true, fmt.Errorf("%w: %s", err, msg)
+			}
+		}
 		return "", true, err
 	}
 	if !l.HasToplevel {

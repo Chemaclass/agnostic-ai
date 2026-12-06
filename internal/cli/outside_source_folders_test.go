@@ -168,3 +168,22 @@ func markerUnder(t *testing.T, root string) bool {
 	})
 	return found
 }
+
+// A use preview runs in a copy with no repository; a full path outside
+// that copy is still checked against the project's repository, so the
+// preview stops where the real run stops.
+func TestUseDryRun_StopsOnAFullExecPoliciesPathOutsideTheRepository(t *testing.T) {
+	root, outside := outsideFolderProject(t)
+	useDryRunProject(t)
+	testutil.Chdir(t, root)
+	silence(t)
+	writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [claude]\noutputs:\n  codex:\n    exec-policies-file: "+filepath.Join(outside, "policies", "exec-policies.yaml")+"\n")
+
+	out, err := useOutput(t, "use", "codex", "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey) {
+		t.Fatalf("want the preview to stop on the outside file, got %v\n%s", err, out)
+	}
+	if strings.Contains(out, linkedMarker) {
+		t.Fatalf("the preview shows the outside file:\n%s", out)
+	}
+}

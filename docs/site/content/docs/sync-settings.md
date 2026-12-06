@@ -199,7 +199,7 @@ sync:
 
 Folders outside the project's Git repository that sync may read. Sync stops on a source folder, a spec file, an overlay, an instructions file or an `outputs.codex.exec-policies-file` that leads outside the repository, whether a `sources` path, a full path, or a linked `.agnostic-ai`, `.agnostic-ai/local`, `.agnostic-ai/overlays` or pack folder takes it there. A cloned repository could otherwise point one at your own files, and sync would copy them into generated files. The message names the path, where it leads, and this key.
 
-List each folder you trust, relative to the project or as a full path; `~` is not expanded. A path inside a listed folder loads.
+List each folder you trust, relative to the project or as a full path. An entry starting with `~` fails config load, since sync does not expand it. A path inside a listed folder loads.
 
 ```yaml
 # agnostic-ai.local.yaml

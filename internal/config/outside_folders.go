@@ -36,24 +36,29 @@ func CheckInsideRepository(root, path string) error {
 	if err != nil {
 		return err
 	}
-	if original, ok := previewProjectPath(abs); ok {
-		// A preview copy has no repository and holds a plain folder where
-		// the project holds a link, so the project's own path is checked.
-		projectRoot, rootOK := previewProjectPath(absRoot)
-		if _, err := os.Lstat(original); err != nil || !rootOK {
-			return nil
+	// A preview copy has no repository, so the project it copies answers:
+	// for a path the copy holds, the project's own path, since the copy
+	// holds a plain folder where the project holds a link, even before the
+	// run the preview plans creates it; for a path outside the copy, the
+	// path itself.
+	if projectRoot, ok := previewProjectPath(absRoot); ok {
+		name, target, present := path, abs, true
+		if original, inCopy := previewProjectPath(abs); inCopy {
+			if _, err := os.Stat(abs); err != nil {
+				return nil
+			}
+			target, present = original, false
+			if filepath.IsAbs(path) {
+				name = original
+			}
 		}
-		name := path
-		if filepath.IsAbs(path) {
-			name = original
-		}
-		err := checkInsideRepository(name, projectRoot, original)
+		err := checkInsideRepository(name, projectRoot, target, present)
 		if _, refused := errors.AsType[*LinkRefusal](err); refused {
 			return err
 		}
 		return nil
 	}
-	return checkInsideRepository(path, absRoot, abs)
+	return checkInsideRepository(path, absRoot, abs, true)
 }
 
 // previewProjectPath returns the project path abs stands for when it lies
@@ -65,12 +70,14 @@ func previewProjectPath(abs string) (string, bool) {
 	return gitquery.ProjectPath(abs)
 }
 
-func checkInsideRepository(name, root, abs string) error {
+// checkInsideRepository is CheckInsideRepository for abs, named name in
+// a refusal. present leaves a path that does not exist to the read.
+func checkInsideRepository(name, root, abs string, present bool) error {
 	real, _, err := resolvePath(abs, "")
 	if err != nil {
 		return refuseRead(name, "refusing to read %s: %v", name, err)
 	}
-	if _, err := os.Stat(real); err != nil {
+	if _, err := os.Stat(real); err != nil && present {
 		return nil
 	}
 	realRoot, _, err := resolvePath(root, "")
@@ -100,7 +107,28 @@ func checkInsideRepository(name, root, abs string) error {
 			return nil
 		}
 	}
-	return refuseRead(name, "refusing to read %s: it leads to %s, outside the Git repository at %s; if you trust that folder, list it under %s in %s%s", name, real, top, OutsideFoldersKey, LocalOverrideFileName, note)
+	_, link, _ := resolvePath(abs, realRoot)
+	where := " is"
+	if real != abs {
+		where = " leads to " + real + ", which is"
+	}
+	return refuseRead(name, "refusing to read %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, where, top, trustFolder(real, link), OutsideFoldersKey, LocalOverrideFileName, note)
+}
+
+// trustFolder is the folder a refusal of real asks the user to list: the
+// target of link, the first link along the path inside the project, so a
+// linked personal or spec folder is listed once rather than one source
+// folder at a time. A file stands for the folder holding it.
+func trustFolder(real, link string) string {
+	if link != "" {
+		if target, _, err := resolvePath(link, ""); err == nil {
+			real = target
+		}
+	}
+	if info, err := os.Stat(real); err == nil && !info.IsDir() {
+		return filepath.Dir(real)
+	}
+	return real
 }
 
 // outsideFolders returns the folders agnostic-ai.local.yaml of the
@@ -156,6 +184,9 @@ func validateOutsideFolders(folders []string, base map[string]any, basePath, sou
 	for _, folder := range folders {
 		if strings.TrimSpace(folder) == "" || strings.ContainsAny(folder, "\r\n") {
 			return errs.Coded(errs.CodeConfigDecode, "%s: %s: %q is not a folder path; write one path per entry", source, OutsideFoldersKey, folder)
+		}
+		if strings.HasPrefix(folder, "~") {
+			return errs.Coded(errs.CodeConfigDecode, "%s: %s: %q starts with ~, which sync does not expand; write the full path", source, OutsideFoldersKey, folder)
 		}
 	}
 	return nil

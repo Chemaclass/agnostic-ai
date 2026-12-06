@@ -125,6 +125,7 @@ func TestUseDryRun_EndsAsTheRealRunOnNestedSourcesHoldingTheProject(t *testing.T
 				testutil.Chdir(t, root)
 				skills := strings.ReplaceAll(tc.skills, "<a>", filepath.ToSlash(a))
 				writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ..\n  skills: "+skills+"\n")
+				writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: ["+filepath.ToSlash(a)+"]\n")
 				writeFile(t, "AGENTS.md", "# Notes\n")
 				writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
 				writeFile(t, filepath.Join(a, "hold", "keep.md"), "Keep.\n")
@@ -189,22 +190,33 @@ func TestImportPreview_KeepsAnImportedSpecInARelativeSourceOutsideTheProject(t *
 }
 
 func TestUseDryRun_EndsAsTheRealRunOnARelativeSourceOutsideTheProject(t *testing.T) {
-	var errs [2]error
-	var outs [2]string
-	for i, args := range [][]string{{"use", "claude", "--dry-run"}, {"use", "claude"}} {
-		useDryRunProject(t)
-		silence(t)
-		isolateGit(t)
-		root := filepath.Join(t.TempDir(), "project")
-		gitInit(t, root)
-		testutil.Chdir(t, root)
-		writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n")
-		writeFile(t, "AGENTS.md", "# Notes\n")
-		writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
-		outs[i], errs[i] = useOutput(t, args...)
-	}
-	if errs[0] != nil || errs[1] != nil {
-		t.Fatalf("the dry run ends with %v, the real run with %v\n%s", errs[0], errs[1], outs[0])
+	for _, allowed := range []bool{true, false} {
+		var errs [2]error
+		var outs [2]string
+		for i, args := range [][]string{{"use", "claude", "--dry-run"}, {"use", "claude"}} {
+			useDryRunProject(t)
+			silence(t)
+			isolateGit(t)
+			root := filepath.Join(t.TempDir(), "project")
+			gitInit(t, root)
+			testutil.Chdir(t, root)
+			writeFile(t, config.ConfigFileName, "version: 1\ntargets: [gemini]\nsources:\n  rules: ../shared/rules\n")
+			if allowed {
+				writeFile(t, config.LocalOverrideFileName, "sync:\n  allow-outside-folders: [../shared]\n")
+			}
+			writeFile(t, "AGENTS.md", "# Notes\n")
+			writeFile(t, ".claude/rules/foo.md", "Rule foo\n")
+			outs[i], errs[i] = useOutput(t, args...)
+		}
+		if allowed && (errs[0] != nil || errs[1] != nil) {
+			t.Fatalf("the dry run ends with %v, the real run with %v\n%s", errs[0], errs[1], outs[0])
+		}
+		// Outside the repository and not allowed, both stop on the folder.
+		for i, err := range errs {
+			if !allowed && (err == nil || !strings.Contains(err.Error(), config.OutsideFoldersKey)) {
+				t.Fatalf("run %d without the folder allowed: %v\n%s", i, err, outs[i])
+			}
+		}
 	}
 }
 
