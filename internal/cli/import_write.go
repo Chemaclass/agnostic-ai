@@ -146,7 +146,10 @@ func restrictImportWrites(root string, sources config.Sources) (func(), error) {
 		if err != nil {
 			return nil, fmt.Errorf("resolve %s: %w", path, err)
 		}
-		roots = append(roots, resolveImportSourceExisting(abs))
+		// Kept as written: importWriteTarget resolves it, in a preview at
+		// the folder of the project it stands for, as the copy may hold
+		// a link where the project's link leads.
+		roots = append(roots, abs)
 	}
 	prior := importWriteRoots
 	importWriteRoots = roots

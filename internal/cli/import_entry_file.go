@@ -51,6 +51,7 @@ func dirInside(root, path string) bool {
 	if err != nil {
 		return false
 	}
+	root, abs = asInProject(root, abs)
 	resolved, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		return false

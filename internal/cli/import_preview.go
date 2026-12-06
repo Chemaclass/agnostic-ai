@@ -21,6 +21,7 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
+	"github.com/chemaclass/agnostic-ai/internal/spec"
 )
 
 // importPreviewDirPrefix names the temporary project copy an import
@@ -784,6 +785,9 @@ type previewKeep struct {
 	// named are the paths an importer opens by name, without listing
 	// the folder that holds them (see importNamedPaths).
 	named []string
+	// outsideSources are the source directories outside the project,
+	// their links resolved: the import writes there.
+	outsideSources []string
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -839,6 +843,8 @@ func importPreviewKeeps(project string) previewKeep {
 	for _, dir := range sourceDirsByKind(cfg.Sources) {
 		if p := add(dir); p != "" {
 			keep.specDirs = append(keep.specDirs, p)
+		} else if filepath.IsAbs(dir) {
+			keep.outsideSources = append(keep.outsideSources, resolveImportSourceExisting(dir))
 		}
 	}
 	for _, t := range allTargets {
@@ -846,6 +852,10 @@ func importPreviewKeeps(project string) previewKeep {
 			tool(a.Location)
 			add(a.Location)
 		}
+	}
+	add(cfg.Gitignore.Path)
+	for _, dir := range ruleScopeDirs(projectAbs, cfg) {
+		add(dir)
 	}
 	keep.paths = slices.Sorted(maps.Keys(paths))
 	named := map[string]bool{}
@@ -856,6 +866,51 @@ func importPreviewKeeps(project string) previewKeep {
 	}
 	keep.named = slices.Sorted(maps.Keys(named))
 	return keep
+}
+
+// ruleScopeDirs lists the folders a rule may scope its output to: each
+// folder below a rules folder and each frontmatter `scope`. The sync pass
+// writes there, so a folder link on the way is held as a copy. Extra
+// names only cost a copy; files that are not regular are not opened.
+func ruleScopeDirs(project string, cfg *config.Config) []string {
+	roots := []string{
+		filepath.Join(project, config.SourceBaseDir, "rules"),
+		filepath.Join(project, config.SourceBaseDir, "local", "rules"),
+	}
+	if dir := cfg.Sources.Rules; dir != "" {
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(project, dir)
+		}
+		roots = append(roots, dir)
+	}
+	var out []string
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil //nolint:nilerr // an unreadable folder names no scope
+			}
+			if d.IsDir() {
+				if rel, err := filepath.Rel(root, path); err == nil && rel != "." {
+					out = append(out, rel)
+				}
+				return nil
+			}
+			if !d.Type().IsRegular() || !strings.HasSuffix(d.Name(), ".md") {
+				return nil
+			}
+			data, err := config.ReadRegularFile(path, 1<<20)
+			if err != nil {
+				return nil //nolint:nilerr // an unreadable rule names no scope
+			}
+			if _, meta, _, err := spec.SplitFrontmatter(data); err == nil {
+				if scope, ok := meta["scope"].(string); ok {
+					out = append(out, scope)
+				}
+			}
+			return nil
+		})
+	}
+	return out
 }
 
 // importNamedPaths lists the paths the importers open by name. An
@@ -1407,6 +1462,11 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 		}
 		return c.copyFile(resolved, target, info)
 	}
+	if !c.detached && !c.sourceCopy {
+		if rel, err := filepath.Rel(c.dstRoot, target); err == nil && !c.writtenThrough(filepath.ToSlash(rel), resolved) {
+			return c.linkToRealFolder(resolved, target, outside)
+		}
+	}
 	c.noteLink(target)
 	if copied, ok := c.dirs[resolved]; ok {
 		if outside {
@@ -1422,7 +1482,7 @@ func (c previewCopier) copySymlink(link, target string, original fs.FileInfo) er
 	} else {
 		c.visited = map[string]bool{resolved: true}
 	}
-	if locksPreviewCopy && !c.sourceCopy && folderCannotWalk(resolved) {
+	if !c.sourceCopy && (!c.detached || locksPreviewCopy && folderCannotWalk(resolved)) {
 		return c.linkToLockedFolder(resolved, target, info, outside)
 	}
 	if err := os.Mkdir(target, info.Mode().Perm()|0o700); err != nil {
@@ -1634,18 +1694,73 @@ func folderCannotWalk(dir string) bool {
 	return false
 }
 
-// previewLockedFoldersDir holds the copies of folders that a link leads
-// to and that cannot be walked.
+// previewLockedFoldersDir holds the copies of folders that a link of the
+// project leads to inside the project, at a place the copy leaves out.
 const previewLockedFoldersDir = ".agnostic-ai-preview-locked-folders"
 
-// linkToLockedFolder keeps a link to a folder that cannot be walked as a
-// link in the copy: the project's walks list the link and never enter
-// it, so a folder in its place that fails on a walk would stop the
-// preview where the import does not. The folder stands at a name of its
-// own, locked as the walk of the project finds it, and an importer still
-// opens a path through the link by name.
+// previewLinkedFoldersDir holds, beside the copy in its temporary
+// folder, the copies of folders that a link leads to outside the
+// project.
+const previewLinkedFoldersDir = ".agnostic-ai-preview-linked-folders"
+
+// writtenThrough reports whether a run may write through a folder link
+// at rel, a path in the copy, that leads to resolved: it sits in, above
+// or below a spec folder, a source folder, a tool folder or a path the
+// config names, or leads in or above a source folder outside the
+// project. The copy
+// holds such a link as a link to a copy of its folder, which the run may
+// write. Any other folder link leads to the folder itself, which no
+// write in the copy may reach (see atomicfile.GuardWritesOutside).
+func (c previewCopier) writtenThrough(rel, resolved string) bool {
+	for _, source := range c.keep.outsideSources {
+		if _, in := pathBelow(source, resolved); in {
+			return true
+		}
+		if _, in := pathBelow(resolved, source); in {
+			return true
+		}
+	}
+	for _, seg := range strings.Split(rel, "/") {
+		if c.keep.toolDirs[seg] || strings.EqualFold(seg, defaultBaseDir) {
+			return true
+		}
+		for dir := range c.keep.toolDirs {
+			if strings.EqualFold(seg, dir) {
+				return true
+			}
+		}
+	}
+	related := func(k string) bool { return k == rel || strings.HasPrefix(k, rel+"/") || strings.HasPrefix(rel, k+"/") }
+	return slices.ContainsFunc(c.keep.specDirs, related) || slices.ContainsFunc(c.keep.paths, related)
+}
+
+// linkToRealFolder keeps a folder link no run writes through as a link
+// to the folder it leads to, so the copy holds nothing of it: each walk
+// of the copy passes the link by as the walk of the project does, and an
+// importer that opens a path through it reads what the import reads.
+func (c previewCopier) linkToRealFolder(resolved, target string, outside bool) error {
+	c.noteLink(target)
+	if outside {
+		c.noteOutside(target)
+	}
+	return createImportSourceAlias(resolved, target)
+}
+
+// linkToLockedFolder keeps a folder link a run may write through as a
+// link in the copy, to a copy of its folder: the project's walks list the
+// link and never enter it, so a folder in its place would be walked
+// where the import passes it by, and a folder that fails on a walk would
+// stop the preview where the import does not. The copy stands at a name
+// of its own, inside the copy when the link leads into the project and
+// beside it otherwise, so a check of where a path lands answers as in
+// the project, locked as the walk of the project finds it; an importer
+// still opens a path through the link by name.
 func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileInfo, outside bool) error {
 	parent := filepath.Join(c.dstRoot, previewLockedFoldersDir)
+	if outside {
+		// The copy stands at <temp folder>/<project name>.
+		parent = filepath.Join(filepath.Dir(c.dstRoot), previewLinkedFoldersDir)
+	}
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return adapters.TargetError(parent, err)
 	}
@@ -1665,6 +1780,11 @@ func (c previewCopier) linkToLockedFolder(resolved, target string, info fs.FileI
 	c.detached, c.outside = true, c.outside || outside
 	if err := c.copyDir(resolved, holder); err != nil {
 		return err
+	}
+	// A Windows junction needs no symlink right, so a project whose
+	// links are junctions still previews without one.
+	if runtime.GOOS == "windows" {
+		return createImportSourceAlias(holder, target)
 	}
 	to, err := filepath.Rel(filepath.Dir(target), holder)
 	if err != nil {
