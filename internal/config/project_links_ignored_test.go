@@ -15,6 +15,7 @@ import (
 // folder, with a secret in each and a committed notes file.
 func ignoredLinkProject(t *testing.T) string {
 	t.Helper()
+	testutil.HideUserGitSettings(t)
 	project, _ := linkProject(t)
 	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
 		t.Skipf("git init: %v\n%s", err, out)
