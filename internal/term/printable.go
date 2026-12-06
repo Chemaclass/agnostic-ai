@@ -18,11 +18,17 @@ func Printable(s string) string {
 
 // PrintableLines is Printable for text of several lines, such as an error
 // message: each line that needs it is quoted alone, so the line breaks and
-// the tabs of the text stay.
+// the tabs of the text stay. A carriage return before a break stays raw
+// only in text whose every break is a Windows one and which holds no other
+// control; anywhere else it may come from a name, and is quoted.
 func PrintableLines(text string) string {
 	lines := strings.Split(text, "\n")
+	windows := windowsLineBreaks(lines)
 	for i, line := range lines {
-		body, carriage := strings.CutSuffix(line, "\r")
+		body, carriage := line, false
+		if windows && i < len(lines)-1 {
+			body, carriage = strings.CutSuffix(line, "\r")
+		}
 		if probe := strings.ReplaceAll(body, "\t", ""); Printable(probe) != probe {
 			body = Printable(body)
 		}
@@ -32,6 +38,27 @@ func PrintableLines(text string) string {
 		lines[i] = body
 	}
 	return strings.Join(lines, "\n")
+}
+
+// windowsLineBreaks reports whether every break between lines is a
+// Windows one and no line holds another control.
+func windowsLineBreaks(lines []string) bool {
+	if len(lines) < 2 {
+		return false
+	}
+	for i, line := range lines {
+		body, carriage := strings.CutSuffix(line, "\r")
+		if i < len(lines)-1 && !carriage {
+			return false
+		}
+		if i == len(lines)-1 {
+			body = line
+		}
+		if probe := strings.ReplaceAll(body, "\t", ""); Printable(probe) != probe {
+			return false
+		}
+	}
+	return true
 }
 
 // EscapeJSON writes the characters encoding/json leaves raw in a string,
