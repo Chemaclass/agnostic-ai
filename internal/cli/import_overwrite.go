@@ -363,23 +363,35 @@ func lexicalSpecKey(path string) string {
 	return relativeKey(wd, abs)
 }
 
-// physicalJoin joins a relative path to root, from root's resolved form
-// when the path leaves it, since the system resolves ".." from the folder
-// a link leads to. Windows takes ".." from the path as spelled, before it
-// follows any link, so there the join stays lexical. An absolute path
-// stays as it is.
+// physicalJoin joins a relative path to root, from leavingPathBase(root)
+// when the path leaves it. An absolute path stays as it is.
 func physicalJoin(root, path string) string {
 	if filepath.IsAbs(path) {
 		return path
 	}
-	if leavesFolder(path) && runtime.GOOS != "windows" {
-		if abs, err := filepath.Abs(root); err == nil {
-			if real, err := filepath.EvalSymlinks(abs); err == nil {
-				return filepath.Join(real, path)
-			}
-		}
+	if leavesFolder(path) {
+		return filepath.Join(leavingPathBase(root), path)
 	}
 	return filepath.Join(root, path)
+}
+
+// leavingPathBase is the folder the system takes ".." from in a relative
+// path joined to root: root's resolved form, since ".." leads out of the
+// folder a link leads to. Windows takes ".." from the path as spelled,
+// before it follows any link, so there it is root itself.
+func leavingPathBase(root string) string {
+	if runtime.GOOS == "windows" {
+		return root
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return root
+	}
+	real, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return root
+	}
+	return real
 }
 
 // leavesFolder reports whether the relative path climbs out of the folder
