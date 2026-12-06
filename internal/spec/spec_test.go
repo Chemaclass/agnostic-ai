@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -877,5 +878,39 @@ func TestSplitFrontmatter_LooseDelimitersSplitAsBefore(t *testing.T) {
 	}
 	if len(front.meta) != 0 || body != "----\nKeep tests fast.\n" {
 		t.Errorf("meta = %v, body = %q", front.meta, body)
+	}
+}
+
+// A skill folder that is its own clone, or a skills folder that is one,
+// lists no file of its history and makes no skill from it (#4766).
+func TestLoadBundle_LeavesOutTheHistoryOfASkillClone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "SKILL.md"), "---\nname: alpha\n---\nskill body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", "run.sh"), "#!/bin/sh\n")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", ".git", "HEAD"), "ref: refs/heads/main\n")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "alpha", ".git", "refs", "heads", "notes.md"), "---\nname: notes\n---\nnot a skill")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", "SKILL.md"), "---\nname: beta\n---\nbeta body")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", "beta", ".git"), "gitdir: /nowhere\n")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", ".git", "notes", "SKILL.md"), "---\nname: notes\n---\nnot a skill")
+	testutil.WriteFile(t, filepath.Join(dir, "skills", ".git", "notes.md"), "---\nname: notes\n---\nnot a skill")
+
+	b, err := LoadBundle(dir, defaultsForTest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, s := range b.Skills {
+		if s.Assets == nil {
+			t.Fatalf("%s: assets not listed at load", s.Name)
+		}
+		got[s.Name] = []string{}
+		for _, f := range *s.Assets {
+			got[s.Name] = append(got[s.Name], f.Rel)
+		}
+	}
+	want := map[string][]string{"alpha": {"SKILL.md", "run.sh"}, "beta": {"SKILL.md"}}
+	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Errorf("skills and their files = %v, want %v", got, want)
 	}
 }

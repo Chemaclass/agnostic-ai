@@ -763,6 +763,9 @@ type previewKeep struct {
 	// toolDirs are tool folder names such as `.cursor`, kept at any depth
 	// because sync writes scoped output into them.
 	toolDirs map[string]bool
+	// specDirs are the spec folder and the source directories: sync
+	// reads a clone there as specs and leaves out only its history.
+	specDirs []string
 }
 
 // importPreviewKeeps builds the previewKeep of the project.
@@ -774,9 +777,9 @@ func importPreviewKeeps(project string) previewKeep {
 	projectAbs, _ := filepath.Abs(project)
 	paths := map[string]bool{}
 	keep := previewKeep{toolDirs: map[string]bool{}}
-	add := func(p string) {
+	add := func(p string) string {
 		if p == "" {
-			return
+			return ""
 		}
 		if filepath.IsAbs(p) {
 			rel, inside := pathBelow(projectAbs, p)
@@ -784,15 +787,16 @@ func importPreviewKeeps(project string) previewKeep {
 				rel, inside = pathBelow(resolveImportSourceExisting(projectAbs), resolveImportSourceExisting(p))
 			}
 			if !inside {
-				return
+				return ""
 			}
 			p = rel
 		}
 		p = strings.TrimSuffix(filepath.ToSlash(filepath.Clean(p)), "/")
 		if p == "." || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsAny(p, "<>*?[{~$") {
-			return
+			return ""
 		}
 		paths[p] = true
+		return p
 	}
 
 	tool := func(p string) {
@@ -801,7 +805,7 @@ func importPreviewKeeps(project string) previewKeep {
 			add(dir)
 		}
 	}
-	add(config.SourceBaseDir)
+	keep.specDirs = append(keep.specDirs, add(config.SourceBaseDir))
 	// The goose import reads each plugin folder, a Git clone too.
 	add(goosePluginsDir)
 	for _, markers := range targetMarkers {
@@ -810,7 +814,9 @@ func importPreviewKeeps(project string) previewKeep {
 		}
 	}
 	for _, dir := range sourceDirsByKind(cfg.Sources) {
-		add(dir)
+		if p := add(dir); p != "" {
+			keep.specDirs = append(keep.specDirs, p)
+		}
 	}
 	for _, t := range allTargets {
 		for _, a := range adapters.NativeArtifactsFor(t.Name, cfg) {
@@ -1218,12 +1224,15 @@ func (c previewCopier) leavesOut(rel string) bool {
 	return c.tree.skipsDir(rel)
 }
 
-// walkedInFull reports whether an importer walks the folder rel, in a
-// tool folder, in full: below a kept folder under the top level, or a
-// skills or rules folder right in a tool folder, or that folder itself.
-// It walks a Git clone there too and leaves out only its history. A clone
-// elsewhere in a tool folder, such as a worktree, is no import source.
+// walkedInFull reports whether an importer or sync walks the folder rel
+// in full: below a spec folder, below a kept folder under the top level,
+// or a skills or rules folder right in a tool folder, or that folder
+// itself. It walks a Git clone there too and leaves out only its history.
+// A clone elsewhere in a tool folder, such as a worktree, is no source.
 func (c previewCopier) walkedInFull(rel string, segs []string) bool {
+	if slices.ContainsFunc(c.keep.specDirs, func(k string) bool { return strings.HasPrefix(rel, k+"/") }) {
+		return true
+	}
 	if slices.ContainsFunc(c.keep.paths, func(k string) bool { return strings.Contains(k, "/") && strings.HasPrefix(rel, k+"/") }) {
 		return true
 	}
