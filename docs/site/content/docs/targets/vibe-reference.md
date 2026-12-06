@@ -18,12 +18,13 @@ Start with the [Vibe setup](@/docs/targets/vibe.md).
 
 - Agents are written as `agent_type = "subagent"` with inline `instructions`, a description, and an optional `active_model`. A subagent runs on that model only from v3.0.3.
 - `x-vibe.agent_type: agent` keeps a primary profile, selected with `vibe --agent <name>`.
-- Vibe 3.0.3 reserves the name `main` (any case) for hook matching and does not load a file with that name. Sync stops and asks you to rename the agent. Import notes such a file.
+- Vibe 3.0.3 reserves the name `main` (any case) for hook matching and does not load a file with that name. Sync stops and asks you to rename the agent. Import notes such a file. A file named after an approval policy (`ask`, `accept-edits`, `smart-approve`, or `auto-approve`, any case) is not an agent either: Vibe reads it as an override of that policy, and ignores it in a project's `.vibe/agents/` with a config issue. Sync stops on such a name in project and user scope, and import notes such a file. Sync does not write policy overrides.
 - Portable tools map `Bash`, `Read`, `Write`, `Edit`, `Grep` to `bash`, `read_file`, `write_file`, `edit`, `grep`.
 - Tools that cannot be mapped are omitted with a note, and the rest keep the agent restricted. If none can be mapped, sync fails.
 - For Vibe-specific policy use `x-vibe.enabled_tools`, `x-vibe.disabled_tools`, and native `x-vibe.tools` permission tables. From Vibe 3.1.4 an agent file can only narrow a tool to `ask` or `never`: Vibe ignores `permission = "always"`, a tool `allowlist` and `sensitive_patterns` there and lists them as config issues ([release notes](https://github.com/mistralai/mistral-vibe/releases)).
 - Empty `enabled_tools` would allow every tool, so sync rejects it.
-- Portable `readonly` and permission patterns have no mapping. Vibe's `safety` field controls presentation, not access.
+- Portable `readonly` and permission patterns have no mapping.
+- From Vibe 3.1.4 an agent file ignores `safety`, `bypass_tool_permissions` and `permission = "always"`, and Vibe reports each as a config issue. `sync` copies `x-vibe` as written and prints a note when an agent sets one of them. The approval policy decides what runs without asking ([Vibe agents](https://docs.mistral.ai/vibe/code/cli/agents)).
 
 ### Skills
 

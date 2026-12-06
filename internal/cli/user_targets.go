@@ -210,8 +210,8 @@ var userTargets = map[string]userTarget{
 			model: "model", effort: "effortLevel", effortLevel: claude.Adapter{}.SettingsEffortLevels,
 			ignored: claude.UserIgnoredSetting,
 			effortGap: userSurfaceGap{
-				surface: "the effort of Opus 5.5 and later models",
-				reason:  "user-level effortLevel reaches Opus 5, Fable 5.1, and earlier models only; newer models need a level saved per model with /effort",
+				surface: "the effort of Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models",
+				reason:  "user-level effortLevel is ignored for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, and newer models; they need a level saved per model with /effort",
 			},
 			permissionMode:  "permissions.defaultMode",
 			permissionLists: true,

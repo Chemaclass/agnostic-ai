@@ -91,6 +91,50 @@ func TestUserHookRecords_PostAgentKeepsMatch(t *testing.T) {
 	}
 }
 
+func TestEmit_RejectsAgentNamedAfterAnApprovalPolicyInAnyCase(t *testing.T) {
+	for _, name := range []string{"ask", "Ask", "accept-edits", "smart-approve", "auto-approve", "AUTO-APPROVE"} {
+		t.Run(name, func(t *testing.T) {
+			testutil.TempCwd(t)
+			a := spec.Entry{Kind: spec.KindAgent, Name: name, Body: "Review."}
+			err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false)
+			if err == nil {
+				t.Fatal("Vibe ignores an agent file named after an approval policy in a project; sync must fail")
+			}
+			for _, want := range []string{filepath.Join(".vibe", "agents", name+".toml"), "approval policy", "rename"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error lacks %q: %v", want, err)
+				}
+			}
+			if _, statErr := os.Stat(filepath.Join(".vibe", "agents", name+".toml")); !os.IsNotExist(statErr) {
+				t.Errorf("policy-named agent file was written: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestEmitAgents_RejectsApprovalPolicyNameInUserFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), ".vibe", "agents")
+	a := spec.Entry{Kind: spec.KindAgent, Name: "ask", Body: "Review."}
+	err := New().EmitAgents(emit.NewSession(), []spec.Entry{a}, dir, false)
+	if err == nil || !strings.Contains(err.Error(), "approval policy") {
+		t.Fatalf("user scope must refuse the name too, got %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, "ask.toml")); !os.IsNotExist(statErr) {
+		t.Errorf("policy-named agent file was written: %v", statErr)
+	}
+}
+
+func TestEmit_KeepsAgentNamesThatOnlyContainAPolicyName(t *testing.T) {
+	testutil.TempCwd(t)
+	a := spec.Entry{Kind: spec.KindAgent, Name: "ask-reviewer", Body: "Review."}
+	if err := New().Emit(emit.NewSession(), spec.Bundle{Agents: []spec.Entry{a}}, &config.Config{}, false); err != nil {
+		t.Fatalf("a name that merely contains a policy name is an agent: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(".vibe", "agents", "ask-reviewer.toml")); err != nil {
+		t.Errorf("agent not written: %v", err)
+	}
+}
+
 func TestEmit_RejectsAgentNamedMainInAnyCase(t *testing.T) {
 	for _, name := range []string{"main", "Main"} {
 		t.Run(name, func(t *testing.T) {

@@ -42,10 +42,11 @@ type projectIgnoredKey struct {
 	ignored any
 }
 
-// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30.
+// Scope column of the code.claude.com/docs/en/settings-reference index, fetched 2026-10-30; the Managed rows were checked again on 2026-12-05.
 var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "allowAllClaudeAiMcps", scope: managedOnly},
 	{path: "allowClaudeInChromeWithManagedMcp", scope: managedOnly},
+	{path: "allowedAdminConsoleOrgUUIDs", scope: managedOnly},
 	{path: "allowedChannelPlugins", scope: managedOnly},
 	{path: "allowedProviders", scope: managedOnly},
 	{path: "allowManagedHooksOnly", scope: managedOnly},
@@ -53,6 +54,7 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "allowManagedPermissionRulesOnly", scope: managedOnly},
 	{path: "appendPlugins"},
 	{path: "askUserQuestionTimeout"},
+	{path: "attributionProjectPolicy", scope: managedOnly},
 	{path: "autoMode"},
 	{path: "availableModelsMatch", scope: managedOnly},
 	{path: "axScreenReader"},
@@ -67,8 +69,12 @@ var projectIgnoredKeys = []projectIgnoredKey{
 	{path: "disableBrowserExternalNavigation", scope: managedOnly},
 	{path: "disableCommandPluginSources", scope: managedOnly},
 	{path: "disableDesktopLocalSessions", scope: managedOnly},
+	{path: "disableDirectMcpSkills", scope: managedOnly},
 	{path: "disableMobileSimulatorTools", scope: managedOnly},
+	{path: "disableRemotePreviewScripts", scope: managedOnly},
 	{path: "disableSideloadFlags", scope: managedOnly},
+	{path: "disableWindowsBashCommandSplit", scope: managedOnly},
+	{path: "enforceAnthropicSignIn", scope: managedOnly},
 	{path: "feedbackDrafts"},
 	{path: "footerLinksRegexes"},
 	{path: "forceLoginGatewayUrl"},

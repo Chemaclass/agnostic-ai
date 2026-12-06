@@ -262,7 +262,15 @@ func (flags *initFlags) run(cmd *cobra.Command, args []string) error {
 	}
 	if flags.dryRun {
 		opts.DryRun = false
-		return dryRunImport([]string{flags.fromCLI}, func() error { return scaffoldSilently(opts) }, false, outputFor(cmd))
+		prepare := func() error {
+			lock, err := acquireProjectLock(".", "init")
+			if err != nil {
+				return err
+			}
+			defer func() { _ = lock.Close() }()
+			return scaffoldSilently(opts)
+		}
+		return dryRunImport([]string{flags.fromCLI}, prepare, false, outputFor(cmd))
 	}
 	cfg, err := config.Load(".")
 	if err != nil {

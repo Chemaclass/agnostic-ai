@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
+	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -135,8 +136,10 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 	var added, imported []string
 	err = withDiscardedStatus(func() error {
 		ctx := cmd.Context()
+		// The import's summary goes to the log withDiscardedStatus holds,
+		// which keeps its warnings.
 		output := outputFor(cmd)
-		output.out = io.Discard
+		output.out = logOut
 		cmd.SetContext(withRunOutput(ctx, output))
 		defer cmd.SetContext(ctx)
 		var err error
@@ -236,7 +239,8 @@ func (p *usePreview) run(cmd *cobra.Command, tools []string) error {
 		p.sync = append(p.sync, fmt.Sprintf("move %s to %s", from, filepath.Clean(m.Backup)))
 	}
 	for _, v := range side.ValueBackups {
-		path := filepath.Clean(v.Path)
+		_, name, _ := writtenFile(v.Path)
+		path := filepath.FromSlash(name)
 		if v.Backup == "" {
 			p.sync = append(p.sync, fmt.Sprintf("replace the value you wrote in %s without a backup: %s.bak already exists", path, path))
 			continue
@@ -313,7 +317,7 @@ func (p *usePreview) print(w io.Writer, command string) error {
 	}
 	for _, line := range p.config {
 		if _, path, _ := strings.Cut(line, " "); !p.importWrites[filepath.ToSlash(path)] {
-			fmt.Fprintf(&buf, "  would %s\n", line)
+			fmt.Fprintf(&buf, "  would %s\n", printablePlanLine(line))
 		}
 	}
 	if p.imported {
@@ -327,13 +331,50 @@ func (p *usePreview) print(w io.Writer, command string) error {
 	} else {
 		fmt.Fprintln(&buf, "sync plan:")
 		for _, line := range p.sync {
-			fmt.Fprintf(&buf, "  would %s\n", line)
+			fmt.Fprintf(&buf, "  would %s\n", printablePlanLine(line))
 		}
 		fmt.Fprintf(&buf, "%s would sync %d target%s\n", term.Tick(w), len(p.targets), plural(len(p.targets)))
 	}
 	fmt.Fprintf(&buf, "nothing was written; run %s to write this plan\n", command)
 	_, err := w.Write(buf.Bytes())
 	return err
+}
+
+// printablePlanLine quotes each file name in a plan line that holds a
+// character a terminal acts on, such as a control in a file name. A name
+// it cannot find leaves the whole text after the verb quoted.
+func printablePlanLine(line string) string {
+	if printableArg(line) == line {
+		return line
+	}
+	var names []string
+	if first := planLinePath(line); !strings.HasPrefix(line, "add ") {
+		names = append(names, first+".bak", first)
+	}
+	for prefix, sep := range map[string]string{"move ": " to ", "link ": " to ", "save ": " as ", "add ": " to "} {
+		if !strings.HasPrefix(line, prefix) {
+			continue
+		}
+		if i := strings.LastIndex(line, sep); i >= 0 {
+			if prefix == "add " {
+				names = append(names, line[len(prefix):i])
+			} else {
+				names = append(names, line[i+len(sep):])
+			}
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	pairs := make([]string, 0, 2*len(names))
+	for _, name := range names {
+		if quoted := printableArg(name); name != "" && quoted != name {
+			pairs = append(pairs, name, quoted)
+		}
+	}
+	if quoted := strings.NewReplacer(pairs...).Replace(line); printableArg(quoted) == quoted {
+		return quoted
+	}
+	verb, rest, _ := strings.Cut(line, " ")
+	return verb + " " + printableArg(rest)
 }
 
 // importWriteNames returns the names of the files the import plan
@@ -365,53 +406,117 @@ func importWriteNames(shadow string, imports importPreview) map[string]bool {
 // is, since its backup holds an earlier edit, is listed as kept.
 func syncPlanLines(reports []driftReport, plan func(path, content string) (string, bool)) []string {
 	verbs := map[string]string{}
-	backups := map[string]string{}
+	names := map[string]string{}
+	backups := map[string][]string{}
+	keptBackups := map[string]string{}
+	changed := map[string]bool{}
+	// Writes through links can land on one file, so each entry is the
+	// file a write changes, named by a write that reaches it without a
+	// link of its own when there is one.
 	set := func(path, verb string) string {
-		path = filepath.ToSlash(filepath.Clean(path))
-		if _, seen := verbs[path]; !seen {
-			verbs[path] = verb
+		key, name, linked := writtenFile(path)
+		if _, seen := verbs[key]; !seen {
+			verbs[key] = verb
 		}
-		return path
+		if _, named := names[key]; !named || !linked {
+			names[key] = name
+		}
+		return key
 	}
 	for _, r := range foldSharedDrift(reports) {
 		for _, f := range r.Missing {
 			set(f.Path, "create")
 		}
 		for _, f := range r.changed() {
-			path := set(f.Path, "change")
+			key := set(f.Path, "change")
 			// A merged write keeps the keys the user wrote, so the write
 			// makes no whole-file backup; a value it replaces is planned
 			// with the other side writes.
-			if verbs[path] != "change" || backups[path] != "" || f.Merged {
+			if f.Merged {
+				changed[key] = true
 				continue
 			}
 			switch backup, kept := plan(f.Path, f.Content); {
 			case kept:
-				verbs[path] = "keep"
+				if keptBackups[key] == "" {
+					keptBackups[key] = filepath.Clean(f.Path) + ".bak"
+				}
 			case backup != "":
-				backups[path] = filepath.Clean(backup)
+				// Each write saves its own backup, beside its own name.
+				if backup = filepath.Clean(backup); !slices.Contains(backups[key], backup) {
+					backups[key] = append(backups[key], backup)
+				}
+			default:
+				changed[key] = true
 			}
 		}
 		if !r.Unledgered {
 			for _, path := range r.Leftover {
-				set(path, "remove")
+				path = filepath.ToSlash(filepath.Clean(path))
+				if _, seen := verbs[path]; !seen {
+					verbs[path], names[path] = "remove", path
+				}
 			}
 		}
 	}
 	paths := slices.Sorted(maps.Keys(verbs))
 	lines := make([]string, 0, len(paths))
-	for _, path := range paths {
-		native := filepath.FromSlash(path)
-		switch verb := verbs[path]; {
-		case verb == "keep":
-			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s.bak holds an earlier one", native, native))
-		case backups[path] != "":
-			lines = append(lines, verb+" "+native, fmt.Sprintf("save the hand edit to %s as %s", native, backups[path]))
+	for _, key := range paths {
+		native := filepath.FromSlash(names[key])
+		// The sync leaves a file as it is only when every write to it
+		// does.
+		switch verb := verbs[key]; {
+		case verb == "change" && keptBackups[key] != "" && len(backups[key]) == 0 && !changed[key]:
+			lines = append(lines, fmt.Sprintf("keep %s as it is: it holds a hand edit, and %s holds an earlier one", native, keptBackups[key]))
+		case verb == "change" && len(backups[key]) > 0:
+			lines = append(lines, verb+" "+native)
+			for _, backup := range backups[key] {
+				lines = append(lines, fmt.Sprintf("save the hand edit to %s as %s", native, backup))
+			}
 		default:
 			lines = append(lines, verb+" "+native)
 		}
 	}
 	return lines
+}
+
+// writtenFile returns the file a write to path changes, as a key from the
+// project root, and the name the plan gives it: path itself, or the file
+// its link leads to when path is a link (linked), since the write goes
+// through the link and leaves it as it is. Links are followed as the write
+// follows them, in the project, since the preview copy holds some links
+// differently. A file outside the project keeps path.
+func writtenFile(path string) (key, name string, linked bool) {
+	name = filepath.ToSlash(filepath.Clean(path))
+	at, root := path, "."
+	if original, ok := config.PreviewPath(path); ok {
+		if projectRoot, ok := config.PreviewPath("."); ok {
+			at, root = original, projectRoot
+		}
+	}
+	abs, err := filepath.Abs(at)
+	if err != nil {
+		return name, name, false
+	}
+	target, err := atomicfile.Target(abs)
+	if err != nil {
+		return name, name, false
+	}
+	if root, err = filepath.Abs(root); err != nil {
+		return name, name, false
+	}
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	rel, err := filepath.Rel(root, target)
+	if err != nil || !filepath.IsLocal(rel) {
+		return name, name, false
+	}
+	key = filepath.ToSlash(rel)
+	if config.IsLink(at) {
+		return key, key, true
+	}
+	return key, name, false
 }
 
 // committedSumIn is committedSum for a file of the preview copy, asked
@@ -429,24 +534,59 @@ func committedSumIn(project string) func(string) string {
 	}
 }
 
-// withDiscardedStatus runs fn with standard output dropped and the
-// summary log held back, then prints the held lines except the ones that
-// report progress (see writePlanLines): the flow says what it did, and in
-// a preview it did nothing. Warnings on the log and standard error stay.
+// withDiscardedStatus runs fn with standard output and the summary log
+// held back in one file, so their lines keep their order, then prints the
+// held warnings (see warningLines) to the log: the flow says what it did,
+// and in a preview it did nothing, but its warnings hold for the real run
+// too. Standard error stays. Without a file to hold them in, standard
+// output is dropped and only the log is held.
 func withDiscardedStatus(fn func() error) error {
-	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	if err != nil {
-		return fn()
-	}
-	defer func() { _ = devnull.Close() }()
-	var held bytes.Buffer
 	stdout, log := os.Stdout, logOut
-	os.Stdout, logOut = devnull, &held
-	defer func() {
-		os.Stdout, logOut = stdout, log
-		writePlanLines(log, held.Bytes())
+	var data []byte
+	runErr := func() error {
+		defer func() { os.Stdout, logOut = stdout, log }()
+		held, err := os.CreateTemp("", "agnostic-ai-use-plan-")
+		if err != nil {
+			devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = devnull.Close() }()
+			var heldLog bytes.Buffer
+			defer func() { data = heldLog.Bytes() }()
+			os.Stdout, logOut = devnull, &heldLog
+			return fn()
+		}
+		defer func() { _ = held.Close(); _ = os.Remove(held.Name()) }()
+		defer func() { data, _ = os.ReadFile(held.Name()) }()
+		os.Stdout, logOut = held, held
+		return fn()
 	}()
-	return fn()
+	for _, line := range warningLines(string(data)) {
+		_, _ = fmt.Fprintln(log, line)
+	}
+	return runErr
+}
+
+// warningLines returns the warnings in out, in order: each line that
+// starts with "!", "warning:" or "note:", and the lines indented under it,
+// such as the files a warning lists, less a status line (an arrow).
+func warningLines(out string) []string {
+	var lines []string
+	depth := -1
+	for line := range strings.SplitSeq(out, "\n") {
+		text := strings.TrimSpace(line)
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		switch {
+		case strings.HasPrefix(text, "!") || strings.HasPrefix(text, "warning:") || strings.HasPrefix(text, "note:"):
+			lines, depth = append(lines, line), indent
+		case depth >= 0 && text != "" && indent > depth && !strings.HasPrefix(text, "\u2192"):
+			lines = append(lines, line)
+		default:
+			depth = -1
+		}
+	}
+	return lines
 }
 
 // previewTree maps each file of a preview copy, slash-separated and
