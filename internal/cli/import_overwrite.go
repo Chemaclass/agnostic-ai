@@ -268,7 +268,7 @@ func replacesSpec(e *importPreviewEntry, specDirs []string, sums map[string]spec
 	if !e.replaced && len(e.drops) == 0 {
 		return false
 	}
-	rec, _, _, ok := specSumOf(sums, e.path)
+	rec, _, ok := specSumOf(sums, e.path)
 	if ok && rec.Sum == sha256Hex(e.before) {
 		e.heldBy = rec.By + ":" + strings.Join(rec.holders(), ", ")
 	}
@@ -373,17 +373,17 @@ func leavesFolder(path string) bool {
 
 // specSumOf finds path's sum under its key, or under the key an older
 // version recorded through a link, which it returns as legacy.
-func specSumOf(sums map[string]specFileSum, path string) (rec specFileSum, key, legacy string, ok bool) {
-	key = specPathKey(path)
+func specSumOf(sums map[string]specFileSum, path string) (rec specFileSum, legacy string, ok bool) {
+	key := specPathKey(path)
 	if rec, ok = sums[key]; ok {
-		return rec, key, "", true
+		return rec, "", true
 	}
 	if old := lexicalSpecKey(path); old != key {
 		if rec, ok = sums[old]; ok {
-			return rec, key, old, true
+			return rec, old, true
 		}
 	}
-	return specFileSum{}, key, "", false
+	return specFileSum{}, "", false
 }
 
 // specPathForms returns path as specPathKey names it, and again with
@@ -654,7 +654,7 @@ func recordImportedSpecFiles(root string, entries []importPreviewEntry, specDirs
 			continue
 		}
 		sum := sha256Hex(e.after)
-		rec, _, legacy, ok := specSumOf(state.SpecFileSums, e.path)
+		rec, legacy, ok := specSumOf(state.SpecFileSums, e.path)
 		if legacy != "" {
 			delete(state.SpecFileSums, legacy)
 			changed = true
