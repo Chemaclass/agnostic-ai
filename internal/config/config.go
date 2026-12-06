@@ -709,7 +709,7 @@ func (c *Config) validate(root string, files []*configFile) error {
 	if err != nil {
 		return err
 	}
-	if err := validateOutsideFolders(c.Sync.AllowOutsideFolders, base, files[0].path, source); err != nil {
+	if err := validateOutsideFolders(base, files[0].path); err != nil {
 		return err
 	}
 	return validateMemory(c.Memory, base, files[0].path, source)

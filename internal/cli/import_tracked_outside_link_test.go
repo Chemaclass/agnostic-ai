@@ -117,6 +117,7 @@ func TestImport_FollowsATrackedLinkInsideTheRepository(t *testing.T) {
 // dotfiles clone, is that repository's: the project's import follows it
 // through a tool folder link the project does not track.
 func TestImport_FollowsALinkANestedRepositoryTracks(t *testing.T) {
+	withoutUserAllowList(t)
 	_, err := previewAndImport(t, func(t *testing.T, root, outside string) {
 		t.Helper()
 		writeFile(t, filepath.Join(root, config.ConfigFileName), "version: 1\ntargets: [gemini]\n")

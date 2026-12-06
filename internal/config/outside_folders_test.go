@@ -162,8 +162,8 @@ func TestLoad_RefusesOutsideFoldersInTheSharedConfig(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [~/specs]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "full path") {
-			t.Fatalf("want a ~ entry refused, got %v", err)
+		if _, err := Load(root); err != nil {
+			t.Fatalf("want a ~ entry in the local file, which counts for nothing, to load, got %v", err)
 		}
 	}()
 	if got := cfg.Sync.AllowOutsideFolders; len(got) != 1 || got[0] != "../x" {

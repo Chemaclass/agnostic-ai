@@ -233,6 +233,14 @@ func UserOutsideFoldersFile() string {
 	return file
 }
 
+// UserOutsideFoldersNote explains, for a refusal, why the user-level
+// list counts for nothing, such as an entry starting with ~, or is
+// empty.
+func UserOutsideFoldersNote() string {
+	_, _, note := userOutsideFolders()
+	return note
+}
+
 // ProjectListsOutsideFolders reports whether agnostic-ai.local.yaml of
 // the project at root sets OutsideFoldersKey. Only the user-level config
 // counts: Git leaving the file untracked shows it is not from a clone,
@@ -254,19 +262,13 @@ func ProjectListsOutsideFolders(root string) bool {
 }
 
 // validateOutsideFolders rejects OutsideFoldersKey in the shared config,
-// which a cloned repository writes, and an entry that names no folder.
-func validateOutsideFolders(folders []string, base map[string]any, basePath, source string) error {
+// which a cloned repository writes. In agnostic-ai.local.yaml the list
+// loads and counts for nothing, so its entries are not checked; LINT072
+// says to move them.
+func validateOutsideFolders(base map[string]any, basePath string) error {
 	if sync, ok := base["sync"].(map[string]any); ok {
 		if _, set := sync["allow-outside-folders"]; set {
 			return errs.Coded(errs.CodeConfigDecode, "%s: %s is personal, since a cloned repository could list your own folders in it; move it to agnostic-ai.yaml in the user-level folder ($AGNOSTIC_AI_HOME, or ~/.agnostic-ai)", basePath, OutsideFoldersKey)
-		}
-	}
-	for _, folder := range folders {
-		if strings.TrimSpace(folder) == "" || strings.ContainsAny(folder, "\r\n") {
-			return errs.Coded(errs.CodeConfigDecode, "%s: %s: %q is not a folder path; write one path per entry", source, OutsideFoldersKey, folder)
-		}
-		if strings.HasPrefix(folder, "~") {
-			return errs.Coded(errs.CodeConfigDecode, "%s: %s: %q starts with ~, which sync does not expand; write the full path", source, OutsideFoldersKey, folder)
 		}
 	}
 	return nil
