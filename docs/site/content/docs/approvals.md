@@ -17,6 +17,17 @@ Choose how your tools handle permission prompts. `ask` keeps the tool's prompts,
 
 In Claude Code it also answers the agent's questions for you: each question gets its first option. A question such as "Should I merge them?" with the options "Merge all twelve", "All except #207" and "Leave them open" gets "Merge all twelve", and you never see it. Tell your agents to put the safe choice first. A plan the agent asks to leave plan mode with is approved.
 
+Only Claude Code's questions are answered. Codex, Kiro, Qwen Code and Qoder leave every question to you, in `yolo` too, and a question tool of theirs never gets an approval with no answer. Their docs, read on 2026-12-06, give a hook no reply that carries an answer:
+
+| Tool | Questions | What the docs say |
+|---|---|---|
+| Codex | Asked | A `PermissionRequest` reply allows or denies. "Don't return `updatedInput`, `updatedPermissions`, or `interrupt` for `PermissionRequest`" ([hooks](https://learn.chatgpt.com/docs/hooks.md)). The docs name no question tool. |
+| Kiro | Asked | `decision.behavior` "accepts only `allow` and `deny`", and the hook "cannot ... change the tool's input" ([hook types](https://kiro.dev/docs/hooks/types.md)). Its tool list has no question tool. |
+| Qwen Code | Asked | A `PermissionRequest` reply may carry `updatedInput`, but "a replacement that needs a decision the hook cannot make, such as an answer from the user, goes to the approval prompt instead" ([hooks](https://github.com/QwenLM/qwen-code/blob/main/docs/users/features/hooks.md)). |
+| Qoder | Asked | An allow may carry `updatedInput`, shown only for a shell `command`. The docs name no question tool or answer ([hooks](https://docs.qoder.com/cli/hooks)). |
+
+None of this was run live with the tools. Whether each tool sends its question tool through the `PermissionRequest` hook is not documented either; the hook asks for a question tool named `AskUserQuestion`, `ask_user_question` or `request_user_input` whichever way it arrives.
+
 Use `yolo` only in a sandbox, container, or throwaway worktree, or where a mistake is cheap. The hook reads the tool name and input. It cannot see what a command does after it starts, so a script, a Makefile target or a test can do anything.
 
 ## Turn it on
@@ -95,6 +106,7 @@ In `yolo`, only rules you or your project wrote still ask, and calls the hook ca
 | A shell command that names a path a `Read` or `Edit` ask rule matches, a path under it, or a folder inside the project that holds it | Your own rule |
 | A shell command the hook cannot read word for word, such as one with `$(...)` or a variable, whose text holds a protected path or a rule's path, such as `D=ui/embedded; rm -rf "$D"` | It may spell that path |
 | A Claude Code question with no options, the same question twice, or one the hook cannot read | No first option to choose |
+| A question from Codex, Kiro, Qwen Code or Qoder | No documented hook reply carries an answer |
 | A request that does not read: a broken payload, a shell call with no command, an edit with no path, a patch the hook does not read, or a project config or settings spec that does not parse | The hook cannot check your rules |
 | Any request with `AGNOSTIC_AI_APPROVALS=ask`, a project `approvals.mode: ask`, or a `tools` or `projects` entry of `ask` | You asked for prompts there |
 
