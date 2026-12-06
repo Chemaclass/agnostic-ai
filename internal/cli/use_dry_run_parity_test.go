@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -411,5 +412,137 @@ func TestUseDryRun_PrintsTheImportWarningsOfTheRealRun(t *testing.T) {
 				t.Errorf("the dry run warns\n  %s\nthe real run warns\n  %s\ndry run:\n%s", strings.Join(got, "\n  "), strings.Join(want, "\n  "), dry)
 			}
 		})
+	}
+}
+
+// A generated file that is a link to a file in the project is written
+// through the link, and the sync plan names that file once (#4723).
+func TestUseDryRun_NamesTheFileAWriteThroughALinkChanges(t *testing.T) {
+	cases := []struct{ name, target string }{
+		{name: "link to a file the sync also writes", target: filepath.Join("docs", "AGENTS.md")},
+		{name: "broken link", target: "nope.md"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, _ := useDryRunProject(t)
+			writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [claude]\n")
+			if tc.target != "nope.md" {
+				writeFile(t, tc.target, "# A\n\nAgents text.\n")
+			}
+			testutil.SymlinkOrSkip(t, tc.target, filepath.Join(dir, "AGENTS.md"))
+
+			out := assertDryRunMatchesRealRun(t, dir, "codex")
+
+			if strings.Contains(out, "would change AGENTS.md\n") || strings.Contains(out, "would create AGENTS.md\n") {
+				t.Errorf("the plan names the link the real run leaves as it is:\n%s", out)
+			}
+		})
+	}
+}
+
+// The write through a link backs the edit up beside the link, so the plan
+// names the file the link leads to and the backup by the link's name.
+func TestSyncPlanLines_NamesTheBackupOfAWriteThroughALinkByTheLink(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	writeFile(t, "docs/AGENTS.md", "# A\n")
+	testutil.SymlinkOrSkip(t, filepath.Join("docs", "AGENTS.md"), "AGENTS.md")
+	reports := []driftReport{{Target: "codex", Edited: []adapters.CapturedFile{{Path: "AGENTS.md", Content: "# B\n"}}}}
+
+	kept := syncPlanLines(reports, func(string, string) (string, bool) { return "", true })
+	saved := syncPlanLines(reports, func(path, _ string) (string, bool) { return path + ".bak", false })
+
+	native := filepath.FromSlash("docs/AGENTS.md")
+	if want := []string{"keep " + native + " as it is: it holds a hand edit, and AGENTS.md.bak holds an earlier one"}; !slices.Equal(kept, want) {
+		t.Errorf("kept plan = %q, want %q", kept, want)
+	}
+	if want := []string{"change " + native, "save the hand edit to " + native + " as AGENTS.md.bak"}; !slices.Equal(saved, want) {
+		t.Errorf("saved plan = %q, want %q", saved, want)
+	}
+}
+
+// Writes through links are named by the file the write changes, found
+// as the write finds it, and listed once.
+func TestSyncPlanLines_ListsEachFileAWriteThroughALinkChangesOnce(t *testing.T) {
+	never := func(string, string) (string, bool) { return "", false }
+	cases := []struct {
+		name  string
+		setup func(t *testing.T)
+		files []string
+		want  []string
+	}{
+		{name: "a link with .. under a linked folder", setup: func(t *testing.T) {
+			t.Helper()
+			writeFile(t, "a/b/cfg/x.md", "x\n")
+			testutil.SymlinkOrSkip(t, filepath.Join("a", "b", "cfg"), "cfg")
+			testutil.SymlinkOrSkip(t, filepath.Join("..", "AGENTS.md"), filepath.Join("a", "b", "cfg", "CLAUDE.md"))
+		}, files: []string{"cfg/CLAUDE.md"}, want: []string{"create " + filepath.FromSlash("a/b/AGENTS.md")}},
+		{name: "a link and a plain file under a linked folder", setup: func(t *testing.T) {
+			t.Helper()
+			writeFile(t, "shared/docs/AGENTS.md", "x\n")
+			testutil.SymlinkOrSkip(t, filepath.Join("shared", "docs"), "docs")
+			testutil.SymlinkOrSkip(t, filepath.Join("docs", "AGENTS.md"), "AGENTS.md")
+		}, files: []string{"AGENTS.md", "docs/AGENTS.md"}, want: []string{"change " + filepath.FromSlash("docs/AGENTS.md")}},
+		{name: "a chain of links to nothing", setup: func(t *testing.T) {
+			t.Helper()
+			testutil.SymlinkOrSkip(t, "middle.md", "AGENTS.md")
+			testutil.SymlinkOrSkip(t, "end.md", "middle.md")
+		}, files: []string{"AGENTS.md"}, want: []string{"create end.md"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			tc.setup(t)
+			var r driftReport
+			for _, path := range tc.files {
+				f := adapters.CapturedFile{Path: filepath.FromSlash(path), Content: "new\n"}
+				if _, err := os.Stat(path); err == nil {
+					r.Stale = append(r.Stale, f)
+				} else {
+					r.Missing = append(r.Missing, f)
+				}
+			}
+			if got := syncPlanLines([]driftReport{r}, never); !slices.Equal(got, tc.want) {
+				t.Errorf("plan = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A file two writes reach is kept as it is only when each write keeps it.
+func TestSyncPlanLines_KeepsAFileOnlyWhenEveryWriteKeepsIt(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "docs/AGENTS.md", "# A\n")
+	testutil.SymlinkOrSkip(t, filepath.Join("docs", "AGENTS.md"), "AGENTS.md")
+	reports := []driftReport{{Target: "codex", Edited: []adapters.CapturedFile{
+		{Path: filepath.FromSlash("docs/AGENTS.md"), Content: "# B\n"},
+		{Path: "AGENTS.md", Content: "# B\n"},
+	}}}
+	keepTheLink := func(path, _ string) (string, bool) { return "", path == "AGENTS.md" }
+
+	got := syncPlanLines(reports, keepTheLink)
+
+	if want := []string{"change " + filepath.FromSlash("docs/AGENTS.md")}; !slices.Equal(got, want) {
+		t.Errorf("plan = %q, want %q", got, want)
+	}
+}
+
+// Each write that reaches a file saves its own backup beside its own
+// name, so the plan lists each one.
+func TestSyncPlanLines_ListsTheBackupOfEachWriteToAFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeFile(t, "AGENTS.md", "# A\n")
+	testutil.SymlinkOrSkip(t, "AGENTS.md", "CLAUDE.md")
+	reports := []driftReport{{Target: "codex", Edited: []adapters.CapturedFile{
+		{Path: "AGENTS.md", Content: "# B\n"},
+		{Path: "CLAUDE.md", Content: "# C\n"},
+	}}}
+	saveEach := func(path, _ string) (string, bool) { return path + ".bak", false }
+
+	got := syncPlanLines(reports, saveEach)
+
+	want := []string{"change AGENTS.md", "save the hand edit to AGENTS.md as AGENTS.md.bak", "save the hand edit to AGENTS.md as CLAUDE.md.bak"}
+	if !slices.Equal(got, want) {
+		t.Errorf("plan = %q, want %q", got, want)
 	}
 }
