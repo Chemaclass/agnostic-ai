@@ -232,3 +232,39 @@ func TestEmit_Settings_FileOverride(t *testing.T) {
 		t.Errorf("expected no file at the default path, err=%v", err)
 	}
 }
+
+// Amp ignores seven keys in workspace settings
+// (ampcode.com/docs/cli/settings). Sync still writes them, and says
+// each one has no effect there.
+func TestEmit_Settings_NotesKeysWorkspaceSettingsCannotSet(t *testing.T) {
+	dir := testutil.TempCwd(t)
+	buf := captureNotes(t)
+	ignored := []string{
+		"amp.url", "amp.proxy", "amp.runner.env.enabled", "amp.dangerouslyAllowAll",
+		"amp.mcpPermissions", "amp.mcpTrustedServers", "amp.workspaces",
+	}
+	custom := map[string]any{"amp.showCosts": false}
+	for _, key := range ignored {
+		custom[key] = true
+	}
+	entries := []spec.Entry{{Kind: spec.KindSettings, Name: "policy", Meta: map[string]any{"x-amp": custom}}}
+	if err := New().Emit(emit.NewSession(), spec.NewBundle(entries), &config.Config{}, false); err != nil {
+		t.Fatal(err)
+	}
+	emit.FlushCoverageNotes()
+	got := buf.String()
+	for _, key := range ignored {
+		if !strings.Contains(got, "`"+key+"` on 1 settings has no effect on amp (Amp ignores it in workspace settings") {
+			t.Errorf("missing note for %s in:\n%s", key, got)
+		}
+	}
+	if strings.Contains(got, "amp.showCosts") {
+		t.Errorf("a key Amp reads from the workspace file must not be noted:\n%s", got)
+	}
+	doc := ampSettingsDoc(t, dir)
+	for _, key := range ignored {
+		if _, ok := doc[key]; !ok {
+			t.Errorf("%s must still be written", key)
+		}
+	}
+}
