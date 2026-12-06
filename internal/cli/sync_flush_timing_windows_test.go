@@ -4,6 +4,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -35,4 +36,11 @@ func TestSync_FlushTimingOf500Specs(t *testing.T) {
 	without := run(false)
 	with := run(true)
 	t.Logf("FLUSHTIMING first sync of 500 specs: without flush %v, with flush %v", without, with)
+	// A passing test prints nothing in CI, so the numbers go to the job summary.
+	if summary := os.Getenv("GITHUB_STEP_SUMMARY"); summary != "" {
+		if f, err := os.OpenFile(summary, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644); err == nil {
+			_, _ = fmt.Fprintf(f, "FLUSHTIMING first sync of 500 specs: without flush %v, with flush %v\n\n", without, with)
+			_ = f.Close()
+		}
+	}
 }

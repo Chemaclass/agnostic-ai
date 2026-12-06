@@ -113,5 +113,13 @@ func TestFlush_TimingOf500Files(t *testing.T) {
 	if err := Flush(paths); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("FLUSHTIMING flush of 500 files: %v", time.Since(start))
+	took := time.Since(start)
+	t.Logf("FLUSHTIMING flush of 500 files: %v", took)
+	// A passing test prints nothing in CI, so the number goes to the job summary.
+	if summary := os.Getenv("GITHUB_STEP_SUMMARY"); summary != "" {
+		if f, err := os.OpenFile(summary, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644); err == nil {
+			_, _ = fmt.Fprintf(f, "FLUSHTIMING flush of 500 files: %v\n\n", took)
+			_ = f.Close()
+		}
+	}
 }
