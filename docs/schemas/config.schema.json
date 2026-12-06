@@ -797,6 +797,13 @@
             "warn",
             "ignore"
           ]
+        },
+        "allow-outside-folders": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Folders outside the Git repository that sync may read specs, overlays and the files they name from, such as a spec folder shared by several checkouts. Each entry is a path relative to the project or absolute. Set it in agnostic-ai.local.yaml only."
         }
       },
       "additionalProperties": false,

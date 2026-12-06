@@ -1,0 +1,172 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/chemaclass/agnostic-ai/internal/testutil"
+)
+
+// outsideRepo is a temp folder holding a Git repository with a project
+// in its proj subfolder, a sibling folder of that repository, and a
+// folder outside it.
+func outsideRepo(t *testing.T) (project, sibling, outside string) {
+	t.Helper()
+	base := realTempDir(t)
+	repo := filepath.Join(base, "repo")
+	project = filepath.Join(repo, "proj")
+	sibling = filepath.Join(repo, "shared")
+	outside = filepath.Join(base, "outside")
+	for _, dir := range []string{project, sibling, outside} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
+		t.Skipf("git init: %v\n%s", err, out)
+	}
+	return project, sibling, outside
+}
+
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func assertOutsideRefusal(t *testing.T, err error, names ...string) {
+	t.Helper()
+	if _, ok := errors.AsType[*LinkRefusal](err); !ok {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+	for _, want := range append(names, OutsideFoldersKey, LocalOverrideFileName) {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not name %s: %v", want, err)
+		}
+	}
+}
+
+func TestCheckInsideRepository_RefusesAFolderOutsideTheRepository(t *testing.T) {
+	project, _, outside := outsideRepo(t)
+	testutil.SymlinkOrSkip(t, outside, filepath.Join(project, ".agnostic-ai"))
+
+	for _, path := range []string{
+		filepath.Join(project, "..", "..", "outside"),
+		outside,
+		filepath.Join(project, ".agnostic-ai"),
+	} {
+		assertOutsideRefusal(t, CheckInsideRepository(project, path), path)
+	}
+}
+
+func TestCheckInsideRepository_KeepsFoldersInsideTheRepository(t *testing.T) {
+	project, sibling, _ := outsideRepo(t)
+	testutil.SymlinkOrSkip(t, sibling, filepath.Join(project, ".agnostic-ai"))
+
+	for _, path := range []string{
+		project,
+		filepath.Join(project, "..", "shared"),
+		filepath.Join(project, ".agnostic-ai"),
+		filepath.Join(project, "missing"),
+		filepath.Join(project, "..", "..", "missing"),
+	} {
+		if err := CheckInsideRepository(project, path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestCheckInsideRepository_KeepsEveryFolderWithoutARepository(t *testing.T) {
+	base := realTempDir(t)
+	project := filepath.Join(base, "proj")
+	outside := filepath.Join(base, "outside")
+	for _, dir := range []string{project, outside} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := CheckInsideRepository(project, outside); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckInsideRepository_KeepsAFolderTheLocalConfigAllows(t *testing.T) {
+	project, _, outside := outsideRepo(t)
+	shared := filepath.Join(outside, "shared")
+	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(outside, "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeLocal := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(project, LocalOverrideFileName), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for name, body := range map[string]string{
+		"relative": "sync:\n  allow-outside-folders: [../../outside/shared]\n",
+		"absolute": "sync:\n  allow-outside-folders: [" + shared + "]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			writeLocal(body)
+			if err := CheckInsideRepository(project, filepath.Join(shared, "rules")); err != nil {
+				t.Fatal(err)
+			}
+			assertOutsideRefusal(t, CheckInsideRepository(project, other), other)
+		})
+	}
+}
+
+// A repository can commit agnostic-ai.local.yaml, so a tracked one
+// cannot allow a folder for the user.
+func TestCheckInsideRepository_IgnoresATrackedLocalConfig(t *testing.T) {
+	project, _, outside := outsideRepo(t)
+	if err := os.WriteFile(filepath.Join(project, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [../../outside]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", project, "add", LocalOverrideFileName).CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v\n%s", err, out)
+	}
+
+	err := CheckInsideRepository(project, outside)
+	assertOutsideRefusal(t, err, outside)
+	if !strings.Contains(err.Error(), "committed") {
+		t.Errorf("the refusal does not say the local file is committed: %v", err)
+	}
+}
+
+func TestLoad_RefusesOutsideFoldersInTheSharedConfig(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ConfigFileName), []byte("version: 1\nsync:\n  allow-outside-folders: [../x]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Load(root)
+	if err == nil || !strings.Contains(err.Error(), OutsideFoldersKey+" is personal") {
+		t.Fatalf("want the key refused in the shared config, got %v", err)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, ConfigFileName), []byte("version: 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [../x]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Sync.AllowOutsideFolders; len(got) != 1 || got[0] != "../x" {
+		t.Fatalf("allow-outside-folders = %v", got)
+	}
+}

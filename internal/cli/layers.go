@@ -72,6 +72,7 @@ func resolveProjectLayer(projectRoot string, cfg *config.Config) spec.Layer {
 		IncludeRoot:   projectRoot,
 		ReadRoot:      projectRoot,
 		LinkedSources: true,
+		RepoRoot:      projectRoot,
 	}
 }
 
@@ -97,6 +98,7 @@ func projectUserLayer(projectRoot string) spec.Layer {
 		IncludeRoot:   projectRoot,
 		ReadRoot:      projectRoot,
 		LinkedSources: true,
+		RepoRoot:      projectRoot,
 	}
 }
 

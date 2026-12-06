@@ -41,11 +41,11 @@ func ProjectProtected(root string, packs []string) ([]spec.ProtectGroup, error) 
 	// Each layer reads links under the rule sync loads it by, so a spec
 	// sync refuses is an error here as well.
 	for _, pack := range packs {
-		layers = append(layers, spec.Layer{Name: "pack", Root: pack, Sources: config.Sources{Settings: "settings"}, ReadRoot: pack})
+		layers = append(layers, spec.Layer{Name: "pack", Root: pack, Sources: config.Sources{Settings: "settings"}, ReadRoot: pack, RepoRoot: root})
 	}
 	layers = append(layers,
-		spec.Layer{Name: "project", Root: root, Sources: config.Sources{Settings: settings}, ReadRoot: root, LinkedSources: true},
-		spec.Layer{Name: "local", Root: filepath.Join(root, config.SourceBaseDir, "local"), Sources: config.Sources{Settings: "settings"}, Extends: true, ReadRoot: root, LinkedSources: true},
+		spec.Layer{Name: "project", Root: root, Sources: config.Sources{Settings: settings}, ReadRoot: root, LinkedSources: true, RepoRoot: root},
+		spec.Layer{Name: "local", Root: filepath.Join(root, config.SourceBaseDir, "local"), Sources: config.Sources{Settings: "settings"}, Extends: true, ReadRoot: root, LinkedSources: true, RepoRoot: root},
 	)
 	bundle, err := spec.LoadLayered(layers)
 	if err != nil {
