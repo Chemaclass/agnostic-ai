@@ -189,16 +189,19 @@ type discoveredServer struct {
 }
 
 type discoveredPack struct {
-	Package  string              `json:"package"`
-	Manager  string              `json:"manager"`
-	Version  string              `json:"version"`
-	Folder   string              `json:"folder"`
-	Name     string              `json:"name"`
-	Outside  string              `json:"outsideProject,omitempty"`
-	Kinds    map[string][]string `json:"kinds"`
-	Hooks    []discoveredHook    `json:"hooks"`
-	Servers  []discoveredServer  `json:"servers"`
-	SameName []string            `json:"sameName,omitempty"`
+	// ServerSpecs is what each MCP server of the pack runs and sets, as
+	// compact JSON by name, for the review packs update asks for.
+	ServerSpecs map[string]string   `json:"-"`
+	Package     string              `json:"package"`
+	Manager     string              `json:"manager"`
+	Version     string              `json:"version"`
+	Folder      string              `json:"folder"`
+	Name        string              `json:"name"`
+	Outside     string              `json:"outsideProject,omitempty"`
+	Kinds       map[string][]string `json:"kinds"`
+	Hooks       []discoveredHook    `json:"hooks"`
+	Servers     []discoveredServer  `json:"servers"`
+	SameName    []string            `json:"sameName,omitempty"`
 }
 
 type refusedPackage struct {
@@ -550,7 +553,9 @@ func describePack(pack *discoveredPack, bundle spec.Bundle) {
 	}
 	pack.Hooks = runningSpecs(bundle)
 	pack.Servers = []discoveredServer{}
+	pack.ServerSpecs = map[string]string{}
 	for _, e := range bundle.MCPs {
+		pack.ServerSpecs[e.Name] = specJSON(e.Meta)
 		url, _ := e.Meta["url"].(string)
 		if command, ok := e.Meta["command"].(string); ok || url != "" {
 			pack.Servers = append(pack.Servers, discoveredServer{Name: e.Name, Command: command, Args: stringList(e.Meta["args"]), URL: url})
@@ -885,7 +890,7 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	// there is none: the lockfile entry says the project took the
 	// recorded version, so only another version is refused.
 	var accepted []discoveredHook
-	var acceptedServers []discoveredServer
+	var acceptedServers map[string]string
 	dest := filepath.Join(root, packsDir, p.Name)
 	if dirExists(dest) {
 		installed, err := spec.LoadLayered([]spec.Layer{{
@@ -895,11 +900,11 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 			accepted = runningSpecs(installed)
 			var held discoveredPack
 			describePack(&held, installed)
-			acceptedServers = held.Servers
+			acceptedServers = held.ServerSpecs
 		}
 	} else if pack.Version == p.Version {
 		accepted = pack.Hooks
-		acceptedServers = pack.Servers
+		acceptedServers = pack.ServerSpecs
 	}
 	var changed []discoveredHook
 	for _, hook := range pack.Hooks {
@@ -910,32 +915,19 @@ func lockedDependencyVersion(root string, p packEntry) (string, error) {
 	if len(changed) > 0 {
 		return "", fmt.Errorf("%s %s changes specs that run commands (%s); review them with `agnostic-ai packs discover`, then run `%s --allow-hooks`", p.Package, pack.Version, runningLabels(changed), again)
 	}
-	// An MCP server starts on the user's machine too, so a new one, or one
-	// that runs another command, is reviewed as a hook is.
-	var changedServers []discoveredServer
-	for _, server := range pack.Servers {
-		if !slices.ContainsFunc(acceptedServers, server.sameAs) {
-			changedServers = append(changedServers, server)
+	// An MCP server starts on the user's machine too: a new one, or one
+	// whose spec changed in any field, such as its command, environment,
+	// working folder or headers helper, is reviewed as a hook is.
+	var changedServers []string
+	for _, name := range slices.Sorted(maps.Keys(pack.ServerSpecs)) {
+		if accepted, ok := acceptedServers[name]; !ok || accepted != pack.ServerSpecs[name] {
+			changedServers = append(changedServers, "MCP server "+printableArg(name))
 		}
 	}
 	if len(changedServers) > 0 {
-		return "", fmt.Errorf("%s %s changes MCP servers (%s); review them with `agnostic-ai packs discover`, then run `%s --allow-hooks`", p.Package, pack.Version, serverLabels(changedServers), again)
+		return "", fmt.Errorf("%s %s changes MCP servers (%s); review them with `agnostic-ai packs discover`, then run `%s`", p.Package, pack.Version, strings.Join(changedServers, ", "), again)
 	}
 	return pack.Version, nil
-}
-
-// sameAs reports whether other is the same server: the same name and the
-// same command, arguments and address.
-func (s discoveredServer) sameAs(other discoveredServer) bool {
-	return s.Name == other.Name && s.Command == other.Command && s.URL == other.URL && slices.Equal(s.Args, other.Args)
-}
-
-func serverLabels(servers []discoveredServer) string {
-	labels := make([]string, len(servers))
-	for i, s := range servers {
-		labels[i] = "MCP server " + printableArg(s.Name)
-	}
-	return strings.Join(slices.Compact(labels), ", ")
 }
 
 func runningLabels(hooks []discoveredHook) string {
