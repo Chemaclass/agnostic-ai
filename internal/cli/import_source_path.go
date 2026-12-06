@@ -338,14 +338,24 @@ func importPreviewProjectPath(project, previewRoot string) string {
 	// path leads from the copy, so the copy sits as many folders deep as
 	// that path climbs from where the import takes its "..".
 	base, outside := outsideRelativeImportSourceDirs(cfg, project)
+	holder := base
 	for _, dir := range outside {
-		holder := physical
-		for from := base; !isBelow(from, dir) && filepath.Dir(from) != from && filepath.Dir(holder) != holder; {
-			from, holder = filepath.Dir(from), filepath.Dir(holder)
+		for !isBelow(holder, dir) && filepath.Dir(holder) != holder {
+			holder = filepath.Dir(holder)
 		}
-		if len(holder) < len(ancestor) {
-			ancestor = holder
-		}
+	}
+	if holder != base && ancestor == physical {
+		// Named after the folders the climb passes, so a source beside a
+		// link's spelling cannot land in the project's copy on Windows.
+		rel, _ := filepath.Rel(holder, base)
+		return filepath.Join(previewRoot, "source-root", rel)
+	}
+	climbed := physical
+	for p := base; p != holder && filepath.Dir(climbed) != climbed; p = filepath.Dir(p) {
+		climbed = filepath.Dir(climbed)
+	}
+	if len(climbed) < len(ancestor) {
+		ancestor = climbed
 	}
 	if ancestor == physical {
 		return filepath.Join(previewRoot, filepath.Base(project))
