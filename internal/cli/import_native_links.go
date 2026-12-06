@@ -66,9 +66,12 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 // a folder link the importers reach through an outputs setting, such as
 // `outputs.copilot.skills-dir` or the folder above
 // `outputs.antigravity.rules-file`: a link along the setting's path, or,
-// for a folder setting, below it. The walk has no entry limit: the
+// for a folder setting, below it. A file link below such a folder gets
+// the rule a file link in a tool's own folder gets (see
+// config.CheckLinkedReadAs): it may not lead outside the project, into a
+// Git folder, or to a file Git ignores. The walk has no entry limit: the
 // repository fills the folder, and could hide a link behind many files.
-// The walk above checks only the tools' own paths; other links there
+// The walk above checks only the tools' own paths; folder links there
 // keep the rules they had.
 func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inputs []string) []error {
 	var refusals []error
@@ -90,6 +93,20 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 			return
 		}
 		if err := refuseTrackedOutsideLink(project, filepath.Join(root, filepath.FromSlash(rel)), p, real); err != nil {
+			refusals = append(refusals, err)
+		}
+	}
+	seenFiles := map[string]bool{}
+	checkFile := func(rel string) {
+		if seenFiles[rel] || onImportInputPath(rel, inputs) {
+			return
+		}
+		seenFiles[rel] = true
+		p := filepath.Join(project, filepath.FromSlash(rel))
+		if info, err := os.Stat(p); err == nil && info.IsDir() {
+			return
+		}
+		if err := config.CheckLinkedReadAs(filepath.Join(root, filepath.FromSlash(rel)), p, project); err != nil {
 			refusals = append(refusals, err)
 		}
 	}
@@ -115,9 +132,10 @@ func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inpu
 			if d.IsDir() && (d.Name() == ".git" || isPackagesDir(d.Name())) {
 				return fs.SkipDir
 			}
-			if d.Type()&fs.ModeSymlink != 0 {
+			if d.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
 				if below, err := filepath.Rel(real, entry); err == nil {
 					link := path.Join(rel, filepath.ToSlash(below))
+					checkFile(link)
 					check(link)
 					walk(link)
 				}
