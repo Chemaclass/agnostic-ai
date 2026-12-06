@@ -58,6 +58,9 @@ Pair with --dry-run to preview the deletions without touching disk.`,
 				return err
 			}
 			if dryRun {
+				if err := checkProjectLockPath("."); err != nil {
+					return err
+				}
 				readLedger(".").warnNewer()
 			} else {
 				// Not acquireLedgerLock: cleanup leaves .gitignore alone.
