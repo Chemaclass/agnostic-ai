@@ -586,7 +586,7 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 			defer txn.mu.Unlock()
 			rollbackErr := txn.rollback()
 			txn.finished = true
-			return false, errors.Join(runErr, err, rollbackErr)
+			return false, undone(errors.Join(runErr, err, rollbackErr), rollbackErr)
 		}
 		var overwrites []importPreviewEntry
 		for _, e := range entries {
@@ -605,12 +605,12 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		if importUndoesWrites(runErr) {
 			rollbackErr := txn.rollback()
 			txn.finished = true
-			return false, errors.Join(runErr, rollbackErr)
+			return false, undone(errors.Join(runErr, rollbackErr), rollbackErr)
 		}
 		if len(overwrites) > 0 && !overwrite {
 			rollbackErr := txn.rollback()
 			txn.finished = true
-			return false, errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr)
+			return false, undone(errors.Join(runErr, importOverwriteError(overwrites, remedy), rollbackErr), rollbackErr)
 		}
 		// A run with a failed source keeps the old file records: the
 		// failed tool's files were not read.
@@ -619,6 +619,18 @@ func runGuardedImport(overwrite bool, remedy func(sources []string) string, run 
 		txn.finished = true
 		return true, errors.Join(runErr, recordErr)
 	})
+}
+
+// errImportUndone marks the error of a guarded import that put back
+// everything it wrote. It adds nothing to the message.
+var errImportUndone = errors.New("")
+
+// undone marks err with errImportUndone, unless the rollback failed.
+func undone(err, rollbackErr error) error {
+	if rollbackErr != nil {
+		return err
+	}
+	return fmt.Errorf("%w%w", err, errImportUndone)
 }
 
 // importUndoesWrites reports whether a run that ended with err puts back
