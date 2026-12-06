@@ -281,7 +281,7 @@ func resolveUserTargets(o userSyncOptions, source string, warn io.Writer) (targe
 		// where the list that narrows it lives. --json keeps stderr
 		// for its own diagnostics.
 		if !explicit && !o.jsonOut {
-			if _, err := fmt.Fprintf(warn, "note: no targets set in %s, so sync writes all %d supported tools; set targets there, or pass -t, to narrow it\n", homeRelative(userConfigPaths(source)[0]), len(targets)); err != nil {
+			if _, err := fmt.Fprintf(warn, "note: no targets set in %s, so sync writes all %d supported tools; set targets there, or pass -t, to narrow it\n", printableArg(homeRelative(userConfigPaths(source)[0])), len(targets)); err != nil {
 				return nil, nil, false, fmt.Errorf("write user-level targets note: %w", err)
 			}
 		}
@@ -462,17 +462,17 @@ func (r userRun) dryRun() error {
 		if data, err := os.ReadFile(w.path); err == nil && bytes.Equal(data, w.data) {
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "dry-run: write %s\n", w.path); err != nil {
+		if _, err := fmt.Fprintf(out, "dry-run: write %s\n", printableArg(w.path)); err != nil {
 			return fmt.Errorf("write dry-run output: %w", err)
 		}
 		for _, change := range w.changes {
-			if _, err := fmt.Fprintf(out, "dry-run:   %s\n", change); err != nil {
+			if _, err := fmt.Fprintf(out, "dry-run:   %s\n", printableArg(change)); err != nil {
 				return fmt.Errorf("write dry-run output: %w", err)
 			}
 		}
 	}
 	for _, path := range r.existing {
-		if _, err := fmt.Fprintf(out, "dry-run: remove %s\n", path); err != nil {
+		if _, err := fmt.Fprintf(out, "dry-run: remove %s\n", printableArg(path)); err != nil {
 			return fmt.Errorf("write dry-run output: %w", err)
 		}
 	}
@@ -528,7 +528,7 @@ func (r userRun) summary(applied []userFileRecord) error {
 		counts[rec.Action]++
 		if outputFor(r.cmd).verbosity >= levelVerbose {
 			mark := map[string]string{"create": "+", "update": "~", "delete": "-"}[rec.Action]
-			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, homeRelative(filepath.FromSlash(rec.Path))); err != nil {
+			if _, err := fmt.Fprintf(out, "  %s %s\n", mark, printableArg(homeRelative(filepath.FromSlash(rec.Path)))); err != nil {
 				return fmt.Errorf("write sync summary: %w", err)
 			}
 		}

@@ -275,9 +275,9 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 		}
 		lines = append(lines, fmt.Sprintf("    %d file%s %s:", len(paths), plural(len(paths)), why))
 		for _, p := range paths {
-			line := "      - " + homeRelative(p)
+			line := "      - " + printableArg(homeRelative(p))
 			if detail != nil {
-				line += ": " + detail(p)
+				line += ": " + term.PrintableLines(detail(p))
 			}
 			lines = append(lines, line)
 		}
@@ -292,8 +292,8 @@ func checkUserWrites(cmd *cobra.Command, writes []userWrite, removals []string, 
 		return strings.Join(report.blocks.conflicts[p], "; ")
 	})
 	group(commented, "whose rewrite would drop its comments (sync stops on it; rerun with --backup to rewrite and keep a .bak copy)", nil)
-	group(hand, "edited since the last user-level sync (move the edit into "+homeRelative(source)+", or sync with --backup to keep a .bak copy)", nil)
-	group(handGone, "edited since the last user-level sync, pending removal (move the edit into "+homeRelative(source)+" to keep it, or sync with --backup to remove it and keep a .bak copy)", nil)
+	group(hand, "edited since the last user-level sync (move the edit into "+printableArg(homeRelative(source))+", or sync with --backup to keep a .bak copy)", nil)
+	group(handGone, "edited since the last user-level sync, pending removal (move the edit into "+printableArg(homeRelative(source))+" to keep it, or sync with --backup to remove it and keep a .bak copy)", nil)
 	group(missing, "missing (run `"+fix+"` to create"+once+")", nil)
 	group(stale, "out of date (run `"+fix+"` to update"+once+")", nil)
 	group(leftover, "no longer generated (run `"+fix+"` to remove"+once+")", nil)
@@ -369,7 +369,7 @@ func userDrift(cmd *cobra.Command, writes []userWrite, removals []string, stateP
 			continue
 		}
 		if err != nil {
-			if _, werr := fmt.Fprintf(out, "would create %s (%d bytes)\n", filepath.ToSlash(w.path), len(w.data)); werr != nil {
+			if _, werr := fmt.Fprintf(out, "would create %s (%d bytes)\n", printableArg(filepath.ToSlash(w.path)), len(w.data)); werr != nil {
 				return nil, fmt.Errorf("write user-level diff: %w", werr)
 			}
 			continue
@@ -385,7 +385,7 @@ func userDrift(cmd *cobra.Command, writes []userWrite, removals []string, stateP
 	for _, path := range removals {
 		drifted = append(drifted, path)
 		if diff {
-			if _, err := fmt.Fprintf(out, "would remove %s\n", filepath.ToSlash(path)); err != nil {
+			if _, err := fmt.Fprintf(out, "would remove %s\n", printableArg(filepath.ToSlash(path))); err != nil {
 				return nil, fmt.Errorf("write user-level diff: %w", err)
 			}
 		}
