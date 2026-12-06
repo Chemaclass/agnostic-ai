@@ -189,6 +189,17 @@ export function shortcutHelpRowsOf(rows, isMac) {
   return rows.map((row) => ({ ...row, keys: row.id === 'paste' ? keycapsOf(isMac ? 'Cmd+Shift+V' : 'Ctrl+Shift+V', isMac) : row.keys }))
 }
 
+/** How many rows a key moves the list's selection. Home and End alone keep moving the caret in the search field. */
+export function listStepOf(event, pageRows) {
+  if (event.metaKey && event.key === 'ArrowDown') return Infinity
+  if (event.metaKey && event.key === 'ArrowUp') return -Infinity
+  if (event.ctrlKey && event.key === 'End') return Infinity
+  if (event.ctrlKey && event.key === 'Home') return -Infinity
+  if (event.key === 'PageDown') return pageRows()
+  if (event.key === 'PageUp') return -pageRows()
+  return { ArrowDown: 1, ArrowUp: -1 }[event.key]
+}
+
 /** F2 on the selected row starts a rename, as in a file manager. */
 export function startsRename(event) {
   return event.key === 'F2' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
