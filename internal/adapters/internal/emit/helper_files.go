@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/chemaclass/agnostic-ai/internal/config"
 )
 
 // agnosticOverlayDir is the project-relative root for captured tool-native
@@ -40,7 +42,9 @@ func (s *Session) RestoreHelperFiles(h HelperOverlays, dryRun bool) error {
 		return fmt.Errorf("read %s: %w", srcDir, err)
 	}
 	for _, e := range entries {
-		if e.IsDir() || e.Name() == "" {
+		// A Git file, as a submodule or a linked worktree leaves, is no
+		// helper: the spec walks leave it out too.
+		if e.IsDir() || e.Name() == "" || config.GitDirName(e.Name()) {
 			continue
 		}
 		src := filepath.Join(srcDir, e.Name())
