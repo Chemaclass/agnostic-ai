@@ -59,6 +59,6 @@ Sync writes the file's text in place of the line, so a README change shows up in
 {% <details summary="Details: limits of @path lines"> %}
 - A line inside a fenced code block stays as written.
 - An included file is not searched for more `@path` lines.
-- The files all the review specs of one layer include add up to at most 8 MiB, counting a file again for each line that includes it. Over that, `validate` and `sync` stop with an error that names the spec, the include, and the limit.
+- The files all the review specs include add up to at most 8 MiB, counting a file again for each line that includes it. Over that, `validate` and `sync` stop with an error that names the spec, the include, and the limit.
 - Only reviews take `@path` lines. On `AGNOSTIC_AI.md` the [`resolve-imports`](@/docs/sync-settings.md#syncresolve-imports) setting controls them.
 {% </details> %}

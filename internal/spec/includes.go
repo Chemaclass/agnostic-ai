@@ -44,7 +44,7 @@ func (b *includeBudget) resolve(body, root string) (string, error) {
 			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root", ref)
 		}
 		path := filepath.Join(root, filepath.FromSlash(ref))
-		data, again := read[ref]
+		data, again := read[path]
 		if !again {
 			if err := config.CheckLinkedRead(path, root); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: the path must stay inside the project root: %w", ref, err)
@@ -56,11 +56,11 @@ func (b *includeBudget) resolve(body, root string) (string, error) {
 			if data, err = ReadFile(path); err != nil {
 				return "", errs.Coded(errs.CodeSpecParse, "include @%s: %w", ref, err)
 			}
-			read[ref] = data
+			read[path] = data
 		}
 		// Each line inlines its file again, so the cap is on the total.
 		if b.total += len(data); b.total > config.MaxFileBytes {
-			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the includes add %d bytes by this line, over the limit of %d bytes in total", ref, b.total, config.MaxFileBytes)
+			return "", errs.Coded(errs.CodeSpecParse, "include @%s: the review specs include %d bytes in total by this line, over the limit of %d bytes", ref, b.total, config.MaxFileBytes)
 		}
 		lines[inc.Line] = strings.TrimRight(string(normalizeLineEndings(data)), "\n")
 	}
@@ -139,8 +139,7 @@ func fenceMarker(line string) string {
 	return trimmed[:n]
 }
 
-func resolveEntryIncludes(entries []Entry, root string) error {
-	budget := newIncludeBudget()
+func resolveEntryIncludes(entries []Entry, root string, budget *includeBudget) error {
 	for i := range entries {
 		body, err := budget.resolve(entries[i].Body, root)
 		if err != nil {
