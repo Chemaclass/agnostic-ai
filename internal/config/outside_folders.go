@@ -150,28 +150,51 @@ func untrackedRefusal(name, where, holder, untracked, trust, note string) error 
 	return refuseRead(name, "refusing to read %s: it%s outside the project folder, and the repository at %s does not track %s; if you trust %s, list it under %s in %s, or commit the files there%s", name, where, holder, untracked, trust, OutsideFoldersKey, LocalOverrideFileName, note)
 }
 
-// untrackedBelow returns the innermost repository holding real, an
-// existing file or folder, and the first path at or below real its
-// index does not hold, so a file outside the project folder loads only
-// when its repository tracks it: a project inside a home folder kept in
-// Git could otherwise name the user's untracked files. holder is empty
-// when no work tree holds real.
+// untrackedBelow returns the innermost repository holding real and the
+// first path at or below real its index does not hold, so a file outside
+// the project folder loads only when its repository tracks it: a project
+// inside a home folder kept in Git could otherwise name the user's
+// untracked files. Git is asked about the names the disk lists, so a
+// path spelled in another letter case is judged as the file it opens. A
+// path that does not exist yet, as a folder a preview plans, is
+// untracked. The personal folder inside a spec folder is left to its own
+// layer's check. holder is empty when no work tree holds real.
 func untrackedBelow(real string) (untracked, holder string, err error) {
+	info, statErr := os.Stat(real)
 	dir := real
-	if info, statErr := os.Stat(real); statErr != nil {
-		return "", "", statErr
-	} else if !info.IsDir() {
+	switch {
+	case statErr != nil:
+		dir, _ = existingAbove(real)
+		if dir == "" {
+			return "", "", statErr
+		}
+	case !info.IsDir():
 		dir = filepath.Dir(real)
 	}
+	dir = diskSpelling(dir)
 	top, found, err := gitquery.RepositoryTop(dir)
 	if !found || err != nil {
 		return "", "", err
 	}
 	realTop, _, err := resolvePath(top, "")
-	if err != nil || !isWithin(realTop, real) {
+	if err != nil || !isWithin(realTop, dir) {
 		return "", "", err
 	}
-	untracked, err = gitquery.FirstUntracked(realTop, real)
+	switch {
+	case statErr != nil:
+		return real, realTop, nil
+	case !info.IsDir():
+		tracked, err := gitquery.TrackedOnDisk(real)
+		if err != nil || tracked {
+			return "", realTop, err
+		}
+		return real, realTop, nil
+	}
+	personal := filepath.Join(dir, "local")
+	skip := func(path string) bool {
+		return filepath.Base(dir) == SourceBaseDir && pathWithin(personal, path)
+	}
+	untracked, err = gitquery.FirstUntracked(realTop, dir, skip)
 	return untracked, realTop, err
 }
 

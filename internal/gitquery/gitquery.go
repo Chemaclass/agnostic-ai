@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1032,26 +1033,100 @@ func noGitAbove(dir string) bool {
 	}
 }
 
-// FirstUntracked returns the first path at or below path, an existing
-// file or folder in the work tree at top, that the index does not hold,
-// ignored files included, empty when Git tracks everything there. A
-// folder that holds nothing tracked is named as itself; an empty folder
-// holds nothing to read.
-func FirstUntracked(top, path string) (string, error) {
-	rel, err := filepath.Rel(top, path)
+// FirstUntracked returns the first file at or below dir, an existing
+// folder in the work tree at top spelled as the disk lists it, that no
+// index holds, ignored files included, or empty when Git tracks every
+// file there. A nested repository or a submodule is asked of its own
+// index. A folder holding files of which Git lists none is named as
+// itself, so a spelling Git does not match fails closed. skip leaves out
+// a path below dir and everything under it. An empty folder holds
+// nothing to read.
+func FirstUntracked(top, dir string, skip func(string) bool) (string, error) {
+	rel, err := filepath.Rel(top, dir)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("%s is not below the work tree at %s", path, top)
+		return "", fmt.Errorf("%s is not below the work tree at %s", dir, top)
 	}
-	cmd := isolateGitCommand(exec.Command("git", "--literal-pathspecs", "-C", top, "ls-files", "--others", "--directory", "--no-empty-directory", "-z", "--", filepath.ToSlash(rel)))
+	spec := filepath.ToSlash(rel)
+	others, err := lsFiles(top, "--others", "--directory", "--no-empty-directory", "--", spec)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range others {
+		path := filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(entry, "/")))
+		if skip != nil && skip(path) {
+			continue
+		}
+		if !strings.HasSuffix(entry, "/") || !holdsGitEntry(path) {
+			return path, nil
+		}
+		if found, err := FirstUntracked(path, path, skip); found != "" || err != nil {
+			return found, err
+		}
+	}
+	staged, err := lsFiles(top, "--stage", "--", spec)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range staged {
+		meta, name, ok := strings.Cut(entry, "\t")
+		if !ok || !strings.HasPrefix(meta, "160000 ") {
+			continue
+		}
+		path := filepath.Join(top, filepath.FromSlash(name))
+		if skip != nil && skip(path) {
+			continue
+		}
+		if !holdsGitEntry(path) {
+			if holdsFile(path, skip) {
+				return path, nil
+			}
+			continue
+		}
+		if found, err := FirstUntracked(path, path, skip); found != "" || err != nil {
+			return found, err
+		}
+	}
+	if len(staged) == 0 && holdsFile(dir, skip) {
+		return dir, nil
+	}
+	return "", nil
+}
+
+func lsFiles(top string, args ...string) ([]string, error) {
+	cmd := isolateGitCommand(exec.Command("git", append([]string{"--literal-pathspecs", "-C", top, "ls-files", "-z"}, args...)...))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("git ls-files in %s: %w (%s)", top, err, bytes.TrimSpace(stderr.Bytes()))
+		return nil, fmt.Errorf("git ls-files in %s: %w (%s)", top, err, bytes.TrimSpace(stderr.Bytes()))
 	}
-	first, _, _ := strings.Cut(string(out), "\x00")
-	if first == "" {
-		return "", nil
-	}
-	return filepath.Join(top, filepath.FromSlash(strings.TrimSuffix(first, "/"))), nil
+	return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
+}
+
+func holdsGitEntry(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+// holdsFile reports whether dir holds anything but folders, skip aside.
+func holdsFile(dir string, skip func(string) bool) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			found = true
+			return filepath.SkipAll
+		}
+		if path != dir && skip != nil && skip(path) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.IsDir() {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
