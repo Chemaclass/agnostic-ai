@@ -55,7 +55,8 @@ func treeListing(t *testing.T, roots ...string) []string {
 
 // The preview runs the real flow in a copy of the project; nothing outside
 // that copy changes: not the project, its Git folder, the home or the
-// personal memory store, though the real run writes to each (#4657).
+// personal memory store or the built-ins cache, though the real run
+// writes to each (#4657).
 func TestUseDryRun_ChangesNothingOutsideThePreviewCopy(t *testing.T) {
 	for _, layout := range []string{"repository", "worktree"} {
 		t.Run(layout, func(t *testing.T) {
@@ -63,6 +64,16 @@ func TestUseDryRun_ChangesNothingOutsideThePreviewCopy(t *testing.T) {
 			repoMemoryProject(t, true)
 			home := t.TempDir()
 			t.Setenv("HOME", home)
+			t.Setenv("XDG_CACHE_HOME", filepath.Join(home, "cache"))
+			t.Setenv("LocalAppData", filepath.Join(home, "cache"))
+			cache, err := os.UserCacheDir()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The built-ins cache sits in the home, so the listing covers it.
+			if err := os.MkdirAll(cache, 0o755); err != nil {
+				t.Fatal(err)
+			}
 			project, err := os.Getwd()
 			if err != nil {
 				t.Fatal(err)

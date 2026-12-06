@@ -20,6 +20,7 @@ import (
 
 	"github.com/chemaclass/agnostic-ai/internal/adapters"
 	"github.com/chemaclass/agnostic-ai/internal/atomicfile"
+	"github.com/chemaclass/agnostic-ai/internal/builtins"
 	"github.com/chemaclass/agnostic-ai/internal/config"
 	"github.com/chemaclass/agnostic-ai/internal/errs"
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
@@ -64,6 +65,7 @@ var useGitignorePrompt = promptGitignoreEnable
 // the config change, the import plan as `import --dry-run` prints it,
 // and the sync plan, the files `sync --dry-run` would write.
 func previewUse(cmd *cobra.Command, tools []string) error {
+	defer builtins.LeaveCacheAlone()()
 	out := os.Stdout
 	command := "agnostic-ai use " + strings.Join(tools, " ")
 	// A new project asks its one question here, where the prompt shows.
