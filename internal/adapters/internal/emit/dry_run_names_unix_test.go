@@ -90,3 +90,48 @@ func TestEscapeNoteLine_EscapesABidiControlToo(t *testing.T) {
 		t.Errorf("escapeNoteLine changed plain text: %q", got)
 	}
 }
+
+// A generator copies a pack's rule or skill name into the text as it is,
+// so the preview quotes each line that holds a control, after masking
+// credentials. The written file keeps the text (#4659).
+func TestWriteFile_ADryRunPreviewQuotesALineWithControls(t *testing.T) {
+	testutil.Chdir(t, t.TempDir())
+	var out bytes.Buffer
+	s := NewSession()
+	s.SetDryRunOutput(&out)
+
+	if err := s.WriteFile("AGENTS.md", "### "+hostileDryRunPath+"\n\tplain\nok\n", true); err != nil {
+		t.Fatal(err)
+	}
+
+	wantNoTerminalControl(t, "the dry-run preview", out.String())
+	if !strings.Contains(out.String(), "\n\tplain\nok\n") {
+		t.Errorf("the preview changed a plain line:\n%q", out.String())
+	}
+	if _, err := os.Stat("AGENTS.md"); !os.IsNotExist(err) {
+		t.Errorf("the dry run wrote the file: %v", err)
+	}
+}
+
+// Text without controls previews byte for byte, a Windows line break
+// included.
+func TestWriteFile_ADryRunPreviewKeepsPlainText(t *testing.T) {
+	for _, text := range []string{
+		"# Title\n\n\tindented\n- item\n",
+		"# Title\r\n\tindented\r\n",
+		"# Generated\n# rules\r\n\r\nPride \U0001f3f3\ufe0f\u200d\U0001f308 and 10\u00a0km.\r\n",
+	} {
+		testutil.Chdir(t, t.TempDir())
+		var out bytes.Buffer
+		s := NewSession()
+		s.SetDryRunOutput(&out)
+
+		if err := s.WriteFile("AGENTS.md", text, true); err != nil {
+			t.Fatal(err)
+		}
+
+		if want := "--- AGENTS.md ---\n" + text + "\n"; out.String() != want {
+			t.Errorf("preview = %q, want %q", out.String(), want)
+		}
+	}
+}

@@ -374,3 +374,16 @@ func TestPersistTargets_FailedWriteKeepsPreviousBytes(t *testing.T) {
 		t.Errorf("file changed: %q", got)
 	}
 }
+
+// The by-hand hint names each target as typed, quoted when it holds a
+// character a terminal would act on.
+func TestPersistTargets_TheHintQuotesATargetWithControls(t *testing.T) {
+	dir := t.TempDir()
+	writeConfig(t, dir, "version: 1\ntargets: &t\n  - claude\n")
+
+	err := config.PersistTargets(dir, []string{"claude", "x\x1b[2J\u202e"})
+
+	if err == nil || !strings.Contains(err.Error(), `[claude, "x\x1b[2J\u202e"]`) {
+		t.Fatalf("want the hint to quote the name, got %q", err)
+	}
+}
