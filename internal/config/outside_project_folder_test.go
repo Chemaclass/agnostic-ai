@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 	"github.com/chemaclass/agnostic-ai/internal/testutil"
 )
 
@@ -219,6 +220,7 @@ func TestCheckInsideRepository_RefusesAFolderWithAnUntrackedFileInASubmodule(t *
 		t.Fatalf("want a fully tracked submodule allowed, got %v", err)
 	}
 	writeFile(t, filepath.Join(shared, "lib", "secret.md"), "SECRET\n")
+	gitquery.Reset()
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "lib", "secret.md"))
 }
@@ -249,6 +251,7 @@ func TestCheckInsideRepository_JudgesANestedRepositoryInAFolderByItsOwnIndex(t *
 		t.Fatalf("want a fully tracked nested repository allowed, got %v", err)
 	}
 	writeFile(t, filepath.Join(nested, "secret.txt"), "TOKEN=x\n")
+	gitquery.Reset()
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(nested, "secret.txt"))
 }
@@ -300,6 +303,7 @@ func TestCheckInsideRepository_FindsANestedRepositoryBelowAnUntrackedFolder(t *t
 		t.Fatalf("want a fully tracked nested repository allowed, got %v", err)
 	}
 	writeFile(t, filepath.Join(shared, "a", "loose.md"), "Loose.\n")
+	gitquery.Reset()
 
 	assertUntrackedRefusal(t, CheckInsideRepository(".", shared), nil, filepath.Join(shared, "a", "loose.md"))
 }

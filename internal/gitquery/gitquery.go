@@ -185,6 +185,8 @@ var (
 	ignoredBy     memo[matchResult]
 	excludesFiles memo[string]
 	userRules     memo[userRuleSet]
+	listings      memo[listingResult]
+	untrackedTree memo[treeResult]
 )
 
 // Reset forgets every cached answer. Call it when a run starts, so a
@@ -198,6 +200,8 @@ func Reset() {
 	ignoredBy.reset()
 	excludesFiles.reset()
 	userRules.reset()
+	listings.reset()
+	untrackedTree.reset()
 }
 
 func absKey(dir string) string {
@@ -1047,7 +1051,13 @@ func FirstUntracked(top, dir string, skip func(path string, isDir bool) bool) (s
 		return "", fmt.Errorf("%s is not below the work tree at %s", dir, top)
 	}
 	spec := filepath.ToSlash(rel)
+	stagedDone := make(chan listingResult, 1)
+	go func() {
+		paths, err := lsFiles(top, "--stage", "--", spec)
+		stagedDone <- listingResult{paths: paths, err: err}
+	}()
 	others, err := lsFiles(top, "--others", "--directory", "--no-empty-directory", "--", spec)
+	stagedResult := <-stagedDone
 	if err != nil {
 		return "", err
 	}
@@ -1064,7 +1074,7 @@ func FirstUntracked(top, dir string, skip func(path string, isDir bool) bool) (s
 			return found, err
 		}
 	}
-	staged, err := lsFiles(top, "--stage", "--", spec)
+	staged, err := stagedResult.paths, stagedResult.err
 	if err != nil {
 		return "", err
 	}
@@ -1093,40 +1103,61 @@ func FirstUntracked(top, dir string, skip func(path string, isDir bool) bool) (s
 	return "", nil
 }
 
+type listingResult struct {
+	paths []string
+	err   error
+}
+
+// treeResult is what an untracked folder holds: its files, and the
+// nested repositories below it, which answer for their own files.
+type treeResult struct {
+	files, repos []string
+}
+
 // untrackedIn returns the first file in dir, a folder its repository
-// lists as untracked, that no nested repository below it tracks.
+// lists as untracked, that no nested repository below it tracks. The
+// folder is walked once per run.
 func untrackedIn(dir string, skip func(string, bool) bool) (string, error) {
-	var found string
-	var askErr error
-	walkErr := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			found = path
-			return filepath.SkipAll
-		case path != dir && skip != nil && skip(path, d.IsDir()):
-			if d.IsDir() {
+	tree := untrackedTree.get(dir, func() treeResult {
+		var t treeResult
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			switch {
+			case err != nil || !d.IsDir():
+				t.files = append(t.files, path)
+			case holdsGitEntry(path):
+				t.repos = append(t.repos, path)
 				return filepath.SkipDir
 			}
 			return nil
-		case !d.IsDir():
-			found = path
-			return filepath.SkipAll
-		case !holdsGitEntry(path):
-			return nil
-		}
-		found, askErr = FirstUntracked(path, path, skip)
-		if found != "" || askErr != nil {
-			return filepath.SkipAll
-		}
-		return filepath.SkipDir
+		})
+		return t
 	})
-	if askErr != nil {
-		return "", askErr
+	for _, file := range tree.files {
+		if skip == nil || !skip(file, false) {
+			return file, nil
+		}
 	}
-	return found, walkErr
+	for _, repo := range tree.repos {
+		if skip != nil && skip(repo, true) {
+			continue
+		}
+		if found, err := FirstUntracked(repo, repo, skip); found != "" || err != nil {
+			return found, err
+		}
+	}
+	return "", nil
 }
 
+// lsFiles runs git ls-files in top, once per run for the same question.
 func lsFiles(top string, args ...string) ([]string, error) {
+	r := listings.get(absKey(top)+"\x00"+strings.Join(args, "\x00"), func() listingResult {
+		paths, err := lsFilesFresh(top, args...)
+		return listingResult{paths: paths, err: err}
+	})
+	return r.paths, r.err
+}
+
+func lsFilesFresh(top string, args ...string) ([]string, error) {
 	cmd := isolateGitCommand(exec.Command("git", append([]string{"--literal-pathspecs", "-C", top, "ls-files", "-z"}, args...)...))
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
