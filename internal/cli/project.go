@@ -435,8 +435,9 @@ func resolveProjectBinary(root string, pkg projectPackage, requires string, cach
 	return binary, nil
 }
 
-// projectProbeTimeout bounds each probe of the project binary, so a
-// binary that hangs cannot stall a hook.
+// projectProbeTimeout bounds each probe of the project binary. With the
+// one retry of the version probe, a binary that hangs is refused after
+// about three of them.
 var projectProbeTimeout = 10 * time.Second
 
 // runProjectProbe runs a probe command; tests replace it.

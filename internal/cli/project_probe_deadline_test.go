@@ -2,16 +2,22 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// fakeProjectProbes replaces the probe runner: each call takes the next
-// outcome, where "slow" stands for a probe that ran out of time, and any
-// other text is what the binary prints. It returns the probes run.
+// fakeProjectProbes replaces the probe runner. Each call takes the next
+// outcome: "slow" is a probe that ran out of time, "fail" one that failed
+// otherwise, and any other text is what the binary prints. It returns
+// the probes run.
 func fakeProjectProbes(t *testing.T, outcomes ...string) *[]string {
 	t.Helper()
 	var ran []string
@@ -25,8 +31,11 @@ func fakeProjectProbes(t *testing.T, outcomes ...string) *[]string {
 		}
 		next := outcomes[0]
 		outcomes = outcomes[1:]
-		if next == "slow" {
+		switch next {
+		case "slow":
 			return fmt.Errorf("signal: killed: %w", context.DeadlineExceeded)
+		case "fail":
+			return errors.New("exit status 1")
 		}
 		_, _ = fmt.Fprint(cmd.Stdout, next)
 		return nil
@@ -67,11 +76,32 @@ func TestResolveProjectBinary_RefusesAVersionProbeThatRunsOutOfTimeTwice(t *test
 func TestResolveProjectBinary_DoesNotRetryAFailedVersionProbe(t *testing.T) {
 	root := t.TempDir()
 	projectContractBinary(t, root, "0.81.0")
-	ran := fakeProjectProbes(t, "")
+	ran := fakeProjectProbes(t, "fail")
 	if _, err := resolveProjectBinary(root, projectPackage{}, "", false); err == nil {
-		t.Fatal("resolve: want an error for a binary that reports no version")
+		t.Fatal("resolve: want an error for a binary whose version probe fails")
 	}
 	if len(*ran) != 1 {
 		t.Errorf("probes = %q, want one", *ran)
+	}
+}
+
+// A real probe killed at its deadline is told apart from other failures:
+// the binary hangs on its first start only.
+func TestResolveProjectBinary_RetriesAVersionProbeKilledAtItsDeadline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX binary fixture")
+	}
+	root := t.TempDir()
+	marker := filepath.Join(t.TempDir(), "started")
+	local := filepath.Join(root, "node_modules", ".bin", "agnostic-ai")
+	writeFile(t, local, "#!/bin/sh\nif [ ! -e '"+marker+"' ]; then : > '"+marker+"'; exec sleep 30; fi\nif [ \"$1\" = --version ]; then echo 'agnostic-ai 0.81.0'; fi\n")
+	if err := os.Chmod(local, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := projectProbeTimeout
+	projectProbeTimeout = 2 * time.Second
+	t.Cleanup(func() { projectProbeTimeout = prev })
+	if _, err := resolveProjectBinary(root, projectPackage{}, "", false); err != nil {
+		t.Fatalf("resolve: %v", err)
 	}
 }
