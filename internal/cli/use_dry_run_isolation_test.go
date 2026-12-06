@@ -92,7 +92,7 @@ func TestUseDryRun_ChangesNothingOutsideThePreviewCopy(t *testing.T) {
 				t.Chdir(worktree)
 				project = worktree
 			}
-			store := memoryPaths(t)["personal"]
+			store := filepath.FromSlash(memoryPaths(t)["personal"])
 			agnosticHome := os.Getenv("AGNOSTIC_AI_HOME")
 			roots := []string{project, gitDir, home, agnosticHome}
 			if !strings.HasPrefix(store, agnosticHome) && !strings.HasPrefix(store, project) {

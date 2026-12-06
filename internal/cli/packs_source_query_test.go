@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -129,11 +130,18 @@ func TestPacksAdd_AHashInTheRefIsStillAllowed(t *testing.T) {
 }
 
 func TestPacksAdd_ALocalFolderMayHoldAHashOrQuestionMark(t *testing.T) {
-	root := testutil.TempCwd(t)
-	writeFile(t, filepath.Join(root, "my#pack?v1", "rules", "x.md"), "v1\n")
-	var out bytes.Buffer
-	if err := runPacksAdd(t.Context(), root, "./my#pack?v1", "demo", &out); err != nil {
-		t.Fatalf("a local folder is not a Git source: %v\n%s", err, out.String())
+	for _, folder := range []string{"my#pack", "my#pack?v1"} {
+		t.Run(folder, func(t *testing.T) {
+			if strings.Contains(folder, "?") && runtime.GOOS == "windows" {
+				t.Skip("Windows forbids ? in file names")
+			}
+			root := testutil.TempCwd(t)
+			writeFile(t, filepath.Join(root, folder, "rules", "x.md"), "v1\n")
+			var out bytes.Buffer
+			if err := runPacksAdd(t.Context(), root, "./"+folder, "demo", &out); err != nil {
+				t.Fatalf("a local folder is not a Git source: %v\n%s", err, out.String())
+			}
+		})
 	}
 }
 
