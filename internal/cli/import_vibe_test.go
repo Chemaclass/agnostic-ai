@@ -85,6 +85,20 @@ func TestImportVibe_NotesAgentNamedAfterAnApprovalPolicy(t *testing.T) {
 	}
 }
 
+func TestImportVibe_ImportsAgentThatDiffersFromAPolicyOnlyByCase(t *testing.T) {
+	testutil.TempCwd(t)
+	out := captureLogOut(t)
+	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [vibe]\n")
+	writeFile(t, ".vibe/agents/Ask.toml", "agent_type='subagent'\ndescription='Asker'\ninstructions='Review.'\n")
+	execCLI(t, "import", "vibe")
+	if strings.Contains(out.String(), "approval policy") {
+		t.Errorf("Ask.toml is a normal agent, got a policy note:\n%s", out.String())
+	}
+	if _, err := os.Stat(".agnostic-ai/agents/Ask.md"); err != nil {
+		t.Errorf("Ask agent not imported: %v", err)
+	}
+}
+
 func TestImportVibe_RejectsNativeSettingsCredentialWithoutPrintingIt(t *testing.T) {
 	dir := testutil.TempCwd(t)
 	writeFile(t, "agnostic-ai.yaml", "version: 1\ntargets: [vibe]\n")
