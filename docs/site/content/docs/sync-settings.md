@@ -26,7 +26,7 @@ Per-run flags such as `--diff`, `--format`, and `--jobs` have no config key ([`s
 | [`output-manifest`](#syncoutput-manifest) | `false` | Write `.agnostic-ai/outputs.lock`. |
 | [`allow-global-names`](#syncallow-global-names) | empty | Shared user-level names that do not warn. |
 | [`global-name-clash`](#syncglobal-name-clash) | `warn` | Warn about shared user-level names. |
-| [`allow-outside-folders`](#syncallow-outside-folders) | empty | Folders outside the project sync may read without Git tracking them. Local file only. |
+| [`allow-outside-folders`](#syncallow-outside-folders) | empty | Folders outside the project sync may read without Git tracking them. User-level config only. |
 
 ### `sync.collision-policy` {#synccollision-policy}
 
@@ -197,47 +197,38 @@ sync:
 
 ### `sync.allow-outside-folders` {#syncallow-outside-folders}
 
-Folders outside the project's Git repository that sync may read. A file outside the project folder that its repository does not track needs an entry too, whether an inline `@path` line ([`resolve-imports`](#syncresolve-imports)) or a source or linked folder names it. The same goes for an `@path` line that leads outside every Git repository. Sync stops on a source folder, a spec file, an overlay, an instructions file or an `outputs.codex.exec-policies-file` that leads outside the repository, whether a `sources` path, a full path, or a linked `.agnostic-ai`, `.agnostic-ai/local`, `.agnostic-ai/overlays` or pack folder takes it there. A cloned repository could otherwise point one at your own files, and sync would copy them into generated files. The message names the path, where it leads, and this key. `import` and `use` read the list too, for a tool folder the repository commits as a link that leads outside it (see [import](@/docs/cli-reference/import.md)).
+Folders outside the project that sync may read, listed in your user-level config. A file outside the project folder that its repository does not track needs an entry too, whether an inline `@path` line ([`resolve-imports`](#syncresolve-imports)) or a source or linked folder names it. The same goes for an `@path` line that leads outside every Git repository. Sync stops on a source folder, a spec file, an overlay, an instructions file or an `outputs.codex.exec-policies-file` that leads outside the repository, whether a `sources` path, a full path, or a linked `.agnostic-ai`, `.agnostic-ai/local`, `.agnostic-ai/overlays` or pack folder takes it there. A cloned repository could otherwise point one at your own files, and sync would copy them into generated files. The message names the path, where it leads, and this key. `import` and `use` read the list too, for a tool folder the repository commits as a link that leads outside it (see [import](@/docs/cli-reference/import.md)).
 
-List each folder you trust, relative to the project or as a full path. An entry starting with `~` fails config load, since sync does not expand it. A path inside a listed folder loads.
+List each folder you trust in `agnostic-ai.yaml` in your user-level folder, `$AGNOSTIC_AI_HOME` (`~/.agnostic-ai` when it is unset), or in its `local/agnostic-ai.yaml`. An entry is a full path or one relative to that folder; one starting with `~` names nothing, since sync does not expand it, and the message says so. A path inside a listed folder loads. The list applies to every project you sync.
 
 ```yaml
-# agnostic-ai.local.yaml
+# ~/.agnostic-ai/agnostic-ai.yaml
 sync:
   allow-outside-folders:
-    - ../main-checkout/.agnostic-ai
+    - /home/me/code/main-checkout/.agnostic-ai
     - /home/me/shared-specs
 ```
+
+The project's own `agnostic-ai.local.yaml` list counts for nothing, inside a repository or not. Git leaving that file untracked shows it is not from a clone, but not that you wrote it: a project handed over as an archive can carry its own `.git` folder and an untracked `agnostic-ai.local.yaml` that lists `~/.aws`. `lint` warns when the project file still sets the key (LINT072), and the message names only the user-level file. When `AGNOSTIC_AI_HOME` is a relative path, its list counts for nothing, since the project folder could hold it; set it to a full path.
 
 <details>
 <summary>When to use it</summary>
 
 - Use it when a worktree or a second checkout shares one spec folder by linking `.agnostic-ai` to it, or when `sources` names a folder outside the repository.
 - A folder elsewhere in the same repository needs no entry when Git tracks every file sync reads from it, so a project in a subfolder of a larger repository still reads a committed sibling folder. Sync judges the files of the folder's kind: `.md` files in a rules, agents, commands, reviews or ignore folder, `.yaml` files in an MCP, settings or environments folder, and every file in a skills or hooks folder, since a skill copies its assets and a hook can run a script beside it. A stray file such as `.DS_Store` in a rules folder does not count. A file of that kind that Git does not track, ignored or not, needs an entry, or a commit. A file in a submodule or a nested repository counts when that repository tracks it. Sync asks Git about the names on disk, so a path spelled in another letter case is judged as the file it opens. A linked `.agnostic-ai` folder outside the project is checked without its personal `local/` folder, which needs an entry of its own when Git does not track it.
-- Set it only in `agnostic-ai.local.yaml`. In `agnostic-ai.yaml`, which a repository commits, it fails config load. A committed `agnostic-ai.local.yaml` allows nothing.
+- In a project's `agnostic-ai.yaml`, which a repository commits, it fails config load. In a project's `agnostic-ai.local.yaml` it loads and counts for nothing.
 - When Git runs but cannot name the repository's top folder, sync stops on a path outside the project.
 
 </details>
 
 #### A project with no Git repository {#syncallow-outside-folders-without-git}
 
-In a project that no Git repository holds, the project's own `agnostic-ai.local.yaml` list counts for nothing: no commit can show it is yours, so a project handed over as an archive could carry one that lists your folders. Sync stops on every read outside the project folder (an inline `@path` line, a source folder or a linked folder), and `import` and `use` stop before they write into such a folder, unless your user-level config lists it. The message names that file and this key, never the project's file.
-
-List the folder in `agnostic-ai.yaml` in your user-level folder, `$AGNOSTIC_AI_HOME` (`~/.agnostic-ai` when it is unset), or in its `local/agnostic-ai.yaml`. An entry is a full path or one relative to that folder; one starting with `~` names nothing.
-
-```yaml
-# ~/.agnostic-ai/agnostic-ai.yaml
-sync:
-  allow-outside-folders:
-    - /home/me/shared-specs
-```
-
-Inside a Git repository the user-level list counts for nothing, and the project's own list decides as above. A project that carries its own `.git` folder, or sits inside another repository, counts as inside a repository. When `AGNOSTIC_AI_HOME` is a relative path, its list counts for nothing, since the project folder could hold it; set it to a full path.
+With no repository, no file outside the project folder is tracked, so every read outside it (an inline `@path` line, a source folder or a linked folder) needs an entry in the user-level list, and `import` and `use` stop before they write into such a folder without one.
 
 <details>
-<summary>Upgrading a project kept outside Git</summary>
+<summary>Upgrading from a project list</summary>
 
-Before this rule, a project with no Git repository read any folder outside it. If its `sources`, a linked folder or an `@path` line leads outside the project folder, sync now stops and names the user-level file and the key. Add the folder there in one line, or move the files into the project.
+Earlier versions read `sync.allow-outside-folders` from the project's untracked `agnostic-ai.local.yaml`, and read any folder outside a project with no Git repository. Sync now stops on such a read and names the user-level file and the key. Move each entry to `~/.agnostic-ai/agnostic-ai.yaml` (or `$AGNOSTIC_AI_HOME`) as a full path, and remove the key from `agnostic-ai.local.yaml`. A file the project's repository tracks needs no entry, as before.
 
 </details>
 

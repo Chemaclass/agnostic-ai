@@ -61,8 +61,11 @@ func TestPreviews_RefuseALockPathAsTheRealRunDoes(t *testing.T) {
 			t.Run(tc.name+", "+run.name, func(t *testing.T) {
 				var errs [2]error
 				var outs [2]string
+				userHome := t.TempDir()
 				for i, args := range [][]string{append(slices.Clone(run.args), "--dry-run"), run.args} {
 					useDryRunProject(t)
+					// Both runs name the same user-level file in a refusal.
+					t.Setenv("AGNOSTIC_AI_HOME", userHome)
 					silence(t)
 					isolateGit(t)
 					root := filepath.Join(t.TempDir(), "project")

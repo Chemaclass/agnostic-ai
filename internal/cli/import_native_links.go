@@ -371,7 +371,7 @@ func insideRepository(project, real string) bool {
 
 // refuseTrackedOutsideLink refuses the folder link at link, named name,
 // that leads to real outside the Git repository of the project at
-// project, when the repository tracks the link and agnostic-ai.local.yaml
+// project, when the repository tracks the link and the user-level config
 // does not list where it leads: a cloned repository could commit `.claude`
 // as a link to the user's own folder, and the import would copy its
 // files into specs the repository shares. A link the user made and never
@@ -442,13 +442,7 @@ func refuseTrackedOutsideLink(project, name, link, real string) error {
 	if !tracked {
 		return nil
 	}
-	note := ""
-	if local := filepath.Join(project, config.LocalOverrideFileName); pathEntryExists(local) {
-		if committed, err := gitquery.TrackedOnDisk(local); err == nil && committed {
-			note = " (" + config.LocalOverrideFileName + " is committed to the repository, so its list counts for nothing; untrack it with git rm --cached " + config.LocalOverrideFileName + ")"
-		}
-	}
-	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, config.OutsideFoldersKey, config.LocalOverrideFileName, note)
+	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, config.OutsideFoldersKey, config.UserOutsideFoldersFile(), config.UserOutsideFoldersNote())
 }
 
 // checkImportEntryRead refuses to read the native file at path, as

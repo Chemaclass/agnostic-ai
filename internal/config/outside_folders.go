@@ -12,23 +12,22 @@ import (
 	"github.com/chemaclass/agnostic-ai/internal/gitquery"
 )
 
-// OutsideFoldersKey is the agnostic-ai.local.yaml key that lists the
-// folders outside the Git repository sync may read.
+// OutsideFoldersKey is the user-level config key that lists the folders
+// outside the project sync may read.
 const OutsideFoldersKey = "sync.allow-outside-folders"
 
 // CheckInsideRepository refuses path, a source folder or a file sync
 // reads for the project at root, when it resolves outside the project
-// folder and outside every folder agnostic-ai.local.yaml lists under
+// folder and outside every folder the user-level config lists under
 // OutsideFoldersKey, unless it lies in the project's Git work tree and
 // the repository holding it tracks every file there: a cloned
 // repository can point a sources path, a linked spec folder or a linked
 // overlays folder at the user's own files, which sync would copy into
-// generated files. A repository cannot commit that list for the user, so
-// a tracked agnostic-ai.local.yaml allows nothing. Git is asked only for
-// a path that leaves the project. Without a repository only the
-// user-level config can allow a path outside the project folder (see
-// checkUserAllows); when Git fails to name the top folder, a path outside
-// the project is refused. A path that does not exist is left to the read.
+// generated files. Nothing inside the project folder can allow it, since
+// an archive could carry its own .git and agnostic-ai.local.yaml. Git is
+// asked only for a path that leaves the project. When Git fails to name
+// the top folder, a path outside the project is refused. A path that
+// does not exist is left to the read.
 func CheckInsideRepository(root, path string) error {
 	return checkInside(root, path, "read", nil)
 }
@@ -135,7 +134,7 @@ func checkInsideRepository(verb, name, root, abs string, present bool, reads fun
 			return nil
 		}
 	}
-	allowed, note := outsideFolders(root)
+	allowed, file, note := userOutsideFolders()
 	for _, folder := range allowed {
 		if isWithin(folder, real) {
 			return nil
@@ -148,16 +147,16 @@ func checkInsideRepository(verb, name, root, abs string, present bool, reads fun
 	}
 	trust := trustFolder(real, link)
 	if !inRepository {
-		return refuseRead(name, "refusing to %s %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", verb, name, where, top, trust, OutsideFoldersKey, LocalOverrideFileName, note)
+		return refuseRead(name, "refusing to %s %s: it%s outside the Git repository at %s; if you trust %s, list it under %s in %s%s", verb, name, where, top, trust, OutsideFoldersKey, file, note)
 	}
 	if err != nil || holder == "" {
-		return refuseRead(name, "refusing to read %s: it leads to %s, outside the project folder, and Git could not say whether its repository tracks it; fix this Git error, or if you trust %s, list it under %s in %s: %v", name, real, trust, OutsideFoldersKey, LocalOverrideFileName, err)
+		return refuseRead(name, "refusing to read %s: it leads to %s, outside the project folder, and Git could not say whether its repository tracks it; fix this Git error, or if you trust %s, list it under %s in %s: %v", name, real, trust, OutsideFoldersKey, file, err)
 	}
-	return untrackedRefusal(name, where, holder, untracked, trust, note)
+	return untrackedRefusal(name, where, holder, untracked, trust, file, note)
 }
 
-func untrackedRefusal(name, where, holder, untracked, trust, note string) error {
-	return refuseRead(name, "refusing to read %s: it%s outside the project folder, and the repository at %s does not track %s; if you trust %s, list it under %s in %s, or commit the files there%s", name, where, holder, untracked, trust, OutsideFoldersKey, LocalOverrideFileName, note)
+func untrackedRefusal(name, where, holder, untracked, trust, file, note string) error {
+	return refuseRead(name, "refusing to read %s: it%s outside the project folder, and the repository at %s does not track %s; if you trust %s, list it under %s in %s, or commit the files there%s", name, where, holder, untracked, trust, OutsideFoldersKey, file, note)
 }
 
 // untrackedBelow returns the innermost repository holding real and the
@@ -227,67 +226,49 @@ func trustFolder(real, link string) string {
 	return real
 }
 
-// outsideFolders returns the folders agnostic-ai.local.yaml of the
-// project at root lists under OutsideFoldersKey, with their links
-// followed, for a project inside a Git repository: without one the list
-// counts for nothing (see checkUserAllows). note explains, for a refusal,
-// why a list on disk counts for nothing.
-func outsideFolders(root string) (folders []string, note string) {
-	path := filepath.Join(root, LocalOverrideFileName)
-	if _, err := os.Lstat(path); err != nil {
-		return nil, ""
-	}
-	tracked := false
-	_, found, err := gitquery.RepositoryTop(root)
-	if found && err == nil {
-		tracked, err = gitquery.TrackedOnDisk(path)
-	}
+// UserOutsideFoldersFile names the user-level config a refusal asks the
+// user to list a folder in.
+func UserOutsideFoldersFile() string {
+	_, file, _ := userOutsideFolders()
+	return file
+}
+
+// UserOutsideFoldersNote explains, for a refusal, why the user-level
+// list counts for nothing, such as an entry starting with ~, or is
+// empty.
+func UserOutsideFoldersNote() string {
+	_, _, note := userOutsideFolders()
+	return note
+}
+
+// ProjectListsOutsideFolders reports whether agnostic-ai.local.yaml of
+// the project at root sets OutsideFoldersKey. Only the user-level config
+// counts: Git leaving the file untracked shows it is not from a clone,
+// not that the user wrote it, since an archive can carry its own .git or
+// sit inside another repository.
+func ProjectListsOutsideFolders(root string) bool {
+	data, err := ReadConfigFile(root, filepath.Join(root, LocalOverrideFileName))
 	if err != nil {
-		return nil, " (Git could not say whether it tracks " + LocalOverrideFileName + ", so its list counts for nothing: " + err.Error() + ")"
-	}
-	if tracked {
-		return nil, " (" + LocalOverrideFileName + " is committed to the repository, so its list counts for nothing; untrack it with git rm --cached " + LocalOverrideFileName + ")"
-	}
-	data, err := ReadConfigFile(root, path)
-	if err != nil {
-		return nil, ""
+		return false
 	}
 	var local struct {
-		Sync struct {
-			AllowOutsideFolders []string `yaml:"allow-outside-folders"`
-		} `yaml:"sync"`
+		Sync map[string]yaml.Node `yaml:"sync"`
 	}
 	if yaml.Unmarshal(data, &local) != nil {
-		return nil, ""
+		return false
 	}
-	for _, entry := range local.Sync.AllowOutsideFolders {
-		if entry == "" {
-			continue
-		}
-		if !filepath.IsAbs(entry) {
-			entry = filepath.Join(root, entry)
-		}
-		if real, _, err := resolvePath(entry, ""); err == nil {
-			folders = append(folders, real)
-		}
-	}
-	return folders, ""
+	_, set := local.Sync["allow-outside-folders"]
+	return set
 }
 
 // validateOutsideFolders rejects OutsideFoldersKey in the shared config,
-// which a cloned repository writes, and an entry that names no folder.
-func validateOutsideFolders(folders []string, base map[string]any, basePath, source string) error {
+// which a cloned repository writes. In agnostic-ai.local.yaml the list
+// loads and counts for nothing, so its entries are not checked; LINT072
+// says to move them.
+func validateOutsideFolders(base map[string]any, basePath string) error {
 	if sync, ok := base["sync"].(map[string]any); ok {
 		if _, set := sync["allow-outside-folders"]; set {
-			return errs.Coded(errs.CodeConfigDecode, "%s: %s is personal, since a cloned repository could list your own folders in it; move it to %s", basePath, OutsideFoldersKey, LocalOverrideFileName)
-		}
-	}
-	for _, folder := range folders {
-		if strings.TrimSpace(folder) == "" || strings.ContainsAny(folder, "\r\n") {
-			return errs.Coded(errs.CodeConfigDecode, "%s: %s: %q is not a folder path; write one path per entry", source, OutsideFoldersKey, folder)
-		}
-		if strings.HasPrefix(folder, "~") {
-			return errs.Coded(errs.CodeConfigDecode, "%s: %s: %q starts with ~, which sync does not expand; write the full path", source, OutsideFoldersKey, folder)
+			return errs.Coded(errs.CodeConfigDecode, "%s: %s is personal, since a cloned repository could list your own folders in it; move it to agnostic-ai.yaml in the user-level folder ($AGNOSTIC_AI_HOME, or ~/.agnostic-ai)", basePath, OutsideFoldersKey)
 		}
 	}
 	return nil

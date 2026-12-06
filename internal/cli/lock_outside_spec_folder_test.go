@@ -17,6 +17,7 @@ import (
 func linkedOutsideSpecFolder(t *testing.T) (root, spec string) {
 	t.Helper()
 	isolateGit(t)
+	withoutUserAllowList(t)
 	root = testutil.TempCwd(t)
 	silence(t)
 	git(t, root, "init", "-q")
@@ -68,10 +69,10 @@ func TestUse_LeavesAnOutsideSpecFolderAsItWas(t *testing.T) {
 	assertNoLockIn(t, spec)
 }
 
-// A spec folder the local config allows keeps the lock as before.
-func TestSync_LocksAnOutsideSpecFolderTheLocalConfigAllows(t *testing.T) {
-	root, spec := linkedOutsideSpecFolder(t)
-	writeFile(t, filepath.Join(root, config.LocalOverrideFileName), "sync:\n  allow-outside-folders:\n    - "+spec+"\n")
+// A spec folder the user-level config allows keeps the lock as before.
+func TestSync_LocksAnOutsideSpecFolderTheUserConfigAllows(t *testing.T) {
+	_, spec := linkedOutsideSpecFolder(t)
+	allowInUserConfig(t, spec)
 
 	if err := runSync(t, "--gitignore=off"); err != nil {
 		t.Fatalf("sync with the spec folder allowed: %v", err)

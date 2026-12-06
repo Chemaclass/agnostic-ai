@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,7 +48,7 @@ func assertOutsideRefusal(t *testing.T, err error, names ...string) {
 	if _, ok := errors.AsType[*LinkRefusal](err); !ok {
 		t.Fatalf("want a refusal, got %v", err)
 	}
-	for _, want := range append(names, OutsideFoldersKey, LocalOverrideFileName) {
+	for _, want := range append(names, OutsideFoldersKey, UserOutsideFoldersFile()) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not name %s: %v", want, err)
 		}
@@ -94,7 +95,7 @@ func TestCheckInsideRepository_KeepsTheProjectFolderWithoutARepository(t *testin
 	}
 }
 
-func TestCheckInsideRepository_KeepsAFolderTheLocalConfigAllows(t *testing.T) {
+func TestCheckInsideRepository_KeepsAFolderTheUserConfigAllows(t *testing.T) {
 	project, _, outside := outsideRepo(t)
 	shared := filepath.Join(outside, "shared")
 	if err := os.MkdirAll(filepath.Join(shared, "rules"), 0o755); err != nil {
@@ -104,42 +105,36 @@ func TestCheckInsideRepository_KeepsAFolderTheLocalConfigAllows(t *testing.T) {
 	if err := os.MkdirAll(other, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeLocal := func(body string) {
-		t.Helper()
-		if err := os.WriteFile(filepath.Join(project, LocalOverrideFileName), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	allowInUserConfig(t, shared)
 
-	for name, body := range map[string]string{
-		"relative": "sync:\n  allow-outside-folders: [../../outside/shared]\n",
-		"absolute": "sync:\n  allow-outside-folders: [" + shared + "]\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			writeLocal(body)
-			if err := CheckInsideRepository(project, filepath.Join(shared, "rules")); err != nil {
-				t.Fatal(err)
-			}
-			assertOutsideRefusal(t, CheckInsideRepository(project, other), other)
-		})
-	}
-}
-
-// A repository can commit agnostic-ai.local.yaml, so a tracked one
-// cannot allow a folder for the user.
-func TestCheckInsideRepository_IgnoresATrackedLocalConfig(t *testing.T) {
-	project, _, outside := outsideRepo(t)
-	if err := os.WriteFile(filepath.Join(project, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [../../outside]\n"), 0o644); err != nil {
+	if err := CheckInsideRepository(project, filepath.Join(shared, "rules")); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := exec.Command("git", "-C", project, "add", LocalOverrideFileName).CombinedOutput(); err != nil {
-		t.Fatalf("git add: %v\n%s", err, out)
-	}
+	assertOutsideRefusal(t, CheckInsideRepository(project, other), other)
+}
 
-	err := CheckInsideRepository(project, outside)
-	assertOutsideRefusal(t, err, outside)
-	if !strings.Contains(err.Error(), "committed") {
-		t.Errorf("the refusal does not say the local file is committed: %v", err)
+// Nothing in the project folder shows who wrote agnostic-ai.local.yaml:
+// a tracked one comes from the repository, and an untracked one may come
+// from an archive that carries its own .git.
+func TestCheckInsideRepository_IgnoresTheProjectList(t *testing.T) {
+	for _, tracked := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tracked=%v", tracked), func(t *testing.T) {
+			project, _, outside := outsideRepo(t)
+			if err := os.WriteFile(filepath.Join(project, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [../../outside]\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tracked {
+				if out, err := exec.Command("git", "-C", project, "add", LocalOverrideFileName).CombinedOutput(); err != nil {
+					t.Fatalf("git add: %v\n%s", err, out)
+				}
+			}
+
+			err := CheckInsideRepository(project, outside)
+			assertOutsideRefusal(t, err, outside)
+			if strings.Contains(err.Error(), LocalOverrideFileName) {
+				t.Errorf("the refusal names %s, which counts for nothing: %v", LocalOverrideFileName, err)
+			}
+		})
 	}
 }
 
@@ -167,8 +162,8 @@ func TestLoad_RefusesOutsideFoldersInTheSharedConfig(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, LocalOverrideFileName), []byte("sync:\n  allow-outside-folders: [~/specs]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), "full path") {
-			t.Fatalf("want a ~ entry refused, got %v", err)
+		if _, err := Load(root); err != nil {
+			t.Fatalf("want a ~ entry in the local file, which counts for nothing, to load, got %v", err)
 		}
 	}()
 	if got := cfg.Sync.AllowOutsideFolders; len(got) != 1 || got[0] != "../x" {
@@ -221,7 +216,7 @@ func TestCheckInsideRepository_AllowsAMissingFolderSpelledAnotherWayInAPreview(t
 	if out, err := exec.Command("git", "-C", project, "init", "-q").CombinedOutput(); err != nil {
 		t.Skipf("git init: %v\n%s", err, out)
 	}
-	writeFile(t, filepath.Join(project, LocalOverrideFileName), "sync:\n  allow-outside-folders: [../shared]\n")
+	allowInUserConfig(t, filepath.Join(base, "shared"))
 	copyRoot := filepath.Join(base, "preview", "project")
 	copyShared := filepath.Join(base, "preview", "shared")
 	for _, dir := range []string{copyRoot, filepath.Join(copyShared, "rules")} {

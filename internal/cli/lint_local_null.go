@@ -85,3 +85,12 @@ func isYAMLMap(value any) bool {
 	_, ok := value.(map[string]any)
 	return ok
 }
+
+// lintLocalOutsideFolders warns when agnostic-ai.local.yaml sets the
+// outside-folder list, which only the user-level config counts.
+func lintLocalOutsideFolders() []lintFinding {
+	if !config.ProjectListsOutsideFolders(".") {
+		return nil
+	}
+	return []lintFinding{{Code: "LINT072", Severity: lintWarn, Path: config.LocalOverrideFileName, Message: config.OutsideFoldersKey + " counts for nothing in " + config.LocalOverrideFileName + "; move its entries to " + config.UserOutsideFoldersFile()}}
+}

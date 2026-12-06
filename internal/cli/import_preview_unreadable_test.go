@@ -234,6 +234,7 @@ func TestLockedPreviewFile_HoldsNoReadPermission(t *testing.T) {
 // Two links whose paths differ only in where the folder separators fall
 // each keep their own locked folder in the copy.
 func TestImportPreview_TwoLockedFolderLinksWithNamesThatJoinTheSame(t *testing.T) {
+	withoutUserAllowList(t)
 	if os.Geteuid() == 0 {
 		t.Skip("root lists a folder of mode 300")
 	}
@@ -265,6 +266,7 @@ func TestImportPreview_TwoLockedFolderLinksWithNamesThatJoinTheSame(t *testing.T
 // walks: the preview passes it by too, plans what the import writes, and
 // names the link as not imported, not the files below it (#4779).
 func TestImportPreview_PassesALinkToAFolderWithALockedSubfolder(t *testing.T) {
+	withoutUserAllowList(t)
 	if os.Geteuid() == 0 {
 		t.Skip("root enters a locked folder")
 	}

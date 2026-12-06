@@ -38,7 +38,7 @@ type Layer struct {
 	LinkedSources bool
 	// RepoRoot is the project whose Git top folder each source folder,
 	// and each folder a linked spec file may resolve in, must resolve
-	// inside, unless its agnostic-ai.local.yaml lists the folder (see
+	// inside, unless the user-level config lists the folder (see
 	// config.CheckInsideRepository). Empty skips the check, as the user
 	// level and a pack read from where it is installed from do.
 	RepoRoot string
