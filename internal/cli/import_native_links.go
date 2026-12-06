@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -61,37 +62,68 @@ func checkImportNativeLinks(root string, cfg *config.Config) error {
 }
 
 // checkImportOutputFolderLinks refuses, as refuseTrackedOutsideLink does,
-// a folder an outputs setting names, such as
-// `outputs.copilot.skills-dir`, that the importers read and reach through
-// a tracked link outside the repository. The walk above checks only the
-// tools' own paths; other links there keep the rules they had.
+// a folder link the importers reach through an outputs setting, such as
+// `outputs.copilot.skills-dir` or the folder above
+// `outputs.antigravity.rules-file`: a link along the setting's path, or,
+// for a folder setting, below it. The walk above checks only the tools'
+// own paths; other links there keep the rules they had.
 func checkImportOutputFolderLinks(root, project string, cfg *config.Config, inputs []string) []error {
 	var refusals []error
 	seen := map[string]bool{}
+	check := func(rel string) {
+		if seen[rel] || onImportInputPath(rel, inputs) {
+			return
+		}
+		seen[rel] = true
+		p := filepath.Join(project, filepath.FromSlash(rel))
+		if info, err := os.Lstat(p); err != nil || info.Mode()&fs.ModeSymlink == 0 {
+			return
+		}
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return
+		}
+		if info, err := os.Stat(real); err != nil || !info.IsDir() {
+			return
+		}
+		if err := refuseTrackedOutsideLink(project, filepath.Join(root, filepath.FromSlash(rel)), p, real); err != nil {
+			refusals = append(refusals, err)
+		}
+	}
+	walked := 0
 	for _, tool := range importSourceNames {
-		for _, dir := range importOutputFolders(cfg, tool) {
-			parts := strings.Split(filepath.ToSlash(dir), "/")
-			for i := range parts {
-				rel := strings.Join(parts[:i+1], "/")
-				if seen[rel] || onImportInputPath(rel, inputs) {
-					continue
-				}
-				seen[rel] = true
-				p := filepath.Join(project, filepath.FromSlash(rel))
-				if info, err := os.Lstat(p); err != nil || info.Mode()&fs.ModeSymlink == 0 {
-					continue
-				}
-				real, err := filepath.EvalSymlinks(p)
-				if err != nil {
-					continue
-				}
-				if info, err := os.Stat(real); err != nil || !info.IsDir() {
-					continue
-				}
-				if err := refuseTrackedOutsideLink(project, filepath.Join(root, filepath.FromSlash(rel)), p, real); err != nil {
-					refusals = append(refusals, err)
-				}
+		folders, files := importOutputPaths(cfg, tool)
+		for _, file := range files {
+			if dir := path.Dir(file); dir != "." {
+				folders = append(folders, dir)
 			}
+		}
+		for _, dir := range folders {
+			parts := strings.Split(dir, "/")
+			for i := range parts {
+				check(strings.Join(parts[:i+1], "/"))
+			}
+			start := filepath.Join(project, filepath.FromSlash(dir))
+			if info, err := os.Lstat(start); err != nil || !info.IsDir() {
+				continue
+			}
+			_ = filepath.WalkDir(start, func(entry string, d fs.DirEntry, err error) error {
+				if err != nil || entry == start {
+					return nil
+				}
+				if walked++; walked > markerWalkLimit {
+					return fs.SkipAll
+				}
+				if d.IsDir() && (d.Name() == ".git" || isPackagesDir(d.Name())) {
+					return fs.SkipDir
+				}
+				if d.Type()&fs.ModeSymlink != 0 {
+					if rel, err := filepath.Rel(project, entry); err == nil {
+						check(filepath.ToSlash(rel))
+					}
+				}
+				return nil
+			})
 		}
 	}
 	return refusals
@@ -122,21 +154,27 @@ func importNativeInputs(cfg *config.Config) []string {
 	return inputs
 }
 
-// importOutputFolders returns the folders the outputs settings of tool
-// name, which importers read in place of the tool's own, such as
-// `outputs.copilot.skills-dir`.
-func importOutputFolders(cfg *config.Config, tool string) []string {
+// importOutputPaths returns, in slash form, the relative folders and
+// files the outputs settings of tool name, which importers read in place
+// of the tool's own paths, such as `outputs.copilot.skills-dir`.
+func importOutputPaths(cfg *config.Config, tool string) (folders, files []string) {
 	if cfg == nil {
-		return nil
+		return nil, nil
 	}
 	o := cfg.Outputs[tool]
-	var folders []string
-	for _, dir := range []string{o.Dir, o.RulesDir, o.AgentsDir, o.SkillsDir, o.InstructionsDir, o.CommandsDir, o.ChatmodesDir, o.WorkflowsDir, o.AssistantsDir, o.HooksDir, o.MCPDir} {
-		if dir != "" && !filepath.IsAbs(dir) {
-			folders = append(folders, filepath.Clean(dir))
+	keep := func(list []string, p string) []string {
+		if p == "" || filepath.IsAbs(p) {
+			return list
 		}
+		return append(list, path.Clean(filepath.ToSlash(p)))
 	}
-	return folders
+	for _, dir := range []string{o.Dir, o.RulesDir, o.AgentsDir, o.SkillsDir, o.InstructionsDir, o.CommandsDir, o.ChatmodesDir, o.WorkflowsDir, o.AssistantsDir, o.HooksDir, o.MCPDir} {
+		folders = keep(folders, dir)
+	}
+	for _, file := range []string{o.File, o.RulesFile, o.ReviewFile, o.EnvironmentFile, o.SetupFile, o.IgnoreFile, o.MCPFile, o.CLIMCPFile, o.RootMCPFile, o.Agents, o.TasksFile, o.ConfFile, o.ExecPoliciesFile, o.HooksFile} {
+		files = keep(files, file)
+	}
+	return folders, files
 }
 
 // importNativeWalkSkips reports whether the walk of checkImportNativeLinks
@@ -224,38 +262,62 @@ func checkImportNativeLink(name, p string, roots []string, seen map[string]bool,
 // repository, and only when the link itself lies inside it: a link
 // below a folder linked out is the user's, not the repository's.
 func refuseTrackedOutsideLink(project, name, link, real string) error {
-	refusal := config.CheckInsideRepository(project, link)
-	if refusal == nil {
+	if config.CheckInsideRepository(project, link) == nil {
 		return nil
+	}
+	gitFailed := func(err error) error {
+		return config.RefuseRead(name, "refusing to read %s: it leads to %s, outside the project, and Git could not say whether the repository tracks the link; fix this Git error, then run the command again: %v", name, real, err)
 	}
 	top, _, err := gitquery.RepositoryTop(project)
 	if err != nil {
-		return refusal
+		return gitFailed(err)
 	}
 	abs, err := filepath.Abs(link)
 	if err != nil {
-		return refusal
-	}
-	at, err := filepath.EvalSymlinks(filepath.Dir(abs))
-	if err != nil {
-		return refusal
+		return gitFailed(err)
 	}
 	if target, err := filepath.EvalSymlinks(abs); err == nil {
 		real = target
 	}
-	if realTop, err := filepath.EvalSymlinks(top); err != nil {
-		return refusal
-	} else if _, inside := pathBelow(realTop, at); !inside {
+	at, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return gitFailed(err)
+	}
+	realTop, err := filepath.EvalSymlinks(top)
+	if err != nil {
+		return gitFailed(err)
+	}
+	if _, inside := pathBelow(realTop, at); !inside {
+		return nil
+	}
+	// A repository nested in the project, such as a dotfiles clone,
+	// tracks its own links, not the project's.
+	layout, err := gitquery.LayoutAt(at)
+	if err != nil {
+		return gitFailed(err)
+	}
+	if owner, err := filepath.EvalSymlinks(layout.Toplevel); err != nil || !layout.HasToplevel || owner != realTop {
 		return nil
 	}
 	tracked, err := gitquery.TrackedOnDisk(filepath.Join(at, filepath.Base(link)))
 	if err != nil {
-		return config.RefuseRead(name, "refusing to read %s: it leads to %s, outside the Git repository at %s, and Git could not say whether the repository tracks the link; fix this Git error, then run the command again: %v", name, real, top, err)
+		return gitFailed(err)
 	}
 	if !tracked {
 		return nil
 	}
-	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s", name, real, top, real, config.OutsideFoldersKey, config.LocalOverrideFileName)
+	note := ""
+	if local := filepath.Join(project, config.LocalOverrideFileName); pathEntryExists(local) {
+		if committed, err := gitquery.TrackedOnDisk(local); err == nil && committed {
+			note = " (" + config.LocalOverrideFileName + " is committed to the repository, so its list counts for nothing; untrack it with git rm --cached " + config.LocalOverrideFileName + ")"
+		}
+	}
+	return config.RefuseRead(name, "refusing to read %s: the repository commits it as a link to %s, outside the Git repository at %s; if you trust %s, list it under %s in %s%s", name, real, top, real, config.OutsideFoldersKey, config.LocalOverrideFileName, note)
+}
+
+func pathEntryExists(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 // checkImportEntryRead refuses to read the native file at path, as
