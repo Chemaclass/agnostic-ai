@@ -146,3 +146,24 @@ func TestReadOutput_ReadsAFileOverTheCap(t *testing.T) {
 		}
 	})
 }
+
+// `use` asks whether a tool's instructions file is the user's own before
+// it syncs over it: a pipe there is nobody's text, and a file over the cap
+// is, so it must not be synced over.
+func TestHasOwnConfig_PipeIsNoConfigAndALargeFileIs(t *testing.T) {
+	testutil.TempCwd(t)
+	cfg := &config.Config{Targets: []string{"claude"}}
+	pipeAt(t, "CLAUDE.md")
+	returnsWithin(t, "hasOwnConfig", func() {
+		if hasOwnConfig(cfg, "claude") {
+			t.Error("a pipe is no config of the user's")
+		}
+	})
+	if err := os.Remove("CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	bigFile(t, "CLAUDE.md")
+	if !hasOwnConfig(cfg, "claude") {
+		t.Error("a hand-written file over the cap is the user's own")
+	}
+}
